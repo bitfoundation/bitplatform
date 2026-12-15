@@ -5,11 +5,13 @@ namespace Bit.BlazorUI.Demo.Client.Core.Components;
 public partial class DemoExample
 {
     /// <summary>
-    /// One tab of the code panel. A pane whose <paramref name="File"/> is null is the built-in one -
+    /// One tab of the code panel: what it is called, the code it shows and the language that code is
+    /// highlighted in. A pane whose <paramref name="File"/> is null is the built-in one -
     /// <see cref="RazorCode"/> with <see cref="CsharpCode"/> folded into an <c>@code</c> block under
-    /// it - which is rendered by hand rather than out of a file, because the two are one file.
+    /// it, one Razor file. The code is put together once, with the panes, so a re-render of the page
+    /// hands every code block the same string and none of them highlights its code again.
     /// </summary>
-    private sealed record CodePane(string Name, DemoCodeFile? File);
+    private sealed record CodePane(string Name, string Code, string? Language, DemoCodeFile? File);
 
     private bool showCode;
 
@@ -42,10 +44,9 @@ public partial class DemoExample
     private IReadOnlyList<DemoCodeFile>? _paneCodeFiles;
 
     // The code panel is mounted on the first open and stays mounted from then on (see the razor),
-    // so a page never pays - in its prerendered HTML, in its render tree, or in a Prism pass - for
-    // the tens of KB of sample source behind panels the reader never opens.
+    // so a page never pays - in its prerendered HTML, in its render tree, or in highlighting it -
+    // for the tens of KB of sample source behind panels the reader never opens.
     private bool _isCodeMounted;
-    private bool _isCodeHighlighted;
 
     // The same treatment for the live preview, except that this one the reader never asks for: it is
     // mounted as they approach it and stays mounted from then on. Starts true - so nothing is held
@@ -110,10 +111,7 @@ public partial class DemoExample
 
     [Parameter] public bool PreventRenderForMcpClient { get; set; }
 
-    // A panel the reader has opened stays rendered so it can animate shut, which would otherwise turn
-    // the page-wide highlight pass below into O(examples²) work. Highlighting only this example's own
-    // container keeps it linear. Falls back to null - and so to the whole document, exactly as
-    // before - for the rare DemoExample declared without an Id.
+    // The id of the code panel's holder. Null for the rare DemoExample declared without an Id.
     private string? _codeElementId => Id.HasValue() ? $"{Id}-code" : null;
 
     /// <summary>The element the visibility observer watches, which is the preview's own container.</summary>
@@ -213,7 +211,7 @@ public partial class DemoExample
         // @code block under it - so it is one pane, and the only one on nearly every example.
         if (RazorCode is not null || CsharpCode is not null)
         {
-            panes.Add(new CodePane(RazorCodeName, null));
+            panes.Add(new CodePane(RazorCodeName, BuildRazorPaneCode(), "razor", null));
         }
 
         foreach (var file in CodeFiles ?? [])
@@ -222,7 +220,7 @@ public partial class DemoExample
             // nothing the reader can copy, so it is left out rather than shown blank.
             if (file is null || file.Code.HasValue() is false) continue;
 
-            panes.Add(new CodePane(file.Name.HasValue() ? file.Name : (file.EffectiveLanguage ?? "Code"), file));
+            panes.Add(new CodePane(file.Name.HasValue() ? file.Name : (file.EffectiveLanguage ?? "Code"), file.Code.Trim(), file.EffectiveLanguage, file));
         }
 
         _codePanes = [.. panes];
@@ -239,18 +237,13 @@ public partial class DemoExample
             _selectedCodePane = 0;
         }
 
-        // Panes that have just been built have not been through Prism. Only ever true again after
-        // the samples themselves changed, which is the one case where leaving the flag set would
-        // show the new source as plain text.
-        _isCodeHighlighted = false;
-
         return Task.CompletedTask;
     }
 
     protected override Task OnInitAsync()
     {
         // The MCP branch prints the source as markdown rather than rendering the panel, so nothing
-        // there is mounted or highlighted; showCode only matters for the browser branch below.
+        // there is mounted; showCode only matters for the browser branch below.
         showCode = RenderForMcpClient;
 
         _isPreviewMounted = ShouldDeferPreview() is false;
@@ -258,12 +251,6 @@ public partial class DemoExample
         return Task.CompletedTask;
     }
 
-    // Only after the reader has opened the panel, and only once per set of panes: the code comes
-    // from constant fields and stays mounted once shown, so an example is tokenized once and a
-    // second pass is only owed to samples that actually changed (see OnParamsSetAsync).
-    // Re-running it on every render made any interaction inside any example re-tokenize the code of
-    // every example on the page, since the state change re-renders the whole demo and with it all
-    // of its DemoExample children.
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (RenderForMcpClient) return;
@@ -303,15 +290,24 @@ public partial class DemoExample
                 await MountPreviewAsync(stillObserved: false);
             }
         }
-
-        if (_isCodeMounted is false || _isCodeHighlighted) return;
-
-        _isCodeHighlighted = true;
-
-        await JSRuntime.InvokeVoid("highlightSnippet", _codeElementId);
     }
 
 
+
+    /// <summary>
+    /// The built-in pane's code as the reader sees it: the markup, then the C# folded into the
+    /// <c>@code</c> block under it and indented one level, the way the two sit in one file.
+    /// </summary>
+    private string BuildRazorPaneCode()
+    {
+        var razor = RazorCode?.Trim() ?? "";
+
+        if (CsharpCode.HasValue() is false) return razor;
+
+        var code = $"@code {{\n    {CsharpCode.Trim().ReplaceLineEndings("\n").Replace("\n", "\n    ")}\n}}";
+
+        return razor.Length > 0 ? $"{razor}\n\n{code}" : code;
+    }
 
     private void ToggleCode()
     {
@@ -372,26 +368,7 @@ public partial class DemoExample
     /// built-in one that is the Razor sample with the <c>@code</c> block appended, exactly as the
     /// pane renders it; for a file it is the file, which is a whole file already.
     /// </summary>
-    private string SelectedCodeForCopy()
-    {
-        var pane = _codePanes.ElementAtOrDefault(_selectedCodePane);
-
-        if (pane?.File is { } file) return file.Code.Trim();
-
-        var code = string.IsNullOrEmpty(CsharpCode) is false
-                    ? AppendCodePhraseToCsharpCode()
-                    : "";
-
-        return (RazorCode?.Trim() ?? "") + code;
-    }
-
-    private string AppendCodePhraseToCsharpCode()
-    {
-        string code = $@"{"\n\n"}@code {{
-{CsharpCode.Trim().Replace("\n", "\n\t")}
-}}";
-        return code;
-    }
+    private string SelectedCodeForCopy() => _codePanes.ElementAtOrDefault(_selectedCodePane)?.Code ?? "";
 
     // Both copy buttons confirm by swapping their icon for a checkmark and growing into an inline
     // "copied" label; the title doubles as the accessible name for the same confirmation.

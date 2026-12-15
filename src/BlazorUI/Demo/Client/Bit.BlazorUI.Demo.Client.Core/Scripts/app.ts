@@ -1,5 +1,4 @@
-﻿declare var Prism: any;
-declare var katex: any;
+﻿declare var katex: any;
 
 function scrollToElement(targetElementId: string) {
     const element = document.getElementById(targetElementId);
@@ -215,16 +214,6 @@ function unregisterSideRailScrollSpy(id: string) {
 
 function copyToClipboard(codeSampleContentForCopy: string) {
     navigator.clipboard.writeText(codeSampleContentForCopy);
-}
-
-function highlightSnippet(id: string | undefined) {
-    const el = (id && document.getElementById(id)) || document;
-
-    // A BitCodeBlock highlights its own code as it renders, into markup Blazor owns: Prism rewriting it would undo the
-    // component's spans and leave Blazor diffing nodes that are gone.
-    el.querySelectorAll('pre code:not(.bit-cdb-cod)').forEach((el) => {
-        Prism.highlightElement(el);
-    });
 }
 
 // The KaTeX build the Markdown viewer's Mathematics example typesets with. It is fetched the first
