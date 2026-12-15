@@ -9,10 +9,10 @@
 <CascadingValue Value="_readAloud" IsFixed="false">
     <div @ref="RootElement"
          @attributes="HtmlAttributes"
-         id="@_Id"
+         id="@_RootId"
          style="@StyleBuilder.Value"
          class="@ClassBuilder.Value"
-         dir="@Dir?.ToString().ToLower()">
+         dir="@Dir.ToHtmlDir()">
         @if (HeaderTemplate is not null)
         {
             @HeaderTemplate

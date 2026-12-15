@@ -9,7 +9,7 @@
             max-width: 256px;
         }
 
-        pre {
+        pre:not(.bit-cdb-pre) {
             margin: 0;
             overflow: auto;
             scrollbar-width: thin;

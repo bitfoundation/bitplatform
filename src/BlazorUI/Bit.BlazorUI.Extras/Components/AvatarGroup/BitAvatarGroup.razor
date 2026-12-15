@@ -10,10 +10,10 @@
    coin is a persona too, which gives it the size, the shape and the button of the others. A disabled group disables
    every one of them, and drops the handlers of activation the page splatted on its root along with them. *@
 <div @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()"
+     dir="@Dir.ToHtmlDir()"
      role="group"
      aria-label="@AriaLabel">
     @foreach (var item in shown)

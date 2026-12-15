@@ -18,10 +18,10 @@
 }
 
 <div @ref="RootElement" @attributes="HtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      style="@_RootStyle"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     @* The label is a plain block rather than a <label>: nothing here is a form control, so there is
        nothing for a label to be "for". It is referenced by aria-labelledby instead, which is what
        gives the progressbar the accessible name its role requires. It always sits in a row of its own,
@@ -32,7 +32,7 @@
         <div class="bit-prb-hdr">
             @if (_HasLabel)
             {
-                <div style="@Styles?.Label" class="bit-prb-lbl @Classes?.Label" id="@_labelId">
+                <div style="@Styles?.Label" class="bit-prb-lbl @Classes?.Label" id="@_LabelId">
                     @if (LabelTemplate is not null)
                     {
                         @LabelTemplate
@@ -135,7 +135,7 @@
 
     @if (_HasDescription)
     {
-        <div style="@Styles?.Description" class="bit-prb-des @Classes?.Description" id="@_descriptionId">
+        <div style="@Styles?.Description" class="bit-prb-des @Classes?.Description" id="@_DescriptionId">
             @if (DescriptionTemplate is not null)
             {
                 @DescriptionTemplate

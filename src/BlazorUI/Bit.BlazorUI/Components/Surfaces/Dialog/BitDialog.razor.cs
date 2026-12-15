@@ -23,10 +23,10 @@ public partial class BitDialog : BitComponentBase
     private bool _internalIsOpen;
     private bool _isDismissing;
     private bool _hasBeenOpened;
-    private string _containerId = default!;
-    private string _titleId = default!;
-    private string _subtitleId = default!;
-    private string _messageId = default!;
+    private string _ContainerId => field ??= $"BitDialog-{UniqueId}-container";
+    private string _TitleId => field ??= $"BitDialog-{UniqueId}-title";
+    private string _SubtitleId => field ??= $"BitDialog-{UniqueId}-subtitle";
+    private string _MessageId => field ??= $"BitDialog-{UniqueId}-message";
 
     // Which opening or closing is the current one, so that a run still waiting on the browser can tell it
     // has been overtaken by the next.
@@ -54,6 +54,9 @@ public partial class BitDialog : BitComponentBase
     private bool _focusTrapped;
     // The same for the Escape key, which the JS side answers through OnEscape (see SetupEscape).
     private bool _escapeRegistered;
+    // The id the Escape handling was set up under: the root is found by it, and it is torn down under the same id
+    // even where the Id changed while it was up.
+    private string? _escapeId;
     private DotNetObjectReference<BitDialog> _dotnetObj = default!;
     // Whether an element was remembered on the JS side when this Dialog opened, so the close sequence
     // only tries to hand the focus back when there is something to hand it back to.
@@ -740,42 +743,44 @@ public partial class BitDialog : BitComponentBase
 
     protected override string RootElementClass => "bit-dlg";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
         // Only a kept-mounted Dialog is ever rendered while it is closed, and it is hidden rather than
         // shown empty: display:none takes it out of the layout, out of the tab order and out of the
         // accessibility tree, and lets the entrance animation play again on the next showing.
-        ClassBuilder.Register(() => IsOpen ? string.Empty : "bit-dlg-hdn");
+        parts.Add(IsOpen is false, "bit-dlg-hdn");
 
         // The color of the Dialog is carried on the root so the tokens it sets reach the buttons at the
         // bottom of the surface, wherever a template has put them.
-        ClassBuilder.Register(() => BitCssClasses.Color(Color, "bit-dlg"));
+        parts.Add(BitCssClasses.Color(Color, "bit-dlg"));
 
-        ClassBuilder.Register(() => AbsolutePosition ? "bit-dlg-abs" : string.Empty);
-        ClassBuilder.Register(() => Modeless ? "bit-dlg-mls" : string.Empty);
-        ClassBuilder.Register(() => (FullWidth || FullSize) ? "bit-dlg-fwi" : string.Empty);
-        ClassBuilder.Register(() => (FullHeight || FullSize) ? "bit-dlg-fhe" : string.Empty);
+        parts.Add(AbsolutePosition, "bit-dlg-abs");
+        parts.Add(Modeless, "bit-dlg-mls");
+        parts.Add(FullWidth || FullSize, "bit-dlg-fwi");
+        parts.Add(FullHeight || FullSize, "bit-dlg-fhe");
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
 
         // The offset only makes sense for an absolutely positioned Dialog, where it re-aligns the Dialog
         // with the visible part of a scroller that was locked mid-scroll. A fixed Dialog is inset to the
         // whole screen already, so the very same declaration would simply push it off the bottom of it.
-        StyleBuilder.Register(() => (AbsolutePosition && _offsetTop > 0) ? FormattableString.Invariant($"top:{_offsetTop}px") : string.Empty);
+        if (AbsolutePosition && _offsetTop > 0)
+        {
+            parts.Add(FormattableString.Invariant($"top:{_offsetTop}px"));
+        }
     }
 
     protected override Task OnInitializedAsync()
     {
-        _containerId = $"BitDialog-{UniqueId}-container";
-        _titleId = $"BitDialog-{UniqueId}-title";
-        _subtitleId = $"BitDialog-{UniqueId}-subtitle";
-        _messageId = $"BitDialog-{UniqueId}-message";
-
         _dotnetObj = DotNetObjectReference.Create(this);
 
         // The uncontrolled starting state, which only applies while the consumer is not driving IsOpen
@@ -936,7 +941,7 @@ public partial class BitDialog : BitComponentBase
 
         _dragElementSelectorOnSetup = wanted;
 
-        await InvokeJs(_js.BitDragDropSetup(_containerId, ContainerSelector, wanted));
+        await InvokeJs(_js.BitDragDropSetup(_ContainerId, ContainerSelector, wanted));
     }
 
     // The drag handlers are torn down only where they were actually registered, so a Dialog that was never
@@ -948,7 +953,7 @@ public partial class BitDialog : BitComponentBase
         var selector = _dragElementSelectorOnSetup;
         _dragElementSelectorOnSetup = null;
 
-        await InvokeJs(_js.BitDragDropRemove(_containerId, selector));
+        await InvokeJs(_js.BitDragDropRemove(_ContainerId, selector));
     }
 
     private async Task ToggleScroll(bool isOpen)
@@ -966,8 +971,8 @@ public partial class BitDialog : BitComponentBase
                 // so the room is not given back as padding.
                 var element = ScrollerElementTarget;
                 _offsetTop = element.HasValue
-                    ? await _js.BitUtilsLockScrollWithOffset(_containerId, element.Value, compensate: false)
-                    : await _js.BitUtilsLockScrollWithOffset(_containerId, ScrollerSelector ?? "body", compensate: false);
+                    ? await _js.BitUtilsLockScrollWithOffset(_ContainerId, element.Value, compensate: false)
+                    : await _js.BitUtilsLockScrollWithOffset(_ContainerId, ScrollerSelector ?? "body", compensate: false);
             }
             else
             {
@@ -978,7 +983,7 @@ public partial class BitDialog : BitComponentBase
                 // The hold is registered under the key, against the scroller it was taken on, so releasing the
                 // key hands back that scroller even if ScrollerElement/ScrollerSelector changed since the
                 // Dialog was opened.
-                await _js.BitUtilsUnlockScroll(_containerId);
+                await _js.BitUtilsUnlockScroll(_ContainerId);
             }
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
@@ -1018,7 +1023,7 @@ public partial class BitDialog : BitComponentBase
             }
             else
             {
-                await _js.BitUtilsFocusFirstElement(_containerId, AutoFocusSelector, GetFocusableButton(cascaded));
+                await _js.BitUtilsFocusFirstElement(_ContainerId, AutoFocusSelector, GetFocusableButton(cascaded));
             }
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
@@ -1054,7 +1059,7 @@ public partial class BitDialog : BitComponentBase
 
         _focusTrapped = true;
 
-        await InvokeJs(_js.BitUtilsSetupFocusTrap(_containerId, _Id));
+        await InvokeJs(_js.BitUtilsSetupFocusTrap(_ContainerId, _Id));
     }
 
     // The same for the trap: a Dialog told to stop holding the keyboard while it is standing lets it go
@@ -1067,7 +1072,7 @@ public partial class BitDialog : BitComponentBase
 
         _focusTrapped = false;
 
-        await InvokeJs(_js.BitUtilsDisposeFocusTrap(_containerId));
+        await InvokeJs(_js.BitUtilsDisposeFocusTrap(_ContainerId));
     }
 
     // The Escape key is answered on the JS side, which is the only side that can tell - as the key is pressed -
@@ -1081,7 +1086,9 @@ public partial class BitDialog : BitComponentBase
 
         _escapeRegistered = true;
 
-        await InvokeJs(_js.BitUtilsSetupSurfaceEscape(_Id, _dotnetObj));
+        _escapeId = _Id;
+
+        await InvokeJs(_js.BitUtilsSetupSurfaceEscape(_escapeId, _dotnetObj));
     }
 
     private async Task DisposeEscape()
@@ -1090,12 +1097,12 @@ public partial class BitDialog : BitComponentBase
 
         _escapeRegistered = false;
 
-        await InvokeJs(_js.BitUtilsDisposeSurfaceEscape(_Id));
+        await InvokeJs(_js.BitUtilsDisposeSurfaceEscape(_escapeId ?? _Id));
     }
 
     private async Task SaveFocus()
     {
-        await InvokeJs(_js.BitUtilsStoreFocus(_containerId));
+        await InvokeJs(_js.BitUtilsStoreFocus(_ContainerId));
     }
 
     private async Task RestoreSavedFocus()
@@ -1104,7 +1111,7 @@ public partial class BitDialog : BitComponentBase
 
         _focusSaved = false;
 
-        await InvokeJs(_js.BitUtilsRestoreFocus(_containerId));
+        await InvokeJs(_js.BitUtilsRestoreFocus(_ContainerId));
     }
 
     // A modal Dialog traps by default and a modeless one does not, since the page behind a modeless
@@ -1387,7 +1394,7 @@ public partial class BitDialog : BitComponentBase
     {
         if (TitleAriaId.HasValue()) return TitleAriaId;
 
-        return Title.HasValue() && HeaderTemplate is null ? _titleId : null;
+        return Title.HasValue() && HeaderTemplate is null ? _TitleId : null;
     }
 
     private string? GetDescribedBy()
@@ -1399,10 +1406,10 @@ public partial class BitDialog : BitComponentBase
         // half that says what is actually being decided.
         if (Subtitle.HasValue() && HeaderTemplate is null)
         {
-            return Message.HasValue() ? $"{_subtitleId} {_messageId}" : _subtitleId;
+            return Message.HasValue() ? $"{_SubtitleId} {_MessageId}" : _SubtitleId;
         }
 
-        return Message.HasValue() ? _messageId : null;
+        return Message.HasValue() ? _MessageId : null;
     }
 
     // The same condition the header is rendered under, so the parts that have to know whether there is one
@@ -1465,7 +1472,7 @@ public partial class BitDialog : BitComponentBase
     // An attribute selector rather than an id one, since an id is only a valid CSS identifier by accident:
     // a consumer-supplied Id can hold characters (a leading digit, a dot, a colon) that would make "#id"
     // parse as something else entirely.
-    private string ContainerSelector => $"[id=\"{_containerId}\"]";
+    private string ContainerSelector => $"[id=\"{_ContainerId}\"]";
 
     // A window is dragged by its title bar: making the whole surface the handle costs the content underneath
     // it - text selection, pointer-driven fields, touch scrolling - for a gesture the header alone offers
@@ -1498,7 +1505,7 @@ public partial class BitDialog : BitComponentBase
 
                 if (_dragElementSelectorOnSetup is not null)
                 {
-                    await _js.BitDragDropRemove(_containerId, _dragElementSelectorOnSetup);
+                    await _js.BitDragDropRemove(_ContainerId, _dragElementSelectorOnSetup);
                     _dragElementSelectorOnSetup = null;
                 }
 
@@ -1511,7 +1518,7 @@ public partial class BitDialog : BitComponentBase
 
                 // The Dialog is going away rather than closing, so there is no telling whether handing the
                 // focus back is what the page wants: the remembered element is only released here.
-                await _js.BitUtilsForgetFocus(_containerId);
+                await _js.BitUtilsForgetFocus(_ContainerId);
             }
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
@@ -1520,4 +1527,9 @@ public partial class BitDialog : BitComponentBase
 
         await base.DisposeAsync(disposing);
     }
+
+
+
+    // The focus trap and the Escape handling find the root by its id.
+    internal override bool _NeedsRootId => true;
 }

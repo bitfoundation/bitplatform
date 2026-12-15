@@ -6,9 +6,28 @@ namespace Bit.BlazorUI;
 public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
 {
     private BitDir? _dir;
-    private readonly string _uniqueId = BitShortId.NewId();
-    private readonly HashSet<string> _assignedParameters = [];
+    // Created the first time it is read rather than with the component: a component that is never asked for an id of
+    // its own, or is given one by the page, never makes one.
+    private string? _uniqueId;
+    // The parameters of this class the markup set on the current pass (See BitComponentBaseParameter).
+    private BitComponentBaseParameter _assignedParameters;
     private readonly Dictionary<string, object> _htmlAttributes = [];
+
+    private static BitComponentBaseParameter AssignedParameterOf(string name) => name switch
+    {
+        nameof(CascadingDir) => BitComponentBaseParameter.CascadingDir,
+        nameof(AriaLabel) => BitComponentBaseParameter.AriaLabel,
+        nameof(AutoId) => BitComponentBaseParameter.AutoId,
+        nameof(Class) => BitComponentBaseParameter.Class,
+        nameof(Dir) => BitComponentBaseParameter.Dir,
+        nameof(Disabled) => BitComponentBaseParameter.Disabled,
+        nameof(ForceAnimation) => BitComponentBaseParameter.ForceAnimation,
+        nameof(Id) => BitComponentBaseParameter.Id,
+        nameof(Style) => BitComponentBaseParameter.Style,
+        nameof(TabIndex) => BitComponentBaseParameter.TabIndex,
+        nameof(Visibility) => BitComponentBaseParameter.Visibility,
+        _ => BitComponentBaseParameter.None
+    };
 
     // The dictionary last passed as the HtmlAttributes parameter, which every pass reads and none changes.
     private IEnumerable<KeyValuePair<string, object>>? _htmlAttributesParameter;
@@ -31,14 +50,48 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
 
 
 
-    internal string _Id => Id ?? _uniqueId;
+    /// <summary>
+    /// The id the component's own parts and scripts know it by: the <see cref="Id"/> the page gave it, or else its
+    /// <see cref="UniqueId"/>. Ids derived from it (a label's, an input's) and the keys of script registrations use it
+    /// whether or not the root element renders it; see <see cref="_RootId"/> for that.
+    /// </summary>
+    internal string _Id => Id ?? UniqueId;
+
+    /// <summary>
+    /// The id the root element renders, or null to render none: the <see cref="Id"/> the page gave it; or else the
+    /// <see cref="UniqueId"/>, where <see cref="AutoId"/> (or <see cref="DefaultAutoId"/>) asks for it or the component
+    /// looks its own root up by id (<see cref="_NeedsRootId"/>). Every component renders it on its root, never
+    /// <see cref="_Id"/>, so a component that never needs an id never makes one.
+    /// </summary>
+    internal string? _RootId => Id ?? ((AutoId ?? DefaultAutoId) || _NeedsRootId ? UniqueId : null);
+
+    /// <summary>
+    /// Whether the root element must carry its id for the component to work: true where the component's script looks it
+    /// up by id (a callout positioned against it, a focus trap around it, a registration that finds it), or the markup
+    /// of its parts points at it (an aria-controls, an aria-labelledby). A component overrides it with exactly the
+    /// condition under which that happens, and reads it on the render the id is needed in.
+    /// </summary>
+    internal virtual bool _NeedsRootId => false;
 
 
 
     /// <summary>
-    /// The readonly unique id of the root element. it will be assigned to a new Guid at component instance construction.
+    /// What <see cref="AutoId"/> is for every component that leaves it unset: <strong>false</strong> unless the app
+    /// sets it, through <see cref="BitBlazorUIOptions.AutoId"/> or here. Process-wide, like the other options: every
+    /// circuit of a Blazor Server app shares it, so set it once, at startup.
     /// </summary>
-    public string UniqueId => _uniqueId;
+    public static bool DefaultAutoId { get; set; }
+
+    /// <summary>
+    /// The unique id of the component, created the first time it is read and the same for the life of the component.
+    /// The root element renders it as its HTML id only where no <see cref="Id"/> is given and either
+    /// <see cref="AutoId"/> asks for it or the component needs it.
+    /// </summary>
+    /// <remarks>
+    /// Its first read can come off the renderer's dispatcher (a timer callback) while a render reads it too, so the id
+    /// is published with a compare-exchange: both reads get the one that won, never one each.
+    /// </remarks>
+    public string UniqueId => LazyInitializer.EnsureInitialized(ref _uniqueId, BitShortId.NewId);
 
     /// <summary>
     /// Gets the reference to the root HTML element associated with this component.
@@ -76,6 +129,21 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
     /// This value is rendered as the 'aria-label' attribute in the output markup.
     /// </remarks>
     [Parameter] public string? AriaLabel { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the root element renders the <see cref="UniqueId"/> as its HTML id when no
+    /// <see cref="Id"/> is given. Left unset, <see cref="DefaultAutoId"/> decides, which is <strong>false</strong>
+    /// unless the app turns it on.
+    /// </summary>
+    /// <remarks>
+    /// Off, a component renders an id of its own only where it needs one - where its script or the markup of its parts
+    /// looks the root element up by id - and every other component renders none, so it neither makes an id nor adds
+    /// one to the page. Turn it on where something outside the component looks the root element up by the
+    /// <see cref="UniqueId"/>; giving the component an <see cref="Id"/> does the same for that one component.
+    /// <br />
+    /// It only ever adds the id: a component that needs one renders it whatever this says.
+    /// </remarks>
+    [Parameter] public bool? AutoId { get; set; }
 
     /// <summary>
     /// Gets or sets the CSS class name(s) to apply to the rendered element.
@@ -169,7 +237,9 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
     /// Use this property to assign a distinct HTML id attribute to the rendered element. This can be
     /// useful for targeting the element in client-side scripts or for accessibility purposes.
     /// <br />
-    /// If the value is null, the <see cref="BitComponentBase.UniqueId"/> will be used as the HTML id attribute of the root element of the component.
+    /// If the value is null, the root element renders no id unless <see cref="AutoId"/> asks for the
+    /// <see cref="UniqueId"/> or the component needs an id of its own to work, in which case it renders the
+    /// <see cref="UniqueId"/>.
     /// </remarks>
     [Parameter] public string? Id { get; set; }
 
@@ -225,8 +295,20 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
 
         if (parametersDictionary is not null) return parametersDictionary;
 
+        // The component's own dictionary, filled again by every pass rather than one allocated for each of them: a pass
+        // of every component of a page comes through here. A pass that starts while another one still holds it - the
+        // earlier one awaiting a setup hook of a derived class - gets one of its own, so no two passes ever share one.
+        if (_isParametersScratchTaken is false)
+        {
+            _isParametersScratchTaken = true;
+            parametersDictionary = _parametersScratch ??= [];
+        }
+        else
+        {
+            parametersDictionary = [];
+        }
+
         // Filled from the view itself rather than cast from ToDictionary, whose concrete type is no part of its contract.
-        parametersDictionary = [];
         foreach (var parameter in parameters)
         {
             parametersDictionary[parameter.Name] = parameter.Value;
@@ -235,6 +317,34 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
         return parametersDictionary;
     }
 
+    /// <summary>
+    /// Gives the component's own dictionary back once a pass is done with it (see <see cref="TakeParametersDictionary"/>),
+    /// emptied, so it holds on to none of the pass's values. A dictionary of a pass's own is simply left behind.
+    /// </summary>
+    private protected void ReleaseParametersDictionary(Dictionary<string, object?> parametersDictionary)
+    {
+        if (ReferenceEquals(parametersDictionary, _parametersScratch) is false) return;
+
+        parametersDictionary.Clear();
+        _isParametersScratchTaken = false;
+    }
+
+    /// <summary>
+    /// The number of the latest parameter pass, one counter for every class of the hierarchy. A pass that awaits a setup
+    /// hook (a [CallOnSetAsync]) stops once it resumes to find a newer pass started, whichever class that newer pass is
+    /// still in: a counter of each class's own would only see it once it reached that class, and let the older pass
+    /// apply its stale values to the bases below in the meantime.
+    /// </summary>
+    /// <remarks>
+    /// A ushort rather than an int: two bytes fit in the padding every component already has, where four take each
+    /// instance past its next eight bytes. It wraps, and so misses a newer pass only when a multiple of 65,536 of them
+    /// started while one pass awaited - and the newest of those still applies its values over the stale ones after it.
+    /// </remarks>
+    private protected ushort SetParametersPass { get; set; }
+
+    private Dictionary<string, object?>? _parametersScratch;
+    private bool _isParametersScratchTaken;
+
     // The arguments of the events Bit.BlazorUI.Events registers are filled in by System.Text.Json, through setters
     // nothing else calls, so a trimmed app would otherwise lose them and hand every handler empty fields. They are
     // kept from here since every app that uses the library renders at least one of its components.
@@ -242,101 +352,116 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
     [DynamicDependency(DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor, typeof(BitTransitionEventArgs))]
     public override Task SetParametersAsync(ParameterView parameters)
     {
-        _assignedParameters.Clear();
+        _assignedParameters = BitComponentBaseParameter.None;
         _htmlAttributes.Clear();
         // The dictionary is this pass's own, and removing an entry does not invalidate the enumerator of a dictionary.
         var parametersDictionary = TakeParametersDictionary(parameters);
-        foreach (var parameter in parametersDictionary)
+        try
         {
-            switch (parameter.Key)
+            foreach (var parameter in parametersDictionary)
             {
-                case nameof(CascadingDir):
-                    _assignedParameters.Add(nameof(CascadingDir));
-                    var cascadingDir = (BitDir?)parameter.Value;
-                    if (CascadingDir != cascadingDir) ClassBuilder.Reset();
-                    CascadingDir = cascadingDir;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
+                switch (parameter.Key)
+                {
+                    case nameof(CascadingDir):
+                        _assignedParameters |= BitComponentBaseParameter.CascadingDir;
+                        var cascadingDir = (BitDir?)parameter.Value;
+                        if (CascadingDir != cascadingDir) ClassBuilder.Reset();
+                        CascadingDir = cascadingDir;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
 
-                case nameof(AriaLabel):
-                    _assignedParameters.Add(nameof(AriaLabel));
-                    AriaLabel = (string?)parameter.Value;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
+                    case nameof(AriaLabel):
+                        _assignedParameters |= BitComponentBaseParameter.AriaLabel;
+                        AriaLabel = (string?)parameter.Value;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
 
-                case nameof(Class):
-                    _assignedParameters.Add(nameof(Class));
-                    var @class = (string?)parameter.Value;
-                    if (Class != @class) ClassBuilder.Reset();
-                    Class = @class;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
+                    case nameof(AutoId):
+                        _assignedParameters |= BitComponentBaseParameter.AutoId;
+                        AutoId = (bool?)parameter.Value;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
 
-                case nameof(Dir):
-                    _assignedParameters.Add(nameof(Dir));
-                    var dir = (BitDir?)parameter.Value;
-                    if (Dir != dir) ClassBuilder.Reset();
-                    Dir = dir;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
+                    case nameof(Class):
+                        _assignedParameters |= BitComponentBaseParameter.Class;
+                        var @class = (string?)parameter.Value;
+                        if (Class != @class) ClassBuilder.Reset();
+                        Class = @class;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
 
-                case nameof(Disabled):
-                    _assignedParameters.Add(nameof(Disabled));
-                    var disabled = (bool)parameter.Value;
-                    if (Disabled != disabled) ClassBuilder.Reset();
-                    Disabled = disabled;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
+                    case nameof(Dir):
+                        _assignedParameters |= BitComponentBaseParameter.Dir;
+                        var dir = (BitDir?)parameter.Value;
+                        if (Dir != dir) ClassBuilder.Reset();
+                        Dir = dir;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
 
-                case nameof(ForceAnimation):
-                    _assignedParameters.Add(nameof(ForceAnimation));
-                    var forceAnimation = (bool)parameter.Value;
-                    if (ForceAnimation != forceAnimation) ClassBuilder.Reset();
-                    ForceAnimation = forceAnimation;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
+                    case nameof(Disabled):
+                        _assignedParameters |= BitComponentBaseParameter.Disabled;
+                        var disabled = (bool)parameter.Value;
+                        if (Disabled != disabled) ClassBuilder.Reset();
+                        Disabled = disabled;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
 
-                // Merged into the splatted attributes once every other one is in, never taken as the dictionary
-                // itself: HtmlAttributes is cleared on every pass, which would empty the caller's own dictionary. Any
-                // other value under that name - a wrapper splatting one it captured - is an attribute like the rest.
-                case nameof(HtmlAttributes) when parameter.Value is null or IEnumerable<KeyValuePair<string, object>>:
-                    _htmlAttributesParameter = (IEnumerable<KeyValuePair<string, object>>?)parameter.Value;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
+                    case nameof(ForceAnimation):
+                        _assignedParameters |= BitComponentBaseParameter.ForceAnimation;
+                        var forceAnimation = (bool)parameter.Value;
+                        if (ForceAnimation != forceAnimation) ClassBuilder.Reset();
+                        ForceAnimation = forceAnimation;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
 
-                case nameof(Id):
-                    _assignedParameters.Add(nameof(Id));
-                    Id = (string?)parameter.Value;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
+                    // Merged into the splatted attributes once every other one is in, never taken as the dictionary
+                    // itself: HtmlAttributes is cleared on every pass, which would empty the caller's own dictionary. Any
+                    // other value under that name - a wrapper splatting one it captured - is an attribute like the rest.
+                    case nameof(HtmlAttributes) when parameter.Value is null or IEnumerable<KeyValuePair<string, object>>:
+                        _htmlAttributesParameter = (IEnumerable<KeyValuePair<string, object>>?)parameter.Value;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
 
-                case nameof(Style):
-                    _assignedParameters.Add(nameof(Style));
-                    var style = (string?)parameter.Value;
-                    if (Style != style) StyleBuilder.Reset();
-                    Style = style;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
+                    case nameof(Id):
+                        _assignedParameters |= BitComponentBaseParameter.Id;
+                        Id = (string?)parameter.Value;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
 
-                case nameof(TabIndex):
-                    _assignedParameters.Add(nameof(TabIndex));
-                    var tabindex = (string?)parameter.Value;
-                    TabIndex = tabindex;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
+                    case nameof(Style):
+                        _assignedParameters |= BitComponentBaseParameter.Style;
+                        var style = (string?)parameter.Value;
+                        if (Style != style) StyleBuilder.Reset();
+                        Style = style;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
 
-                case nameof(Visibility):
-                    _assignedParameters.Add(nameof(Visibility));
-                    var visibility = (BitVisibility)parameter.Value;
-                    if (Visibility != visibility) StyleBuilder.Reset();
-                    Visibility = visibility;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
+                    case nameof(TabIndex):
+                        _assignedParameters |= BitComponentBaseParameter.TabIndex;
+                        var tabindex = (string?)parameter.Value;
+                        TabIndex = tabindex;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
 
-                default:
-                    HtmlAttributes.Add(parameter.Key, parameter.Value);
-                    break;
+                    case nameof(Visibility):
+                        _assignedParameters |= BitComponentBaseParameter.Visibility;
+                        var visibility = (BitVisibility)parameter.Value;
+                        if (Visibility != visibility) StyleBuilder.Reset();
+                        Visibility = visibility;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
+
+                    default:
+                        HtmlAttributes.Add(parameter.Key, parameter.Value);
+                        break;
+                }
             }
+        }
+        finally
+        {
+            // Every entry is taken by now, a parameter or an attribute; a pass that throws on the way gives the dictionary
+            // back as well, emptied, rather than keep its values for the rest of the component's life.
+            ReleaseParametersDictionary(parametersDictionary);
         }
 
         // A pass that leaves the parameter out keeps the dictionary passed before, as it keeps every other parameter.
@@ -344,14 +469,93 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
 
         var restore = RestoreDroppedCascadeParameters();
 
-        return restore.IsCompletedSuccessfully ? base.SetParametersAsync(ParameterView.Empty) : SetParametersAfterAsync(restore);
+        return restore.IsCompletedSuccessfully ? RunLifecycleAsync() : SetParametersAfterAsync(restore);
     }
 
     private async Task SetParametersAfterAsync(Task restore)
     {
         await restore;
 
-        await base.SetParametersAsync(ParameterView.Empty);
+        await RunLifecycleAsync();
+    }
+
+
+
+    // The lifecycle ComponentBase.SetParametersAsync runs once it has assigned the parameters, run here rather than
+    // through it: every parameter is assigned by the time this runs, while ComponentBase.SetParametersAsync, handed an
+    // empty view, still builds a setter of every [Parameter] property of the type through reflection the first time
+    // a type renders - tens of milliseconds per component type on the WebAssembly interpreter of a phone, for setters
+    // it never calls. What follows is a copy of ComponentBase's own code (the same in .NET 10 and 11), which
+    // BitComponentBaseLifecycleTests holds to the lifecycle of a ComponentBase.
+    private bool _isInitialized;
+
+    private Task RunLifecycleAsync()
+    {
+        if (_isInitialized) return CallOnParametersSetAsync();
+
+        _isInitialized = true;
+
+        return RunInitAndSetParametersAsync();
+    }
+
+    private async Task RunInitAndSetParametersAsync()
+    {
+        OnInitialized();
+        var task = OnInitializedAsync();
+
+        if (task.Status != TaskStatus.RanToCompletion && task.Status != TaskStatus.Canceled)
+        {
+            // Renders once the synchronous part of OnInitializedAsync has run, and only when it has async work left. A
+            // task that has already failed renders nothing first, here and in CallOnParametersSetAsync, as ComponentBase
+            // does in .NET 10 and 11 alike (the "FailAtOnce" cases of BitComponentBaseLifecycleTests pin it).
+            if (task.Status != TaskStatus.Faulted)
+            {
+                StateHasChanged();
+            }
+
+            try
+            {
+                await task;
+            }
+            catch
+            {
+                // A canceled initialization goes on to OnParametersSet as ComponentBase does.
+                if (task.IsCanceled is false) throw;
+            }
+        }
+
+        await CallOnParametersSetAsync();
+    }
+
+    private Task CallOnParametersSetAsync()
+    {
+        OnParametersSet();
+        var task = OnParametersSetAsync();
+
+        var shouldAwaitTask = task.Status != TaskStatus.RanToCompletion && task.Status != TaskStatus.Canceled;
+
+        if (task.Status != TaskStatus.Faulted)
+        {
+            StateHasChanged();
+        }
+
+        return shouldAwaitTask ? CallStateHasChangedOnAsyncCompletion(task) : Task.CompletedTask;
+    }
+
+    private async Task CallStateHasChangedOnAsyncCompletion(Task task)
+    {
+        try
+        {
+            await task;
+        }
+        catch
+        {
+            if (task.IsCanceled) return;
+
+            throw;
+        }
+
+        StateHasChanged();
     }
 
     /// <summary>
@@ -408,6 +612,23 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
 
         var found = false;
 
+        // A component's own attributes are a dictionary, mostly an empty one, and a render reads them once for every
+        // attribute it resolves against them: walked through the interface, each read allocated an enumerator.
+        if (attributes is Dictionary<string, object> dictionary)
+        {
+            if (dictionary.Count == 0) return false;
+
+            foreach (var attribute in dictionary)
+            {
+                if (string.Equals(attribute.Key, name, StringComparison.OrdinalIgnoreCase) is false) continue;
+
+                value = attribute.Value;
+                found = true;
+            }
+
+            return found;
+        }
+
         foreach (var attribute in attributes)
         {
             if (string.Equals(attribute.Key, name, StringComparison.OrdinalIgnoreCase) is false) continue;
@@ -425,26 +646,35 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
     {
         RegisterCssStyles();
 
-        StyleBuilder
-            .Register(() => Style)
-            .Register(() => Visibility switch
-            {
-                BitVisibility.Hidden => "visibility:hidden",
-                BitVisibility.Collapsed => "display:none",
-                _ => string.Empty
-            });
+        // One registrar each for the parts every component shares, rather than one per part: every instance of every
+        // component allocated these delegates, and every build called them.
+        StyleBuilder.Register(BuildSharedStyle);
 
         RegisterCssClasses();
 
-        ClassBuilder
-              .Register(() => RootElementClass)
-              .Register(() => Disabled ? "bit-dis" : string.Empty)
-              .Register(() => Dir == BitDir.Rtl ? "bit-rtl" : string.Empty)
-              .Register(() => ForceAnimation ? "bit-fam" : string.Empty);
-
-        ClassBuilder.Register(() => Class);
+        ClassBuilder.Register(BuildSharedClasses);
 
         base.OnInitialized();
+    }
+
+    private void BuildSharedStyle(BitCssParts parts)
+    {
+        parts.Add(Style);
+        parts.Add(Visibility switch
+        {
+            BitVisibility.Hidden => "visibility:hidden",
+            BitVisibility.Collapsed => "display:none",
+            _ => null
+        });
+    }
+
+    private void BuildSharedClasses(BitCssParts parts)
+    {
+        parts.Add(RootElementClass);
+        parts.Add(Disabled, "bit-dis");
+        parts.Add(Dir == BitDir.Rtl, "bit-rtl");
+        parts.Add(ForceAnimation, "bit-fam");
+        parts.Add(Class);
     }
 
     protected override void OnAfterRender(bool firstRender)

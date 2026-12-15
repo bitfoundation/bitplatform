@@ -22,7 +22,7 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
     private string _calloutId = string.Empty;
     private string _overlayId = string.Empty;
     private string _hourInputId = string.Empty;
-    private string _timePickerId = string.Empty;
+    private string _TimePickerId => field ??= $"BitTimePicker-{UniqueId}";
     private string _errorId = string.Empty;
     private string _errorLabelId = string.Empty;
     private string _descriptionId = string.Empty;
@@ -993,61 +993,70 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
     // style on it until the callout is closed again.
     private bool HasFocus => _hasFocus || (IsOpen && Standalone is false);
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
         // A culture that writes right to left implies the direction of the picker as well, so a picker
         // that was given no explicit Dir still lays itself out the way its culture reads.
-        ClassBuilder.Register(() => BitCssClasses.CultureRtl(Dir, _culture));
+        parts.Add(BitCssClasses.CultureRtl(Dir, _culture));
 
         // Color and Size publish nothing while they are unset, which is what lets the stylesheet tell a default from
         // a choice: the public --bit-TimePicker-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(GetColorClass);
+        parts.Add(GetColorClass());
 
-        ClassBuilder.Register(GetSizeClass);
+        parts.Add(GetSizeClass());
 
-        ClassBuilder.Register(() => IconPlacement is BitPlacement.Start ? "bit-tpc-lic" : string.Empty);
+        parts.Add(IconPlacement is BitPlacement.Start, "bit-tpc-lic");
 
-        ClassBuilder.Register(() => Underlined ? "bit-tpc-und" : string.Empty);
+        parts.Add(Underlined, "bit-tpc-und");
 
-        ClassBuilder.Register(() => HasBorder is false ? "bit-tpc-nbd" : string.Empty);
+        parts.Add(HasBorder is false, "bit-tpc-nbd");
 
-        ClassBuilder.Register(() => Standalone ? "bit-tpc-sta" : string.Empty);
+        parts.Add(Standalone, "bit-tpc-sta");
 
-        ClassBuilder.Register(() => HasFocus ? $"bit-tpc-foc {Classes?.Focused}" : string.Empty);
+        if (HasFocus)
+        {
+            parts.Add($"bit-tpc-foc {Classes?.Focused}");
+        }
 
-        ClassBuilder.Register(() => Disabled is false && Required ? "bit-tpc-req" : string.Empty);
+        parts.Add(Disabled is false && Required, "bit-tpc-req");
 
         // A read-only picker is not a switched off one: the buttons of the callout carry the disabled
         // attribute there only to keep them from being pressed, and this class takes the look of one back
         // off them.
-        ClassBuilder.Register(() => Disabled is false && ReadOnly ? "bit-tpc-rdl" : string.Empty);
+        parts.Add(Disabled is false && ReadOnly, "bit-tpc-rdl");
     }
 
-    protected override void RegisterCssStyles()
-    {
-        StyleBuilder.Register(() => Styles?.Root);
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
 
-        StyleBuilder.Register(() => HasFocus ? Styles?.Focused : string.Empty);
+    private void BuildCssStyle(BitCssParts parts)
+    {
+        parts.Add(Styles?.Root);
+
+        if (HasFocus)
+        {
+            parts.Add(Styles?.Focused);
+        }
     }
 
     protected override void OnInitialized()
     {
-        _timePickerId = $"BitTimePicker-{UniqueId}";
-        _labelId = $"{_timePickerId}-label";
-        _inputId = $"{_timePickerId}-input";
-        _headerId = $"{_timePickerId}-header";
-        _footerId = $"{_timePickerId}-footer";
-        _calloutId = $"{_timePickerId}-callout";
-        _overlayId = $"{_timePickerId}-overlay";
-        _hourInputId = $"{_timePickerId}-hour-input";
-        _errorId = $"{_timePickerId}-error";
-        _errorLabelId = $"{_timePickerId}-error-label";
-        _descriptionId = $"{_timePickerId}-description";
-        _ariaDescriptionId = $"{_timePickerId}-aria-description";
-        _prefixId = $"{_timePickerId}-prefix";
-        _suffixId = $"{_timePickerId}-suffix";
+        _labelId = $"{_TimePickerId}-label";
+        _inputId = $"{_TimePickerId}-input";
+        _headerId = $"{_TimePickerId}-header";
+        _footerId = $"{_TimePickerId}-footer";
+        _calloutId = $"{_TimePickerId}-callout";
+        _overlayId = $"{_TimePickerId}-overlay";
+        _hourInputId = $"{_TimePickerId}-hour-input";
+        _errorId = $"{_TimePickerId}-error";
+        _errorLabelId = $"{_TimePickerId}-error-label";
+        _descriptionId = $"{_TimePickerId}-description";
+        _ariaDescriptionId = $"{_TimePickerId}-aria-description";
+        _prefixId = $"{_TimePickerId}-prefix";
+        _suffixId = $"{_TimePickerId}-suffix";
 
         SetDefaultValue();
 
@@ -1258,7 +1267,7 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
 
         await _js.BitCalloutToggleCallout(
             dotnetObj: _dotnetObj,
-            componentId: _timePickerId,
+            componentId: _TimePickerId,
             component: null,
             calloutId: _calloutId,
             callout: null,

@@ -37,15 +37,15 @@ public partial class BitCountryPicker : BitInputBase<BitCountry?>
     // type-ahead that moves it - the part of the list BitPhoneInput walks and searches the same way.
     private readonly BitCountryList _list = new();
 
-    private string _labelId = string.Empty;
-    private string _errorId = string.Empty;
-    private string _fieldId = string.Empty;
-    private string _descriptionId = string.Empty;
-    private string _searchId = string.Empty;
-    private string _listId = string.Empty;
-    private string _calloutId = string.Empty;
-    private string _overlayId = string.Empty;
-    private string _scrollContainerId = string.Empty;
+    private string _LabelId => field ??= $"BitCountryPicker-{UniqueId}-label";
+    private string _ErrorId => field ??= $"BitCountryPicker-{UniqueId}-error";
+    private string _FieldId => field ??= $"BitCountryPicker-{UniqueId}-field";
+    private string _DescriptionId => field ??= $"BitCountryPicker-{UniqueId}-description";
+    private string _SearchId => field ??= $"BitCountryPicker-{UniqueId}-search";
+    private string _ListId => field ??= $"BitCountryPicker-{UniqueId}-list";
+    private string _CalloutId => field ??= $"BitCountryPicker-{UniqueId}-callout";
+    private string _OverlayId => field ??= $"BitCountryPicker-{UniqueId}-overlay";
+    private string _ScrollContainerId => field ??= $"BitCountryPicker-{UniqueId}-scroll-container";
 
     private ElementReference _searchInputRef;
     private DotNetObjectReference<BitCountryPicker>? _dotnetObj;
@@ -466,28 +466,30 @@ public partial class BitCountryPicker : BitInputBase<BitCountry?>
 
     protected override string RootElementClass => "bit-cnp";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
-        ClassBuilder.Register(() => NoBorder ? "bit-cnp-nbd" : string.Empty);
+        parts.Add(NoBorder, "bit-cnp-nbd");
 
-        ClassBuilder.Register(() => Underlined ? "bit-cnp-und" : string.Empty);
+        parts.Add(Underlined, "bit-cnp-und");
 
-        ClassBuilder.Register(() => ReadOnly ? "bit-cnp-rdo" : string.Empty);
+        parts.Add(ReadOnly, "bit-cnp-rdo");
 
-        ClassBuilder.Register(() => Disabled is false && Required ? "bit-cnp-req" : string.Empty);
+        parts.Add(Disabled is false && Required, "bit-cnp-req");
 
-        ClassBuilder.Register(() => _hasFocus ? "bit-cnp-fcs" : string.Empty);
+        parts.Add(_hasFocus, "bit-cnp-fcs");
 
         // Size, Color, Background and Border publish nothing while they are unset, which is what lets the stylesheet
         // tell a default from a choice: the public --bit-CountryPicker-* variables restyle the default and never an
         // explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-cnp"));
+        parts.Add(BitCssClasses.Size(Size, "bit-cnp"));
 
-        ClassBuilder.Register(() => ColorClass ?? string.Empty);
+        parts.Add(ColorClass ?? string.Empty);
 
-        ClassBuilder.Register(() => Background switch
+        parts.Add(Background switch
         {
             BitColorKind.Primary => "bit-cnp-bpr",
             BitColorKind.Secondary => "bit-cnp-bse",
@@ -496,7 +498,7 @@ public partial class BitCountryPicker : BitInputBase<BitCountry?>
             _ => string.Empty
         });
 
-        ClassBuilder.Register(() => Border switch
+        parts.Add(Border switch
         {
             BitColorKind.Primary => "bit-cnp-brp",
             BitColorKind.Secondary => "bit-cnp-brs",
@@ -506,9 +508,11 @@ public partial class BitCountryPicker : BitInputBase<BitCountry?>
         });
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     protected override void OnInitialized()
@@ -517,15 +521,6 @@ public partial class BitCountryPicker : BitInputBase<BitCountry?>
         // it is most likely to hand every picker under it.
         CascadingParameters?.UpdateParameters(this);
 
-        _labelId = $"BitCountryPicker-{UniqueId}-label";
-        _errorId = $"BitCountryPicker-{UniqueId}-error";
-        _fieldId = $"BitCountryPicker-{UniqueId}-field";
-        _descriptionId = $"BitCountryPicker-{UniqueId}-description";
-        _searchId = $"BitCountryPicker-{UniqueId}-search";
-        _listId = $"BitCountryPicker-{UniqueId}-list";
-        _calloutId = $"BitCountryPicker-{UniqueId}-callout";
-        _overlayId = $"BitCountryPicker-{UniqueId}-overlay";
-        _scrollContainerId = $"BitCountryPicker-{UniqueId}-scroll-container";
 
         // The list is built before the defaults are applied, since a default is the country of the list that carries
         // its ISO code - the one with the name the list shows (a translated one, say) - and none at all when the
@@ -770,7 +765,7 @@ public partial class BitCountryPicker : BitInputBase<BitCountry?>
     // The field is named by the visible label; aria-labelledby takes precedence over aria-label, so it is only
     // pointed at while no name of its own was given. A field with neither is still named, since a combobox has no
     // name to take from its content.
-    private string? FieldLabelledBy => HasLabel && AriaLabel.HasNoValue() ? _labelId : null;
+    private string? FieldLabelledBy => HasLabel && AriaLabel.HasNoValue() ? _LabelId : null;
 
     private string? FieldAriaLabel => FieldLabelledBy is null ? (AriaLabel ?? "Country") : null;
 
@@ -811,8 +806,8 @@ public partial class BitCountryPicker : BitInputBase<BitCountry?>
             var ids = string.Join(' ', new[]
             {
                 GetSplattedInputAttribute("aria-describedby"),
-                HasErrorLine ? _errorId : null,
-                HasDescription ? _descriptionId : null
+                HasErrorLine ? _ErrorId : null,
+                HasDescription ? _DescriptionId : null
             }.Where(id => id.HasValue()));
 
             return ids.HasValue() ? ids : null;
@@ -824,7 +819,7 @@ public partial class BitCountryPicker : BitInputBase<BitCountry?>
     // being overwritten by the explicit attribute of the field.
     private string? AriaInvalid => IsInvalid ? "true" : GetSplattedInputAttribute("aria-invalid");
 
-    private string GetOptionId(int index) => $"{_calloutId}-opt-{index}";
+    private string GetOptionId(int index) => $"{_CalloutId}-opt-{index}";
 
     // The display is written here rather than in the stylesheet because it is what the component toggles the layer
     // with, and Styles.Overlay is appended after it so a value written for the overlay still wins.
@@ -1216,16 +1211,16 @@ public partial class BitCountryPicker : BitInputBase<BitCountry?>
         // apart as the rootId.
         await _js.BitCalloutToggleCallout(
             dotnetObj: _dotnetObj!,
-            componentId: _fieldId,
+            componentId: _FieldId,
             component: null,
-            calloutId: _calloutId,
+            calloutId: _CalloutId,
             callout: null,
-            overlayId: _overlayId,
+            overlayId: _OverlayId,
             isCalloutOpen: shown,
             responsiveMode: Responsive ? BitResponsiveMode.Panel : BitResponsiveMode.None,
             dropDirection: DropDirection,
             isRtl: ExplicitRtl,
-            scrollContainerId: _scrollContainerId,
+            scrollContainerId: _ScrollContainerId,
             scrollOffset: NoSearchBox ? 0 : 32,
             headerId: "",
             footerId: "",
@@ -1235,7 +1230,7 @@ public partial class BitCountryPicker : BitInputBase<BitCountry?>
             maxHeight: MaxHeight is > 0 ? MaxHeight.Value : 0,
             dismissOnFocusLeave: true,
             rootId: _Id,
-            tabOutTriggerId: tabOut ? _fieldId : "");
+            tabOutTriggerId: tabOut ? _FieldId : "");
 
         // Registered in the same call that showed the list, after the same lookups the showing depends on.
         _tabOutRegistered = tabOut;
@@ -1363,7 +1358,7 @@ public partial class BitCountryPicker : BitInputBase<BitCountry?>
             // First, so that nothing failing after it can leave the listeners of an open list behind: clearing the
             // callout takes back the tab order and the focus watch its toggle registered along with it.
             _tabOutRegistered = false;
-            await _js.BitCalloutClearCallout(_calloutId);
+            await _js.BitCalloutClearCallout(_CalloutId);
 
             if (_fieldKeysWired)
             {
@@ -1382,4 +1377,9 @@ public partial class BitCountryPicker : BitInputBase<BitCountry?>
             _dotnetObj?.Dispose();
         }
     }
+
+
+
+    // The callout finds the root by its id (rootId) to carry its variables and theme to the popup.
+    internal override bool _NeedsRootId => true;
 }

@@ -459,34 +459,50 @@ public partial class BitTooltip : BitComponentBase
 
     protected override string RootElementClass => "bit-ttp";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
-        ClassBuilder.Register(() => FullWidth ? "bit-ttp-flw" : string.Empty);
+        parts.Add(FullWidth, "bit-ttp-flw");
 
-        ClassBuilder.Register(() => Interactive ? "bit-ttp-itr" : string.Empty);
+        parts.Add(Interactive, "bit-ttp-itr");
 
-        ClassBuilder.Register(() => NoAnimation ? "bit-ttp-nan" : string.Empty);
+        parts.Add(NoAnimation, "bit-ttp-nan");
 
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-ttp"));
+        parts.Add(BitCssClasses.Size(Size, "bit-ttp"));
 
-        ClassBuilder.Register(() => BitCssClasses.Color(Color, "bit-ttp"));
+        parts.Add(BitCssClasses.Color(Color, "bit-ttp"));
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
 
         // The three measurements the placement rules read. They are declared on the root element, so a
         // value handed over here beats the default the stylesheet leaves on that same element.
-        StyleBuilder.Register(() => Offset.HasValue ? FormattableString.Invariant($"--bit-ttp-offset:{Offset.Value}px") : string.Empty);
+        if (Offset.HasValue)
+        {
+            parts.Add(FormattableString.Invariant($"--bit-ttp-offset:{Offset.Value}px"));
+        }
 
-        StyleBuilder.Register(() => ArrowSize.HasValue ? $"--bit-ttp-arrow-size:{ArrowSize.Value}px" : string.Empty);
+        if (ArrowSize.HasValue)
+        {
+            parts.Add($"--bit-ttp-arrow-size:{ArrowSize.Value}px");
+        }
 
-        StyleBuilder.Register(() => MaxWidth.HasValue() ? $"--bit-ttp-max-width:{MaxWidth}" : string.Empty);
+        if (MaxWidth.HasValue())
+        {
+            parts.Add($"--bit-ttp-max-width:{MaxWidth}");
+        }
 
-        StyleBuilder.Register(() => ZIndex.HasValue ? FormattableString.Invariant($"--bit-ttp-zindex:{ZIndex.Value}") : string.Empty);
+        if (ZIndex.HasValue)
+        {
+            parts.Add(FormattableString.Invariant($"--bit-ttp-zindex:{ZIndex.Value}"));
+        }
     }
 
     protected override async Task OnInitializedAsync()
@@ -1086,4 +1102,9 @@ public partial class BitTooltip : BitComponentBase
 
         return $"{visibility}{side} {alignment}";
     }
+
+
+
+    // The tooltip script finds its anchor, the root, by its id.
+    internal override bool _NeedsRootId => true;
 }

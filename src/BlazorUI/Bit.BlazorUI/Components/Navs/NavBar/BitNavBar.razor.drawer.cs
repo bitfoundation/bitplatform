@@ -9,7 +9,7 @@ public partial class BitNavBar<TItem>
     // in CSS pixels: about the slop the browsers give a tap before they take it for a drag.
     private const double OverlayTapSlop = 10;
 
-    private string? _drawerId;
+    private string _DrawerId => field ??= $"BitNavBar-{UniqueId}-drawer";
     private bool _isDrawer;
     private bool _screenChecked;
     private BitScreenQuery? _checkedBreakpoint;
@@ -125,8 +125,6 @@ public partial class BitNavBar<TItem>
 
     private void InitDrawer()
     {
-        _drawerId = $"BitNavBar-{UniqueId}-drawer";
-
         _onOverlayTouchStart = EventCallback.Factory.Create<TouchEventArgs>(new object(), HandleOnOverlayTouchStart);
         _onDrawerKeyDown = EventCallback.Factory.Create<KeyboardEventArgs>(new object(), HandleOnDrawerKeyDown);
         _onToggleKeyDown = EventCallback.Factory.Create<KeyboardEventArgs>(new object(), HandleOnToggleKeyDown);
@@ -188,7 +186,7 @@ public partial class BitNavBar<TItem>
 
             try
             {
-                await _js.BitMediaQuerySetup(_drawerId!, null, null, query.ToString(), BitMediaQuery.ToScriptBreakpoints(CascadingTheme), _screenDotnetObj);
+                await _js.BitMediaQuerySetup(_DrawerId!, null, null, query.ToString(), BitMediaQuery.ToScriptBreakpoints(CascadingTheme), _screenDotnetObj);
             }
             catch (JSDisconnectedException)
             {
@@ -201,7 +199,7 @@ public partial class BitNavBar<TItem>
 
             try
             {
-                await _js.BitMediaQueryDispose(_drawerId!);
+                await _js.BitMediaQueryDispose(_DrawerId!);
             }
             catch (JSDisconnectedException) { } // the circuit is gone, and the listener with it
         }
@@ -404,7 +402,7 @@ public partial class BitNavBar<TItem>
 
         try
         {
-            await _js.BitUtilsSetupFocusTrap(_drawerId!);
+            await _js.BitUtilsSetupFocusTrap(_DrawerId!);
         }
         catch (JSDisconnectedException) { } // the circuit is gone, and the drawer with it
     }
@@ -419,7 +417,7 @@ public partial class BitNavBar<TItem>
 
         try
         {
-            await _js.BitUtilsDisposeFocusTrap(_drawerId!);
+            await _js.BitUtilsDisposeFocusTrap(_DrawerId!);
         }
         catch (JSDisconnectedException) { } // the circuit is gone, and the drawer with it
     }
@@ -432,7 +430,7 @@ public partial class BitNavBar<TItem>
 
         try
         {
-            await _js.BitUtilsStoreFocus(_drawerId!, scopeId: _drawerId);
+            await _js.BitUtilsStoreFocus(_DrawerId!, scopeId: _DrawerId);
         }
         catch (JSDisconnectedException) { } // the circuit is gone, and the drawer with it
     }
@@ -449,7 +447,7 @@ public partial class BitNavBar<TItem>
 
         try
         {
-            await _js.BitUtilsRestoreFocus(_drawerId!, onlyWhenLost: true, scopeId: _drawerId);
+            await _js.BitUtilsRestoreFocus(_DrawerId!, onlyWhenLost: true, scopeId: _DrawerId);
         }
         catch (JSDisconnectedException) { } // the circuit is gone, and the drawer with it
     }
@@ -463,7 +461,7 @@ public partial class BitNavBar<TItem>
 
         try
         {
-            await _js.BitUtilsForgetFocus(_drawerId!);
+            await _js.BitUtilsForgetFocus(_DrawerId!);
         }
         catch (JSDisconnectedException) { } // the circuit is gone, and the drawer with it
     }
@@ -478,11 +476,11 @@ public partial class BitNavBar<TItem>
         {
             if (AppShellContainer.HasValue)
             {
-                await _js.BitUtilsLockScroll(_drawerId!, AppShellContainer.Value);
+                await _js.BitUtilsLockScroll(_DrawerId!, AppShellContainer.Value);
             }
             else
             {
-                await _js.BitUtilsLockScroll(_drawerId!);
+                await _js.BitUtilsLockScroll(_DrawerId!);
             }
         }
         catch (JSDisconnectedException) { } // the circuit is gone, and the drawer with it
@@ -496,7 +494,7 @@ public partial class BitNavBar<TItem>
 
         try
         {
-            await _js.BitUtilsUnlockScroll(_drawerId!);
+            await _js.BitUtilsUnlockScroll(_DrawerId!);
         }
         catch (JSDisconnectedException) { } // the circuit is gone, and the drawer with it
     }
@@ -517,7 +515,7 @@ public partial class BitNavBar<TItem>
             {
                 _screenListened = false;
 
-                await _js.BitMediaQueryDispose(_drawerId!);
+                await _js.BitMediaQueryDispose(_DrawerId!);
             }
         }
         catch (JSDisconnectedException) { } // the circuit is gone, and the listener with it

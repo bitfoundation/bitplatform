@@ -35,13 +35,16 @@ public class BitShimmerTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitShimmerShouldRenderTheDefaultIdOnTheRoot()
+    public void BitShimmerShouldRenderTheUniqueIdOnTheRootOnlyWhenAutoIdAsksForIt()
     {
+        // Nothing reads the id of a shimmer, so it renders none of its own unless AutoId asks for one.
         var component = RenderComponent<BitShimmer>();
 
-        var root = component.Find(".bit-smr");
+        Assert.IsFalse(component.Find(".bit-smr").HasAttribute("id"));
 
-        Assert.AreEqual(component.Instance.UniqueId, root.GetAttribute("id"));
+        component.Render(parameters => parameters.Add(p => p.AutoId, true));
+
+        Assert.AreEqual(component.Instance.UniqueId, component.Find(".bit-smr").GetAttribute("id"));
     }
 
     [TestMethod]

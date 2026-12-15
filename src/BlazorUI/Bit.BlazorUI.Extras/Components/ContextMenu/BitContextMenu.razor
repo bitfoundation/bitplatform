@@ -7,10 +7,10 @@
    can reach it and open the menu, unless the page says otherwise (TabIndex). A right-click is taken from the browser
    only while there is a menu to show instead. *@
 <div @ref="RootElement" @attributes="HtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()"
+     dir="@Dir.ToHtmlDir()"
      tabindex="@(TabIndex ?? (Disabled ? null : "0"))"
      @oncontextmenu="HandleOnContextMenu"
      @oncontextmenu:preventDefault="Disabled is false"
@@ -24,7 +24,7 @@
    handler above and moves the open menu, and any other click or right-click on the page dismisses it. *@
 <BitMenuButton @ref="_menuButton"
                TItem="TItem"
-               Id="@_menuButtonId"
+               Id="@_MenuButtonId"
                Visibility="BitVisibility.Collapsed"
                NoOverlay
                AriaLabel="@(AriaLabel ?? DefaultAriaLabel)"

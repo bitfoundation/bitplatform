@@ -14,11 +14,11 @@
    guessing: a grid without them must leave Ctrl+A and Ctrl+C to the browser. *@
 <div @ref="RootElement"
      @attributes="DisabledAwareHtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      tabindex="@TabIndex"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()"
+     dir="@Dir.ToHtmlDir()"
      data-bit-dtg-copy="@(ClipboardCopy ? "true" : null)"
      data-bit-dtg-select-all="@(Disabled is false && SelectionMode == BitSelectionMode.Multiple ? "true" : null)">
 

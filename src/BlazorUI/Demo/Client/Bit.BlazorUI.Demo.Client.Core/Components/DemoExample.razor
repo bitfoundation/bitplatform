@@ -76,7 +76,7 @@ else
                    What the panel holds is only mounted once the reader has actually asked for it. A
                    page like DataGrid or Dropdown carries 50-130KB of sample source across its examples,
                    and putting all of it in the document - in the prerendered HTML, in the render tree,
-                   and through a Prism pass on boot - for panels most readers never open is the single
+                   and through a highlighting pass - for panels most readers never open is the single
                    most expensive thing these pages do. Once mounted it stays mounted, so closing the
                    panel again still has something to animate shut. *@
                 <div class="code-panel" inert="@(showCode is false)">
@@ -98,9 +98,9 @@ else
                             @* One tab per file, and none at all for the single sample nearly every
                                example is - the strip would then be a control over nothing. Every pane
                                is in the DOM from the moment the panel is mounted rather than only the
-                               selected one: it is what lets the one Prism pass this example ever runs
-                               tokenize all of them, and hidden keeps the rest out of the tab order,
-                               out of the accessibility tree and out of find-in-page. *@
+                               selected one, so switching tabs never re-highlights a file, and hidden
+                               keeps the rest out of the tab order, out of the accessibility tree and
+                               out of find-in-page. *@
                             @if (_codePanes.Length > 1)
                             {
                                 <div class="code-tabs" role="tablist" aria-label="@($"{Title} source files")">
@@ -138,33 +138,12 @@ else
                                      role="@(_codePanes.Length > 1 ? "tabpanel" : null)"
                                      aria-labelledby="@(_codePanes.Length > 1 ? $"{_codeTabIdPrefix}-tab-{index}" : null)"
                                      hidden="@(index != _selectedCodePane)">
-                                    @if (pane.File is { } file)
-                                    {
-                                        <pre class="code"><code class="@file.HighlightClass">@file.Code.Trim()</code></pre>
-                                    }
-                                    else
-                                    {
-                                        @* Deliberately not re-indented. Blazor drops a whitespace-only
-                                           text node, so the lines that are markup may sit anywhere -
-                                           but the two that open and close the @code block are literal
-                                           text inside a <pre>, and their leading spaces would be the
-                                           reader's. *@
-                            <pre class="code">
-
-                <code class="language-cshtml">
-                    @RazorCode?.Trim()
-                </code>
-
-                @if (CsharpCode.HasValue())
-                {
-                    <code class="language-csharp">
-&#64code {
-    @CsharpCode?.Trim().Replace("\n", "\n    ")
-}
-                    </code>
-                }
-            </pre>
-                                    }
+                                    @* The panel draws its own copy button and its own tabs, which name the file,
+                                       so the block shows the highlighted code alone. *@
+                                    <BitCodeBlock Code="@pane.Code"
+                                                  Language="@pane.Language"
+                                                  ShowCopyButton="false"
+                                                  ShowLanguage="false" />
                                 </div>
                             }
                         </div>

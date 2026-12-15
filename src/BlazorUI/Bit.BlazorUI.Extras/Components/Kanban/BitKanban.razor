@@ -9,11 +9,11 @@
    items of a horizontal BitSortable, dragged by their headers. The Disabled of the board only takes the dragging away:
    the cards stay live, so the page's handlers on the board stay as they are (HtmlAttributes). *@
 <div @ref="RootElement" @attributes="HtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      role="group"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()"
+     dir="@Dir.ToHtmlDir()"
      aria-label="@AriaLabel">
     @if (ShowSearchBox)
     {

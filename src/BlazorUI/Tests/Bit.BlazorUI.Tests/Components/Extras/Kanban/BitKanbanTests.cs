@@ -354,6 +354,18 @@ public class BitKanbanTests : BitSortableTestContext
         => board.FindAll(".bit-kbn-col").Select(c => c.GetAttribute("data-bit-kbn-column")).ToList();
 
     [TestMethod]
+    public void TheListsFollowTheBoardToANewId_EachKeepingItsNumber()
+    {
+        var board = RenderBoard(Cards(), p => p.Add(c => c.Id, "kbn"));
+
+        Assert.AreSequenceEqual(["kbn-c0", "kbn-c1", "kbn-c2"], board.FindComponents<BitSortable<Card>>().Select(l => l.Instance.Id).ToList());
+
+        board.Render(p => p.Add(c => c.Id, "board"));
+
+        Assert.AreSequenceEqual(["board-c0", "board-c1", "board-c2"], board.FindComponents<BitSortable<Card>>().Select(l => l.Instance.Id).ToList());
+    }
+
+    [TestMethod]
     public async Task ReorderColumns_MovesAColumnByTheColumnsSortable_AndTheCardsStayInTheirLists()
     {
         var cards = Cards();

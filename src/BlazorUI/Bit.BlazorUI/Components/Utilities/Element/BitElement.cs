@@ -247,10 +247,10 @@ public partial class BitElement : BitComponentBase
         // reach of the pointer and the keyboard both, so a disabled element of any tag leaves the splatted handlers of
         // the events that activate an element out rather than run them for a state it announces as unavailable.
         builder.AddMultipleAttributes(1, RuntimeHelpers.TypeCheck(DisabledAwareHtmlAttributes));
-        builder.AddAttribute(2, "id", Id.HasValue() ? Id : (GetSplattedAttribute("id") ?? _Id));
+        builder.AddAttribute(2, "id", Id.HasValue() ? Id : (GetSplattedAttribute("id") ?? _RootId));
         builder.AddAttribute(3, "style", JoinStyles(GetSplattedAttribute("style"), StyleBuilder.Value));
         builder.AddAttribute(4, "class", JoinClasses(ClassBuilder.Value, GetSplattedAttribute("class")));
-        builder.AddAttribute(5, "dir", Dir?.ToString().ToLowerInvariant() ?? GetSplattedAttribute("dir"));
+        builder.AddAttribute(5, "dir", Dir.ToHtmlDir() ?? GetSplattedAttribute("dir"));
         // A tag HTML has no disabled attribute for keeps its keyboard tab stop while it is disabled, and the pointer
         // events the disabled class turns off are only one of the two ways to reach it, so the tab stop goes as well.
         builder.AddAttribute(6, "tabindex", Disabled && nativelyDisabled is false

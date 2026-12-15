@@ -623,20 +623,22 @@ public partial class BitPersona : BitComponentBase
 
     protected override string RootElementClass => "bit-prs";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
-        ClassBuilder.Register(() => FullWidth ? "bit-prs-fwi" : string.Empty);
+        parts.Add(FullWidth, "bit-prs-fwi");
 
-        ClassBuilder.Register(() => Reversed ? "bit-prs-rvs" : string.Empty);
+        parts.Add(Reversed, "bit-prs-rvs");
 
-        ClassBuilder.Register(() => Vertical ? "bit-prs-vrt" : string.Empty);
+        parts.Add(Vertical, "bit-prs-vrt");
 
         // The size class lays out every part of the persona, so an unset Size still renders one - Size48's. What
         // it publishes for the gap and the active ring is handed over as a choice only by bit-prs-ssz, which an
         // explicit Size alone adds: the public --bit-Persona-* variables restyle the default and never a choice.
-        ClassBuilder.Register(() => Size switch
+        parts.Add(Size switch
         {
             BitPersonaSize.Size8 => "bit-prs-s8",
             BitPersonaSize.Size24 => "bit-prs-s24",
@@ -650,21 +652,23 @@ public partial class BitPersona : BitComponentBase
             _ => string.Empty
         });
 
-        ClassBuilder.Register(() => HasExplicitSize ? "bit-prs-ssz" : string.Empty);
+        parts.Add(HasExplicitSize, "bit-prs-ssz");
 
-        ClassBuilder.Register(() => HasClickableCoin ? "bit-prs-iac" : string.Empty);
+        parts.Add(HasClickableCoin, "bit-prs-iac");
 
-        ClassBuilder.Register(() => HasImage ? "bit-prs-him" : string.Empty);
+        parts.Add(HasImage, "bit-prs-him");
 
         // CoinColor (or the color AutoCoinColor picks) and Shape (or Squared) publish nothing while they are unset,
         // which is what lets the stylesheet tell a default from a choice: the public --bit-Persona-coin-* variables
         // restyle the default and never an explicit value.
-        ClassBuilder.Register(() => Size is BitPersonaSize.Size8 ? string.Empty
-                                  : CoinColor is not null ? GetCoinColorClass(CoinColor.Value)
-                                  : AutoCoinColor ? GetAutoCoinColorClass()
-                                  : string.Empty);
+        if ((Size is BitPersonaSize.Size8) is false)
+        {
+            parts.Add(CoinColor is not null ? GetCoinColorClass(CoinColor.Value)
+                    : AutoCoinColor ? GetAutoCoinColorClass()
+                    : string.Empty);
+        }
 
-        ClassBuilder.Register(() => (Shape ?? (Squared ? BitShape.Rounded : (BitShape?)null)) switch
+        parts.Add((Shape ?? (Squared ? BitShape.Rounded : (BitShape?)null)) switch
         {
             BitShape.Pill => "bit-prs-cir",
             BitShape.Rounded => "bit-prs-sqr",
@@ -672,21 +676,26 @@ public partial class BitPersona : BitComponentBase
             _ => string.Empty
         });
 
-        ClassBuilder.Register(() => (Active && Size is not BitPersonaSize.Size8) ? ActiveAppearance switch
+        if (Active && Size is not BitPersonaSize.Size8)
         {
-            BitPersonaActiveAppearance.Shadow => "bit-prs-ash",
-            BitPersonaActiveAppearance.RingShadow => "bit-prs-ars",
-            _ => "bit-prs-arg"
-        } : string.Empty);
+            parts.Add(ActiveAppearance switch
+            {
+                BitPersonaActiveAppearance.Shadow => "bit-prs-ash",
+                BitPersonaActiveAppearance.RingShadow => "bit-prs-ars",
+                _ => "bit-prs-arg"
+            });
+        }
 
-        ClassBuilder.Register(() => (Inactive && Active is false && Size is not BitPersonaSize.Size8) ? "bit-prs-ina" : string.Empty);
+        parts.Add(Inactive && Active is false && Size is not BitPersonaSize.Size8, "bit-prs-ina");
 
-        ClassBuilder.Register(() => ShowSecondaryText ? "bit-prs-sst" : string.Empty);
+        parts.Add(ShowSecondaryText, "bit-prs-sst");
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     protected override void OnParametersSet()

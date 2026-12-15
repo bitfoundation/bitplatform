@@ -8,10 +8,10 @@
          role="@_Role"
          aria-label="@AriaLabel"
          @attributes="HtmlAttributes"
-         id="@_Id"
+         id="@_RootId"
          style="@StyleBuilder.Value"
          class="@ClassBuilder.Value @(State.ReadOnly ? "bit-bfc-readonly" : null) @(State.CanAdd ? null : "bit-bfc-no-add") @(State.IsRtl ? "bit-bfc-rtl" : null)"
-         dir="@ResolvedDir.ToString().ToLowerInvariant()">
+         dir="@ResolvedDir.ToHtmlDir()">
         @if (HideHeader is false)
         {
             <_BitFcHeader />

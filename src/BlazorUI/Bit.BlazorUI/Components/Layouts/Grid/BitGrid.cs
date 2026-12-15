@@ -552,23 +552,27 @@ public partial class BitGrid : BitComponentBase
 
     protected override string RootElementClass => "bit-grd";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => NoWrap ? "bit-grd-nwr" : string.Empty);
+        parts.Add(NoWrap, "bit-grd-nwr");
 
-        ClassBuilder.Register(() => Reversed ? "bit-grd-rev" : string.Empty);
+        parts.Add(Reversed, "bit-grd-rev");
 
-        ClassBuilder.Register(() => Container ? "bit-grd-cnq" : string.Empty);
+        parts.Add(Container, "bit-grd-cnq");
 
-        ClassBuilder.Register(() => Grow ? "bit-grd-grw" : string.Empty);
+        parts.Add(Grow, "bit-grd-grw");
 
         // The class is what turns the minimum width on, so it is only handed out alongside a width to read.
-        ClassBuilder.Register(() => MinItemWidth.HasValue() ? "bit-grd-mnw" : string.Empty);
+        parts.Add(MinItemWidth.HasValue(), "bit-grd-mnw");
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => _JustifyContent switch
+        parts.Add(_JustifyContent switch
         {
             BitAlignment.Start => "justify-content:flex-start",
             BitAlignment.End => "justify-content:flex-end",
@@ -579,7 +583,7 @@ public partial class BitGrid : BitComponentBase
             _ => string.Empty
         });
 
-        StyleBuilder.Register(() => _AlignItems switch
+        parts.Add(_AlignItems switch
         {
             BitAlignment.Start => "align-items:flex-start",
             BitAlignment.End => "align-items:flex-end",
@@ -593,7 +597,7 @@ public partial class BitGrid : BitComponentBase
         // apart, so every member but Baseline means something to it. Baseline is written out as it was given
         // rather than swallowed here, and a flex container, which has no baseline behavior for align-content,
         // drops the declaration on its own.
-        StyleBuilder.Register(() => AlignContent switch
+        parts.Add(AlignContent switch
         {
             BitAlignment.Start => "align-content:flex-start",
             BitAlignment.End => "align-content:flex-end",
@@ -611,42 +615,45 @@ public partial class BitGrid : BitComponentBase
         // changes its column count or its spacing relays its items out without any of them having to be told.
         // A default of no columns would leave every item that named no span of its own with no width and no way
         // of saying so, since only an item can ask to be hidden, so the default falls back to a single column.
-        StyleBuilder.Register(() => $"--bit-grd-span:{Math.Max(1, Span).ToString(CultureInfo.InvariantCulture)}");
+        parts.Add($"--bit-grd-span:{Math.Max(1, Span).ToString(CultureInfo.InvariantCulture)}");
         // The column count is only declared once it was asked for, so a grid left at the default follows the public
         // --bit-Grid-columns variable the stylesheet falls back to. It is read off the value alone, which is what
         // resets the builder, so a count that comes or goes between renders is never left behind in the style.
-        StyleBuilder.Register(() => GetColumnsVar(null, Columns));
+        parts.Add(GetColumnsVar(null, Columns));
         // A grid that was told nothing about its spacing declares none, and the stylesheet resolves the gap from
         // the public variables and the spacing unit of the theme instead.
-        StyleBuilder.Register(() => GetSpacingVar("--bit-grd-cgap", HorizontalSpacing));
-        StyleBuilder.Register(() => GetSpacingVar("--bit-grd-rgap", VerticalSpacing));
+        parts.Add(GetSpacingVar("--bit-grd-cgap", HorizontalSpacing));
+        parts.Add(GetSpacingVar("--bit-grd-rgap", VerticalSpacing));
 
-        StyleBuilder.Register(() => MinItemWidth.HasValue() ? $"--bit-grd-mnw:{GetLength(MinItemWidth!)}" : string.Empty);
+        if (MinItemWidth.HasValue())
+        {
+            parts.Add($"--bit-grd-mnw:{GetLength(MinItemWidth!)}");
+        }
 
         // Only the breakpoints that were asked for are declared. The stylesheet chains every other one to the
         // breakpoint below it, which is what carries a value upwards and makes these mobile first.
-        StyleBuilder.Register(() => GetColumnsVar("xs", ColumnsXs));
-        StyleBuilder.Register(() => GetColumnsVar("sm", ColumnsSm));
-        StyleBuilder.Register(() => GetColumnsVar("md", ColumnsMd));
-        StyleBuilder.Register(() => GetColumnsVar("lg", ColumnsLg));
-        StyleBuilder.Register(() => GetColumnsVar("xl", ColumnsXl));
-        StyleBuilder.Register(() => GetColumnsVar("xxl", ColumnsXxl));
+        parts.Add(GetColumnsVar("xs", ColumnsXs));
+        parts.Add(GetColumnsVar("sm", ColumnsSm));
+        parts.Add(GetColumnsVar("md", ColumnsMd));
+        parts.Add(GetColumnsVar("lg", ColumnsLg));
+        parts.Add(GetColumnsVar("xl", ColumnsXl));
+        parts.Add(GetColumnsVar("xxl", ColumnsXxl));
 
         // The same chain for the room between the items. The spacing of one axis outranks the spacing of both
         // axes at the same breakpoint, exactly as it does at the base of the chain.
-        StyleBuilder.Register(() => GetSpacingVar("c", "xs", HorizontalSpacingXs, SpacingXs));
-        StyleBuilder.Register(() => GetSpacingVar("c", "sm", HorizontalSpacingSm, SpacingSm));
-        StyleBuilder.Register(() => GetSpacingVar("c", "md", HorizontalSpacingMd, SpacingMd));
-        StyleBuilder.Register(() => GetSpacingVar("c", "lg", HorizontalSpacingLg, SpacingLg));
-        StyleBuilder.Register(() => GetSpacingVar("c", "xl", HorizontalSpacingXl, SpacingXl));
-        StyleBuilder.Register(() => GetSpacingVar("c", "xxl", HorizontalSpacingXxl, SpacingXxl));
+        parts.Add(GetSpacingVar("c", "xs", HorizontalSpacingXs, SpacingXs));
+        parts.Add(GetSpacingVar("c", "sm", HorizontalSpacingSm, SpacingSm));
+        parts.Add(GetSpacingVar("c", "md", HorizontalSpacingMd, SpacingMd));
+        parts.Add(GetSpacingVar("c", "lg", HorizontalSpacingLg, SpacingLg));
+        parts.Add(GetSpacingVar("c", "xl", HorizontalSpacingXl, SpacingXl));
+        parts.Add(GetSpacingVar("c", "xxl", HorizontalSpacingXxl, SpacingXxl));
 
-        StyleBuilder.Register(() => GetSpacingVar("r", "xs", VerticalSpacingXs, SpacingXs));
-        StyleBuilder.Register(() => GetSpacingVar("r", "sm", VerticalSpacingSm, SpacingSm));
-        StyleBuilder.Register(() => GetSpacingVar("r", "md", VerticalSpacingMd, SpacingMd));
-        StyleBuilder.Register(() => GetSpacingVar("r", "lg", VerticalSpacingLg, SpacingLg));
-        StyleBuilder.Register(() => GetSpacingVar("r", "xl", VerticalSpacingXl, SpacingXl));
-        StyleBuilder.Register(() => GetSpacingVar("r", "xxl", VerticalSpacingXxl, SpacingXxl));
+        parts.Add(GetSpacingVar("r", "xs", VerticalSpacingXs, SpacingXs));
+        parts.Add(GetSpacingVar("r", "sm", VerticalSpacingSm, SpacingSm));
+        parts.Add(GetSpacingVar("r", "md", VerticalSpacingMd, SpacingMd));
+        parts.Add(GetSpacingVar("r", "lg", VerticalSpacingLg, SpacingLg));
+        parts.Add(GetSpacingVar("r", "xl", VerticalSpacingXl, SpacingXl));
+        parts.Add(GetSpacingVar("r", "xxl", VerticalSpacingXxl, SpacingXxl));
     }
 
     protected override void OnParametersSet()
@@ -676,7 +683,7 @@ public partial class BitGrid : BitComponentBase
                 rootBuilder.AddAttribute(1, "role", "list");
             }
             rootBuilder.AddMultipleAttributes(2, RuntimeHelpers.TypeCheck(HtmlAttributes));
-            rootBuilder.AddAttribute(3, "id", _Id);
+            rootBuilder.AddAttribute(3, "id", _RootId);
             // A null value still drops the attribute of the same name that came out of HtmlAttributes, so an
             // unset parameter is only written when it carries a value and a splatted one is left alone otherwise.
             if (AriaLabel is not null)
@@ -691,7 +698,7 @@ public partial class BitGrid : BitComponentBase
             rootBuilder.AddAttribute(7, "class", ClassBuilder.Value);
             if (Dir is not null)
             {
-                rootBuilder.AddAttribute(8, "dir", Dir.Value.ToString().ToLowerInvariant());
+                rootBuilder.AddAttribute(8, "dir", Dir.ToHtmlDir());
             }
             rootBuilder.AddElementReferenceCapture(9, v => RootElement = v);
             rootBuilder.AddContent(10, ChildContent);

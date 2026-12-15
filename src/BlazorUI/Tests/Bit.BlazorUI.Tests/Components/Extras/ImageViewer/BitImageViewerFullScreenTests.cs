@@ -177,8 +177,9 @@ public class BitImageViewerFullScreenTests : BunitTestContext
         com.Find(".bit-imv-fsb").Click();
 
         // The focus it came from is remembered, the page held still, Tab kept inside, and the focus taken into the frame.
-        Assert.AreEqual("imv", Context.JSInterop.Invocations["BitBlazorUI.Utils.storeFocus"].Single().Arguments[0]);
-        Assert.AreEqual("imv", Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Single().Arguments[0]);
+        // The first two are kept under the unique id; the trap is around the root, which the script finds by its id.
+        Assert.AreEqual(com.Instance.UniqueId, Context.JSInterop.Invocations["BitBlazorUI.Utils.storeFocus"].Single().Arguments[0]);
+        Assert.AreEqual(com.Instance.UniqueId, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Single().Arguments[0]);
         Assert.AreEqual("imv", Context.JSInterop.Invocations["BitBlazorUI.Utils.setupFocusTrap"].Single().Arguments[0]);
 
         // The button pressed is focused before the focus is remembered - WebKit does not focus a button it dispatched a
@@ -192,11 +193,11 @@ public class BitImageViewerFullScreenTests : BunitTestContext
         com.Find(".bit-imv-cls").Click();
 
         Assert.AreEqual("imv", Context.JSInterop.Invocations["BitBlazorUI.Utils.disposeFocusTrap"].Single().Arguments[0]);
-        Assert.AreEqual("imv", Context.JSInterop.Invocations["BitBlazorUI.Utils.unlockScroll"].Single().Arguments[0]);
+        Assert.AreEqual(com.Instance.UniqueId, Context.JSInterop.Invocations["BitBlazorUI.Utils.unlockScroll"].Single().Arguments[0]);
 
         // The focus is still inside the viewer, which stays in the page, so it is handed back.
         var restore = Context.JSInterop.Invocations["BitBlazorUI.Utils.restoreFocus"].Single();
-        CollectionAssert.AreEqual(new object?[] { "imv", true, "imv" }, restore.Arguments.ToArray());
+        CollectionAssert.AreEqual(new object?[] { com.Instance.UniqueId, true, "imv" }, restore.Arguments.ToArray());
     }
 
     [TestMethod]

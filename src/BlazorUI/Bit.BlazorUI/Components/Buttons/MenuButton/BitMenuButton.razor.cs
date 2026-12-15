@@ -33,11 +33,11 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
     // The list the callout carries, which is what the trigger's aria-controls names: the APG menu button
     // pattern points the button at the menu itself rather than at the element the menu is drawn inside,
     // which is what lets a reader move from the button to the popup it has just announced.
-    private string _menuId = default!;
-    private string _calloutId = default!;
-    private string _overlayId = default!;
+    private string _MenuId => field ??= $"BitMenuButton-{UniqueId}-menu";
+    private string _CalloutId => field ??= $"BitMenuButton-{UniqueId}-callout";
+    private string _OverlayId => field ??= $"BitMenuButton-{UniqueId}-overlay";
     // The zero-sized element a menu opened at a point is placed against (see OpenAt), and the point itself.
-    private string _pointId = default!;
+    private string _PointId => field ??= $"BitMenuButton-{UniqueId}-point";
     private double? _pointX;
     private double? _pointY;
     private bool _openAtPointAfterRender;
@@ -725,32 +725,40 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
 
     protected override string RootElementClass => "bit-mnb";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
         // Color and Size publish nothing while they are unset, which is what lets the stylesheet tell a default from a
         // choice: the public --bit-MenuButton-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Color(Color, "bit-mnb"));
+        parts.Add(BitCssClasses.Color(Color, "bit-mnb"));
 
-        ClassBuilder.Register(() => IsOpen ? "bit-mnb-omn" : string.Empty);
-        ClassBuilder.Register(() => IsOpen ? Classes?.Opened : string.Empty);
+        parts.Add(IsOpen, "bit-mnb-omn");
+        if (IsOpen)
+        {
+            parts.Add(Classes?.Opened);
+        }
 
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-mnb"));
+        parts.Add(BitCssClasses.Size(Size, "bit-mnb"));
 
-        ClassBuilder.Register(() => FullWidth ? "bit-mnb-flw" : string.Empty);
+        parts.Add(FullWidth, "bit-mnb-flw");
 
-        ClassBuilder.Register(() => IconOnly ? "bit-mnb-ion" : string.Empty);
+        parts.Add(IconOnly, "bit-mnb-ion");
 
-        ClassBuilder.Register(() => Loading ? "bit-mnb-lod" : string.Empty);
+        parts.Add(Loading, "bit-mnb-lod");
 
-        ClassBuilder.Register(() => Loading && Reclickable ? "bit-mnb-rcl" : string.Empty);
+        parts.Add(Loading && Reclickable, "bit-mnb-rcl");
 
-        ClassBuilder.Register(() => Split ? "bit-mnb-spl" : "bit-mnb-nsp");
+        parts.Add(Split ? "bit-mnb-spl" : "bit-mnb-nsp");
 
-        ClassBuilder.Register(() => Toggle && Split && Toggled ? $"bit-mnb-tgl {Classes?.Toggled}" : string.Empty);
+        if (Toggle && Split && Toggled)
+        {
+            parts.Add($"bit-mnb-tgl {Classes?.Toggled}");
+        }
 
-        ClassBuilder.Register(() => Variant switch
+        parts.Add(Variant switch
         {
             BitVariant.Fill => "bit-mnb-fil",
             BitVariant.Outline => "bit-mnb-otl",
@@ -759,22 +767,25 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
         });
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
 
-        StyleBuilder.Register(() => IsOpen ? Styles?.Opened : string.Empty);
+        if (IsOpen)
+        {
+            parts.Add(Styles?.Opened);
+        }
 
-        StyleBuilder.Register(() => Toggle && Split && Toggled ? Styles?.Toggled : string.Empty);
+        if (Toggle && Split && Toggled)
+        {
+            parts.Add(Styles?.Toggled);
+        }
     }
 
     protected override async Task OnInitializedAsync()
     {
-        _menuId = $"BitMenuButton-{UniqueId}-menu";
-        _calloutId = $"BitMenuButton-{UniqueId}-callout";
-        _overlayId = $"BitMenuButton-{UniqueId}-overlay";
-        _pointId = $"BitMenuButton-{UniqueId}-point";
-
         _navigationManager.LocationChanged += OnLocationChanged;
 
         // The cascade is read here as well as in OnParametersSet because DefaultToggled (and the Split and Toggle
@@ -869,7 +880,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
             {
                 // Prevents the default behavior (scrolling) of the navigation keys handled by the
                 // keydown handlers, since Blazor cannot conditionally preventDefault per key.
-                await _js.BitMenuButtonsSetup(_Id, _calloutId);
+                await _js.BitMenuButtonsSetup(_Id, _CalloutId);
             }
             catch (JSDisconnectedException) { } // we can ignore this exception here
 
@@ -2023,7 +2034,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
 
     private ValueTask FocusItem(string mode, string? character = null, bool fromCurrent = false)
     {
-        return FocusItemOf(_calloutId, mode, character, fromCurrent);
+        return FocusItemOf(_CalloutId, mode, character, fromCurrent);
     }
 
     internal ValueTask FocusItemOf(string calloutId, string mode, string? character = null, bool fromCurrent = false, string? culture = null)
@@ -2044,7 +2055,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
 
             try
             {
-                if (await _js.BitUtilsTryRestoreFocus(_calloutId, onlyWhenLost: true, scopeId: _calloutId)) return;
+                if (await _js.BitUtilsTryRestoreFocus(_CalloutId, onlyWhenLost: true, scopeId: _CalloutId)) return;
             }
             catch (JSDisconnectedException) { return; } // we can ignore this exception here
         }
@@ -2059,7 +2070,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
             // Remembered before the focus moves into the menu. A focus that is already in it - a menu opened against
             // the button and then moved to a point from its own keyboard - is not an origin, and leaves nothing to
             // hand back but the trigger.
-            _focusOriginStored = await _js.BitUtilsTryStoreFocus(_calloutId, scopeId: _calloutId);
+            _focusOriginStored = await _js.BitUtilsTryStoreFocus(_CalloutId, scopeId: _CalloutId);
 
             await ToggleCallout();
 
@@ -2259,7 +2270,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
 
         // A menu opened at a point is placed against the zero-sized element rendered there, so the placement code
         // needs to know nothing about points: it measures an element as it always does.
-        var componentId = HasPoint ? _pointId : _Id;
+        var componentId = HasPoint ? _PointId : _Id;
 
         if (IsOpen is false)
         {
@@ -2277,11 +2288,11 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
             dotnetObj: _dotnetObj,
             componentId: componentId,
             component: null,
-            calloutId: _calloutId,
+            calloutId: _CalloutId,
             callout: null,
             // An empty id tells the JS side that no overlay takes the outside clicks, so that the page-level
             // handler dismisses the menu instead (see NoOverlay).
-            overlayId: HasOverlay ? _overlayId : "",
+            overlayId: HasOverlay ? _OverlayId : "",
             isCalloutOpen: IsOpen,
             // A sheet coming up from the bottom edge, the way an action sheet does, rather than a side panel: a menu
             // is a short list of actions within reach of the thumb.
@@ -2292,7 +2303,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
             // taller than the screen scrolls inside the callout instead of running off the bottom of it - where a
             // fixed-positioned element leaves it out of reach of the page's own scrolling. An author-set MaxHeight
             // is a cap of its own (a CSS custom property the stylesheet reads), so the fitting pass steps aside.
-            scrollContainerId: MaxHeight.HasValue() ? "" : _calloutId,
+            scrollContainerId: MaxHeight.HasValue() ? "" : _CalloutId,
             scrollOffset: 0,
             headerId: "",
             footerId: "",
@@ -2545,7 +2556,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
 
         try
         {
-            await _js.BitCalloutSetupMenuKeyboard(_calloutId, _dotnetObj, "focusIn", _Id + (Split ? "-chb" : "-opb"), _Id, focusFirst: false);
+            await _js.BitCalloutSetupMenuKeyboard(_CalloutId, _dotnetObj, "focusIn", _Id + (Split ? "-chb" : "-opb"), _Id, focusFirst: false);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -2558,7 +2569,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
 
         try
         {
-            await _js.BitCalloutDisposeKeyboard(_calloutId, forgetFocusOrigin: false);
+            await _js.BitCalloutDisposeKeyboard(_CalloutId, forgetFocusOrigin: false);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -2694,7 +2705,7 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
             // The callout still calls back through the reference until it is cleared.
             await _dotnetObj.DisposeAfterAsync(async () =>
             {
-                await _js.BitCalloutClearCallout(_calloutId);
+                await _js.BitCalloutClearCallout(_CalloutId);
                 await _js.BitMenuButtonsDispose(_Id);
 
                 // Only what is registered is released: the keyboard handling of a menu the pointer opened exists
@@ -2704,9 +2715,14 @@ public partial class BitMenuButton<[DynamicallyAccessedMembers(DynamicallyAccess
                 // An origin that was never handed back would keep its element alive for as long as the page lives.
                 if (_focusOriginStored)
                 {
-                    await _js.BitUtilsForgetFocus(_calloutId);
+                    await _js.BitUtilsForgetFocus(_CalloutId);
                 }
             });
         }
     }
+
+
+
+    // MenuButtons.ts finds the root by its id, and the callout is positioned against it (componentId, rootId).
+    internal override bool _NeedsRootId => true;
 }

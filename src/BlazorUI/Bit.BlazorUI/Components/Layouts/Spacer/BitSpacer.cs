@@ -160,34 +160,42 @@ public partial class BitSpacer : BitComponentBase
 
     protected override string RootElementClass => "bit-spc";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-spc"));
+        parts.Add(BitCssClasses.Size(Size, "bit-spc"));
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
         // The space is created with a margin rather than a width so the spacer itself stays a zero-sized box:
         // margins are immune to flex shrinking, which keeps a fixed spacer fixed in a cramped container.
-        StyleBuilder.Register(() =>
+        var inlineGap = InlineGap;
+        if (inlineGap.HasValue())
         {
-            var gap = InlineGap;
-            return gap.HasValue() ? $"margin-inline-start:{gap}" : string.Empty;
-        });
+            parts.Add($"margin-inline-start:{inlineGap}");
+        }
 
-        StyleBuilder.Register(() =>
+        var blockGap = BlockGap;
+        if (blockGap.HasValue())
         {
-            var gap = BlockGap;
-            return gap.HasValue() ? $"margin-block-start:{gap}" : string.Empty;
-        });
+            parts.Add($"margin-block-start:{blockGap}");
+        }
 
         // A spacer that was given a fixed size must not also absorb the leftover space of its container.
-        StyleBuilder.Register(() => IsFixed ? string.Empty : $"flex-grow:{(Grow.HasValue() ? Grow : "1")}");
+        if (IsFixed is false)
+        {
+            parts.Add($"flex-grow:{(Grow.HasValue() ? Grow : "1")}");
+        }
 
         // The floor only makes sense while the spacer is free to collapse, which a fixed one never is.
-        StyleBuilder.Register(() => (MinGap.HasValue() && IsFixed is false)
-                                        ? $"min-{(Vertical ? "block" : "inline")}-size:{MinGap}"
-                                        : string.Empty);
+        if (MinGap.HasValue() && IsFixed is false)
+        {
+            parts.Add($"min-{(Vertical ? "block" : "inline")}-size:{MinGap}");
+        }
     }
 
     protected override void OnParametersSet()
@@ -214,11 +222,11 @@ public partial class BitSpacer : BitComponentBase
         builder.AddAttribute(2, "role", isLabelled ? "separator" : null);
         builder.AddAttribute(3, "aria-orientation", (isLabelled && IsHorizontalSeparator is false) ? "vertical" : null);
         builder.AddMultipleAttributes(4, RuntimeHelpers.TypeCheck(HtmlAttributes));
-        builder.AddAttribute(5, "id", _Id);
+        builder.AddAttribute(5, "id", _RootId);
         builder.AddAttribute(6, "aria-label", ariaLabel);
         builder.AddAttribute(7, "style", StyleBuilder.Value);
         builder.AddAttribute(8, "class", ClassBuilder.Value);
-        builder.AddAttribute(9, "dir", Dir?.ToString().ToLower());
+        builder.AddAttribute(9, "dir", Dir.ToHtmlDir());
         builder.AddElementReferenceCapture(10, v => RootElement = v);
         builder.CloseElement();
 

@@ -507,8 +507,9 @@ $drp-private-properties: sz-fs, sz-h, sz-lbl-lh, sz-itm-h, sz-itm-fs, sz-ico, sz
         min-height: var(--bit-drp-h);
 
         // The chips carry their own height floor, so the row around them gives back what they gained
-        // and the field ends up the size it was rather than a chip taller.
-        padding-block: spacing(0.75);
+        // and the field ends up the size it was rather than a chip taller. That floor is the chip's
+        // content box, which its border adds to, so the row gives the border back as well.
+        padding-block: calc(#{spacing(0.75)} - #{$shp-border-width});
         // Logical, not physical: the room left at the end is for the icons of the trigger, which sit
         // where the text ends - on the left of an RTL dropdown.
         padding-inline: spacing(1) spacing(3.5);
@@ -529,7 +530,12 @@ $drp-private-properties: sz-fs, sz-h, sz-lbl-lh, sz-itm-h, sz-itm-fs, sz-ico, sz
     // button stretches to the chip, and a chip left to the line box of its own text is about 19px tall -
     // wide enough for the 24 the button floors itself at, and short of it in the other direction. A floor
     // rather than a height, so a ChipTemplate taller than this still decides how tall its chip is.
-    min-height: spacing(3);
+    // It floors the content box, which is what the button stretches to: left to a page that sizes every
+    // element by its border box, as most do, the chip's two borders came out of the 24 and the button was
+    // 22 tall. A pixel length rather than spacing(3), which scales with the layout density: a compact
+    // density would take the floor - and the button's own min-width below - under the 24 it is there for.
+    box-sizing: content-box;
+    min-height: 24px;
     color: var(--bit-Dropdown-chip-color, inherit);
     border-radius: var(--bit-Dropdown-chip-radius, #{$shp-radius-chip});
     background-color: var(--bit-Dropdown-chip-background, #{$clr-bg-sec});
@@ -557,7 +563,7 @@ $drp-private-properties: sz-fs, sz-h, sz-lbl-lh, sz-itm-h, sz-itm-fs, sz-ico, sz
     align-items: center;
     align-self: stretch;
     justify-content: center;
-    min-width: spacing(3);
+    min-width: 24px;
     outline: transparent;
     border-radius: var(--bit-Dropdown-chip-radius, #{$shp-radius-chip});
     background-color: transparent;

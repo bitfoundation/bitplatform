@@ -14,7 +14,7 @@
     // by hand is a real thing to do, and losing it would take a control's name or state with it.
     var formId = FormId ?? GetSplattedAttribute("form");
     var title = Title ?? GetSplattedAttribute("title");
-    var dir = Dir?.ToString().ToLower() ?? GetSplattedAttribute("dir");
+    var dir = Dir.ToHtmlDir() ?? GetSplattedAttribute("dir");
     var target = Target ?? GetSplattedAttribute("target");
     var download = Download ?? GetSplattedAttribute("download");
     var ariaLabel = ResolveAriaLabel();
@@ -169,7 +169,7 @@
     <button @ref="RootElement" @attributes="DisabledAwareHtmlAttributes" @onclick="HandleOnClick"
             @onclick:stopPropagation="StopPropagation"
             @onclick:preventDefault="suppressDefault"
-            id="@_Id"
+            id="@_RootId"
             style="@StyleBuilder.Value"
             class="@ClassBuilder.Value"
             type="@_buttonType.GetValue()"
@@ -193,7 +193,7 @@ else
     <a @ref="RootElement" @attributes="DisabledAwareHtmlAttributes" @onclick="HandleOnClick"
        @onclick:stopPropagation="StopPropagation"
        @onclick:preventDefault="suppressDefault"
-       id="@_Id"
+       id="@_RootId"
        rel="@GetRel(target)"
        style="@StyleBuilder.Value"
        class="@ClassBuilder.Value"

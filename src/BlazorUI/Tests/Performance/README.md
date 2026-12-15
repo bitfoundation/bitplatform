@@ -31,6 +31,8 @@ Performance/
 │   │                                                       # BitFullCalendarBrowserTests) and the browser regression tests
 │   └── Bit.BlazorUI.Tests.Performance.csproj
 │
+├── Bit.BlazorUI.Tests.ComponentAllocations/                # A console benchmark of what component instances allocate (see below)
+│
 ├── Bit.BlazorUI.Tests.PdfPerformance/                      # A console benchmark of the PDF engine (see below)
 │
 └── README.md
@@ -39,6 +41,8 @@ Performance/
 ## Prerequisites
 
 The [buffered PDF engine benchmark](Bit.BlazorUI.Tests.PdfPerformance/README.md) is a separate console diagnostic for parsing/rendering and before/after byte-reading costs. It does not need Playwright or a test host.
+
+The [component allocation benchmark](Bit.BlazorUI.Tests.ComponentAllocations/README.md) is another: what creating, keeping and re-rendering many instances of a component allocates, compared between two revisions. It does not need Playwright or a test host either.
 
 1. The .NET SDK that `src/global.json` pins. A Debug build targets `net11.0` only; pass `-p:BuildAllTfms=true` to
    build `net10.0` as well.

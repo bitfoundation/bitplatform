@@ -1,0 +1,91 @@
+﻿# Domains people keep their mail at. The build stops when the list of disposable email domains names one of them or a
+# parent of one (DisposableEmailDomains.targets), since the package would then refuse every address there.
+# Google
+gmail.com
+googlemail.com
+# Microsoft
+outlook.com
+hotmail.com
+hotmail.co.uk
+hotmail.fr
+hotmail.de
+hotmail.it
+hotmail.es
+live.com
+live.co.uk
+live.fr
+msn.com
+# Apple
+icloud.com
+me.com
+mac.com
+# Yahoo and AOL
+yahoo.com
+yahoo.co.uk
+yahoo.co.jp
+yahoo.fr
+yahoo.de
+yahoo.com.br
+ymail.com
+rocketmail.com
+aol.com
+# Proton
+proton.me
+protonmail.com
+pm.me
+# Other mailbox providers
+fastmail.com
+hey.com
+tutanota.com
+tuta.com
+tuta.io
+zoho.com
+zohomail.com
+mailbox.org
+posteo.de
+gmx.com
+gmx.de
+gmx.net
+web.de
+t-online.de
+mail.com
+yandex.com
+yandex.ru
+ya.ru
+mail.ru
+inbox.ru
+list.ru
+bk.ru
+qq.com
+163.com
+126.com
+sina.com
+naver.com
+daum.net
+hanmail.net
+orange.fr
+free.fr
+laposte.net
+sfr.fr
+libero.it
+virgilio.it
+seznam.cz
+wp.pl
+o2.pl
+interia.pl
+rediffmail.com
+uol.com.br
+bol.com.br
+comcast.net
+verizon.net
+att.net
+sbcglobal.net
+btinternet.com
+sky.com
+shaw.ca
+rogers.com
+bigpond.com
+ziggo.nl
+kpnmail.nl
+telenet.be
+bluewin.ch

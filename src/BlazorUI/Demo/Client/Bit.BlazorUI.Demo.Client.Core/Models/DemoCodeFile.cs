@@ -42,32 +42,10 @@ public class DemoCodeFile
 
     /// <summary>
     /// The language this file is in: the one it was given, or the one its name implies. Null when
-    /// neither says - the file is then shown, and fenced for an MCP client, as plain text.
+    /// neither says - the file is then shown, and fenced for an MCP client, as plain text. Every
+    /// name <see cref="LanguageOf"/> returns is one BitCodeBlock highlights.
     /// </summary>
     public string? EffectiveLanguage => Language.HasValue() ? Language : LanguageOf(Name);
-
-    /// <summary>
-    /// The language Prism is asked to tokenize the file as.
-    /// <para>
-    /// The bundle the site ships (<c>wwwroot/prism-1.28.0</c>) carries markup, css, javascript,
-    /// csharp and cshtml and nothing else, so a language that is a superset of one of those is
-    /// highlighted as the subset it extends - scss and less as css, TypeScript as JavaScript. That
-    /// leaves a nested rule or a type annotation untokenized rather than mistokenized. Anything the
-    /// bundle does not know at all Prism leaves as plain text, silently, which is why an unmapped
-    /// language is passed through rather than guessed at.
-    /// </para>
-    /// </summary>
-    public string? HighlightLanguage => EffectiveLanguage switch
-    {
-        "razor" => "cshtml",
-        "scss" or "sass" or "less" => "css",
-        "typescript" => "javascript",
-        "html" or "xml" or "svg" => "markup",
-        var other => other
-    };
-
-    /// <summary>The class the <c>&lt;code&gt;</c> element carries, or null when Prism has nothing to do.</summary>
-    public string? HighlightClass => HighlightLanguage.HasValue() ? $"language-{HighlightLanguage}" : null;
 
     /// <summary>
     /// The suffixes that say what a file is written in, longest first so that <c>.razor.cs</c> is

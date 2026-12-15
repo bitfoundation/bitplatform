@@ -246,6 +246,63 @@ test('a theme reflows the stacked lanes when its font changes the label metrics'
     assert.ok(engine._barLayoutGen > layoutGen, 'the cached stacking offsets are dropped');
 });
 
+// ---- hour label colors ----
+
+test('the hour rows follow the label color until one is set apart', () => {
+    const engine = makeThemedEngine();
+    engine.setTheme({ colors: {}, fontFamily: null });
+
+    const colors = engine.config.colors;
+    assert.equal(colors.localHourLabel, colors.label);
+    assert.equal(colors.utcHourLabel, colors.label);
+
+    engine.setOptions({ colors: { label: '#111111' } });
+    assert.equal(colors.localHourLabel, '#111111', 'an option label color reaches the local hour row');
+    assert.equal(colors.utcHourLabel, '#111111', 'and the UTC one');
+
+    engine.setOptions({ colors: { utcHourLabel: '#222222' } });
+    assert.equal(colors.utcHourLabel, '#222222', 'the UTC row is colored apart');
+    assert.equal(colors.localHourLabel, '#111111', 'the local row still follows the label color');
+
+    engine.setOptions({ colors: { localHourLabel: '#333333' } });
+    assert.equal(colors.localHourLabel, '#333333');
+    assert.equal(colors.utcHourLabel, '#222222');
+    assert.equal(colors.label, '#111111', 'the label color itself is untouched');
+});
+
+test('a theme colors the hour rows apart only under the options that name them or the label', () => {
+    const engine = makeThemedEngine();
+    const theme = { colors: { label: '#101010', localHourLabel: '#202020', utcHourLabel: '#303030' }, fontFamily: null };
+
+    engine.setTheme(theme);
+    assert.equal(engine.config.colors.localHourLabel, '#202020');
+    assert.equal(engine.config.colors.utcHourLabel, '#303030');
+
+    // An option's label color wins over the theme's own hour-row colors, as it did
+    // before the rows had colors of their own.
+    engine.setOptions({ colors: { label: '#111111' } });
+    assert.equal(engine.config.colors.localHourLabel, '#111111');
+    assert.equal(engine.config.colors.utcHourLabel, '#111111');
+
+    // And an option naming a row wins over both, through a later theme too.
+    engine.setOptions({ colors: { localHourLabel: '#444444' } });
+    engine.setTheme(theme);
+    assert.equal(engine.config.colors.localHourLabel, '#444444');
+    assert.equal(engine.config.colors.utcHourLabel, '#111111');
+});
+
+test('a theme that leaves the hour rows unresolved keeps them on its label color', () => {
+    const engine = makeThemedEngine();
+    engine.setTheme({ colors: { label: '#101010', localHourLabel: '', utcHourLabel: '' }, fontFamily: null });
+
+    assert.equal(engine.config.colors.localHourLabel, '#101010');
+    assert.equal(engine.config.colors.utcHourLabel, '#101010');
+
+    engine.setTheme(null);
+    assert.equal(engine.config.colors.localHourLabel, '#495057', 'no theme: the built-in label color');
+    assert.equal(engine.config.colors.utcHourLabel, '#495057');
+});
+
 test('setTheme on a disposed engine does nothing', () => {
     const engine = makeThemedEngine();
     engine._disposed = true;

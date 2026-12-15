@@ -23,12 +23,18 @@ public partial class BitCodeEditor : BitInputBase<string?>
         ["javascript"] = "JavaScript", ["js"] = "JavaScript", ["jsx"] = "JavaScript", ["mjs"] = "JavaScript", ["cjs"] = "JavaScript",
         ["typescript"] = "TypeScript", ["ts"] = "TypeScript", ["tsx"] = "TypeScript",
         ["json"] = "JSON", ["jsonc"] = "JSON", ["json5"] = "JSON5",
-        ["html"] = "HTML", ["xhtml"] = "XHTML", ["xml"] = "XML", ["svg"] = "SVG", ["razor"] = "Razor", ["cshtml"] = "Razor", ["vue"] = "Vue",
+        ["python"] = "Python", ["py"] = "Python", ["python3"] = "Python",
+        ["html"] = "HTML", ["xhtml"] = "XHTML", ["xml"] = "XML", ["svg"] = "SVG", ["vue"] = "Vue", ["xaml"] = "XAML", ["csproj"] = "MSBuild", ["props"] = "MSBuild", ["targets"] = "MSBuild",
+        ["razor"] = "Razor", ["cshtml"] = "Razor", ["blazor"] = "Razor",
         ["css"] = "CSS", ["scss"] = "SCSS", ["sass"] = "Sass", ["less"] = "Less",
         ["sql"] = "SQL", ["postgresql"] = "PostgreSQL", ["mysql"] = "MySQL", ["tsql"] = "T-SQL", ["sqlite"] = "SQLite", ["plsql"] = "PL/SQL",
-        ["bash"] = "Bash", ["sh"] = "Shell", ["shell"] = "Shell", ["zsh"] = "Zsh", ["console"] = "Console",
+        ["bash"] = "Bash", ["sh"] = "Shell", ["shell"] = "Shell", ["zsh"] = "Zsh", ["console"] = "Console", ["terminal"] = "Terminal", ["cli"] = "Terminal",
         ["powershell"] = "PowerShell", ["ps1"] = "PowerShell", ["pwsh"] = "PowerShell", ["ps"] = "PowerShell", ["posh"] = "PowerShell",
+        ["go"] = "Go", ["golang"] = "Go",
+        ["rust"] = "Rust", ["rs"] = "Rust",
+        ["java"] = "Java", ["kotlin"] = "Kotlin", ["kt"] = "Kotlin", ["groovy"] = "Groovy", ["scala"] = "Scala",
         ["yaml"] = "YAML", ["yml"] = "YAML",
+        ["toml"] = "TOML", ["ini"] = "INI", ["cfg"] = "INI", ["conf"] = "INI", ["properties"] = "Properties", ["editorconfig"] = "EditorConfig",
         ["markdown"] = "Markdown", ["md"] = "Markdown",
         ["diff"] = "Diff", ["patch"] = "Diff",
         ["plaintext"] = "Plain text", ["text"] = "Plain text", ["txt"] = "Plain text", ["plain"] = "Plain text",
@@ -153,8 +159,10 @@ public partial class BitCodeEditor : BitInputBase<string?>
 
     /// <summary>
     /// The language the code is highlighted as, by its name or one of its aliases (csharp or cs, javascript or js,
-    /// typescript or ts, json, html, xml or razor, css or scss, sql, bash or sh, powershell or ps1, yaml, markdown or md,
-    /// diff), or one of <see cref="Languages"/>. Without one, or with a name no language has, the code is plain text.
+    /// typescript or ts, python or py, json, html, xml or xaml, razor or cshtml, css or scss, sql, bash or sh, powershell
+    /// or ps1, go, rust or rs, java or kotlin, yaml, toml or ini, markdown or md, diff), or one of <see cref="Languages"/>.
+    /// Without one, or with a name no language has, the code is plain text. The built-ins are the languages BitCodeBlock
+    /// highlights, with the same word lists.
     /// </summary>
     [Parameter] public string? Language { get; set; }
 
@@ -423,16 +431,23 @@ public partial class BitCodeEditor : BitInputBase<string?>
 
     protected override string RootElementClass => "bit-cde";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
         // A TabSize set on the component wins over the --bit-CodeEditor-tab-size variable; unset, it publishes nothing.
-        StyleBuilder.Register(() => TabSize is > 0 ? FormattableString.Invariant($"--bit-cde-tbs:{TabSize}") : null);
+        if (TabSize is > 0)
+        {
+            parts.Add(FormattableString.Invariant($"--bit-cde-tbs:{TabSize}"));
+        }
     }
 
     protected override void OnInitialized()
@@ -725,6 +740,9 @@ public partial class BitCodeEditor : BitInputBase<string?>
         {
             ["language"] = Language,
             ["languages"] = languages,
+            // The built-in language of that name, from the description the packages' highlighters share; the script keeps
+            // none of its own but plain text and Markdown, which are modes rather than word lists.
+            ["builtIn"] = BitCodeEditorLanguage.BuiltInScript(Language),
             ["wordWrap"] = WordWrap,
             ["maxHighlightLength"] = MaxHighlightLength,
             ["epoch"] = _epoch,

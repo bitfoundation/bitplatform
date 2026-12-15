@@ -379,6 +379,7 @@ public static class ComponentCatalog
         ["ContextMenu"] = BitIconName.ContextMenu,
         ["CopyButton"] = BitIconName.Copy,
         ["CountryPicker"] = BitIconName.Globe,
+        ["Dashboard"] = BitIconName.ViewDashboard,
         ["DataGrid"] = BitIconName.Table,
         ["ErrorBoundary"] = BitIconName.ErrorBadge,
         ["Flag"] = BitIconName.Flag,
@@ -553,7 +554,7 @@ public static class ComponentCatalog
 
         // Utilities
         ["CascadingValueProvider"] = "Cascades several values to child components without nesting providers.",
-        ["CodeBlock"] = "Shows a block of code with a button that copies it, an optional header naming it, and a terminal look for shell commands.",
+        ["CodeBlock"] = "Shows a block of syntax-highlighted code with a button that copies it, an optional header naming it, and a terminal look for shell commands.",
         ["Element"] = "Renders any HTML tag with the library's own styling parameters.",
         ["Embed"] = "Frames a video, a map or another site in an iframe at an aspect ratio that scales with its container, with an optional click-to-load placeholder.",
         ["FocusOnInvalidSubmit"] = "Moves the focus to the first invalid field of an EditForm when its submit fails.",
@@ -582,6 +583,7 @@ public static class ComponentCatalog
         ["ContextMenu"] = "A menu opened where an area of the page is right-clicked, or with Shift+F10 or the Menu key.",
         ["CopyButton"] = "A button that copies a value to the clipboard and says so for a moment, to the eye and to screen readers.",
         ["CountryPicker"] = "A searchable country selector with flags, bound to a BitCountry.",
+        ["Dashboard"] = "A dashboard put together from widgets of a registry, customized by moving and resizing them.",
         ["DataGrid"] = "An information-rich grid with sorting, filtering, paging and virtualization.",
         ["ErrorBoundary"] = "Catches exceptions thrown by its children and renders a recoverable fallback UI.",
         ["Flag"] = "Renders the flag of a country from its ISO code, dialing code or name.",

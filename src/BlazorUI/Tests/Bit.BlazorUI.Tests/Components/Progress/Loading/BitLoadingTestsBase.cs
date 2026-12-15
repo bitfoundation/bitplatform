@@ -823,9 +823,14 @@ public abstract class BitLoadingTestsBase<TLoading> : BunitTestContext where TLo
     }
 
     [TestMethod]
-    public void ShouldFallBackToTheUniqueIdForTheRootId()
+    public void ShouldRenderTheUniqueIdOnTheRootOnlyWhenAutoIdAsksForIt()
     {
+        // Nothing reads the id of a loading, so it renders none of its own unless AutoId asks for one.
         var component = RenderComponent<TLoading>();
+
+        Assert.IsFalse(component.Find(".bit-ldn").HasAttribute("id"));
+
+        component.Render(parameters => parameters.Add(p => p.AutoId, true));
 
         Assert.AreEqual(component.Instance.UniqueId, component.Find(".bit-ldn").GetAttribute("id"));
     }

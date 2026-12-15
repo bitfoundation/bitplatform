@@ -166,6 +166,7 @@ private static BitResourceTimelineConfig CreateHierarchyConfig()
 </style>
 
 <BitToggle @bind-Value="StickyBarLabels" Label="StickyBarLabels" Inline />
+<BitToggle @bind-Value="AlwaysShowBarTexts" Label="AlwaysShowBarTexts" Inline />
 <br />
 <div class="timeline">
     <BitResourceTimeline Config="appearanceConfig" Options="appearanceOptions" />
@@ -179,7 +180,13 @@ private BitResourceTimelineOptions appearanceOptions = new() { StickyBarLabels =
 private bool StickyBarLabels
 {
     get => appearanceOptions.StickyBarLabels is true;
-    set => appearanceOptions = new() { StickyBarLabels = value };
+    set => appearanceOptions = new() { StickyBarLabels = value, AlwaysShowBarTexts = AlwaysShowBarTexts };
+}
+
+private bool AlwaysShowBarTexts
+{
+    get => appearanceOptions.AlwaysShowBarTexts is true;
+    set => appearanceOptions = new() { StickyBarLabels = StickyBarLabels, AlwaysShowBarTexts = value };
 }
 
 private static BitResourceTimelineConfig CreateAppearanceConfig()
@@ -1565,6 +1572,9 @@ private readonly BitResourceTimelineStrings germanStrings = new()
 private readonly BitResourceTimelineConfig styleConfig = BitResourceTimelineDemoData.Airport(BitResourceTimelineDemoData.Gates(3), fromDay: 0, toDay: 3, labeled: true);
 private readonly BitResourceTimelineOptions colorsOptions = new()
 {
+    // The UTC row shares the band under the day labels, so the axis grows with it.
+    ShowUtcTime = true,
+    TimeAxisHeight = 80,
     Colors = new()
     {
         Bar = "#9c36b5",
@@ -1572,6 +1582,8 @@ private readonly BitResourceTimelineOptions colorsOptions = new()
         BarSelectedBorder = "#e8590c",
         Now = "#e8590c",
         Grid = "rgba(156, 54, 181, 0.2)",
+        LocalHourLabel = "#1971c2",
+        UtcHourLabel = "#e8590c",
     },
 };
 """;

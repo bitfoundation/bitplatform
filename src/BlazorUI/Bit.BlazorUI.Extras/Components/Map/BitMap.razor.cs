@@ -13,10 +13,16 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     where TMapProvider : class, IBitMapProvider, new()
 {
     private bool _initialized;
-    private string _canvasId = string.Empty;
-    private string _helpId = string.Empty;
-    private string _hintId = string.Empty;
-    private string _hintTextId = string.Empty;
+    // The id the map is known by, to its script and the providers (which find the root by it) and in its markup: the Id or
+    // the unique id it had when it was first read, kept for the life of the map. The script holds the map under it, so a
+    // later change of Id would otherwise leave every call - and the teardown - addressed to a map nothing is registered
+    // under; the root renders it too, so the providers always find the element the script was set up on.
+    private string _MapId => field ??= _Id;
+
+    private string _CanvasId => field ??= $"{_MapId}-canvas";
+    private string _HelpId => field ??= $"{_MapId}-help";
+    private string _HintId => field ??= $"{_MapId}-hint";
+    private string _HintTextId => field ??= $"{_MapId}-hint-text";
     private TMapProvider? _activeProvider;
     private ElementReference _mapElement;
     private DotNetObjectReference<BitMap<TMapProvider>>? _dotnetObj;
@@ -31,7 +37,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     private bool _prefersReducedMotion;
 
     private bool _isFullscreen;
-    private string _popupAnchorId = string.Empty;
+    private string _PopupAnchorId => field ??= $"{_MapId}-popup-anchor";
     private BitMapMarker? _openPopupMarker;
     private ElementReference _popupElement;
 
@@ -589,7 +595,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     public async ValueTask<bool> RequestFullscreen()
     {
         if (_initialized is false) return false;
-        try { return await _js.BitMapChromeRequestFullscreen(_Id); }
+        try { return await _js.BitMapChromeRequestFullscreen(_MapId); }
         catch (Exception ex)
         {
             await RaiseInteropError(BitMapInteropErrorSource.Imperative, ex, nameof(RequestFullscreen));
@@ -601,7 +607,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     public async ValueTask<bool> ExitFullscreen()
     {
         if (_initialized is false) return false;
-        try { return await _js.BitMapChromeExitFullscreen(_Id); }
+        try { return await _js.BitMapChromeExitFullscreen(_MapId); }
         catch (Exception ex)
         {
             await RaiseInteropError(BitMapInteropErrorSource.Imperative, ex, nameof(ExitFullscreen));
@@ -617,7 +623,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     public async ValueTask InvalidateSize()
     {
         if (_initialized is false) return;
-        await SafeInvokeAsync(_js.BitMapInvalidateSize(JsObject, _Id), nameof(InvalidateSize));
+        await SafeInvokeAsync(_js.BitMapInvalidateSize(JsObject, _MapId), nameof(InvalidateSize));
     }
 
     /// <summary>Returns a snapshot of the current viewport.</summary>
@@ -629,7 +635,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     public async ValueTask<BitMapViewState> GetView()
     {
         EnsureReady();
-        var el = await _js.BitMapGetView(JsObject, _Id);
+        var el = await _js.BitMapGetView(JsObject, _MapId);
         return ParseViewState(el);
     }
 
@@ -646,7 +652,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         BitMapValidation.ValidateOptionalZoom(zoom, nameof(zoom));
         if (_initialized is false) return;
 
-        await SafeInvokeAsync(_js.BitMapSetView(JsObject, _Id, center.Latitude, center.Longitude, zoom, ShouldAnimate(animate, essential)), nameof(SetView));
+        await SafeInvokeAsync(_js.BitMapSetView(JsObject, _MapId, center.Latitude, center.Longitude, zoom, ShouldAnimate(animate, essential)), nameof(SetView));
     }
 
     /// <summary>Animated pan/zoom to the given center.</summary>
@@ -664,11 +670,11 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         if (ShouldAnimate(true, essential) is false)
         {
             // Under reduced motion the destination matters, the journey does not - jump.
-            await SafeInvokeAsync(_js.BitMapSetView(JsObject, _Id, center.Latitude, center.Longitude, zoom, false), nameof(FlyTo));
+            await SafeInvokeAsync(_js.BitMapSetView(JsObject, _MapId, center.Latitude, center.Longitude, zoom, false), nameof(FlyTo));
             return;
         }
 
-        await SafeInvokeAsync(_js.BitMapFlyTo(JsObject, _Id, center.Latitude, center.Longitude, zoom), nameof(FlyTo));
+        await SafeInvokeAsync(_js.BitMapFlyTo(JsObject, _MapId, center.Latitude, center.Longitude, zoom), nameof(FlyTo));
     }
 
     /// <summary>Set an absolute zoom level, keeping the current centre.</summary>
@@ -686,12 +692,12 @@ public partial class BitMap<TMapProvider> : BitComponentBase
             // command on this component reports a provider failure through OnInteropError. Read
             // it back the same way so a failing getView doesn't escape as a JSException from what
             // looks like a plain SetZoom.
-            var view = await SafeInvokeAsync(_js.BitMapGetView(JsObject, _Id), nameof(SetZoom));
+            var view = await SafeInvokeAsync(_js.BitMapGetView(JsObject, _MapId), nameof(SetZoom));
             if (view is null) return;
             center = ParseViewState(view.Value).Center;
         }
 
-        await SafeInvokeAsync(_js.BitMapSetView(JsObject, _Id, center.Value.Latitude, center.Value.Longitude, zoom, ShouldAnimate(animate, essential)), nameof(SetZoom));
+        await SafeInvokeAsync(_js.BitMapSetView(JsObject, _MapId, center.Value.Latitude, center.Value.Longitude, zoom, ShouldAnimate(animate, essential)), nameof(SetZoom));
     }
 
     /// <summary>Zoom in by <paramref name="delta"/> levels around the current centre.</summary>
@@ -706,7 +712,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         BitMapValidation.ValidateFinite(delta, nameof(delta));
         if (_initialized is false) return;
 
-        await SafeInvokeAsync(_js.BitMapZoomBy(JsObject, _Id, delta, ShouldAnimate(animate, essential)), nameof(ZoomBy));
+        await SafeInvokeAsync(_js.BitMapZoomBy(JsObject, _MapId, delta, ShouldAnimate(animate, essential)), nameof(ZoomBy));
     }
 
     /// <summary>
@@ -723,7 +729,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         BitMapValidation.ValidateFinite(offsetY, nameof(offsetY));
         if (_initialized is false) return;
 
-        await SafeInvokeAsync(_js.BitMapPanBy(JsObject, _Id, offsetX, offsetY, ShouldAnimate(animate, essential)), nameof(PanBy));
+        await SafeInvokeAsync(_js.BitMapPanBy(JsObject, _MapId, offsetX, offsetY, ShouldAnimate(animate, essential)), nameof(PanBy));
     }
 
     /// <summary>
@@ -748,7 +754,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         if (_initialized is false) return null;
         try
         {
-            var point = await _js.BitMapProject(JsObject, _Id, position.Latitude, position.Longitude);
+            var point = await _js.BitMapProject(JsObject, _MapId, position.Latitude, position.Longitude);
             if (point.ValueKind is not JsonValueKind.Object) return null;
             return new BitMapPoint(point.GetProperty("x").GetDouble(), point.GetProperty("y").GetDouble());
         }
@@ -777,7 +783,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         BitMapValidation.ValidateZoom(maxZoom, nameof(maxZoom));
         if (_initialized is false) return;
 
-        await SafeInvokeAsync(_js.BitMapFitBounds(JsObject, _Id,
+        await SafeInvokeAsync(_js.BitMapFitBounds(JsObject, _MapId,
             bounds.SouthWest.Latitude, bounds.SouthWest.Longitude,
             bounds.NorthEast.Latitude, bounds.NorthEast.Longitude,
             paddingPixels, maxZoom, ShouldAnimate(animate, essential)), nameof(FitBounds));
@@ -800,7 +806,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         BitMapValidation.ValidateZoom(maxZoom, nameof(maxZoom));
         if (_initialized is false) return;
 
-        await SafeInvokeAsync(_js.BitMapFitBoundsToMarkers(JsObject, _Id, paddingPixels, maxZoom, ShouldAnimate(animate, essential)), nameof(FitBoundsToMarkers));
+        await SafeInvokeAsync(_js.BitMapFitBoundsToMarkers(JsObject, _MapId, paddingPixels, maxZoom, ShouldAnimate(animate, essential)), nameof(FitBoundsToMarkers));
     }
 
     /// <summary>
@@ -880,7 +886,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         // Snapshot mutation is deferred until the interop call succeeds so that a failed
         // BitMapAddMarker doesn't leave the replay dictionary referencing a marker the JS
         // side never created (which would re-add a phantom on the next provider swap).
-        if (await SafeInvokeAsync(_js.BitMapAddMarker(JsObject, _Id, marker.Id, ToMarkerPayload(marker)), nameof(AddMarker)))
+        if (await SafeInvokeAsync(_js.BitMapAddMarker(JsObject, _MapId, marker.Id, ToMarkerPayload(marker)), nameof(AddMarker)))
         {
             _markerState[marker.Id] = marker;
             await NotifyMarkerListChanged();
@@ -906,7 +912,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
             return;
         }
 
-        if (await SafeInvokeAsync(_js.BitMapRemoveMarker(JsObject, _Id, markerId), nameof(RemoveMarker)))
+        if (await SafeInvokeAsync(_js.BitMapRemoveMarker(JsObject, _MapId, markerId), nameof(RemoveMarker)))
         {
             _markerState.Remove(markerId);
             await NotifyMarkerListChanged();
@@ -929,7 +935,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
             return;
         }
 
-        if (await SafeInvokeAsync(_js.BitMapClearMarkers(JsObject, _Id), nameof(ClearMarkers)))
+        if (await SafeInvokeAsync(_js.BitMapClearMarkers(JsObject, _MapId), nameof(ClearMarkers)))
         {
             _markerState.Clear();
             await NotifyMarkerListChanged();
@@ -958,7 +964,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         // Keep the snapshot in sync so a later replay places the marker at its current
         // position. We only commit the position update after the JS side accepted it,
         // otherwise a replay would relocate the marker even though the live map didn't.
-        if (await SafeInvokeAsync(_js.BitMapSetMarkerPosition(JsObject, _Id, markerId, position.Latitude, position.Longitude), nameof(SetMarkerPosition)))
+        if (await SafeInvokeAsync(_js.BitMapSetMarkerPosition(JsObject, _MapId, markerId, position.Latitude, position.Longitude), nameof(SetMarkerPosition)))
         {
             if (_markerState.TryGetValue(markerId, out var prev))
             {
@@ -986,7 +992,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         // The element only exists after the render above, so the anchor is attached afterwards. The pan
         // that brings the popup into view is not essential motion, so reduced motion makes it a jump.
         await SafeInvokeAsync(
-            _js.BitMapChromeTrackAnchor(_Id, _popupAnchorId, marker.Position.Latitude, marker.Position.Longitude,
+            _js.BitMapChromeTrackAnchor(_MapId, _PopupAnchorId, marker.Position.Latitude, marker.Position.Longitude,
                                         PopupAutoPan, ShouldAnimate(true, false)),
             nameof(OpenPopup));
 
@@ -1015,7 +1021,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         if (_openPopupMarker is null) return;
 
         _openPopupMarker = null;
-        await SafeInvokeAsync(_js.BitMapChromeUntrackAnchor(_Id), nameof(ClosePopup));
+        await SafeInvokeAsync(_js.BitMapChromeUntrackAnchor(_MapId), nameof(ClosePopup));
         await InvokeAsync(StateHasChanged);
 
         if (restoreFocus)
@@ -1042,7 +1048,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         ArgumentException.ThrowIfNullOrEmpty(markerId);
         if (_initialized is false) return;
 
-        await SafeInvokeAsync(_js.BitMapOpenMarkerPopup(JsObject, _Id, markerId), nameof(OpenMarkerPopup));
+        await SafeInvokeAsync(_js.BitMapOpenMarkerPopup(JsObject, _MapId, markerId), nameof(OpenMarkerPopup));
     }
 
     /// <summary>
@@ -1054,7 +1060,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     {
         if (_initialized is false) return false;
 
-        return await SafeInvokeAsync(_js.BitMapCloseMarkerPopup(JsObject, _Id), nameof(CloseMarkerPopup)) ?? false;
+        return await SafeInvokeAsync(_js.BitMapCloseMarkerPopup(JsObject, _MapId), nameof(CloseMarkerPopup)) ?? false;
     }
 
     /// <summary>Replace all markers in a single batch operation.</summary>
@@ -1112,7 +1118,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         // Defer the snapshot rewrite until the JS-side bulk replace succeeds. If interop
         // failed we keep the previous _markerState so a provider swap still replays the
         // last state the JS layer actually rendered.
-        if (await SafeInvokeAsync(_js.BitMapSyncMarkers(JsObject, _Id, ids, payload), nameof(SyncMarkers)))
+        if (await SafeInvokeAsync(_js.BitMapSyncMarkers(JsObject, _MapId, ids, payload), nameof(SyncMarkers)))
         {
             _markerState.Clear();
             foreach (var m in list)
@@ -1133,7 +1139,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         if (_initialized is false) return;
 
         var snapshot = new PolylineSnapshot(layerId, [.. path], style);
-        if (await SafeInvokeAsync(_js.BitMapAddPolyline(JsObject, _Id, layerId, ToLatLngArray(path), ToStylePayload(style)), nameof(AddPolyline)))
+        if (await SafeInvokeAsync(_js.BitMapAddPolyline(JsObject, _MapId, layerId, ToLatLngArray(path), ToStylePayload(style)), nameof(AddPolyline)))
         {
             _vectorState[layerId] = snapshot;
             // Adding under an id that was hidden draws it, so the hidden flag has to go with it -
@@ -1151,7 +1157,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         if (_initialized is false) return;
 
         var snapshot = new PolygonSnapshot(layerId, [.. ring], style);
-        if (await SafeInvokeAsync(_js.BitMapAddPolygon(JsObject, _Id, layerId, ToLatLngArray(ring), ToStylePayload(style)), nameof(AddPolygon)))
+        if (await SafeInvokeAsync(_js.BitMapAddPolygon(JsObject, _MapId, layerId, ToLatLngArray(ring), ToStylePayload(style)), nameof(AddPolygon)))
         {
             _vectorState[layerId] = snapshot;
             _hiddenLayers.Remove(layerId);
@@ -1165,7 +1171,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         BitMapValidation.ValidateRadius(radiusMeters, nameof(radiusMeters));
         if (_initialized is false) return;
 
-        if (await SafeInvokeAsync(_js.BitMapAddCircle(JsObject, _Id, layerId, center.Latitude, center.Longitude, radiusMeters, ToStylePayload(style)), nameof(AddCircle)))
+        if (await SafeInvokeAsync(_js.BitMapAddCircle(JsObject, _MapId, layerId, center.Latitude, center.Longitude, radiusMeters, ToStylePayload(style)), nameof(AddCircle)))
         {
             _vectorState[layerId] = new CircleSnapshot(layerId, center, radiusMeters, style);
             _hiddenLayers.Remove(layerId);
@@ -1178,7 +1184,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         ArgumentException.ThrowIfNullOrEmpty(layerId);
         if (_initialized is false) return;
 
-        if (await SafeInvokeAsync(_js.BitMapAddRectangle(JsObject, _Id, layerId,
+        if (await SafeInvokeAsync(_js.BitMapAddRectangle(JsObject, _MapId, layerId,
             bounds.SouthWest.Latitude, bounds.SouthWest.Longitude,
             bounds.NorthEast.Latitude, bounds.NorthEast.Longitude,
             ToStylePayload(style)), nameof(AddRectangle)))
@@ -1199,7 +1205,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         ArgumentException.ThrowIfNullOrEmpty(geoJson);
         if (_initialized is false) return;
 
-        if (await SafeInvokeAsync(_js.BitMapAddGeoJson(JsObject, _Id, layerId, geoJson, ToStylePayload(style)), nameof(AddGeoJson)))
+        if (await SafeInvokeAsync(_js.BitMapAddGeoJson(JsObject, _MapId, layerId, geoJson, ToStylePayload(style)), nameof(AddGeoJson)))
         {
             _vectorState[layerId] = new GeoJsonSnapshot(layerId, geoJson, style);
             _hiddenLayers.Remove(layerId);
@@ -1233,7 +1239,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         else
         {
             if (_hiddenLayers.Add(layerId) is false) return;
-            await SafeInvokeAsync(_js.BitMapRemoveLayer(JsObject, _Id, layerId), nameof(SetLayerVisible));
+            await SafeInvokeAsync(_js.BitMapRemoveLayer(JsObject, _MapId, layerId), nameof(SetLayerVisible));
         }
     }
 
@@ -1272,7 +1278,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         ArgumentException.ThrowIfNullOrEmpty(layerId);
         if (_initialized is false) return;
 
-        if (await SafeInvokeAsync(_js.BitMapRemoveLayer(JsObject, _Id, layerId), nameof(RemoveLayer)))
+        if (await SafeInvokeAsync(_js.BitMapRemoveLayer(JsObject, _MapId, layerId), nameof(RemoveLayer)))
         {
             _vectorState.Remove(layerId);
             _hiddenLayers.Remove(layerId);
@@ -1284,7 +1290,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     {
         if (_initialized is false) return;
 
-        if (await SafeInvokeAsync(_js.BitMapClearVectorLayers(JsObject, _Id), nameof(ClearVectorLayers)))
+        if (await SafeInvokeAsync(_js.BitMapClearVectorLayers(JsObject, _MapId), nameof(ClearVectorLayers)))
         {
             _vectorState.Clear();
             _hiddenLayers.Clear();
@@ -1298,7 +1304,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         overlay.Validate();
         if (_initialized is false) return;
 
-        if (await SafeInvokeAsync(_js.BitMapAddTileOverlay(JsObject, _Id, ToTileOverlayPayload(overlay)), nameof(AddTileOverlay)))
+        if (await SafeInvokeAsync(_js.BitMapAddTileOverlay(JsObject, _MapId, ToTileOverlayPayload(overlay)), nameof(AddTileOverlay)))
         {
             _tileOverlayState[overlay.Id] = overlay;
             _hiddenTileOverlays.Remove(overlay.Id);
@@ -1323,12 +1329,12 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         if (visible)
         {
             if (_hiddenTileOverlays.Remove(overlayId) is false) return;
-            await SafeInvokeAsync(_js.BitMapAddTileOverlay(JsObject, _Id, ToTileOverlayPayload(overlay)), nameof(SetTileOverlayVisible));
+            await SafeInvokeAsync(_js.BitMapAddTileOverlay(JsObject, _MapId, ToTileOverlayPayload(overlay)), nameof(SetTileOverlayVisible));
         }
         else
         {
             if (_hiddenTileOverlays.Add(overlayId) is false) return;
-            await SafeInvokeAsync(_js.BitMapRemoveTileOverlay(JsObject, _Id, overlayId), nameof(SetTileOverlayVisible));
+            await SafeInvokeAsync(_js.BitMapRemoveTileOverlay(JsObject, _MapId, overlayId), nameof(SetTileOverlayVisible));
         }
     }
 
@@ -1357,7 +1363,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         _tileOverlayState[overlayId] = updated;
 
         if (_hiddenTileOverlays.Contains(overlayId)) return;
-        await SafeInvokeAsync(_js.BitMapAddTileOverlay(JsObject, _Id, ToTileOverlayPayload(updated)), nameof(SetTileOverlayOpacity));
+        await SafeInvokeAsync(_js.BitMapAddTileOverlay(JsObject, _MapId, ToTileOverlayPayload(updated)), nameof(SetTileOverlayOpacity));
     }
 
     /// <summary>Remove a tile overlay by id.</summary>
@@ -1366,7 +1372,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         ArgumentException.ThrowIfNullOrEmpty(overlayId);
         if (_initialized is false) return;
 
-        if (await SafeInvokeAsync(_js.BitMapRemoveTileOverlay(JsObject, _Id, overlayId), nameof(RemoveTileOverlay)))
+        if (await SafeInvokeAsync(_js.BitMapRemoveTileOverlay(JsObject, _MapId, overlayId), nameof(RemoveTileOverlay)))
         {
             _tileOverlayState.Remove(overlayId);
             _hiddenTileOverlays.Remove(overlayId);
@@ -1386,7 +1392,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         foreach (var overlayId in _tileOverlayState.Keys.ToList())
         {
             if (_hiddenTileOverlays.Contains(overlayId)) continue;
-            await SafeInvokeAsync(_js.BitMapRemoveTileOverlay(JsObject, _Id, overlayId), nameof(ClearTileOverlays));
+            await SafeInvokeAsync(_js.BitMapRemoveTileOverlay(JsObject, _MapId, overlayId), nameof(ClearTileOverlays));
         }
 
         _tileOverlayState.Clear();
@@ -1435,7 +1441,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         // Clusters are computed in screen space, so they are only correct for the zoom they were
         // computed at - a settled pan or zoom has to recompute them. The providers already coalesce
         // this notification, so this is one extra call per settled view change, not per frame.
-        if (IsClustering) await SafeInvokeAsync(_js.BitMapClusterRender(_Id), nameof(Clustering));
+        if (IsClustering) await SafeInvokeAsync(_js.BitMapClusterRender(_MapId), nameof(Clustering));
 
         if (AnnounceViewChanges) await AnnounceView(view);
 
@@ -1545,7 +1551,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
             // when asked to - so the count costs no second round-trip, and a consumer who handles
             // the click themselves still learns how big the bubble was.
             // The zoom into a bubble is a camera move like any other, so it honours reduced motion too.
-            count = await _js.BitMapClusterExpand(_Id, clusterId,
+            count = await _js.BitMapClusterExpand(_MapId, clusterId,
                 Clustering!.ExpandPaddingPixels, Clustering!.ZoomOnClick, ShouldAnimate(true, false));
         }
         catch (Exception ex) { await RaiseInteropError(BitMapInteropErrorSource.Imperative, ex, nameof(OnClusterClick)); }
@@ -1688,7 +1694,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
                 foreach (var (id, marker) in _markerState)
                 {
                     if (marker.IconUrl is not null || FollowsTheme(marker.Color) is false) continue;
-                    await SafeInvokeAsync(_js.BitMapAddMarker(JsObject, _Id, id, ToMarkerPayload(marker)), nameof(_OnThemeChanged));
+                    await SafeInvokeAsync(_js.BitMapAddMarker(JsObject, _MapId, id, ToMarkerPayload(marker)), nameof(_OnThemeChanged));
                 }
             }
 
@@ -1715,23 +1721,22 @@ public partial class BitMap<TMapProvider> : BitComponentBase
 
     protected override string RootElementClass => "bit-map";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     protected override void OnInitialized()
     {
-        _canvasId = $"{_Id}-canvas";
-        _helpId = $"{_Id}-help";
-        _hintId = $"{_Id}-hint";
-        _hintTextId = $"{_Id}-hint-text";
-        _popupAnchorId = $"{_Id}-popup-anchor";
         base.OnInitialized();
     }
 
@@ -1752,7 +1757,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         {
             try
             {
-                await _js.BitMapChromeWaitForVisible(_canvasId, _mapElement, LazyLoadRootMargin);
+                await _js.BitMapChromeWaitForVisible(_CanvasId, _mapElement, LazyLoadRootMargin);
             }
             catch (Exception ex)
             {
@@ -1804,7 +1809,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
 
             try
             {
-                await _js.BitMapInit(initial.JsObjectName, _Id, _canvasId, _mapElement, _dotnetObj, initOptions);
+                await _js.BitMapInit(initial.JsObjectName, _MapId, _CanvasId, _mapElement, _dotnetObj, initOptions);
             }
             catch (JSDisconnectedException ex)
             {
@@ -1967,12 +1972,12 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     {
         if (IsClustering is false)
         {
-            await SafeInvokeAsync(_js.BitMapClusterDisable(_Id), nameof(Clustering));
+            await SafeInvokeAsync(_js.BitMapClusterDisable(_MapId), nameof(Clustering));
             return;
         }
 
         var options = Clustering!;
-        if (await SafeInvokeAsync(_js.BitMapClusterConfigure(_Id, JsObject, new Dictionary<string, object?>
+        if (await SafeInvokeAsync(_js.BitMapClusterConfigure(_MapId, JsObject, new Dictionary<string, object?>
         {
             ["radius"] = options.RadiusPixels,
             ["maxZoom"] = options.MaxZoom,
@@ -2004,7 +2009,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
             i++;
         }
 
-        return await SafeInvokeAsync(_js.BitMapClusterSetMarkers(_Id, ids, payloads), callSite);
+        return await SafeInvokeAsync(_js.BitMapClusterSetMarkers(_MapId, ids, payloads), callSite);
     }
 
     private async ValueTask OnMarkersSet()
@@ -2091,7 +2096,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         // moves would pan the map back to the popup each time, fighting a user who has dragged elsewhere.
         // A pan still pending from the open is carried over by the script.
         await SafeInvokeAsync(
-            _js.BitMapChromeTrackAnchor(_Id, _popupAnchorId, current.Position.Latitude, current.Position.Longitude,
+            _js.BitMapChromeTrackAnchor(_MapId, _PopupAnchorId, current.Position.Latitude, current.Position.Longitude,
                                         false, ShouldAnimate(true, false)),
             nameof(OpenPopup));
     }
@@ -2135,7 +2140,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
 
             try
             {
-                await _js.BitMapSync(effective.JsObjectName, _Id, syncOptions);
+                await _js.BitMapSync(effective.JsObjectName, _MapId, syncOptions);
             }
             catch (JSDisconnectedException ex)
             {
@@ -2175,11 +2180,11 @@ public partial class BitMap<TMapProvider> : BitComponentBase
             return;
         }
 
-        try { await _js.BitMapChromeDetach(_Id); } catch { /* best effort */ }
+        try { await _js.BitMapChromeDetach(_MapId); } catch { /* best effort */ }
 
         try
         {
-            await _js.BitMapDispose(_activeProvider!.JsObjectName, _Id);
+            await _js.BitMapDispose(_activeProvider!.JsObjectName, _MapId);
         }
         catch (JSDisconnectedException ex)
         {
@@ -2209,7 +2214,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
 
         try
         {
-            await _js.BitMapInit(effective.JsObjectName, _Id, _canvasId, _mapElement, _dotnetObj, swapInitOptions);
+            await _js.BitMapInit(effective.JsObjectName, _MapId, _CanvasId, _mapElement, _dotnetObj, swapInitOptions);
         }
         catch (JSDisconnectedException ex)
         {
@@ -2326,7 +2331,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         {
             foreach (var (id, marker) in _markerState)
             {
-                try { await _js.BitMapAddMarker(JsObject, _Id, id, ToMarkerPayload(marker)); }
+                try { await _js.BitMapAddMarker(JsObject, _MapId, id, ToMarkerPayload(marker)); }
                 catch (Exception ex) { await RaiseInteropError(BitMapInteropErrorSource.Imperative, ex, $"replay marker '{id}'"); }
             }
         }
@@ -2342,7 +2347,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         foreach (var overlay in _tileOverlayState.Values)
         {
             if (_hiddenTileOverlays.Contains(overlay.Id)) continue;
-            await SafeInvokeAsync(_js.BitMapAddTileOverlay(JsObject, _Id, ToTileOverlayPayload(overlay)), $"replay tile overlay '{overlay.Id}'");
+            await SafeInvokeAsync(_js.BitMapAddTileOverlay(JsObject, _MapId, ToTileOverlayPayload(overlay)), $"replay tile overlay '{overlay.Id}'");
         }
     }
 
@@ -2352,14 +2357,14 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     /// </summary>
     private ValueTask<bool> AddVectorLayerAsync(VectorLayerSnapshot snapshot, string callSite) => snapshot switch
     {
-        PolylineSnapshot p => SafeInvokeAsync(_js.BitMapAddPolyline(JsObject, _Id, p.LayerId, ToLatLngArray(p.Path), ToStylePayload(p.Style)), callSite),
-        PolygonSnapshot p => SafeInvokeAsync(_js.BitMapAddPolygon(JsObject, _Id, p.LayerId, ToLatLngArray(p.Ring), ToStylePayload(p.Style)), callSite),
-        CircleSnapshot c => SafeInvokeAsync(_js.BitMapAddCircle(JsObject, _Id, c.LayerId, c.Center.Latitude, c.Center.Longitude, c.RadiusMeters, ToStylePayload(c.Style)), callSite),
-        RectangleSnapshot r => SafeInvokeAsync(_js.BitMapAddRectangle(JsObject, _Id, r.LayerId,
+        PolylineSnapshot p => SafeInvokeAsync(_js.BitMapAddPolyline(JsObject, _MapId, p.LayerId, ToLatLngArray(p.Path), ToStylePayload(p.Style)), callSite),
+        PolygonSnapshot p => SafeInvokeAsync(_js.BitMapAddPolygon(JsObject, _MapId, p.LayerId, ToLatLngArray(p.Ring), ToStylePayload(p.Style)), callSite),
+        CircleSnapshot c => SafeInvokeAsync(_js.BitMapAddCircle(JsObject, _MapId, c.LayerId, c.Center.Latitude, c.Center.Longitude, c.RadiusMeters, ToStylePayload(c.Style)), callSite),
+        RectangleSnapshot r => SafeInvokeAsync(_js.BitMapAddRectangle(JsObject, _MapId, r.LayerId,
             r.Bounds.SouthWest.Latitude, r.Bounds.SouthWest.Longitude,
             r.Bounds.NorthEast.Latitude, r.Bounds.NorthEast.Longitude,
             ToStylePayload(r.Style)), callSite),
-        GeoJsonSnapshot g => SafeInvokeAsync(_js.BitMapAddGeoJson(JsObject, _Id, g.LayerId, g.GeoJson, ToStylePayload(g.Style)), callSite),
+        GeoJsonSnapshot g => SafeInvokeAsync(_js.BitMapAddGeoJson(JsObject, _MapId, g.LayerId, g.GeoJson, ToStylePayload(g.Style)), callSite),
         _ => ValueTask.FromResult(false),
     };
 
@@ -2378,13 +2383,13 @@ public partial class BitMap<TMapProvider> : BitComponentBase
 
         try
         {
-            await _js.BitMapChromeAttach(_Id, _canvasId, _mapElement, _dotnetObj, new Dictionary<string, object?>
+            await _js.BitMapChromeAttach(_MapId, _CanvasId, _mapElement, _dotnetObj, new Dictionary<string, object?>
             {
                 ["jsObjectName"] = _activeProvider.JsObjectName,
                 ["autoResize"] = AutoResize,
                 ["cooperativeGestures"] = CooperativeGestures,
-                ["hintId"] = CooperativeGestures ? _hintId : null,
-                ["hintTextId"] = CooperativeGestures ? _hintTextId : null,
+                ["hintId"] = CooperativeGestures ? _HintId : null,
+                ["hintTextId"] = CooperativeGestures ? _HintTextId : null,
                 ["wheelHint"] = CooperativeGesturesWheelHint,
                 ["touchHint"] = CooperativeGesturesTouchHint,
                 ["escapeToExit"] = EscapeToExit,
@@ -2407,7 +2412,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         if (_openPopupMarker is { } marker)
         {
             await SafeInvokeAsync(
-                _js.BitMapChromeTrackAnchor(_Id, _popupAnchorId, marker.Position.Latitude, marker.Position.Longitude,
+                _js.BitMapChromeTrackAnchor(_MapId, _PopupAnchorId, marker.Position.Latitude, marker.Position.Longitude,
                                             false, ShouldAnimate(true, false)),
                 nameof(AttachChromeAsync));
         }
@@ -2430,7 +2435,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
 
         // Recorded before the call, so a provider that cannot take it fails once rather than on every render.
         _markerDoubleClick = enabled;
-        await SafeInvokeAsync(_js.BitMapSetMarkerDoubleClick(JsObject, _Id, enabled), nameof(OnMarkerDoubleClick));
+        await SafeInvokeAsync(_js.BitMapSetMarkerDoubleClick(JsObject, _MapId, enabled), nameof(OnMarkerDoubleClick));
     }
 
     /// <summary>
@@ -2823,14 +2828,14 @@ public partial class BitMap<TMapProvider> : BitComponentBase
                     // A map disposed while still below the fold is still being watched by the
                     // visibility observer that would have started it. Stop that first: nothing else
                     // holds a reference to it, so nothing else would ever take it down.
-                    if (LazyLoad) await _js.BitMapChromeCancelWaitForVisible(_canvasId);
+                    if (LazyLoad) await _js.BitMapChromeCancelWaitForVisible(_CanvasId);
                     // Detach the chrome next: its observers and listeners are ours, and the
                     // provider's dispose is free to remove the container out from under them.
-                    await _js.BitMapChromeDetach(_Id);
+                    await _js.BitMapChromeDetach(_MapId);
                     // The clustering layer keeps the whole marker set alive; drop it with the map.
                     // Discard rather than disable: disabling hands the full unclustered set back to
                     // the provider, and the provider is being destroyed on the next line.
-                    await _js.BitMapClusterDiscard(_Id);
+                    await _js.BitMapClusterDiscard(_MapId);
                 }
                 catch (JSDisconnectedException) { }
                 catch (JSException) { }
@@ -2841,7 +2846,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
                 {
                     if (_initialized && _activeProvider is not null)
                     {
-                        await _js.BitMapDispose(_activeProvider.JsObjectName, _Id);
+                        await _js.BitMapDispose(_activeProvider.JsObjectName, _MapId);
                     }
                 }
                 catch (JSDisconnectedException) { }

@@ -23,7 +23,7 @@ public partial class _BitFcEventBlock
     /// </summary>
     [Parameter] public double? VisibleDurationHours { get; set; }
 
-    private readonly string _instanceId = Guid.NewGuid().ToString("N");
+    private readonly string _instanceId = BitShortId.NewId();
     private DotNetObjectReference<_BitFcEventBlock>? _dotNetRef;
     private BitFullCalendarEvent? _resizeBaseEvent;
     private string? _resizeDirection;

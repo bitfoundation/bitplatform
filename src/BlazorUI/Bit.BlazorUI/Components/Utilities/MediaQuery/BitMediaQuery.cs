@@ -254,12 +254,12 @@ public partial class BitMediaQuery : BitComponentBase
         // it would otherwise write as null are resolved against them, since a null written over a splatted attribute
         // does not leave that attribute alone - it removes it.
         builder.AddMultipleAttributes(11, RuntimeHelpers.TypeCheck(HtmlAttributes));
-        builder.AddAttribute(12, "id", _RootId);
+        builder.AddAttribute(12, "id", _WrapperId);
         builder.AddAttribute(13, "role", _GetRole(element));
         builder.AddAttribute(14, "aria-label", _AriaLabel);
         builder.AddAttribute(15, "style", JoinStyles(GetSplattedAttribute("style"), StyleBuilder.Value));
         builder.AddAttribute(16, "class", JoinClasses(ClassBuilder.Value, GetSplattedAttribute("class")));
-        builder.AddAttribute(17, "dir", Dir?.ToString().ToLowerInvariant() ?? GetSplattedAttribute("dir"));
+        builder.AddAttribute(17, "dir", Dir.ToHtmlDir() ?? GetSplattedAttribute("dir"));
         builder.AddElementReferenceCapture(18, v => RootElement = v);
         BuildContent(builder, 19);
         builder.CloseElement();
@@ -483,11 +483,11 @@ public partial class BitMediaQuery : BitComponentBase
     // nothing at all to render. The id is not the listener key: any other element that happens to
     // carry the same id (the rendered content itself, in no-wrapper mode) is not this component's
     // element and is deliberately not read.
-    private string? _ElementId => NoWrapper is false && _HasContent ? _RootId : null;
+    private string? _ElementId => NoWrapper is false && _HasContent ? _WrapperId : null;
 
     // The id the root element is rendered with: an id splatted in an attribute dictionary is kept
     // rather than written over, and the JS side looks the element up by whichever it is.
-    private string _RootId => Id.HasValue() ? Id! : (GetSplattedAttribute("id") ?? _Id);
+    private string _WrapperId => Id.HasValue() ? Id! : (GetSplattedAttribute("id") ?? _Id);
 
     // The tag the root element is rendered as. A name no tag can have would write markup of its own,
     // and a void element holds no content, so both fall back to the default.

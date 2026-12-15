@@ -37,7 +37,7 @@ public class BitAiReasoningPartViewTests : BitAiTestBase
         var root = component.Find(".bit-airpv");
 
         Assert.AreEqual("DIV", root.TagName);
-        Assert.AreEqual(component.Instance.UniqueId, root.GetAttribute("id"));
+        Assert.IsFalse(root.HasAttribute("id"), "Nothing reads the id of the root, so it renders none of its own.");
         Assert.HasCount(1, component.FindComponents<BitAiCollapsible>());
     }
 

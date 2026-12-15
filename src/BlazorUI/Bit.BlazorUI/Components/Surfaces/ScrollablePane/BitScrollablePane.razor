@@ -3,10 +3,10 @@
 
 <div @ref="RootElement"
      @attributes="HtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()"
+     dir="@Dir.ToHtmlDir()"
      role="@_role"
      tabindex="@_tabIndex"
      aria-label="@_ariaLabel">

@@ -6,10 +6,10 @@
     it fills it. *@
 <div @ref="RootElement"
      @attributes="HtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLowerInvariant()">
+     dir="@Dir.ToHtmlDir()">
     @if (_ShowsPlaceholder)
     {
         var src = _src;

@@ -38,7 +38,7 @@ public partial class BitCircularTimePicker : BitInputBase<TimeSpan?>
     private string _footerId = string.Empty;
     private string _calloutId = string.Empty;
     private string _overlayId = string.Empty;
-    private string _circularTimePickerId = string.Empty;
+    private string _CircularTimePickerId => field ??= $"BitCircularTimePicker-{UniqueId}";
     private readonly BitPublicCssVariables _standaloneCssVariables = new("--bit-CircularTimePicker-");
     private BitCircularTimePickerView _view = BitCircularTimePickerView.Hour;
     private CultureInfo _culture = CultureInfo.CurrentUICulture;
@@ -763,49 +763,58 @@ public partial class BitCircularTimePicker : BitInputBase<TimeSpan?>
 
     protected override string RootElementClass => "bit-ctp";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
         // Color and Size publish nothing while they are unset, which is what lets the stylesheet tell a default from
         // a choice: the public --bit-CircularTimePicker-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => ColorClass);
+        parts.Add(ColorClass);
 
-        ClassBuilder.Register(() => SizeClass);
+        parts.Add(SizeClass);
 
-        ClassBuilder.Register(() => IconPlacement is BitPlacement.Start ? "bit-ctp-lic" : string.Empty);
+        parts.Add(IconPlacement is BitPlacement.Start, "bit-ctp-lic");
 
-        ClassBuilder.Register(() => Underlined ? "bit-ctp-und" : string.Empty);
+        parts.Add(Underlined, "bit-ctp-und");
 
-        ClassBuilder.Register(() => HasBorder ? string.Empty : "bit-ctp-nbd");
+        parts.Add(HasBorder is false, "bit-ctp-nbd");
 
-        ClassBuilder.Register(() => Standalone ? "bit-ctp-sta" : string.Empty);
+        parts.Add(Standalone, "bit-ctp-sta");
 
-        ClassBuilder.Register(() => HasFocus ? $"bit-ctp-foc {Classes?.Focused}" : string.Empty);
+        if (HasFocus)
+        {
+            parts.Add($"bit-ctp-foc {Classes?.Focused}");
+        }
 
-        ClassBuilder.Register(() => Disabled is false && Required ? "bit-ctp-req" : string.Empty);
+        parts.Add(Disabled is false && Required, "bit-ctp-req");
 
-        ClassBuilder.Register(() => Disabled is false && ReadOnly ? "bit-ctp-rdl" : string.Empty);
+        parts.Add(Disabled is false && ReadOnly, "bit-ctp-rdl");
     }
 
-    protected override void RegisterCssStyles()
-    {
-        StyleBuilder.Register(() => Styles?.Root);
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
 
-        StyleBuilder.Register(() => HasFocus ? Styles?.Focused : string.Empty);
+    private void BuildCssStyle(BitCssParts parts)
+    {
+        parts.Add(Styles?.Root);
+
+        if (HasFocus)
+        {
+            parts.Add(Styles?.Focused);
+        }
     }
 
     protected override void OnInitialized()
     {
-        _circularTimePickerId = $"BitCircularTimePicker-{UniqueId}";
-        _labelId = $"{_circularTimePickerId}-label";
-        _inputId = $"{_circularTimePickerId}-input";
-        _clockId = $"{_circularTimePickerId}-clock";
-        _clockLabelId = $"{_circularTimePickerId}-clock-label";
-        _headerId = $"{_circularTimePickerId}-header";
-        _footerId = $"{_circularTimePickerId}-footer";
-        _calloutId = $"{_circularTimePickerId}-callout";
-        _overlayId = $"{_circularTimePickerId}-overlay";
+        _labelId = $"{_CircularTimePickerId}-label";
+        _inputId = $"{_CircularTimePickerId}-input";
+        _clockId = $"{_CircularTimePickerId}-clock";
+        _clockLabelId = $"{_CircularTimePickerId}-clock-label";
+        _headerId = $"{_CircularTimePickerId}-header";
+        _footerId = $"{_CircularTimePickerId}-footer";
+        _calloutId = $"{_CircularTimePickerId}-callout";
+        _overlayId = $"{_CircularTimePickerId}-overlay";
 
         SetDefaultValue();
 
@@ -1700,7 +1709,7 @@ public partial class BitCircularTimePicker : BitInputBase<TimeSpan?>
 
         await _js.BitCalloutToggleCallout(
             dotnetObj: _dotnetObj,
-            componentId: _circularTimePickerId,
+            componentId: _CircularTimePickerId,
             component: null,
             calloutId: _calloutId,
             callout: null,
@@ -2682,4 +2691,9 @@ public partial class BitCircularTimePicker : BitInputBase<TimeSpan?>
             _dotnetObj?.Dispose();
         }
     }
+
+
+
+    // The callout finds the root by its id (rootId) to carry its variables and theme to the popup.
+    internal override bool _NeedsRootId => true;
 }

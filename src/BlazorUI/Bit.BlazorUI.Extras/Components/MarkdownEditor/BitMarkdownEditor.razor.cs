@@ -397,7 +397,7 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     {
         if (IsRendered is false) return _value;
 
-        return await _js.BitMarkdownEditorGetValue(_Id);
+        return await _js.BitMarkdownEditorGetValue(UniqueId);
     }
 
     /// <summary>
@@ -407,7 +407,7 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     {
         if (IsRendered is false || ReadOnly || Disabled) return;
 
-        await _js.BitMarkdownEditorRun(_Id, command.ToString());
+        await _js.BitMarkdownEditorRun(UniqueId, command.ToString());
     }
 
     /// <summary>
@@ -418,7 +418,7 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     {
         if (IsRendered is false || ReadOnly || Disabled) return;
 
-        await _js.BitMarkdownEditorInsert(_Id, text ?? string.Empty);
+        await _js.BitMarkdownEditorInsert(UniqueId, text ?? string.Empty);
     }
 
     /// <summary>
@@ -431,7 +431,7 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     {
         if (IsRendered is false || ReadOnly || Disabled || string.IsNullOrEmpty(search)) return 0;
 
-        return await _js.BitMarkdownEditorReplaceAll(_Id, search, replacement ?? string.Empty, all, matchCase);
+        return await _js.BitMarkdownEditorReplaceAll(UniqueId, search, replacement ?? string.Empty, all, matchCase);
     }
 
     /// <summary>
@@ -443,7 +443,7 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     {
         if (IsRendered is false || string.IsNullOrEmpty(search)) return BitMarkdownEditorFindResult.None;
 
-        return await _js.BitMarkdownEditorFind(_Id, search, matchCase, backwards: false, focusEditor: true);
+        return await _js.BitMarkdownEditorFind(UniqueId, search, matchCase, backwards: false, focusEditor: true);
     }
 
     /// <summary>
@@ -455,7 +455,7 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     {
         if (IsRendered is false || string.IsNullOrEmpty(search)) return BitMarkdownEditorFindResult.None;
 
-        return await _js.BitMarkdownEditorFind(_Id, search, matchCase, backwards: true, focusEditor: true);
+        return await _js.BitMarkdownEditorFind(UniqueId, search, matchCase, backwards: true, focusEditor: true);
     }
 
     /// <summary>
@@ -467,7 +467,7 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
         // says the same rather than handing back a null string.
         if (IsRendered is false) return new BitMarkdownEditorSelection(0, 0, string.Empty);
 
-        return await _js.BitMarkdownEditorGetSelection(_Id);
+        return await _js.BitMarkdownEditorGetSelection(UniqueId);
     }
 
     /// <summary>
@@ -478,7 +478,7 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     {
         if (IsRendered is false) return;
 
-        await _js.BitMarkdownEditorSetSelection(_Id, start, end);
+        await _js.BitMarkdownEditorSetSelection(UniqueId, start, end);
     }
 
     /// <summary>
@@ -489,7 +489,7 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     {
         if (IsRendered is false || string.IsNullOrEmpty(AutoSaveId)) return;
 
-        await _js.BitMarkdownEditorClearDraft(_Id);
+        await _js.BitMarkdownEditorClearDraft(UniqueId);
     }
 
     /// <summary>
@@ -499,7 +499,7 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     {
         if (IsRendered is false || ReadOnly || Disabled) return;
 
-        await _js.BitMarkdownEditorUndo(_Id);
+        await _js.BitMarkdownEditorUndo(UniqueId);
     }
 
     /// <summary>
@@ -509,7 +509,7 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     {
         if (IsRendered is false || ReadOnly || Disabled) return;
 
-        await _js.BitMarkdownEditorRedo(_Id);
+        await _js.BitMarkdownEditorRedo(UniqueId);
     }
 
     /// <summary>
@@ -520,7 +520,7 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     {
         if (IsRendered is false) return;
 
-        await _js.BitMarkdownEditorFocus(_Id);
+        await _js.BitMarkdownEditorFocus(UniqueId);
     }
 
     /// <summary>
@@ -541,7 +541,7 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     {
         if (IsRendered is false) return;
 
-        await _js.BitMarkdownEditorBlur(_Id);
+        await _js.BitMarkdownEditorBlur(UniqueId);
     }
 
 
@@ -802,30 +802,43 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
 
     protected override string RootElementClass => "bit-mde";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
-        ClassBuilder.Register(() => FullScreen ? "bit-mde-fsc" : string.Empty);
+        parts.Add(FullScreen, "bit-mde-fsc");
 
-        ClassBuilder.Register(() => Resizable ? "bit-mde-rsz" : string.Empty);
+        parts.Add(Resizable, "bit-mde-rsz");
 
-        ClassBuilder.Register(() => AutoHeight ? "bit-mde-ahg" : string.Empty);
+        parts.Add(AutoHeight, "bit-mde-ahg");
 
-        ClassBuilder.Register(() => StickyToolbar ? "bit-mde-stk" : string.Empty);
+        parts.Add(StickyToolbar, "bit-mde-stk");
     }
 
     // The three sizes are the public variables themselves, written on the instance: what an app sets on :root
     // is the default, and the parameter is the instance's own value of it.
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
 
-        StyleBuilder.Register(() => Height is null ? string.Empty : $"--bit-MarkdownEditor-height:{Height}");
+        if (Height is not null)
+        {
+            parts.Add($"--bit-MarkdownEditor-height:{Height}");
+        }
 
-        StyleBuilder.Register(() => MinHeight is null ? string.Empty : $"--bit-MarkdownEditor-min-height:{MinHeight}");
+        if (MinHeight is not null)
+        {
+            parts.Add($"--bit-MarkdownEditor-min-height:{MinHeight}");
+        }
 
-        StyleBuilder.Register(() => MaxHeight is null ? string.Empty : $"--bit-MarkdownEditor-max-height:{MaxHeight}");
+        if (MaxHeight is not null)
+        {
+            parts.Add($"--bit-MarkdownEditor-max-height:{MaxHeight}");
+        }
     }
 
     protected override void OnInitialized()
@@ -871,7 +884,7 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
             {
                 try
                 {
-                    await _js.BitMarkdownEditorSetValue(_Id, Value);
+                    await _js.BitMarkdownEditorSetValue(UniqueId, Value);
                 }
                 catch (JSDisconnectedException) { } // the circuit dropped; nothing to update
             }
@@ -891,7 +904,7 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
 
         if (modeChanged && firstRender is false)
         {
-            try { await _js.BitMarkdownEditorSyncFocus(_Id); } catch (JSDisconnectedException) { }
+            try { await _js.BitMarkdownEditorSyncFocus(UniqueId); } catch (JSDisconnectedException) { }
         }
 
         // The help dialog keeps Tab and Shift+Tab inside it through the library's one focus trap, which wraps the
@@ -930,7 +943,7 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
         if (_restorePaneFocus && _showFind is false)
         {
             _restorePaneFocus = false;
-            try { await _js.BitMarkdownEditorRestoreFocus(_Id); } catch (JSDisconnectedException) { }
+            try { await _js.BitMarkdownEditorRestoreFocus(UniqueId); } catch (JSDisconnectedException) { }
         }
 
         var config = BuildConfig();
@@ -940,7 +953,7 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
             _dotnetObj = DotNetObjectReference.Create(this);
             _lastConfig = config.ToString();
 
-            await _js.BitMarkdownEditorInit(_Id, InputElement, RootElement, _dotnetObj, Value, config);
+            await _js.BitMarkdownEditorInit(UniqueId, InputElement, RootElement, _dotnetObj, Value, config);
             await ApplyScrollLock();
             return;
         }
@@ -954,7 +967,7 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
 
         try
         {
-            await _js.BitMarkdownEditorSetConfig(_Id, config);
+            await _js.BitMarkdownEditorSetConfig(UniqueId, config);
         }
         catch (JSDisconnectedException) { } // the circuit dropped; nothing to update
     }
@@ -1502,7 +1515,7 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
 
         if (IsRendered is false) return;
 
-        _findResult = await _js.BitMarkdownEditorFind(_Id, _findText, _matchCase, backwards, focusEditor: false);
+        _findResult = await _js.BitMarkdownEditorFind(UniqueId, _findText, _matchCase, backwards, focusEditor: false);
     }
 
     // Opening the panel seeds it with whatever is selected, the way every find box does, so
@@ -1544,7 +1557,7 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     {
         if (IsRendered is false || ReadOnly || Disabled || string.IsNullOrEmpty(_findText)) return;
 
-        _findResult = await _js.BitMarkdownEditorReplaceOne(_Id, _findText, _replaceText, _matchCase, focusEditor: false);
+        _findResult = await _js.BitMarkdownEditorReplaceOne(UniqueId, _findText, _replaceText, _matchCase, focusEditor: false);
     }
 
     private async Task ReplaceAll()
@@ -1593,11 +1606,11 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
         {
             if (FullScreen)
             {
-                await _js.BitUtilsLockScroll(_Id);
+                await _js.BitUtilsLockScroll(UniqueId);
             }
             else
             {
-                await _js.BitUtilsUnlockScroll(_Id);
+                await _js.BitUtilsUnlockScroll(UniqueId);
             }
         }
         catch (JSDisconnectedException) { } // the circuit dropped; the page goes with it
@@ -1652,7 +1665,7 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
             if (_scrollLocked)
             {
                 _scrollLocked = false;
-                await _js.BitUtilsUnlockScroll(_Id);
+                await _js.BitUtilsUnlockScroll(UniqueId);
             }
 
             if (_helpTrapped)
@@ -1661,7 +1674,7 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
                 await _js.BitUtilsDisposeFocusTrap(HelpDialogId);
             }
 
-            await _js.BitMarkdownEditorDispose(_Id);
+            await _js.BitMarkdownEditorDispose(UniqueId);
         });
 
         await base.DisposeAsync(disposing);

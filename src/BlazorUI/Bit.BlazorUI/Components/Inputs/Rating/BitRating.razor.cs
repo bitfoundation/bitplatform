@@ -11,11 +11,11 @@ namespace Bit.BlazorUI;
 /// </summary>
 public partial class BitRating : BitInputBase<double>
 {
-    private string _labelId = default!;
-    private string _valueTextId = default!;
-    private string _descriptionId = default!;
-    private string _errorId = default!;
-    private string _errorLabelId = default!;
+    private string _LabelId => field ??= $"BitRating-{UniqueId}-label";
+    private string _ValueTextId => field ??= $"BitRating-{UniqueId}-value";
+    private string _DescriptionId => field ??= $"BitRating-{UniqueId}-description";
+    private string _ErrorId => field ??= $"BitRating-{UniqueId}-error";
+    private string _ErrorLabelId => field ??= $"BitRating-{UniqueId}-error-label";
     private bool _hasLiveRegion;
     private double? _hoverValue;
     private ElementReference[] _itemRefs = [];
@@ -417,12 +417,6 @@ public partial class BitRating : BitInputBase<double>
 
     protected override async Task OnInitializedAsync()
     {
-        _labelId = $"BitRating-{UniqueId}-label";
-        _valueTextId = $"BitRating-{UniqueId}-value";
-        _descriptionId = $"BitRating-{UniqueId}-description";
-        _errorId = $"BitRating-{UniqueId}-error";
-        _errorLabelId = $"BitRating-{UniqueId}-error-label";
-
         SetDefaultValue();
 
         await base.OnInitializedAsync();
@@ -467,19 +461,21 @@ public partial class BitRating : BitInputBase<double>
 
     protected override string RootElementClass => "bit-rtg";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
-        ClassBuilder.Register(() => ReadOnly ? "bit-rtg-rdl" : string.Empty);
+        parts.Add(ReadOnly, "bit-rtg-rdl");
 
-        ClassBuilder.Register(() => NoHoverPreview ? "bit-rtg-nhp" : string.Empty);
+        parts.Add(NoHoverPreview, "bit-rtg-nhp");
 
-        ClassBuilder.Register(() => Vertical ? "bit-rtg-vrt" : string.Empty);
+        parts.Add(Vertical, "bit-rtg-vrt");
 
-        ClassBuilder.Register(() => _IsRequired ? "bit-rtg-req" : string.Empty);
+        parts.Add(_IsRequired, "bit-rtg-req");
 
-        ClassBuilder.Register(() => LabelPlacement switch
+        parts.Add(LabelPlacement switch
         {
             BitPlacement.Bottom => "bit-rtg-lbm",
             BitPlacement.Start => "bit-rtg-lst",
@@ -489,14 +485,16 @@ public partial class BitRating : BitInputBase<double>
 
         // Color and Size publish nothing while they are unset, which is what lets the stylesheet tell a default
         // from a choice: the public --bit-Rating-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Color(Color, "bit-rtg"));
+        parts.Add(BitCssClasses.Color(Color, "bit-rtg"));
 
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-rtg"));
+        parts.Add(BitCssClasses.Size(Size, "bit-rtg"));
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     protected override void OnParametersSet()
@@ -696,7 +694,7 @@ public partial class BitRating : BitInputBase<double>
 
             if (AriaLabel.HasValue() || GetAriaLabel is not null) return null;
 
-            if (HasLabel) return _labelId;
+            if (HasLabel) return _LabelId;
 
             return GetSplattedAttribute("aria-labelledby");
         }
@@ -734,10 +732,10 @@ public partial class BitRating : BitInputBase<double>
             var describedBy = string.Join(' ', new[]
             {
                 GetSplattedAttribute("aria-describedby"),
-                HasErrorAriaLabel && (HasErrorMessage || ShownValidationMessage is null) ? _errorLabelId
-                    : HasErrorLine ? _errorId
+                HasErrorAriaLabel && (HasErrorMessage || ShownValidationMessage is null) ? _ErrorLabelId
+                    : HasErrorLine ? _ErrorId
                     : null,
-                HasDescription ? _descriptionId : null,
+                HasDescription ? _DescriptionId : null,
             }.Where(id => id.HasValue()));
 
             return describedBy.HasValue() ? describedBy : null;
@@ -1146,4 +1144,9 @@ public partial class BitRating : BitInputBase<double>
 
         await base.DisposeAsync(disposing);
     }
+
+
+
+    // Ratings.ts finds the root by its id.
+    internal override bool _NeedsRootId => true;
 }

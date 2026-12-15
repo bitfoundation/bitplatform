@@ -165,45 +165,55 @@ public partial class BitScrollToTop : BitComponentBase
 
     protected override string RootElementClass => "bit-stt";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
         // Nothing but the glyph to measure the box by, so the button is a square of the control height.
-        ClassBuilder.Register(() => Text.HasValue() ? string.Empty : "bit-stt-ion");
+        parts.Add(Text.HasValue() is false, "bit-stt-ion");
 
         // Hidden from the first render on, so a prerendered page shows no button at its top before the script that
         // reveals it (data-bit-stt-shown) has run.
-        ClassBuilder.Register(() => RevealOffset.HasValue ? "bit-stt-rvl" : string.Empty);
+        parts.Add(RevealOffset.HasValue, "bit-stt-rvl");
 
-        ClassBuilder.Register(() => FloatAbsolute ? "bit-stt-fab"
-                                  : Float ? "bit-stt-ffx" : string.Empty);
+        parts.Add(FloatAbsolute ? "bit-stt-fab"
+                : Float ? "bit-stt-ffx" : string.Empty);
 
-        ClassBuilder.Register(() => (Float || FloatAbsolute) ? FloatPosition switch
+        if (Float || FloatAbsolute)
         {
-            BitPosition.TopLeft => "bit-stt-tlf",
-            BitPosition.TopCenter => "bit-stt-tcr",
-            BitPosition.TopRight => "bit-stt-trg",
-            BitPosition.TopStart => "bit-stt-tst",
-            BitPosition.TopEnd => "bit-stt-ten",
-            BitPosition.CenterLeft => "bit-stt-clf",
-            BitPosition.Center => "bit-stt-ctr",
-            BitPosition.CenterRight => "bit-stt-crg",
-            BitPosition.CenterStart => "bit-stt-cst",
-            BitPosition.CenterEnd => "bit-stt-cen",
-            BitPosition.BottomLeft => "bit-stt-blf",
-            BitPosition.BottomCenter => "bit-stt-bcr",
-            BitPosition.BottomRight => "bit-stt-brg",
-            BitPosition.BottomStart => "bit-stt-bst",
-            _ => "bit-stt-ben"
-        } : string.Empty);
+            parts.Add(FloatPosition switch
+            {
+                BitPosition.TopLeft => "bit-stt-tlf",
+                BitPosition.TopCenter => "bit-stt-tcr",
+                BitPosition.TopRight => "bit-stt-trg",
+                BitPosition.TopStart => "bit-stt-tst",
+                BitPosition.TopEnd => "bit-stt-ten",
+                BitPosition.CenterLeft => "bit-stt-clf",
+                BitPosition.Center => "bit-stt-ctr",
+                BitPosition.CenterRight => "bit-stt-crg",
+                BitPosition.CenterStart => "bit-stt-cst",
+                BitPosition.CenterEnd => "bit-stt-cen",
+                BitPosition.BottomLeft => "bit-stt-blf",
+                BitPosition.BottomCenter => "bit-stt-bcr",
+                BitPosition.BottomRight => "bit-stt-brg",
+                BitPosition.BottomStart => "bit-stt-bst",
+                _ => "bit-stt-ben"
+            });
+        }
     }
 
-    protected override void RegisterCssStyles()
-    {
-        StyleBuilder.Register(() => Styles?.Root);
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
 
-        StyleBuilder.Register(() => FloatOffset.HasValue() ? $"--bit-stt-flo:{NormalizeFloatOffset(FloatOffset!)}" : string.Empty);
+    private void BuildCssStyle(BitCssParts parts)
+    {
+        parts.Add(Styles?.Root);
+
+        if (FloatOffset.HasValue())
+        {
+            parts.Add($"--bit-stt-flo:{NormalizeFloatOffset(FloatOffset!)}");
+        }
     }
 
     protected override void OnParametersSet()

@@ -30,10 +30,10 @@ public partial class BitScrollablePane : BitComponentBase
     private BitScrollablePaneOptions? _jsOptions;
     private DotNetObjectReference<BitScrollablePane>? _dotnetObj;
 
-    // The key the browser side was registered under, kept rather than recomputed on every call. Id is a
-    // parameter, so _Id is not the same string for the life of the component: a consumer that changes it
-    // would otherwise leave every later call - and the teardown most of all - addressed to a key nothing
-    // is registered under, silently doing nothing while the instance it meant to reach lived on.
+    // The key the browser side was registered under, or null while nothing is: the UniqueId, never the Id. Id is a
+    // parameter a consumer can change, or give two panes alike, and a key taken from it would leave later calls - and
+    // the teardown most of all - addressed to a registration that is not theirs; the script finds the pane by the
+    // element it is handed, never by an id.
     private string? _jsId;
 
 
@@ -1068,25 +1068,7 @@ public partial class BitScrollablePane : BitComponentBase
 
     protected override void RegisterCssStyles()
     {
-        StyleBuilder.Register(() => Width.HasValue() ? $"width:{Width}" : string.Empty);
-        StyleBuilder.Register(() => Height.HasValue() ? $"height:{Height}" : string.Empty);
-
-        StyleBuilder.Register(() => AutoWidth ? "width:auto" : string.Empty);
-        StyleBuilder.Register(() => AutoHeight ? "height:auto" : string.Empty);
-        StyleBuilder.Register(() => AutoSize ? "height:auto;width:auto" : string.Empty);
-
-        StyleBuilder.Register(() => FitWidth ? "width:fit-content" : string.Empty);
-        StyleBuilder.Register(() => FitHeight ? "height:fit-content" : string.Empty);
-        StyleBuilder.Register(() => FitSize ? "height:fit-content;width:fit-content" : string.Empty);
-
-        StyleBuilder.Register(() => FullWidth ? "width:100%" : string.Empty);
-        StyleBuilder.Register(() => FullHeight ? "height:100%" : string.Empty);
-        StyleBuilder.Register(() => FullSize ? "height:100%;width:100%" : string.Empty);
-
-        StyleBuilder.Register(() => MinWidth.HasValue() ? $"min-width:{MinWidth}" : string.Empty);
-        StyleBuilder.Register(() => MinHeight.HasValue() ? $"min-height:{MinHeight}" : string.Empty);
-        StyleBuilder.Register(() => MaxWidth.HasValue() ? $"max-width:{MaxWidth}" : string.Empty);
-        StyleBuilder.Register(() => MaxHeight.HasValue() ? $"max-height:{MaxHeight}" : string.Empty);
+        StyleBuilder.Register(BuildCssStyle);
 
         // Every overflow declaration is pushed from one registrar so that they land in the style attribute
         // in the order they are written here, which is the order they override one another in: the axes a
@@ -1123,13 +1105,70 @@ public partial class BitScrollablePane : BitComponentBase
 
             return string.Empty;
         });
+    }
 
-        StyleBuilder.Register(() => Overscroll.HasValue ? $"overscroll-behavior:{_OverscrollMap[Overscroll.Value]}" : string.Empty);
-        StyleBuilder.Register(() => OverscrollX.HasValue ? $"overscroll-behavior-x:{_OverscrollMap[OverscrollX.Value]}" : string.Empty);
-        StyleBuilder.Register(() => OverscrollY.HasValue ? $"overscroll-behavior-y:{_OverscrollMap[OverscrollY.Value]}" : string.Empty);
+    private void BuildCssStyle(BitCssParts parts)
+    {
+        if (Width.HasValue())
+        {
+            parts.Add($"width:{Width}");
+        }
+
+        if (Height.HasValue())
+        {
+            parts.Add($"height:{Height}");
+        }
+
+        parts.Add(AutoWidth, "width:auto");
+        parts.Add(AutoHeight, "height:auto");
+        parts.Add(AutoSize, "height:auto;width:auto");
+
+        parts.Add(FitWidth, "width:fit-content");
+        parts.Add(FitHeight, "height:fit-content");
+        parts.Add(FitSize, "height:fit-content;width:fit-content");
+
+        parts.Add(FullWidth, "width:100%");
+        parts.Add(FullHeight, "height:100%");
+        parts.Add(FullSize, "height:100%;width:100%");
+
+        if (MinWidth.HasValue())
+        {
+            parts.Add($"min-width:{MinWidth}");
+        }
+
+        if (MinHeight.HasValue())
+        {
+            parts.Add($"min-height:{MinHeight}");
+        }
+
+        if (MaxWidth.HasValue())
+        {
+            parts.Add($"max-width:{MaxWidth}");
+        }
+
+        if (MaxHeight.HasValue())
+        {
+            parts.Add($"max-height:{MaxHeight}");
+        }
+
+
+        if (Overscroll.HasValue)
+        {
+            parts.Add($"overscroll-behavior:{_OverscrollMap[Overscroll.Value]}");
+        }
+
+        if (OverscrollX.HasValue)
+        {
+            parts.Add($"overscroll-behavior-x:{_OverscrollMap[OverscrollX.Value]}");
+        }
+
+        if (OverscrollY.HasValue)
+        {
+            parts.Add($"overscroll-behavior-y:{_OverscrollMap[OverscrollY.Value]}");
+        }
 
         // Auto is the default value which is already set on the root element
-        StyleBuilder.Register(() => Gutter switch
+        parts.Add(Gutter switch
         {
             BitScrollbarGutter.Auto => string.Empty,
             BitScrollbarGutter.Stable => "scrollbar-gutter:stable",
@@ -1138,7 +1177,7 @@ public partial class BitScrollablePane : BitComponentBase
         });
 
         // Auto is the default value which is already set on the root element
-        StyleBuilder.Register(() => ScrollbarWidth switch
+        parts.Add(ScrollbarWidth switch
         {
             BitScrollbarWidth.Auto => string.Empty,
             BitScrollbarWidth.Thin => "scrollbar-width:thin",
@@ -1146,13 +1185,19 @@ public partial class BitScrollablePane : BitComponentBase
             _ => string.Empty
         });
 
-        StyleBuilder.Register(() => ScrollbarColor.HasValue() ? $"scrollbar-color:{ScrollbarColor}" : string.Empty);
+        if (ScrollbarColor.HasValue())
+        {
+            parts.Add($"scrollbar-color:{ScrollbarColor}");
+        }
 
-        StyleBuilder.Register(() => ScrollPadding.HasValue() ? $"scroll-padding:{ScrollPadding}" : string.Empty);
+        if (ScrollPadding.HasValue())
+        {
+            parts.Add($"scroll-padding:{ScrollPadding}");
+        }
 
         // Both axes are asked for, each one snapping only where there is anything to scroll, so one pane
         // does not have to say which way it runs twice.
-        StyleBuilder.Register(() => Snap switch
+        parts.Add(Snap switch
         {
             BitScrollSnap.None => "scroll-snap-type:none",
             BitScrollSnap.Proximity => "scroll-snap-type:both proximity",
@@ -1160,26 +1205,31 @@ public partial class BitScrollablePane : BitComponentBase
             _ => string.Empty
         });
 
-        StyleBuilder.Register(() => FadeSize.HasValue() ? $"--bit-scp-fsz:{FadeSize}" : string.Empty);
+        if (FadeSize.HasValue())
+        {
+            parts.Add($"--bit-scp-fsz:{FadeSize}");
+        }
     }
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Modern ? "bit-scp-mod" : string.Empty);
+        parts.Add(Modern, "bit-scp-mod");
 
-        ClassBuilder.Register(() => AutoHideScrollbar ? "bit-scp-ahs" : string.Empty);
+        parts.Add(AutoHideScrollbar, "bit-scp-ahs");
 
-        ClassBuilder.Register(() => Horizontal ? "bit-scp-hor" : string.Empty);
+        parts.Add(Horizontal, "bit-scp-hor");
 
-        ClassBuilder.Register(() => Smooth ? "bit-scp-smt" : string.Empty);
+        parts.Add(Smooth, "bit-scp-smt");
 
-        ClassBuilder.Register(() => Fade ? "bit-scp-fad" : string.Empty);
+        parts.Add(Fade, "bit-scp-fad");
 
         // The grab cursor is the promise that the content can be dragged, so a pane the reader is not to be
         // able to move must not make it, whatever DragScroll says.
-        ClassBuilder.Register(() => DragScroll && NoScroll is false ? "bit-scp-drg" : string.Empty);
+        parts.Add(DragScroll && NoScroll is false, "bit-scp-drg");
 
-        ClassBuilder.Register(() => SnapAlign switch
+        parts.Add(SnapAlign switch
         {
             BitScrollSnapAlign.None => "bit-scp-sna-non",
             BitScrollSnapAlign.Start => "bit-scp-sna-str",
@@ -1188,9 +1238,9 @@ public partial class BitScrollablePane : BitComponentBase
             _ => string.Empty
         });
 
-        ClassBuilder.Register(() => SnapStop ? "bit-scp-sns" : string.Empty);
+        parts.Add(SnapStop, "bit-scp-sns");
 
-        ClassBuilder.Register(() => ExpandOnPrint ? "bit-scp-eop" : string.Empty);
+        parts.Add(ExpandOnPrint, "bit-scp-eop");
     }
 
     protected override void OnParametersSet()
@@ -1297,7 +1347,7 @@ public partial class BitScrollablePane : BitComponentBase
                 _dotnetObj ??= DotNetObjectReference.Create(this);
                 _jsOptions = options;
                 _jsSetupDone = true;
-                _jsId = _Id;
+                _jsId = UniqueId;
 
                 await _js.BitScrollablePaneSetup(_jsId, RootElement, _dotnetObj, options);
             }

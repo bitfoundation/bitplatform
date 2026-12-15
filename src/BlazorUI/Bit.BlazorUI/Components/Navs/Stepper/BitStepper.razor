@@ -37,18 +37,18 @@ else
            unless the role is spelled out. The current step says so through aria-current="step", and a completed step or one
            in error through a visually hidden word after its text. *@
         <ol @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
-            id="@_Id"
+            id="@_RootId"
             role="list"
             style="@StyleBuilder.Value"
             class="@ClassBuilder.Value"
             aria-label="@ResolveAriaLabel()"
-            dir="@Dir?.ToString().ToLower()">
+            dir="@Dir.ToHtmlDir()">
             @* The options render nothing but a marker each: the steps are drawn below from the options that registered. The
                markers are kept in a hidden item of their own, since an ordered list holds nothing but items, and the first one,
                so that the last step stays the list's last child. *@
             @if (Options is not null || ChildContent is not null)
             {
-                <li hidden aria-hidden="true" style="display:none" id="@_optionsContainerId">
+                <li hidden aria-hidden="true" style="display:none" id="@_OptionsContainerId">
                     @{ RenderOptions(__builder); }
                 </li>
             }
@@ -146,15 +146,15 @@ else
            draws what the words say, so it is hidden from a screen reader. A Responsive horizontal stepper also holds the
            list of the steps, which the stylesheet shows in place of the compact part while the stepper is wide enough. *@
         <div @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
-             id="@_Id"
+             id="@_RootId"
              role="group"
              style="@StyleBuilder.Value"
              class="@ClassBuilder.Value"
              aria-label="@ResolveAriaLabel()"
-             dir="@Dir?.ToString().ToLower()">
+             dir="@Dir.ToHtmlDir()">
             @if (Options is not null || ChildContent is not null)
             {
-                <div hidden aria-hidden="true" style="display:none" id="@_optionsContainerId">
+                <div hidden aria-hidden="true" style="display:none" id="@_OptionsContainerId">
                     @{ RenderOptions(__builder); }
                 </div>
             }

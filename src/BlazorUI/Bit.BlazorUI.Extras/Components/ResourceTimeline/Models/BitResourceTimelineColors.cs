@@ -28,9 +28,26 @@ public class BitResourceTimelineColors
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Tick { get; set; }
 
-    /// <summary>Hour-of-day labels on the time axis.</summary>
+    /// <summary>
+    /// Hour-of-day labels on the time axis and the labels of the resource axis. The two hour rows of the time axis
+    /// can be colored apart from it with <see cref="LocalHourLabel"/> and <see cref="UtcHourLabel"/>.
+    /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Label { get; set; }
+
+    /// <summary>
+    /// Hour-of-day labels of the local hour row of the time axis - the one that follows
+    /// <see cref="BitResourceTimelineOptions.TimeZone"/> (or the viewer's zone). Falls back to <see cref="Label"/>.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LocalHourLabel { get; set; }
+
+    /// <summary>
+    /// Hour-of-day labels of the UTC hour row of the time axis, shown with
+    /// <see cref="BitResourceTimelineOptions.ShowUtcTime"/>. Falls back to <see cref="Label"/>.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? UtcHourLabel { get; set; }
 
     /// <summary>
     /// Labels of the date row, the top row of the time axis: a label per day, or per run of days, week,

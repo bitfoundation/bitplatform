@@ -96,7 +96,7 @@ public partial class BitCodeEditorDemo
             Name = "Language",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The language the code is highlighted as, by its name or one of its aliases (csharp or cs, javascript or js, typescript or ts, json, html, xml or razor, css or scss, sql, bash or sh, powershell or ps1, yaml, markdown or md, diff), or one of Languages. Without one, or with a name no language has, the code is plain text.",
+            Description = "The language the code is highlighted as, by its name or one of its aliases (csharp or cs, javascript or js, typescript or ts, python or py, json, html, xml or xaml, razor or cshtml, css or scss, sql, bash or sh, powershell or ps1, go, rust or rs, java or kotlin, yaml, toml or ini, markdown or md, diff), or one of Languages. Without one, or with a name no language has, the code is plain text. The built-ins but Markdown are the languages BitCodeBlock highlights, with the same word lists; Markdown is highlighted by the editor alone.",
         },
         new()
         {

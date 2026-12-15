@@ -962,11 +962,13 @@ public partial class BitSnackBar : BitComponentBase
 
     protected override string RootElementClass => "bit-snb";
 
-    protected override void RegisterCssClasses()
-    {
-        ClassBuilder.Register(() => Classes?.Root);
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
 
-        ClassBuilder.Register(() => Position switch
+    private void BuildCssClasses(BitCssParts parts)
+    {
+        parts.Add(Classes?.Root);
+
+        parts.Add(Position switch
         {
             BitPosition.TopStart => "bit-snb-tst",
             BitPosition.TopCenter => "bit-snb-tcn",
@@ -987,18 +989,26 @@ public partial class BitSnackBar : BitComponentBase
         });
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
 
         // The duration is handed to the stylesheet as the -full token rather than written into the animations
         // directly, so the stylesheet can still scale it by the shared motion factor and the reduced motion
         // preference collapse it (an inline duration would be out of reach of the motion tokens).
-        StyleBuilder.Register(() => FormattableString.Invariant($"--bit-snb-dur-full:{Math.Max(0, TransitionDuration)}ms"));
+        parts.Add(FormattableString.Invariant($"--bit-snb-dur-full:{Math.Max(0, TransitionDuration)}ms"));
 
-        StyleBuilder.Register(() => Offset.HasValue() ? $"--bit-snb-off:{Offset}" : string.Empty);
+        if (Offset.HasValue())
+        {
+            parts.Add($"--bit-snb-off:{Offset}");
+        }
 
-        StyleBuilder.Register(() => MaxWidth.HasValue() ? $"--bit-snb-max-w:{MaxWidth}" : string.Empty);
+        if (MaxWidth.HasValue())
+        {
+            parts.Add($"--bit-snb-max-w:{MaxWidth}");
+        }
     }
 
     protected override async Task OnParametersSetAsync()
@@ -2120,4 +2130,9 @@ public partial class BitSnackBar : BitComponentBase
         [BitColor.SecondaryBorder] = "Info",
         [BitColor.TertiaryBorder] = "Info"
     };
+
+
+
+    // SnackBars.ts finds the region by its id for the hotkey, the swipe and the focus it passes.
+    internal override bool _NeedsRootId => true;
 }

@@ -26,6 +26,9 @@
     export interface CodeEditorOptions {
         language?: string | null;
         languages?: CodeEditorLanguageData[] | null;
+        // The built-in language the editor is set to, from the description the packages' highlighters share (null for plain
+        // text, Markdown or a language of the app's own).
+        builtIn?: CodeEditorLanguageData | null;
         wordWrap?: boolean;
         maxHighlightLength?: number;
         epoch?: number;
@@ -359,6 +362,7 @@
             const layer = root.querySelector<HTMLElement>('.bit-cde-lay');
             if (!ta || !layer) return;
 
+            CodeEditorTokenizer.learn(options.builtIn);
             const own = CodeEditorTokenizer.register(options.languages);
             const state: CodeEditorState = {
                 root, ta, layer,
@@ -512,6 +516,7 @@
 
             // The gutter is rendered again, or gone, when LineNumbers changes.
             state.gutter = gutter;
+            CodeEditorTokenizer.learn(options.builtIn);
             state.own = CodeEditorTokenizer.register(options.languages);
             state.language = CodeEditorTokenizer.find(options.language, state.own);
             state.wrap = !!options.wordWrap;

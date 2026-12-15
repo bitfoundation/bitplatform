@@ -445,17 +445,19 @@ public partial class BitPivot : BitComponentBase
     // (data-bit-esc, see Utils.claimEscape): a closed menu leaves the key to the dialog around the pivot.
     private string? EscapeClaim => _isMenuOpen ? "claim" : null;
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
         // Size and Color publish nothing while they are unset, which is what lets the stylesheet tell a default
         // from a choice: the public --bit-Pivot-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-pvt"));
+        parts.Add(BitCssClasses.Size(Size, "bit-pvt"));
 
-        ClassBuilder.Register(() => BitCssClasses.Color(Color, "bit-pvt"));
+        parts.Add(BitCssClasses.Color(Color, "bit-pvt"));
 
-        ClassBuilder.Register(() => HeaderType switch
+        parts.Add(HeaderType switch
         {
             BitPivotHeaderType.Link => "bit-pvt-lnk",
             BitPivotHeaderType.Tab => "bit-pvt-tab",
@@ -463,7 +465,7 @@ public partial class BitPivot : BitComponentBase
             _ => "bit-pvt-lnk"
         });
 
-        ClassBuilder.Register(() => OverflowBehavior switch
+        parts.Add(OverflowBehavior switch
         {
             BitPivotOverflowBehavior.Menu => "bit-pvt-mnu",
             BitPivotOverflowBehavior.Scroll => "bit-pvt-scr",
@@ -473,7 +475,7 @@ public partial class BitPivot : BitComponentBase
             _ => "bit-pvt-non"
         });
 
-        ClassBuilder.Register(() => Placement switch
+        parts.Add(Placement switch
         {
             BitPlacement.Top => "bit-pvt-top",
             BitPlacement.Bottom => "bit-pvt-btm",
@@ -482,25 +484,30 @@ public partial class BitPivot : BitComponentBase
             _ => "bit-pvt-top"
         });
 
-        ClassBuilder.Register(() => FullWidth ? "bit-pvt-fwd" : string.Empty);
+        parts.Add(FullWidth, "bit-pvt-fwd");
 
-        ClassBuilder.Register(() => Stacked ? "bit-pvt-stk" : string.Empty);
+        parts.Add(Stacked, "bit-pvt-stk");
 
-        ClassBuilder.Register(() => Dismissible ? "bit-pvt-dsm" : string.Empty);
+        parts.Add(Dismissible, "bit-pvt-dsm");
 
-        ClassBuilder.Register(() => Reorderable ? "bit-pvt-reo" : string.Empty);
+        parts.Add(Reorderable, "bit-pvt-reo");
     }
 
-    protected override void RegisterCssStyles()
-    {
-        StyleBuilder.Register(() => Styles?.Root);
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
 
-        StyleBuilder.Register(() => Gap.HasValue() ? $"--bit-pvt-gap:{Gap}" : string.Empty);
+    private void BuildCssStyle(BitCssParts parts)
+    {
+        parts.Add(Styles?.Root);
+
+        if (Gap.HasValue())
+        {
+            parts.Add($"--bit-pvt-gap:{Gap}");
+        }
 
         // Baseline and Stretch say nothing about where along the header the tabs go (justify-content has no baseline,
         // and lays a stretch out as flex-start), so they leave the tabs at the start and line them up across the
         // header instead: on the first line of their labels, or each the full height of the header.
-        StyleBuilder.Register(() => Alignment.ForMainAxis() switch
+        parts.Add(Alignment.ForMainAxis() switch
         {
             BitAlignment.Start => "--bit-pvt-hal:flex-start",
             BitAlignment.End => "--bit-pvt-hal:flex-end",
@@ -511,7 +518,7 @@ public partial class BitPivot : BitComponentBase
             _ => "--bit-pvt-hal:flex-start"
         });
 
-        StyleBuilder.Register(() => Alignment switch
+        parts.Add(Alignment switch
         {
             BitAlignment.Baseline => "--bit-pvt-hai:baseline",
             BitAlignment.Stretch => "--bit-pvt-hai:stretch",
@@ -624,7 +631,7 @@ public partial class BitPivot : BitComponentBase
                 if (_dotnetObj is not null)
                 {
                     _jsSetup = false;
-                    await _js.BitPivotDispose(_Id);
+                    await _js.BitPivotDispose(UniqueId);
                     await _js.BitUtilsDisposePreventDefaultKeys(_MenuId);
                     await _js.BitUtilsDisposePreventDefaultKeys(_MoreId);
                     _dotnetObj.Dispose();
@@ -643,7 +650,7 @@ public partial class BitPivot : BitComponentBase
                     _dotnetObj = DotNetObjectReference.Create(this);
 
                     await _js.BitPivotSetup(
-                        _Id,
+                        UniqueId,
                         _headerRef,
                         behavior is BitPivotOverflowBehavior.Menu ? _moreRef : null,
                         behavior is BitPivotOverflowBehavior.Menu,
@@ -672,7 +679,7 @@ public partial class BitPivot : BitComponentBase
         {
             try
             {
-                ApplyOverflowItems(await _js.BitPivotRefresh(_Id));
+                ApplyOverflowItems(await _js.BitPivotRefresh(UniqueId));
             }
             catch (JSDisconnectedException) { } // we can ignore this exception here
         }
@@ -1816,7 +1823,7 @@ public partial class BitPivot : BitComponentBase
             {
                 // The new fold is read from the refresh itself rather than waited for on the callback,
                 // since it is what decides where the focus goes just below.
-                ApplyOverflowItems(await _js.BitPivotRefresh(_Id));
+                ApplyOverflowItems(await _js.BitPivotRefresh(UniqueId));
             }
             catch (JSDisconnectedException) { } // we can ignore this exception here
         }
@@ -1847,7 +1854,7 @@ public partial class BitPivot : BitComponentBase
 
         try
         {
-            await _js.BitPivotSlide(_Id, forward);
+            await _js.BitPivotSlide(UniqueId, forward);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1865,7 +1872,7 @@ public partial class BitPivot : BitComponentBase
 
             if (_dotnetObj is not null)
             {
-                await _js.BitPivotDispose(_Id);
+                await _js.BitPivotDispose(UniqueId);
                 await _js.BitUtilsDisposePreventDefaultKeys(_MenuId);
                 await _js.BitUtilsDisposePreventDefaultKeys(_MoreId);
             }

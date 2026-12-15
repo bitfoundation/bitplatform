@@ -7,7 +7,7 @@
    page behind it holds still, and a plain Escape leaves it - claimed through data-bit-esc (see Utils.claimEscape) only
    while the press does leave it, so a surface around the viewer closes on any other. *@
 <div @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      role="@(FullScreen ? "dialog" : null)"
      aria-modal="@(FullScreen ? "true" : null)"
      aria-label="@(FullScreen ? AriaLabel ?? Alt : null)"
@@ -15,7 +15,7 @@
      @onkeydown="HandleOnRootKeyDown"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
 
     @if (FullScreen)
     {
@@ -39,7 +39,7 @@
          tabindex="@(Disabled ? "-1" : "0")"
          aria-roledescription="@ActiveStrings.RoleDescription"
          aria-label="@(AriaLabel ?? Alt)"
-         aria-describedby="@_instructionsId"
+         aria-describedby="@_InstructionsId"
          aria-keyshortcuts="+ - 0 ArrowUp ArrowDown ArrowLeft ArrowRight"
          aria-disabled="@(Disabled ? "true" : null)"
          style="@GetViewportStyle()"
@@ -54,7 +54,7 @@
         }
     </div>
 
-    <span id="@_instructionsId" class="bit-imv-ins">@ActiveStrings.Instructions</span>
+    <span id="@_InstructionsId" class="bit-imv-ins">@ActiveStrings.Instructions</span>
 
     @if (NoToolbar is false)
     {

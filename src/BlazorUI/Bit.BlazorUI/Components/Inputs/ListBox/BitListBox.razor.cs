@@ -37,7 +37,7 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
     // Set when an option registers or goes away, so the order of the items is read back from the document after the
     // render (see ReorderOptions).
     private bool _optionsOrderDirty;
-    private string _optionsContainerId = default!;
+    private string _OptionsContainerId => field ??= $"BitListBox-{UniqueId}-options";
 
     // The item the keyboard is on: the one tab stop of the list, and the one moved by the keys.
     private int _activeIndex = -1;
@@ -50,9 +50,9 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
 
     private readonly BitTypeahead _typeahead = new();
 
-    private string _listId = default!;
-    private string _labelId = default!;
-    private string _errorId = default!;
+    private string _ListId => field ??= $"BitListBox-{UniqueId}-list";
+    private string _LabelId => field ??= $"BitListBox-{UniqueId}-label";
+    private string _ErrorId => field ??= $"BitListBox-{UniqueId}-error";
 
     private ElementReference _listRef;
 
@@ -185,20 +185,24 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
 
     protected override string RootElementClass => "bit-lbx";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
-        ClassBuilder.Register(() => MultiSelect ? "bit-lbx-mul" : string.Empty);
+        parts.Add(MultiSelect, "bit-lbx-mul");
 
-        ClassBuilder.Register(() => ReadOnly ? "bit-lbx-rdo" : string.Empty);
+        parts.Add(ReadOnly, "bit-lbx-rdo");
 
-        ClassBuilder.Register(() => Required ? "bit-lbx-req" : string.Empty);
+        parts.Add(Required, "bit-lbx-req");
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     protected override void OnInitialized()
@@ -209,10 +213,6 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
             throw new InvalidOperationException(_optionValueTypeMismatch);
         }
 
-        _optionsContainerId = $"BitListBox-{UniqueId}-options";
-        _listId = $"BitListBox-{UniqueId}-list";
-        _labelId = $"BitListBox-{UniqueId}-label";
-        _errorId = $"BitListBox-{UniqueId}-error";
 
         base.OnInitialized();
 
@@ -272,7 +272,7 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
 
             try
             {
-                var orderedOptionIds = await _js.BitUtilsGetChildrenAttributes(_optionsContainerId, BitListBoxOption<TValue>._OPTION_ID_ATTRIBUTE);
+                var orderedOptionIds = await _js.BitUtilsGetChildrenAttributes(_OptionsContainerId, BitListBoxOption<TValue>._OPTION_ID_ATTRIBUTE);
 
                 if (IsDisposed || orderedOptionIds is null) return;
 
@@ -534,7 +534,7 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
         return _typeahead.Find(key, _items.Count, current, i => GetText(_items[i]), i => GetIsDisabled(_items[i]));
     }
 
-    private string GetOptionId(int index) => $"{_listId}-{index}";
+    private string GetOptionId(int index) => $"{_ListId}-{index}";
 
     private string GetItemClass(TItem item, bool selected, bool disabled)
     {

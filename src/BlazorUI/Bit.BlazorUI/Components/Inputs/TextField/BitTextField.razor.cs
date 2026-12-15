@@ -37,14 +37,14 @@ public partial class BitTextField : BitTextInputBase<string?>
     private bool _trimOnParse;
     private bool _isPasswordRevealed;
     private BitInputType? _elementType;
-    private string _inputId = string.Empty;
-    private string _labelId = string.Empty;
-    private string _countId = string.Empty;
-    private string _errorId = string.Empty;
-    private string _errorLabelId = string.Empty;
+    private string _InputId => field ??= $"BitTextField-{UniqueId}-input";
+    private string _LabelId => field ??= $"BitTextField-{UniqueId}-label";
+    private string _CountId => field ??= $"BitTextField-{UniqueId}-count";
+    private string _ErrorId => field ??= $"BitTextField-{UniqueId}-error";
+    private string _ErrorLabelId => field ??= $"BitTextField-{UniqueId}-error-label";
     private string _inputType = string.Empty;
-    private string _descriptionId = string.Empty;
-    private string _ariaDescriptionId = string.Empty;
+    private string _DescriptionId => field ??= $"BitTextField-{UniqueId}-description";
+    private string _AriaDescriptionId => field ??= $"BitTextField-{UniqueId}-aria-description";
 
 
 
@@ -802,33 +802,39 @@ public partial class BitTextField : BitTextInputBase<string?>
 
     protected override string RootElementClass => "bit-tfl";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
-        ClassBuilder.Register(() => IsMultilineElement
-                                    ? $"bit-tfl-{(Resizable ? "mln" : "mlf")}"
-                                    : string.Empty);
+        if (IsMultilineElement)
+        {
+            parts.Add($"bit-tfl-{(Resizable ? "mln" : "mlf")}");
+        }
 
-        ClassBuilder.Register(() => IsMultilineElement && AutoHeight ? "bit-tfl-mla" : string.Empty);
+        parts.Add(IsMultilineElement && AutoHeight, "bit-tfl-mla");
 
-        ClassBuilder.Register(() => Disabled is false && Required ? "bit-tfl-req" : string.Empty);
+        parts.Add(Disabled is false && Required, "bit-tfl-req");
 
-        ClassBuilder.Register(() => Underlined ? "bit-tfl-und" : string.Empty);
+        parts.Add(Underlined, "bit-tfl-und");
 
-        ClassBuilder.Register(() => NoBorder ? "bit-tfl-nbd" : string.Empty);
+        parts.Add(NoBorder, "bit-tfl-nbd");
 
-        ClassBuilder.Register(() => ReadOnly ? "bit-tfl-rdl" : string.Empty);
+        parts.Add(ReadOnly, "bit-tfl-rdl");
 
-        ClassBuilder.Register(() => _hasFocus ? "bit-tfl-fcs" : string.Empty);
+        parts.Add(_hasFocus, "bit-tfl-fcs");
 
-        ClassBuilder.Register(() => _hasFocus ? Classes?.Focused : string.Empty);
+        if (_hasFocus)
+        {
+            parts.Add(Classes?.Focused);
+        }
 
-        ClassBuilder.Register(() => Disabled is false && Required && HasLabel is false ? "bit-tfl-rnl" : string.Empty);
+        parts.Add(Disabled is false && Required && HasLabel is false, "bit-tfl-rnl");
 
         // Leaving the position unset renders no class at all, so each variant keeps the layout it comes
         // with instead of every field suddenly being laid out by the same rule.
-        ClassBuilder.Register(() => LabelPlacement switch
+        parts.Add(LabelPlacement switch
         {
             BitPlacement.Top => "bit-tfl-ltp",
             BitPlacement.Bottom => "bit-tfl-lbt",
@@ -839,26 +845,26 @@ public partial class BitTextField : BitTextInputBase<string?>
 
         // A search input of its own draws a clear affordance in WebKit browsers, which would sit right
         // next to the one of the component; the class is what lets the stylesheet take the native one away.
-        ClassBuilder.Register(() => ShowClearButton ? "bit-tfl-clb" : string.Empty);
+        parts.Add(ShowClearButton, "bit-tfl-clb");
 
-        ClassBuilder.Register(() => FullWidth ? "bit-tfl-fwd" : string.Empty);
+        parts.Add(FullWidth, "bit-tfl-fwd");
 
-        ClassBuilder.Register(() => PermanentGhost ? "bit-tfl-pgt" : string.Empty);
+        parts.Add(PermanentGhost, "bit-tfl-pgt");
 
         // The parts at an end of the frame take its corners only while nothing else sits beyond them, which the
         // stylesheet reads off their position - except for a template, which may leave nothing but text there, and
         // text is a thing no selector can see. These classes are what tell it that a template holds that end.
-        ClassBuilder.Register(() => PrefixTemplate is not null ? "bit-tfl-ptm" : string.Empty);
+        parts.Add(PrefixTemplate is not null, "bit-tfl-ptm");
 
-        ClassBuilder.Register(() => SuffixTemplate is not null ? "bit-tfl-stm" : string.Empty);
+        parts.Add(SuffixTemplate is not null, "bit-tfl-stm");
 
         // Size, Accent, Background and Border publish nothing while they are unset, which is what lets the stylesheet
         // tell a default from a choice: the public --bit-TextField-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-tfl"));
+        parts.Add(BitCssClasses.Size(Size, "bit-tfl"));
 
-        ClassBuilder.Register(() => BitCssClasses.Color(Accent, "bit-tfl"));
+        parts.Add(BitCssClasses.Color(Accent, "bit-tfl"));
 
-        ClassBuilder.Register(() => Background switch
+        parts.Add(Background switch
         {
             BitColorKind.Primary => "bit-tfl-bpr",
             BitColorKind.Secondary => "bit-tfl-bse",
@@ -867,7 +873,7 @@ public partial class BitTextField : BitTextInputBase<string?>
             _ => string.Empty
         });
 
-        ClassBuilder.Register(() => Border switch
+        parts.Add(Border switch
         {
             BitColorKind.Primary => "bit-tfl-brp",
             BitColorKind.Secondary => "bit-tfl-brs",
@@ -877,23 +883,20 @@ public partial class BitTextField : BitTextInputBase<string?>
         });
     }
 
-    protected override void RegisterCssStyles()
-    {
-        StyleBuilder.Register(() => Styles?.Root);
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
 
-        StyleBuilder.Register(() => _hasFocus ? Styles?.Focused : string.Empty);
+    private void BuildCssStyle(BitCssParts parts)
+    {
+        parts.Add(Styles?.Root);
+
+        if (_hasFocus)
+        {
+            parts.Add(Styles?.Focused);
+        }
     }
 
     protected override async Task OnInitializedAsync()
     {
-        _inputId = $"BitTextField-{UniqueId}-input";
-        _labelId = $"BitTextField-{UniqueId}-label";
-        _countId = $"BitTextField-{UniqueId}-count";
-        _errorId = $"BitTextField-{UniqueId}-error";
-        _errorLabelId = $"BitTextField-{UniqueId}-error-label";
-        _descriptionId = $"BitTextField-{UniqueId}-description";
-        _ariaDescriptionId = $"BitTextField-{UniqueId}-aria-description";
-
         // The CallOnSet handler of the Type parameter only runs when the parameter is actually assigned,
         // so the element type has to be resolved here as well for the default (unset) case.
         SetElementType();
@@ -970,7 +973,7 @@ public partial class BitTextField : BitTextInputBase<string?>
         if (firstRender is false && isMultiline && AutoHeight && (_oldValue != Value || AutoHeightInputsChanged))
         {
             RememberAutoHeightInputs();
-            await _js.BitTextFieldAdjustHeight(_Id, InputElement, MaxRows);
+            await _js.BitTextFieldAdjustHeight(UniqueId, InputElement, MaxRows);
         }
 
         _oldValue = Value;
@@ -992,7 +995,7 @@ public partial class BitTextField : BitTextInputBase<string?>
             if (_multilineSetup is false) return;
 
             _multilineSetup = false;
-            await _js.BitTextFieldDisposeFeature(_Id, "multiline");
+            await _js.BitTextFieldDisposeFeature(UniqueId, "multiline");
             return;
         }
 
@@ -1005,14 +1008,14 @@ public partial class BitTextField : BitTextInputBase<string?>
         _oldAutoHeight = AutoHeight;
         _oldPreventEnter = PreventEnter;
 
-        await _js.BitTextFieldSetupMultilineInput(_Id, InputElement, AutoHeight, PreventEnter, MaxRows);
+        await _js.BitTextFieldSetupMultilineInput(UniqueId, InputElement, AutoHeight, PreventEnter, MaxRows);
 
         if (AutoHeight)
         {
             // An input that is rendered with a value already in it has to be measured once, otherwise it
             // stays one row tall until the first keystroke.
             RememberAutoHeightInputs();
-            await _js.BitTextFieldAdjustHeight(_Id, InputElement, MaxRows);
+            await _js.BitTextFieldAdjustHeight(UniqueId, InputElement, MaxRows);
         }
     }
 
@@ -1026,7 +1029,7 @@ public partial class BitTextField : BitTextInputBase<string?>
             _ghostSetup = true;
             _ghostSetupIsMultiline = isMultiline;
             _dotnetObj ??= DotNetObjectReference.Create(this);
-            await _js.BitTextFieldSetupGhostText(_Id, InputElement, _dotnetObj);
+            await _js.BitTextFieldSetupGhostText(UniqueId, InputElement, _dotnetObj);
             _oldGhostText = null;
         }
 
@@ -1036,7 +1039,7 @@ public partial class BitTextField : BitTextInputBase<string?>
         if (_ghostSetup && (GhostText.HasValue() || GhostText != _oldGhostText || _oldValue != Value))
         {
             _oldGhostText = GhostText;
-            await _js.BitTextFieldSetGhostText(_Id, GhostText ?? string.Empty);
+            await _js.BitTextFieldSetGhostText(UniqueId, GhostText ?? string.Empty);
         }
     }
 
@@ -1049,7 +1052,7 @@ public partial class BitTextField : BitTextInputBase<string?>
             if (_compositionSetup is false) return;
 
             _compositionSetup = false;
-            await _js.BitTextFieldDisposeFeature(_Id, "composition");
+            await _js.BitTextFieldDisposeFeature(UniqueId, "composition");
             return;
         }
 
@@ -1059,7 +1062,7 @@ public partial class BitTextField : BitTextInputBase<string?>
         _compositionSetup = true;
         _compositionSetupIsMultiline = isMultiline;
 
-        await _js.BitTextFieldSetupComposition(_Id, InputElement);
+        await _js.BitTextFieldSetupComposition(UniqueId, InputElement);
     }
 
     private async Task SetupSelectOnFocus(bool isMultiline)
@@ -1069,7 +1072,7 @@ public partial class BitTextField : BitTextInputBase<string?>
             if (_selectOnFocusSetup is false) return;
 
             _selectOnFocusSetup = false;
-            await _js.BitTextFieldDisposeFeature(_Id, "selectOnFocus");
+            await _js.BitTextFieldDisposeFeature(UniqueId, "selectOnFocus");
             return;
         }
 
@@ -1079,7 +1082,7 @@ public partial class BitTextField : BitTextInputBase<string?>
         _selectOnFocusSetup = true;
         _selectOnFocusSetupIsMultiline = isMultiline;
 
-        await _js.BitTextFieldSetupSelectOnFocus(_Id, InputElement);
+        await _js.BitTextFieldSetupSelectOnFocus(UniqueId, InputElement);
     }
 
     // The listener sits on the root, which never changes, so it is only wired once the field draws any chrome
@@ -1093,11 +1096,11 @@ public partial class BitTextField : BitTextInputBase<string?>
         if (_chromeFocusSetup)
         {
             _jsSetup = true;
-            await _js.BitTextFieldSetupChromeFocus(_Id, RootElement);
+            await _js.BitTextFieldSetupChromeFocus(UniqueId, RootElement);
         }
         else
         {
-            await _js.BitTextFieldDisposeFeature(_Id, "chromeFocus");
+            await _js.BitTextFieldDisposeFeature(UniqueId, "chromeFocus");
         }
     }
 
@@ -1116,11 +1119,11 @@ public partial class BitTextField : BitTextInputBase<string?>
         if (masked)
         {
             _jsSetup = true;
-            await _js.BitTextFieldSetupMaskedChange(_Id, InputElement);
+            await _js.BitTextFieldSetupMaskedChange(UniqueId, InputElement);
         }
         else
         {
-            await _js.BitTextFieldDisposeFeature(_Id, "maskedChange");
+            await _js.BitTextFieldDisposeFeature(UniqueId, "maskedChange");
         }
     }
 
@@ -1341,12 +1344,12 @@ public partial class BitTextField : BitTextInputBase<string?>
                 // A label stands in for the template on focus as well, which may well be a bare icon with no
                 // text to describe the field with at all. The forced state's label gives way to a message of the
                 // EditContext on screen, which is the text the reader can see.
-                HasErrorAriaLabel && (HasErrorMessage || ShownValidationMessage is null) ? _errorLabelId
-                    : HasErrorLine ? _errorId
+                HasErrorAriaLabel && (HasErrorMessage || ShownValidationMessage is null) ? _ErrorLabelId
+                    : HasErrorLine ? _ErrorId
                     : null,
-                HasDescription ? _descriptionId : null,
-                AriaDescription.HasValue() ? _ariaDescriptionId : null,
-                hasCount ? _countId : null
+                HasDescription ? _DescriptionId : null,
+                AriaDescription.HasValue() ? _AriaDescriptionId : null,
+                hasCount ? _CountId : null
             }.Where(id => id.HasValue()));
 
             return ids.HasValue() ? ids : null;
@@ -1420,7 +1423,7 @@ public partial class BitTextField : BitTextInputBase<string?>
     // of its own was given would quietly throw that name away. The visible label keeps naming the input
     // through the for/id pair either way, which is what the label element is for.
     private string? LabelledBy => GetSplattedInputAttribute("aria-labelledby")
-                                  ?? (HasLabel && AriaLabel.HasNoValue() ? _labelId : null);
+                                  ?? (HasLabel && AriaLabel.HasNoValue() ? _LabelId : null);
 
     private string? InputAriaLabel => AriaLabel ?? GetSplattedInputAttribute("aria-label");
 
@@ -1666,7 +1669,7 @@ public partial class BitTextField : BitTextInputBase<string?>
             // would leave the field at the height of text that is no longer in it.
             if (IsMultilineElement && AutoHeight)
             {
-                await _js.BitTextFieldAdjustHeight(_Id, InputElement, MaxRows);
+                await _js.BitTextFieldAdjustHeight(UniqueId, InputElement, MaxRows);
             }
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
@@ -1693,6 +1696,6 @@ public partial class BitTextField : BitTextInputBase<string?>
         await base.DisposeAsync(disposing);
 
         // The ghost text still calls back through the reference until the script lets go of the field.
-        await _dotnetObj.DisposeAfterAsync(() => _jsSetup ? _js.BitTextFieldDispose(_Id) : ValueTask.CompletedTask);
+        await _dotnetObj.DisposeAfterAsync(() => _jsSetup ? _js.BitTextFieldDispose(UniqueId) : ValueTask.CompletedTask);
     }
 }

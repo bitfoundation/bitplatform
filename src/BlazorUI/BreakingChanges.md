@@ -18,6 +18,30 @@ only in this file.
 
 ## 11.2.0
 
+### A component given no `Id` renders no id on its root unless it needs one, or `AutoId` asks for it ([#15783](https://github.com/bitfoundation/bitplatform/issues/15783))
+
+Every component used to render its `UniqueId` as the id of its root element whenever no `Id` was given, so a page of
+2,000 components made and carried 2,000 ids nothing read. Now the root element renders:
+
+- the `Id` you give it, as before;
+- else its `UniqueId`, where the component needs it to work (its script or its parts look the root up by id - a
+  dropdown, a dialog, a callout, a tooltip, a draggable button, ...) or where the new `AutoId` parameter asks for it;
+- else no id at all.
+
+`UniqueId` itself is unchanged: it is still unique, still the same for the life of the component, and still made the
+first time something reads it. Nothing changes for a component you give an `Id`.
+
+Code that looks the root element up by the `UniqueId` it read off a component (`document.getElementById(...)`, a
+`#...` selector, an `aria-*` reference to it) now finds nothing. Give that component an `Id`, or set `AutoId="true"`
+on it, or bring the old behaviour back for every component at once:
+
+```csharp
+builder.Services.AddBitBlazorUIServices(options => options.AutoId = true);
+```
+
+(or `BitComponentBase.DefaultAutoId = true;` at startup). A component's `Bit*Params` object (`BitButtonParams`, ...)
+cascaded through `BitParams` can set `AutoId` for the components it reaches, as it does `Dir` or `Disabled`.
+
 ### The components' own `[JSInvokable]` callbacks take arrays and records as a `JsonElement` ([#15740](https://github.com/bitfoundation/bitplatform/issues/15740))
 
 JS interop serializes with reflection, which in an app published with Native AOT has no converter for an array of

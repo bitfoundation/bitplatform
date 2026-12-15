@@ -31,9 +31,9 @@ public partial class BitDropMenu : BitComponentBase
 {
     private static readonly string[] _scrollingKeys = ["ArrowDown", "ArrowUp"];
 
-    private string _buttonId = default!;
-    private string _calloutId = default!;
-    private string _overlayId = default!;
+    private string _ButtonId => field ??= $"BitDropMenu-{UniqueId}-button";
+    private string _CalloutId => field ??= $"BitDropMenu-{UniqueId}-callout";
+    private string _OverlayId => field ??= $"BitDropMenu-{UniqueId}-overlay";
     private bool _openAfterRender;
     private bool _focusAfterRender;
     private bool _notifyOpenAfterRender;
@@ -538,15 +538,17 @@ public partial class BitDropMenu : BitComponentBase
 
     protected override string RootElementClass => "bit-drm";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
         // Color and Size publish nothing while they are unset, which is what lets the stylesheet tell a default
         // from a choice: the public --bit-DropMenu-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Color(Color, "bit-drm"));
+        parts.Add(BitCssClasses.Color(Color, "bit-drm"));
 
-        ClassBuilder.Register(() => Variant switch
+        parts.Add(Variant switch
         {
             BitVariant.Fill => "bit-drm-fil",
             BitVariant.Outline => "bit-drm-otl",
@@ -554,37 +556,41 @@ public partial class BitDropMenu : BitComponentBase
             _ => string.Empty
         });
 
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-drm"));
+        parts.Add(BitCssClasses.Size(Size, "bit-drm"));
 
-        ClassBuilder.Register(() => IsOpen ? "bit-drm-omn" : string.Empty);
+        parts.Add(IsOpen, "bit-drm-omn");
 
-        ClassBuilder.Register(() => IsOpen ? Classes?.Opened : string.Empty);
+        if (IsOpen)
+        {
+            parts.Add(Classes?.Opened);
+        }
 
-        ClassBuilder.Register(() => FullWidth ? "bit-drm-flw" : string.Empty);
+        parts.Add(FullWidth, "bit-drm-flw");
 
-        ClassBuilder.Register(() => Loading ? "bit-drm-ldg" : string.Empty);
+        parts.Add(Loading, "bit-drm-ldg");
 
-        ClassBuilder.Register(() => Transparent ? "bit-drm-trn" : string.Empty);
+        parts.Add(Transparent, "bit-drm-trn");
 
         // A button with nothing but a glyph in it is squared off to the control height, so it still clears the
         // minimum pointer target of WCAG 2.2 (SC 2.5.8) on the narrow axis. It is read off _iconOnly, which
         // OnParametersSetAsync keeps in step with the Template and the Text, since neither resets the builder.
-        ClassBuilder.Register(() => _iconOnly ? "bit-drm-ion" : string.Empty);
+        parts.Add(_iconOnly, "bit-drm-ion");
     }
 
-    protected override void RegisterCssStyles()
-    {
-        StyleBuilder.Register(() => Styles?.Root);
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
 
-        StyleBuilder.Register(() => IsOpen ? Styles?.Opened : string.Empty);
+    private void BuildCssStyle(BitCssParts parts)
+    {
+        parts.Add(Styles?.Root);
+
+        if (IsOpen)
+        {
+            parts.Add(Styles?.Opened);
+        }
     }
 
     protected override void OnInitialized()
     {
-        _buttonId = $"BitDropMenu-{UniqueId}-button";
-        _calloutId = $"BitDropMenu-{UniqueId}-callout";
-        _overlayId = $"BitDropMenu-{UniqueId}-overlay";
-
         // The uncontrolled starting state. The callout itself can only be shown once the DOM exists,
         // so the actual opening is deferred to the first render like an initially set IsOpen is.
         if (IsOpenHasBeenSet is false && DefaultIsOpen.HasValue)
@@ -688,7 +694,7 @@ public partial class BitDropMenu : BitComponentBase
         // behavior (scrolling the page) Blazor cannot suppress per key from the handler itself.
         try
         {
-            await _js.BitUtilsPreventDefaultKeys(_buttonId, _scrollingKeys);
+            await _js.BitUtilsPreventDefaultKeys(_ButtonId, _scrollingKeys);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -964,9 +970,9 @@ public partial class BitDropMenu : BitComponentBase
                 dotnetObj: _dotnetObj,
                 componentId: _Id,
                 component: null,
-                calloutId: _calloutId,
+                calloutId: _CalloutId,
                 callout: null,
-                overlayId: _overlayId,
+                overlayId: _OverlayId,
                 isCalloutOpen: IsOpen,
                 responsiveMode: Responsive ? BitResponsiveMode.Panel : BitResponsiveMode.None,
                 dropDirection: DropDirection,
@@ -975,7 +981,7 @@ public partial class BitDropMenu : BitComponentBase
                 // the room the viewport leaves. With nothing named, the callout itself takes that role, so that
                 // content taller than the screen scrolls inside the callout instead of running off the bottom
                 // of it, where a fixed-positioned element leaves it out of reach of the page's own scrolling.
-                scrollContainerId: ScrollContainerId.HasValue() ? ScrollContainerId! : (FitsToViewport ? _calloutId : ""),
+                scrollContainerId: ScrollContainerId.HasValue() ? ScrollContainerId! : (FitsToViewport ? _CalloutId : ""),
                 scrollOffset: 0,
                 headerId: "",
                 footerId: "",
@@ -1078,7 +1084,7 @@ public partial class BitDropMenu : BitComponentBase
 
         try
         {
-            return await _js.BitUtilsContainsActiveElement(_calloutId);
+            return await _js.BitUtilsContainsActiveElement(_CalloutId);
         }
         catch (JSDisconnectedException) { return false; } // we can ignore this exception here
     }
@@ -1187,7 +1193,7 @@ public partial class BitDropMenu : BitComponentBase
 
         try
         {
-            await _js.BitCalloutSetupMenuKeyboard(_calloutId, _dotnetObj, mode, _buttonId, _Id, focusFirst);
+            await _js.BitCalloutSetupMenuKeyboard(_CalloutId, _dotnetObj, mode, _ButtonId, _Id, focusFirst);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1223,7 +1229,7 @@ public partial class BitDropMenu : BitComponentBase
 
         try
         {
-            await _js.BitCalloutDisposeKeyboard(_calloutId, forgetFocusOrigin: false);
+            await _js.BitCalloutDisposeKeyboard(_CalloutId, forgetFocusOrigin: false);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1250,7 +1256,7 @@ public partial class BitDropMenu : BitComponentBase
         try
         {
             await _js.BitSwipesSetup(
-                id: _calloutId,
+                id: _CalloutId,
                 trigger: 0.25m,
                 position: EffectivePanelPosition,
                 isRtl: ExplicitRtl,
@@ -1270,7 +1276,7 @@ public partial class BitDropMenu : BitComponentBase
 
         try
         {
-            await _js.BitSwipesDispose(_calloutId);
+            await _js.BitSwipesDispose(_CalloutId);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
 
@@ -1411,8 +1417,8 @@ public partial class BitDropMenu : BitComponentBase
 
         try
         {
-            await _js.BitCalloutClearCallout(_calloutId);
-            await _js.BitUtilsDisposePreventDefaultKeys(_buttonId);
+            await _js.BitCalloutClearCallout(_CalloutId);
+            await _js.BitUtilsDisposePreventDefaultKeys(_ButtonId);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
 
@@ -1425,4 +1431,9 @@ public partial class BitDropMenu : BitComponentBase
 
         _dotnetObj?.Dispose();
     }
+
+
+
+    // The callout is positioned against the root, which it finds by its id (componentId, rootId).
+    internal override bool _NeedsRootId => true;
 }

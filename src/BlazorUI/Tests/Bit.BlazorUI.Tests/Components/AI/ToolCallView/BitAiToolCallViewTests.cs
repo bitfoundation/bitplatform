@@ -61,6 +61,21 @@ public class BitAiToolCallViewTests : BitAiTestBase
     }
 
     [TestMethod]
+    public void TheHeaderControlsTheBodyOnlyWhileTheBodyIsThere()
+    {
+        var call = CompletedArguments("deploy");
+        var component = RenderComponent<BitAiToolCallView>(p => p.Add(c => c.Call, call));
+
+        // Collapsed, there is no body for aria-controls to point at, so the header points at nothing.
+        Assert.IsEmpty(component.FindAll(".bit-aitcv-bdy"));
+        Assert.IsFalse(component.Find(".bit-aitcv-hdr").HasAttribute("aria-controls"));
+
+        component.Find(".bit-aitcv-hdr").Click();
+
+        Assert.AreEqual(component.Find(".bit-aitcv-bdy").Id, component.Find(".bit-aitcv-hdr").GetAttribute("aria-controls"));
+    }
+
+    [TestMethod]
     public void ACallTheOptionsShowAsAStatusLineIsOneLineWithNothingToExpand()
     {
         var call = new BitAiToolCallPart("c1", "search_products") { Definition = new BitAiToolDefinition("search_products") { Title = "Search products" } };

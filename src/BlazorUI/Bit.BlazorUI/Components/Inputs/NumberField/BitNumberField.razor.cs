@@ -43,14 +43,14 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     private bool? _registeredSelectOnFocus;
     private bool _plainTextSwappedInBrowser;
     private string _inputMode;
-    private readonly string _labelId;
-    private readonly string _inputId;
-    private readonly string _errorId;
-    private readonly string _errorLabelId;
-    private readonly string _prefixId;
-    private readonly string _ariaDescriptionId;
-    private readonly string _suffixId;
-    private readonly string _descriptionId;
+    private string _LabelId => field ??= $"BitNumberField-{UniqueId}-label";
+    private string _InputId => field ??= $"BitNumberField-{UniqueId}-input";
+    private string _ErrorId => field ??= $"BitNumberField-{UniqueId}-error";
+    private string _ErrorLabelId => field ??= $"BitNumberField-{UniqueId}-error-label";
+    private string _PrefixId => field ??= $"BitNumberField-{UniqueId}-prefix";
+    private string _AriaDescriptionId => field ??= $"BitNumberField-{UniqueId}-aria-description";
+    private string _SuffixId => field ??= $"BitNumberField-{UniqueId}-suffix";
+    private string _DescriptionId => field ??= $"BitNumberField-{UniqueId}-description";
     private readonly string _defaultInputMode;
     private readonly Type _typeOfValue;
     private readonly TValue _zeroValue;
@@ -92,14 +92,6 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
         _min = GetTypeMinValue();
         _max = GetTypeMaxValue();
 
-        _inputId = $"BitNumberField-{UniqueId}-input";
-        _labelId = $"BitNumberField-{UniqueId}-label";
-        _errorId = $"BitNumberField-{UniqueId}-error";
-        _errorLabelId = $"BitNumberField-{UniqueId}-error-label";
-        _ariaDescriptionId = $"BitNumberField-{UniqueId}-aria-description";
-        _prefixId = $"BitNumberField-{UniqueId}-prefix";
-        _suffixId = $"BitNumberField-{UniqueId}-suffix";
-        _descriptionId = $"BitNumberField-{UniqueId}-description";
 
         _defaultInputMode = (_typeOfValue == typeof(decimal) || _typeOfValue == typeof(double) || _typeOfValue == typeof(float)) ? "decimal" : "numeric";
         _inputMode = _defaultInputMode;
@@ -831,13 +823,18 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
 
     protected override string RootElementClass => "bit-nfl";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
-        ClassBuilder.Register(() => _hasFocus ? $"bit-nfl-fcs {Classes?.Focused}" : string.Empty);
+        if (_hasFocus)
+        {
+            parts.Add($"bit-nfl-fcs {Classes?.Focused}");
+        }
 
-        ClassBuilder.Register(() => LabelPlacement switch
+        parts.Add(LabelPlacement switch
         {
             BitPlacement.Bottom => "bit-nfl-lbt",
             BitPlacement.Start => "bit-nfl-lst",
@@ -845,25 +842,25 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
             _ => "bit-nfl-ltp"
         });
 
-        ClassBuilder.Register(() => Disabled is false && Required ? "bit-nfl-req" : string.Empty);
+        parts.Add(Disabled is false && Required, "bit-nfl-req");
 
-        ClassBuilder.Register(() => Disabled is false && Required && Label.HasNoValue() ? "bit-nfl-rnl" : string.Empty);
+        parts.Add(Disabled is false && Required && Label.HasNoValue(), "bit-nfl-rnl");
 
-        ClassBuilder.Register(() => FullWidth ? "bit-nfl-fwd" : string.Empty);
+        parts.Add(FullWidth, "bit-nfl-fwd");
 
         // The description and the error message are further children of the root flex box, which the row
         // label layouts have to wrap onto a line of their own; the class is what scopes that to the fields
         // that need it. The messages of the EditContext take the error line as well (ShowValidationMessage).
-        ClassBuilder.Register(() => HasDescription || HasErrorLine ? "bit-nfl-hds" : string.Empty);
+        parts.Add(HasDescription || HasErrorLine, "bit-nfl-hds");
 
         // Size, Accent, Background and Border publish nothing while they are unset, which is what lets the stylesheet
         // tell a default from a choice: the public --bit-NumberField-* variables restyle the default and never an
         // explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-nfl"));
+        parts.Add(BitCssClasses.Size(Size, "bit-nfl"));
 
         // The mode is on the root so the stylesheet can reach the whole field from the layout its buttons
         // are in - which is what lets the stacked pair grow to a usable pointer target on a touch device.
-        ClassBuilder.Register(() => EffectiveMode switch
+        parts.Add(EffectiveMode switch
         {
             BitSpinButtonMode.Compact => "bit-nfl-mcp",
             BitSpinButtonMode.Inline => "bit-nfl-min",
@@ -871,13 +868,13 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
             _ => string.Empty
         });
 
-        ClassBuilder.Register(() => NoBorder ? "bit-nfl-nbd" : string.Empty);
+        parts.Add(NoBorder, "bit-nfl-nbd");
 
-        ClassBuilder.Register(() => Underlined ? "bit-nfl-und" : string.Empty);
+        parts.Add(Underlined, "bit-nfl-und");
 
-        ClassBuilder.Register(() => BitCssClasses.Color(Accent, "bit-nfl"));
+        parts.Add(BitCssClasses.Color(Accent, "bit-nfl"));
 
-        ClassBuilder.Register(() => Background switch
+        parts.Add(Background switch
         {
             BitColorKind.Primary => "bit-nfl-bpr",
             BitColorKind.Secondary => "bit-nfl-bse",
@@ -886,7 +883,7 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
             _ => string.Empty
         });
 
-        ClassBuilder.Register(() => Border switch
+        parts.Add(Border switch
         {
             BitColorKind.Primary => "bit-nfl-brp",
             BitColorKind.Secondary => "bit-nfl-brs",
@@ -896,11 +893,16 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
         });
     }
 
-    protected override void RegisterCssStyles()
-    {
-        StyleBuilder.Register(() => Styles?.Root);
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
 
-        StyleBuilder.Register(() => _hasFocus ? Styles?.Focused : string.Empty);
+    private void BuildCssStyle(BitCssParts parts)
+    {
+        parts.Add(Styles?.Root);
+
+        if (_hasFocus)
+        {
+            parts.Add(Styles?.Focused);
+        }
     }
 
     protected override async Task OnInitializedAsync()
@@ -1484,16 +1486,16 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
                 // A label stands in for the template on focus as well, which may well be a bare icon with no
                 // text to describe the field with at all. The forced state's label gives way to a message of the
                 // EditContext on screen, which is the text the reader can see.
-                HasErrorAriaLabel && (HasErrorMessage || ShownValidationMessage is null) ? _errorLabelId
-                    : HasErrorLine ? _errorId
+                HasErrorAriaLabel && (HasErrorMessage || ShownValidationMessage is null) ? _ErrorLabelId
+                    : HasErrorLine ? _ErrorId
                     : null,
-                HasDescription ? _descriptionId : null,
-                AriaDescription.HasValue() ? _ariaDescriptionId : null,
+                HasDescription ? _DescriptionId : null,
+                AriaDescription.HasValue() ? _AriaDescriptionId : null,
                 // The unit or the currency sits beside the field rather than inside its value, so without
                 // this a screen reader reads out a bare number and never says what it is counted in. A
                 // template takes the whole slot over, id and all, so there is nothing left to point at.
-                PrefixTemplate is null && Prefix.HasValue() ? _prefixId : null,
-                SuffixTemplate is null && Suffix.HasValue() ? _suffixId : null
+                PrefixTemplate is null && Prefix.HasValue() ? _PrefixId : null,
+                SuffixTemplate is null && Suffix.HasValue() ? _SuffixId : null
             }.Where(id => id.HasValue()));
 
             return ids.HasValue() ? ids : null;
@@ -1550,7 +1552,7 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     // its own was given would quietly throw that name away. The visible label keeps naming the input
     // through the for/id pair either way, which is what the label element is for.
     private string? LabelledBy => (Label.HasValue() || LabelTemplate is not null) && AriaLabel.HasNoValue()
-                                    ? _labelId
+                                    ? _LabelId
                                     : null;
 
     /// <summary>

@@ -42,11 +42,14 @@ public partial class BitPanel : BitComponentBase
     // sequence hands it back if and only if it was taken, regardless of later changes to AutoToggleScroll.
     private bool _scrollToggledOnOpen;
     private string? _swipesKey;
-    private string _headerId = default!;
-    private string _containerId = default!;
+    private string _HeaderId => field ??= $"BitPanel-{UniqueId}-header";
+    private string _ContainerId => field ??= $"BitPanel-{UniqueId}-container";
     private MouseEventArgs? _dismissArgs;
     private DotNetObjectReference<BitPanel>? _dotnetObj;
     private DotNetObjectReference<BitPanel>? _swipesDotnetObj;
+    // The id the Escape handling was set up under: the root is found by it, and it is torn down under the same id
+    // even where the Id changed while it was up.
+    private string? _escapeId;
     private ElementReference _grabberRef;
     private string? _grabberKeysFor;
     // What the escape guard answered for the Escape Blazor is about to hand the key handler (see
@@ -689,37 +692,40 @@ public partial class BitPanel : BitComponentBase
 
     protected override string RootElementClass => "bit-pnl";
 
-    protected override void RegisterCssClasses()
-    {
-        ClassBuilder.Register(() => Classes?.Root);
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
 
-        ClassBuilder.Register(() => AbsolutePosition ? "bit-pnl-abs" : string.Empty);
+    private void BuildCssClasses(BitCssParts parts)
+    {
+        parts.Add(Classes?.Root);
+
+        parts.Add(AbsolutePosition, "bit-pnl-abs");
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
 
         // The two layers are written as variables on the root rather than onto the two elements, so that the
         // panel keeps the one thing the layering contract of the library asks of it - the surface above the
         // overlay it comes with - wherever the pair of them is moved to.
-        StyleBuilder.Register(() => ZIndex is null
-            ? string.Empty
-            : FormattableString.Invariant($"--bit-pnl-zin-ovl:{ZIndex};--bit-pnl-zin-cnt:{ZIndex + 1}"));
+        if (ZIndex is not null)
+        {
+            parts.Add(FormattableString.Invariant($"--bit-pnl-zin-ovl:{ZIndex};--bit-pnl-zin-cnt:{ZIndex + 1}"));
+        }
 
         // Only an absolutely positioned panel is laid out inside the scroller AutoToggleScroll takes the
         // overflow off, so only that one is pushed down by the room it gave back. A panel anchored to the
         // screen is positioned against the viewport, which never moved.
-        StyleBuilder.Register(() => AbsolutePosition && _offsetTop > 0
-            ? FormattableString.Invariant($"top:{_offsetTop}px")
-            : string.Empty);
+        if (AbsolutePosition && _offsetTop > 0)
+        {
+            parts.Add(FormattableString.Invariant($"top:{_offsetTop}px"));
+        }
     }
 
     protected override void OnInitialized()
     {
-        _headerId = $"BitPanel-{UniqueId}-header";
-        _containerId = $"BitPanel-{UniqueId}-container";
-
         _contentRendered = IsOpen;
 
         base.OnInitialized();
@@ -1137,7 +1143,7 @@ public partial class BitPanel : BitComponentBase
 
         if (AriaLabel.HasValue()) return null;
 
-        return (Header is not null || HeaderText.HasValue()) ? _headerId : null;
+        return (Header is not null || HeaderText.HasValue()) ? _HeaderId : null;
     }
 
     // Only a panel that actually holds the page back is a modal one, and only while it is open: a panel that
@@ -1282,7 +1288,7 @@ public partial class BitPanel : BitComponentBase
         try
         {
             await _js.BitSwipesSetup(
-                id: _containerId,
+                id: _ContainerId,
                 trigger: GetSwipeTrigger(),
                 position: position,
                 // A panel given no direction slides the way the page it is in reads, and one given Auto the
@@ -1309,7 +1315,7 @@ public partial class BitPanel : BitComponentBase
 
         try
         {
-            await _js.BitSwipesDispose(_containerId);
+            await _js.BitSwipesDispose(_ContainerId);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
 
@@ -1326,7 +1332,7 @@ public partial class BitPanel : BitComponentBase
 
         try
         {
-            await _js.BitUtilsSetupTransitionEnd(_containerId, _dotnetObj);
+            await _js.BitUtilsSetupTransitionEnd(_ContainerId, _dotnetObj);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1337,7 +1343,8 @@ public partial class BitPanel : BitComponentBase
 
         try
         {
-            await _js.BitUtilsSetupEscapeGuard(_Id, _dotnetObj);
+            _escapeId = _Id;
+            await _js.BitUtilsSetupEscapeGuard(_escapeId, _dotnetObj);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1350,7 +1357,7 @@ public partial class BitPanel : BitComponentBase
 
         try
         {
-            await _js.BitUtilsSetupFocusTrap(_containerId, _Id);
+            await _js.BitUtilsSetupFocusTrap(_ContainerId, _Id);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1363,7 +1370,7 @@ public partial class BitPanel : BitComponentBase
 
         try
         {
-            await _js.BitUtilsDisposeFocusTrap(_containerId);
+            await _js.BitUtilsDisposeFocusTrap(_ContainerId);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1378,7 +1385,7 @@ public partial class BitPanel : BitComponentBase
 
         try
         {
-            await _js.BitUtilsStoreFocus(_containerId, scopeId: _containerId);
+            await _js.BitUtilsStoreFocus(_ContainerId, scopeId: _ContainerId);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1389,7 +1396,7 @@ public partial class BitPanel : BitComponentBase
 
         try
         {
-            await _js.BitUtilsRestoreFocus(_containerId, onlyWhenLost: true, scopeId: _containerId);
+            await _js.BitUtilsRestoreFocus(_ContainerId, onlyWhenLost: true, scopeId: _ContainerId);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1402,7 +1409,7 @@ public partial class BitPanel : BitComponentBase
 
         try
         {
-            await _js.BitUtilsFocusFirstElement(_containerId);
+            await _js.BitUtilsFocusFirstElement(_ContainerId);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1422,11 +1429,11 @@ public partial class BitPanel : BitComponentBase
         {
             if (element.HasValue)
             {
-                await _js.BitUtilsLockScroll(_containerId, element.Value);
+                await _js.BitUtilsLockScroll(_ContainerId, element.Value);
             }
             else
             {
-                await _js.BitUtilsLockScroll(_containerId, _lockedScrollerSelector);
+                await _js.BitUtilsLockScroll(_ContainerId, _lockedScrollerSelector);
             }
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
@@ -1444,7 +1451,7 @@ public partial class BitPanel : BitComponentBase
 
         try
         {
-            await _js.BitUtilsUnlockScroll(_containerId);
+            await _js.BitUtilsUnlockScroll(_ContainerId);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1465,11 +1472,11 @@ public partial class BitPanel : BitComponentBase
         {
             if (element.HasValue)
             {
-                await _js.BitUtilsForwardScroll(_containerId, _Id, element.Value);
+                await _js.BitUtilsForwardScroll(_ContainerId, _Id, element.Value);
             }
             else
             {
-                await _js.BitUtilsForwardScroll(_containerId, _Id, _forwardedScrollerSelector);
+                await _js.BitUtilsForwardScroll(_ContainerId, _Id, _forwardedScrollerSelector);
             }
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
@@ -1487,7 +1494,7 @@ public partial class BitPanel : BitComponentBase
 
         try
         {
-            await _js.BitUtilsStopForwardScroll(_containerId);
+            await _js.BitUtilsStopForwardScroll(_ContainerId);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1510,8 +1517,8 @@ public partial class BitPanel : BitComponentBase
                 // so the room is not given back as padding.
                 var element = ScrollerElementTarget;
                 _offsetTop = element.HasValue
-                    ? await _js.BitUtilsLockScrollWithOffset(_containerId, element.Value, compensate: false)
-                    : await _js.BitUtilsLockScrollWithOffset(_containerId, ScrollerSelector ?? "body", compensate: false);
+                    ? await _js.BitUtilsLockScrollWithOffset(_ContainerId, element.Value, compensate: false)
+                    : await _js.BitUtilsLockScrollWithOffset(_ContainerId, ScrollerSelector ?? "body", compensate: false);
             }
             else
             {
@@ -1523,7 +1530,7 @@ public partial class BitPanel : BitComponentBase
                 // The hold is registered under the key, against the scroller it was taken on, so releasing the
                 // key hands back that scroller even if ScrollerElement / ScrollerSelector changed since the
                 // panel was opened.
-                await _js.BitUtilsUnlockScroll(_containerId);
+                await _js.BitUtilsUnlockScroll(_ContainerId);
             }
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
@@ -1547,7 +1554,7 @@ public partial class BitPanel : BitComponentBase
 
         try
         {
-            await _js.BitUtilsForgetFocus(_containerId);
+            await _js.BitUtilsForgetFocus(_ContainerId);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
 
@@ -1555,9 +1562,9 @@ public partial class BitPanel : BitComponentBase
 
         try
         {
-            await _js.BitUtilsDisposeTransitionEnd(_containerId);
+            await _js.BitUtilsDisposeTransitionEnd(_ContainerId);
 
-            await _js.BitUtilsDisposeEscapeGuard(_Id);
+            await _js.BitUtilsDisposeEscapeGuard(_escapeId ?? _Id);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
 
@@ -1566,4 +1573,9 @@ public partial class BitPanel : BitComponentBase
 
         await base.DisposeAsync(disposing);
     }
+
+
+
+    // The focus trap, the Escape guard and the scroll forwarding find the root by its id.
+    internal override bool _NeedsRootId => true;
 }
