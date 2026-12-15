@@ -21,6 +21,7 @@ public sealed class ServerAppTrimmingTests
     private const string Icons = "Bit.BlazorUI.Icons";
     private const string FluentIcons = "Bit.BlazorUI.Icons.Fluent";
     private const string MaterialIcons = "Bit.BlazorUI.Icons.Material";
+    private const string PhosphorIcons = "Bit.BlazorUI.Icons.Phosphor";
 
     private static PublishResult Trimmed => Publisher.Publish(Publisher.Fixture, "BitBlazorUITrimAssets=true", "BitBlazorUITrimIcons=true");
 
@@ -31,7 +32,7 @@ public sealed class ServerAppTrimmingTests
         publish.AssertSucceeded();
 
         // The trimming only ever runs where its switch is on, which a server app turns on itself.
-        foreach (var (package, bundle) in new[] { (Core, "scripts/bit.blazorui.js"), (Core, "styles/bit.blazorui.css"), (Extras, "styles/bit.blazorui.extras.css"), (AI, "styles/bit.blazorui.ai.css"), (Icons, "styles/bit.blazorui.icons.css"), (FluentIcons, FluentStylesheet), (MaterialIcons, MaterialStylesheet) })
+        foreach (var (package, bundle) in new[] { (Core, "scripts/bit.blazorui.js"), (Core, "styles/bit.blazorui.css"), (Extras, "styles/bit.blazorui.extras.css"), (AI, "styles/bit.blazorui.ai.css"), (Icons, "styles/bit.blazorui.icons.css"), (FluentIcons, FluentStylesheet), (MaterialIcons, MaterialStylesheet), (PhosphorIcons, PhosphorStylesheet) })
         {
             CollectionAssert.AreEqual(File.ReadAllBytes(Path.Combine(Publisher.PackageFolder(package), "wwwroot", bundle.Replace('/', Path.DirectorySeparatorChar))),
                                       File.ReadAllBytes(publish.GetAssetPath(package, bundle)),
@@ -192,6 +193,39 @@ public sealed class ServerAppTrimmingTests
     }
 
     [TestMethod]
+    public void ThePhosphorGlyphsShouldBeThoseOfTheIconsKeptAndTheirFontCutDownToThem()
+    {
+        // BitIconName.Add and Home, and the dropdown's own ChevronRight: each that Bit.BlazorUI.Icons.Phosphor re-draws.
+        Trimmed.AssertSucceeded();
+
+        var kept = KeptGlyphs(Trimmed).Select(g => g.Name).ToHashSet();
+        var phosphor = KeptGlyphs(Trimmed, Phosphor).Select(g => g.Name).Distinct().ToList();
+        CollectionAssert.AreEquivalent(PhosphorRules.Keys.Where(kept.Contains).ToList(), phosphor);
+        CollectionAssert.IsSubsetOf(new[] { "Add", "Home", "ChevronRight" }, phosphor);
+        CollectionAssert.DoesNotContain(phosphor, "Airplane");
+
+        StringAssert.Contains(Trimmed.ReadAsset(PhosphorIcons, PhosphorStylesheet), "@font-face");
+        StringAssert.Contains(Trimmed.Output, $"Bit.BlazorUI: {PhosphorIcons}/{PhosphorStylesheet} -> {phosphor.Count} of {PhosphorRules.Count} ");
+        StringAssert.Contains(Trimmed.Output, $"Bit.BlazorUI: {PhosphorIcons}/{PhosphorFont} -> {phosphor.Count} of {PhosphorRules.Count} ");
+        AssertTheFontDrawsTheStylesheetsGlyphs(Trimmed, Phosphor);
+    }
+
+    [TestMethod]
+    public void AnExplicitListShouldKeepThePhosphorGlyphsOfTheIconsItNames()
+    {
+        // Accept, a line icon, has no filled glyph; Delete's sits in plane 16, which the .NET cut writes to a format 12 cmap.
+        var publish = Publisher.Publish(Publisher.Fixture, "BitBlazorUITrimIcons=Explicit", "BitBlazorUITrimIconFont=DotNet", "FixtureIcons=Delete|U+E8FB");
+        publish.AssertSucceeded();
+
+        var phosphor = KeptGlyphs(publish, Phosphor);
+        CollectionAssert.AreEquivalent(new[] { "Accept", "Delete" }, phosphor.Select(g => g.Name).Distinct().ToList());
+        CollectionAssert.AreEquivalent(PhosphorRules["Accept"].Concat(PhosphorRules["Delete"]).ToList(), phosphor.Select(g => g.Codepoint).ToList());
+        Assert.IsTrue(phosphor.Any(g => g.Codepoint > 0xFFFF), "Delete's filled glyph was not kept.");
+        StringAssert.Contains(publish.Output, $"Bit.BlazorUI: {PhosphorIcons}/{PhosphorFont} -> 2 of ");
+        AssertTheFontDrawsTheStylesheetsGlyphs(publish, Phosphor);
+    }
+
+    [TestMethod]
     public void WhereNodeJsFailsTheDotNetCutShouldStandIn()
     {
         var publish = Publisher.Publish(Publisher.Fixture, "BitBlazorUITrimAssets=true", "BitBlazorUITrimIcons=true", $"BitBlazorUINodePath={NoNode}");
@@ -271,6 +305,7 @@ public sealed class ServerAppTrimmingTests
         Assert.IsTrue(Directory.Exists(Trimmed.GetAssetPath(Icons, "fonts")));
         Assert.IsTrue(Directory.Exists(Trimmed.GetAssetPath(FluentIcons, "fonts")));
         Assert.IsTrue(Directory.Exists(Trimmed.GetAssetPath(MaterialIcons, "fonts")));
+        Assert.IsTrue(Directory.Exists(Trimmed.GetAssetPath(PhosphorIcons, "fonts")));
         Assert.IsTrue(Directory.Exists(Trimmed.GetAssetPath(AI, "fonts")), "The glyph font the AI package's stylesheet loads was left out.");
     }
 
@@ -319,7 +354,7 @@ public sealed class ServerAppTrimmingTests
 
         var icon = Publisher.Publish(Publisher.Fixture, "BitBlazorUITrimIcons=Explicit", "FixtureIcons=U+0041");
         Assert.AreNotEqual(0, icon.ExitCode, "A <BitBlazorUIIcon> naming no glyph was let through.");
-        StringAssert.Contains(icon.Output, "<BitBlazorUIIcon Include=\"U+0041\" /> names no icon of Bit.BlazorUI.Icons, Bit.BlazorUI.Icons.Fluent, Bit.BlazorUI.Icons.Material:");
+        StringAssert.Contains(icon.Output, "<BitBlazorUIIcon Include=\"U+0041\" /> names no icon of Bit.BlazorUI.Icons, Bit.BlazorUI.Icons.Fluent, Bit.BlazorUI.Icons.Material, Bit.BlazorUI.Icons.Phosphor:");
     }
 
     [TestMethod]
@@ -341,7 +376,7 @@ public sealed class ServerAppTrimmingTests
         var publish = Publisher.Publish(Publisher.Fixture, "BitBlazorUITrimAssets=true", "BitBlazorUITrimIcons=true", "BitBlazorUIScan=None", "FixtureIcons=Add", "FixtureAssets=BitButton");
         publish.AssertSucceeded();
 
-        foreach (var (package, bundle) in new[] { (Core, "scripts/bit.blazorui.js"), (Core, "styles/bit.blazorui.css"), (Icons, "styles/bit.blazorui.icons.css"), (FluentIcons, FluentStylesheet), (MaterialIcons, MaterialStylesheet) })
+        foreach (var (package, bundle) in new[] { (Core, "scripts/bit.blazorui.js"), (Core, "styles/bit.blazorui.css"), (Icons, "styles/bit.blazorui.icons.css"), (FluentIcons, FluentStylesheet), (MaterialIcons, MaterialStylesheet), (PhosphorIcons, PhosphorStylesheet) })
         {
             CollectionAssert.AreEqual(File.ReadAllBytes(Path.Combine(Publisher.PackageFolder(package), "wwwroot", bundle.Replace('/', Path.DirectorySeparatorChar))),
                                       File.ReadAllBytes(publish.GetAssetPath(package, bundle)),
@@ -448,6 +483,23 @@ public sealed class ServerAppTrimmingTests
         }
         CollectionAssert.Contains(material[^1], "loaded", $"The Material icon font did not load in {engine}: {string.Join(", ", material[^1])}");
 
+        // Inside bit-icons="phosphor", by their Phosphor glyphs: Add, Home, and Home's filled glyph from plane 16.
+        var phosphor = await page.EvaluateAsync<string[][]>(@"async () => {
+            const region = document.querySelector('[bit-icons=phosphor]');
+            const drawn = [...region.querySelectorAll('.bit-icon--Add, .bit-icon--Home')]
+                .map(icon => getComputedStyle(icon, '::before')).map(style => [style.fontFamily, style.content]);
+            try { await document.fonts.load('20px ""bit Phosphor""', drawn.map(d => JSON.parse(d[1])).join('')); } catch { }
+            return [...drawn, [...document.fonts].filter(f => f.family.replace(/""/g, '') === 'bit Phosphor').map(f => f.status)];
+        }");
+        var expectedPhosphor = new[] { PhosphorRules["Add"][0], PhosphorRules["Home"][0], PhosphorRules["Home"][1] };
+        Assert.AreEqual(expectedPhosphor.Length + 1, phosphor.Length);
+        for (var i = 0; i < expectedPhosphor.Length; i++)
+        {
+            StringAssert.Contains(phosphor[i][0], "bit Phosphor", $"Icon {i} inside bit-icons=phosphor is not drawn from the Phosphor font in {engine}: {phosphor[i][0]}");
+            Assert.AreEqual(char.ConvertFromUtf32(expectedPhosphor[i]), JsonSerializer.Deserialize<string>(phosphor[i][1]), $"Icon {i} inside bit-icons=phosphor is not its Phosphor glyph in {engine}.");
+        }
+        CollectionAssert.Contains(phosphor[^1], "loaded", $"The Phosphor icon font did not load in {engine}: {string.Join(", ", phosphor[^1])}");
+
         // The AI package's copy button: its glyph drawn from the package's own font, its script reached on a press.
         await session.AssertAiCopyButtonWorksAsync();
 
@@ -533,6 +585,15 @@ public sealed class ServerAppTrimmingTests
     private static Dictionary<string, List<int>> MaterialRules =>
         AssetComposer.ReadGlyphs(MaterialAssets, MaterialAssets.IconSets.Single()).Rules.ToDictionary(r => r.Key, r => IconFontSubsetter.Codepoints(r.Value));
 
+    private const string PhosphorStylesheet = "styles/bit.blazorui.icons.phosphor.css";
+
+    private static PackageAssets PhosphorAssets => PackageAssets.Load(Path.Combine(Publisher.PackageFolder(PhosphorIcons), "obj", "bit-assets"));
+
+    private static string PhosphorFont => PhosphorAssets.IconSets.Single().Font!;
+
+    private static Dictionary<string, List<int>> PhosphorRules =>
+        AssetComposer.ReadGlyphs(PhosphorAssets, PhosphorAssets.IconSets.Single()).Rules.ToDictionary(r => r.Key, r => IconFontSubsetter.Codepoints(r.Value));
+
     private static string FullFont => Path.Combine(Publisher.Root, Icons, "wwwroot", Font.Replace('/', Path.DirectorySeparatorChar));
 
     // An icon package's stylesheet, the class its glyph rules start with and the font it loads.
@@ -543,6 +604,8 @@ public sealed class ServerAppTrimmingTests
     private static IconPackage Fluent => new(FluentIcons, FluentStylesheet, "bit-icon--", FluentFont);
 
     private static IconPackage Material => new(MaterialIcons, MaterialStylesheet, "bit-icon--", MaterialFont);
+
+    private static IconPackage Phosphor => new(PhosphorIcons, PhosphorStylesheet, "bit-icon--", PhosphorFont);
 
     // A node executable no machine has, for the Node.js cut to fail on at once.
     private static string NoNode => Path.Combine(Path.GetTempPath(), "bit-blazorui-trimming", "no-node", "node");

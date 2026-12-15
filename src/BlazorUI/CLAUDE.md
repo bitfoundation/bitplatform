@@ -47,8 +47,8 @@ last published one (`PackageValidationBaselineVersion`). A public type or member
 non-public or changed in signature, or that is on one target framework and not on the other, fails that build with
 `error CP0001` / `CP0002` / `CP0011` / ... unless the project's `CompatibilitySuppressions.xml` lists it. Debug builds
 do not pack, so the tests and the demo pass and nothing says so until someone builds Release.
-`Bit.BlazorUI.Icons.Fluent` and `Bit.BlazorUI.Icons.Material` import it once a version of them is published, since there
-is no baseline before that.
+`Bit.BlazorUI.Icons.Fluent`, `Bit.BlazorUI.Icons.Material` and `Bit.BlazorUI.Icons.Phosphor` import it once a version of
+them is published, since there is no baseline before that.
 
 - **A change that removes or alters anything public updates the project's `CompatibilitySuppressions.xml` in the same
   change**, with its entry in `BreakingChanges.md`. A rename is a removal: every renamed parameter, its `BitXxxParams`
@@ -152,6 +152,9 @@ trimmed - off the app's type references and everything they reach. A piece left 
   `Bit.BlazorUI.Icons.Material` does the same under `[bit-icons=material]` from one static font its `update-icons.mjs`
   instances out of the variable Material Symbols (pinned by commit), the filled glyph at its regular one's codepoint in
   plane 16 (Delete: U+E92E, U+10E92E), so both engines cut it like any other font (`BitMaterialIconsTests`).
+  `Bit.BlazorUI.Icons.Phosphor` does the same under `[bit-icons=phosphor]`, merging Phosphor's Regular and Fill weights
+  (pinned by release tag) into one static font the same way, with a filled glyph only where the fill keeps the regular
+  glyph's outline - none for a line icon such as a check or a caret (`BitPhosphorIconsTests`).
 - `BitAssetTrimmingContractTests` checks these against the compiled assemblies (every identifier resolves, every owner is a
   type, every component brings the stylesheets of the classes it renders); `Tests/Bit.BlazorUI.Tests.Trimming` publishes
   real apps and reads what came out (`dotnet run`, see its README). Run both after touching a script's exports, a

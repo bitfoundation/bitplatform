@@ -336,6 +336,35 @@
         </DocSection>
 
 
+        <DocSection Id="phosphor" Title="Draw them as Phosphor icons"
+                    Description="The same names, drawn with Phosphor Icons - for an app that takes the look of Apple's platforms.">
+
+            <BitText Element="p">
+                <code>Bit.BlazorUI.Icons.Phosphor</code> re-draws the <code>BitIconName</code> icons with Phosphor
+                Icons, whose Regular weight sits close to SF Symbols beside text, and which, unlike SF Symbols, an app
+                may ship on every platform: every icon the components draw themselves and some 350 of the others. A
+                name with no Phosphor counterpart keeps its Fabric glyph, and the code does not change. Add the
+                package, link its stylesheet and set <code>bit-icons="phosphor"</code> on <code>&lt;html&gt;</code>,
+                or on the one region that takes it:
+            </BitText>
+
+            <CodeBox>dotnet add package Bit.BlazorUI.Icons.Phosphor</CodeBox>
+            <CodeBox Language="html">&lt;link href="_content/Bit.BlazorUI.Icons.Phosphor/styles/bit.blazorui.icons.phosphor.css" rel="stylesheet" />
+
+&lt;html bit-icons="phosphor"></CodeBox>
+
+            <BitText Element="p">
+                The same <code>bit-icon-filled</code> class draws the filled glyph, where Phosphor fills the icon in;
+                a line icon, such as a checkmark or a chevron, stays as it is.
+            </BitText>
+
+            <BitText Element="p">
+                A publish with <code>BitBlazorUITrimIcons</code> on keeps the Phosphor glyphs of the icons the app
+                uses, filled ones included, and nothing else (<BitLink Href="/trimming#icons">trimming</BitLink>).
+            </BitText>
+        </DocSection>
+
+
         <DocSection Id="usage" Title="Use an icon"
                     Description="Three ways in, depending on whether the icon is the whole component, a part of one, or markup of your own.">
 
