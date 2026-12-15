@@ -65,6 +65,7 @@
   <Project Path="Bit.BlazorUI.Icons.Material/Bit.BlazorUI.Icons.Material.csproj" />
   <Project Path="Bit.BlazorUI.Icons.Phosphor/Bit.BlazorUI.Icons.Phosphor.csproj" />
   <Project Path="Bit.BlazorUI.Icons.FontAwesome/Bit.BlazorUI.Icons.FontAwesome.csproj" />
+  <Project Path="Bit.BlazorUI.Icons.Bootstrap/Bit.BlazorUI.Icons.Bootstrap.csproj" />
   <Project Path="Bit.BlazorUI.Legacy/Bit.BlazorUI.Legacy.csproj" />
   <Project Path="Bit.BlazorUI.SourceGenerators/Bit.BlazorUI.SourceGenerators.csproj" />
   <Project Path="Bit.BlazorUI/Bit.BlazorUI.csproj" />

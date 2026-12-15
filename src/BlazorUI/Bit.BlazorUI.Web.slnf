@@ -18,6 +18,7 @@
       "Bit.BlazorUI.Icons.Material\\Bit.BlazorUI.Icons.Material.csproj",
       "Bit.BlazorUI.Icons.Phosphor\\Bit.BlazorUI.Icons.Phosphor.csproj",
       "Bit.BlazorUI.Icons.FontAwesome\\Bit.BlazorUI.Icons.FontAwesome.csproj",
+      "Bit.BlazorUI.Icons.Bootstrap\\Bit.BlazorUI.Icons.Bootstrap.csproj",
       "Bit.BlazorUI.SourceGenerators\\Bit.BlazorUI.SourceGenerators.csproj",
       "Tests\\Bit.BlazorUI.Tests\\Bit.BlazorUI.Tests.csproj",
       "Demo\\Bit.BlazorUI.Demo.Server\\Bit.BlazorUI.Demo.Server.csproj",

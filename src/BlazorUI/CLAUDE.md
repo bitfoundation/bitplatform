@@ -47,8 +47,9 @@ last published one (`PackageValidationBaselineVersion`). A public type or member
 non-public or changed in signature, or that is on one target framework and not on the other, fails that build with
 `error CP0001` / `CP0002` / `CP0011` / ... unless the project's `CompatibilitySuppressions.xml` lists it. Debug builds
 do not pack, so the tests and the demo pass and nothing says so until someone builds Release.
-`Bit.BlazorUI.Icons.Fluent`, `Bit.BlazorUI.Icons.Material`, `Bit.BlazorUI.Icons.Phosphor` and
-`Bit.BlazorUI.Icons.FontAwesome` import it once a version of them is published, since there is no baseline before that.
+`Bit.BlazorUI.Icons.Fluent`, `Bit.BlazorUI.Icons.Material`, `Bit.BlazorUI.Icons.Phosphor`,
+`Bit.BlazorUI.Icons.FontAwesome` and `Bit.BlazorUI.Icons.Bootstrap` import it once a version of them is published, since
+there is no baseline before that.
 
 - **A change that removes or alters anything public updates the project's `CompatibilitySuppressions.xml` in the same
   change**, with its entry in `BreakingChanges.md`. A rename is a removal: every renamed parameter, its `BitXxxParams`
@@ -160,6 +161,10 @@ trimmed - off the app's type references and everything they reach. A piece left 
   name says (an unselected FavoriteStar, Like, CircleRing) with the Solid one under `.bit-icon-filled`, and a brand logo
   only for the name of that logo, drawn into one static TrueType font, each glyph a 1em square, renamed bit FA Free
   since "Font Awesome" is the OFL's Reserved Font Name (`BitFontAwesomeIconsTests`).
+  `Bit.BlazorUI.Icons.Bootstrap` does the same under `[bit-icons=bootstrap]` from Bootstrap Icons (pinned by release tag),
+  whose outlined and `-fill` icons share one font: each `-fill` glyph moves to its outline's codepoint in plane 16, only
+  where it fills the outline in (none for `pause`, `key` or `printer`), and the few glyphs the release sets past the
+  private use area (U+F900 on) move into it from U+E000 (`BitBootstrapIconsTests`).
 - `BitAssetTrimmingContractTests` checks these against the compiled assemblies (every identifier resolves, every owner is a
   type, every component brings the stylesheets of the classes it renders); `Tests/Bit.BlazorUI.Tests.Trimming` publishes
   real apps and reads what came out (`dotnet run`, see its README). Run both after touching a script's exports, a

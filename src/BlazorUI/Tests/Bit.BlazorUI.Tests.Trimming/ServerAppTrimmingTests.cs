@@ -23,6 +23,7 @@ public sealed class ServerAppTrimmingTests
     private const string MaterialIcons = "Bit.BlazorUI.Icons.Material";
     private const string PhosphorIcons = "Bit.BlazorUI.Icons.Phosphor";
     private const string FontAwesomeIcons = "Bit.BlazorUI.Icons.FontAwesome";
+    private const string BootstrapIcons = "Bit.BlazorUI.Icons.Bootstrap";
 
     private static PublishResult Trimmed => Publisher.Publish(Publisher.Fixture, "BitBlazorUITrimAssets=true", "BitBlazorUITrimIcons=true");
 
@@ -33,7 +34,7 @@ public sealed class ServerAppTrimmingTests
         publish.AssertSucceeded();
 
         // The trimming only ever runs where its switch is on, which a server app turns on itself.
-        foreach (var (package, bundle) in new[] { (Core, "scripts/bit.blazorui.js"), (Core, "styles/bit.blazorui.css"), (Extras, "styles/bit.blazorui.extras.css"), (AI, "styles/bit.blazorui.ai.css"), (Icons, "styles/bit.blazorui.icons.css"), (FluentIcons, FluentStylesheet), (MaterialIcons, MaterialStylesheet), (PhosphorIcons, PhosphorStylesheet), (FontAwesomeIcons, FontAwesomeStylesheet) })
+        foreach (var (package, bundle) in new[] { (Core, "scripts/bit.blazorui.js"), (Core, "styles/bit.blazorui.css"), (Extras, "styles/bit.blazorui.extras.css"), (AI, "styles/bit.blazorui.ai.css"), (Icons, "styles/bit.blazorui.icons.css"), (FluentIcons, FluentStylesheet), (MaterialIcons, MaterialStylesheet), (PhosphorIcons, PhosphorStylesheet), (FontAwesomeIcons, FontAwesomeStylesheet), (BootstrapIcons, BootstrapStylesheet) })
         {
             CollectionAssert.AreEqual(File.ReadAllBytes(Path.Combine(Publisher.PackageFolder(package), "wwwroot", bundle.Replace('/', Path.DirectorySeparatorChar))),
                                       File.ReadAllBytes(publish.GetAssetPath(package, bundle)),
@@ -262,6 +263,41 @@ public sealed class ServerAppTrimmingTests
     }
 
     [TestMethod]
+    public void TheBootstrapGlyphsShouldBeThoseOfTheIconsKeptAndTheirFontCutDownToThem()
+    {
+        // BitIconName.Add, Suitcase and Home, and the dropdown's own ChevronRight: each that Bit.BlazorUI.Icons.Bootstrap re-draws.
+        Trimmed.AssertSucceeded();
+
+        var kept = KeptGlyphs(Trimmed).Select(g => g.Name).ToHashSet();
+        var bootstrap = KeptGlyphs(Trimmed, Bootstrap).Select(g => g.Name).Distinct().ToList();
+        CollectionAssert.AreEquivalent(BootstrapRules.Keys.Where(kept.Contains).ToList(), bootstrap);
+        CollectionAssert.IsSubsetOf(new[] { "Add", "Suitcase", "Home", "ChevronRight" }, bootstrap);
+        CollectionAssert.DoesNotContain(bootstrap, "Airplane");
+
+        var css = Trimmed.ReadAsset(BootstrapIcons, BootstrapStylesheet);
+        StringAssert.Contains(css, "@font-face");
+        StringAssert.StartsWith(css.TrimStart('\uFEFF'), "/*! Bootstrap Icons v", "The trimmed stylesheet lost Bootstrap Icons' license notice.");
+        StringAssert.Contains(Trimmed.Output, $"Bit.BlazorUI: {BootstrapIcons}/{BootstrapStylesheet} -> {bootstrap.Count} of {BootstrapRules.Count} ");
+        StringAssert.Contains(Trimmed.Output, $"Bit.BlazorUI: {BootstrapIcons}/{BootstrapFont} -> {bootstrap.Count} of {BootstrapRules.Count} ");
+        AssertTheFontDrawsTheStylesheetsGlyphs(Trimmed, Bootstrap);
+    }
+
+    [TestMethod]
+    public void AnExplicitListShouldKeepTheBootstrapGlyphsOfTheIconsItNames()
+    {
+        // Accept has its outline alone; Home's -fill glyph sits in plane 16, which the .NET cut writes to a format 12 cmap.
+        var publish = Publisher.Publish(Publisher.Fixture, "BitBlazorUITrimIcons=Explicit", "BitBlazorUITrimIconFont=DotNet", "FixtureIcons=Home|U+E8FB");
+        publish.AssertSucceeded();
+
+        var bootstrap = KeptGlyphs(publish, Bootstrap);
+        CollectionAssert.AreEquivalent(new[] { "Accept", "Home" }, bootstrap.Select(g => g.Name).Distinct().ToList());
+        CollectionAssert.AreEquivalent(BootstrapRules["Accept"].Concat(BootstrapRules["Home"]).ToList(), bootstrap.Select(g => g.Codepoint).ToList());
+        Assert.IsTrue(bootstrap.Any(g => g.Codepoint > 0xFFFF), "Home's filled glyph was not kept.");
+        StringAssert.Contains(publish.Output, $"Bit.BlazorUI: {BootstrapIcons}/{BootstrapFont} -> 2 of ");
+        AssertTheFontDrawsTheStylesheetsGlyphs(publish, Bootstrap);
+    }
+
+    [TestMethod]
     public void WhereNodeJsFailsTheDotNetCutShouldStandIn()
     {
         var publish = Publisher.Publish(Publisher.Fixture, "BitBlazorUITrimAssets=true", "BitBlazorUITrimIcons=true", $"BitBlazorUINodePath={NoNode}");
@@ -343,6 +379,7 @@ public sealed class ServerAppTrimmingTests
         Assert.IsTrue(Directory.Exists(Trimmed.GetAssetPath(MaterialIcons, "fonts")));
         Assert.IsTrue(Directory.Exists(Trimmed.GetAssetPath(PhosphorIcons, "fonts")));
         Assert.IsTrue(Directory.Exists(Trimmed.GetAssetPath(FontAwesomeIcons, "fonts")));
+        Assert.IsTrue(Directory.Exists(Trimmed.GetAssetPath(BootstrapIcons, "fonts")));
         Assert.IsTrue(Directory.Exists(Trimmed.GetAssetPath(AI, "fonts")), "The glyph font the AI package's stylesheet loads was left out.");
     }
 
@@ -391,7 +428,7 @@ public sealed class ServerAppTrimmingTests
 
         var icon = Publisher.Publish(Publisher.Fixture, "BitBlazorUITrimIcons=Explicit", "FixtureIcons=U+0041");
         Assert.AreNotEqual(0, icon.ExitCode, "A <BitBlazorUIIcon> naming no glyph was let through.");
-        StringAssert.Contains(icon.Output, "<BitBlazorUIIcon Include=\"U+0041\" /> names no icon of Bit.BlazorUI.Icons, Bit.BlazorUI.Icons.Fluent, Bit.BlazorUI.Icons.Material, Bit.BlazorUI.Icons.Phosphor, Bit.BlazorUI.Icons.FontAwesome:");
+        StringAssert.Contains(icon.Output, "<BitBlazorUIIcon Include=\"U+0041\" /> names no icon of Bit.BlazorUI.Icons, Bit.BlazorUI.Icons.Fluent, Bit.BlazorUI.Icons.Material, Bit.BlazorUI.Icons.Phosphor, Bit.BlazorUI.Icons.FontAwesome, Bit.BlazorUI.Icons.Bootstrap:");
     }
 
     [TestMethod]
@@ -413,7 +450,7 @@ public sealed class ServerAppTrimmingTests
         var publish = Publisher.Publish(Publisher.Fixture, "BitBlazorUITrimAssets=true", "BitBlazorUITrimIcons=true", "BitBlazorUIScan=None", "FixtureIcons=Add", "FixtureAssets=BitButton");
         publish.AssertSucceeded();
 
-        foreach (var (package, bundle) in new[] { (Core, "scripts/bit.blazorui.js"), (Core, "styles/bit.blazorui.css"), (Icons, "styles/bit.blazorui.icons.css"), (FluentIcons, FluentStylesheet), (MaterialIcons, MaterialStylesheet), (PhosphorIcons, PhosphorStylesheet), (FontAwesomeIcons, FontAwesomeStylesheet) })
+        foreach (var (package, bundle) in new[] { (Core, "scripts/bit.blazorui.js"), (Core, "styles/bit.blazorui.css"), (Icons, "styles/bit.blazorui.icons.css"), (FluentIcons, FluentStylesheet), (MaterialIcons, MaterialStylesheet), (PhosphorIcons, PhosphorStylesheet), (FontAwesomeIcons, FontAwesomeStylesheet), (BootstrapIcons, BootstrapStylesheet) })
         {
             CollectionAssert.AreEqual(File.ReadAllBytes(Path.Combine(Publisher.PackageFolder(package), "wwwroot", bundle.Replace('/', Path.DirectorySeparatorChar))),
                                       File.ReadAllBytes(publish.GetAssetPath(package, bundle)),
@@ -554,6 +591,23 @@ public sealed class ServerAppTrimmingTests
         }
         CollectionAssert.Contains(fontAwesome[^1], "loaded", $"The Font Awesome icon font did not load in {engine}: {string.Join(", ", fontAwesome[^1])}");
 
+        // Inside bit-icons="bootstrap", by their Bootstrap Icons glyphs: Add, Suitcase moved into the private use area, Home and its -fill glyph from plane 16.
+        var bootstrap = await page.EvaluateAsync<string[][]>(@"async () => {
+            const region = document.querySelector('[bit-icons=bootstrap]');
+            const drawn = [...region.querySelectorAll('.bit-icon--Add, .bit-icon--Suitcase, .bit-icon--Home')]
+                .map(icon => getComputedStyle(icon, '::before')).map(style => [style.fontFamily, style.content]);
+            try { await document.fonts.load('20px ""bit Bootstrap Icons""', drawn.map(d => JSON.parse(d[1])).join('')); } catch { }
+            return [...drawn, [...document.fonts].filter(f => f.family.replace(/""/g, '') === 'bit Bootstrap Icons').map(f => f.status)];
+        }");
+        var expectedBootstrap = new[] { BootstrapRules["Add"][0], BootstrapRules["Suitcase"][0], BootstrapRules["Home"][0], BootstrapRules["Home"][1] };
+        Assert.AreEqual(expectedBootstrap.Length + 1, bootstrap.Length);
+        for (var i = 0; i < expectedBootstrap.Length; i++)
+        {
+            StringAssert.Contains(bootstrap[i][0], "bit Bootstrap Icons", $"Icon {i} inside bit-icons=bootstrap is not drawn from the Bootstrap font in {engine}: {bootstrap[i][0]}");
+            Assert.AreEqual(char.ConvertFromUtf32(expectedBootstrap[i]), JsonSerializer.Deserialize<string>(bootstrap[i][1]), $"Icon {i} inside bit-icons=bootstrap is not its Bootstrap glyph in {engine}.");
+        }
+        CollectionAssert.Contains(bootstrap[^1], "loaded", $"The Bootstrap icon font did not load in {engine}: {string.Join(", ", bootstrap[^1])}");
+
         // The AI package's copy button: its glyph drawn from the package's own font, its script reached on a press.
         await session.AssertAiCopyButtonWorksAsync();
 
@@ -657,6 +711,15 @@ public sealed class ServerAppTrimmingTests
     private static Dictionary<string, List<int>> FontAwesomeRules =>
         AssetComposer.ReadGlyphs(FontAwesomeAssets, FontAwesomeAssets.IconSets.Single()).Rules.ToDictionary(r => r.Key, r => IconFontSubsetter.Codepoints(r.Value));
 
+    private const string BootstrapStylesheet = "styles/bit.blazorui.icons.bootstrap.css";
+
+    private static PackageAssets BootstrapAssets => PackageAssets.Load(Path.Combine(Publisher.PackageFolder(BootstrapIcons), "obj", "bit-assets"));
+
+    private static string BootstrapFont => BootstrapAssets.IconSets.Single().Font!;
+
+    private static Dictionary<string, List<int>> BootstrapRules =>
+        AssetComposer.ReadGlyphs(BootstrapAssets, BootstrapAssets.IconSets.Single()).Rules.ToDictionary(r => r.Key, r => IconFontSubsetter.Codepoints(r.Value));
+
     private static string FullFont => Path.Combine(Publisher.Root, Icons, "wwwroot", Font.Replace('/', Path.DirectorySeparatorChar));
 
     // An icon package's stylesheet, the class its glyph rules start with and the font it loads.
@@ -671,6 +734,8 @@ public sealed class ServerAppTrimmingTests
     private static IconPackage Phosphor => new(PhosphorIcons, PhosphorStylesheet, "bit-icon--", PhosphorFont);
 
     private static IconPackage FontAwesome => new(FontAwesomeIcons, FontAwesomeStylesheet, "bit-icon--", FontAwesomeFont);
+
+    private static IconPackage Bootstrap => new(BootstrapIcons, BootstrapStylesheet, "bit-icon--", BootstrapFont);
 
     // A node executable no machine has, for the Node.js cut to fail on at once.
     private static string NoNode => Path.Combine(Path.GetTempPath(), "bit-blazorui-trimming", "no-node", "node");

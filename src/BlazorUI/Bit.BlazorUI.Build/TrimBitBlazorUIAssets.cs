@@ -367,7 +367,7 @@ public sealed class TrimBitBlazorUIAssets : Task
         }
         else if (Icons.Length > 0 && packages.All(p => p.IconSets.Count == 0))
         {
-            Log.LogWarning(null, IconsWithoutPackageCode, null, null, 0, 0, 0, 0, "Bit.BlazorUI: <BitBlazorUIIcon> items are given, but this app references no icon package (Bit.BlazorUI.Icons, Bit.BlazorUI.Icons.Fluent, Bit.BlazorUI.Icons.Material, Bit.BlazorUI.Icons.Phosphor, Bit.BlazorUI.Icons.FontAwesome).");
+            Log.LogWarning(null, IconsWithoutPackageCode, null, null, 0, 0, 0, 0, "Bit.BlazorUI: <BitBlazorUIIcon> items are given, but this app references no icon package (Bit.BlazorUI.Icons, Bit.BlazorUI.Icons.Fluent, Bit.BlazorUI.Icons.Material, Bit.BlazorUI.Icons.Phosphor, Bit.BlazorUI.Icons.FontAwesome, Bit.BlazorUI.Icons.Bootstrap).");
         }
         else if (Icons.Length > 0 && TrimIcons is false)
         {
