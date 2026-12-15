@@ -24,7 +24,7 @@ public partial class BitResourceTimelineStylesheetTests
 
         var documented = DocumentedVariables(stylesheet);
 
-        Assert.AreEqual(28, documented.Length, "The stylesheet does not document the 28 public variables.");
+        Assert.AreEqual(30, documented.Length, "The stylesheet does not document the 30 public variables.");
 
         foreach (var name in documented)
         {
