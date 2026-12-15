@@ -169,8 +169,8 @@ public class BitComponentBaseLifecycleTests : BunitTestContext
     {
         var expected = new Dictionary<int, string>
         {
-            [10] = "AB3EB425B9BF1078",
-            [11] = "AB3EB425B9BF1078",
+            [10] = "2CD9C72623C5A751",
+            [11] = "2CD9C72623C5A751",
         };
 
         var listing = ComponentBaseLifecycleListing();
@@ -200,7 +200,8 @@ public class BitComponentBaseLifecycleTests : BunitTestContext
                 ? async.StateMachineType.GetMethod("MoveNext", all)!
                 : method;
 
-            listing.AppendLine($"{name}:");
+            // '\n' rather than AppendLine, whose Environment.NewLine would hash the same IL apart on Windows and Linux.
+            listing.Append(name).Append(":\n");
             AppendInstructions(listing, body);
         }
 
@@ -277,7 +278,7 @@ public class BitComponentBaseLifecycleTests : BunitTestContext
                     break;
             }
 
-            listing.AppendLine();
+            listing.Append('\n');
         }
     }
 
