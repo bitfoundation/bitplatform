@@ -11,7 +11,7 @@ namespace Bit.BlazorUI.Tests.Trimming;
 /// the task loading from the package, and the SDK paths a ProjectReference never takes.
 /// </summary>
 /// <remarks>
-/// Opt-in (RUN_PACKAGE_TESTS=1): it packs nine multi-targeted packages and publishes four apps, which restores the
+/// Opt-in (RUN_PACKAGE_TESTS=1): it packs ten multi-targeted packages and publishes four apps, which restores the
 /// WebAssembly toolchain of the SDK from nuget.org. The packages go into the machine's NuGet cache under a version of
 /// their own (99.0.0-trimming.*), which <c>dotnet nuget locals global-packages --clear</c> takes back out.
 /// </remarks>
@@ -87,6 +87,8 @@ public sealed partial class PackageTrimmingTests
             StringAssert.Matches(result.Output, new Regex(@"Bit\.BlazorUI: Bit\.BlazorUI\.Icons\.Material/fonts/MaterialSymbolsOutlined\.[\d.]+\.woff2 -> "));
             StringAssert.Contains(result.Output, "Bit.BlazorUI: Bit.BlazorUI.Icons.Phosphor/styles/bit.blazorui.icons.phosphor.css -> ");
             StringAssert.Matches(result.Output, new Regex(@"Bit\.BlazorUI: Bit\.BlazorUI\.Icons\.Phosphor/fonts/Phosphor-Regular\.[\d.]+\.woff2 -> "));
+            StringAssert.Contains(result.Output, "Bit.BlazorUI: Bit.BlazorUI.Icons.FontAwesome/styles/bit.blazorui.icons.fontawesome.css -> ");
+            StringAssert.Matches(result.Output, new Regex(@"Bit\.BlazorUI: Bit\.BlazorUI\.Icons\.FontAwesome/fonts/FAFree\.[\d.]+\.woff2 -> "));
             Assert.IsFalse(result.Output.Contains("since Node.js"), $"The Node.js cut of the icon font failed:\n{Tail(result.Output)}");
         }
 
@@ -124,7 +126,7 @@ public sealed partial class PackageTrimmingTests
 
         // Built, then packed without building, the way a release is: a pack that builds a multi-targeted package on its own
         // can reach for an inner build's output before it is written.
-        foreach (var package in new[] { "Bit.BlazorUI", "Bit.BlazorUI.Extras", "Bit.BlazorUI.AI.Core", "Bit.BlazorUI.AI", "Bit.BlazorUI.Legacy", "Bit.BlazorUI.Icons", "Bit.BlazorUI.Icons.Fluent", "Bit.BlazorUI.Icons.Material", "Bit.BlazorUI.Icons.Phosphor" })
+        foreach (var package in new[] { "Bit.BlazorUI", "Bit.BlazorUI.Extras", "Bit.BlazorUI.AI.Core", "Bit.BlazorUI.AI", "Bit.BlazorUI.Legacy", "Bit.BlazorUI.Icons", "Bit.BlazorUI.Icons.Fluent", "Bit.BlazorUI.Icons.Material", "Bit.BlazorUI.Icons.Phosphor", "Bit.BlazorUI.Icons.FontAwesome" })
         {
             var project = Path.Combine(Publisher.PackageFolder(package), $"{package}.csproj");
 
@@ -172,6 +174,7 @@ public sealed partial class PackageTrimmingTests
                 <PackageReference Include="Bit.BlazorUI.Icons.Fluent" Version="{version}" />
                 <PackageReference Include="Bit.BlazorUI.Icons.Material" Version="{version}" />
                 <PackageReference Include="Bit.BlazorUI.Icons.Phosphor" Version="{version}" />
+                <PackageReference Include="Bit.BlazorUI.Icons.FontAwesome" Version="{version}" />
             """;
 
         if (shape == "wasm")

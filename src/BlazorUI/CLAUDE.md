@@ -156,10 +156,10 @@ trimmed - off the app's type references and everything they reach. A piece left 
   (pinned by release tag) into one static font the same way, with a filled glyph only where the fill keeps the regular
   glyph's outline - none for a line icon such as a check or a caret (`BitPhosphorIconsTests`).
   `Bit.BlazorUI.Icons.FontAwesome` does the same under `[bit-icons=fontawesome]` with Font Awesome Free alone (pinned by
-  release tag): its Solid glyphs, which draw every icon, the Regular one only where the outline is what the name says (an
-  unselected FavoriteStar, Like, CircleRing) with the Solid one at plane 16 under `.bit-icon-filled`, and a brand logo only
-  for the name of that logo, drawn into one static TrueType font, each glyph a 1em square, renamed bit FA Free since
-  "Font Awesome" is the OFL's Reserved Font Name (`BitFontAwesomeIconsTests`).
+  release tag): its Solid glyphs, which draw every icon, the Regular one at plane 16 only where the outline is what the
+  name says (an unselected FavoriteStar, Like, CircleRing) with the Solid one under `.bit-icon-filled`, and a brand logo
+  only for the name of that logo, drawn into one static TrueType font, each glyph a 1em square, renamed bit FA Free
+  since "Font Awesome" is the OFL's Reserved Font Name (`BitFontAwesomeIconsTests`).
 - `BitAssetTrimmingContractTests` checks these against the compiled assemblies (every identifier resolves, every owner is a
   type, every component brings the stylesheets of the classes it renders); `Tests/Bit.BlazorUI.Tests.Trimming` publishes
   real apps and reads what came out (`dotnet run`, see its README). Run both after touching a script's exports, a

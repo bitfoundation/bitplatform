@@ -365,6 +365,47 @@
         </DocSection>
 
 
+        <DocSection Id="fontawesome" Title="Draw them as Font Awesome icons"
+                    Description="The same names, drawn with Font Awesome Free - for an app whose look is built on Font Awesome.">
+
+            <BitText Element="p">
+                <code>Bit.BlazorUI.Icons.FontAwesome</code> re-draws the <code>BitIconName</code> icons with Font
+                Awesome Free: every icon the components draw themselves and some 370 of the others, a few brand logos
+                among them. A name with no Font Awesome counterpart keeps its Fabric glyph, and the code does not
+                change. Add the package, link its stylesheet and set <code>bit-icons="fontawesome"</code> on
+                <code>&lt;html&gt;</code>, or on the one region that takes it:
+            </BitText>
+
+            <CodeBox>dotnet add package Bit.BlazorUI.Icons.FontAwesome</CodeBox>
+            <CodeBox Language="html">&lt;link href="_content/Bit.BlazorUI.Icons.FontAwesome/styles/bit.blazorui.icons.fontawesome.css" rel="stylesheet" />
+
+&lt;html bit-icons="fontawesome"></CodeBox>
+
+            <BitText Element="p">
+                The icons are drawn in the Solid style, the one Font Awesome Free draws every icon in, so a screen never
+                mixes two looks. Only an icon whose outline is what it says - an unselected star or thumbs-up, an empty
+                circle or checkbox - is drawn in the Regular style, and the same <code>bit-icon-filled</code> class
+                draws its Solid one; every other icon stays as it is.
+            </BitText>
+
+            <BitText Element="p">
+                A publish with <code>BitBlazorUITrimIcons</code> on keeps the Font Awesome glyphs of the icons the app
+                uses, Regular ones included, and nothing else (<BitLink Href="/trimming#icons">trimming</BitLink>).
+                To use Font Awesome's own names instead, see <BitLink Href="/iconography#external">Use another icon set</BitLink>.
+            </BitText>
+
+            <BitText Element="p">
+                The icons are <BitLink Href="https://fontawesome.com" Target="_blank">Font Awesome Free</BitLink> by
+                Fonticons, Inc., under
+                <BitLink Href="https://creativecommons.org/licenses/by/4.0/" Target="_blank">CC BY 4.0</BitLink>; the
+                package's font, cut from its Solid, Regular and Brands fonts and renamed bit FA Free, is under the
+                <BitLink Href="https://openfontlicense.org" Target="_blank">SIL Open Font License 1.1</BitLink>.
+                The stylesheet carries that credit, trimmed or not, and the package's THIRD-PARTY-NOTICES.txt the
+                licenses.
+            </BitText>
+        </DocSection>
+
+
         <DocSection Id="usage" Title="Use an icon"
                     Description="Three ways in, depending on whether the icon is the whole component, a part of one, or markup of your own.">
 

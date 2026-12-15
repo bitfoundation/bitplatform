@@ -14,7 +14,7 @@
     <Badges>
         <BitTag Size="BitSize.Small" Variant="BitVariant.Outline" Color="BitColor.SecondaryForeground" Text="Publish only" />
         <BitTag Size="BitSize.Small" Variant="BitVariant.Outline" Color="BitColor.SecondaryForeground" Text=".NET 10 and 11" />
-        <BitTag Size="BitSize.Small" Variant="BitVariant.Outline" Color="BitColor.SecondaryForeground" Text="Core, Extras, AI, Legacy, Icons, Icons.Fluent, Icons.Material, Icons.Phosphor" />
+        <BitTag Size="BitSize.Small" Variant="BitVariant.Outline" Color="BitColor.SecondaryForeground" Text="Core, Extras, AI, Legacy, Icons, Icons.Fluent, Icons.Material, Icons.Phosphor, Icons.FontAwesome" />
     </Badges>
 
     <Actions>
@@ -68,7 +68,7 @@
                             </tr>
                             <tr>
                                 <th scope="row">Icons</th>
-                                <td><code>bit.blazorui.icons.css</code> (Bit.BlazorUI.Icons), <code>bit.blazorui.icons.fluent.css</code> (Bit.BlazorUI.Icons.Fluent), <code>bit.blazorui.icons.material.css</code> (Bit.BlazorUI.Icons.Material), <code>bit.blazorui.icons.phosphor.css</code> (Bit.BlazorUI.Icons.Phosphor)</td>
+                                <td><code>bit.blazorui.icons.css</code> (Bit.BlazorUI.Icons), <code>bit.blazorui.icons.fluent.css</code> (Bit.BlazorUI.Icons.Fluent), <code>bit.blazorui.icons.material.css</code> (Bit.BlazorUI.Icons.Material), <code>bit.blazorui.icons.phosphor.css</code> (Bit.BlazorUI.Icons.Phosphor), <code>bit.blazorui.icons.fontawesome.css</code> (Bit.BlazorUI.Icons.FontAwesome)</td>
                                 <td>The glyphs whose names the app's code holds - only when asked for, see <BitLink Href="/trimming#icons">Icons</BitLink></td>
                             </tr>
                             <tr>
@@ -366,8 +366,8 @@ Bit.BlazorUI: _content/Bit.BlazorUI.Legacy/pdf.js/ -> left out (2 files): nothin
                     whether a name stands alone, after the class prefix (<code>bit-icon--Add</code>), or as one word of a
                     longer string, and the ones <code>&lt;BitBlazorUIIcon&gt;</code> lists. An app whose menu comes from a
                     database, or that lets users pick an icon, lists those. Bit.BlazorUI.Icons.Fluent,
-                    Bit.BlazorUI.Icons.Material and Bit.BlazorUI.Icons.Phosphor, which re-draw the same names, keep their
-                    glyphs of the very icons kept.
+                    Bit.BlazorUI.Icons.Material, Bit.BlazorUI.Icons.Phosphor and Bit.BlazorUI.Icons.FontAwesome, which
+                    re-draw the same names, keep their glyphs of the very icons kept.
                     Icons listed without an icon package referenced are a warning (<code>BITBLAZORUI003</code>).
                 </BitText>
 
@@ -381,7 +381,8 @@ Bit.BlazorUI: _content/Bit.BlazorUI.Legacy/pdf.js/ -> left out (2 files): nothin
                         naming nothing keeps no icon, and says so (<code>BITBLAZORUI007</code>). The icons the core
                         components draw themselves (a dropdown's chevron) need no listing: where the cut font leaves them
                         out, they are drawn from the core's own - in its Fabric glyph, so an app on Bit.BlazorUI.Icons.Fluent,
-                        Bit.BlazorUI.Icons.Material or Bit.BlazorUI.Icons.Phosphor lists them for that set's glyph.
+                        Bit.BlazorUI.Icons.Material, Bit.BlazorUI.Icons.Phosphor or Bit.BlazorUI.Icons.FontAwesome lists
+                        them for that set's glyph.
                     </BitText>
                     <BitText Element="p">
                         An icon is listed by its name, or by its codepoint - what a stylesheet of your own drawing the glyph
@@ -401,8 +402,9 @@ Bit.BlazorUI: _content/Bit.BlazorUI.Legacy/pdf.js/ -> left out (2 files): nothin
                         The font each stylesheet loads (<code>fonts/FabMDL2.4.66.woff2</code>, 176,604 bytes;
                         <code>fonts/FluentSystemIcons-Resizable.1.1.348.woff2</code>, 52,792 bytes;
                         <code>fonts/MaterialSymbolsOutlined.2.978.woff2</code>, 33,524 bytes;
-                        <code>fonts/Phosphor-Regular.2.1.2.woff2</code>, 42,000 bytes) is cut down to the glyphs kept,
-                        and served at its own URL like the trimmed bundles - a few dozen icons are a few kilobytes.
+                        <code>fonts/Phosphor-Regular.2.1.2.woff2</code>, 42,000 bytes;
+                        <code>fonts/FAFree.7.3.1.woff2</code>, 26,956 bytes) is cut down to the glyphs kept, and served
+                        at its own URL like the trimmed bundles - a few dozen icons are a few kilobytes.
                         <code>BitBlazorUITrimIconFont</code> says how:
                     </BitText>
                     <ul>
@@ -886,7 +888,7 @@ var lazy = BitBlazorUIScripts.LazyScriptsEnabled;</CodeBox>
                             </tr>
                             <tr>
                                 <th scope="row"><code>BITBLAZORUI003</code></th>
-                                <td><code>&lt;BitBlazorUIIcon&gt;</code> items are given, but the app references no icon package (Bit.BlazorUI.Icons, Bit.BlazorUI.Icons.Fluent, Bit.BlazorUI.Icons.Material, Bit.BlazorUI.Icons.Phosphor).</td>
+                                <td><code>&lt;BitBlazorUIIcon&gt;</code> items are given, but the app references no icon package (Bit.BlazorUI.Icons, Bit.BlazorUI.Icons.Fluent, Bit.BlazorUI.Icons.Material, Bit.BlazorUI.Icons.Phosphor, Bit.BlazorUI.Icons.FontAwesome).</td>
                             </tr>
                             <tr>
                                 <th scope="row"><code>BITBLAZORUI004</code></th>
