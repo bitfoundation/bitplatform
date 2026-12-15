@@ -107,7 +107,7 @@ const named = {
     Admin: 'person-gear', AlignLeft: 'text-left', AlignRight: 'text-right', BarChartVertical: 'bar-chart',
     BarChartVerticalFill: 'bar-chart:filled', Blocked: 'ban', Blocked2: 'dash-circle', BlockedSite: 'ban',
     BoxAdditionSolid: 'plus-square:filled', BranchFork: 'diagram-2', BranchFork2: 'diagram-2', Breadcrumb: 'sort-down',
-    Breakfast: 'egg-fried', Broom: 'bucket', Build: 'hammer', BuildQueue: 'list-ol', BulletedList: 'list-ul',
+    Breakfast: 'egg-fried', Broom: 'eraser', Build: 'hammer', BuildQueue: 'list-ol', BulletedList: 'list-ul',
     CalculatorPercentage: 'percent', Car: 'car-front', CellPhone: 'phone', ChatBot: 'robot', CheckList: 'list-check',
     CheckListCheck: 'clipboard-check', ChromeBack: 'arrow-left', ChromeClose: 'x-lg', CircleRing: 'circle',
     CircleStop: 'stop-circle', ClearNight: 'moon', ClipboardList: 'card-checklist', ClosePane: 'layout-sidebar-reverse',
