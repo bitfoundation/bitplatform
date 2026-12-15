@@ -74,6 +74,8 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--BranchFork::before { content: "\E2CD"; }
 [bit-icons="fluent"] .bit-icon--BranchFork2::before { font-family: 'Fluent System Icons'; content: "\E2CE"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--BranchFork2::before { content: "\E2CD"; }
+[bit-icons="fluent"] .bit-icon--Breadcrumb::before { font-family: 'Fluent System Icons'; content: "\E153"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Breadcrumb::before { content: "\E152"; }
 [bit-icons="fluent"] .bit-icon--Breakfast::before { font-family: 'Fluent System Icons'; content: "\E931"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Breakfast::before { content: "\E930"; }
 [bit-icons="fluent"] .bit-icon--Broom::before { font-family: 'Fluent System Icons'; content: "\E2EA"; }
@@ -175,6 +177,8 @@
 [bit-icons="fluent"] .bit-icon--ChromeClose::before { font-family: 'Fluent System Icons'; content: "\E6D3"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--ChromeClose::before { content: "\E6D2"; }
 [bit-icons="fluent"] .bit-icon--CircleFill::before { font-family: 'Fluent System Icons'; content: "\E493"; }
+[bit-icons="fluent"] .bit-icon--CircleHalfFull::before { font-family: 'Fluent System Icons'; content: "\E49A"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--CircleHalfFull::before { content: "\E499"; }
 [bit-icons="fluent"] .bit-icon--CircleRing::before { font-family: 'Fluent System Icons'; content: "\E494"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--CircleRing::before { content: "\E493"; }
 [bit-icons="fluent"] .bit-icon--CircleStop::before { font-family: 'Fluent System Icons'; content: "\EF3F"; }
@@ -196,10 +200,10 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Clock::before { content: "\E507"; }
 [bit-icons="fluent"] .bit-icon--ClosedCaption::before { font-family: 'Fluent System Icons'; content: "\E51C"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--ClosedCaption::before { content: "\E51B"; }
-[bit-icons="fluent"] .bit-icon--ClosePane::before { font-family: 'Fluent System Icons'; content: "\ED2C"; }
-[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--ClosePane::before { content: "\ED2B"; }
-[bit-icons="fluent"] .bit-icon--ClosePaneMirrored::before { font-family: 'Fluent System Icons'; content: "\ED43"; }
-[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--ClosePaneMirrored::before { content: "\ED42"; }
+[bit-icons="fluent"] .bit-icon--ClosePane::before { font-family: 'Fluent System Icons'; content: "\ED43"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--ClosePane::before { content: "\ED42"; }
+[bit-icons="fluent"] .bit-icon--ClosePaneMirrored::before { font-family: 'Fluent System Icons'; content: "\ED2C"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--ClosePaneMirrored::before { content: "\ED2B"; }
 [bit-icons="fluent"] .bit-icon--Cloud::before { font-family: 'Fluent System Icons'; content: "\E522"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Cloud::before { content: "\E521"; }
 [bit-icons="fluent"] .bit-icon--CloudAdd::before { font-family: 'Fluent System Icons'; content: "\E524"; }
@@ -280,6 +284,8 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Devices3::before { content: "\EE48"; }
 [bit-icons="fluent"] .bit-icon--Diagnostic::before { font-family: 'Fluent System Icons'; content: "\F183"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Diagnostic::before { content: "\F182"; }
+[bit-icons="fluent"] .bit-icon--DiagnosticDataViewerApp::before { font-family: 'Fluent System Icons'; content: "\F328"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--DiagnosticDataViewerApp::before { content: "\F327"; }
 [bit-icons="fluent"] .bit-icon--Dialpad::before { font-family: 'Fluent System Icons'; content: "\E6C3"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Dialpad::before { content: "\E6C2"; }
 [bit-icons="fluent"] .bit-icon--Diamond::before { font-family: 'Fluent System Icons'; content: "\E6C9"; }
@@ -378,6 +384,8 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--FontIncrease::before { content: "\E920"; }
 [bit-icons="fluent"] .bit-icon--Forward::before { font-family: 'Fluent System Icons'; content: "\E141"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Forward::before { content: "\E140"; }
+[bit-icons="fluent"] .bit-icon--FullHistory::before { font-family: 'Fluent System Icons'; content: "\EA2E"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--FullHistory::before { content: "\EA2D"; }
 [bit-icons="fluent"] .bit-icon--FullScreen::before, [bit-icons="fluent"] .bit-icon-ai--FullScreen::before { font-family: 'Fluent System Icons'; content: "\E951"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--FullScreen::before, [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon-ai--FullScreen::before { content: "\E950"; }
 [bit-icons="fluent"] .bit-icon--FunnelChart::before { font-family: 'Fluent System Icons'; content: "\E62D"; }
@@ -456,6 +464,8 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--IOT::before { content: "\EA9C"; }
 [bit-icons="fluent"] .bit-icon--Italic::before { font-family: 'Fluent System Icons'; content: "\F3E1"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Italic::before { content: "\F3E0"; }
+[bit-icons="fluent"] .bit-icon--JavaScriptLanguage::before { font-family: 'Fluent System Icons'; content: "\EAA3"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--JavaScriptLanguage::before { content: "\EAA2"; }
 [bit-icons="fluent"] .bit-icon--KeyboardClassic::before { font-family: 'Fluent System Icons'; content: "\EAB1"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--KeyboardClassic::before { content: "\EAB0"; }
 [bit-icons="fluent"] .bit-icon--LaptopSelected::before { font-family: 'Fluent System Icons'; content: "\EAC9"; }
@@ -544,10 +554,10 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--OpenInNewTab::before { content: "\F5EA"; }
 [bit-icons="fluent"] .bit-icon--OpenInNewWindow::before { font-family: 'Fluent System Icons'; content: "\ECF4"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--OpenInNewWindow::before { content: "\ECF3"; }
-[bit-icons="fluent"] .bit-icon--OpenPane::before { font-family: 'Fluent System Icons'; content: "\ED2E"; }
-[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--OpenPane::before { content: "\ED2D"; }
-[bit-icons="fluent"] .bit-icon--OpenPaneMirrored::before { font-family: 'Fluent System Icons'; content: "\ED47"; }
-[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--OpenPaneMirrored::before { content: "\ED46"; }
+[bit-icons="fluent"] .bit-icon--OpenPane::before { font-family: 'Fluent System Icons'; content: "\ED47"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--OpenPane::before { content: "\ED46"; }
+[bit-icons="fluent"] .bit-icon--OpenPaneMirrored::before { font-family: 'Fluent System Icons'; content: "\ED2E"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--OpenPaneMirrored::before { content: "\ED2D"; }
 [bit-icons="fluent"] .bit-icon--Org::before { font-family: 'Fluent System Icons'; content: "\ECFC"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Org::before { content: "\ECFB"; }
 [bit-icons="fluent"] .bit-icon--Orientation::before { font-family: 'Fluent System Icons'; content: "\ED02"; }
@@ -566,6 +576,8 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--PageLock::before { content: "\E754"; }
 [bit-icons="fluent"] .bit-icon--PartlyCloudyDay::before { font-family: 'Fluent System Icons'; content: "\F581"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--PartlyCloudyDay::before { content: "\F580"; }
+[bit-icons="fluent"] .bit-icon--PasswordField::before { font-family: 'Fluent System Icons'; content: "\ED53"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--PasswordField::before { content: "\ED52"; }
 [bit-icons="fluent"] .bit-icon--Paste::before { font-family: 'Fluent System Icons'; content: "\E4F2"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Paste::before { content: "\E4F1"; }
 [bit-icons="fluent"] .bit-icon--Pause::before { font-family: 'Fluent System Icons'; content: "\ED5B"; }
@@ -661,6 +673,8 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--ReportDocument::before { content: "\E718"; }
 [bit-icons="fluent"] .bit-icon--Reset::before { font-family: 'Fluent System Icons'; content: "\E13F"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Reset::before { content: "\E13E"; }
+[bit-icons="fluent"] .bit-icon--ReturnToSession::before { font-family: 'Fluent System Icons'; content: "\E10F"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--ReturnToSession::before { content: "\E10E"; }
 [bit-icons="fluent"] .bit-icon--Rewind::before { font-family: 'Fluent System Icons'; content: "\EF73"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Rewind::before { content: "\EF72"; }
 [bit-icons="fluent"] .bit-icon--Ribbon::before { font-family: 'Fluent System Icons'; content: "\EF77"; }
@@ -702,6 +716,8 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Server::before { content: "\F004"; }
 [bit-icons="fluent"] .bit-icon--Settings::before { font-family: 'Fluent System Icons'; content: "\F00F"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Settings::before { content: "\F00E"; }
+[bit-icons="fluent"] .bit-icon--SettingsAdd::before { font-family: 'Fluent System Icons'; content: "\F00F"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--SettingsAdd::before { content: "\F00E"; }
 [bit-icons="fluent"] .bit-icon--SettingsSecure::before { font-family: 'Fluent System Icons'; content: "\F04D"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--SettingsSecure::before { content: "\F04C"; }
 [bit-icons="fluent"] .bit-icon--SettingsSync::before { font-family: 'Fluent System Icons'; content: "\F015"; }
@@ -810,6 +826,9 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--TimePicker::before { content: "\F476"; }
 [bit-icons="fluent"] .bit-icon--Timer::before { font-family: 'Fluent System Icons'; content: "\F47F"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Timer::before { content: "\F47E"; }
+[bit-icons="fluent"] .bit-icon--ToDoLogoInverse::before { font-family: 'Fluent System Icons'; content: "\F2B7"; }
+[bit-icons="fluent"] .bit-icon--ToDoLogoOutline::before { font-family: 'Fluent System Icons'; content: "\F2B8"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--ToDoLogoOutline::before { content: "\F2B7"; }
 [bit-icons="fluent"] .bit-icon--ToggleLeft::before { font-family: 'Fluent System Icons'; content: "\F485"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--ToggleLeft::before { content: "\F484"; }
 [bit-icons="fluent"] .bit-icon--ToggleRight::before { font-family: 'Fluent System Icons'; content: "\F489"; }
@@ -827,6 +846,8 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Trophy::before { content: "\F4B0"; }
 [bit-icons="fluent"] .bit-icon--TVMonitor::before { font-family: 'Fluent System Icons'; content: "\F4B7"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--TVMonitor::before { content: "\F4B6"; }
+[bit-icons="fluent"] .bit-icon--TypeScriptLanguage::before { font-family: 'Fluent System Icons'; content: "\E54E"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--TypeScriptLanguage::before { content: "\E54D"; }
 [bit-icons="fluent"] .bit-icon--Umbrella::before { font-family: 'Fluent System Icons'; content: "\F4BD"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Umbrella::before { content: "\F4BC"; }
 [bit-icons="fluent"] .bit-icon--Underline::before { font-family: 'Fluent System Icons'; content: "\F431"; }
@@ -845,6 +866,8 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Upload::before { content: "\E1B0"; }
 [bit-icons="fluent"] .bit-icon--USB::before { font-family: 'Fluent System Icons'; content: "\F4C1"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--USB::before { content: "\F4C0"; }
+[bit-icons="fluent"] .bit-icon--UserWarning::before { font-family: 'Fluent System Icons'; content: "\EE2B"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--UserWarning::before { content: "\EE2A"; }
 [bit-icons="fluent"] .bit-icon--UserWindow::before { font-family: 'Fluent System Icons'; content: "\EE11"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--UserWindow::before { content: "\EE10"; }
 [bit-icons="fluent"] .bit-icon--Video::before, [bit-icons="fluent"] .bit-icon-ai--Video::before { font-family: 'Fluent System Icons'; content: "\F4FB"; }
@@ -881,6 +904,7 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Whiteboard::before { content: "\F5A2"; }
 [bit-icons="fluent"] .bit-icon--WindowEdit::before { font-family: 'Fluent System Icons'; content: "\F5D5"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--WindowEdit::before { content: "\F5D4"; }
+[bit-icons="fluent"] .bit-icon--WindowsLogo::before { font-family: 'Fluent System Icons'; content: "\E9C0"; }
 [bit-icons="fluent"] .bit-icon--WorkforceManagement::before { font-family: 'Fluent System Icons'; content: "\EDA9"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--WorkforceManagement::before { content: "\EDA8"; }
 [bit-icons="fluent"] .bit-icon--World::before { font-family: 'Fluent System Icons'; content: "\E99B"; }
