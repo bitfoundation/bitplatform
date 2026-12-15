@@ -54,6 +54,7 @@
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--BranchFork::before { content: "\10E278"; }
 [bit-icons="phosphor"] .bit-icon--BranchFork2::before { font-family: 'bit Phosphor'; content: "\E27E"; }
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--BranchFork2::before { content: "\10E27E"; }
+[bit-icons="phosphor"] .bit-icon--Breadcrumb::before { font-family: 'bit Phosphor'; content: "\E444"; }
 [bit-icons="phosphor"] .bit-icon--Breakfast::before { font-family: 'bit Phosphor'; content: "\E81C"; }
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Breakfast::before { content: "\10E81C"; }
 [bit-icons="phosphor"] .bit-icon--Broom::before { font-family: 'bit Phosphor'; content: "\EC54"; }
@@ -119,6 +120,8 @@
 [bit-icons="phosphor"] .bit-icon--ChromeBackMirrored::before { font-family: 'bit Phosphor'; content: "\E06C"; }
 [bit-icons="phosphor"] .bit-icon--ChromeClose::before { font-family: 'bit Phosphor'; content: "\E4F6"; }
 [bit-icons="phosphor"] .bit-icon--CircleFill::before { font-family: 'bit Phosphor'; content: "\10E18A"; }
+[bit-icons="phosphor"] .bit-icon--CircleHalfFull::before { font-family: 'bit Phosphor'; content: "\E18C"; }
+[bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--CircleHalfFull::before { content: "\10E18C"; }
 [bit-icons="phosphor"] .bit-icon--CircleRing::before { font-family: 'bit Phosphor'; content: "\E18A"; }
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--CircleRing::before { content: "\10E18A"; }
 [bit-icons="phosphor"] .bit-icon--CircleStop::before { font-family: 'bit Phosphor'; content: "\E46E"; }
@@ -136,8 +139,10 @@
 [bit-icons="phosphor"] .bit-icon--ClipboardSolid::before { font-family: 'bit Phosphor'; content: "\10E196"; }
 [bit-icons="phosphor"] .bit-icon--Clock::before { font-family: 'bit Phosphor'; content: "\E19A"; }
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Clock::before { content: "\10E19A"; }
-[bit-icons="phosphor"] .bit-icon--ClosePane::before { font-family: 'bit Phosphor'; content: "\EC24"; }
-[bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--ClosePane::before { content: "\10EC24"; }
+[bit-icons="phosphor"] .bit-icon--ClosePane::before { font-family: 'bit Phosphor'; content: "\E462"; }
+[bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--ClosePane::before { content: "\10E462"; }
+[bit-icons="phosphor"] .bit-icon--ClosePaneMirrored::before { font-family: 'bit Phosphor'; content: "\EC24"; }
+[bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--ClosePaneMirrored::before { content: "\10EC24"; }
 [bit-icons="phosphor"] .bit-icon--Cloud::before { font-family: 'bit Phosphor'; content: "\E1AA"; }
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Cloud::before { content: "\10E1AA"; }
 [bit-icons="phosphor"] .bit-icon--CloudDownload::before { font-family: 'bit Phosphor'; content: "\E1AC"; }
@@ -177,6 +182,8 @@
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Cycling::before { content: "\10E734"; }
 [bit-icons="phosphor"] .bit-icon--Database::before { font-family: 'bit Phosphor'; content: "\E1DE"; }
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Database::before { content: "\10E1DE"; }
+[bit-icons="phosphor"] .bit-icon--DatabaseSync::before { font-family: 'bit Phosphor'; content: "\E1DE"; }
+[bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--DatabaseSync::before { content: "\10E1DE"; }
 [bit-icons="phosphor"] .bit-icon--DeclineCall::before { font-family: 'bit Phosphor'; content: "\E3BC"; }
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--DeclineCall::before { content: "\10E3BC"; }
 [bit-icons="phosphor"] .bit-icon--Delete::before { font-family: 'bit Phosphor'; content: "\E4A6"; }
@@ -271,6 +278,8 @@
 [bit-icons="phosphor"] .bit-icon--FolderOpen::before { font-family: 'bit Phosphor'; content: "\E256"; }
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--FolderOpen::before { content: "\10E256"; }
 [bit-icons="phosphor"] .bit-icon--Forward::before { font-family: 'bit Phosphor'; content: "\E06C"; }
+[bit-icons="phosphor"] .bit-icon--FullHistory::before { font-family: 'bit Phosphor'; content: "\E1A0"; }
+[bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--FullHistory::before { content: "\10E1A0"; }
 [bit-icons="phosphor"] .bit-icon--FullScreen::before, [bit-icons="phosphor"] .bit-icon-ai--FullScreen::before { font-family: 'bit Phosphor'; content: "\E0A2"; }
 [bit-icons="phosphor"] .bit-icon--FunnelChart::before { font-family: 'bit Phosphor'; content: "\E266"; }
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--FunnelChart::before { content: "\10E266"; }
@@ -291,6 +300,8 @@
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Guitar::before { content: "\10EA8A"; }
 [bit-icons="phosphor"] .bit-icon--HardDrive::before { font-family: 'bit Phosphor'; content: "\E29E"; }
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--HardDrive::before { content: "\10E29E"; }
+[bit-icons="phosphor"] .bit-icon--Header::before { font-family: 'bit Phosphor'; content: "\E0F4"; }
+[bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Header::before { content: "\10E0F4"; }
 [bit-icons="phosphor"] .bit-icon--Headset::before { font-family: 'bit Phosphor'; content: "\E584"; }
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Headset::before { content: "\10E584"; }
 [bit-icons="phosphor"] .bit-icon--HeadsetSolid::before { font-family: 'bit Phosphor'; content: "\10E584"; }
@@ -358,6 +369,8 @@
 [bit-icons="phosphor"] .bit-icon--Mail::before { font-family: 'bit Phosphor'; content: "\E218"; }
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Mail::before { content: "\10E218"; }
 [bit-icons="phosphor"] .bit-icon--MailFill::before { font-family: 'bit Phosphor'; content: "\10E218"; }
+[bit-icons="phosphor"] .bit-icon--MailReminder::before { font-family: 'bit Phosphor'; content: "\E5E8"; }
+[bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--MailReminder::before { content: "\10E5E8"; }
 [bit-icons="phosphor"] .bit-icon--MailSolid::before { font-family: 'bit Phosphor'; content: "\10E218"; }
 [bit-icons="phosphor"] .bit-icon--MapLayers::before, [bit-icons="phosphor"] .bit-icon-ai--MapLayers::before { font-family: 'bit Phosphor'; content: "\E468"; }
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--MapLayers::before, [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon-ai--MapLayers::before { content: "\10E468"; }
@@ -392,8 +405,10 @@
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Octagon::before { content: "\10E38E"; }
 [bit-icons="phosphor"] .bit-icon--OpenInNewTab::before { font-family: 'bit Phosphor'; content: "\E5DE"; }
 [bit-icons="phosphor"] .bit-icon--OpenInNewWindow::before { font-family: 'bit Phosphor'; content: "\E5DE"; }
-[bit-icons="phosphor"] .bit-icon--OpenPane::before { font-family: 'bit Phosphor'; content: "\EC24"; }
-[bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--OpenPane::before { content: "\10EC24"; }
+[bit-icons="phosphor"] .bit-icon--OpenPane::before { font-family: 'bit Phosphor'; content: "\E462"; }
+[bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--OpenPane::before { content: "\10E462"; }
+[bit-icons="phosphor"] .bit-icon--OpenPaneMirrored::before { font-family: 'bit Phosphor'; content: "\EC24"; }
+[bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--OpenPaneMirrored::before { content: "\10EC24"; }
 [bit-icons="phosphor"] .bit-icon--Org::before { font-family: 'bit Phosphor'; content: "\E67C"; }
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Org::before { content: "\10E67C"; }
 [bit-icons="phosphor"] .bit-icon--Package::before { font-family: 'bit Phosphor'; content: "\E390"; }
@@ -408,6 +423,7 @@
 [bit-icons="phosphor"] .bit-icon--ParachuteSolid::before { font-family: 'bit Phosphor'; content: "\10EA7C"; }
 [bit-icons="phosphor"] .bit-icon--PartlyCloudyDay::before { font-family: 'bit Phosphor'; content: "\E540"; }
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--PartlyCloudyDay::before { content: "\10E540"; }
+[bit-icons="phosphor"] .bit-icon--PasswordField::before { font-family: 'bit Phosphor'; content: "\E752"; }
 [bit-icons="phosphor"] .bit-icon--Paste::before { font-family: 'bit Phosphor'; content: "\E196"; }
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Paste::before { content: "\10E196"; }
 [bit-icons="phosphor"] .bit-icon--Pause::before { font-family: 'bit Phosphor'; content: "\E39E"; }
@@ -457,6 +473,8 @@
 [bit-icons="phosphor"] .bit-icon--Print::before { font-family: 'bit Phosphor'; content: "\E3DC"; }
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Print::before { content: "\10E3DC"; }
 [bit-icons="phosphor"] .bit-icon--Processing::before { font-family: 'bit Phosphor'; content: "\E094"; }
+[bit-icons="phosphor"] .bit-icon--ProcessingRun::before { font-family: 'bit Phosphor'; content: "\E3D2"; }
+[bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--ProcessingRun::before { content: "\10E3D2"; }
 [bit-icons="phosphor"] .bit-icon--Product::before { font-family: 'bit Phosphor'; content: "\E1DA"; }
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Product::before { content: "\10E1DA"; }
 [bit-icons="phosphor"] .bit-icon--ProductCatalog::before { font-family: 'bit Phosphor'; content: "\E0E6"; }
@@ -508,6 +526,10 @@
 [bit-icons="phosphor"] .bit-icon--ScreenCast::before { font-family: 'bit Phosphor'; content: "\E404"; }
 [bit-icons="phosphor"] .bit-icon--Search::before { font-family: 'bit Phosphor'; content: "\E30C"; }
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Search::before { content: "\10E30C"; }
+[bit-icons="phosphor"] .bit-icon--SearchData::before { font-family: 'bit Phosphor'; content: "\EBE0"; }
+[bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--SearchData::before { content: "\10EBE0"; }
+[bit-icons="phosphor"] .bit-icon--SearchIssue::before { font-family: 'bit Phosphor'; content: "\E30C"; }
+[bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--SearchIssue::before { content: "\10E30C"; }
 [bit-icons="phosphor"] .bit-icon--SecurityCamera::before { font-family: 'bit Phosphor'; content: "\ECA4"; }
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--SecurityCamera::before { content: "\10ECA4"; }
 [bit-icons="phosphor"] .bit-icon--SecurityGroup::before { font-family: 'bit Phosphor'; content: "\E68E"; }
@@ -518,6 +540,8 @@
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Server::before { content: "\10E2A0"; }
 [bit-icons="phosphor"] .bit-icon--Settings::before { font-family: 'bit Phosphor'; content: "\E270"; }
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Settings::before { content: "\10E270"; }
+[bit-icons="phosphor"] .bit-icon--SettingsAdd::before { font-family: 'bit Phosphor'; content: "\E270"; }
+[bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--SettingsAdd::before { content: "\10E270"; }
 [bit-icons="phosphor"] .bit-icon--SettingsSecure::before { font-family: 'bit Phosphor'; content: "\E40C"; }
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--SettingsSecure::before { content: "\10E40C"; }
 [bit-icons="phosphor"] .bit-icon--Shapes::before { font-family: 'bit Phosphor'; content: "\EC5E"; }
@@ -568,6 +592,7 @@
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Sunny::before { content: "\10E472"; }
 [bit-icons="phosphor"] .bit-icon--Switch::before { font-family: 'bit Phosphor'; content: "\E0A0"; }
 [bit-icons="phosphor"] .bit-icon--Sync::before { font-family: 'bit Phosphor'; content: "\E094"; }
+[bit-icons="phosphor"] .bit-icon--SyncFolder::before { font-family: 'bit Phosphor'; content: "\E094"; }
 [bit-icons="phosphor"] .bit-icon--Table::before { font-family: 'bit Phosphor'; content: "\E476"; }
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Table::before { content: "\10E476"; }
 [bit-icons="phosphor"] .bit-icon--Tablet::before { font-family: 'bit Phosphor'; content: "\E1E6"; }
@@ -585,12 +610,19 @@
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--TextBox::before { content: "\10EB0A"; }
 [bit-icons="phosphor"] .bit-icon--TextDocument::before, [bit-icons="phosphor"] .bit-icon-ex--TextDocument::before { font-family: 'bit Phosphor'; content: "\E23A"; }
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--TextDocument::before, [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon-ex--TextDocument::before { content: "\10E23A"; }
+[bit-icons="phosphor"] .bit-icon--TextDocumentSettings::before { font-family: 'bit Phosphor'; content: "\E23A"; }
+[bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--TextDocumentSettings::before { content: "\10E23A"; }
 [bit-icons="phosphor"] .bit-icon--Ticket::before { font-family: 'bit Phosphor'; content: "\E490"; }
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Ticket::before { content: "\10E490"; }
 [bit-icons="phosphor"] .bit-icon--Tiles::before { font-family: 'bit Phosphor'; content: "\E464"; }
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Tiles::before { content: "\10E464"; }
+[bit-icons="phosphor"] .bit-icon--TimelineProgress::before { font-family: 'bit Phosphor'; content: "\E152"; }
+[bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--TimelineProgress::before { content: "\10E152"; }
 [bit-icons="phosphor"] .bit-icon--Timer::before { font-family: 'bit Phosphor'; content: "\E492"; }
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Timer::before { content: "\10E492"; }
+[bit-icons="phosphor"] .bit-icon--ToDoLogoInverse::before { font-family: 'bit Phosphor'; content: "\10E186"; }
+[bit-icons="phosphor"] .bit-icon--ToDoLogoOutline::before { font-family: 'bit Phosphor'; content: "\E186"; }
+[bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--ToDoLogoOutline::before { content: "\10E186"; }
 [bit-icons="phosphor"] .bit-icon--ToggleLeft::before { font-family: 'bit Phosphor'; content: "\E674"; }
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--ToggleLeft::before { content: "\10E674"; }
 [bit-icons="phosphor"] .bit-icon--ToggleRight::before { font-family: 'bit Phosphor'; content: "\E676"; }
@@ -625,6 +657,8 @@
 [bit-icons="phosphor"] .bit-icon--UpdateRestore::before { font-family: 'bit Phosphor'; content: "\E038"; }
 [bit-icons="phosphor"] .bit-icon--Upload::before { font-family: 'bit Phosphor'; content: "\E4C0"; }
 [bit-icons="phosphor"] .bit-icon--USB::before { font-family: 'bit Phosphor'; content: "\E956"; }
+[bit-icons="phosphor"] .bit-icon--UserWarning::before { font-family: 'bit Phosphor'; content: "\EC36"; }
+[bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--UserWarning::before { content: "\10EC36"; }
 [bit-icons="phosphor"] .bit-icon--UserWindow::before { font-family: 'bit Phosphor'; content: "\E4D4"; }
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--UserWindow::before { content: "\10E4D4"; }
 [bit-icons="phosphor"] .bit-icon--Video::before, [bit-icons="phosphor"] .bit-icon-ai--Video::before { font-family: 'bit Phosphor'; content: "\E4DA"; }
@@ -660,6 +694,8 @@
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--WorkforceManagement::before { content: "\10E68E"; }
 [bit-icons="phosphor"] .bit-icon--World::before { font-family: 'bit Phosphor'; content: "\E288"; }
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--World::before { content: "\10E288"; }
+[bit-icons="phosphor"] .bit-icon--WorldClock::before { font-family: 'bit Phosphor'; content: "\E19A"; }
+[bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--WorldClock::before { content: "\10E19A"; }
 [bit-icons="phosphor"] .bit-icon--ZoomIn::before { font-family: 'bit Phosphor'; content: "\E310"; }
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--ZoomIn::before { content: "\10E310"; }
 [bit-icons="phosphor"] .bit-icon--ZoomOut::before { font-family: 'bit Phosphor'; content: "\E30E"; }
