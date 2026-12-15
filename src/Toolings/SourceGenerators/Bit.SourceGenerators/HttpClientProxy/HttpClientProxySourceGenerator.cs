@@ -591,14 +591,16 @@ public class HttpClientProxySourceGenerator : IIncrementalGenerator
                 if (doesReturnSomething)
                     requestOptions.AppendLine($"__request.Options.TryAdd(\"ResponseType\", typeof({returnUnderlyingNoNull}));");
 
+                // ASP.NET Core answers a null result with 204 No Content, which has no body to read.
                 var readBody = returnsAsyncStream
-                    ? $@"await foreach (var __item in __response.Content.ReadFromJsonAsAsyncEnumerable({jsonReadParameters}))
+                    ? $@"if (__response.StatusCode is global::System.Net.HttpStatusCode.NoContent) yield break;
+                await foreach (var __item in __response.Content.ReadFromJsonAsAsyncEnumerable({jsonReadParameters}))
                 {{
                     yield return __item!;
                 }}"
                     : doesReturnIAsyncEnum
                         ? $"return WrapWithResponseDisposal(__response.Content.ReadFromJsonAsAsyncEnumerable({jsonReadParameters}), __response);"
-                        : $"return await __response.Content.{(doesReturnString ? "ReadAsStringAsync" : "ReadFromJsonAsync")}({jsonReadParameters});";
+                        : $"return __response.StatusCode is global::System.Net.HttpStatusCode.NoContent ? default : await __response.Content.{(doesReturnString ? "ReadAsStringAsync" : "ReadFromJsonAsync")}({jsonReadParameters});";
 
                 // The prerender state stores one resolved value per url, which an iterator is not.
                 var usesPrerenderState = doesReturnSomething && doesReturnIAsyncEnum is false;
@@ -740,6 +742,7 @@ internal class AppControllerBase(global::System.Net.Http.HttpClient httpClient, 
     {{
         try
         {{
+            if (response.StatusCode is global::System.Net.HttpStatusCode.NoContent) yield break;
             await foreach (var item in source.WithCancellation(cancellationToken))
                 yield return item!;
         }}

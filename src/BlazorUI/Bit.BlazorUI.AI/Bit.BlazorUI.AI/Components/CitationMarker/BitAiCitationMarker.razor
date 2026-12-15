@@ -9,10 +9,10 @@
    back to the splatted value it would otherwise remove. *@
 <button @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
         type="button"
-        id="@_Id"
+        id="@_RootId"
         style="@StyleBuilder.Value"
         class="@ClassBuilder.Value"
-        dir="@Dir?.ToString().ToLower()"
+        dir="@Dir.ToHtmlDir()"
         title="@(GetSplattedAttribute("title") ?? _Tooltip)"
         tabindex="@(TabIndex ?? GetSplattedAttribute("tabindex"))"
         disabled="@Disabled"

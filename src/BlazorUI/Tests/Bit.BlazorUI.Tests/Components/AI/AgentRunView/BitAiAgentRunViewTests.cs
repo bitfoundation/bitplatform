@@ -63,7 +63,7 @@ public class BitAiAgentRunViewTests : BitAiTestBase
         var root = component.Find(".bit-aiarv");
 
         Assert.AreEqual("DIV", root.TagName);
-        Assert.IsNotNull(root.GetAttribute("id"));
+        Assert.IsFalse(root.HasAttribute("id"), "Nothing reads the id of the root, so it renders none of its own.");
         Assert.AreEqual("Researcher", component.Find(".bit-aiarv-ttl").TextContent);
         Assert.AreEqual(2, component.FindAll(".bit-aiarv-stl > .bit-aiarv-sti > .bit-aiasv").Count);
         Assert.IsNotNull(component.Find(".bit-aiarv-hdr .bit-aiasb"));

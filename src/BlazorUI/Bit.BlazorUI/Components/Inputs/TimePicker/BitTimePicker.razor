@@ -14,11 +14,11 @@
 }
 
 <div @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      style="@StyleBuilder.Value"
      data-bit-popup-style="@(GetPopupStyle(HasFocus, Styles?.Focused, Styles?.Root))"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
 
     @*
         The label names the part of the picker the person operates, which for a standalone one is the hour
@@ -44,7 +44,7 @@
 
     @if (Standalone is false)
     {
-        <div style="@Styles?.InputWrapper" class="bit-tpc-wrp @Classes?.InputWrapper" id="@_timePickerId" aria-owns="@(IsOpen ? _calloutId : null)" @onclick="HandleOnClick">
+        <div style="@Styles?.InputWrapper" class="bit-tpc-wrp @Classes?.InputWrapper" id="@_TimePickerId" aria-owns="@(IsOpen ? _calloutId : null)" @onclick="HandleOnClick">
             <div style="@Styles?.InputContainer" class="bit-tpc-icn @Classes?.InputContainer">
                 @if (PrefixTemplate is not null)
                 {
@@ -164,7 +164,7 @@
          id="@_calloutId"
          style="@Styles?.Callout"
          class="@GetCalloutCssClasses()"
-         dir="@Dir?.ToString().ToLower()">
+         dir="@Dir.ToHtmlDir()">
         @*
             The callout is a modal dialog only when it floats over the page, where an overlay closes the rest
             of it off and the focus is held inside it; standalone it is a group of controls that is part of

@@ -427,15 +427,17 @@ public partial class BitFooter : BitComponentBase
 
     protected override string RootElementClass => "bit-ftr";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
         // Color and Size publish nothing while they are unset, which is what lets the stylesheet tell a default from a
         // choice: the public --bit-Footer-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Color(Color, "bit-ftr"));
+        parts.Add(BitCssClasses.Color(Color, "bit-ftr"));
 
-        ClassBuilder.Register(() => Variant switch
+        parts.Add(Variant switch
         {
             BitVariant.Fill => "bit-ftr-fil",
             BitVariant.Outline => "bit-ftr-otl",
@@ -443,9 +445,9 @@ public partial class BitFooter : BitComponentBase
             _ => "bit-ftr-fil"
         });
 
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-ftr"));
+        parts.Add(BitCssClasses.Size(Size, "bit-ftr"));
 
-        ClassBuilder.Register(() => Alignment switch
+        parts.Add(Alignment switch
         {
             BitAlignment.Start => "bit-ftr-srt",
             BitAlignment.End => "bit-ftr-end",
@@ -459,7 +461,7 @@ public partial class BitFooter : BitComponentBase
 
         // The cross axis takes VerticalAlign, and falls back to the two members of Alignment that only make sense
         // there, so the older Alignment spelling of a baseline or stretched footer keeps working.
-        ClassBuilder.Register(() => (VerticalAlign ?? (Alignment is BitAlignment.Baseline or BitAlignment.Stretch ? Alignment : null)) switch
+        parts.Add((VerticalAlign ?? (Alignment is BitAlignment.Baseline or BitAlignment.Stretch ? Alignment : null)) switch
         {
             BitAlignment.Start => "bit-ftr-vst",
             BitAlignment.End => "bit-ftr-ved",
@@ -469,52 +471,61 @@ public partial class BitFooter : BitComponentBase
             _ => string.Empty
         });
 
-        ClassBuilder.Register(() => Wrap ? "bit-ftr-wrp" : string.Empty);
+        parts.Add(Wrap, "bit-ftr-wrp");
 
         // An element has one position, so the three cannot be combined and the widest reach wins: Fixed pins
         // the footer to the page, Absolute pins it to its container, and Sticky leaves it in the flow.
-        ClassBuilder.Register(() => Fixed
-                                    ? "bit-ftr-fix"
-                                    : (Absolute ? "bit-ftr-abs" : (Sticky ? "bit-ftr-stk" : string.Empty)));
+        parts.Add(Fixed
+                  ? "bit-ftr-fix"
+                  : (Absolute ? "bit-ftr-abs" : (Sticky ? "bit-ftr-stk" : string.Empty)));
 
-        ClassBuilder.Register(() => Translucent ? "bit-ftr-trs" : string.Empty);
+        parts.Add(Translucent, "bit-ftr-trs");
 
-        ClassBuilder.Register(() => Bordered ? "bit-ftr-brd" : string.Empty);
+        parts.Add(Bordered, "bit-ftr-brd");
 
         // The transition is only wanted where the shadow comes and goes with the scroll, so a plain Elevated
         // footer does not animate the shadow a theme switch or a class change hands it.
-        ClassBuilder.Register(() => (ElevateOnScroll && Elevated is false) ? "bit-ftr-esc" : string.Empty);
+        parts.Add(ElevateOnScroll && Elevated is false, "bit-ftr-esc");
 
-        ClassBuilder.Register(() => (Elevated || (ElevateOnScroll && _overlapping)) ? "bit-ftr-elv" : string.Empty);
+        parts.Add(Elevated || (ElevateOnScroll && _overlapping), "bit-ftr-elv");
 
-        ClassBuilder.Register(() => NoGutter ? "bit-ftr-ngt" : string.Empty);
+        parts.Add(NoGutter, "bit-ftr-ngt");
 
         // The slide is only worth a compositor layer on a footer that can actually slide: one driven by the scroll,
         // or one that has been handed a Hidden state. The flag is sticky, so the transition stays in place while
         // Hidden is false and the way back in is animated just like the way out.
-        ClassBuilder.Register(() => (Reveal || _slidable) ? "bit-ftr-anm" : string.Empty);
+        parts.Add(Reveal || _slidable, "bit-ftr-anm");
 
-        ClassBuilder.Register(() => (Hidden || (Reveal && _hidden)) ? "bit-ftr-hdn" : string.Empty);
+        parts.Add(Hidden || (Reveal && _hidden), "bit-ftr-hdn");
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
 
         // A pinned footer pads itself with the bottom safe area inset of the device, and the root is a
         // border-box, so an explicit height would be eaten into by that inset and leave the content of the
         // footer shorter than it was asked to be. Adding the inset to the height keeps the two apart: the
         // height is the footer, the inset is the room the device asks for underneath it. env() resolves to
         // the 0px fallback wherever there is no inset, which leaves the plain height untouched.
-        StyleBuilder.Register(() => Height.HasValue
-                                    ? (IsPinned
-                                        ? FormattableString.Invariant($"height:calc({Height}px + env(safe-area-inset-bottom, 0px))")
-                                        : FormattableString.Invariant($"height:{Height}px"))
-                                    : string.Empty);
+        if (Height.HasValue)
+        {
+            parts.Add(IsPinned
+                          ? FormattableString.Invariant($"height:calc({Height}px + env(safe-area-inset-bottom, 0px))")
+                          : FormattableString.Invariant($"height:{Height}px"));
+        }
 
-        StyleBuilder.Register(() => Gap.HasValue() ? $"--bit-ftr-gap:{Gap}" : string.Empty);
+        if (Gap.HasValue())
+        {
+            parts.Add($"--bit-ftr-gap:{Gap}");
+        }
 
-        StyleBuilder.Register(() => MaxWidth.HasValue() ? $"--bit-ftr-max-width:{MaxWidth}" : string.Empty);
+        if (MaxWidth.HasValue())
+        {
+            parts.Add($"--bit-ftr-max-width:{MaxWidth}");
+        }
     }
 
 
@@ -659,4 +670,9 @@ public partial class BitFooter : BitComponentBase
         await _dotnetObj.DisposeAfterAsync(() => _js.BitFootersDispose(_attachedId ?? _Id));
         _dotnetObj = null;
     }
+
+
+
+    // Footers.ts finds the footer by its id while its scroll listener is attached.
+    internal override bool _NeedsRootId => (Reveal || ElevateOnScroll || ScrollPadding) && IsPinned;
 }

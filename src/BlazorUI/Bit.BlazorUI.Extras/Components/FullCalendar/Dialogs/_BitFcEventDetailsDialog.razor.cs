@@ -32,8 +32,8 @@ public partial class _BitFcEventDetailsDialog : IAsyncDisposable
     private bool _deleteCommitted;
     private ElementReference _dialogRef;
     // The id of the dialog element: the focus trap and the focus it hands back as it closes are kept by it.
-    private readonly string _dialogId = $"bfc-dlg-{Guid.NewGuid():N}";
-    private readonly string _dialogTitleId = $"bfc-details-title-{Guid.NewGuid():N}";
+    private readonly string _dialogId = $"bfc-dlg-{BitShortId.NewId()}";
+    private readonly string _dialogTitleId = $"bfc-details-title-{BitShortId.NewId()}";
     // Which Escapes something inside the dialog claimed first (see _OnEscapeVerdict), for OnDialogKeyDown. Made on
     // first use, so a dialog disposed before it rendered never starts watching.
     private BitEscapeClaimWatch<_BitFcEventDetailsDialog>? _escapeWatch;

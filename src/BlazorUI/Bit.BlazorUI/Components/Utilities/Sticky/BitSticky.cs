@@ -334,9 +334,11 @@ public partial class BitSticky : BitComponentBase
 
     protected override string RootElementClass => "bit-stk";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Placement switch
+        parts.Add(Placement switch
         {
             BitPlacement.Top => "bit-stk-top",
             BitPlacement.Bottom => "bit-stk-btm",
@@ -345,32 +347,55 @@ public partial class BitSticky : BitComponentBase
             BitPlacement.End => "bit-stk-end",
             BitPlacement.StartAndEnd => "bit-stk-sae",
             _ => (Top.HasNoValue() && Bottom.HasNoValue() && Left.HasNoValue() && Right.HasNoValue())
-                    ? "bit-stk-top"
-                    : string.Empty
+            ? "bit-stk-top"
+            : string.Empty
         });
 
-        ClassBuilder.Register(() => ElevateOnStuck ? "bit-stk-elv" : string.Empty);
+        parts.Add(ElevateOnStuck, "bit-stk-elv");
 
-        ClassBuilder.Register(() => _stuck ? "bit-stk-stc" : string.Empty);
+        parts.Add(_stuck, "bit-stk-stc");
 
         // One class per edge that holds the element, so a pinned look can be told apart by the side it
         // is pinned to without a callback and a field to remember it in.
-        ClassBuilder.Register(() => (_edges & BitStickyEdges.Top) == 0 ? string.Empty : "bit-stk-stc-top");
-        ClassBuilder.Register(() => (_edges & BitStickyEdges.Bottom) == 0 ? string.Empty : "bit-stk-stc-btm");
-        ClassBuilder.Register(() => (_edges & BitStickyEdges.Left) == 0 ? string.Empty : "bit-stk-stc-lft");
-        ClassBuilder.Register(() => (_edges & BitStickyEdges.Right) == 0 ? string.Empty : "bit-stk-stc-rgt");
+        parts.Add((_edges & BitStickyEdges.Top) != 0, "bit-stk-stc-top");
+        parts.Add((_edges & BitStickyEdges.Bottom) != 0, "bit-stk-stc-btm");
+        parts.Add((_edges & BitStickyEdges.Left) != 0, "bit-stk-stc-lft");
+        parts.Add((_edges & BitStickyEdges.Right) != 0, "bit-stk-stc-rgt");
 
-        ClassBuilder.Register(() => _stuck ? StuckClass : string.Empty);
+        if (_stuck)
+        {
+            parts.Add(StuckClass);
+        }
     }
 
-    protected override void RegisterCssStyles()
-    {
-        StyleBuilder.Register(() => Top.HasValue() ? $"top: {GetValueWithUnit(Top)}" : string.Empty);
-        StyleBuilder.Register(() => Bottom.HasValue() ? $"bottom: {GetValueWithUnit(Bottom)}" : string.Empty);
-        StyleBuilder.Register(() => Left.HasValue() ? $"left: {GetValueWithUnit(Left)}" : string.Empty);
-        StyleBuilder.Register(() => Right.HasValue() ? $"right: {GetValueWithUnit(Right)}" : string.Empty);
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
 
-        StyleBuilder.Register(() => ZIndex.HasValue ? $"z-index: {ZIndex.Value.ToString(CultureInfo.InvariantCulture)}" : string.Empty);
+    private void BuildCssStyle(BitCssParts parts)
+    {
+        if (Top.HasValue())
+        {
+            parts.Add($"top: {GetValueWithUnit(Top)}");
+        }
+
+        if (Bottom.HasValue())
+        {
+            parts.Add($"bottom: {GetValueWithUnit(Bottom)}");
+        }
+
+        if (Left.HasValue())
+        {
+            parts.Add($"left: {GetValueWithUnit(Left)}");
+        }
+
+        if (Right.HasValue())
+        {
+            parts.Add($"right: {GetValueWithUnit(Right)}");
+        }
+
+        if (ZIndex.HasValue)
+        {
+            parts.Add($"z-index: {ZIndex.Value.ToString(CultureInfo.InvariantCulture)}");
+        }
     }
 
     protected override void OnParametersSet()
@@ -388,7 +413,7 @@ public partial class BitSticky : BitComponentBase
         // Written before the splatted attributes, so a role the page writes itself wins over it.
         builder.AddAttribute(1, "role", GetRole(element));
         builder.AddMultipleAttributes(2, RuntimeHelpers.TypeCheck(HtmlAttributes));
-        builder.AddAttribute(3, "id", _Id);
+        builder.AddAttribute(3, "id", _RootId);
         // A null value here is not the same as nothing at all: the builder still records the name and
         // drops the attribute of the same name that came out of HtmlAttributes, so the two that are
         // not always written are only added while the parameter itself carries a value, and the
@@ -397,9 +422,10 @@ public partial class BitSticky : BitComponentBase
         {
             builder.AddAttribute(4, "aria-label", AriaLabel);
         }
+
         if (Dir is not null)
         {
-            builder.AddAttribute(5, "dir", Dir.Value.ToString().ToLowerInvariant());
+            builder.AddAttribute(5, "dir", Dir.ToHtmlDir());
         }
         // The stuck style is appended after every other inline style, since the later declaration of
         // the same property is the one an inline style resolves to.
@@ -509,16 +535,9 @@ public partial class BitSticky : BitComponentBase
 
     private async Task SetupStuckDetection()
     {
-        // The script only earns its scroll listener where something observes the state it derives, and
-        // its resize observer where the scroll padding has to follow the size of the element. A disabled
-        // sticky is not sticky at all, so there is neither a state to derive nor a room to reserve.
-        var report = Disabled is false && (OnStuckChanged.HasDelegate ||
-                                   OnStuckEdgesChanged.HasDelegate ||
-                                   StuckClass.HasValue() ||
-                                   StuckStyle.HasValue() ||
-                                   ElevateOnStuck);
+        var report = _ReportsStuck;
 
-        var scrollPadding = Disabled is false && ScrollPadding;
+        var scrollPadding = _PadsScroll;
 
         var shouldAttach = report || scrollPadding;
 
@@ -619,4 +638,20 @@ public partial class BitSticky : BitComponentBase
         await _dotnetObj.DisposeAfterAsync(() => _js.BitStickiesDispose(_attachedId ?? _Id));
         _dotnetObj = null;
     }
+
+
+
+    // The script only earns its scroll listener where something observes the state it derives, and its resize observer
+    // where the scroll padding has to follow the size of the element. A disabled sticky is not sticky at all, so there
+    // is neither a state to derive nor a room to reserve.
+    private bool _ReportsStuck => Disabled is false && (OnStuckChanged.HasDelegate ||
+                                                        OnStuckEdgesChanged.HasDelegate ||
+                                                        StuckClass.HasValue() ||
+                                                        StuckStyle.HasValue() ||
+                                                        ElevateOnStuck);
+
+    private bool _PadsScroll => Disabled is false && ScrollPadding;
+
+    // Stickies.ts finds the element by its id while its listeners are attached.
+    internal override bool _NeedsRootId => _ReportsStuck || _PadsScroll;
 }

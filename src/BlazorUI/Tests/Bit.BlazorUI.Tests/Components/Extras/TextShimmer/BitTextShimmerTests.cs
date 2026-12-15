@@ -1016,9 +1016,14 @@ public class BitTextShimmerTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitTextShimmerShouldRenderTheUniqueIdByDefault()
+    public void BitTextShimmerShouldRenderTheUniqueIdOnlyWhenAutoIdAsksForIt()
     {
+        // Nothing reads the id of a text shimmer, so it renders none of its own unless AutoId asks for one.
         var component = RenderComponent<BitTextShimmer>();
+
+        Assert.IsFalse(component.Find(".bit-tsh").HasAttribute("id"));
+
+        component.Render(parameters => parameters.Add(p => p.AutoId, true));
 
         Assert.AreEqual(component.Instance.UniqueId, component.Find(".bit-tsh").GetAttribute("id"));
     }

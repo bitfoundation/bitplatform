@@ -4,10 +4,10 @@
 @* The root carries no role of its own: it holds the tablist and the tabpanel, and any role here
    would sit between the two and break the association the WAI-ARIA tabs pattern relies on. *@
 <div @ref="RootElement" @attributes="HtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
 
     <CascadingValue Value="this" IsFixed="true">
         <div style="@Styles?.HeaderContainer" class="bit-pvt-hwr @Classes?.HeaderContainer">

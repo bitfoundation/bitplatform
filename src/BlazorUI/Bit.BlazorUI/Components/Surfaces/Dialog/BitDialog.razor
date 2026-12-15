@@ -23,10 +23,10 @@
     <div @ref="RootElement"
          tabindex="@(TabIndex ?? "-1")"
          @attributes="HtmlAttributes"
-         id="@_Id"
+         id="@_RootId"
          style="@StyleBuilder.Value"
          class="@ClassBuilder.Value"
-         dir="@Dir?.ToString().ToLower()"
+         dir="@Dir.ToHtmlDir()"
          inert="@(IsOpen is false)"
          aria-hidden="@(IsOpen ? null : "true")">
 
@@ -48,7 +48,7 @@
                screen reader. It is made programmatically focusable so that a Dialog holding nothing focusable
                still has somewhere to put the focus, which is what both the Escape key and the focus trap
                need: a keydown only reaches the handler on the root from inside it. *@
-            <div id="@_containerId"
+            <div id="@_ContainerId"
                  role="@GetRole()"
                  tabindex="-1"
                  aria-modal="@GetAriaModal()"
@@ -73,12 +73,12 @@
                                        reader user navigating by heading expects to find it there rather than
                                        only through the accessible name. The stylesheet sets everything an
                                        application's own h2 rule could reach, so none of it leaks in. *@
-                                    <h2 id="@_titleId" style="@Styles?.Title" class="bit-dlg-ttl @Classes?.Title">@Title</h2>
+                                    <h2 id="@_TitleId" style="@Styles?.Title" class="bit-dlg-ttl @Classes?.Title">@Title</h2>
                                 }
 
                                 @if (Subtitle.HasValue())
                                 {
-                                    <div id="@_subtitleId" style="@Styles?.Subtitle" class="bit-dlg-sub @Classes?.Subtitle">@Subtitle</div>
+                                    <div id="@_SubtitleId" style="@Styles?.Subtitle" class="bit-dlg-sub @Classes?.Subtitle">@Subtitle</div>
                                 }
                             </div>
                         }
@@ -107,7 +107,7 @@
                 <div style="@Styles?.Body" class="bit-dlg-scr-cnt @Classes?.Body">
                     @if (Message.HasValue())
                     {
-                        <div id="@_messageId" style="@Styles?.Message" class="bit-dlg-msg @Classes?.Message">@Message</div>
+                        <div id="@_MessageId" style="@Styles?.Message" class="bit-dlg-msg @Classes?.Message">@Message</div>
                     }
 
                     @(Body ?? ChildContent)

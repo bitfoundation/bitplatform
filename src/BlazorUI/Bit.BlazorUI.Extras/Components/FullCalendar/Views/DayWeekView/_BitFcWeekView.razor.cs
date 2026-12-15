@@ -18,7 +18,7 @@ public partial class _BitFcWeekView
     [Parameter] public List<BitFullCalendarEvent> SingleDayEvents { get; set; } = [];
 
     private string? _timeGridScrollSignature;
-    private readonly string _timeGridScrollElementId = "bit-bfc-week-timegrid-scroll-" + Guid.NewGuid().ToString("N");
+    private readonly string _timeGridScrollElementId = "bit-bfc-week-timegrid-scroll-" + BitShortId.NewId();
 
     private bool _showAddDialog;
     private DateTime _addDate;

@@ -33,11 +33,11 @@
    null written over a splatted attribute removes it. *@
 <div @ref="RootElement"
      @attributes="DisabledAwareHtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      role="group"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()"
+     dir="@Dir.ToHtmlDir()"
      aria-label="@rootLabel"
      aria-labelledby="@rootLabelledBy"
      aria-disabled="@(Disabled ? "true" : GetSplattedAttribute("aria-disabled"))">

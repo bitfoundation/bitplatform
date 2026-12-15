@@ -371,9 +371,15 @@ public partial class BitMessageBox : BitComponentBase
 
 
 
-    internal string _TitleId => $"{_Id}-ttl";
+    internal string _TitleId => TitleIdOf(_Id);
 
-    internal string _BodyId => $"{_Id}-bdy";
+    internal string _BodyId => BodyIdOf(_Id);
+
+    // The ids of the title and the body of the message box with the given id - the one place they are written, so
+    // BitMessageBoxService names the modal around it by the very ids it renders.
+    internal static string TitleIdOf(string id) => $"{id}-ttl";
+
+    internal static string BodyIdOf(string id) => $"{id}-bdy";
 
     private string _TitleClass => Classes?.Title.HasValue() is true ? $"bit-msb-ttl {Classes!.Title}" : "bit-msb-ttl";
 
@@ -472,18 +478,24 @@ public partial class BitMessageBox : BitComponentBase
 
     protected override string RootElementClass => "bit-msb";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
         // Color and Size publish nothing while they are unset, which is what lets the stylesheet tell a default from a
         // choice: the public --bit-MessageBox-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => Classes?.Root)
-                    .Register(() => BitCssClasses.Color(Color, "bit-msb"))
-                    .Register(() => BitCssClasses.Size(Size, "bit-msb"));
+        parts.Add(Classes?.Root);
+
+        parts.Add(BitCssClasses.Color(Color, "bit-msb"));
+
+        parts.Add(BitCssClasses.Size(Size, "bit-msb"));
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     protected override void OnParametersSet()

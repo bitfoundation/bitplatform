@@ -167,6 +167,11 @@ public class HttpClientProxySourceGeneratorTests
         return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(text, Encoding.UTF8, "text/plain") });
     }
 
+    private static Task<HttpResponseMessage> NoContent()
+    {
+        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent));
+    }
+
     [TestMethod]
     public async Task Boilerplate_controllers_compile_cleanly_and_are_registered()
     {
@@ -486,6 +491,67 @@ public class HttpClientProxySourceGeneratorTests
 
         Assert.AreEqual("1,2|0", proxy.Result);
         Assert.AreEqual(Url("api/LazyStream/Numbers"), proxy.Request.Uri!.AbsoluteUri);
+    }
+
+    [TestMethod]
+    public async Task No_content_answer_to_a_single_result_is_null()
+    {
+        var proxy = await RunAsync("""
+            namespace TestApp;
+
+            public class AnnouncementDto
+            {
+                public string? Title { get; set; }
+            }
+
+            [Route("api/[controller]/[action]")]
+            public interface IAnnouncementController : IAppController
+            {
+                [HttpGet]
+                Task<AnnouncementDto?> GetCurrent(CancellationToken cancellationToken);
+
+                [HttpGet]
+                Task<string?> GetTitle(CancellationToken cancellationToken);
+
+                [HttpGet]
+                Task<int?> GetCount(CancellationToken cancellationToken);
+            }
+            """, """
+                    var controller = sp.GetRequiredService<IAnnouncementController>();
+                    var current = await controller.GetCurrent(default);
+                    var title = await controller.GetTitle(default);
+                    var count = await controller.GetCount(default);
+                    return $"{current is null},{title is null},{count is null}";
+            """, (_, _) => NoContent());
+
+        Assert.AreEqual("True,True,True", proxy.Result);
+    }
+
+    [TestMethod]
+    public async Task No_content_answer_to_an_async_stream_is_empty()
+    {
+        var proxy = await RunAsync("""
+            namespace TestApp;
+
+            [Route("api/[controller]/[action]")]
+            public interface IFeedController : IAppController
+            {
+                [HttpGet]
+                IAsyncEnumerable<string> Stream(CancellationToken cancellationToken);
+
+                [HttpGet]
+                Task<IAsyncEnumerable<string>> Lazy(CancellationToken cancellationToken);
+            }
+            """, """
+                    var controller = sp.GetRequiredService<IFeedController>();
+                    var streamed = 0;
+                    await foreach (var _ in controller.Stream(default)) streamed++;
+                    var lazy = 0;
+                    await foreach (var _ in await controller.Lazy(default)) lazy++;
+                    return $"{streamed},{lazy}";
+            """, (_, _) => NoContent());
+
+        Assert.AreEqual("0,0", proxy.Result);
     }
 
     [TestMethod]

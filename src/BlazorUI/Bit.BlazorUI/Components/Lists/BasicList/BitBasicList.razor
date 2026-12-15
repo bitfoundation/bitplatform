@@ -10,12 +10,12 @@
 <div @ref="RootElement"
      role="@(_RootNamed ? "group" : null)"
      @attributes="HtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      aria-label="@(_LabelOnRoot ? AriaLabel : GetSplattedAttribute("aria-label"))"
      tabindex="@(TabIndex ?? (_focusHandedToRoot ? "-1" : null))"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     @if (HeaderTemplate is not null)
     {
         <div style="@Styles?.Header"

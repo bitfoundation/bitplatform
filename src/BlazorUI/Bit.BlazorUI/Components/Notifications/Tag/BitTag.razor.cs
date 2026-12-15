@@ -575,25 +575,30 @@ public partial class BitTag : BitComponentBase
 
     protected override string RootElementClass => "bit-tag";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
         // Color, Size and Shape publish nothing while they are unset, which is what lets the stylesheet tell a
         // default from a choice: the public --bit-Tag-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Color(Color, "bit-tag"));
+        parts.Add(BitCssClasses.Color(Color, "bit-tag"));
 
-        ClassBuilder.Register(() => Reversed ? "bit-tag-rvs" : string.Empty);
+        parts.Add(Reversed, "bit-tag-rvs");
 
-        ClassBuilder.Register(() => NoWrap ? "bit-tag-nwr" : string.Empty);
+        parts.Add(NoWrap, "bit-tag-nwr");
 
-        ClassBuilder.Register(() => FullWidth ? "bit-tag-flw" : string.Empty);
+        parts.Add(FullWidth, "bit-tag-flw");
 
-        ClassBuilder.Register(() => Selected ? $"bit-tag-sel {Classes?.Selected}" : string.Empty);
+        if (Selected)
+        {
+            parts.Add($"bit-tag-sel {Classes?.Selected}");
+        }
 
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-tag"));
+        parts.Add(BitCssClasses.Size(Size, "bit-tag"));
 
-        ClassBuilder.Register(() => Shape switch
+        parts.Add(Shape switch
         {
             BitShape.Rounded => "bit-tag-rnd",
             BitShape.Pill or BitShape.Circle => "bit-tag-cir",
@@ -601,7 +606,7 @@ public partial class BitTag : BitComponentBase
             _ => string.Empty
         });
 
-        ClassBuilder.Register(() => Variant switch
+        parts.Add(Variant switch
         {
             BitVariant.Fill => "bit-tag-fil",
             BitVariant.Outline => "bit-tag-otl",
@@ -610,11 +615,16 @@ public partial class BitTag : BitComponentBase
         });
     }
 
-    protected override void RegisterCssStyles()
-    {
-        StyleBuilder.Register(() => Styles?.Root);
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
 
-        StyleBuilder.Register(() => Selected ? Styles?.Selected : string.Empty);
+    private void BuildCssStyle(BitCssParts parts)
+    {
+        parts.Add(Styles?.Root);
+
+        if (Selected)
+        {
+            parts.Add(Styles?.Selected);
+        }
     }
 
 

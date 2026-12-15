@@ -208,6 +208,8 @@ public class BitAppShellTests : BunitTestContext
         var component = RenderComponent<BitAppShell>(parameters =>
         {
             parameters.Add(p => p.Id, id);
+            // The id rendered when none is given is the unique one, once AutoId asks for it.
+            parameters.Add(p => p.AutoId, true);
         });
 
         var root = component.Find(".bit-ash");

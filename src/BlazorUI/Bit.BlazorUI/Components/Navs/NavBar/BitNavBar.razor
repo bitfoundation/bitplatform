@@ -7,7 +7,7 @@
        the bar holds and which one it is on. The role is spelled out because a list whose bullets are
        removed loses its list semantics in some browsers. *@
     RenderFragment items =
-        @<ul id="@_containerId" role="list" style="@Styles?.Container" class="bit-nbr-cnt @Classes?.Container">
+        @<ul id="@_ContainerId" role="list" style="@Styles?.Container" class="bit-nbr-cnt @Classes?.Container">
             @if (Options is not null || ChildContent is not null)
             {
                 <CascadingValue Value="this" IsFixed="true">
@@ -25,11 +25,11 @@
 }
 
 <nav @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      aria-label="@ResolveAriaLabel()"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
 
     @if (HeaderTemplate is not null)
     {
@@ -51,7 +51,7 @@
                 class="bit-nbr-tgl @Classes?.ToggleButton"
                 title="@toggleLabel"
                 aria-label="@toggleLabel"
-                aria-controls="@_drawerId"
+                aria-controls="@_DrawerId"
                 aria-expanded="@(_DrawerShown ? "true" : "false")"
                 disabled="@Disabled"
                 aria-disabled="@(Disabled ? "true" : null)"
@@ -91,7 +91,7 @@
            data-bit-esc claims the Escape its keydown listener closes the open drawer with; a part inside it that acts
            on the key claims it first (see _OnEscapeVerdict). *@
         <div @ref="_drawerRef"
-             id="@_drawerId"
+             id="@_DrawerId"
              style="@Styles?.Drawer"
              class="bit-nbr-drw @Classes?.Drawer"
              role="@(isModal ? "dialog" : null)"

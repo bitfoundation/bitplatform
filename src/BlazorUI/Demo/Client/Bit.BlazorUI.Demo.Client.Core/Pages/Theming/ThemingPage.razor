@@ -66,13 +66,13 @@
                 Register the bit BlazorUI services so <code>BitThemeManager</code>, <code>BitThemeNotifications</code>, and <code>BitExternalThemeLoader</code> are available via DI:
             </BitText>
 
-            <CodeBox Language="csharp">builder.Services.AddBitBlazorUIServices();</CodeBox>
+            <BitCodeBlock Language="csharp" ShowLanguage="false">builder.Services.AddBitBlazorUIServices();</BitCodeBlock>
 
             <BitText>
                 Then enable system theme tracking on the host document so the app follows the OS automatically on first paint:
             </BitText>
 
-            <CodeBox Language="html">&lt;html bit-theme-system bit-theme-persist&gt;...&lt;/html&gt;</CodeBox>
+            <BitCodeBlock Language="html" ShowLanguage="false">&lt;html bit-theme-system bit-theme-persist&gt;...&lt;/html&gt;</BitCodeBlock>
 
             <BitText>
                 The two attributes work together: <code>bit-theme-system</code> resolves to <code>light</code> or <code>dark</code> from <code>prefers-color-scheme</code>, and <code>bit-theme-persist</code> stores the user's eventual explicit choice in <code>localStorage</code> (key <code>bit-current-theme</code>) so the next visit restores it.
@@ -88,7 +88,7 @@
                     Every theme behavior can be configured declaratively on the <code>&lt;html&gt;</code> element. Names are normalized through <code>BitThemeAttributeNames</code> so the SSR script and the runtime script stay in sync.
                 </BitText>
 
-                <CodeBox Language="html">&lt;!-- Pick a starting preset --&gt;
+                <BitCodeBlock Language="html" ShowLanguage="false">&lt;!-- Pick a starting preset --&gt;
 &lt;html bit-theme="fluent-dark"&gt;...&lt;/html&gt;
 
 &lt;!-- Use a different default when no preset is set --&gt;
@@ -118,7 +118,7 @@
 &lt;html bit-theme-system bit-theme-color-meta="--bit-clr-bg-sec"&gt;...&lt;/html&gt;
 
 &lt;!-- Mix and match --&gt;
-&lt;html bit-theme-system bit-theme-persist bit-theme-default="fluent-light"&gt;...&lt;/html&gt;</CodeBox>
+&lt;html bit-theme-system bit-theme-persist bit-theme-default="fluent-light"&gt;...&lt;/html&gt;</BitCodeBlock>
             </DocSection>
 
             <DocSection Level="3" Id="view-transitions" Title="Animated theme swaps">
@@ -179,10 +179,10 @@
                     <code>bit-theme-light</code> / <code>bit-theme-dark</code> say what "light" and "dark" mean: what <code>ToggleDarkLightAsync</code> flips between, and what following the OS resolves to. An app that lets its users pick a design system changes that pair at runtime, from C# or from JavaScript (<code>BitThemeSwitcher</code> does exactly this):
                 </BitText>
 
-                <CodeBox Language="csharp">// The visitor picked Material: "light" and "dark" now mean its two themes.
-await BitThemeManager.SetThemePairAsync(BitThemePresets.MaterialLight, BitThemePresets.MaterialDark);</CodeBox>
+                <BitCodeBlock Language="csharp" ShowLanguage="false">// The visitor picked Material: "light" and "dark" now mean its two themes.
+await BitThemeManager.SetThemePairAsync(BitThemePresets.MaterialLight, BitThemePresets.MaterialDark);</BitCodeBlock>
 
-                <CodeBox Language="js">BitBlazorUI.Theme.setPair('material-light', 'material-dark');</CodeBox>
+                <BitCodeBlock Language="js" ShowLanguage="false">BitBlazorUI.Theme.setPair('material-light', 'material-dark');</BitCodeBlock>
 
                 <BitText>
                     The visitor's own choice is kept. While they follow the OS, the new pair's theme for the OS scheme is applied and <code>system</code> stays their stored preference. Otherwise the applied theme moves to its counterpart in the new pair - <code>fluent2-dark</code> becomes <code>material-dark</code> - and so does a stored one. Both calls return the theme that is applied.
@@ -200,9 +200,9 @@ await BitThemeManager.SetThemePairAsync(BitThemePresets.MaterialLight, BitThemeP
                     <b>A saved theme the page no longer ships.</b> Nothing in storage tells a theme from a preset the app has since dropped apart from one the visitor picked on purpose, so an app that drops a preset says which themes it still ships, on <code>&lt;html&gt;</code> or as <code>BitThemeSsrOptions.AvailableThemes</code>:
                 </BitText>
 
-                <CodeBox Language="html">&lt;html bit-theme-light="material-light"
+                <BitCodeBlock Language="html" ShowLanguage="false">&lt;html bit-theme-light="material-light"
       bit-theme-dark="material-dark"
-      bit-theme-available="material-light material-dark high-contrast"&gt;...&lt;/html&gt;</CodeBox>
+      bit-theme-available="material-light material-dark high-contrast"&gt;...&lt;/html&gt;</BitCodeBlock>
 
                 <BitText>
                     A stored pair naming a theme outside the list is set aside for the declared pair, and a stored theme outside it - one saved before the marker existed included, such as a <code>fluent2-dark</code> after the app moved to Material - goes to the active pair's theme of its scheme: a name ending in <code>dark</code> to the dark one, any other to the light one. Either is then stored that way. The declared pair and <code>system</code> count as shipped whether listed or not, and without the attribute every stored theme is restored as it is. Names are matched lower-cased. A theme or pair outside the list that the app sets at runtime (<code>SetThemeAsync</code>, <code>SetThemePairAsync</code>, a <code>BitThemeSwitcher</code> item) is ignored rather than painted unstyled, and one another tab stores - a tab still on an older build - is fitted onto the pair like a stored one. The first-paint script and the server resolve it the same way, so <code>BitThemeHead</code> is handed the same <code>BitThemeSsrOptions</code>.
@@ -281,7 +281,7 @@ await BitThemeManager.SetThemePairAsync(BitThemePresets.MaterialLight, BitThemeP
                     Here's the shape of the color tokens:
                 </BitText>
 
-                <CodeBox Language="css">:root,
+                <BitCodeBlock Language="css" ShowLanguage="false">:root,
 :root[bit-theme="light"],
 :root[bit-theme="fluent"],
 :root[bit-theme="fluent-light"] {
@@ -300,7 +300,7 @@ await BitThemeManager.SetThemePairAsync(BitThemePresets.MaterialLight, BitThemeP
 
     /* same shape for sec / ter / inf / suc / wrn / swr / err */
     /* and for fg-* / bg-* / brd-* surfaces */
-}</CodeBox>
+}</BitCodeBlock>
             </DocSection>
 
             <DocSection Level="3" Id="shape-size-tokens" Title="Shape, size and layout">
@@ -408,13 +408,13 @@ await BitThemeManager.SetThemePairAsync(BitThemePresets.MaterialLight, BitThemeP
                     Override any of them in your app stylesheet to reskin the matching theme:
                 </BitText>
 
-                <CodeBox Language="css">:root[bit-theme="dark"] {
+                <BitCodeBlock Language="css" ShowLanguage="false">:root[bit-theme="dark"] {
     --bit-clr-bg-pri:        #060E2D;
     --bit-clr-bg-sec:        #0A153D;
     --bit-clr-bg-pri-hover:  #07154A;
     --bit-clr-bg-pri-active: #061241;
     --bit-clr-fg-sec:        #DDDDDD;
-}</CodeBox>
+}</BitCodeBlock>
             </DocSection>
 
             <DocSection Level="3" Id="scss-partials" Title="Sass variables and breakpoint mixins">
@@ -432,15 +432,15 @@ await BitThemeManager.SetThemePairAsync(BitThemePresets.MaterialLight, BitThemeP
                     The package's MSBuild targets name that folder <code>BitBlazorUIScssPath</code>. Hand it to your Sass compiler as a load path inside a target (the targets are imported after your csproj's own properties, so a property of the csproj cannot read it) - for example, with Dart Sass run from the csproj:
                 </BitText>
 
-                <CodeBox Language="xml">&lt;Target Name="BuildScssFiles" BeforeTargets="BeforeBuild">
+                <BitCodeBlock Language="xml" ShowLanguage="false">&lt;Target Name="BuildScssFiles" BeforeTargets="BeforeBuild">
     &lt;Exec Command="node_modules/.bin/sass Styles/app.scss:wwwroot/styles/app.css --style compressed --load-path=&quot;$(BitBlazorUIScssPath)&quot;" />
-&lt;/Target></CodeBox>
+&lt;/Target></BitCodeBlock>
 
                 <BitText>
                     and import the partials by name:
                 </BitText>
 
-                <CodeBox Language="css">@@use 'bit-css-variables' as *;
+                <BitCodeBlock Language="css" ShowLanguage="false">@@use 'bit-css-variables' as *;
 @@use 'bit-media-queries' as mq;
 
 .app-header {
@@ -450,7 +450,7 @@ await BitThemeManager.SetThemePairAsync(BitThemePresets.MaterialLight, BitThemeP
     @@include mq.lt-md {
         padding-inline: 8px;
     }
-}</CodeBox>
+}</BitCodeBlock>
 
                 <BitText>
                     <code>@@import 'bit-css-variables';</code> and <code>@@import 'bit-media-queries';</code> work too, for a stylesheet still on <code>@@import</code> (the mixins are then global: <code>@@include lt-md { ... }</code>). Neither partial writes any CSS of its own. A media query cannot read a custom property, so the mixins keep the default widths even where a theme moves the <code>--bit-bp-*</code> tokens.
@@ -508,7 +508,7 @@ await BitThemeManager.SetThemePairAsync(BitThemePresets.MaterialLight, BitThemeP
                     <BitLink Href="https://github.com/bitfoundation/bitplatform/blob/main/src/BlazorUI/Bit.BlazorUI/Styles/semantic-tokens.scss" Target="_blank">semantic-tokens.scss</BitLink>:
                 </BitText>
 
-                <CodeBox Language="css">--bit-sem-surface-page      /* &rarr; var(--bit-clr-bg-pri) */
+                <BitCodeBlock Language="css" ShowLanguage="false">--bit-sem-surface-page      /* &rarr; var(--bit-clr-bg-pri) */
 --bit-sem-surface-elevated  /* &rarr; var(--bit-clr-bg-sec) */
 --bit-sem-surface-muted     /* &rarr; var(--bit-clr-bg-ter) */
 --bit-sem-text-primary      /* &rarr; var(--bit-clr-fg-pri) */
@@ -516,7 +516,7 @@ await BitThemeManager.SetThemePairAsync(BitThemePresets.MaterialLight, BitThemeP
 --bit-sem-border-default    /* &rarr; var(--bit-clr-brd-pri) */
 --bit-sem-accent-primary    /* &rarr; var(--bit-clr-pri) */
 --bit-sem-focus-ring        /* &rarr; var(--bit-shd-focus-ring) */
---bit-sem-focus-color       /* &rarr; var(--bit-clr-pri-focus) */</CodeBox>
+--bit-sem-focus-color       /* &rarr; var(--bit-clr-pri-focus) */</BitCodeBlock>
 
                 <BitText>
                     The two tiers have deliberately different override semantics. <b>Components consume primitives</b> (and their per-role/per-component variables), never the aliases - so overriding a primitive retunes components <i>and</i> the aliases that point at it, while overriding a semantic token retunes only the app styling that opted into that intent.
@@ -526,13 +526,13 @@ await BitThemeManager.SetThemePairAsync(BitThemePresets.MaterialLight, BitThemeP
                     This holds for every override path: CSS custom properties substitute <code>var()</code> references at the element that <i>defines</i> them, so for inline overrides (<code>BitThemeProvider</code> / <code>ApplyBitThemeAsync</code>) the theme system automatically re-declares any alias whose target the theme touches on the same element - the semantic tier here, and the family tier below (a <code>Shape.Radius.Control</code> override carries the button, chip and selection radii that fall back to it) - keeping the alias in lock-step with the override for that subtree, while untouched intents (and explicitly-set alias values) are left alone. The family tier is re-declared by the stylesheets rather than inline, as the <i>active preset</i> builds it: the overlay's element names the groups it re-values in a <code>bit-theme-overlay</code> attribute, and under Material a provider that re-values the page's text color keeps the tooltip on the inverse surface rather than putting the Fluent pairing back (see <i>Authoring your own preset</i>). Semantic tokens are themable from C# via <code>BitTheme.Color.Semantic</code>:
                 </BitText>
 
-                <CodeBox Language="csharp">var theme = new BitTheme();
+                <BitCodeBlock Language="csharp" ShowLanguage="false">var theme = new BitTheme();
 
 // Give elevated app surfaces a subtle brand tint - components are unaffected.
 theme.Color.Semantic.SurfaceElevated =
     BitThemeUtilities.WithAlpha("var(--bit-clr-pri-light)", 0.35);
 
-await BitThemeManager.ApplyBitThemeAsync(theme);</CodeBox>
+await BitThemeManager.ApplyBitThemeAsync(theme);</BitCodeBlock>
             </DocSection>
 
             <DocSection Level="3" Id="family-tokens" Title="Family tokens">
@@ -543,7 +543,7 @@ await BitThemeManager.ApplyBitThemeAsync(theme);</CodeBox>
                     Every component takes its outer corner radius and its elevation from the <i>family</i> it belongs to, instead of from the single <code>--bit-shp-brd-radius</code> / <code>--bit-shd-cal</code> primitives, and reads an accent role as text from that role's own foreground token rather than shading the role in its own stylesheet:
                 </BitText>
 
-                <CodeBox Language="css">/* radius per family - inputs, pickers, dropdown triggers, badges, pagination ... */
+                <BitCodeBlock Language="css" ShowLanguage="false">/* radius per family - inputs, pickers, dropdown triggers, badges, pagination ... */
 --bit-shp-radius-control   /* &rarr; var(--bit-shp-brd-radius) */
 --bit-shp-radius-surface   /* &rarr; var(--bit-shp-brd-radius)  cards, accordions, messages, images */
 --bit-shp-radius-popup     /* &rarr; var(--bit-shp-brd-radius)  callouts, menus, dropdown lists, tooltips, snackbars */
@@ -591,7 +591,7 @@ await BitThemeManager.ApplyBitThemeAsync(theme);</CodeBox>
 /* the type of a dialog's title and a field's caption - each a step of the type ramps */
 --bit-tpg-dialog-title-font-size   /* &rarr; var(--bit-tpg-fs-xl) */
 --bit-tpg-dialog-title-font-weight /* &rarr; var(--bit-tpg-fw-semibold) */
---bit-tpg-field-label-font-weight  /* &rarr; var(--bit-tpg-fw-semibold) */</CodeBox>
+--bit-tpg-field-label-font-weight  /* &rarr; var(--bit-tpg-fw-semibold) */</BitCodeBlock>
 
                 <BitText>
                     Under Fluent every family points at the same primitive, so overriding <code>--bit-shp-brd-radius</code> still re-rounds everything exactly as before - except the sheet radius, which stays square until a preset rounds the inner corners of its panels on purpose. The families exist for the design systems that disagree: Material rounds a button (pill), a chip (8px), a card (12px), a menu (4px) and a dialog (28px) differently and lifts a menu, a dialog and a snackbar to different elevation levels; Cupertino capsules its buttons and chips over 8px fields, and separates hairlines from shadows. Those become one token per family instead of a fork of the component CSS - exactly what the packaged Material and Cupertino presets do; see <i>Authoring your own preset</i> below. Themable from C# via <code>BitTheme.Shape.Radius.*</code> and <code>BitTheme.BoxShadow.{Card,Popup,Dialog,Sheet,Tooltip,Snackbar,AppBarTop,AppBarBottom}</code>.
@@ -628,14 +628,14 @@ await BitThemeManager.ApplyBitThemeAsync(theme);</CodeBox>
                     Override them app-wide from your CSS, or per instance via the component's <code>Style</code> / <code>Class</code> parameters - a surgical alternative to a full <code>BitTheme</code> when you only need to retune one component:
                 </BitText>
 
-                <CodeBox Language="css">/* app-wide: every button that leaves Color and Size unset gets a custom fill and padding */
+                <BitCodeBlock Language="css" ShowLanguage="false">/* app-wide: every button that leaves Color and Size unset gets a custom fill and padding */
 :root {
     --bit-Button-background: #6C2BD9;
     --bit-Button-padding: 0.75rem 1.5rem;
-}</CodeBox>
+}</BitCodeBlock>
 
-                <CodeBox Language="cshtml">&lt;!-- one instance: no theme, no stylesheet, just the knob --&gt;
-&lt;BitButton Style="--bit-Button-background: #6C2BD9"&gt;Brandy&lt;/BitButton&gt;</CodeBox>
+                <BitCodeBlock Language="cshtml" ShowLanguage="false">&lt;!-- one instance: no theme, no stylesheet, just the knob --&gt;
+&lt;BitButton Style="--bit-Button-background: #6C2BD9"&gt;Brandy&lt;/BitButton&gt;</BitCodeBlock>
             </DocSection>
         </DocSection>
 
@@ -648,7 +648,7 @@ await BitThemeManager.ApplyBitThemeAsync(theme);</CodeBox>
                     <code>BitThemePresets</code> exposes every packaged theme name - the Fluent family the core stylesheet carries, and the Fluent&nbsp;2, Material and Cupertino ones whose stylesheet bundles ship with the <code>Bit.BlazorUI.Extras</code> package. There is no second, package-specific table: a package that ships presets adds them to this same class, as <a href="#preset-extension-point">the extension point</a> below describes. Use them with <code>SetThemeAsync</code>, <code>BitThemeName</code>, or directly as the <code>bit-theme</code> attribute value.
                 </BitText>
 
-                <CodeBox Language="csharp">// Bit.BlazorUI - the presets the core stylesheet carries
+                <BitCodeBlock Language="csharp" ShowLanguage="false">// Bit.BlazorUI - the presets the core stylesheet carries
 public static class BitThemePresets
 {
     public const string Light          = "light";
@@ -675,7 +675,7 @@ public static class BitThemePresetsExtensions
         public static string CupertinoLight => "cupertino-light";
         public static string CupertinoDark  => "cupertino-dark";
     }
-}</CodeBox>
+}</BitCodeBlock>
 
                 <BitText>
                     One difference comes with that: a name contributed from another package is a static property, not a <code>const</code>, so it cannot be a <code>case</code> label, an attribute argument or a default parameter value. Use <code>if</code> / <code>==</code> where a <code>switch</code> over constants was. Everything else - <code>SetThemeAsync</code>, the attribute value, comparisons - is unchanged.
@@ -706,12 +706,12 @@ public static class BitThemePresetsExtensions
                     Fonts: the Material ramp is Roboto, which only Android and ChromeOS ship - the <code>Bit.BlazorUI.Assets</code> stylesheet (<code>bit.blazorui.assets.css</code>, see <i>Getting Started</i>) bundles a Roboto <code>@@font-face</code> next to its Segoe UI one, so link it to get the Material type on every device. The Cupertino ramp is San Francisco, which is not redistributable: Apple devices render it natively and everything else falls back to Helvetica / Arial, as Apple's own sites do. The Fluent&nbsp;2 ramp asks for Segoe UI Variable first (Windows&nbsp;11 ships it) and falls back to the same Segoe UI chain the core Fluent theme uses.
                 </BitText>
 
-                <CodeBox Language="cshtml">&lt;link rel="stylesheet" href="_content/Bit.BlazorUI/styles/bit.blazorui.css" /&gt;
+                <BitCodeBlock Language="cshtml" ShowLanguage="false">&lt;link rel="stylesheet" href="_content/Bit.BlazorUI/styles/bit.blazorui.css" /&gt;
 &lt;link rel="stylesheet" href="_content/Bit.BlazorUI.Extras/styles/bit.blazorui.material.css" /&gt;
 &lt;!-- or: _content/Bit.BlazorUI.Extras/styles/bit.blazorui.fluent2.css --&gt;
 &lt;!-- or: _content/Bit.BlazorUI.Extras/styles/bit.blazorui.cupertino.css --&gt;
 
-&lt;html bit-theme="material-dark"&gt;</CodeBox>
+&lt;html bit-theme="material-dark"&gt;</BitCodeBlock>
 
                 <BitText>
                     Scoped regions work the same way (see <i>Scoped presets</i> below): <code>&lt;section bit-theme="material-dark"&gt;</code> re-skins just that subtree, packaged palette and all.
@@ -743,7 +743,7 @@ public static class BitThemePresetsExtensions
                     <b>What C# needs to know about a preset before its CSS can answer</b> - today the two first-paint surfaces - is registered with <code>BitThemePresetRegistry</code>. <code>BitThemeSurfaces</code> is a live view over that registry, so a preset registered by anyone is immediately part of the one table <code>BitThemeHead</code> reads:
                 </BitText>
 
-                <CodeBox Language="csharp">// In your app's Program.cs, for a preset of your own
+                <BitCodeBlock Language="csharp" ShowLanguage="false">// In your app's Program.cs, for a preset of your own
 BitThemePresetRegistry.Register(new BitThemePreset
 {
     Name = "acme-dark",                  // the bit-theme token, validated as BitThemeName.Custom validates one
@@ -753,17 +753,17 @@ BitThemePresetRegistry.Register(new BitThemePreset
 
 BitThemeSurfaces.BackgroundPrimary["acme-dark"];   // "#101418"
 BitThemePresetRegistry.Find("acme-dark")!.IsDark;  // true - the same "ends with dark" rule as every other layer
-BitThemePresetRegistry.All;                        // every preset, yours and the packaged ones, by name</CodeBox>
+BitThemePresetRegistry.All;                        // every preset, yours and the packaged ones, by name</BitCodeBlock>
 
                 <BitText>
                     Registration is thread-safe, and <b>your app's word is final whatever the order</b>. <code>Register</code> replaces: registering a name again is how you re-skin a packaged preset you have overridden in your own CSS. <code>Remove</code> takes a preset out of the first-paint table, for an app that offers only some of the packaged presets. A package adds its presets with <code>TryRegister</code>, which only fills gaps - it skips a name you have registered and a name you have removed, even when the package loads long after your <code>Program.cs</code> ran - so neither decision is ever undone behind your back.
                 </BitText>
 
-                <CodeBox Language="csharp">// Re-skin: your CSS overrides material-dark's page background, so first paint should too
+                <BitCodeBlock Language="csharp" ShowLanguage="false">// Re-skin: your CSS overrides material-dark's page background, so first paint should too
 BitThemePresetRegistry.Register(new BitThemePreset { Name = BitExtraThemePresets.MaterialDark, BackgroundPrimary = "#000000" });
 
 // Narrow: this app does not offer Cupertino, so keep it out of the first-paint lookup
-BitThemePresetRegistry.Remove(BitExtraThemePresets.CupertinoDark);</CodeBox>
+BitThemePresetRegistry.Remove(BitExtraThemePresets.CupertinoDark);</BitCodeBlock>
 
                 <BitText>
                     The registry is the first-paint table and nothing more: <code>Remove</code> does not take a preset out of a <code>BitThemeSwitcher</code> (its items are its own <code>DesignSystems</code> / <code>Items</code> parameters) or out of any stylesheet. And because <code>BitThemeHead</code> defaults to the whole table, an app that references <code>Bit.BlazorUI.Extras</code> carries the packaged presets' colors in its first-paint script even if it never links their bundles - a few dozen bytes; <code>Remove</code> them, or hand <code>ThemeColors</code> a map of your own, if you want it exact. The maps themselves are ordinal: a lookup matches the normalized token exactly, while <code>BitThemePresetRegistry.Find</code> / <code>Contains</code> / <code>Remove</code> normalize what they are given.
@@ -784,7 +784,7 @@ BitThemePresetRegistry.Remove(BitExtraThemePresets.CupertinoDark);</CodeBox>
                     For type-safety, the <code>BitThemeName</code> readonly struct wraps a normalized (trimmed, lower-cased) preset name and converts implicitly to <code>string</code>:
                 </BitText>
 
-                <CodeBox Language="csharp">// Core factories
+                <BitCodeBlock Language="csharp" ShowLanguage="false">// Core factories
 await _bitThemeManager.SetThemeAsync(BitThemeName.FluentDark);
 await _bitThemeManager.SetThemeAsync(BitThemeName.System);
 
@@ -793,7 +793,7 @@ await _bitThemeManager.SetThemeAsync(BitThemeName.MaterialDark);
 
 // Custom theme name (matches your CSS selector)
 var corporate = BitThemeName.Custom("acme-dark");
-await _bitThemeManager.SetThemeAsync(corporate);</CodeBox>
+await _bitThemeManager.SetThemeAsync(corporate);</BitCodeBlock>
             </DocSection>
 
             <DocSection Level="3" Id="scoped-presets" Title="Scoped presets">
@@ -802,13 +802,13 @@ await _bitThemeManager.SetThemeAsync(corporate);</CodeBox>
                     The <code>bit-theme</code> attribute is not limited to <code>&lt;html&gt;</code>: put it on <b>any element</b> and the named packaged palette (colors, shadows, <code>color-scheme</code>, and the semantic aliases) re-themes just that subtree via CSS custom-property inheritance - no C# involved. Use it for an always-dark hero section, a print-preview that stays light, or side-by-side theme comparisons:
                 </BitText>
 
-                <CodeBox Language="cshtml">&lt;!-- The page follows the user's theme; this section is always dark --&gt;
+                <BitCodeBlock Language="cshtml" ShowLanguage="false">&lt;!-- The page follows the user's theme; this section is always dark --&gt;
 &lt;section bit-theme="dark"&gt;
     &lt;BitCard&gt;
         &lt;BitText Typography="BitTypography.H5"&gt;Always-dark hero&lt;/BitText&gt;
         &lt;BitButton&gt;Call to action&lt;/BitButton&gt;
     &lt;/BitCard&gt;
-&lt;/section&gt;</CodeBox>
+&lt;/section&gt;</BitCodeBlock>
 
                 <BitText>
                     Scoped presets and <code>BitThemeProvider</code> are complementary: the attribute swaps a subtree to a <i>named palette</i> from CSS, the provider overlays <i>individual token values</i> from a C# <code>BitTheme</code> object - and they can nest. Both reach the popups inside the subtree too: the callout of a dropdown, a picker, a menu or a <code>BitCallout</code> is moved to the end of the body while it is open, yet it keeps inheriting from where it is declared, so it follows the scoped palette. One caveat applies to both: a modal opened through <code>BitModalService</code> renders inside the <code>BitModalContainer</code>, and a snackbar inside its <code>BitSnackBar</code>, so each follows the theme around that container, wherever the app placed it, rather than around the code that opened it.
@@ -825,13 +825,13 @@ await _bitThemeManager.SetThemeAsync(corporate);</CodeBox>
                     Pair a preset with <code>BitAccentColorPresets</code> when you want a starter brand hex without picking your own:
                 </BitText>
 
-                <CodeBox Language="csharp">// Sample accents (hex)
+                <BitCodeBlock Language="csharp" ShowLanguage="false">// Sample accents (hex)
 BitAccentColorPresets.Blue;    // #1276C6 - the packaged palette's own primary
 BitAccentColorPresets.Purple;  // #6750A4 - Material 3's baseline primary
 BitAccentColorPresets.Green;   // #107C10
 BitAccentColorPresets.Orange;  // #CA5010
 BitAccentColorPresets.Teal;    // #038387
-BitAccentColorPresets.Rose;    // #C239B3</CodeBox>
+BitAccentColorPresets.Rose;    // #C239B3</BitCodeBlock>
 
                 <BitText>
                     Feeding <code>Blue</code> to <code>BitThemeFactory</code> reproduces the packaged primary, which makes it a useful baseline when you want to see how much a candidate brand color diverges from the default.
@@ -848,7 +848,7 @@ BitAccentColorPresets.Rose;    // #C239B3</CodeBox>
                     The tokens you will typically retune, with the Fluent defaults they replace:
                 </BitText>
 
-                <CodeBox Language="css">/* acme-material.css - a Material-3-flavoured custom preset (the packaged material bundle is built the same way) */
+                <BitCodeBlock Language="css" ShowLanguage="false">/* acme-material.css - a Material-3-flavoured custom preset (the packaged material bundle is built the same way) */
 :root[bit-theme="acme-material"],
 :root [bit-theme="acme-material"] {
     /* type: Roboto ramp; medium labels; 0.1px tracking on control labels */
@@ -907,7 +907,7 @@ BitAccentColorPresets.Rose;    // #C239B3</CodeBox>
     /* colors: the eight roles + fg/bg/brd families, exactly like the packaged palettes */
     --bit-clr-pri: #6750A4;
     /* ... */
-}</CodeBox>
+}</BitCodeBlock>
 
                 <BitText>
                     A Cupertino-flavoured preset is the same file with different numbers - the numbers the packaged <code>cupertino-*</code> presets carry:
@@ -930,7 +930,7 @@ BitAccentColorPresets.Rose;    // #C239B3</CodeBox>
                     <b>Re-declare your family aliases for an inline overlay.</b> A <code>BitThemeProvider</code>, or <code>ApplyBitThemeAsync</code> on an element, that re-values a primitive marks its element with <code>bit-theme-overlay</code>, naming the groups of family aliases built from what it re-valued: <code>radius</code> (the global radius: every per-family radius), <code>radius-control</code> (the control or full radius: the button, chip and selection radii), <code>shadow</code> (the callout shadow, the tertiary border, the border width or the primary foreground: the per-family elevations), <code>tooltip</code> (the primary or secondary background or the primary foreground: the tooltip's fill and text), <code>foreground</code> and <code>pri</code> ... <code>err</code> (the role foregrounds and tints), <code>typography</code> (any step of the font-size or font-weight ramp: the dialog title's size and weight and the field caption's weight), and <code>motion</code> (a <code>-full</code> motion source: the effective durations, which every theme builds alike, so a preset has nothing to re-declare for it). The core stylesheet re-declares its defaults for each group there, which is what makes the aliases follow the overlay - so a preset that decides one of them differently re-declares its own value for that group on the same element, or an overlay puts the default back: a callout shadow under a flat tooltip, the field radius on a pill button. Three selectors per group, each one notch above the selector of your block it mirrors, which is how the packaged presets do it:
                 </BitText>
 
-                <CodeBox Language="css">/* acme-material.css, after the main block: the aliases above, again for an overlay of what they are built from */
+                <BitCodeBlock Language="css" ShowLanguage="false">/* acme-material.css, after the main block: the aliases above, again for an overlay of what they are built from */
 :root[bit-theme="acme-material"] [bit-theme-overlay~="shadow"],
 :root:root [bit-theme="acme-material"] [bit-theme-overlay~="shadow"],
 :root:root [bit-theme="acme-material"][bit-theme-overlay~="shadow"] {
@@ -944,7 +944,7 @@ BitAccentColorPresets.Rose;    // #C239B3</CodeBox>
 /* ...and likewise [bit-theme-overlay~="radius"] (every per-family radius you declare),
    [bit-theme-overlay~="radius-control"] (button, chip, selection),
    [bit-theme-overlay~="tooltip"] (its fill and text) and
-   [bit-theme-overlay~="typography"] (dialog title, field caption), if you declare those */</CodeBox>
+   [bit-theme-overlay~="typography"] (dialog title, field caption), if you declare those */</BitCodeBlock>
 
                 <BitText>
                     The middle selector is all a page with one scoped region needs. Scoped regions of different themes nested in one another meet at that same weight, so the packaged presets add a condition of zero specificity to it (and to the first one) that lets an overlay take the recipe of its nearest region rather than of the stylesheet linked last (built by the <code>theme-overlay</code> mixin of the library's <code>Styles/theme-overlay.scss</code>; the compiled stylesheets show it written out).
@@ -954,7 +954,7 @@ BitAccentColorPresets.Rose;    // #C239B3</CodeBox>
                     The same knobs are reachable from C# for runtime composition, so a tenant can pick a design system the way it picks a brand color:
                 </BitText>
 
-                <CodeBox Language="csharp">var material = new BitTheme
+                <BitCodeBlock Language="csharp" ShowLanguage="false">var material = new BitTheme
 {
     Typography =
     {
@@ -984,7 +984,7 @@ BitAccentColorPresets.Rose;    // #C239B3</CodeBox>
     Opacity = { Disabled = "0.38" },
 };
 
-await BitThemeManager.ApplyBitThemeAsync(BitThemeUtilities.Merge(material, brandTheme));</CodeBox>
+await BitThemeManager.ApplyBitThemeAsync(BitThemeUtilities.Merge(material, brandTheme));</BitCodeBlock>
 
                 <BitText>
                     <b>What stays per-component.</b> A preset re-values tokens and nothing else: it never selects a component class, because anything a design system decides differently has to be a token the components already read - the packaged Fluent&nbsp;2, Material and Cupertino bundles are pure <code>:root[bit-theme="&hellip;"]</code> token blocks, down to their pill button corners, their switch geometry and their slider handles. What stays per-component is geometry no design system has an opinion about (a clock dial, an avatar coin ladder, the loader shapes, the length of a slider): it is exposed as that component's own <code>--bit-&lt;cmp&gt;-*</code> variables (see <i>Per-component variables</i>) for an application to retune on the instances it wants, not for a theme to fork the library from.
@@ -1001,7 +1001,7 @@ await BitThemeManager.ApplyBitThemeAsync(BitThemeUtilities.Merge(material, brand
                     The fastest path from a brand color to a working theme is <code>BitThemeFactory</code>: give it one hex value and it derives the complete primary role - all 13 slots - for a light and a dark scheme. The same brand color feeds both; the dark factory brightens it toward white at constant hue so the accent keeps its identity on a dark surface, mirroring the relationship between the packaged fluent and fluent-dark primaries (<code>#1276C6</code> &rarr; <code>#4FA3F4</code>, the same hue at a higher lightness).
                 </BitText>
 
-                <CodeBox Language="csharp">// One brand color → complete light & dark theme overlays.
+                <BitCodeBlock Language="csharp" ShowLanguage="false">// One brand color → complete light & dark theme overlays.
 var light = BitThemeFactory.CreateLightTheme("#7C3AED");
 var dark  = BitThemeFactory.CreateDarkTheme("#7C3AED");
 
@@ -1014,7 +1014,7 @@ var themed = BitThemeFactory.CreateLightTheme(new BitThemeAccentColors
     Primary = "#7C3AED",
     Success = "#107C10",
     Error = "#C50F1F",
-});</CodeBox>
+});</BitCodeBlock>
             </DocSection>
 
             <DocSection Level="3" Id="seed-themes" Title="A whole theme from one color">
@@ -1023,7 +1023,7 @@ var themed = BitThemeFactory.CreateLightTheme(new BitThemeAccentColors
                     <code>CreateLightTheme</code> recolors the accent and leaves everything else to the packaged stylesheet. <code>CreateLightThemeFromSeed</code> goes the rest of the way: one hex in, and you get the second accent, the status roles, every surface / text / stroke tier, and the gray ramp - a complete palette rather than an overlay.
                 </BitText>
 
-                <CodeBox Language="csharp">// One brand color → an entire palette (~200 tokens), not just the accent.
+                <BitCodeBlock Language="csharp" ShowLanguage="false">// One brand color → an entire palette (~200 tokens), not just the accent.
 var light = BitThemeFactory.CreateLightThemeFromSeed("#7C3AED");
 var dark  = BitThemeFactory.CreateDarkThemeFromSeed("#7C3AED");
 
@@ -1036,7 +1036,7 @@ var tuned = BitThemeFactory.CreateLightThemeFromSeed("#7C3AED", new BitThemeSeed
     SemanticHarmonizationDegrees = 8,   // lean green/amber/red toward the brand (off by default)
     SecondaryHueShift = 90,             // pin the second accent instead of keeping Fluent's spacing
     IncludeNeutrals = false,            // accents and status roles only
-});</CodeBox>
+});</BitCodeBlock>
 
                 <BitText>
                     The palette is not calculated from step constants - it is <i>this</i> palette, the packaged Fluent one, with a hue rotation applied. That matters because the packaged values are hand-solved against the contrast rules their own stylesheets document, and hand-solved values have deliberate irregularities a fitted curve smooths away: a dark tier that stops early where the on-color is black, a light tier that runs into white. Transforming them keeps those decisions instead of re-deriving past them.
@@ -1082,7 +1082,7 @@ var tuned = BitThemeFactory.CreateLightThemeFromSeed("#7C3AED", new BitThemeSeed
                     The <code>Disabled</code>/<code>DisabledText</code> pair is the one family that is <i>not</i> a relative step off main: it targets an absolute lightness with the chroma capped to a faint trace of the hue. That is deliberate - a relative mix would inherit main's lightness, so a bright role and a dark one would land on different disabled weights and the state would read as a per-role variant instead of one recognizable state. Those targets are the packaged palettes' own, so deriving from a packaged role reproduces its disabled pair exactly (a test pins it).
                 </BitText>
 
-                <CodeBox Language="csharp">var theme = new BitTheme();
+                <BitCodeBlock Language="csharp" ShowLanguage="false">var theme = new BitTheme();
 
 // Derive every primary step from #7C3AED.
 BitThemeColorDerivation.FillColorRoleFromMain(
@@ -1102,7 +1102,7 @@ BitThemeColorDerivation.FillColorRoleFromMain(
     mainHex: "#4FA3F4",
     scheme: BitThemeColorScheme.Dark);
 
-await BitThemeManager.ApplyBitThemeAsync(theme);</CodeBox>
+await BitThemeManager.ApplyBitThemeAsync(theme);</BitCodeBlock>
             </DocSection>
 
             <DocSection Level="3" Id="contrast-checks" Title="Contrast checks">
@@ -1111,10 +1111,10 @@ await BitThemeManager.ApplyBitThemeAsync(theme);</CodeBox>
                     For ad-hoc contrast checks, use <code>BitThemeColorContrast</code>:
                 </BitText>
 
-                <CodeBox Language="csharp">var ratio = BitThemeColorContrast.GetContrastRatio("#FFFFFF", "#1276C6"); // 4.74
+                <BitCodeBlock Language="csharp" ShowLanguage="false">var ratio = BitThemeColorContrast.GetContrastRatio("#FFFFFF", "#1276C6"); // 4.74
 
 bool passesNormal = BitThemeColorContrast.MeetsWcagAaNormalText(ratio); // true
-bool passesLarge  = BitThemeColorContrast.MeetsWcagAaLargeText(ratio);  // true</CodeBox>
+bool passesLarge  = BitThemeColorContrast.MeetsWcagAaLargeText(ratio);  // true</BitCodeBlock>
             </DocSection>
 
             <DocSection Level="3" Id="apca" Title="APCA contrast (advisory)">
@@ -1123,7 +1123,7 @@ bool passesLarge  = BitThemeColorContrast.MeetsWcagAaLargeText(ratio);  // true<
                     The same class also exposes <b>APCA</b> (Advanced Perceptual Contrast Algorithm) - the perceptually-tuned, <b>polarity-aware</b> method that is the candidate for the in-progress WCAG 3. WCAG 2.x overstates contrast for dark color pairs, so it is a poor guide when tuning dark themes; APCA scores dark-text-on-light differently from light-text-on-dark and tracks perceived readability across the whole lightness range. Treat it as <b>advisory</b> - WCAG 2.x remains the formal conformance bar (WCAG 3 is still a Working Draft), which is why the built-in palettes and <code>BitThemeColorDerivation</code> are tuned to WCAG.
                 </BitText>
 
-                <CodeBox Language="csharp">// APCA is directional: pass text first, background second.
+                <BitCodeBlock Language="csharp" ShowLanguage="false">// APCA is directional: pass text first, background second.
 // Returns a signed Lc (positive = dark text on light bg, negative = the reverse);
 // judge readability by the magnitude.
 double lc = BitThemeColorContrast.GetApcaContrast(textHex: "#141414", backgroundHex: "#4FA3F4"); // 51.5
@@ -1135,7 +1135,7 @@ bool okForUi    = BitThemeColorContrast.MeetsApcaNonText(lc);    // |Lc| >= 45
 // The thresholds are public constants, for your own reporting / assertions.
 double body = BitThemeColorContrast.ApcaBodyTextLc;    // 75.0
 double large = BitThemeColorContrast.ApcaLargeTextLc;  // 60.0
-double nonText = BitThemeColorContrast.ApcaNonTextLc;  // 45.0</CodeBox>
+double nonText = BitThemeColorContrast.ApcaNonTextLc;  // 45.0</BitCodeBlock>
 
                 <BitText>
                     Because the two methods measure differently, they can disagree - deliberately. A mid-tone accent that WCAG pushes toward <i>dark</i> on-text to clear 4.5:1 may actually read better with <i>white</i> text under APCA. Use APCA to sanity-check dark-theme readability; keep WCAG as the pass/fail gate you report against.
@@ -1148,22 +1148,22 @@ double nonText = BitThemeColorContrast.ApcaNonTextLc;  // 45.0</CodeBox>
                     Every <code>--bit-*</code> color token holds a complete color, so alpha is composited at the point of use with <code>color-mix()</code> - no per-alpha token variants or separate channel variables are needed, and it works even when the concrete color is only known in the browser (a <code>var()</code> chain, <code>currentcolor</code>, a forced-colors system color):
                 </BitText>
 
-                <CodeBox Language="css">/* a 12% brand-tinted surface, in plain app CSS */
+                <BitCodeBlock Language="css" ShowLanguage="false">/* a 12% brand-tinted surface, in plain app CSS */
 .highlight {
     background-color: color-mix(in srgb, var(--bit-clr-pri) 12%, transparent);
-}</CodeBox>
+}</BitCodeBlock>
 
                 <BitText>
                     In C#, <code>BitThemeUtilities.WithAlpha</code> builds the same expression - validated against the theme system's injection screening, so the result is safe to assign to any <code>BitTheme</code> token:
                 </BitText>
 
-                <CodeBox Language="csharp">var theme = new BitTheme();
+                <BitCodeBlock Language="csharp" ShowLanguage="false">var theme = new BitTheme();
 
 // A brand-tinted modal overlay instead of the default black one.
 theme.Color.Background.Overlay =
     BitThemeUtilities.WithAlpha("var(--bit-clr-pri-dark)", 0.35);
 
-await BitThemeManager.ApplyBitThemeAsync(theme);</CodeBox>
+await BitThemeManager.ApplyBitThemeAsync(theme);</BitCodeBlock>
             </DocSection>
         </DocSection>
 
@@ -1186,7 +1186,7 @@ await BitThemeManager.ApplyBitThemeAsync(theme);</CodeBox>
                 The steps are what make a density change scoped to part of the page work. A custom property is computed where it is declared, so a measurement declared on <code>:root</code> would hand its descendants a finished length that no density set lower down could reach. So no preset declares one: each component computes it where it is drawn - the measurement if something set it, else its steps of the spacing unit times the density in effect <i>there</i>. A <code>BitThemeProvider</code>, <code>ApplyBitThemeAsync</code> (which writes to the body), or plain CSS such as <code>.compact-panel { --bit-layout-density-scale: 0.8; }</code> therefore resizes everything under it - the control heights and paddings, list rows, tabs, switches, sliders, badges, chips, the dialog and card insets - under whichever preset is active there. A measurement set explicitly anywhere above - on a theme, in your own CSS, or as an absolute length in a preset - wins over its steps and stays as set.
             </BitText>
 
-            <CodeBox Language="csharp">var theme = new BitTheme
+            <BitCodeBlock Language="csharp" ShowLanguage="false">var theme = new BitTheme
 {
     Layout =
     {
@@ -1203,7 +1203,7 @@ await BitThemeManager.ApplyBitThemeAsync(theme);</CodeBox>
         }
     },
     Spacing = { ScalingFactor = "0.5rem" },
-};</CodeBox>
+};</BitCodeBlock>
 
             <BitText>
                 RTL is not a theme token: set <code>dir="rtl"</code> on <code>&lt;html&gt;</code> (or your root element) and use the components' <code>Dir</code> parameter, so HTML-level features like text selection and cursor direction follow.
@@ -1213,7 +1213,7 @@ await BitThemeManager.ApplyBitThemeAsync(theme);</CodeBox>
                 <code>BitThemeDensityPresets.CreateCompactOverlay()</code> ships a ready-made overlay you can merge with your baseline theme:
             </BitText>
 
-            <CodeBox Language="csharp">// Compact overlay = Layout.DensityScale "0.9" (unitless multiplier over the spacing unit)
+            <BitCodeBlock Language="csharp" ShowLanguage="false">// Compact overlay = Layout.DensityScale "0.9" (unitless multiplier over the spacing unit)
 var compact = BitThemeDensityPresets.CreateCompactOverlay();
 
 // Spacious overlay = Layout.DensityScale "1.1" - for touch-first / airy layouts
@@ -1222,7 +1222,7 @@ var spacious = BitThemeDensityPresets.CreateSpaciousOverlay();
 // Merge on top of your tenant theme
 var dense = BitThemeUtilities.Merge(overrides: compact, baseline: tenantTheme);
 
-await BitThemeManager.ApplyBitThemeAsync(dense);</CodeBox>
+await BitThemeManager.ApplyBitThemeAsync(dense);</BitCodeBlock>
 
             <BitText>
                 <code>BitThemeBreakpointDefaults</code> exposes the recommended widths in pixels (<code>Xs = 0px</code>, <code>Sm = 600px</code>, <code>Md = 960px</code>, <code>Lg = 1280px</code>, <code>Xl = 1920px</code>, <code>Xxl = 2560px</code>) so your media queries and theme breakpoints stay aligned. In Sass, the package's <code>_bit-media-queries.scss</code> writes the same widths as mixins (see <i>Sass variables and breakpoint mixins</i> above).
@@ -1238,7 +1238,7 @@ await BitThemeManager.ApplyBitThemeAsync(dense);</CodeBox>
                     Motion tokens drive transitions and animations across components:
                 </BitText>
 
-                <CodeBox Language="csharp">var theme = new BitTheme
+                <BitCodeBlock Language="csharp" ShowLanguage="false">var theme = new BitTheme
 {
     Motion =
     {
@@ -1259,18 +1259,18 @@ await BitThemeManager.ApplyBitThemeAsync(dense);</CodeBox>
         EasingSpinner   = "cubic-bezier(0.53, 0.21, 0.29, 0.67)", // --bit-mot-easing-spinner-full
         LoopFactor      = "1",                                  // --bit-mot-loop-factor-full
     }
-};</CodeBox>
+};</BitCodeBlock>
 
                 <BitText>
                     <b>A themed duration still honours reduced motion.</b> <code>BitTheme.Motion.*</code> writes the unreduced <code>-full</code> sources (<code>--bit-mot-duration-full</code>&hellip;), exactly as a preset declares them, never the effective tokens (<code>--bit-mot-duration</code>&hellip;) components read: those alias the sources, and they are what the reduced-motion media query collapses to <code>0.01ms</code> and <code>ForceAnimation</code> restores. Where <code>ApplyBitThemeAsync</code> / <code>BitThemeProvider</code> write the sources inline on the body or a subtree, they also mark that element with <code>bit-theme-overlay="motion"</code>, and the stylesheet re-declares the effective tokens there - reduced or not exactly as the content around that element is, so a provider inside a <code>ForceAnimation</code> subtree still animates. The same sources are what you set in CSS:
                 </BitText>
 
-                <CodeBox Language="css">:root {
+                <BitCodeBlock Language="css" ShowLanguage="false">:root {
     --bit-mot-duration-full: 200ms;
     --bit-mot-duration-short-full: 100ms;
     --bit-mot-duration-long-full: 300ms;
     --bit-mot-duration-factor-full: 1;
-}</CodeBox>
+}</BitCodeBlock>
             </DocSection>
 
             <DocSection Level="3" Id="accessibility-nets" Title="Accessibility safety nets">
@@ -1328,11 +1328,11 @@ await BitThemeManager.ApplyBitThemeAsync(dense);</CodeBox>
                     So <code>.bit-dis</code> matches every disabled component, and <code>[aria-disabled="true"]</code> matches every unavailable control inside one. Use <code>:disabled</code> only when a rule is meant for native controls alone. The root of a component never carries <code>aria-disabled</code> just because it is the root: a plain wrapper has no role for the state to apply to. The one exception is <code>BitElement</code>, whose root is not a wrapper but the element itself: a disabled one writes <code>aria-disabled="true"</code> whatever tag it renders, a <code>div</code> or a <code>span</code> included, so the rule below matches it as a whole.
                 </BitText>
 
-                <CodeBox Language="css">/* A disabled component, whatever it is */
+                <BitCodeBlock Language="css" ShowLanguage="false">/* A disabled component, whatever it is */
 .my-form .bit-dis { opacity: .6; }
 
 /* Every unavailable control inside it, focusable or not */
-.my-form [aria-disabled="true"] { outline: 1px dashed GrayText; }</CodeBox>
+.my-form [aria-disabled="true"] { outline: 1px dashed GrayText; }</BitCodeBlock>
             </DocSection>
 
             <DocSection Level="3" Id="focus-ring" Title="Replacing the focus ring">
@@ -1356,7 +1356,7 @@ await BitThemeManager.ApplyBitThemeAsync(dense);</CodeBox>
                     The <code>--bit-focus-ring-*</code> properties the library composes its rings with (<code>--bit-focus-ring-own</code>, <code>--bit-focus-ring-color</code>, <code>--bit-focus-ring-offset</code>) are internal: they are declared by the component's own focus rules, only some of the rings read them, and they may change. Use the tokens and the rule above instead.
                 </BitText>
 
-                <CodeBox Language="css">/* A single ring with no band, for every control without a focus color of its own */
+                <BitCodeBlock Language="css" ShowLanguage="false">/* A single ring with no band, for every control without a focus color of its own */
 :root {
     --bit-shd-focus-ring: 0 0 0 2px var(--bit-clr-pri-focus);
 }
@@ -1366,7 +1366,7 @@ await BitThemeManager.ApplyBitThemeAsync(dense);</CodeBox>
     box-shadow: var(--bit-Link-shadow, none);
     outline: 2px solid var(--bit-clr-pri);
     outline-offset: 2px;
-}</CodeBox>
+}</BitCodeBlock>
             </DocSection>
         </DocSection>
 
@@ -1379,11 +1379,11 @@ await BitThemeManager.ApplyBitThemeAsync(dense);</CodeBox>
                     <code>BitThemeManager</code> is the C# counterpart of the JS theme runtime. Inject it from any component or service:
                 </BitText>
 
-                <CodeBox Language="csharp">[Inject] private BitThemeManager BitThemeManager { get; set; } = default!;</CodeBox>
+                <BitCodeBlock Language="csharp" ShowLanguage="false">[Inject] private BitThemeManager BitThemeManager { get; set; } = default!;</BitCodeBlock>
 
                 <BitText Element="h4" Typography="BitTypography.H5">Switching presets</BitText>
 
-                <CodeBox Language="csharp">// Set a packaged preset; updates the bit-theme attribute on &lt;html&gt;.
+                <BitCodeBlock Language="csharp" ShowLanguage="false">// Set a packaged preset; updates the bit-theme attribute on &lt;html&gt;.
 await BitThemeManager.SetThemeAsync(BitThemePresets.FluentDark);
 
 // Toggle between configured light / dark names.
@@ -1402,7 +1402,7 @@ var stored = await BitThemeManager.GetCurrentPersistedThemeAsync();
 await BitThemeManager.SetThemeAsync(BitThemePresets.System);
 
 // Detect OS appearance directly.
-var systemIsDark = await BitThemeManager.IsSystemInDarkModeAsync();</CodeBox>
+var systemIsDark = await BitThemeManager.IsSystemInDarkModeAsync();</BitCodeBlock>
 
                 <BitText Element="h4" Typography="BitTypography.H5">Applying token overrides</BitText>
 
@@ -1410,7 +1410,7 @@ var systemIsDark = await BitThemeManager.IsSystemInDarkModeAsync();</CodeBox>
                     <code>ApplyBitThemeAsync</code> writes a <code>BitTheme</code> as inline CSS variables on the target element (default: <code>document.body</code>). Inline beats stylesheet rules for the same property, so this is how you brand-tweak on top of a preset:
                 </BitText>
 
-                <CodeBox Language="csharp">var brand = new BitTheme
+                <BitCodeBlock Language="csharp" ShowLanguage="false">var brand = new BitTheme
 {
     Color =
     {
@@ -1429,7 +1429,7 @@ await BitThemeManager.ApplyBitThemeAsync(brand, myCardElement);
 
 // Remove only the variables ApplyBitThemeAsync set on the target element.
 await BitThemeManager.ClearBitThemeOverridesAsync();
-await BitThemeManager.ClearBitThemeOverridesAsync(myCardElement);</CodeBox>
+await BitThemeManager.ClearBitThemeOverridesAsync(myCardElement);</BitCodeBlock>
 
                 <BitText Element="h4" Typography="BitTypography.H5">Precedence cheatsheet</BitText>
 
@@ -1440,7 +1440,7 @@ await BitThemeManager.ClearBitThemeOverridesAsync(myCardElement);</CodeBox>
                     Inline always wins when the same property is set, so combine them freely:
                 </BitText>
 
-                <CodeBox Language="csharp">// 1. Pick the base palette
+                <BitCodeBlock Language="csharp" ShowLanguage="false">// 1. Pick the base palette
 await BitThemeManager.SetThemeAsync(BitThemePresets.FluentDark);
 
 // 2. Override a couple of brand tokens globally
@@ -1449,7 +1449,7 @@ await BitThemeManager.ApplyBitThemeAsync(new BitTheme
     Color = { Primary = { Main = "#7C3AED" } }
 });
 
-// 3. (optional) Override the same tokens for a region using BitThemeProvider</CodeBox>
+// 3. (optional) Override the same tokens for a region using BitThemeProvider</BitCodeBlock>
             </DocSection>
 
             <DocSection Level="3" Id="theme-provider" Title="BitThemeProvider">
@@ -1458,7 +1458,7 @@ await BitThemeManager.ApplyBitThemeAsync(new BitTheme
                     <code>BitThemeProvider</code> applies a <code>BitTheme</code> to a subtree without touching <code>document.body</code>. Use it for component-level theming, multi-tenant regions, or previewing brand changes side by side.
                 </BitText>
 
-                <CodeBox Language="cshtml">&lt;BitThemeProvider Theme="purpleTheme"&gt;
+                <BitCodeBlock Language="cshtml" ShowLanguage="false">&lt;BitThemeProvider Theme="purpleTheme"&gt;
     &lt;BitButton&gt;Purple action&lt;/BitButton&gt;
     &lt;BitCheckbox Label="Notify me" /&gt;
 &lt;/BitThemeProvider&gt;
@@ -1469,19 +1469,19 @@ await BitThemeManager.ApplyBitThemeAsync(new BitTheme
         Color = { Primary = { Main = "#7C3AED", Text = "#FFFFFF" } },
         Shape = { BorderRadius = "0.5rem" },
     };
-}</CodeBox>
+}</BitCodeBlock>
 
                 <BitText>
                     Read the merged theme inside any descendant via <code>CascadingParameter</code>:
                 </BitText>
 
-                <CodeBox Language="csharp">[CascadingParameter] public BitTheme? Theme { get; set; }</CodeBox>
+                <BitCodeBlock Language="csharp" ShowLanguage="false">[CascadingParameter] public BitTheme? Theme { get; set; }</BitCodeBlock>
 
                 <BitText>
                     Providers nest, and inner overrides win. Missing values cascade through the parent (same rules as <code>BitThemeUtilities.Merge</code>):
                 </BitText>
 
-                <CodeBox Language="cshtml">&lt;BitThemeProvider Theme="brandTheme"&gt;
+                <BitCodeBlock Language="cshtml" ShowLanguage="false">&lt;BitThemeProvider Theme="brandTheme"&gt;
     &lt;BitButton&gt;Default brand&lt;/BitButton&gt;
 
     &lt;BitThemeProvider Theme="dangerOverlay"&gt;
@@ -1499,19 +1499,19 @@ await BitThemeManager.ApplyBitThemeAsync(new BitTheme
     {
         Color = { Primary = { Main = "#C50F1F" } }   // overrides only Primary.Main
     };
-}</CodeBox>
+}</BitCodeBlock>
 
                 <BitText>
                     Set <code>RootElement</code> when you need a different host tag (default is <code>div</code>) and add HTML attributes via splatting. The provider only renders a wrapping element when it actually contributes overrides; otherwise it forwards <code>ChildContent</code> as-is.
                 </BitText>
 
-                <CodeBox Language="cshtml">&lt;BitThemeProvider Theme="cardTheme"
+                <BitCodeBlock Language="cshtml" ShowLanguage="false">&lt;BitThemeProvider Theme="cardTheme"
                   RootElement="section"
                   class="brand-region"
                   data-tenant="acme"&gt;
     &lt;BitText Typography="BitTypography.H5"&gt;Acme dashboard&lt;/BitText&gt;
     &lt;BitButton&gt;Primary action&lt;/BitButton&gt;
-&lt;/BitThemeProvider&gt;</CodeBox>
+&lt;/BitThemeProvider&gt;</BitCodeBlock>
 
                 <BitText>
                     Need a named cascade so multiple providers can coexist? Set <code>ThemeName</code> and read it with <code>[CascadingParameter(Name = "&hellip;")]</code>.
@@ -1521,9 +1521,9 @@ await BitThemeManager.ApplyBitThemeAsync(new BitTheme
                     <b>Performance: the <code>Frozen</code> parameter.</b> By default the provider rebuilds its merged theme and CSS-variable string on every parameters update, so mutating a <code>BitTheme</code> instance in place is picked up automatically. When you hand the provider a stable instance and never mutate it, set <code>Frozen="true"</code> to skip that per-render rebuild entirely while the <code>Theme</code> / parent-theme references are unchanged. The trade-off: in-place mutations of a frozen theme are no longer detected - assign a <i>new</i> <code>BitTheme</code> instance to apply changes.
                 </BitText>
 
-                <CodeBox Language="cshtml">&lt;BitThemeProvider Theme="_stableTheme" Frozen="true"&gt;
+                <BitCodeBlock Language="cshtml" ShowLanguage="false">&lt;BitThemeProvider Theme="_stableTheme" Frozen="true"&gt;
     &lt;HeavySubtree /&gt;
-&lt;/BitThemeProvider&gt;</CodeBox>
+&lt;/BitThemeProvider&gt;</BitCodeBlock>
             </DocSection>
 
             <DocSection Level="3" Id="theme-notifications" Title="Theme change notifications">
@@ -1532,7 +1532,7 @@ await BitThemeManager.ApplyBitThemeAsync(new BitTheme
                     <code>BitThemeNotifications</code> is a scoped DI service that fires <code>ThemeChanged</code> whenever <code>bit-theme</code> changes - whether the change came from <code>SetThemeAsync</code>, <code>ToggleDarkLightAsync</code>, the JS API, or the OS while following <code>prefers-color-scheme</code>.
                 </BitText>
 
-                <CodeBox Language="csharp">@@inject BitThemeNotifications ThemeNotifications
+                <BitCodeBlock Language="csharp" ShowLanguage="false">@@inject BitThemeNotifications ThemeNotifications
 @@implements IDisposable
 
 protected override void OnInitialized()
@@ -1557,7 +1557,7 @@ private void OnThemeChanged(object? sender, BitThemeChangedEventArgs e)
 public void Dispose()
 {
     ThemeNotifications.ThemeChanged -= OnThemeChanged;
-}</CodeBox>
+}</BitCodeBlock>
 
                 <BitText>
                     <b>Always unsubscribe.</b> <code>BitThemeNotifications</code> is scoped, so a leaked handler keeps a disposed component rooted for the lifetime of the circuit. <code>NewTheme</code> and <code>OldTheme</code> are nullable; check <code>HasNewTheme</code> / <code>HasOldTheme</code> instead of comparing against the empty string.
@@ -1570,21 +1570,21 @@ public void Dispose()
                     <code>BitThemeUtilities</code> exposes the same primitives the manager and provider use internally.
                 </BitText>
 
-                <CodeBox Language="csharp">// Flatten a theme to its CSS custom properties (~280 entries).
+                <BitCodeBlock Language="csharp" ShowLanguage="false">// Flatten a theme to its CSS custom properties (~280 entries).
 IReadOnlyDictionary&lt;string, string&gt; vars = BitThemeUtilities.ToCssVariables(myTheme);
 
 // Merge two themes: 'overrides' wins, missing values fall through to 'baseline'.
-BitTheme effective = BitThemeUtilities.Merge(overrides: brandOverrides, baseline: tenantTheme);</CodeBox>
+BitTheme effective = BitThemeUtilities.Merge(overrides: brandOverrides, baseline: tenantTheme);</BitCodeBlock>
 
                 <BitText>
                     <code>BitThemeSerialization</code> serializes a theme as JSON for storage or admin UIs. Empty branches are pruned, and deserialization restores every nested object so downstream helpers never see <code>null</code>:
                 </BitText>
 
-                <CodeBox Language="csharp">// Persist a theme (camelCase JSON, sparse output)
+                <BitCodeBlock Language="csharp" ShowLanguage="false">// Persist a theme (camelCase JSON, sparse output)
 string json = BitThemeSerialization.Serialize(myTheme, writeIndented: true);
 
 // Load it back (every nested object is rehydrated, even if the JSON omitted it)
-BitTheme restored = BitThemeSerialization.Deserialize(json);</CodeBox>
+BitTheme restored = BitThemeSerialization.Deserialize(json);</BitCodeBlock>
 
                 <BitText Element="h4" Typography="BitTypography.H5">Design Tokens (DTCG) interop</BitText>
 
@@ -1594,18 +1594,18 @@ BitTheme restored = BitThemeSerialization.Deserialize(json);</CodeBox>
                     format, so a <code>BitTheme</code> can flow to and from design tooling that speaks DTCG - Tokens Studio (Figma), Style Dictionary, and the wider token pipeline. It uses bit's own group structure as the token namespace (<code>color.primary.main</code>, <code>boxShadow.md</code>, &hellip;) and the string-value token profile the ecosystem consumes:
                 </BitText>
 
-                <CodeBox Language="csharp">// Export a theme as a DTCG token document for a designer / Style Dictionary
+                <BitCodeBlock Language="csharp" ShowLanguage="false">// Export a theme as a DTCG token document for a designer / Style Dictionary
 string dtcg = BitThemeDtcg.Export(myTheme);
 
 // Import DTCG tokens (from Tokens Studio, a build pipeline, etc.) back into a theme
 BitTheme fromDesign = BitThemeDtcg.Import(dtcg);
-await BitThemeManager.ApplyBitThemeAsync(fromDesign);</CodeBox>
+await BitThemeManager.ApplyBitThemeAsync(fromDesign);</BitCodeBlock>
 
                 <BitText>
                     Exported tokens carry a DTCG <code>$type</code> on the uniformly-typed groups (<code>color</code>, <code>boxShadow</code> &rarr; <code>shadow</code>, <code>spacing</code> &rarr; <code>dimension</code>, <code>zIndex</code> &rarr; <code>number</code>). On import, DTCG aliases (<code>"&#123;color.primary.main&#125;"</code>) are resolved to concrete values, and the 2025.10 object forms for <code>color</code>/<code>dimension</code> plus numeric values are accepted:
                 </BitText>
 
-                <CodeBox Language="json">{
+                <BitCodeBlock Language="json" ShowLanguage="false">{
   "color": {
     "$type": "color",
     "primary": {
@@ -1613,7 +1613,7 @@ await BitThemeManager.ApplyBitThemeAsync(fromDesign);</CodeBox>
       "mainHover": { "$value": "{color.primary.main}" }
     }
   }
-}</CodeBox>
+}</BitCodeBlock>
             </DocSection>
 
             <DocSection Level="3" Id="bit-css" Title="CSS in C# (BitCss)">
@@ -1622,7 +1622,7 @@ await BitThemeManager.ApplyBitThemeAsync(fromDesign);</CodeBox>
                     <code>BitCss</code> exposes the same tokens as strongly-typed constants. <code>BitCss.Class</code> gives you <code>bit-css-*</code> utility class names, and <code>BitCss.Var</code> gives you the matching <code>--bit-*</code> CSS custom property names. Refactor-friendly, IntelliSense-driven, and free of magic strings.
                 </BitText>
 
-                <CodeBox Language="razor">&lt;body class="@@BitCss.Class.Color.Background.Primary.Main @@BitCss.Class.Color.Foreground.Primary.Main"&gt;
+                <BitCodeBlock Language="razor" ShowLanguage="false">&lt;body class="@@BitCss.Class.Color.Background.Primary.Main @@BitCss.Class.Color.Foreground.Primary.Main"&gt;
     ...
 &lt;/body&gt;
 
@@ -1631,7 +1631,7 @@ await BitThemeManager.ApplyBitThemeAsync(fromDesign);</CodeBox>
             box-shadow:   var(@@BitCss.Var.Shadow.Md);
             border-radius:var(@@BitCss.Var.Shape.BorderRadius);"&gt;
     Hello world!
-&lt;/div&gt;</CodeBox>
+&lt;/div&gt;</BitCodeBlock>
 
                 <BitText>
                     <b>Coverage.</b> <code>BitCss.Var</code> wraps every theme token family:
@@ -1654,17 +1654,17 @@ await BitThemeManager.ApplyBitThemeAsync(fromDesign);</CodeBox>
                     <b>Showing something in one scheme only.</b> <code>bit-css-dark-only</code> (<code>BitCss.Class.ColorScheme.DarkOnly</code>) and <code>bit-css-light-only</code> (<code>BitCss.Class.ColorScheme.LightOnly</code>) take an element out of the layout - and so out of the accessibility tree - in the other scheme: a logo drawn for a dark page, a sun or a moon on a theme toggle. The scheme is that of the nearest element carrying <code>bit-theme</code>, the element itself included - the document's, or a <i>scoped preset</i>'s - and a theme whose name ends in <code>dark</code> is the dark one, the rule every layer of the library classifies themes by, so a dark theme of your own is named that way (<code>acme-dark</code>, not <code>midnight</code>) or reads as light; a page that names no theme is light, and following the OS is covered too, since the theme script writes the resolved theme into the attribute. It is all CSS, so prerendered markup is right before the page is interactive and every theme switch is followed without a render. The rules are <code>!important</code>, so they outweigh any <code>display</code> - a component's own, a rule of yours, an inline <code>style</code> - and the classes work on a component's <code>Class</code> as well. The scheme is that of the <i>nearest</i> theme up to four nestings deep, counting the document's own theme on a dark page (<code>html</code> dark &gt; light &gt; dark &gt; light is four). For an image, <code>BitImage</code>'s <code>DarkSrc</code> / <code>DarkSrcset</code> does the same with one component.
                 </BitText>
 
-                <CodeBox Language="razor">&lt;img class="@@BitCss.Class.ColorScheme.LightOnly" src="logo-light.svg" alt="bit platform" /&gt;
+                <BitCodeBlock Language="razor" ShowLanguage="false">&lt;img class="@@BitCss.Class.ColorScheme.LightOnly" src="logo-light.svg" alt="bit platform" /&gt;
 &lt;img class="@@BitCss.Class.ColorScheme.DarkOnly"  src="logo-dark.svg"  alt="bit platform" /&gt;
 
-&lt;BitImage Src="logo-light.svg" DarkSrc="logo-dark.svg" Alt="bit platform" /&gt;</CodeBox>
+&lt;BitImage Src="logo-light.svg" DarkSrc="logo-dark.svg" Alt="bit platform" /&gt;</BitCodeBlock>
 
                 <BitText>
                     <b>Hiding per breakpoint.</b> <code>bit-css-hide-{xs..xxl}</code> (<code>BitCss.Class.Hide.Xs</code> to <code>Xxl</code>) hide an element from that breakpoint upwards, and <code>bit-css-hide-lt-{sm..xxl}</code> (<code>BitCss.Class.Hide.LtSm</code> to <code>LtXxl</code>) below it, at the default widths of the <code>--bit-bp-*</code> breakpoints. They are pure CSS, so unlike <code>BitMediaQuery</code> a prerendered page shows the right content from its first paint, not once it is interactive. A media query cannot read a custom property, so they are built from the default breakpoints and ignore a theme's <code>Layout.Breakpoints</code>: a theme that moves the breakpoints moves <code>--bit-bp-*</code> and <code>BitMediaQuery</code>, never these, and the two then disagree between the old and the new width - keep the default breakpoints wherever you mix them. The two of one breakpoint are complements, and exactly so - at every width one of them matches and the other does not:
                 </BitText>
 
-                <CodeBox Language="razor">&lt;nav class="@@BitCss.Class.Hide.Md"&gt;Mobile header&lt;/nav&gt;
-&lt;nav class="@@BitCss.Class.Hide.LtMd"&gt;Desktop header&lt;/nav&gt;</CodeBox>
+                <BitCodeBlock Language="razor" ShowLanguage="false">&lt;nav class="@@BitCss.Class.Hide.Md"&gt;Mobile header&lt;/nav&gt;
+&lt;nav class="@@BitCss.Class.Hide.LtMd"&gt;Desktop header&lt;/nav&gt;</BitCodeBlock>
             </DocSection>
 
             <DocSection Level="3" Id="css-bundles" Title="External CSS bundles">
@@ -1673,13 +1673,13 @@ await BitThemeManager.ApplyBitThemeAsync(fromDesign);</CodeBox>
                     <code>BitExternalThemeLoader</code> swaps an external stylesheet at runtime by id (creates or updates a <code>&lt;link rel="stylesheet"&gt;</code>). Useful for tenant-specific palettes, brand variants, or seasonal themes shipped as separate CSS files.
                 </BitText>
 
-                <CodeBox Language="csharp">@@inject BitExternalThemeLoader ThemeLoader
+                <BitCodeBlock Language="csharp" ShowLanguage="false">@@inject BitExternalThemeLoader ThemeLoader
 
 // Attach (or update) a link element with id "tenant-theme"
 await ThemeLoader.AttachStylesheetAsync("tenant-theme", "/themes/acme.css");
 
 // Detach when the user signs out / switches tenant
-await ThemeLoader.DetachStylesheetAsync("tenant-theme");</CodeBox>
+await ThemeLoader.DetachStylesheetAsync("tenant-theme");</BitCodeBlock>
 
                 <BitText>
                     Only same-origin URLs are accepted - relative paths or <code>http(s)</code> URLs on the app's own origin; cross-origin URLs (e.g. CDNs) are rejected. Unsafe schemes such as <code>javascript:</code>, <code>data:</code>, and <code>vbscript:</code> are rejected as well. Always pass URLs you control or have explicitly trusted.
@@ -1696,7 +1696,7 @@ await ThemeLoader.DetachStylesheetAsync("tenant-theme");</CodeBox>
 
             <BitText><b>get / set / toggle / setPair / useSystem</b> - preset and OS-following helpers.</BitText>
 
-            <CodeBox Language="js">// Read the active theme name
+            <BitCodeBlock Language="js" ShowLanguage="false">// Read the active theme name
 const current = BitBlazorUI.Theme.get();
 
 // Set a preset (or any name matching your CSS)
@@ -1709,11 +1709,11 @@ BitBlazorUI.Theme.toggleDarkLight();
 BitBlazorUI.Theme.setPair('fluent2-light', 'fluent2-dark');
 
 // Re-follow the OS even after the user picked an explicit preset
-BitBlazorUI.Theme.useSystem();</CodeBox>
+BitBlazorUI.Theme.useSystem();</BitCodeBlock>
 
             <BitText><b>applyTheme / clearAppliedTheme</b> - inline CSS variable overrides.</BitText>
 
-            <CodeBox Language="js">// Set inline CSS variables on document.body (or a target element)
+            <BitCodeBlock Language="js" ShowLanguage="false">// Set inline CSS variables on document.body (or a target element)
 BitBlazorUI.Theme.applyTheme(
     {
         '--bit-clr-pri': '#7C3AED',
@@ -1724,7 +1724,7 @@ BitBlazorUI.Theme.applyTheme(
 );
 
 // Remove only the variables we set above
-BitBlazorUI.Theme.clearAppliedTheme(document.body);</CodeBox>
+BitBlazorUI.Theme.clearAppliedTheme(document.body);</BitCodeBlock>
 
             <BitText>
                 Like <code>ApplyBitThemeAsync</code>, <code>applyTheme</code> marks its target with <code>bit-theme-overlay</code>, naming the groups of family aliases the variables feed (above, <code>radius</code> and <code>pri</code>), so the per-family radii and the primary role's foreground and tint follow them as the active theme builds them; <code>clearAppliedTheme</code> puts back whatever value the target carried before.
@@ -1732,26 +1732,26 @@ BitBlazorUI.Theme.clearAppliedTheme(document.body);</CodeBox>
 
             <BitText><b>onChange / isSystemDark / getPersisted</b> - observation helpers.</BitText>
 
-            <CodeBox Language="js">// For the browser chrome itself, prefer bit-theme-color-meta (see "Browser chrome" below) -
+            <BitCodeBlock Language="js" ShowLanguage="false">// For the browser chrome itself, prefer bit-theme-color-meta (see "Browser chrome" below) -
 // it also follows an accent or a swapped stylesheet, which announce no theme change.
 BitBlazorUI.Theme.onChange((newTheme, oldTheme) => {
     document.body.classList.toggle('is-dark', newTheme.includes('dark'));
 });
 
 const dark = BitBlazorUI.Theme.isSystemDark();          // boolean
-const stored = BitBlazorUI.Theme.getPersisted();        // null when persistence is off</CodeBox>
+const stored = BitBlazorUI.Theme.getPersisted();        // null when persistence is off</BitCodeBlock>
 
             <BitText>
                 <code>onChange</code> holds a <b>single</b> callback (a later call, or an <code>init</code> with an <code>onChange</code> option, replaces the previous one). When several independent consumers need to observe theme changes, listen to the <code>bit-theme-change</code> <code>CustomEvent</code> instead - it is dispatched on <code>document</code> after every change (including OS-driven ones), supports any number of listeners, and works from third-party scripts that know nothing about bit:
             </BitText>
 
-            <CodeBox Language="js">document.addEventListener('bit-theme-change', (e) => {
+            <BitCodeBlock Language="js" ShowLanguage="false">document.addEventListener('bit-theme-change', (e) => {
     console.log(`theme: ${e.detail.oldTheme} -> ${e.detail.newTheme}`);
-});</CodeBox>
+});</BitCodeBlock>
 
             <BitText><b>init</b> - manual bootstrap (the script self-initializes from <code>&lt;html&gt;</code> attributes; call <code>init</code> only when you bypass them).</BitText>
 
-            <CodeBox Language="js">BitBlazorUI.Theme.init({
+            <BitCodeBlock Language="js" ShowLanguage="false">BitBlazorUI.Theme.init({
     system: true,
     persist: true,
     theme: 'fluent-dark',
@@ -1763,12 +1763,12 @@ const stored = BitBlazorUI.Theme.getPersisted();        // null when persistence
     onChange: (newTheme, oldTheme) =&gt; {
         console.log(`theme: ${oldTheme} -&gt; ${newTheme}`);
     }
-});</CodeBox>
+});</BitCodeBlock>
 
             <BitText><b>External stylesheets.</b> The same loader is exposed in JS:</BitText>
 
-            <CodeBox Language="js">BitBlazorUI.ExternalTheme.attach('tenant-theme', '/themes/acme.css');
-BitBlazorUI.ExternalTheme.detach('tenant-theme');</CodeBox>
+            <BitCodeBlock Language="js" ShowLanguage="false">BitBlazorUI.ExternalTheme.attach('tenant-theme', '/themes/acme.css');
+BitBlazorUI.ExternalTheme.detach('tenant-theme');</BitCodeBlock>
         </DocSection>
 
         <DocSection Id="ssr" Title="Server-side rendering"
@@ -1784,25 +1784,25 @@ BitBlazorUI.ExternalTheme.detach('tenant-theme');</CodeBox>
                     Drop the full <code>&lt;script&gt;</code> at the start of <code>&lt;head&gt;</code> in your root document (e.g. <code>Components/App.razor</code>) - before any stylesheet, but after <code>&lt;meta charset&gt;</code>, which the browser only honors inside the document’s first 1024 bytes:
                 </BitText>
 
-                <CodeBox Language="razor">&lt;head&gt;
+                <BitCodeBlock Language="razor" ShowLanguage="false">&lt;head&gt;
     &lt;meta charset="utf-8" /&gt;
     @@((MarkupString)BitThemeSsr.InlineHeadScript)
 
     &lt;!-- bit BlazorUI / Fluent stylesheet links AFTER the script --&gt;
     &lt;link rel="stylesheet" href="..." /&gt;
-&lt;/head&gt;</CodeBox>
+&lt;/head&gt;</BitCodeBlock>
 
                 <BitText>
                     Need a CSP <code>nonce</code>? Use <code>BuildInlineHeadScript(nonce)</code>:
                 </BitText>
 
-                <CodeBox Language="razor">@@((MarkupString)BitThemeSsr.BuildInlineHeadScript(Context.Items["csp-nonce"]?.ToString()))</CodeBox>
+                <BitCodeBlock Language="razor" ShowLanguage="false">@@((MarkupString)BitThemeSsr.BuildInlineHeadScript(Context.Items["csp-nonce"]?.ToString()))</BitCodeBlock>
 
                 <BitText>
                     Or wrap the body yourself when you need full control of script attributes (<code>defer</code>, <code>type</code>, &hellip;):
                 </BitText>
 
-                <CodeBox Language="razor">&lt;script&gt;@@BitThemeSsr.InlineHeadScriptBody&lt;/script&gt;</CodeBox>
+                <BitCodeBlock Language="razor" ShowLanguage="false">&lt;script&gt;@@BitThemeSsr.InlineHeadScriptBody&lt;/script&gt;</BitCodeBlock>
 
                 <BitText>
                     The script logic mirrors the runtime <code>BitBlazorUI.Theme</code>: with <code>bit-theme-persist</code>, the stored key <code>bit-current-theme</code> is read; with <code>bit-theme-persist-cookie</code>, the <code>bit-theme-preference</code> cookie is used as a fallback when <code>localStorage</code> holds no value; if the resolved value is <code>system</code>, <code>prefers-color-scheme</code> picks the light or dark name from <code>bit-theme-light</code> / <code>bit-theme-dark</code> (defaulting to <code>light</code> and <code>dark</code>), or from the pair stored under <code>bit-theme-pair</code> when the visitor switched it - read from <code>localStorage</code> first and, with <code>bit-theme-persist-cookie</code>, from the <code>bit-theme-pair</code> cookie when <code>localStorage</code> holds no value, the same order as the preference (see <BitLink Href="#theme-pair">Switching the light / dark pair</BitLink>).
@@ -1815,7 +1815,7 @@ BitBlazorUI.ExternalTheme.detach('tenant-theme');</CodeBox>
                     <code>BitThemeSsr</code> handles the client side. For full server-side parity, add <code>bit-theme-persist-cookie</code> so the client mirrors the user's preference into a cookie, then read that cookie on the server and emit the matching <code>bit-theme</code> attribute. <code>BitThemeCookie.PreferenceCookieName</code> documents the conventional cookie name (<code>bit-theme-preference</code>) so client and server agree:
                 </BitText>
 
-                <CodeBox Language="csharp">// On the server (Razor / middleware): read the cookie and let the helper build the attributes.
+                <BitCodeBlock Language="csharp" ShowLanguage="false">// On the server (Razor / middleware): read the cookie and let the helper build the attributes.
 var preference = Context.Request.Cookies[BitThemeCookie.PreferenceCookieName];
 
 // BuildRootThemeAttributes emits bit-theme="…" for a concrete preference (correct first paint),
@@ -1827,7 +1827,7 @@ var preference = Context.Request.Cookies[BitThemeCookie.PreferenceCookieName];
 
 // Second argument: the theme to paint when there is no preference yet (or it is "system").
 // It rides along as bit-theme-default, so no-JS clients still get a sensible palette.
-BitThemeSsr.BuildRootThemeAttributes(preference, defaultTheme: BitThemePresets.FluentLight);</CodeBox>
+BitThemeSsr.BuildRootThemeAttributes(preference, defaultTheme: BitThemePresets.FluentLight);</BitCodeBlock>
 
                 <BitText>
                     Both arguments are normalized (trimmed, lower-cased) and validated against a strict <code>[a-z0-9-]</code> theme-name pattern; anything else is ignored and treated as missing, so a tampered cookie cannot inject markup into your document.
@@ -1837,7 +1837,7 @@ BitThemeSsr.BuildRootThemeAttributes(preference, defaultTheme: BitThemePresets.F
                     In a Blazor Web App the root document is <code>App.razor</code>, and a <code>MarkupString</code> cannot open a tag that the same file has to close. Use <code>BuildRootThemeAttributeMap</code> there and splat it - it resolves identically, marker attributes included:
                 </BitText>
 
-                <CodeBox Language="razor">&lt;html lang="en" @@attributes="BitThemeSsr.BuildRootThemeAttributeMap(preference)" bit-theme-persist bit-theme-persist-cookie&gt;</CodeBox>
+                <BitCodeBlock Language="razor" ShowLanguage="false">&lt;html lang="en" @@attributes="BitThemeSsr.BuildRootThemeAttributeMap(preference)" bit-theme-persist bit-theme-persist-cookie&gt;</BitCodeBlock>
 
                 <BitText>
                     With <code>bit-theme-persist-cookie</code> on <code>&lt;html&gt;</code>, the runtime script mirrors every theme change into the <code>bit-theme-preference</code> cookie automatically, keeping the client (<code>localStorage</code>) and server (cookie) stores in sync - no manual <code>BitThemeNotifications.ThemeChanged</code> subscription is needed for that.
@@ -1850,7 +1850,7 @@ BitThemeSsr.BuildRootThemeAttributes(preference, defaultTheme: BitThemePresets.F
                     The attributes above and the head content are the two halves of one setup, and each has a helper that owns every name involved - so a host page states what it wants rather than spelling out attributes, scripts and colors. <code>BitThemeSsrOptions</code> carries the document-level switches into the attribute builder, and <code>&lt;BitThemeHead&gt;</code> emits the head half: the first-paint script, and the <code>theme-color</code> tag in the surface color of the theme this very response renders.
                 </BitText>
 
-                <CodeBox Language="razor">@@{
+                <BitCodeBlock Language="razor" ShowLanguage="false">@@{
     var preference = HttpContext.Request.Cookies[BitThemeCookie.PreferenceCookieName];
     var themeOptions = new BitThemeSsrOptions
     {
@@ -1873,7 +1873,7 @@ BitThemeSsr.BuildRootThemeAttributes(preference, defaultTheme: BitThemePresets.F
     &lt;BitThemeHead PersistedPreference="@@preference"
                   Options="@@themeOptions"
                   ThemeColors="@@BitThemeSurfaces.BackgroundSecondary" /&gt;
-    ...</CodeBox>
+    ...</BitCodeBlock>
 
                 <BitText>
                     <b>Why the colors are a table.</b> Everything else about the theme is read off the live page, but the browser paints its chrome from the served HTML - before any stylesheet exists - so that one value has to be a literal. <code>BitThemeSurfaces</code> has the two surfaces (<code>BackgroundPrimary</code>, <code>BackgroundSecondary</code>) of every registered preset - the packaged ones, each pinned to its stylesheet by a contract test, plus whatever your app registered. An app with its own palette passes its own map; a theme the map does not carry falls back to the light or dark entry - and, failing that, to any entry of the map on the same side - by the same "ends with dark" rule the stylesheets use. Pass <code>EmitThemeColor="false"</code> to keep a tag the page writes itself.
@@ -1894,21 +1894,21 @@ BitThemeSsr.BuildRootThemeAttributes(preference, defaultTheme: BitThemePresets.F
 
             <BitText><b>1. Host document</b> - opt into system tracking, persistence, and reduce flash:</BitText>
 
-            <CodeBox Language="razor">&lt;html bit-theme-system bit-theme-persist bit-theme-default="fluent-light"&gt;
+            <BitCodeBlock Language="razor" ShowLanguage="false">&lt;html bit-theme-system bit-theme-persist bit-theme-default="fluent-light"&gt;
 &lt;head&gt;
     @@((MarkupString)BitThemeSsr.InlineHeadScript)
     &lt;link rel="stylesheet" href="@@Assets["_content/Bit.BlazorUI/styles/bit.blazorui.css"]" /&gt;
 &lt;/head&gt;
 ...
-&lt;/html&gt;</CodeBox>
+&lt;/html&gt;</BitCodeBlock>
 
             <BitText><b>2. Service registration</b>:</BitText>
 
-            <CodeBox Language="csharp">builder.Services.AddBitBlazorUIServices();</CodeBox>
+            <BitCodeBlock Language="csharp" ShowLanguage="false">builder.Services.AddBitBlazorUIServices();</BitCodeBlock>
 
             <BitText><b>3. Theme switcher component</b>:</BitText>
 
-            <CodeBox Language="razor">@@inject BitThemeManager ThemeManager
+            <BitCodeBlock Language="razor" ShowLanguage="false">@@inject BitThemeManager ThemeManager
 @@inject BitThemeNotifications ThemeNotifications
 @@implements IDisposable
 
@@ -1938,11 +1938,11 @@ BitThemeSsr.BuildRootThemeAttributes(preference, defaultTheme: BitThemePresets.F
         });
 
     public void Dispose() =&gt; ThemeNotifications.ThemeChanged -= OnThemeChanged;
-}</CodeBox>
+}</BitCodeBlock>
 
             <BitText><b>4. Tenant brand region</b> - derive a palette from a single hex and scope it:</BitText>
 
-            <CodeBox Language="cshtml">&lt;BitThemeProvider Theme="_tenantTheme"&gt;
+            <BitCodeBlock Language="cshtml" ShowLanguage="false">&lt;BitThemeProvider Theme="_tenantTheme"&gt;
     &lt;TenantDashboard /&gt;
 &lt;/BitThemeProvider&gt;
 
@@ -1955,7 +1955,7 @@ BitThemeSsr.BuildRootThemeAttributes(preference, defaultTheme: BitThemePresets.F
         theme.Shape.BorderRadius = "0.5rem";
         return theme;
     }
-}</CodeBox>
+}</BitCodeBlock>
         </DocSection>
 
         <DocSection Id="migrating" Title="Migrating from the previous theming API"

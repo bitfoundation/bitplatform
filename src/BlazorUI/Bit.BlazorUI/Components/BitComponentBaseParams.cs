@@ -15,6 +15,13 @@ public abstract class BitComponentBaseParams
     public string? AriaLabel { get; set; }
 
     /// <summary>
+    /// Gets or sets whether the root element renders the unique id of the component as its HTML id when no id is given.
+    /// <br />
+    /// <see cref="BitComponentBase.AutoId"/>.
+    /// </summary>
+    public bool? AutoId { get; set; }
+
+    /// <summary>
     /// Gets or sets the CSS class name(s) to apply to the rendered element.
     /// <br />
     /// <see cref="BitComponentBase.Class"/>.
@@ -96,6 +103,11 @@ public abstract class BitComponentBaseParams
         if (AriaLabel.HasValue())
         {
             bitComponentBase.TakeFromCascade(nameof(AriaLabel), AriaLabel, static c => c.AriaLabel, static (c, v) => c.AriaLabel = v);
+        }
+
+        if (AutoId.HasValue)
+        {
+            bitComponentBase.TakeFromCascade(nameof(AutoId), AutoId.Value, static c => c.AutoId, static (c, v) => c.AutoId = v);
         }
 
         if (Class.HasValue())

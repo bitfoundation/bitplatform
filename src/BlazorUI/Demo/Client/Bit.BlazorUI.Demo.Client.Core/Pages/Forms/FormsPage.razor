@@ -132,7 +132,7 @@
                 rules of the model, with every message where the app put it. Keep <code>Required</code> on the inputs whose
                 property is <code>[Required]</code>: it is how the user knows before submitting.
             </p>
-            <CodeBox Language="cshtml">&lt;EditForm Model="model" OnValidSubmit="Save" novalidate&gt;</CodeBox>
+            <BitCodeBlock Language="cshtml" ShowLanguage="false">&lt;EditForm Model="model" OnValidSubmit="Save" novalidate&gt;</BitCodeBlock>
         </DocSection>
 
         <DocSection Id="messages" Title="Showing the messages"
@@ -151,7 +151,7 @@
                 <code>BitParams</code> carries is a default, never an override: a field that sets
                 <code>ShowValidationMessage</code> itself keeps its own value.
             </p>
-            <CodeBox Language="cshtml">&lt;BitParams Parameters="formParams"&gt;
+            <BitCodeBlock Language="cshtml" ShowLanguage="false">&lt;BitParams Parameters="formParams"&gt;
     &lt;EditForm Model="model" OnValidSubmit="Save" novalidate&gt;
         ...
     &lt;/EditForm&gt;
@@ -167,7 +167,7 @@
         new BitCheckboxParams { ShowValidationMessage = true },
         new BitDropdownParams&lt;BitDropdownItem&lt;string&gt;, string&gt; { ShowValidationMessage = true },
     ];
-}</CodeBox>
+}</BitCodeBlock>
             <p>
                 A <code>BitDropdownParams</code> reaches only the dropdowns of its own type arguments, so a form with
                 dropdowns of other item or value types adds one for each pair.
@@ -272,17 +272,17 @@
                 <code>bit-inv</code> class), so they are there for a stylesheet of the app - the one that already styles the
                 inputs of the framework:
             </p>
-            <CodeBox Language="css">/* the root of a field the user has changed, once it passes */
+            <BitCodeBlock Language="css" ShowLanguage="false">/* the root of a field the user has changed, once it passes */
 .modified.valid {
     border-inline-start: 3px solid var(--bit-clr-suc);
     padding-inline-start: 0.5rem;
-}</CodeBox>
+}</BitCodeBlock>
             <p>
                 An app whose stylesheet expects other names, such as the <code>is-valid</code> and <code>is-invalid</code> of
                 Bootstrap, sets a <code>FieldCssClassProvider</code> on the <code>EditContext</code>, and the inputs carry
                 its names instead:
             </p>
-            <CodeBox Language="csharp">editContext.SetFieldCssClassProvider(new BootstrapFieldCssClassProvider());
+            <BitCodeBlock Language="csharp" ShowLanguage="false">editContext.SetFieldCssClassProvider(new BootstrapFieldCssClassProvider());
 
 public class BootstrapFieldCssClassProvider : FieldCssClassProvider
 {
@@ -294,7 +294,7 @@ public class BootstrapFieldCssClassProvider : FieldCssClassProvider
 
         return isValid ? "" : "is-invalid";
     }
-}</CodeBox>
+}</BitCodeBlock>
             <p>
                 An input with <code>NoValidate</code> carries none of them: it stays out of the <code>EditContext</code>
                 altogether.

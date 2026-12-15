@@ -11,10 +11,10 @@
 }
 
 <span @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
-      id="@_Id"
+      id="@_RootId"
       style="@StyleBuilder.Value"
       class="@ClassBuilder.Value"
-      dir="@Dir?.ToString().ToLower()">
+      dir="@Dir.ToHtmlDir()">
     @* With no Text the button is an icon button, named by its text all the same: IconOnly keeps the text as
        screen-reader-only content, and the tooltip says it to the eye. The glyph and the text turn into the copied ones
        once the value is on the clipboard and back after CopiedDuration, since a copy leaves nothing else on the screen

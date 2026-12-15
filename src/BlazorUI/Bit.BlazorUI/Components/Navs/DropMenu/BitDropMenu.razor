@@ -7,10 +7,10 @@
 <div @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
      @onmouseenter="HandleOnMouseEnter"
      @onmouseleave="HandleOnMouseLeave"
-     id="@_Id"
+     id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     @* A button hidden from assistive technology that is still in the tab sequence is focus a screen
        reader cannot announce, so hiding it takes it out of the tab order along with it.
        The content of the callout is whatever the page puts in it - a form, a filter panel, a list of
@@ -24,12 +24,12 @@
             @onclick="HandleOnClick"
             @onkeydown="HandleOnButtonKeyDown"
             type="button"
-            id="@_buttonId"
+            id="@_ButtonId"
             title="@Title"
             tabindex="@(AriaHidden ? "-1" : TabIndex)"
             aria-label="@AriaLabel"
             aria-haspopup="dialog"
-            aria-controls="@_calloutId"
+            aria-controls="@_CalloutId"
             aria-hidden="@(AriaHidden ? "true" : null)"
             style="@Styles?.Button"
             aria-describedby="@descriptionId"
@@ -89,7 +89,7 @@
 <div @onclick="CloseCallout" @onclick:stopPropagation
      aria-hidden="true"
      style="@GetOverlayStyles()"
-     id="@_overlayId"
+     id="@_OverlayId"
      class="@($"bit-drm-ovl{(HoverDriven ? " bit-drm-ovl-hov" : null)} {Classes?.Overlay}")"></div>
 
 @* The callout is a dialog in every mode, named by the button that opens it, so a screen reader that
@@ -103,14 +103,14 @@
 <div @onclick="HandleOnCalloutClick"
      @onmouseenter="HandleOnMouseEnter"
      @onmouseleave="HandleOnMouseLeave"
-     id="@_calloutId"
+     id="@_CalloutId"
      tabindex="-1"
      role="dialog"
      style="@GetCalloutStyles()"
      class="@GetCalloutCssClasses()"
-     aria-labelledby="@_buttonId"
+     aria-labelledby="@_ButtonId"
      aria-modal="@(TrapFocus && _owner is not BitDropMenuCalloutOwner.Pointer ? "true" : null)"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     @if (ContentRendered)
     {
         @(Body ?? ChildContent)

@@ -152,22 +152,26 @@ public partial class BitTileLayout<TItem> : BitComponentBase
 
     protected override string RootElementClass => "bit-tly";
 
-    protected override void RegisterCssClasses()
-    {
-        ClassBuilder.Register(() => Dense ? "bit-tly-dns" : string.Empty);
-        ClassBuilder.Register(() => CanMove ? "bit-tly-ror" : string.Empty);
-        ClassBuilder.Register(() => Resizable ? "bit-tly-rsb" : string.Empty);
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
 
-        ClassBuilder.Register(() => Classes?.Root);
+    private void BuildCssClasses(BitCssParts parts)
+    {
+        parts.Add(Dense, "bit-tly-dns");
+        parts.Add(CanMove, "bit-tly-ror");
+        parts.Add(Resizable, "bit-tly-rsb");
+
+        parts.Add(Classes?.Root);
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
         // The grid's columns, as a private variable the grid reads: a parameter, so it never inherits into a layout
         // nested in a tile (the root rule resets it).
-        StyleBuilder.Register(() => FormattableString.Invariant($"--bit-tly-cols:{ColumnCount}"));
+        parts.Add(FormattableString.Invariant($"--bit-tly-cols:{ColumnCount}"));
 
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     protected override void OnParametersSet()

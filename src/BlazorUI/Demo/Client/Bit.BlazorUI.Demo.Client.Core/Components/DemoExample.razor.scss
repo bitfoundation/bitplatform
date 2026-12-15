@@ -49,21 +49,26 @@
 
 .code-holder {
     position: relative;
-
-    // The panel around it already draws the frame, so the source is text on that surface rather
-    // than a second box inside the first.
-    pre {
-        border: none;
-        border-radius: 0;
-    }
 }
 
-// One pane per file. All of them are in the DOM so that the single Prism pass this example runs
-// tokenizes all of them at once; hidden is what leaves only one on screen. Spelled out rather than
-// left to the UA sheet, where `pre { display: block }` and `[hidden]` are both author-less rules
-// and the outcome depends on which one the browser wrote first.
+// One pane per file. All of them are in the DOM, so switching tabs never highlights a file again;
+// hidden is what leaves only one on screen. Spelled out rather than left to the UA sheet, where
+// `[hidden]` is an author-less rule a display of the pane's own would beat.
 .code-pane[hidden] {
     display: none;
+}
+
+// The source is a BitCodeBlock restyled through its public variables into text on the panel's
+// surface: the panel around it already draws the frame, so no second box inside the first, and the
+// end padding keeps the panel's own copy button, resting in the top corner, off the first line.
+.code-pane ::deep .bit-cdb {
+    border: none;
+    --bit-CodeBlock-radius: 0;
+    --bit-CodeBlock-font-size: #{rem2(13px)};
+    --bit-CodeBlock-max-height: #{rem2(464px)};
+    --bit-CodeBlock-font-family: var(--demo-font-mono);
+    --bit-CodeBlock-background: #{$bit-color-background-secondary};
+    --bit-CodeBlock-padding: #{rem2(16px)} #{rem2(56px)} #{rem2(16px)} #{rem2(16px)};
 }
 
 // The strip of file names over the source, drawn only when there is more than one file - a single

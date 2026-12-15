@@ -23,11 +23,11 @@
     var describedBy = string.Join(' ', new[]
     {
         GetSplattedInputAttribute("aria-describedby"),
-        HasErrorAriaLabel && (HasErrorMessage || ShownValidationMessage is null) ? _errorLabelId
-            : HasErrorLine ? _errorId
+        HasErrorAriaLabel && (HasErrorMessage || ShownValidationMessage is null) ? _ErrorLabelId
+            : HasErrorLine ? _ErrorId
             : null,
-        HasDescription ? _descriptionId : null,
-        AriaDescription.HasValue() ? _ariaDescriptionId : null,
+        HasDescription ? _DescriptionId : null,
+        AriaDescription.HasValue() ? _AriaDescriptionId : null,
         AriaDescribedby
     }.Where(id => id.HasValue()));
 
@@ -88,10 +88,10 @@
 @* stopping propagation on the root covers both the original label click and the click the label forwards to the input *@
 <div @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
      @onclick:stopPropagation="StopPropagation"
-     id="@_Id"
+     id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
 
     @* the input precedes the label so its focus-visible state can style the box through a sibling selector *@
     <input @ref="InputElement" @attributes="InputHtmlAttributes"
@@ -103,7 +103,7 @@
            @onclick:stopPropagation="StopPropagation"
            @onclick:preventDefault="@(Disabled || ReadOnly || IsLoading)"
            name="@name"
-           id="@_inputId"
+           id="@_InputId"
            type="checkbox"
            class="bit-chb-inp"
            value="@CurrentValueAsString"
@@ -135,11 +135,11 @@
            input itself. It follows the input and precedes the label, so its focus ring - drawn around the card
            instead of around the box - and the dip of the box while it is pressed are styled through sibling
            selectors. *@
-        <label for="@_inputId" aria-hidden="true" class="bit-chb-hit"></label>
+        <label for="@_InputId" aria-hidden="true" class="bit-chb-hit"></label>
     }
 
     <label title="@Title"
-           for="@_inputId"
+           for="@_InputId"
            style="@Styles?.Container"
            class="bit-chb-lbl @Classes?.Container">
         @if (ChildContent is not null)
@@ -191,7 +191,7 @@
        EditContext (ShowValidationMessage) take the same line while the app has none of its own. *@
     @if (HasErrorLine)
     {
-        <div id="@_errorId" style="@Styles?.ErrorMessageContainer" class="bit-chb-erm @Classes?.ErrorMessageContainer">
+        <div id="@_ErrorId" style="@Styles?.ErrorMessageContainer" class="bit-chb-erm @Classes?.ErrorMessageContainer">
             @if (ErrorMessageTemplate is not null)
             {
                 @ErrorMessageTemplate
@@ -207,7 +207,7 @@
     {
         @* The text a template (or the forced state) is described by on focus, which the template itself may
            not have at all. It is visually hidden: the template is what is seen, this is what is read. *@
-        <span id="@_errorLabelId" class="bit-chb-dsc">@ErrorMessageAriaLabel</span>
+        <span id="@_ErrorLabelId" class="bit-chb-dsc">@ErrorMessageAriaLabel</span>
     }
 
     @* A line of its own under the checkbox: rendered outside the label, so it describes the checkbox through
@@ -215,7 +215,7 @@
        that selecting the sentence does not toggle the box it explains. *@
     @if (HasDescription)
     {
-        <div id="@_descriptionId" style="@Styles?.Description" class="bit-chb-des @Classes?.Description">
+        <div id="@_DescriptionId" style="@Styles?.Description" class="bit-chb-des @Classes?.Description">
             @if (DescriptionTemplate is not null)
             {
                 @DescriptionTemplate
@@ -230,7 +230,7 @@
     @* rendered as a sibling of the input so the description drives aria-describedby without leaking into the accessible name *@
     @if (AriaDescription.HasValue())
     {
-        <span id="@_ariaDescriptionId" class="bit-chb-dsc">@AriaDescription</span>
+        <span id="@_AriaDescriptionId" class="bit-chb-dsc">@AriaDescription</span>
     }
 
     @* A status rather than an alert: a rejected state must not steal the focus or interrupt what is being

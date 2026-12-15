@@ -38,13 +38,6 @@ public partial class AiStructuredScenarioPage
         RequestOptions = new BitAiRequestOptions { ResponseFormat = _askForJson ? OptionsFormat : null },
     };
 
-    protected override async Task OnAfterFirstRenderAsync()
-    {
-        await base.OnAfterFirstRenderAsync();
-
-        await JSRuntime.InvokeVoid("highlightSnippet");
-    }
-
     protected override async ValueTask DisposeAsync(bool disposing)
     {
         await _session.DisposeAsync();

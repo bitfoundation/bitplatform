@@ -3,10 +3,10 @@
 
 <div @ref="RootElement"
      @attributes="HtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     @* The core empty state draws the glyph, the heading, the line and the actions; this one only picks the words of a
        conversation and offers the suggestions as the actions - none at all when there is no suggestion, so the core one
        renders no empty element for them. *@

@@ -214,9 +214,11 @@ public partial class BitMarkdownViewer : BitComponentBase
 
     protected override string RootElementClass => "bit-mdv";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Inline ? "bit-mdv-inline" : string.Empty);
+        parts.Add(Inline, "bit-mdv-inline");
     }
 
     private BitMarkdownPipeline EffectivePipeline => Pipeline ?? BitMarkdownPipelines.Basic;
@@ -476,7 +478,7 @@ public partial class BitMarkdownViewer : BitComponentBase
         builder.OpenElement(0, asSpan ? "span" : "div");
 
         builder.AddMultipleAttributes(1, HtmlAttributes);
-        builder.AddAttribute(2, "id", _Id);
+        builder.AddAttribute(2, "id", _RootId);
         builder.AddAttribute(3, "style", StyleBuilder.Value);
         builder.AddAttribute(4, "class", ClassBuilder.Value);
         if (Dir is not null)

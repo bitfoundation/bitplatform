@@ -271,7 +271,7 @@
    data-bit-esc claims the Escape the root's keydown listener acts on (see Utils.claimEscape): the one that empties
    an active search and the one that closes the drawer. *@
 <div @ref="RootElement" @attributes="GetRootAttributes()"
-     id="@_Id"
+     id="@_RootId"
      data-bit-esc="@_EscapeClaim"
      role="@(isModal ? "dialog" : null)"
      aria-modal="@(_IsTrappingDrawer ? "true" : null)"
@@ -279,7 +279,7 @@
      aria-label="@(isModal ? (AriaLabel ?? DefaultPanelAriaLabel) : null)"
      style="@GetPanelStyle(isToggled)"
      class="@((ClassBuilder.Value + $"{(isToggled ? $" bit-npn-tgl {Classes?.Toggled}" : "")}").Trim())"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     @* A panel whose swipe gesture is turned off gets a plain wrapper instead: the trap of a gesture nothing
        listens for is a set of pointer listeners installed on every panel of every page for nothing. So does a
        drawer whose content is not rendered yet: only an open drawer answers a swipe, and it has its content. *@

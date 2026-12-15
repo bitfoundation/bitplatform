@@ -574,15 +574,17 @@ public partial class BitHeader : BitComponentBase
 
     protected override string RootElementClass => "bit-hdr";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
         // Color and Size publish nothing while they are unset, which is what lets the stylesheet tell a default from a
         // choice: the public --bit-Header-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Color(Color, "bit-hdr"));
+        parts.Add(BitCssClasses.Color(Color, "bit-hdr"));
 
-        ClassBuilder.Register(() => Variant switch
+        parts.Add(Variant switch
         {
             BitVariant.Fill => "bit-hdr-fil",
             BitVariant.Outline => "bit-hdr-otl",
@@ -590,9 +592,9 @@ public partial class BitHeader : BitComponentBase
             _ => "bit-hdr-fil"
         });
 
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-hdr"));
+        parts.Add(BitCssClasses.Size(Size, "bit-hdr"));
 
-        ClassBuilder.Register(() => Alignment switch
+        parts.Add(Alignment switch
         {
             BitAlignment.Start => "bit-hdr-srt",
             BitAlignment.End => "bit-hdr-end",
@@ -606,7 +608,7 @@ public partial class BitHeader : BitComponentBase
 
         // The cross axis takes VerticalAlign, and falls back to the two members of Alignment that only make sense
         // there, so a baseline or stretched header can be spelled either way.
-        ClassBuilder.Register(() => (VerticalAlign ?? (Alignment is BitAlignment.Baseline or BitAlignment.Stretch ? Alignment : null)) switch
+        parts.Add((VerticalAlign ?? (Alignment is BitAlignment.Baseline or BitAlignment.Stretch ? Alignment : null)) switch
         {
             BitAlignment.Start => "bit-hdr-vst",
             BitAlignment.End => "bit-hdr-ved",
@@ -616,47 +618,55 @@ public partial class BitHeader : BitComponentBase
             _ => string.Empty
         });
 
-        ClassBuilder.Register(() => Wrap ? "bit-hdr-wrp" : string.Empty);
+        parts.Add(Wrap, "bit-hdr-wrp");
 
         // An element has one position, so the three cannot be combined and the widest reach wins: Fixed pins
         // the header to the page, Absolute pins it to its container, and Sticky leaves it in the flow.
-        ClassBuilder.Register(() => Fixed
-                                    ? "bit-hdr-fix"
-                                    : (Absolute ? "bit-hdr-abs" : (Sticky ? "bit-hdr-stk" : string.Empty)));
+        parts.Add(Fixed
+                  ? "bit-hdr-fix"
+                  : (Absolute ? "bit-hdr-abs" : (Sticky ? "bit-hdr-stk" : string.Empty)));
 
-        ClassBuilder.Register(() => Translucent ? "bit-hdr-trs" : string.Empty);
+        parts.Add(Translucent, "bit-hdr-trs");
 
-        ClassBuilder.Register(() => Bordered ? "bit-hdr-brd" : string.Empty);
+        parts.Add(Bordered, "bit-hdr-brd");
 
         // What the scrolled state changes - the shadow, and the scrolled background, border colors and backdrop
         // filter - fades in and out rather than appearing at once, so the transition is registered for as long as the
         // scroll can still change the state. An Elevated header keeps its shadow either way, but the rest can still
         // follow the scroll.
-        ClassBuilder.Register(() => _tracksScrolled ? "bit-hdr-esc" : string.Empty);
+        parts.Add(_tracksScrolled, "bit-hdr-esc");
 
-        ClassBuilder.Register(() => (Elevated || (ElevateOnScroll && _scrolled)) ? "bit-hdr-elv" : string.Empty);
+        parts.Add(Elevated || (ElevateOnScroll && _scrolled), "bit-hdr-elv");
 
         // The scrolled state on its own, apart from the shadow that Elevated draws too, so a stylesheet (and the
         // scrolled variables) can tell a header that has content under it from one that is merely elevated.
-        ClassBuilder.Register(() => IsScrolled ? "bit-hdr-scr" : string.Empty);
+        parts.Add(IsScrolled, "bit-hdr-scr");
 
-        ClassBuilder.Register(() => IsScrolled ? Classes?.Scrolled : string.Empty);
+        if (IsScrolled)
+        {
+            parts.Add(Classes?.Scrolled);
+        }
 
-        ClassBuilder.Register(() => NoGutter ? "bit-hdr-ngt" : string.Empty);
+        parts.Add(NoGutter, "bit-hdr-ngt");
 
         // The slide is only worth a compositor layer on a header that can actually slide: one driven by the scroll,
         // or one that has been handed a Hidden state. The flag is sticky, so the transition stays in place while
         // Hidden is false and the way back in is animated just like the way out.
-        ClassBuilder.Register(() => (Reveal || _slidable) ? "bit-hdr-anm" : string.Empty);
+        parts.Add(Reveal || _slidable, "bit-hdr-anm");
 
-        ClassBuilder.Register(() => (Hidden || (Reveal && _hidden)) ? "bit-hdr-hdn" : string.Empty);
+        parts.Add(Hidden || (Reveal && _hidden), "bit-hdr-hdn");
     }
 
-    protected override void RegisterCssStyles()
-    {
-        StyleBuilder.Register(() => Styles?.Root);
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
 
-        StyleBuilder.Register(() => IsScrolled ? Styles?.Scrolled : string.Empty);
+    private void BuildCssStyle(BitCssParts parts)
+    {
+        parts.Add(Styles?.Root);
+
+        if (IsScrolled)
+        {
+            parts.Add(Styles?.Scrolled);
+        }
 
         // A pinned header pads itself with the top safe area inset of the device, and the root is a
         // border-box, so an explicit height would be eaten into by that inset and leave the content of the
@@ -665,20 +675,24 @@ public partial class BitHeader : BitComponentBase
         // the 0px fallback wherever there is no inset, which leaves the plain height untouched.
         // With a second row the height is only a floor, so the two rows together decide the total height
         // rather than the extension row eating into the main one or overflowing the header.
-        StyleBuilder.Register(() =>
+        if (Height.HasValue)
         {
-            if (Height.HasValue is false) return string.Empty;
-
             var property = _extended ? "min-height" : "height";
 
-            return IsPinned
-                    ? FormattableString.Invariant($"{property}:calc({Height}px + env(safe-area-inset-top, 0px))")
-                    : FormattableString.Invariant($"{property}:{Height}px");
-        });
+            parts.Add(IsPinned
+                        ? FormattableString.Invariant($"{property}:calc({Height}px + env(safe-area-inset-top, 0px))")
+                        : FormattableString.Invariant($"{property}:{Height}px"));
+        }
 
-        StyleBuilder.Register(() => Gap.HasValue() ? $"--bit-hdr-gap:{Gap}" : string.Empty);
+        if (Gap.HasValue())
+        {
+            parts.Add($"--bit-hdr-gap:{Gap}");
+        }
 
-        StyleBuilder.Register(() => MaxWidth.HasValue() ? $"--bit-hdr-max-width:{MaxWidth}" : string.Empty);
+        if (MaxWidth.HasValue())
+        {
+            parts.Add($"--bit-hdr-max-width:{MaxWidth}");
+        }
     }
 
 
@@ -862,4 +876,9 @@ public partial class BitHeader : BitComponentBase
         await _dotnetObj.DisposeAfterAsync(() => _js.BitHeadersDispose(_attachedId ?? _Id));
         _dotnetObj = null;
     }
+
+
+
+    // Headers.ts finds the header by its id while its scroll listener is attached.
+    internal override bool _NeedsRootId => (Reveal || _tracksScrolled || ScrollPadding || PublishHeight) && IsPinned;
 }

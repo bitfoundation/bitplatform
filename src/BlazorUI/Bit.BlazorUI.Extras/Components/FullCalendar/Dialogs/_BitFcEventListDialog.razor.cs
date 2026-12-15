@@ -35,8 +35,8 @@ public partial class _BitFcEventListDialog : IAsyncDisposable
     private BitFullCalendarEvent? _selectedEvent;
     private ElementReference _dialogRef;
     // The id of the dialog element: the focus trap and the focus it hands back as it closes are kept by it.
-    private readonly string _dialogId = $"bfc-dlg-{Guid.NewGuid():N}";
-    private readonly string _dialogTitleId = $"bfc-list-title-{Guid.NewGuid():N}";
+    private readonly string _dialogId = $"bfc-dlg-{BitShortId.NewId()}";
+    private readonly string _dialogTitleId = $"bfc-list-title-{BitShortId.NewId()}";
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {

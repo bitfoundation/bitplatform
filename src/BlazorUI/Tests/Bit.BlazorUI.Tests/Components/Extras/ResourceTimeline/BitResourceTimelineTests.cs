@@ -162,7 +162,7 @@ public class BitResourceTimelineTests : BunitTestContext
 
         var root = component.Find(".bit-rtm");
 
-        Assert.AreEqual(component.Instance.UniqueId, root.Id);
+        Assert.IsFalse(root.HasAttribute("id"), "Nothing reads the id of the root, so it renders none of its own.");
         Assert.IsTrue(root.ClassList.Contains("custom-class"));
         Assert.IsTrue(root.ClassList.Contains("custom-root"));
         StringAssert.Contains(root.GetAttribute("style"), "color:red");

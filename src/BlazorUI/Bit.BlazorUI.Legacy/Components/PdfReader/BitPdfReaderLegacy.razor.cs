@@ -150,9 +150,11 @@ public partial class BitPdfReaderLegacy : BitComponentBase
 
     protected override string RootElementClass => "bit-pdr";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Horizontal ? "bit-pdr-hor" : string.Empty);
+        parts.Add(Horizontal, "bit-pdr-hor");
     }
 
     protected override Task OnParametersSetAsync()

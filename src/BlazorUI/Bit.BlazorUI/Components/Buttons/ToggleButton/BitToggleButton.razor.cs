@@ -522,35 +522,40 @@ public partial class BitToggleButton : BitComponentBase
 
     protected override string RootElementClass => "bit-tgb";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
-        ClassBuilder.Register(() => Checked ? $"bit-tgb-chk {Classes?.Checked}" : string.Empty);
+        if (Checked)
+        {
+            parts.Add($"bit-tgb-chk {Classes?.Checked}");
+        }
 
-        ClassBuilder.Register(() => (GetTemplate() is null && GetText().HasNoValue()) || IconOnly ? "bit-tgb-ntx" : string.Empty);
+        parts.Add((GetTemplate() is null && GetText().HasNoValue()) || IconOnly, "bit-tgb-ntx");
 
-        ClassBuilder.Register(() => FixedColor ? "bit-tgb-fxc" : string.Empty);
+        parts.Add(FixedColor, "bit-tgb-fxc");
 
-        ClassBuilder.Register(() => FullWidth ? "bit-tgb-flw" : string.Empty);
+        parts.Add(FullWidth, "bit-tgb-flw");
 
         // The grid that stacks the loading visuals over the content follows what is actually shown rather than
         // the parameter, so a toggle button inside its LoadingDelay keeps laying out as a plain one.
-        ClassBuilder.Register(() => _showLoading ? "bit-tgb-lda" : string.Empty);
+        parts.Add(_showLoading, "bit-tgb-lda");
 
         // The pointer affordance follows the click guard instead, which applies from the first click whether or
         // not the spinner has appeared yet: a toggle button that swallows clicks must not keep the hover shade
         // and the pointer cursor of one that takes them.
-        ClassBuilder.Register(() => Loading && Reclickable is false ? "bit-tgb-lod" : string.Empty);
+        parts.Add(Loading && Reclickable is false, "bit-tgb-lod");
 
-        ClassBuilder.Register(() => NoWrap ? "bit-tgb-nwr" : string.Empty);
+        parts.Add(NoWrap, "bit-tgb-nwr");
 
-        ClassBuilder.Register(() => IconPlacement is BitPlacement.End ? "bit-tgb-eni" : string.Empty);
+        parts.Add(IconPlacement is BitPlacement.End, "bit-tgb-eni");
 
         // Color (or the OnColor / OffColor of the current state) and Size publish nothing while they are unset, which
         // is what lets the stylesheet tell a default from a choice: the public --bit-ToggleButton-* variables restyle
         // the default and never an explicit value.
-        ClassBuilder.Register(() => GetColor() switch
+        parts.Add(GetColor() switch
         {
             BitColor.Primary => "bit-tgb-pri",
             BitColor.Secondary => "bit-tgb-sec",
@@ -572,9 +577,9 @@ public partial class BitToggleButton : BitComponentBase
             _ => string.Empty
         });
 
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-tgb"));
+        parts.Add(BitCssClasses.Size(Size, "bit-tgb"));
 
-        ClassBuilder.Register(() => GetVariant() switch
+        parts.Add(GetVariant() switch
         {
             BitVariant.Fill => "bit-tgb-fil",
             BitVariant.Outline => "bit-tgb-otl",
@@ -583,11 +588,16 @@ public partial class BitToggleButton : BitComponentBase
         });
     }
 
-    protected override void RegisterCssStyles()
-    {
-        StyleBuilder.Register(() => Styles?.Root);
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
 
-        StyleBuilder.Register(() => Checked ? Styles?.Checked : string.Empty);
+    private void BuildCssStyle(BitCssParts parts)
+    {
+        parts.Add(Styles?.Root);
+
+        if (Checked)
+        {
+            parts.Add(Styles?.Checked);
+        }
     }
 
     protected override async Task OnInitializedAsync()

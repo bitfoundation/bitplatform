@@ -22,11 +22,11 @@
      @attributes="HtmlAttributes"
      @onclick="HandleOnClick"
      @onmousedown="HandleOnMouseDown"
-     id="@_Id"
+     id="@_RootId"
      aria-label="@ResolveAriaLabel()"
      class="@ClassBuilder.Value"
      style="@StyleBuilder.Value"
-     dir="@Dir?.ToString().ToLower()"
+     dir="@Dir.ToHtmlDir()"
      inert="@(IsOpen is false)">
     @if (ChildContent is not null)
     {

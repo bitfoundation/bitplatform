@@ -16,10 +16,10 @@
 <div @ref="RootElement"
      @attributes="DisabledAwareHtmlAttributes"
      @onclick:stopPropagation="StopPropagation"
-     id="@_Id"
+     id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
 
     @* The label carries an id rather than only a for, since a button takes its accessible name from
        aria-labelledby and never from an associated label element.
@@ -29,7 +29,7 @@
        description or a link inside either of them. *@
     @if (HasLabel)
     {
-        <label id="@_labelId" for="@_buttonId" title="@Title" style="@Styles?.Label" class="bit-tgl-lbl @Classes?.Label">
+        <label id="@_LabelId" for="@_ButtonId" title="@Title" style="@Styles?.Label" class="bit-tgl-lbl @Classes?.Label">
             @if (LabelTemplate is not null)
             {
                 @LabelTemplate
@@ -55,7 +55,7 @@
                 @onfocusout="HandleOnFocusOut"
                 role="@Role"
                 type="button"
-                id="@_buttonId"
+                id="@_ButtonId"
                 title="@Title"
                 style="@Styles?.Button"
                 class="bit-tgl-btn @Classes?.Button"
@@ -120,12 +120,12 @@
                the label, the switch and the state text alone, as it does on the bare toggle. It follows the switch, so
                its focus ring - drawn around the card instead of around the track - is styled through a sibling
                selector. *@
-            <label for="@_buttonId" title="" aria-hidden="true" class="bit-tgl-hit"></label>
+            <label for="@_ButtonId" title="" aria-hidden="true" class="bit-tgl-hit"></label>
         }
 
         @if (_stateText.HasValue())
         {
-            <label id="@_stateTextId" style="@Styles?.Text" class="bit-tgl-stx @Classes?.Text" for="@_buttonId">
+            <label id="@_StateTextId" style="@Styles?.Text" class="bit-tgl-stx @Classes?.Text" for="@_ButtonId">
                 @_stateText
             </label>
         }
@@ -140,7 +140,7 @@
        own. *@
     @if (HasErrorLine)
     {
-        <div id="@_errorId" style="@Styles?.ErrorMessageContainer" class="bit-tgl-erm @Classes?.ErrorMessageContainer">
+        <div id="@_ErrorId" style="@Styles?.ErrorMessageContainer" class="bit-tgl-erm @Classes?.ErrorMessageContainer">
             @if (ErrorMessageTemplate is not null)
             {
                 @ErrorMessageTemplate
@@ -156,14 +156,14 @@
     {
         @* The text a template (or the forced state) is described by on focus, which the template itself may
            not have at all. It is visually hidden: the template is what is seen, this is what is read. *@
-        <span id="@_errorLabelId" class="bit-tgl-dsc">@ErrorMessageAriaLabel</span>
+        <span id="@_ErrorLabelId" class="bit-tgl-dsc">@ErrorMessageAriaLabel</span>
     }
 
     @* A line of its own under the toggle: rendered outside the button, so it describes the switch through
        aria-describedby instead of leaking into the accessible name the way content inside it would. *@
     @if (HasDescription)
     {
-        <div id="@_descriptionId" style="@Styles?.Description" class="bit-tgl-des @Classes?.Description">
+        <div id="@_DescriptionId" style="@Styles?.Description" class="bit-tgl-des @Classes?.Description">
             @if (DescriptionTemplate is not null)
             {
                 @DescriptionTemplate
@@ -178,7 +178,7 @@
     @* rendered outside the button so the description drives aria-describedby without leaking into the accessible name *@
     @if (AriaDescription.HasValue())
     {
-        <span id="@_ariaDescriptionId" class="bit-tgl-dsc">@AriaDescription</span>
+        <span id="@_AriaDescriptionId" class="bit-tgl-dsc">@AriaDescription</span>
     }
 
     @* A status rather than an alert: a rejected state must not steal the focus or interrupt what is being

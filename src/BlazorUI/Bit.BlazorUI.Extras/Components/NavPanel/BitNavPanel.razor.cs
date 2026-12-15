@@ -59,6 +59,9 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
     private int _focusOutToken;
     private bool _scrollLocked;
     private bool _focusTrapped;
+    // The id the focus trap was set up under: the root is found by it, and it is torn down under the same id even
+    // where the Id changed while it was up.
+    private string? _focusTrapId;
     private bool _focusTaken;
     private decimal _diffXPanel;
     private Task<bool>? _swipeRtl;
@@ -774,21 +777,23 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     protected override string RootElementClass => "bit-npn";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
-        ClassBuilder.Register(() => FitWidth ? "bit-npn-fiw" : string.Empty);
-        ClassBuilder.Register(() => FullWidth ? "bit-npn-fuw" : string.Empty);
+        parts.Add(FitWidth, "bit-npn-fiw");
+        parts.Add(FullWidth, "bit-npn-fuw");
 
-        ClassBuilder.Register(() => IsOpen ? string.Empty : "bit-npn-cls");
-        ClassBuilder.Register(() => NoPad ? "bit-npn-npd" : string.Empty);
-        ClassBuilder.Register(() => ExpandOnHover ? "bit-npn-eoh" : string.Empty);
-        ClassBuilder.Register(() => Placement is BitPlacement.End ? "bit-npn-end" : string.Empty);
-        ClassBuilder.Register(() => StickyEnds ? "bit-npn-ste" : string.Empty);
-        ClassBuilder.Register(() => _ShapeClass);
+        parts.Add(IsOpen is false, "bit-npn-cls");
+        parts.Add(NoPad, "bit-npn-npd");
+        parts.Add(ExpandOnHover, "bit-npn-eoh");
+        parts.Add(Placement is BitPlacement.End, "bit-npn-end");
+        parts.Add(StickyEnds, "bit-npn-ste");
+        parts.Add(_ShapeClass);
 
-        ClassBuilder.Register(() => Accent switch
+        parts.Add(Accent switch
         {
             BitColor.Primary => "bit-nav-apri",
             BitColor.Secondary => "bit-nav-asec",
@@ -811,14 +816,26 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
         });
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
-        StyleBuilder.Register(() => Top > 0 ? $"top:{Top}px;height:calc(var(--bit-env-height-avl) - {Top}px)" : string.Empty);
+        parts.Add(Styles?.Root);
+        if (Top > 0)
+        {
+            parts.Add($"top:{Top}px;height:calc(var(--bit-env-height-avl) - {Top}px)");
+        }
         // The widths travel as custom properties instead of as a width declaration, so the stylesheet stays
         // the one deciding which of them applies to the current state (rail, padded, small screen, ...).
-        StyleBuilder.Register(() => Width > 0 ? $"--bit-npn-w:{Width}px" : string.Empty);
-        StyleBuilder.Register(() => ToggledWidth > 0 ? $"--bit-npn-tw:{ToggledWidth}px" : string.Empty);
+        if (Width > 0)
+        {
+            parts.Add($"--bit-npn-w:{Width}px");
+        }
+
+        if (ToggledWidth > 0)
+        {
+            parts.Add($"--bit-npn-tw:{ToggledWidth}px");
+        }
     }
 
     protected override async Task OnInitializedAsync()
@@ -1540,7 +1557,8 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         try
         {
-            await _js.BitUtilsSetupFocusTrap(_Id);
+            _focusTrapId = _Id;
+            await _js.BitUtilsSetupFocusTrap(_focusTrapId);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1555,7 +1573,7 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         try
         {
-            await _js.BitUtilsDisposeFocusTrap(_Id);
+            await _js.BitUtilsDisposeFocusTrap(_focusTrapId ?? _Id);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1570,7 +1588,7 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         try
         {
-            await _js.BitUtilsStoreFocus(_Id, scopeId: _Id);
+            await _js.BitUtilsStoreFocus(UniqueId, scopeId: _Id);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1585,7 +1603,7 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         try
         {
-            await _js.BitUtilsRestoreFocus(_Id, onlyWhenLost: true, scopeId: _Id);
+            await _js.BitUtilsRestoreFocus(UniqueId, onlyWhenLost: true, scopeId: _Id);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1600,11 +1618,11 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
         {
             if (AppShellContainer.HasValue)
             {
-                await _js.BitUtilsLockScroll(_Id, AppShellContainer.Value);
+                await _js.BitUtilsLockScroll(UniqueId, AppShellContainer.Value);
             }
             else
             {
-                await _js.BitUtilsLockScroll(_Id);
+                await _js.BitUtilsLockScroll(UniqueId);
             }
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
@@ -1618,7 +1636,7 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         try
         {
-            await _js.BitUtilsUnlockScroll(_Id);
+            await _js.BitUtilsUnlockScroll(UniqueId);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1640,7 +1658,7 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
             {
                 _focusOriginStored = false;
 
-                await _js.BitUtilsForgetFocus(_Id);
+                await _js.BitUtilsForgetFocus(UniqueId);
             }
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
@@ -1654,4 +1672,9 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         await base.DisposeAsync(disposing);
     }
+
+
+
+    // The toggle controls the panel (aria-controls), and the focus trap and restore find it by its id.
+    internal override bool _NeedsRootId => true;
 }

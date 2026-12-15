@@ -19,11 +19,11 @@
      tabindex="@(TabIndex ?? "-1")"
      @attributes="HtmlAttributes"
      @onkeydown="HandleOnKeyDown"
-     id="@_Id"
+     id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
      inert="@(IsOpen is false)"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
 
     @* The overlay stays in the page while the panel is closed so that it fades out with the panel instead
        of vanishing under it in one frame. It is hidden rather than removed, which also takes it out of the
@@ -47,7 +47,7 @@
        region a dialog. It is made programmatically focusable so that a panel holding nothing focusable still
        has somewhere to put the keyboard; what keeps it out of the tab sequence and out of the reading order
        while the panel is closed is the inert of the root above it, which covers the whole of the panel. *@
-    <div id="@_containerId"
+    <div id="@_ContainerId"
          tabindex="-1"
          role="@(Role ?? GetRole())"
          aria-label="@AriaLabel"
@@ -95,7 +95,7 @@
                            themselves, which wins over it. *@
                         @if (Header is not null)
                         {
-                            <div id="@_headerId" style="@Styles?.Header" class="bit-pnl-hdr @Classes?.Header">
+                            <div id="@_HeaderId" style="@Styles?.Header" class="bit-pnl-hdr @Classes?.Header">
                                 @Header
                             </div>
                         }
@@ -104,7 +104,7 @@
                             @* A title the panel renders itself is also a heading, so a screen reader moving by
                                headings lands on it the way it lands on the title of a dialog. A Header template
                                is left to carry whatever semantics its markup gives it. *@
-                            <div id="@_headerId" role="heading" aria-level="2" style="@Styles?.Header" class="bit-pnl-hdr @Classes?.Header">
+                            <div id="@_HeaderId" role="heading" aria-level="2" style="@Styles?.Header" class="bit-pnl-hdr @Classes?.Header">
                                 @HeaderText
                             </div>
                         }

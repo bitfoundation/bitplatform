@@ -24,11 +24,11 @@
 }
 
 <div @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      style="@StyleBuilder.Value"
      data-bit-popup-style="@(GetPopupStyle(_hasFocus, Styles?.Focused, Styles?.Root))"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
 
     @if (LabelTemplate is not null)
     {
@@ -45,7 +45,7 @@
 
     @if (Standalone is false)
     {
-        <div style="@Styles?.InputWrapper" class="bit-dtrp-wrp @Classes?.InputWrapper" id="@_dateRangePickerId" aria-owns="@(IsOpen ? _calloutId : null)" @onclick="HandleOnClick">
+        <div style="@Styles?.InputWrapper" class="bit-dtrp-wrp @Classes?.InputWrapper" id="@_DateRangePickerId" aria-owns="@(IsOpen ? _calloutId : null)" @onclick="HandleOnClick">
             <div style="@Styles?.InputContainer" class="bit-dtrp-icn @Classes?.InputContainer">
                 <input @ref="InputElement" @attributes="InputHtmlAttributes"
                        @onfocus="@HandleOnFocus"
@@ -144,7 +144,7 @@
 <div id="@_calloutId"
      style="@GetStandaloneStyles(Styles?.Callout)"
      class="@GetCalloutCssClasses()"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     @*
         The callout is a modal dialog only when it floats over the page, where an overlay closes the rest of it
         off; standalone it is a group of controls that is part of the page like any other.
@@ -1013,7 +1013,7 @@
     {
         @if (HasErrorLine)
         {
-            <div id="@_errorId" dir="@(Standalone ? Dir?.ToString().ToLower() : null)" style="@GetStandaloneStyles(Styles?.ErrorMessageContainer)" class="bit-dtrp-erm @Classes?.ErrorMessageContainer">
+            <div id="@_errorId" dir="@(Standalone ? Dir.ToHtmlDir() : null)" style="@GetStandaloneStyles(Styles?.ErrorMessageContainer)" class="bit-dtrp-erm @Classes?.ErrorMessageContainer">
                 @if (ErrorMessageTemplate is not null)
                 {
                     @ErrorMessageTemplate

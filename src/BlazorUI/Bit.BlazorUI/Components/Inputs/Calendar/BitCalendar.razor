@@ -36,11 +36,11 @@
 <div @ref="RootElement"
      role="@(ariaLabel.HasValue() || GetSplattedAttribute("aria-labelledby").HasValue() ? "group" : null)"
      @attributes="DisabledAwareHtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
      aria-label="@ariaLabel"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
 
     @if (HeaderTemplate is not null)
     {

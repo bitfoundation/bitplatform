@@ -90,9 +90,9 @@
                     <code>bit.blazorui.material.css</code>, <code>bit.blazorui.cupertino.css</code>), which hold tokens
                     rather than components, the icon fonts, and Bit.BlazorUI.Assets. The build log says what came out:
                 </BitText>
-                <CodeBox>Bit.BlazorUI: Bit.BlazorUI/scripts/bit.blazorui.js -> 19 of 53 pieces, 377,287 of 990,599 bytes (-62%).
+                <BitCodeBlock>Bit.BlazorUI: Bit.BlazorUI/scripts/bit.blazorui.js -> 19 of 53 pieces, 377,287 of 990,599 bytes (-62%).
 Bit.BlazorUI: Bit.BlazorUI/styles/bit.blazorui.css -> 6 of 88 pieces, 221,789 of 1,359,262 bytes (-84%).
-Bit.BlazorUI: _content/Bit.BlazorUI.Legacy/pdf.js/ -> left out (2 files): nothing this app can run loads it.</CodeBox>
+Bit.BlazorUI: _content/Bit.BlazorUI.Legacy/pdf.js/ -> left out (2 files): nothing this app can run loads it.</BitCodeBlock>
             </DocSection>
 
             <DocSection Id="turning-it-on" Title="Turning it on"
@@ -131,10 +131,10 @@ Bit.BlazorUI: _content/Bit.BlazorUI.Legacy/pdf.js/ -> left out (2 files): nothin
                     </table>
                 </div>
 
-                <CodeBox Language="xml">&lt;!-- The server project of a Blazor Web App, or a Blazor Server app -->
+                <BitCodeBlock Language="xml" ShowLanguage="false">&lt;!-- The server project of a Blazor Web App, or a Blazor Server app -->
 &lt;PropertyGroup>
     &lt;BitBlazorUITrimAssets>true&lt;/BitBlazorUITrimAssets>
-&lt;/PropertyGroup></CodeBox>
+&lt;/PropertyGroup></BitCodeBlock>
 
                 <BitText Element="p">
                     To publish the full bundles, set it to <code>false</code> - or, for one publish, pass
@@ -190,13 +190,13 @@ Bit.BlazorUI: _content/Bit.BlazorUI.Legacy/pdf.js/ -> left out (2 files): nothin
                     </table>
                 </div>
 
-                <CodeBox Language="xml">&lt;PropertyGroup>
+                <BitCodeBlock Language="xml" ShowLanguage="false">&lt;PropertyGroup>
     &lt;BitBlazorUITrimAssets>true&lt;/BitBlazorUITrimAssets>             &lt;!-- the default of the next three -->
     &lt;BitBlazorUITrimScripts>true&lt;/BitBlazorUITrimScripts>
     &lt;BitBlazorUITrimStyles>true&lt;/BitBlazorUITrimStyles>
     &lt;BitBlazorUITrimVendorAssets>true&lt;/BitBlazorUITrimVendorAssets> &lt;!-- pdf.js, quill, leaflet, flags... -->
     &lt;BitBlazorUITrimIcons>true&lt;/BitBlazorUITrimIcons>               &lt;!-- or Explicit; off unless set -->
-&lt;/PropertyGroup></CodeBox>
+&lt;/PropertyGroup></BitCodeBlock>
             </DocSection>
 
             <DocSection Id="how-it-decides" Title="How it knows what the app uses"
@@ -239,9 +239,9 @@ Bit.BlazorUI: _content/Bit.BlazorUI.Legacy/pdf.js/ -> left out (2 files): nothin
                         over. When none of the assemblies read references the packages, they were not the app's: the
                         publish keeps everything and says so (<code>BITBLAZORUI002</code>) rather than trim to nothing.
                     </BitText>
-                    <CodeBox Language="xml">&lt;PropertyGroup>
+                    <BitCodeBlock Language="xml" ShowLanguage="false">&lt;PropertyGroup>
     &lt;BitBlazorUIScan>TypeNames&lt;/BitBlazorUIScan> &lt;!-- TypeReferences (default), TypeNames or None -->
-&lt;/PropertyGroup></CodeBox>
+&lt;/PropertyGroup></BitCodeBlock>
                 </DocSection>
 
                 <DocSection Level="3" Id="what-is-kept" Title="What a component brings with it">
@@ -303,12 +303,12 @@ Bit.BlazorUI: _content/Bit.BlazorUI.Legacy/pdf.js/ -> left out (2 files): nothin
             <DocSection Id="naming" Title="Keeping what the publish cannot see"
                         Description="What no signal can follow - a component rendered by reflection, a script called from somewhere the publish does not read, an icon named in data - you name in the project.">
 
-                <CodeBox Language="xml">&lt;ItemGroup>
+                <BitCodeBlock Language="xml" ShowLanguage="false">&lt;ItemGroup>
     &lt;BitBlazorUIComponent Include="BitChart;BitDataGrid" />    &lt;!-- a component, with everything it needs -->
     &lt;BitBlazorUIAsset Include="Callouts;BitButton" />         &lt;!-- a script or a stylesheet, by name -->
     &lt;BitBlazorUIIcon Include="Add;Delete;U+E8FB" />           &lt;!-- a glyph, by name or codepoint, with BitBlazorUITrimIcons on -->
     &lt;BitBlazorUIScanFile Include="..\Host\wwwroot\index.html" /> &lt;!-- a file to read like the app's own -->
-&lt;/ItemGroup></CodeBox>
+&lt;/ItemGroup></BitCodeBlock>
 
                 <div class="tr-table-wrap">
                     <table class="tr-table">
@@ -356,9 +356,9 @@ Bit.BlazorUI: _content/Bit.BlazorUI.Legacy/pdf.js/ -> left out (2 files): nothin
             <DocSection Id="icons" Title="Icons"
                         Description="Trimmed only when you ask for it, because an app can read icon names out of data, where no code names them.">
 
-                <CodeBox Language="xml">&lt;PropertyGroup>
+                <BitCodeBlock Language="xml" ShowLanguage="false">&lt;PropertyGroup>
     &lt;BitBlazorUITrimIcons>true&lt;/BitBlazorUITrimIcons> &lt;!-- or Explicit -->
-&lt;/PropertyGroup></CodeBox>
+&lt;/PropertyGroup></BitCodeBlock>
 
                 <BitText Element="p">
                     With <code>true</code>, the glyphs kept are the ones whose names the app's code and markup hold -
@@ -384,13 +384,13 @@ Bit.BlazorUI: _content/Bit.BlazorUI.Legacy/pdf.js/ -> left out (2 files): nothin
                         An icon is listed by its name, or by its codepoint - what a stylesheet of your own drawing the glyph
                         straight from the font writes (<code>content: "\E8FB"</code>), which no publish reads:
                     </BitText>
-                    <CodeBox Language="xml">&lt;PropertyGroup>
+                    <BitCodeBlock Language="xml" ShowLanguage="false">&lt;PropertyGroup>
     &lt;BitBlazorUITrimIcons>Explicit&lt;/BitBlazorUITrimIcons>
 &lt;/PropertyGroup>
 &lt;ItemGroup>
     &lt;BitBlazorUIIcon Include="Add;Delete;ChevronDown" />
     &lt;BitBlazorUIIcon Include="U+E8FB" /> &lt;!-- also \E8FB or 0xE8FB: Accept, drawn by a stylesheet of the app's own -->
-&lt;/ItemGroup></CodeBox>
+&lt;/ItemGroup></BitCodeBlock>
                 </DocSection>
 
                 <DocSection Level="3" Id="icons-font" Title="The icon font">
@@ -413,10 +413,10 @@ Bit.BlazorUI: _content/Bit.BlazorUI.Legacy/pdf.js/ -> left out (2 files): nothin
                         published whole, with each engine's reason (<code>BITBLAZORUI006</code>). A stylesheet of your own using the font by codepoint
                         lists its glyphs with <code>&lt;BitBlazorUIIcon&gt;</code> (above), or the cut leaves them out.
                     </BitText>
-                    <CodeBox Language="xml">&lt;PropertyGroup>
+                    <BitCodeBlock Language="xml" ShowLanguage="false">&lt;PropertyGroup>
     &lt;BitBlazorUITrimIconFont>DotNet&lt;/BitBlazorUITrimIconFont> &lt;!-- Auto (default), Node, DotNet or false -->
     &lt;BitBlazorUINodePath>C:\Program Files\nodejs\node.exe&lt;/BitBlazorUINodePath> &lt;!-- only where the build cannot find node -->
-&lt;/PropertyGroup></CodeBox>
+&lt;/PropertyGroup></BitCodeBlock>
                 </DocSection>
             </DocSection>
 
@@ -444,14 +444,14 @@ Bit.BlazorUI: _content/Bit.BlazorUI.Legacy/pdf.js/ -> left out (2 files): nothin
                         the project you publish, and remove the <code>&lt;script&gt;</code> tags of the packages from your
                         host page - the stylesheets stay:
                     </BitText>
-                    <CodeBox Language="xml">&lt;PropertyGroup>
+                    <BitCodeBlock Language="xml" ShowLanguage="false">&lt;PropertyGroup>
     &lt;BitBlazorUILazyScripts>true&lt;/BitBlazorUILazyScripts>
-&lt;/PropertyGroup></CodeBox>
-                    <CodeBox Language="html">&lt;!-- No longer needed: -->
+&lt;/PropertyGroup></BitCodeBlock>
+                    <BitCodeBlock Language="html" ShowLanguage="false">&lt;!-- No longer needed: -->
 &lt;script src="_content/Bit.BlazorUI/scripts/bit.blazorui.js">&lt;/script>
 &lt;script src="_content/Bit.BlazorUI.Extras/scripts/bit.blazorui.extras.js">&lt;/script>
 &lt;script src="_content/Bit.BlazorUI.AI/scripts/bit.blazorui.ai.js">&lt;/script>
-&lt;script src="_content/Bit.BlazorUI.Legacy/scripts/bit.blazorui.legacy.js">&lt;/script></CodeBox>
+&lt;script src="_content/Bit.BlazorUI.Legacy/scripts/bit.blazorui.legacy.js">&lt;/script></BitCodeBlock>
                     <BitText Element="p">
                         The property drops the bundles from the app's static web assets and turns the mode on at runtime,
                         through the <code>Bit.BlazorUI.LazyScripts</code> runtime switch and a one-line module initializer
@@ -480,8 +480,8 @@ Bit.BlazorUI: _content/Bit.BlazorUI.Legacy/pdf.js/ -> left out (2 files): nothin
                         rewritten boot module. <code>&lt;BitBlazorUIIncludeScriptModules&gt;true&lt;/BitBlazorUIIncludeScriptModules&gt;</code>
                         written out in the project publishes every module instead.
                     </BitText>
-                    <CodeBox>Bit.BlazorUI: Bit.BlazorUI lazy script modules -> 19 of 53 (34 left out: nothing this app can run imports them).
-Bit.BlazorUI: Bit.BlazorUI/scripts/bit.blazorui.boot.js -> 3 of 5 pieces, 101 of 163 bytes (-38%).</CodeBox>
+                    <BitCodeBlock>Bit.BlazorUI: Bit.BlazorUI lazy script modules -> 19 of 53 (34 left out: nothing this app can run imports them).
+Bit.BlazorUI: Bit.BlazorUI/scripts/bit.blazorui.boot.js -> 3 of 5 pieces, 101 of 163 bytes (-38%).</BitCodeBlock>
                 </DocSection>
 
                 <DocSection Level="3" Id="lazy-compare" Title="Bundles or lazy scripts">
@@ -530,7 +530,7 @@ Bit.BlazorUI: Bit.BlazorUI/scripts/bit.blazorui.boot.js -> 3 of 5 pieces, 101 of
                         The same switch, for a host where the project cannot say it - it decides how the scripts load, never
                         what is published:
                     </BitText>
-                    <CodeBox Language="csharp">builder.Services.AddBitBlazorUIServices(options =>
+                    <BitCodeBlock Language="csharp" ShowLanguage="false">builder.Services.AddBitBlazorUIServices(options =>
 {
     options.LazyScripts = true;    // or false to insist on the bundles
     options.ContentPath = "https://cdn.example.com/_content/"; // only if the packages' assets are served elsewhere
@@ -540,7 +540,7 @@ Bit.BlazorUI: Bit.BlazorUI/scripts/bit.blazorui.boot.js -> 3 of 5 pieces, 101 of
 // Or directly:
 BitBlazorUIScripts.UseLazyScripts();          // optionally with a content path
 BitBlazorUIScripts.UseBundledScripts();
-var lazy = BitBlazorUIScripts.LazyScriptsEnabled;</CodeBox>
+var lazy = BitBlazorUIScripts.LazyScriptsEnabled;</BitCodeBlock>
                     <BitText Element="p">
                         These are process-wide toggles, shared by every circuit of a Blazor Server app and meant to be set
                         once at startup, before any component renders. <code>ContentPath</code> is the folder holding
@@ -565,14 +565,14 @@ var lazy = BitBlazorUIScripts.LazyScriptsEnabled;</CodeBox>
                         Blazor's script starts the app, as it does after <code>blazor.web.js</code> without
                         <code>defer</code>.
                     </BitText>
-                    <CodeBox Language="xml">&lt;PropertyGroup>
+                    <BitCodeBlock Language="xml" ShowLanguage="false">&lt;PropertyGroup>
     &lt;BitBlazorUIIncludeScriptBundle>true&lt;/BitBlazorUIIncludeScriptBundle>
     &lt;BitBlazorUIIncludeScriptModules>true&lt;/BitBlazorUIIncludeScriptModules>
-&lt;/PropertyGroup></CodeBox>
-                    <CodeBox Language="cshtml">@@if (BitBlazorUIScripts.LazyScriptsEnabled is false)
+&lt;/PropertyGroup></BitCodeBlock>
+                    <BitCodeBlock Language="cshtml" ShowLanguage="false">@@if (BitBlazorUIScripts.LazyScriptsEnabled is false)
 {
     &lt;script src="_content/Bit.BlazorUI/scripts/bit.blazorui.js">&lt;/script>
-}</CodeBox>
+}</BitCodeBlock>
                 </DocSection>
 
                 <DocSection Level="3" Id="lazy-caveats" Title="Things to know">
@@ -611,7 +611,7 @@ var lazy = BitBlazorUIScripts.LazyScriptsEnabled;</CodeBox>
                         router whether they are there: with no marks, <code>LoadAssembliesAsync</code> throws
                         <code>No assemblies have been marked as lazy-loadable</code>.
                     </BitText>
-                    <CodeBox Language="xml">&lt;PropertyGroup>
+                    <BitCodeBlock Language="xml" ShowLanguage="false">&lt;PropertyGroup>
     &lt;BitBlazorUILazyScripts>true&lt;/BitBlazorUILazyScripts>
 &lt;/PropertyGroup>
 
@@ -621,7 +621,7 @@ var lazy = BitBlazorUIScripts.LazyScriptsEnabled;</CodeBox>
     &lt;BlazorWebAssemblyLazyLoad Include="Bit.BlazorUI.AI.Core.wasm" />
     &lt;BlazorWebAssemblyLazyLoad Include="MyApp.Chat.wasm" />
     &lt;RuntimeHostConfigurationOption Include="MyApp.LazyLoadsChat" Value="true" Trim="true" />
-&lt;/ItemGroup></CodeBox>
+&lt;/ItemGroup></BitCodeBlock>
                     <BitText Element="p">
                         Then, where the switch is on, load them in the router before it routes to a chat page, and hand it the
                         loaded assemblies to find the page in. Where it is off - an AOT build, or a server prerendering the
@@ -630,7 +630,7 @@ var lazy = BitBlazorUIScripts.LazyScriptsEnabled;</CodeBox>
                         <code>AdditionalAssemblies</code> either way, or the router never finds the chat pages and
                         <code>/chat</code> falls to <code>NotFound</code>.
                     </BitText>
-                    <CodeBox Language="razor">@@using System.Reflection
+                    <BitCodeBlock Language="razor" ShowLanguage="false">@@using System.Reflection
 @@using Microsoft.AspNetCore.Components.WebAssembly.Services
 @@inject LazyAssemblyLoader AssemblyLoader
 
@@ -666,7 +666,7 @@ var lazy = BitBlazorUIScripts.LazyScriptsEnabled;</CodeBox>
             _lazyLoaded.AddRange(chat);
         }
     }
-}</CodeBox>
+}</BitCodeBlock>
                     <BitText Element="p">
                         The publish trims the lazy assemblies with the rest of the app, and the stylesheets and scripts of the
                         AI package are trimmed off what they keep, as they are for any other reference.
@@ -728,7 +728,7 @@ var lazy = BitBlazorUIScripts.LazyScriptsEnabled;</CodeBox>
                             </tbody>
                         </table>
                     </div>
-                    <CodeBox Language="razor">@@page "/chat"
+                    <BitCodeBlock Language="razor" ShowLanguage="false">@@page "/chat"
 @@inject HttpClient Http
 
 &lt;BitAiChat Services="_services" UiOptions="_uiOptions" />
@@ -742,7 +742,7 @@ var lazy = BitBlazorUIScripts.LazyScriptsEnabled;</CodeBox>
         Transport = new MyTransport(Http),
         Tools = new BitAiToolRegistry([MyTools.Weather]),
     };
-}</CodeBox>
+}</BitCodeBlock>
                     <BitText Element="p">
                         A page that creates its session itself hands it over as the chat's <code>Session</code> instead,
                         still with a <code>Services</code> for the rest - and then gives the session its tools
@@ -902,9 +902,9 @@ var lazy = BitBlazorUIScripts.LazyScriptsEnabled;</CodeBox>
                     </table>
                 </div>
 
-                <CodeBox Language="xml">&lt;PropertyGroup>
+                <BitCodeBlock Language="xml" ShowLanguage="false">&lt;PropertyGroup>
     &lt;NoWarn>$(NoWarn);BITBLAZORUI002&lt;/NoWarn>
-&lt;/PropertyGroup></CodeBox>
+&lt;/PropertyGroup></BitCodeBlock>
 
                 <BitText Element="p">
                     The publish fails - rather than publish something that breaks later - on a

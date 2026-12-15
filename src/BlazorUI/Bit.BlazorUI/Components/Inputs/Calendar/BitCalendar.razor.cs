@@ -777,28 +777,32 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
 
     protected override string RootElementClass { get; } = "bit-cal";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
         // Color and Size publish nothing while they are unset, which is what lets the stylesheet tell a default from
         // a choice: the public --bit-Calendar-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Color(Color, "bit-cal"));
+        parts.Add(BitCssClasses.Color(Color, "bit-cal"));
 
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-cal"));
+        parts.Add(BitCssClasses.Size(Size, "bit-cal"));
 
         // A strip of months is given the width of all of them, so it says it is one: what it is given is not
         // always what it asks for, and the months then stack instead of overflowing whatever holds them.
-        ClassBuilder.Register(() => Math.Clamp(MonthCount, 1, MAX_MONTH_COUNT) > 1 ? "bit-cal-mcv" : null);
+        parts.Add(Math.Clamp(MonthCount, 1, MAX_MONTH_COUNT) > 1, "bit-cal-mcv");
 
         // A culture that writes right to left implies the direction of the calendar as well, so one that was
         // given no explicit Dir still lays itself out the way its culture reads.
-        ClassBuilder.Register(() => BitCssClasses.CultureRtl(Dir, _culture));
+        parts.Add(BitCssClasses.CultureRtl(Dir, _culture));
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     protected override void OnInitialized()
@@ -2996,4 +3000,9 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
 
         await base.DisposeAsync(disposing);
     }
+
+
+
+    // Calendars.ts finds the root by its id.
+    internal override bool _NeedsRootId => true;
 }

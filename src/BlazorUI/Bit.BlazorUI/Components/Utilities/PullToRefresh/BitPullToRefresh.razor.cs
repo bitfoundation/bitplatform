@@ -444,20 +444,24 @@ public partial class BitPullToRefresh : BitComponentBase
 
     protected override string RootElementClass => "bit-ptr";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
-        ClassBuilder.Register(() => FullWidth ? "bit-ptr-flw" : string.Empty);
+        parts.Add(FullWidth, "bit-ptr-flw");
 
-        ClassBuilder.Register(() => Direction == BitPullToRefreshDirection.Up ? "bit-ptr-up" : string.Empty);
+        parts.Add(Direction == BitPullToRefreshDirection.Up, "bit-ptr-up");
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
         // Registered before Styles.Root so that a --bit-ptr-color written there still wins: in an inline style
         // the last declaration of a custom property is the one that takes.
-        StyleBuilder.Register(() => Color switch
+        parts.Add(Color switch
         {
             BitColor.Primary => "--bit-ptr-color:var(--bit-clr-pri)",
             BitColor.Secondary => "--bit-ptr-color:var(--bit-clr-sec)",
@@ -480,7 +484,7 @@ public partial class BitPullToRefresh : BitComponentBase
             _ => CustomColor.HasValue() ? $"--bit-ptr-color:{CustomColor}" : null
         });
 
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     protected override void OnParametersSet()

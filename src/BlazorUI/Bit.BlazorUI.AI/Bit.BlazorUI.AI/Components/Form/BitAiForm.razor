@@ -6,10 +6,10 @@
 }
 
 <div @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     @if (Definition.Title is { Length: > 0 } title)
     {
         <div style="@Styles?.Title" class="bit-aifrm-ttl @Classes?.Title">@title</div>

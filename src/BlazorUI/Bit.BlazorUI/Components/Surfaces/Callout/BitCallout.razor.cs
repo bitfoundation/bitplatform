@@ -10,14 +10,14 @@ namespace Bit.BlazorUI;
 /// </summary>
 public partial class BitCallout : BitComponentBase
 {
-    private string _anchorId = default!;
-    private string _arrowId = default!;
-    private string _bodyId = default!;
-    private string _pointId = default!;
-    private string _contentId = default!;
-    private string _footerId = default!;
-    private string _headerId = default!;
-    private string _overlayId = default!;
+    private string _AnchorId => field ??= $"BitCallout-{UniqueId}-anchor";
+    private string _ArrowId => field ??= $"BitCallout-{UniqueId}-arrow";
+    private string _BodyId => field ??= $"BitCallout-{UniqueId}-body";
+    private string _PointId => field ??= $"BitCallout-{UniqueId}-point";
+    private string _ContentId => field ??= $"BitCallout-{UniqueId}-content";
+    private string _FooterId => field ??= $"BitCallout-{UniqueId}-footer";
+    private string _HeaderId => field ??= $"BitCallout-{UniqueId}-header";
+    private string _OverlayId => field ??= $"BitCallout-{UniqueId}-overlay";
     private double? _pointX;
     private double? _pointY;
     private bool _openAfterRender;
@@ -690,33 +690,34 @@ public partial class BitCallout : BitComponentBase
 
     protected override string RootElementClass => "bit-clo";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
-        ClassBuilder.Register(() => IsOpen ? "bit-clo-opn" : string.Empty);
+        parts.Add(IsOpen, "bit-clo-opn");
 
-        ClassBuilder.Register(() => IsOpen ? Classes?.Opened : string.Empty);
+        if (IsOpen)
+        {
+            parts.Add(Classes?.Opened);
+        }
     }
 
-    protected override void RegisterCssStyles()
-    {
-        StyleBuilder.Register(() => Styles?.Root);
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
 
-        StyleBuilder.Register(() => IsOpen ? Styles?.Opened : string.Empty);
+    private void BuildCssStyle(BitCssParts parts)
+    {
+        parts.Add(Styles?.Root);
+
+        if (IsOpen)
+        {
+            parts.Add(Styles?.Opened);
+        }
     }
 
     protected override void OnInitialized()
     {
-        _anchorId = $"BitCallout-{UniqueId}-anchor";
-        _arrowId = $"BitCallout-{UniqueId}-arrow";
-        _bodyId = $"BitCallout-{UniqueId}-body";
-        _contentId = $"BitCallout-{UniqueId}-content";
-        _footerId = $"BitCallout-{UniqueId}-footer";
-        _headerId = $"BitCallout-{UniqueId}-header";
-        _overlayId = $"BitCallout-{UniqueId}-overlay";
-        _pointId = $"BitCallout-{UniqueId}-point";
-
         // The uncontrolled starting state. The callout itself can only be shown once the DOM exists,
         // so the actual opening is deferred to the first render like an initially set IsOpen is.
         if (IsOpenHasBeenSet is false && DefaultIsOpen.HasValue)
@@ -884,7 +885,7 @@ public partial class BitCallout : BitComponentBase
 
         try
         {
-            await _js.BitUtilsFocusClickedTrigger(_anchorId);
+            await _js.BitUtilsFocusClickedTrigger(_AnchorId);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1134,7 +1135,7 @@ public partial class BitCallout : BitComponentBase
 
         // A callout opened at a point is placed against the zero-sized element rendered there, so the
         // placement code needs to know nothing about points: it measures an element as it always does.
-        var id = HasPoint ? _pointId : Anchor is not null ? _anchorId : AnchorId ?? _Id;
+        var id = HasPoint ? _PointId : Anchor is not null ? _AnchorId : AnchorId ?? _Id;
 
         try
         {
@@ -1142,11 +1143,11 @@ public partial class BitCallout : BitComponentBase
                 dotnetObj: _dotnetObj,
                 componentId: id,
                 component: (HasPoint || AnchorEl is null) ? null : AnchorEl(),
-                calloutId: _contentId,
+                calloutId: _ContentId,
                 callout: null,
                 // No overlay to hide (and, on the JS side, no overlay to take the outside clicks for the
                 // callout) when the page was left its own clicks.
-                overlayId: HasOverlay ? _overlayId : "",
+                overlayId: HasOverlay ? _OverlayId : "",
                 isCalloutOpen: IsOpen,
                 responsiveMode: ResponsiveMode ?? BitResponsiveMode.None,
                 dropDirection: Direction ?? BitDropDirection.TopAndBottom,
@@ -1158,15 +1159,15 @@ public partial class BitCallout : BitComponentBase
                 // scrolling.
                 scrollContainerId: ScrollContainerId.HasValue()
                                     ? ScrollContainerId!
-                                    : HasSections ? _bodyId : (FitsToViewport ? _contentId : ""),
+                                    : HasSections ? _BodyId : (FitsToViewport ? _ContentId : ""),
                 scrollOffset: ScrollOffset ?? 0,
-                headerId: HeaderId.HasValue() ? HeaderId! : (Header is not null ? _headerId : ""),
-                footerId: FooterId.HasValue() ? FooterId! : (Footer is not null ? _footerId : ""),
+                headerId: HeaderId.HasValue() ? HeaderId! : (Header is not null ? _HeaderId : ""),
+                footerId: FooterId.HasValue() ? FooterId! : (Footer is not null ? _FooterId : ""),
                 setCalloutWidth: SetCalloutWidth,
                 fixedCalloutWidth: FixedCalloutWidth,
                 maxWindowWidth: MaxWindowWidth ?? 0,
                 maxHeight: 0,
-                arrowId: ShowArrow ? _arrowId : "",
+                arrowId: ShowArrow ? _ArrowId : "",
                 gap: Gap,
                 noDismiss: NoDismissOnOutsideClick,
                 preferredSide: Placement.ToEdgeName(fallback: ""),
@@ -1280,7 +1281,7 @@ public partial class BitCallout : BitComponentBase
 
         try
         {
-            await _js.BitUtilsFocusFirstElement(_contentId);
+            await _js.BitUtilsFocusFirstElement(_ContentId);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1306,7 +1307,7 @@ public partial class BitCallout : BitComponentBase
 
             try
             {
-                await _js.BitUtilsDisposeAriaPopup(_anchorId);
+                await _js.BitUtilsDisposeAriaPopup(_AnchorId);
             }
             catch (JSDisconnectedException) { } // we can ignore this exception here
 
@@ -1322,7 +1323,7 @@ public partial class BitCallout : BitComponentBase
         bool onTrigger;
         try
         {
-            onTrigger = await _js.BitUtilsSyncAriaPopup(_anchorId, _contentId, aria.Item1, aria.Item2);
+            onTrigger = await _js.BitUtilsSyncAriaPopup(_AnchorId, _ContentId, aria.Item1, aria.Item2);
         }
         catch (JSDisconnectedException) { return; } // we can ignore this exception here
 
@@ -1379,7 +1380,7 @@ public partial class BitCallout : BitComponentBase
 
         try
         {
-            var stored = await _js.BitCalloutSetupKeyboard(_contentId, _dotnetObj, storeFocusOrigin, escape, _Id, focusTrap, tabOutTriggerId);
+            var stored = await _js.BitCalloutSetupKeyboard(_ContentId, _dotnetObj, storeFocusOrigin, escape, _Id, focusTrap, tabOutTriggerId);
 
             // A focus that was on the body leaves nothing to hand back to, which ReturnFocus has to know to fall
             // back to the anchor instead.
@@ -1410,7 +1411,7 @@ public partial class BitCallout : BitComponentBase
 
         try
         {
-            await _js.BitCalloutDisposeKeyboard(_contentId, forget);
+            await _js.BitCalloutDisposeKeyboard(_ContentId, forget);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1436,7 +1437,7 @@ public partial class BitCallout : BitComponentBase
 
         try
         {
-            return await _js.BitUtilsTryRestoreFocus(_contentId, onlyWhenLost: true, scopeId: _contentId);
+            return await _js.BitUtilsTryRestoreFocus(_ContentId, onlyWhenLost: true, scopeId: _ContentId);
         }
         catch (JSDisconnectedException) { return true; } // we can ignore this exception here
     }
@@ -1447,7 +1448,7 @@ public partial class BitCallout : BitComponentBase
 
         try
         {
-            await _js.BitUtilsFocusFirstElement(_anchorId);
+            await _js.BitUtilsFocusFirstElement(_AnchorId);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1459,7 +1460,7 @@ public partial class BitCallout : BitComponentBase
 
         try
         {
-            return await _js.BitUtilsContainsActiveElement(_contentId);
+            return await _js.BitUtilsContainsActiveElement(_ContentId);
         }
         catch (JSDisconnectedException) { return false; } // we can ignore this exception here
     }
@@ -1578,7 +1579,7 @@ public partial class BitCallout : BitComponentBase
 
         try
         {
-            await _js.BitUtilsSetupFocusTrap(_contentId);
+            await _js.BitUtilsSetupFocusTrap(_ContentId);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1591,7 +1592,7 @@ public partial class BitCallout : BitComponentBase
 
         try
         {
-            await _js.BitUtilsDisposeFocusTrap(_contentId);
+            await _js.BitUtilsDisposeFocusTrap(_ContentId);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1613,7 +1614,7 @@ public partial class BitCallout : BitComponentBase
 
         try
         {
-            await _js.BitUtilsSetupTabOut(_contentId, triggerId, _dotnetObj);
+            await _js.BitUtilsSetupTabOut(_ContentId, triggerId, _dotnetObj);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1627,7 +1628,7 @@ public partial class BitCallout : BitComponentBase
     {
         if (KeepsFocus || HasPoint || _openedByHover) return null;
 
-        return Anchor is not null ? _anchorId : AnchorId.HasValue() ? AnchorId : null;
+        return Anchor is not null ? _AnchorId : AnchorId.HasValue() ? AnchorId : null;
     }
 
     private async Task DisposeTabOut()
@@ -1638,7 +1639,7 @@ public partial class BitCallout : BitComponentBase
 
         try
         {
-            await _js.BitUtilsDisposeTabOut(_contentId);
+            await _js.BitUtilsDisposeTabOut(_ContentId);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1702,7 +1703,7 @@ public partial class BitCallout : BitComponentBase
         try
         {
             await _js.BitSwipesSetup(
-                id: _contentId,
+                id: _ContentId,
                 trigger: 0.25m,
                 position: ResponsivePosition,
                 isRtl: ExplicitRtl,
@@ -1722,7 +1723,7 @@ public partial class BitCallout : BitComponentBase
 
         try
         {
-            await _js.BitSwipesDispose(_contentId);
+            await _js.BitSwipesDispose(_ContentId);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
 
@@ -1765,7 +1766,7 @@ public partial class BitCallout : BitComponentBase
     {
         if (AriaLabelledBy.HasValue()) return AriaLabelledBy;
 
-        return (AriaLabel.HasValue() is false && Header is not null) ? _headerId : null;
+        return (AriaLabel.HasValue() is false && Header is not null) ? _HeaderId : null;
     }
 
     private string GetOverlayCssClasses()
@@ -1989,16 +1990,16 @@ public partial class BitCallout : BitComponentBase
         {
             try
             {
-                await _js.BitCalloutClearCallout(_contentId);
+                await _js.BitCalloutClearCallout(_ContentId);
 
                 // The focus trap goes unconditionally, and the remembered origin with it, which would otherwise
                 // keep its element alive for as long as the page lives.
-                await _js.BitCalloutDisposeKeyboard(_contentId, true);
+                await _js.BitCalloutDisposeKeyboard(_ContentId, true);
 
                 // The anchor the JS side watches to keep the popup relationship on the trigger inside it.
                 if (_syncedAria is not null)
                 {
-                    await _js.BitUtilsDisposeAriaPopup(_anchorId);
+                    await _js.BitUtilsDisposeAriaPopup(_AnchorId);
                 }
 
                 // A modal callout disposed while it is open would otherwise leave the page it was holding
@@ -2015,4 +2016,9 @@ public partial class BitCallout : BitComponentBase
 
         _dotnetObj?.Dispose();
     }
+
+
+
+    // The callout is positioned against the root and traps the focus around it, both found by its id.
+    internal override bool _NeedsRootId => true;
 }

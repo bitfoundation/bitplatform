@@ -4,10 +4,10 @@
 @if (_items.Count > 0)
 {
     <div @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
-         id="@_Id"
+         id="@_RootId"
          style="@StyleBuilder.Value"
          class="@ClassBuilder.Value"
-         dir="@Dir?.ToString().ToLower()">
+         dir="@Dir.ToHtmlDir()">
         @* The models of each family or provider sit under a header of their own, and the description of a model is the
            tooltip of its option, which is where a picker says what sets one model apart from the next. *@
         <BitDropdown TItem="BitDropdownItem<string>"

@@ -60,15 +60,16 @@ public class BitCommandPaletteBaseTests : BunitTestContext
     }
 
     [TestMethod]
-    public void Without_an_Id_the_root_gets_a_unique_one()
+    public void Without_an_Id_the_root_renders_none_but_its_parts_are_still_unique()
     {
         var first = Context.Render<BitCommandPalette>(p => p.Add(x => x.Inline, true));
         var second = Context.Render<BitCommandPalette>(p => p.Add(x => x.Inline, true));
 
-        var a = first.Find("section").GetAttribute("id");
-        var b = second.Find("section").GetAttribute("id");
-        Assert.IsFalse(string.IsNullOrEmpty(a));
-        Assert.AreNotEqual(a, b);
+        // Nothing reads the id of the root, so it renders none of its own; the ids of its parts still come from the
+        // palette's unique id, so two palettes on a page never share them.
+        Assert.IsFalse(first.Find("section").HasAttribute("id"));
+        Assert.AreNotEqual(first.Instance.UniqueId, second.Instance.UniqueId);
+        Assert.AreEqual($"{first.Instance.UniqueId}-list", first.Find(".bit-cpl-list").Id);
         Assert.Contains("bit-cpl", first.Find("section").ClassList);
         Assert.Contains("bit-cpl-inl", first.Find("section").ClassList);
     }
@@ -80,11 +81,11 @@ public class BitCommandPaletteBaseTests : BunitTestContext
         var cut = Context.Render<BitCommandPalette>(p => p.Add(x => x.Id, "cmds"));
 
         await cut.InvokeAsync(() => _service.OpenAsync());
-        cut.WaitForAssertion(() => Assert.AreEqual("cmds", Context.JSInterop.VerifyInvoke("BitBlazorUI.Utils.lockScroll").Arguments[0]));
+        cut.WaitForAssertion(() => Assert.AreEqual(cut.Instance.UniqueId, Context.JSInterop.VerifyInvoke("BitBlazorUI.Utils.lockScroll").Arguments[0]));
         Context.JSInterop.VerifyNotInvoke("BitBlazorUI.Utils.unlockScroll");
 
         await cut.InvokeAsync(() => _service.CloseAsync());
-        cut.WaitForAssertion(() => Assert.AreEqual("cmds", Context.JSInterop.VerifyInvoke("BitBlazorUI.Utils.unlockScroll").Arguments[0]));
+        cut.WaitForAssertion(() => Assert.AreEqual(cut.Instance.UniqueId, Context.JSInterop.VerifyInvoke("BitBlazorUI.Utils.unlockScroll").Arguments[0]));
     }
 
     [TestMethod]

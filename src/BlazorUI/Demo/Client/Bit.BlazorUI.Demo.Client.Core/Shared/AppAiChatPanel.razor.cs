@@ -19,7 +19,6 @@ public partial class AppAiChatPanel
     private bool _isMaximized;
     private int _responseCounter;
     private Channel<string>? _channel;
-    private BitDebouncer _debouncer = new();
     private AiChatMessage? _lastAssistantMessage;
     private List<AiChatMessage> _chatMessages = []; // TODO: Persist these values in client-side storage to retain them across app restarts.
 
@@ -145,13 +144,6 @@ public partial class AppAiChatPanel
                 if ((_responseCounter + 1) == expectedResponsesCount)
                 {
                     _lastAssistantMessage!.Content += response;
-                    if (response.HasValue())
-                    {
-                        _ = _debouncer.Do(100, () => Task.Delay(100).ContinueWith(_ =>
-                        {
-                            JSRuntime.InvokeVoid("highlightSnippet", "chat-messages-stack");
-                        }));
-                    }
                 }
             }
 
@@ -171,6 +163,18 @@ public partial class AppAiChatPanel
     {
         await StopChannel();
         await StartChannel();
+    }
+
+    // The language of a fenced block is the first word of its info string (```csharp title="x"), or none.
+    private static string? CodeBlockLanguage(BitMarkdownCodeBlockNode block)
+    {
+        var info = block.Info?.Trim();
+
+        if (info.HasValue() is false) return null;
+
+        var end = info!.IndexOfAny([' ', '\t']);
+
+        return end < 0 ? info : info[..end];
     }
 
     protected override async ValueTask DisposeAsync(bool disposing)

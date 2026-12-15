@@ -191,20 +191,29 @@ public partial class BitChart : BitComponentBase
     private (double X, double Y, double W, double H)? _dragBox;
 
     // Unique id for this instance's SVG defs (clip paths, gradients, patterns) and the a11y table.
-    private readonly string _instanceId = "bc" + Guid.NewGuid().ToString("N")[..8];
+    private readonly string _instanceId = "bc" + BitShortId.NewId();
 
     protected override string RootElementClass => "bit-cht";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => $"width:{Width}")
-                    .Register(() => Height.HasValue() ? $"height:{Height}" : string.Empty)
-                    .Register(() => Styles?.Root);
+        parts.Add($"width:{Width}");
+
+        if (Height.HasValue())
+        {
+            parts.Add($"height:{Height}");
+        }
+
+        parts.Add(Styles?.Root);
     }
 
     protected override void OnParametersSet()
@@ -833,6 +842,7 @@ public partial class BitChart : BitComponentBase
                 foreach (var el in ordered) _active.Add(el);
             }
         }
+
         if (tip.ItemSort is { } sort)
         {
             var pairs = items.Zip(ordered).ToList();
@@ -1107,6 +1117,7 @@ public partial class BitChart : BitComponentBase
             bestDistance = distance;
             best = i;
         }
+
         if (best >= 0) SetFocus(best);
     }
 
@@ -1393,6 +1404,7 @@ public partial class BitChart : BitComponentBase
             // the shared motion factor and the reduced motion preference collapse them along with the rest.
             return $"{cursor};--bit-cht-el-del-full:{BitChartSvg.N(pDelay)}ms;--bit-cht-el-dur-full:{BitChartSvg.N(elDur)}ms";
         }
+
         if (!Staggered) return cursor;
         double delay = index * _config.Options.Animation.DelayBetween;
         string s = $"{cursor};--bit-cht-el-del-full:{BitChartSvg.N(delay)}ms";

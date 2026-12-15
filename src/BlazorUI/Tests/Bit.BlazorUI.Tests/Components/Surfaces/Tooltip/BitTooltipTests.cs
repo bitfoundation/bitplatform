@@ -20,6 +20,20 @@ public class BitTooltipTests : BunitTestContext
 
 
     [TestMethod]
+    public void BitTooltipShouldKeepTheIdItsScriptFindsItByOverASplattedOne()
+    {
+        // The script finds the anchor by the id the component knows, so an id passed among the attributes does not
+        // replace it.
+        var component = RenderComponent<BitTooltip>(parameters =>
+        {
+            parameters.Add(p => p.Text, "This is a tooltip");
+            parameters.Add(p => p.HtmlAttributes, new System.Collections.Generic.Dictionary<string, object> { ["id"] = "splatted" });
+        });
+
+        Assert.AreEqual(component.Instance.UniqueId, component.Find(".bit-ttp").Id);
+    }
+
+    [TestMethod]
     public void BitTooltipShouldRenderTextAndRespectDefaultShown()
     {
         var component = RenderComponent<BitTooltip>(parameters =>

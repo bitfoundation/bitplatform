@@ -523,52 +523,65 @@ public partial class BitLayout : BitComponentBase
 
     protected override string RootElementClass => "bit-lyt";
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
 
         // The heights are handed to the sections as custom properties rather than as inline styles of their own,
         // so the header height is also readable by the sticky panels below it, which pin themselves at that offset.
-        StyleBuilder.Register(() => HeaderHeight.HasValue
-                                    ? FormattableString.Invariant($"--bit-lyt-hdr-h:{HeaderHeight}px")
-                                    : string.Empty);
+        if (HeaderHeight.HasValue)
+        {
+            parts.Add(FormattableString.Invariant($"--bit-lyt-hdr-h:{HeaderHeight}px"));
+        }
 
-        StyleBuilder.Register(() => FooterHeight.HasValue
-                                    ? FormattableString.Invariant($"--bit-lyt-ftr-h:{FooterHeight}px")
-                                    : string.Empty);
+        if (FooterHeight.HasValue)
+        {
+            parts.Add(FormattableString.Invariant($"--bit-lyt-ftr-h:{FooterHeight}px"));
+        }
 
-        StyleBuilder.Register(() => Gap.HasValue() ? $"--bit-lyt-gap:{Gap}" : string.Empty);
+        if (Gap.HasValue())
+        {
+            parts.Add($"--bit-lyt-gap:{Gap}");
+        }
 
-        StyleBuilder.Register(() => Padding.HasValue() ? $"--bit-lyt-pad:{Padding}" : string.Empty);
+        if (Padding.HasValue())
+        {
+            parts.Add($"--bit-lyt-pad:{Padding}");
+        }
 
-        StyleBuilder.Register(() => ZIndex.HasValue
-                                    ? FormattableString.Invariant($"--bit-lyt-zin:{ZIndex}")
-                                    : string.Empty);
+        if (ZIndex.HasValue)
+        {
+            parts.Add(FormattableString.Invariant($"--bit-lyt-zin:{ZIndex}"));
+        }
     }
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
-        ClassBuilder.Register(() => FullHeight ? "bit-lyt-flh" : string.Empty);
+        parts.Add(FullHeight, "bit-lyt-flh");
 
-        ClassBuilder.Register(() => FullHeightPanels ? "bit-lyt-fhp" : string.Empty);
+        parts.Add(FullHeightPanels, "bit-lyt-fhp");
 
-        ClassBuilder.Register(() => ScrollableMain ? "bit-lyt-scm" : string.Empty);
+        parts.Add(ScrollableMain, "bit-lyt-scm");
 
-        ClassBuilder.Register(() => StickyHeader ? "bit-lyt-shd" : string.Empty);
-        ClassBuilder.Register(() => StickyFooter ? "bit-lyt-sft" : string.Empty);
-        ClassBuilder.Register(() => StickyNavPanel ? "bit-lyt-snv" : string.Empty);
-        ClassBuilder.Register(() => StickyAside ? "bit-lyt-sas" : string.Empty);
+        parts.Add(StickyHeader, "bit-lyt-shd");
+        parts.Add(StickyFooter, "bit-lyt-sft");
+        parts.Add(StickyNavPanel, "bit-lyt-snv");
+        parts.Add(StickyAside, "bit-lyt-sas");
 
-        ClassBuilder.Register(() => ReverseNavPanel ? "bit-lyt-rnv" : string.Empty);
+        parts.Add(ReverseNavPanel, "bit-lyt-rnv");
 
-        ClassBuilder.Register(() => Bordered ? "bit-lyt-brd" : string.Empty);
+        parts.Add(Bordered, "bit-lyt-brd");
 
         // A missing header or footer leaves the pinned sections no room to keep clear of, whatever height a parameter
         // or a variable set once for the whole app gives it.
-        ClassBuilder.Register(() => _ShowHeader ? string.Empty : "bit-lyt-nhd");
-        ClassBuilder.Register(() => _ShowFooter ? string.Empty : "bit-lyt-nft");
+        parts.Add(_ShowHeader is false, "bit-lyt-nhd");
+        parts.Add(_ShowFooter is false, "bit-lyt-nft");
     }
 
 

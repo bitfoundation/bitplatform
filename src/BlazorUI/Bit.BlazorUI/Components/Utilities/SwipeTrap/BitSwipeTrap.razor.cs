@@ -200,12 +200,14 @@ public partial class BitSwipeTrap : BitComponentBase
 
     protected override string RootElementClass => "bit-stp";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
         // The orientation lock also declares itself to the browser as a touch-action: without it, a
         // scroll the browser has already started stops sending cancelable events, and trapping the
         // locked axis becomes a race the trap can lose.
-        ClassBuilder.Register(() => OrientationLock switch
+        parts.Add(OrientationLock switch
         {
             BitSwipeOrientation.Horizontal => "bit-stp-hrz",
             BitSwipeOrientation.Vertical => "bit-stp-vrt",

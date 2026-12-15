@@ -6,16 +6,17 @@
     var copyLabel = copied ? CopiedLabel : (CopyText ?? BitStrings.Current.Copy);
     var hasTitle = Title.HasValue();
     var hasLanguage = Language.HasValue();
-    var hasHeader = Terminal || hasTitle || hasLanguage;
+    var showLanguage = hasLanguage && ShowLanguage;
+    var hasHeader = Terminal || hasTitle || showLanguage;
     var copyDisabled = Disabled || HasNothingToCopy;
 }
 
 <div @ref="RootElement"
      @attributes="HtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     @if (hasHeader)
     {
         <div style="@Styles?.Header" class="bit-cdb-hdr @Classes?.Header">
@@ -35,7 +36,7 @@
                 <span style="@Styles?.Title" class="bit-cdb-ttl @Classes?.Title">@Title</span>
             }
 
-            @if (hasLanguage)
+            @if (showLanguage)
             {
                 <span style="@Styles?.Language" class="bit-cdb-lng @Classes?.Language">@Language</span>
             }
@@ -53,8 +54,8 @@
 
     @* A line longer than the block, or a block taller than its MaxHeight, scrolls, and a scrolling box holds nothing that
        takes the focus - so it takes the focus itself, which is what lets a keyboard scroll it in every engine. A tab stop is
-       announced by its name, so it is a group named for the code it holds - by the title or the language the header shows,
-       so an empty one is passed over as the header passes it over. The click handler is there only for CopyOnClick: a
+       announced by its name, so it is a group named for the code it holds - by its title or its language, whether the header
+       shows the language or not. The click handler is there only for CopyOnClick: a
        click on the code of any other block is the reader's own, with nothing for the component to do about it. A TabIndex
        given to the component is the body's, since the body is its one tab stop. *@
     <div @onclick="@(CopyOnClick ? _handleBodyClick : default)"
@@ -64,7 +65,7 @@
          title="@(CopyOnClick && copyDisabled is false ? copyLabel : null)"
          style="@Styles?.Body"
          class="bit-cdb-bdy @Classes?.Body">
-        <pre style="@Styles?.Pre" class="bit-cdb-pre @Classes?.Pre"><code @ref="_codeElement" style="@Styles?.Code" class="bit-cdb-cod @Classes?.Code">@(ChildContent ?? _renderCode)</code></pre>
+        <pre style="@Styles?.Pre" class="bit-cdb-pre @Classes?.Pre"><code @ref="_codeElement" style="@Styles?.Code" class="bit-cdb-cod @Classes?.Code">@(DrawsCode ? _renderCode : ChildContent)</code></pre>
     </div>
 
     @* A changed icon is invisible to a screen reader, so the confirmation is announced as well. The region is on the page

@@ -227,26 +227,30 @@ public partial class BitLabel : BitComponentBase
 
     protected override string RootElementClass => "bit-lbl";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-lbl"));
+        parts.Add(BitCssClasses.Size(Size, "bit-lbl"));
 
-        ClassBuilder.Register(() => BitCssClasses.Color(Color, "bit-lbl"));
+        parts.Add(BitCssClasses.Color(Color, "bit-lbl"));
 
-        ClassBuilder.Register(() => Required ? "bit-lbl-req" : (Optional ? "bit-lbl-opt" : string.Empty));
+        parts.Add(Required ? "bit-lbl-req" : (Optional ? "bit-lbl-opt" : string.Empty));
 
-        ClassBuilder.Register(() => NoWrap ? "bit-lbl-nwr" : string.Empty);
+        parts.Add(NoWrap, "bit-lbl-nwr");
 
-        ClassBuilder.Register(() => NoSelect ? "bit-lbl-nsl" : string.Empty);
+        parts.Add(NoSelect, "bit-lbl-nsl");
 
-        ClassBuilder.Register(() => VisuallyHidden ? "bit-lbl-vhd" : string.Empty);
+        parts.Add(VisuallyHidden, "bit-lbl-vhd");
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     protected override void OnParametersSet()
@@ -268,10 +272,10 @@ public partial class BitLabel : BitComponentBase
 
         builder.OpenElement(0, element!);
         builder.AddMultipleAttributes(1, RuntimeHelpers.TypeCheck(HtmlAttributes));
-        builder.AddAttribute(2, "id", _Id);
+        builder.AddAttribute(2, "id", _RootId);
         builder.AddAttribute(3, "style", StyleBuilder.Value);
         builder.AddAttribute(4, "class", ClassBuilder.Value);
-        builder.AddAttribute(5, "dir", Dir?.ToString().ToLower(CultureInfo.InvariantCulture));
+        builder.AddAttribute(5, "dir", Dir.ToHtmlDir());
         builder.AddAttribute(6, "aria-label", ResolveAriaLabel());
         // A label is not focusable of itself, so the tab index is only ever written by a page that means to reach it -
         // a "-1" for a caption the validation of a form moves the focus to, for instance.

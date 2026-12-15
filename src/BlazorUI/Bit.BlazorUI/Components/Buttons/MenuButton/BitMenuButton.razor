@@ -44,11 +44,11 @@
     var nativeDisabled = Disabled && DisabledInteractive is false;
 }
 <div @ref="RootElement" @attributes="GetRootAttributes()"
-     id="@_Id"
+     id="@_RootId"
      style="@StyleBuilder.Value"
      data-bit-popup-style="@(GetPopupStyle(Toggle && Split && Toggled, Styles?.Toggled, JoinStyles(Styles?.Root, IsOpen ? Styles?.Opened : null)))"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     <button @ref="_operatorButtonRef"
             @onclick="() => HandleOnHeaderClick(_selectedItem)"
             @onclick:stopPropagation="StopPropagation"
@@ -66,7 +66,7 @@
             aria-busy="@(Loading ? "true" : null)"
             aria-describedby="@describedByValue"
             aria-haspopup="@(Split ? null : "menu")"
-            aria-controls="@(Split ? null : _menuId)"
+            aria-controls="@(Split ? null : _MenuId)"
             aria-expanded="@(Split ? null : IsOpen.ToString().ToLower())"
             style="@GetStyle(_selectedItem);@Styles?.OperatorButton"
             class="bit-mnb-opb @GetClass(_selectedItem) @Classes?.OperatorButton"
@@ -158,7 +158,7 @@
                 tabindex="@tabIndex"
                 disabled="@nativeDisabled"
                 aria-haspopup="menu"
-                aria-controls="@_menuId"
+                aria-controls="@_MenuId"
                 aria-label="@chevronLabel"
                 aria-hidden="@(ariaHidden ? "true" : null)"
                 aria-disabled="@(Disabled ? "true" : null)"
@@ -191,7 +191,7 @@
    rather than inside it, so nothing the page declares on the root can move it off the point. *@
 @if (HasPoint)
 {
-    <div id="@_pointId" aria-hidden="true" class="bit-mnb-pnt" style="@GetPointStyle()"></div>
+    <div id="@_PointId" aria-hidden="true" class="bit-mnb-pnt" style="@GetPointStyle()"></div>
 }
 
 @* Without the overlay the page keeps its own clicks, and the dismissal the overlay would have taken care of falls
@@ -204,19 +204,19 @@
     <div @onclick="HandleOnOverlayClick" @onclick:stopPropagation
          aria-hidden="true"
          style="display:@(IsOpen && HasOverlay ? "block" : "none");@Styles?.Overlay"
-         id="@_overlayId"
+         id="@_OverlayId"
          class="bit-mnb-ovl @Classes?.Overlay"></div>
 }
 
 @* The pointer is only listened to on the menu in the OpenOnHover mode (see GetCalloutHoverAttributes). *@
 <div @attributes="GetCalloutHoverAttributes()"
-     @onkeydown="e => HandleOnMenuKeyDown(e, _calloutId, null)"
-     id="@_calloutId"
-     dir="@Dir?.ToString().ToLower()"
+     @onkeydown="e => HandleOnMenuKeyDown(e, _CalloutId, null)"
+     id="@_CalloutId"
+     dir="@Dir.ToHtmlDir()"
      style="@GetCalloutStyle()"
      class="bit-mnb-cal @GetCalloutCss() @Classes?.Callout">
     <ul role="menu"
-        id="@_menuId"
+        id="@_MenuId"
         aria-labelledby="@(_Id + (Split ? "-chb" : "-opb"))"
         style="@Styles?.CalloutContainer"
         class="bit-mnb-cul @Classes?.CalloutContainer">
