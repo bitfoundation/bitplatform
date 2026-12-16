@@ -77,6 +77,15 @@ internal static class BitPrerender
 
         if (page.ContentsToHandOver <= 0) return false;
 
+        // Only on the page that was prerendered: a router renders the next page from its own LocationChanged handler,
+        // which can run ahead of the one that clears the count, so the address is checked as well.
+        if (AddressOf(services) != page.HandOverAddress)
+        {
+            page.ContentsToHandOver = 0;
+
+            return false;
+        }
+
         page.ContentsToHandOver--;
 
         return true;
@@ -93,6 +102,7 @@ internal static class BitPrerender
 
         page.Prerendered = true;
         page.ContentsToHandOver = TakePersistedContents(state);
+        page.HandOverAddress = AddressOf(services);
 
         if (page.WatchesNavigation is false && services.GetService(typeof(NavigationManager)) is NavigationManager navigation)
         {
@@ -104,6 +114,17 @@ internal static class BitPrerender
         }
 
         return page;
+    }
+
+    // The address of the page shown now, without its fragment: a jump to an anchor of the same page is still that page.
+    private static string? AddressOf(IServiceProvider services)
+    {
+        if (services.GetService(typeof(NavigationManager)) is not NavigationManager navigation) return null;
+
+        var uri = navigation.Uri;
+        var hash = uri.IndexOf('#', StringComparison.Ordinal);
+
+        return hash < 0 ? uri : uri[..hash];
     }
 
     /// <summary>
@@ -160,6 +181,8 @@ internal static class BitPrerender
         public int PrerenderedContents { get; set; }
 
         public int ContentsToHandOver { get; set; }
+
+        public string? HandOverAddress { get; set; }
 
         public bool WatchesNavigation { get; set; }
     }

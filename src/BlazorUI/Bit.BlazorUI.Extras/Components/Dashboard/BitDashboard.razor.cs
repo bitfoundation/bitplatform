@@ -399,10 +399,12 @@ public partial class BitDashboard : BitComponentBase
     private BitTileLayoutSpanLimits? LimitsOf(BitDashboardWidget widget) => KindOf(widget)?.Limits;
 
     // A widget spanning every column of a grid narrower than it keeps its own width for a wider grid: only a width below
-    // the grid's is one a person chose here.
+    // the grid's is one a person chose here. A width that did not change (only the rows were resized) leaves Columns as it
+    // was, unset included, so the widget keeps following its kind's width.
     private void SetSpans(BitDashboardWidget widget, int columns, int rows)
     {
-        widget.Columns = columns >= GridColumns && ColumnsOf(widget) > columns ? widget.Columns : columns;
+        var current = ColumnsOf(widget);
+        widget.Columns = columns == current || (columns >= GridColumns && current > columns) ? widget.Columns : columns;
         widget.Rows = rows;
     }
 

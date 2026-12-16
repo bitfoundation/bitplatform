@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
+using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -321,6 +322,36 @@ public class BitLazyTests : BunitTestContext
     }
 
     [TestMethod]
+    public async Task BitLazyWithPrerenderShouldNotTakeAHandOverThePreviousPageLeftThroughARouter()
+    {
+        // The prerender of the first page rendered two contents, of which its interactive render has only one: one is
+        // left unclaimed as the router renders the next page from its own LocationChanged handler.
+        var state = Context.AddBunitPersistentComponentState();
+        state.Persist("BitPrerendered", true);
+        state.Persist("BitPrerenderedContents", 2);
+        Context.SetRendererInfo(new RendererInfo("Server", isInteractive: true));
+        SetupObserver();
+        var navigation = Context.Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo(RouterFirstPage.Route);
+
+        var router = RenderComponent<Router>(p => p
+            .Add(r => r.AppAssembly, typeof(BitLazyTests).Assembly)
+            .Add(r => r.Found, (RenderFragment<RouteData>)(data => b =>
+            {
+                b.OpenComponent<RouteView>(0);
+                b.AddAttribute(1, nameof(RouteView.RouteData), data);
+                b.CloseComponent();
+            })));
+
+        Assert.HasCount(1, router.FindAll(".first-content"));
+
+        await router.InvokeAsync(() => navigation.NavigateTo(RouterSecondPage.Route));
+
+        Assert.IsEmpty(router.FindAll(".second-content"), "nothing of the next page was prerendered");
+        Assert.HasCount(1, router.FindAll(".bit-lzy-plh"));
+    }
+
+    [TestMethod]
     public async Task BitLazyShouldKeepAnAriaBusyTheAppSets()
     {
         SetupObserver();
@@ -519,6 +550,36 @@ public class BitLazyTests : BunitTestContext
     private static RenderFragment Markup(string markup) => b => b.AddMarkupContent(0, markup);
 
 
+
+    // Two pages a router renders, each with a lazy whose prerender rendered its content.
+    [Route(Route)]
+    public sealed class RouterFirstPage : ComponentBase
+    {
+        public const string Route = "/bit-lazy-tests/first";
+
+        protected override void BuildRenderTree(RenderTreeBuilder builder) => LazyPage(builder, "first-content");
+    }
+
+    [Route(Route)]
+    public sealed class RouterSecondPage : ComponentBase
+    {
+        public const string Route = "/bit-lazy-tests/second";
+
+        protected override void BuildRenderTree(RenderTreeBuilder builder) => LazyPage(builder, "second-content");
+    }
+
+    private static void LazyPage(RenderTreeBuilder builder, string contentClass)
+    {
+        builder.OpenComponent<BitLazy>(0);
+        builder.AddAttribute(1, nameof(BitLazy.Prerender), true);
+        builder.AddAttribute(2, nameof(BitLazy.ChildContent), (RenderFragment)(b =>
+        {
+            b.OpenElement(0, "p");
+            b.AddAttribute(1, "class", contentClass);
+            b.CloseElement();
+        }));
+        builder.CloseComponent();
+    }
 
     public sealed class InitCounter
     {

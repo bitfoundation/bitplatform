@@ -494,6 +494,23 @@ public class BitDashboardTests : BitSortableTestContext
     }
 
     [TestMethod]
+    public async Task AResizeOfTheRowsAlone_LeavesAWidthTheWidgetNeverChoseUnset()
+    {
+        var widgets = Widgets();
+        var dashboard = RenderDashboard(widgets, p => p.Add(c => c.Editing, true));
+        var layout = Layout(dashboard);
+
+        // Orders follows its kind's width: a taller tile at that width keeps following it.
+        Assert.AreEqual("1,2", await layout.InvokeAsync(() => layout.Instance._ResizeTile(1, 1, 2, "keyboard")));
+        Assert.IsNull(widgets[1].Columns);
+        Assert.AreEqual(2, widgets[1].Rows);
+
+        // A width of its own is kept.
+        Assert.AreEqual("2,2", await layout.InvokeAsync(() => layout.Instance._ResizeTile(1, 2, 2, "keyboard")));
+        Assert.AreEqual(2, widgets[1].Columns);
+    }
+
+    [TestMethod]
     public async Task AWidthWatchStoppedWhileItsSetupIsOut_IsDisposed_AndOnlyTheCurrentOneIsKept()
     {
         var js = new WidthWatchJSRuntime();
