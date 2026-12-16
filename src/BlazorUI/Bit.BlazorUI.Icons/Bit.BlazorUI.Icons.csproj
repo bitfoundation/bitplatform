@@ -26,6 +26,13 @@
         <None Include="buildTransitive\Bit.BlazorUI.Icons.targets" Pack="true" PackagePath="buildTransitive\;build\" />
     </ItemGroup>
 
+    <!-- The licenses of the icon sets the package ships beside Fabric MDL2, one section per set, and the scripts that write
+         each set's stylesheet, font and section from an upstream release (node update-icons/<set>.mjs <release>). -->
+    <ItemGroup>
+        <None Include="THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="\" />
+        <None Include="update-icons\*.mjs" />
+    </ItemGroup>
+
     <!-- How this package's pieces are written and packed, shared by the packages that have any. -->
     <Import Project="..\Bit.BlazorUI.Build\Bit.BlazorUI.Assets.targets" />
 
@@ -50,9 +57,14 @@
         <Exec Condition=" '$(CI)' != 'true' " Command="npm install" StandardOutputImportance="high" StandardErrorImportance="high" />
     </Target>
 
-    <!-- The stylesheet, and beside it its glyph rules one by one, which the publish-time trimming keeps a subset of. -->
-    <Target Name="BuildCss" Inputs="@(ScssFiles);@(BitAssetsScript)" Outputs="wwwroot/styles/bit.blazorui.icons.css;$(BaseIntermediateOutputPath)bit-assets\styles.json">
-        <Exec Command="node &quot;@(BitAssetsScript->'%(FullPath)')&quot; styles --package $(PackageId) --out $(BaseIntermediateOutputPath)bit-assets --icons Styles/bit.blazorui.icons.scss=styles/bit.blazorui.icons.css" StandardOutputImportance="high" StandardErrorImportance="high" />
+    <!-- The stylesheets - Fabric MDL2's, and one per icon set re-drawing the same names under bit-icons="<set>" - and beside
+         each its glyph rules one by one, which the publish-time trimming keeps a subset of, and its font, which it cuts. -->
+    <ItemGroup>
+        <BitIconStylesheet Include="bit.blazorui.icons;bit.blazorui.icons.fluent;bit.blazorui.icons.material;bit.blazorui.icons.phosphor;bit.blazorui.icons.fontawesome;bit.blazorui.icons.bootstrap" />
+    </ItemGroup>
+
+    <Target Name="BuildCss" Inputs="@(ScssFiles);@(BitAssetsScript)" Outputs="@(BitIconStylesheet->'wwwroot/styles/%(Identity).css');$(BaseIntermediateOutputPath)bit-assets\styles.json">
+        <Exec Command="node &quot;@(BitAssetsScript->'%(FullPath)')&quot; styles --package $(PackageId) --out $(BaseIntermediateOutputPath)bit-assets @(BitIconStylesheet->'--icons Styles/%(Identity).scss=styles/%(Identity).css', ' ')" StandardOutputImportance="high" StandardErrorImportance="high" />
     </Target>
 
     <ItemGroup>

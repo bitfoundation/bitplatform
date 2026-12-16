@@ -588,3 +588,133 @@
         outline-offset: rem2(-2px);
     }
 }
+
+
+// ── Other icon sets ───────────────────────────────────────────────────────────────────────────
+// The browser's set picker sits under the search row, the same chips as the categories'. The wrapper holding the set's
+// bit-icons attribute lays out as if it were not there, so the scroller keeps its place in the column.
+.icon-sets {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: $doc-space-3xs;
+}
+
+.icon-set-scope {
+    display: contents;
+}
+
+// A name the chosen set leaves to Fabric MDL2: still drawn, so the grid keeps its shape, but faded, so the set's own
+// glyphs are what the eye finds.
+.icon-browser ::deep .icon-box.fallback > i {
+    opacity: 0.3;
+}
+
+.icon-sets-table-wrap,
+.icon-compare-scroll {
+    overflow-x: auto;
+    margin-block: $doc-space-sm;
+}
+
+.icon-sets-table,
+.icon-compare-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: $bit-typography-fs-xs;
+
+    th,
+    td {
+        text-align: start;
+        padding: $doc-space-3xs $doc-space-2xs;
+        border-bottom: rem2(1px) solid $bit-color-border-tertiary;
+    }
+
+    thead th {
+        white-space: nowrap;
+        font-weight: $bit-typography-fw-semibold;
+        color: $bit-color-foreground-secondary;
+    }
+}
+
+.icon-compare-controls {
+    display: flex;
+    justify-content: flex-end;
+}
+
+.icon-compare-table {
+    th[scope="row"] {
+        white-space: nowrap;
+    }
+}
+
+.icon-compare-table .icon-compare-cell {
+    text-align: center;
+
+    > i {
+        line-height: 1;
+        font-size: rem2(22px);
+        color: $bit-color-foreground-primary;
+    }
+
+    &.fallback > i {
+        opacity: 0.3;
+    }
+}
+
+.icon-sets-components {
+    display: flex;
+    gap: $doc-space-sm;
+    flex-flow: column nowrap;
+    margin-block: $doc-space-sm;
+}
+
+.icon-sets-components-preview {
+    display: grid;
+    align-items: start;
+    gap: $doc-space-sm;
+    padding: $doc-space-sm;
+    grid-template-columns: repeat(auto-fill, minmax(rem2(240px), 1fr));
+
+    @include doc-surface;
+}
+
+// The selected icon in every set, in the details panel.
+.icon-panel-sets {
+    display: grid;
+    gap: $doc-space-2xs;
+    grid-template-columns: repeat(3, 1fr);
+}
+
+.icon-panel-set {
+    gap: rem2(4px);
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    text-align: center;
+    flex-flow: column nowrap;
+    padding: $doc-space-2xs rem2(4px);
+
+    &.fallback .icon-panel-set-glyphs {
+        opacity: 0.3;
+    }
+}
+
+.icon-panel-set-glyphs {
+    display: flex;
+    gap: rem2(8px);
+    font-size: rem2(24px);
+
+    i {
+        line-height: 1;
+    }
+}
+
+.icon-panel-set-name {
+    font-size: $bit-typography-fs-2xs;
+    color: $bit-color-foreground-primary;
+}
+
+.icon-panel-set-note {
+    font-size: $bit-typography-fs-2xs;
+    color: $bit-color-foreground-tertiary;
+}

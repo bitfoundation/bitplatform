@@ -29,6 +29,10 @@
 
     <link rel="canonical" href="@CanonicalUrl" />
 
+    @* What a page adds to the head of its own: Blazor renders one HeadContent at a time, the latest, so a page's own
+       HeadContent would take the place of this one's. *@
+    @HeadTemplate
+
     @if (BreadcrumbJsonLd is not null)
     {
         @((MarkupString)BreadcrumbJsonLd)
@@ -47,6 +51,9 @@
     [Parameter] public string? Title { get; set; }
     [Parameter] public string? Keywords { get; set; }
     [Parameter] public string? Description { get; set; }
+
+    // Markup a page adds to the <head>, after the tags of every page: a stylesheet of its own, say.
+    [Parameter] public RenderFragment? HeadTemplate { get; set; }
 
     // When set, this is used verbatim as the page/social title instead of the
     // "{Title} - bit BlazorUI" pattern. Useful for the home page where the

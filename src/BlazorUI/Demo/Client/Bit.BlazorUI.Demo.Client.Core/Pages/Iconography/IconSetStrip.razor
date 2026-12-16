@@ -1,0 +1,24 @@
+﻿@* A row of icons in one set, regular and filled: what the section above it describes, drawn live. A name the set does
+   not re-draw keeps its Fabric glyph, dimmed, so the strip never shows one set's glyph as another's. *@
+<div class="icon-strip" bit-icons="@Set">
+    @foreach (var name in Names)
+    {
+        var drawn = IconSetCatalog.Draws(Set, name);
+        var filled = IconSetCatalog.HasFilled(Set, name);
+        <div class="@($"icon-strip-cell{(drawn ? null : " fallback")}")" title="@(drawn ? name : $"{name}: the Fabric glyph")">
+            <span class="icon-strip-glyphs">
+                <i aria-hidden="true" class="@($"bit-icon bit-icon--{name}")"></i>
+                <span class="@(filled ? "bit-icon-filled" : "icon-strip-nofill")"><i aria-hidden="true" class="@($"bit-icon bit-icon--{name}")"></i></span>
+            </span>
+            <span class="icon-strip-name">@name</span>
+        </div>
+    }
+</div>
+
+@code {
+    /// <summary>The set's bit-icons value (fluent, material, ...).</summary>
+    [Parameter, EditorRequired] public string Set { get; set; } = default!;
+
+    /// <summary>The BitIconName names to draw.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<string> Names { get; set; } = [];
+}

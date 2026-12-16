@@ -81,7 +81,27 @@ public sealed partial class PackageTrimmingTests
             // stand in for it, and say why.
             StringAssert.Contains(result.Output, "Bit.BlazorUI: Bit.BlazorUI.Icons/styles/bit.blazorui.icons.css -> ");
             StringAssert.Contains(result.Output, "Bit.BlazorUI: Bit.BlazorUI.Icons/fonts/FabMDL2.4.66.woff2 -> ");
+            StringAssert.Contains(result.Output, "Bit.BlazorUI: Bit.BlazorUI.Icons/styles/bit.blazorui.icons.fluent.css -> ");
+            StringAssert.Matches(result.Output, new Regex(@"Bit\.BlazorUI: Bit\.BlazorUI\.Icons/fonts/FluentSystemIcons-Resizable\.[\d.]+\.woff2 -> "));
             Assert.IsFalse(result.Output.Contains("since Node.js"), $"The Node.js cut of the icon font failed:\n{Tail(result.Output)}");
+        }
+
+        // The icon stylesheets the app links (Fabric MDL2's, and the Fluent set's - the Material set's in the WebAssembly
+        // app) are published with their fonts; the others, which nothing of the app links, with neither.
+        if (shape is "web" or "wasm")
+        {
+            var linked = shape == "wasm" ? "material" : "fluent";
+            foreach (var set in new[] { "fluent", "material", "phosphor", "fontawesome", "bootstrap" })
+            {
+                var stylesheet = $"styles/bit.blazorui.icons.{set}.css";
+                Assert.AreEqual(set == linked, published.HasAsset("Bit.BlazorUI.Icons", stylesheet), $"{stylesheet}: {(set == linked ? "left out, which the app links" : "published, which the app does not link")}.");
+                if (set != linked) StringAssert.Contains(result.Output, $"Bit.BlazorUI: Bit.BlazorUI.Icons/{stylesheet} -> left out with fonts/");
+            }
+            Assert.IsTrue(published.HasAsset("Bit.BlazorUI.Icons", "styles/bit.blazorui.icons.css") && published.HasAsset("Bit.BlazorUI.Icons", "fonts/FabMDL2.4.66.woff2"),
+                          "Fabric MDL2's stylesheet or its font was left out, which the app links.");
+
+            var fonts = Directory.EnumerateFiles(published.GetAssetPath("Bit.BlazorUI.Icons", "fonts")).Select(Path.GetFileName).Where(f => f!.EndsWith(".woff2", StringComparison.Ordinal)).ToList();
+            Assert.AreEqual(2, fonts.Count, $"The publish serves icon fonts the app loads none of: {string.Join(", ", fonts)}");
         }
 
         if (shape == "wasm")
@@ -91,6 +111,13 @@ public sealed partial class PackageTrimmingTests
             Assert.IsNull(published.ServiceWorkerRewrite, $"A standalone app's own manifest was rewritten:\n{Tail(result.Output)}");
             Assert.IsFalse(Regex.IsMatch(result.Output, "BITBLAZORUI00[45]"), $"A standalone app warned about its own service worker:\n{Tail(result.Output)}");
             published.AssertServiceWorkerListsWhatIsServed();
+
+            // A fully offline PWA installs every file its manifest lists: the icon sets the app does not link are not among them.
+            var (_, assets) = published.ReadServiceWorkerManifest();
+            var icons = assets.Keys.Where(url => url.StartsWith("_content/Bit.BlazorUI.Icons/", StringComparison.Ordinal)).ToList();
+            Assert.IsFalse(icons.Any(url => Regex.IsMatch(url, @"(fluent|phosphor|fontawesome|bootstrap)\.css|FluentSystemIcons|Phosphor-|FAFree|bootstrap-icons")),
+                           $"The service worker is told to install icon sets the app does not link: {string.Join(", ", icons)}");
+            CollectionAssert.IsSubsetOf(new[] { "_content/Bit.BlazorUI.Icons/styles/bit.blazorui.icons.css", "_content/Bit.BlazorUI.Icons/styles/bit.blazorui.icons.material.css" }, icons);
         }
 
         if (shape == "web-hosted")
@@ -197,7 +224,9 @@ public sealed partial class PackageTrimmingTests
             Directory.CreateDirectory(Path.Combine(app, "wwwroot"));
             File.WriteAllText(Path.Combine(app, "wwwroot", "index.html"), """
                 <!DOCTYPE html>
-                <html><head><base href="/" /><link rel="stylesheet" href="_content/Bit.BlazorUI/styles/bit.blazorui.css" /></head>
+                <html bit-icons="material"><head><base href="/" /><link rel="stylesheet" href="_content/Bit.BlazorUI/styles/bit.blazorui.css" />
+                <link rel="stylesheet" href="_content/Bit.BlazorUI.Icons/styles/bit.blazorui.icons.css" />
+                <link rel="stylesheet" href="_content/Bit.BlazorUI.Icons/styles/bit.blazorui.icons.material.css" /></head>
                 <body><div id="app"></div><script src="_framework/blazor.webassembly.js"></script><script src="_content/Bit.BlazorUI/scripts/bit.blazorui.js"></script></body></html>
                 """);
             WriteServiceWorker(app);
@@ -311,7 +340,11 @@ public sealed partial class PackageTrimmingTests
               <BitButton>Save</BitButton>
               <Client.Picker @rendermode="RenderMode.InteractiveWebAssembly" />
               """
-            : """
+            : (shape == "wasm" ? "" : """
+              <link rel="stylesheet" href="_content/Bit.BlazorUI.Icons/styles/bit.blazorui.icons.css" />
+              <link rel="stylesheet" href="_content/Bit.BlazorUI.Icons/styles/bit.blazorui.icons.fluent.css" />
+
+              """) + """
               <BitButton>Save</BitButton>
               <BitIcon IconName="@BitIconName.Add" />
               <BitDropdown TItem="BitDropdownItem<string>" TValue="string" Items="_items" />

@@ -7,7 +7,9 @@
     It owns the service worker, so it is the project that writes service-worker-assets.js, and it writes it during its own
     publish. Published by its server, it leaves the trimming to that server and lists the packages' full bundles and the
     Extras' vendored files (Leaflet, OpenLayers, the flags), none of which its one BitButton needs: the gap between that and
-    what the server serves is the case under test, not an accident of the fixture. Published on its own, it trims off what
+    what the server serves is the case under test, not an accident of the fixture. Its host page links two of the icon
+    stylesheets of Bit.BlazorUI.Icons, Fabric MDL2's and the Material set's, and none of the four others, whose stylesheets
+    and fonts no publish of it may serve or list for the service worker. Published on its own, it trims off what
     ILLink kept, as a WebAssembly app does by default, before the SDK writes the manifest - and there is nothing to rewrite.
 
     Not in the solution, and not a test project, for the same reasons as Bit.BlazorUI.Tests.Trimming.Fixture.
@@ -40,11 +42,13 @@
         <ProjectReference Include="..\..\Bit.BlazorUI\Bit.BlazorUI.csproj" />
         <ProjectReference Include="..\..\Bit.BlazorUI.Extras\Bit.BlazorUI.Extras.csproj" />
         <ProjectReference Include="..\..\Bit.BlazorUI.AI\Bit.BlazorUI.AI\Bit.BlazorUI.AI.csproj" />
+        <ProjectReference Include="..\..\Bit.BlazorUI.Icons\Bit.BlazorUI.Icons.csproj" />
     </ItemGroup>
 
     <!-- The same hand-import as the server's. -->
     <Import Project="..\..\Bit.BlazorUI\buildTransitive\Bit.BlazorUI.targets" />
     <Import Project="..\..\Bit.BlazorUI.Extras\buildTransitive\Bit.BlazorUI.Extras.targets" />
     <Import Project="..\..\Bit.BlazorUI.AI\Bit.BlazorUI.AI\buildTransitive\Bit.BlazorUI.AI.targets" />
+    <Import Project="..\..\Bit.BlazorUI.Icons\buildTransitive\Bit.BlazorUI.Icons.targets" />
 
 </Project>
