@@ -39,14 +39,44 @@ internal static class BitPrerender
 
         if (services.GetService(typeof(PersistentComponentState)) is not PersistentComponentState state) return false;
 
+        return TakeOver(services, state).Prerendered;
+    }
+
+    /// <summary>
+    /// Whether the interactive component rendering now replaces what a prerender of this very page rendered - for a
+    /// component that keeps what the prerender rendered without asking the browser (BitLazy's content), which
+    /// <see cref="IsHandOver"/> cannot tell it: that one keeps answering yes on every page the app goes to later. This
+    /// one answers yes from the moment a prerender's state is taken until the app navigates, and again once the state of
+    /// a page prerendered later is taken.
+    /// </summary>
+    /// <param name="services">The services of the component, which hold the state of the page.</param>
+    internal static bool IsPageHandOver(IServiceProvider services)
+    {
+        if (services.GetService(typeof(PersistentComponentState)) is not PersistentComponentState state) return false;
+
+        return TakeOver(services, state).OnPrerenderedPage;
+    }
+
+    // Takes the flag a prerender persisted whenever there is one to take - once per prerendered page that reaches this
+    // runtime - and remembers both that the app started from a prerender and that the page shown now is one.
+    private static PageState TakeOver(IServiceProvider services, PersistentComponentState state)
+    {
         var page = Pages.GetValue(state, static _ => new PageState());
 
-        if (page.Prerendered is false && TakePersisted(state))
+        if (TakePersisted(state) is false) return page;
+
+        page.Prerendered = true;
+        page.OnPrerenderedPage = true;
+
+        if (page.WatchesNavigation is false && services.GetService(typeof(NavigationManager)) is NavigationManager navigation)
         {
-            page.Prerendered = true;
+            page.WatchesNavigation = true;
+
+            // Scoped like the state, so the handler lives exactly as long as both and is never removed on its own.
+            navigation.LocationChanged += (_, _) => page.OnPrerenderedPage = false;
         }
 
-        return page.Prerendered;
+        return page;
     }
 
     /// <summary>
@@ -85,5 +115,9 @@ internal static class BitPrerender
         public bool Subscribed { get; set; }
 
         public bool Prerendered { get; set; }
+
+        public bool OnPrerenderedPage { get; set; }
+
+        public bool WatchesNavigation { get; set; }
     }
 }

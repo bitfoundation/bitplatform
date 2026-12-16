@@ -89,8 +89,8 @@ public partial class BitLazy : BitComponentBase
     /// <remarks>
     /// The interactive render that replaces such a prerender keeps the content, rather than swapping it for the
     /// placeholder and back, and raises <see cref="OnVisible"/> after its first render. An interactive render that
-    /// replaces no prerender waits for the viewport as usual. A page rendered by static SSR, which never becomes
-    /// interactive, always renders the content.
+    /// replaces no prerender waits for the viewport as usual - a page the app navigates to after a prerendered one
+    /// included. A page rendered by static SSR, which never becomes interactive, always renders the content.
     /// </remarks>
     [Parameter] public bool Prerender { get; set; }
 
@@ -116,7 +116,17 @@ public partial class BitLazy : BitComponentBase
     [JSInvokable("OnIntersect")]
     public async Task _OnIntersect()
     {
-        if (IsDisposing || IsDisposed || _revealed) return;
+        if (IsDisposing || IsDisposed) return;
+
+        if (_revealed)
+        {
+            // An observer still reporting once the content is rendered is one whose release was lost (it timed out, or
+            // reached the browser ahead of a registration): the script would take the element up again after this call
+            // and report on every frame it stays in view, so it is released again.
+            await TryUnregister();
+
+            return;
+        }
 
         _observing = false;
 
@@ -179,7 +189,18 @@ public partial class BitLazy : BitComponentBase
         // The interactive render that replaces a prerender which rendered the content keeps it, rather than tearing it
         // down for the placeholder and building it again once the observer reports. Read once Prerender is known, from
         // a BitParams ancestor too; the prerender itself is what has the page carry the hand-over (BitPrerender).
-        if (Prerender && BitPrerender.IsHandOver(_services, _isStatic) && _isStatic is false)
+        if (Prerender is false) return;
+
+        if (_isStatic)
+        {
+            BitPrerender.IsHandOver(_services, staticRender: true);
+
+            return;
+        }
+
+        // Only on the page that prerender rendered: one the app navigates to afterwards was not prerendered (a globally
+        // interactive app renders it in the browser), so its content waits for the viewport like any other.
+        if (BitPrerender.IsPageHandOver(_services))
         {
             _revealed = true;
             _revealedOnStart = true;
@@ -316,6 +337,15 @@ public partial class BitLazy : BitComponentBase
         }
 
         _observing = true;
+
+        // A RootMargin changed while the registration was out found no observer to register again (OnAfterRenderAsync
+        // leaves a registration that is out alone), so it is registered with now rather than at some later render.
+        if (_registeredRootMargin != _RootMargin)
+        {
+            _observing = false;
+
+            await StartObserving();
+        }
     }
 
     private async Task StopObserving()

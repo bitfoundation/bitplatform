@@ -228,35 +228,45 @@ public partial class BitDashboard : BitComponentBase
             throw new InvalidOperationException("A layout is applied to the dashboard's Widgets, which must be a list that is not read-only.");
         }
 
-        var existing = new Dictionary<string, BitDashboardWidget>(StringComparer.Ordinal);
-        foreach (var widget in Widgets)
+        var widgets = Widgets;
+
+        // On the renderer's dispatcher as a whole, so a restore an app starts elsewhere (a timer, a load) never changes
+        // the widgets under a render that is reading them.
+        await InvokeAsync(() =>
         {
-            if (widget is not null && string.IsNullOrEmpty(widget.Id) is false) existing.TryAdd(widget.Id, widget);
-        }
+            var existing = new Dictionary<string, BitDashboardWidget>(StringComparer.Ordinal);
+            foreach (var widget in widgets)
+            {
+                if (widget is not null && string.IsNullOrEmpty(widget.Id) is false) existing.TryAdd(widget.Id, widget);
+            }
 
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        var restored = new List<BitDashboardWidget>();
-        foreach (var entry in layout.Widgets ?? [])
-        {
-            if (entry is null || string.IsNullOrEmpty(entry.Id) || seen.Add(entry.Id) is false) continue;
-            var kind = entry.Kind ?? "";
-            if (_kinds.ContainsKey(kind) is false && UnknownTemplate is null) continue;
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var restored = new List<BitDashboardWidget>();
+            foreach (var entry in layout.Widgets ?? [])
+            {
+                if (entry is null || string.IsNullOrEmpty(entry.Id) || seen.Add(entry.Id) is false) continue;
+                var kind = entry.Kind ?? "";
+                if (_kinds.ContainsKey(kind) is false && UnknownTemplate is null) continue;
 
-            var widget = existing.GetValueOrDefault(entry.Id) ?? new BitDashboardWidget { Id = entry.Id };
-            widget.Kind = kind;
-            widget.Title = entry.Title;
-            widget.Columns = entry.Columns is > 0 ? entry.Columns : null;
-            widget.Rows = entry.Rows is > 0 ? entry.Rows : null;
-            widget.Hidden = entry.Hidden;
-            restored.Add(widget);
-        }
+                // A stored layout may have been edited by hand: its sizes are kept within the kind's limits, the
+                // dashboard's columns and the rows a tile can span, as a resize keeps them.
+                var limits = _kinds.GetValueOrDefault(kind)?.Limits;
+                var widget = existing.GetValueOrDefault(entry.Id) ?? new BitDashboardWidget { Id = entry.Id };
+                widget.Kind = kind;
+                widget.Title = entry.Title;
+                widget.Columns = FitSpan(entry.Columns, limits?.MinColumns ?? 1, limits?.MaxColumns, Math.Max(1, Columns));
+                widget.Rows = FitSpan(entry.Rows, limits?.MinRows ?? 1, limits?.MaxRows, BitTileLayoutSpanLimits.MaxRowSpan);
+                widget.Hidden = entry.Hidden;
+                restored.Add(widget);
+            }
 
-        _restores++;
-        Widgets.Clear();
-        foreach (var widget in restored) Widgets.Add(widget);
+            _restores++;
+            widgets.Clear();
+            foreach (var widget in restored) widgets.Add(widget);
 
-        Resync();
-        await InvokeAsync(StateHasChanged);
+            Resync();
+            StateHasChanged();
+        });
     }
 
     /// <summary>
@@ -322,9 +332,12 @@ public partial class BitDashboard : BitComponentBase
             Empty = Classes?.Empty,
         };
         _layoutStyles = Styles is null ? null : new() { Tile = Styles.Widget, Header = Styles.Header, Content = Styles.Content, Empty = Styles.Empty };
-        _breakpoints = [.. (ColumnBreakpoints ?? DefaultBreakpoints).Where(b => b is not null && b.Width > 0 && b.Columns > 0)
-                                                                     .GroupBy(b => b.Width).Select(g => g.First())
-                                                                     .OrderBy(b => b.Width)];
+        BitDashboardBreakpoint[] breakpoints = [.. (ColumnBreakpoints ?? DefaultBreakpoints).Where(b => b is not null && b.Width > 0 && b.Columns > 0)
+                                                                                           .GroupBy(b => b.Width).Select(g => g.First())
+                                                                                           .OrderBy(b => b.Width)];
+        // The band the script reported counted the old widths: every column, until it reports against the new ones.
+        if (breakpoints.Select(b => b.Width).SequenceEqual(_breakpoints.Select(b => b.Width)) is false) _band = -1;
+        _breakpoints = breakpoints;
         Distribute();
         if (CatalogOpen is false) _catalogFromButton = false;
     }
@@ -388,8 +401,18 @@ public partial class BitDashboard : BitComponentBase
     // the grid's is one a person chose here.
     private void SetSpans(BitDashboardWidget widget, int columns, int rows)
     {
-        widget.Columns = columns >= GridColumns && ColumnsOf(widget) > columns ? ColumnsOf(widget) : columns;
+        widget.Columns = columns >= GridColumns && ColumnsOf(widget) > columns ? widget.Columns : columns;
         widget.Rows = rows;
+    }
+
+    // A span read off a stored layout: unset when it is not a positive number, and otherwise within the fewest and the
+    // most the kind allows, never past the ceiling.
+    private static int? FitSpan(int? value, int min, int? max, int ceiling)
+    {
+        if (value is not > 0) return null;
+
+        var most = Math.Clamp(max ?? ceiling, 1, ceiling);
+        return Math.Clamp(value.Value, Math.Clamp(min, 1, most), most);
     }
 
     private static BitDashboardWidget Copy(BitDashboardWidget widget) => new()
@@ -467,6 +490,11 @@ public partial class BitDashboard : BitComponentBase
                 if (_widthWatch is null) _watchStarted = false;
             }
         }
+        catch (Exception ex) when (ex is JSException or OperationCanceledException)
+        {
+            // The script failed or timed out (left out of the app, a platform without ResizeObserver): the grid keeps
+            // every column, and these widths are not asked about again on every render.
+        }
     }
 
     private async Task StopWatchingWidthAsync()
@@ -483,6 +511,7 @@ public partial class BitDashboard : BitComponentBase
             await watch.DisposeAsync();
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
+        catch (Exception ex) when (ex is JSException or OperationCanceledException) { } // nor a script that failed to stop
     }
 
     protected override async ValueTask DisposeAsync(bool disposing)

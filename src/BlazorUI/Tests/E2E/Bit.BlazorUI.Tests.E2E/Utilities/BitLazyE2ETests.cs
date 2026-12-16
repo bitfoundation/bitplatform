@@ -112,16 +112,18 @@ public class BitLazyE2ETests : E2ETestBase
     {
         await OpenAsync(Route);
 
-        // Every lazy but the ones of the page's own first view is waiting: the scroll box, the margin row, basic, the
-        // prerender pair and the disposable one.
-        await Page.WaitForFunctionAsync($"() => ({ObserverCount})() === 7");
+        // Every lazy below the fold is waiting - the scroll box, the margin row, basic, the one without Prerender and the
+        // disposable one - but the one with Prerender: the interactive render keeps what its prerender rendered.
+        await Page.WaitForFunctionAsync($"() => ({ObserverCount})() === 6");
+        await Expect(Page.Locator("#pre-content")).ToHaveCountAsync(1);
+        await Expect(Page.Locator("#nopre-content")).ToHaveCountAsync(0);
 
         await ScrollToAsync("#lzy-basic");
         await Expect(Page.Locator("#basic-content")).ToBeVisibleAsync();
-        await Page.WaitForFunctionAsync($"() => ({ObserverCount})() === 6");
+        await Page.WaitForFunctionAsync($"() => ({ObserverCount})() === 5");
 
         await Page.Locator("#toggle-disposable").ClickAsync();
         await Expect(Page.Locator("#lzy-disposable")).ToHaveCountAsync(0);
-        await Page.WaitForFunctionAsync($"() => ({ObserverCount})() === 5");
+        await Page.WaitForFunctionAsync($"() => ({ObserverCount})() === 4");
     }
 }

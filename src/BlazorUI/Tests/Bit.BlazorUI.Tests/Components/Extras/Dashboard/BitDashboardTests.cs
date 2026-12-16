@@ -306,7 +306,8 @@ public class BitDashboardTests : BitSortableTestContext
         Assert.AreEqual(3, w1.Columns);
         Assert.IsNull(w1.Rows);
         Assert.IsTrue(widgets[0].Hidden);
-        Assert.AreEqual(2, widgets[2].Rows);
+        // Within the kind's limits: Tasks spans at most one row.
+        Assert.AreEqual(1, widgets[2].Rows);
         Assert.AreSequenceEqual(["Income", "Tasks"], Titles(dashboard));
         Assert.AreEqual(0, changed);
 
@@ -355,6 +356,32 @@ public class BitDashboardTests : BitSortableTestContext
         await Assert.ThrowsExactlyAsync<System.Text.Json.JsonException>(() => dashboard.InvokeAsync(() => dashboard.Instance.ImportLayoutAsync("""{"theme":"dark"}""")));
         Assert.AreSequenceEqual(["w1", "w2", "w3", "w4", "w5"], widgets.Select(w => w.Id).ToList());
         Assert.AreSequenceEqual(["Revenue", "Orders", "Visitors", "Tasks", "Returns"], Titles(dashboard));
+    }
+
+    [TestMethod]
+    public async Task AnImportedLayout_KeepsItsSizesWithinTheKindsLimitsAndTheGrid()
+    {
+        var widgets = Widgets();
+        var dashboard = RenderDashboard(widgets, p => p.Add(c => c.Editing, true));
+
+        // A layout edited by hand: sizes past the kind's limits, the dashboard's columns and any sane height.
+        await dashboard.InvokeAsync(() => dashboard.Instance.ImportLayoutAsync("""
+            {"widgets":[{"id":"w1","kind":"revenue","columns":2147483647,"rows":2147483647},
+                        {"id":"w4","kind":"tasks","columns":3,"rows":5},
+                        {"id":"w2","kind":"orders","columns":-3,"rows":0}]}
+            """));
+
+        Assert.AreEqual(4, widgets[0].Columns);
+        Assert.AreEqual(BitTileLayoutSpanLimits.MaxRowSpan, widgets[0].Rows);
+        Assert.AreEqual(2, widgets[1].Columns);
+        Assert.AreEqual(1, widgets[1].Rows);
+        Assert.IsNull(widgets[2].Columns);
+        Assert.IsNull(widgets[2].Rows);
+        Assert.AreEqual("grid-column:span 4;grid-row:span 1000", dashboard.FindAll(".bit-tly-til")[0].GetAttribute("style"));
+
+        // The tallest tile is still placed (a move announces where each one lands) without a grid of every row it asked for.
+        var places = Layout(dashboard).Instance.Place();
+        Assert.AreSequenceEqual([(1, 1), (1001, 1), (1001, 3)], places.ToList());
     }
 
     [TestMethod]
@@ -446,8 +473,12 @@ public class BitDashboardTests : BitSortableTestContext
         await dashboard.InvokeAsync(() => dashboard.Instance._OnColumnBand(2));
         Assert.AreEqual(4, layout.Instance.Columns);
 
-        // Breakpoints of the app's own; never more columns than Columns.
+        // Breakpoints of the app's own; never more columns than Columns. Until the script reports against their widths,
+        // the band it reported against the old ones is not read against them: every column.
+        await dashboard.InvokeAsync(() => dashboard.Instance._OnColumnBand(0));
+        Assert.AreEqual(1, layout.Instance.Columns);
         dashboard.Render(p => p.Add(c => c.ColumnBreakpoints, [new() { Width = 500, Columns = 3 }, new() { Width = 800, Columns = 6 }]));
+        Assert.AreEqual(4, layout.Instance.Columns);
         await dashboard.InvokeAsync(() => dashboard.Instance._OnColumnBand(0));
         Assert.AreEqual(3, layout.Instance.Columns);
         await dashboard.InvokeAsync(() => dashboard.Instance._OnColumnBand(1));
@@ -513,6 +544,24 @@ public class BitDashboardTests : BitSortableTestContext
         await WaitUntilAsync(() => watch.Calls.Contains("DisposeAsync"));
         Assert.AreSequenceEqual(["dispose", "DisposeAsync"], watch.Calls);
         Assert.HasCount(2, js.Setups);
+    }
+
+    [TestMethod]
+    public async Task AWidthWatchWhoseScriptFails_LeavesEveryColumn_AndIsNotAskedAgain()
+    {
+        var js = new WidthWatchJSRuntime();
+        Services.AddSingleton<IJSRuntime>(js);
+        var dashboard = RenderDashboard(Widgets());
+        await WaitUntilAsync(() => js.Setups.Count == 1);
+
+        // The script is not there (or times out): the dashboard renders on with every column.
+        js.Setups[0].SetException(new JSException("BitBlazorUI.BitDashboard is undefined"));
+        dashboard.Render();
+        dashboard.Render();
+        Assert.AreEqual(4, Layout(dashboard).Instance.Columns);
+        Assert.HasCount(1, js.Setups);
+
+        await DisposeComponentsAsync();
     }
 
     [TestMethod]

@@ -185,6 +185,96 @@ public class BitParamsClassStylesMergeTests : BunitTestContext
     }
 
     [TestMethod]
+    public void AComponentRenderedByAnotherShouldMergeTheParamsOfItsKindWithTheClassesItIsHanded()
+    {
+        // A copy button hands its BitButton classes of its own (its Classes.Button with its icon's), which counts as
+        // the markup setting them: an app-wide BitButtonParams reaches that button all the same, as it reaches one the
+        // app renders itself.
+        var component = RenderComponent<BitParams>(parameters =>
+        {
+            parameters.Add(p => p.Parameters, new List<IBitComponentParams>
+            {
+                new BitButtonParams { Classes = new() { Root = "app-button" }, Styles = new() { Root = "color:red" } }
+            });
+            parameters.AddChildContent(builder =>
+            {
+                builder.OpenComponent<BitCopyButton>(0);
+                builder.AddComponentParameter(1, nameof(BitCopyButton.Value), "hello");
+                builder.AddComponentParameter(2, nameof(BitCopyButton.Text), "Copy");
+                builder.CloseComponent();
+
+                builder.OpenComponent<BitCopyButton>(3);
+                builder.AddComponentParameter(4, nameof(BitCopyButton.Value), "hello");
+                builder.AddComponentParameter(5, nameof(BitCopyButton.Text), "Copy");
+                builder.AddComponentParameter(6, nameof(BitCopyButton.Classes), new BitCopyButtonClassStyles { Button = new() { Root = "own-button" } });
+                builder.AddComponentParameter(7, nameof(BitCopyButton.Styles), new BitCopyButtonClassStyles { Button = new() { Root = "margin:1px" } });
+                builder.CloseComponent();
+            });
+        });
+
+        var buttons = component.FindAll(".bit-btn");
+
+        Assert.IsTrue(buttons[0].ClassList.Contains("app-button"));
+        StringAssert.Contains(buttons[0].GetAttribute("style"), "color:red");
+        StringAssert.Contains(buttons[1].GetAttribute("class"), "app-button own-button");
+        StringAssert.Contains(buttons[1].GetAttribute("style"), "color:red;margin:1px");
+    }
+
+    [TestMethod]
+    public void TheRootClassAndStyleShouldStillReplaceTheParamsOnes()
+    {
+        // Only the class-style objects merge: Class and Style are parameters like any other, which the markup outranks.
+        var component = RenderComponent<BitParams>(parameters =>
+        {
+            parameters.Add(p => p.Parameters, new List<IBitComponentParams>
+            {
+                new BitButtonParams { Class = "app-class", Style = "color:red", Classes = new() { Root = "app-root" } }
+            });
+            parameters.AddChildContent(builder =>
+            {
+                builder.OpenComponent<BitButton>(0);
+                builder.AddComponentParameter(1, nameof(BitButton.Class), "own-class");
+                builder.AddComponentParameter(2, nameof(BitButton.Style), "margin:1px");
+                builder.AddComponentParameter(3, nameof(BitButton.Classes), new BitButtonClassStyles { Root = "own-root" });
+                builder.CloseComponent();
+            });
+        });
+
+        var root = component.Find(".bit-btn");
+
+        Assert.IsTrue(root.ClassList.Contains("own-class"));
+        Assert.IsFalse(root.ClassList.Contains("app-class"));
+        StringAssert.Contains(root.GetAttribute("class"), "app-root own-root");
+        StringAssert.Contains(root.GetAttribute("style"), "margin:1px");
+        Assert.DoesNotContain("color:red", root.GetAttribute("style") ?? "");
+    }
+
+    [TestMethod]
+    public void ANestedBitParamsShouldLetAComponentStepOutOfTheOuterParamsClasses()
+    {
+        // The one way out of a merge for a part of the page: a nested params object of the same type replaces the
+        // outer one's Classes as a whole, here with none of its parts set.
+        var component = RenderComponent<BitParams>(parameters =>
+        {
+            parameters.Add(p => p.Parameters, new List<IBitComponentParams> { new BitPanelParams { Classes = new() { Body = "app-body" } } });
+            parameters.AddChildContent<BitParams>(inner =>
+            {
+                inner.Add(p => p.Parameters, new List<IBitComponentParams> { new BitPanelParams { Classes = new() } });
+                inner.AddChildContent(builder =>
+                {
+                    builder.OpenComponent<BitPanel>(0);
+                    builder.AddComponentParameter(1, nameof(BitPanel.IsOpen), true);
+                    builder.AddComponentParameter(2, nameof(BitPanel.HeaderText), "Title");
+                    builder.AddComponentParameter(3, nameof(BitPanel.Classes), new BitPanelClassStyles { Body = "chat-body" });
+                    builder.CloseComponent();
+                });
+            });
+        });
+
+        Assert.AreEqual("bit-pnl-bdy chat-body", component.Find(".bit-pnl-bdy").GetAttribute("class"));
+    }
+
+    [TestMethod]
     public void EveryClassesAndStylesOfAParamsTypeShouldMergeEveryPart()
     {
         var failures = new List<string>();
