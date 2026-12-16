@@ -37,6 +37,22 @@ public class BitCarouselItemTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitCarouselItemShouldFallBackToTheDefaultNameWhenTheFormatCannotBeFilledIn()
+    {
+        var component = RenderComponent<BitCarousel>(parameters =>
+        {
+            parameters.Add(p => p.ItemAriaLabelFormat, "Slide {2}");
+            parameters.AddChildContent<BitCarouselItem>();
+            parameters.AddChildContent<BitCarouselItem>();
+        });
+
+        var items = component.FindAll(".bit-crsi");
+
+        Assert.AreEqual("1 of 2", items[0].GetAttribute("aria-label"));
+        Assert.AreEqual("2 of 2", items[1].GetAttribute("aria-label"));
+    }
+
+    [TestMethod]
     public void BitCarouselItemShouldAddItsOwnClassAndStyleAfterThoseTheCarouselGivesItsItems()
     {
         var component = RenderComponent<BitCarousel>(parameters =>

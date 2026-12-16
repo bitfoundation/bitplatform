@@ -310,6 +310,19 @@ public class BitMenuButtonOptionTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitMenuButtonOptionSubmenuShouldGiveUpItsCheckColumnOnceItsLastCheckableChildLeavesIt()
+    {
+        var component = RenderComponent<BitMenuButtonOptionTest>(p => p.Add(c => c.ShowLine, true));
+
+        Assert.IsNotNull(SubmenuItem(component, "Bar").QuerySelector(".bit-mnb-ick"));
+
+        component.Render(p => p.Add(c => c.ShowLine, false));
+
+        // The sibling that is left no longer reserves a column nothing in its submenu needs.
+        Assert.IsNull(SubmenuItem(component, "Bar").QuerySelector(".bit-mnb-ick"));
+    }
+
+    [TestMethod]
     public void BitMenuButtonOptionOutsideAMenuButtonShouldRenderNothing()
     {
         var component = RenderComponent<BitMenuButtonOption>(parameters => parameters.Add(p => p.Text, "Alone"));

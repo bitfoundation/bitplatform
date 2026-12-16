@@ -166,6 +166,39 @@ public class BitCommandPaletteOptionTests : BunitTestContext
     }
 
     [TestMethod]
+    public void A_nested_option_follows_a_change_of_its_parent_id()
+    {
+        var id = "old";
+        RenderFragment options = b =>
+        {
+            b.OpenComponent<BitCommandPaletteOption>(0);
+            b.AddComponentParameter(1, nameof(BitCommandPaletteOption.Id), id);
+            b.AddComponentParameter(2, nameof(BitCommandPaletteOption.Title), "Parent");
+            b.AddComponentParameter(3, nameof(BitCommandPaletteOption.ChildContent), (RenderFragment)(c =>
+            {
+                c.OpenComponent<BitCommandPaletteOption>(0);
+                c.AddComponentParameter(1, nameof(BitCommandPaletteOption.Title), "Child");
+                c.CloseComponent();
+            }));
+            b.CloseComponent();
+        };
+
+        var cut = RenderInline(p => p.Add(x => x.ChildContent, options));
+        Assert.AreEqual("old.child", cut.FindComponents<BitCommandPaletteOption>()[1].Instance.CommandId);
+
+        // The child's own parameters do not change, so only its parent can tell it its id did.
+        id = "new";
+        cut.Render(p => p.Add(x => x.ChildContent, options));
+
+        cut.WaitForAssertion(() =>
+        {
+            var all = cut.FindComponents<BitCommandPaletteOption>();
+            Assert.AreEqual("new", all[0].Instance.CommandId);
+            Assert.AreEqual("new.child", all[1].Instance.CommandId);
+        });
+    }
+
+    [TestMethod]
     public async Task A_nested_page_takes_the_placeholder_and_the_multi_selection_of_its_option()
     {
         IReadOnlyList<BitCommandPaletteCommand>? applied = null;

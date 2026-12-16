@@ -263,6 +263,12 @@ public partial class BitMenuButtonOption : IDisposable
         else
         {
             ParentOption.ChildItems.Remove(this);
+
+            // The siblings that are left re-render too, so a check column only this option needed goes with it.
+            if (ParentOption._disposed is false)
+            {
+                ParentOption.InternalStateHasChanged();
+            }
         }
 
         _disposed = true;

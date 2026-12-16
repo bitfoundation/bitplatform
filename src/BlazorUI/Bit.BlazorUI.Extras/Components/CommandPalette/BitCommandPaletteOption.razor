@@ -99,7 +99,19 @@
     /// <summary>The effective command id (available after parameters are set).</summary>
     public string CommandId => _registeredId ?? Id ?? BitCommandPaletteCommandIdGenerator.FromTitle(Title, Group?.Heading, ParentItem?.CommandId);
 
-    protected override void OnParametersSet()
+    // Raised when the item's command id changed, so the items nested in it - cascaded a fixed value, and so never
+    // handed parameters again by this change - re-register under the new parent id.
+    internal event Action? CommandIdChanged;
+
+    protected override void OnInitialized()
+    {
+        if (Group is not null) Group.Changed += Register;
+        if (ParentItem is not null) ParentItem.CommandIdChanged += Register;
+    }
+
+    protected override void OnParametersSet() => Register();
+
+    private void Register()
     {
         if (Palette is null)
         {
@@ -109,7 +121,7 @@
         var signature = string.Join('\u001f', Id, Title, Subtitle, Description, Keywords, Shortcut, GlobalShortcut, IconCss, Href, NewTab,
             OnExecute.HasDelegate, KeepOpen, Priority, Disabled, DisabledReason, Destructive, ConfirmMessage, Badge, Value, Checked, Kind,
             Tags is null ? null : string.Join(',', Tags), AlwaysShow, ChildrenPlaceholder, MultiSelect, ChildContent is not null, Icon is not null,
-            Group?.Heading, Group?.Priority, ParentItem?.CommandId);
+            Group?.Heading, Group?.Priority, Group?.Tags is null ? null : string.Join(',', Group.Tags), ParentItem?.CommandId);
         if (signature == _signature)
         {
             return;
@@ -159,18 +171,27 @@
         else if (ChildContent is not null) b.Kind(BitCommandPaletteCommandKind.Page);
 
         var command = b.Build();
-        if (_registeredId is not null && _registeredId != command.Id)
+        var idChanged = _registeredId is not null && _registeredId != command.Id;
+        if (idChanged)
         {
-            Palette.RemoveDeclarative(_registeredId);
+            Palette.RemoveDeclarative(_registeredId!);
         }
 
         _registeredId = command.Id;
         Palette.AddDeclarative(command);
+
+        if (idChanged)
+        {
+            CommandIdChanged?.Invoke();
+        }
     }
 
     /// <summary>Removes the item from the palette.</summary>
     public void Dispose()
     {
+        if (Group is not null) Group.Changed -= Register;
+        if (ParentItem is not null) ParentItem.CommandIdChanged -= Register;
+
         if (_registeredId is not null)
         {
             Palette?.RemoveDeclarative(_registeredId);

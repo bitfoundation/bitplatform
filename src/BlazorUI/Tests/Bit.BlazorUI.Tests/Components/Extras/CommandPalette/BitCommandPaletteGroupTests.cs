@@ -197,6 +197,89 @@ public class BitCommandPaletteGroupTests : BunitTestContext
         });
     }
 
+    [TestMethod]
+    public void The_options_of_a_group_follow_a_change_of_its_heading()
+    {
+        var heading = "Before";
+        var cut = RenderInline(p => p.Add(x => x.ChildContent, GroupOf(() => heading, () => null, () => null, "Inside")));
+        cut.WaitForAssertion(() => AssertSequence.AreEqual(["before.inside"], cut.FindAll("[data-bit-cpl=item]").Select(r => r.GetAttribute("data-value"))));
+
+        // The option's own parameters do not change, so only the group can tell it its heading did.
+        heading = "After";
+        cut.Render(p => p.Add(x => x.ChildContent, GroupOf(() => heading, () => null, () => null, "Inside")));
+
+        cut.WaitForAssertion(() =>
+        {
+            AssertSequence.AreEqual(["after.inside"], cut.FindAll("[data-bit-cpl=item]").Select(r => r.GetAttribute("data-value")));
+            Assert.AreEqual("After", Heading(cut.Find("[data-bit-cpl=group]")));
+        });
+    }
+
+    [TestMethod]
+    public void The_options_of_a_group_follow_a_change_of_its_priority()
+    {
+        // The group's Low ranks the option that inherits it below the one keeping its own Normal.
+        int? priority = null;
+        RenderFragment content = b =>
+        {
+            b.OpenComponent<BitCommandPaletteGroup>(0);
+            b.AddComponentParameter(1, nameof(BitCommandPaletteGroup.Heading), "Tools");
+            b.AddComponentParameter(2, nameof(BitCommandPaletteGroup.Priority), priority);
+            b.AddComponentParameter(3, nameof(BitCommandPaletteGroup.ChildContent), (RenderFragment)(c =>
+            {
+                c.OpenComponent<BitCommandPaletteOption>(0);
+                c.AddComponentParameter(1, nameof(BitCommandPaletteOption.Title), "Inherits");
+                c.CloseComponent();
+                c.OpenComponent<BitCommandPaletteOption>(2);
+                c.AddComponentParameter(3, nameof(BitCommandPaletteOption.Title), "Own");
+                c.AddComponentParameter(4, nameof(BitCommandPaletteOption.Priority), BitCommandPaletteCommandPriority.Normal);
+                c.CloseComponent();
+            }));
+            b.CloseComponent();
+        };
+
+        var cut = RenderInline(p => p.Add(x => x.ChildContent, content));
+        cut.WaitForAssertion(() => AssertSequence.AreEqual(["tools.inherits", "tools.own"], cut.FindAll("[data-bit-cpl=item]").Select(r => r.GetAttribute("data-value"))));
+
+        priority = BitCommandPaletteCommandPriority.Low;
+        cut.Render(p => p.Add(x => x.ChildContent, content));
+
+        cut.WaitForAssertion(() => AssertSequence.AreEqual(["tools.own", "tools.inherits"], cut.FindAll("[data-bit-cpl=item]").Select(r => r.GetAttribute("data-value"))));
+    }
+
+    [TestMethod]
+    public async Task The_options_of_a_group_follow_a_change_of_its_tags()
+    {
+        _service.RegisterMode(new BitCommandPaletteCommandMode { Prefix = ">", Name = "Commands", Tags = ["command"] });
+
+        string[]? tags = null;
+        var cut = RenderInline(p => p.Add(x => x.ChildContent, GroupOf(() => "Build", () => null, () => tags, "Run")));
+
+        await cut.InvokeAsync(() => cut.Instance.SetQueryAsync(">"));
+        cut.WaitForAssertion(() => Assert.IsEmpty(cut.FindAll("[data-bit-cpl=item]")));
+
+        tags = ["command"];
+        cut.Render(p => p.Add(x => x.ChildContent, GroupOf(() => "Build", () => null, () => tags, "Run")));
+
+        cut.WaitForAssertion(() => AssertSequence.AreEqual(["build.run"], cut.FindAll("[data-bit-cpl=item]").Select(r => r.GetAttribute("data-value"))));
+    }
+
+    // A group whose own parameters are read when it renders, around one option whose parameters never change.
+    private static RenderFragment GroupOf(Func<string> heading, Func<int?> priority, Func<string[]?> tags, string title) => b =>
+    {
+        b.OpenComponent<BitCommandPaletteGroup>(0);
+        b.AddComponentParameter(1, nameof(BitCommandPaletteGroup.Heading), heading());
+        b.AddComponentParameter(2, nameof(BitCommandPaletteGroup.Priority), priority());
+        b.AddComponentParameter(3, nameof(BitCommandPaletteGroup.Tags), tags());
+        b.AddComponentParameter(4, nameof(BitCommandPaletteGroup.ChildContent), (RenderFragment)(c =>
+        {
+            c.OpenComponent<BitCommandPaletteOption>(0);
+            c.AddComponentParameter(1, nameof(BitCommandPaletteOption.Title), title);
+            c.CloseComponent();
+        }));
+        b.CloseComponent();
+    };
+
     private IRenderedComponent<BitCommandPalette> RenderInline(Action<ComponentParameterCollectionBuilder<BitCommandPalette>> parameters)
         => Context.Render<BitCommandPalette>(p =>
         {
