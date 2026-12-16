@@ -1587,6 +1587,13 @@ internal sealed class BmotionElementAnimationState
         // A recorded (sampled) animation is the same shape with a linear Progress: one frame per tick.
         public Dictionary<string, double[]>? Frames { get; init; }
 
+        // The offset of each entry of Frames, ascending from 0 to 1, when they aren't uniform: the author's own keyframe
+        // times, which the browser plays as the keyframes' offsets. Null for uniformly spaced frames.
+        public double[]? FrameTimes { get; init; }
+
+        /// <summary>What <paramref name="frames"/> (one of <see cref="Frames"/>) shows at eased progress <paramref name="p"/>, as the browser interpolates them.</summary>
+        internal double FrameValue(double[] frames, double p) => FrameTimes is { } times ? KeyframeLerp(frames, times, p) : KeyframeLerp(frames, p);
+
         /// <summary>
         /// The string-valued keys (colours, lengths, filters, ...): the value each shows at a progress (the same
         /// eased progress the numeric keys are sampled at), and the authored value it ends on.
@@ -1632,6 +1639,21 @@ internal sealed class BmotionElementAnimationState
             int i = (int)pos;
             if (i >= frames.Length - 1) return frames[^1];
             return frames[i] + (frames[i + 1] - frames[i]) * (pos - i);
+        }
+
+        /// <summary>
+        /// Linear interpolation across keyframes at the ascending offsets <paramref name="times"/> (from 0 to 1) at progress
+        /// <paramref name="p"/>. Where two keyframes share an offset the later one is shown from it on, as in the browser.
+        /// </summary>
+        internal static double KeyframeLerp(double[] frames, double[] times, double p)
+        {
+            if (frames.Length == 1) return frames[0];
+            p = Math.Clamp(p, 0, 1);
+            if (p >= times[^1]) return frames[^1];
+            int i = 0;
+            while (i < frames.Length - 2 && p >= times[i + 1]) i++;
+            double span = times[i + 1] - times[i];
+            return span > 0 ? frames[i] + ((frames[i + 1] - frames[i]) * ((p - times[i]) / span)) : frames[i + 1];
         }
 
         public bool AnimatesTransform
@@ -1717,7 +1739,7 @@ internal sealed class BmotionElementAnimationState
             var (from, to) = Values[key];
             var (progress, _) = SampleAtPlayed(playedMs);
             return Frames != null && Frames.TryGetValue(key, out var frames)
-                ? KeyframeLerp(frames, progress)
+                ? FrameValue(frames, progress)
                 : from + ((to - from) * progress);
         }
 
@@ -2043,7 +2065,7 @@ internal sealed class BmotionElementAnimationState
         foreach (var (key, (from, to)) in plan.Values)
         {
             double value = plan.Frames != null && plan.Frames.TryGetValue(key, out var frames)
-                ? WaapiPlan.KeyframeLerp(frames, progress)
+                ? plan.FrameValue(frames, progress)
                 : from + (to - from) * progress;
             WriteRealizedValue(key, value, markDirty: true);
             // Whatever takes the key over next (a retargeted spring) carries on at the speed the browser had it at -
