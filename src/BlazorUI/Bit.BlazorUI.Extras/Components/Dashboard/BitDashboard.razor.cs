@@ -45,7 +45,14 @@ public partial class BitDashboard : BitComponentBase
     private int[]? _watchedWidths;
     private int _band = -1;
     private bool _watchStarted;
+    // Raised by each setup of the script and each stop of it: a setup that finds it raised since it started was stopped
+    // or replaced while it was out, so the handle it brings back is no one's and is disposed rather than kept.
+    private int _watchSetup;
     private IJSObjectReference? _widthWatch;
+
+    // Raised by each layout restored, so a removal OnWidgetRemove was still deciding on is dropped: the widget it was asked
+    // about may since be another one (another kind, title or size) under the same id and reference.
+    private int _restores;
     private DotNetObjectReference<BitDashboard>? _dotnetObj;
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
@@ -244,6 +251,7 @@ public partial class BitDashboard : BitComponentBase
             restored.Add(widget);
         }
 
+        _restores++;
         Widgets.Clear();
         foreach (var widget in restored) Widgets.Add(widget);
 
@@ -405,6 +413,7 @@ public partial class BitDashboard : BitComponentBase
         if (_watchedWidths is not null && widths.SequenceEqual(_watchedWidths)) return;
         _watchedWidths = widths;
 
+        var setup = _watchSetup;
         try
         {
             if (widths.Length == 0)
@@ -428,11 +437,13 @@ public partial class BitDashboard : BitComponentBase
             if (_watchStarted) return;
 
             _watchStarted = true;
+            setup = ++_watchSetup;
             _dotnetObj ??= DotNetObjectReference.Create(this);
             var watch = await _js.BitDashboardObserve(RootElement, _dotnetObj, widths);
 
-            // Disposed while the setup was out: DisposeAsync had nothing to stop, so this stops it.
-            if (IsDisposed)
+            // Disposed, or stopped (the breakpoints gone, and maybe back with a setup of their own) while the setup was
+            // out: nothing else will stop this script, so this does.
+            if (IsDisposed || setup != _watchSetup)
             {
                 await watch.InvokeVoidAsync("dispose");
                 await watch.DisposeAsync();
@@ -441,16 +452,26 @@ public partial class BitDashboard : BitComponentBase
             _widthWatch = watch;
 
             // Widths changed while the setup was out: the script is handed them now.
-            if (_watchedWidths.SequenceEqual(widths) is false)
+            if (_watchedWidths is { } latest && latest.SequenceEqual(widths) is false)
             {
-                await watch.InvokeVoidAsync("update", _watchedWidths.ToJsList());
+                await watch.InvokeVoidAsync("update", latest.ToJsList());
             }
         }
-        catch (JSDisconnectedException) { } // we can ignore this exception here
+        catch (JSDisconnectedException)
+        {
+            // The connection dropped while the call was out: unless a later setup or stop took over since, what was asked
+            // is forgotten, so a render once it is back asks again rather than keep a script that never started.
+            if (setup == _watchSetup)
+            {
+                _watchedWidths = null;
+                if (_widthWatch is null) _watchStarted = false;
+            }
+        }
     }
 
     private async Task StopWatchingWidthAsync()
     {
+        _watchSetup++;
         _watchStarted = false;
         if (_widthWatch is null) return;
 
@@ -519,6 +540,8 @@ public partial class BitDashboard : BitComponentBase
     private void Resync()
     {
         _given.Clear();
+        // Cleared as well: with no widget to show, Distribute finds the cleared list already right and leaves this one.
+        _view.Clear();
         Distribute();
     }
 
@@ -570,8 +593,9 @@ public partial class BitDashboard : BitComponentBase
         if (CanEdit is false) return;
 
         var args = new BitDashboardWidgetRemoveEventArgs(widget);
+        var restores = _restores;
         await OnWidgetRemove.InvokeAsync(args);
-        if (args.Cancel || CanEdit is false) return;
+        if (args.Cancel || CanEdit is false || restores != _restores) return;
 
         var at = IndexIn(Widgets!, widget);
         if (at < 0) return;

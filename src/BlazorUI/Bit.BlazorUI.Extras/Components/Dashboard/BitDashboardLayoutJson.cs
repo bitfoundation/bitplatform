@@ -42,6 +42,10 @@ internal static class BitDashboardLayoutJson
         var layout = JsonSerializer.Deserialize(json, BitDashboardJsonContext.Default.BitDashboardJsonLayout)
             ?? throw new JsonException("The JSON is not a dashboard layout.");
 
+        // An empty list is a layout of no widgets; no list at all is JSON of something else, and restoring it would empty the
+        // dashboard.
+        if (layout.Widgets is null) throw new JsonException("The JSON is not a dashboard layout: it has no widgets.");
+
         // A layout without a version is read as one of this release's.
         var version = layout.V ?? BitDashboardLayout.CurrentVersion;
         if (version > BitDashboardLayout.CurrentVersion)
@@ -55,7 +59,7 @@ internal static class BitDashboardLayoutJson
             Version = version,
             Widgets =
             [
-                .. (layout.Widgets ?? []).Where(w => w is not null).Select(w => new BitDashboardWidget
+                .. layout.Widgets.Where(w => w is not null).Select(w => new BitDashboardWidget
                 {
                     Id = w!.Id ?? "",
                     Kind = w.Kind ?? "",

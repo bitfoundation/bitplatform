@@ -32,7 +32,7 @@ public class BitDashboardLayout
     /// Reads a layout <see cref="ToJson"/> wrote (or JSON of the same form). It reads the members it knows and skips the
     /// others, so a layout written by a later release of the same version reads too.
     /// </summary>
-    /// <exception cref="JsonException">The string is not JSON of this form.</exception>
+    /// <exception cref="JsonException">The string is not JSON of this form, or has no <c>widgets</c> (an empty one is a layout of no widgets).</exception>
     /// <exception cref="NotSupportedException">
     /// The layout's version is newer than <see cref="CurrentVersion"/>: a later release wrote it, and this one cannot
     /// tell what it holds.
