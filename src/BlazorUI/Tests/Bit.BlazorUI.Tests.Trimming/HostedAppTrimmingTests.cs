@@ -1,5 +1,7 @@
 ﻿using System.Globalization;
 using System.IO.Compression;
+using System.Text.RegularExpressions;
+using Bit.BlazorUI.Build;
 using Bit.BlazorUI.Tests.Trimming.Infrastructure;
 
 namespace Bit.BlazorUI.Tests.Trimming;
@@ -114,6 +116,168 @@ public sealed class HostedAppTrimmingTests
         var (_, assets) = publish.ReadServiceWorkerManifest();
         Assert.IsTrue(assets.ContainsKey(ScriptBundle), "The manifest does not list the trimmed script bundle.");
         Assert.IsFalse(assets.Keys.Any(url => url.StartsWith(Leaflet, StringComparison.Ordinal)), "The manifest lists Leaflet, which the app does not use.");
+    }
+
+    // The icon stylesheets of Bit.BlazorUI.Icons the client's host page links (Fabric MDL2's and the Material set's), and the
+    // four it does not, each with the font it loads.
+    private static readonly (string Stylesheet, string Font)[] LinkedIconSets =
+    [
+        ("styles/bit.blazorui.icons.css", "fonts/FabMDL2."),
+        ("styles/bit.blazorui.icons.material.css", "fonts/MaterialSymbolsOutlined."),
+    ];
+
+    private static readonly (string Stylesheet, string Font)[] UnlinkedIconSets =
+    [
+        ("styles/bit.blazorui.icons.fluent.css", "fonts/FluentSystemIcons-Resizable."),
+        ("styles/bit.blazorui.icons.phosphor.css", "fonts/Phosphor-Regular."),
+        ("styles/bit.blazorui.icons.fontawesome.css", "fonts/FAFree."),
+        ("styles/bit.blazorui.icons.bootstrap.css", "fonts/bootstrap-icons."),
+    ];
+
+    private const string Icons = "_content/Bit.BlazorUI.Icons/";
+
+    [TestMethod]
+    [DataRow("bundles")]
+    [DataRow("lazy")]
+    [DataRow("standalone")]
+    [DataRow("base-path")]
+    public void AnIconSetTheAppDoesNotLinkShouldNeitherBePublishedNorListedForTheServiceWorker(string scenario)
+    {
+        // A fully offline PWA downloads every file its manifest lists as it installs: an icon stylesheet the app links none of,
+        // and the font it loads, would be bytes every installation pays for and no page ever uses.
+        var publish = Of(scenario);
+        publish.AssertSucceeded();
+        publish.AssertServiceWorkerListsWhatIsServed(scenario == "base-path" ? ClientBasePath : "");
+
+        var published = PublishedIconFiles(publish);
+        var (_, assets) = publish.ReadServiceWorkerManifest(scenario == "base-path" ? ClientBasePath : "");
+        var listed = assets.Keys.Where(url => url.Contains(Icons, StringComparison.Ordinal)).Select(url => url[(url.IndexOf(Icons, StringComparison.Ordinal) + Icons.Length)..]).ToList();
+
+        foreach (var (stylesheet, font) in UnlinkedIconSets)
+        {
+            Assert.IsFalse(published.Any(f => f.StartsWith(stylesheet, StringComparison.Ordinal) || f.StartsWith(font, StringComparison.Ordinal)),
+                           $"The publish serves {stylesheet} or its font, which the app links none of: {string.Join(", ", published)}");
+            Assert.IsFalse(listed.Any(f => f.StartsWith(stylesheet, StringComparison.Ordinal) || f.StartsWith(font, StringComparison.Ordinal)),
+                           $"The service worker is told to install {stylesheet} or its font, which the app links none of: {string.Join(", ", listed)}");
+        }
+
+        foreach (var (stylesheet, font) in LinkedIconSets)
+        {
+            Assert.IsTrue(published.Contains(stylesheet) && published.Any(f => f.StartsWith(font, StringComparison.Ordinal) && f.EndsWith(".woff2", StringComparison.Ordinal)),
+                          $"The publish left out {stylesheet} or its font, which the app links: {string.Join(", ", published)}");
+            Assert.IsTrue(listed.Contains(stylesheet) && listed.Any(f => f.StartsWith(font, StringComparison.Ordinal)),
+                          $"The service worker is not told to install {stylesheet} or its font, which the app links: {string.Join(", ", listed)}");
+        }
+
+        // Said where the publish says what it did, once per stylesheet left out - by the server, not by the client it publishes.
+        foreach (var (stylesheet, _) in UnlinkedIconSets)
+        {
+            Assert.AreEqual(1, Regex.Count(publish.Output, $@"Bit\.BlazorUI: Bit\.BlazorUI\.Icons/{Regex.Escape(stylesheet)} -> left out with fonts/"),
+                            $"The publish does not say once that it left {stylesheet} out:\n{publish.Output[^Math.Min(publish.Output.Length, 4000)..]}");
+        }
+    }
+
+    [TestMethod]
+    public void AnIconSetABitBlazorUIAssetItemNamesShouldBeKeptWhereTheAppLinksItByNoNameItsCodeHolds()
+    {
+        // An app putting the link together at run time (a choice of icon set read from a setting) names the stylesheet in an
+        // item, as it names a script or a component stylesheet its code does not show.
+        var publish = Publisher.Publish(Publisher.Hosted, "BitBlazorUITrimAssets=true", "HostedAssets=bit.blazorui.icons.phosphor.css");
+        publish.AssertSucceeded();
+        publish.AssertServiceWorkerListsWhatIsServed();
+
+        var published = PublishedIconFiles(publish);
+        Assert.IsTrue(published.Contains("styles/bit.blazorui.icons.phosphor.css") && published.Any(f => f.StartsWith("fonts/Phosphor-Regular.", StringComparison.Ordinal)),
+                      $"The item did not keep the Phosphor set: {string.Join(", ", published)}");
+        Assert.IsFalse(published.Any(f => f.StartsWith("styles/bit.blazorui.icons.fluent.css", StringComparison.Ordinal)), "The item kept a set it does not name.");
+
+        var (_, assets) = publish.ReadServiceWorkerManifest();
+        Assert.IsTrue(assets.ContainsKey(Icons + "styles/bit.blazorui.icons.phosphor.css"), "The service worker is not told to install the set the item keeps.");
+    }
+
+    [TestMethod]
+    public void AnIconSetShouldBePublishedWholeWhereTheTrimmingOfFilesNothingLoadsIsOff()
+    {
+        // BitBlazorUITrimVendorAssets is the switch for the files nothing the app can run loads: off, every icon set stays.
+        var publish = Publisher.Publish(Publisher.Hosted, "BitBlazorUITrimAssets=true", "BitBlazorUITrimVendorAssets=false");
+        publish.AssertSucceeded();
+        publish.AssertServiceWorkerListsWhatIsServed();
+
+        var published = PublishedIconFiles(publish);
+        foreach (var (stylesheet, font) in UnlinkedIconSets.Concat(LinkedIconSets))
+        {
+            Assert.IsTrue(published.Contains(stylesheet) && published.Any(f => f.StartsWith(font, StringComparison.Ordinal)), $"{stylesheet} or its font was left out with the switch off.");
+        }
+        Assert.IsFalse(publish.Output.Contains("-> left out with fonts/", StringComparison.Ordinal), "An icon stylesheet was left out with the switch off.");
+    }
+
+    [TestMethod]
+    public void EveryIconSetShouldBePublishedWhereNoAssemblyOfTheAppIsRead()
+    {
+        // The scan off and the components named: the App.razor that links an icon stylesheet is compiled into the app's
+        // assembly, which nothing reads, so no icon stylesheet can be told unlinked.
+        var publish = Publisher.Publish(Publisher.Hosted, "BitBlazorUITrimAssets=true", "BitBlazorUIScan=None", "HostedComponents=BitButton");
+        publish.AssertSucceeded();
+        publish.AssertServiceWorkerListsWhatIsServed();
+
+        var published = PublishedIconFiles(publish);
+        foreach (var (stylesheet, font) in UnlinkedIconSets.Concat(LinkedIconSets))
+        {
+            Assert.IsTrue(published.Contains(stylesheet) && published.Any(f => f.StartsWith(font, StringComparison.Ordinal)),
+                          $"{stylesheet} or its font was left out, though nothing of the app's assemblies was read: {string.Join(", ", published)}");
+        }
+        Assert.IsFalse(publish.Output.Contains("-> left out with fonts/", StringComparison.Ordinal), "An icon stylesheet was left out where the app's assemblies were not read.");
+    }
+
+    [TestMethod]
+    public void AnIconFontAStylesheetOfTheAppLoadsShouldBeKept()
+    {
+        // A stylesheet of the app's own drawing glyphs by codepoint loads the font in an @font-face of its own, and links no
+        // icon stylesheet: the font's name keeps the font, whole, and the stylesheet nothing links is still left out.
+        var fonts = Path.Combine(Publisher.PackageFolder("Bit.BlazorUI.Icons"), "wwwroot", "fonts");
+        var fluentFont = Path.GetFileName(Directory.EnumerateFiles(fonts, "FluentSystemIcons-Resizable.*.woff2").Single());
+        var css = Path.Combine(Path.GetTempPath(), "bit-blazorui-trimming", "hosted-app-font", "app-font.css");
+        Directory.CreateDirectory(Path.GetDirectoryName(css)!);
+        File.WriteAllText(css, $"@font-face {{ font-family: app-icons; src: url('_content/Bit.BlazorUI.Icons/fonts/{fluentFont}') format('woff2'); }}\n.app-add::before {{ font-family: app-icons; content: \"\\F109\"; }}\n");
+
+        var publish = Publisher.Publish(Publisher.Hosted, "BitBlazorUITrimAssets=true", $"HostedScanFiles={css}");
+        publish.AssertSucceeded();
+
+        var published = PublishedIconFiles(publish);
+        Assert.IsTrue(published.Contains("fonts/" + fluentFont), $"The Fluent font, which a stylesheet of the app loads, was left out: {string.Join(", ", published)}");
+        CollectionAssert.AreEqual(File.ReadAllBytes(Path.Combine(fonts, fluentFont)), File.ReadAllBytes(publish.GetAssetPath("Bit.BlazorUI.Icons", "fonts/" + fluentFont)), "The Fluent font the app loads itself was not published whole.");
+        Assert.IsFalse(published.Any(f => f.StartsWith("styles/bit.blazorui.icons.fluent.css", StringComparison.Ordinal)), "The Fluent stylesheet, which nothing links, was kept for its font.");
+        StringAssert.Contains(publish.Output, $"Bit.BlazorUI: Bit.BlazorUI.Icons/styles/bit.blazorui.icons.fluent.css -> left out, keeping fonts/{fluentFont}, which the app loads itself");
+        Assert.IsFalse(published.Any(f => f.StartsWith("styles/bit.blazorui.icons.phosphor.css", StringComparison.Ordinal)), "A set nothing names was kept.");
+    }
+
+    [TestMethod]
+    public void AnExplicitIconOfASetLeftOutShouldStillNameAnIcon()
+    {
+        // A codepoint only the Fluent set draws, which the app does not link: the item names an icon of the package all the
+        // same, and keeps its name in the sets the app links.
+        var assets = PackageAssets.Load(Path.Combine(Publisher.PackageFolder("Bit.BlazorUI.Icons"), "obj", "bit-assets"));
+        List<KeyValuePair<string, string>> RulesOf(string stylesheet) => AssetComposer.ReadGlyphs(assets, assets.IconSets.Single(s => s.Bundle == stylesheet)).Rules;
+
+        var linked = LinkedIconSets.SelectMany(s => RulesOf(s.Stylesheet)).SelectMany(r => IconFontSubsetter.Codepoints(r.Value)).ToHashSet();
+        var (name, codepoint) = RulesOf("styles/bit.blazorui.icons.fluent.css")
+            .SelectMany(r => IconFontSubsetter.Codepoints(r.Value).Select(c => (r.Key, Codepoint: c)))
+            .First(g => linked.Contains(g.Codepoint) is false);
+
+        var publish = Publisher.Publish(Publisher.Hosted, "BitBlazorUITrimAssets=true", "BitBlazorUITrimIcons=Explicit", $"HostedIcons=U+{codepoint:X4}");
+        publish.AssertSucceeded();
+
+        Assert.IsFalse(publish.Output.Contains("names no icon", StringComparison.Ordinal), $"U+{codepoint:X4}, a glyph of the Fluent set, named no icon.");
+        StringAssert.Contains(publish.ReadAsset("Bit.BlazorUI.Icons", "styles/bit.blazorui.icons.css"), $".bit-icon--{name}:", $"{name}, which U+{codepoint:X4} names, was not kept in the Fabric MDL2 set.");
+    }
+
+    // The files of Bit.BlazorUI.Icons the publish serves, compressed copies included, relative to the package's folder.
+    private static List<string> PublishedIconFiles(PublishResult publish)
+    {
+        var folder = publish.GetAssetPath("Bit.BlazorUI.Icons", "");
+        return Directory.Exists(folder)
+            ? [.. Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(folder, f).Replace('\\', '/'))]
+            : [];
     }
 
     [TestMethod]

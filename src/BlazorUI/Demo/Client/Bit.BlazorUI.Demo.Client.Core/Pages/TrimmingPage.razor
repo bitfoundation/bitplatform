@@ -68,12 +68,12 @@
                             </tr>
                             <tr>
                                 <th scope="row">Icons</th>
-                                <td><code>bit.blazorui.icons.css</code> (Bit.BlazorUI.Icons)</td>
+                                <td><code>bit.blazorui.icons.css</code>, and <code>bit.blazorui.icons.fluent.css</code>, <code>.material.css</code>, <code>.phosphor.css</code>, <code>.fontawesome.css</code> and <code>.bootstrap.css</code> (Bit.BlazorUI.Icons)</td>
                                 <td>The glyphs whose names the app's code holds - only when asked for, see <BitLink Href="/trimming#icons">Icons</BitLink></td>
                             </tr>
                             <tr>
                                 <th scope="row">Vendor files</th>
-                                <td>Legacy: <code>pdf.js</code>, <code>quilljs</code>, <code>chart.js</code>, <code>marked</code>; Extras: <code>leaflet</code>, <code>openlayers</code>, <code>flags</code></td>
+                                <td>Legacy: <code>pdf.js</code>, <code>quilljs</code>, <code>chart.js</code>, <code>marked</code>; Extras: <code>leaflet</code>, <code>openlayers</code>, <code>flags</code>; Icons: each icon stylesheet with its font</td>
                                 <td>Left out of the publish wherever nothing the app can run loads them</td>
                             </tr>
                             <tr>
@@ -174,12 +174,12 @@ Bit.BlazorUI: _content/Bit.BlazorUI.Legacy/pdf.js/ -> left out (2 files): nothin
                             <tr>
                                 <th scope="row"><code>BitBlazorUITrimVendorAssets</code></th>
                                 <td><code>BitBlazorUITrimAssets</code></td>
-                                <td>The vendor folders nothing the app can run loads. This is the size of the publish, not of a page: a vendor file is never downloaded unless something asks for it.</td>
+                                <td>The vendor folders nothing the app can run loads, and the icon stylesheets of Bit.BlazorUI.Icons the app links none of, with their fonts (<a href="#unlinked-icon-sets">Icon sets the app does not link</a>). A vendor file is never downloaded unless something asks for it, so for a page this is the size of the publish - but a PWA that works offline installs every file the publish lists.</td>
                             </tr>
                             <tr>
                                 <th scope="row"><code>BitBlazorUITrimIcons</code></th>
                                 <td><code>false</code>, whatever the others say</td>
-                                <td><code>bit.blazorui.icons.css</code> and its font, down to the glyphs the code names - or with <code>Explicit</code>, the ones you list (<a href="#icons">Icons</a>).</td>
+                                <td>Each icon stylesheet of Bit.BlazorUI.Icons and its font, down to the glyphs the code names - or with <code>Explicit</code>, the ones you list (<a href="#icons">Icons</a>).</td>
                             </tr>
                             <tr>
                                 <th scope="row"><code>BitBlazorUITrimIconFont</code></th>
@@ -325,11 +325,11 @@ Bit.BlazorUI: _content/Bit.BlazorUI.Legacy/pdf.js/ -> left out (2 files): nothin
                             </tr>
                             <tr>
                                 <th scope="row"><code>BitBlazorUIAsset</code></th>
-                                <td>A script by its TypeScript file's name (<code>Callouts</code>, <code>BitTheme</code>, <code>Utils.Escape</code>), with every script it uses; or a component stylesheet by its .scss file's name (<code>BitButton</code>), alone - for markup of your own using a component's classes without the component. Name a component in <code>BitBlazorUIComponent</code> when you want everything it needs. The names are in each package's <code>buildTransitive/bit-assets/scripts.json</code> and <code>styles.json</code>.</td>
+                                <td>A script by its TypeScript file's name (<code>Callouts</code>, <code>BitTheme</code>, <code>Utils.Escape</code>), with every script it uses; or a component stylesheet by its .scss file's name (<code>BitButton</code>), alone - for markup of your own using a component's classes without the component. Name a component in <code>BitBlazorUIComponent</code> when you want everything it needs. The names are in each package's <code>buildTransitive/bit-assets/scripts.json</code> and <code>styles.json</code>. Or an icon stylesheet of Bit.BlazorUI.Icons (<code>bit.blazorui.icons.fluent.css</code>), which keeps it and its font where the app links it by a name its code does not hold.</td>
                             </tr>
                             <tr>
                                 <th scope="row"><code>BitBlazorUIIcon</code></th>
-                                <td>A glyph of Bit.BlazorUI.Icons, with <code>BitBlazorUITrimIcons</code> on, by its name (<code>Add</code>) or its codepoint (<code>U+E710</code>, <code>\E710</code>, <code>0xE710</code>) - the icon names that come from data, the glyphs a stylesheet of your own draws from the font. With <code>Explicit</code>, the whole of the icons kept. With the switch off the stylesheet is published whole, and the publish says in a line of its own that the items kept nothing.</td>
+                                <td>A glyph of Bit.BlazorUI.Icons, with <code>BitBlazorUITrimIcons</code> on, by its name (<code>Add</code>) or its codepoint (<code>U+E710</code>, <code>\E710</code>, <code>0xE710</code>), which keeps that icon in every icon set of the package - the icon names that come from data, the glyphs a stylesheet of your own draws from the font. With <code>Explicit</code>, the whole of the icons kept. With the switch off the stylesheet is published whole, and the publish says in a line of its own that the items kept nothing.</td>
                             </tr>
                             <tr>
                                 <th scope="row"><code>BitBlazorUIScanFile</code></th>
@@ -365,8 +365,10 @@ Bit.BlazorUI: _content/Bit.BlazorUI.Legacy/pdf.js/ -> left out (2 files): nothin
                     <code>BitIconName.Add</code> is a constant, so its value is a string literal of your own code -
                     whether a name stands alone, after the class prefix (<code>bit-icon--Add</code>), or as one word of a
                     longer string, and the ones <code>&lt;BitBlazorUIIcon&gt;</code> lists. An app whose menu comes from a
-                    database, or that lets users pick an icon, lists those. Icons listed without Bit.BlazorUI.Icons
-                    referenced are a warning (<code>BITBLAZORUI003</code>).
+                    database, or that lets users pick an icon, lists those. The stylesheets of the other icon
+                    sets (<code>bit.blazorui.icons.fluent.css</code>, <code>.material.css</code>, <code>.phosphor.css</code>,
+                    <code>.fontawesome.css</code>, <code>.bootstrap.css</code>), which re-draw the same names, keep their
+                    glyphs of the very icons kept. Icons listed without Bit.BlazorUI.Icons referenced are a warning (<code>BITBLAZORUI003</code>).
                 </BitText>
 
                 <DocSection Level="3" Id="icons-explicit" Title="Listing every icon yourself">
@@ -378,7 +380,8 @@ Bit.BlazorUI: _content/Bit.BlazorUI.Legacy/pdf.js/ -> left out (2 files): nothin
                         with no other signal - even where a scan or a trimmed publish has nothing to tell it - and a list
                         naming nothing keeps no icon, and says so (<code>BITBLAZORUI007</code>). The icons the core
                         components draw themselves (a dropdown's chevron) need no listing: where the cut font leaves them
-                        out, they are drawn from the core's own.
+                        out, they are drawn from the core's own - in its Fabric glyph, so an app drawing another icon set
+                        (<code>bit-icons="fluent"</code>, ...) lists them for that set's glyph.
                     </BitText>
                     <BitText Element="p">
                         An icon is listed by its name, or by its codepoint - what a stylesheet of your own drawing the glyph
@@ -395,9 +398,14 @@ Bit.BlazorUI: _content/Bit.BlazorUI.Legacy/pdf.js/ -> left out (2 files): nothin
 
                 <DocSection Level="3" Id="icons-font" Title="The icon font">
                     <BitText Element="p">
-                        The font the stylesheet loads (<code>fonts/FabMDL2.4.66.woff2</code>, 176,604 bytes) is cut down to
-                        the glyphs kept, and served at its own URL like the trimmed bundles - a few dozen icons are a few
-                        kilobytes. <code>BitBlazorUITrimIconFont</code> says how:
+                        The font each stylesheet loads (<code>fonts/FabMDL2.4.66.woff2</code>, 176,604 bytes;
+                        <code>fonts/FluentSystemIcons-Resizable.1.1.348.woff2</code>, 52,792 bytes;
+                        <code>fonts/MaterialSymbolsOutlined.2.978.woff2</code>, 33,524 bytes;
+                        <code>fonts/Phosphor-Regular.2.1.2.woff2</code>, 42,000 bytes;
+                        <code>fonts/FAFree.7.3.1.woff2</code>, 27,308 bytes;
+                        <code>fonts/bootstrap-icons.1.13.2.woff2</code>, 39,144 bytes) is cut down to the glyphs kept,
+                        and served at its own URL like the trimmed bundles - a few dozen icons are a few kilobytes.
+                        <code>BitBlazorUITrimIconFont</code> says how:
                     </BitText>
                     <ul>
                         <li><code>Auto</code> - the default. On Node.js, and where that fails, on .NET - said in a line of its own, since that font is a little larger.</li>
@@ -433,6 +441,41 @@ Bit.BlazorUI: _content/Bit.BlazorUI.Legacy/pdf.js/ -> left out (2 files): nothin
                     the app's own markup links a file of it. Otherwise the whole folder, its compressed copies and its
                     endpoints are left out of the publish (<code>BitBlazorUITrimVendorAssets</code>).
                 </BitText>
+
+                <DocSection Level="3" Id="unlinked-icon-sets" Title="Icon sets the app does not link">
+                    <BitText Element="p">
+                        Bit.BlazorUI.Icons ships six icon stylesheets, each with a font of its own: Fabric MDL2's
+                        (<code>bit.blazorui.icons.css</code>) and the Fluent, Material, Phosphor, Font Awesome and
+                        Bootstrap sets that re-draw the same names. An app links one or two of them. Under the same
+                        switch, an icon stylesheet is kept wherever the app's markup or code names its file
+                        (<code>&lt;link href="_content/Bit.BlazorUI.Icons/styles/bit.blazorui.icons.material.css"&gt;</code>
+                        in the host page or <code>App.razor</code>) or turns its set on (<code>bit-icons="material"</code>);
+                        otherwise it, its font, their compressed copies and their endpoints are left out of the publish,
+                        and out of the service worker's list of what to install - so a PWA that works offline downloads
+                        no font the app never draws. The publish says so for each one
+                        (<code>Bit.BlazorUI.Icons/styles/bit.blazorui.icons.fluent.css -&gt; left out with fonts/...</code>).
+                        A font the app's code or markup names (a stylesheet of its own loading
+                        <code>FabMDL2.4.66.woff2</code> in an <code>@@font-face</code> of its own) is kept, whole, even
+                        where its stylesheet is left out.
+                    </BitText>
+                    <BitText Element="p">
+                        Only a publish that read the app's own assemblies - a trimmed one, or a scan - leaves an icon
+                        stylesheet out: <code>App.razor</code> is compiled into them, so where the scan is off
+                        (<code>BitBlazorUIScan</code> <code>None</code>) every icon stylesheet is published. An item
+                        listing an icon by a name or codepoint of a set left out still names an icon of the package.
+                    </BitText>
+                    <BitText Element="p">
+                        An app that puts the link together at run time - an icon set read from a setting - names the
+                        stylesheets it may link, since no publish can read that:
+                    </BitText>
+                    <BitCodeBlock Language="xml" ShowLanguage="false">&lt;ItemGroup>
+    &lt;BitBlazorUIAsset Include="bit.blazorui.icons.fluent.css;bit.blazorui.icons.material.css" />
+&lt;/ItemGroup></BitCodeBlock>
+                    <BitText Element="p">
+                        A stylesheet of the app's own that <code>@@import</code>s one is read where it is named in a
+                        <code>&lt;BitBlazorUIScanFile&gt;</code> item.
+                    </BitText>
+                </DocSection>
             </DocSection>
 
             <DocSection Id="lazy-scripts" Title="Lazy scripts"
@@ -1064,11 +1107,11 @@ var lazy = BitBlazorUIScripts.LazyScriptsEnabled;</BitCodeBlock>
                             </tr>
                             <tr>
                                 <th scope="row"><code>BitBlazorUIAsset</code></th>
-                                <td>Script names (TypeScript file names) and component stylesheet names (.scss file names)</td>
+                                <td>Script names (TypeScript file names), component stylesheet names (.scss file names) and icon stylesheets of Bit.BlazorUI.Icons (<code>bit.blazorui.icons.fluent.css</code>)</td>
                             </tr>
                             <tr>
                                 <th scope="row"><code>BitBlazorUIIcon</code></th>
-                                <td>Glyph names of Bit.BlazorUI.Icons</td>
+                                <td>Glyph names and codepoints of Bit.BlazorUI.Icons</td>
                             </tr>
                             <tr>
                                 <th scope="row"><code>BitBlazorUIScanFile</code></th>

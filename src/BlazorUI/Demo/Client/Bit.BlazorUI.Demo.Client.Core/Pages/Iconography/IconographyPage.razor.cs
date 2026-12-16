@@ -66,6 +66,28 @@ public partial class IconographyPage
         ("Error", BitColor.Error),
     ];
 
+    // The names the "Other icon sets" section compares across the sets: the icons the components draw on their own first
+    // (their chevrons, checkmarks, close buttons and status icons), then the ones apps name most.
+    private static readonly string[] compareIcons =
+    [
+        "ChevronDown", "ChevronRight", "Accept", "Cancel", "Search", "Add", "Delete", "Edit", "More", "Info", "Warning",
+        "ErrorBadge", "Completed", "FavoriteStar", "Like", "View", "Hide3", "Play", "Pause", "Calendar", "Clock", "Home",
+        "Settings", "Mail", "Contact", "Save", "Download", "Upload", "Share", "Filter", "Refresh", "Lock",
+    ];
+
+    // The icons each set's section draws in a row, regular and filled.
+    private static readonly string[] stripIcons =
+    [
+        "Home", "Search", "Add", "Delete", "Edit", "Settings", "Mail", "Calendar", "FavoriteStar", "Like", "Contact", "Lock",
+    ];
+
+    private static readonly List<BitDropdownItem<string>> designSystems =
+    [
+        new() { Text = "Fluent 2", Value = "fluent" },
+        new() { Text = "Material 3", Value = "material" },
+        new() { Text = "Bootstrap", Value = "bootstrap" },
+    ];
+
     private static readonly (string Label, BitVariant Value)[] previewVariants =
     [
         ("Text", BitVariant.Text),
@@ -78,6 +100,14 @@ public partial class IconographyPage
     private string? _category;
     private int _cellIndex = 1;
     private bool _showNames;
+
+    // The icon set the browser draws in, whether it draws the filled glyphs, and whether it shows only the names that set
+    // re-draws; and the set of the components' preview and the comparison's filled switch, in the "Other icon sets" section.
+    private IconSetInfo _iconSet = IconSetCatalog.Sets[0];
+    private bool _showFilled;
+    private bool _onlyDrawn;
+    private IconSetInfo _componentsSet = IconSetCatalog.Sets[1];
+    private bool _compareFilled;
     private bool _isBuilt;
 
     /// <summary>What the term and the category between them have left: the icons on show.</summary>
@@ -115,7 +145,7 @@ public partial class IconographyPage
 
     private IconCell Cell => cells[_cellIndex];
 
-    private bool IsFiltered => _query.HasValue() || _category is not null;
+    private bool IsFiltered => _query.HasValue() || _category is not null || (_onlyDrawn && _iconSet.IsFabric is false);
 
 
     /// <summary>The term to open filtered by, so that a search can be linked and reloaded.</summary>
@@ -267,6 +297,7 @@ public partial class IconographyPage
     {
         _query = null;
         _category = null;
+        _onlyDrawn = false;
         Rebuild();
         SyncUrl();
     }
@@ -288,6 +319,24 @@ public partial class IconographyPage
         _showNames = _showNames is false;
     }
 
+    private void SelectIconSet(IconSetInfo set)
+    {
+        _iconSet = set;
+        if (set.IsFabric) _showFilled = _onlyDrawn = false;
+        Rebuild();
+    }
+
+    private void ToggleFilled()
+    {
+        _showFilled = _showFilled is false;
+    }
+
+    private void ToggleOnlyDrawn()
+    {
+        _onlyDrawn = _onlyDrawn is false;
+        Rebuild();
+    }
+
     /// <summary>
     /// Rebuilds what is on show from the current term and category. It runs the whole set through a
     /// ranking pass, which at two thousand short strings is cheap enough to do on every keystroke -
@@ -296,6 +345,7 @@ public partial class IconographyPage
     private void Rebuild()
     {
         var matches = IconCatalog.Search(_query);
+        if (_onlyDrawn && _iconSet.IsFabric is false) matches = [.. matches.Where(i => IconSetCatalog.Draws(_iconSet.Id, i.Name))];
 
         _totalCount = matches.Count;
 
