@@ -14,7 +14,8 @@ namespace Bit.BlazorUI.Tests.Components.Extras.Dashboard;
 /// dashboard is edited; a widget's header (its title as a heading, the app's actions); a move - driven as the browser
 /// layer reports one, through the layout's sortable - reordering the app's list around the widgets not shown, and a
 /// resize within the kind's limits, each raised before WidgetsChanged; hiding and removing a widget; the catalog showing a
-/// hidden one again and adding one of a kind; widgets of an unknown kind; and the markup.
+/// hidden one again and adding one of a kind; the layout taken, restored, written and read as JSON; the columns following
+/// the band of the dashboard's width; widgets of an unknown kind; and the markup.
 /// </summary>
 [TestClass]
 public class BitDashboardTests : BitSortableTestContext
@@ -264,6 +265,126 @@ public class BitDashboardTests : BitSortableTestContext
         Assert.IsEmpty(dashboard.FindAll(".bit-dsb-ctb"));
         Assert.AreSequenceEqual(["open True", "changed", "add tasks", "changed", "add orders", "changed", "add visitors", "editing False", "open False"], raised);
     }
+
+    [TestMethod]
+    public async Task TheLayout_IsTaken_AndRestoredSilently()
+    {
+        var widgets = Widgets();
+        var changed = 0;
+        var dashboard = RenderDashboard(widgets, p => p.Add(c => c.WidgetsChanged, _ => changed++));
+
+        var saved = dashboard.Instance.GetLayout();
+        Assert.AreEqual(BitDashboardLayout.CurrentVersion, saved.Version);
+        Assert.AreSequenceEqual(["w1", "w2", "w3", "w4", "w5"], saved.Widgets.Select(w => w.Id).ToList());
+        // Copies: changing them changes nothing on the dashboard.
+        Assert.AreNotSame(widgets[0], saved.Widgets[0]);
+        saved.Widgets[0].Title = "Income";
+        Assert.IsNull(widgets[0].Title);
+
+        // Restored: its order, sizes, titles and hidden ones; the widgets the dashboard has are kept and changed.
+        var w1 = widgets[0];
+        var layout = new BitDashboardLayout
+        {
+            Widgets =
+            [
+                new() { Id = "w3", Kind = "visitors", Hidden = true },
+                new() { Id = "w1", Kind = "revenue", Title = "Income", Columns = 3, Rows = 0 },
+                new() { Id = "w1", Kind = "orders" },
+                new() { Id = "", Kind = "orders" },
+                new() { Id = "w9", Kind = "weather" },
+                new() { Id = "w6", Kind = "tasks", Rows = 2 },
+            ]
+        };
+        await dashboard.InvokeAsync(() => dashboard.Instance.ApplyLayoutAsync(layout));
+
+        Assert.AreSequenceEqual(["w3", "w1", "w6"], widgets.Select(w => w.Id).ToList());
+        Assert.AreSame(w1, widgets[1]);
+        Assert.AreEqual("Income", w1.Title);
+        Assert.AreEqual(3, w1.Columns);
+        Assert.IsNull(w1.Rows);
+        Assert.IsTrue(widgets[0].Hidden);
+        Assert.AreEqual(2, widgets[2].Rows);
+        Assert.AreSequenceEqual(["Income", "Tasks"], Titles(dashboard));
+        Assert.AreEqual(0, changed);
+
+        // The unknown template keeps a widget of a kind the registry does not have.
+        dashboard.Render(p => p.Add(c => c.UnknownTemplate, w => $"<i>{w.Kind} is gone</i>"));
+        await dashboard.InvokeAsync(() => dashboard.Instance.ApplyLayoutAsync(layout));
+        Assert.AreSequenceEqual(["w3", "w1", "w9", "w6"], widgets.Select(w => w.Id).ToList());
+
+        // A newer version, and a list the dashboard cannot change, are refused.
+        await Assert.ThrowsExactlyAsync<NotSupportedException>(() => dashboard.InvokeAsync(() => dashboard.Instance.ApplyLayoutAsync(new() { Version = 2 })));
+        var fixedOne = RenderDashboard(Widgets().ToArray());
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => fixedOne.InvokeAsync(() => fixedOne.Instance.ApplyLayoutAsync(layout)));
+    }
+
+    [TestMethod]
+    public async Task TheLayout_IsWrittenAndRead_AsJson()
+    {
+        var widgets = Widgets();
+        widgets[1].Hidden = true;
+        widgets[2].Columns = 2;
+        widgets[2].Rows = 3;
+        var dashboard = RenderDashboard(widgets);
+
+        var json = dashboard.Instance.ExportLayout();
+        Assert.AreEqual("""{"v":1,"widgets":[{"id":"w1","kind":"revenue"},{"id":"w2","kind":"orders","hidden":true},{"id":"w3","kind":"visitors","columns":2,"rows":3},{"id":"w4","kind":"tasks"},{"id":"w5","kind":"orders","title":"Returns"}]}""", json);
+
+        // Read back; a member it does not know is skipped, and a layout without a version is one of this release's.
+        var read = BitDashboardLayout.FromJson("""{"widgets":[{"id":"w5","kind":"orders","title":"Returns","pinned":true},{"id":"w2","kind":"orders"}],"theme":"dark"}""");
+        Assert.AreEqual(1, read.Version);
+        Assert.AreSequenceEqual(["w5", "w2"], read.Widgets.Select(w => w.Id).ToList());
+        Assert.AreEqual("Returns", read.Widgets[0].Title);
+
+        await dashboard.InvokeAsync(() => dashboard.Instance.ImportLayoutAsync(json.Replace("\"hidden\":true", "\"hidden\":false", StringComparison.Ordinal)));
+        Assert.IsFalse(widgets[1].Hidden);
+        Assert.AreSequenceEqual(["Revenue", "Orders", "Visitors", "Tasks", "Returns"], Titles(dashboard));
+
+        Assert.ThrowsExactly<System.Text.Json.JsonException>(() => BitDashboardLayout.FromJson("{ not json"));
+        Assert.ThrowsExactly<System.Text.Json.JsonException>(() => BitDashboardLayout.FromJson("null"));
+        Assert.ThrowsExactly<NotSupportedException>(() => BitDashboardLayout.FromJson("""{"v":2,"widgets":[]}"""));
+    }
+
+    [TestMethod]
+    public async Task TheColumns_FollowTheBandOfTheDashboardsWidth()
+    {
+        var widgets = Widgets();
+        widgets[0].Columns = 3;
+        var dashboard = RenderDashboard(widgets, p => p.Add(c => c.Editing, true));
+        var layout = Layout(dashboard);
+
+        // Every column until the script reports the band of the width.
+        Assert.AreEqual(4, layout.Instance.Columns);
+
+        // Below 600px one column, below 900px two: a widget wider than the grid spans all of it.
+        await dashboard.InvokeAsync(() => dashboard.Instance._OnColumnBand(0));
+        Assert.AreEqual(1, layout.Instance.Columns);
+        Assert.AreEqual("grid-column:span 1;grid-row:span 1", dashboard.FindAll(".bit-tly-til")[0].GetAttribute("style"));
+        await dashboard.InvokeAsync(() => dashboard.Instance._OnColumnBand(1));
+        Assert.AreEqual(2, layout.Instance.Columns);
+
+        // A resize at the grid's width keeps the widget's own wider width; a narrower one is chosen.
+        Assert.AreEqual("2,2", await layout.InvokeAsync(() => layout.Instance._ResizeTile(0, 2, 2, "keyboard")));
+        Assert.AreEqual(3, widgets[0].Columns);
+        Assert.AreEqual(2, widgets[0].Rows);
+        Assert.AreEqual("1,2", await layout.InvokeAsync(() => layout.Instance._ResizeTile(0, 1, 2, "keyboard")));
+        Assert.AreEqual(1, widgets[0].Columns);
+
+        await dashboard.InvokeAsync(() => dashboard.Instance._OnColumnBand(2));
+        Assert.AreEqual(4, layout.Instance.Columns);
+
+        // Breakpoints of the app's own; never more columns than Columns.
+        dashboard.Render(p => p.Add(c => c.ColumnBreakpoints, [new() { Width = 500, Columns = 3 }, new() { Width = 800, Columns = 6 }]));
+        await dashboard.InvokeAsync(() => dashboard.Instance._OnColumnBand(0));
+        Assert.AreEqual(3, layout.Instance.Columns);
+        await dashboard.InvokeAsync(() => dashboard.Instance._OnColumnBand(1));
+        Assert.AreEqual(4, layout.Instance.Columns);
+
+        // None: always Columns.
+        dashboard.Render(p => p.Add(c => c.ColumnBreakpoints, []));
+        Assert.AreEqual(4, layout.Instance.Columns);
+    }
+
     [TestMethod]
     public void TheUnknownTemplate_DrawsAWidgetOfAKindTheRegistryDoesNotHave()
     {

@@ -117,6 +117,75 @@ private void HandleWidgetRemove(BitDashboardWidgetRemoveEventArgs e)
 }";
 
     private readonly string example9RazorCode = @"
+<BitDashboard @ref=""layoutDashboard"" @bind-Widgets=""layoutWidgets"" Kinds=""kinds"" EditToggle />
+<div class=""layout-actions"">
+    <BitButton OnClick=""SaveLayout"">Save</BitButton>
+    <BitButton Disabled=""savedLayout is null"" OnClick=""RestoreLayout"">Restore</BitButton>
+    <BitButton Variant=""BitVariant.Outline"" OnClick=""ExportLayout"">Export</BitButton>
+    <BitButton Variant=""BitVariant.Outline"" OnClick=""ImportLayout"">Import</BitButton>
+</div>
+<BitTextField Label=""Layout JSON"" Multiline Rows=""4"" @bind-Value=""layoutJson"" />
+<div>@layoutMessage</div>";
+    private readonly string example9CsharpCode = Registry + @"
+
+private BitDashboard layoutDashboard = default!;
+private IList<BitDashboardWidget> layoutWidgets = Widgets();
+private BitDashboardLayout? savedLayout;
+private string? layoutJson;
+private string? layoutMessage;
+
+private void SaveLayout()
+{
+    savedLayout = layoutDashboard.GetLayout();
+    layoutMessage = ""Saved."";
+}
+
+private async Task RestoreLayout()
+{
+    await layoutDashboard.ApplyLayoutAsync(savedLayout!);
+    layoutMessage = ""Restored."";
+}
+
+private void ExportLayout() => layoutJson = layoutDashboard.ExportLayout();
+
+private async Task ImportLayout()
+{
+    try
+    {
+        await layoutDashboard.ImportLayoutAsync(layoutJson ?? """");
+        layoutMessage = ""Imported."";
+    }
+    catch (Exception e) when (e is System.Text.Json.JsonException or NotSupportedException)
+    {
+        layoutMessage = $""Not imported: {e.Message}"";
+    }
+}";
+
+    private readonly string example10RazorCode = @"
+<div class=""resizable-pane"">
+    <BitDashboard @bind-Widgets=""responsiveWidgets""
+                  Kinds=""kinds""
+                  Columns=""6""
+                  ColumnBreakpoints=""breakpoints"" />
+</div>
+
+<style>
+    .resizable-pane {
+        resize: horizontal;
+        overflow: auto;
+        width: 100%;
+        min-width: 12rem;
+        max-width: 100%;
+        padding: 0.5rem;
+        border: 1px dashed var(--bit-clr-brd-pri);
+    }
+</style>";
+    private readonly string example10CsharpCode = Registry + @"
+
+private IList<BitDashboardWidget> responsiveWidgets = Widgets();
+private readonly BitDashboardBreakpoint[] breakpoints = [new() { Width = 480, Columns = 1 }, new() { Width = 720, Columns = 3 }];";
+
+    private readonly string example11RazorCode = @"
 <style>
     .custom-widget {
         border: 1px dashed var(--bit-clr-brd-pri);
@@ -134,16 +203,16 @@ private void HandleWidgetRemove(BitDashboardWidgetRemoveEventArgs e)
 <BitDashboard @bind-Widgets=""classWidgets""
               Kinds=""kinds""
               Classes=""@(new() { Widget = ""custom-widget"", Title = ""custom-title"" })"" />";
-    private readonly string example9CsharpCode = Registry + @"
+    private readonly string example11CsharpCode = Registry + @"
 
 private IList<BitDashboardWidget> styleWidgets = Widgets();
 private IList<BitDashboardWidget> classWidgets = Widgets();";
 
-    private readonly string example10RazorCode = @"
+    private readonly string example12RazorCode = @"
 <div dir=""rtl"">
     <BitDashboard @bind-Widgets=""rtlWidgets"" Kinds=""rtlKinds"" EditToggle Dir=""BitDir.Rtl"" />
 </div>";
-    private readonly string example10CsharpCode = @"
+    private readonly string example12CsharpCode = @"
 private static readonly BitDashboardWidgetKind[] rtlKinds =
 [
     new() { Key = ""revenue"", Title = ""درآمد"", Columns = 2, Template = w => b => b.AddContent(0, ""۴۸٬۲۰۰ دلار در این ماه"") },
