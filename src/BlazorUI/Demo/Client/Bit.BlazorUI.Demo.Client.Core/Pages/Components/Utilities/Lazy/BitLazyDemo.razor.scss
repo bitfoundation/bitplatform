@@ -1,0 +1,40 @@
+﻿::deep {
+    .scroll-box {
+        height: 16rem;
+        overflow: auto;
+        border: 1px solid var(--bit-clr-brd-pri);
+    }
+
+    .spacer {
+        height: 24rem;
+        padding: 1rem;
+    }
+
+    .lazy-placeholder {
+        padding: 1rem;
+        color: var(--bit-clr-fg-sec);
+    }
+
+    .lazy-box {
+        padding: 1rem;
+        min-height: 8rem;
+        box-sizing: border-box;
+        background-color: var(--bit-clr-bg-sec);
+    }
+
+    .image {
+        width: 100%;
+        display: block;
+        aspect-ratio: 16 / 9;
+        object-fit: cover;
+    }
+
+    .custom-lazy {
+        border-radius: 0.5rem;
+        border: 2px solid var(--bit-clr-pri);
+    }
+
+    .custom-placeholder {
+        background: repeating-linear-gradient(45deg, var(--bit-clr-bg-sec), var(--bit-clr-bg-sec) 10px, transparent 10px, transparent 20px);
+    }
+}
