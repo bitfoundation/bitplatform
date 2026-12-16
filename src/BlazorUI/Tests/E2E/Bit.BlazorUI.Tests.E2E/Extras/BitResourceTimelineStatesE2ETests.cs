@@ -1,4 +1,5 @@
-﻿using System.Text.RegularExpressions;
+﻿using System.Diagnostics;
+using System.Text.RegularExpressions;
 
 namespace Bit.BlazorUI.Tests.E2E.Extras;
 
@@ -343,6 +344,7 @@ public class BitResourceTimelineStatesE2ETests : BitResourceTimelineE2ETestBase
         await Expect(rtv.Locator("canvas.bit-rtm-srf")).ToHaveCountAsync(1);
         await Expect(rtv.Locator("[data-bar-id]")).ToHaveCountAsync(0);
         var a1 = await ContentPointAsync(rtv, 2, 0);
+        await WaitForCanvasBarAsync(a1, "Design");
         await Page.Mouse.ClickAsync(a1.X, a1.Y);
         await Expect(Page.Locator("#rtv-sel")).ToHaveTextAsync("a1");
 
@@ -368,6 +370,33 @@ public class BitResourceTimelineStatesE2ETests : BitResourceTimelineE2ETestBase
         await Page.Locator("#btn-canvas").ClickAsync();
         await Expect(rtv.Locator("canvas.bit-rtm-srf")).ToHaveCountAsync(1);
         await Expect(rtv.Locator("[data-bar-id]")).ToHaveCountAsync(0);
+    }
+
+    /// <summary>
+    /// Waits for a canvas timeline to have its allocations at a point. The canvas renders no element per bar, and its
+    /// loading overlay says nothing about whether its own allocations arrived, so the only proof is the engine hit-testing
+    /// the bar there: the pointer is moved onto the point until the built-in tooltip names the bar.
+    /// </summary>
+    private async Task WaitForCanvasBarAsync((float X, float Y) point, string label)
+    {
+        var tooltip = Page.Locator("body > .bit-rtm-ttp").Filter(new() { HasText = label });
+        var watch = Stopwatch.StartNew();
+
+        while (true)
+        {
+            await Page.Mouse.MoveAsync(point.X - 10, point.Y);
+            await Page.Mouse.MoveAsync(point.X, point.Y, new() { Steps = 3 });
+
+            try
+            {
+                await Expect(tooltip).ToBeVisibleAsync(new() { Timeout = 500 });
+                return;
+            }
+            catch (PlaywrightException) when (watch.ElapsedMilliseconds < DefaultTimeout)
+            {
+                // not loaded yet: move off the point and onto it again, so the engine hit-tests it afresh
+            }
+        }
     }
 
     // ---------------------------------------------------------------- runtime

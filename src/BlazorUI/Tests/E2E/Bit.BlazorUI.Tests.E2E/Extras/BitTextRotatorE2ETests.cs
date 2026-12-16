@@ -89,16 +89,16 @@ public class BitTextRotatorE2ETests : E2ETestBase
     [TestMethod]
     public async Task Basic_TheFirstItemIsShownAtRest_AndEachNextOneComesInAsTheOneBeforeGoesOut()
     {
-        await OpenAsync(Route);
+        // Paused, so no turn can come before the first item is read at rest.
+        await OpenAsync($"{Route}?paused=true");
 
         var root = Root("trt-basic");
         await Expect(root).ToHaveClassAsync(HasClass("bit-trt"));
         Assert.AreEqual("SPAN", await root.EvaluateAsync<string>("e => e.tagName"));
         await Expect(Items("trt-basic")).ToHaveTextAsync(["web", "mobile", "desktop"]);
 
-        // The first item is at rest: shown, and not played in.
-        await Expect(Item("trt-basic", 0)).ToHaveClassAsync(HasClass("bit-trt-cur"));
-        await Expect(Item("trt-basic", 0)).Not.ToHaveClassAsync(HasClass("bit-trt-ent"));
+        // The first item is at rest: shown, and not played in - both at once, in one read of its classes.
+        await Expect(Item("trt-basic", 0)).ToHaveClassAsync(new Regex(@"^(?!.*(^|\s)bit-trt-ent(\s|$)).*(^|\s)bit-trt-cur(\s|$)"));
         await Expect(Item("trt-basic", 0)).ToHaveCSSAsync("opacity", "1");
         await Expect(Item("trt-basic", 0)).ToHaveCSSAsync("visibility", "visible");
         foreach (var i in new[] { 1, 2 })
@@ -106,6 +106,8 @@ public class BitTextRotatorE2ETests : E2ETestBase
             await Expect(Item("trt-basic", i)).ToHaveCSSAsync("visibility", "hidden");
             await Expect(Item("trt-basic", i)).ToHaveCSSAsync("opacity", "0");
         }
+
+        await Page.Locator("#trt-basic-resume").ClickAsync();
 
         // The next one comes in while the first goes out, and it goes round.
         await ExpectCurrentAsync("trt-basic", 1);

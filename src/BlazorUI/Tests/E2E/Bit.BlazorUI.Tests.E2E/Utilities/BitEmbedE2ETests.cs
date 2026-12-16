@@ -1,4 +1,5 @@
 ﻿using System.Collections.Concurrent;
+using System.Text.RegularExpressions;
 
 namespace Bit.BlazorUI.Tests.E2E.Utilities;
 
@@ -42,7 +43,7 @@ public class BitEmbedE2ETests : E2ETestBase
 
         Assert.IsTrue(response.Ok);
         StringAssert.Contains(html, "src=\"samples/embed-frame.html?basic\" title=\"Sample page\" loading=\"eager\"");
-        StringAssert.Contains(html, "aria-label=\"Load Getting started video\"");
+        StringAssert.Contains(html, "<span class=\"bit-emb-lbl\"> Load Getting started video</span>");
         Assert.IsFalse(html.Contains("embed-frame.html?facade\"", StringComparison.Ordinal), "The placeholder's address is in no iframe.");
         Assert.IsFalse(html.Contains("javascript:", StringComparison.Ordinal), "An unsafe address is never rendered.");
         StringAssert.Contains(html, "<span id=\"status\">Loading</span>");
@@ -151,7 +152,9 @@ public class BitEmbedE2ETests : E2ETestBase
         var root = Emb("emb-facade");
         var placeholder = root.Locator(".bit-emb-plh");
         await Expect(placeholder).ToHaveAttributeAsync("type", "button");
-        await Expect(Page.GetByRole(AriaRole.Button, new() { Name = "Load Getting started video" })).ToHaveClassAsync(HasClass("bit-emb-plh"));
+        // Named by what it shows, then what it does: the words a user sees start the name (WCAG 2.5.3, Label in Name).
+        await Expect(placeholder).Not.ToHaveAttributeAsync("aria-label", new Regex(".*"));
+        await Expect(Page.GetByRole(AriaRole.Button, new() { Name = "Play video Load Getting started video", Exact = true })).ToHaveClassAsync(HasClass("bit-emb-plh"));
         await Expect(root.Locator("iframe")).ToHaveCountAsync(0);
 
         // The placeholder fills the frame.
@@ -386,7 +389,9 @@ public class BitEmbedE2ETests : E2ETestBase
     [DataRow("basic")]
     [DataRow("aspect")]
     [DataRow("variables")]
-    [DataRow("frame")]
+    // Of the frame section, only the embed whose frame runs scripts: axe waits for an answer from every frame it scans
+    // into, and the fully sandboxed one (Sandbox="") runs no script to give it, so a scan over it never ends.
+    [DataRow("emb-attrs")]
     [DataRow("placeholder")]
     [DataRow("src")]
     [DataRow("params")]

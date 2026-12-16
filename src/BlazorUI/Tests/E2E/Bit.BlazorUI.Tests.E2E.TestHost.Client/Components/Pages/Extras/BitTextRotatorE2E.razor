@@ -5,7 +5,9 @@
 <h1>BitTextRotator</h1>
 
 <E2ESection Id="basic" Title="Basic">
-    <p id="trt-sentence">Build apps for <BitTextRotator Id="trt-basic" Items="Platforms" Interval="900" /> <span id="trt-after">with one code base.</span></p>
+    @* ?paused=true starts it paused, so a test reads the first item at rest before any turn, then resumes it. *@
+    <p id="trt-sentence">Build apps for <BitTextRotator Id="trt-basic" Items="Platforms" Interval="900" Paused="_basicPaused" /> <span id="trt-after">with one code base.</span></p>
+    <button id="trt-basic-resume" type="button" @onclick="() => _basicPaused = false">Resume</button>
 </E2ESection>
 
 <E2ESection Id="timing" Title="Interval">
@@ -129,6 +131,9 @@
     private static readonly string[] Counting = ["one", "two", "three", "four"];
     private static readonly string[] PersianPlatforms = ["وب", "موبایل", "دسکتاپ"];
 
+    [SupplyParameterFromQuery(Name = "paused")] public bool StartPaused { get; set; }
+
+    private bool _basicPaused;
     private bool _forceAround;
     private bool _paused;
     private bool _pauseAll;
@@ -137,6 +142,8 @@
     private double _rerenderInterval = 500;
 
     private BitTextRotatorParams[] RotatorParams => [new() { Interval = 400, Element = "strong", Paused = _pauseAll }];
+
+    protected override void OnInitialized() => _basicPaused = StartPaused;
 
     private void ChangeItems()
     {

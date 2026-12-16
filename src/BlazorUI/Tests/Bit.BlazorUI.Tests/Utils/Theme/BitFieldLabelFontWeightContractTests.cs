@@ -91,6 +91,7 @@ public sealed class BitFieldLabelFontWeightContractTests
         ".bit-cpl-item-label", // the title of a command palette's row
         ".bit-cpl-confirm-label", // the "Confirm:" before the title of a command palette's row asking for a second Enter
         ".bit-cpt-lbl", // the text of a command palette trigger
+        ".bit-emb-lbl", // the "Load {Title}" only assistive technology reads at the end of an embed's placeholder
     ];
 
     // A class named like a caption: a part of a component whose name ends in lbl, rlb or label. The name must end
