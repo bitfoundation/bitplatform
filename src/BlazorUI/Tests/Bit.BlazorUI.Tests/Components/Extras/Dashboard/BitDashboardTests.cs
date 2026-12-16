@@ -222,6 +222,35 @@ public class BitDashboardTests : BitSortableTestContext
     }
 
     [TestMethod]
+    public async Task AWidgetsContent_IsDrawnAgain_WhenTheEditToggleOfAnUnboundDashboardSwitchesEditing()
+    {
+        // A template drawing the widget apart while the dashboard is customized, read off the dashboard itself: with no
+        // binding of Editing, nothing of the page's is passed again when the toggle switches it.
+        IRenderedComponent<BitDashboard>? dashboard = null;
+        BitDashboardWidgetKind[] kinds = [.. Kinds.Select(k => new BitDashboardWidgetKind
+        {
+            Key = k.Key,
+            Title = k.Title,
+            Limits = k.Limits,
+            Template = w => b => b.AddContent(0, dashboard?.Instance.Editing is true ? $"editing {w.Id}" : $"still {w.Id}"),
+        })];
+        dashboard = Render<BitDashboard>(p =>
+        {
+            p.Add(c => c.Widgets, Widgets());
+            p.Add(c => c.Kinds, kinds);
+            p.Add(c => c.EditToggle, true);
+        });
+        Assert.AreEqual("still w1", dashboard.FindAll(".bit-dsb-cnt")[0].TextContent.Trim());
+
+        await dashboard.Find(".bit-dsb-edt").ClickAsync(new());
+        Assert.IsTrue(dashboard.Instance.Editing);
+        Assert.AreEqual("editing w1", dashboard.FindAll(".bit-dsb-cnt")[0].TextContent.Trim());
+
+        await dashboard.Find(".bit-dsb-edt").ClickAsync(new());
+        Assert.AreEqual("still w1", dashboard.FindAll(".bit-dsb-cnt")[0].TextContent.Trim());
+    }
+
+    [TestMethod]
     public void HidingAndRemoving_ChangeTheWidgets_AndAreSaid()
     {
         var widgets = Widgets();

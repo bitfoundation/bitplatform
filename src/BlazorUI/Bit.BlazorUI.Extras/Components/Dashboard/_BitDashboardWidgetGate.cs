@@ -52,7 +52,7 @@ internal sealed class _BitDashboardWidgetGate : IComponent
 
     [Parameter] public RenderFragment? ChildContent { get; set; }
 
-    /// <summary>Whether the dashboard is being customized, which its header's buttons follow.</summary>
+    /// <summary>Whether the dashboard is being customized, which its header's buttons and its content follow.</summary>
     [Parameter] public bool Editing { get; set; }
 
     /// <summary>The version of what the dashboard renders the part with; the part renders again when it differs.</summary>

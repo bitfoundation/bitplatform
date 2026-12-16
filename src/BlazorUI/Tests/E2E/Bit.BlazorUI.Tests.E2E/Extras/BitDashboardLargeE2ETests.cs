@@ -37,26 +37,35 @@ public class BitDashboardLargeE2ETests : BitSortableE2ETestBase
     }
 
     // Times every key pressed in the dashboard from its keydown to the first change, under the given element, of the kind
-    // watched, that follows it.
+    // watched, that follows it: a sample per key, numbered as the keys are pressed and naming its key, so a key that
+    // changed nothing is never timed by the change of another.
     private Task WatchKeysAsync(string selector, bool text) => Page.EvaluateAsync(
         """
         ([selector, text]) => {
-          const s = window.__dsbKeys = { pending: null, times: [] };
-          document.addEventListener('keydown', () => { s.pending = performance.now(); }, true);
+          const s = window.__dsbKeys = { pressed: 0, pending: null, samples: {} };
+          document.addEventListener('keydown', e => { s.pending = { n: ++s.pressed, key: e.key, start: performance.now() }; }, true);
           new MutationObserver(() => {
-            if (s.pending === null) return;
-            s.times.push(performance.now() - s.pending);
+            const p = s.pending;
+            if (p === null) return;
+            s.samples[p.n] = { key: p.key, ms: performance.now() - p.start };
             s.pending = null;
           }).observe(document.querySelector(selector), text ? { subtree: true, childList: true, characterData: true } : { subtree: false, childList: true });
         }
         """, new object[] { selector, text });
 
-    private async Task<(double Average, double Slowest)> TimesAsync(int keys)
+    // Presses a key and waits for the change it is timed by, returning that time: one key at a time, each sample its own.
+    private async Task<double> TimedPressAsync(string key)
     {
-        var times = await Page.EvaluateAsync<double[]>("() => window.__dsbKeys.times");
-        Assert.IsGreaterThanOrEqualTo(keys, times.Length, $"Each of the {keys} keys changed the dashboard.");
-        return (times.Average(), times.Max());
+        var n = await Page.EvaluateAsync<int>("() => window.__dsbKeys.pressed") + 1;
+        await Page.Keyboard.PressAsync(key);
+        await Page.WaitForFunctionAsync("n => window.__dsbKeys.samples[n] !== undefined", n);
+        Assert.AreEqual(key, await Page.EvaluateAsync<string>("n => window.__dsbKeys.samples[n].key", n), $"Key {n} was timed by its own change.");
+        return await Page.EvaluateAsync<double>("n => window.__dsbKeys.samples[n].ms", n);
     }
+
+    // The place of a widget among the items of the list.
+    private Task<int> PlaceOfAsync(string title) => Widget(title).EvaluateAsync<int>(
+        "item => [...item.parentElement.children].filter(c => c.matches('[data-bit-srt-item]')).indexOf(item)");
 
     private async Task CustomizeAsync()
     {
@@ -109,15 +118,22 @@ public class BitDashboardLargeE2ETests : BitSortableE2ETestBase
 
         await WatchKeysAsync("#big-layout-list", text: false);
         await Widget("Widget 01").FocusAsync();
+        // Picked up: the drag runs once .NET has answered the pick, and only its steps are timed.
         await PressKeyAsync(" ");
-        await PressKeyAsync("ArrowRight");
-        await PressKeyAsync("ArrowRight");
-        await PressKeyAsync("ArrowDown");
+        await Expect(Page.Locator("html")).ToHaveAttributeAsync("data-bit-srt-dragging", "keyboard");
+
+        var times = new List<double>();
+        foreach (var key in new[] { "ArrowRight", "ArrowRight", "ArrowDown" })
+        {
+            var place = await PlaceOfAsync("Widget 01");
+            times.Add(await TimedPressAsync(key));
+            await WaitForQuietAsync();
+            Assert.AreNotEqual(place, await PlaceOfAsync("Widget 01"), $"{key} moved the widget.");
+        }
         await PressKeyAsync(" ");
         await Expect(Page.Locator("#big-first")).Not.ToHaveTextAsync("w01,w02,w03");
 
-        var (average, slowest) = await TimesAsync(3);
-        Report("Move", ("step average", average, StepTargetMs), ("step slowest", slowest, StepTargetMs));
+        Report("Move", ("step average", times.Average(), StepTargetMs), ("step slowest", times.Max(), StepTargetMs));
     }
 
     [TestMethod]
@@ -130,18 +146,20 @@ public class BitDashboardLargeE2ETests : BitSortableE2ETestBase
         // Widget 25 is one column by two rows.
         await Widget("Widget 25").Locator(".bit-tly-rsz").FocusAsync();
         // The page's render of OnWidgetResize reaches the browser before the announcement's, so each key waits for both.
-        await Page.Keyboard.PressAsync("ArrowRight");
-        await Expect(Page.Locator("#big-resized")).ToHaveTextAsync("w25 2x2");
-        await Expect(Page.Locator("#big .bit-tly-liv")).ToContainTextAsync("Widget 25: 2 columns by 2 rows.");
-        await Page.Keyboard.PressAsync("ArrowRight");
-        await Expect(Page.Locator("#big-resized")).ToHaveTextAsync("w25 3x2");
-        await Expect(Page.Locator("#big .bit-tly-liv")).ToContainTextAsync("Widget 25: 3 columns by 2 rows.");
-        await Page.Keyboard.PressAsync("ArrowUp");
-        await Expect(Page.Locator("#big-resized")).ToHaveTextAsync("w25 3x1");
-        await Expect(Page.Locator("#big .bit-tly-liv")).ToContainTextAsync("Widget 25: 3 columns by 1 row.");
+        var times = new List<double>();
+        foreach (var (key, size, said) in new[]
+        {
+            ("ArrowRight", "2x2", "2 columns by 2 rows."),
+            ("ArrowRight", "3x2", "3 columns by 2 rows."),
+            ("ArrowUp", "3x1", "3 columns by 1 row."),
+        })
+        {
+            times.Add(await TimedPressAsync(key));
+            await Expect(Page.Locator("#big-resized")).ToHaveTextAsync($"w25 {size}");
+            await Expect(Page.Locator("#big .bit-tly-liv")).ToContainTextAsync($"Widget 25: {said}");
+        }
 
-        var (average, slowest) = await TimesAsync(3);
-        Report("Resize", ("step average", average, StepTargetMs), ("step slowest", slowest, StepTargetMs));
+        Report("Resize", ("step average", times.Average(), StepTargetMs), ("step slowest", times.Max(), StepTargetMs));
     }
 
     [TestMethod]
@@ -152,16 +170,16 @@ public class BitDashboardLargeE2ETests : BitSortableE2ETestBase
 
         await WatchKeysAsync("#big-layout-list", text: false);
         await Page.GetByRole(AriaRole.Button, new() { Name = "Hide Widget 25" }).FocusAsync();
-        await Page.Keyboard.PressAsync("Enter");
+        var times = new List<double> { await TimedPressAsync("Enter") };
         await Expect(Page.Locator("#big-hidden")).ToHaveTextAsync("w25");
         await Expect(Page.Locator(List)).ToHaveCountAsync(49);
         await Expect(Page.GetByRole(AriaRole.Button, new() { Name = "Hide Widget 26" })).ToBeFocusedAsync();
-        await Page.Keyboard.PressAsync("Enter");
+        times.Add(await TimedPressAsync("Enter"));
         await Expect(Page.Locator("#big-hidden")).ToHaveTextAsync("w25,w26");
+        await Expect(Page.Locator(List)).ToHaveCountAsync(48);
         await Expect(Page.GetByRole(AriaRole.Button, new() { Name = "Hide Widget 27" })).ToBeFocusedAsync();
 
-        var (average, slowest) = await TimesAsync(2);
-        Report("Hide", ("step average", average, StepTargetMs), ("step slowest", slowest, StepTargetMs));
+        Report("Hide", ("step average", times.Average(), StepTargetMs), ("step slowest", times.Max(), StepTargetMs));
     }
 
     [TestMethod]

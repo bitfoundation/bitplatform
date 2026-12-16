@@ -217,6 +217,8 @@ public class BitDashboardAccessibilityTreeE2ETests : BitSortableE2ETestBase
         Assert.IsTrue(live.Is("atomic"), "What happened is read whole.");
         StringAssert.StartsWith(TextOf(tree, live), "Orders hidden.");
 
+        // The focus is moved after the render that says so: the snapshot waits for it.
+        await Expect(Page.GetByRole(AriaRole.Button, new() { Name = "Hide Visitors" })).ToBeFocusedAsync();
         var (_, focused) = await NodeAsync("document.activeElement");
         Assert.AreEqual("button", focused.Role);
         Assert.AreEqual("Hide Visitors", focused.Name);
@@ -257,6 +259,7 @@ public class BitDashboardAccessibilityTreeE2ETests : BitSortableE2ETestBase
         Assert.IsTrue(live.Is("atomic"));
         StringAssert.StartsWith(TextOf(liveTree, live), "Orders shown.");
 
+        await Expect(catalog.GetByRole(AriaRole.Button, new() { Name = "Add Revenue" })).ToBeFocusedAsync();
         var (_, focused) = await NodeAsync("document.activeElement");
         Assert.AreEqual("Add Revenue", focused.Name);
         Assert.IsTrue(focused.Is("focused"));

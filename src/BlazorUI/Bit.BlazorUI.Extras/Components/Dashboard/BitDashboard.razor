@@ -191,8 +191,10 @@
                        Class="@($"bit-dsb-rmb {Classes?.ActionButton}")" />
         </text>;
 
-    // The content of a widget: its kind's template, or the unknown template for a kind the registry does not have.
-    private RenderFragment ContentFragment(BitDashboardWidget widget) => Gated(widget, _renderKey, ContentOf(widget));
+    // The content of a widget: its kind's template, or the unknown template for a kind the registry does not have. Drawn
+    // again when customizing starts or ends, which the edit toggle changes with no pass of the page's parameters when
+    // Editing is not bound, since a template may draw a widget differently while the dashboard is customized.
+    private RenderFragment ContentFragment(BitDashboardWidget widget) => Gated(widget, _renderKey, ContentOf(widget), editing: Editing);
 
     private RenderFragment ContentOf(BitDashboardWidget widget) => __builder =>
     {
