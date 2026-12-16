@@ -21,6 +21,13 @@ public partial class BitDashboard : BitComponentBase
     private BitTileLayoutClassStyles? _layoutClasses;
     private BitTileLayoutClassStyles? _layoutStyles;
 
+    // The versions of what every widget renders with, which let its parts render again (see _BitDashboardWidgetGate): of
+    // its header and content, bumped by every pass of the page's parameters; of the dashboard's own buttons in its header,
+    // bumped only when the words, classes or styles they are drawn with are others than the pass before.
+    private long _renderKey;
+    private long _buttonsRenderKey;
+    private (BitDashboardStrings?, BitDashboardClassStyles?, BitDashboardClassStyles?) _buttonsDrawnWith;
+
     // The buttons the focus goes to once the one pressed is gone with its widget (a hide, a remove, a show).
     private BitButton? _catalogButton;
     private ElementReference _catalogElement;
@@ -160,7 +167,8 @@ public partial class BitDashboard : BitComponentBase
     [Parameter] public EventCallback<BitTileLayoutResizeEventArgs<BitDashboardWidget>> OnWidgetResize { get; set; }
 
     /// <summary>
-    /// The dashboard's own words, to translate or reword them.
+    /// The dashboard's own words, to translate or reword them. To change them on a dashboard already shown, give it another
+    /// instance: the widgets' hide and remove buttons are drawn again for a new one, not for one changed in place.
     /// </summary>
     [Parameter] public BitDashboardStrings? Strings { get; set; }
 
@@ -318,6 +326,16 @@ public partial class BitDashboard : BitComponentBase
     protected override void OnParametersSet()
     {
         base.OnParametersSet();
+
+        // A template, a word, a class or the data a widget's template reads may have changed.
+        _renderKey++;
+        if (ReferenceEquals(_buttonsDrawnWith.Item1, Strings) is false
+            || ReferenceEquals(_buttonsDrawnWith.Item2, Classes) is false
+            || ReferenceEquals(_buttonsDrawnWith.Item3, Styles) is false)
+        {
+            _buttonsDrawnWith = (Strings, Classes, Styles);
+            _buttonsRenderKey++;
+        }
 
         _kinds = new(StringComparer.Ordinal);
         foreach (var kind in Kinds ?? [])
@@ -541,6 +559,20 @@ public partial class BitDashboard : BitComponentBase
     private List<BitDashboardWidget> HiddenWidgets => (Widgets ?? []).Where(w => w is not null && w.Hidden && Drawable(w)).ToList();
 
     private static string Format(string format, string title) => string.Format(System.Globalization.CultureInfo.CurrentCulture, format, title);
+
+    // A part of a widget behind its render gate (see _BitDashboardWidgetGate). Opened from here rather than written as a
+    // tag in the markup: the gate is a bare IComponent, which the Razor compiler did not always take for a component in
+    // the markup of its own assembly, writing it out as an HTML element instead, with nothing gated.
+    private static RenderFragment Gated(BitDashboardWidget widget, long renderKey, RenderFragment content, bool editing = false, string? title = null) => builder =>
+    {
+        builder.OpenComponent<_BitDashboardWidgetGate>(0);
+        builder.AddComponentParameter(1, nameof(_BitDashboardWidgetGate.Widget), widget);
+        builder.AddComponentParameter(2, nameof(_BitDashboardWidgetGate.RenderKey), renderKey);
+        builder.AddComponentParameter(3, nameof(_BitDashboardWidgetGate.Editing), editing);
+        builder.AddComponentParameter(4, nameof(_BitDashboardWidgetGate.Title), title);
+        builder.AddComponentParameter(5, nameof(_BitDashboardWidgetGate.ChildContent), content);
+        builder.CloseComponent();
+    };
 
     // A widget's title, as a heading of HeadingLevel.
     private RenderFragment TitleFragment(BitDashboardWidget widget) => builder =>

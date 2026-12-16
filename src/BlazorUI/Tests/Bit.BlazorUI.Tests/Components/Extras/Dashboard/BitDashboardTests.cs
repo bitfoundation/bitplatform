@@ -176,6 +176,81 @@ public class BitDashboardTests : BitSortableTestContext
     }
 
     [TestMethod]
+    public async Task AWidgetsParts_AreDrawnAgain_OnlyWhenWhatTheyShowMayHaveChanged()
+    {
+        var drawn = new List<string>();
+        BitDashboardWidgetKind[] kinds = [.. Kinds.Select(k => new BitDashboardWidgetKind
+        {
+            Key = k.Key,
+            Title = k.Title,
+            Limits = k.Limits,
+            Template = w => b => { drawn.Add(w.Id); b.AddContent(0, $"{k.Key} of {w.Id}"); },
+        })];
+        var widgets = Widgets();
+        var dashboard = Render<BitDashboard>(p =>
+        {
+            p.Add(c => c.Widgets, widgets);
+            p.Add(c => c.Kinds, kinds);
+            p.Add(c => c.Editing, true);
+        });
+        List<int> ButtonRenders() => [.. dashboard.FindComponents<BitButton>()
+                                                  .Where(b => b.Instance.Class?.Contains("bit-dsb-hdb") is true || b.Instance.Class?.Contains("bit-dsb-rmb") is true)
+                                                  .Select(b => b.RenderCount)];
+        Assert.AreSequenceEqual(["w1", "w2", "w3", "w4", "w5"], drawn);
+        var before = ButtonRenders();
+        Assert.HasCount(10, before);
+
+        // A pass of the page's parameters: every widget's content again (a template may read anything of the page), and
+        // none of the dashboard's buttons, which read nothing of it.
+        drawn.Clear();
+        dashboard.Render(p => p.Add(c => c.Editing, true));
+        Assert.AreSequenceEqual(["w1", "w2", "w3", "w4", "w5"], drawn);
+        Assert.AreSequenceEqual(before, ButtonRenders());
+
+        // A resize, which renders the dashboard and its layout on their own: the resized widget's parts alone.
+        drawn.Clear();
+        var layout = Layout(dashboard);
+        await layout.InvokeAsync(() => layout.Instance._ResizeTile(3, 2, 1, "keyboard"));
+        Assert.AreSequenceEqual(["w4"], drawn);
+        var after = ButtonRenders();
+        Assert.AreSequenceEqual(before.Select((count, i) => i is 6 or 7 ? count + 1 : count).ToList(), after);
+
+        // Other words: the buttons are drawn with them.
+        dashboard.Render(p => p.Add(c => c.Strings, new BitDashboardStrings { Hide = "Put away {0}" }));
+        Assert.IsTrue(ButtonRenders().Zip(after).All(pair => pair.First > pair.Second));
+        Assert.AreEqual("Put away Tasks", dashboard.FindAll(".bit-dsb-hdb")[3].GetAttribute("aria-label"));
+    }
+
+    [TestMethod]
+    public async Task AWidgetsContent_IsDrawnAgain_WhenTheEditToggleOfAnUnboundDashboardSwitchesEditing()
+    {
+        // A template drawing the widget apart while the dashboard is customized, read off the dashboard itself: with no
+        // binding of Editing, nothing of the page's is passed again when the toggle switches it.
+        IRenderedComponent<BitDashboard>? dashboard = null;
+        BitDashboardWidgetKind[] kinds = [.. Kinds.Select(k => new BitDashboardWidgetKind
+        {
+            Key = k.Key,
+            Title = k.Title,
+            Limits = k.Limits,
+            Template = w => b => b.AddContent(0, dashboard?.Instance.Editing is true ? $"editing {w.Id}" : $"still {w.Id}"),
+        })];
+        dashboard = Render<BitDashboard>(p =>
+        {
+            p.Add(c => c.Widgets, Widgets());
+            p.Add(c => c.Kinds, kinds);
+            p.Add(c => c.EditToggle, true);
+        });
+        Assert.AreEqual("still w1", dashboard.FindAll(".bit-dsb-cnt")[0].TextContent.Trim());
+
+        await dashboard.Find(".bit-dsb-edt").ClickAsync(new());
+        Assert.IsTrue(dashboard.Instance.Editing);
+        Assert.AreEqual("editing w1", dashboard.FindAll(".bit-dsb-cnt")[0].TextContent.Trim());
+
+        await dashboard.Find(".bit-dsb-edt").ClickAsync(new());
+        Assert.AreEqual("still w1", dashboard.FindAll(".bit-dsb-cnt")[0].TextContent.Trim());
+    }
+
+    [TestMethod]
     public void HidingAndRemoving_ChangeTheWidgets_AndAreSaid()
     {
         var widgets = Widgets();
