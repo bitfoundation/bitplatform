@@ -168,13 +168,13 @@ private void HandleMarginVisible() => marginLog = DateTime.Now.ToString(""HH:mm:
     <BitLazy Styles=""@(new() { Placeholder = ""aspect-ratio: 16 / 9"" })"">
         <BitCarousel AutoPlay AutoPlayInterval=""4000"" InfiniteScrolling AriaLabel=""Landscape photos"">
             <BitCarouselItem>
-                <img class=""image"" alt=""Aurora"" src=""img1.jpg"" />
+                <img class=""image"" alt=""Aurora"" src=""_content/Bit.BlazorUI.Demo.Client.Core/images/carousel/img1.jpg"" />
             </BitCarouselItem>
             <BitCarouselItem>
-                <img class=""image"" alt=""Beautiful mountain"" src=""img2.jpg"" />
+                <img class=""image"" alt=""Beautiful mountain"" src=""_content/Bit.BlazorUI.Demo.Client.Core/images/carousel/img2.jpg"" />
             </BitCarouselItem>
             <BitCarouselItem>
-                <img class=""image"" alt=""Forest in the valley"" src=""img3.jpg"" />
+                <img class=""image"" alt=""Forest in the valley"" src=""_content/Bit.BlazorUI.Demo.Client.Core/images/carousel/img3.jpg"" />
             </BitCarouselItem>
         </BitCarousel>
     </BitLazy>

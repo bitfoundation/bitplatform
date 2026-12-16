@@ -32,11 +32,16 @@ public partial class BitLazy : BitComponentBase
     private bool _observing;
     private bool _registering;
     private bool _registrationStarted;
+    private bool _revealedOnStart;
+    private bool _parametersSetOnce;
+    private string? _registeredRootMargin;
     private DotNetObjectReference<BitLazy>? _dotnetObj;
 
 
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
+
+    [Inject] private IServiceProvider _services { get; set; } = default!;
 
 
 
@@ -82,9 +87,10 @@ public partial class BitLazy : BitComponentBase
     /// what a visitor sees before the app is interactive. By default a prerender renders the placeholder.
     /// </summary>
     /// <remarks>
-    /// The interactive render that follows starts with the placeholder all the same and renders the content as it nears
-    /// the viewport, which for content that is in view already is right after the first render. A page rendered by
-    /// static SSR, which never becomes interactive, always renders the content.
+    /// The interactive render that replaces such a prerender keeps the content, rather than swapping it for the
+    /// placeholder and back, and raises <see cref="OnVisible"/> after its first render. An interactive render that
+    /// replaces no prerender waits for the viewport as usual. A page rendered by static SSR, which never becomes
+    /// interactive, always renders the content.
     /// </remarks>
     [Parameter] public bool Prerender { get; set; }
 
@@ -93,7 +99,8 @@ public partial class BitLazy : BitComponentBase
     /// it is ready before it is reached rather than popping in as it is. Default: <strong>200px</strong>.
     /// </summary>
     /// <remarks>
-    /// It is the rootMargin of the IntersectionObserver, read as the observing starts. It grows the viewport only: a
+    /// It is the rootMargin of the IntersectionObserver; a change while the content is still waiting registers the
+    /// observer again with the new margin, and one after the content is rendered changes nothing. It grows the viewport only: a
     /// BitLazy inside an element that scrolls its own content is rendered as it comes into view of that element. A
     /// value the browser refuses renders the content right away.
     /// </remarks>
@@ -111,14 +118,12 @@ public partial class BitLazy : BitComponentBase
     {
         if (IsDisposing || IsDisposed || _revealed) return;
 
-        // Released before the content is rendered, so the observer does not take the element up again once this call
-        // returns (which is what it does for a list that loads its pages on the same observer).
-        await StopObserving();
-
-        if (IsDisposing || IsDisposed) return;
+        _observing = false;
 
         try
         {
+            // Rendered first, without waiting for the observer to be released: that is one more round trip, which on a
+            // server circuit would hold the content back by its latency.
             await InvokeAsync(Reveal);
         }
         catch (Exception ex) when (ex is not ObjectDisposedException)
@@ -126,6 +131,12 @@ public partial class BitLazy : BitComponentBase
             // This method is called from JavaScript, where an exception would only be logged to the console: a handler
             // of OnVisible that throws is handed to Blazor's own error handling instead.
             await DispatchExceptionAsync(ex);
+        }
+        finally
+        {
+            // Released before this call returns all the same, so the observer does not take the element up again once
+            // it does (which is what it does for a list that loads its pages on the same observer).
+            await TryUnregister();
         }
     }
 
@@ -160,17 +171,51 @@ public partial class BitLazy : BitComponentBase
         CascadingParameters?.UpdateParameters(this);
 
         base.OnParametersSet();
+
+        if (_parametersSetOnce) return;
+
+        _parametersSetOnce = true;
+
+        // The interactive render that replaces a prerender which rendered the content keeps it, rather than tearing it
+        // down for the placeholder and building it again once the observer reports. Read once Prerender is known, from
+        // a BitParams ancestor too; the prerender itself is what has the page carry the hand-over (BitPrerender).
+        if (Prerender && BitPrerender.IsHandOver(_services, _isStatic) && _isStatic is false)
+        {
+            _revealed = true;
+            _revealedOnStart = true;
+        }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         await base.OnAfterRenderAsync(firstRender);
 
-        if (_revealed || _registrationStarted || _isStatic) return;
+        if (firstRender && _revealedOnStart)
+        {
+            await OnVisible.InvokeAsync();
 
-        _registrationStarted = true;
+            return;
+        }
 
-        await StartObserving();
+        if (_revealed || _isStatic) return;
+
+        if (_registrationStarted is false)
+        {
+            _registrationStarted = true;
+
+            await StartObserving();
+
+            return;
+        }
+
+        // A RootMargin changed while the observer waits is observed with from then on: the registration replaces the
+        // observer of the same id.
+        if (_observing && _registering is false && _registeredRootMargin != _RootMargin)
+        {
+            _observing = false;
+
+            await StartObserving();
+        }
     }
 
 
@@ -193,50 +238,82 @@ public partial class BitLazy : BitComponentBase
     private async Task StartObserving()
     {
         _registering = true;
+        _registeredRootMargin = _RootMargin;
         _dotnetObj ??= DotNetObjectReference.Create(this);
 
         var observed = false;
+        var uncertain = false;
+        var disconnected = false;
         try
         {
-            observed = await _js.BitObserversRegisterIntersection(UniqueId, RootElement, _dotnetObj, _RootMargin);
+            try
+            {
+                observed = await _js.BitObserversRegisterIntersection(UniqueId, RootElement, _dotnetObj, _registeredRootMargin);
+            }
+            catch (JSDisconnectedException)
+            {
+                // The circuit is gone, and there is no one left to show the content to.
+                disconnected = true;
+            }
+            catch (TaskCanceledException)
+            {
+                // Timed out or canceled: the browser may have registered the observer all the same. The content is
+                // rendered below, and the observer is released in case it is there.
+                uncertain = true;
+            }
+            catch (Exception ex) when (ex is JSException or InvalidOperationException)
+            {
+                // Rendered below rather than left out for good.
+            }
         }
-        catch (JSDisconnectedException)
+        finally
         {
-            // The circuit is gone, and there is no one left to show the content to.
+            // Whatever the registration ended with, an exception of any other kind included, the teardown DisposeAsync
+            // leaves to it while it is out is done here.
             _registering = false;
-            return;
-        }
-        catch (Exception ex) when (ex is JSException or TaskCanceledException or InvalidOperationException)
-        {
-            // Rendered below rather than left out for good.
+
+            if (disconnected || IsDisposing || IsDisposed)
+            {
+                // Disposed while the registration was out: DisposeAsync left the teardown to this, since the observer
+                // may only have been registered once it had run. A circuit that is gone has no observer left to release.
+                try
+                {
+                    if ((observed || uncertain) && disconnected is false)
+                    {
+                        await TryUnregister();
+                    }
+                }
+                finally
+                {
+                    _dotnetObj?.Dispose();
+                    _dotnetObj = null;
+                }
+            }
         }
 
-        _registering = false;
+        if (disconnected || IsDisposing || IsDisposed) return;
 
-        if (IsDisposing || IsDisposed)
+        if (observed is false)
         {
-            // Disposed while the registration was out: DisposeAsync left the teardown to this, since the observer may only
-            // have been registered once it had run.
-            if (observed)
+            if (uncertain)
             {
                 await TryUnregister();
             }
 
-            _dotnetObj?.Dispose();
-            _dotnetObj = null;
-
-            return;
-        }
-
-        if (observed is false)
-        {
             await Reveal();
 
             return;
         }
 
-        // The observer may have reported, and been released, before its registration returned.
-        if (_revealed) return;
+        // The observer may have reported before its registration returned. Its release may also have reached the
+        // browser ahead of this registration (an earlier observer reporting while a changed RootMargin registers a
+        // new one), so it is released again: a release of an id with no observer does nothing.
+        if (_revealed)
+        {
+            await TryUnregister();
+
+            return;
+        }
 
         _observing = true;
     }
@@ -254,7 +331,10 @@ public partial class BitLazy : BitComponentBase
         {
             await _js.BitObserversUnregisterIntersection(UniqueId);
         }
-        catch (JSDisconnectedException) { } // we can ignore this exception here
+        catch (Exception ex) when (ex is JSDisconnectedException or JSException or TaskCanceledException or InvalidOperationException)
+        {
+            // A release that failed costs at most an observer of an element that is rendered already: never the content.
+        }
     }
 
     private async Task Reveal()
@@ -276,17 +356,27 @@ public partial class BitLazy : BitComponentBase
 
         // A registration still out tears its observer and reference down itself as it returns (StartObserving): until then
         // the observer may not be registered yet, and the reference is the one it is being handed.
-        if (_registering is false)
+        try
         {
-            if (_observing)
+            if (_registering is false)
             {
-                await StopObserving();
+                try
+                {
+                    if (_observing)
+                    {
+                        await StopObserving();
+                    }
+                }
+                finally
+                {
+                    _dotnetObj?.Dispose();
+                    _dotnetObj = null;
+                }
             }
-
-            _dotnetObj?.Dispose();
-            _dotnetObj = null;
         }
-
-        await base.DisposeAsync(disposing);
+        finally
+        {
+            await base.DisposeAsync(disposing);
+        }
     }
 }

@@ -132,6 +132,20 @@ public class BitLazyTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitLazyShouldRenderItsContentAndReleaseTheObserverWhenItsRegistrationTimesOut()
+    {
+        // A registration that timed out may still have been made in the browser.
+        Context.JSInterop.Setup<bool>(Register, _ => true).SetCanceled();
+        var counter = new InitCounter();
+
+        var component = RenderLazy(counter);
+
+        Assert.AreEqual(1, counter.Initialized);
+        Assert.HasCount(1, component.FindAll(".content"));
+        Assert.HasCount(1, Unregistrations(), "an observer the browser may have made is released");
+    }
+
+    [TestMethod]
     public void BitLazyShouldRenderItsContentOnAStaticSsrPage()
     {
         // A page rendered by static SSR never becomes interactive, so there is nothing to wait for.
@@ -201,6 +215,96 @@ public class BitLazyTests : BunitTestContext
 
         Assert.AreEqual(0, counter.Initialized);
         Assert.HasCount(1, Registrations());
+    }
+
+    [TestMethod]
+    public void BitLazyWithPrerenderShouldKeepTheContentItsPrerenderRendered()
+    {
+        // The interactive render replaces a prerender, which carried that over in the state of the page.
+        var state = Context.AddBunitPersistentComponentState();
+        state.Persist("BitPrerendered", true);
+        Context.SetRendererInfo(new RendererInfo("Server", isInteractive: true));
+        SetupObserver();
+        var counter = new InitCounter();
+        var visible = 0;
+
+        var component = RenderLazy(counter, p =>
+        {
+            p.SetAssignedRenderMode(Microsoft.AspNetCore.Components.Web.RenderMode.InteractiveServer);
+            p.Add(x => x.Prerender, true);
+            p.Add(x => x.OnVisible, () => visible++);
+        });
+
+        Assert.AreEqual(1, counter.Initialized, "the content is never swapped for the placeholder and back");
+        Assert.AreEqual(1, visible);
+        Assert.IsEmpty(component.FindAll(".bit-lzy-plh"));
+        Assert.IsEmpty(Registrations(), "there is nothing left to wait for");
+    }
+
+    [TestMethod]
+    public void BitLazyWithoutPrerenderShouldWaitForTheViewportAfterAPrerender()
+    {
+        var state = Context.AddBunitPersistentComponentState();
+        state.Persist("BitPrerendered", true);
+        Context.SetRendererInfo(new RendererInfo("Server", isInteractive: true));
+        SetupObserver();
+        var counter = new InitCounter();
+
+        RenderLazy(counter, p => p.SetAssignedRenderMode(Microsoft.AspNetCore.Components.Web.RenderMode.InteractiveServer));
+
+        Assert.AreEqual(0, counter.Initialized);
+        Assert.HasCount(1, Registrations());
+    }
+
+    [TestMethod]
+    public async Task BitLazyShouldRenderItsContentBeforeTheObserverIsReleased()
+    {
+        SetupObserver();
+        var release = Context.JSInterop.SetupVoid(Unregister, _ => true);
+        var counter = new InitCounter();
+
+        var component = RenderLazy(counter);
+
+        var intersect = component.InvokeAsync(() => component.Instance._OnIntersect());
+
+        // The release is still out, and the content is there already.
+        Assert.AreEqual(1, counter.Initialized);
+        Assert.HasCount(1, Unregistrations());
+        Assert.IsFalse(intersect.IsCompleted, "the call returns only once the observer is released");
+
+        release.SetVoidResult();
+        await intersect;
+    }
+
+    [TestMethod]
+    public async Task BitLazyShouldRenderItsContentEvenWhenTheObserverCannotBeReleased()
+    {
+        SetupObserver();
+        Context.JSInterop.SetupVoid(Unregister, _ => true).SetException(new JSException("The script failed."));
+        var counter = new InitCounter();
+
+        var component = RenderLazy(counter);
+
+        await component.InvokeAsync(() => component.Instance._OnIntersect());
+
+        Assert.AreEqual(1, counter.Initialized);
+        Assert.HasCount(1, component.FindAll(".content"));
+    }
+
+    [TestMethod]
+    public void BitLazyShouldObserveAgainWithARootMarginChangedWhileItWaits()
+    {
+        SetupObserver();
+
+        var component = RenderLazy(new(), p => p.Add(x => x.RootMargin, "10px"));
+
+        component.Render(p => p.Add(x => x.RootMargin, "300px"));
+        component.Render(p => p.Add(x => x.RootMargin, "300px"));
+
+        var registrations = Registrations();
+        Assert.HasCount(2, registrations, "a margin left as it was registers nothing again");
+        Assert.AreEqual("10px", registrations[0].Arguments[3]);
+        Assert.AreEqual("300px", registrations[1].Arguments[3]);
     }
 
     [TestMethod]
