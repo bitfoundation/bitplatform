@@ -10,6 +10,7 @@
           Parameters="componentParameters"
           CssVariables="componentCssVariables"
           SubClasses="componentSubClasses"
+          PublicMembers="componentPublicMembers"
           GitHubExtrasUrl="Dashboard/BitDashboard.razor"
           GitHubDemoUrl="Extras/Dashboard/BitDashboardDemo.razor">
     <NotesTemplate>
@@ -144,7 +145,45 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Style & Class" RazorCode="@example9RazorCode" CsharpCode="@example9CsharpCode" Id="example9">
+        <DemoExample Title="Saving the layout" RazorCode="@example9RazorCode" CsharpCode="@example9CsharpCode" Id="example9">
+            <div>
+                <b>GetLayout</b> takes the widgets, their order, sizes and hidden ones as a snapshot, and <b>ApplyLayoutAsync</b>
+                restores it; <b>ExportLayout</b> and <b>ImportLayoutAsync</b> write and read it as JSON, a small versioned form to
+                store where you keep such things. Customize the dashboard, save, change it and restore.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitDashboard @ref="layoutDashboard" @bind-Widgets="layoutWidgets" Kinds="kinds" EditToggle />
+                <div class="layout-actions">
+                    <BitButton OnClick="SaveLayout">Save</BitButton>
+                    <BitButton Disabled="savedLayout is null" OnClick="RestoreLayout">Restore</BitButton>
+                    <BitButton Variant="BitVariant.Outline" OnClick="ExportLayout">Export</BitButton>
+                    <BitButton Variant="BitVariant.Outline" OnClick="ImportLayout">Import</BitButton>
+                </div>
+                <BitTextField Label="Layout JSON" Multiline Rows="4" @bind-Value="layoutJson" />
+                <div>@layoutMessage</div>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Responsive columns" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" Id="example10">
+            <div>
+                The grid has fewer columns when the dashboard itself is narrow - its own width, not the window's, since a
+                dashboard often sits in a pane: by default 1 column below 600px and 2 below 900px. <b>ColumnBreakpoints</b> sets
+                your own (empty, none). A widget wider than the grid spans all of it, and keeps its width for a wider one. Drag
+                the corner of the pane below to change its width.
+            </div>
+            <br />
+            <div class="example-content">
+                <div class="resizable-pane">
+                    <BitDashboard @bind-Widgets="responsiveWidgets"
+                                  Kinds="kinds"
+                                  Columns="6"
+                                  ColumnBreakpoints="breakpoints" />
+                </div>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Style & Class" RazorCode="@example11RazorCode" CsharpCode="@example11CsharpCode" Id="example11">
             <div>
                 Restyle the dashboard with its CSS variables and its tile layout's (<b>--bit-TileLayout-*</b>), or with
                 <b>Style</b>, <b>Class</b>, <b>Styles</b> and <b>Classes</b>.
@@ -161,7 +200,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="RTL" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" Id="example10">
+        <DemoExample Title="RTL" RazorCode="@example12RazorCode" CsharpCode="@example12CsharpCode" Id="example12">
             <div>
                 Use BitDashboard in right-to-left (RTL): the widgets flow from the right, and the arrow keys follow the layout.
             </div>

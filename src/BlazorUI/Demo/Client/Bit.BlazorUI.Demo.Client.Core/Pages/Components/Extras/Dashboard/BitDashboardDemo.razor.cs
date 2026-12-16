@@ -29,10 +29,19 @@ public partial class BitDashboardDemo
         },
         new()
         {
+            Name = "ColumnBreakpoints",
+            Type = "IEnumerable<BitDashboardBreakpoint>?",
+            DefaultValue = "null",
+            Description = "The widths of the dashboard below which its grid has fewer columns than Columns: the dashboard's own width, watched as it changes, not the viewport's. A widget wider than the grid spans every column of it, and keeps its own width for a wider grid. Without them, 1 column below 600px and 2 below 900px; empty, the grid always has Columns.",
+            LinkType = LinkType.Link,
+            Href = "#breakpoint",
+        },
+        new()
+        {
             Name = "Columns",
             Type = "int",
             DefaultValue = "4",
-            Description = "How many columns the grid has; a widget spans some of them.",
+            Description = "How many columns the grid has at most (fewer below the ColumnBreakpoints); a widget spans some of them.",
         },
         new()
         {
@@ -196,6 +205,14 @@ public partial class BitDashboardDemo
         },
     ];
 
+    private readonly List<ComponentParameter> componentPublicMembers =
+    [
+        new() { Name = "GetLayout", Type = "BitDashboardLayout", DefaultValue = "", Description = "Takes the layout of the dashboard - its widgets, in their order, with their kinds, titles, sizes and whether they are hidden - as a snapshot to store, and restore later with ApplyLayoutAsync. The widgets in it are copies; their own data is not in it.", LinkType = LinkType.Link, Href = "#layout" },
+        new() { Name = "ApplyLayoutAsync", Type = "Task", DefaultValue = "", Description = "ApplyLayoutAsync(layout) - restores a GetLayout snapshot: Widgets becomes its widgets, in its order. A widget the dashboard has already (by its id) is kept and changed; a widget of a kind the registry no longer has is skipped unless UnknownTemplate draws it. Restoring raises none of the dashboard's events. Throws NotSupportedException for a newer version, InvalidOperationException for no or a read-only Widgets.", LinkType = LinkType.Link, Href = "#layout" },
+        new() { Name = "ExportLayout", Type = "string", DefaultValue = "", Description = "Writes the layout as JSON, to store or to hand a person to keep, and read back with ImportLayoutAsync.", LinkType = LinkType.Link, Href = "#layout" },
+        new() { Name = "ImportLayoutAsync", Type = "Task", DefaultValue = "", Description = "ImportLayoutAsync(json) - restores a layout ExportLayout wrote, as ApplyLayoutAsync does. Throws JsonException for a string that is not such JSON.", LinkType = LinkType.Link, Href = "#layout" },
+    ];
+
     private readonly List<ComponentSubClass> componentSubClasses =
     [
         new()
@@ -228,6 +245,31 @@ public partial class BitDashboardDemo
                 new() { Name = "Rows", Type = "int", DefaultValue = "1", Description = "How many rows a widget of the kind spans unless it says otherwise." },
                 new() { Name = "Limits", Type = "BitTileLayoutSpanLimits?", DefaultValue = "null", Description = "The fewest and most columns and rows a widget of the kind may be resized to (MinColumns, MaxColumns, MinRows, MaxRows)." },
                 new() { Name = "Template", Type = "RenderFragment<BitDashboardWidget>?", DefaultValue = "null", Description = "What a widget of the kind shows under its header." },
+            ]
+        },
+        new()
+        {
+            Id = "layout",
+            Title = "BitDashboardLayout",
+            Description = "The layout of a dashboard as a small, versioned snapshot to store (GetLayout) and restore (ApplyLayoutAsync), and to write and read as JSON: { \"v\": 1, \"widgets\": [ { \"id\", \"kind\", \"title\", \"columns\", \"rows\", \"hidden\" } ] }. The widgets' own data is the app's and is not in it.",
+            Parameters =
+            [
+                new() { Name = "CurrentVersion", Type = "const int", DefaultValue = "1", Description = "The version of the layout this release writes, and the newest it reads." },
+                new() { Name = "Version", Type = "int", DefaultValue = "CurrentVersion", Description = "The version of the layout." },
+                new() { Name = "Widgets", Type = "List<BitDashboardWidget>", DefaultValue = "[]", Description = "The widgets of the dashboard, in their order, the hidden ones among them.", LinkType = LinkType.Link, Href = "#widget" },
+                new() { Name = "ToJson", Type = "string", DefaultValue = "", Description = "ToJson() - writes the layout as JSON, leaving out what is unset." },
+                new() { Name = "FromJson", Type = "BitDashboardLayout", DefaultValue = "", Description = "static FromJson(json) - reads a layout ToJson wrote, skipping the members it does not know. Throws JsonException for a string that is not such JSON, and NotSupportedException for a version newer than CurrentVersion." },
+            ]
+        },
+        new()
+        {
+            Id = "breakpoint",
+            Title = "BitDashboardBreakpoint",
+            Description = "A width of the dashboard below which its grid has fewer columns.",
+            Parameters =
+            [
+                new() { Name = "Width", Type = "int", DefaultValue = "0", Description = "The width of the dashboard, in CSS pixels, below which its grid has Columns." },
+                new() { Name = "Columns", Type = "int", DefaultValue = "0", Description = "How many columns the grid has below Width: at most the dashboard's own Columns." },
             ]
         },
         new()
@@ -350,6 +392,13 @@ public partial class BitDashboardDemo
     private bool catalogOpen;
     private int addedCount;
     private string lastCatalogChange = "none yet";
+    private BitDashboard layoutDashboard = default!;
+    private IList<BitDashboardWidget> layoutWidgets = Widgets();
+    private BitDashboardLayout? savedLayout;
+    private string? layoutJson;
+    private string? layoutMessage;
+    private IList<BitDashboardWidget> responsiveWidgets = Widgets();
+    private readonly BitDashboardBreakpoint[] breakpoints = [new() { Width = 480, Columns = 1 }, new() { Width = 720, Columns = 3 }];
     private IList<BitDashboardWidget> styleWidgets = Widgets();
     private IList<BitDashboardWidget> classWidgets = Widgets();
     private IList<BitDashboardWidget> rtlWidgets = [new() { Id = "w1", Kind = "revenue" }, new() { Id = "w2", Kind = "orders" }, new() { Id = "w3", Kind = "visitors" }];
@@ -363,6 +412,33 @@ public partial class BitDashboardDemo
     private string NewCatalogWidgetId(BitDashboardWidgetKind kind) => $"{kind.Key}-{++addedCount}";
 
     private void HandleWidgetAdd(BitDashboardWidgetAddEventArgs e) => lastCatalogChange = $"{e.Widget.Id} added";
+
+    private void SaveLayout()
+    {
+        savedLayout = layoutDashboard.GetLayout();
+        layoutMessage = "Saved.";
+    }
+
+    private async Task RestoreLayout()
+    {
+        await layoutDashboard.ApplyLayoutAsync(savedLayout!);
+        layoutMessage = "Restored.";
+    }
+
+    private void ExportLayout() => layoutJson = layoutDashboard.ExportLayout();
+
+    private async Task ImportLayout()
+    {
+        try
+        {
+            await layoutDashboard.ImportLayoutAsync(layoutJson ?? "");
+            layoutMessage = "Imported.";
+        }
+        catch (Exception e) when (e is System.Text.Json.JsonException or NotSupportedException)
+        {
+            layoutMessage = $"Not imported: {e.Message}";
+        }
+    }
 
     // Revenue stays: its remove is canceled.
     private void HandleWidgetRemove(BitDashboardWidgetRemoveEventArgs e)

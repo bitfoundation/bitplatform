@@ -3,12 +3,13 @@
 namespace Bit.BlazorUI.Tests.E2E.Extras;
 
 /// <summary>
-/// BitDashboard (BL-54 PRs 1 and 2) on /e2e/dashboard, in every engine: a still dashboard whose widgets' own controls stay
+/// BitDashboard (BL-54 PRs 1 to 3) on /e2e/dashboard, in every engine: a still dashboard whose widgets' own controls stay
 /// live; the edit toggle switching customizing on; a widget dragged by its header with the mouse, and moved from the
 /// keyboard, the widget not shown keeping its place in the app's list; a widget resized from the keyboard within its kind's
 /// limits and said; the hide and remove buttons inside the header (which drags) pressed from the keyboard and the mouse,
 /// the focus moving on to the next widget's; the catalog showing a hidden widget again and adding one; the widgets'
-/// titles headings; and axe scans still, customizing, with a widget picked up and with the catalog open.
+/// titles headings; the layout saved and restored, exported and imported; the columns following the width of the pane the
+/// dashboard is in; and axe scans still, customizing, with a widget picked up and with the catalog open.
 /// </summary>
 /// <remarks>
 /// The widgets are the list dsb-layout-list: Revenue (w1, 2 columns), Orders (w2), Visitors (w3, 2 rows), Tasks (w4, 2
@@ -166,6 +167,60 @@ public class BitDashboardE2ETests : BitSortableE2ETestBase
         await Expect(open).ToBeFocusedAsync();
         await Expect(Page.Locator("#dsb .bit-dsb-ttl")).ToHaveTextAsync(["Revenue", "Orders", "Visitors", "Tasks", "Tasks"]);
     }
+
+    [TestMethod]
+    public async Task TheLayout_IsSavedAndRestored_AndExportedAndImported()
+    {
+        await OpenAsync(Url);
+        await Page.Locator("#dsb-save").ClickAsync();
+        await Page.Locator("#dsb-export").ClickAsync();
+        await Expect(Page.Locator("#dsb-json")).ToHaveValueAsync("""{"v":1,"widgets":[{"id":"w1","kind":"revenue"},{"id":"w2","kind":"orders"},{"id":"gone","kind":"weather"},{"id":"w3","kind":"visitors"},{"id":"w4","kind":"tasks"}]}""");
+
+        await CustomizeAsync();
+        // Hidden from the keyboard, and the page left to settle: the drag then starts on the list as the render that hid
+        // Orders left it (in WebKit a drag begun on the heels of that render was lost).
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Hide Orders" }).FocusAsync();
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(Hidden).ToHaveTextAsync("w2");
+        await WaitForQuietAsync();
+        await DragAsync((await BoxAsync(Header("Tasks"))).Centre, (await BoxAsync(Header("Revenue"))).Centre);
+        await Expect(Order).ToHaveTextAsync("w4,w1,w2,gone,w3");
+        await Expect(Hidden).ToHaveTextAsync("w2");
+
+        // Restored; "gone", of a kind the registry no longer has and no UnknownTemplate draws, is skipped as it is.
+        await Page.Locator("#dsb-restore").ClickAsync();
+        await Expect(Order).ToHaveTextAsync("w1,w2,w3,w4");
+        await Expect(Hidden).ToHaveTextAsync("");
+        await Expect(Page.Locator("#dsb .bit-dsb-ttl")).ToHaveTextAsync(["Revenue", "Orders", "Visitors", "Tasks"]);
+
+        // Imported from JSON a person changed: Tasks first and hidden.
+        await Page.Locator("#dsb-json").FillAsync("""{"v":1,"widgets":[{"id":"w4","kind":"tasks","hidden":true},{"id":"w3","kind":"visitors"},{"id":"w1","kind":"revenue"}]}""");
+        await Page.Locator("#dsb-import").ClickAsync();
+        await Expect(Order).ToHaveTextAsync("w4,w3,w1");
+        await Expect(Hidden).ToHaveTextAsync("w4");
+        await Expect(Page.Locator("#dsb .bit-dsb-ttl")).ToHaveTextAsync(["Visitors", "Revenue"]);
+    }
+
+    [TestMethod]
+    public async Task TheColumns_FollowTheWidthOfThePaneTheDashboardIsIn()
+    {
+        await OpenAsync(Url);
+        var revenue = Widget("Revenue");
+        await Expect(revenue).ToHaveAttributeAsync("style", new Regex("grid-column:\\s*span 2"));
+
+        // Below 600px of its own width one column, whatever the window's: Revenue spans it.
+        await Page.Locator("#dsb-pane").EvaluateAsync("pane => pane.style.width = '500px'");
+        await Expect(revenue).ToHaveAttributeAsync("style", new Regex("grid-column:\\s*span 1"));
+        await Expect(Page.Locator("#dsb-layout-list")).ToHaveCSSAsync("grid-template-columns", new Regex(@"^\S+$"));
+
+        // Below 900px two; wider, every column again.
+        await Page.Locator("#dsb-pane").EvaluateAsync("pane => pane.style.width = '750px'");
+        await Expect(revenue).ToHaveAttributeAsync("style", new Regex("grid-column:\\s*span 2"));
+        await Expect(Page.Locator("#dsb-layout-list")).ToHaveCSSAsync("grid-template-columns", new Regex(@"^\S+ \S+$"));
+        await Page.Locator("#dsb-pane").EvaluateAsync("pane => pane.style.width = '1000px'");
+        await Expect(Page.Locator("#dsb-layout-list")).ToHaveCSSAsync("grid-template-columns", new Regex(@"^(\S+ ){3}\S+$"));
+    }
+
     [TestMethod]
     public async Task Done_TheDashboardIsStillAgain()
     {

@@ -1,10 +1,13 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Bit.BlazorUI.Tests.Components.Extras.Sortable;
 using Bunit;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.JSInterop;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Bit.BlazorUI.Tests.Components.Extras.Dashboard;
@@ -14,7 +17,8 @@ namespace Bit.BlazorUI.Tests.Components.Extras.Dashboard;
 /// dashboard is edited; a widget's header (its title as a heading, the app's actions); a move - driven as the browser
 /// layer reports one, through the layout's sortable - reordering the app's list around the widgets not shown, and a
 /// resize within the kind's limits, each raised before WidgetsChanged; hiding and removing a widget; the catalog showing a
-/// hidden one again and adding one of a kind; widgets of an unknown kind; and the markup.
+/// hidden one again and adding one of a kind; the layout taken, restored, written and read as JSON; the columns following
+/// the band of the dashboard's width; widgets of an unknown kind; and the markup.
 /// </summary>
 [TestClass]
 public class BitDashboardTests : BitSortableTestContext
@@ -264,6 +268,253 @@ public class BitDashboardTests : BitSortableTestContext
         Assert.IsEmpty(dashboard.FindAll(".bit-dsb-ctb"));
         Assert.AreSequenceEqual(["open True", "changed", "add tasks", "changed", "add orders", "changed", "add visitors", "editing False", "open False"], raised);
     }
+
+    [TestMethod]
+    public async Task TheLayout_IsTaken_AndRestoredSilently()
+    {
+        var widgets = Widgets();
+        var changed = 0;
+        var dashboard = RenderDashboard(widgets, p => p.Add(c => c.WidgetsChanged, _ => changed++));
+
+        var saved = dashboard.Instance.GetLayout();
+        Assert.AreEqual(BitDashboardLayout.CurrentVersion, saved.Version);
+        Assert.AreSequenceEqual(["w1", "w2", "w3", "w4", "w5"], saved.Widgets.Select(w => w.Id).ToList());
+        // Copies: changing them changes nothing on the dashboard.
+        Assert.AreNotSame(widgets[0], saved.Widgets[0]);
+        saved.Widgets[0].Title = "Income";
+        Assert.IsNull(widgets[0].Title);
+
+        // Restored: its order, sizes, titles and hidden ones; the widgets the dashboard has are kept and changed.
+        var w1 = widgets[0];
+        var layout = new BitDashboardLayout
+        {
+            Widgets =
+            [
+                new() { Id = "w3", Kind = "visitors", Hidden = true },
+                new() { Id = "w1", Kind = "revenue", Title = "Income", Columns = 3, Rows = 0 },
+                new() { Id = "w1", Kind = "orders" },
+                new() { Id = "", Kind = "orders" },
+                new() { Id = "w9", Kind = "weather" },
+                new() { Id = "w6", Kind = "tasks", Rows = 2 },
+            ]
+        };
+        await dashboard.InvokeAsync(() => dashboard.Instance.ApplyLayoutAsync(layout));
+
+        Assert.AreSequenceEqual(["w3", "w1", "w6"], widgets.Select(w => w.Id).ToList());
+        Assert.AreSame(w1, widgets[1]);
+        Assert.AreEqual("Income", w1.Title);
+        Assert.AreEqual(3, w1.Columns);
+        Assert.IsNull(w1.Rows);
+        Assert.IsTrue(widgets[0].Hidden);
+        Assert.AreEqual(2, widgets[2].Rows);
+        Assert.AreSequenceEqual(["Income", "Tasks"], Titles(dashboard));
+        Assert.AreEqual(0, changed);
+
+        // The unknown template keeps a widget of a kind the registry does not have.
+        dashboard.Render(p => p.Add(c => c.UnknownTemplate, w => $"<i>{w.Kind} is gone</i>"));
+        await dashboard.InvokeAsync(() => dashboard.Instance.ApplyLayoutAsync(layout));
+        Assert.AreSequenceEqual(["w3", "w1", "w9", "w6"], widgets.Select(w => w.Id).ToList());
+
+        // A newer version, and a list the dashboard cannot change, are refused.
+        await Assert.ThrowsExactlyAsync<NotSupportedException>(() => dashboard.InvokeAsync(() => dashboard.Instance.ApplyLayoutAsync(new() { Version = 2 })));
+        var fixedOne = RenderDashboard(Widgets().ToArray());
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => fixedOne.InvokeAsync(() => fixedOne.Instance.ApplyLayoutAsync(layout)));
+    }
+
+    [TestMethod]
+    public async Task TheLayout_IsWrittenAndRead_AsJson()
+    {
+        var widgets = Widgets();
+        widgets[1].Hidden = true;
+        widgets[2].Columns = 2;
+        widgets[2].Rows = 3;
+        var dashboard = RenderDashboard(widgets);
+
+        var json = dashboard.Instance.ExportLayout();
+        Assert.AreEqual("""{"v":1,"widgets":[{"id":"w1","kind":"revenue"},{"id":"w2","kind":"orders","hidden":true},{"id":"w3","kind":"visitors","columns":2,"rows":3},{"id":"w4","kind":"tasks"},{"id":"w5","kind":"orders","title":"Returns"}]}""", json);
+
+        // Read back; a member it does not know is skipped, and a layout without a version is one of this release's.
+        var read = BitDashboardLayout.FromJson("""{"widgets":[{"id":"w5","kind":"orders","title":"Returns","pinned":true},{"id":"w2","kind":"orders"}],"theme":"dark"}""");
+        Assert.AreEqual(1, read.Version);
+        Assert.AreSequenceEqual(["w5", "w2"], read.Widgets.Select(w => w.Id).ToList());
+        Assert.AreEqual("Returns", read.Widgets[0].Title);
+
+        await dashboard.InvokeAsync(() => dashboard.Instance.ImportLayoutAsync(json.Replace("\"hidden\":true", "\"hidden\":false", StringComparison.Ordinal)));
+        Assert.IsFalse(widgets[1].Hidden);
+        Assert.AreSequenceEqual(["Revenue", "Orders", "Visitors", "Tasks", "Returns"], Titles(dashboard));
+
+        Assert.ThrowsExactly<System.Text.Json.JsonException>(() => BitDashboardLayout.FromJson("{ not json"));
+        Assert.ThrowsExactly<System.Text.Json.JsonException>(() => BitDashboardLayout.FromJson("null"));
+        Assert.ThrowsExactly<NotSupportedException>(() => BitDashboardLayout.FromJson("""{"v":2,"widgets":[]}"""));
+
+        // An empty list is a layout of no widgets; no list at all is refused, and the dashboard keeps its widgets.
+        Assert.IsEmpty(BitDashboardLayout.FromJson("""{"v":1,"widgets":[]}""").Widgets);
+        Assert.ThrowsExactly<System.Text.Json.JsonException>(() => BitDashboardLayout.FromJson("{}"));
+        Assert.ThrowsExactly<System.Text.Json.JsonException>(() => BitDashboardLayout.FromJson("""{"v":1}"""));
+        Assert.ThrowsExactly<System.Text.Json.JsonException>(() => BitDashboardLayout.FromJson("""{"widgets":null}"""));
+        await Assert.ThrowsExactlyAsync<System.Text.Json.JsonException>(() => dashboard.InvokeAsync(() => dashboard.Instance.ImportLayoutAsync("""{"theme":"dark"}""")));
+        Assert.AreSequenceEqual(["w1", "w2", "w3", "w4", "w5"], widgets.Select(w => w.Id).ToList());
+        Assert.AreSequenceEqual(["Revenue", "Orders", "Visitors", "Tasks", "Returns"], Titles(dashboard));
+    }
+
+    [TestMethod]
+    public async Task ARestoredLayoutWithNoWidgetShown_LeavesNoTile()
+    {
+        var widgets = Widgets();
+        var dashboard = RenderDashboard(widgets);
+        Assert.HasCount(5, dashboard.FindAll(".bit-tly-til"));
+
+        // Every widget hidden: they stay in the list, and none is drawn.
+        await dashboard.InvokeAsync(() => dashboard.Instance.ApplyLayoutAsync(new()
+        {
+            Widgets = [new() { Id = "w1", Kind = "revenue", Hidden = true }, new() { Id = "w2", Kind = "orders", Hidden = true }],
+        }));
+        Assert.AreSequenceEqual(["w1", "w2"], widgets.Select(w => w.Id).ToList());
+        Assert.IsEmpty(dashboard.FindAll(".bit-tly-til"));
+        Assert.IsEmpty(Titles(dashboard));
+
+        // Shown again, then no widget at all.
+        await dashboard.InvokeAsync(() => dashboard.Instance.ApplyLayoutAsync(new() { Widgets = [new() { Id = "w1", Kind = "revenue" }] }));
+        Assert.AreSequenceEqual(["Revenue"], Titles(dashboard));
+        await dashboard.InvokeAsync(() => dashboard.Instance.ApplyLayoutAsync(new() { Widgets = [] }));
+        Assert.IsEmpty(widgets);
+        Assert.IsEmpty(dashboard.FindAll(".bit-tly-til"));
+        Assert.IsEmpty(Titles(dashboard));
+    }
+
+    [TestMethod]
+    public async Task ARemovalStillBeingDecided_IsDropped_WhenALayoutIsRestoredMeanwhile()
+    {
+        var widgets = Widgets();
+        var decision = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var changed = 0;
+        var dashboard = RenderDashboard(widgets, p =>
+        {
+            p.Add(c => c.Editing, true);
+            // The app lets Visitors go, but answers only once it has looked.
+            p.Add(c => c.OnWidgetRemove, async e => await decision.Task);
+            p.Add(c => c.WidgetsChanged, _ => changed++);
+        });
+
+        // Visitors is asked about, and turns into Traffic, a Tasks widget, under the same id and reference before the answer.
+        var w3 = widgets[2];
+        var click = dashboard.Find("[aria-label='Remove Visitors']").ClickAsync(new());
+        await dashboard.InvokeAsync(() => dashboard.Instance.ApplyLayoutAsync(new()
+        {
+            Widgets = [new() { Id = "w1", Kind = "revenue" }, new() { Id = "w3", Kind = "tasks", Title = "Traffic" }],
+        }));
+        Assert.AreSame(w3, widgets[1]);
+        decision.SetResult();
+        await click;
+
+        // The answer was about a widget no longer there: the restored one stays, and nothing is reported.
+        Assert.AreSequenceEqual(["w1", "w3"], widgets.Select(w => w.Id).ToList());
+        Assert.AreSequenceEqual(["Revenue", "Traffic"], Titles(dashboard));
+        Assert.AreEqual(0, changed);
+
+        // A removal asked after the restore goes ahead.
+        dashboard.Find("[aria-label='Remove Traffic']").Click();
+        Assert.AreSequenceEqual(["w1"], widgets.Select(w => w.Id).ToList());
+        Assert.AreEqual(1, changed);
+    }
+
+    [TestMethod]
+    public async Task TheColumns_FollowTheBandOfTheDashboardsWidth()
+    {
+        var widgets = Widgets();
+        widgets[0].Columns = 3;
+        var dashboard = RenderDashboard(widgets, p => p.Add(c => c.Editing, true));
+        var layout = Layout(dashboard);
+
+        // Every column until the script reports the band of the width.
+        Assert.AreEqual(4, layout.Instance.Columns);
+
+        // Below 600px one column, below 900px two: a widget wider than the grid spans all of it.
+        await dashboard.InvokeAsync(() => dashboard.Instance._OnColumnBand(0));
+        Assert.AreEqual(1, layout.Instance.Columns);
+        Assert.AreEqual("grid-column:span 1;grid-row:span 1", dashboard.FindAll(".bit-tly-til")[0].GetAttribute("style"));
+        await dashboard.InvokeAsync(() => dashboard.Instance._OnColumnBand(1));
+        Assert.AreEqual(2, layout.Instance.Columns);
+
+        // A resize at the grid's width keeps the widget's own wider width; a narrower one is chosen.
+        Assert.AreEqual("2,2", await layout.InvokeAsync(() => layout.Instance._ResizeTile(0, 2, 2, "keyboard")));
+        Assert.AreEqual(3, widgets[0].Columns);
+        Assert.AreEqual(2, widgets[0].Rows);
+        Assert.AreEqual("1,2", await layout.InvokeAsync(() => layout.Instance._ResizeTile(0, 1, 2, "keyboard")));
+        Assert.AreEqual(1, widgets[0].Columns);
+
+        await dashboard.InvokeAsync(() => dashboard.Instance._OnColumnBand(2));
+        Assert.AreEqual(4, layout.Instance.Columns);
+
+        // Breakpoints of the app's own; never more columns than Columns.
+        dashboard.Render(p => p.Add(c => c.ColumnBreakpoints, [new() { Width = 500, Columns = 3 }, new() { Width = 800, Columns = 6 }]));
+        await dashboard.InvokeAsync(() => dashboard.Instance._OnColumnBand(0));
+        Assert.AreEqual(3, layout.Instance.Columns);
+        await dashboard.InvokeAsync(() => dashboard.Instance._OnColumnBand(1));
+        Assert.AreEqual(4, layout.Instance.Columns);
+
+        // None: always Columns.
+        dashboard.Render(p => p.Add(c => c.ColumnBreakpoints, []));
+        Assert.AreEqual(4, layout.Instance.Columns);
+    }
+
+    [TestMethod]
+    public async Task AWidthWatchStoppedWhileItsSetupIsOut_IsDisposed_AndOnlyTheCurrentOneIsKept()
+    {
+        var js = new WidthWatchJSRuntime();
+        Services.AddSingleton<IJSRuntime>(js);
+        var dashboard = RenderDashboard(Widgets());
+        await WaitUntilAsync(() => js.Setups.Count == 1);
+
+        // The breakpoints go and come back while the first setup is out: a second setup starts.
+        dashboard.Render(p => p.Add(c => c.ColumnBreakpoints, []));
+        dashboard.Render(p => p.Add(c => c.ColumnBreakpoints, [new() { Width = 700, Columns = 2 }]));
+        await WaitUntilAsync(() => js.Setups.Count == 2);
+
+        // The first comes back after the second: its script is stopped, and the second's is the one kept.
+        var first = new RecordingReference();
+        var second = new RecordingReference();
+        js.Setups[1].SetResult(second);
+        js.Setups[0].SetResult(first);
+        await WaitUntilAsync(() => first.Calls.Contains("DisposeAsync"));
+        Assert.AreSequenceEqual(["dispose", "DisposeAsync"], first.Calls);
+        Assert.IsEmpty(second.Calls);
+
+        // The kept one takes new widths, and is the one stopped with the dashboard.
+        dashboard.Render(p => p.Add(c => c.ColumnBreakpoints, [new() { Width = 800, Columns = 2 }]));
+        await WaitUntilAsync(() => second.Calls.Contains("update"));
+        await DisposeComponentsAsync();
+        Assert.AreSequenceEqual(["update", "dispose", "DisposeAsync"], second.Calls);
+        Assert.AreSequenceEqual(["dispose", "DisposeAsync"], first.Calls);
+        Assert.HasCount(2, js.Setups);
+    }
+
+    [TestMethod]
+    public async Task AWidthWatchWhoseSetupTheConnectionDropped_IsSetUpAgainByTheNextRender()
+    {
+        var js = new WidthWatchJSRuntime();
+        Services.AddSingleton<IJSRuntime>(js);
+        var dashboard = RenderDashboard(Widgets());
+        await WaitUntilAsync(() => js.Setups.Count == 1);
+
+        js.Setups[0].SetException(new JSDisconnectedException("disconnected"));
+
+        // The same breakpoints, once the connection is back: asked again by a render.
+        await WaitUntilAsync(() =>
+        {
+            dashboard.Render();
+            return js.Setups.Count == 2;
+        });
+        var watch = new RecordingReference();
+        js.Setups[1].SetResult(watch);
+
+        // Stopped with the dashboard, whether it was kept before the dashboard went or came back after.
+        await DisposeComponentsAsync();
+        await WaitUntilAsync(() => watch.Calls.Contains("DisposeAsync"));
+        Assert.AreSequenceEqual(["dispose", "DisposeAsync"], watch.Calls);
+        Assert.HasCount(2, js.Setups);
+    }
+
     [TestMethod]
     public void TheUnknownTemplate_DrawsAWidgetOfAKindTheRegistryDoesNotHave()
     {
@@ -313,5 +564,77 @@ public class BitDashboardTests : BitSortableTestContext
 
         var empty = RenderDashboard([], p => p.Add(c => c.EmptyText, "No widgets yet"));
         Assert.AreEqual("No widgets yet", empty.Find(".bit-tly-emp").TextContent.Trim());
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        for (var i = 0; i < 200 && condition() is false; i++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.IsTrue(condition());
+    }
+
+    /// <summary>
+    /// A JS runtime whose setups of the width watch (<c>BitDashboard.observe</c>) answer only when the test says so, one
+    /// answer per setup; every other call answers with a default value.
+    /// </summary>
+    private sealed class WidthWatchJSRuntime : IJSRuntime
+    {
+        private const string Observe = "BitBlazorUI.BitDashboard.observe";
+
+        private readonly List<TaskCompletionSource<IJSObjectReference>> _setups = [];
+
+        public IReadOnlyList<TaskCompletionSource<IJSObjectReference>> Setups
+        {
+            get
+            {
+                lock (_setups) return [.. _setups];
+            }
+        }
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
+        {
+            if (identifier != Observe) return ValueTask.FromResult(default(TValue)!);
+
+            var setup = new TaskCompletionSource<IJSObjectReference>(TaskCreationOptions.RunContinuationsAsynchronously);
+            lock (_setups) _setups.Add(setup);
+            return Answer<TValue>(setup.Task);
+        }
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
+            => InvokeAsync<TValue>(identifier, args);
+
+        private static async ValueTask<TValue> Answer<TValue>(Task<IJSObjectReference> answer) => (TValue)(object)await answer;
+    }
+
+    /// <summary>A browser-side object that records what .NET asks of it, and answers each call with a default value.</summary>
+    private sealed class RecordingReference : IJSObjectReference
+    {
+        private readonly List<string> _calls = [];
+
+        public IReadOnlyList<string> Calls
+        {
+            get
+            {
+                lock (_calls) return [.. _calls];
+            }
+        }
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
+        {
+            lock (_calls) _calls.Add(identifier);
+            return ValueTask.FromResult(default(TValue)!);
+        }
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
+            => InvokeAsync<TValue>(identifier, args);
+
+        public ValueTask DisposeAsync()
+        {
+            lock (_calls) _calls.Add("DisposeAsync");
+            return ValueTask.CompletedTask;
+        }
     }
 }

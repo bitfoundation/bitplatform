@@ -38,6 +38,25 @@ public partial class BitDashboard : BitComponentBase
     // Whether the catalog was opened by its button in the toolbar, which the focus goes back to as it closes.
     private bool _catalogFromButton;
 
+    // The columns that follow the dashboard's own width (BL-54 §6.8): the breakpoints in force (ascending by width), the
+    // widths the script watches, the band the script last reported (-1 until it has: every column), and the script.
+    private static readonly BitDashboardBreakpoint[] DefaultBreakpoints = [new() { Width = 600, Columns = 1 }, new() { Width = 900, Columns = 2 }];
+    private BitDashboardBreakpoint[] _breakpoints = [];
+    private int[]? _watchedWidths;
+    private int _band = -1;
+    private bool _watchStarted;
+    // Raised by each setup of the script and each stop of it: a setup that finds it raised since it started was stopped
+    // or replaced while it was out, so the handle it brings back is no one's and is disposed rather than kept.
+    private int _watchSetup;
+    private IJSObjectReference? _widthWatch;
+
+    // Raised by each layout restored, so a removal OnWidgetRemove was still deciding on is dropped: the widget it was asked
+    // about may since be another one (another kind, title or size) under the same id and reference.
+    private int _restores;
+    private DotNetObjectReference<BitDashboard>? _dotnetObj;
+
+    [Inject] private IJSRuntime _js { get; set; } = default!;
+
 
 
     /// <summary>
@@ -54,7 +73,16 @@ public partial class BitDashboard : BitComponentBase
     [Parameter, ResetClassBuilder] public BitDashboardClassStyles? Classes { get; set; }
 
     /// <summary>
-    /// How many columns the grid has; a widget spans some of them. Defaults to 4.
+    /// The widths of the dashboard below which its grid has fewer columns than <see cref="Columns"/>, so it reads on a
+    /// narrow screen or in a narrow pane: the dashboard's own width, watched as it changes, not the viewport's. A widget
+    /// wider than the grid spans every column of it, and keeps its own width for a wider grid. Without them, 1 column
+    /// below 600px and 2 below 900px; empty, the grid always has <see cref="Columns"/>.
+    /// </summary>
+    [Parameter] public IEnumerable<BitDashboardBreakpoint>? ColumnBreakpoints { get; set; }
+
+    /// <summary>
+    /// How many columns the grid has at most (fewer below the <see cref="ColumnBreakpoints"/>); a widget spans some of
+    /// them. Defaults to 4.
     /// </summary>
     [Parameter] public int Columns { get; set; } = 4;
 
@@ -167,6 +195,97 @@ public partial class BitDashboard : BitComponentBase
 
 
 
+    /// <summary>
+    /// Takes the layout of the dashboard - its widgets, in their order, with their kinds, titles, sizes and whether they
+    /// are hidden - as a snapshot to store, and restore later with <see cref="ApplyLayoutAsync"/>. The widgets in it are
+    /// copies: changing them changes nothing on the dashboard. The widgets' own data is not in it.
+    /// </summary>
+    public BitDashboardLayout GetLayout() => new()
+    {
+        Widgets = [.. (Widgets ?? []).Where(w => w is not null).Select(Copy)],
+    };
+
+    /// <summary>
+    /// Restores a layout <see cref="GetLayout"/> took: <see cref="Widgets"/> becomes its widgets, in its order, with its
+    /// titles, sizes and hidden ones. A widget the dashboard has already (by its id) is kept and changed, so a reference
+    /// the app holds stays good; the others are new. A widget of a kind the registry no longer has is skipped unless
+    /// <see cref="UnknownTemplate"/> draws such widgets, as are a widget without an id and every one after the first of
+    /// an id. Restoring is silent: <see cref="WidgetsChanged"/> and the widget callbacks report what a person changes,
+    /// and echoing a restore through them would hand a page that saves its layout the layout it just supplied.
+    /// </summary>
+    /// <exception cref="NotSupportedException">The layout's version is newer than <see cref="BitDashboardLayout.CurrentVersion"/>.</exception>
+    /// <exception cref="InvalidOperationException">The dashboard has no <see cref="Widgets"/>, or a read-only list of them.</exception>
+    public async Task ApplyLayoutAsync(BitDashboardLayout layout)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+        if (layout.Version > BitDashboardLayout.CurrentVersion)
+        {
+            throw new NotSupportedException(FormattableString.Invariant(
+                $"The dashboard layout is of version {layout.Version}, newer than the version {BitDashboardLayout.CurrentVersion} this release reads."));
+        }
+        if (Widgets is null || Widgets.IsReadOnly)
+        {
+            throw new InvalidOperationException("A layout is applied to the dashboard's Widgets, which must be a list that is not read-only.");
+        }
+
+        var existing = new Dictionary<string, BitDashboardWidget>(StringComparer.Ordinal);
+        foreach (var widget in Widgets)
+        {
+            if (widget is not null && string.IsNullOrEmpty(widget.Id) is false) existing.TryAdd(widget.Id, widget);
+        }
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var restored = new List<BitDashboardWidget>();
+        foreach (var entry in layout.Widgets ?? [])
+        {
+            if (entry is null || string.IsNullOrEmpty(entry.Id) || seen.Add(entry.Id) is false) continue;
+            var kind = entry.Kind ?? "";
+            if (_kinds.ContainsKey(kind) is false && UnknownTemplate is null) continue;
+
+            var widget = existing.GetValueOrDefault(entry.Id) ?? new BitDashboardWidget { Id = entry.Id };
+            widget.Kind = kind;
+            widget.Title = entry.Title;
+            widget.Columns = entry.Columns is > 0 ? entry.Columns : null;
+            widget.Rows = entry.Rows is > 0 ? entry.Rows : null;
+            widget.Hidden = entry.Hidden;
+            restored.Add(widget);
+        }
+
+        _restores++;
+        Widgets.Clear();
+        foreach (var widget in restored) Widgets.Add(widget);
+
+        Resync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>
+    /// Writes the layout of the dashboard as JSON (see <see cref="GetLayout"/> and <see cref="BitDashboardLayout.ToJson"/>),
+    /// to store or to hand a person to keep, and read back with <see cref="ImportLayoutAsync"/>.
+    /// </summary>
+    public string ExportLayout() => GetLayout().ToJson();
+
+    /// <summary>
+    /// Restores a layout <see cref="ExportLayout"/> wrote (see <see cref="BitDashboardLayout.FromJson"/> and
+    /// <see cref="ApplyLayoutAsync"/>).
+    /// </summary>
+    /// <exception cref="System.Text.Json.JsonException">The string is not JSON of a dashboard layout.</exception>
+    /// <exception cref="NotSupportedException">The layout's version is newer than <see cref="BitDashboardLayout.CurrentVersion"/>.</exception>
+    /// <exception cref="InvalidOperationException">The dashboard has no <see cref="Widgets"/>, or a read-only list of them.</exception>
+    public Task ImportLayoutAsync(string json) => ApplyLayoutAsync(BitDashboardLayout.FromJson(json));
+
+    /// <summary>The script reports the band of the dashboard's width: how many of the breakpoints' widths it has reached.</summary>
+    [JSInvokable("OnColumnBand")]
+    public async Task _OnColumnBand(int band)
+    {
+        if (band == _band || IsDisposed) return;
+
+        _band = band;
+        await InvokeAsync(StateHasChanged);
+    }
+
+
+
     protected override string RootElementClass => "bit-dsb";
 
     protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
@@ -203,6 +322,9 @@ public partial class BitDashboard : BitComponentBase
             Empty = Classes?.Empty,
         };
         _layoutStyles = Styles is null ? null : new() { Tile = Styles.Widget, Header = Styles.Header, Content = Styles.Content, Empty = Styles.Empty };
+        _breakpoints = [.. (ColumnBreakpoints ?? DefaultBreakpoints).Where(b => b is not null && b.Width > 0 && b.Columns > 0)
+                                                                     .GroupBy(b => b.Width).Select(g => g.First())
+                                                                     .OrderBy(b => b.Width)];
         Distribute();
         if (CatalogOpen is false) _catalogFromButton = false;
     }
@@ -223,6 +345,8 @@ public partial class BitDashboard : BitComponentBase
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         await base.OnAfterRenderAsync(firstRender);
+
+        await WatchWidthAsync();
 
         if (_focusAfterRender is { } focus)
         {
@@ -246,14 +370,129 @@ public partial class BitDashboard : BitComponentBase
 
     private int ColumnsOf(BitDashboardWidget widget) => widget.Columns ?? KindOf(widget)?.Columns ?? 1;
 
+    // The columns of the grid: Columns, or the fewer of the breakpoint the dashboard's width is below.
+    private int GridColumns
+    {
+        get
+        {
+            var columns = Math.Max(1, Columns);
+            return _band >= 0 && _band < _breakpoints.Length ? Math.Min(columns, _breakpoints[_band].Columns) : columns;
+        }
+    }
+
     private int RowsOf(BitDashboardWidget widget) => widget.Rows ?? KindOf(widget)?.Rows ?? 1;
 
     private BitTileLayoutSpanLimits? LimitsOf(BitDashboardWidget widget) => KindOf(widget)?.Limits;
 
-    private static void SetSpans(BitDashboardWidget widget, int columns, int rows)
+    // A widget spanning every column of a grid narrower than it keeps its own width for a wider grid: only a width below
+    // the grid's is one a person chose here.
+    private void SetSpans(BitDashboardWidget widget, int columns, int rows)
     {
-        widget.Columns = columns;
+        widget.Columns = columns >= GridColumns && ColumnsOf(widget) > columns ? ColumnsOf(widget) : columns;
         widget.Rows = rows;
+    }
+
+    private static BitDashboardWidget Copy(BitDashboardWidget widget) => new()
+    {
+        Id = widget.Id,
+        Kind = widget.Kind,
+        Title = widget.Title,
+        Columns = widget.Columns,
+        Rows = widget.Rows,
+        Hidden = widget.Hidden,
+    };
+
+    // Starts the script that watches the dashboard's width the first time there are breakpoints, hands it new widths when
+    // they change, and stops it when there are none. Marked before each round trip, so a render while it is out does not
+    // repeat it.
+    private async Task WatchWidthAsync()
+    {
+        if (IsDisposed) return;
+
+        int[] widths = [.. _breakpoints.Select(b => b.Width)];
+        if (_watchedWidths is not null && widths.SequenceEqual(_watchedWidths)) return;
+        _watchedWidths = widths;
+
+        var setup = _watchSetup;
+        try
+        {
+            if (widths.Length == 0)
+            {
+                if (_band != -1)
+                {
+                    _band = -1;
+                    StateHasChanged();
+                }
+                await StopWatchingWidthAsync();
+                return;
+            }
+
+            // The band the script reported counted the old widths: every column, until it reports again.
+            _band = -1;
+            if (_widthWatch is not null)
+            {
+                await _widthWatch.InvokeVoidAsync("update", widths.ToJsList());
+                return;
+            }
+            if (_watchStarted) return;
+
+            _watchStarted = true;
+            setup = ++_watchSetup;
+            _dotnetObj ??= DotNetObjectReference.Create(this);
+            var watch = await _js.BitDashboardObserve(RootElement, _dotnetObj, widths);
+
+            // Disposed, or stopped (the breakpoints gone, and maybe back with a setup of their own) while the setup was
+            // out: nothing else will stop this script, so this does.
+            if (IsDisposed || setup != _watchSetup)
+            {
+                await watch.InvokeVoidAsync("dispose");
+                await watch.DisposeAsync();
+                return;
+            }
+            _widthWatch = watch;
+
+            // Widths changed while the setup was out: the script is handed them now.
+            if (_watchedWidths is { } latest && latest.SequenceEqual(widths) is false)
+            {
+                await watch.InvokeVoidAsync("update", latest.ToJsList());
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+            // The connection dropped while the call was out: unless a later setup or stop took over since, what was asked
+            // is forgotten, so a render once it is back asks again rather than keep a script that never started.
+            if (setup == _watchSetup)
+            {
+                _watchedWidths = null;
+                if (_widthWatch is null) _watchStarted = false;
+            }
+        }
+    }
+
+    private async Task StopWatchingWidthAsync()
+    {
+        _watchSetup++;
+        _watchStarted = false;
+        if (_widthWatch is null) return;
+
+        var watch = _widthWatch;
+        _widthWatch = null;
+        try
+        {
+            await watch.InvokeVoidAsync("dispose");
+            await watch.DisposeAsync();
+        }
+        catch (JSDisconnectedException) { } // we can ignore this exception here
+    }
+
+    protected override async ValueTask DisposeAsync(bool disposing)
+    {
+        if (IsDisposed || disposing is false) return;
+
+        await StopWatchingWidthAsync();
+        _dotnetObj?.Dispose();
+
+        await base.DisposeAsync(disposing);
     }
 
     // Whether a widget can be drawn: its kind is in the registry, or the unknown template draws it.
@@ -301,6 +540,8 @@ public partial class BitDashboard : BitComponentBase
     private void Resync()
     {
         _given.Clear();
+        // Cleared as well: with no widget to show, Distribute finds the cleared list already right and leaves this one.
+        _view.Clear();
         Distribute();
     }
 
@@ -352,8 +593,9 @@ public partial class BitDashboard : BitComponentBase
         if (CanEdit is false) return;
 
         var args = new BitDashboardWidgetRemoveEventArgs(widget);
+        var restores = _restores;
         await OnWidgetRemove.InvokeAsync(args);
-        if (args.Cancel || CanEdit is false) return;
+        if (args.Cancel || CanEdit is false || restores != _restores) return;
 
         var at = IndexIn(Widgets!, widget);
         if (at < 0) return;
