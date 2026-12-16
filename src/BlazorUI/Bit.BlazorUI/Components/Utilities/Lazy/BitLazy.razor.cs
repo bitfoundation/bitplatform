@@ -193,14 +193,19 @@ public partial class BitLazy : BitComponentBase
 
         if (_isStatic)
         {
-            BitPrerender.IsHandOver(_services, staticRender: true);
+            // A static SSR page (no render mode) is followed by no interactive render to hand anything over to.
+            if (AssignedRenderMode is not null)
+            {
+                BitPrerender.CarryOverContent(_services);
+            }
 
             return;
         }
 
-        // Only on the page that prerender rendered: one the app navigates to afterwards was not prerendered (a globally
-        // interactive app renders it in the browser), so its content waits for the viewport like any other.
-        if (BitPrerender.IsPageHandOver(_services))
+        // Only a content that prerender rendered: one that appears later on the page (once its data loads), or on a page
+        // the app navigates to afterwards (a globally interactive app renders it in the browser), was not prerendered, so
+        // it waits for the viewport like any other.
+        if (BitPrerender.IsContentHandOver(_services))
         {
             _revealed = true;
             _revealedOnStart = true;
@@ -254,7 +259,11 @@ public partial class BitLazy : BitComponentBase
         }
     }
 
-    private string _RootMargin => RootMargin.HasValue() ? RootMargin! : "200px";
+    // The app's own aria-busy when it sets one (the attribute written after the splat would override it), else busy
+    // while the placeholder is shown.
+    private object? _AriaBusy => HtmlAttributes.TryGetValue("aria-busy", out var own) ? own : (_ShowsContent ? null : "true");
+
+    private string _RootMargin =>RootMargin.HasValue() ? RootMargin! : "200px";
 
     private async Task StartObserving()
     {

@@ -223,17 +223,16 @@ public partial class BitDashboard : BitComponentBase
             throw new NotSupportedException(FormattableString.Invariant(
                 $"The dashboard layout is of version {layout.Version}, newer than the version {BitDashboardLayout.CurrentVersion} this release reads."));
         }
-        if (Widgets is null || Widgets.IsReadOnly)
-        {
-            throw new InvalidOperationException("A layout is applied to the dashboard's Widgets, which must be a list that is not read-only.");
-        }
-
-        var widgets = Widgets;
-
         // On the renderer's dispatcher as a whole, so a restore an app starts elsewhere (a timer, a load) never changes
-        // the widgets under a render that is reading them.
+        // the widgets under a render that is reading them - and reads Widgets there too, so a render that hands the
+        // dashboard a new list just before is the list restored into.
         await InvokeAsync(() =>
         {
+            if (Widgets is not { IsReadOnly: false } widgets)
+            {
+                throw new InvalidOperationException("A layout is applied to the dashboard's Widgets, which must be a list that is not read-only.");
+            }
+
             var existing = new Dictionary<string, BitDashboardWidget>(StringComparer.Ordinal);
             foreach (var widget in widgets)
             {
@@ -248,13 +247,15 @@ public partial class BitDashboard : BitComponentBase
                 var kind = entry.Kind ?? "";
                 if (_kinds.ContainsKey(kind) is false && UnknownTemplate is null) continue;
 
-                // A stored layout may have been edited by hand: its sizes are kept within the kind's limits, the
-                // dashboard's columns and the rows a tile can span, as a resize keeps them.
+                // A stored layout may have been edited by hand: its sizes are kept within the kind's limits and the rows
+                // a tile can span. Not within the dashboard's columns, which may be fewer here and now than where the
+                // layout was taken: the tile layout fits a wider widget to the grid as it renders, and its own width is
+                // kept for a wider grid and for the layout taken next.
                 var limits = _kinds.GetValueOrDefault(kind)?.Limits;
                 var widget = existing.GetValueOrDefault(entry.Id) ?? new BitDashboardWidget { Id = entry.Id };
                 widget.Kind = kind;
                 widget.Title = entry.Title;
-                widget.Columns = FitSpan(entry.Columns, limits?.MinColumns ?? 1, limits?.MaxColumns, Math.Max(1, Columns));
+                widget.Columns = FitSpan(entry.Columns, limits?.MinColumns ?? 1, limits?.MaxColumns, int.MaxValue);
                 widget.Rows = FitSpan(entry.Rows, limits?.MinRows ?? 1, limits?.MaxRows, BitTileLayoutSpanLimits.MaxRowSpan);
                 widget.Hidden = entry.Hidden;
                 restored.Add(widget);
@@ -480,20 +481,22 @@ public partial class BitDashboard : BitComponentBase
                 await watch.InvokeVoidAsync("update", latest.ToJsList());
             }
         }
-        catch (JSDisconnectedException)
+        catch (Exception ex) when (ex is JSDisconnectedException or OperationCanceledException)
         {
-            // The connection dropped while the call was out: unless a later setup or stop took over since, what was asked
-            // is forgotten, so a render once it is back asks again rather than keep a script that never started.
+            // The connection dropped, or the call timed out, while it was out: the browser may or may not have done what
+            // was asked. Unless a later setup or stop took over since, it is forgotten, so a later render asks again
+            // rather than keep a script that never started or widths it never got. A setup asked again replaces a watch
+            // the timed-out one did start on the same element (BitDashboard.ts), so none is left reporting old bands.
             if (setup == _watchSetup)
             {
                 _watchedWidths = null;
                 if (_widthWatch is null) _watchStarted = false;
             }
         }
-        catch (Exception ex) when (ex is JSException or OperationCanceledException)
+        catch (JSException)
         {
-            // The script failed or timed out (left out of the app, a platform without ResizeObserver): the grid keeps
-            // every column, and these widths are not asked about again on every render.
+            // The script failed (left out of the app, a platform without ResizeObserver): the grid keeps every column,
+            // and these widths are not asked about again on every render.
         }
     }
 

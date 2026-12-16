@@ -291,7 +291,7 @@ public class BitDashboardTests : BitSortableTestContext
             Widgets =
             [
                 new() { Id = "w3", Kind = "visitors", Hidden = true },
-                new() { Id = "w1", Kind = "revenue", Title = "Income", Columns = 3, Rows = 0 },
+                new() { Id = "w1", Kind = "revenue", Title = "Income", Columns = 6, Rows = 0 },
                 new() { Id = "w1", Kind = "orders" },
                 new() { Id = "", Kind = "orders" },
                 new() { Id = "w9", Kind = "weather" },
@@ -303,7 +303,10 @@ public class BitDashboardTests : BitSortableTestContext
         Assert.AreSequenceEqual(["w3", "w1", "w6"], widgets.Select(w => w.Id).ToList());
         Assert.AreSame(w1, widgets[1]);
         Assert.AreEqual("Income", w1.Title);
-        Assert.AreEqual(3, w1.Columns);
+        // Wider than this dashboard's four columns, and kept so: the grid fits it as it renders, and the next layout taken
+        // still has its width.
+        Assert.AreEqual(6, w1.Columns);
+        Assert.AreEqual(6, dashboard.Instance.GetLayout().Widgets.Single(w => w.Id == "w1").Columns);
         Assert.IsNull(w1.Rows);
         Assert.IsTrue(widgets[0].Hidden);
         // Within the kind's limits: Tasks spans at most one row.
@@ -359,7 +362,7 @@ public class BitDashboardTests : BitSortableTestContext
     }
 
     [TestMethod]
-    public async Task AnImportedLayout_KeepsItsSizesWithinTheKindsLimitsAndTheGrid()
+    public async Task AnImportedLayout_KeepsItsSizesWithinTheKindsLimits_AndIsFitToTheGridAsItRenders()
     {
         var widgets = Widgets();
         var dashboard = RenderDashboard(widgets, p => p.Add(c => c.Editing, true));
@@ -371,7 +374,8 @@ public class BitDashboardTests : BitSortableTestContext
                         {"id":"w2","kind":"orders","columns":-3,"rows":0}]}
             """));
 
-        Assert.AreEqual(4, widgets[0].Columns);
+        // The columns are the widget's own, kept for a wider grid; the tile layout fits them to this one's four.
+        Assert.AreEqual(int.MaxValue, widgets[0].Columns);
         Assert.AreEqual(BitTileLayoutSpanLimits.MaxRowSpan, widgets[0].Rows);
         Assert.AreEqual(2, widgets[1].Columns);
         Assert.AreEqual(1, widgets[1].Rows);
@@ -554,7 +558,7 @@ public class BitDashboardTests : BitSortableTestContext
         var dashboard = RenderDashboard(Widgets());
         await WaitUntilAsync(() => js.Setups.Count == 1);
 
-        // The script is not there (or times out): the dashboard renders on with every column.
+        // The script is not there: the dashboard renders on with every column.
         js.Setups[0].SetException(new JSException("BitBlazorUI.BitDashboard is undefined"));
         dashboard.Render();
         dashboard.Render();
@@ -562,6 +566,33 @@ public class BitDashboardTests : BitSortableTestContext
         Assert.HasCount(1, js.Setups);
 
         await DisposeComponentsAsync();
+    }
+
+    [TestMethod]
+    public async Task AWidthWatchWhoseSetupTimedOut_IsSetUpAgainByTheNextRender()
+    {
+        var js = new WidthWatchJSRuntime();
+        Services.AddSingleton<IJSRuntime>(js);
+        var dashboard = RenderDashboard(Widgets());
+        await WaitUntilAsync(() => js.Setups.Count == 1);
+
+        // The browser may have started the watch all the same, which the script replaces as it is asked again.
+        js.Setups[0].SetException(new TaskCanceledException());
+
+        await WaitUntilAsync(() =>
+        {
+            dashboard.Render();
+            return js.Setups.Count == 2;
+        });
+        var watch = new RecordingReference();
+        js.Setups[1].SetResult(watch);
+
+        // The one set up again is the one that takes new widths, and is stopped with the dashboard.
+        dashboard.Render(p => p.Add(c => c.ColumnBreakpoints, [new() { Width = 800, Columns = 2 }]));
+        await WaitUntilAsync(() => watch.Calls.Contains("update"));
+        await DisposeComponentsAsync();
+        Assert.AreSequenceEqual(["update", "dispose", "DisposeAsync"], watch.Calls);
+        Assert.HasCount(2, js.Setups);
     }
 
     [TestMethod]

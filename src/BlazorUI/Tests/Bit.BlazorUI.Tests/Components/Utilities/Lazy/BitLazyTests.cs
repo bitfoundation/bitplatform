@@ -238,6 +238,7 @@ public class BitLazyTests : BunitTestContext
         // The interactive render replaces a prerender, which carried that over in the state of the page.
         var state = Context.AddBunitPersistentComponentState();
         state.Persist("BitPrerendered", true);
+        state.Persist("BitPrerenderedContents", 1);
         Context.SetRendererInfo(new RendererInfo("Server", isInteractive: true));
         SetupObserver();
         var counter = new InitCounter();
@@ -261,6 +262,7 @@ public class BitLazyTests : BunitTestContext
     {
         var state = Context.AddBunitPersistentComponentState();
         state.Persist("BitPrerendered", true);
+        state.Persist("BitPrerenderedContents", 1);
         Context.SetRendererInfo(new RendererInfo("Server", isInteractive: true));
         SetupObserver();
 
@@ -284,10 +286,51 @@ public class BitLazyTests : BunitTestContext
 
         // A page prerendered again (an enhanced navigation that carries a prerender's state) hands over again.
         state.Persist("BitPrerendered", true);
+        state.Persist("BitPrerenderedContents", 1);
         var third = new InitCounter();
         RenderLazy(third, Prerendered);
         Assert.AreEqual(1, third.Initialized);
         Assert.HasCount(1, Registrations());
+    }
+
+    [TestMethod]
+    public void BitLazyWithPrerenderShouldWaitForTheViewportWhenItAppearsAfterThePrerenderedOnes()
+    {
+        // The prerender rendered one content; a second BitLazy appears later on the same page (once its data loads).
+        var state = Context.AddBunitPersistentComponentState();
+        state.Persist("BitPrerendered", true);
+        state.Persist("BitPrerenderedContents", 1);
+        Context.SetRendererInfo(new RendererInfo("Server", isInteractive: true));
+        SetupObserver();
+
+        void Prerendered(ComponentParameterCollectionBuilder<BitLazy> p)
+        {
+            p.SetAssignedRenderMode(Microsoft.AspNetCore.Components.Web.RenderMode.InteractiveServer);
+            p.Add(x => x.Prerender, true);
+        }
+
+        var first = new InitCounter();
+        RenderLazy(first, Prerendered);
+        Assert.AreEqual(1, first.Initialized);
+        Assert.IsEmpty(Registrations());
+
+        var later = new InitCounter();
+        RenderLazy(later, Prerendered);
+        Assert.AreEqual(0, later.Initialized, "nothing of it was prerendered, so it waits for the viewport");
+        Assert.HasCount(1, Registrations());
+    }
+
+    [TestMethod]
+    public async Task BitLazyShouldKeepAnAriaBusyTheAppSets()
+    {
+        SetupObserver();
+
+        var component = RenderLazy(new(), p => p.Add(x => x.HtmlAttributes, new Dictionary<string, object> { ["aria-busy"] = "false" }));
+        Assert.AreEqual("false", component.Find(".bit-lzy").GetAttribute("aria-busy"));
+
+        component.Render(p => p.Add(x => x.HtmlAttributes, new Dictionary<string, object> { ["aria-busy"] = "true" }));
+        await component.InvokeAsync(() => component.Instance._OnIntersect());
+        Assert.AreEqual("true", component.Find(".bit-lzy").GetAttribute("aria-busy"), "the app's content still loads its own data");
     }
 
     [TestMethod]
