@@ -1,0 +1,153 @@
+﻿@page "/e2e/text-rotator"
+
+<PageTitle>BitTextRotator E2E</PageTitle>
+
+<h1>BitTextRotator</h1>
+
+<E2ESection Id="basic" Title="Basic">
+    @* ?paused=true starts it paused, so a test reads the first item at rest before any turn, then resumes it. *@
+    <p id="trt-sentence">Build apps for <BitTextRotator Id="trt-basic" Items="Platforms" Interval="900" Paused="_basicPaused" /> <span id="trt-after">with one code base.</span></p>
+    <button id="trt-basic-resume" type="button" @onclick="() => _basicPaused = false">Resume</button>
+</E2ESection>
+
+<E2ESection Id="timing" Title="Interval">
+    <p>Counting: <BitTextRotator Id="trt-timing" Items="Counting" Interval="600" /></p>
+</E2ESection>
+
+@* A long Interval, so an item that came in stays the current one while its animations are read; and the variables set
+   on an ancestor, so the entrance is slow enough to be caught while it plays. *@
+<E2ESection Id="motion" Title="Motion variables">
+    <p>Default: <BitTextRotator Id="trt-motion-default" Items="Platforms" Interval="2500" /></p>
+    <p style="--bit-TextRotator-duration: 1200ms; --bit-TextRotator-easing: linear; --bit-TextRotator-distance: 1em; font-size: 20px">
+        Slow: <BitTextRotator Id="trt-motion" Items="Platforms" Interval="1600" />
+    </p>
+    <p style="--bit-TextRotator-distance: -10px">
+        Upwards: <BitTextRotator Id="trt-negative" Items="Platforms" Interval="1600" />
+    </p>
+</E2ESection>
+
+<E2ESection Id="reduced" Title="Reduced motion and ForceAnimation">
+    <p>Reduced: <BitTextRotator Id="trt-reduced" Items="Platforms" Interval="500" /></p>
+    <p>Forced: <BitTextRotator Id="trt-forced" ForceAnimation Items="Platforms" Interval="500" /></p>
+    <div id="trt-around" class="@(_forceAround ? "bit-fam" : null)">
+        <p>Forced by an ancestor: <BitTextRotator Id="trt-forced-ancestor" Items="Platforms" Interval="500" /></p>
+    </div>
+    <button id="trt-around-toggle" type="button" @onclick="() => _forceAround = _forceAround is false">Toggle the ForceAnimation around</button>
+    <span id="trt-around-state">@(_forceAround ? "Forced" : "Not forced")</span>
+</E2ESection>
+
+<E2ESection Id="paused" Title="Paused">
+    <label>
+        <input id="trt-pause" type="checkbox" checked="@_paused" @onchange="() => _paused = _paused is false" />
+        Paused
+    </label>
+    <p>Paused: <BitTextRotator Id="trt-paused" Items="Platforms" Interval="500" Paused="_paused" /></p>
+    <span id="trt-paused-state">@(_paused ? "Paused" : "Playing")</span>
+</E2ESection>
+
+<E2ESection Id="disabled" Title="Disabled">
+    <p>Disabled: <BitTextRotator Id="trt-dis" Items="Platforms" Interval="400" Disabled /></p>
+    <p style="--bit-TextRotator-disabled-opacity: 0.25">Dimmer: <BitTextRotator Id="trt-dis-var" Items="Platforms" Disabled /></p>
+</E2ESection>
+
+<E2ESection Id="items" Title="One item, no items">
+    <p>Single: <BitTextRotator Id="trt-single" Items="@(["only"])" Interval="300" /></p>
+    <p>None: <BitTextRotator Id="trt-none" Interval="300" /></p>
+    <p>Blank ones: <BitTextRotator Id="trt-blanks" Items="@(["", "kept", " "])" Paused /></p>
+</E2ESection>
+
+<E2ESection Id="element" Title="Element">
+    <BitTextRotator Id="trt-h2" Element="h2" Items="Platforms" Paused />
+    <div>A div: <BitTextRotator Id="trt-div" Element="div" Items="Platforms" Paused /></div>
+    <p>Not a tag name: <BitTextRotator Id="trt-invalid" Element="1st tag" Items="Platforms" Paused /></p>
+    <p>Blank: <BitTextRotator Id="trt-blank" Element="  " Items="Platforms" Paused /></p>
+    <p>Void: <BitTextRotator Id="trt-void" Element="img" Items="Platforms" Paused alt="" /></p>
+</E2ESection>
+
+<E2ESection Id="a11y" Title="Accessibility and base">
+    <p>Named: <BitTextRotator Id="trt-aria" AriaLabel="Supported platforms" Items="Platforms" Paused /></p>
+    <p>Focusable: <BitTextRotator Id="trt-tab" TabIndex="0" Items="Platforms" Paused /></p>
+    <p>Script focusable: <BitTextRotator Id="trt-tab-script" TabIndex="-1" Items="Platforms" Paused /></p>
+</E2ESection>
+
+<E2ESection Id="rtl" Title="RTL">
+    <p>ساخت برنامه برای <BitTextRotator Id="trt-rtl" Dir="BitDir.Rtl" Items="PersianPlatforms" Interval="700" /></p>
+    <div dir="rtl">
+        <p>ساخت برنامه برای <BitTextRotator Id="trt-rtl-inherited" Items="PersianPlatforms" Paused /> <span id="trt-rtl-after">با یک کد</span></p>
+    </div>
+</E2ESection>
+
+<E2ESection Id="params" Title="Cascading parameters">
+    <button id="trt-pause-all" type="button" @onclick="() => _pauseAll = _pauseAll is false">Pause the region</button>
+    <span id="trt-pause-all-state">@(_pauseAll ? "Region paused" : "Region playing")</span>
+    <BitParams Parameters="RotatorParams">
+        <p>From the params: <BitTextRotator Id="trt-params" Items="Platforms" /></p>
+        <p>Own Element: <BitTextRotator Id="trt-params-own" Element="span" Items="Platforms" Paused /></p>
+        <p>Own Paused: <BitTextRotator Id="trt-params-own-paused" Paused="false" Items="Platforms" /></p>
+    </BitParams>
+</E2ESection>
+
+<E2ESection Id="style" Title="Styles, Classes and attributes">
+    <p>
+        Styled:
+        <BitTextRotator Id="trt-style"
+                        Items="Platforms"
+                        Interval="600"
+                        Class="trt-custom-class"
+                        Style="padding: 2px"
+                        Classes="@(new() { Root = "trt-custom-root", Item = "trt-custom-item", CurrentItem = "trt-custom-current" })"
+                        Styles="@(new() { Root = "color: rgb(1, 2, 3)", Item = "letter-spacing: 2px", CurrentItem = "font-weight: 700" })" />
+    </p>
+    <p>
+        Splatted:
+        <BitTextRotator Items="Platforms"
+                        Paused
+                        Class="from-class"
+                        Style="color: rgb(9, 8, 7)"
+                        HtmlAttributes="@(new() { ["id"] = "trt-splatted", ["class"] = "from-attrs", ["style"] = "letter-spacing: 3px", ["data-test"] = "splatted", ["title"] = "A title" })" />
+    </p>
+</E2ESection>
+
+<E2ESection Id="rerender" Title="Parameters changed at runtime">
+    <p>Changing: <BitTextRotator Id="trt-rerender" Items="_rerenderItems" Interval="_rerenderInterval" /></p>
+    <button id="trt-rerender-items" type="button" @onclick="ChangeItems">Change the items</button>
+    <button id="trt-rerender-same" type="button" @onclick="() => _rerenderItems = [.. _rerenderItems]">Hand in equal items</button>
+    <span id="trt-rerender-state">@string.Join(" ", _rerenderItems)</span>
+</E2ESection>
+
+<E2ESection Id="lifecycle" Title="Lifecycle">
+    <button id="trt-unmount" type="button" @onclick="() => _mounted = _mounted is false">Toggle mounted</button>
+    @if (_mounted)
+    {
+        <p>Mounted: <BitTextRotator Id="trt-mounted" Items="Platforms" Interval="300" /></p>
+    }
+    <span id="trt-mounted-state">@(_mounted ? "Mounted" : "Unmounted")</span>
+</E2ESection>
+
+<E2EStatus />
+
+@code {
+    private static readonly string[] Platforms = ["web", "mobile", "desktop"];
+    private static readonly string[] Counting = ["one", "two", "three", "four"];
+    private static readonly string[] PersianPlatforms = ["وب", "موبایل", "دسکتاپ"];
+
+    [SupplyParameterFromQuery(Name = "paused")] public bool StartPaused { get; set; }
+
+    private bool _basicPaused;
+    private bool _forceAround;
+    private bool _paused;
+    private bool _pauseAll;
+    private bool _mounted = true;
+    private string[] _rerenderItems = ["red", "green", "blue"];
+    private double _rerenderInterval = 500;
+
+    private BitTextRotatorParams[] RotatorParams => [new() { Interval = 400, Element = "strong", Paused = _pauseAll }];
+
+    protected override void OnInitialized() => _basicPaused = StartPaused;
+
+    private void ChangeItems()
+    {
+        _rerenderItems = ["alpha", "beta"];
+        _rerenderInterval = 2000;
+    }
+}

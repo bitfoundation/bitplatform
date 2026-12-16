@@ -21,6 +21,19 @@ versioned and released on its own schedule, and a BlazorUI branch that carries c
 So: grep the whole repo to *find out* what a change reaches, and say so. Only write inside
 `src/BlazorUI`.
 
+## The Legacy package is out of scope for assessments and reviews
+
+**`Bit.BlazorUI.Legacy` is on its way out.** Its components (`BitChartLegacy`, `BitDataGridLegacy` and its
+columns, paginator and infrastructure, `BitMarkdownEditorLegacy`, `BitMarkdownViewerLegacy`, `BitPdfReaderLegacy`,
+`BitRichTextEditorLegacy`) are not maintained for the long term: they will be removed or re-purposed soon.
+
+- **Leave the Legacy package out of every assessment, audit and review** - test coverage, missing tests,
+  accessibility, performance, API consistency, code review, contract checks and the like. Do not list its
+  components as gaps or findings, and do not propose work on them.
+- **Do not write new tests, features or refactors for it**, unless the task names the Legacy package itself.
+- Keeping it building and keeping its existing tests green is still required: a change elsewhere that breaks
+  it is fixed like any other break.
+
 ## Every source file starts with a BOM
 
 `src/.editorconfig` sets `charset = utf-8-bom` for every file, and `SourceFilesBomTests` fails CI on any

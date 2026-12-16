@@ -1,0 +1,135 @@
+﻿@page "/e2e/scroll-to-top"
+
+<PageTitle>BitScrollToTop E2E</PageTitle>
+
+<h1>BitScrollToTop</h1>
+
+@* The panes are of a fixed height over a taller content, so each one scrolls on its own and a test can read how far.
+   The window section is the last one and follows a tall filler, so the page itself scrolls too, and its buttons are
+   only reached once it has. *@
+<style>
+    .stt-pane { height: 200px; overflow-y: auto; border: 1px solid #ccc; }
+    .stt-tall { height: 1000px; background: linear-gradient(#fff, #ddd); }
+    .stt-relative { position: relative; }
+    .stt-custom { outline: 2px solid rgb(0, 128, 0); }
+    .stt-filler { height: 1500px; background: linear-gradient(#fff, #eee); }
+</style>
+
+<E2ESection Id="basic" Title="Basic: an icon-only button, one with a text, and one named by AriaLabel">
+    <div class="stt-pane" id="basic-pane">
+        <button id="basic-first">First in the pane</button>
+        <div class="stt-tall"></div>
+        <BitScrollToTop Id="stt-basic" Smooth="false" />
+        <BitScrollToTop Id="stt-text" Text="Back to top" IconName="@BitIconName.ChevronUp" Smooth="false" />
+        <BitScrollToTop Id="stt-text-only" Text="Top" Smooth="false" />
+        <BitScrollToTop Id="stt-aria" AriaLabel="Go up" IconName="@BitIconName.Up" Smooth="false" />
+    </div>
+</E2ESection>
+
+<E2ESection Id="target" Title="ScrollTarget: a scroller the button does not sit in, and one that names nothing">
+    <div class="stt-relative" id="target-wrap">
+        <div class="stt-pane" id="target-pane" tabindex="0" role="region" aria-label="Target pane">
+            <div class="stt-tall"></div>
+        </div>
+        <BitScrollToTop Id="stt-target" ScrollTarget="#target-pane" RevealOffset="100" FloatAbsolute Smooth="false" />
+    </div>
+    <div class="stt-pane" id="fallback-pane">
+        <div class="stt-tall"></div>
+        <BitScrollToTop Id="stt-missing-target" ScrollTarget="#no-such-pane" Smooth="false" />
+        <BitScrollToTop Id="stt-invalid-target" ScrollTarget="[[not-a-selector" Smooth="false" />
+    </div>
+</E2ESection>
+
+<E2ESection Id="reveal" Title="RevealOffset: hidden until the scroller has travelled past the offset">
+    <div class="stt-pane" id="reveal-pane">
+        <div class="stt-tall"></div>
+        <BitScrollToTop Id="stt-reveal" RevealOffset="150" Smooth="false" />
+        <button id="reveal-after">After</button>
+    </div>
+</E2ESection>
+
+<E2ESection Id="smooth" Title="Smooth: animated unless turned off or the reader asks for less motion">
+    <div class="stt-pane" id="smooth-pane">
+        <div class="stt-tall"></div>
+        <BitScrollToTop Id="stt-smooth" />
+    </div>
+    <div class="stt-pane" id="instant-pane">
+        <div class="stt-tall"></div>
+        <BitScrollToTop Id="stt-instant" Smooth="false" />
+    </div>
+    <div class="stt-pane" id="forced-pane">
+        <div class="stt-tall"></div>
+        <BitScrollToTop Id="stt-forced" ForceAnimation />
+    </div>
+</E2ESection>
+
+<E2ESection Id="disabled" Title="Disabled: scrolls nothing, whatever delivers the click">
+    <div class="stt-pane" id="disabled-pane">
+        <div class="stt-tall"></div>
+        <BitScrollToTop Id="stt-disabled" Disabled Smooth="false" @onclick="() => _disabledPageClicks++" />
+        <button id="disabled-after">After</button>
+        <p>Page click handlers run: <span id="disabled-page-clicks">@_disabledPageClicks</span></p>
+    </div>
+</E2ESection>
+
+<E2ESection Id="look" Title="Look: the colors, the size and the public CSS variables">
+    <div style="display: flex; gap: 8px; align-items: center;">
+        <BitScrollToTop Id="stt-look" />
+        <BitScrollToTop Id="stt-look-text" Text="Back to top" />
+        <BitScrollToTop Id="stt-look-vars" Style="--bit-ScrollToTop-size: 56px; --bit-ScrollToTop-radius: 50%; --bit-ScrollToTop-background: rgb(0, 100, 0); --bit-ScrollToTop-color: rgb(255, 255, 255);" />
+        <BitScrollToTop Id="stt-look-disabled" Disabled />
+        <BitScrollToTop Id="stt-look-classes" Class="stt-custom" Classes="@(new() { Icon = "stt-icon-class" })" Styles="@(new() { Icon = "color: rgb(255, 0, 0);" })" HtmlAttributes="@_attrs" data-own="yes" />
+    </div>
+</E2ESection>
+
+<E2ESection Id="params" Title="BitParams hands its defaults down">
+    <div class="stt-pane" id="params-pane">
+        <div class="stt-tall"></div>
+        <BitParams Parameters="@_params">
+            <BitScrollToTop Id="stt-casc" />
+            <BitScrollToTop Id="stt-casc-own" Text="Own" />
+        </BitParams>
+    </div>
+</E2ESection>
+
+<E2ESection Id="rtl" Title="RTL: the icon and the text read from the right">
+    <div dir="rtl">
+        <BitScrollToTop Id="stt-rtl" Text="Back to top" IconName="@BitIconName.Up" />
+    </div>
+    <BitScrollToTop Id="stt-rtl-dir" Text="Back to top" IconName="@BitIconName.Up" Dir="BitDir.Rtl" />
+</E2ESection>
+
+<E2ESection Id="rerender" Title="Runtime: parameters changed, and a button mounted into a scrolled pane">
+    <div class="stt-pane" id="rerender-pane">
+        <div class="stt-tall"></div>
+        <BitScrollToTop Id="stt-rerender" Text="@_text" RevealOffset="@_revealOffset" Smooth="false" />
+        @if (_mounted)
+        {
+            <BitScrollToTop Id="stt-mounted" RevealOffset="50" Smooth="false" />
+        }
+    </div>
+    <button id="btn-text" @onclick="@(() => _text = _text is null ? "Up we go" : null)">Toggle text</button>
+    <button id="btn-reveal" @onclick="() => _revealOffset = _revealOffset is null ? 5000 : null">Toggle RevealOffset</button>
+    <button id="btn-mount" @onclick="() => _mounted = !_mounted">Toggle mounted</button>
+    <p>Text: <span id="rerender-text">@(_text ?? "none")</span>, RevealOffset: <span id="rerender-offset">@(_revealOffset?.ToString() ?? "none")</span>, mounted: <span id="rerender-mounted">@_mounted</span></p>
+</E2ESection>
+
+<div class="stt-filler" id="filler"></div>
+
+<E2ESection Id="window" Title="The page itself: the scroller when no box around the button scrolls">
+    <BitScrollToTop Id="stt-window" Text="Back to the top of the page" Smooth="false" />
+    <BitScrollToTop Id="stt-window-reveal" RevealOffset="300" Smooth="false" />
+</E2ESection>
+
+<E2EStatus />
+
+@code {
+    private int _disabledPageClicks;
+    private string? _text;
+    private int? _revealOffset;
+    private bool _mounted;
+
+    private readonly BitScrollToTopParams[] _params = [new() { Smooth = false, IconName = BitIconName.DoubleChevronUp }];
+
+    private readonly Dictionary<string, object> _attrs = new() { ["data-test"] = "scroll-to-top", ["title"] = "Back up" };
+}

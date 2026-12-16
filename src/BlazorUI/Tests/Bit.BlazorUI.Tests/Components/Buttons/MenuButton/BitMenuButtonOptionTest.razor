@@ -1,0 +1,20 @@
+﻿@using Bit.BlazorUI
+
+@* A menu with a submenu whose checkable child can be added and taken away at run time, and a checkable top-level
+   option whose checked state is bound two ways. *@
+<BitMenuButton TItem="BitMenuButtonOption" Text="Insert">
+    <BitMenuButtonOption Text="Chart">
+        <BitMenuButtonOption Text="Bar" />
+        @if (ShowLine)
+        {
+            <BitMenuButtonOption Text="Line" Checkable />
+        }
+    </BitMenuButtonOption>
+    <BitMenuButtonOption Text="Grid" Checkable @bind-IsChecked="GridChecked" />
+</BitMenuButton>
+
+@code {
+    [Parameter] public bool ShowLine { get; set; }
+
+    public bool GridChecked { get; set; }
+}

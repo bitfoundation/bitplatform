@@ -1,0 +1,168 @@
+﻿@page "/e2e/copy-button"
+
+<PageTitle>BitCopyButton E2E</PageTitle>
+
+<h1>BitCopyButton</h1>
+
+@* Every copy button writes what its callbacks were raised with next to it - how many copies, the value of the last one,
+   how many failures and the error of the last one - so a test reads the round trip back as text. *@
+<E2ESection Id="basic" Title="Basic">
+    <BitCopyButton Id="cpb-basic" Value="Hello from the clipboard" OnCopy="@(v => Copied(_basic, v))" />
+    <p>OnCopy: <span id="cpb-basic-count">@_basic.Count</span> / <span id="cpb-basic-last">@_basic.Last</span></p>
+    <textarea id="cpb-paste-target" aria-label="Paste target"></textarea>
+</E2ESection>
+
+<E2ESection Id="text" Title="Text, CopiedText and AriaLabel">
+    <BitCopyButton Id="cpb-text" Text="Copy link" Value="https://bitplatform.dev" />
+    <BitCopyButton Id="cpb-copied-text" Text="Copy the snippet" CopiedText="Snippet copied" Value="dotnet new bit-bp" />
+    <BitCopyButton Id="cpb-aria" AriaLabel="Copy the command" Value="dotnet tool install" />
+</E2ESection>
+
+<E2ESection Id="duration" Title="CopiedDuration">
+    <BitCopyButton Id="cpb-short" CopiedDuration="TimeSpan.FromMilliseconds(800)" Value="Short confirmation" OnCopy="@(v => Copied(_short, v))" />
+    <p>OnCopy: <span id="cpb-short-count">@_short.Count</span></p>
+    <BitCopyButton Id="cpb-zero" CopiedDuration="TimeSpan.Zero" Value="No confirmation" OnCopy="@(v => Copied(_zero, v))" />
+    <p>OnCopy: <span id="cpb-zero-count">@_zero.Count</span></p>
+</E2ESection>
+
+<E2ESection Id="icons" Title="Icons">
+    <BitCopyButton Id="cpb-icons" IconName="@BitIconName.Link" CopiedIconName="@BitIconName.CheckMark" Value="Custom icons" />
+</E2ESection>
+
+<E2ESection Id="unavailable" Title="No value, Disabled and an empty value">
+    <BitCopyButton Id="cpb-null" Value="@null" OnCopy="@(v => Copied(_null, v))" @onclick="() => _nullRootClicks++" />
+    <BitCopyButton Id="cpb-dis" Disabled Value="Never copied" OnCopy="@(v => Copied(_disabled, v))" @onclick="() => _disabledRootClicks++" />
+    <BitCopyButton Id="cpb-empty" Value="" OnCopy="@(v => Copied(_empty, v))" @onclick="() => _emptyRootClicks++" />
+    <p>
+        OnCopy: <span id="cpb-null-count">@_null.Count</span> / <span id="cpb-dis-count">@_disabled.Count</span> /
+        <span id="cpb-empty-count">@_empty.Count</span> [<span id="cpb-empty-last">@_empty.Last</span>]
+    </p>
+    <p>
+        Page clicks: <span id="cpb-null-clicks">@_nullRootClicks</span> / <span id="cpb-dis-clicks">@_disabledRootClicks</span> /
+        <span id="cpb-empty-clicks">@_emptyRootClicks</span>
+    </p>
+</E2ESection>
+
+<E2ESection Id="failure" Title="A copy that fails">
+    <BitCopyButton Id="cpb-fail"
+                   CopiedDuration="TimeSpan.FromMinutes(1)"
+                   Value="Copied until the clipboard refuses"
+                   OnCopy="@(v => Copied(_fail, v))"
+                   OnCopyFailed="@(ex => { _failures++; _failure = ex.Message; })" />
+    <p>OnCopy: <span id="cpb-fail-count">@_fail.Count</span></p>
+    <p>OnCopyFailed: <span id="cpb-fail-failures">@_failures</span> / <span id="cpb-fail-error">@_failure</span></p>
+</E2ESection>
+
+<E2ESection Id="keyboard" Title="Keyboard">
+    <button id="cpb-before" type="button">Before</button>
+    <BitCopyButton Id="cpb-kb" Value="Copied with the keyboard" OnCopy="@(v => Copied(_keyboard, v))" />
+    <button id="cpb-after" type="button">After</button>
+    <p>OnCopy: <span id="cpb-kb-count">@_keyboard.Count</span></p>
+</E2ESection>
+
+<E2ESection Id="change" Title="A value changed while confirmed">
+    <BitCopyButton Id="cpb-change" CopiedDuration="TimeSpan.FromMinutes(1)" Disabled="_changeDisabled" Value="@_changeValue" OnCopy="@(v => Copied(_change, v))" />
+    <button id="cpb-change-value" type="button" @onclick='() => _changeValue = _changeValue == "First value" ? "Second value" : "First value"'>Change the value</button>
+    <button id="cpb-change-same" type="button" @onclick="() => _changeValue = new string(_changeValue.ToCharArray())">Hand in the same value again</button>
+    <button id="cpb-change-disable" type="button" @onclick="() => _changeDisabled = _changeDisabled is false">Toggle Disabled</button>
+    <p>OnCopy: <span id="cpb-change-count">@_change.Count</span> / <span id="cpb-change-last">@_change.Last</span></p>
+</E2ESection>
+
+<E2ESection Id="look" Title="Variant, Size and Color">
+    <BitCopyButton Id="cpb-look" Text="Copy" Variant="BitVariant.Fill" Size="BitSize.Large" Color="BitColor.Primary" Value="Looks" />
+    <BitCopyButton Id="cpb-outline" Text="Copy" Variant="BitVariant.Outline" Size="BitSize.Small" Color="BitColor.Error" Value="Outlined" />
+</E2ESection>
+
+<E2ESection Id="style" Title="Styles and Classes">
+    <BitCopyButton Id="cpb-style"
+                   Value="Styled"
+                   Class="cpb-custom-class"
+                   Style="margin-inline-start: 7px"
+                   Classes="@(new() { Root = "cpb-custom-root", Button = new() { Root = "cpb-custom-button", Icon = "cpb-custom-icon" }, LiveRegion = "cpb-custom-live" })"
+                   Styles="@(new() { Root = "padding: 3px", Button = new() { Root = "color: rgb(1, 2, 3)" }, LiveRegion = "color: rgb(4, 5, 6)" })" />
+    <div style="--bit-Button-color: rgb(7, 8, 9); --bit-Button-background: rgb(240, 241, 242)">
+        <BitCopyButton Id="cpb-button-var" Value="Restyled by the button's variables" />
+    </div>
+</E2ESection>
+
+<E2ESection Id="params" Title="Cascading parameters">
+    <BitParams Parameters="CopyParams">
+        <BitCopyButton Id="cpb-params" Value="From the params" />
+        <BitCopyButton Id="cpb-params-own" Text="Its own text" Variant="BitVariant.Text" Value="Its own" />
+    </BitParams>
+</E2ESection>
+
+<E2ESection Id="rtl" Title="RTL">
+    <BitCopyButton Id="cpb-rtl" Dir="BitDir.Rtl" Text="کپی" Value="متن" />
+    <div dir="rtl">
+        <BitCopyButton Id="cpb-rtl-inherited" Text="کپی کن" Value="متن دیگر" />
+    </div>
+</E2ESection>
+
+<E2ESection Id="rerender" Title="Parameters changed at runtime">
+    <BitCopyButton Id="cpb-rerender" Text="@_rerenderText" Value="@_rerenderValue" Variant="_rerenderVariant" OnCopy="@(v => Copied(_rerender, v))" />
+    <button id="cpb-rerender-change" type="button" @onclick="ReRender">Re-render</button>
+    <p>OnCopy: <span id="cpb-rerender-last">@_rerender.Last</span></p>
+</E2ESection>
+
+<E2ESection Id="lifecycle" Title="Lifecycle">
+    <button id="cpb-unmount" type="button" @onclick="() => _mounted = _mounted is false">Toggle mounted</button>
+    @if (_mounted)
+    {
+        <BitCopyButton Id="cpb-mounted" CopiedDuration="TimeSpan.FromMilliseconds(600)" Value="Mounted" OnCopy="@(v => Copied(_mountedLog, v))" />
+    }
+    <p>OnCopy: <span id="cpb-mounted-count">@_mountedLog.Count</span></p>
+</E2ESection>
+
+<E2EStatus />
+
+@code {
+    private readonly CopyLog _basic = new();
+    private readonly CopyLog _short = new();
+    private readonly CopyLog _zero = new();
+    private readonly CopyLog _null = new();
+    private readonly CopyLog _disabled = new();
+    private readonly CopyLog _empty = new();
+    private readonly CopyLog _fail = new();
+    private readonly CopyLog _keyboard = new();
+    private readonly CopyLog _change = new();
+    private readonly CopyLog _rerender = new();
+    private readonly CopyLog _mountedLog = new();
+
+    private int _nullRootClicks;
+    private int _disabledRootClicks;
+    private int _emptyRootClicks;
+    private int _failures;
+    private string? _failure;
+    private string _changeValue = "First value";
+    private bool _changeDisabled;
+    private string? _rerenderText = "Before";
+    private string _rerenderValue = "Value before";
+    private BitVariant? _rerenderVariant;
+    private bool _mounted = true;
+
+    private static readonly BitCopyButtonParams[] CopyParams =
+    [
+        new() { Text = "Copy from params", CopiedText = "Params copied", Variant = BitVariant.Outline, Color = BitColor.Secondary }
+    ];
+
+    private static void Copied(CopyLog log, string value)
+    {
+        log.Count++;
+        log.Last = value;
+    }
+
+    private void ReRender()
+    {
+        _rerenderText = "After";
+        _rerenderValue = "Value after";
+        _rerenderVariant = BitVariant.Outline;
+    }
+
+    private sealed class CopyLog
+    {
+        public int Count { get; set; }
+
+        public string? Last { get; set; }
+    }
+}
