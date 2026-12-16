@@ -34,6 +34,8 @@ public class BitDashboardClassStyles
 
     /// <summary>
     /// Custom CSS classes/styles for the hide and remove buttons of every widget of the BitDashboard, while it is customized.
+    /// The buttons are drawn again when the dashboard is given another Classes or Styles object, not when this one is
+    /// changed in place.
     /// </summary>
     public string? ActionButton { get; set; }
 

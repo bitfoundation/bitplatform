@@ -33,7 +33,7 @@ public class BitDashboardE2ETests : BitSortableE2ETestBase
 
     private ILocator Hidden => Page.Locator("#dsb-hidden");
 
-    private ILocator Catalog => Page.Locator(".bit-dsb-ctl");
+    private ILocator Catalog => Page.Locator("#dsb .bit-dsb-ctl");
 
     private async Task CustomizeAsync()
     {
@@ -143,7 +143,7 @@ public class BitDashboardE2ETests : BitSortableE2ETestBase
 
         var open = Page.Locator("#dsb .bit-dsb-ctb");
         await open.ClickAsync();
-        var dialog = Page.GetByRole(AriaRole.Dialog, new() { Name = "Add widgets" });
+        var dialog = Page.Locator("#dsb").GetByRole(AriaRole.Dialog, new() { Name = "Add widgets" });
         await Expect(dialog).ToBeVisibleAsync();
         await Expect(Catalog.Locator(".bit-dsb-cnm")).ToHaveTextAsync(["Orders", "Revenue", "Orders", "Visitors", "Tasks"]);
 
@@ -251,6 +251,6 @@ public class BitDashboardE2ETests : BitSortableE2ETestBase
 
         await Page.Locator("#dsb .bit-dsb-ctb").ClickAsync();
         await Expect(Catalog).ToBeVisibleAsync();
-        await AssertNoAxeViolationsAsync(".bit-dsb-pnl");
+        await AssertNoAxeViolationsAsync("#dsb .bit-dsb-pnl");
     }
 }

@@ -1,0 +1,56 @@
+﻿@page "/e2e/dashboard/large"
+
+@* A dashboard of fifty widgets of five kinds in six columns (no breakpoints, so the grid keeps them at any width), of
+   spans from one to three columns and one or two rows, customized by its edit toggle; its first widgets' order, the
+   hidden ones and its last resize written out. *@
+
+<PageTitle>BitDashboard large E2E</PageTitle>
+
+<h1>BitDashboard: fifty widgets</h1>
+
+<E2ESection Id="large" Title="A dashboard of fifty widgets">
+    <BitDashboard Id="big"
+                  @bind-Widgets="_widgets"
+                  Kinds="_kinds"
+                  Columns="6"
+                  ColumnBreakpoints="[]"
+                  EditToggle
+                  OnWidgetResize="e => _resized = e.Item.Id + ' ' + e.NewColumnSpan + 'x' + e.NewRowSpan"
+                  Style="--bit-TileLayout-row-height: 5rem; --bit-TileLayout-gap: 0.25rem;" />
+    <div>First: <span id="big-first">@string.Join(",", _widgets.Take(3).Select(w => w.Id))</span></div>
+    <div>Hidden: <span id="big-hidden">@string.Join(",", _widgets.Where(w => w.Hidden).Select(w => w.Id))</span></div>
+    <div>Resized: <span id="big-resized">@_resized</span></div>
+</E2ESection>
+
+<E2EStatus />
+
+@code {
+    private BitDashboardWidgetKind[] _kinds = default!;
+
+    // w01 to w50, of the kinds in turn; titled "Widget 01" to "Widget 50". Two columns in every third, three in every
+    // seventh; two rows in every fifth.
+    private IList<BitDashboardWidget> _widgets = [.. Enumerable.Range(1, 50).Select(i => new BitDashboardWidget
+    {
+        Id = FormattableString.Invariant($"w{i:00}"),
+        Kind = Keys[(i - 1) % Keys.Length],
+        Title = FormattableString.Invariant($"Widget {i:00}"),
+        Columns = i % 7 == 0 ? 3 : i % 3 == 0 ? 2 : 1,
+        Rows = i % 5 == 0 ? 2 : 1,
+    })];
+
+    private static readonly string[] Keys = ["revenue", "orders", "visitors", "tasks", "notes"];
+
+    private string _resized = "";
+
+    protected override void OnInitialized()
+    {
+        _kinds = [.. Keys.Select(key => new BitDashboardWidgetKind { Key = key, Title = key, Template = Content })];
+    }
+
+    // What every widget shows: a figure and a button of its own.
+    private RenderFragment Content(BitDashboardWidget widget) =>
+        @<div>
+            <strong>@widget.Kind</strong>
+            <button type="button">Open @widget.Title</button>
+        </div>;
+}

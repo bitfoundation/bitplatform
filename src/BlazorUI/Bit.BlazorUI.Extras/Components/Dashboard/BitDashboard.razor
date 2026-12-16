@@ -136,8 +136,11 @@
 </div>
 
 @code {
-    // A widget's header: its title as a heading of HeadingLevel (or the header template), then the app's actions.
-    private RenderFragment HeaderFragment(BitDashboardWidget widget) =>
+    // A widget's header: its title as a heading of HeadingLevel (or the header template), then the app's actions. Behind
+    // a gate, as its content is, so a render of the dashboard's own leaves the widgets it did not change as they are.
+    private RenderFragment HeaderFragment(BitDashboardWidget widget) => Gated(widget, _renderKey, HeaderOf(widget), editing: CanEdit);
+
+    private RenderFragment HeaderOf(BitDashboardWidget widget) =>
         @<div class="bit-dsb-hdr">
             @if (HeaderTemplate is not null)
             {
@@ -154,35 +157,44 @@
                     @if (CanEdit)
                     {
                         var title = TitleOf(widget);
-                        @* Hiding and removing, while the dashboard is customized: buttons inside the header the widget
-                           is moved by, which keep their own presses and keys (BitSortable leaves a control inside a
-                           handle alone). *@
-                        <BitButton @ref="_hideButtons[widget]"
-                                   IconOnly
-                                   IconName="Hide3"
-                                   Variant="BitVariant.Text"
-                                   Size="BitSize.Small"
-                                   Title="@Format(Words.Hide, title)"
-                                   AriaLabel="@Format(Words.Hide, title)"
-                                   OnClick="() => HideAsync(widget)"
-                                   Style="@Styles?.ActionButton"
-                                   Class="@($"bit-dsb-hdb {Classes?.ActionButton}")" />
-                        <BitButton IconOnly
-                                   IconName="Cancel"
-                                   Variant="BitVariant.Text"
-                                   Size="BitSize.Small"
-                                   Title="@Format(Words.Remove, title)"
-                                   AriaLabel="@Format(Words.Remove, title)"
-                                   OnClick="() => RemoveAsync(widget)"
-                                   Style="@Styles?.ActionButton"
-                                   Class="@($"bit-dsb-rmb {Classes?.ActionButton}")" />
+                        @* The dashboard's own buttons read nothing of the page, so they sit behind a gate of their own,
+                           opened by the words, classes and styles they are drawn with rather than by every pass of the
+                           page's parameters: two buttons a widget are most of what rendering a dashboard costs. *@
+                        @Gated(widget, _buttonsRenderKey, ButtonsOf(widget, title), title: title)
                     }
                 </div>
             }
         </div>;
 
+    // Hiding and removing, while the dashboard is customized: buttons inside the header the widget is moved by, which keep
+    // their own presses and keys (BitSortable leaves a control inside a handle alone).
+    private RenderFragment ButtonsOf(BitDashboardWidget widget, string title) =>
+        @<text>
+            <BitButton @ref="_hideButtons[widget]"
+                       IconOnly
+                       IconName="Hide3"
+                       Variant="BitVariant.Text"
+                       Size="BitSize.Small"
+                       Title="@Format(Words.Hide, title)"
+                       AriaLabel="@Format(Words.Hide, title)"
+                       OnClick="() => HideAsync(widget)"
+                       Style="@Styles?.ActionButton"
+                       Class="@($"bit-dsb-hdb {Classes?.ActionButton}")" />
+            <BitButton IconOnly
+                       IconName="Cancel"
+                       Variant="BitVariant.Text"
+                       Size="BitSize.Small"
+                       Title="@Format(Words.Remove, title)"
+                       AriaLabel="@Format(Words.Remove, title)"
+                       OnClick="() => RemoveAsync(widget)"
+                       Style="@Styles?.ActionButton"
+                       Class="@($"bit-dsb-rmb {Classes?.ActionButton}")" />
+        </text>;
+
     // The content of a widget: its kind's template, or the unknown template for a kind the registry does not have.
-    private RenderFragment ContentFragment(BitDashboardWidget widget) => __builder =>
+    private RenderFragment ContentFragment(BitDashboardWidget widget) => Gated(widget, _renderKey, ContentOf(widget));
+
+    private RenderFragment ContentOf(BitDashboardWidget widget) => __builder =>
     {
         var kind = KindOf(widget);
         var content = kind?.Template ?? (kind is null ? UnknownTemplate : null);
