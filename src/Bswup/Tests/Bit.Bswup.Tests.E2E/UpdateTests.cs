@@ -100,6 +100,8 @@ public class UpdateTests : BswupTest
     public async Task A_failed_update_leaves_the_running_app_and_its_cache_alone()
     {
         AllowConsoleError("install error");
+        AllowConsoleError("Asset fetch failed");
+        AllowConsoleError("Install aborted");
 
         await InstallReadyAsync();
         var original = await Session.ManifestAsync(AppPath);

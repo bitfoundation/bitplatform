@@ -188,6 +188,8 @@ public abstract class AppLifecycleTests : BswupTest
     {
         AllowConsoleError("install error");
         AllowConsoleError("Blazor.start");
+        AllowConsoleError("Asset fetch failed");
+        AllowConsoleError("Install aborted");
 
         await Session.SetOptionsAsync(new { workerSettings = new { errorTolerance = "strict" } });
         await Session.AddFaultAsync(new { path = @"harness-extra\.json", status = 404 });
@@ -218,6 +220,7 @@ public abstract class AppLifecycleTests : BswupTest
     public async Task An_asset_failing_under_lax_tolerance_is_skipped_and_cached_on_first_use()
     {
         AllowConsoleError("install error");
+        AllowConsoleError("Asset fetch failed");
 
         await Session.AddFaultAsync(new { path = @"harness-extra\.json", status = 404 });
 
