@@ -25,8 +25,9 @@ public sealed class BsyncBlobEndpointOptions
 
     /// <summary>
     /// Decides whether the caller's scope may store <c>size</c> more bytes of the content (B9), for example against a
-    /// per-tenant quota kept in the application's tables. Asked when an upload starts and again at finish (a presigned
-    /// upload's real size is known only then); a refusal answers <c>413 blob-quota-exceeded</c> and keeps nothing.
+    /// per-tenant quota kept in the application's tables. Asked when an upload starts, when its first chunk arrives (with
+    /// the chunk's length; a client may append without starting) and again at finish (a presigned upload's real size is
+    /// known only then); a refusal answers <c>413 blob-quota-exceeded</c> and keeps nothing.
     /// Content the scope already holds is never asked about. Default: no quota.
     /// </summary>
     public Func<BsyncCallContext, string, long, CancellationToken, ValueTask<bool>>? AuthorizeUploadAsync { get; init; }

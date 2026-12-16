@@ -278,6 +278,68 @@ public sealed class BlobRouteTests : IDisposable
         Assert.AreEqual(0, ObjectCount(_root));
     }
 
+    [TestMethod(DisplayName = "B9: bytes appended without starting the upload are refused when the quota refuses them, and nothing is kept")]
+    public async Task QuotaRefusesAppendWithoutStart()
+    {
+        var asked = new List<long>();
+        await using var host = await StartAsync(quota: (_, _, size, _) =>
+        {
+            lock (asked) asked.Add(size);
+            return ValueTask.FromResult(false);
+        });
+        using var client = host.Client("team-1");
+        var content = Content(64 * 1024, 44);
+
+        using var append = await client.PutAsync($"sync/blobs/{Sha(content)}/uploads/0", new ByteArrayContent(content));
+
+        Assert.AreEqual(HttpStatusCode.RequestEntityTooLarge, append.StatusCode);
+        Assert.Contains("blob-quota-exceeded", await append.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.AreSequenceEqual([(long)content.Length], asked);
+        Assert.IsEmpty(Directory.EnumerateFiles(Path.Combine(_root, "server", "uploads"), "*.part"));
+    }
+
+    [TestMethod(DisplayName = "F1: empty content uploads, verifies and downloads like any other")]
+    public async Task EmptyContentUploads()
+    {
+        await using var host = await StartAsync();
+        using var client = host.Client("team-1");
+        var (cache, sha256) = await CachedAsync("empty", []);
+
+        Assert.AreEqual(0L, await new BsyncHttpBlobTransfer(client, new() { DirectUploads = false }).UploadAsync(cache, sha256));
+        Assert.AreEqual(1, host.Access.Recorded);
+        using var read = await client.GetAsync($"sync/blobs/{sha256}");
+        Assert.AreEqual(HttpStatusCode.OK, read.StatusCode);
+        Assert.IsEmpty(await read.Content.ReadAsByteArrayAsync());
+    }
+
+    [TestMethod(DisplayName = "A13: two finishes of one upload at once both succeed; the content is stored once")]
+    public async Task ConcurrentFinishesBothSucceed()
+    {
+        await using var host = await StartAsync();
+        using var client = host.Client("team-1");
+        var content = Content(64 * 1024 * 1024, 77);
+        var sha256 = Sha(content);
+        await client.PostAsync($"sync/blobs/{sha256}/uploads?size={content.Length}", null);
+        (await client.PutAsync($"sync/blobs/{sha256}/uploads/0", new ByteArrayContent(content))).EnsureSuccessStatusCode();
+
+        var finishes = await Task.WhenAll(
+            client.PostAsync($"sync/blobs/{sha256}/uploads/finish", null),
+            client.PostAsync($"sync/blobs/{sha256}/uploads/finish", null));
+
+        foreach (var finish in finishes)
+        {
+            using (finish)
+            using (var status = System.Text.Json.JsonDocument.Parse(await finish.Content.ReadAsStringAsync()))
+            {
+                Assert.AreEqual(HttpStatusCode.OK, finish.StatusCode);
+                Assert.IsTrue(status.RootElement.GetProperty("complete").GetBoolean());
+            }
+        }
+
+        Assert.AreEqual(1, ObjectCount(_root));
+        Assert.IsTrue(await host.Files.ExistsAsync(sha256));
+    }
+
     [TestMethod(DisplayName = "B9: two store instances on one directory (two server processes) serialize appends to one upload")]
     public async Task StoresShareUploadLocks()
     {
@@ -593,6 +655,84 @@ public sealed class BlobRouteTests : IDisposable
         Assert.AreEqual(4, calls); // read twice per run: content referenced meanwhile is kept
         Assert.IsTrue(await host.Files.ExistsAsync(kept));
         Assert.IsFalse(await host.Files.ExistsAsync(dropped));
+    }
+
+    [TestMethod(DisplayName = "F1: content stored long ago and uploaded again (deduplicated) is kept for the grace period of the new upload")]
+    public async Task CollectorKeepsContentUploadedAgain()
+    {
+        await using var host = await StartAsync();
+        using var other = host.Client("team-2");
+        var content = Content(5000, 80);
+        var (cache, sha256) = await CachedAsync("dedup", content);
+        await new BsyncHttpBlobTransfer(host.Client("team-1"), new() { DirectUploads = false }).UploadAsync(cache, sha256);
+        foreach (var file in Directory.EnumerateFiles(Path.Combine(_root, "server", "objects"), "*", SearchOption.AllDirectories))
+        {
+            File.SetCreationTimeUtc(file, DateTime.UtcNow.AddDays(-3));
+            File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddDays(-3)); // stored long ago; its first document is gone
+        }
+
+        await new BsyncHttpBlobTransfer(other, new() { DirectUploads = false }).UploadAsync(cache, sha256);
+        // team-2's upload has finished, but the document that will name the content is not written yet.
+        var collected = await BsyncBlobCollector.CollectAsync(host.Files, _ => Task.FromResult<IReadOnlySet<string>>(new HashSet<string>()), TimeSpan.FromDays(1));
+
+        Assert.AreEqual((0, 0), collected);
+        Assert.AreSequenceEqual(content, await (await other.GetAsync($"sync/blobs/{sha256}")).Content.ReadAsByteArrayAsync());
+    }
+
+    [TestMethod(DisplayName = "F1: content listed as old but uploaded again while the collector runs is not deleted")]
+    public async Task CollectorListsAgainBeforeDeleting()
+    {
+        await using var host = await StartAsync();
+        var (cache, sha256) = await CachedAsync("dedup-race", Content(3000, 81));
+        await new BsyncHttpBlobTransfer(host.Client("team-1"), new() { DirectUploads = false }).UploadAsync(cache, sha256);
+        var objects = Directory.EnumerateFiles(Path.Combine(_root, "server", "objects"), "*", SearchOption.AllDirectories).ToArray();
+        foreach (var file in objects)
+        {
+            File.SetCreationTimeUtc(file, DateTime.UtcNow.AddDays(-3));
+            File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddDays(-3));
+        }
+
+        var reads = 0;
+        async Task<IReadOnlySet<string>> Referenced(CancellationToken _)
+        {
+            if (++reads == 2)
+            {
+                // Between the listing and the deletion another scope finishes an upload of the same content.
+                await new BsyncHttpBlobTransfer(host.Client("team-2"), new() { DirectUploads = false }).UploadAsync(cache, sha256);
+            }
+
+            return new HashSet<string>();
+        }
+
+        Assert.AreEqual((0, 0), await BsyncBlobCollector.CollectAsync(host.Files, Referenced, TimeSpan.FromDays(1)));
+        Assert.IsTrue(await host.Files.ExistsAsync(sha256));
+    }
+
+    [TestMethod(DisplayName = "F1: a scope whose recorded content was collected is asked to upload it again, not told it is complete")]
+    public async Task CollectedContentIsUploadedAgain()
+    {
+        await using var host = await StartAsync();
+        using var client = host.Client("team-1");
+        var content = Content(4000, 82);
+        var (cache, sha256) = await CachedAsync("collected", content);
+        var transfer = new BsyncHttpBlobTransfer(client, new() { DirectUploads = false });
+        await transfer.UploadAsync(cache, sha256);
+        await host.Files.DeleteAsync(sha256); // collected; the application kept the scope's access record
+
+        using (var start = await client.PostAsync($"sync/blobs/{sha256}/uploads?size={content.Length}", null))
+        using (var status = System.Text.Json.JsonDocument.Parse(await start.Content.ReadAsStringAsync()))
+        {
+            Assert.IsFalse(status.RootElement.GetProperty("complete").GetBoolean());
+        }
+
+        using (var finish = await client.PostAsync($"sync/blobs/{sha256}/uploads/finish", null))
+        using (var status = System.Text.Json.JsonDocument.Parse(await finish.Content.ReadAsStringAsync()))
+        {
+            Assert.IsFalse(status.RootElement.GetProperty("complete").GetBoolean()); // nothing held: restart
+        }
+
+        Assert.AreEqual((long)content.Length, await transfer.UploadAsync(cache, sha256));
+        Assert.AreSequenceEqual(content, await (await client.GetAsync($"sync/blobs/{sha256}")).Content.ReadAsByteArrayAsync());
     }
 
     [TestMethod(DisplayName = "H F1: blob bytes and transfers are counted on the client and server meters, by direction, endpoint and result")]

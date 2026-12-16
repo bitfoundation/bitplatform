@@ -277,7 +277,7 @@ public sealed class BsyncEngine<TDocument>
         var results = await CommitAsync(BsyncChangeKind.Local,
             [new BsyncRecordUpdate<TDocument>(copy.Id, existing => existing is null
                 ? new BsyncRecord<TDocument>(copy, null, IsDirty: true) { LocalRevision = 1 }
-                : existing with { Current = copy, IsDirty = true, LocalRevision = existing.LocalRevision + 1, Rejection = null, MissingAfterReset = false })],
+                : Edit(existing, copy))],
             cancellationToken: cancellationToken).ConfigureAwait(false);
 
         return new BsyncLocalWriteReceipt(copy.Id, results[0].Record!.LocalRevision, copy.UpdatedAt);
@@ -306,7 +306,7 @@ public sealed class BsyncEngine<TDocument>
                 var tombstone = _clone(existing.Current); // transforms are pure: never mutate the stored record
                 tombstone.Deleted = true;
                 tombstone.UpdatedAt = stamp;
-                return existing with { Current = tombstone, IsDirty = true, LocalRevision = existing.LocalRevision + 1, Rejection = null, MissingAfterReset = false };
+                return Edit(existing, tombstone);
             })],
             cancellationToken: cancellationToken).ConfigureAwait(false);
 
@@ -363,7 +363,7 @@ public sealed class BsyncEngine<TDocument>
             BsyncChangeKind.Local,
             [.. copies.Select(copy => new BsyncRecordUpdate<TDocument>(copy.Id, existing => existing is null
                 ? new BsyncRecord<TDocument>(copy, null, IsDirty: true) { LocalRevision = 1, Group = group }
-                : existing with { Current = copy, IsDirty = true, LocalRevision = existing.LocalRevision + 1, Rejection = null, MissingAfterReset = false, Group = group }))],
+                : Edit(existing, copy) with { Group = group }))],
             cancellationToken: cancellationToken).ConfigureAwait(false);
         return [.. results.Select((result, i) => new BsyncLocalWriteReceipt(copies[i].Id, result.Record!.LocalRevision, copies[i].UpdatedAt))];
     }
@@ -407,8 +407,13 @@ public sealed class BsyncEngine<TDocument>
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
         var results = await CommitAsync(
             BsyncChangeKind.Local,
-            // The record shows the latest known server state again (it may have shown the local edit, D7).
-            [new BsyncRecordUpdate<TDocument>(id, existing => existing?.Conflict is null ? null : existing with { Conflict = null, Current = existing.Base is { } server ? _clone(server) : existing.Current })],
+            // The record shows the latest known server state again (it may have shown the local edit, D7). An edit made on the
+            // server state after the conflict was kept (server view) is not the conflict's local change: it stays and is uploaded.
+            [new BsyncRecordUpdate<TDocument>(id, existing => existing?.Conflict is null ? null : existing with
+            {
+                Conflict = null,
+                Current = !existing.IsDirty && existing.Base is { } server ? _clone(server) : existing.Current,
+            })],
             cancellationToken: cancellationToken).ConfigureAwait(false);
         return results[0].Changed;
     }
@@ -1048,16 +1053,23 @@ public sealed class BsyncEngine<TDocument>
         if (existing.IsDirty)
         {
             // A dirty record hidden because it had left the caller's view (ADR-015) is visible again once it is back.
-            return existing with { Observed = _clone(change.Document), ObservedVersion = change.Version, Generation = generation, MissingAfterReset = false };
+            return existing with
+            {
+                Observed = _clone(change.Document),
+                ObservedVersion = change.Version,
+                Conflict = WithServer(existing.Conflict, change.Document, change.Version),
+                Generation = generation,
+                MissingAfterReset = false,
+            };
         }
 
-        // A kept conflict that shows the local edit keeps showing it; the newer server state becomes the base the decision
-        // is made against (D7).
+        // A kept conflict that shows the local edit keeps showing it; in either view the newer server state becomes the
+        // side the decision is made against (D7).
         var showLocal = existing.Conflict is not null && _options.KeptConflictView == BsyncKeptConflictView.Local;
         return existing with
         {
             Current = showLocal ? existing.Current : _clone(change.Document),
-            Conflict = showLocal ? existing.Conflict! with { Server = _clone(change.Document), ServerVersion = change.Version } : existing.Conflict,
+            Conflict = WithServer(existing.Conflict, change.Document, change.Version),
             Base = pullOnly ? null : _clone(change.Document),
             BaseVersion = change.Version,
             Observed = null,
@@ -1066,6 +1078,21 @@ public sealed class BsyncEngine<TDocument>
             MissingAfterReset = false,
         };
     }
+
+    /// <summary>
+    /// Applies a local write or deletion to an existing record. While a conflict is kept with the local view (D7) the
+    /// record already shows the local side, so the edit replaces that side and, like it, is uploaded only once the
+    /// conflict is resolved: made dirty, it would be pushed on the newer server base and silently overwrite the server
+    /// state the conflict still offers. With the server view the edit is made on the server state and is pushed as usual.
+    /// </summary>
+    private BsyncRecord<TDocument> Edit(BsyncRecord<TDocument> existing, TDocument current) =>
+        existing.Conflict is { } conflict && _options.KeptConflictView == BsyncKeptConflictView.Local
+            ? existing with { Current = current, Conflict = conflict with { Local = _clone(current) }, LocalRevision = existing.LocalRevision + 1, Rejection = null, MissingAfterReset = false }
+            : existing with { Current = current, IsDirty = true, LocalRevision = existing.LocalRevision + 1, Rejection = null, MissingAfterReset = false };
+
+    /// <summary>Moves a kept conflict's server side to a newer server state, so the decision is offered against it.</summary>
+    private BsyncConflict<TDocument>? WithServer(BsyncConflict<TDocument>? conflict, TDocument server, long version) =>
+        conflict is null ? null : conflict with { Server = _clone(server), ServerVersion = version };
 
     /// <summary>
     /// Drops an observed server state that the base has caught up with, and makes a clean record adopt an
@@ -1087,7 +1114,8 @@ public sealed class BsyncEngine<TDocument>
             ? record
             : record with
             {
-                Current = _clone(record.Observed!),
+                Current = record.Conflict is not null && _options.KeptConflictView == BsyncKeptConflictView.Local ? record.Current : _clone(record.Observed!),
+                Conflict = WithServer(record.Conflict, record.Observed!, observed),
                 Base = _clone(record.Observed!),
                 BaseVersion = observed,
                 Observed = null,
@@ -1467,6 +1495,11 @@ public sealed class BsyncEngine<TDocument>
                     blocked |= member.Rejection is not null;
                     members.Add(member);
                 }
+                else if (member is { Conflict: not null, Group: { } kept } && kept.Id == group.Id)
+                {
+                    // A member edited while its conflict is kept with the local view waits for the decision (D7).
+                    blocked = true;
+                }
             }
 
             seen.UnionWith(group.Members);
@@ -1594,6 +1627,7 @@ public sealed class BsyncEngine<TDocument>
         {
             Base = confirmed,
             BaseVersion = outcome.Version,
+            Conflict = WithServer(existing.Conflict, confirmed, outcome.Version!.Value),
             Pending = null,
             Generation = generation,
             Group = pending.Group is not null && existing.Group?.Id == pending.Group ? null : existing.Group,

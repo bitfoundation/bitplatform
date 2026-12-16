@@ -114,19 +114,24 @@ public static partial class BitBsyncStorageBlazeDb
 
     /// <summary>
     /// The name of <paramref name="account"/>'s database: <c>bsync-blazedb-{account}</c>, the OPFS folder, IndexedDB database
-    /// (<c>blazedb:</c> prefixed) or folder under <see cref="BsyncBlazeDbOptions.Directory"/>. Accounts that are not plain
-    /// file names are hashed.
+    /// (<c>blazedb:</c> prefixed) or folder under <see cref="BsyncBlazeDbOptions.Directory"/>. Only plain lowercase names
+    /// are kept as they are: in a folder on a case-insensitive file system (Windows, macOS) accounts <c>Alice</c> and
+    /// <c>alice</c> would share one database, and Windows drops a trailing dot. Other accounts, and names shaped like a
+    /// hashed one, are hashed.
     /// </summary>
     public static string DatabaseName(string account)
     {
         ArgumentNullException.ThrowIfNull(account);
-        return "bsync-blazedb-" + (PlainName().IsMatch(account)
+        return "bsync-blazedb-" + (PlainName().IsMatch(account) && !HashedName().IsMatch(account)
             ? account
             : "h" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(account)))[..32]);
     }
 
-    [GeneratedRegex("^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,63}$")]
+    [GeneratedRegex("^[a-z0-9_-](?:[a-z0-9_.-]{0,62}[a-z0-9_-])?$")]
     private static partial Regex PlainName();
+
+    [GeneratedRegex("^h[0-9a-f]{32}$")]
+    private static partial Regex HashedName();
 
     /// <summary>The service key of the databases of one <c>UseBlazeDb</c> call.</summary>
     private sealed class DatabasesKey;

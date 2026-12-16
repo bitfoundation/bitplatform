@@ -388,6 +388,7 @@ public sealed class BsyncInMemorySyncServer<TDocument> : IBsyncAuthority<TDocume
 
         var outcomes = new BsyncPushOutcome<TDocument>[request.Operations.Count];
         var documentsInRequest = new HashSet<string>(StringComparer.Ordinal);
+        var operationsInRequest = new HashSet<string>(StringComparer.Ordinal);
         HashSet<string>? principals;
         lock (_gate)
         {
@@ -402,12 +403,12 @@ public sealed class BsyncInMemorySyncServer<TDocument> : IBsyncAuthority<TDocume
                     continue;
                 }
 
-                outcomes[i] = Visible(context, Apply(context, operation, documentsInRequest), request.AcceptsHidden);
+                outcomes[i] = Visible(context, Apply(context, operation, documentsInRequest, operationsInRequest), request.AcceptsHidden);
             }
 
             foreach (var (group, members) in groups)
             {
-                ApplyGroup(context, group, members, request.Operations, outcomes, documentsInRequest, request.AcceptsHidden);
+                ApplyGroup(context, group, members, request.Operations, outcomes, documentsInRequest, operationsInRequest, request.AcceptsHidden);
             }
 
             principals = _touched;
@@ -657,9 +658,9 @@ public sealed class BsyncInMemorySyncServer<TDocument> : IBsyncAuthority<TDocume
     private Dictionary<string, Access> Rows(string principal) =>
         _access.TryGetValue(principal, out var rows) ? rows : _access[principal] = new Dictionary<string, Access>(StringComparer.Ordinal);
 
-    private BsyncPushOutcome<TDocument> Apply(BsyncCallContext context, BsyncPushOperation<TDocument>? operation, HashSet<string> documentsInRequest)
+    private BsyncPushOutcome<TDocument> Apply(BsyncCallContext context, BsyncPushOperation<TDocument>? operation, HashSet<string> documentsInRequest, HashSet<string> operationsInRequest)
     {
-        if (Validate(operation, documentsInRequest) is { } invalid)
+        if (Validate(operation, documentsInRequest, operationsInRequest) is { } invalid)
         {
             return invalid;
         }
@@ -684,12 +685,12 @@ public sealed class BsyncInMemorySyncServer<TDocument> : IBsyncAuthority<TDocume
     /// them would be accepted. Otherwise the members that failed keep their outcome and the others get
     /// <see cref="BsyncPushOutcomeKind.RetryLater"/> with <see cref="BsyncPushErrorCodes.GroupAborted"/> and no receipt.
     /// </summary>
-    private void ApplyGroup(BsyncCallContext context, string group, List<int> members, IReadOnlyList<BsyncPushOperation<TDocument>> operations, BsyncPushOutcome<TDocument>[] outcomes, HashSet<string> documentsInRequest, bool acceptsHidden)
+    private void ApplyGroup(BsyncCallContext context, string group, List<int> members, IReadOnlyList<BsyncPushOperation<TDocument>> operations, BsyncPushOutcome<TDocument>[] outcomes, HashSet<string> documentsInRequest, HashSet<string> operationsInRequest, bool acceptsHidden)
     {
         var invalid = !BsyncIds.IsValid(group) || members.Any(i => operations[i].GroupSize != members.Count);
         foreach (var i in members)
         {
-            if (Validate(operations[i], documentsInRequest) is { } rejected)
+            if (Validate(operations[i], documentsInRequest, operationsInRequest) is { } rejected)
             {
                 outcomes[i] = rejected;
                 invalid = true;
@@ -708,13 +709,16 @@ public sealed class BsyncInMemorySyncServer<TDocument> : IBsyncAuthority<TDocume
 
         // Evaluate everything first; nothing changes until the whole group is known to succeed.
         var decided = new BsyncPushOutcome<TDocument>?[members.Count];
+        var replayed = new bool[members.Count];
         var canonical = new TDocument[members.Count];
         var allAccept = true;
         for (var m = 0; m < members.Count; m++)
         {
             var operation = operations[members[m]];
             canonical[m] = operation.Document;
-            decided[m] = Replay(operation) ?? Evaluate(context, operation, out canonical[m]);
+            var replay = Replay(operation);
+            replayed[m] = replay is not null;
+            decided[m] = replay ?? Evaluate(context, operation, out canonical[m]);
             allAccept &= decided[m] is null or { Kind: BsyncPushOutcomeKind.Accepted };
         }
 
@@ -725,7 +729,8 @@ public sealed class BsyncInMemorySyncServer<TDocument> : IBsyncAuthority<TDocume
             if (decided[m] is { } final)
             {
                 outcome = final;
-                if (!final.IsDuplicate && final.Kind != BsyncPushOutcomeKind.RetryLater)
+                // A replay (a duplicate, or an id reused for another request) answers from the receipt and never replaces it.
+                if (!replayed[m] && final.Kind != BsyncPushOutcomeKind.RetryLater)
                 {
                     Remember(operation, final);
                 }
@@ -744,11 +749,17 @@ public sealed class BsyncInMemorySyncServer<TDocument> : IBsyncAuthority<TDocume
         }
     }
 
-    private BsyncPushOutcome<TDocument>? Validate(BsyncPushOperation<TDocument>? operation, HashSet<string> documentsInRequest)
+    private BsyncPushOutcome<TDocument>? Validate(BsyncPushOperation<TDocument>? operation, HashSet<string> documentsInRequest, HashSet<string> operationsInRequest)
     {
         if (operation is null || !BsyncIds.IsValid(operation.OperationId))
         {
             return BsyncPushOutcome<TDocument>.Rejected(operation?.OperationId ?? string.Empty, BsyncPushErrorCodes.Invalid, "Missing or invalid operation id.");
+        }
+
+        if (!operationsInRequest.Add(operation.OperationId))
+        {
+            // Receipts are keyed by operation id, so a second use in one request could not be recorded.
+            return BsyncPushOutcome<TDocument>.Rejected(operation.OperationId, BsyncPushErrorCodes.Invalid, "A push may contain each operation id once.");
         }
 
         if (!BsyncIds.IsValid(operation.DocumentId)

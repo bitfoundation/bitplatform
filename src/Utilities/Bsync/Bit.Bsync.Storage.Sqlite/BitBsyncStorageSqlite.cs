@@ -9,7 +9,7 @@ public static partial class BitBsyncStorageSqlite
 {
     /// <summary>
     /// Keeps each account's replica of each collection in its own SQLite file under <paramref name="directory"/>
-    /// (<c>bsync-{account}-{collection}.db</c>; accounts that are not plain file names are hashed). For MAUI, WPF,
+    /// (<c>bsync-{account}-{collection}.db</c>; names that are not plain lowercase file names are hashed). For MAUI, WPF,
     /// WinForms, Avalonia, console and service hosts. <paramref name="encryptionKey"/> returns a 32-byte key to encrypt
     /// a replica with SQLCipher (the app must reference an SQLCipher build), or <see langword="null"/> for none.
     /// </summary>
@@ -24,19 +24,26 @@ public static partial class BitBsyncStorageSqlite
         return builder.UseStorage(new SqliteClientStorage(directory, encryptionKey, durability));
     }
 
-    /// <summary>The file a replica of <paramref name="collection"/> for <paramref name="account"/> lives in, under the storage directory.</summary>
+    /// <summary>
+    /// The file a replica of <paramref name="collection"/> for <paramref name="account"/> lives in, under the storage directory.
+    /// Only lowercase names are kept as they are: on a case-insensitive file system (Windows, macOS) accounts <c>Alice</c>
+    /// and <c>alice</c> would share one file. Other names, and names shaped like a hashed one, are hashed.
+    /// </summary>
     public static string FileName(string account, string collection)
     {
         ArgumentNullException.ThrowIfNull(account);
         ArgumentNullException.ThrowIfNull(collection);
-        static string Safe(string value) => PlainName().IsMatch(value)
+        static string Safe(string value) => PlainName().IsMatch(value) && !HashedName().IsMatch(value)
             ? value
             : "h" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)))[..32];
         return $"bsync-{Safe(account)}-{Safe(collection)}.db";
     }
 
-    [GeneratedRegex("^[A-Za-z0-9_.]{1,64}$")]
+    [GeneratedRegex("^[a-z0-9_.]{1,64}$")]
     private static partial Regex PlainName();
+
+    [GeneratedRegex("^h[0-9a-f]{32}$")]
+    private static partial Regex HashedName();
 
     private sealed class SqliteClientStorage(string directory, Func<IServiceProvider, string, CancellationToken, Task<byte[]?>>? encryptionKey, BsyncSqliteDurability durability) : BsyncReplicaStorage
     {

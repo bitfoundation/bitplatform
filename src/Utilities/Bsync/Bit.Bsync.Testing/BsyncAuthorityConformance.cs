@@ -119,6 +119,64 @@ public static class BsyncAuthorityConformance
             BsyncCheck.True(outcomes.Where(o => o.Kind == BsyncPushOutcomeKind.Rejected).All(o => o.ErrorCode == BsyncPushErrorCodes.Invalid));
         }),
 
+        new("Authority: an operation id used twice in one push is rejected the second time; the first keeps its receipt", BsyncAuthorityCapabilities.None, async driver =>
+        {
+            await using var authority = await CreateAsync(driver);
+            var client = authority.Connect(BsyncCallContext.Anonymous);
+
+            var outcomes = await Push(client, Op("o1", "a", null, "first"), Op("o1", "b", null), Op("o2", "c", null));
+            var replay = (await Push(client, Op("o1", "a", null, "first")))[0];
+
+            BsyncCheck.Sequence([BsyncPushOutcomeKind.Accepted, BsyncPushOutcomeKind.Rejected, BsyncPushOutcomeKind.Accepted], outcomes.Select(o => o.Kind));
+            BsyncCheck.Equal(BsyncPushErrorCodes.Invalid, outcomes[1].ErrorCode);
+            BsyncCheck.Equal(BsyncPushOutcomeKind.Accepted, replay.Kind);
+            BsyncCheck.True(replay.IsDuplicate);
+            BsyncCheck.Equal(outcomes[0].Version, replay.Version);
+            BsyncCheck.Sequence(["a", "c"], (await PullAll(client)).Select(c => c.Document.Id).Order(StringComparer.Ordinal));
+        }),
+
+        new("Authority I19: a group member reusing an earlier operation id for another change is rejected and the original receipt is kept", BsyncAuthorityCapabilities.Groups, async driver =>
+        {
+            await using var authority = await CreateAsync(driver);
+            var client = authority.Connect(BsyncCallContext.Anonymous);
+
+            var first = (await Push(client, Op("x1", "a", null, "x")))[0];
+            var reused = await Push(
+                client,
+                Op("x1", "q", null, "other") with { Group = "g", GroupSize = 2 },
+                Op("x2", "r", null, "other") with { Group = "g", GroupSize = 2 });
+            var replay = (await Push(client, Op("x1", "a", null, "x")))[0];
+
+            BsyncCheck.Equal(BsyncPushOutcomeKind.Accepted, first.Kind);
+            BsyncCheck.Equal(BsyncPushOutcomeKind.Rejected, reused[0].Kind);
+            BsyncCheck.Equal(BsyncPushErrorCodes.OperationIdReused, reused[0].ErrorCode);
+            BsyncCheck.True(reused[1].Kind != BsyncPushOutcomeKind.Accepted);
+            BsyncCheck.Equal(BsyncPushOutcomeKind.Accepted, replay.Kind);
+            BsyncCheck.True(replay.IsDuplicate);
+            BsyncCheck.Equal(first.Version, replay.Version);
+            BsyncCheck.Sequence(["a"], (await PullAll(client)).Select(c => c.Document.Id));
+        }),
+
+        new("Authority I19: a group member reusing an operation id of the same push is rejected and nothing of the group is applied", BsyncAuthorityCapabilities.Groups, async driver =>
+        {
+            await using var authority = await CreateAsync(driver);
+            var client = authority.Connect(BsyncCallContext.Anonymous);
+
+            var outcomes = await Push(
+                client,
+                Op("o1", "a", null),
+                Op("o1", "b", null) with { Group = "g", GroupSize = 2 },
+                Op("o2", "c", null) with { Group = "g", GroupSize = 2 });
+            var after = await Push(client, Op("o3", "d", null));
+
+            BsyncCheck.Equal(BsyncPushOutcomeKind.Accepted, outcomes[0].Kind);
+            BsyncCheck.True(outcomes.Skip(1).All(o => o.Kind != BsyncPushOutcomeKind.Accepted));
+            BsyncCheck.Equal(BsyncPushOutcomeKind.Rejected, outcomes[1].Kind);
+            BsyncCheck.Equal(BsyncPushErrorCodes.Invalid, outcomes[1].ErrorCode);
+            BsyncCheck.Equal(BsyncPushOutcomeKind.Accepted, after[0].Kind);
+            BsyncCheck.Sequence(["a", "d"], (await PullAll(client)).Select(c => c.Document.Id).Order(StringComparer.Ordinal));
+        }),
+
         new("Authority I12: origin timestamps are stored unchanged; far-future ones are rejected with clock-skew", BsyncAuthorityCapabilities.None, async driver =>
         {
             await using var authority = await CreateAsync(driver);

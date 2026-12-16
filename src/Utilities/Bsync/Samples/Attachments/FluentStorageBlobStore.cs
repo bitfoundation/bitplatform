@@ -50,8 +50,10 @@ public sealed class FluentStorageBlobStore(IStore store, BsyncFileSystemBlobStor
         var items = await store.ListObjects(new StorageListOptions { FolderPath = $"{prefix}objects", Recurse = true }, cancellationToken);
         foreach (var item in items.Where(i => i.IsFile && IsSha256(i.Name)))
         {
-            // A provider that reports no date: the object counts as new, so the collector never removes it too early.
-            yield return (item.Name, item.DateCreated ?? item.DateModified ?? DateTimeOffset.UtcNow);
+            // When the object was last written: a deduplicated upload writes it again (BsyncStagedBlobStore.RefreshAsync), and
+            // the collector's grace period starts from that. A provider that reports no date: the object counts as new, so the
+            // collector never removes it too early.
+            yield return (item.Name, item.DateModified ?? item.DateCreated ?? DateTimeOffset.UtcNow);
         }
     }
 

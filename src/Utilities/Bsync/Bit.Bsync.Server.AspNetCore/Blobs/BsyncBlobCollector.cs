@@ -30,10 +30,23 @@ public static class BsyncBlobCollector
             }
         }
 
-        // Re-read the references just before deleting, so content referenced meanwhile is kept.
+        // Re-read the references just before deleting, so content referenced meanwhile is kept, and list again, so content
+        // uploaded again meanwhile (a deduplicated upload stores it anew, IBsyncBlobStore.ListAsync) is kept for its grace period.
         keep = await referenced(cancellationToken).ConfigureAwait(false);
+        var stale = new HashSet<string>(candidates.Where(c => !keep.Contains(c)), StringComparer.Ordinal);
+        if (stale.Count > 0)
+        {
+            await foreach (var (sha256, stored) in store.ListAsync(cancellationToken).ConfigureAwait(false))
+            {
+                if (stored >= cutoff)
+                {
+                    stale.Remove(sha256);
+                }
+            }
+        }
+
         var objects = 0;
-        foreach (var sha256 in candidates.Where(c => !keep.Contains(c)))
+        foreach (var sha256 in candidates.Where(stale.Contains))
         {
             await store.DeleteAsync(sha256, cancellationToken).ConfigureAwait(false);
             objects++;

@@ -47,6 +47,16 @@ public abstract class BsyncStagedBlobStore : IBsyncBlobStore
     /// </summary>
     protected abstract Task WriteAsync(string sha256, Stream content, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Marks the existing object <paramref name="sha256"/> as stored now, so <see cref="ListAsync"/> reports the time:
+    /// called instead of <see cref="WriteAsync"/> when a finished upload's object already exists (deduplication), so
+    /// <see cref="BsyncBlobCollector"/>'s grace period protects the new upload until its document is written. The default
+    /// writes the verified bytes again; override it with a cheaper refresh when the object store has one (an S3 copy of
+    /// the object onto itself). When it throws, the upload stays staged and a repeated finish refreshes again.
+    /// </summary>
+    protected virtual Task RefreshAsync(string sha256, Stream content, CancellationToken cancellationToken) =>
+        WriteAsync(sha256, content, cancellationToken);
+
     /// <inheritdoc />
     public abstract Task<bool> ExistsAsync(string sha256, CancellationToken cancellationToken = default);
 
@@ -71,7 +81,11 @@ public abstract class BsyncStagedBlobStore : IBsyncBlobStore
     public virtual Task<bool> CompleteAsync(string upload, string sha256, CancellationToken cancellationToken = default) =>
         Staging.CompleteAsync(upload, sha256, async (hash, content, token) =>
         {
-            if (!await ExistsAsync(hash, token).ConfigureAwait(false))
+            if (await ExistsAsync(hash, token).ConfigureAwait(false))
+            {
+                await RefreshAsync(hash, content, token).ConfigureAwait(false);
+            }
+            else
             {
                 await WriteAsync(hash, content, token).ConfigureAwait(false);
             }

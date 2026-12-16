@@ -150,6 +150,9 @@ public sealed class BsyncFileSystemBlobStore : IBsyncBlobStore
                 File.Move(partial, target);
             }
 
+            // Stored now, also when deduplicated: the collector's grace period then covers this upload until its document
+            // is written, however long ago the content was first stored (ListAsync).
+            File.SetLastWriteTimeUtc(target, DateTime.UtcNow);
             return true;
         }
     }
@@ -215,12 +218,13 @@ public sealed class BsyncFileSystemBlobStore : IBsyncBlobStore
     }
 
     /// <inheritdoc />
+    /// <remarks>An object's time is when an upload of it last completed (its last write time).</remarks>
     public async IAsyncEnumerable<(string Sha256, DateTimeOffset Stored)> ListAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         foreach (var path in Directory.EnumerateFiles(_objects, "*", SearchOption.AllDirectories))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            yield return (Path.GetFileName(path), new DateTimeOffset(File.GetCreationTimeUtc(path), TimeSpan.Zero));
+            yield return (Path.GetFileName(path), new DateTimeOffset(File.GetLastWriteTimeUtc(path), TimeSpan.Zero));
         }
 
         await Task.CompletedTask.ConfigureAwait(false);

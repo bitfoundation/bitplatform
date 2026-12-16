@@ -95,7 +95,14 @@ public sealed class VersionedFileBlobStore(BsyncFileSystemBlobStore staging, IBs
             if (proof.Version != 1 || proof.Sha256 != sha256) throw new InvalidDataException("Uploader proof mismatch.");
         }
         if (File.Exists(staging.UploadFile(upload)) && !await staging.CompleteAsync(upload, sha256, token)) return false;
-        if (mapping?.File is not null) { await staging.DeleteAsync(sha256, token); return true; }
+        if (mapping?.File is not null)
+        {
+            // Deduplicated: stored anew (IBsyncBlobStore.ListAsync), so the collector's grace period covers this upload too.
+            if (!await metadata.TryWriteAsync([new(key, record!.Revision, Encode(mapping with { CreatedAt = DateTimeOffset.UtcNow }))], lease.Fence, token))
+                throw new IOException("File mapping changed.");
+            await staging.DeleteAsync(sha256, token);
+            return true;
+        }
         await using var source = await staging.OpenReadAsync(sha256, token) ?? throw new IOException("Verified staging disappeared.");
         if (mapping is null)
         {

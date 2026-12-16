@@ -58,7 +58,11 @@ public interface IBsyncBlobStore
     /// <summary>A short-lived URL serving the object directly, or <see langword="null"/> when the store has none.</summary>
     Task<Uri?> PresignReadAsync(string sha256, TimeSpan validity, CancellationToken cancellationToken = default) => Task.FromResult<Uri?>(null);
 
-    /// <summary>Every object, with when it was stored (for <see cref="BsyncBlobCollector"/>).</summary>
+    /// <summary>
+    /// Every object, with when it was last stored (for <see cref="BsyncBlobCollector"/>). A <see cref="CompleteAsync"/> that
+    /// finds the object already stored (deduplication) counts as storing it again: the collector's grace period protects
+    /// content from its latest upload until the document naming it is written, not from its first.
+    /// </summary>
     IAsyncEnumerable<(string Sha256, DateTimeOffset Stored)> ListAsync(CancellationToken cancellationToken = default);
 
     /// <summary>Deletes an object.</summary>

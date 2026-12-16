@@ -222,7 +222,9 @@ app.MapBitBsyncBlobs(store, new MyBlobAccess(connectionString), syncOptions).Req
 An application that keeps its files in a FluentStorage `IStore` (as Boilerplate does for profile, product and chat
 images) can keep attachments there too, on whichever provider it configured. Object stores cannot append to an object,
 so uploads in progress stay on the server's disk: derive from `BsyncStagedBlobStore` and implement `WriteAsync`,
-`ExistsAsync`, `OpenReadAsync`, `ListAsync` and `DeleteAsync` over the store. The Attachments sample's
+`ExistsAsync`, `OpenReadAsync`, `ListAsync` and `DeleteAsync` over the store. `ListAsync` reports when each object was
+last written: an upload of content already stored writes it again (`RefreshAsync`, which a store with a cheap refresh,
+such as an S3 copy of the object onto itself, overrides), so the collector's grace period starts from the latest upload. The Attachments sample's
 [`FluentStorageBlobStore`](../Samples/Attachments/FluentStorageBlobStore.cs) is that adapter, about 35 lines of code: copy it
 and reference `FluentStorage` 8.x.
 
@@ -250,7 +252,8 @@ app.MapBitBsyncBlobs(store, new MyBlobAccess(connectionString), syncOptions).Req
 #### Garbage collection and the browser store
 
 - `BsyncBlobCollector.CollectAsync(store, referenced, minimumAge)` deletes unreferenced objects and abandoned partial
-  uploads older than `minimumAge` (the grace period covers content uploaded for a document not yet written). Run it on
+  uploads older than `minimumAge` (the grace period covers content uploaded for a document not yet written, counted from
+  the latest upload of it, deduplicated or not). Run it on
   a schedule with every hash any document or package names, and remove the scopes' upload records for collected
   content, as the sample's `BlobJanitor` does.
 - `BsyncBrowserBlobStore` keeps verified content in IndexedDB (`bsync-blobs-<name>`); quota errors surface as
@@ -950,7 +953,8 @@ one `bsync.document_access` row per principal per document with read membership.
 | `GET replicas/{replica}` | That replica's acknowledged checkpoints. |
 | `GET replicas?quietSince=2026-11-01T00:00:00Z` | Replicas whose last acknowledgement is older: devices that stopped syncing. |
 
-It reaches every tenant: never map it without an operator policy.
+It reaches every tenant, so it answers 403 until its group names an operator policy or roles: a plain
+`.RequireAuthorization()` (any signed-in user) is not enough.
 
 #### 9. Rate limits and quotas (O4)
 

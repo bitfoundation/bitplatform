@@ -97,6 +97,16 @@ public sealed partial class BsyncIndexedDbLocalStore<TDocument> : IBsyncReplicaS
         return store;
     }
 
+    /// <summary>
+    /// Deletes the replica of <paramref name="collection"/> from <paramref name="databaseName"/> (its records and metadata),
+    /// and the database once nothing of any collection is left in it. Close that collection's stores first.
+    /// </summary>
+    internal static async Task DeleteCollectionAsync(IJSRuntime js, string databaseName, string collection, TimeSpan blockedTimeout, CancellationToken cancellationToken = default)
+    {
+        var module = await ImportAsync(js, cancellationToken).ConfigureAwait(false);
+        await Call(() => module.InvokeVoidAsync("deleteCollection", cancellationToken, databaseName, (int)blockedTimeout.TotalMilliseconds, collection)).ConfigureAwait(false);
+    }
+
     /// <summary>Deletes a whole database (all collections). For account removal and tests.</summary>
     public static async Task DeleteDatabaseAsync(IJSRuntime js, string databaseName, CancellationToken cancellationToken = default)
     {

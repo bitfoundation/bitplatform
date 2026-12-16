@@ -28,7 +28,7 @@ public sealed class BsyncDocumentGenerator : IIncrementalGenerator
 
     internal static readonly DiagnosticDescriptor NotPartial = new(
         "BSYNC002", "A synchronized document must be a partial top-level class",
-        "'{0}' must be a non-generic, non-nested partial class to be a [BsyncDocument]",
+        "'{0}' must be a non-generic, non-nested partial class or record class to be a [BsyncDocument]",
         "Bsync", DiagnosticSeverity.Error, isEnabledByDefault: true);
 
     internal static readonly DiagnosticDescriptor NoClone = new(
@@ -51,7 +51,8 @@ public sealed class BsyncDocumentGenerator : IIncrementalGenerator
     {
         var documents = context.SyntaxProvider.ForAttributeWithMetadataName(
             DocumentAttribute,
-            static (node, _) => node is ClassDeclarationSyntax,
+            // A record class is a class too; a record struct is refused with BSYNC002.
+            static (node, _) => node is ClassDeclarationSyntax or RecordDeclarationSyntax,
             static (ctx, _) => DocumentModel.From(ctx));
         var contexts = context.SyntaxProvider.ForAttributeWithMetadataName(
             SerializableAttribute,
@@ -116,7 +117,7 @@ public sealed class BsyncDocumentGenerator : IIncrementalGenerator
         }
 
         s.AppendLine();
-        s.Append(d.Accessibility).Append(" partial class ").Append(d.Name);
+        s.Append(d.Accessibility).Append(d.IsRecord ? " partial record " : " partial class ").Append(d.Name);
         if (!d.ImplementsEntity)
         {
             s.Append(" : global::Bit.Bsync.IBsyncEntity");
@@ -234,9 +235,12 @@ public sealed class BsyncDocumentGenerator : IIncrementalGenerator
                 .Where(t => t is not null)
                 .Select(t => t!.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat))
                 .ToImmutableArray();
-            var policy = symbol.GetAttributes()
-                .FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == "System.Text.Json.Serialization.JsonSourceGenerationOptionsAttribute")?
-                .NamedArguments.FirstOrDefault(n => n.Key == "PropertyNamingPolicy").Value.Value as int? ?? 0;
+            var options = symbol.GetAttributes()
+                .FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == "System.Text.Json.Serialization.JsonSourceGenerationOptionsAttribute");
+            // JsonSerializerDefaults.Web (1) starts from camel case; an explicit PropertyNamingPolicy replaces it.
+            var web = options?.ConstructorArguments.Length == 1 && options.ConstructorArguments[0].Value is int defaults && defaults == 1;
+            var named = options?.NamedArguments.FirstOrDefault(n => n.Key == "PropertyNamingPolicy");
+            var policy = named is { Key: not null } explicitPolicy ? explicitPolicy.Value.Value as int? ?? 0 : web ? 1 : 0;
             return new(symbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), new(types), policy == 1, policy is 0 or 1);
         }
     }
@@ -259,6 +263,7 @@ public sealed class BsyncDocumentGenerator : IIncrementalGenerator
         string Namespace,
         string Accessibility,
         string Collection,
+        bool IsRecord,
         bool ImplementsEntity,
         bool HasId,
         bool HasUpdatedAt,
@@ -270,9 +275,9 @@ public sealed class BsyncDocumentGenerator : IIncrementalGenerator
         public static DocumentModel From(GeneratorAttributeSyntaxContext ctx)
         {
             var symbol = (INamedTypeSymbol)ctx.TargetSymbol;
-            var location = LocationModel.From(((ClassDeclarationSyntax)ctx.TargetNode).Identifier.GetLocation());
-            var partial = symbol.DeclaringSyntaxReferences.All(r => r.GetSyntax() is ClassDeclarationSyntax c && c.Modifiers.Any(SyntaxKind.PartialKeyword));
-            var supported = partial && symbol.ContainingType is null && !symbol.IsGenericType && !symbol.IsStatic;
+            var location = LocationModel.From(((TypeDeclarationSyntax)ctx.TargetNode).Identifier.GetLocation());
+            var partial = symbol.DeclaringSyntaxReferences.All(r => r.GetSyntax() is TypeDeclarationSyntax c && c.Modifiers.Any(SyntaxKind.PartialKeyword));
+            var supported = partial && symbol.TypeKind == TypeKind.Class && symbol.ContainingType is null && !symbol.IsGenericType && !symbol.IsStatic;
             var collection = ctx.Attributes[0].ConstructorArguments.Length == 1 && ctx.Attributes[0].ConstructorArguments[0].Value is string named && named.Length > 0
                 ? named
                 : Camel(symbol.Name);
@@ -296,18 +301,42 @@ public sealed class BsyncDocumentGenerator : IIncrementalGenerator
                 problem = "it has no public parameterless constructor";
             }
 
+            // [JsonInclude] makes System.Text.Json read and write a member whatever its accessibility, so the cloner copies it
+            // too. The generated SyncClone is a member of the class, so it can assign the class's own non-public members.
+            for (var type = symbol; type is not null && type.SpecialType != SpecialType.System_Object; type = type.BaseType)
+            {
+                foreach (var property in type.GetMembers().OfType<IPropertySymbol>())
+                {
+                    if (!property.IsStatic && !property.IsIndexer && property.DeclaredAccessibility != Microsoft.CodeAnalysis.Accessibility.Public
+                        && JsonIncluded(property) && seen.Add(property.Name))
+                    {
+                        all.Add(property);
+                    }
+                }
+            }
+
             var properties = new List<PropertyModel>();
             foreach (var property in all)
             {
                 string? clone = null;
-                var settable = property.SetMethod is { DeclaredAccessibility: Microsoft.CodeAnalysis.Accessibility.Public } && property.GetMethod is not null;
-                if (settable)
+                var included = JsonIncluded(property);
+                var settable = property.GetMethod is not null && property.SetMethod is { } setter
+                    && (setter.DeclaredAccessibility == Microsoft.CodeAnalysis.Accessibility.Public || included);
+                if (settable && !Assignable(symbol, property))
+                {
+                    problem ??= $"the member '{property.Name}' is serialized ([JsonInclude]) but its setter cannot be reached from '{symbol.Name}'";
+                }
+                else if (settable)
                 {
                     clone = CloneOf(property.Type, "source." + property.Name);
                     if (clone is null && problem is null)
                     {
                         problem = $"the member '{property.Name}' of type '{property.Type.ToDisplayString()}' has no known copy";
                     }
+                }
+                else if (included && property.SetMethod is null)
+                {
+                    problem ??= $"the member '{property.Name}' is serialized ([JsonInclude]) but has no setter to copy it with";
                 }
 
                 string? jsonName = null;
@@ -337,6 +366,31 @@ public sealed class BsyncDocumentGenerator : IIncrementalGenerator
                 properties.Add(new PropertyModel(property.Name, property.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat.WithMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier | SymbolDisplayMiscellaneousOptions.UseSpecialTypes)), clone, jsonName, index, version, set, counter));
             }
 
+            foreach (var field in symbol.GetMembers().OfType<IFieldSymbol>())
+            {
+                // A field is serialized only with [JsonInclude] (or the context's IncludeFields): copy what is serialized.
+                if (!field.IsStatic && !field.IsConst && !field.IsImplicitlyDeclared && (JsonIncluded(field) || field.DeclaredAccessibility == Microsoft.CodeAnalysis.Accessibility.Public))
+                {
+                    if (field.IsReadOnly)
+                    {
+                        if (JsonIncluded(field))
+                        {
+                            problem ??= $"the field '{field.Name}' is serialized ([JsonInclude]) but read-only";
+                        }
+
+                        continue;
+                    }
+
+                    var copy = CloneOf(field.Type, "source." + field.Name);
+                    if (copy is null)
+                    {
+                        problem ??= $"the member '{field.Name}' of type '{field.Type.ToDisplayString()}' has no known copy";
+                    }
+
+                    properties.Add(new PropertyModel(field.Name, field.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), copy, null, null, 1, false, false));
+                }
+            }
+
             var entity = symbol.AllInterfaces.Any(i => i.ToDisplayString() == "Bit.Bsync.IBsyncEntity");
             var ns = symbol.ContainingNamespace.IsGlobalNamespace ? string.Empty : symbol.ContainingNamespace.ToDisplayString();
             return new(
@@ -347,6 +401,7 @@ public sealed class BsyncDocumentGenerator : IIncrementalGenerator
                 ns,
                 symbol.DeclaredAccessibility == Microsoft.CodeAnalysis.Accessibility.Public ? "public" : "internal",
                 collection,
+                symbol.IsRecord,
                 entity,
                 seen.Contains("Id"),
                 seen.Contains("UpdatedAt"),
@@ -355,6 +410,20 @@ public sealed class BsyncDocumentGenerator : IIncrementalGenerator
                 new(properties.ToImmutableArray()),
                 location);
         }
+
+        private static bool JsonIncluded(ISymbol member) =>
+            member.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "System.Text.Json.Serialization.JsonIncludeAttribute");
+
+        /// <summary>Whether an object initializer inside <paramref name="document"/> may assign <paramref name="property"/>.</summary>
+        private static bool Assignable(INamedTypeSymbol document, IPropertySymbol property) =>
+            SymbolEqualityComparer.Default.Equals(property.ContainingType, document)
+            || property.SetMethod!.DeclaredAccessibility switch
+            {
+                Microsoft.CodeAnalysis.Accessibility.Public or Microsoft.CodeAnalysis.Accessibility.Protected or Microsoft.CodeAnalysis.Accessibility.ProtectedOrInternal => true,
+                Microsoft.CodeAnalysis.Accessibility.Internal or Microsoft.CodeAnalysis.Accessibility.ProtectedAndInternal =>
+                    SymbolEqualityComparer.Default.Equals(property.ContainingAssembly, document.ContainingAssembly),
+                _ => false,
+            };
 
         /// <summary>An expression copying <paramref name="source"/> deeply enough, or null when the type is not known.</summary>
         private static string? CloneOf(ITypeSymbol type, string source)

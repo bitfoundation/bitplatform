@@ -62,6 +62,52 @@ public sealed class S3CompletionTests
         finally { Directory.Delete(root, true); }
     }
 
+    [TestMethod(DisplayName = "F1: on S3, an upload of content already stored (deduplicated) marks the object stored again, so the collector's grace period covers it")]
+    [S3Condition]
+    public async Task DeduplicatedUploadRefreshesTheObject()
+    {
+        var root = Directory.CreateTempSubdirectory("bsync-s3-dedup-").FullName;
+        var bucket = $"bsync-{Guid.NewGuid():N}";
+        using var s3 = new AmazonS3Client(
+            new Amazon.Runtime.BasicAWSCredentials("test", "test"),
+            new AmazonS3Config { ServiceURL = Environment.GetEnvironmentVariable("BSYNC_S3")!, ForcePathStyle = true, AuthenticationRegion = "us-east-1" });
+        try
+        {
+            await s3.PutBucketAsync(bucket);
+            var store = new S3BlobStore(s3, bucket, new BsyncFileSystemBlobStore(root));
+            var content = new byte[3000];
+            new Random(5).NextBytes(content);
+            var hash = Convert.ToHexStringLower(SHA256.HashData(content));
+            async Task<DateTimeOffset> UploadAsync(string scope)
+            {
+                var upload = BsyncFileSystemBlobStore.UploadKey(scope, hash);
+                Assert.AreEqual(content.Length, await store.AppendAsync(upload, 0, new MemoryStream(content), content.Length));
+                Assert.IsTrue(await store.CompleteAsync(upload, hash));
+                var listed = new List<(string Sha256, DateTimeOffset Stored)>();
+                await foreach (var item in store.ListAsync())
+                {
+                    listed.Add(item);
+                }
+
+                return listed.Single(i => i.Sha256 == hash).Stored;
+            }
+
+            var first = await UploadAsync("team-1");
+            await Task.Delay(TimeSpan.FromSeconds(1.5)); // S3 keeps LastModified to the second
+            var again = await UploadAsync("team-2");
+
+            Assert.IsGreaterThan(first, again);
+            await using var read = (await store.OpenReadAsync(hash))!;
+            using var copy = new MemoryStream();
+            await read.CopyToAsync(copy);
+            Assert.AreSequenceEqual(content, copy.ToArray());
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
     public class MutableS3 : DispatchProxy
     {
         public byte[] Staged = [1, 2, 3, 4];

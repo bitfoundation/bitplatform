@@ -87,6 +87,7 @@ abstract class Bit.Bsync.BsyncStagedBlobStore : Bit.Bsync.IBsyncBlobStore
   protected ctor(Bit.Bsync.BsyncFileSystemBlobStore staging)
   protected static System.Boolean IsSha256(System.String name)
   protected static System.String ObjectKey(System.String sha256)
+  protected virtual System.Threading.Tasks.Task RefreshAsync(System.String sha256, System.IO.Stream content, System.Threading.CancellationToken cancellationToken)
   virtual System.Threading.Tasks.Task ForgetCompletedAsync(System.String upload, System.Threading.CancellationToken cancellationToken = default)
   virtual System.Threading.Tasks.Task<System.Boolean> CompleteAsync(System.String upload, System.String sha256, System.Threading.CancellationToken cancellationToken = default)
   virtual System.Threading.Tasks.Task<System.Int32> PurgePartialsAsync(System.DateTimeOffset before, System.Threading.CancellationToken cancellationToken = default)

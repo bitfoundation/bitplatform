@@ -21,7 +21,7 @@ public sealed class AdminEndpointTests
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders();
         builder.Services.AddAuthentication(TestAuthHandler.SchemeName).AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, null);
-        builder.Services.AddAuthorization();
+        builder.Services.AddAuthorization(options => options.AddPolicy("operators", policy => policy.RequireClaim("tenant", "ops")));
         builder.Services.AddBitBsyncServerServices(bsync => bsync.UseInMemory().AddCollection<Note>("notes", NoteJsonContext.Default, configure: notes => notes with
         {
             Validator = (_, operation, _) => operation.Document.Title == "bad" ? "refused" : null,
@@ -33,7 +33,7 @@ public sealed class AdminEndpointTests
         app.UseAuthentication();
         app.UseAuthorization();
         app.MapBitBsync(http => http.User.FindFirst("tenant")?.Value);
-        app.MapBitBsyncAdmin(audit);
+        app.MapBitBsyncAdmin(audit).RequireAuthorization("operators");
         await app.StartAsync();
 
         var authority = app.Services.GetRequiredService<IBsyncAuthority<Note>>();
@@ -49,6 +49,10 @@ public sealed class AdminEndpointTests
         using var collections = JsonDocument.Parse(await operator_.GetStringAsync("sync/admin/collections"));
         var quiet = JsonDocument.Parse(await operator_.GetStringAsync($"sync/admin/replicas?quietSince={Uri.EscapeDataString(DateTimeOffset.UtcNow.AddDays(-7).ToString("O"))}"));
         var anonymous = await app.GetTestServer().CreateClient().GetAsync("sync/admin/collections");
+        var tenantUser = app.GetTestServer().CreateClient();
+        tenantUser.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, "alice");
+        tenantUser.DefaultRequestHeaders.Add(TestAuthHandler.TenantHeader, "team-1");
+        var refused = await tenantUser.GetAsync("sync/admin/collections");
 
         var notes = collections.RootElement.EnumerateArray().Single();
         Assert.AreEqual("notes", notes.GetProperty("name").GetString());
@@ -57,5 +61,39 @@ public sealed class AdminEndpointTests
         Assert.AreEqual(1L, feeds["team-2"].GetProperty("head").GetInt64());
         Assert.AreSequenceEqual(["tablet"], quiet.RootElement.EnumerateArray().Select(a => a.GetProperty("replica").GetString()));
         Assert.AreEqual(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+        Assert.AreEqual(HttpStatusCode.Forbidden, refused.StatusCode);
+    }
+
+    [TestMethod(DisplayName = "O2: the admin API mapped without an operator policy refuses every signed-in caller")]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task AdminApiFailsClosed(bool requireAuthenticatedOnly)
+    {
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Logging.ClearProviders();
+        builder.Services.AddAuthentication(TestAuthHandler.SchemeName).AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, null);
+        builder.Services.AddAuthorization();
+        builder.Services.AddBitBsyncServerServices(bsync => bsync.UseInMemory().AddCollection<Note>("notes", NoteJsonContext.Default));
+        await using var app = builder.Build();
+        app.UseAuthentication();
+        app.UseAuthorization();
+        var admin = app.MapBitBsyncAdmin();
+        if (requireAuthenticatedOnly)
+        {
+            admin.RequireAuthorization(); // signed in is not an operator
+        }
+
+        await app.StartAsync();
+        var client = app.GetTestServer().CreateClient();
+        client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, "alice");
+        client.DefaultRequestHeaders.Add(TestAuthHandler.TenantHeader, "team-1");
+
+        using var collections = await client.GetAsync("sync/admin/collections");
+        using var epoch = await client.PostAsync("sync/admin/epoch", new StringContent("{\"versionFloor\":5}", System.Text.Encoding.UTF8, "application/json"));
+
+        Assert.AreEqual(HttpStatusCode.Forbidden, collections.StatusCode);
+        Assert.Contains("RequireAuthorization", await collections.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.AreEqual(HttpStatusCode.Forbidden, epoch.StatusCode);
     }
 }

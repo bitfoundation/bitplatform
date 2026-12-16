@@ -867,3 +867,37 @@ export async function newIncarnation(handle: any) {
 export async function deleteDatabase(name: any) {
   await request(indexedDB.deleteDatabase(name));
 }
+
+// Deletes one collection's replica from an account's database: its records and meta, nothing of the other collections.
+// The database itself goes once no collection has anything left in it and this page holds no connection to it; one that
+// stays gets a new incarnation, so the clock of a replica created again never reissues a timestamp of the deleted one.
+export async function deleteCollection(name: any, blockedTimeoutMs: any, collection: any) {
+  if (typeof indexedDB !== "undefined" && indexedDB !== null && typeof indexedDB.databases === "function") {
+    const existing = await indexedDB.databases();
+    if (!existing.some((database: any) => database.name === name)) return;
+  }
+  const db = await openDatabase(name, blockedTimeoutMs);
+  let empty;
+  try {
+    const tx = db.transaction(["records", "meta"], "readwrite", { durability: "strict" });
+    const done = transactionDone(tx);
+    const records = tx.objectStore("records");
+    const meta = tx.objectStore("meta");
+    records.delete(prefix(collection));
+    meta.delete(prefix(collection));
+    const recordsLeft = request(records.count());
+    // Meta keys of the database itself use the "" collection, which sorts before every other key; ["", []] is past them.
+    const metaLeft = request(meta.count(IDBKeyRange.lowerBound(["", []], true)));
+    empty = (await recordsLeft) === 0 && (await metaLeft) === 0;
+    if (!empty) {
+      meta.put({ collection: "", key: "incarnation", value: crypto.randomUUID().replaceAll("-", "") });
+    }
+    await done;
+  } finally {
+    db.close();
+  }
+  const held = [...databases.values()].some((entry: any) => entry.name === name);
+  if (empty && !held) {
+    await request(indexedDB.deleteDatabase(name));
+  }
+}

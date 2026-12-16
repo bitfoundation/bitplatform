@@ -65,7 +65,7 @@ internal static class BsyncBlobEndpoints
             }
 
             var sha256 = Sha(http);
-            if (await access.HoldsAsync(caller, sha256, http.RequestAborted))
+            if (await HoldsAsync(access, store, caller, sha256, http.RequestAborted))
             {
                 Requests.Add(1, Tag("start"), Ok);
                 await StatusAsync(http, StatusCodes.Status200OK, size, complete: true);
@@ -93,7 +93,17 @@ internal static class BsyncBlobEndpoints
                 return;
             }
 
-            var upload = BsyncFileSystemBlobStore.UploadKey(caller.Scope, Sha(http));
+            var sha256 = Sha(http);
+            var upload = BsyncFileSystemBlobStore.UploadKey(caller.Scope, sha256);
+            if (offset == 0
+                && blobOptions.AuthorizeUploadAsync is { } quota
+                && !await quota(caller, sha256, http.Request.ContentLength ?? blobOptions.MaxSize, http.RequestAborted))
+            {
+                // B9: the first bytes are stored only within the quota, also when the client appends without starting.
+                await RefuseAsync(http, "append", StatusCodes.Status413PayloadTooLarge, QuotaExceeded);
+                return;
+            }
+
             try
             {
                 if (await store.AppendAsync(upload, offset, http.Request.Body, blobOptions.MaxSize, http.RequestAborted) is { } received)
@@ -124,7 +134,7 @@ internal static class BsyncBlobEndpoints
             }
 
             var sha256 = Sha(http);
-            if (await access.HoldsAsync(caller, sha256, http.RequestAborted))
+            if (await HoldsAsync(access, store, caller, sha256, http.RequestAborted))
             {
                 Requests.Add(1, Tag("finish"), Ok);
                 await StatusAsync(http, StatusCodes.Status200OK, 0, complete: true);
@@ -165,8 +175,31 @@ internal static class BsyncBlobEndpoints
                 return;
             }
 
+            if (size == 0)
+            {
+                // The empty content has no bytes to append: hold an empty upload so it is verified like any other.
+                await store.AppendAsync(upload, 0, Stream.Null, blobOptions.MaxSize, http.RequestAborted);
+            }
+
             if (!await store.CompleteAsync(upload, sha256, http.RequestAborted))
             {
+                // A concurrent finish of the same upload may have completed it first (it held the upload's lock): its
+                // completion record lasts until it has recorded access, so check that first, then the access itself.
+                if (await store.GetCompletedSizeAsync(upload, sha256, http.RequestAborted) is { } concurrent)
+                {
+                    await access.RecordAsync(caller, sha256, concurrent, http.RequestAborted);
+                    Requests.Add(1, Tag("finish"), Ok);
+                    await StatusAsync(http, StatusCodes.Status200OK, concurrent, complete: true);
+                    return;
+                }
+
+                if (await HoldsAsync(access, store, caller, sha256, http.RequestAborted))
+                {
+                    Requests.Add(1, Tag("finish"), Ok);
+                    await StatusAsync(http, StatusCodes.Status200OK, size, complete: true);
+                    return;
+                }
+
                 await RefuseAsync(http, "finish", StatusCodes.Status422UnprocessableEntity, BsyncBlobCodes.HashMismatch);
                 return;
             }
@@ -273,6 +306,14 @@ internal static class BsyncBlobEndpoints
     private static KeyValuePair<string, object?> Tag(string endpoint) => new("bsync.endpoint", endpoint);
 
     private static KeyValuePair<string, object?> Result(string result) => new("bsync.result", result);
+
+    /// <summary>
+    /// Whether the caller's scope holds <paramref name="sha256"/> and the content is still stored. An access record
+    /// alone is not enough: when the collector removed the object but its record stayed (the application did not drop
+    /// it), answering "complete" would leave the client sure of an upload the server cannot serve, so it uploads again.
+    /// </summary>
+    private static async Task<bool> HoldsAsync(IBsyncBlobAccess access, IBsyncBlobStore store, BsyncCallContext caller, string sha256, CancellationToken cancellationToken) =>
+        await access.HoldsAsync(caller, sha256, cancellationToken) && await store.ExistsAsync(sha256, cancellationToken);
 
     /// <summary>The route's content hash, which <see cref="Caller"/> has checked is 64 lowercase hexadecimal digits.</summary>
     private static string Sha(HttpContext http) =>

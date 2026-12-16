@@ -1087,6 +1087,20 @@ public sealed class IndexedDbBrowserTests
             database));
     }
 
+    [TestMethod(DisplayName = "G3: DeleteReplicaAsync of one collection keeps the account's other collections; the database goes with the last one")]
+    [DynamicData(nameof(Browsers))]
+    public async Task DeleteReplicaKeepsOtherCollections(string browser)
+    {
+        var account = Unique("delete-one");
+        var (context, page) = await NewDeviceAsync(browser);
+        await using var _ = context;
+
+        Assert.AreEqual("ok", await page.CallAsync("IndexedDbDeleteReplicaChecks", account));
+        Assert.IsFalse(await page.Page.EvaluateAsync<bool>(
+            "async name => typeof indexedDB.databases !== 'function' ? false : (await indexedDB.databases()).some(d => d.name === name)",
+            $"bsync-{account}"));
+    }
+
     [TestMethod(DisplayName = "T45 I10: a deleted browser database is detected (new replica id) and repopulated from the server")]
     [DynamicData(nameof(Browsers))]
     public async Task DeletedDatabaseIsRepopulated(string browser)

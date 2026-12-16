@@ -73,7 +73,16 @@ public sealed class FluentStorageBlobStoreTests : IDisposable
 
         public int Writes;
 
+        public int Refreshes;
+
         public bool FailNextWrite;
+
+        // An object store with a cheap refresh (an S3 copy onto itself) overrides the default, which writes again.
+        protected override Task RefreshAsync(string sha256, Stream content, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref Refreshes);
+            return Task.CompletedTask;
+        }
 
         protected override async Task WriteAsync(string sha256, Stream content, CancellationToken cancellationToken)
         {
@@ -252,7 +261,7 @@ public sealed class FluentStorageBlobStoreTests : IDisposable
 
         Assert.AreEqual(content.Length, keptStaged);
         Assert.AreEqual((0L, 5000L), (resent, otherScope));
-        Assert.AreEqual(1, store.Writes); // the second scope's upload is deduplicated
+        Assert.AreEqual((1, 1), (store.Writes, store.Refreshes)); // the second scope's upload is deduplicated: refreshed, not written
         Assert.AreEqual(0L, await staging.GetReceivedAsync(upload));
         Assert.AreEqual(2, host.Access.Recorded);
         Assert.AreSequenceEqual(content, await (await client.GetAsync($"sync/blobs/{sha256}")).Content.ReadAsByteArrayAsync());
@@ -299,6 +308,28 @@ public sealed class FluentStorageBlobStoreTests : IDisposable
         Assert.IsFalse(await store.ExistsAsync(dropped));
         Assert.ContainsSingle(BucketObjects());
         Assert.IsEmpty(StagedParts());
+    }
+
+    [TestMethod(DisplayName = "O15 F1: content stored long ago and uploaded again (deduplicated) is kept for the grace period of the new upload")]
+    public async Task CollectorKeepsContentUploadedAgain()
+    {
+        var store = FluentStore();
+        await using var host = await StartAsync(store);
+        var content = Content(2500, 15);
+        var (cache, sha256) = await CachedAsync("dedup", content);
+        await new BsyncHttpBlobTransfer(host.Client("team-1")).UploadAsync(cache, sha256);
+        foreach (var file in BucketObjects())
+        {
+            File.SetCreationTimeUtc(file, DateTime.UtcNow.AddDays(-3));
+            File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddDays(-3)); // stored long ago; its first document is gone
+        }
+
+        using var other = host.Client("team-2");
+        await new BsyncHttpBlobTransfer(other).UploadAsync(cache, sha256);
+        var collected = await BsyncBlobCollector.CollectAsync(store, _ => Task.FromResult<IReadOnlySet<string>>(new HashSet<string>()), TimeSpan.FromDays(1));
+
+        Assert.AreEqual((0, 0), collected);
+        Assert.AreSequenceEqual(content, await (await other.GetAsync($"sync/blobs/{sha256}")).Content.ReadAsByteArrayAsync());
     }
 
     [TestMethod(DisplayName = "O15 CodeQL 489/490: the FluentStorage store refuses hashes that could leave its folder and lists only content")]

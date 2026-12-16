@@ -44,7 +44,9 @@ builder.Services.AddBitBsyncServerServices(bsync => bsync
     .UseEntityFrameworkCore<BsyncDemoDbContext>()
     .AddCollection<LiveNote>(LiveNotesJson.Collection, LiveNotesJson.Default, configure: collection => collection with
     {
-        Validator = (_, operation, _) => operation.Document.Text.Length > LiveNote.MaxTextLength ? "text-too-long" : null,
+        // The text comes from the request: a client may send null, which is invalid rather than a server error.
+        Validator = (_, operation, _) => operation.Document.Text is not { } text ? BsyncPushErrorCodes.Invalid
+            : text.Length > LiveNote.MaxTextLength ? "text-too-long" : null,
     }));
 
 // The live page is prerendered here, before it runs in the browser: on the server IBsyncCollection<LiveNote> is the

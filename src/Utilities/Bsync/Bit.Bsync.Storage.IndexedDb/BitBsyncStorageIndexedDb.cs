@@ -131,8 +131,14 @@ public static class BitBsyncStorageIndexedDb
                 cancellationToken).ConfigureAwait(false);
         }
 
-        // Sign-out on a shared device: removes the account's database (every collection in it).
-        protected override Task DeleteReplicaAsync<TDocument>(IServiceProvider services, string account, BsyncCollection<TDocument> collection, CancellationToken cancellationToken) =>
-            BsyncIndexedDbLocalStore<TDocument>.DeleteDatabaseAsync(services.GetRequiredService<IJSRuntime>(), $"bsync-{account}", cancellationToken);
+        // Removes this collection's replica from the account's database, as the contract asks (other collections of the
+        // account keep theirs); the database goes with the last one, so sign-out on a shared device (every collection's
+        // replica deleted) still leaves nothing behind.
+        protected override Task DeleteReplicaAsync<TDocument>(IServiceProvider services, string account, BsyncCollection<TDocument> collection, CancellationToken cancellationToken)
+        {
+            var store = new BsyncIndexedDbStoreOptions { DatabaseName = $"bsync-{account}", Collection = collection.Name };
+            return BsyncIndexedDbLocalStore<TDocument>.DeleteCollectionAsync(
+                services.GetRequiredService<IJSRuntime>(), store.DatabaseName, store.Collection, store.BlockedTimeout, cancellationToken);
+        }
     }
 }

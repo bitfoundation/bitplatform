@@ -888,7 +888,8 @@ app.MapBitBsync(schemas =&gt; <span class="k">new</span> BsyncEndpointOptions { 
         </table>
     </div>
     <p class="bb-card-desc">
-        It reaches every tenant: never map it without an operator policy.
+        It reaches every tenant, so it answers 403 until its group names an operator policy or roles: a plain
+        <code>.RequireAuthorization()</code> (any signed-in user) is not enough.
     </p>
     <h4 id="9-rate-limits-and-quotas-o4">9. Rate limits and quotas (O4)</h4>
     <p class="bb-card-desc">

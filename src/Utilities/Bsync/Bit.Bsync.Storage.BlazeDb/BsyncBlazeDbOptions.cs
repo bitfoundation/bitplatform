@@ -8,7 +8,7 @@ public sealed class BsyncBlazeDbOptions
 
     /// <summary>
     /// The folder the <see cref="BsyncBlazeDbBackend.File"/> backend keeps one sub-folder per account in
-    /// (<c>bsync-blazedb-{account}</c>; accounts that are not plain file names are hashed), for example
+    /// (<c>bsync-blazedb-{account}</c>; accounts that are not plain lowercase file names are hashed), for example
     /// <c>FileSystem.AppDataDirectory</c> on MAUI. Required outside the browser unless <see cref="Backend"/> is
     /// <see cref="BsyncBlazeDbBackend.InMemory"/>.
     /// </summary>

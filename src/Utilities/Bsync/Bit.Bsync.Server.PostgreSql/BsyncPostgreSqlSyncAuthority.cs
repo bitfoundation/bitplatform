@@ -411,6 +411,7 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
         // 1. Protocol checks that need no state (protocol §4 step 1), in decision order: independent operations, then
         //    dependency groups. Each document is serialized once (P6).
         var inRequest = new HashSet<string>(StringComparer.Ordinal);
+        var operationsInRequest = new HashSet<string>(StringComparer.Ordinal);
         var groups = new Dictionary<string, List<int>>(StringComparer.Ordinal);
         var independent = new List<int>();
         for (var i = 0; i < operations.Count; i++)
@@ -428,7 +429,7 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
         var slots = new Slot?[operations.Count];
         foreach (var i in independent)
         {
-            slots[i] = Prepare(operations[i], inRequest, out outcomes[i]!);
+            slots[i] = Prepare(operations[i], inRequest, operationsInRequest, out outcomes[i]!);
         }
 
         var validGroups = new List<List<int>>();
@@ -439,6 +440,7 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
                 foreach (var i in members)
                 {
                     inRequest.Add(operations[i]?.DocumentId ?? string.Empty);
+                    operationsInRequest.Add(operations[i]?.OperationId ?? string.Empty);
                     outcomes[i] = BsyncPushOutcome<TDocument>.Rejected(operations[i]?.OperationId ?? string.Empty, BsyncPushErrorCodes.Invalid, "The dependency group is malformed or incomplete.");
                 }
 
@@ -447,7 +449,7 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
 
             foreach (var i in members)
             {
-                slots[i] = Prepare(operations[i], inRequest, out outcomes[i]!);
+                slots[i] = Prepare(operations[i], inRequest, operationsInRequest, out outcomes[i]!);
             }
 
             validGroups.Add(members);
@@ -531,7 +533,7 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
     }
 
     /// <summary>Checks an operation's shape; returns its slot, or <see langword="null"/> with the rejection.</summary>
-    private Slot? Prepare(BsyncPushOperation<TDocument>? operation, HashSet<string> inRequest, out BsyncPushOutcome<TDocument>? rejection)
+    private Slot? Prepare(BsyncPushOperation<TDocument>? operation, HashSet<string> inRequest, HashSet<string> operationsInRequest, out BsyncPushOutcome<TDocument>? rejection)
     {
         rejection = null;
         if (operation is null || !BsyncIds.IsValid(operation.OperationId))
@@ -541,6 +543,13 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
         }
 
         var opId = operation.OperationId;
+        if (!operationsInRequest.Add(opId))
+        {
+            // Receipts are keyed by operation id, so a second use in one request could not be recorded.
+            rejection = BsyncPushOutcome<TDocument>.Rejected(opId, BsyncPushErrorCodes.Invalid, "A push may contain each operation id once.");
+            return null;
+        }
+
         if (!BsyncIds.IsValid(operation.DocumentId)
             || operation.Document is null
             || !string.Equals(operation.Document.Id, operation.DocumentId, StringComparison.Ordinal)

@@ -143,6 +143,140 @@ public sealed class GeneratorTests
         Assert.Contains(d => d.Id == id, diagnostics);
     }
 
+    /// <summary>Runs the generator, compiles its output with the source and loads the result (System.Text.Json's generator does not run here, so sources declare no context).</summary>
+    private static System.Reflection.Assembly Compile(string source)
+    {
+        var references = AppDomain.CurrentDomain.GetAssemblies()
+            .Where(a => !a.IsDynamic && a.Location.Length > 0)
+            .Select(a => MetadataReference.CreateFromFile(a.Location))
+            .Append(MetadataReference.CreateFromFile(typeof(BsyncDocumentAttribute).Assembly.Location));
+        var parse = new CSharpParseOptions(LanguageVersion.Preview);
+        var compilation = CSharpCompilation.Create("Generated" + Guid.NewGuid().ToString("N"), [CSharpSyntaxTree.ParseText(source, parse)], references,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+        CSharpGeneratorDriver.Create([new BsyncDocumentGenerator().AsSourceGenerator()], parseOptions: parse)
+            .RunGeneratorsAndUpdateCompilation(compilation, out var output, out var generatorDiagnostics);
+        using var image = new MemoryStream();
+        var emitted = output.Emit(image);
+        var errors = generatorDiagnostics.Concat(emitted.Diagnostics).Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
+        Assert.IsEmpty(errors, string.Join("; ", errors.Select(e => e.ToString())));
+        var context = new System.Runtime.Loader.AssemblyLoadContext(null, isCollectible: true);
+        image.Position = 0;
+        return context.LoadFromStream(image);
+    }
+
+    private static object Clone(System.Reflection.Assembly assembly, string type, object source)
+    {
+        var clone = assembly.GetType(type)!.GetMethod("SyncClone");
+        Assert.IsNotNull(clone, "No SyncClone was generated.");
+        return clone.Invoke(null, [source])!;
+    }
+
+    [TestMethod(DisplayName = "D4: the cloner copies members System.Text.Json serializes through [JsonInclude], whatever their setter")]
+    public void CloneCopiesJsonIncludedMembers()
+    {
+        var assembly = Compile("""
+            using System.Text.Json.Serialization;
+            namespace App;
+            [Bit.Bsync.BsyncDocument]
+            public partial class Card : Bit.Bsync.BsyncEntity
+            {
+                [JsonInclude] public int Revision { get; private set; }
+                [JsonInclude] internal string Owner { get; set; } = "";
+                [JsonInclude] public string Note = "";
+                public string Title { get; set; } = "";
+                public void Set(int revision, string owner) { Revision = revision; Owner = owner; }
+                public string Read() => $"{Revision}/{Owner}/{Note}/{Title}";
+            }
+            """);
+        var type = assembly.GetType("App.Card")!;
+        var card = Activator.CreateInstance(type)!;
+        type.GetMethod("Set")!.Invoke(card, [7, "ann"]);
+        type.GetField("Note")!.SetValue(card, "n");
+        type.GetProperty("Title")!.SetValue(card, "t");
+
+        var copy = Clone(assembly, "App.Card", card);
+
+        Assert.AreEqual("7/ann/n/t", type.GetMethod("Read")!.Invoke(copy, []));
+    }
+
+    [TestMethod(DisplayName = "D4: a serialized member the cloner cannot copy falls back to the JSON cloner, with BSYNC003")]
+    public void UncopyableJsonIncludedMemberIsReported()
+    {
+        var (diagnostics, sources) = Run("""
+            using System.Text.Json.Serialization;
+            namespace App;
+            [Bit.Bsync.BsyncDocument]
+            public partial class Card : Bit.Bsync.BsyncEntity
+            {
+                [JsonInclude] public readonly int Fixed;
+            }
+            [JsonSerializable(typeof(Card))]
+            public partial class CardJson : JsonSerializerContext;
+            """);
+
+        Assert.Contains(d => d.Id == "BSYNC003", diagnostics);
+        Assert.DoesNotContain("SyncClone(", Assert.ContainsSingle(sources), StringComparison.Ordinal);
+    }
+
+    [TestMethod(DisplayName = "D4: a context with JsonSerializerDefaults.Web names merge members in camel case, unless it sets a policy")]
+    [DataRow("[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]", "/labels")]
+    [DataRow("[JsonSourceGenerationOptions(JsonSerializerDefaults.Web, PropertyNamingPolicy = JsonKnownNamingPolicy.Unspecified)]", "/Labels")]
+    [DataRow("[JsonSourceGenerationOptions(JsonSerializerDefaults.General)]", "/Labels")]
+    public void WebDefaultsAreCamelCase(string options, string pointer)
+    {
+        var (diagnostics, sources) = Run($$"""
+            using System.Collections.Generic;
+            using System.Text.Json;
+            using System.Text.Json.Serialization;
+            namespace App;
+            [Bit.Bsync.BsyncDocument]
+            public partial class Card : Bit.Bsync.BsyncEntity
+            {
+                [Bit.Bsync.BsyncMergeAsSet] public List<string> Labels { get; set; } = [];
+            }
+            {{options}}
+            [JsonSerializable(typeof(Card))]
+            public partial class CardJson : JsonSerializerContext;
+            """);
+
+        Assert.DoesNotContain(d => d.Severity >= DiagnosticSeverity.Warning, diagnostics, string.Join("; ", diagnostics));
+        Assert.Contains($"[\"{pointer}\"]", Assert.ContainsSingle(sources), StringComparison.Ordinal);
+    }
+
+    [TestMethod(DisplayName = "D4: a record class is a document too, and its generated code compiles and clones")]
+    public void RecordClassIsSupported()
+    {
+        var assembly = Compile("""
+            using System.Text.Json.Serialization;
+            namespace App;
+            [Bit.Bsync.BsyncDocument]
+            public partial record class Card
+            {
+                public string Id { get; set; } = "";
+                public Bit.Bsync.BsyncHlcTimestamp UpdatedAt { get; set; }
+                public bool Deleted { get; set; }
+                public string Title { get; set; } = "";
+            }
+            """);
+        var type = assembly.GetType("App.Card")!;
+        var card = Activator.CreateInstance(type)!;
+        type.GetProperty("Title")!.SetValue(card, "t");
+
+        var copy = Clone(assembly, "App.Card", card);
+
+        Assert.AreNotSame(card, copy);
+        Assert.AreEqual(card, copy); // record equality: every member copied
+        Assert.IsTrue(typeof(IBsyncEntity).IsAssignableFrom(type));
+    }
+
+    [TestMethod(DisplayName = "D4: a record struct is refused with BSYNC002")]
+    public void RecordStructIsRefused()
+    {
+        var (diagnostics, _) = Run("[Bit.Bsync.BsyncDocument] public partial record struct Point(int X);");
+
+        Assert.Contains(d => d.Id == "BSYNC002", diagnostics);
+    }
+
     [TestMethod(DisplayName = "D4: declared IBsyncEntity members get the interface, and the generated code compiles")]
     public void DeclaredMembersCompile()
     {

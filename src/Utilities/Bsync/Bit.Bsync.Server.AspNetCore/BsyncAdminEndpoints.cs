@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Builder;
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -9,8 +10,9 @@ namespace Bit.Bsync;
 /// The operator API (O2): <c>GET {prefix}/collections</c> (feed heads, retention horizons, kept receipts per scope),
 /// <c>POST {prefix}/epoch</c> (start a new epoch after a restore), <c>GET {prefix}/replicas/{replica}</c> (a replica's
 /// acknowledgements) and <c>GET {prefix}/replicas?quietSince=…</c> (replicas that stopped syncing). It serves the
-/// collections of <c>AddBitBsyncServerServices</c>. Every route requires an authenticated caller; put an operator policy on the
-/// returned group (<c>.RequireAuthorization("operators")</c>), because the API reaches every tenant.
+/// collections of <c>AddBitBsyncServerServices</c>. Every route requires an authenticated caller and refuses to serve
+/// (403) until the returned group carries an operator policy (<c>.RequireAuthorization("operators")</c>, or roles), because
+/// the API reaches every tenant: being signed in is not enough.
 /// </summary>
 internal static class BsyncAdminEndpoints
 {
@@ -22,10 +24,10 @@ internal static class BsyncAdminEndpoints
             ?? throw new InvalidOperationException("Register the collections with services.AddBitBsyncServerServices(…) before calling MapBitBsyncAdmin.");
         var group = endpoints.MapGroup(prefix.Trim('/'));
 
-        // RequestDelegate handlers (trim and AOT safe), each refusing anonymous callers itself.
+        // RequestDelegate handlers (trim and AOT safe), each refusing anonymous callers and unguarded mappings itself.
         group.MapGet("collections", (RequestDelegate)(async http =>
         {
-            if (!await AuthenticatedAsync(http))
+            if (!await AuthorizedAsync(http))
             {
                 return;
             }
@@ -45,7 +47,7 @@ internal static class BsyncAdminEndpoints
 
         group.MapPost("epoch", (RequestDelegate)(async http =>
         {
-            if (!await AuthenticatedAsync(http))
+            if (!await AuthorizedAsync(http))
             {
                 return;
             }
@@ -81,7 +83,7 @@ internal static class BsyncAdminEndpoints
 
         group.MapGet("replicas/{replica}", (RequestDelegate)(async http =>
         {
-            if (!await AuthenticatedAsync(http))
+            if (!await AuthorizedAsync(http))
             {
                 return;
             }
@@ -98,7 +100,7 @@ internal static class BsyncAdminEndpoints
 
         group.MapGet("replicas", (RequestDelegate)(async http =>
         {
-            if (!await AuthenticatedAsync(http))
+            if (!await AuthorizedAsync(http))
             {
                 return;
             }
@@ -115,16 +117,33 @@ internal static class BsyncAdminEndpoints
         return group;
     }
 
-    private static Task<bool> AuthenticatedAsync(HttpContext http)
+    private static async Task<bool> AuthorizedAsync(HttpContext http)
     {
-        if (http.User.Identity?.IsAuthenticated == true)
+        if (http.User.Identity?.IsAuthenticated != true)
         {
-            return Task.FromResult(true);
+            http.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return false;
         }
 
-        http.Response.StatusCode = StatusCodes.Status401Unauthorized;
-        return Task.FromResult(false);
+        if (!Guarded(http.GetEndpoint()?.Metadata))
+        {
+            // Fail closed: a plain .RequireAuthorization() or none at all would open every tenant's data to any signed-in user.
+            http.Response.StatusCode = StatusCodes.Status403Forbidden;
+            await http.Response.WriteAsync(
+                "The operator API is mapped without an operator policy: add .RequireAuthorization(\"<policy>\") (or roles) to the group MapBitBsyncAdmin returns.",
+                http.RequestAborted);
+            return false;
+        }
+
+        return true;
     }
+
+    /// <summary>Whether the endpoint names a policy, roles or requirements, so ASP.NET Core authorized more than sign-in.</summary>
+    private static bool Guarded(EndpointMetadataCollection? metadata) =>
+        metadata is not null
+        && (metadata.GetOrderedMetadata<IAuthorizeData>().Any(a => !string.IsNullOrEmpty(a.Policy) || !string.IsNullOrEmpty(a.Roles))
+            || metadata.GetOrderedMetadata<AuthorizationPolicy>().Count > 0
+            || metadata.GetOrderedMetadata<IAuthorizationRequirementData>().Count > 0);
 
     private sealed class StateVisitor : IBsyncServerCollectionVisitor
     {
