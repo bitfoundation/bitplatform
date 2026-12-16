@@ -10,9 +10,14 @@
         // of its threshold back over the end of its items), since that is clipped by whichever box scrolls
         // the list; a rootMargin only ever grows the viewport, and so does nothing for a list that scrolls
         // its own content. rootMargin is still taken for an observer that is meant to be measured against
-        // the viewport alone.
-        public static registerIntersection(id: string, element: HTMLElement, obj: DotNetObject, rootMargin?: string) {
-            if (!element || !(element instanceof Element)) return;
+        // the viewport alone (BitLazy, which renders its content as it nears the viewport).
+        //
+        // Answers whether the element is now observed: false where there is no element, no IntersectionObserver in
+        // the browser or a rootMargin it refuses, so a caller that waits on the observer for something to be shown
+        // can show it right away rather than never.
+        public static registerIntersection(id: string, element: HTMLElement, obj: DotNetObject, rootMargin?: string): boolean {
+            if (!element || !(element instanceof Element)) return false;
+            if (typeof IntersectionObserver === 'undefined') return false;
 
             try {
                 Observers.unregisterIntersection(id);
@@ -42,8 +47,12 @@
                 observer.observe(element);
 
                 Observers._intersectionObservers[id] = observer;
+
+                return true;
             } catch (err) {
                 console.error(err);
+
+                return false;
             }
         }
 

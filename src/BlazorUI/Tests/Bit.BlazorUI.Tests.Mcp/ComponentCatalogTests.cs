@@ -448,6 +448,7 @@ public class ComponentCatalogTests : McpTestBase
     [DataRow("BitToggle", "BitToggleParams")]
     [DataRow("BitSwipeTrap", "BitSwipeTrapParams")]
     [DataRow("BitLongPress", "BitLongPressParams")]
+    [DataRow("BitLazy", "BitLazyParams")]
     [DataRow("BitCodeBlock", "BitCodeBlockParams")]
     [DataRow("BitFlag", "BitFlagParams")]
     [DataRow("BitMessageBox", "BitMessageBoxParams")]

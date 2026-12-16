@@ -1,0 +1,110 @@
+﻿@page "/e2e/lazy"
+
+@* Every feature of BitLazy, one section each. Only the scroll box is in the viewport as the page opens: every other
+   lazy sits below a spacer far taller than any window, so each one waits until a test scrolls to it. What each OnVisible
+   reported is written into a fixed panel, readable wherever the page is scrolled to. *@
+
+<PageTitle>BitLazy E2E</PageTitle>
+
+<style>
+    .e2e-lzy-box {
+        height: 120px;
+        background: rgb(230, 240, 255);
+    }
+
+    .e2e-lzy-scroll {
+        height: 200px;
+        overflow: auto;
+        border: 1px solid gray;
+    }
+
+    .e2e-lzy-row {
+        display: flex;
+        gap: 16px;
+    }
+
+    .e2e-lzy-row > * {
+        flex: 1;
+    }
+</style>
+
+<div id="lzy-panel" style="position: fixed; right: 8px; bottom: 8px; z-index: 10; background: white;">
+    <span id="basic-visible">@_basicVisible</span>
+    <span id="box-visible">@_boxVisible</span>
+    <span id="margin-default-visible">@_marginDefaultVisible</span>
+    <span id="margin-zero-visible">@_marginZeroVisible</span>
+    <button id="toggle-disposable" @onclick="() => _showDisposable = !_showDisposable">Toggle</button>
+</div>
+
+<E2ESection Id="scroll-box" Title="Inside an element that scrolls its own content">
+    <div id="lzy-scroll" class="e2e-lzy-scroll">
+        <div style="height: 600px">Scroll down</div>
+        <BitLazy Id="lzy-box" Styles="@(new() { Placeholder = "height: 120px" })" OnVisible="() => _boxVisible++">
+            <div id="box-content" class="e2e-lzy-box">In the box</div>
+        </BitLazy>
+    </div>
+</E2ESection>
+
+<div style="height: 3000px"></div>
+
+<E2ESection Id="margin" Title="RootMargin: the default 200px beside 0px, at the same height">
+    <div class="e2e-lzy-row">
+        <BitLazy Id="lzy-margin-default" Styles="@(new() { Placeholder = "height: 120px" })" OnVisible="() => _marginDefaultVisible++">
+            <div id="margin-default-content" class="e2e-lzy-box">Default margin</div>
+        </BitLazy>
+        <BitLazy Id="lzy-margin-zero" RootMargin="0px" Styles="@(new() { Placeholder = "height: 120px" })" OnVisible="() => _marginZeroVisible++">
+            <div id="margin-zero-content" class="e2e-lzy-box">No margin</div>
+        </BitLazy>
+    </div>
+</E2ESection>
+
+<div style="height: 1500px"></div>
+
+<E2ESection Id="basic" Title="Basic: a placeholder, then content that stays">
+    <BitLazy Id="lzy-basic" OnVisible="() => _basicVisible++">
+        <PlaceholderTemplate>
+            <div id="basic-placeholder" class="e2e-lzy-box">Waiting</div>
+        </PlaceholderTemplate>
+        <ChildContent>
+            <div id="basic-content" class="e2e-lzy-box">
+                <input id="basic-input" aria-label="Kept across scrolling" />
+            </div>
+        </ChildContent>
+    </BitLazy>
+</E2ESection>
+
+<div style="height: 1500px"></div>
+
+<E2ESection Id="prerender" Title="Prerender: in the HTML the server sends, or not">
+    <BitLazy Id="lzy-pre" Prerender Styles="@(new() { Placeholder = "height: 120px" })">
+        <div id="pre-content" class="e2e-lzy-box">Prerendered</div>
+    </BitLazy>
+    <BitLazy Id="lzy-nopre" Styles="@(new() { Placeholder = "height: 120px" })">
+        <div id="nopre-content" class="e2e-lzy-box">Not prerendered</div>
+    </BitLazy>
+</E2ESection>
+
+<div style="height: 1500px"></div>
+
+<E2ESection Id="disposable" Title="Disposed while it waits">
+    @if (_showDisposable)
+    {
+        <BitLazy Id="lzy-disposable" Styles="@(new() { Placeholder = "height: 120px" })">
+            <div id="disposable-content" class="e2e-lzy-box">Disposable</div>
+        </BitLazy>
+    }
+</E2ESection>
+
+<div style="height: 1500px"></div>
+
+<div style="position: fixed; right: 8px; top: 8px;">
+    <E2EStatus />
+</div>
+
+@code {
+    private int _basicVisible;
+    private int _boxVisible;
+    private int _marginDefaultVisible;
+    private int _marginZeroVisible;
+    private bool _showDisposable = true;
+}
