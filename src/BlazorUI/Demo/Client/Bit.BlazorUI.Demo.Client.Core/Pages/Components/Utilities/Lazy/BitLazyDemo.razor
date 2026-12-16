@@ -147,9 +147,10 @@
             <div>
                 By default a prerender renders the placeholder, and the content waits for the interactive app. With
                 <b>Prerender</b> the content is in the HTML the server sends too - what a crawler reads, and what a visitor
-                sees before the app is interactive. Once interactive, the component starts with the placeholder all the same
-                and renders the content as it nears the viewport, so keep it for content below the fold that has to be in
-                the page's HTML.
+                sees before the app is interactive. The interactive render that replaces that prerender keeps the content,
+                rather than swapping it for the placeholder and back, and raises <b>OnVisible</b> right after it; on a page
+                the app navigates to afterwards, which was not prerendered, the content waits for the viewport as usual.
+                So keep it for content that has to be in the page's HTML.
             </div>
             <br />
             <div>

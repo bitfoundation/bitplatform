@@ -39,7 +39,7 @@ public partial class BitLazyDemo
             Name = "Prerender",
             Type = "bool",
             DefaultValue = "false",
-            Description = "Renders the content during prerendering too, so it is in the HTML the server sends. The interactive render that follows still starts with the placeholder and renders the content as it nears the viewport. A page rendered by static SSR, which never becomes interactive, always renders the content.",
+            Description = "Renders the content during prerendering too, so it is in the HTML the server sends. The interactive render that replaces that prerender keeps the content and raises OnVisible after its first render; on a page the app navigates to afterwards, which was not prerendered, the content waits for the viewport as usual. A page rendered by static SSR, which never becomes interactive, always renders the content.",
         },
         new()
         {
