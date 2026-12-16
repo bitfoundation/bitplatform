@@ -160,8 +160,7 @@ internal sealed class BmotionNumericKeyframesDriver : IBmotionAnimationDriver
         if (n % 2 == 1) times[n / 2] = 1 - times[n / 2];
     }
 
-    // Shared with the engine's keyframes offload (TryBuildKeyframesTimeline), which works out the same values.
-    internal static double Interpolate(double[] frames, double[] times, Func<double, double>[] eases, double t)
+    private static double Interpolate(double[] frames, double[] times, Func<double, double>[] eases, double t)
     {
         int n = frames.Length;
         int seg = n - 2;

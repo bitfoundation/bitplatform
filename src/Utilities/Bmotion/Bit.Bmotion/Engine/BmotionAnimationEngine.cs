@@ -1554,11 +1554,12 @@ public sealed partial class BmotionAnimationEngine : IAsyncDisposable
     /// plays them (see <see cref="BmotionNumericKeyframesDriver"/>): straight lines between them. Without it such a tween
     /// was recorded (<see cref="TryBuildSampled"/>): the whole of it, an endless loop's cycle included, stepped frame by
     /// frame through a fork of the element's state at 60 Hz, which on the WebAssembly interpreter cost a phone tens of
-    /// milliseconds an element - a page of thirty looping highlights, over a second. The frames the plan keeps to answer
-    /// for the value on screen (an interruption, a seek) are worked out from the keyframes the same way, without the
-    /// state. Null when the tween is anything more: another curve (eased segments stay recorded), a spring, per-property
-    /// curves, a repeat delay or a reversing repeat, a keyframe left to the element's current value, a string value, or a
-    /// transform a frame-loop driver or a drag already owns.
+    /// milliseconds an element - a page of thirty looping highlights, over a second. The plan keeps those keyframes at
+    /// their times to answer for the value on screen (an interruption, a seek), whatever the duration. Null when the
+    /// tween is anything more: another curve (eased segments stay recorded), a spring, per-property curves, a repeat
+    /// delay or a reversing repeat, times that don't run from 0 to 1, a keyframe left to the element's current value, an
+    /// opacity or pathLength outside [0, 1], a string value, keyframes whose transforms the browser would interpolate as matrices, or a transform a frame-loop
+    /// driver or a drag already owns.
     /// </summary>
     private WaapiOffload? TryBuildKeyframesTimeline(
         BmotionElementAnimationState state, Dictionary<string, object?> values, BmotionTransitionConfig config)
@@ -1581,6 +1582,9 @@ public sealed partial class BmotionAnimationEngine : IAsyncDisposable
             else if (keyframes.Length != count) return null;
             // A wildcard (NaN) or an infinite keyframe is left to the drivers, which resolve it against the element.
             if (!Array.TrueForAll(keyframes, double.IsFinite)) return null;
+            // The browser clamps each opacity / pathLength keyframe to [0, 1] before it interpolates, where the keyframes
+            // driver interpolates the authored values and clamps what it shows: past the range the two draw other lines.
+            if (key is "opacity" or "pathLength" && !Array.TrueForAll(keyframes, v => v is >= 0 and <= 1)) return null;
             frames[key] = keyframes;
         }
         if (frames.Count == 0) return null;
@@ -1591,7 +1595,10 @@ public sealed partial class BmotionAnimationEngine : IAsyncDisposable
             if (given.Length != count) return null;
             for (int i = 0; i < given.Length; i++)
                 if (!double.IsFinite(given[i]) || given[i] < 0 || given[i] > 1 || (i > 0 && given[i] < given[i - 1])) return null;
-            times = given;
+            // The keyframes driver holds the first frame before the first time and the last after the last, but the
+            // browser fills a missing 0 or 1 offset from the element's own style: only times spanning the whole run match.
+            if (given[0] != 0 || given[^1] != 1) return null;
+            times = (double[])given.Clone();
         }
         else
         {
@@ -1603,19 +1610,19 @@ public sealed partial class BmotionAnimationEngine : IAsyncDisposable
         bool touchesTransform = numeric.Keys.Any(BmotionTransformComposer.IsTransformProp);
         if (touchesTransform && (state.HasActiveTransformDriver() || state.IsDragging)) return null;
 
-        // The value on screen at each frame of the cycle, as the keyframes driver interpolates it, for the plan to read.
-        double durationMs = config.Duration * 1000;
-        int samples = Math.Max(2, (int)Math.Ceiling(durationMs / BmotionFrameRecorder.StepMs - 1e-9) + 1);
-        var eases = BmotionEaseFunctions.GetSegmentEases(config, count - 1);
-        var planFrames = new Dictionary<string, double[]>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (key, keyframes) in frames)
+        var keyframeList = new Dictionary<string, object>[count];
+        for (int i = 0; i < count; i++)
         {
-            var sampled = new double[samples];
-            for (int i = 0; i < samples; i++)
-                sampled[i] = BmotionNumericKeyframesDriver.Interpolate(keyframes, times, eases, (double)i / (samples - 1));
-            planFrames[key] = sampled;
+            int index = i;
+            var frame = ComposeFrame(state, numeric, key => frames[key][index], touchesTransform);
+            frame["offset"] = times[i];
+            keyframeList[i] = frame;
         }
+        if (touchesTransform && !TransformListsInterpolate(keyframeList)) return null;
 
+        // The plan keeps the keyframes themselves at their times: the browser plays them, and the keyframes driver
+        // draws the same straight lines between them, so reading them back gives the value on screen exactly.
+        double durationMs = config.Duration * 1000;
         bool infinite = config.IsInfiniteRepeat;
         double delayMs = config.Delay * 1000;
         var plan = new BmotionElementAnimationState.WaapiPlan
@@ -1626,19 +1633,11 @@ public sealed partial class BmotionAnimationEngine : IAsyncDisposable
             DurationMs = durationMs,
             Progress = [0, 1],
             Values = numeric,
-            Frames = planFrames,
+            Frames = frames,
+            FrameTimes = times,
             Iterations = infinite ? -1 : config.Repeat,
             Mirror = false,
         };
-
-        var keyframeList = new Dictionary<string, object>[count];
-        for (int i = 0; i < count; i++)
-        {
-            int index = i;
-            var frame = ComposeFrame(state, numeric, key => frames[key][index], touchesTransform);
-            frame["offset"] = times[i];
-            keyframeList[i] = frame;
-        }
 
         var timing = new Dictionary<string, object?>
         {
@@ -1651,6 +1650,60 @@ public sealed partial class BmotionAnimationEngine : IAsyncDisposable
         ApplyRate(state, plan, timing);
         return new WaapiOffload(plan, keyframeList, timing);
     }
+
+    /// <summary>
+    /// Whether the browser interpolates each pair of adjacent keyframes' transforms function by function, as the
+    /// keyframes driver interpolates each component. A composed transform leaves out the components at their identity,
+    /// so two keyframes can list different functions, and where neither list is the start of the other (rotate(180deg)
+    /// then translate(100px,0px) rotate(360deg)) the browser falls back to interpolating matrices, which takes another
+    /// path: rotate(360deg) is the identity matrix, so the element would turn back instead of on.
+    /// </summary>
+    private static bool TransformListsInterpolate(Dictionary<string, object>[] keyframes)
+    {
+        List<string>? previous = null;
+        foreach (var keyframe in keyframes)
+        {
+            var functions = TransformFunctions(keyframe.TryGetValue("transform", out var transform) ? transform as string : null);
+            if (previous is not null)
+            {
+                int shared = Math.Min(previous.Count, functions.Count);
+                for (int i = 0; i < shared; i++)
+                    if (previous[i] != functions[i]) return false;
+            }
+            previous = functions;
+        }
+        return true;
+    }
+
+    // The transform functions a CSS transform lists, each named by the primitive the browser interpolates it as
+    // (translate(...) and translate3d(...) both translate, scale(...) and scaleX(...) both scale, ...).
+    private static List<string> TransformFunctions(string? transform)
+    {
+        var functions = new List<string>();
+        if (string.IsNullOrWhiteSpace(transform) || transform.Trim() == "none") return functions;
+        int depth = 0, start = -1;
+        for (int i = 0; i < transform.Length; i++)
+        {
+            char c = transform[i];
+            if (c == '(')
+            {
+                if (depth++ == 0 && start >= 0) functions.Add(TransformPrimitive(transform[start..i].Trim()));
+                start = -1;
+            }
+            else if (c == ')') depth--;
+            else if (depth == 0 && start < 0 && !char.IsWhiteSpace(c)) start = i;
+        }
+        return functions;
+    }
+
+    private static string TransformPrimitive(string function) => function.ToLowerInvariant() switch
+    {
+        "translate" or "translatex" or "translatey" or "translatez" or "translate3d" => "translate",
+        "scale" or "scalex" or "scaley" or "scalez" or "scale3d" => "scale",
+        "rotate" or "rotatez" => "rotate",
+        "skewx" or "skewy" or "skew" => "skew",
+        var other => other,
+    };
 
     // The part of a first keyframe the page can't start from on its own: the sizes it shows as "auto".
     private static Dictionary<string, object>? ShownAutoFrame(BmotionElementAnimationState state, IReadOnlyDictionary<string, object> first)
