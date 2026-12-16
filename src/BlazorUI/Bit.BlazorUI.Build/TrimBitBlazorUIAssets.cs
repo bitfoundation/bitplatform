@@ -200,6 +200,10 @@ public sealed class TrimBitBlazorUIAssets : Task
         var strings = new HashSet<string>(StringComparer.Ordinal);
         var appStrings = new HashSet<string>(StringComparer.Ordinal);
 
+        // Whether the app's own assemblies were read - trimmed or scanned - so that the markup compiled into them (an App.razor
+        // linking an icon stylesheet) is among the texts. The components a csproj names alone read none of it.
+        var appRead = false;
+
         LibraryGraph? graph = null;
         try
         {
@@ -263,6 +267,8 @@ public sealed class TrimBitBlazorUIAssets : Task
                     }
                 }
             }
+
+            appRead = read && (trimmed || scan);
 
             // The components a csproj names are kept for the scripts and stylesheets, which are published whole where the
             // app was not read.
@@ -332,13 +338,21 @@ public sealed class TrimBitBlazorUIAssets : Task
             }
         }
 
-        // The icon stylesheets no markup or code of the app links, left out of the publish with their fonts (below), so
-        // neither is trimmed nor cut for nothing.
-        var unlinkedIconSets = TrimVendorAssets ? UnlinkedIconSets(packages, texts, linkedIconSets) : [];
+        // Each icon set's glyphs, read once for whichever of the below needs them.
+        var glyphsBySet = new Dictionary<IconSet, AssetComposer.IconGlyphs>();
+        AssetComposer.IconGlyphs GlyphsOf(PackageAssets package, IconSet set) =>
+            glyphsBySet.TryGetValue(set, out var glyphs) ? glyphs : glyphsBySet[set] = AssetComposer.ReadGlyphs(package, set);
 
-        // Each icon set's glyphs, read once for the selection and the bundle alike - and only when they are trimmed.
-        var iconSets = TrimIcons ? packages.SelectMany(p => p.IconSets.Where(s => unlinkedIconSets.Contains(s) is false).Select(s => (Package: p, Set: s, Glyphs: AssetComposer.ReadGlyphs(p, s)))).ToList() : [];
-        if (iconSets.Count > 0)
+        // The icon stylesheets no markup or code of the app links, left out of the publish with their fonts (below), so
+        // neither is trimmed nor cut for nothing. Only where the app's own assemblies were read: otherwise the markup linking
+        // one (App.razor, compiled into the app) went unseen, and every set is kept.
+        var unlinkedIconSets = TrimVendorAssets && appRead ? UnlinkedIconSets(packages, texts, linkedIconSets, GlyphsOf) : [];
+
+        // Each icon set's glyphs for the selection and the bundle alike - and only when they are trimmed. Every set of the
+        // packages says what a name or a codepoint of a <BitBlazorUIIcon> item is; only the sets kept are composed and cut.
+        var allIconSets = TrimIcons ? packages.SelectMany(p => p.IconSets.Select(s => (Package: p, Set: s, Glyphs: GlyphsOf(p, s)))).ToList() : [];
+        var iconSets = allIconSets.Where(s => unlinkedIconSets.Contains(s.Set) is false).ToList();
+        if (allIconSets.Count > 0)
         {
             var known = iconSets.SelectMany(s => s.Glyphs.Rules.Select(g => g.Key)).ToList();
 
@@ -350,9 +364,11 @@ public sealed class TrimBitBlazorUIAssets : Task
             // straight from the font writes (content: "\E710"). The icon sets of the package (Fabric MDL2's and the ones
             // re-drawing its names under bit-icons) share the private use area, and a codepoint says nothing of the font
             // drawing it, so it keeps the glyph of every set that has it.
-            var knownSet = new HashSet<string>(known, StringComparer.Ordinal);
+            // Read off every set, the ones left out as unlinked included: an item naming a glyph only such a set draws still
+            // names an icon of the package, and keeps it in each set kept that has it.
+            var knownSet = new HashSet<string>(allIconSets.SelectMany(s => s.Glyphs.Rules.Select(g => g.Key)), StringComparer.Ordinal);
             var byCodepoint = new Dictionary<int, List<string>>();
-            foreach (var rule in iconSets.SelectMany(s => s.Glyphs.Rules))
+            foreach (var rule in allIconSets.SelectMany(s => s.Glyphs.Rules))
             {
                 foreach (var codepoint in IconFontSubsetter.Codepoints(rule.Value))
                 {
@@ -361,7 +377,7 @@ public sealed class TrimBitBlazorUIAssets : Task
                 }
             }
 
-            var iconPackages = string.Join(", ", iconSets.Select(s => s.Package.PackageId).Distinct(StringComparer.Ordinal));
+            var iconPackages = string.Join(", ", allIconSets.Select(s => s.Package.PackageId).Distinct(StringComparer.Ordinal));
             foreach (var item in Icons)
             {
                 var name = item.ItemSpec.Trim();
@@ -418,7 +434,7 @@ public sealed class TrimBitBlazorUIAssets : Task
 
         var removed = new List<ITaskItem>();
         if (TrimVendorAssets) removed.AddRange(RemoveVendorAssets(texts));
-        if (TrimVendorAssets) removed.AddRange(RemoveIconSets(packages, unlinkedIconSets));
+        if (TrimVendorAssets) removed.AddRange(RemoveIconSets(packages, unlinkedIconSets, texts));
         if (TrimScriptModules) removed.AddRange(RemoveScriptModules(packages, selection));
         RemovedAssets = [.. removed];
 
@@ -488,8 +504,9 @@ public sealed class TrimBitBlazorUIAssets : Task
     // An icon stylesheet is used only where the app links it - <link href="_content/Bit.BlazorUI.Icons/styles/
     // bit.blazorui.icons.fluent.css"> in its host page or App.razor, which is read along with its code - and a set other than
     // Fabric MDL2's only where something turns it on as well (bit-icons="fluent"), so either one keeps it. Neither named,
-    // nothing can load it or its font: a fully offline PWA would download both for nothing.
-    private static HashSet<IconSet> UnlinkedIconSets(List<PackageAssets> packages, IReadOnlyCollection<string> texts, HashSet<IconSet> linked)
+    // nothing can load it: a fully offline PWA would download it and its font for nothing (RemoveIconSets).
+    private static HashSet<IconSet> UnlinkedIconSets(List<PackageAssets> packages, IReadOnlyCollection<string> texts, HashSet<IconSet> linked,
+        Func<PackageAssets, IconSet, AssetComposer.IconGlyphs> glyphsOf)
     {
         var unlinked = new HashSet<IconSet>();
         foreach (var package in packages)
@@ -499,7 +516,7 @@ public sealed class TrimBitBlazorUIAssets : Task
                 if (linked.Contains(set)) continue;
 
                 var file = set.Bundle.Substring(set.Bundle.LastIndexOf('/') + 1);
-                var attribute = IconSetAttribute(package, set);
+                var attribute = IconSetAttribute(glyphsOf(package, set));
                 var named = texts.Any(t => t.IndexOf(file, StringComparison.OrdinalIgnoreCase) >= 0
                     || (attribute is not null && (t.IndexOf($"bit-icons=\"{attribute}\"", StringComparison.Ordinal) >= 0 || t.IndexOf($"bit-icons='{attribute}'", StringComparison.Ordinal) >= 0)));
                 if (named is false) unlinked.Add(set);
@@ -510,9 +527,9 @@ public sealed class TrimBitBlazorUIAssets : Task
 
     // The bit-icons value a set's rules apply under ([bit-icons=fluent] .bit-icon--Add::before), or null for one drawing
     // everywhere (Fabric MDL2's).
-    private static string? IconSetAttribute(PackageAssets package, IconSet set)
+    private static string? IconSetAttribute(AssetComposer.IconGlyphs glyphs)
     {
-        var rule = AssetComposer.ReadGlyphs(package, set).Rules.Select(r => r.Value).FirstOrDefault() ?? string.Empty;
+        var rule = glyphs.Rules.Select(r => r.Value).FirstOrDefault() ?? string.Empty;
         var match = System.Text.RegularExpressions.Regex.Match(rule, @"^\s*\[bit-icons=[""']?(?<value>[A-Za-z0-9_-]+)[""']?\]");
         return match.Success ? match.Groups["value"].Value : null;
     }
@@ -527,8 +544,9 @@ public sealed class TrimBitBlazorUIAssets : Task
     }
 
     // An unlinked icon stylesheet goes with the font it loads and the compressed copies of both - unless another set kept
-    // loads that font.
-    private List<ITaskItem> RemoveIconSets(List<PackageAssets> packages, HashSet<IconSet> unlinked)
+    // loads that font, or the app loads it itself: a stylesheet of its own naming the font in an @font-face of its own, to
+    // draw glyphs by codepoint, keeps the font (whole, since no kept stylesheet cuts it) and not the stylesheet.
+    private List<ITaskItem> RemoveIconSets(List<PackageAssets> packages, HashSet<IconSet> unlinked, IReadOnlyCollection<string> texts)
     {
         var removed = new List<ITaskItem>();
 
@@ -537,8 +555,11 @@ public sealed class TrimBitBlazorUIAssets : Task
             var keptFonts = new HashSet<string>(package.IconSets.Where(s => unlinked.Contains(s) is false && s.Font is not null).Select(s => s.Font!), StringComparer.OrdinalIgnoreCase);
             foreach (var set in package.IconSets.Where(unlinked.Contains))
             {
+                var fontFile = set.Font?.Substring(set.Font.LastIndexOf('/') + 1);
+                var loadedByApp = fontFile is not null && texts.Any(t => t.IndexOf(fontFile, StringComparison.OrdinalIgnoreCase) >= 0);
+
                 var files = new List<string> { "/" + set.Bundle };
-                if (set.Font is not null && keptFonts.Contains(set.Font) is false) files.Add("/" + set.Font);
+                if (set.Font is not null && keptFonts.Contains(set.Font) is false && loadedByApp is false) files.Add("/" + set.Font);
 
                 var primaries = StaticWebAssets
                     .Where(a => string.Equals(a.GetMetadata("SourceId"), package.PackageId, StringComparison.OrdinalIgnoreCase)
@@ -548,6 +569,13 @@ public sealed class TrimBitBlazorUIAssets : Task
                 if (primaries.Count == 0) continue;
 
                 removed.AddRange(StaticWebAssetSwap.WithDerived(primaries, StaticWebAssets));
+
+                if (loadedByApp && keptFonts.Contains(set.Font!) is false)
+                {
+                    Log.LogMessage(MessageImportance.High, "Bit.BlazorUI: {0}/{1} -> left out, keeping {2}, which the app loads itself: nothing this app links the stylesheet. Name it in a <BitBlazorUIAsset> item where the app links it by a name its code does not hold.",
+                        package.PackageId, set.Bundle, set.Font);
+                    continue;
+                }
 
                 Log.LogMessage(MessageImportance.High, "Bit.BlazorUI: {0}/{1} -> left out with {2}: nothing this app links it. Name it in a <BitBlazorUIAsset> item where the app links it by a name its code does not hold.",
                     package.PackageId, set.Bundle, set.Font is not null && files.Count > 1 ? set.Font : "no font of its own");

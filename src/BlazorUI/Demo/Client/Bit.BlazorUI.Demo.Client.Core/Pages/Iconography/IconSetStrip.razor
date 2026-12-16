@@ -16,9 +16,9 @@
 </div>
 
 @code {
-    /// <summary>The set's bit-icons value (fluent, material, ...).</summary>
-    [Parameter, EditorRequired] public string Set { get; set; } = default!;
-
     /// <summary>The BitIconName names to draw.</summary>
     [Parameter, EditorRequired] public IReadOnlyList<string> Names { get; set; } = [];
+
+    /// <summary>The set's bit-icons value (fluent, material, ...).</summary>
+    [Parameter, EditorRequired] public string Set { get; set; } = default!;
 }

@@ -213,6 +213,12 @@ for (const name of bootstrap.keys()) {
 // its own, runs the Python below on Pyodide: which outlines their -fill glyph fills in, then the font cut down to the
 // glyphs the rules draw, each filled one at its outline's codepoint in plane 16.
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'bit-bootstrap-icons-'));
+// Removed however the script ends - a failed download, install or cut included - and a failure to remove it only warns,
+// never taking the place of the error that ended the script.
+const removeWork = () => {
+    try { fs.rmSync(work, { recursive: true, force: true }); } catch (e) { console.warn(`Could not remove ${work}: ${e.message}`); }
+};
+process.on('exit', removeWork);
 for (const file of ['package.json', 'package-lock.json']) fs.copyFileSync(path.join(blazorUIDir, 'Bit.BlazorUI.Build', 'fonttools', file), path.join(work, file));
 const install = spawnSync('npm ci --ignore-scripts --no-audit --no-fund', { cwd: work, shell: true, stdio: 'inherit' });
 if (install.status !== 0) throw new Error(`npm ci exited with ${install.status}.`);
@@ -351,7 +357,7 @@ with open('cut.woff2', 'wb') as f:
     f.write(data.getvalue())
 `);
 const cutFont = Buffer.from(pyodide.FS.readFile('cut.woff2'));
-fs.rmSync(work, { recursive: true, force: true });
+removeWork();
 
 const fontsDir = path.join(packageDir, 'wwwroot', 'fonts');
 fs.mkdirSync(fontsDir, { recursive: true });

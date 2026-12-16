@@ -454,6 +454,15 @@ Bit.BlazorUI: _content/Bit.BlazorUI.Legacy/pdf.js/ -> left out (2 files): nothin
                         and out of the service worker's list of what to install - so a PWA that works offline downloads
                         no font the app never draws. The publish says so for each one
                         (<code>Bit.BlazorUI.Icons/styles/bit.blazorui.icons.fluent.css -&gt; left out with fonts/...</code>).
+                        A font the app's code or markup names (a stylesheet of its own loading
+                        <code>FabMDL2.4.66.woff2</code> in an <code>@@font-face</code> of its own) is kept, whole, even
+                        where its stylesheet is left out.
+                    </BitText>
+                    <BitText Element="p">
+                        Only a publish that read the app's own assemblies - a trimmed one, or a scan - leaves an icon
+                        stylesheet out: <code>App.razor</code> is compiled into them, so where the scan is off
+                        (<code>BitBlazorUIScan</code> <code>None</code>) every icon stylesheet is published. An item
+                        listing an icon by a name or codepoint of a set left out still names an icon of the package.
                     </BitText>
                     <BitText Element="p">
                         An app that puts the link together at run time - an icon set read from a setting - names the

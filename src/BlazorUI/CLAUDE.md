@@ -148,6 +148,9 @@ trimmed - off the app's type references and everything they reach. A piece left 
   `.bit-icon-filled`), so the trimming keeps the same names in every set, and each glyph's rules are one piece
   (`build-assets.mjs`, `IconFontSubsetter.Codepoints`). The csproj's `BitIconStylesheet` items list the stylesheets the
   manifest names; each loads a font of its own under a family of its own (`bit Fluent System Icons`, never upstream's).
+  A rule reads one `bit-icons` value (`BitIconSetsTests`), so a region of one set nested inside another's is drawn by the
+  stylesheet linked last, not the nearer attribute: the Iconography page says to put regions side by side, or link the
+  inner set's stylesheet last. Nearest-region selectors need `@scope`, too new for older Hybrid WebViews.
   A set's stylesheet, font and section of `THIRD-PARTY-NOTICES.txt` are written by `update-icons/<set>.mjs` from a
   pinned upstream release, never by hand. Every icon the components draw on their own - their glyph subsets and the
   names in `update-icons/component-icons.mjs` (default parameters, the icons picked by presence, file type, color or
@@ -167,7 +170,10 @@ trimmed - off the app's type references and everything they reach. A piece left 
   (`BitBootstrapIconsTests`). Fluent's filled glyphs keep their own codepoints (`BitFluentIconsTests`).
   An icon stylesheet the app links none of - its file name and its `bit-icons` value nowhere in the app's code and markup,
   no `<BitBlazorUIAsset>` naming it - is left out of the publish with its font under `BitBlazorUITrimVendorAssets`, like a
-  vendor folder, so no service worker lists it (`HostedAppTrimmingTests`, `WebAssemblyTrimmingTests`).
+  vendor folder, so no service worker lists it (`HostedAppTrimmingTests`, `WebAssemblyTrimmingTests`); a font whose file
+  name the app's code or markup holds (an `@font-face` of its own) stays, whole. Only where the app's own assemblies were read (trimmed or scanned): with the scan off, the
+  App.razor linking it went unseen, and every set is kept. A `<BitBlazorUIIcon>` item resolves against every set,
+  the ones left out included.
 - `BitAssetTrimmingContractTests` checks these against the compiled assemblies (every identifier resolves, every owner is a
   type, every component brings the stylesheets of the classes it renders); `Tests/Bit.BlazorUI.Tests.Trimming` publishes
   real apps and reads what came out (`dotnet run`, see its README). Run both after touching a script's exports, a

@@ -1,6 +1,7 @@
 ﻿using System.Globalization;
 using System.IO.Compression;
 using System.Text.RegularExpressions;
+using Bit.BlazorUI.Build;
 using Bit.BlazorUI.Tests.Trimming.Infrastructure;
 
 namespace Bit.BlazorUI.Tests.Trimming;
@@ -208,6 +209,66 @@ public sealed class HostedAppTrimmingTests
             Assert.IsTrue(published.Contains(stylesheet) && published.Any(f => f.StartsWith(font, StringComparison.Ordinal)), $"{stylesheet} or its font was left out with the switch off.");
         }
         Assert.IsFalse(publish.Output.Contains("-> left out with fonts/", StringComparison.Ordinal), "An icon stylesheet was left out with the switch off.");
+    }
+
+    [TestMethod]
+    public void EveryIconSetShouldBePublishedWhereNoAssemblyOfTheAppIsRead()
+    {
+        // The scan off and the components named: the App.razor that links an icon stylesheet is compiled into the app's
+        // assembly, which nothing reads, so no icon stylesheet can be told unlinked.
+        var publish = Publisher.Publish(Publisher.Hosted, "BitBlazorUITrimAssets=true", "BitBlazorUIScan=None", "HostedComponents=BitButton");
+        publish.AssertSucceeded();
+        publish.AssertServiceWorkerListsWhatIsServed();
+
+        var published = PublishedIconFiles(publish);
+        foreach (var (stylesheet, font) in UnlinkedIconSets.Concat(LinkedIconSets))
+        {
+            Assert.IsTrue(published.Contains(stylesheet) && published.Any(f => f.StartsWith(font, StringComparison.Ordinal)),
+                          $"{stylesheet} or its font was left out, though nothing of the app's assemblies was read: {string.Join(", ", published)}");
+        }
+        Assert.IsFalse(publish.Output.Contains("-> left out with fonts/", StringComparison.Ordinal), "An icon stylesheet was left out where the app's assemblies were not read.");
+    }
+
+    [TestMethod]
+    public void AnIconFontAStylesheetOfTheAppLoadsShouldBeKept()
+    {
+        // A stylesheet of the app's own drawing glyphs by codepoint loads the font in an @font-face of its own, and links no
+        // icon stylesheet: the font's name keeps the font, whole, and the stylesheet nothing links is still left out.
+        var fonts = Path.Combine(Publisher.PackageFolder("Bit.BlazorUI.Icons"), "wwwroot", "fonts");
+        var fluentFont = Path.GetFileName(Directory.EnumerateFiles(fonts, "FluentSystemIcons-Resizable.*.woff2").Single());
+        var css = Path.Combine(Path.GetTempPath(), "bit-blazorui-trimming", "hosted-app-font", "app-font.css");
+        Directory.CreateDirectory(Path.GetDirectoryName(css)!);
+        File.WriteAllText(css, $"@font-face {{ font-family: app-icons; src: url('_content/Bit.BlazorUI.Icons/fonts/{fluentFont}') format('woff2'); }}\n.app-add::before {{ font-family: app-icons; content: \"\\F109\"; }}\n");
+
+        var publish = Publisher.Publish(Publisher.Hosted, "BitBlazorUITrimAssets=true", $"HostedScanFiles={css}");
+        publish.AssertSucceeded();
+
+        var published = PublishedIconFiles(publish);
+        Assert.IsTrue(published.Contains("fonts/" + fluentFont), $"The Fluent font, which a stylesheet of the app loads, was left out: {string.Join(", ", published)}");
+        CollectionAssert.AreEqual(File.ReadAllBytes(Path.Combine(fonts, fluentFont)), File.ReadAllBytes(publish.GetAssetPath("Bit.BlazorUI.Icons", "fonts/" + fluentFont)), "The Fluent font the app loads itself was not published whole.");
+        Assert.IsFalse(published.Any(f => f.StartsWith("styles/bit.blazorui.icons.fluent.css", StringComparison.Ordinal)), "The Fluent stylesheet, which nothing links, was kept for its font.");
+        StringAssert.Contains(publish.Output, $"Bit.BlazorUI: Bit.BlazorUI.Icons/styles/bit.blazorui.icons.fluent.css -> left out, keeping fonts/{fluentFont}, which the app loads itself");
+        Assert.IsFalse(published.Any(f => f.StartsWith("styles/bit.blazorui.icons.phosphor.css", StringComparison.Ordinal)), "A set nothing names was kept.");
+    }
+
+    [TestMethod]
+    public void AnExplicitIconOfASetLeftOutShouldStillNameAnIcon()
+    {
+        // A codepoint only the Fluent set draws, which the app does not link: the item names an icon of the package all the
+        // same, and keeps its name in the sets the app links.
+        var assets = PackageAssets.Load(Path.Combine(Publisher.PackageFolder("Bit.BlazorUI.Icons"), "obj", "bit-assets"));
+        List<KeyValuePair<string, string>> RulesOf(string stylesheet) => AssetComposer.ReadGlyphs(assets, assets.IconSets.Single(s => s.Bundle == stylesheet)).Rules;
+
+        var linked = LinkedIconSets.SelectMany(s => RulesOf(s.Stylesheet)).SelectMany(r => IconFontSubsetter.Codepoints(r.Value)).ToHashSet();
+        var (name, codepoint) = RulesOf("styles/bit.blazorui.icons.fluent.css")
+            .SelectMany(r => IconFontSubsetter.Codepoints(r.Value).Select(c => (r.Key, Codepoint: c)))
+            .First(g => linked.Contains(g.Codepoint) is false);
+
+        var publish = Publisher.Publish(Publisher.Hosted, "BitBlazorUITrimAssets=true", "BitBlazorUITrimIcons=Explicit", $"HostedIcons=U+{codepoint:X4}");
+        publish.AssertSucceeded();
+
+        Assert.IsFalse(publish.Output.Contains("names no icon", StringComparison.Ordinal), $"U+{codepoint:X4}, a glyph of the Fluent set, named no icon.");
+        StringAssert.Contains(publish.ReadAsset("Bit.BlazorUI.Icons", "styles/bit.blazorui.icons.css"), $".bit-icon--{name}:", $"{name}, which U+{codepoint:X4} names, was not kept in the Fabric MDL2 set.");
     }
 
     // The files of Bit.BlazorUI.Icons the publish serves, compressed copies included, relative to the package's folder.

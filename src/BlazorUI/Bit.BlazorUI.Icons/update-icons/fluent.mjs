@@ -169,13 +169,19 @@ if (unmapped.length) throw new Error(`No Fluent glyph for ${unmapped.join(', ')}
 // The font holds the glyphs the rules draw and nothing else, cut by the same fonttools a publish cuts it with.
 const used = [...new Set(mapped.flatMap(m => [m.glyph.regular, m.glyph.filled].filter(Boolean)))].sort((a, b) => a - b);
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'bit-fluent-icons-'));
+// Removed however the script ends - a failed download, install or cut included - and a failure to remove it only warns,
+// never taking the place of the error that ended the script.
+const removeWork = () => {
+    try { fs.rmSync(work, { recursive: true, force: true }); } catch (e) { console.warn(`Could not remove ${work}: ${e.message}`); }
+};
+process.on('exit', removeWork);
 fs.writeFileSync(path.join(work, 'full.woff2'), font);
 fs.writeFileSync(path.join(work, 'unicodes.txt'), used.map(c => `U+${c.toString(16).toUpperCase()}`).join('\n'));
-const cut = spawnSync('npx --yes --package=@web-alchemy/fonttools@1.4.0 pyftsubset full.woff2 --unicodes-file=unicodes.txt --flavor=woff2 --output-file=cut.woff2',
+const cut = spawnSync('npx --yes --package=@web-alchemy/fonttools@1.4.0 pyftsubset full.woff2 --unicodes-file=unicodes.txt --no-ignore-missing-unicodes --flavor=woff2 --output-file=cut.woff2',
                       { cwd: work, shell: true, stdio: 'inherit' });
 if (cut.status !== 0) throw new Error(`pyftsubset exited with ${cut.status}.`);
 const cutFont = fs.readFileSync(path.join(work, 'cut.woff2'));
-fs.rmSync(work, { recursive: true, force: true });
+removeWork();
 
 const fontsDir = path.join(packageDir, 'wwwroot', 'fonts');
 fs.mkdirSync(fontsDir, { recursive: true });

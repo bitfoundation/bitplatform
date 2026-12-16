@@ -30,9 +30,12 @@
         <ProjectReference Include="..\..\Bit.BlazorUI.Icons\Bit.BlazorUI.Icons.csproj" />
     </ItemGroup>
 
-    <!-- The <BitBlazorUIAsset> items of a scenario, pipe-separated as Bit.BlazorUI.Tests.Trimming.Fixture takes them. -->
+    <!-- The items of a scenario, pipe-separated as Bit.BlazorUI.Tests.Trimming.Fixture takes them. -->
     <ItemGroup>
+        <BitBlazorUIComponent Include="$([MSBuild]::Unescape($(HostedComponents.Replace('|', ';'))))" Condition="'$(HostedComponents)' != ''" />
         <BitBlazorUIAsset Include="$([MSBuild]::Unescape($(HostedAssets.Replace('|', ';'))))" Condition="'$(HostedAssets)' != ''" />
+        <BitBlazorUIIcon Include="$([MSBuild]::Unescape($(HostedIcons.Replace('|', ';'))))" Condition="'$(HostedIcons)' != ''" />
+        <BitBlazorUIScanFile Include="$([MSBuild]::Unescape($(HostedScanFiles.Replace('|', ';'))))" Condition="'$(HostedScanFiles)' != ''" />
     </ItemGroup>
 
     <!-- The packages reach this app as ProjectReferences, so the consumer-side targets NuGet would import are imported by

@@ -346,6 +346,14 @@
                 with its font (<BitLink Href="/trimming#unlinked-icon-sets">trimming</BitLink>).
             </BitText>
 
+            <BitText Element="p">
+                Regions of different sets go side by side, not one inside another. A <code>bit-icons</code> region inside
+                one of another set (<code>bit-icons="material"</code> around a preview on a page whose
+                <code>&lt;html&gt;</code> says <code>bit-icons="fluent"</code>) is drawn by whichever of the two
+                stylesheets is linked last, not by the nearer attribute - so where one set's region does sit inside
+                another's, link the inner set's stylesheet after the outer one's. That holds one level deep.
+            </BitText>
+
             <div class="icon-sets-table-wrap">
                 <table class="icon-sets-table">
                     <thead>
