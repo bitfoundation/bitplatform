@@ -1,0 +1,199 @@
+﻿@page "/e2e/resource-timeline/editing"
+@using System.Globalization
+
+<PageTitle>BitResourceTimeline E2E - editing</PageTitle>
+
+@* An editable timeline: bars moved and resized with the pointer and the keyboard, bars drawn on empty content, copied,
+   pasted and deleted, each asked of the page first. The page answers every callback (refusing an edit or a delete while
+   its toggles say so) and writes down what it was asked and what it answered, and the Config's own allocations as they
+   stand - the timeline updates them in place. The same fixed days of March 2025 as the main page, in UTC and en-US at
+   60 pixels an hour, drawn by the HTML renderer. *@
+<E2ESection Id="editing" Title="Move, resize, create, copy, paste and delete">
+    <div class="e2e-rtm-actions">
+        <label><input id="chk-refuse" type="checkbox" @bind="_refuseEdits" /> Refuse edits</label>
+        <label><input id="chk-refuse-delete" type="checkbox" @bind="_refuseDeletes" /> Refuse deletes</label>
+        <label><input id="chk-no-overlap" type="checkbox" @bind="_noOverlap" @bind:after="ApplyOverlap" /> AllowOverlap = false</label>
+        <button id="btn-upsert" @onclick="UpsertAsync">UpsertAllocationsAsync</button>
+        <button id="btn-remove" @onclick="RemoveAsync">RemoveAllocationsAsync(e1)</button>
+        <button id="btn-reload" @onclick="ReloadAsync">Change e1 in place + ReloadAsync</button>
+        @* A refused edit is put back on the app's instance after OnAllocationChanging returns, which renders nothing:
+           this renders the page, so the list below shows where the instance is now. *@
+        <button id="btn-render" @onclick="() => { }">Render the page</button>
+    </div>
+    <div id="editing-host" style="width:900px;height:260px">
+        <BitResourceTimeline @ref="_timeline"
+                             Id="rte"
+                             Config="_config"
+                             Options="_options"
+                             OnSelectionChanged="HandleSelection"
+                             OnAllocationChanging="HandleChanging"
+                             OnAllocationChanged="HandleChanged"
+                             OnAllocationCreating="HandleCreating"
+                             OnAllocationsCopying="HandleCopying"
+                             OnAllocationsDeleting="HandleDeleting" />
+    </div>
+    @* Rendered in the batch that hands the timeline the new Options, after the call that applies them was sent. *@
+    <div>Overlap: <span id="overlap">@(_noOverlap ? "refused" : "allowed")</span></div>
+    <div>Selection: <span id="sel">@_selection</span></div>
+    <div>Changing: <span id="changing">@_changing</span> (<span id="changing-count">@_changingCount</span>)</div>
+    <div>Changed: <span id="changed">@_changed</span> (<span id="changed-count">@_changedCount</span>)</div>
+    <div>Creating: <span id="creating">@_creating</span> (<span id="creating-count">@_creatingCount</span>)</div>
+    <div>Copying: <span id="copying">@_copying</span> (<span id="copying-count">@_copyingCount</span>)</div>
+    <div>Deleting: <span id="deleting">@_deleting</span> (<span id="deleting-count">@_deletingCount</span>)</div>
+    <ul id="allocations">
+        @foreach (var allocation in _config.Allocations)
+        {
+            <li id="alloc-@allocation.Id">@Describe(allocation)</li>
+        }
+    </ul>
+</E2ESection>
+
+<E2EStatus />
+
+@code {
+    private static readonly DateTimeOffset Day0 = new(2025, 3, 10, 0, 0, 0, TimeSpan.Zero);
+
+    private BitResourceTimeline? _timeline;
+
+    private readonly BitResourceTimelineConfig _config = new()
+    {
+        StartDate = Day0,
+        EndDate = Day0.AddDays(4),
+        Resources =
+        [
+            new() { Id = "r1", Name = "Alice" },
+            new() { Id = "r2", Name = "Bob" },
+            new() { Id = "r3", Name = "Carol" },
+        ],
+        Allocations =
+        [
+            new() { Id = "e1", ResourceId = "r1", StartTime = Day0.AddHours(1), EndTime = Day0.AddHours(3), Texts = new() { TopStart = "Design" } },
+            new() { Id = "e2", ResourceId = "r2", StartTime = Day0.AddHours(2), EndTime = Day0.AddHours(4), Texts = new() { TopStart = "Build" } },
+            new() { Id = "e3", ResourceId = "r3", StartTime = Day0.AddHours(5), EndTime = Day0.AddHours(7), Texts = new() { TopStart = "Frozen" }, Locked = true },
+        ],
+    };
+
+    private BitResourceTimelineOptions _options = NewOptions(allowOverlap: true);
+
+    private bool _refuseEdits;
+    private bool _refuseDeletes;
+    private bool _noOverlap;
+    private int _created;
+    private int _copied;
+
+    private string? _selection;
+    private string? _changing;
+    private int _changingCount;
+    private string? _changed;
+    private int _changedCount;
+    private string? _creating;
+    private int _creatingCount;
+    private string? _copying;
+    private int _copyingCount;
+    private string? _deleting;
+    private int _deletingCount;
+
+    private static BitResourceTimelineOptions NewOptions(bool allowOverlap) => new()
+    {
+        Renderer = BitResourceTimelineRendererType.Html,
+        TimeZone = "UTC",
+        Locale = "en-US",
+        PixelsPerHour = 60,
+        BarHeight = 16,
+        ShowTooltips = false,
+        Editable = true,
+        AllowDelete = true,
+        AllowOverlap = allowOverlap,
+        EditSnapMinutes = 15,
+        EmptyDragAction = BitResourceTimelineEmptyDragAction.Create,
+    };
+
+    private static string Format(DateTimeOffset time) => time.ToString("dd HH:mm", CultureInfo.InvariantCulture);
+
+    private static string Describe(BitResourceTimelineAllocation a) => $"{a.Id}|{a.ResourceId}|{Format(a.StartTime)}|{Format(a.EndTime)}";
+
+    private void ApplyOverlap() => _options = NewOptions(allowOverlap: _noOverlap is false);
+
+    private void HandleSelection(BitResourceTimelineAllocation[] selected) => _selection = string.Join(",", selected.Select(a => a.Id));
+
+    private Task<bool> HandleChanging(BitResourceTimelineAllocationChange change)
+    {
+        _changingCount++;
+        _changing = $"{change.Kind}|{change.PreviousResourceId}|{Format(change.PreviousStartTime)}|{Format(change.PreviousEndTime)}|{Describe(change.Allocation)}";
+        // A Func is no EventCallback: the page renders what it was asked only when it says so.
+        StateHasChanged();
+        return Task.FromResult(_refuseEdits is false);
+    }
+
+    private void HandleChanged(BitResourceTimelineAllocation allocation)
+    {
+        _changedCount++;
+        _changed = Describe(allocation);
+    }
+
+    private Task<BitResourceTimelineAllocation?> HandleCreating(BitResourceTimelineCreateRequest request)
+    {
+        _creatingCount++;
+        _creating = $"{request.ResourceId}|{Format(request.StartTime)}|{Format(request.EndTime)}";
+        var allocation = new BitResourceTimelineAllocation
+        {
+            Id = $"new-{++_created}",
+            ResourceId = request.ResourceId,
+            StartTime = request.StartTime,
+            EndTime = request.EndTime,
+        };
+        _config.Allocations.Add(allocation);
+        StateHasChanged();
+        return Task.FromResult<BitResourceTimelineAllocation?>(allocation);
+    }
+
+    private Task<IReadOnlyList<BitResourceTimelineAllocation>?> HandleCopying(BitResourceTimelineCopyRequest request)
+    {
+        _copyingCount++;
+        _copying = $"{string.Join(",", request.Allocations.Select(a => a.Id))}|{request.Offset.TotalMinutes.ToString(CultureInfo.InvariantCulture)}|{request.ResourceId ?? "-"}";
+        var copies = request.Allocations.Select(a => new BitResourceTimelineAllocation
+        {
+            Id = $"copy-{++_copied}",
+            ResourceId = request.ResourceId ?? a.ResourceId,
+            StartTime = a.StartTime + request.Offset,
+            EndTime = a.EndTime + request.Offset,
+        }).ToList();
+        _config.Allocations.AddRange(copies);
+        StateHasChanged();
+        return Task.FromResult<IReadOnlyList<BitResourceTimelineAllocation>?>(copies);
+    }
+
+    private Task<bool> HandleDeleting(IReadOnlyList<string> ids)
+    {
+        _deletingCount++;
+        _deleting = string.Join(",", ids);
+        StateHasChanged();
+        if (_refuseDeletes) return Task.FromResult(false);
+        _config.Allocations.RemoveAll(a => ids.Contains(a.Id));
+        return Task.FromResult(true);
+    }
+
+    private async Task UpsertAsync()
+    {
+        var moved = new BitResourceTimelineAllocation { Id = "e2", ResourceId = "r2", StartTime = Day0.AddHours(8), EndTime = Day0.AddHours(9), Texts = new() { TopStart = "Build" } };
+        var added = new BitResourceTimelineAllocation { Id = "e9", ResourceId = "r3", StartTime = Day0.AddHours(9), EndTime = Day0.AddHours(11) };
+        _config.Allocations[_config.Allocations.FindIndex(a => a.Id == "e2")] = moved;
+        _config.Allocations.Add(added);
+        await _timeline!.UpsertAllocationsAsync([moved, added]);
+    }
+
+    private async Task RemoveAsync()
+    {
+        _config.Allocations.RemoveAll(a => a.Id == "e1");
+        await _timeline!.RemoveAllocationsAsync(["e1"]);
+    }
+
+    private async Task ReloadAsync()
+    {
+        var e1 = _config.Allocations.FirstOrDefault(a => a.Id == "e1");
+        if (e1 is null) return;
+        e1.StartTime = Day0.AddHours(9);
+        e1.EndTime = Day0.AddHours(10);
+        await _timeline!.ReloadAsync();
+    }
+}

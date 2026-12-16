@@ -1,0 +1,16 @@
+﻿@using Bit.BlazorUI
+
+@* A pivot whose items come and go with the Keys the test hands it, the way the tabs of a page are added and closed
+   at run time. Each item is keyed, so removing one from the middle takes that very item away. *@
+<BitPivot @ref="Pivot">
+    @foreach (var key in Keys)
+    {
+        <BitPivotItem @key="key" Key="@key" HeaderText="@key">Panel @key</BitPivotItem>
+    }
+</BitPivot>
+
+@code {
+    [Parameter] public IReadOnlyList<string> Keys { get; set; } = ["a", "b"];
+
+    public BitPivot Pivot { get; private set; } = default!;
+}

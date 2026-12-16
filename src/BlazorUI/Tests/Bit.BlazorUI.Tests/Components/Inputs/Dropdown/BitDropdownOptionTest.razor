@@ -1,0 +1,34 @@
+﻿@using Bit.BlazorUI
+
+@* A dropdown over two options with a bound value, whose second option can be renamed or taken away at run time. *@
+<BitDropdown TItem="BitDropdownOption<string>" TValue="string" @bind-Value="_value">
+    <BitDropdownOption TValue="string" Text="First" Value="@("1")" />
+    @if (ShowSecond)
+    {
+        <BitDropdownOption TValue="string" Text="@SecondText" Value="@("2")" />
+    }
+</BitDropdown>
+
+@code {
+    private string? _value;
+    private bool _valueApplied;
+
+    [Parameter] public string? InitialValue { get; set; }
+
+    [Parameter] public bool ShowSecond { get; set; } = true;
+
+    [Parameter] public string SecondText { get; set; } = "Second";
+
+    public string? Value => _value;
+
+    protected override void OnParametersSet()
+    {
+        if (_valueApplied is false)
+        {
+            _valueApplied = true;
+            _value = InitialValue;
+        }
+
+        base.OnParametersSet();
+    }
+}
