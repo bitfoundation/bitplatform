@@ -159,6 +159,7 @@ public partial class MainLayout
                 new() { Text = "Icon", Url = "/components/icon", Description = "Glyph, Symbol" },
                 new() { Text = "Image", Url = "/components/image", Description = "Img, Picture", Data = "Photo, Figure, Thumbnail, Lazy, Srcset, AspectRatio, Placeholder, Fallback" },
                 new() { Text = "Label",  Url = "/components/label" },
+                new() { Text = "Lazy", Url = "/components/lazy", Description = "InView, RenderOnVisible, Defer", Data = "Lazy render, Lazy load, Deferred rendering, Render on scroll, Viewport, IntersectionObserver, Below the fold, Placeholder" },
                 new() { Text = "Link", Url = "/components/link", Description = "Anchor" },
                 new() { Text = "LongPress", Url = "/components/longpress", AdditionalUrls = ["/components/long-press"], Description = "PressAndHold, TapAndHold", Data = "Long press, Press and hold, Tap and hold, Hold, Touch hold, Context menu on touch, Secondary action, Gesture" },
                 new() { Text = "MediaQuery", Url = "/components/mediaquery", Description = "Breakpoint, Responsive", Data = "matchMedia, Hidden, Show, Hide, useMediaQuery" },

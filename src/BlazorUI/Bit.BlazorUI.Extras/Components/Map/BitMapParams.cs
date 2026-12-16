@@ -8,7 +8,8 @@ namespace Bit.BlazorUI;
 /// <remarks>
 /// What a <see cref="BitParams"/> carries is a default and never an override: a map takes each of these only where its
 /// own markup leaves that parameter unset, so one wrapped around a layout sets the behavior, the look and the texts of
-/// every map in it once - whichever provider each of them uses.
+/// every map in it once - whichever provider each of them uses. <see cref="Classes"/> and <see cref="Styles"/> are
+/// merged with the map's own part by part instead.
 /// <br />
 /// The provider, the camera (Center and Zoom), the markers, the clustering, the content templates of the markers and
 /// the event callbacks are left out on purpose: they describe the data and the state of a single map rather than a

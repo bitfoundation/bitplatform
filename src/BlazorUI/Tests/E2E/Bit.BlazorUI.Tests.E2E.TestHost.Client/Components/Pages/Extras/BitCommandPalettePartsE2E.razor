@@ -1,0 +1,94 @@
+﻿@page "/e2e/command-palette-parts"
+
+<PageTitle>BitCommandPalette parts E2E</PageTitle>
+
+@* The two parts a palette draws its rows with, and an app's templates can draw theirs with too: the matched characters of
+   a title (BitCommandPaletteHighlightedText) and the key caps of a shortcut (BitCommandPaletteShortcutHint). A modal
+   palette lists commands chosen for what their highlighting and their shortcuts show - a capital to tell smart case by,
+   diacritics written precomposed and decomposed, a right-to-left title, a subtitle, chords, a sequence, named keys -
+   and the parts are rendered on their own beside it, with every input fixed. Its typo tolerance is off: the fallback a
+   query that matched nothing gets ignores case, and would hide what smart case does. *@
+<h1 id="cpl-heading">BitCommandPalette parts</h1>
+
+<BitCommandPalette Id="cpl"
+                   Commands="_commands"
+                   IncludeRegisteredCommands="false"
+                   EnableHistory="false"
+                   TypoTolerance="false" />
+
+<E2ESection Id="highlight" Title="Highlighted text">
+    <ul>
+        <li><span id="hl-basic"><BitCommandPaletteHighlightedText Text="Open settings" Positions="@([0, 1, 5, 6, 7])" /></span></li>
+        <li><span id="hl-none"><BitCommandPaletteHighlightedText Text="No positions" /></span></li>
+        <li><span id="hl-empty"><BitCommandPaletteHighlightedText Text="Empty positions" Positions="@([])" /></span></li>
+        <li><span id="hl-range"><BitCommandPaletteHighlightedText Text="Out of range" Positions="@([-1, 4, 99])" /></span></li>
+        <li><span id="hl-all"><BitCommandPaletteHighlightedText Text="All" Positions="@([0, 1, 2])" /></span></li>
+        <li><span id="hl-decomposed"><BitCommandPaletteHighlightedText Text="@DecomposedCafe" Positions="@([3])" /></span></li>
+        <li><span id="hl-emoji"><BitCommandPaletteHighlightedText Text="Party 🎉 time" Positions="@([6])" /></span></li>
+        <li><span id="hl-rtl" dir="rtl"><BitCommandPaletteHighlightedText Text="تنظیمات نمایش" Positions="@([8, 9, 10, 11, 12])" /></span></li>
+        <li><span id="hl-var" style="--bit-CommandPalette-mark-background: rgb(255, 200, 0)"><BitCommandPaletteHighlightedText Text="Restyled mark" Positions="@([0, 1, 2, 3, 4, 5, 6, 7])" /></span></li>
+    </ul>
+</E2ESection>
+
+<E2ESection Id="hint" Title="Shortcut hint">
+    <ul>
+        <li id="sh-chord"><BitCommandPaletteShortcutHint Shortcut="@("Mod+Shift+C")" /></li>
+        <li id="sh-mac"><BitCommandPaletteShortcutHint Shortcut="@("Mod+Shift+C")" MacKeys /></li>
+        <li id="sh-sequence"><BitCommandPaletteShortcutHint Shortcut="@("G S")" /></li>
+        <li id="sh-strings"><BitCommandPaletteShortcutHint Shortcut="@("G S")" Strings="@(new() { ShortcutThen = "dann" })" /></li>
+        <li id="sh-named"><BitCommandPaletteShortcutHint Shortcut="@("Alt+Enter")" /></li>
+        <li id="sh-named-mac"><BitCommandPaletteShortcutHint Shortcut="@("Alt+Enter")" MacKeys /></li>
+        <li id="sh-arrow"><BitCommandPaletteShortcutHint Shortcut="@("Ctrl+ArrowUp")" /></li>
+        <li id="sh-null"><BitCommandPaletteShortcutHint Shortcut="null" /></li>
+        <li id="sh-class"><BitCommandPaletteShortcutHint Shortcut="@("F2")" Class="sh-custom" Style="color: rgb(1, 2, 3)" /></li>
+        <li id="sh-rtl" dir="rtl"><BitCommandPaletteShortcutHint Shortcut="@("Mod+K")" /></li>
+    </ul>
+    <BitCommandPaletteTrigger Id="cpl-trigger" />
+</E2ESection>
+
+@* An inline palette that matches as the modal one does and marks nothing, and lists no key caps. *@
+<E2ESection Id="plain" Title="No highlighting, no shortcuts">
+    <BitCommandPalette Id="cpl-plain"
+                       Inline="true"
+                       IncludeRegisteredCommands="false"
+                       ShowFooter="false"
+                       EnableHistory="false"
+                       HighlightMatches="false"
+                       ShowShortcuts="false"
+                       Placeholder="Search without highlighting…"
+                       Style="--bit-CommandPalette-max-height: 220px"
+                       Commands="_plainCommands" />
+</E2ESection>
+
+<E2EStatus />
+
+@code {
+    // "Café" with its accent as a combining mark after a plain e: one character on screen, two in the text.
+    private const string DecomposedCafe = "Café decomposed";
+
+    private List<BitCommandPaletteCommand> _commands = [];
+    private List<BitCommandPaletteCommand> _plainCommands = [];
+
+    protected override void OnInitialized()
+    {
+        _commands =
+        [
+            BitCommandPaletteCmd.New("Open settings").Id("open-settings").Subtitle("Preferences and options").Shortcut("Mod+Shift+S"),
+            BitCommandPaletteCmd.New("Open GitHub").Id("github").Shortcut("Alt+Shift+G"),
+            BitCommandPaletteCmd.New("Café menu").Id("cafe"),
+            BitCommandPaletteCmd.New(DecomposedCafe).Id("cafe-decomposed"),
+            BitCommandPaletteCmd.New("تنظیمات نمایش").Id("fa-display").Keywords("display"),
+            BitCommandPaletteCmd.New("Rename file").Id("rename").Shortcut("F2"),
+            BitCommandPaletteCmd.New("Go to settings").Id("go-settings").Shortcut("G S"),
+            BitCommandPaletteCmd.New("Toggle word wrap").Id("wrap").Shortcut("Alt+Z"),
+            BitCommandPaletteCmd.New("Move line up").Id("line-up").Shortcut("Alt+ArrowUp"),
+            BitCommandPaletteCmd.New("Plain command").Id("plain"),
+        ];
+
+        _plainCommands =
+        [
+            BitCommandPaletteCmd.New("Open settings").Id("plain:open-settings").Subtitle("Preferences and options").Shortcut("Alt+Shift+9"),
+            BitCommandPaletteCmd.New("Rename file").Id("plain:rename").Shortcut("Alt+Shift+8"),
+        ];
+    }
+}

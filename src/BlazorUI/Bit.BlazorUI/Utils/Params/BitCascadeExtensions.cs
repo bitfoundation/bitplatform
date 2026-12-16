@@ -38,6 +38,10 @@ internal static class BitCascadeExtensions
     /// the [CallOnSet] hook of the parameter and rebuilds the strings its [ResetClassBuilder] and
     /// [ResetStyleBuilder] name, exactly as when the markup changes it. The accessors are taken as static lambdas
     /// over the component's own type, so applying a cascade allocates nothing.
+    /// <br />
+    /// A class-style object - a Classes, a Styles - the markup set is no reason to leave the cascaded one out: the two
+    /// are merged part by part instead (<see cref="BitComponentBase.MergeWithCascade"/>), so a class or a style the
+    /// component adds for itself keeps the ones the cascade gives every component of its kind.
     /// </remarks>
     /// <returns>
     /// Whether the value was written and changed what the component held.
@@ -49,7 +53,7 @@ internal static class BitCascadeExtensions
                                                       Action<TComponent, T> set)
         where TComponent : BitComponentBase
     {
-        if (component.MayTakeFromCascade(name) is false) return false;
+        if (component.MayTakeFromCascade(name) is false) return MergeWithCascade(component, name, value, get, set);
 
         var current = get(component);
 
@@ -100,6 +104,22 @@ internal static class BitCascadeExtensions
 
     // A value that cannot be changed in place is the same value whenever it compares equal.
     private static bool IsImmutable<T>(T value) => typeof(T).IsValueType || value is null or string or Delegate;
+
+    // A value, a string or a delegate is never a class-style object, so a parameter holding one that the markup set
+    // is left as it is before anything is asked about it, and never boxed to be asked.
+    private static bool MergeWithCascade<TComponent, T>(TComponent component, string name, T value, Func<TComponent, T> get, Action<TComponent, T> set)
+        where TComponent : BitComponentBase
+    {
+        if (IsImmutable(value)) return false;
+
+        if (component.MergeWithCascade(name, value!, get(component)) is not T merged) return false;
+
+        set(component, merged);
+
+        component.OnTakenFromCascade(name);
+
+        return true;
+    }
 
     private static bool AreSameCulture(CultureInfo? first, CultureInfo? second)
     {

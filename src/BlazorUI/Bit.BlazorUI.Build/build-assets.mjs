@@ -864,30 +864,37 @@ function buildStyles() {
     log(`${packageId}: ${written} stylesheet(s) written${trimmable.length ? `, ${trimmable.length} of them from ${chunks.length} component chunks` : ''}${iconSets.length ? `, ${iconSets.reduce((n, s) => n + s.count, 0)} icon rules` : ''}.`);
 }
 
-// An icon font's stylesheet: one rule per glyph (.bit-icon--Add::before { content: "\E710" }) between the @font-face and
-// the base class. Kept as the stylesheet around the glyphs plus one line per glyph, so the trimming can keep the glyphs
-// an app names - the names it passes are string literals (BitIconName.Add is a const), which is what it reads.
+// An icon font's stylesheet: the rules of each glyph (.bit-icon--Add::before { content: "\E710" }, or several naming one
+// glyph, as a regular and a filled one) between the @font-face and the base class. Kept as the stylesheet around the
+// glyphs plus the rules of each glyph, so the trimming can keep the glyphs an app names - the names it passes are string
+// literals (BitIconName.Add is a const), which is what it reads.
 function buildIconSet(sass, compileOptions, bundle, outDir) {
     const prefixClass = options['icon-class'] ?? 'bit-icon--';
     const full = sass.compile(bundle.entry, compileOptions).css;
-    const rule = new RegExp(`\\.${escapeRegExp(prefixClass)}([A-Za-z0-9_-]+)::?before\\{[^{}]*\\}`, 'g');
+    const glyphClass = new RegExp(`\\.${escapeRegExp(prefixClass)}([A-Za-z0-9_-]+)(?=::?before\\b)`, 'g');
 
-    const glyphs = [...full.matchAll(rule)];
+    const glyphs = [];
+    for (const rule of full.matchAll(/[^{}]+\{[^{}]*\}/g)) {
+        const names = new Set([...rule[0].substring(0, rule[0].indexOf('{')).matchAll(glyphClass)].map(m => m[1]));
+        if (names.size > 1) throw new BuildError(`${rel(bundle.entry)}: one rule draws the glyphs ${[...names].join(', ')}.`);
+        if (names.size === 0) continue;
+
+        const [name] = names;
+        const previous = glyphs[glyphs.length - 1];
+        if (previous?.name === name && previous.end === rule.index) {
+            previous.css += rule[0];
+            previous.end += rule[0].length;
+        } else {
+            if (glyphs.some(g => g.name === name)) throw new BuildError(`${rel(bundle.entry)}: the rules of the glyph '${name}' are apart from each other.`);
+            glyphs.push({ name, css: rule[0], index: rule.index, end: rule.index + rule[0].length });
+        }
+    }
     if (!glyphs.length) throw new BuildError(`${rel(bundle.entry)}: no '.${prefixClass}<Name>::before' rule in it.`);
 
-    const start = glyphs[0].index;
-    const last = glyphs[glyphs.length - 1];
-    const end = last.index + last[0].length;
-    const prefix = full.substring(0, start);
-    const suffix = full.substring(end);
+    const prefix = full.substring(0, glyphs[0].index);
+    const suffix = full.substring(glyphs[glyphs.length - 1].end);
 
-    const names = new Set();
-    for (const g of glyphs) {
-        if (names.has(g[1])) throw new BuildError(`${rel(bundle.entry)}: the glyph '${g[1]}' is declared twice.`);
-        names.add(g[1]);
-    }
-
-    if (prefix + glyphs.map(g => g[0]).join('') + suffix !== full) {
+    if (prefix + glyphs.map(g => g.css).join('') + suffix !== full) {
         throw new BuildError(`${rel(bundle.entry)}: its glyph rules are not one unbroken run, so the stylesheet cannot be put back together from a subset of them.`);
     }
 
@@ -895,7 +902,7 @@ function buildIconSet(sass, compileOptions, bundle, outDir) {
 
     const name = path.basename(bundle.output, '.css');
     const file = `styles/${name}.icons.json`;
-    writeJson(path.join(outDir, file), { prefix, suffix, glyphs: Object.fromEntries(glyphs.map(g => [g[1], g[0]])) });
+    writeJson(path.join(outDir, file), { prefix, suffix, glyphs: Object.fromEntries(glyphs.map(g => [g.name, g.css])) });
 
     // The font its @font-face loads, under wwwroot, which a publish cuts down to the glyphs it keeps - named only where
     // there is exactly one, so the glyphs are known to be that font's.

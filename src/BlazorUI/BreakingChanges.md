@@ -18,6 +18,19 @@ only in this file.
 
 ## 11.2.0
 
+### `BitEmbed`'s placeholder is named by what its template says ([#15847](https://github.com/bitfoundation/bitplatform/issues/15847))
+
+Given no `PlaceholderAriaLabel`, the click-to-load button of a `BitEmbed` with a `PlaceholderTemplate` used to carry
+`aria-label="Load {Title}"`, which replaced whatever text the template showed: a "Play video" on the button was not
+part of its name, so speech input saying it did not reach the button (WCAG 2.5.3, Label in Name). Now the button
+carries no `aria-label` and is named by its content: the template's text, then the "Load {Title}" in a visually hidden
+`<span class="bit-emb-lbl">` - `Play video Load Getting started`, or `Load Getting started` for a template that is a
+picture alone. A `PlaceholderAriaLabel` still names the button by itself, as before.
+
+A test or a script that finds the button by `[aria-label="Load ..."]` finds nothing now: find it by its role and name
+(`GetByRole(AriaRole.Button, new() { Name = "Load Getting started" })` matches either name), or by `.bit-emb-plh`. A
+`PlaceholderAriaLabel` you set has to hold the words your template shows.
+
 ### A component given no `Id` renders no id on its root unless it needs one, or `AutoId` asks for it ([#15783](https://github.com/bitfoundation/bitplatform/issues/15783))
 
 Every component used to render its `UniqueId` as the id of its root element whenever no `Id` was given, so a page of

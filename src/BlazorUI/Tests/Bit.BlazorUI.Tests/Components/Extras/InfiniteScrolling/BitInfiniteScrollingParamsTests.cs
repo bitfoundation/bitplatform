@@ -252,7 +252,7 @@ public class BitInfiniteScrollingParamsTests : BunitTestContext
 
         Assert.AreEqual("Own", button.TextContent.Trim());
         Assert.IsTrue(button.ClassList.Contains("own-button"));
-        Assert.IsFalse(button.ClassList.Contains("cascaded-button"));
+        StringAssert.Contains(button.GetAttribute("class"), "cascaded-button own-button");
     }
 
     [TestMethod]

@@ -1,0 +1,29 @@
+﻿@page "/e2e/scroll-to-top/float"
+
+<PageTitle>BitScrollToTop Float E2E</PageTitle>
+
+@* The floating buttons leave the flow and sit over the page, pinned to the viewport, so they get a page of their own: on
+   the main page they would cover the content other tests click. Each one is revealed only once the page has scrolled,
+   and the page is tall enough to. *@
+<style>
+    .stt-float-filler { height: 3000px; background: linear-gradient(#fff, #ddd); }
+</style>
+
+<h1>BitScrollToTop - floating</h1>
+
+<E2ESection Id="float" Title="Float: pinned to a corner of the viewport, revealed once the page has scrolled">
+    <BitScrollToTop Id="stt-float" Float RevealOffset="200" Smooth="false" />
+    <BitScrollToTop Id="stt-float-offset" Float FloatPosition="BitPosition.TopLeft" FloatOffset="40" RevealOffset="200" Smooth="false" />
+    <BitScrollToTop Id="stt-float-css" Float FloatPosition="BitPosition.TopRight" FloatOffset="3rem" RevealOffset="200" Smooth="false" />
+</E2ESection>
+
+<E2ESection Id="float-rtl" Title="RTL: the end of a right-to-left button is its left">
+    <div dir="rtl">
+        <BitScrollToTop Id="stt-float-rtl" Float FloatPosition="BitPosition.CenterStart" RevealOffset="200" Smooth="false" />
+    </div>
+    <BitScrollToTop Id="stt-float-dir" Float FloatPosition="BitPosition.CenterEnd" Dir="BitDir.Rtl" RevealOffset="200" Smooth="false" />
+</E2ESection>
+
+<div class="stt-float-filler" id="float-filler"></div>
+
+<E2EStatus />

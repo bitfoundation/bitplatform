@@ -6,6 +6,10 @@
     // dashboard right where it is made, a size the observer would have to report again within the same frame.
     export class BitDashboard {
         public static observe(root: HTMLElement, dotnet: DotNetObject, widths: number[]) {
+            // A watch already on this root is one .NET never got the handle of (its setup timed out on the way back),
+            // so it is stopped here rather than left reporting bands of widths .NET has moved on from.
+            ((root as any)._bitDsbWatch as { dispose(): void } | undefined)?.dispose();
+
             let limits = widths;
             let band = -1;
             let width = -1;
@@ -32,7 +36,7 @@
             });
             observer.observe(root);
 
-            return {
+            const watch = {
                 update(next: number[]) {
                     limits = next;
                     band = -1;
@@ -42,8 +46,12 @@
                     observer.disconnect();
                     if (frame) cancelAnimationFrame(frame);
                     frame = 0;
+                    if ((root as any)._bitDsbWatch === watch) delete (root as any)._bitDsbWatch;
                 },
             };
+            (root as any)._bitDsbWatch = watch;
+
+            return watch;
         }
     }
 }

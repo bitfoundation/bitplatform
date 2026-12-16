@@ -186,7 +186,7 @@ public class BitVirtualizeParamsTests : BunitTestContext
 
         Assert.AreEqual("option", item.GetAttribute("role"));
         Assert.IsTrue(item.ClassList.Contains("own-item"));
-        Assert.IsFalse(item.ClassList.Contains("cascaded-item"));
+        StringAssert.Contains(item.GetAttribute("class"), "cascaded-item own-item");
     }
 
     [TestMethod]

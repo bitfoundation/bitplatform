@@ -337,7 +337,7 @@ public class BitDashboardTests : BitSortableTestContext
             Widgets =
             [
                 new() { Id = "w3", Kind = "visitors", Hidden = true },
-                new() { Id = "w1", Kind = "revenue", Title = "Income", Columns = 3, Rows = 0 },
+                new() { Id = "w1", Kind = "revenue", Title = "Income", Columns = 6, Rows = 0 },
                 new() { Id = "w1", Kind = "orders" },
                 new() { Id = "", Kind = "orders" },
                 new() { Id = "w9", Kind = "weather" },
@@ -349,10 +349,14 @@ public class BitDashboardTests : BitSortableTestContext
         Assert.AreSequenceEqual(["w3", "w1", "w6"], widgets.Select(w => w.Id).ToList());
         Assert.AreSame(w1, widgets[1]);
         Assert.AreEqual("Income", w1.Title);
-        Assert.AreEqual(3, w1.Columns);
+        // Wider than this dashboard's four columns, and kept so: the grid fits it as it renders, and the next layout taken
+        // still has its width.
+        Assert.AreEqual(6, w1.Columns);
+        Assert.AreEqual(6, dashboard.Instance.GetLayout().Widgets.Single(w => w.Id == "w1").Columns);
         Assert.IsNull(w1.Rows);
         Assert.IsTrue(widgets[0].Hidden);
-        Assert.AreEqual(2, widgets[2].Rows);
+        // Within the kind's limits: Tasks spans at most one row.
+        Assert.AreEqual(1, widgets[2].Rows);
         Assert.AreSequenceEqual(["Income", "Tasks"], Titles(dashboard));
         Assert.AreEqual(0, changed);
 
@@ -401,6 +405,33 @@ public class BitDashboardTests : BitSortableTestContext
         await Assert.ThrowsExactlyAsync<System.Text.Json.JsonException>(() => dashboard.InvokeAsync(() => dashboard.Instance.ImportLayoutAsync("""{"theme":"dark"}""")));
         Assert.AreSequenceEqual(["w1", "w2", "w3", "w4", "w5"], widgets.Select(w => w.Id).ToList());
         Assert.AreSequenceEqual(["Revenue", "Orders", "Visitors", "Tasks", "Returns"], Titles(dashboard));
+    }
+
+    [TestMethod]
+    public async Task AnImportedLayout_KeepsItsSizesWithinTheKindsLimits_AndIsFitToTheGridAsItRenders()
+    {
+        var widgets = Widgets();
+        var dashboard = RenderDashboard(widgets, p => p.Add(c => c.Editing, true));
+
+        // A layout edited by hand: sizes past the kind's limits, the dashboard's columns and any sane height.
+        await dashboard.InvokeAsync(() => dashboard.Instance.ImportLayoutAsync("""
+            {"widgets":[{"id":"w1","kind":"revenue","columns":2147483647,"rows":2147483647},
+                        {"id":"w4","kind":"tasks","columns":3,"rows":5},
+                        {"id":"w2","kind":"orders","columns":-3,"rows":0}]}
+            """));
+
+        // The columns are the widget's own, kept for a wider grid; the tile layout fits them to this one's four.
+        Assert.AreEqual(int.MaxValue, widgets[0].Columns);
+        Assert.AreEqual(BitTileLayoutSpanLimits.MaxRowSpan, widgets[0].Rows);
+        Assert.AreEqual(2, widgets[1].Columns);
+        Assert.AreEqual(1, widgets[1].Rows);
+        Assert.IsNull(widgets[2].Columns);
+        Assert.IsNull(widgets[2].Rows);
+        Assert.AreEqual("grid-column:span 4;grid-row:span 1000", dashboard.FindAll(".bit-tly-til")[0].GetAttribute("style"));
+
+        // The tallest tile is still placed (a move announces where each one lands) without a grid of every row it asked for.
+        var places = Layout(dashboard).Instance.Place();
+        Assert.AreSequenceEqual([(1, 1), (1001, 1), (1001, 3)], places.ToList());
     }
 
     [TestMethod]
@@ -492,8 +523,12 @@ public class BitDashboardTests : BitSortableTestContext
         await dashboard.InvokeAsync(() => dashboard.Instance._OnColumnBand(2));
         Assert.AreEqual(4, layout.Instance.Columns);
 
-        // Breakpoints of the app's own; never more columns than Columns.
+        // Breakpoints of the app's own; never more columns than Columns. Until the script reports against their widths,
+        // the band it reported against the old ones is not read against them: every column.
+        await dashboard.InvokeAsync(() => dashboard.Instance._OnColumnBand(0));
+        Assert.AreEqual(1, layout.Instance.Columns);
         dashboard.Render(p => p.Add(c => c.ColumnBreakpoints, [new() { Width = 500, Columns = 3 }, new() { Width = 800, Columns = 6 }]));
+        Assert.AreEqual(4, layout.Instance.Columns);
         await dashboard.InvokeAsync(() => dashboard.Instance._OnColumnBand(0));
         Assert.AreEqual(3, layout.Instance.Columns);
         await dashboard.InvokeAsync(() => dashboard.Instance._OnColumnBand(1));
@@ -502,6 +537,23 @@ public class BitDashboardTests : BitSortableTestContext
         // None: always Columns.
         dashboard.Render(p => p.Add(c => c.ColumnBreakpoints, []));
         Assert.AreEqual(4, layout.Instance.Columns);
+    }
+
+    [TestMethod]
+    public async Task AResizeOfTheRowsAlone_LeavesAWidthTheWidgetNeverChoseUnset()
+    {
+        var widgets = Widgets();
+        var dashboard = RenderDashboard(widgets, p => p.Add(c => c.Editing, true));
+        var layout = Layout(dashboard);
+
+        // Orders follows its kind's width: a taller tile at that width keeps following it.
+        Assert.AreEqual("1,2", await layout.InvokeAsync(() => layout.Instance._ResizeTile(1, 1, 2, "keyboard")));
+        Assert.IsNull(widgets[1].Columns);
+        Assert.AreEqual(2, widgets[1].Rows);
+
+        // A width of its own is kept.
+        Assert.AreEqual("2,2", await layout.InvokeAsync(() => layout.Instance._ResizeTile(1, 2, 2, "keyboard")));
+        Assert.AreEqual(2, widgets[1].Columns);
     }
 
     [TestMethod]
@@ -558,6 +610,51 @@ public class BitDashboardTests : BitSortableTestContext
         await DisposeComponentsAsync();
         await WaitUntilAsync(() => watch.Calls.Contains("DisposeAsync"));
         Assert.AreSequenceEqual(["dispose", "DisposeAsync"], watch.Calls);
+        Assert.HasCount(2, js.Setups);
+    }
+
+    [TestMethod]
+    public async Task AWidthWatchWhoseScriptFails_LeavesEveryColumn_AndIsNotAskedAgain()
+    {
+        var js = new WidthWatchJSRuntime();
+        Services.AddSingleton<IJSRuntime>(js);
+        var dashboard = RenderDashboard(Widgets());
+        await WaitUntilAsync(() => js.Setups.Count == 1);
+
+        // The script is not there: the dashboard renders on with every column.
+        js.Setups[0].SetException(new JSException("BitBlazorUI.BitDashboard is undefined"));
+        dashboard.Render();
+        dashboard.Render();
+        Assert.AreEqual(4, Layout(dashboard).Instance.Columns);
+        Assert.HasCount(1, js.Setups);
+
+        await DisposeComponentsAsync();
+    }
+
+    [TestMethod]
+    public async Task AWidthWatchWhoseSetupTimedOut_IsSetUpAgainByTheNextRender()
+    {
+        var js = new WidthWatchJSRuntime();
+        Services.AddSingleton<IJSRuntime>(js);
+        var dashboard = RenderDashboard(Widgets());
+        await WaitUntilAsync(() => js.Setups.Count == 1);
+
+        // The browser may have started the watch all the same, which the script replaces as it is asked again.
+        js.Setups[0].SetException(new TaskCanceledException());
+
+        await WaitUntilAsync(() =>
+        {
+            dashboard.Render();
+            return js.Setups.Count == 2;
+        });
+        var watch = new RecordingReference();
+        js.Setups[1].SetResult(watch);
+
+        // The one set up again is the one that takes new widths, and is stopped with the dashboard.
+        dashboard.Render(p => p.Add(c => c.ColumnBreakpoints, [new() { Width = 800, Columns = 2 }]));
+        await WaitUntilAsync(() => watch.Calls.Contains("update"));
+        await DisposeComponentsAsync();
+        Assert.AreSequenceEqual(["update", "dispose", "DisposeAsync"], watch.Calls);
         Assert.HasCount(2, js.Setups);
     }
 

@@ -1,0 +1,30 @@
+﻿@using Bit.BlazorUI
+
+@* A nav of nested options whose children can be added and taken away at run time, whose first branch is expanded
+   from the markup, and whose last option can be renamed to re-render the whole nav without touching the rest. *@
+<BitNav TItem="BitNavOption" Mode="BitNavMode.Manual">
+    <BitNavOption Text="Fruits" Key="fruits" IsExpanded="FruitsExpanded">
+        <BitNavOption Text="Apple" Key="apple" />
+        @if (ShowBanana)
+        {
+            <BitNavOption Text="Banana" Key="banana" />
+        }
+    </BitNavOption>
+    <BitNavOption Text="Vegetables" Key="vegetables">
+        @if (ShowCarrot)
+        {
+            <BitNavOption Text="Carrot" Key="carrot" />
+        }
+    </BitNavOption>
+    <BitNavOption Text="@LastText" Key="last" />
+</BitNav>
+
+@code {
+    [Parameter] public bool FruitsExpanded { get; set; } = true;
+
+    [Parameter] public bool ShowBanana { get; set; }
+
+    [Parameter] public bool ShowCarrot { get; set; }
+
+    [Parameter] public string LastText { get; set; } = "Other";
+}

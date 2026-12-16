@@ -1,0 +1,18 @@
+﻿@using Bit.BlazorUI
+
+@* A swiper whose items come and go with the Keys the test hands it. Each item is keyed and carries an id of its own,
+   so a test can tell which item went away and follow the ones left behind. *@
+<BitSwiper @ref="Swiper" ItemAriaLabelFormat="@ItemAriaLabelFormat">
+    @foreach (var key in Keys)
+    {
+        <BitSwiperItem @key="key" Id="@($"item-{key}")"><div class="content">@key</div></BitSwiperItem>
+    }
+</BitSwiper>
+
+@code {
+    [Parameter] public IReadOnlyList<string> Keys { get; set; } = ["a", "b", "c"];
+
+    [Parameter] public string? ItemAriaLabelFormat { get; set; }
+
+    public BitSwiper Swiper { get; private set; } = default!;
+}

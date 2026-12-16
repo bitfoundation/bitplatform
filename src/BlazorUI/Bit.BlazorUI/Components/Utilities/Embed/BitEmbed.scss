@@ -86,3 +86,9 @@ $emb-root-only-properties: ar, mxw;
         opacity: $opa-dis;
     }
 }
+
+// The "Load {Title}" that ends the placeholder's name when the page gives it none: read by assistive technology, never
+// drawn over the template.
+.bit-emb-lbl {
+    @include visually-hidden;
+}

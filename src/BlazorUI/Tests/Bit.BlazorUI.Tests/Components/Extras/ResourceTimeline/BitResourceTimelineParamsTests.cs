@@ -236,7 +236,7 @@ public class BitResourceTimelineParamsTests : BunitTestContext
 
         var viewport = component.Find(".bit-rtm-vpt");
         Assert.IsTrue(viewport.ClassList.Contains("own-viewport"));
-        Assert.IsFalse(viewport.ClassList.Contains("cascaded-viewport"));
+        StringAssert.Contains(viewport.GetAttribute("class"), "cascaded-viewport own-viewport");
         Assert.AreEqual("Own", viewport.GetAttribute("aria-label"));
 
         var setup = Calls(SetupFn).Single();

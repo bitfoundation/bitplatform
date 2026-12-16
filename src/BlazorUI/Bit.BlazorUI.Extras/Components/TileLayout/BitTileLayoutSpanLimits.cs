@@ -6,6 +6,10 @@
 /// </summary>
 public class BitTileLayoutSpanLimits
 {
+    // The most rows a tile ever spans, whatever it is given: a span read off a stored or hand-edited layout is placed
+    // row by row, and a grid that tall is no layout anyone draws.
+    internal const int MaxRowSpan = 1000;
+
     /// <summary>The fewest columns the tile spans. Defaults to 1.</summary>
     public int MinColumns { get; set; } = 1;
 

@@ -1,4 +1,5 @@
-﻿using Bit.BlazorUI.Tests.Trimming.Infrastructure;
+﻿using System.Text.RegularExpressions;
+using Bit.BlazorUI.Tests.Trimming.Infrastructure;
 using Microsoft.Playwright;
 
 namespace Bit.BlazorUI.Tests.Trimming;
@@ -45,6 +46,14 @@ public sealed class WebAssemblyTrimmingTests
             Published.AssertScriptsAreThePiecesInOrder(package);
             Published.AssertStylesAreThePiecesInOrder(package);
         }
+
+        // The app references Bit.BlazorUI.Icons for BitIconName and links none of its stylesheets: none of the six, nor the
+        // font any of them loads, is published, the compressed copies included.
+        var icons = Published.GetAssetPath("Bit.BlazorUI.Icons", "");
+        var iconFiles = Directory.Exists(icons) ? Directory.EnumerateFiles(icons, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(icons, f)).ToList() : [];
+        Assert.AreEqual(0, iconFiles.Count, $"The app links no icon stylesheet, and the publish serves {string.Join(", ", iconFiles)}");
+        Assert.AreEqual(6, Regex.Count(Published.Output, @"Bit\.BlazorUI: Bit\.BlazorUI\.Icons/styles/bit\.blazorui\.icons(\.\w+)?\.css -> left out with fonts/"),
+                        "The publish does not say it left out each of the six icon stylesheets with its font.");
     }
 
     [TestMethod]

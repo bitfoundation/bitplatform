@@ -110,6 +110,6 @@ public class BitAiMessagePartViewParamsTests : BitAiTestBase
         Assert.IsTrue(root.ClassList.Contains("own"));
         Assert.IsTrue(root.ClassList.Contains("own-root"));
         Assert.IsFalse(root.ClassList.Contains("cascaded"));
-        Assert.IsFalse(root.ClassList.Contains("cascaded-root"));
+        StringAssert.Contains(root.GetAttribute("class"), "cascaded-root own-root");
     }
 }

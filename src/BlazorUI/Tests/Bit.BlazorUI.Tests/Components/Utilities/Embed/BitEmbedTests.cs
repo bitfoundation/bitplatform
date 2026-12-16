@@ -37,6 +37,9 @@ public class BitEmbedTests : BunitTestContext
 
     private static readonly RenderFragment Thumbnail = builder => builder.AddMarkupContent(0, "<img class=\"thumb\" src=\"thumb.jpg\" alt=\"\" />");
 
+    // The "Load {Title}" the placeholder button ends with when the page names it with nothing of its own.
+    private static string DefaultLabel(IRenderedComponent<BitEmbed> com) => com.Find(".bit-emb-plh > .bit-emb-lbl").TextContent.Trim();
+
     [TestMethod]
     public void BitEmbedShouldFrameALazyIframeOfItsSourceAndTitle()
     {
@@ -174,11 +177,14 @@ public class BitEmbedTests : BunitTestContext
 
         Assert.AreEqual(0, com.FindAll("iframe").Count);
 
-        // A native button, so the keyboard and a screen reader reach it like any other, named by what it does.
+        // A native button, so the keyboard and a screen reader reach it like any other, named by what it does: by its
+        // content, the template then a "Load {Title}" only assistive technology reads, never an aria-label that would
+        // replace what the template says.
         var placeholder = com.Find(".bit-emb > button.bit-emb-plh");
 
         Assert.AreEqual("button", placeholder.GetAttribute("type"));
-        Assert.AreEqual("Load Getting started", placeholder.GetAttribute("aria-label"));
+        Assert.IsFalse(placeholder.HasAttribute("aria-label"));
+        Assert.AreEqual("Load Getting started", DefaultLabel(com));
         Assert.IsNotNull(com.Find(".bit-emb-plh > img.thumb"));
 
         placeholder.Click();
@@ -199,19 +205,35 @@ public class BitEmbedTests : BunitTestContext
             p.Add(x => x.PlaceholderAriaLabel, "Play the getting started video");
         });
 
+        // A name of the page's own replaces the default one, which is not rendered then.
         Assert.AreEqual("Play the getting started video", com.Find(".bit-emb-plh").GetAttribute("aria-label"));
+        Assert.AreEqual(0, com.FindAll(".bit-emb-lbl").Count);
 
         BitStrings.Current = new GermanStrings();
 
         com.Render(p => p.Add(x => x.PlaceholderAriaLabel, (string?)null));
 
-        Assert.AreEqual("Getting started laden", com.Find(".bit-emb-plh").GetAttribute("aria-label"));
+        Assert.IsFalse(com.Find(".bit-emb-plh").HasAttribute("aria-label"));
+        Assert.AreEqual("Getting started laden", DefaultLabel(com));
 
         BitStrings.Current = null;
 
         com.Render(p => p.Add(x => x.Title, (string?)null));
 
-        Assert.AreEqual("Load", com.Find(".bit-emb-plh").GetAttribute("aria-label"));
+        Assert.AreEqual("Load", DefaultLabel(com));
+    }
+
+    [TestMethod]
+    public void BitEmbedShouldKeepTheTextOfItsTemplateInThePlaceholderNameAheadOfTheDefaultOne()
+    {
+        var com = Render(p => p.Add(x => x.PlaceholderTemplate, (RenderFragment)(b => b.AddMarkupContent(0, "<span class=\"cta\">Play video</span>"))));
+
+        // The words a user sees on the button start its name (WCAG 2.5.3), so speech input that says them reaches it.
+        var placeholder = com.Find(".bit-emb-plh");
+
+        Assert.IsFalse(placeholder.HasAttribute("aria-label"));
+        Assert.AreEqual("Play video Load Getting started", placeholder.TextContent);
+        Assert.IsTrue(placeholder.LastElementChild!.ClassList.Contains("bit-emb-lbl"));
     }
 
     [TestMethod]
@@ -221,7 +243,7 @@ public class BitEmbedTests : BunitTestContext
 
         var com = Render(p => p.Add(x => x.PlaceholderTemplate, Thumbnail));
 
-        Assert.AreEqual("Getting started", com.Find(".bit-emb-plh").GetAttribute("aria-label"));
+        Assert.AreEqual("Getting started", DefaultLabel(com));
     }
 
     [TestMethod]

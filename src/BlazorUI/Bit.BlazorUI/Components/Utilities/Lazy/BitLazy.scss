@@ -1,0 +1,12 @@
+﻿@import "../../../Styles/functions.scss";
+
+// BitLazy draws nothing of its own: the root is a plain block holding the content, and the placeholder holds the
+// PlaceholderTemplate in its place until then. The room the content will take is the page's to reserve, through
+// Styles.Placeholder / Classes.Placeholder or the template itself - without it the placeholder is as high as the
+// template, and several empty BitLazy one above the other all sit in the viewport at once.
+
+.bit-lzy {
+}
+
+.bit-lzy-plh {
+}

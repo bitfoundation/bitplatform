@@ -5,6 +5,16 @@
    - BitDropdown: the callouts (Callouts, the focus and escape scripts they use);
    - BitTooltip: the tooltips' script, kept through its interop identifiers;
    - BitIcon with BitIconName.Add: the one glyph of Bit.BlazorUI.Icons the icon trimming keeps for the code;
+   - bit-icons="fluent" around BitDropdown and two Add icons, one bit-icon-filled: the same icons drawn by the Fluent glyphs
+     of Bit.BlazorUI.Icons' fluent stylesheet, the dropdown's own ChevronRight among them;
+   - bit-icons="material" around Add and two Home icons, one bit-icon-filled: drawn by the Material Symbols glyphs of its
+     material stylesheet, the filled Home from the font's plane 16;
+   - bit-icons="phosphor" around Add and two Home icons, one bit-icon-filled: drawn by the Phosphor glyphs of its phosphor
+     stylesheet, the filled Home from the font's plane 16;
+   - bit-icons="fontawesome" around Add and two FavoriteStar icons, one bit-icon-filled: drawn by the Font Awesome Free
+     glyphs of its fontawesome stylesheet, the outlined star from the font's plane 16 and the filled one Solid;
+   - bit-icons="bootstrap" around Add, Suitcase and two Home icons, one bit-icon-filled: drawn by the Bootstrap Icons glyphs
+     of its bootstrap stylesheet, the filled Home from the font's plane 16 and Suitcase moved into the private use area;
    - BitErrorBoundary: one component of the Extras, none of whose vendor folders (flags, leaflet, openlayers) it loads.
    - BitAiCopyButton: one component of the AI package, drawn with a BitButton (kept anyway) and a glyph of the package's
      own font, with a script of its own kept through its interop identifier (AiCopyButton.copy).
@@ -23,6 +33,11 @@
     <link rel="stylesheet" href="_content/Bit.BlazorUI.Extras/styles/bit.blazorui.extras.css" />
     <link rel="stylesheet" href="_content/Bit.BlazorUI.AI/styles/bit.blazorui.ai.css" />
     <link rel="stylesheet" href="_content/Bit.BlazorUI.Icons/styles/bit.blazorui.icons.css" />
+    <link rel="stylesheet" href="_content/Bit.BlazorUI.Icons/styles/bit.blazorui.icons.fluent.css" />
+    <link rel="stylesheet" href="_content/Bit.BlazorUI.Icons/styles/bit.blazorui.icons.material.css" />
+    <link rel="stylesheet" href="_content/Bit.BlazorUI.Icons/styles/bit.blazorui.icons.phosphor.css" />
+    <link rel="stylesheet" href="_content/Bit.BlazorUI.Icons/styles/bit.blazorui.icons.fontawesome.css" />
+    <link rel="stylesheet" href="_content/Bit.BlazorUI.Icons/styles/bit.blazorui.icons.bootstrap.css" />
 </head>
 <body>
     <Routes @rendermode="InteractiveServer" />
