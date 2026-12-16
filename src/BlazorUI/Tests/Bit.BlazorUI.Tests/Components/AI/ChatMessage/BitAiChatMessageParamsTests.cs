@@ -108,6 +108,6 @@ public class BitAiChatMessageParamsTests : BitAiTestBase
         Assert.IsTrue(component.Find(".bit-aicms").ClassList.Contains("own"));
         Assert.IsFalse(component.Find(".bit-aicms").ClassList.Contains("cascaded"));
         Assert.IsTrue(component.Find(".bit-aicms-bbl").ClassList.Contains("own-bubble"));
-        Assert.IsFalse(component.Find(".bit-aicms-bbl").ClassList.Contains("cascaded-bubble"));
+        StringAssert.Contains(component.Find(".bit-aicms-bbl").GetAttribute("class"), "cascaded-bubble own-bubble");
     }
 }

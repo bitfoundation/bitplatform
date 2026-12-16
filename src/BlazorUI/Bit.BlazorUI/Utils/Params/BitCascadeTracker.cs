@@ -19,6 +19,10 @@ internal sealed class BitCascadeTracker
     // component's own to record for them yet: the moment the markup lets go of one, the value it leaves behind is.
     private HashSet<string>? _cascadeSetByMarkup;
 
+    // The class-style objects (a Classes, a Styles) the markup set and the params object supplied too, by parameter:
+    // the markup's own, the params object's, and the one merged from both that was written in place of the markup's.
+    private Dictionary<string, (object? Own, object Cascaded, object Merged)>? _merges;
+
 
 
     /// <summary>
@@ -38,7 +42,9 @@ internal sealed class BitCascadeTracker
         // Nothing supplied now and nothing before, which is where a component stays once a params object has gone.
         if (current is null && _cascadedParams is null) return null;
 
-        List<BitCascadeMap.BitCascadeParameter>? restored = null;
+        // A merged object goes back to the markup's own once the markup lets go of it, which is the value the markup
+        // left behind and so the one recorded, and put back, from here on.
+        var restored = ReleaseMerges(component, map, current);
 
         // BitParams hands down a new object whenever what it carries changes, so the same object supplies the same
         // parameters, and only what the markup took over or let go of since is left to keep track of.
@@ -123,6 +129,39 @@ internal sealed class BitCascadeTracker
     }
 
     /// <summary>
+    /// The class-style object to write for a parameter the markup set while the params object supplies it too - a
+    /// Classes, a Styles - merged from both part by part (<see cref="IBitGeneratedParams.MergeClassStyles"/>), or null
+    /// when there is nothing to write: a parameter of another kind, or one already merged from these very objects.
+    /// </summary>
+    /// <remarks>
+    /// The parameter holds the markup's own object on the first call of a render. A later call of the same render - a
+    /// component that applies its params object as it initializes and again once its parameters are set - finds the
+    /// merged one there instead, and merges again from the markup's own rather than over the merged one, which would
+    /// add the params object's classes a second time.
+    /// </remarks>
+    public object? MergeWithOwn(string name, IBitComponentParams parameters, object cascaded, object? current)
+    {
+        if (parameters is not IBitGeneratedParams generated) return null;
+
+        var own = current;
+
+        if (_merges is not null && _merges.TryGetValue(name, out var merge) && ReferenceEquals(current, merge.Merged))
+        {
+            if (ReferenceEquals(cascaded, merge.Cascaded)) return null;
+
+            own = merge.Own;
+        }
+
+        var merged = generated.MergeClassStyles(name, cascaded, own);
+
+        if (merged is null) return null;
+
+        (_merges ??= [])[name] = (own, cascaded, merged);
+
+        return merged;
+    }
+
+    /// <summary>
     /// Runs the setup hooks of the parameters <see cref="RestoreDropped"/> put back, which keep the state derived
     /// from a parameter in step with it exactly as they do when the markup or the params object sets one.
     /// </summary>
@@ -144,6 +183,40 @@ internal sealed class BitCascadeTracker
     }
 
 
+
+    /// <summary>
+    /// Forgets the merge of every class-style object the markup no longer sets, or that no params object is cascaded
+    /// for any more, and puts back the markup's own object where the merged one is still what the parameter holds.
+    /// </summary>
+    /// <returns>The parameters put back, or null when there were none.</returns>
+    private List<BitCascadeMap.BitCascadeParameter>? ReleaseMerges(IBitCascadeTarget component, BitCascadeMap map, IBitComponentParams? current)
+    {
+        if (_merges is not { Count: > 0 }) return null;
+
+        List<string>? released = null;
+
+        foreach (var name in _merges.Keys)
+        {
+            if (current is null || component.IsSetByMarkup(name) is false) (released ??= []).Add(name);
+        }
+
+        List<BitCascadeMap.BitCascadeParameter>? restored = null;
+
+        foreach (var name in released ?? [])
+        {
+            var merge = _merges[name];
+
+            _merges.Remove(name);
+
+            if (map.Parameters.TryGetValue(name, out var parameter) is false) continue;
+            if (ReferenceEquals(parameter.GetFromComponent(component), merge.Merged) is false) continue;
+            if (parameter.SetOnComponent(component, merge.Own) is false) continue;
+
+            (restored ??= []).Add(parameter);
+        }
+
+        return restored;
+    }
 
     /// <summary>
     /// Moves a supplied parameter the markup has started to set out of the recorded ones, since what the markup

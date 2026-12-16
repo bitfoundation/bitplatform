@@ -404,7 +404,7 @@ public class BitCardParamsTests : BunitTestContext
         Assert.IsFalse(root.GetAttribute("style")!.Contains("height:10rem"));
         Assert.AreEqual("4", component.Find(".bit-crd-ttl").GetAttribute("aria-level"));
         Assert.IsTrue(root.ClassList.Contains("own-root"));
-        Assert.IsFalse(root.ClassList.Contains("cascaded-root"));
+        StringAssert.Contains(root.GetAttribute("class"), "cascaded-root own-root");
     }
 
     [TestMethod]
