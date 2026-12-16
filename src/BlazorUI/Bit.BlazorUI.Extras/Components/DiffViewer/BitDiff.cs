@@ -19,7 +19,8 @@ namespace Bit.BlazorUI;
 /// <para>
 /// It never fails on its input: a null text is an empty one, and line endings (<c>\r\n</c>, <c>\n</c>, <c>\r</c>) never
 /// count. Its cost grows with the length of the texts times the number of changes, so <see cref="BitDiffOptions.MaxCost"/>
-/// bounds it, and a canceled <see cref="CancellationToken"/> stops it with an <see cref="OperationCanceledException"/>.
+/// bounds it, and a canceled <see cref="CancellationToken"/> stops it with an <see cref="OperationCanceledException"/>,
+/// one canceled before the call included: it never returns a result once the token is canceled.
 /// </para>
 /// </remarks>
 public static class BitDiff
@@ -39,6 +40,7 @@ public static class BitDiff
     public static BitDiffResult Compare(string? original, string? modified, BitDiffOptions? options = null, CancellationToken cancellationToken = default)
     {
         options ??= new BitDiffOptions();
+        cancellationToken.ThrowIfCancellationRequested();
 
         var (aLines, aNewline) = SplitLines(original);
         var (bLines, bNewline) = SplitLines(modified);
@@ -46,6 +48,7 @@ public static class BitDiff
         var ids = new Dictionary<string, int>(options.IgnoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         var a = LineIds(aLines, aNewline, options.Whitespace, ids);
         var b = LineIds(bLines, bNewline, options.Whitespace, ids);
+        cancellationToken.ThrowIfCancellationRequested();
 
         var aChanged = new bool[a.Length];
         var bChanged = new bool[b.Length];
@@ -58,6 +61,8 @@ public static class BitDiff
         var changes = new List<BitDiffChange>(spans.Count);
         foreach (var span in spans)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             IReadOnlyList<BitDiffRange> originalWords = [], modifiedWords = [];
             if (options.CompareWords && span.OriginalCount > 0 && span.ModifiedCount > 0)
             {
@@ -69,6 +74,7 @@ public static class BitDiff
             changes.Add(new(span.OriginalStart, span.OriginalCount, span.ModifiedStart, span.ModifiedCount, originalWords, modifiedWords));
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         return new(aLines, aNewline, bLines, bNewline, changes, exact is false);
     }
 
@@ -192,7 +198,7 @@ public static class BitDiff
         return end == line.Length ? line : line[..end];
     }
 
-    private static bool HasWhitespace(string line)
+    internal static bool HasWhitespace(string line)
     {
         foreach (var c in line)
         {

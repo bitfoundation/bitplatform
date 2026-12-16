@@ -86,8 +86,13 @@ internal sealed class BitDiffMyers
 
     private void Run(int aLo, int aHi, int bLo, int bHi)
     {
+        var length = aHi - aLo;
         while (aLo < aHi && bLo < bHi && _a[aLo] == _b[bLo]) { aLo++; bLo++; }
         while (aLo < aHi && bLo < bHi && _a[aHi - 1] == _b[bHi - 1]) { aHi--; bHi--; }
+
+        // Cutting the common ends is linear and costs nothing of the budget, but it still counts towards checking the
+        // cancellation, since it is all two equal texts need.
+        _budget.Observe(length - (aHi - aLo));
 
         if (aLo == aHi)
         {
@@ -320,16 +325,23 @@ internal sealed class BitDiffBudget
     internal bool Exhausted => _unlimited is false && _left < 0;
 
     /// <summary>
+    /// Counts steps towards checking the cancellation only, for linear work the limit does not bound.
+    /// </summary>
+    internal void Observe(long steps)
+    {
+        _sinceCheck += steps;
+        if (_sinceCheck < CheckEvery) return;
+
+        _sinceCheck = 0;
+        _cancellationToken.ThrowIfCancellationRequested();
+    }
+
+    /// <summary>
     /// Counts the steps taken, and returns false once they are past the limit.
     /// </summary>
     internal bool Spend(long steps)
     {
-        _sinceCheck += steps;
-        if (_sinceCheck >= CheckEvery)
-        {
-            _sinceCheck = 0;
-            _cancellationToken.ThrowIfCancellationRequested();
-        }
+        Observe(steps);
 
         if (_unlimited) return true;
 

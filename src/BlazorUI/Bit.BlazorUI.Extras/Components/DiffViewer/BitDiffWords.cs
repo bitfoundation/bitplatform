@@ -1,4 +1,7 @@
-﻿namespace Bit.BlazorUI;
+﻿using System.Globalization;
+using System.Text;
+
+namespace Bit.BlazorUI;
 
 /// <summary>
 /// The second pass of <see cref="BitDiff"/>: inside a change that replaces lines, the words that differ. The two blocks of
@@ -19,7 +22,8 @@ internal static class BitDiffWords
 
     private enum Kind { Word, Space, Newline, Other }
 
-    private readonly record struct Token(int Line, int Start, int Length, Kind Kind);
+    // A token's columns in its line, and, when the white space inside them does not count, its text without it.
+    private readonly record struct Token(int Line, int Start, int Length, Kind Kind, string? Text = null);
 
     internal static (IReadOnlyList<BitDiffRange> Original, IReadOnlyList<BitDiffRange> Modified) Compare(
         IReadOnlyList<string> originalLines, int originalStart, int originalCount,
@@ -32,8 +36,9 @@ internal static class BitDiffWords
             return ([], []);
         }
 
-        var aTokens = Tokenize(originalLines, originalStart, originalCount);
-        var bTokens = Tokenize(modifiedLines, modifiedStart, modifiedCount);
+        var ignoreAll = options.Whitespace == BitDiffWhitespace.IgnoreAll;
+        var aTokens = Tokenize(originalLines, originalStart, originalCount, ignoreAll);
+        var bTokens = Tokenize(modifiedLines, modifiedStart, modifiedCount, ignoreAll);
 
         var ids = new Dictionary<string, int>(options.IgnoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         var (aSequence, aMap) = Sequence(aTokens, originalLines, options, ids);
@@ -49,8 +54,8 @@ internal static class BitDiffWords
         var bState = State(bTokens.Count, bMap, bChanged);
 
         long common = 0, total = 0;
-        Measure(aTokens, aState, ref common, ref total);
-        Measure(bTokens, bState, ref common, ref total);
+        Measure(aTokens, aState, options.Whitespace, ref common, ref total);
+        Measure(bTokens, bState, options.Whitespace, ref common, ref total);
         if (total > 0 && common < MinSimilarity * total) return ([], []);
 
         return (Ranges(aTokens, aState), Ranges(bTokens, bState));
@@ -63,14 +68,39 @@ internal static class BitDiffWords
         return length;
     }
 
-    private static List<Token> Tokenize(IReadOnlyList<string> lines, int start, int count)
+    // The tokens of the lines. When no white space counts, a line is split as if it had none, so that "a b" is the one
+    // word "ab" as the line pass reads it, and each token keeps the columns it spans in the line, the white space inside
+    // it included.
+    private static List<Token> Tokenize(IReadOnlyList<string> lines, int start, int count, bool ignoreAll)
     {
         var tokens = new List<Token>();
+        List<int>? columns = null;
+        StringBuilder? sb = null;
+
         for (var line = start; line < start + count; line++)
         {
             if (line > start) tokens.Add(new(line, 0, 0, Kind.Newline));
 
             var s = lines[line];
+            var stripped = false;
+            if (ignoreAll && BitDiff.HasWhitespace(s))
+            {
+                columns ??= [];
+                sb ??= new();
+                columns.Clear();
+                sb.Clear();
+                for (var k = 0; k < s.Length; k++)
+                {
+                    if (char.IsWhiteSpace(s[k])) continue;
+
+                    sb.Append(s[k]);
+                    columns.Add(k);
+                }
+
+                s = sb.ToString();
+                stripped = true;
+            }
+
             var i = 0;
             while (i < s.Length)
             {
@@ -84,7 +114,8 @@ internal static class BitDiffWords
                 }
                 else if (char.IsLetterOrDigit(c) || c == '_')
                 {
-                    while (i < s.Length && (char.IsLetterOrDigit(s[i]) || s[i] == '_')) i++;
+                    // A combining mark stays with the letter it is on, so an accented word is one word.
+                    while (i < s.Length && (char.IsLetterOrDigit(s[i]) || s[i] == '_' || IsMark(s[i]))) i++;
                     kind = Kind.Word;
                 }
                 else
@@ -93,12 +124,18 @@ internal static class BitDiffWords
                     kind = Kind.Other;
                 }
 
-                tokens.Add(new(line, from, i - from, kind));
+                tokens.Add(stripped
+                    ? new(line, columns![from], columns[i - 1] + 1 - columns[from], kind, s[from..i])
+                    : new(line, from, i - from, kind));
             }
         }
 
         return tokens;
     }
+
+    private static bool IsMark(char c) => CharUnicodeInfo.GetUnicodeCategory(c) is UnicodeCategory.NonSpacingMark
+                                                                                or UnicodeCategory.SpacingCombiningMark
+                                                                                or UnicodeCategory.EnclosingMark;
 
     // The ids of the tokens that are compared, and the index of each one's token.
     private static (int[] Sequence, int[] Map) Sequence(List<Token> tokens, IReadOnlyList<string> lines, BitDiffOptions options, Dictionary<string, int> ids)
@@ -125,7 +162,7 @@ internal static class BitDiffWords
                     break;
 
                 default:
-                    key = lines[token.Line].Substring(token.Start, token.Length);
+                    key = token.Text ?? lines[token.Line].Substring(token.Start, token.Length);
                     break;
             }
 
@@ -150,16 +187,18 @@ internal static class BitDiffWords
     }
 
     // The characters of the tokens compared (line breaks and the white space the options ignore left out), and how many of
-    // them are common.
-    private static void Measure(List<Token> tokens, bool?[] state, ref long common, ref long total)
+    // them are common. A token counts as long as what was compared of it: a run of white space that equals any other run
+    // is one character, and a token with the white space inside it ignored is its text without it.
+    private static void Measure(List<Token> tokens, bool?[] state, BitDiffWhitespace whitespace, ref long common, ref long total)
     {
         for (var i = 0; i < tokens.Count; i++)
         {
             var token = tokens[i];
             if (token.Kind == Kind.Newline || state[i] is null) continue;
 
-            total += token.Length;
-            if (state[i] is false) common += token.Length;
+            var length = token.Kind == Kind.Space && whitespace == BitDiffWhitespace.IgnoreChanges ? 1 : token.Text?.Length ?? token.Length;
+            total += length;
+            if (state[i] is false) common += length;
         }
     }
 

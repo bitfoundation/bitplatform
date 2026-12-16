@@ -223,6 +223,36 @@ public sealed class BitDiffTests
     }
 
     [TestMethod]
+    public void AWideRunOfSpaces_DoesNotMakeLinesAlike_WhenRunsAreEqual()
+    {
+        var diff = BitDiff.Compare("x" + new string(' ', 20) + "abc\n", "x def\n", new() { Whitespace = BitDiffWhitespace.IgnoreChanges });
+
+        var change = diff.Changes.Single();
+        Assert.AreEqual(0, change.OriginalWordRanges.Count);
+        Assert.AreEqual(0, change.ModifiedWordRanges.Count);
+    }
+
+    [TestMethod]
+    public void IgnoreAll_ComparesTheWordsAsIfTheLinesHadNoWhitespace()
+    {
+        var diff = BitDiff.Compare("foo bar = 1;\n", "foobar = 2;\n", new() { Whitespace = BitDiffWhitespace.IgnoreAll });
+
+        var change = diff.Changes.Single();
+        CollectionAssert.AreEqual(new[] { new BitDiffRange(0, 10, 1) }, change.OriginalWordRanges.ToArray());
+        CollectionAssert.AreEqual(new[] { new BitDiffRange(0, 9, 1) }, change.ModifiedWordRanges.ToArray());
+    }
+
+    [TestMethod]
+    public void ACombiningMark_StaysInItsWord()
+    {
+        var diff = BitDiff.Compare("café is open today\n", "cafe is open today\n");
+
+        var change = diff.Changes.Single();
+        CollectionAssert.AreEqual(new[] { new BitDiffRange(0, 0, 5) }, change.OriginalWordRanges.ToArray());
+        CollectionAssert.AreEqual(new[] { new BitDiffRange(0, 0, 4) }, change.ModifiedWordRanges.ToArray());
+    }
+
+    [TestMethod]
     public void CompareWordsOff_MarksNoWords()
     {
         var diff = BitDiff.Compare("var x = 1;\n", "var y = 1;\n", new() { CompareWords = false });
@@ -286,6 +316,60 @@ public sealed class BitDiffTests
     }
 
     [TestMethod]
+    public void TheUnifiedDiff_TakesAnyContextSize()
+    {
+        var original = string.Join("\n", Enumerable.Range(1, 20).Select(i => $"line {i}")) + "\n";
+        var modified = original.Replace("line 2\n", "line two\n").Replace("line 15\n", "line fifteen\n");
+        var diff = BitDiff.Compare(original, modified);
+
+        var unified = diff.ToUnifiedDiff(int.MaxValue);
+
+        Assert.AreEqual(diff.ToUnifiedDiff(20), unified);
+        StringAssert.StartsWith(unified, "--- original\n+++ modified\n@@ -1,20 +1,20 @@\n line 1\n-line 2\n+line two\n");
+    }
+
+    [TestMethod]
+    public void TheUnifiedDiff_WritesTheNamesAsGitDoes()
+    {
+        var diff = BitDiff.Compare("a\n", "b\n");
+
+        StringAssert.StartsWith(diff.ToUnifiedDiff(0, "a/my file.txt", "b/my file.txt"), "--- a/my file.txt\t\n+++ b/my file.txt\t\n@@ ");
+        StringAssert.StartsWith(diff.ToUnifiedDiff(0, "a/\"q\"\\x.txt", "b/tab\there.txt"), "--- \"a/\\\"q\\\"\\\\x.txt\"\n+++ \"b/tab\\there.txt\"\n@@ ");
+        StringAssert.StartsWith(diff.ToUnifiedDiff(0, "a/é.txt", "b/é.txt"), "--- a/é.txt\n+++ b/é.txt\n@@ ");
+    }
+
+    [TestMethod]
+    public void TheUnifiedDiff_KeepsTheFinalLineBreak_OfALineTheOptionsCallEqual()
+    {
+        var options = new BitDiffOptions { Whitespace = BitDiffWhitespace.IgnoreTrailing };
+
+        var added = BitDiff.Compare("a", "a\nb\n", options);
+        Assert.AreEqual((1, 0, 1, 1), Span(added.Changes.Single()));
+        Assert.AreEqual("""
+                        --- original
+                        +++ modified
+                        @@ -1 +1,2 @@
+                        -a
+                        \ No newline at end of file
+                        +a
+                        +b
+
+                        """.Replace("\r\n", "\n"), added.ToUnifiedDiff());
+
+        var removed = BitDiff.Compare("a\nb\n", "a", options);
+        Assert.AreEqual("""
+                        --- original
+                        +++ modified
+                        @@ -1,2 +1 @@
+                        -a
+                        -b
+                        +a
+                        \ No newline at end of file
+
+                        """.Replace("\r\n", "\n"), removed.ToUnifiedDiff());
+    }
+
+    [TestMethod]
     public void TheCostCap_SettlesForAStillCorrectAnswer()
     {
         var random = new Random(55);
@@ -313,6 +397,19 @@ public sealed class BitDiffTests
         cts.Cancel();
 
         Assert.ThrowsExactly<OperationCanceledException>(() => BitDiff.Compare(original, modified, new() { MaxCost = 0 }, cts.Token));
+    }
+
+    [TestMethod]
+    public void ACanceledComparison_Stops_EvenWhereItWouldCostNothing()
+    {
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        // Equal texts need only their common ends cut, and these changes' word passes are cut the same way: nothing here
+        // spends the budget, which is where a long search checks the token.
+        Assert.ThrowsExactly<OperationCanceledException>(() => BitDiff.Compare("a\nb\n", "a\nb\n", cancellationToken: cts.Token));
+        Assert.ThrowsExactly<OperationCanceledException>(() => BitDiff.Compare("x = 1;\ny = 2;\n", "x = 1;\ny = 2; // two\n", cancellationToken: cts.Token));
+        Assert.ThrowsExactly<OperationCanceledException>(() => BitDiff.Compare(null, null, cancellationToken: cts.Token));
     }
 
     [TestMethod]
@@ -369,6 +466,9 @@ public sealed class BitDiffTests
         {
             var aPath = Path.Combine(directory, "a.txt");
             var bPath = Path.Combine(directory, "b.txt");
+
+            // An empty order file of the fixture's own, which overrides a diff.orderFile set in the machine's config.
+            File.WriteAllText(Path.Combine(directory, "order.txt"), "");
             var flags = new Dictionary<BitDiffWhitespace, string>
             {
                 [BitDiffWhitespace.Compare] = "",
@@ -541,7 +641,10 @@ public sealed class BitDiffTests
             CreateNoWindow = true,
         };
 
-        foreach (var argument in new[] { "-c", "core.autocrlf=false", "diff", "--no-index", "--no-ext-diff", "--numstat", "--minimal" })
+        // -O overrides a diff.orderFile of the machine's config, which git fails on when it cannot read it, and
+        // --diff-algorithm a diff.algorithm, which --minimal alone does not.
+        foreach (var argument in new[] { "-c", "core.autocrlf=false", "diff", "--no-index", "--no-ext-diff", "--numstat", "--minimal",
+                                         "--diff-algorithm=minimal", "-O", Path.Combine(directory, "order.txt") })
         {
             info.ArgumentList.Add(argument);
         }
