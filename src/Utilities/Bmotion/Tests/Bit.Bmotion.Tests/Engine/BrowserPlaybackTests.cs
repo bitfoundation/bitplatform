@@ -622,6 +622,49 @@ public partial class BrowserPlaybackTests
     }
 
     [TestMethod]
+    public async Task ARetargetedSpring_TheBrowserRejects_ReplaysWithTheVelocityItWasRecordedWith()
+    {
+        var (engine, interop) = NewEngine();
+        await using var _ = engine;
+        engine.RegisterElement("el");
+        var spring = Bm.Spring(stiffness: 60, damping: 12).ToConfig();
+        BmotionElementAnimationState.WaapiPlan MidFlight(int token) => new()
+        {
+            Token = token,
+            StartMs = Environment.TickCount64 - 500,
+            DelayMs = 0,
+            DurationMs = 1000,
+            Progress = [0, 1],
+            Values = new() { ["x"] = (0, 1000) },
+            Iterations = 0,
+            Mirror = false,
+        };
+
+        // The same takeover once on another element, so that recording the spring below - which the 50 ms window the
+        // engine tells a rejection apart in starts before - doesn't also pay for its first compilation.
+        engine.RegisterElement("warm");
+        engine.GetState("warm")!.AddWaapiPlan(MidFlight(76));
+        await engine.AnimateToAsync("warm", Values(("x", 0.0)), spring);
+
+        engine.GetState("el")!.AddWaapiPlan(MidFlight(77));
+        interop.WaapiPlayhead = (_, _) =>
+        {
+            Thread.Sleep(150);
+            return null;
+        };
+        interop.PlayWaapiHandler = (_, _, _, _) => Task.FromResult(false); // rejected at once: playback never started
+
+        await engine.AnimateToAsync("el", Values(("x", 0.0)), spring);
+        if (!engine.GetState("el")!.HasActiveAnimations)
+            Assert.Inconclusive("recording the spring outlasted the engine's 50 ms never-started window: no replay to judge");
+
+        engine.ComputeFrame(0);
+        double atReplay = State(engine).Transforms["x"];
+        engine.ComputeFrame(16);
+        Assert.IsTrue(State(engine).Transforms["x"] > atReplay, "the replay keeps going the way it was going, as recorded");
+    }
+
+    [TestMethod]
     public async Task AnAuthoredVelocity_WinsOverTheInheritedOne()
     {
         var (engine, interop) = NewEngine();

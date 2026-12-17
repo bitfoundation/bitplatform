@@ -1191,7 +1191,7 @@ public sealed partial class BmotionAnimationEngine : IAsyncDisposable
             }
             RegisterWaapiPlan(elementId, state, offload.Plan);
             foreach (var key in offload.Plan.Keys) state.StartWritten(key);
-            _ = SuperviseOffloadAsync(elementId, state, browserValues!, transition, offload, offload.Plan.Completion);
+            _ = SuperviseOffloadAsync(elementId, state, browserValues!, transition, offload, offload.Plan.Completion, startedAt);
         }
 
         if (loopValues is not null)
@@ -2149,7 +2149,8 @@ public sealed partial class BmotionAnimationEngine : IAsyncDisposable
     /// <summary>
     /// Starts compositor playback for an already-registered plan and settles state / the
     /// completion source when it finishes, is interrupted, or fails to start (falling back to
-    /// the rAF / instant path in that last case).
+    /// the rAF / instant path in that last case). <paramref name="startedAtMs"/> is when the animation was started,
+    /// which the replay judges the velocities it takes over by, as the recording did.
     /// </summary>
     private async Task SuperviseOffloadAsync(
         string elementId,
@@ -2157,7 +2158,8 @@ public sealed partial class BmotionAnimationEngine : IAsyncDisposable
         Dictionary<string, object?> values,
         BmotionTransitionConfig? transition,
         WaapiOffload offload,
-        TaskCompletionSource<bool>? tcs)
+        TaskCompletionSource<bool>? tcs,
+        long startedAtMs)
     {
         bool finished;
         try { finished = await _interop.PlayWaapiAnimationAsync(elementId, offload.Plan.Token, offload.Keyframes, offload.Timing); }
@@ -2203,7 +2205,7 @@ public sealed partial class BmotionAnimationEngine : IAsyncDisposable
                     tcs?.TrySetResult(false);
                     return;
                 }
-                state.AnimateTo(values, transition, tcs);
+                state.AnimateTo(values, transition, tcs, startedAtMs);
                 await EnsureTickingAsync(elementId, state);
             }
             catch
