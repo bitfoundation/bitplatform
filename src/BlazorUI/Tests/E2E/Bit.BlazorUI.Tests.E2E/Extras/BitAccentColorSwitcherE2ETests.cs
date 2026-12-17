@@ -306,11 +306,11 @@ public class BitAccentColorSwitcherE2ETests : E2ETestBase
         var last = await swatches.Last.BoundingBoxAsync();
         Assert.IsTrue(first!.X > last!.X, $"first at {first.X}, last at {last.X}");
 
-        // What the switcher sets itself wins over what is cascaded; what it does not set - the Config - is still filled in.
+        // What the switcher sets itself wins over what is cascaded - but its own Classes merges with the cascaded one part by
+        // part, the cascaded class first; what it does not set - the Config - is still filled in.
         var own = Swatches("acs-params-own");
         await Expect(own).ToHaveCountAsync(3);
-        await Expect(own.Nth(0)).ToHaveClassAsync(HasClass("own-swatch"));
-        await Expect(own.Nth(0)).Not.ToHaveClassAsync(HasClass("cascaded-swatch"));
+        await Expect(own.Nth(0)).ToHaveClassAsync(new Regex(@"(^|\s)cascaded-swatch\s+own-swatch(\s|$)"));
         await Expect(Page.Locator("#acs-params-own")).ToHaveAttributeAsync("dir", "ltr");
 
         // A cascaded switcher picks like any other.

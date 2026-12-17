@@ -572,8 +572,8 @@ public class BitAppShellE2ETests : E2ETestBase
         await Expect(Bar("ash-params-1", "top")).ToHaveCSSAsync("height", "8px");
         await Expect(Main("ash-params-1")).ToHaveCSSAsync("scroll-padding-top", "11px");
 
-        await Expect(Page.Locator("#ash-params-2")).ToHaveClassAsync(HasClass("own-root"));
-        await Expect(Page.Locator("#ash-params-2")).Not.ToHaveClassAsync(HasClass("cascaded-root"));
+        // Its own Classes merges with the cascaded one part by part, the cascaded class first.
+        await Expect(Page.Locator("#ash-params-2")).ToHaveClassAsync(new System.Text.RegularExpressions.Regex(@"(^|\s)cascaded-root\s+own-root(\s|$)"));
         await Expect(Bar("ash-params-2", "bottom")).ToHaveCSSAsync("height", "12px");
         await Expect(Main("ash-params-2")).ToHaveCSSAsync("scroll-padding-top", "11px");
     }
