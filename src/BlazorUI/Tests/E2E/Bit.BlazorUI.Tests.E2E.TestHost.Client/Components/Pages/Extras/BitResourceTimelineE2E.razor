@@ -3,6 +3,14 @@
 
 <PageTitle>BitResourceTimeline E2E</PageTitle>
 
+@* The page's own buttons wrap onto a second line, where the browser's default button, under 24px tall, sits too close
+   to the one above or below it for the target size WCAG 2.5.8 asks of it. *@
+<style>
+    .e2e-rtm-actions > button {
+        min-height: 24px;
+    }
+</style>
+
 @* The everyday timeline: three resource rows over four fixed days of March 2025 (UTC, en-US, so the axis and every
    announcement read the same wherever the tests run), drawn by the HTML renderer so each bar is an element of its own
    (data-bar-id) a test can find and measure. Everything the timeline reports - the selection, the clicks, the right
