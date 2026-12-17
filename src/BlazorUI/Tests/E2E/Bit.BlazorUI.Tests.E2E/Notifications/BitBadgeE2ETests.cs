@@ -1008,8 +1008,10 @@ public class BitBadgeE2ETests : E2ETestBase
         await Expect(Page.Locator("#dir-rtl")).ToHaveAttributeAsync("dir", "rtl");
         await Expect(Page.Locator("#dir-rtl")).ToHaveClassAsync(HasClass("bit-rtl"));
 
-        var autoId = await Page.Locator(".no-id-badge").GetAttributeAsync("id");
-        Assert.IsFalse(string.IsNullOrWhiteSpace(autoId), "A badge without an Id gets a unique one.");
+        // A badge given no Id renders none, unless AutoId asks for one of its own.
+        await Expect(Page.Locator(".no-id-badge")).Not.ToHaveAttributeAsync("id", new System.Text.RegularExpressions.Regex(".*"));
+        var autoId = await Page.Locator(".auto-id-badge").GetAttributeAsync("id");
+        Assert.IsFalse(string.IsNullOrWhiteSpace(autoId), "A badge with AutoId gets a unique id.");
     }
 
     [TestMethod]
