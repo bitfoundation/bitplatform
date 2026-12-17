@@ -7,7 +7,7 @@
 
 <DemoPage Name="DiffViewer"
           SecondaryNames="@(["DiffEditor", "Diff", "Compare"])"
-          Description="BitDiffViewer shows how one text became another: side by side or inline, highlighted in the language of the text, with the added, removed and changed lines marked and the changed words inside a changed line marked again. The comparison, the highlighting and the rows are made in .NET, so a prerendered page shows the whole comparison, and only the rows in view of a long text are drawn."
+          Description="BitDiffViewer shows how one text became another: side by side or inline, highlighted in the language of the text, with the added, removed and changed lines marked and the changed words inside a changed line marked again. The comparison, the highlighting and the rows are made in .NET, and only the rows in view of a long text are drawn: a prerendered page shows the first rows of a long comparison, and the rest as the page turns interactive and is scrolled, while a page rendered by static SSR shows every row."
           Parameters="componentParameters"
           CssVariables="componentCssVariables"
           SubClasses="componentSubClasses"
@@ -129,7 +129,8 @@
         <DemoExample Title="Long texts" RazorCode="@example8RazorCode" CsharpCode="@example8CsharpCode" Id="example8">
             <div>
                 Only the rows in view are drawn, so a comparison of 10,000 lines scrolls as lightly as one of ten. Each side
-                scrolls sideways on its own, by the scroll bar under it or a sideways wheel or swipe over it.
+                scrolls sideways on its own, by the scroll bar under it (focused, by the arrow keys too) or a sideways wheel or
+                swipe over it.
             </div>
             <br />
             <div class="example-content">

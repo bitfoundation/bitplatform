@@ -49,44 +49,76 @@
                 <div style="@Styles?.NoChanges" class="bit-dfv-noc @Classes?.NoChanges">@(NoChangesText ?? Words.NoChanges)</div>
             }
 
-            @* The rows of the comparison, of which only the ones in view are drawn: each says where it is among all of
-               them (aria-rowindex), so a screen reader counts them as the grid's whole. *@
-            <BitVirtualize TItem="_BitDiffViewerRow"
-                           Items="_rows"
-                           ItemSize="RowHeight"
-                           Role="grid"
-                           ItemRole="row"
-                           ItemAttributes="_rowAttributes"
-                           ItemTemplate="_renderRow"
-                           AriaLabel="@GridLabel"
-                           aria-readonly="true"
-                           aria-rowcount="@_rows.Count"
-                           Class="@($"bit-dfv-lst {Classes?.List}")"
-                           Style="@Styles?.List"
-                           Classes="_listClasses"
-                           Styles="_listStyles" />
+            @if (_static)
+            {
+                @* Rendered statically, no script ever draws more rows or scrolls a side, so every row is drawn and each
+                   line wraps rather than overflowing its side. *@
+                <div id="@GridId"
+                     role="grid"
+                     aria-label="@GridLabel"
+                     aria-readonly="true"
+                     aria-rowcount="@_rows.Count"
+                     style="@Styles?.List"
+                     class="bit-dfv-lst bit-dfv-stl @Classes?.List">
+                    @foreach (var row in _rows)
+                    {
+                        <div role="row" aria-rowindex="@(row.Index + 1)" style="@Styles?.Row" class="@_listClasses.Item">
+                            @_renderRow(row)
+                        </div>
+                    }
+                </div>
+            }
+            else
+            {
+                @* The rows of the comparison, of which only the ones in view are drawn: each says where it is among all of
+                   them (aria-rowindex), so a screen reader counts them as the grid's whole. *@
+                <BitVirtualize TItem="_BitDiffViewerRow"
+                               Id="@GridId"
+                               Items="_rows"
+                               ItemSize="RowHeight"
+                               Role="grid"
+                               ItemRole="row"
+                               ItemAttributes="_rowAttributes"
+                               ItemTemplate="_renderRow"
+                               AriaLabel="@GridLabel"
+                               aria-readonly="true"
+                               aria-rowcount="@_rows.Count"
+                               Class="@($"bit-dfv-lst {Classes?.List}")"
+                               Style="@Styles?.List"
+                               Classes="_listClasses"
+                               Styles="_listStyles" />
 
-            @* A scroll bar per side, as wide as its longest line: its scroll moves that side's text (the script). The
-               wheel and a swipe over a side scroll it too, so the bars are left out of the tab order and of what a
-               screen reader reads. *@
-            <div class="bit-dfv-hsr" aria-hidden="true">
-                @if (sideBySide)
-                {
-                    @RenderScrollBar("o", "bit-dfv-hso", _original.Width)
-                    @RenderScrollBar("n", "bit-dfv-hsn", _modified.Width)
-                }
-                else
-                {
-                    @RenderScrollBar("i", "bit-dfv-hsi", Math.Max(_original.Width, _modified.Width))
-                }
-            </div>
+                @* A scroll bar per side, as wide as its longest line: its scroll moves that side's text (the script), and so
+                   does a sideways wheel or swipe over the side. Each bar is in the tab order and named, so the keyboard
+                   scrolls its side with the arrow keys. *@
+                <div class="bit-dfv-hsr">
+                    @if (sideBySide)
+                    {
+                        @RenderScrollBar("o", "bit-dfv-hso", ScrollColumns(_original), ScrollLabel(OriginalTitle ?? Words.Original))
+                        @RenderScrollBar("n", "bit-dfv-hsn", ScrollColumns(_modified), ScrollLabel(ModifiedTitle ?? Words.Modified))
+                    }
+                    else
+                    {
+                        @RenderScrollBar("i", "bit-dfv-hsi", Math.Max(ScrollColumns(_original), ScrollColumns(_modified)), Words.ScrollLinesSideways)
+                    }
+                </div>
+            }
         </div>
     }
 </div>
 
 @code {
-    private RenderFragment RenderScrollBar(string side, string sideClass, int columns) =>
-        @<div tabindex="-1"
+    // The script keeps aria-valuenow at the bar's scroll, in percent of how far it scrolls; a render leaves it as the
+    // script set it, since the value rendered never changes.
+    private RenderFragment RenderScrollBar(string side, string sideClass, int columns, string label) =>
+        @<div tabindex="0"
+              role="scrollbar"
+              aria-label="@label"
+              aria-controls="@GridId"
+              aria-orientation="horizontal"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="0"
               data-bit-dfv-side="@side"
               style="@Styles?.ScrollBar"
               class="bit-dfv-hsb @sideClass @Classes?.ScrollBar">

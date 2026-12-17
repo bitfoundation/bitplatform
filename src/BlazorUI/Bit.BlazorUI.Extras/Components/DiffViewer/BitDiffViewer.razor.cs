@@ -9,10 +9,11 @@ namespace Bit.BlazorUI;
 /// </summary>
 /// <remarks>
 /// The comparison is <see cref="BitDiff.Compare"/>'s, made in .NET as the viewer renders, and so are the highlighting and
-/// the rows: a prerendered or statically rendered viewer shows the whole comparison, and needs no script to be read. The
-/// lines are virtualized (a <see cref="BitVirtualize{TItem}"/> of one row per line of the comparison), so a long text draws
-/// only the rows in view; each row is one line high (<see cref="LineHeight"/>), and each side scrolls sideways on its own,
-/// by the scroll bar under it.
+/// the rows. An interactive viewer virtualizes its lines (a <see cref="BitVirtualize{TItem}"/> of one row per line of the
+/// comparison), so a long text draws only the rows in view - a prerendered one shows its first rows, and the rest as it
+/// turns interactive and is scrolled; each row is one line high (<see cref="LineHeight"/>), and each side scrolls sideways
+/// on its own, by the scroll bar under it. A viewer rendered by static SSR draws every row, with its long lines wrapped,
+/// and needs no script to be read.
 /// <br />
 /// The viewer is read-only: it shows the texts, never takes typing. Added and removed lines are said in words to a screen
 /// reader and drawn with a + or a - beside them, never by their color alone.
@@ -55,7 +56,12 @@ public partial class BitDiffViewer : BitComponentBase
     private BitVirtualizeClassStyles _listClasses = new() { Item = "bit-dfv-row" };
     private BitVirtualizeClassStyles? _listStyles;
 
-    private bool _scriptSetUp;
+    // Whether the viewer is rendered by static SSR, where every row is drawn and no script runs.
+    private bool _static;
+    // The setup of the script, which a dispose waits for: it may still be loading the script.
+    private Task? _setup;
+    // Whether the View changed since the last render: the scroll bars drawn for it start unscrolled.
+    private bool _resyncScroll;
     private readonly Func<_BitDiffViewerRow, IReadOnlyDictionary<string, object>?> _rowAttributes;
     private readonly RenderFragment<_BitDiffViewerRow> _renderRow;
 
@@ -193,6 +199,9 @@ public partial class BitDiffViewer : BitComponentBase
     private string GridLabel => AriaLabel ?? string.Format(CultureInfo.CurrentCulture, Words.Comparison,
                                                            OriginalTitle ?? Words.Original, ModifiedTitle ?? Words.Modified);
 
+    // The id of the grid, which the scroll bars name as what they scroll.
+    private string GridId => $"{_Id}-grd";
+
 
 
     protected override string RootElementClass => "bit-dfv";
@@ -219,6 +228,15 @@ public partial class BitDiffViewer : BitComponentBase
         parts.Add(GutterWidth);
     }
 
+    protected override void OnInitialized()
+    {
+        // Of the two renders that are not interactive, a static one has no render mode, and a prerender has the one of the
+        // interactive render that follows it, which draws the rest of the rows.
+        _static = IsStaticRender(_js) && AssignedRenderMode is null;
+
+        base.OnInitialized();
+    }
+
     protected override void OnParametersSet()
     {
         Compare();
@@ -237,10 +255,16 @@ public partial class BitDiffViewer : BitComponentBase
     {
         await base.OnAfterRenderAsync(firstRender);
 
-        if (_scriptSetUp is false && IsDisposed is false)
+        if (_setup is null && IsDisposed is false)
         {
-            _scriptSetUp = true;
-            await _js.BitDiffViewerSetup(UniqueId, RootElement);
+            _resyncScroll = false;
+            _setup = _js.BitDiffViewerSetup(UniqueId, RootElement).AsTask();
+            await _setup;
+        }
+        else if (_resyncScroll && _setup is not null && IsDisposed is false)
+        {
+            _resyncScroll = false;
+            await _js.BitDiffViewerSync(UniqueId);
         }
 
         if (_unreported is { } result)
@@ -254,15 +278,19 @@ public partial class BitDiffViewer : BitComponentBase
     {
         if (IsDisposed || disposing is false) return;
 
-        if (_scriptSetUp)
+        if (_setup is { } setup)
         {
             try
             {
+                // A setup still loading the script when the viewer goes is waited for: a dispose sent before it ran would
+                // find nothing to undo, and the listeners it then added would keep the detached root.
+                await setup;
                 await _js.BitDiffViewerDispose(UniqueId);
             }
             catch (JSDisconnectedException) { } // the circuit is gone along with the listeners
             catch (OperationCanceledException) { } // the renderer is being torn down along with the component
             catch (ObjectDisposedException) { } // the JS runtime of a WebAssembly host may go first
+            catch (JSException) { } // the setup failed, where its failure was reported, and left nothing to undo
         }
 
         await base.DisposeAsync(disposing);
@@ -310,6 +338,10 @@ public partial class BitDiffViewer : BitComponentBase
     private void LayOutRows()
     {
         if (ReferenceEquals(_rowsResult, _result) && _rowsView == View) return;
+
+        // The bars of the new View start unscrolled, so the offsets the script set for the old ones are taken back after
+        // the render that draws them.
+        if (_rowsResult is not null && _rowsView != View) _resyncScroll = true;
 
         _rowsResult = _result;
         _rowsView = View;
@@ -372,6 +404,13 @@ public partial class BitDiffViewer : BitComponentBase
     // A row's place among all the rows, which a screen reader needs where only some of them are drawn.
     private static IReadOnlyDictionary<string, object>? RowAttributes(_BitDiffViewerRow row) =>
         new Dictionary<string, object>(1) { ["aria-rowindex"] = (row.Index + 1).ToString(CultureInfo.InvariantCulture) };
+
+    // How far a side's scroll bar scrolls, in columns: its longest line, or its last one and the note of its missing final
+    // line break after it, whichever is wider. The note is drawn in a smaller font, so a column per letter is room enough.
+    private int ScrollColumns(_BitDiffViewerSide side) =>
+        side.NotesNoNewline ? Math.Max(side.Width, side.LastWidth + 1 + Words.NoNewline.Length) : side.Width;
+
+    private string ScrollLabel(string side) => string.Format(CultureInfo.CurrentCulture, Words.ScrollSideways, side);
 
     // The width of the line numbers: as many digits as the longest number of either text, and none without them.
     private string GutterWidth

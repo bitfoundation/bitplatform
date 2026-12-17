@@ -33,6 +33,14 @@ public class BitDiffViewerStrings
     /// <summary>What screen readers hear before a line the modified text removed.</summary>
     public string Removed { get; set; } = "removed";
 
+    /// <summary>The name of the scroll bar that scrolls the lines sideways when they are inline, in one column.</summary>
+    public string ScrollLinesSideways { get; set; } = "Scroll the lines sideways";
+
+    /// <summary>
+    /// The name of the scroll bar under a side, with the name of that side's text ({0}), when they are side by side.
+    /// </summary>
+    public string ScrollSideways { get; set; } = "Scroll {0} sideways";
+
     /// <summary>What screen readers hear before a line both texts have.</summary>
     public string Unchanged { get; set; } = "unchanged";
 }

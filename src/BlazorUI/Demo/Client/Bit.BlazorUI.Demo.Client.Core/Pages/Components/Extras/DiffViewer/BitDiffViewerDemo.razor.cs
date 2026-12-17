@@ -188,6 +188,8 @@ public partial class BitDiffViewerDemo
                 new() { Name = "NoNewline", Type = "string", DefaultValue = "\"No newline at end of file\"", Description = "What follows the last line of a text that has no line break at its end, where that line changed." },
                 new() { Name = "Original", Type = "string", DefaultValue = "\"original\"", Description = "What the original text is called where it has no OriginalTitle." },
                 new() { Name = "Removed", Type = "string", DefaultValue = "\"removed\"", Description = "What screen readers hear before a line the modified text removed." },
+                new() { Name = "ScrollLinesSideways", Type = "string", DefaultValue = "\"Scroll the lines sideways\"", Description = "The name of the scroll bar that scrolls the lines sideways when they are inline, in one column." },
+                new() { Name = "ScrollSideways", Type = "string", DefaultValue = "\"Scroll {0} sideways\"", Description = "The name of the scroll bar under a side, with the name of that side's text ({0}), when they are side by side." },
                 new() { Name = "Unchanged", Type = "string", DefaultValue = "\"unchanged\"", Description = "What screen readers hear before a line both texts have." },
             ]
         },
@@ -207,7 +209,7 @@ public partial class BitDiffViewerDemo
                 new() { Name = "Row", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for every row of the BitDiffViewer: a line of each side, or of one." },
                 new() { Name = "LineNumber", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for every cell of the line numbers (and the + and - markers) of the BitDiffViewer." },
                 new() { Name = "Text", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for every cell of the text of a line of the BitDiffViewer." },
-                new() { Name = "ScrollBar", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for each side's scroll bar under the lines of the BitDiffViewer, which scrolls that side's text sideways." },
+                new() { Name = "ScrollBar", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for each side's scroll bar under the lines of the BitDiffViewer, which scrolls that side's text sideways (by the arrow keys too, while it is focused)." },
             ]
         },
     ];
@@ -249,7 +251,7 @@ public partial class BitDiffViewerDemo
         new() { Name = "--bit-DiffViewer-max-height", DefaultValue = "30rem", Description = "Height past which the lines scroll." },
         new() { Name = "--bit-DiffViewer-font-family", DefaultValue = "--bit-tg-font-family-mono", Description = "Font of the lines and their numbers." },
         new() { Name = "--bit-DiffViewer-font-size", DefaultValue = "--bit-tg-fs-sm", Description = "Text size of the lines and their numbers." },
-        new() { Name = "--bit-DiffViewer-header-background", DefaultValue = "4% of --bit-clr-fg-pri", Description = "Background of the titles and the no-changes note." },
+        new() { Name = "--bit-DiffViewer-header-background", DefaultValue = "4% of --bit-clr-fg-pri", Description = "Background of the bar of the titles. The no-changes note is restyled through Styles.NoChanges and Classes.NoChanges." },
         new() { Name = "--bit-DiffViewer-header-color", DefaultValue = "--bit-clr-fg-sec", Description = "Text color of the titles and the no-changes note." },
         new() { Name = "--bit-DiffViewer-line-number-color", DefaultValue = "--bit-clr-fg-sec", Description = "The line numbers." },
         new() { Name = "--bit-DiffViewer-added-background", DefaultValue = "14% of --bit-clr-suc", Description = "Tint of an added line." },

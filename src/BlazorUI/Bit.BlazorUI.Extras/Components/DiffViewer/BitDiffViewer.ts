@@ -2,10 +2,10 @@
     // The sideways scroll of a BitDiffViewer (BL-55 §8). A row holds both sides, so a side cannot scroll on its own the way
     // a box does: each side has one scroll bar under the lines instead, as wide as its longest line, and its scroll moves
     // the text of that side's cells by a variable on the body (--bit-dfv-sxo, -sxn, -sxi), which costs no render. A
-    // sideways wheel or swipe over a side scrolls that side's bar. The bars and the code are laid out left to right
-    // whatever the page reads, so the offset is a plain scrollLeft.
+    // sideways wheel or touch swipe over a side scrolls that side's bar, and so do the arrow keys on the focused bar. The
+    // bars and the code are laid out left to right whatever the page reads, so the offset is a plain scrollLeft.
     export class DiffViewer {
-        private static _viewers = new Map<string, () => void>();
+        private static _viewers = new Map<string, { root: HTMLElement, stop: () => void }>();
 
         public static setup(id: string, root: HTMLElement) {
             DiffViewer.dispose(id);
@@ -16,10 +16,17 @@
             const onScroll = (e: Event) => {
                 const bar = e.target as HTMLElement | null;
                 if (!bar || !bar.classList || !bar.classList.contains('bit-dfv-hsb')) return;
-                const side = bar.getAttribute('data-bit-dfv-side');
-                const body = bar.closest('.bit-dfv-bdy') as HTMLElement | null;
-                if (!side || !body) return;
-                body.style.setProperty(`--bit-dfv-sx${side}`, `${Math.max(0, bar.scrollLeft)}px`);
+                DiffViewer.apply(bar);
+            };
+
+            // The bar of the side an event happened over, when that side has more to scroll to.
+            const barOf = (target: EventTarget | null) => {
+                const el = target as Element | null;
+                const cell = el && el.closest ? el.closest('[data-bit-dfv-side]') : null;
+                if (!cell || !root.contains(cell)) return null;
+                const side = cell.getAttribute('data-bit-dfv-side');
+                const bar = root.querySelector(`.bit-dfv-hsb[data-bit-dfv-side="${side}"]`) as HTMLElement | null;
+                return bar && bar.scrollWidth > bar.clientWidth ? bar : null;
             };
 
             const onWheel = (e: WheelEvent) => {
@@ -29,12 +36,8 @@
                 if (e.deltaMode === 1) delta *= 16;
                 else if (e.deltaMode === 2) delta *= 400;
 
-                const target = e.target as Element | null;
-                const cell = target && target.closest ? target.closest('[data-bit-dfv-side]') : null;
-                if (!cell || !root.contains(cell)) return;
-                const side = cell.getAttribute('data-bit-dfv-side');
-                const bar = root.querySelector(`.bit-dfv-hsb[data-bit-dfv-side="${side}"]`) as HTMLElement | null;
-                if (!bar || bar.scrollWidth <= bar.clientWidth) return;
+                const bar = barOf(e.target);
+                if (!bar) return;
 
                 const before = bar.scrollLeft;
                 bar.scrollLeft = before + delta;
@@ -42,20 +45,83 @@
                 if (bar.scrollLeft !== before) e.preventDefault();
             };
 
+            // A touch swipe over a side. Its cells leave a sideways pan to the script (touch-action: pan-y), so the moves
+            // of a finger panning sideways come here, and scroll the side's bar; a pan up or down is the list's own
+            // scroll, which cancels the pointer. A bar itself scrolls natively.
+            let drag: { id: number, x: number, left: number, bar: HTMLElement } | null = null;
+
+            const onPointerDown = (e: PointerEvent) => {
+                if (e.pointerType !== 'touch' || drag) return;
+                const target = e.target as Element | null;
+                if (!target || !target.closest || target.closest('.bit-dfv-hsb')) return;
+                const bar = barOf(target);
+                if (!bar) return;
+                drag = { id: e.pointerId, x: e.clientX, left: bar.scrollLeft, bar };
+            };
+
+            const onPointerMove = (e: PointerEvent) => {
+                if (!drag || e.pointerId !== drag.id) return;
+                drag.bar.scrollLeft = drag.left - (e.clientX - drag.x);
+            };
+
+            const onPointerEnd = (e: PointerEvent) => {
+                if (drag && e.pointerId === drag.id) drag = null;
+            };
+
             root.addEventListener('scroll', onScroll, true);
             root.addEventListener('wheel', onWheel, { passive: false });
+            root.addEventListener('pointerdown', onPointerDown);
+            root.addEventListener('pointermove', onPointerMove);
+            root.addEventListener('pointerup', onPointerEnd);
+            root.addEventListener('pointercancel', onPointerEnd);
 
-            DiffViewer._viewers.set(id, () => {
-                root.removeEventListener('scroll', onScroll, true);
-                root.removeEventListener('wheel', onWheel);
+            DiffViewer._viewers.set(id, {
+                root,
+                stop: () => {
+                    root.removeEventListener('scroll', onScroll, true);
+                    root.removeEventListener('wheel', onWheel);
+                    root.removeEventListener('pointerdown', onPointerDown);
+                    root.removeEventListener('pointermove', onPointerMove);
+                    root.removeEventListener('pointerup', onPointerEnd);
+                    root.removeEventListener('pointercancel', onPointerEnd);
+                    drag = null;
+                }
             });
         }
 
+        // After a render that drew new bars (a change of the View, whose bars start unscrolled), sets each side's offset to
+        // the scroll of its bar, and takes back the offset of a side that has no bar any more.
+        public static sync(id: string) {
+            const viewer = DiffViewer._viewers.get(id);
+            if (!viewer) return;
+            const body = viewer.root.querySelector('.bit-dfv-bdy') as HTMLElement | null;
+            if (!body) return;
+
+            for (const side of ['o', 'n', 'i']) {
+                const bar = body.querySelector(`.bit-dfv-hsb[data-bit-dfv-side="${side}"]`) as HTMLElement | null;
+                if (bar) DiffViewer.apply(bar);
+                else body.style.removeProperty(`--bit-dfv-sx${side}`);
+            }
+        }
+
         public static dispose(id: string) {
-            const stop = DiffViewer._viewers.get(id);
-            if (!stop) return;
+            const viewer = DiffViewer._viewers.get(id);
+            if (!viewer) return;
             DiffViewer._viewers.delete(id);
-            stop();
+            viewer.stop();
+        }
+
+        // Moves a side's text to the scroll of its bar, and says how far the bar is scrolled, in percent.
+        private static apply(bar: HTMLElement) {
+            const side = bar.getAttribute('data-bit-dfv-side');
+            const body = bar.closest('.bit-dfv-bdy') as HTMLElement | null;
+            if (!side || !body) return;
+
+            const left = Math.max(0, bar.scrollLeft);
+            body.style.setProperty(`--bit-dfv-sx${side}`, `${left}px`);
+
+            const max = bar.scrollWidth - bar.clientWidth;
+            bar.setAttribute('aria-valuenow', String(max > 0 ? Math.round(Math.min(left, max) / max * 100) : 0));
         }
     }
 }

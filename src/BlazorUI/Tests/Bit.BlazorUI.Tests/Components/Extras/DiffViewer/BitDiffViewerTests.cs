@@ -299,6 +299,122 @@ public class BitDiffViewerTests : BunitTestContext
     }
 
     [TestMethod]
+    public void EachScrollBar_CountsAWideCharacterAsTwoColumns()
+    {
+        // Two ideographs, a fullwidth letter, and an emoji outside the basic plane after a narrow letter.
+        var viewer = RenderViewer("日本Ａ\n", "a😀\n");
+
+        Assert.AreEqual("width:6ch", viewer.Find(".bit-dfv-hso .bit-dfv-hsw").GetAttribute("style"));
+        Assert.AreEqual("width:3ch", viewer.Find(".bit-dfv-hsn .bit-dfv-hsw").GetAttribute("style"));
+
+        // A tab after a wide character goes on to the tab stop after its two columns.
+        viewer.Render(p => p.Add(c => c.Original, "日本語\tx\n"));
+        Assert.AreEqual("width:9ch", viewer.Find(".bit-dfv-hso .bit-dfv-hsw").GetAttribute("style"));
+    }
+
+    [TestMethod]
+    public void EachScrollBar_MakesRoomForTheNoNewlineNote_WhereItIsDrawn()
+    {
+        var viewer = RenderViewer("a\nb\n", "a\nbb", p => p.Add(c => c.Strings, new BitDiffViewerStrings { NoNewline = "no break" }));
+
+        Assert.AreEqual("width:1ch", viewer.Find(".bit-dfv-hso .bit-dfv-hsw").GetAttribute("style"), "The original has its line break.");
+        Assert.AreEqual("width:11ch", viewer.Find(".bit-dfv-hsn .bit-dfv-hsw").GetAttribute("style"), "The last line, a column, and the note.");
+
+        viewer.Render(p => p.Add(c => c.View, BitDiffView.Inline));
+        Assert.AreEqual("width:11ch", viewer.Find(".bit-dfv-hsi .bit-dfv-hsw").GetAttribute("style"));
+
+        // An unchanged last line is drawn with no note, so it takes no room.
+        viewer.Render(p =>
+        {
+            p.Add(c => c.Original, "x\nb");
+            p.Add(c => c.Modified, "a\nb");
+        });
+        Assert.AreEqual("width:1ch", viewer.Find(".bit-dfv-hsi .bit-dfv-hsw").GetAttribute("style"));
+    }
+
+    [TestMethod]
+    public void TheScrollBars_AreInTheTabOrder_NamedScrollBarsOfTheGrid()
+    {
+        var viewer = RenderViewer(Original, Modified, p =>
+        {
+            p.Add(c => c.Id, "cmp");
+            p.Add(c => c.OriginalTitle, "a/x.cs");
+        });
+
+        Assert.AreEqual("cmp-grd", viewer.Find("[role=grid]").Id);
+        Assert.IsNull(viewer.Find(".bit-dfv-hsr").GetAttribute("aria-hidden"));
+
+        var bars = viewer.FindAll(".bit-dfv-hsb");
+        Assert.AreEqual(2, bars.Count);
+        foreach (var bar in bars)
+        {
+            Assert.AreEqual("0", bar.GetAttribute("tabindex"));
+            Assert.AreEqual("scrollbar", bar.GetAttribute("role"));
+            Assert.AreEqual("horizontal", bar.GetAttribute("aria-orientation"));
+            Assert.AreEqual("cmp-grd", bar.GetAttribute("aria-controls"));
+            Assert.AreEqual("0", bar.GetAttribute("aria-valuenow"));
+        }
+        Assert.AreEqual("Scroll a/x.cs sideways", bars[0].GetAttribute("aria-label"));
+        Assert.AreEqual("Scroll modified sideways", bars[1].GetAttribute("aria-label"));
+
+        viewer.Render(p => p.Add(c => c.View, BitDiffView.Inline));
+        Assert.AreEqual("Scroll the lines sideways", viewer.Find(".bit-dfv-hsi").GetAttribute("aria-label"));
+    }
+
+    [TestMethod]
+    public void RenderedStatically_DrawsEveryRow_WithNoVirtualizedListAndNoScrollBars()
+    {
+        Context.SetRendererInfo(new RendererInfo("Static", isInteractive: false));
+
+        var original = string.Concat(Enumerable.Range(1, 1000).Select(i => $"line {i}\n"));
+        var viewer = RenderViewer(original, original.Replace("line 500\n", "line five hundred\n"));
+
+        var grid = viewer.Find("[role=grid]");
+        Assert.IsTrue(grid.ClassList.Contains("bit-dfv-stl"));
+        Assert.AreEqual("1000", grid.GetAttribute("aria-rowcount"));
+        Assert.AreEqual("Comparison of original and modified", grid.GetAttribute("aria-label"));
+
+        var rows = viewer.FindAll("[role=row]");
+        Assert.AreEqual(1000, rows.Count);
+        Assert.AreEqual("1000", rows[^1].GetAttribute("aria-rowindex"));
+        Assert.IsTrue(rows[499].QuerySelector(".bit-dfv-new")!.ClassList.Contains("bit-dfv-add"));
+
+        Assert.AreEqual(0, viewer.FindAll(".bit-vir").Count);
+        Assert.AreEqual(0, viewer.FindAll(".bit-dfv-hsb").Count);
+    }
+
+    [TestMethod]
+    public async Task ADispose_WhileTheSetupIsLoadingTheScript_WaitsForIt_AndThenTearsItDown()
+    {
+        var setup = Context.JSInterop.SetupVoid("BitBlazorUI.DiffViewer.setup", _ => true);
+        RenderViewer(Original, Modified);
+        Assert.AreEqual(1, setup.Invocations.Count);
+
+        var disposing = Context.DisposeComponentsAsync();
+        Assert.AreEqual(0, Context.JSInterop.Invocations.Count(i => i.Identifier == "BitBlazorUI.DiffViewer.dispose"));
+
+        setup.SetVoidResult();
+        await disposing;
+        Assert.AreEqual(1, Context.JSInterop.Invocations.Count(i => i.Identifier == "BitBlazorUI.DiffViewer.dispose"));
+    }
+
+    [TestMethod]
+    public void AChangeOfTheView_SyncsTheSidesOffsetsWithTheNewBars_OnlyThen()
+    {
+        var viewer = RenderViewer(Original, Modified);
+        Assert.AreEqual(0, Context.JSInterop.Invocations.Count(i => i.Identifier == "BitBlazorUI.DiffViewer.sync"));
+
+        viewer.Render(p => p.Add(c => c.View, BitDiffView.Inline));
+        Assert.AreEqual(1, Context.JSInterop.Invocations.Count(i => i.Identifier == "BitBlazorUI.DiffViewer.sync"));
+
+        viewer.Render(p => p.Add(c => c.Modified, Original));
+        Assert.AreEqual(1, Context.JSInterop.Invocations.Count(i => i.Identifier == "BitBlazorUI.DiffViewer.sync"));
+
+        viewer.Render(p => p.Add(c => c.View, BitDiffView.SideBySide));
+        Assert.AreEqual(2, Context.JSInterop.Invocations.Count(i => i.Identifier == "BitBlazorUI.DiffViewer.sync"));
+    }
+
+    [TestMethod]
     public async Task TheScript_IsSetUpOnce_AndDisposedWithTheViewer()
     {
         var viewer = RenderViewer(Original, Modified);

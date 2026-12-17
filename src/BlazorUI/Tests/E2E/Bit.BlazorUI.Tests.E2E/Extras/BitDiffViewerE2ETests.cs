@@ -6,8 +6,9 @@ namespace Bit.BlazorUI.Tests.E2E.Extras;
 /// BitDiffViewer (BL-55 stage 2) on /e2e/diffviewer, in every engine: the two sides of a changed line level in one row, the
 /// tints of the added and removed lines and of their changed words, the + and - beside them, the highlighting, the switch to
 /// inline, the titles and the summary of the comparison; a long comparison drawing only the rows in view, scrolled to its
-/// end, with each side scrolled sideways on its own by its bar and by a sideways wheel, and the rows moved through by the
-/// keyboard; the no-changes and empty states; and the original on the right of a comparison read right to left.
+/// end, with each side scrolled sideways on its own by its bar, by a sideways wheel and by the arrow keys on its focused
+/// bar, and the rows moved through by the keyboard; the text of new bars unscrolled after a switch of the view; the
+/// no-changes and empty states; and the original on the right of a comparison read right to left.
 /// </summary>
 [TestClass]
 [E2ERetry]
@@ -153,6 +154,52 @@ public class BitDiffViewerE2ETests : E2ETestBase
         await Expect(Page.Locator(later)).ToBeAttachedAsync();
         Assert.IsTrue((await BoxAsync(Page.Locator($"{later} .bit-dfv-old .bit-dfv-cod"))).X < oldStart - 150);
         Assert.IsTrue((await BoxAsync(Page.Locator($"{later} .bit-dfv-new .bit-dfv-cod"))).X < newStart - 60);
+    }
+
+    [TestMethod]
+    public async Task EachSidesBar_IsFocusable_AndTheArrowKeysScrollItsSide()
+    {
+        await OpenAsync(Url);
+
+        const string first = "#dfv-long .bit-dfv-row[aria-rowindex='1']";
+        var oldStart = (await BoxAsync(Page.Locator($"{first} .bit-dfv-old .bit-dfv-cod"))).X;
+        var newStart = (await BoxAsync(Page.Locator($"{first} .bit-dfv-new .bit-dfv-cod"))).X;
+
+        var oldBar = Page.Locator("#dfv-long .bit-dfv-hso");
+        await oldBar.FocusAsync();
+        await Expect(oldBar).ToBeFocusedAsync();
+        await Expect(oldBar).ToHaveAttributeAsync("role", "scrollbar");
+
+        for (var i = 0; i < 5; i++) await Page.Keyboard.PressAsync("ArrowRight");
+        await WaitForLeftOfAsync($"{first} .bit-dfv-old .bit-dfv-cod", oldStart - 20);
+        Assert.AreEqual(newStart, (await BoxAsync(Page.Locator($"{first} .bit-dfv-new .bit-dfv-cod"))).X, 0.5, "The other side stays where it was.");
+        Assert.AreNotEqual("0", await oldBar.GetAttributeAsync("aria-valuenow"), "The bar says how far it is scrolled.");
+    }
+
+    [TestMethod]
+    public async Task SwitchingTheView_StartsTheTextOfItsNewBarsUnscrolled()
+    {
+        await OpenAsync(Url);
+
+        const string first = "#dfv-code .bit-dfv-row[aria-rowindex='5']";
+
+        // Narrow enough for the code to overflow its side, then scrolled.
+        await Page.Locator("#dfv-code").EvaluateAsync("e => e.style.width = '420px'");
+        var oldBar = Page.Locator("#dfv-code .bit-dfv-hso");
+        await Page.WaitForFunctionAsync("() => { const e = document.querySelector('#dfv-code .bit-dfv-hso'); return e.scrollWidth > e.clientWidth; }");
+        var oldStart = (await BoxAsync(Page.Locator($"{first} .bit-dfv-old .bit-dfv-cod"))).X;
+        await oldBar.EvaluateAsync("e => e.scrollLeft = 40");
+        await WaitForLeftOfAsync($"{first} .bit-dfv-old .bit-dfv-cod", oldStart - 20);
+
+        // Inline and back: the new bars are unscrolled, and so is the text they move.
+        await Page.Locator("#dfv-inline").ClickAsync();
+        await Expect(Page.Locator("#dfv-code .bit-dfv-hsi")).ToBeAttachedAsync();
+        await Page.Locator("#dfv-inline").ClickAsync();
+        await Expect(Page.Locator("#dfv-code .bit-dfv-hso")).ToBeAttachedAsync();
+
+        Assert.AreEqual(0, await Page.Locator("#dfv-code .bit-dfv-hso").EvaluateAsync<double>("e => e.scrollLeft"));
+        await Page.WaitForFunctionAsync("([s, x]) => { const e = document.querySelector(s); return !!e && Math.abs(e.getBoundingClientRect().left - x) < 0.5; }",
+                                        new object[] { $"{first} .bit-dfv-old .bit-dfv-cod", (double)oldStart });
     }
 
     [TestMethod]

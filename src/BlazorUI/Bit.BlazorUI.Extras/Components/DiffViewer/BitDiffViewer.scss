@@ -9,7 +9,7 @@
 //   --bit-DiffViewer-max-height                 height past which the lines scroll            (default: 30rem)
 //   --bit-DiffViewer-font-family                font of the lines and their numbers           (default: $tg-font-family-mono)
 //   --bit-DiffViewer-font-size                  text size of the lines and their numbers      (default: $tg-fs-sm)
-//   --bit-DiffViewer-header-background          background of the titles and the no-changes note (default: 4% of $clr-fg-pri)
+//   --bit-DiffViewer-header-background          background of the bar of the titles           (default: 4% of $clr-fg-pri)
 //   --bit-DiffViewer-header-color               text color of the titles and the no-changes note (default: $clr-fg-sec)
 //   --bit-DiffViewer-line-number-color          the line numbers                              (default: $clr-fg-sec)
 //   --bit-DiffViewer-added-background           tint of an added line                         (default: 14% of $clr-suc)
@@ -169,6 +169,18 @@ $dfv-number-width: calc(var(--bit-dfv-gw, 1ch) + 4ch);
     scrollbar-gutter: stable;
 }
 
+// The list of a viewer rendered by static SSR, which draws every row and has no script to scroll a side sideways: it
+// scrolls up and down itself, and a long line wraps, its row growing with it.
+.bit-dfv-stl {
+    overflow-y: auto;
+    overflow-x: hidden;
+
+    > .bit-dfv-row {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+}
+
 .bit-dfv-row {
     box-sizing: border-box;
     white-space: pre;
@@ -211,12 +223,14 @@ $dfv-number-width: calc(var(--bit-dfv-gw, 1ch) + 4ch);
 }
 
 // A cell of text. Code is written left to right whatever the page around it reads, so the line is laid out that way and
-// isolated from the surrounding direction (BitCodeBlock does the same).
+// isolated from the surrounding direction (BitCodeBlock does the same). A sideways touch pan over it is left to the script,
+// which scrolls the side's bar with it.
 .bit-dfv-cel {
     min-width: 0;
     overflow: hidden;
     tab-size: 4;
     direction: ltr;
+    touch-action: pan-y pinch-zoom;
     unicode-bidi: isolate;
     padding-inline-start: spacing(1);
 }
@@ -274,13 +288,18 @@ $dfv-number-width: calc(var(--bit-dfv-gw, 1ch) + 4ch);
 }
 
 // A scroll bar per side, under its column of text, as wide as its longest line (the C# writes the width in ch, so it is
-// laid out in the font of the lines).
+// laid out in the font of the lines). It is focusable, and the arrow keys scroll it; its row clips what is outside it, so
+// its focus ring is drawn inside it.
 .bit-dfv-hsb {
     min-width: 0;
     direction: ltr;
     overflow-x: auto;
     overflow-y: hidden;
     scrollbar-width: thin;
+
+    &:focus-visible {
+        @include focus-ring-inset($clr-pri-focus);
+    }
 }
 
 .bit-dfv-hso {
