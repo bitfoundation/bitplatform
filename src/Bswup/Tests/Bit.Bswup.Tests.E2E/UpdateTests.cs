@@ -99,7 +99,8 @@ public class UpdateTests : BswupTest
     [TestMethod]
     public async Task A_failed_update_leaves_the_running_app_and_its_cache_alone()
     {
-        AllowConsoleError("install error");
+        AllowAssetFetchFailure("harness-version.txt");
+        AllowConsoleError("Install aborted");
 
         await InstallReadyAsync();
         var original = await Session.ManifestAsync(AppPath);
