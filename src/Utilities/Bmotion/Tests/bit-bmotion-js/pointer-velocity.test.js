@@ -32,6 +32,17 @@ describe('pointerVelocity', () => {
         expect(v.read(250, 16)).toEqual({ x: 0, y: 0 });
     });
 
+    it('counts a move that is the only one in the window', () => {
+        // Moves 60 ms apart, as on a busy main thread, let go 70 ms after the last: the window holds that move alone,
+        // and the pointer was where the move before left it when the window began.
+        const v = pointerVelocity();
+        v.reset(0, 0, 0);
+        v.add(33, 0, 60);
+        v.add(66, 0, 120);
+        v.add(100, 0, 180);
+        expect(v.read(250, 1000).x).toBeCloseTo(340, 0); // 34 px in the last 100 ms
+    });
+
     it('slows as the pointer slows before it lets go', () => {
         // Moving fast, then held still 60 ms: the window counts the stillness too.
         const v = pointerVelocity();

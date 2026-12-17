@@ -161,9 +161,18 @@ public sealed partial class FidelityTests : BmotionPageTest
     {
         await ExpectEventAsync("armed:handoff");
 
-        // Send it right, and while it is still accelerating send it back.
-        await ClickAsync("handoff-right");
-        var takeover = await RetargetAsync("#handoff", "handoff-left");
+        // Send it right, and while it is still accelerating send it back. A retarget the engine takes up only once the
+        // element has passed its target (x 300), where the soft spring turns round, has little speed to carry - a slow
+        // runner can take that long - and is tried again.
+        IReadOnlyList<(double Time, double X)> takeover;
+        for (var attempt = 1; ; attempt++)
+        {
+            await ClickAsync("handoff-right");
+            takeover = await RetargetAsync("#handoff", "handoff-left");
+            if (takeover[0].X < 300) break;
+            Assert.IsTrue(attempt < 3, $"The retarget took hold at x {takeover[0].X:0}, past the target, {attempt} times.");
+            await WaitForStateAsync("#handoff", "s => Math.abs(s.x) < 1");
+        }
 
         // The spring is still accelerating towards 300 when it is sent back, so one restarted from rest turns round at
         // once: no keyframe of the animation that takes over lies further right than its first. One that inherits its

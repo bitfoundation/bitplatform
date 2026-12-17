@@ -1058,6 +1058,8 @@ public sealed partial class BmotionAnimationEngine : IAsyncDisposable
         IReadOnlyCollection<string>? stylesheetKeys = null, Func<bool>? isCurrent = null,
         bool yieldsToExit = false, object? owner = null, IReadOnlyDictionary<string, object?>? owners = null)
     {
+        // The velocities it takes over are judged as of now, however long the reads and the building below take.
+        long startedAt = Environment.TickCount64;
         if (claim) state.Claim(values.Keys);
 
         // Reported parts need an end to watch, even when the caller doesn't wait for one.
@@ -1131,7 +1133,7 @@ public sealed partial class BmotionAnimationEngine : IAsyncDisposable
         bool browserDeclined = false;
         if (browserValues is not null)
         {
-            offload = await TryBuildBrowserPlanAsync(state, browserValues, transition);
+            offload = await TryBuildBrowserPlanAsync(state, browserValues, transition, startedAt);
             if (!IsLive(elementId, state))
             {
                 tcs?.TrySetResult(false);
@@ -1189,7 +1191,7 @@ public sealed partial class BmotionAnimationEngine : IAsyncDisposable
             }
             RegisterWaapiPlan(elementId, state, offload.Plan);
             foreach (var key in offload.Plan.Keys) state.StartWritten(key);
-            _ = SuperviseOffloadAsync(elementId, state, browserValues!, transition, offload, offload.Plan.Completion);
+            _ = SuperviseOffloadAsync(elementId, state, browserValues!, transition, offload, offload.Plan.Completion, startedAt);
         }
 
         if (loopValues is not null)
@@ -1205,7 +1207,7 @@ public sealed partial class BmotionAnimationEngine : IAsyncDisposable
                 tcs?.TrySetResult(false);
                 return;
             }
-            state.AnimateTo(loopValues, transition, loopPart);
+            state.AnimateTo(loopValues, transition, loopPart, startedAt);
         }
 
         // Noted once whatever plays them is running (starting it forgets an earlier landing on the same keys).
@@ -1406,15 +1408,16 @@ public sealed partial class BmotionAnimationEngine : IAsyncDisposable
     /// caller then runs the animation on the frame loop.
     /// </summary>
     private async ValueTask<WaapiOffload?> TryBuildBrowserPlanAsync(
-        BmotionElementAnimationState state, Dictionary<string, object?> values, BmotionTransitionConfig? transition)
+        BmotionElementAnimationState state, Dictionary<string, object?> values, BmotionTransitionConfig? transition,
+        long handoffAsOfMs)
     {
         var config = transition ?? new BmotionTransitionConfig();
         // Per-property transitions that all resolve to one (a reduced-motion fade keeps only opacity, with its
         // normal transition) are just that one transition.
         config = SharedTransition(values, config) ?? config;
-        return await TryBuildTimelineAsync(state, values, config)
+        return await TryBuildTimelineAsync(state, values, config, handoffAsOfMs)
             ?? TryBuildKeyframesTimeline(state, values, config)
-            ?? TryBuildSampled(state, values, config);
+            ?? TryBuildSampled(state, values, config, handoffAsOfMs);
     }
 
     /// <summary>
@@ -1446,7 +1449,8 @@ public sealed partial class BmotionAnimationEngine : IAsyncDisposable
     /// engine does.
     /// </summary>
     private async ValueTask<WaapiOffload?> TryBuildTimelineAsync(
-        BmotionElementAnimationState state, Dictionary<string, object?> values, BmotionTransitionConfig config)
+        BmotionElementAnimationState state, Dictionary<string, object?> values, BmotionTransitionConfig config,
+        long handoffAsOfMs)
     {
         if (config.Properties is { Count: > 0 } perKey && values.Keys.Any(perKey.ContainsKey)) return null;
         if (config.Eases is not null) return null;
@@ -1468,7 +1472,7 @@ public sealed partial class BmotionAnimationEngine : IAsyncDisposable
             {
                 if (!TryNumericEndpoints(state, key, raw, out double from, out double to, out bool current)) return null;
                 // A spring that inherits velocity plays a curve of its own on every key.
-                if (config.Type == BmotionTransitionType.Spring && state.HandoffVelocity(key) != 0) return null;
+                if (config.Type == BmotionTransitionType.Spring && state.HandoffVelocity(key, handoffAsOfMs) != 0) return null;
                 numeric[key] = (from, to);
                 fromIsCurrent &= current;
             }
@@ -1861,7 +1865,8 @@ public sealed partial class BmotionAnimationEngine : IAsyncDisposable
     /// repeat, per-property transitions that repeat forever, or more than <see cref="BmotionFrameRecorder.MaxMs"/>.
     /// </summary>
     private WaapiOffload? TryBuildSampled(
-        BmotionElementAnimationState state, Dictionary<string, object?> values, BmotionTransitionConfig config)
+        BmotionElementAnimationState state, Dictionary<string, object?> values, BmotionTransitionConfig config,
+        long handoffAsOfMs)
     {
         bool perKey = config.Properties is { Count: > 0 } properties && values.Keys.Any(properties.ContainsKey);
         if (perKey && values.Keys.Any(k => config.Properties!.TryGetValue(k, out var c) && c.IsInfiniteRepeat)) return null;
@@ -1885,7 +1890,7 @@ public sealed partial class BmotionAnimationEngine : IAsyncDisposable
         }
 
         BmotionFrameRecorder.Recording? recording;
-        try { recording = BmotionFrameRecorder.Record(state, values, record, holdMs); }
+        try { recording = BmotionFrameRecorder.Record(state, values, record, holdMs, handoffAsOfMs: handoffAsOfMs); }
         catch { return null; } // a value the drivers reject (non-finite config) - the frame loop reports it
         if (recording is null || recording.FrameCount < 2) return null;
 
@@ -2144,7 +2149,8 @@ public sealed partial class BmotionAnimationEngine : IAsyncDisposable
     /// <summary>
     /// Starts compositor playback for an already-registered plan and settles state / the
     /// completion source when it finishes, is interrupted, or fails to start (falling back to
-    /// the rAF / instant path in that last case).
+    /// the rAF / instant path in that last case). <paramref name="startedAtMs"/> is when the animation was started,
+    /// which the replay judges the velocities it takes over by, as the recording did.
     /// </summary>
     private async Task SuperviseOffloadAsync(
         string elementId,
@@ -2152,7 +2158,8 @@ public sealed partial class BmotionAnimationEngine : IAsyncDisposable
         Dictionary<string, object?> values,
         BmotionTransitionConfig? transition,
         WaapiOffload offload,
-        TaskCompletionSource<bool>? tcs)
+        TaskCompletionSource<bool>? tcs,
+        long startedAtMs)
     {
         bool finished;
         try { finished = await _interop.PlayWaapiAnimationAsync(elementId, offload.Plan.Token, offload.Keyframes, offload.Timing); }
@@ -2198,7 +2205,7 @@ public sealed partial class BmotionAnimationEngine : IAsyncDisposable
                     tcs?.TrySetResult(false);
                     return;
                 }
-                state.AnimateTo(values, transition, tcs);
+                state.AnimateTo(values, transition, tcs, startedAtMs);
                 await EnsureTickingAsync(elementId, state);
             }
             catch
