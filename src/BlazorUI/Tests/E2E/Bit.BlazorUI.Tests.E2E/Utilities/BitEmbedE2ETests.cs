@@ -141,13 +141,14 @@ public class BitEmbedE2ETests : E2ETestBase
         var errorsBeforeTheProbe = ConsoleErrors.Count;
         Assert.IsTrue(await Frame("emb-sandboxed").EvaluateAsync<bool>("el => el.contentDocument === null"), "a fully sandboxed frame is cross-origin");
 
-        // WebKit logs the read it refused as a console error of its own: only that one is let through.
+        // WebKit logs the read it refused as a console error of its own: only those entries are let through, and any
+        // other console error, before or after them, still fails the test.
         if (IsWebKit)
         {
             await CatchUpWithThePageAsync();
             var probeErrors = ConsoleErrors.Skip(errorsBeforeTheProbe).ToList();
             Assert.IsTrue(probeErrors.All(error => error.StartsWith("Sandbox access violation:", StringComparison.Ordinal)), string.Join(Environment.NewLine, probeErrors));
-            AllowConsoleErrors = errorsBeforeTheProbe == 0;
+            ExpectConsoleErrors(errorsBeforeTheProbe, errorsBeforeTheProbe + probeErrors.Count);
         }
     }
 
