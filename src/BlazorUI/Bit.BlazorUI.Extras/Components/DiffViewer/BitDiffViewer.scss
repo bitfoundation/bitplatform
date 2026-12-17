@@ -1,0 +1,400 @@
+﻿@import '../../../Bit.BlazorUI/Styles/functions.scss';
+
+// Public CSS variables, read with a fallback and never declared here, so a value set on :root re-skins every diff viewer
+// and one set on the Style of an instance re-skins that one (a viewer holds no other one):
+//   --bit-DiffViewer-background                 background of the viewer                      (default: $clr-bg-pri)
+//   --bit-DiffViewer-color                      text color of the lines                       (default: $clr-fg-pri)
+//   --bit-DiffViewer-border-color               border of the viewer and under its header     (default: $clr-brd-sec)
+//   --bit-DiffViewer-radius                     corner radius of the viewer                   (default: $shp-radius-surface)
+//   --bit-DiffViewer-max-height                 height past which the lines scroll            (default: 30rem)
+//   --bit-DiffViewer-font-family                font of the lines and their numbers           (default: $tg-font-family-mono)
+//   --bit-DiffViewer-font-size                  text size of the lines and their numbers      (default: $tg-fs-sm)
+//   --bit-DiffViewer-header-background          background of the bar of the titles           (default: 4% of $clr-fg-pri)
+//   --bit-DiffViewer-header-color               text color of the titles and the no-changes note (default: $clr-fg-sec)
+//   --bit-DiffViewer-line-number-color          the line numbers                              (default: $clr-fg-sec)
+//   --bit-DiffViewer-added-background           tint of an added line                         (default: 14% of $clr-suc)
+//   --bit-DiffViewer-removed-background         tint of a removed line                        (default: 14% of $clr-err)
+//   --bit-DiffViewer-added-word-background      tint of a changed word in an added line       (default: 32% of $clr-suc)
+//   --bit-DiffViewer-removed-word-background    tint of a changed word in a removed line      (default: 32% of $clr-err)
+//   --bit-DiffViewer-filler-background          the empty side opposite a line the other side has alone (default: 4% of $clr-fg-pri)
+//   --bit-DiffViewer-added-marker-color         the + beside an added line                    (default: $clr-suc-fg)
+//   --bit-DiffViewer-removed-marker-color       the - beside a removed line                   (default: $clr-err-fg)
+//
+// The syntax colors are BitCodeBlock's and BitCodeEditor's: each kind of token a theme role's "-fg" color, legible on the
+// page in the light and in the dark scheme alike, or one of the neutral text colors. Set any of them to restyle that kind
+// of token alone:
+//   --bit-DiffViewer-keyword-color              keywords                                      (default: $clr-pri-fg)
+//   --bit-DiffViewer-type-color                 type names, lifetimes and labels              (default: $clr-suc-fg)
+//   --bit-DiffViewer-string-color               string and character literals                 (default: $clr-swr-fg)
+//   --bit-DiffViewer-number-color               numeric literals and colors                   (default: $clr-sec-fg)
+//   --bit-DiffViewer-comment-color              comments                                      (default: $clr-fg-ter with 15% of $clr-fg-pri)
+//   --bit-DiffViewer-function-color             function and command names                    (default: $clr-wrn-fg with 15% of $clr-fg-pri)
+//   --bit-DiffViewer-operator-color             operators                                     (default: $clr-fg-sec)
+//   --bit-DiffViewer-punctuation-color          punctuation                                   (default: $clr-fg-sec)
+//   --bit-DiffViewer-property-color             keys and properties (JSON, YAML, CSS)         (default: $clr-pri-fg)
+//   --bit-DiffViewer-tag-color                  markup tags                                   (default: $clr-err-fg)
+//   --bit-DiffViewer-attribute-color            markup attributes, annotations, options       (default: $clr-sec-fg)
+//   --bit-DiffViewer-constant-color             true, false, null and other constants         (default: $clr-sec-fg)
+//   --bit-DiffViewer-inserted-color             lines a diff adds (a patch shown as the text) (default: $clr-suc-fg)
+//   --bit-DiffViewer-deleted-color              lines a diff removes                          (default: $clr-err-fg)
+//   --bit-DiffViewer-meta-color                 preprocessor lines, diff headers              (default: $clr-fg-ter with 15% of $clr-fg-pri)
+//   --bit-DiffViewer-variable-color             variables written with a sigil ($name)        (default: the property color)
+
+// The private properties the C# writes into the inline style of the root (the LineHeight and the width of the line
+// numbers), reset on the root so a viewer never takes them from another one around it.
+$dfv-private-properties: lh, gw;
+
+// The sideways offset of each side's text, which the script writes on the body as a side scrolls.
+$dfv-bdy-private-properties: sxo, sxn, sxi;
+
+// The width of a cell of line numbers: a space, the digits of the longest number, a space, the + or - and a space.
+$dfv-number-width: calc(var(--bit-dfv-gw, 1ch) + 4ch);
+
+.bit-dfv {
+    @each $name in $dfv-private-properties {
+        --bit-dfv-#{$name}: initial;
+    }
+
+    min-width: 0;
+    display: flex;
+    overflow: hidden;
+    flex-direction: column;
+    box-sizing: border-box;
+    font-family: $tg-font-family;
+    color: var(--bit-DiffViewer-color, #{$clr-fg-pri});
+    max-height: var(--bit-DiffViewer-max-height, 30rem);
+    border-radius: var(--bit-DiffViewer-radius, #{$shp-radius-surface});
+    background-color: var(--bit-DiffViewer-background, #{$clr-bg-pri});
+    border: $shp-border-width $shp-border-style var(--bit-DiffViewer-border-color, #{$clr-brd-sec});
+}
+
+.bit-dfv-bdy {
+    @each $name in $dfv-bdy-private-properties {
+        --bit-dfv-#{$name}: initial;
+    }
+
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    font-size: var(--bit-DiffViewer-font-size, #{$tg-fs-sm});
+    font-family: var(--bit-DiffViewer-font-family, #{$tg-font-family-mono});
+}
+
+// The titles, the rows and the scroll bars share their columns: two of line numbers and two of text side by side, two of
+// line numbers and one of text inline. Each reserves the room of the list's scroll bar, so their columns stay level.
+.bit-dfv-hdr,
+.bit-dfv-row,
+.bit-dfv-hsr {
+    display: grid;
+    grid-template-columns: $dfv-number-width minmax(0, 1fr) $dfv-number-width minmax(0, 1fr);
+}
+
+.bit-dfv-inl {
+    .bit-dfv-hdr {
+        display: flex;
+    }
+
+    .bit-dfv-row,
+    .bit-dfv-hsr {
+        grid-template-columns: $dfv-number-width $dfv-number-width minmax(0, 1fr);
+    }
+}
+
+.bit-dfv-hdr,
+.bit-dfv-hsr {
+    flex-shrink: 0;
+    overflow: hidden;
+    scrollbar-gutter: stable;
+}
+
+.bit-dfv-hdr {
+    gap: 0 spacing(1);
+    align-items: center;
+    font-size: $tg-fs-xs;
+    font-family: $tg-font-family;
+    padding-block: spacing(0.5);
+    color: var(--bit-DiffViewer-header-color, #{$clr-fg-sec});
+    background-color: var(--bit-DiffViewer-header-background, #{translucent($clr-fg-pri, 4%)});
+    border-block-end: $shp-border-width $shp-border-style var(--bit-DiffViewer-border-color, #{$clr-brd-sec});
+}
+
+// Side by side, each title stands over its side: the columns of its numbers and of its text.
+.bit-dfv-ott,
+.bit-dfv-mtt {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    grid-column: span 2;
+    padding-inline: spacing(1);
+    font-weight: $tg-fw-semibold;
+}
+
+.bit-dfv-inl .bit-dfv-ott,
+.bit-dfv-inl .bit-dfv-mtt {
+    padding-inline: 0;
+}
+
+.bit-dfv-inl .bit-dfv-ott {
+    padding-inline-start: spacing(1);
+}
+
+.bit-dfv-arw {
+    flex-shrink: 0;
+}
+
+.bit-dfv-noc,
+.bit-dfv-emp {
+    font-family: $tg-font-family;
+    color: var(--bit-DiffViewer-header-color, #{$clr-fg-sec});
+}
+
+.bit-dfv-noc {
+    flex-shrink: 0;
+    font-size: $tg-fs-xs;
+    padding: spacing(0.5) spacing(1);
+    border-block-end: $shp-border-width $shp-border-style var(--bit-DiffViewer-border-color, #{$clr-brd-sec});
+}
+
+.bit-dfv-emp {
+    padding: spacing(2);
+    font-size: $tg-fs-sm;
+}
+
+// The list scrolls up and down; sideways, each side's text is moved by its own scroll bar.
+.bit-dfv-lst {
+    flex: 1 1 auto;
+    min-height: 0;
+    scrollbar-gutter: stable;
+}
+
+// The list of a viewer rendered by static SSR, which draws every row and has no script to scroll a side sideways: it
+// scrolls up and down itself, and a long line wraps, its row growing with it.
+.bit-dfv-stl {
+    overflow-y: auto;
+    overflow-x: hidden;
+
+    > .bit-dfv-row {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+}
+
+.bit-dfv-row {
+    box-sizing: border-box;
+    white-space: pre;
+    line-height: var(--bit-dfv-lh, 20px);
+}
+
+// A cell of line numbers: the number at its end, then the + or -; never selected or copied with the text.
+.bit-dfv-lnc {
+    position: relative;
+    display: grid;
+    min-width: 0;
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+    padding-inline: 1ch;
+    column-gap: 1ch;
+    grid-template-columns: minmax(0, 1fr) 1ch;
+    color: var(--bit-DiffViewer-line-number-color, #{$clr-fg-sec});
+}
+
+.bit-dfv-lno {
+    grid-column: 1;
+    text-align: end;
+}
+
+.bit-dfv-mrk {
+    grid-column: 2;
+}
+
+.bit-dfv-rem > .bit-dfv-mrk {
+    color: var(--bit-DiffViewer-removed-marker-color, #{$clr-err-fg});
+}
+
+.bit-dfv-add > .bit-dfv-mrk {
+    color: var(--bit-DiffViewer-added-marker-color, #{$clr-suc-fg});
+}
+
+.bit-dfv-srt {
+    @include visually-hidden;
+}
+
+// A cell of text. Code is written left to right whatever the page around it reads, so the line is laid out that way and
+// isolated from the surrounding direction (BitCodeBlock does the same). A sideways touch pan over it is left to the script,
+// which scrolls the side's bar with it.
+.bit-dfv-cel {
+    min-width: 0;
+    overflow: hidden;
+    tab-size: 4;
+    direction: ltr;
+    touch-action: pan-y pinch-zoom;
+    unicode-bidi: isolate;
+    padding-inline-start: spacing(1);
+}
+
+.bit-dfv-cod {
+    display: inline-block;
+}
+
+.bit-dfv-old > .bit-dfv-cod {
+    margin-inline-start: calc(-1 * var(--bit-dfv-sxo, 0px));
+}
+
+.bit-dfv-new > .bit-dfv-cod {
+    margin-inline-start: calc(-1 * var(--bit-dfv-sxn, 0px));
+}
+
+.bit-dfv-txt > .bit-dfv-cod {
+    margin-inline-start: calc(-1 * var(--bit-dfv-sxi, 0px));
+}
+
+.bit-dfv-rem {
+    background-color: var(--bit-DiffViewer-removed-background, #{translucent($clr-err, 14%)});
+}
+
+.bit-dfv-add {
+    background-color: var(--bit-DiffViewer-added-background, #{translucent($clr-suc, 14%)});
+}
+
+.bit-dfv-fil {
+    background-color: var(--bit-DiffViewer-filler-background, #{translucent($clr-fg-pri, 4%)});
+}
+
+// A changed word: its tint, and the ins or del it is wrapped in, which some screen readers announce, without the
+// underline or the line through the browser draws for them.
+.bit-dfv-wrd {
+    text-decoration: none;
+    border-radius: $shp-radius-xs;
+}
+
+.bit-dfv-rem .bit-dfv-wrd {
+    background-color: var(--bit-DiffViewer-removed-word-background, #{translucent($clr-err, 32%)});
+}
+
+.bit-dfv-add .bit-dfv-wrd {
+    background-color: var(--bit-DiffViewer-added-word-background, #{translucent($clr-suc, 32%)});
+}
+
+.bit-dfv-eof {
+    user-select: none;
+    -webkit-user-select: none;
+    font-size: $tg-fs-xs;
+    margin-inline-start: 1ch;
+    font-family: $tg-font-family;
+    color: var(--bit-DiffViewer-line-number-color, #{$clr-fg-sec});
+}
+
+// A scroll bar per side, under its column of text, as wide as its longest line (the C# writes the width in ch, so it is
+// laid out in the font of the lines). It is focusable, and the arrow keys scroll it; its row clips what is outside it, so
+// its focus ring is drawn inside it.
+.bit-dfv-hsb {
+    min-width: 0;
+    direction: ltr;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: thin;
+
+    &:focus-visible {
+        @include focus-ring-inset($clr-pri-focus);
+    }
+}
+
+.bit-dfv-hso {
+    grid-column: 2;
+}
+
+.bit-dfv-hsn {
+    grid-column: 4;
+}
+
+.bit-dfv-hsi {
+    grid-column: 3;
+}
+
+.bit-dfv-hsw {
+    height: 1px;
+    box-sizing: content-box;
+    padding-inline: spacing(1);
+}
+
+// The tokens of the highlighted lines, told apart by their color alone: a weight or a style of their own would change
+// the width of a line and shift the columns below it.
+$dfv-quiet: color-mix(in srgb, #{$clr-fg-ter}, #{$clr-fg-pri} 15%);
+
+// Each kind is written out rather than generated, so every variable read is a literal the docs are checked against.
+.bit-dfv-kwd {
+    color: var(--bit-DiffViewer-keyword-color, #{$clr-pri-fg});
+}
+
+.bit-dfv-typ,
+.bit-dfv-lab {
+    color: var(--bit-DiffViewer-type-color, #{$clr-suc-fg});
+}
+
+.bit-dfv-str {
+    color: var(--bit-DiffViewer-string-color, #{$clr-swr-fg});
+}
+
+.bit-dfv-num {
+    color: var(--bit-DiffViewer-number-color, #{$clr-sec-fg});
+}
+
+.bit-dfv-cmt {
+    color: var(--bit-DiffViewer-comment-color, #{$dfv-quiet});
+}
+
+.bit-dfv-fnc {
+    color: var(--bit-DiffViewer-function-color, color-mix(in srgb, #{$clr-wrn-fg}, #{$clr-fg-pri} 15%));
+}
+
+.bit-dfv-opr {
+    color: var(--bit-DiffViewer-operator-color, #{$clr-fg-sec});
+}
+
+.bit-dfv-pnc {
+    color: var(--bit-DiffViewer-punctuation-color, #{$clr-fg-sec});
+}
+
+.bit-dfv-prp {
+    color: var(--bit-DiffViewer-property-color, #{$clr-pri-fg});
+}
+
+.bit-dfv-tag {
+    color: var(--bit-DiffViewer-tag-color, #{$clr-err-fg});
+}
+
+.bit-dfv-atr {
+    color: var(--bit-DiffViewer-attribute-color, #{$clr-sec-fg});
+}
+
+.bit-dfv-cst {
+    color: var(--bit-DiffViewer-constant-color, #{$clr-sec-fg});
+}
+
+.bit-dfv-ins {
+    color: var(--bit-DiffViewer-inserted-color, #{$clr-suc-fg});
+}
+
+.bit-dfv-del {
+    color: var(--bit-DiffViewer-deleted-color, #{$clr-err-fg});
+}
+
+.bit-dfv-met {
+    color: var(--bit-DiffViewer-meta-color, #{$dfv-quiet});
+}
+
+.bit-dfv-vrb {
+    color: var(--bit-DiffViewer-variable-color, var(--bit-DiffViewer-property-color, #{$clr-pri-fg}));
+}
+
+// Under forced colors the tints are gone: the + and - and the words a screen reader hears still tell the lines apart, and
+// a changed word is boxed.
+@media (forced-colors: active) {
+    .bit-dfv-wrd {
+        outline: 1px solid Highlight;
+        outline-offset: -1px;
+    }
+}
