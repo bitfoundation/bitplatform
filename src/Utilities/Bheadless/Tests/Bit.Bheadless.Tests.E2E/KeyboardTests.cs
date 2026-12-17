@@ -208,7 +208,9 @@ public sealed class KeyboardTests : DemoTest
     public async Task Command_palette_opens_with_Ctrl_K_filters_and_restores_focus()
     {
         var page = await OpenDemoAsync("/command");
-        var before = await page.EvaluateAsync<string?>("() => document.activeElement?.tagName");
+        // Not <body>: the browser moves the focus of a hidden element there on its own, restored or not.
+        var trigger = page.Locator($"{Content} button.cmd-trigger");
+        await trigger.FocusAsync();
         await page.Keyboard.PressAsync("Control+k");
         var dialog = page.Locator("[role=dialog]");
         await Expect(dialog).ToBeVisibleAsync();
@@ -219,7 +221,8 @@ public sealed class KeyboardTests : DemoTest
         await ExpectAccessibleAsync(page);
         await page.Keyboard.PressAsync("Escape");
         await Expect(dialog).ToBeHiddenAsync();
-        Assert.AreEqual(before, await page.EvaluateAsync<string?>("() => document.activeElement?.tagName"), "the focus was not restored");
+        // On Blazor Server the runtime gives the focus back a round trip after the render that hides the dialog.
+        await Expect(trigger).ToBeFocusedAsync();
     }
 
     [TestMethod]
