@@ -1,0 +1,61 @@
+﻿@page "/e2e/diffviewer"
+
+@* BitDiffViewer (BL-55 stage 2): a highlighted comparison of two versions of a C# file side by side, switched to inline by a
+   button; a long comparison of 10,000 lines with long lines, each side scrolling sideways on its own; two equal texts and
+   two empty ones; and a comparison read right to left. *@
+
+<PageTitle>BitDiffViewer E2E</PageTitle>
+
+<h1>BitDiffViewer</h1>
+
+<E2EStatus />
+
+<E2ESection Id="code" Title="A highlighted comparison">
+    <BitDiffViewer Id="dfv-code"
+                   Original="@CodeOriginal"
+                   Modified="@CodeModified"
+                   Language="csharp"
+                   View="_view"
+                   OriginalTitle="a/Greeter.cs"
+                   ModifiedTitle="b/Greeter.cs"
+                   OnChangesComputed="Summarize" />
+    <div>Summary: <span id="dfv-summary">@_summary</span></div>
+</E2ESection>
+
+@* The test's own control, outside the section an axe scan reads. *@
+<E2ESection Id="controls" Title="Its view">
+    <button type="button" id="dfv-inline" @onclick="() => _view = _view == BitDiffView.Inline ? BitDiffView.SideBySide : BitDiffView.Inline">Switch the view</button>
+</E2ESection>
+
+<E2ESection Id="long" Title="A long comparison">
+    <div style="width: 640px">
+        <BitDiffViewer Id="dfv-long" Original="@_longOriginal" Modified="@_longModified" />
+    </div>
+</E2ESection>
+
+<E2ESection Id="states" Title="No changes and nothing to compare">
+    <BitDiffViewer Id="dfv-same" Original="a&#10;b&#10;" Modified="a&#10;b&#10;" />
+    <BitDiffViewer Id="dfv-empty" EmptyText="Nothing to compare" />
+</E2ESection>
+
+<E2ESection Id="rtl" Title="Right to left">
+    <div dir="rtl">
+        <BitDiffViewer Id="dfv-rtl" Original="@("one\ntwo\n")" Modified="@("one\n2\n")" Dir="BitDir.Rtl" />
+    </div>
+</E2ESection>
+
+@code {
+    private const string CodeOriginal = "/* Greets the people\n   of the world. */\npublic class Greeter\n{\n    public string Greet(string name)\n    {\n        return \"Hello, \" + name;\n    }\n}\n";
+    private const string CodeModified = "/* Greets the people\n   of the world, by name. */\npublic class Greeter\n{\n    public string Greet(string name, bool shout = false)\n    {\n        var greeting = $\"Hello, {name}!\";\n        return shout ? greeting.ToUpperInvariant() : greeting;\n    }\n}\n";
+
+    private BitDiffView _view;
+    private string? _summary;
+
+    private void Summarize(BitDiffResult result) => _summary = $"{result.Changes.Count} +{result.AddedLines} -{result.RemovedLines}";
+
+    // 10,000 lines of about 120 characters; line 120 changed, line 5000 removed, and a line added after line 9990.
+    private static readonly string _longOriginal = string.Concat(Enumerable.Range(1, 10_000).Select(i => $"Line {i}: the quick brown fox jumps over the lazy dog, and then runs a long way off to the end of this long line.\n"));
+    private static readonly string _longModified = _longOriginal.Replace("Line 120: the quick", "Line 120: the slow")
+                                                                .Replace("Line 5000: the quick brown fox jumps over the lazy dog, and then runs a long way off to the end of this long line.\n", "")
+                                                                .Replace("Line 9990: the quick", "An added line\nLine 9990: the quick");
+}
