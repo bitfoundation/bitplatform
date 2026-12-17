@@ -138,7 +138,17 @@ public class BitEmbedE2ETests : E2ETestBase
         await Expect(Page.FrameLocator("#emb-attrs iframe").Locator("#inner")).ToBeVisibleAsync();
         await Expect(Frame("emb-sandboxed")).ToHaveAttributeAsync("sandbox", "");
         await Page.WaitForFunctionAsync("() => document.querySelector('#emb-sandboxed iframe').contentWindow !== null");
+        var errorsBeforeTheProbe = ConsoleErrors.Count;
         Assert.IsTrue(await Frame("emb-sandboxed").EvaluateAsync<bool>("el => el.contentDocument === null"), "a fully sandboxed frame is cross-origin");
+
+        // WebKit logs the read it refused as a console error of its own: only that one is let through.
+        if (IsWebKit)
+        {
+            await CatchUpWithThePageAsync();
+            var probeErrors = ConsoleErrors.Skip(errorsBeforeTheProbe).ToList();
+            Assert.IsTrue(probeErrors.All(error => error.StartsWith("Sandbox access violation:", StringComparison.Ordinal)), string.Join(Environment.NewLine, probeErrors));
+            AllowConsoleErrors = errorsBeforeTheProbe == 0;
+        }
     }
 
     // ---------- placeholder ----------
