@@ -1026,8 +1026,9 @@ public class BitMarkdownViewerE2ETests : E2ETestBase
         await root.FocusAsync();
         await Expect(root).ToBeFocusedAsync();
 
-        // A viewer given no id still renders one of its own.
-        var generated = await Page.Locator(".mdv-no-id").GetAttributeAsync("id");
+        // A viewer given no id renders none, unless AutoId asks for one of its own.
+        await Expect(Page.Locator(".mdv-no-id")).Not.ToHaveAttributeAsync("id", new Regex(".*"));
+        var generated = await Page.Locator(".mdv-auto-id").GetAttributeAsync("id");
         Assert.IsFalse(string.IsNullOrWhiteSpace(generated));
     }
 
