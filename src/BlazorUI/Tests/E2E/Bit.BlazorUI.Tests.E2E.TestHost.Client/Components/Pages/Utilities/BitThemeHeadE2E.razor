@@ -25,6 +25,15 @@
                   ThemeColors="@_themeColors" />
 </HeadContent>
 
+@* The page is painted from the theme's tokens, as a host page paints itself: the dark theme gives the page its
+   color-scheme and leaves the background to the app, and axe reads an unpainted page as white under the light text. *@
+<style>
+    body {
+        background-color: var(--bit-clr-bg-pri);
+        color: var(--bit-clr-fg-pri);
+    }
+</style>
+
 <h1>BitThemeHead - @_mode</h1>
 
 <E2ESection Id="surface" Title="The surfaces of the theme the head resolved">
@@ -41,7 +50,9 @@
         <dt>EmitThemeColor</dt>
         <dd id="setup-emit">@_emitThemeColor</dd>
     </dl>
-    <button id="btn-emit" @onclick="() => _emitThemeColor = !_emitThemeColor">Toggle EmitThemeColor</button>
+    @* Painted from the theme tokens too: under a dark color-scheme WebKit paints its own button white on light gray. *@
+    <button id="btn-emit" style="background-color: var(--bit-clr-bg-sec); color: var(--bit-clr-fg-pri); border: 1px solid var(--bit-clr-brd-pri);"
+            @onclick="() => _emitThemeColor = !_emitThemeColor">Toggle EmitThemeColor</button>
 </E2ESection>
 
 <E2EStatus />
