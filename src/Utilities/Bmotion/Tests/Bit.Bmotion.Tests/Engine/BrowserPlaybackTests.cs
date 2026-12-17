@@ -586,6 +586,42 @@ public partial class BrowserPlaybackTests
     }
 
     [TestMethod]
+    public async Task ARetargetedSpring_InheritsTheBrowsersVelocity_HoweverLongTakingItOverTakes()
+    {
+        var (engine, interop) = NewEngine();
+        await using var _ = engine;
+        engine.RegisterElement("el");
+        var spring = Bm.Spring(stiffness: 60, damping: 12).ToConfig();
+
+        engine.GetState("el")!.AddWaapiPlan(new BmotionElementAnimationState.WaapiPlan
+        {
+            Token = 77,
+            StartMs = Environment.TickCount64 - 500,
+            DelayMs = 0,
+            DurationMs = 1000,
+            Progress = [0, 1],
+            Values = new() { ["x"] = (0, 1000) },
+            Iterations = 0,
+            Mirror = false,
+        });
+        // A slow device: taking the animation over - here, reading where the browser has got with it - outlasts the
+        // hand-off window.
+        interop.WaapiPlayhead = (_, _) =>
+        {
+            Thread.Sleep(150);
+            return null;
+        };
+
+        await engine.AnimateToAsync("el", Values(("x", 0.0)), spring);
+
+        var kf = Keyframes(interop);
+        Assert.IsTrue(kf.Length > 2, "it still carries the velocity: recorded");
+        double frame = (1000.0 / 60) / (double)Timing(interop)["duration"]!;
+        Assert.IsTrue(WebAnimationKeyframes.At(kf, frame, WebAnimationKeyframes.TranslateX) > WebAnimationKeyframes.TranslateX(kf[0]),
+            "it keeps going the way it was going before it turns round");
+    }
+
+    [TestMethod]
     public async Task AnAuthoredVelocity_WinsOverTheInheritedOne()
     {
         var (engine, interop) = NewEngine();

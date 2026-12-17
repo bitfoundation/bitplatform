@@ -100,12 +100,13 @@ internal static class BmotionFrameRecorder
     /// <summary>
     /// Records <paramref name="values"/> animated with <paramref name="transition"/> from the element's current state,
     /// followed by <paramref name="holdMs"/> of standing still (a repeat delay). <c>null</c> when nothing animates
-    /// or the animation outlasts <see cref="MaxMs"/>.
+    /// or the animation outlasts <see cref="MaxMs"/>. <paramref name="handoffAsOfMs"/> is when the animation was
+    /// started, for the velocities it takes over (see <see cref="BmotionElementAnimationState.HandoffVelocity"/>).
     /// </summary>
     internal static Recording? Record(
         BmotionElementAnimationState source, Dictionary<string, object?> values,
-        BmotionTransitionConfig? transition, double holdMs = 0)
-        => Record(source, values, transition, holdMs, StepFor(values, transition));
+        BmotionTransitionConfig? transition, double holdMs = 0, long? handoffAsOfMs = null)
+        => Record(source, values, transition, holdMs, StepFor(values, transition), handoffAsOfMs);
 
     /// <summary>
     /// The recording interval: 60 Hz, or - for a tween every key shares - the nearest interval at or under it that
@@ -123,10 +124,10 @@ internal static class BmotionFrameRecorder
 
     internal static Recording? Record(
         BmotionElementAnimationState source, Dictionary<string, object?> values,
-        BmotionTransitionConfig? transition, double holdMs, double stepMs)
+        BmotionTransitionConfig? transition, double holdMs, double stepMs, long? handoffAsOfMs = null)
     {
         var fork = source.ForkForRecording();
-        fork.AnimateTo(values, transition);
+        fork.AnimateTo(values, transition, handoffAsOfMs: handoffAsOfMs);
         // Advance the drivers only: the CSS is composed afterwards, for the frames that are kept.
         fork.Silent = true;
 
