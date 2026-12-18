@@ -9,16 +9,18 @@
 //   --bit-DiffViewer-max-height                 height past which the lines scroll            (default: 30rem)
 //   --bit-DiffViewer-font-family                font of the lines and their numbers           (default: $tg-font-family-mono)
 //   --bit-DiffViewer-font-size                  text size of the lines and their numbers      (default: $tg-fs-sm)
-//   --bit-DiffViewer-header-background          background of the bar of the titles           (default: 4% of $clr-fg-pri)
-//   --bit-DiffViewer-header-color               text color of the titles and the no-changes note (default: $clr-fg-sec)
+//   --bit-DiffViewer-header-background          background of the bars of the summary and the titles (default: 4% of $clr-fg-pri)
+//   --bit-DiffViewer-header-color               text color of the summary, the titles and the no-changes note (default: $clr-fg-sec)
 //   --bit-DiffViewer-line-number-color          the line numbers                              (default: $clr-fg-sec)
+//   --bit-DiffViewer-fold-background            the row standing for folded unchanged lines   (default: 8% of $clr-pri)
+//   --bit-DiffViewer-fold-color                 text color of a fold and its buttons          (default: $clr-fg-sec)
 //   --bit-DiffViewer-added-background           tint of an added line                         (default: 14% of $clr-suc)
 //   --bit-DiffViewer-removed-background         tint of a removed line                        (default: 14% of $clr-err)
 //   --bit-DiffViewer-added-word-background      tint of a changed word in an added line       (default: 32% of $clr-suc)
 //   --bit-DiffViewer-removed-word-background    tint of a changed word in a removed line      (default: 32% of $clr-err)
 //   --bit-DiffViewer-filler-background          the empty side opposite a line the other side has alone (default: 4% of $clr-fg-pri)
-//   --bit-DiffViewer-added-marker-color         the + beside an added line                    (default: $clr-suc-fg)
-//   --bit-DiffViewer-removed-marker-color       the - beside a removed line                   (default: $clr-err-fg)
+//   --bit-DiffViewer-added-marker-color         the + beside an added line, and the count of the added lines (default: $clr-suc-fg)
+//   --bit-DiffViewer-removed-marker-color       the - beside a removed line, and the count of the removed lines (default: $clr-err-fg)
 //
 // The syntax colors are BitCodeBlock's and BitCodeEditor's: each kind of token a theme role's "-fg" color, legible on the
 // page in the light and in the dark scheme alike, or one of the neutral text colors. Set any of them to restyle that kind
@@ -144,6 +146,40 @@ $dfv-number-width: calc(var(--bit-dfv-gw, 1ch) + 4ch);
     flex-shrink: 0;
 }
 
+// The summary: the counts at the start, the buttons of the changes at the end.
+.bit-dfv-sum {
+    flex-shrink: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 spacing(1);
+    align-items: center;
+    font-size: $tg-fs-xs;
+    font-family: $tg-font-family;
+    padding-inline: spacing(1);
+    color: var(--bit-DiffViewer-header-color, #{$clr-fg-sec});
+    background-color: var(--bit-DiffViewer-header-background, #{translucent($clr-fg-pri, 4%)});
+    border-block-end: $shp-border-width $shp-border-style var(--bit-DiffViewer-border-color, #{$clr-brd-sec});
+}
+
+.bit-dfv-scn {
+    padding-block: spacing(0.5);
+}
+
+.bit-dfv-sad {
+    font-weight: $tg-fw-semibold;
+    color: var(--bit-DiffViewer-added-marker-color, #{$clr-suc-fg});
+}
+
+.bit-dfv-srm {
+    font-weight: $tg-fw-semibold;
+    color: var(--bit-DiffViewer-removed-marker-color, #{$clr-err-fg});
+}
+
+.bit-dfv-nav {
+    display: flex;
+    margin-inline-start: auto;
+}
+
 .bit-dfv-noc,
 .bit-dfv-emp {
     font-family: $tg-font-family;
@@ -218,8 +254,75 @@ $dfv-number-width: calc(var(--bit-dfv-gw, 1ch) + 4ch);
     color: var(--bit-DiffViewer-added-marker-color, #{$clr-suc-fg});
 }
 
-.bit-dfv-srt {
+.bit-dfv-srt,
+.bit-dfv-liv {
     @include visually-hidden;
+}
+
+// A fold: one cell across the row, the buttons of a step in the column of the line numbers, then the count of the lines
+// it hides, which shows them all.
+.bit-dfv-fld {
+    min-width: 0;
+    display: flex;
+    overflow: hidden;
+    grid-column: 1 / -1;
+    align-items: stretch;
+    font-size: $tg-fs-xs;
+    font-family: $tg-font-family;
+    color: var(--bit-DiffViewer-fold-color, #{$clr-fg-sec});
+    background-color: var(--bit-DiffViewer-fold-background, #{translucent($clr-pri, 8%)});
+}
+
+.bit-dfv-fxs {
+    display: flex;
+    flex-shrink: 0;
+    width: $dfv-number-width;
+}
+
+// The hover moves the variable the buttons are painted from rather than the paint, so a button an app restyles through
+// Classes.Fold keeps its paint under the pointer.
+.bit-dfv-fxb,
+.bit-dfv-fal {
+    --bit-dfv-fhb: initial;
+
+    margin: 0;
+    border: none;
+    color: inherit;
+    cursor: pointer;
+    font: inherit;
+    padding-block: 0;
+    background-color: var(--bit-dfv-fhb, transparent);
+
+    @media (hover: hover) {
+        &:hover {
+            --bit-dfv-fhb: #{translucent($clr-pri, 14%)};
+        }
+    }
+
+    &:focus-visible {
+        @include focus-ring-inset($clr-pri-focus);
+    }
+}
+
+.bit-dfv-fxb {
+    min-width: 0;
+    flex: 1 1 0;
+    padding-inline: 0;
+}
+
+.bit-dfv-fal {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-align: start;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    padding-inline: spacing(1);
+}
+
+.bit-dfv-ftx {
+    align-self: center;
+    padding-inline: spacing(1);
 }
 
 // A cell of text. Code is written left to right whatever the page around it reads, so the line is laid out that way and

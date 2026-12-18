@@ -8,6 +8,12 @@ public class BitDiffViewerClassStyles
     public string? Root { get; set; }
 
     /// <summary>
+    /// Custom CSS classes/styles for the summary above the lines of the BitDiffViewer: the counts of the changes and of
+    /// the added and removed lines, and the buttons that go to the previous and the next change.
+    /// </summary>
+    public string? Summary { get; set; }
+
+    /// <summary>
     /// Custom CSS classes/styles for the bar of the titles above the lines of the BitDiffViewer.
     /// </summary>
     public string? Header { get; set; }
@@ -51,6 +57,12 @@ public class BitDiffViewerClassStyles
     /// Custom CSS classes/styles for every cell of the text of a line of the BitDiffViewer.
     /// </summary>
     public string? Text { get; set; }
+
+    /// <summary>
+    /// Custom CSS classes/styles for every fold of the BitDiffViewer: the row standing for the unchanged lines it hides,
+    /// with the buttons that show them again.
+    /// </summary>
+    public string? Fold { get; set; }
 
     /// <summary>
     /// Custom CSS classes/styles for each side's scroll bar under the lines of the BitDiffViewer, which scrolls that side's

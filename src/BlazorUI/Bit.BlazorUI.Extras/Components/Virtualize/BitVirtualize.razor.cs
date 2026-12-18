@@ -469,6 +469,36 @@ public partial class BitVirtualize<TItem> : BitComponentBase
         return ScrollToEdgeAsync(end: true, smooth);
     }
 
+    /// <summary>
+    /// Makes the item at the provided index the active one - the one item of the list in the tab order, which the arrow
+    /// keys move on from - and scrolls it into view; with <paramref name="focus"/>, the focus moves to it too, once it is
+    /// drawn. A component built on the list uses it to send the keyboard somewhere of its own (the next search hit, the
+    /// next change).
+    /// </summary>
+    /// <param name="index">The zero-based index of the item; one past either end is taken as that end.</param>
+    /// <param name="focus">Whether the focus moves to the item, or stays where it is (on a button that asked for the move).</param>
+    /// <param name="alignment">Where the item is left in the viewport.</param>
+    public async Task ActivateIndexAsync(int index, bool focus = true, BitScrollAlignment alignment = BitScrollAlignment.Nearest)
+    {
+        if (_itemCount == 0) return;
+
+        index = Math.Clamp(index, 0, _itemCount - 1);
+        _activeIndex = index;
+        _pendingFocusIndex = -1;
+        // Takes the navigation over from a key whose End may still be following the count its load answered with.
+        _navigationSeq++;
+
+        // The scroll moves the drawn window to the item before its round trip, and only then is the focus asked for: a
+        // render made before the window moved would find the item not drawn and drop the focus.
+        var scroll = ScrollToIndexAsync(index, alignment);
+
+        _pendingFocusIndex = focus ? index : -1;
+        // The roving tabindex moves with this render, whether or not the scroll moved the drawn window.
+        StateHasChanged();
+
+        await scroll;
+    }
+
 
 
     /// <param name="scrollOffset">The scroll position along the scroll axis, relative to the start of the items.</param>

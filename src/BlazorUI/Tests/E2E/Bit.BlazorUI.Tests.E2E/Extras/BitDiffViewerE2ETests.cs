@@ -8,7 +8,9 @@ namespace Bit.BlazorUI.Tests.E2E.Extras;
 /// inline, the titles and the summary of the comparison; a long comparison drawing only the rows in view, scrolled to its
 /// end, with each side scrolled sideways on its own by its bar, by a sideways wheel and by the arrow keys on its focused
 /// bar, and the rows moved through by the keyboard; the text of new bars unscrolled after a switch of the view; the
-/// no-changes and empty states; and the original on the right of a comparison read right to left.
+/// no-changes and empty states; and the original on the right of a comparison read right to left. Stage 3: F7 and Shift+F7
+/// from change to change and from the row the arrow keys reached, with the live region's words and the wrap; the summary's
+/// next button keeping the focus; and the folds of the unchanged lines opened a step at a time, by Enter and by a click.
 /// </summary>
 [TestClass]
 [E2ERetry]
@@ -200,6 +202,98 @@ public class BitDiffViewerE2ETests : E2ETestBase
         Assert.AreEqual(0, await Page.Locator("#dfv-code .bit-dfv-hso").EvaluateAsync<double>("e => e.scrollLeft"));
         await Page.WaitForFunctionAsync("([s, x]) => { const e = document.querySelector(s); return !!e && Math.abs(e.getBoundingClientRect().left - x) < 0.5; }",
                                         new object[] { $"{first} .bit-dfv-old .bit-dfv-cod", (double)oldStart });
+    }
+
+    private ILocator GridRow(string id, int rowIndex) => Page.Locator($"#{id} .bit-dfv-row[aria-rowindex='{rowIndex.ToString(CultureInfo.InvariantCulture)}']");
+
+    // Waits for the row to be in the view of its list, which scrolls on its own: the page around it may have the list
+    // itself out of the window.
+    private Task WaitForInListAsync(string id, int rowIndex) =>
+        Page.WaitForFunctionAsync("([g, r]) => { const grid = document.querySelector(g); const row = grid && grid.querySelector(r); if (!row) return false; " +
+                                  "const a = grid.getBoundingClientRect(), b = row.getBoundingClientRect(); return b.top >= a.top - 0.5 && b.bottom <= a.bottom + 0.5; }",
+                                  new object[] { $"#{id} [role=grid]", $".bit-dfv-row[aria-rowindex='{rowIndex.ToString(CultureInfo.InvariantCulture)}']" });
+
+    [TestMethod]
+    public async Task F7_GoesFromChangeToChange_FromTheRowTheUserIsOn_AndSaysWhichOne()
+    {
+        await OpenAsync(Url);
+
+        // Line 120 changed (row 120), line 5000 removed (row 5000), a line added before line 9990 (row 9990, the modified's 9989).
+        await Expect(Page.Locator("#dfv-long .bit-dfv-scn")).ToHaveTextAsync("3 changes");
+        var live = Page.Locator("#dfv-long .bit-dfv-liv");
+
+        await GridRow("dfv-long", 1).FocusAsync();
+        await Page.Keyboard.PressAsync("F7");
+        await Expect(GridRow("dfv-long", 120)).ToBeFocusedAsync();
+        await WaitForInListAsync("dfv-long", 120);
+        await Expect(live).ToHaveTextAsync("Change 1 of 3: line 120 removed, line 120 added.");
+
+        await Page.Keyboard.PressAsync("F7");
+        await Expect(GridRow("dfv-long", 5000)).ToBeFocusedAsync();
+        await Expect(live).ToHaveTextAsync("Change 2 of 3: line 5000 removed.");
+
+        // The arrow keys go on from there, and F7 from the row they reached.
+        await Page.Keyboard.PressAsync("ArrowDown");
+        await Expect(GridRow("dfv-long", 5001)).ToBeFocusedAsync();
+        await Page.Keyboard.PressAsync("Shift+F7");
+        await Expect(GridRow("dfv-long", 5000)).ToBeFocusedAsync();
+
+        await Page.Keyboard.PressAsync("Shift+F7");
+        await Page.Keyboard.PressAsync("Shift+F7");
+        await Expect(GridRow("dfv-long", 9990)).ToBeFocusedAsync();
+        await Expect(live).ToHaveTextAsync(new System.Text.RegularExpressions.Regex("^Change 3 of 3: line 9989 added\\. Back at the last change\\.\\s?$"));
+    }
+
+    [TestMethod]
+    public async Task TheNextChangeButton_MakesTheChangeTheCurrentRow_AndKeepsTheFocus()
+    {
+        await OpenAsync(Url);
+
+        // Pressed from the keyboard: WebKit does not focus a button it clicks.
+        var next = Page.Locator("#dfv-long .bit-dfv-ncb");
+        await next.FocusAsync();
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(GridRow("dfv-long", 120)).ToHaveAttributeAsync("tabindex", "0");
+        await WaitForInListAsync("dfv-long", 120);
+        await Expect(next).ToBeFocusedAsync();
+
+        // F7 on the button goes on, the focus still on the button.
+        await Page.Keyboard.PressAsync("F7");
+        await Expect(GridRow("dfv-long", 5000)).ToHaveAttributeAsync("tabindex", "0");
+        await Expect(next).ToBeFocusedAsync();
+    }
+
+    [TestMethod]
+    public async Task AFold_ShowsItsLines_AStepAtATime_AllOnEnter_OrAllOnAClick()
+    {
+        await OpenAsync(Url);
+
+        var grid = Page.Locator("#dfv-fold [role=grid]");
+        var live = Page.Locator("#dfv-fold .bit-dfv-liv");
+        await Expect(grid).ToHaveAttributeAsync("aria-rowcount", "17");
+        await Expect(GridRow("dfv-fold", 1).Locator(".bit-dfv-fal")).ToHaveTextAsync("46 unchanged lines");
+        await Expect(GridRow("dfv-fold", 9).Locator(".bit-dfv-fal")).ToHaveTextAsync("93 unchanged lines");
+
+        // Down from the lines above the middle fold: 20 more, the fold moving under them and taking the focus.
+        await GridRow("dfv-fold", 9).Locator(".bit-dfv-fxb").First.ClickAsync();
+        await Expect(grid).ToHaveAttributeAsync("aria-rowcount", "37");
+        await Expect(GridRow("dfv-fold", 29).Locator(".bit-dfv-fal")).ToHaveTextAsync("73 unchanged lines");
+        await Expect(GridRow("dfv-fold", 29)).ToBeFocusedAsync();
+        await Expect(live).ToHaveTextAsync(new System.Text.RegularExpressions.Regex("^20 unchanged lines shown\\.\\s?$"));
+        await Expect(GridRow("dfv-fold", 28).Locator(".bit-dfv-old .bit-dfv-cod")).ToHaveTextAsync("Line 73");
+
+        // Enter on the fold's row shows the rest, its first line taking the row.
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(grid).ToHaveAttributeAsync("aria-rowcount", "109");
+        await Expect(GridRow("dfv-fold", 29)).ToBeFocusedAsync();
+        await Expect(GridRow("dfv-fold", 29).Locator(".bit-dfv-old .bit-dfv-cod")).ToHaveTextAsync("Line 74");
+        await Expect(live).ToHaveTextAsync(new System.Text.RegularExpressions.Regex("^73 unchanged lines shown\\.\\s?$"));
+
+        // A click on the first fold shows all its lines: the list is scrolled back up to it first, as the moves took it down.
+        await grid.EvaluateAsync("e => e.scrollTop = 0");
+        await GridRow("dfv-fold", 1).Locator(".bit-dfv-fal").ClickAsync();
+        await Expect(grid).ToHaveAttributeAsync("aria-rowcount", "154");
+        await Expect(GridRow("dfv-fold", 1).Locator(".bit-dfv-old .bit-dfv-cod")).ToHaveTextAsync("Line 1");
     }
 
     [TestMethod]

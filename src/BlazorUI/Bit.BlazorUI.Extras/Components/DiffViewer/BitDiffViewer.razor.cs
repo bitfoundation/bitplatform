@@ -23,6 +23,12 @@ public partial class BitDiffViewer : BitComponentBase
     // A side longer than this is drawn plain: highlighting it would cost more than it is worth (BitCodeEditor's limit).
     internal const int MaxHighlightLength = 2_000_000;
 
+    // How many of a fold's lines a step down or up shows; a fold hiding no more than this shows them all at once.
+    internal const int ExpandStep = 20;
+
+    // The fewest lines a fold hides: one row standing for one line would hide nothing.
+    private const int MinFoldedLines = 2;
+
     // The class each kind of token is drawn with, indexed by its kind (BitCodeHighlighter): the three letters BitCodeBlock
     // and BitCodeEditor use too, under the prefix of the viewer.
     private static readonly string?[] _tokenClasses =
@@ -47,10 +53,34 @@ public partial class BitDiffViewer : BitComponentBase
     private _BitDiffViewerSide _modified = _BitDiffViewerSide.Empty;
     private string? _highlightedLanguage;
 
-    // The rows of the comparison in the View they were laid out for.
+    // The rows of the comparison in the View and the folding they were laid out for, the folds among them, and the first
+    // row of each change.
     private List<_BitDiffViewerRow> _rows = [];
+    private List<_BitDiffViewerFold> _folds = [];
+    private int[] _changeRows = [];
     private BitDiffView _rowsView;
     private BitDiffResult? _rowsResult;
+    private bool _rowsCollapse;
+    private int _rowsContext;
+    // Set when a fold was opened, which lays the rows out again for the same comparison and options.
+    private bool _rowsStale;
+
+    // How much of each folded run was shown beyond its context lines, by the run (the original's index of its first line):
+    // the lines shown down from its top and up from its bottom. A new comparison folds every run again.
+    private readonly Dictionary<int, (int Down, int Up)> _shown = [];
+
+    // The row the user is on - where the focus went in the grid last, or where the last move to a change landed - which the
+    // next move to a change starts from; -1 for none yet.
+    private int _currentRow = -1;
+    // The row a move or an opened fold sent the focus to, until the script says the focus got there (or anywhere else):
+    // a key pressed meanwhile was pressed on the row the focus is leaving, so it goes on from the current row instead.
+    private int _focusPending = -1;
+    // A row to make the grid's current one, with the focus, once the render that draws it has been made (an opened fold).
+    private int _pendingActivation = -1;
+    // What the live region says, and which of two spellings of it was said last: the same words twice in a row are said
+    // again only when they differ, so every other announcement ends in a no-break space.
+    private string? _announcement;
+    private bool _announcedAlt;
 
     // The parts of the list the viewer styles: its rows.
     private BitVirtualizeClassStyles _listClasses = new() { Item = "bit-dfv-row" };
@@ -60,6 +90,8 @@ public partial class BitDiffViewer : BitComponentBase
     private bool _static;
     // The setup of the script, which a dispose waits for: it may still be loading the script.
     private Task? _setup;
+    private DotNetObjectReference<BitDiffViewer>? _dotnetObj;
+    private BitVirtualize<_BitDiffViewerRow>? _list;
     // Whether the View changed since the last render: the scroll bars drawn for it start unscrolled.
     private bool _resyncScroll;
     private readonly Func<_BitDiffViewerRow, IReadOnlyDictionary<string, object>?> _rowAttributes;
@@ -84,6 +116,22 @@ public partial class BitDiffViewer : BitComponentBase
     /// Custom CSS classes for different parts of the diff viewer.
     /// </summary>
     [Parameter, ResetClassBuilder] public BitDiffViewerClassStyles? Classes { get; set; }
+
+    /// <summary>
+    /// Folds the runs of unchanged lines away: a run is cut to the <see cref="ContextLines"/> next to the changes around it,
+    /// and one row stands for the rest ("42 unchanged lines"), which shows them again on a click or Enter - all of them, or
+    /// 20 more at a time down from the lines above it or up from the lines below it.
+    /// <br />
+    /// The default value is <strong>false</strong>.
+    /// </summary>
+    [Parameter] public bool CollapseUnchanged { get; set; }
+
+    /// <summary>
+    /// How many unchanged lines stay in view next to each change while <see cref="CollapseUnchanged"/> folds the rest.
+    /// <br />
+    /// The default value is <strong>3</strong>.
+    /// </summary>
+    [Parameter] public int ContextLines { get; set; } = 3;
 
     /// <summary>
     /// What the viewer shows in place of the lines when both texts are empty, in place of <see cref="EmptyText"/>.
@@ -163,6 +211,14 @@ public partial class BitDiffViewer : BitComponentBase
     [Parameter] public string? OriginalTitle { get; set; }
 
     /// <summary>
+    /// Shows the summary above the lines: how many changes there are and how many lines were added and removed, and the
+    /// buttons that go to the previous and the next change (as Shift+F7 and F7 do).
+    /// <br />
+    /// The default value is <strong>true</strong>.
+    /// </summary>
+    [Parameter] public bool ShowSummary { get; set; } = true;
+
+    /// <summary>
     /// The words of the viewer, to translate or reword them. Without it, the English ones.
     /// </summary>
     [Parameter] public BitDiffViewerStrings? Strings { get; set; }
@@ -187,8 +243,66 @@ public partial class BitDiffViewer : BitComponentBase
 
 
 
+    /// <summary>
+    /// Goes to the next change after the row the user is on (the first one when there is none yet, and from the last on to
+    /// the first): scrolls it into view, makes its first row the grid's current one and announces it to screen readers, as
+    /// F7 does. The focus stays where it is.
+    /// </summary>
+    public Task GoToNextChangeAsync() => GoToChangeAsync(next: true, fromRow: -1, focus: false);
+
+    /// <summary>
+    /// Goes to the previous change before the row the user is on (the last one when there is none yet, and from the first
+    /// back to the last), as Shift+F7 does. The focus stays where it is.
+    /// </summary>
+    public Task GoToPreviousChangeAsync() => GoToChangeAsync(next: false, fromRow: -1, focus: false);
+
+
+
+    /// <summary>F7 (next) or Shift+F7, pressed on the row (-1 for none) and with the focus in the grid or not.</summary>
+    [JSInvokable("GoToChange")]
+    public Task _GoToChange(bool next, int row, bool focus)
+    {
+        if (IsDisposing) return Task.CompletedTask;
+
+        return GoToChangeAsync(next, row, focus);
+    }
+
+    /// <summary>Enter on the row of a fold, which shows all its lines.</summary>
+    [JSInvokable("Expand")]
+    public void _Expand(int row)
+    {
+        if (IsDisposing) return;
+
+        for (var i = 0; i < _folds.Count; i++)
+        {
+            if (_folds[i].Row != row) continue;
+
+            Expand(i, _BitDiffViewerExpansion.All);
+            return;
+        }
+    }
+
+    /// <summary>The focus moved to the row: the next move to a change starts from there.</summary>
+    [JSInvokable("RowFocused")]
+    public void _RowFocused(int row)
+    {
+        if (IsDisposing) return;
+
+        _focusPending = -1;
+
+        if (row >= 0 && row < _rows.Count)
+        {
+            _currentRow = row;
+        }
+    }
+
+
+
     // The comparison the viewer draws.
     internal BitDiffResult Result => _result;
+
+    // The live region's last words, for the tests.
+    internal string? Announcement => _announcement?.TrimEnd(' ');
 
     private BitDiffViewerStrings Words => Strings ?? BitDiffViewerStrings.Default;
 
@@ -201,6 +315,24 @@ public partial class BitDiffViewer : BitComponentBase
 
     // The id of the grid, which the scroll bars name as what they scroll.
     private string GridId => $"{_Id}-grd";
+
+    // The id of what describes the grid: the summary, and the keys of the changes where they work.
+    private string DescriptionId => $"{_Id}-dsc";
+
+    private string ChangeCountText => _result.Changes.Count == 1 ? Words.OneChange : Format(Words.ChangeCount, _result.Changes.Count);
+
+    private string LineCountsText => Format(Words.LineCounts, _result.AddedLines, _result.RemovedLines);
+
+    private string Description
+    {
+        get
+        {
+            if (_result.Identical) return NoChangesText ?? Words.NoChanges;
+
+            var summary = $"{ChangeCountText}, {LineCountsText}.";
+            return _static ? summary : $"{summary} {Words.KeysHint}";
+        }
+    }
 
 
 
@@ -258,13 +390,23 @@ public partial class BitDiffViewer : BitComponentBase
         if (_setup is null && IsDisposed is false)
         {
             _resyncScroll = false;
-            _setup = _js.BitDiffViewerSetup(UniqueId, RootElement).AsTask();
+            _dotnetObj ??= DotNetObjectReference.Create(this);
+            _setup = _js.BitDiffViewerSetup(UniqueId, RootElement, _dotnetObj).AsTask();
             await _setup;
         }
         else if (_resyncScroll && _setup is not null && IsDisposed is false)
         {
             _resyncScroll = false;
             await _js.BitDiffViewerSync(UniqueId);
+        }
+
+        // A fold just opened: its first line shown (or what is left of it) becomes the current row once the list has the
+        // new rows, which this render handed it.
+        if (_pendingActivation >= 0 && _list is not null && IsDisposed is false)
+        {
+            var row = _pendingActivation;
+            _pendingActivation = -1;
+            await _list.ActivateIndexAsync(row, focus: true);
         }
 
         if (_unreported is { } result)
@@ -278,8 +420,11 @@ public partial class BitDiffViewer : BitComponentBase
     {
         if (IsDisposed || disposing is false) return;
 
-        if (_setup is { } setup)
+        // The script's listeners still call back through the reference until they are removed.
+        await _dotnetObj.DisposeAfterAsync(async () =>
         {
+            if (_setup is not { } setup) return;
+
             try
             {
                 // A setup still loading the script when the viewer goes is waited for: a dispose sent before it ran would
@@ -287,11 +432,8 @@ public partial class BitDiffViewer : BitComponentBase
                 await setup;
                 await _js.BitDiffViewerDispose(UniqueId);
             }
-            catch (JSDisconnectedException) { } // the circuit is gone along with the listeners
-            catch (OperationCanceledException) { } // the renderer is being torn down along with the component
-            catch (ObjectDisposedException) { } // the JS runtime of a WebAssembly host may go first
             catch (JSException) { } // the setup failed, where its failure was reported, and left nothing to undo
-        }
+        });
 
         await base.DisposeAsync(disposing);
     }
@@ -335,19 +477,41 @@ public partial class BitDiffViewer : BitComponentBase
 
     // One row per line of the comparison. Side by side, a change's lines are paired, a removed line opposite an added one,
     // and the lines one side has more of are opposite fillers; inline, a change's removed lines come before its added ones.
+    // With CollapseUnchanged, a run of unchanged lines keeps its ContextLines next to the changes around it (and what was
+    // shown of it since), and one row stands for the rest.
     private void LayOutRows()
     {
-        if (ReferenceEquals(_rowsResult, _result) && _rowsView == View) return;
+        var collapse = CollapseUnchanged;
+        var context = Math.Max(0, ContextLines);
+
+        if (_rowsStale is false && ReferenceEquals(_rowsResult, _result) && _rowsView == View &&
+            _rowsCollapse == collapse && _rowsContext == context) return;
 
         // The bars of the new View start unscrolled, so the offsets the script set for the old ones are taken back after
         // the render that draws them.
         if (_rowsResult is not null && _rowsView != View) _resyncScroll = true;
 
+        // A new comparison folds every run again, and so does folding turned on again.
+        if (ReferenceEquals(_rowsResult, _result) is false || (collapse && _rowsCollapse is false))
+        {
+            _shown.Clear();
+        }
+
+        _rowsStale = false;
         _rowsResult = _result;
         _rowsView = View;
+        _rowsCollapse = collapse;
+        _rowsContext = context;
+        // The rows are numbered anew, so the row the user was on is not known any more (an opened fold says it again).
+        _currentRow = -1;
+        _focusPending = -1;
 
         var inline = View == BitDiffView.Inline;
         var rows = new List<_BitDiffViewerRow>(Math.Max(_result.OriginalLines.Count, _result.ModifiedLines.Count) + _result.AddedLines);
+        var folds = new List<_BitDiffViewerFold>();
+        var changes = _result.Changes;
+        var changeRows = new int[changes.Count];
+        var lineCount = _result.OriginalLines.Count;
         int o = 0, m = 0;
 
         void Unchanged(int until)
@@ -358,11 +522,41 @@ public partial class BitDiffViewer : BitComponentBase
             }
         }
 
-        var changes = _result.Changes;
+        // The unchanged lines up to the original's line until: all of them, or folded.
+        void Run(int until)
+        {
+            var count = until - o;
+            if (collapse && count >= MinFoldedLines)
+            {
+                // A run at the start of the texts has no change above it to keep lines under, and one at their end none
+                // below it to keep lines over.
+                var first = o == 0;
+                var last = until == lineCount;
+                _shown.TryGetValue(o, out var shown);
+
+                var top = (int)Math.Min((first ? 0L : context) + shown.Down, count);
+                var bottom = (int)Math.Min((last ? 0L : context) + shown.Up, count - top);
+                var hidden = count - top - bottom;
+
+                if (hidden >= MinFoldedLines)
+                {
+                    var run = o;
+                    Unchanged(o + top);
+                    folds.Add(new(run, rows.Count, o, m, hidden, Down: first is false, Up: last is false));
+                    rows.Add(new(rows.Count, _BitDiffViewerRowKind.Fold, o, m, folds.Count - 1));
+                    o += hidden;
+                    m += hidden;
+                }
+            }
+
+            Unchanged(until);
+        }
+
         for (var c = 0; c < changes.Count; c++)
         {
             var change = changes[c];
-            Unchanged(change.OriginalStart);
+            Run(change.OriginalStart);
+            changeRows[c] = rows.Count;
 
             if (inline)
             {
@@ -396,11 +590,131 @@ public partial class BitDiffViewer : BitComponentBase
             m = change.ModifiedStart + change.ModifiedCount;
         }
 
-        Unchanged(_result.OriginalLines.Count);
+        Run(lineCount);
 
         _rows = rows;
+        _folds = folds;
+        _changeRows = changeRows;
     }
 
+    // Goes to the change after (or before) the row the user is on: the row given, else the current one. The change's first
+    // row becomes the grid's current one, scrolled to the middle of the view, and the live region says which change it is.
+    private async Task GoToChangeAsync(bool next, int fromRow, bool focus)
+    {
+        if (_static || IsDisposed) return;
+
+        var count = _changeRows.Length;
+        if (count == 0)
+        {
+            Announce(NoChangesText ?? Words.NoChanges);
+            StateHasChanged();
+            return;
+        }
+
+        var from = fromRow >= 0 && fromRow < _rows.Count && _focusPending < 0 ? fromRow : _currentRow;
+        var target = -1;
+
+        if (next)
+        {
+            for (var c = 0; c < count; c++)
+            {
+                if (_changeRows[c] > from) { target = c; break; }
+            }
+        }
+        else
+        {
+            for (var c = count - 1; c >= 0; c--)
+            {
+                if (_changeRows[c] < from) { target = c; break; }
+            }
+        }
+
+        // Past the last change on to the first, or back from the first to the last; with no row yet, previous starts at the
+        // last change without having gone round.
+        var wrapped = target < 0 && from >= 0;
+        if (target < 0)
+        {
+            target = next ? 0 : count - 1;
+        }
+
+        var row = _changeRows[target];
+        _currentRow = row;
+        _focusPending = focus ? row : -1;
+
+        var words = Format(Words.ChangeAnnouncement, target + 1, count, DescribeChange(_result.Changes[target]));
+        Announce(wrapped ? $"{words} {(next ? Words.WrappedToFirst : Words.WrappedToLast)}" : words);
+        StateHasChanged();
+
+        if (_list is not null)
+        {
+            await _list.ActivateIndexAsync(row, focus, BitScrollAlignment.Center);
+        }
+    }
+
+    // The lines of a change, as a move to it says them: "lines 10 to 12 removed, line 10 added".
+    private string DescribeChange(BitDiffChange change)
+    {
+        string? removed = change.OriginalCount switch
+        {
+            0 => null,
+            1 => Format(Words.LineRemoved, change.OriginalStart + 1),
+            _ => Format(Words.LinesRemoved, change.OriginalStart + 1, change.OriginalStart + change.OriginalCount)
+        };
+
+        string? added = change.ModifiedCount switch
+        {
+            0 => null,
+            1 => Format(Words.LineAdded, change.ModifiedStart + 1),
+            _ => Format(Words.LinesAdded, change.ModifiedStart + 1, change.ModifiedStart + change.ModifiedCount)
+        };
+
+        return removed is null ? added ?? string.Empty : added is null ? removed : $"{removed}, {added}";
+    }
+
+    // Shows a fold's lines: all of them, or a step more down from the lines above it or up from the lines below it. The
+    // first line shown (or the fold, where some are still hidden) becomes the current row, with the focus: the press came
+    // from the grid, and the button it came from may be gone.
+    private void Expand(int index, _BitDiffViewerExpansion how)
+    {
+        if (_static || index < 0 || index >= _folds.Count) return;
+
+        var fold = _folds[index];
+        _shown.TryGetValue(fold.Run, out var shown);
+
+        _shown[fold.Run] = how switch
+        {
+            _BitDiffViewerExpansion.All => (int.MaxValue, shown.Up),
+            _BitDiffViewerExpansion.Down => ((int)Math.Min((long)shown.Down + ExpandStep, int.MaxValue), shown.Up),
+            _ => (shown.Down, (int)Math.Min((long)shown.Up + ExpandStep, int.MaxValue))
+        };
+
+        _rowsStale = true;
+        LayOutRows();
+
+        var left = -1;
+        for (var i = 0; i < _folds.Count; i++)
+        {
+            if (_folds[i].Run == fold.Run) { left = i; break; }
+        }
+
+        var revealed = fold.Count - (left >= 0 ? _folds[left].Count : 0);
+        var row = left >= 0 ? _folds[left].Row : fold.Row;
+
+        _currentRow = row;
+        _focusPending = row;
+        _pendingActivation = row;
+        Announce(Format(Words.UnchangedLinesShown, revealed));
+        StateHasChanged();
+    }
+
+    // Puts the words in the live region, spelled apart from the last ones so the same words are said again.
+    private void Announce(string words)
+    {
+        _announcedAlt = !_announcedAlt;
+        _announcement = _announcedAlt ? words : $"{words} ";
+    }
+
+    private static string Format(string format, params object[] args) => string.Format(CultureInfo.CurrentCulture, format, args);
     // A row's place among all the rows, which a screen reader needs where only some of them are drawn.
     private static IReadOnlyDictionary<string, object>? RowAttributes(_BitDiffViewerRow row) =>
         new Dictionary<string, object>(1) { ["aria-rowindex"] = (row.Index + 1).ToString(CultureInfo.InvariantCulture) };
@@ -427,6 +741,12 @@ public partial class BitDiffViewer : BitComponentBase
 
     private void BuildRow(RenderTreeBuilder builder, _BitDiffViewerRow row)
     {
+        if (row.Kind == _BitDiffViewerRowKind.Fold)
+        {
+            BuildFold(builder, row.Change);
+            return;
+        }
+
         if (View == BitDiffView.Inline)
         {
             var side = row.Kind == _BitDiffViewerRowKind.Removed ? _original : _modified;
@@ -456,6 +776,78 @@ public partial class BitDiffViewer : BitComponentBase
                     row.Modified < 0 || row.Kind == _BitDiffViewerRowKind.Unchanged ? null : Marker(row.Kind, original: false),
                     row.Modified < 0 || row.Kind == _BitDiffViewerRowKind.Unchanged ? null : Spoken(row.Kind, original: false), newState);
         BuildText(builder, "bit-dfv-new", "n", _modified, row.Modified, newState, inserted: true);
+    }
+
+    // The row of a fold: one cell across the row, with the buttons that show a step more of its lines in the column of the
+    // line numbers, then the count of the lines it hides, a button that shows them all. The buttons are out of the tab
+    // order: the row is the grid's stop, and Enter on it shows every line. Rendered statically, nothing can show them, so
+    // the fold only says how many lines it hides.
+    private void BuildFold(RenderTreeBuilder builder, int index)
+    {
+        var fold = _folds[index];
+
+        builder.OpenElement(50, "div");
+        builder.AddAttribute(51, "role", "gridcell");
+        builder.AddAttribute(52, "style", Styles?.Fold);
+        builder.AddAttribute(53, "class", string.IsNullOrEmpty(Classes?.Fold) ? "bit-dfv-fld" : $"bit-dfv-fld {Classes.Fold}");
+
+        builder.OpenElement(54, "span");
+        builder.AddAttribute(55, "class", "bit-dfv-fxs");
+        if (_static is false && fold.Count > ExpandStep)
+        {
+            if (fold.Down)
+            {
+                BuildFoldButton(builder, index, _BitDiffViewerExpansion.Down, "bit-dfv-fxb", Format(Words.ExpandDown, ExpandStep), "↓");
+            }
+
+            if (fold.Up)
+            {
+                BuildFoldButton(builder, index, _BitDiffViewerExpansion.Up, "bit-dfv-fxb", Format(Words.ExpandUp, ExpandStep), "↑");
+            }
+        }
+        builder.CloseElement();
+
+        var text = Format(Words.UnchangedLines, fold.Count);
+        if (_static)
+        {
+            builder.OpenElement(56, "span");
+            builder.AddAttribute(57, "class", "bit-dfv-ftx");
+            builder.AddContent(58, text);
+            builder.CloseElement();
+        }
+        else
+        {
+            BuildFoldButton(builder, index, _BitDiffViewerExpansion.All, "bit-dfv-fal", Format(Words.ShowUnchangedLines, fold.Count), text);
+        }
+
+        builder.CloseElement();
+    }
+
+    // A button of a fold. A step's button shows an arrow and is named by its title; the button showing every line shows
+    // their count, which its name starts from.
+    private void BuildFoldButton(RenderTreeBuilder builder, int index, _BitDiffViewerExpansion how, string cssClass, string label, string content)
+    {
+        builder.OpenElement(60, "button");
+        builder.AddAttribute(61, "type", "button");
+        builder.AddAttribute(62, "tabindex", "-1");
+        builder.AddAttribute(63, "class", cssClass);
+        builder.AddAttribute(64, "aria-label", label);
+        builder.AddAttribute(65, "title", label);
+        builder.AddAttribute(66, "onclick", EventCallback.Factory.Create<MouseEventArgs>(this, () => Expand(index, how)));
+
+        if (how == _BitDiffViewerExpansion.All)
+        {
+            builder.AddContent(67, content);
+        }
+        else
+        {
+            builder.OpenElement(68, "span");
+            builder.AddAttribute(69, "aria-hidden", "true");
+            builder.AddContent(70, content);
+            builder.CloseElement();
+        }
+
+        builder.CloseElement();
     }
 
     // The + or - drawn beside a changed line, so a change is never told by its color alone.

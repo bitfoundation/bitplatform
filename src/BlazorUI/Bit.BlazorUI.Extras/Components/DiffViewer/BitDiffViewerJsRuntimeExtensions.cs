@@ -2,10 +2,11 @@
 
 internal static class BitDiffViewerJsRuntimeExtensions
 {
-    // Scrolls each side's text sideways with the scroll bar under it, and a sideways wheel or touch swipe over the side.
-    public static ValueTask BitDiffViewerSetup(this IJSRuntime jsRuntime, string id, ElementReference root)
+    // Scrolls each side's text sideways with the scroll bar under it, and a sideways wheel or touch swipe over the side;
+    // hands F7, Shift+F7 and the Enter of a fold to the viewer, and tells it the row the focus moves to.
+    public static ValueTask BitDiffViewerSetup(this IJSRuntime jsRuntime, string id, ElementReference root, DotNetObjectReference<BitDiffViewer> dotnetObj)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.DiffViewer.setup", id, root);
+        return jsRuntime.InvokeVoid("BitBlazorUI.DiffViewer.setup", id, root, dotnetObj);
     }
 
     // Sets each side's offset to the scroll of its bar, after a render that drew new bars (a change of the View).

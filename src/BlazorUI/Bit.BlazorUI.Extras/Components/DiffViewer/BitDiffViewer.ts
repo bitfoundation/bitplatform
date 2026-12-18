@@ -4,12 +4,49 @@
     // the text of that side's cells by a variable on the body (--bit-dfv-sxo, -sxn, -sxi), which costs no render. A
     // sideways wheel or touch swipe over a side scrolls that side's bar, and so do the arrow keys on the focused bar. The
     // bars and the code are laid out left to right whatever the page reads, so the offset is a plain scrollLeft.
+    //
+    // The keys of the changes and the folds (BL-55 §6) are heard here too: F7 and Shift+F7 anywhere in the viewer, taken
+    // from the browser (Firefox and Chromium offer caret browsing on F7), and Enter on a fold's row. A row the focus moves
+    // to is told to the viewer, so a move to a change starts from the row the user is on, however they got there.
     export class DiffViewer {
         private static _viewers = new Map<string, { root: HTMLElement, stop: () => void }>();
 
-        public static setup(id: string, root: HTMLElement) {
+        public static setup(id: string, root: HTMLElement, dotnetObj: DotNetObject) {
             DiffViewer.dispose(id);
             if (!root) return;
+
+            // The row of the grid an element is in, and its place among all the rows (aria-rowindex, from 1), which the
+            // viewer writes on each row it draws.
+            const rowOf = (target: EventTarget | null) => {
+                const el = target as Element | null;
+                const row = el && el.closest ? el.closest('.bit-dfv-lst [aria-rowindex]') as HTMLElement | null : null;
+                return row && root.contains(row) ? row : null;
+            };
+            const indexOf = (row: HTMLElement | null) => row ? parseInt(row.getAttribute('aria-rowindex') || '0', 10) - 1 : -1;
+
+            const onKeyDown = (e: KeyboardEvent) => {
+                if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+                const target = e.target as Element | null;
+
+                if (e.key === 'F7') {
+                    // A move from the lines takes the focus to the change's first row; one from a button or a scroll bar
+                    // leaves the focus where it is.
+                    const inGrid = !!(target && target.closest && target.closest('.bit-dfv-lst'));
+                    e.preventDefault();
+                    Utils.notifyDotNet(dotnetObj, 'GoToChange', !e.shiftKey, indexOf(rowOf(target)), inGrid);
+                } else if (e.key === 'Enter' && !e.shiftKey) {
+                    // Only on the fold's row itself: on one of its buttons, Enter is the button's own click.
+                    const row = rowOf(target);
+                    if (!row || row !== target || !row.querySelector('.bit-dfv-fld')) return;
+                    e.preventDefault();
+                    Utils.notifyDotNet(dotnetObj, 'Expand', indexOf(row));
+                }
+            };
+
+            const onFocusIn = (e: FocusEvent) => {
+                const index = indexOf(rowOf(e.target));
+                if (index >= 0) Utils.notifyDotNet(dotnetObj, 'RowFocused', index);
+            };
 
             // A scroll does not bubble, so the bars are heard in the capture phase, all of them through the root, which
             // stays while the bars come and go with the texts.
@@ -74,10 +111,14 @@
             root.addEventListener('pointermove', onPointerMove);
             root.addEventListener('pointerup', onPointerEnd);
             root.addEventListener('pointercancel', onPointerEnd);
+            root.addEventListener('keydown', onKeyDown);
+            root.addEventListener('focusin', onFocusIn);
 
             DiffViewer._viewers.set(id, {
                 root,
                 stop: () => {
+                    root.removeEventListener('keydown', onKeyDown);
+                    root.removeEventListener('focusin', onFocusIn);
                     root.removeEventListener('scroll', onScroll, true);
                     root.removeEventListener('wheel', onWheel);
                     root.removeEventListener('pointerdown', onPointerDown);

@@ -15,6 +15,20 @@ public partial class BitDiffViewerDemo
         },
         new()
         {
+            Name = "CollapseUnchanged",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Folds the runs of unchanged lines away: a run is cut to the ContextLines next to the changes around it, and one row stands for the rest (\"42 unchanged lines\"), which shows them again on a click or Enter - all of them, or 20 more at a time down from the lines above it or up from the lines below it.",
+        },
+        new()
+        {
+            Name = "ContextLines",
+            Type = "int",
+            DefaultValue = "3",
+            Description = "How many unchanged lines stay in view next to each change while CollapseUnchanged folds the rest.",
+        },
+        new()
+        {
             Name = "EmptyTemplate",
             Type = "RenderFragment?",
             DefaultValue = "null",
@@ -101,6 +115,13 @@ public partial class BitDiffViewerDemo
         },
         new()
         {
+            Name = "ShowSummary",
+            Type = "bool",
+            DefaultValue = "true",
+            Description = "Shows the summary above the lines: how many changes there are and how many lines were added and removed, and the buttons that go to the previous and the next change (as Shift+F7 and F7 do).",
+        },
+        new()
+        {
             Name = "Strings",
             Type = "BitDiffViewerStrings?",
             DefaultValue = "null",
@@ -134,6 +155,24 @@ public partial class BitDiffViewerDemo
             Description = "How the white space of the lines is compared: all of it, or with the trailing white space, the changes in its amount, or all of it ignored, as git's --ignore-space-at-eol, -b and -w do. The text shown is never changed.",
             LinkType = LinkType.Link,
             Href = "#diff-whitespace-enum",
+        },
+    ];
+
+    private readonly List<ComponentParameter> componentPublicMembers =
+    [
+        new()
+        {
+            Name = "GoToNextChangeAsync",
+            Type = "Func<Task>",
+            DefaultValue = "",
+            Description = "Goes to the next change after the row the user is on (the first one when there is none yet, and from the last on to the first): scrolls it into view, makes its first row the grid's current one and announces it to screen readers, as F7 does. The focus stays where it is.",
+        },
+        new()
+        {
+            Name = "GoToPreviousChangeAsync",
+            Type = "Func<Task>",
+            DefaultValue = "",
+            Description = "Goes to the previous change before the row the user is on (the last one when there is none yet, and from the first back to the last), as Shift+F7 does. The focus stays where it is.",
         },
     ];
 
@@ -182,15 +221,33 @@ public partial class BitDiffViewerDemo
             Parameters =
             [
                 new() { Name = "Added", Type = "string", DefaultValue = "\"added\"", Description = "What screen readers hear before a line the modified text added." },
+                new() { Name = "ChangeAnnouncement", Type = "string", DefaultValue = "\"Change {0} of {1}: {2}.\"", Description = "What a move to a change announces, with its number ({0}), the number of the changes ({1}) and its lines ({2})." },
+                new() { Name = "ChangeCount", Type = "string", DefaultValue = "\"{0} changes\"", Description = "How many changes the summary above the lines counts ({0}), when there is more than one." },
                 new() { Name = "Comparison", Type = "string", DefaultValue = "\"Comparison of {0} and {1}\"", Description = "The name of the comparison for screen readers, with the names of the original ({0}) and the modified ({1}) text, when the viewer has no AriaLabel of its own." },
+                new() { Name = "ExpandDown", Type = "string", DefaultValue = "\"Show {0} more lines down\"", Description = "The name of the button of a fold that shows the next lines down from the lines above it ({0} of them)." },
+                new() { Name = "ExpandUp", Type = "string", DefaultValue = "\"Show {0} more lines up\"", Description = "The name of the button of a fold that shows the next lines up from the lines below it ({0} of them)." },
+                new() { Name = "KeysHint", Type = "string", DefaultValue = "\"F7 and Shift+F7 go to the next and the previous change.\"", Description = "What the grid tells a screen reader of the keys that move between the changes." },
+                new() { Name = "LineAdded", Type = "string", DefaultValue = "\"line {0} added\"", Description = "What a move to a change says of the change's added line, with its number in the modified text ({0})." },
+                new() { Name = "LineCounts", Type = "string", DefaultValue = "\"{0} added, {1} removed\"", Description = "What screen readers hear of the counts of the summary: the lines the modified text added ({0}) and removed ({1})." },
+                new() { Name = "LineRemoved", Type = "string", DefaultValue = "\"line {0} removed\"", Description = "What a move to a change says of the change's removed line, with its number in the original text ({0})." },
+                new() { Name = "LinesAdded", Type = "string", DefaultValue = "\"lines {0} to {1} added\"", Description = "What a move to a change says of the change's added lines, with the numbers of the first ({0}) and the last ({1}) in the modified text." },
+                new() { Name = "LinesRemoved", Type = "string", DefaultValue = "\"lines {0} to {1} removed\"", Description = "What a move to a change says of the change's removed lines, with the numbers of the first ({0}) and the last ({1}) in the original text." },
                 new() { Name = "Modified", Type = "string", DefaultValue = "\"modified\"", Description = "What the modified text is called where it has no ModifiedTitle." },
+                new() { Name = "NextChange", Type = "string", DefaultValue = "\"Next change\"", Description = "The name of the button that goes to the next change." },
                 new() { Name = "NoChanges", Type = "string", DefaultValue = "\"No changes\"", Description = "What the viewer says when the two texts are the same, unless NoChangesText says otherwise." },
                 new() { Name = "NoNewline", Type = "string", DefaultValue = "\"No newline at end of file\"", Description = "What follows the last line of a text that has no line break at its end, where that line changed." },
+                new() { Name = "OneChange", Type = "string", DefaultValue = "\"1 change\"", Description = "How many changes the summary above the lines counts, when there is one." },
                 new() { Name = "Original", Type = "string", DefaultValue = "\"original\"", Description = "What the original text is called where it has no OriginalTitle." },
+                new() { Name = "PreviousChange", Type = "string", DefaultValue = "\"Previous change\"", Description = "The name of the button that goes to the previous change." },
                 new() { Name = "Removed", Type = "string", DefaultValue = "\"removed\"", Description = "What screen readers hear before a line the modified text removed." },
                 new() { Name = "ScrollLinesSideways", Type = "string", DefaultValue = "\"Scroll the lines sideways\"", Description = "The name of the scroll bar that scrolls the lines sideways when they are inline, in one column." },
                 new() { Name = "ScrollSideways", Type = "string", DefaultValue = "\"Scroll {0} sideways\"", Description = "The name of the scroll bar under a side, with the name of that side's text ({0}), when they are side by side." },
+                new() { Name = "ShowUnchangedLines", Type = "string", DefaultValue = "\"Show the {0} unchanged lines\"", Description = "The name of a fold, which shows all the unchanged lines it hides ({0} of them)." },
                 new() { Name = "Unchanged", Type = "string", DefaultValue = "\"unchanged\"", Description = "What screen readers hear before a line both texts have." },
+                new() { Name = "UnchangedLines", Type = "string", DefaultValue = "\"{0} unchanged lines\"", Description = "What a fold says of the unchanged lines it hides ({0} of them)." },
+                new() { Name = "UnchangedLinesShown", Type = "string", DefaultValue = "\"{0} unchanged lines shown.\"", Description = "What a fold that was opened announces, with the number of the lines it showed ({0})." },
+                new() { Name = "WrappedToFirst", Type = "string", DefaultValue = "\"Back at the first change.\"", Description = "What a move from the last change on to the first one adds to its announcement." },
+                new() { Name = "WrappedToLast", Type = "string", DefaultValue = "\"Back at the last change.\"", Description = "What a move from the first change back to the last one adds to its announcement." },
             ]
         },
         new()
@@ -200,6 +257,7 @@ public partial class BitDiffViewerDemo
             Parameters =
             [
                 new() { Name = "Root", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the root element of the BitDiffViewer." },
+                new() { Name = "Summary", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the summary above the lines of the BitDiffViewer: the counts of the changes and of the added and removed lines, and the buttons that go to the previous and the next change." },
                 new() { Name = "Header", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the bar of the titles above the lines of the BitDiffViewer." },
                 new() { Name = "OriginalTitle", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the title of the original text of the BitDiffViewer." },
                 new() { Name = "ModifiedTitle", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the title of the modified text of the BitDiffViewer." },
@@ -209,6 +267,7 @@ public partial class BitDiffViewerDemo
                 new() { Name = "Row", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for every row of the BitDiffViewer: a line of each side, or of one." },
                 new() { Name = "LineNumber", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for every cell of the line numbers (and the + and - markers) of the BitDiffViewer." },
                 new() { Name = "Text", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for every cell of the text of a line of the BitDiffViewer." },
+                new() { Name = "Fold", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for every fold of the BitDiffViewer: the row standing for the unchanged lines it hides, with the buttons that show them again." },
                 new() { Name = "ScrollBar", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for each side's scroll bar under the lines of the BitDiffViewer, which scrolls that side's text sideways (by the arrow keys too, while it is focused)." },
             ]
         },
@@ -251,16 +310,18 @@ public partial class BitDiffViewerDemo
         new() { Name = "--bit-DiffViewer-max-height", DefaultValue = "30rem", Description = "Height past which the lines scroll." },
         new() { Name = "--bit-DiffViewer-font-family", DefaultValue = "--bit-tg-font-family-mono", Description = "Font of the lines and their numbers." },
         new() { Name = "--bit-DiffViewer-font-size", DefaultValue = "--bit-tg-fs-sm", Description = "Text size of the lines and their numbers." },
-        new() { Name = "--bit-DiffViewer-header-background", DefaultValue = "4% of --bit-clr-fg-pri", Description = "Background of the bar of the titles. The no-changes note is restyled through Styles.NoChanges and Classes.NoChanges." },
-        new() { Name = "--bit-DiffViewer-header-color", DefaultValue = "--bit-clr-fg-sec", Description = "Text color of the titles and the no-changes note." },
+        new() { Name = "--bit-DiffViewer-header-background", DefaultValue = "4% of --bit-clr-fg-pri", Description = "Background of the bars of the summary and the titles. The no-changes note is restyled through Styles.NoChanges and Classes.NoChanges." },
+        new() { Name = "--bit-DiffViewer-header-color", DefaultValue = "--bit-clr-fg-sec", Description = "Text color of the summary, the titles and the no-changes note." },
         new() { Name = "--bit-DiffViewer-line-number-color", DefaultValue = "--bit-clr-fg-sec", Description = "The line numbers." },
+        new() { Name = "--bit-DiffViewer-fold-background", DefaultValue = "8% of --bit-clr-pri", Description = "The row standing for folded unchanged lines." },
+        new() { Name = "--bit-DiffViewer-fold-color", DefaultValue = "--bit-clr-fg-sec", Description = "Text color of a fold and its buttons." },
         new() { Name = "--bit-DiffViewer-added-background", DefaultValue = "14% of --bit-clr-suc", Description = "Tint of an added line." },
         new() { Name = "--bit-DiffViewer-removed-background", DefaultValue = "14% of --bit-clr-err", Description = "Tint of a removed line." },
         new() { Name = "--bit-DiffViewer-added-word-background", DefaultValue = "32% of --bit-clr-suc", Description = "Tint of a changed word in an added line." },
         new() { Name = "--bit-DiffViewer-removed-word-background", DefaultValue = "32% of --bit-clr-err", Description = "Tint of a changed word in a removed line." },
         new() { Name = "--bit-DiffViewer-filler-background", DefaultValue = "4% of --bit-clr-fg-pri", Description = "The empty side opposite a line the other side has alone." },
-        new() { Name = "--bit-DiffViewer-added-marker-color", DefaultValue = "--bit-clr-suc-fg", Description = "The + beside an added line." },
-        new() { Name = "--bit-DiffViewer-removed-marker-color", DefaultValue = "--bit-clr-err-fg", Description = "The - beside a removed line." },
+        new() { Name = "--bit-DiffViewer-added-marker-color", DefaultValue = "--bit-clr-suc-fg", Description = "The + beside an added line, and the count of the added lines." },
+        new() { Name = "--bit-DiffViewer-removed-marker-color", DefaultValue = "--bit-clr-err-fg", Description = "The - beside a removed line, and the count of the removed lines." },
         new() { Name = "--bit-DiffViewer-keyword-color", DefaultValue = "--bit-clr-pri-fg", Description = "Keywords." },
         new() { Name = "--bit-DiffViewer-type-color", DefaultValue = "--bit-clr-suc-fg", Description = "Type names, lifetimes and labels." },
         new() { Name = "--bit-DiffViewer-string-color", DefaultValue = "--bit-clr-swr-fg", Description = "String and character literals." },
@@ -323,6 +384,9 @@ public partial class BitDiffViewerDemo
                                                               .Replace("Line 9990: the quick brown fox", "Line 9990: a new line\nLine 9990: the quick brown fox");
 
     private BitDiffResult? summary;
+
+    private BitDiffViewer navViewer = default!;
+    private bool collapse = true;
 
     private const string rtlOriginal = "سلام دنیا\nخط دوم\n";
     private const string rtlModified = "سلام دنیای زیبا\nخط دوم\nخط سوم\n";

@@ -491,6 +491,34 @@ public class BitVirtualizeTests : BunitTestContext
     }
 
     [TestMethod]
+    public async Task BitVirtualizeActivateIndexShouldMoveTheRovingItemIntoView_FocusingItOnlyWhenAsked()
+    {
+        SetupViewport(300);
+
+        var component = RenderList(100, 50);
+
+        // Below the viewport, so Nearest brings it to the bottom edge: 40 * 50 - (300 - 50).
+        await component.InvokeAsync(() => component.Instance.ActivateIndexAsync(40, focus: false));
+
+        Assert.AreEqual("0", component.Find("[data-bit-vir-index='40']").GetAttribute("tabindex"));
+        Assert.AreEqual(1750d, LastScrollToOffset());
+        Assert.AreEqual(0, Context.JSInterop.Invocations.Count(i => i.Identifier == FocusIndexFn));
+
+        await component.InvokeAsync(() => component.Instance.ActivateIndexAsync(2));
+
+        Assert.AreEqual("0", component.Find("[data-bit-vir-index='2']").GetAttribute("tabindex"));
+        Assert.AreEqual(2, Convert.ToInt32(Calls(FocusIndexFn)[^1].Arguments[1], CultureInfo.InvariantCulture));
+
+        // The arrow keys go on from it.
+        await component.InvokeAsync(() => component.Instance._KeyNavigate("ArrowDown"));
+        Assert.AreEqual("0", component.Find("[data-bit-vir-index='3']").GetAttribute("tabindex"));
+
+        // An index past the end is the last item.
+        await component.InvokeAsync(() => component.Instance.ActivateIndexAsync(500, focus: false, BitScrollAlignment.Start));
+        Assert.AreEqual("0", component.Find("[data-bit-vir-index='99']").GetAttribute("tabindex"));
+    }
+
+    [TestMethod]
     public async Task BitVirtualizeKeyboardNavigationShouldSupportAllKeys()
     {
         SetupViewport(300);
