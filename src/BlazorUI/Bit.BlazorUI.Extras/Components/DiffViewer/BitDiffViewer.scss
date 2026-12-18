@@ -320,11 +320,6 @@ $dfv-number-width: calc(var(--bit-dfv-gw, 1ch) + 4ch);
     padding-inline: spacing(1);
 }
 
-.bit-dfv-ftx {
-    align-self: center;
-    padding-inline: spacing(1);
-}
-
 // A cell of text. Code is written left to right whatever the page around it reads, so the line is laid out that way and
 // isolated from the surrounding direction (BitCodeBlock does the same). A sideways touch pan over it is left to the script,
 // which scrolls the side's bar with it.

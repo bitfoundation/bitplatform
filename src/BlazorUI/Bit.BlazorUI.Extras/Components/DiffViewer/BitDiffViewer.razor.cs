@@ -120,7 +120,8 @@ public partial class BitDiffViewer : BitComponentBase
     /// <summary>
     /// Folds the runs of unchanged lines away: a run is cut to the <see cref="ContextLines"/> next to the changes around it,
     /// and one row stands for the rest ("42 unchanged lines"), which shows them again on a click or Enter - all of them, or
-    /// 20 more at a time down from the lines above it or up from the lines below it.
+    /// 20 more at a time down from the lines above it or up from the lines below it. A viewer rendered by static SSR, where
+    /// nothing could show them again, folds nothing.
     /// <br />
     /// The default value is <strong>false</strong>.
     /// </summary>
@@ -478,10 +479,11 @@ public partial class BitDiffViewer : BitComponentBase
     // One row per line of the comparison. Side by side, a change's lines are paired, a removed line opposite an added one,
     // and the lines one side has more of are opposite fillers; inline, a change's removed lines come before its added ones.
     // With CollapseUnchanged, a run of unchanged lines keeps its ContextLines next to the changes around it (and what was
-    // shown of it since), and one row stands for the rest.
+    // shown of it since), and one row stands for the rest. Rendered statically, nothing could show a fold's lines again,
+    // so every line is drawn.
     private void LayOutRows()
     {
-        var collapse = CollapseUnchanged;
+        var collapse = CollapseUnchanged && _static is false;
         var context = Math.Max(0, ContextLines);
 
         if (_rowsStale is false && ReferenceEquals(_rowsResult, _result) && _rowsView == View &&
@@ -522,16 +524,15 @@ public partial class BitDiffViewer : BitComponentBase
             }
         }
 
-        // The unchanged lines up to the original's line until: all of them, or folded.
-        void Run(int until)
+        // The unchanged lines up to the original's line until: all of them, or folded. first and last say the run has no
+        // change above it to keep lines under, or none below it to keep lines over - told by the changes around it, not
+        // by where it starts in the original: the run after lines inserted at the top of the texts starts at its first
+        // line too, and the one before lines added at their end ends at its last.
+        void Run(int until, bool first, bool last)
         {
             var count = until - o;
             if (collapse && count >= MinFoldedLines)
             {
-                // A run at the start of the texts has no change above it to keep lines under, and one at their end none
-                // below it to keep lines over.
-                var first = o == 0;
-                var last = until == lineCount;
                 _shown.TryGetValue(o, out var shown);
 
                 var top = (int)Math.Min((first ? 0L : context) + shown.Down, count);
@@ -555,7 +556,7 @@ public partial class BitDiffViewer : BitComponentBase
         for (var c = 0; c < changes.Count; c++)
         {
             var change = changes[c];
-            Run(change.OriginalStart);
+            Run(change.OriginalStart, first: c == 0, last: false);
             changeRows[c] = rows.Count;
 
             if (inline)
@@ -590,7 +591,7 @@ public partial class BitDiffViewer : BitComponentBase
             m = change.ModifiedStart + change.ModifiedCount;
         }
 
-        Run(lineCount);
+        Run(lineCount, first: changes.Count == 0, last: true);
 
         _rows = rows;
         _folds = folds;
@@ -780,8 +781,7 @@ public partial class BitDiffViewer : BitComponentBase
 
     // The row of a fold: one cell across the row, with the buttons that show a step more of its lines in the column of the
     // line numbers, then the count of the lines it hides, a button that shows them all. The buttons are out of the tab
-    // order: the row is the grid's stop, and Enter on it shows every line. Rendered statically, nothing can show them, so
-    // the fold only says how many lines it hides.
+    // order: the row is the grid's stop, and Enter on it shows every line. A static render folds nothing (LayOutRows).
     private void BuildFold(RenderTreeBuilder builder, int index)
     {
         var fold = _folds[index];
@@ -793,7 +793,7 @@ public partial class BitDiffViewer : BitComponentBase
 
         builder.OpenElement(54, "span");
         builder.AddAttribute(55, "class", "bit-dfv-fxs");
-        if (_static is false && fold.Count > ExpandStep)
+        if (fold.Count > ExpandStep)
         {
             if (fold.Down)
             {
@@ -807,18 +807,8 @@ public partial class BitDiffViewer : BitComponentBase
         }
         builder.CloseElement();
 
-        var text = Format(Words.UnchangedLines, fold.Count);
-        if (_static)
-        {
-            builder.OpenElement(56, "span");
-            builder.AddAttribute(57, "class", "bit-dfv-ftx");
-            builder.AddContent(58, text);
-            builder.CloseElement();
-        }
-        else
-        {
-            BuildFoldButton(builder, index, _BitDiffViewerExpansion.All, "bit-dfv-fal", Format(Words.ShowUnchangedLines, fold.Count), text);
-        }
+        BuildFoldButton(builder, index, _BitDiffViewerExpansion.All, "bit-dfv-fal", Format(Words.ShowUnchangedLines, fold.Count),
+                        Format(Words.UnchangedLines, fold.Count));
 
         builder.CloseElement();
     }

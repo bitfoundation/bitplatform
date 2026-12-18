@@ -2515,6 +2515,51 @@ public class BitVirtualizeTests : BunitTestContext
     }
 
     [TestMethod]
+    public async Task BitVirtualizeActivateIndexShouldFocusAProviderItemOnceItsLoadBringsIt()
+    {
+        SetupViewport(300);
+
+        var provider = new ControlledProvider();
+        var component = RenderProvider(provider);
+        await component.InvokeAsync(() => provider.Complete(0));
+
+        // Far from the loaded rows: the window moves onto placeholders, and the focus waits for the item.
+        var activation = component.InvokeAsync(() => component.Instance.ActivateIndexAsync(500));
+        Assert.AreEqual("0", component.Find("[data-bit-vir-index='500']").GetAttribute("tabindex"));
+        Assert.AreEqual(0, Context.JSInterop.Invocations.Count(i => i.Identifier == FocusIndexFn));
+
+        await component.InvokeAsync(() => provider.Complete(provider.Requests.Count - 1));
+        await activation;
+
+        Assert.AreEqual("Item 500", component.Find("[data-bit-vir-index='500']").TextContent);
+        Assert.AreEqual(500, Convert.ToInt32(Calls(FocusIndexFn)[^1].Arguments[1], CultureInfo.InvariantCulture));
+    }
+
+    [TestMethod]
+    public async Task BitVirtualizeActivateIndexShouldNotFocusAProviderItemANewerActivationTookOverFrom()
+    {
+        SetupViewport(300);
+
+        var provider = new ControlledProvider();
+        var component = RenderProvider(provider);
+        await component.InvokeAsync(() => provider.Complete(0));
+
+        _ = component.InvokeAsync(() => component.Instance.ActivateIndexAsync(500));
+        var first = provider.Requests.Count - 1;
+
+        // A newer move that keeps the focus where it is, made before the first one's load is answered.
+        _ = component.InvokeAsync(() => component.Instance.ActivateIndexAsync(502, focus: false));
+        for (var i = first; i < provider.Requests.Count; i++)
+        {
+            var request = i;
+            await component.InvokeAsync(() => provider.Complete(request));
+        }
+
+        Assert.AreEqual("0", component.Find("[data-bit-vir-index='502']").GetAttribute("tabindex"));
+        Assert.AreEqual(0, Context.JSInterop.Invocations.Count(i => i.Identifier == FocusIndexFn));
+    }
+
+    [TestMethod]
     public async Task BitVirtualizeProviderEndShouldGoToTheLastItemOfAShrunkCount()
     {
         SetupViewport(300);

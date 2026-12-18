@@ -1271,12 +1271,21 @@ public partial class BitVirtualize<TItem> : BitComponentBase
         if (_initialized is false || _pendingFocusIndex < 0) return;
 
         var index = _pendingFocusIndex;
-        _pendingFocusIndex = -1;
-
-        if (index >= _renderStart && index < _renderEnd)
+        if (index < _renderStart || index >= _renderEnd)
         {
-            await _js.BitVirtualizeFocusIndex(UniqueId, index);
+            // The window has moved off the item (a scroll took the viewport elsewhere): the request is dropped.
+            _pendingFocusIndex = -1;
+            return;
         }
+
+        // An item of a provider not loaded yet is not drawn (or drawn as a placeholder its item may replace), so the
+        // request waits for the load that brings it, made after the scroll that moved the window here. A newer request
+        // takes its place, and one with no focus drops it (ActivateIndexAsync, KeyNavigateAsync); a load that answered
+        // without the item drops it too (LoadProviderWindowAsync).
+        if (ItemsProvider is not null && TryGetItem(index, out _) is false) return;
+
+        _pendingFocusIndex = -1;
+        await _js.BitVirtualizeFocusIndex(UniqueId, index);
     }
 
     // Re-reads Items and everything derived from them, keeping the viewport where the user expects it: pinned
@@ -1519,6 +1528,14 @@ public partial class BitVirtualize<TItem> : BitComponentBase
             ComputeStickyIndices();
             RecomputeRange();
 
+            // An item the focus waits for (ApplyPendingFocusAsync) that this load asked for and did not get, or that the
+            // count no longer has, is not coming: the request is dropped rather than left to take the focus later.
+            if (_pendingFocusIndex >= _itemCount ||
+                (_pendingFocusIndex >= start && _pendingFocusIndex < start + count && TryGetItem(_pendingFocusIndex, out _) is false))
+            {
+                _pendingFocusIndex = -1;
+            }
+
             // Another count moves the window onto rows the request did not ask for: load them once. The rows it asked for
             // and did not get (a provider capping its pages) would only come back missing again, so they ask nothing.
             var leftOut = countChanged &&
@@ -1552,6 +1569,8 @@ public partial class BitVirtualize<TItem> : BitComponentBase
             // leaving them to die as an unobserved rejection of a browser-initiated call.
             _loading = false;
             _fetching = false;
+            // The item a focus waits for did not come either.
+            _pendingFocusIndex = -1;
             await DispatchExceptionAsync(ex);
         }
     }

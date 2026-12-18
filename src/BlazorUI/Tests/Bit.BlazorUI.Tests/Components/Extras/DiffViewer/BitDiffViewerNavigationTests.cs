@@ -51,7 +51,7 @@ public class BitDiffViewerNavigationTests : BunitTestContext
     }
 
     private static List<string> FoldTexts(IRenderedComponent<BitDiffViewer> viewer) =>
-        viewer.FindAll(".bit-dfv-fld").Select(f => (f.QuerySelector(".bit-dfv-fal") ?? f.QuerySelector(".bit-dfv-ftx"))!.TextContent).ToList();
+        viewer.FindAll(".bit-dfv-fld").Select(f => f.QuerySelector(".bit-dfv-fal")!.TextContent).ToList();
 
     [TestMethod]
     public void TheSummary_CountsTheChangesAndTheLines_WithTheirWordsForAScreenReader()
@@ -278,6 +278,32 @@ public class BitDiffViewerNavigationTests : BunitTestContext
     }
 
     [TestMethod]
+    public void TheRunAfterLinesInsertedAtTheTop_KeepsItsContextAndStepsDown()
+    {
+        // The run starts at the original's first line, and still has a change above it.
+        var original = Lines(30);
+        var viewer = RenderViewer(original, "new\n" + original, p => p.Add(c => c.CollapseUnchanged, true));
+
+        // The added line, three lines kept under it, the fold.
+        Assert.AreEqual("5", viewer.Find("[role=grid]").GetAttribute("aria-rowcount"));
+        CollectionAssert.AreEqual(new[] { "27 unchanged lines" }, FoldTexts(viewer));
+        CollectionAssert.AreEqual(new[] { "Show 20 more lines down" }, viewer.FindAll(".bit-dfv-fxb").Select(b => b.GetAttribute("aria-label")).ToArray());
+    }
+
+    [TestMethod]
+    public void TheRunBeforeLinesAddedAtTheEnd_KeepsItsContextAndStepsUp()
+    {
+        // The run ends at the original's last line, and still has a change below it.
+        var original = Lines(30);
+        var viewer = RenderViewer(original, original + "new\n", p => p.Add(c => c.CollapseUnchanged, true));
+
+        // The fold, three lines kept over the added line, the added line.
+        Assert.AreEqual("5", viewer.Find("[role=grid]").GetAttribute("aria-rowcount"));
+        CollectionAssert.AreEqual(new[] { "27 unchanged lines" }, FoldTexts(viewer));
+        CollectionAssert.AreEqual(new[] { "Show 20 more lines up" }, viewer.FindAll(".bit-dfv-fxb").Select(b => b.GetAttribute("aria-label")).ToArray());
+    }
+
+    [TestMethod]
     public void AStep_ShowsTwentyMoreLines_AndAFoldOfNoMoreThanAStepHasNoSteps()
     {
         SetupViewport(4000);
@@ -414,14 +440,17 @@ public class BitDiffViewerNavigationTests : BunitTestContext
     }
 
     [TestMethod]
-    public void RenderedStatically_TheFoldsSayWhatTheyHide_AndThereAreNoButtonsAndNoLiveRegion()
+    public void RenderedStatically_NothingIsFolded_AndThereAreNoButtonsAndNoLiveRegion()
     {
         Context.SetRendererInfo(new RendererInfo("Static", isInteractive: false));
 
         var original = Lines(100);
         var viewer = RenderViewer(original, original.Replace("line 50\n", "LINE 50\n"), p => p.Add(c => c.CollapseUnchanged, true));
 
-        CollectionAssert.AreEqual(new[] { "46 unchanged lines", "47 unchanged lines" }, FoldTexts(viewer));
+        // Nothing could show a fold's lines again there, so every line is drawn.
+        Assert.AreEqual(0, viewer.FindAll(".bit-dfv-fld").Count);
+        Assert.AreEqual("100", viewer.Find("[role=grid]").GetAttribute("aria-rowcount"));
+        Assert.IsTrue(viewer.FindAll(".bit-dfv-cod").Any(c => c.TextContent == "line 20"));
         Assert.AreEqual(0, viewer.FindAll("button").Count);
         Assert.AreEqual(0, viewer.FindAll(".bit-dfv-liv").Count);
         Assert.AreEqual("1 change", viewer.Find(".bit-dfv-scn").TextContent);
