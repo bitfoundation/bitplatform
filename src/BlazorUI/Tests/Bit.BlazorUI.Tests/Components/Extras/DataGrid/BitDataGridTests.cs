@@ -2030,6 +2030,9 @@ public class BitDataGridTests : BunitTestContext
             parameters.Add(p => p.ExpandDetailOnRowClick, true);
         });
         Assert.IsNull(withToggle.Find(".bit-dtg-body > .bit-dtg-row").GetAttribute("tabindex"));
+        // The toggle button carries the state: aria-expanded is not an attribute of a grid's or a table's row.
+        Assert.IsNull(withToggle.Find(".bit-dtg-body > .bit-dtg-row").GetAttribute("aria-expanded"));
+        Assert.AreEqual("false", withToggle.Find(".bit-dtg-body > .bit-dtg-row .bit-dtg-cell-detail button").GetAttribute("aria-expanded"));
 
         // Cell navigation already routes Enter through the focused cell (HandleCellKeyDownAsync).
         var withCellNav = RenderGrid(configure: parameters =>

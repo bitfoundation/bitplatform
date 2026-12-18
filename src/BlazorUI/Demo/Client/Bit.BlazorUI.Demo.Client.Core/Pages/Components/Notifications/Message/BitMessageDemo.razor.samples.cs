@@ -476,7 +476,7 @@ private bool colorTinted;";
             Color=""BitColor.Warning""
             Styles=""@(new() { Root = ""padding: 1rem;"",
                               Title = ""color: darkred;"",
-                              Content = ""color: blueviolet;"",
+                              Content = ""color: indigo;"",
                               DismissIcon = ""font-size: 1rem;"",
                               Actions = ""justify-content: center; gap: 1rem;"" })"">
     <Content>Styles for the root, the title, the content, the dismiss icon and the actions.</Content>

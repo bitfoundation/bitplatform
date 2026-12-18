@@ -265,7 +265,7 @@ private void LogOnBlur()
 <BitToggle Label=""Beta features"">
     <DescriptionTemplate>
         Turning this on opts you into features that are still changing.
-        <BitLink Href=""https://bitplatform.dev"" Target=""_blank"">Learn more</BitLink>
+        <BitLink Underlined Href=""https://bitplatform.dev"" Target=""_blank"">Learn more</BitLink>
     </DescriptionTemplate>
 </BitToggle>";
 
@@ -513,7 +513,7 @@ private readonly BitToggleParams[] toggleParams =
     }
 
     .custom-off-content {
-        opacity: 0.75;
+        color: var(--bit-clr-fg-ter);
         font-style: italic;
     }
 </style>

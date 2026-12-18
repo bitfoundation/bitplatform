@@ -172,7 +172,7 @@ private readonly BitLinkParams[] linkParams =
 <BitLink Color=""BitColor.SevereWarning"" Href=""https://github.com/bitfoundation/bitplatform"">SevereWarning</BitLink>
 <BitLink Color=""BitColor.Error"" Href=""https://github.com/bitfoundation/bitplatform"">Error</BitLink>
 
-<div style=""background:var(--bit-clr-fg-sec);padding:1rem"">
+<div style=""background:var(--bit-clr-bg-sec);padding:1rem"">
     <BitLink Color=""BitColor.PrimaryBackground"" Href=""https://github.com/bitfoundation/bitplatform"">PrimaryBackground</BitLink>
     <BitLink Color=""BitColor.SecondaryBackground"" Href=""https://github.com/bitfoundation/bitplatform"">SecondaryBackground</BitLink>
     <BitLink Color=""BitColor.TertiaryBackground"" Href=""https://github.com/bitfoundation/bitplatform"">TertiaryBackground</BitLink>
@@ -221,7 +221,7 @@ private readonly BitLinkParams[] linkParams =
     }
 </style>
 
-<BitLink Style=""color: goldenrod; font-weight: bold"" Href=""https://github.com/bitfoundation/bitplatform"">Link with style</BitLink>
+<BitLink Style=""color: #836313; font-weight: bold"" Href=""https://github.com/bitfoundation/bitplatform"">Link with style</BitLink>
 <BitLink Class=""custom-class"" Href=""https://github.com/bitfoundation/bitplatform"">Link with class</BitLink>";
 
     private readonly string example17RazorCode = @"

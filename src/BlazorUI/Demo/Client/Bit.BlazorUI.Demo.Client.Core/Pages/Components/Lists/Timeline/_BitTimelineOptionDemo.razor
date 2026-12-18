@@ -353,64 +353,67 @@
     </BitTimeline>
     <br /><br /><br />
     <div>Horizontal</div><br />
-    <BitTimeline TItem="BitTimelineOption" Horizontal>
-        <BitTimelineOption>
-            <PrimaryContent>
-                <BitPersona PrimaryText="Xafan Salina"
-                            Size="@BitPersonaSize.Size32"
-                            Presence="@BitPersonaPresence.Online"
-                            ImageUrl="https://static2.sharepointonline.com/files/fabric/office-ui-fabric-react-assets/persona-female.png" />
-            </PrimaryContent>
-            <DotTemplate>
-                <div class="dot-template">
-                    <BitRingLoading CustomSize="30" Color="BitColor.Tertiary" />
-                </div>
-            </DotTemplate>
-            <SecondaryContent>
-                <div class="template-content">
-                    <BitIcon IconName="Accept" Style="color: limegreen;" />
-                    <BitLabel>Software Engineer</BitLabel>
-                </div>
-            </SecondaryContent>
-        </BitTimelineOption>
-        <BitTimelineOption Reversed>
-            <PrimaryContent>
-                <BitPersona PrimaryText="Saleh Khafan"
-                            Size="@BitPersonaSize.Size32"
-                            Presence="@BitPersonaPresence.Online" />
-            </PrimaryContent>
-            <DotTemplate>
-                <div class="dot-template">
-                    <BitSpinnerLoading CustomSize="30" Color="BitColor.Tertiary" />
-                </div>
-            </DotTemplate>
-            <SecondaryContent>
-                <div class="template-content">
-                    <BitIcon IconName="Accept" Style="color: limegreen;" />
-                    <BitLabel>Co-Founder & CTO</BitLabel>
-                </div>
-            </SecondaryContent>
-        </BitTimelineOption>
-        <BitTimelineOption>
-            <PrimaryContent>
-                <BitPersona PrimaryText="Ted Randall"
-                            Size="@BitPersonaSize.Size32"
-                            Presence="@BitPersonaPresence.Online"
-                            ImageUrl="https://static2.sharepointonline.com/files/fabric/office-ui-fabric-react-assets/persona-male.png" />
-            </PrimaryContent>
-            <DotTemplate>
-                <div class="dot-template">
-                    <BitRollerLoading CustomSize="30" Color="BitColor.Tertiary" />
-                </div>
-            </DotTemplate>
-            <SecondaryContent>
-                <div class="template-content">
-                    <BitIcon IconName="Accept" Style="color: limegreen;" />
-                    <BitLabel>Project Manager</BitLabel>
-                </div>
-            </SecondaryContent>
-        </BitTimelineOption>
-    </BitTimeline>
+    @* Wider than a phone: the box scrolls sideways, and takes the focus for the keyboard to scroll it. *@
+    <div class="scroll-region" tabindex="0" role="region" aria-label="Horizontal timeline with templates">
+        <BitTimeline TItem="BitTimelineOption" Horizontal>
+            <BitTimelineOption>
+                <PrimaryContent>
+                    <BitPersona PrimaryText="Xafan Salina"
+                                Size="@BitPersonaSize.Size32"
+                                Presence="@BitPersonaPresence.Online"
+                                ImageUrl="https://static2.sharepointonline.com/files/fabric/office-ui-fabric-react-assets/persona-female.png" />
+                </PrimaryContent>
+                <DotTemplate>
+                    <div class="dot-template">
+                        <BitRingLoading CustomSize="30" Color="BitColor.Tertiary" />
+                    </div>
+                </DotTemplate>
+                <SecondaryContent>
+                    <div class="template-content">
+                        <BitIcon IconName="Accept" Style="color: limegreen;" />
+                        <BitLabel>Software Engineer</BitLabel>
+                    </div>
+                </SecondaryContent>
+            </BitTimelineOption>
+            <BitTimelineOption Reversed>
+                <PrimaryContent>
+                    <BitPersona PrimaryText="Saleh Khafan"
+                                Size="@BitPersonaSize.Size32"
+                                Presence="@BitPersonaPresence.Online" />
+                </PrimaryContent>
+                <DotTemplate>
+                    <div class="dot-template">
+                        <BitSpinnerLoading CustomSize="30" Color="BitColor.Tertiary" />
+                    </div>
+                </DotTemplate>
+                <SecondaryContent>
+                    <div class="template-content">
+                        <BitIcon IconName="Accept" Style="color: limegreen;" />
+                        <BitLabel>Co-Founder & CTO</BitLabel>
+                    </div>
+                </SecondaryContent>
+            </BitTimelineOption>
+            <BitTimelineOption>
+                <PrimaryContent>
+                    <BitPersona PrimaryText="Ted Randall"
+                                Size="@BitPersonaSize.Size32"
+                                Presence="@BitPersonaPresence.Online"
+                                ImageUrl="https://static2.sharepointonline.com/files/fabric/office-ui-fabric-react-assets/persona-male.png" />
+                </PrimaryContent>
+                <DotTemplate>
+                    <div class="dot-template">
+                        <BitRollerLoading CustomSize="30" Color="BitColor.Tertiary" />
+                    </div>
+                </DotTemplate>
+                <SecondaryContent>
+                    <div class="template-content">
+                        <BitIcon IconName="Accept" Style="color: limegreen;" />
+                        <BitLabel>Project Manager</BitLabel>
+                    </div>
+                </SecondaryContent>
+            </BitTimelineOption>
+        </BitTimeline>
+    </div>
     <br /><br /><br />
     <div>Option's Template & the timeline's DotTemplate</div><br />
     <BitTimeline TItem="BitTimelineOption" TruncateLine="BitTimelineTruncateLine.Both">
@@ -498,175 +501,178 @@
         option. Each timeline shows the three dot variants, enabled and disabled.
     </div>
     <br /><br /><br />
-    <div>Primary</div><br />
-    <BitTimeline Horizontal Color="BitColor.Primary" TItem="BitTimelineOption">
-        <BitTimelineOption PrimaryText="Fill" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" />
-        <BitTimelineOption PrimaryText="Outline" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" />
-        <BitTimelineOption PrimaryText="Text" IconName="@BitIconName.Accept" Variant="BitVariant.Text" />
-        <BitTimelineOption PrimaryText="Fill" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" IsDisabled />
-        <BitTimelineOption PrimaryText="Outline" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" IsDisabled />
-        <BitTimelineOption PrimaryText="Text" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Text" IsDisabled />
-    </BitTimeline>
-    <br /><br />
-    <div>Secondary</div><br />
-    <BitTimeline Horizontal Color="BitColor.Secondary" TItem="BitTimelineOption">
-        <BitTimelineOption PrimaryText="Fill" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" />
-        <BitTimelineOption PrimaryText="Outline" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" />
-        <BitTimelineOption PrimaryText="Text" IconName="@BitIconName.Accept" Variant="BitVariant.Text" />
-        <BitTimelineOption PrimaryText="Fill" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" IsDisabled />
-        <BitTimelineOption PrimaryText="Outline" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" IsDisabled />
-        <BitTimelineOption PrimaryText="Text" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Text" IsDisabled />
-    </BitTimeline>
-    <br /><br />
-    <div>Tertiary</div><br />
-    <BitTimeline Horizontal Color="BitColor.Tertiary" TItem="BitTimelineOption">
-        <BitTimelineOption PrimaryText="Fill" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" />
-        <BitTimelineOption PrimaryText="Outline" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" />
-        <BitTimelineOption PrimaryText="Text" IconName="@BitIconName.Accept" Variant="BitVariant.Text" />
-        <BitTimelineOption PrimaryText="Fill" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" IsDisabled />
-        <BitTimelineOption PrimaryText="Outline" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" IsDisabled />
-        <BitTimelineOption PrimaryText="Text" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Text" IsDisabled />
-    </BitTimeline>
-    <br /><br />
-    <div>Info</div><br />
-    <BitTimeline Horizontal Color="BitColor.Info" TItem="BitTimelineOption">
-        <BitTimelineOption PrimaryText="Fill" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" />
-        <BitTimelineOption PrimaryText="Outline" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" />
-        <BitTimelineOption PrimaryText="Text" IconName="@BitIconName.Accept" Variant="BitVariant.Text" />
-        <BitTimelineOption PrimaryText="Fill" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" IsDisabled />
-        <BitTimelineOption PrimaryText="Outline" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" IsDisabled />
-        <BitTimelineOption PrimaryText="Text" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Text" IsDisabled />
-    </BitTimeline>
-    <br /><br />
-    <div>Success</div><br />
-    <BitTimeline Horizontal Color="BitColor.Success" TItem="BitTimelineOption">
-        <BitTimelineOption PrimaryText="Fill" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" />
-        <BitTimelineOption PrimaryText="Outline" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" />
-        <BitTimelineOption PrimaryText="Text" IconName="@BitIconName.Accept" Variant="BitVariant.Text" />
-        <BitTimelineOption PrimaryText="Fill" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" IsDisabled />
-        <BitTimelineOption PrimaryText="Outline" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" IsDisabled />
-        <BitTimelineOption PrimaryText="Text" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Text" IsDisabled />
-    </BitTimeline>
-    <br /><br />
-    <div>Warning</div><br />
-    <BitTimeline Horizontal Color="BitColor.Warning" TItem="BitTimelineOption">
-        <BitTimelineOption PrimaryText="Fill" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" />
-        <BitTimelineOption PrimaryText="Outline" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" />
-        <BitTimelineOption PrimaryText="Text" IconName="@BitIconName.Accept" Variant="BitVariant.Text" />
-        <BitTimelineOption PrimaryText="Fill" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" IsDisabled />
-        <BitTimelineOption PrimaryText="Outline" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" IsDisabled />
-        <BitTimelineOption PrimaryText="Text" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Text" IsDisabled />
-    </BitTimeline>
-    <br /><br />
-    <div>SevereWarning</div><br />
-    <BitTimeline Horizontal Color="BitColor.SevereWarning" TItem="BitTimelineOption">
-        <BitTimelineOption PrimaryText="Fill" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" />
-        <BitTimelineOption PrimaryText="Outline" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" />
-        <BitTimelineOption PrimaryText="Text" IconName="@BitIconName.Accept" Variant="BitVariant.Text" />
-        <BitTimelineOption PrimaryText="Fill" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" IsDisabled />
-        <BitTimelineOption PrimaryText="Outline" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" IsDisabled />
-        <BitTimelineOption PrimaryText="Text" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Text" IsDisabled />
-    </BitTimeline>
-    <br /><br />
-    <div>Error</div><br />
-    <BitTimeline Horizontal Color="BitColor.Error" TItem="BitTimelineOption">
-        <BitTimelineOption PrimaryText="Fill" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" />
-        <BitTimelineOption PrimaryText="Outline" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" />
-        <BitTimelineOption PrimaryText="Text" IconName="@BitIconName.Accept" Variant="BitVariant.Text" />
-        <BitTimelineOption PrimaryText="Fill" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" IsDisabled />
-        <BitTimelineOption PrimaryText="Outline" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" IsDisabled />
-        <BitTimelineOption PrimaryText="Text" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Text" IsDisabled />
-    </BitTimeline>
-    <br /><br />
-    <div>PrimaryBackground</div><br />
-    <BitTimeline Horizontal Color="BitColor.PrimaryBackground" TItem="BitTimelineOption">
-        <BitTimelineOption PrimaryText="Fill" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" />
-        <BitTimelineOption PrimaryText="Outline" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" />
-        <BitTimelineOption PrimaryText="Text" IconName="@BitIconName.Accept" Variant="BitVariant.Text" />
-        <BitTimelineOption PrimaryText="Fill" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" IsDisabled />
-        <BitTimelineOption PrimaryText="Outline" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" IsDisabled />
-        <BitTimelineOption PrimaryText="Text" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Text" IsDisabled />
-    </BitTimeline>
-    <br /><br />
-    <div>SecondaryBackground</div><br />
-    <BitTimeline Horizontal Color="BitColor.SecondaryBackground" TItem="BitTimelineOption">
-        <BitTimelineOption PrimaryText="Fill" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" />
-        <BitTimelineOption PrimaryText="Outline" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" />
-        <BitTimelineOption PrimaryText="Text" IconName="@BitIconName.Accept" Variant="BitVariant.Text" />
-        <BitTimelineOption PrimaryText="Fill" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" IsDisabled />
-        <BitTimelineOption PrimaryText="Outline" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" IsDisabled />
-        <BitTimelineOption PrimaryText="Text" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Text" IsDisabled />
-    </BitTimeline>
-    <br /><br />
-    <div>TertiaryBackground</div><br />
-    <BitTimeline Horizontal Color="BitColor.TertiaryBackground" TItem="BitTimelineOption">
-        <BitTimelineOption PrimaryText="Fill" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" />
-        <BitTimelineOption PrimaryText="Outline" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" />
-        <BitTimelineOption PrimaryText="Text" IconName="@BitIconName.Accept" Variant="BitVariant.Text" />
-        <BitTimelineOption PrimaryText="Fill" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" IsDisabled />
-        <BitTimelineOption PrimaryText="Outline" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" IsDisabled />
-        <BitTimelineOption PrimaryText="Text" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Text" IsDisabled />
-    </BitTimeline>
-    <br /><br />
-    <div>PrimaryForeground</div><br />
-    <BitTimeline Horizontal Color="BitColor.PrimaryForeground" TItem="BitTimelineOption">
-        <BitTimelineOption PrimaryText="Fill" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" />
-        <BitTimelineOption PrimaryText="Outline" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" />
-        <BitTimelineOption PrimaryText="Text" IconName="@BitIconName.Accept" Variant="BitVariant.Text" />
-        <BitTimelineOption PrimaryText="Fill" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" IsDisabled />
-        <BitTimelineOption PrimaryText="Outline" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" IsDisabled />
-        <BitTimelineOption PrimaryText="Text" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Text" IsDisabled />
-    </BitTimeline>
-    <br /><br />
-    <div>SecondaryForeground</div><br />
-    <BitTimeline Horizontal Color="BitColor.SecondaryForeground" TItem="BitTimelineOption">
-        <BitTimelineOption PrimaryText="Fill" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" />
-        <BitTimelineOption PrimaryText="Outline" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" />
-        <BitTimelineOption PrimaryText="Text" IconName="@BitIconName.Accept" Variant="BitVariant.Text" />
-        <BitTimelineOption PrimaryText="Fill" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" IsDisabled />
-        <BitTimelineOption PrimaryText="Outline" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" IsDisabled />
-        <BitTimelineOption PrimaryText="Text" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Text" IsDisabled />
-    </BitTimeline>
-    <br /><br />
-    <div>TertiaryForeground</div><br />
-    <BitTimeline Horizontal Color="BitColor.TertiaryForeground" TItem="BitTimelineOption">
-        <BitTimelineOption PrimaryText="Fill" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" />
-        <BitTimelineOption PrimaryText="Outline" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" />
-        <BitTimelineOption PrimaryText="Text" IconName="@BitIconName.Accept" Variant="BitVariant.Text" />
-        <BitTimelineOption PrimaryText="Fill" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" IsDisabled />
-        <BitTimelineOption PrimaryText="Outline" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" IsDisabled />
-        <BitTimelineOption PrimaryText="Text" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Text" IsDisabled />
-    </BitTimeline>
-    <br /><br />
-    <div>PrimaryBorder</div><br />
-    <BitTimeline Horizontal Color="BitColor.PrimaryBorder" TItem="BitTimelineOption">
-        <BitTimelineOption PrimaryText="Fill" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" />
-        <BitTimelineOption PrimaryText="Outline" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" />
-        <BitTimelineOption PrimaryText="Text" IconName="@BitIconName.Accept" Variant="BitVariant.Text" />
-        <BitTimelineOption PrimaryText="Fill" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" IsDisabled />
-        <BitTimelineOption PrimaryText="Outline" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" IsDisabled />
-        <BitTimelineOption PrimaryText="Text" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Text" IsDisabled />
-    </BitTimeline>
-    <br /><br />
-    <div>SecondaryBorder</div><br />
-    <BitTimeline Horizontal Color="BitColor.SecondaryBorder" TItem="BitTimelineOption">
-        <BitTimelineOption PrimaryText="Fill" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" />
-        <BitTimelineOption PrimaryText="Outline" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" />
-        <BitTimelineOption PrimaryText="Text" IconName="@BitIconName.Accept" Variant="BitVariant.Text" />
-        <BitTimelineOption PrimaryText="Fill" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" IsDisabled />
-        <BitTimelineOption PrimaryText="Outline" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" IsDisabled />
-        <BitTimelineOption PrimaryText="Text" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Text" IsDisabled />
-    </BitTimeline>
-    <br /><br />
-    <div>TertiaryBorder</div><br />
-    <BitTimeline Horizontal Color="BitColor.TertiaryBorder" TItem="BitTimelineOption">
-        <BitTimelineOption PrimaryText="Fill" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" />
-        <BitTimelineOption PrimaryText="Outline" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" />
-        <BitTimelineOption PrimaryText="Text" IconName="@BitIconName.Accept" Variant="BitVariant.Text" />
-        <BitTimelineOption PrimaryText="Fill" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" IsDisabled />
-        <BitTimelineOption PrimaryText="Outline" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" IsDisabled />
-        <BitTimelineOption PrimaryText="Text" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Text" IsDisabled />
-    </BitTimeline>
+    @* Wider than a phone: the box scrolls sideways, and takes the focus for the keyboard to scroll it. *@
+    <div class="scroll-region" tabindex="0" role="region" aria-label="Timelines in every color">
+        <div>Primary</div><br />
+        <BitTimeline Horizontal Color="BitColor.Primary" TItem="BitTimelineOption">
+            <BitTimelineOption PrimaryText="Fill" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" />
+            <BitTimelineOption PrimaryText="Outline" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" />
+            <BitTimelineOption PrimaryText="Text" IconName="@BitIconName.Accept" Variant="BitVariant.Text" />
+            <BitTimelineOption PrimaryText="Fill" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" IsDisabled />
+            <BitTimelineOption PrimaryText="Outline" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" IsDisabled />
+            <BitTimelineOption PrimaryText="Text" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Text" IsDisabled />
+        </BitTimeline>
+        <br /><br />
+        <div>Secondary</div><br />
+        <BitTimeline Horizontal Color="BitColor.Secondary" TItem="BitTimelineOption">
+            <BitTimelineOption PrimaryText="Fill" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" />
+            <BitTimelineOption PrimaryText="Outline" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" />
+            <BitTimelineOption PrimaryText="Text" IconName="@BitIconName.Accept" Variant="BitVariant.Text" />
+            <BitTimelineOption PrimaryText="Fill" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" IsDisabled />
+            <BitTimelineOption PrimaryText="Outline" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" IsDisabled />
+            <BitTimelineOption PrimaryText="Text" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Text" IsDisabled />
+        </BitTimeline>
+        <br /><br />
+        <div>Tertiary</div><br />
+        <BitTimeline Horizontal Color="BitColor.Tertiary" TItem="BitTimelineOption">
+            <BitTimelineOption PrimaryText="Fill" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" />
+            <BitTimelineOption PrimaryText="Outline" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" />
+            <BitTimelineOption PrimaryText="Text" IconName="@BitIconName.Accept" Variant="BitVariant.Text" />
+            <BitTimelineOption PrimaryText="Fill" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" IsDisabled />
+            <BitTimelineOption PrimaryText="Outline" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" IsDisabled />
+            <BitTimelineOption PrimaryText="Text" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Text" IsDisabled />
+        </BitTimeline>
+        <br /><br />
+        <div>Info</div><br />
+        <BitTimeline Horizontal Color="BitColor.Info" TItem="BitTimelineOption">
+            <BitTimelineOption PrimaryText="Fill" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" />
+            <BitTimelineOption PrimaryText="Outline" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" />
+            <BitTimelineOption PrimaryText="Text" IconName="@BitIconName.Accept" Variant="BitVariant.Text" />
+            <BitTimelineOption PrimaryText="Fill" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" IsDisabled />
+            <BitTimelineOption PrimaryText="Outline" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" IsDisabled />
+            <BitTimelineOption PrimaryText="Text" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Text" IsDisabled />
+        </BitTimeline>
+        <br /><br />
+        <div>Success</div><br />
+        <BitTimeline Horizontal Color="BitColor.Success" TItem="BitTimelineOption">
+            <BitTimelineOption PrimaryText="Fill" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" />
+            <BitTimelineOption PrimaryText="Outline" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" />
+            <BitTimelineOption PrimaryText="Text" IconName="@BitIconName.Accept" Variant="BitVariant.Text" />
+            <BitTimelineOption PrimaryText="Fill" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" IsDisabled />
+            <BitTimelineOption PrimaryText="Outline" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" IsDisabled />
+            <BitTimelineOption PrimaryText="Text" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Text" IsDisabled />
+        </BitTimeline>
+        <br /><br />
+        <div>Warning</div><br />
+        <BitTimeline Horizontal Color="BitColor.Warning" TItem="BitTimelineOption">
+            <BitTimelineOption PrimaryText="Fill" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" />
+            <BitTimelineOption PrimaryText="Outline" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" />
+            <BitTimelineOption PrimaryText="Text" IconName="@BitIconName.Accept" Variant="BitVariant.Text" />
+            <BitTimelineOption PrimaryText="Fill" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" IsDisabled />
+            <BitTimelineOption PrimaryText="Outline" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" IsDisabled />
+            <BitTimelineOption PrimaryText="Text" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Text" IsDisabled />
+        </BitTimeline>
+        <br /><br />
+        <div>SevereWarning</div><br />
+        <BitTimeline Horizontal Color="BitColor.SevereWarning" TItem="BitTimelineOption">
+            <BitTimelineOption PrimaryText="Fill" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" />
+            <BitTimelineOption PrimaryText="Outline" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" />
+            <BitTimelineOption PrimaryText="Text" IconName="@BitIconName.Accept" Variant="BitVariant.Text" />
+            <BitTimelineOption PrimaryText="Fill" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" IsDisabled />
+            <BitTimelineOption PrimaryText="Outline" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" IsDisabled />
+            <BitTimelineOption PrimaryText="Text" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Text" IsDisabled />
+        </BitTimeline>
+        <br /><br />
+        <div>Error</div><br />
+        <BitTimeline Horizontal Color="BitColor.Error" TItem="BitTimelineOption">
+            <BitTimelineOption PrimaryText="Fill" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" />
+            <BitTimelineOption PrimaryText="Outline" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" />
+            <BitTimelineOption PrimaryText="Text" IconName="@BitIconName.Accept" Variant="BitVariant.Text" />
+            <BitTimelineOption PrimaryText="Fill" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" IsDisabled />
+            <BitTimelineOption PrimaryText="Outline" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" IsDisabled />
+            <BitTimelineOption PrimaryText="Text" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Text" IsDisabled />
+        </BitTimeline>
+        <br /><br />
+        <div>PrimaryBackground</div><br />
+        <BitTimeline Horizontal Color="BitColor.PrimaryBackground" TItem="BitTimelineOption">
+            <BitTimelineOption PrimaryText="Fill" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" />
+            <BitTimelineOption PrimaryText="Outline" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" />
+            <BitTimelineOption PrimaryText="Text" IconName="@BitIconName.Accept" Variant="BitVariant.Text" />
+            <BitTimelineOption PrimaryText="Fill" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" IsDisabled />
+            <BitTimelineOption PrimaryText="Outline" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" IsDisabled />
+            <BitTimelineOption PrimaryText="Text" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Text" IsDisabled />
+        </BitTimeline>
+        <br /><br />
+        <div>SecondaryBackground</div><br />
+        <BitTimeline Horizontal Color="BitColor.SecondaryBackground" TItem="BitTimelineOption">
+            <BitTimelineOption PrimaryText="Fill" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" />
+            <BitTimelineOption PrimaryText="Outline" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" />
+            <BitTimelineOption PrimaryText="Text" IconName="@BitIconName.Accept" Variant="BitVariant.Text" />
+            <BitTimelineOption PrimaryText="Fill" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" IsDisabled />
+            <BitTimelineOption PrimaryText="Outline" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" IsDisabled />
+            <BitTimelineOption PrimaryText="Text" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Text" IsDisabled />
+        </BitTimeline>
+        <br /><br />
+        <div>TertiaryBackground</div><br />
+        <BitTimeline Horizontal Color="BitColor.TertiaryBackground" TItem="BitTimelineOption">
+            <BitTimelineOption PrimaryText="Fill" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" />
+            <BitTimelineOption PrimaryText="Outline" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" />
+            <BitTimelineOption PrimaryText="Text" IconName="@BitIconName.Accept" Variant="BitVariant.Text" />
+            <BitTimelineOption PrimaryText="Fill" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" IsDisabled />
+            <BitTimelineOption PrimaryText="Outline" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" IsDisabled />
+            <BitTimelineOption PrimaryText="Text" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Text" IsDisabled />
+        </BitTimeline>
+        <br /><br />
+        <div>PrimaryForeground</div><br />
+        <BitTimeline Horizontal Color="BitColor.PrimaryForeground" TItem="BitTimelineOption">
+            <BitTimelineOption PrimaryText="Fill" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" />
+            <BitTimelineOption PrimaryText="Outline" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" />
+            <BitTimelineOption PrimaryText="Text" IconName="@BitIconName.Accept" Variant="BitVariant.Text" />
+            <BitTimelineOption PrimaryText="Fill" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" IsDisabled />
+            <BitTimelineOption PrimaryText="Outline" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" IsDisabled />
+            <BitTimelineOption PrimaryText="Text" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Text" IsDisabled />
+        </BitTimeline>
+        <br /><br />
+        <div>SecondaryForeground</div><br />
+        <BitTimeline Horizontal Color="BitColor.SecondaryForeground" TItem="BitTimelineOption">
+            <BitTimelineOption PrimaryText="Fill" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" />
+            <BitTimelineOption PrimaryText="Outline" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" />
+            <BitTimelineOption PrimaryText="Text" IconName="@BitIconName.Accept" Variant="BitVariant.Text" />
+            <BitTimelineOption PrimaryText="Fill" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" IsDisabled />
+            <BitTimelineOption PrimaryText="Outline" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" IsDisabled />
+            <BitTimelineOption PrimaryText="Text" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Text" IsDisabled />
+        </BitTimeline>
+        <br /><br />
+        <div>TertiaryForeground</div><br />
+        <BitTimeline Horizontal Color="BitColor.TertiaryForeground" TItem="BitTimelineOption">
+            <BitTimelineOption PrimaryText="Fill" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" />
+            <BitTimelineOption PrimaryText="Outline" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" />
+            <BitTimelineOption PrimaryText="Text" IconName="@BitIconName.Accept" Variant="BitVariant.Text" />
+            <BitTimelineOption PrimaryText="Fill" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" IsDisabled />
+            <BitTimelineOption PrimaryText="Outline" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" IsDisabled />
+            <BitTimelineOption PrimaryText="Text" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Text" IsDisabled />
+        </BitTimeline>
+        <br /><br />
+        <div>PrimaryBorder</div><br />
+        <BitTimeline Horizontal Color="BitColor.PrimaryBorder" TItem="BitTimelineOption">
+            <BitTimelineOption PrimaryText="Fill" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" />
+            <BitTimelineOption PrimaryText="Outline" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" />
+            <BitTimelineOption PrimaryText="Text" IconName="@BitIconName.Accept" Variant="BitVariant.Text" />
+            <BitTimelineOption PrimaryText="Fill" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" IsDisabled />
+            <BitTimelineOption PrimaryText="Outline" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" IsDisabled />
+            <BitTimelineOption PrimaryText="Text" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Text" IsDisabled />
+        </BitTimeline>
+        <br /><br />
+        <div>SecondaryBorder</div><br />
+        <BitTimeline Horizontal Color="BitColor.SecondaryBorder" TItem="BitTimelineOption">
+            <BitTimelineOption PrimaryText="Fill" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" />
+            <BitTimelineOption PrimaryText="Outline" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" />
+            <BitTimelineOption PrimaryText="Text" IconName="@BitIconName.Accept" Variant="BitVariant.Text" />
+            <BitTimelineOption PrimaryText="Fill" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" IsDisabled />
+            <BitTimelineOption PrimaryText="Outline" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" IsDisabled />
+            <BitTimelineOption PrimaryText="Text" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Text" IsDisabled />
+        </BitTimeline>
+        <br /><br />
+        <div>TertiaryBorder</div><br />
+        <BitTimeline Horizontal Color="BitColor.TertiaryBorder" TItem="BitTimelineOption">
+            <BitTimelineOption PrimaryText="Fill" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" />
+            <BitTimelineOption PrimaryText="Outline" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" />
+            <BitTimelineOption PrimaryText="Text" IconName="@BitIconName.Accept" Variant="BitVariant.Text" />
+            <BitTimelineOption PrimaryText="Fill" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" IsDisabled />
+            <BitTimelineOption PrimaryText="Outline" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" IsDisabled />
+            <BitTimelineOption PrimaryText="Text" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Text" IsDisabled />
+        </BitTimeline>
+    </div>
 </DemoExample>
 
 <DemoExample Title="External Icons" RazorCode="@example15RazorCode" Id="example15" PreventRenderForMcpClient>
@@ -730,35 +736,38 @@
         Size scales the dots and the text: Small, Medium (default) or Large.
     </div>
     <br /><br /><br />
-    <div>Small</div><br />
-    <BitTimeline Horizontal Size="BitSize.Small" TItem="BitTimelineOption">
-        <BitTimelineOption PrimaryText="Fill" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" />
-        <BitTimelineOption PrimaryText="Outline" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" />
-        <BitTimelineOption PrimaryText="Text" IconName="@BitIconName.Accept" Variant="BitVariant.Text" />
-        <BitTimelineOption PrimaryText="Fill" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" IsDisabled />
-        <BitTimelineOption PrimaryText="Outline" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" IsDisabled />
-        <BitTimelineOption PrimaryText="Text" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Text" IsDisabled />
-    </BitTimeline>
-    <br /><br />
-    <div>Medium</div><br />
-    <BitTimeline Horizontal Size="BitSize.Medium" TItem="BitTimelineOption">
-        <BitTimelineOption PrimaryText="Fill" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" />
-        <BitTimelineOption PrimaryText="Outline" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" />
-        <BitTimelineOption PrimaryText="Text" IconName="@BitIconName.Accept" Variant="BitVariant.Text" />
-        <BitTimelineOption PrimaryText="Fill" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" IsDisabled />
-        <BitTimelineOption PrimaryText="Outline" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" IsDisabled />
-        <BitTimelineOption PrimaryText="Text" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Text" IsDisabled />
-    </BitTimeline>
-    <br /><br />
-    <div>Large</div><br />
-    <BitTimeline Horizontal Size="BitSize.Large" TItem="BitTimelineOption">
-        <BitTimelineOption PrimaryText="Fill" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" />
-        <BitTimelineOption PrimaryText="Outline" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" />
-        <BitTimelineOption PrimaryText="Text" IconName="@BitIconName.Accept" Variant="BitVariant.Text" />
-        <BitTimelineOption PrimaryText="Fill" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" IsDisabled />
-        <BitTimelineOption PrimaryText="Outline" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" IsDisabled />
-        <BitTimelineOption PrimaryText="Text" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Text" IsDisabled />
-    </BitTimeline>
+    @* Wider than a phone: the box scrolls sideways, and takes the focus for the keyboard to scroll it. *@
+    <div class="scroll-region" tabindex="0" role="region" aria-label="Timelines in every size">
+        <div>Small</div><br />
+        <BitTimeline Horizontal Size="BitSize.Small" TItem="BitTimelineOption">
+            <BitTimelineOption PrimaryText="Fill" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" />
+            <BitTimelineOption PrimaryText="Outline" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" />
+            <BitTimelineOption PrimaryText="Text" IconName="@BitIconName.Accept" Variant="BitVariant.Text" />
+            <BitTimelineOption PrimaryText="Fill" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" IsDisabled />
+            <BitTimelineOption PrimaryText="Outline" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" IsDisabled />
+            <BitTimelineOption PrimaryText="Text" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Text" IsDisabled />
+        </BitTimeline>
+        <br /><br />
+        <div>Medium</div><br />
+        <BitTimeline Horizontal Size="BitSize.Medium" TItem="BitTimelineOption">
+            <BitTimelineOption PrimaryText="Fill" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" />
+            <BitTimelineOption PrimaryText="Outline" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" />
+            <BitTimelineOption PrimaryText="Text" IconName="@BitIconName.Accept" Variant="BitVariant.Text" />
+            <BitTimelineOption PrimaryText="Fill" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" IsDisabled />
+            <BitTimelineOption PrimaryText="Outline" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" IsDisabled />
+            <BitTimelineOption PrimaryText="Text" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Text" IsDisabled />
+        </BitTimeline>
+        <br /><br />
+        <div>Large</div><br />
+        <BitTimeline Horizontal Size="BitSize.Large" TItem="BitTimelineOption">
+            <BitTimelineOption PrimaryText="Fill" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" />
+            <BitTimelineOption PrimaryText="Outline" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" />
+            <BitTimelineOption PrimaryText="Text" IconName="@BitIconName.Accept" Variant="BitVariant.Text" />
+            <BitTimelineOption PrimaryText="Fill" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Fill" IsDisabled />
+            <BitTimelineOption PrimaryText="Outline" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Outline" IsDisabled />
+            <BitTimelineOption PrimaryText="Text" SecondaryText="Disabled" IconName="@BitIconName.Accept" Variant="BitVariant.Text" IsDisabled />
+        </BitTimeline>
+    </div>
 </DemoExample>
 
 <DemoExample Title="Style & Class" RazorCode="@example17RazorCode" Id="example17" PreventRenderForMcpClient>
@@ -770,7 +779,7 @@
     </div>
     <br /><br /><br />
     <div>Component's style & class:</div><br />
-    <BitTimeline Style="max-width: max-content; color: dodgerblue;" TItem="BitTimelineOption">
+    <BitTimeline Style="max-width: max-content; color: #005bb5;" TItem="BitTimelineOption">
         <BitTimelineOption PrimaryText="Option 1" />
         <BitTimelineOption PrimaryText="Option 2" SecondaryText="Option 2 Secondary" />
         <BitTimelineOption PrimaryText="Option 3" />
@@ -784,7 +793,7 @@
     <br /><br /><br /><br />
     <div>Option's Style & Class:</div><br />
     <BitTimeline TItem="BitTimelineOption">
-        <BitTimelineOption PrimaryText="Styled" IconName="@BitIconName.Brush" Style="color: dodgerblue;" />
+        <BitTimelineOption PrimaryText="Styled" IconName="@BitIconName.Brush" Style="color: #005bb5;" />
         <BitTimelineOption PrimaryText="Classed" IconName="@BitIconName.FormatPainter" Class="custom-item" />
     </BitTimeline>
     <br /><br /><br /><br />
@@ -793,7 +802,7 @@
         <BitTimeline TItem="BitTimelineOption"
                      Styles="@(new() { Icon = "color: whitesmoke;",
                                            Dot = "background-color: lightseagreen; border-color: mediumseagreen;",
-                                           PrimaryText = "color: lightseagreen; font-weight: bold;" })">
+                                           PrimaryText = "color: #157570; font-weight: bold;" })">
             <BitTimelineOption PrimaryText="Option 1" IconName="@BitIconName.Add" />
             <BitTimelineOption PrimaryText="Option 2" IconName="@BitIconName.Edit" SecondaryText="Option 2 Secondary" IsDisabled />
             <BitTimelineOption PrimaryText="Option 3" IconName="@BitIconName.Delete" />
@@ -812,7 +821,7 @@
     </div>
     <br /><br /><br /><br />
     <div>
-        <BitLink Href="#css-variables-section">CSS variables</BitLink> inherit: set one on <code>:root</code> or an ancestor to
+        <BitLink Underlined Href="#css-variables-section">CSS variables</BitLink> inherit: set one on <code>:root</code> or an ancestor to
         re-skin every timeline below it, on the Style of a timeline, or on the Style of a single option. A disabled option keeps its
         disabled colors. They restyle the default, not a choice: an explicit Color or Size, of the timeline or of a single
         entry, wins over them for what it sets.

@@ -9,9 +9,9 @@ public partial class BitTagsInputDemo
               TagsPlaceholder=""add another...""
               DefaultValue=""@(new List<string> { ""blazor"" })"" />
 
-<BitTagsInput Placeholder=""ReadOnly"" ReadOnly DefaultValue=""@(new List<string> { ""Tag 1"", ""Tag 2"" })"" />
+<BitTagsInput AriaLabel=""ReadOnly"" Placeholder=""ReadOnly"" ReadOnly DefaultValue=""@(new List<string> { ""Tag 1"", ""Tag 2"" })"" />
 
-<BitTagsInput Placeholder=""Disabled"" Disabled DefaultValue=""@(new List<string> { ""Tag 1"", ""Tag 2"" })"" />";
+<BitTagsInput AriaLabel=""Disabled"" Placeholder=""Disabled"" Disabled DefaultValue=""@(new List<string> { ""Tag 1"", ""Tag 2"" })"" />";
 
     private readonly string example2RazorCode = @"
 <BitTagsInput Label=""Tags"" Required Placeholder=""Add tag..."" />
@@ -709,8 +709,8 @@ private readonly List<IBitComponentParams> tagsInputParams =
 </style>
 
 
-<BitTagsInput Style=""box-shadow: aqua 0 0 0.5rem;"" DefaultValue=""@(new List<string> { ""blazor"" })"" />
-<BitTagsInput Class=""custom-class"" DefaultValue=""@(new List<string> { ""blazor"" })"" />
+<BitTagsInput AriaLabel=""Styled tags"" Style=""box-shadow: aqua 0 0 0.5rem;"" DefaultValue=""@(new List<string> { ""blazor"" })"" />
+<BitTagsInput AriaLabel=""Classed tags"" Class=""custom-class"" DefaultValue=""@(new List<string> { ""blazor"" })"" />
 
 <BitTagsInput Label=""Styles""
               ShowClearButton

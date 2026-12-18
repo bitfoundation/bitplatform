@@ -36,7 +36,7 @@ internal static class ButtonsE2EHelpers
         ("PrimaryForeground", "pfg", "fg-pri", "bg-pri"),
         ("SecondaryForeground", "sfg", "fg-sec", "bg-pri"),
         ("TertiaryForeground", "tfg", "fg-ter", "bg-pri"),
-        ("PrimaryBorder", "pbr", "brd-pri", "fg-pri"),
+        ("PrimaryBorder", "pbr", "brd-pri", "bg-pri"),
         ("SecondaryBorder", "sbr", "brd-sec", "fg-pri"),
         ("TertiaryBorder", "tbr", "brd-ter", "fg-pri"),
     ];

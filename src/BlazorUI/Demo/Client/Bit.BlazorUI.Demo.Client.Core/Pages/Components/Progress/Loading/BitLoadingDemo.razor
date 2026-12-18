@@ -253,7 +253,7 @@
 
         <DemoExample Title="Overlay" RazorCode="@example7RazorCode" CsharpCode="@example7CsharpCode" Id="example7">
             <div>
-                To cover content while it reloads, put the loader in a <BitLink Href="/components/overlay">BitOverlay</BitLink>
+                To cover content while it reloads, put the loader in a <BitLink Underlined Href="/components/overlay">BitOverlay</BitLink>
                 with <b>AbsolutePosition</b> and <b>ModeFull</b> inside a positioned container, and mark the content it
                 covers <code>aria-busy</code> for as long as it is stale - the content alone, since a busy region holds
                 back its announcements and the loader's own has to get through.
@@ -280,7 +280,7 @@
                 "Loading" that <b>AriaLabel</b> rewords. <code>Role="none"</code> silences a decorative loader whose
                 surroundings already report the wait, <code>AriaLive="assertive"</code> interrupts the screen reader, and
                 <code>Role="progressbar"</code> turns it into an indeterminate progress bar named by its label. Mark
-                the content being replaced <code>aria-busy</code>, as in <BitLink Href="#example7">Overlay</BitLink>.
+                the content being replaced <code>aria-busy</code>, as in <BitLink Underlined Href="#example7">Overlay</BitLink>.
             </div>
             <br />
             <div class="container">
@@ -429,7 +429,7 @@
                                     Styles="@(new() { Root = "padding:0.5rem",
                                                       Container = "outline:1px dashed gray",
                                                       Child = "border-radius:0",
-                                                      Label = "color:tomato;font-weight:bold" })" />
+                                                      Label = "color:#ce1f00;font-weight:bold" })" />
                 </div>
                 <div class="wrapper">
                     <BitGridLoading Label="Classes"
@@ -440,7 +440,7 @@
             </div>
             <br /><br />
             <div>
-                Loaders also read the <BitLink Href="#css-variables-section">CSS variables</BitLink> listed below. Set on
+                Loaders also read the <BitLink Underlined Href="#css-variables-section">CSS variables</BitLink> listed below. Set on
                 <code>:root</code> they restyle every loader, on an ancestor the loaders inside it, and on a loader's
                 <b>Style</b> that loader and any loader nested in it. They restyle the default, not a choice: an explicit
                 <b>Color</b>, <b>CustomColor</b>, <b>Size</b>, <b>CustomSize</b>, <b>Thickness</b> or <b>Speed</b> wins over

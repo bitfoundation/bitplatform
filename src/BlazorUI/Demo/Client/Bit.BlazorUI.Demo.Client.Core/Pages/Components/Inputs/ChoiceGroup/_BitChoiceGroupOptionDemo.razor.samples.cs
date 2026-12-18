@@ -168,7 +168,7 @@ private string readOnlyValue = ""A"";";
     private readonly string example6RazorCode = @"
 <style>
     .custom-label {
-        color: red;
+        color: #c00000;
         font-size: 18px;
         font-weight: bold;
     }
@@ -212,7 +212,7 @@ private string readOnlyValue = ""A"";";
     }
 
     .custom-container.selected {
-        color: #C66;
+        color: #B33;
     }
 
     .custom-container.selected .custom-circle {
@@ -275,7 +275,7 @@ private string readOnlyValue = ""A"";";
         <Template Context=""option"">
             <div class=""custom-container @(itemTemplateValue2 == option.Value ? ""selected"" : """")"">
                 <div class=""custom-circle""></div>
-                <span style=""color:red"">@option.Text</span>
+                <span style=""color:#c00000"">@option.Text</span>
             </div>
         </Template>
     </BitChoiceGroupOption>
@@ -320,7 +320,7 @@ private string itemLabelTemplateValue = ""Day"";";
     <BitChoiceGroupOption Text=""Option C"" Value=""@(""C"")"" />
     <BitChoiceGroupOption Text=""Option D"" Value=""@(""D"")"" />
 </BitChoiceGroup>
-<BitTextField @bind-Value=""oneWayValue"" />
+<BitTextField AriaLabel=""One-way value"" @bind-Value=""oneWayValue"" />
 
 
 <BitChoiceGroup Label=""Two-way"" @bind-Value=""twoWayValue""
@@ -330,7 +330,7 @@ private string itemLabelTemplateValue = ""Day"";";
     <BitChoiceGroupOption Text=""Option C"" Value=""@(""C"")"" />
     <BitChoiceGroupOption Text=""Option D"" Value=""@(""D"")"" />
 </BitChoiceGroup>
-<BitTextField @bind-Value=""twoWayValue"" />";
+<BitTextField AriaLabel=""Two-way value"" @bind-Value=""twoWayValue"" />";
     private readonly string example8CsharpCode = @"
 private string oneWayValue = ""A"";
 private string twoWayValue = ""A"";
@@ -1041,7 +1041,7 @@ private readonly BitChoiceGroupParams[] choiceGroupParams =
     private readonly string example26RazorCode = @"
 <style>
     .custom-class {
-        color: dodgerblue;
+        color: #0d5aa7;
         margin-inline: 16px;
         text-shadow: dodgerblue 0 0 8px;
     }
@@ -1084,7 +1084,7 @@ private readonly BitChoiceGroupParams[] choiceGroupParams =
 
 <BitChoiceGroup Label=""Styled ChoiceGroup"" DefaultValue=""@(""B"")""
                 TItem=""BitChoiceGroupOption<string>"" TValue=""string""
-                Style=""margin-inline: 16px; color:lightseagreen; text-shadow: lightseagreen 0 0 8px;"">
+                Style=""margin-inline: 16px; color:#006b65; text-shadow: lightseagreen 0 0 8px;"">
     <BitChoiceGroupOption Text=""Option A"" Value=""@(""A"")"" />
     <BitChoiceGroupOption Text=""Option B"" Value=""@(""B"")"" />
     <BitChoiceGroupOption Text=""Option C"" Value=""@(""C"")"" />

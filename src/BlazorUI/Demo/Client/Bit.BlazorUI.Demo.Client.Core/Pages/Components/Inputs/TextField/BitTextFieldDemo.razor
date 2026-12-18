@@ -458,49 +458,50 @@
             <div class="example-box">
                 <BitTextField>
                     <LabelTemplate>
-                        <BitLabel Style="color:coral">Custom Label</BitLabel>
+                        <BitLabel Style="color:#c33400">Custom Label</BitLabel>
                     </LabelTemplate>
                 </BitTextField>
                 <br />
                 <BitTextField Required>
                     <LabelTemplate>
-                        <BitLabel Style="color:coral">Custom Label of a required field</BitLabel>
+                        <BitLabel Style="color:#c33400">Custom Label of a required field</BitLabel>
                     </LabelTemplate>
                 </BitTextField>
                 <br />
                 <BitTextField Label="Custom Description">
                     <DescriptionTemplate>
-                        <BitLabel Style="color:coral">Description</BitLabel>
+                        <BitLabel Style="color:#c33400">Description</BitLabel>
                     </DescriptionTemplate>
                 </BitTextField>
                 <br />
                 <BitTextField Label="Custom Prefix">
                     <PrefixTemplate>
-                        <BitLabel Style="color:coral;margin:0 5px">Prefix</BitLabel>
+                        <BitLabel Style="color:#c33400;margin:0 5px">Prefix</BitLabel>
                     </PrefixTemplate>
                 </BitTextField>
                 <br />
                 <BitTextField Label="Custom Suffix">
                     <SuffixTemplate>
-                        <BitLabel Style="color:coral;margin:0 5px">Suffix</BitLabel>
+                        <BitLabel Style="color:#c33400;margin:0 5px">Suffix</BitLabel>
                     </SuffixTemplate>
                 </BitTextField>
                 <br />
                 <BitTextField Label="Custom clear button" ShowClearButton DefaultValue="Clear me">
                     <ClearButtonTemplate>
-                        <span style="color:coral">✕</span>
+                        <span style="color:#c33400">✕</span>
                     </ClearButtonTemplate>
                 </BitTextField>
                 <br />
-                <BitTextField Label="Custom reveal password button" Type="BitInputType.Password" CanRevealPassword DefaultValue="p@ssw0rd">
+                <BitTextField Label="Custom reveal password button" Type="BitInputType.Password" CanRevealPassword DefaultValue="p@ssw0rd"
+                              RevealPasswordAriaLabel="Show or hide password">
                     <RevealPasswordTemplate Context="isRevealed">
-                        <span style="color:coral;font-size:0.75rem">@(isRevealed ? "hide" : "show")</span>
+                        <span style="color:#c33400;font-size:0.75rem">@(isRevealed ? "hide" : "show")</span>
                     </RevealPasswordTemplate>
                 </BitTextField>
                 <br />
                 <BitTextField Label="Custom counter" ShowCount MaxLength="20" Immediate>
                     <CountTemplate Context="count">
-                        <span style="color:coral">@count of 20 characters</span>
+                        <span style="color:#c33400">@count of 20 characters</span>
                     </CountTemplate>
                 </BitTextField>
                 <br />
@@ -1092,7 +1093,7 @@
                 field has focus, so a floating label can be driven entirely from these two parameters.
                 <br /><br />
                 For the look rather than the layout there are the public <b>--bit-TextField-*</b> custom properties listed in the
-                <BitLink Href="/components/textfield/api#css-variables-section">CSS variables</BitLink> table. They are read off the element and inherited, so the same name set
+                <BitLink Underlined Href="/components/textfield/api#css-variables-section">CSS variables</BitLink> table. They are read off the element and inherited, so the same name set
                 on <code>:root</code> re-skins every field of the app, set on an ancestor re-skins the fields inside it, and set on
                 the <b>Style</b> of one field re-skins that one and any field nested in it - without a selector, a scoped
                 stylesheet or a <code>::deep</code> anywhere. Anything left unset keeps the value the theme gives it, so a single
@@ -1118,9 +1119,9 @@
             <div class="example-box">
                 <div>Component's Style & Class:</div>
                 <br />
-                <BitTextField Style="box-shadow: aqua 0 0 1rem; margin-inline: 1rem;" />
+                <BitTextField AriaLabel="Styled field" Style="box-shadow: aqua 0 0 1rem; margin-inline: 1rem;" />
                 <br />
-                <BitTextField Class="custom-class" />
+                <BitTextField AriaLabel="Classed field" Class="custom-class" />
                 <br /><br /><br />
                 <div>Styles & Classes:</div>
                 <br />

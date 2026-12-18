@@ -19,7 +19,7 @@
             <b>Title</b> names the header; everything inside the component is the panel. <b>Description</b> adds a quieter
             second line, <b>IconName</b> (or <b>Icon</b>) a leading glyph, and <b>DefaultExpanded</b> opens it on the first
             render. Each accordion keeps its own state - for one collection driving many (one open at a time, arrow keys),
-            use <BitLink Href="/components/accordionlist">BitAccordionList</BitLink>.
+            use <BitLink Underlined Href="/components/accordionlist">BitAccordionList</BitLink>.
         </div>
         <br />
         <BitAccordion Title="Accordion">
@@ -242,7 +242,7 @@
             </BitAccordion>
             <BitAccordion Title="ExpanderTemplate" NoExpanderRotation>
                 <ExpanderTemplate Context="isExpanded">
-                    <BitText Typography="BitTypography.Caption1" Color="BitColor.Primary">@(isExpanded ? "Less" : "More")</BitText>
+                    <BitIcon IconName="@(isExpanded ? BitIconName.Remove : BitIconName.Add)" Color="BitColor.Primary" />
                 </ExpanderTemplate>
                 <Body>
                     Every story starts with a blank canvas, a quiet space waiting to be filled with ideas, emotions, and dreams.
@@ -452,8 +452,8 @@
             <div>Styles &amp; Classes:</div>
             <BitAccordion Title="Styles"
                           Description="I am an accordion"
-                          Styles="@(new() { Title = "color: tomato;",
-                                            ExpanderIcon = "color: tomato;",
+                          Styles="@(new() { Title = "color: #b33a1a;",
+                                            ExpanderIcon = "color: #b33a1a;",
                                             ExpandedIcon = "color: seagreen;",
                                             Expanded = "border-color: seagreen;",
                                             Content = "font-style: italic;" })">

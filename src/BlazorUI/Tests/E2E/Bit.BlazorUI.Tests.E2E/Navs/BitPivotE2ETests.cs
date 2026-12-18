@@ -701,9 +701,12 @@ public class BitPivotE2ETests : E2ETestBase
         await Expect(Tab("pv-editable", "Home").Locator(".bit-pvti-dbt")).ToHaveCountAsync(0);
 
         var dismiss = Tab("pv-editable", "Tab 2").Locator(".bit-pvti-dbt");
-        await Expect(dismiss).ToHaveAttributeAsync("tabindex", "-1");
+        // Drawn for the pointer alone: a tab is one control, so the button is no control nested in it, and what it
+        // does describes the tab instead (axe: nested-interactive).
+        await Expect(dismiss).Not.ToHaveAttributeAsync("tabindex", new System.Text.RegularExpressions.Regex(".*"));
+        await Expect(dismiss).ToHaveAttributeAsync("aria-hidden", "true");
         await Expect(dismiss).ToHaveAttributeAsync("title", "Remove");
-        await Expect(dismiss).ToHaveAttributeAsync("aria-label", "Remove Tab 2");
+        await Expect(Tab("pv-editable", "Tab 2")).ToHaveAccessibleDescriptionAsync("Remove Tab 2");
         await Expect(dismiss.Locator("i")).ToHaveClassAsync(HasClass("bit-icon--Cancel"));
         await Expect(Tab("pv-editable", "Tab 2")).ToHaveAttributeAsync("aria-keyshortcuts", "Delete");
 
@@ -746,7 +749,7 @@ public class BitPivotE2ETests : E2ETestBase
 
         var customDismiss = Tab("pv-editable-custom", "One").Locator(".bit-pvti-dbt");
         await Expect(customDismiss).ToHaveAttributeAsync("title", "Close");
-        await Expect(customDismiss).ToHaveAttributeAsync("aria-label", "Close the One tab");
+        await Expect(Tab("pv-editable-custom", "One")).ToHaveAccessibleDescriptionAsync("Close the One tab");
         await Expect(customDismiss.Locator("i")).ToHaveClassAsync(HasClass("bit-icon--ChromeClose"));
         await customDismiss.ClickAsync();
         await Expect(Page.Locator("#custom-dismissed")).ToHaveTextAsync("One");

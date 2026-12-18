@@ -23,7 +23,7 @@ public partial class BitLazyDemo
     }
 </style>
 
-<div class=""scroll-box"">
+<div class=""scroll-box"" tabindex=""0"" role=""region"" aria-label=""Lazy content"">
     <div class=""spacer"">Scroll down</div>
     <BitLazy>
         <div class=""lazy-box"">Rendered once it came into view</div>
@@ -56,7 +56,7 @@ public partial class BitLazyDemo
     }
 </style>
 
-<div class=""scroll-box"">
+<div class=""scroll-box"" tabindex=""0"" role=""region"" aria-label=""Lazy content with a placeholder"">
     <div class=""spacer"">Scroll down</div>
     <BitLazy Styles=""@(new() { Placeholder = ""min-height: 8rem"" })"">
         <PlaceholderTemplate>
@@ -89,7 +89,7 @@ public partial class BitLazyDemo
     }
 </style>
 
-<div class=""scroll-box"">
+<div class=""scroll-box"" tabindex=""0"" role=""region"" aria-label=""Lazy sections"">
     <div class=""spacer"">Scroll down</div>
     @for (var i = 1; i <= 3; i++)
     {
@@ -163,7 +163,7 @@ private void HandleMarginVisible() => marginLog = DateTime.Now.ToString(""HH:mm:
     }
 </style>
 
-<div class=""scroll-box"">
+<div class=""scroll-box"" tabindex=""0"" role=""region"" aria-label=""Lazy carousel"">
     <div class=""spacer"">Scroll down</div>
     <BitLazy Styles=""@(new() { Placeholder = ""aspect-ratio: 16 / 9"" })"">
         <BitCarousel AutoPlay AutoPlayInterval=""4000"" InfiniteScrolling AriaLabel=""Landscape photos"">
@@ -224,7 +224,7 @@ private void HandleMarginVisible() => marginLog = DateTime.Now.ToString(""HH:mm:
     }
 </style>
 
-<div class=""scroll-box"">
+<div class=""scroll-box"" tabindex=""0"" role=""region"" aria-label=""Styled lazy content"">
     <div class=""spacer"">Scroll down</div>
     <BitLazy Class=""custom-lazy""
              Style=""padding: 0.5rem;""

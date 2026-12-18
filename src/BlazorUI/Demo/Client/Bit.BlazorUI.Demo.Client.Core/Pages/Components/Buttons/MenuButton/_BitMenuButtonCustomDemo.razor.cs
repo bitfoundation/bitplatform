@@ -136,7 +136,7 @@ public partial class _BitMenuButtonCustomDemo
     private static List<Operation> itemStyleClassCustoms =
     [
         new() { Name = "Custom A (Default)", Id = "A", Image = BitIconName.Emoji, Style = "color: brown" },
-        new() { Name = "Custom B (Styled)", Id = "B", Image = BitIconName.Emoji, Style = "color: tomato; border-color: brown; background-color: peachpuff;" },
+        new() { Name = "Custom B (Styled)", Id = "B", Image = BitIconName.Emoji, Style = "color: #b31b00; border-color: brown; background-color: peachpuff;" },
         new() { Name = "Custom C (Classed)", Id = "C", Image = BitIconName.Emoji2, Class = "custom-item" },
     ];
 

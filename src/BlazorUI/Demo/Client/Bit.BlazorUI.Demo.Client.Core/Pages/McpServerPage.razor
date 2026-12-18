@@ -148,7 +148,8 @@
 
                 @if (_tools.Count > 0)
                 {
-                    <table class="table-view mcp-tools">
+                    @* It scrolls inside its own frame, so it takes the focus: the arrow keys scroll it once it has it. *@
+                    <table class="table-view mcp-tools" tabindex="0" aria-label="Tools">
                         <tr class="th-row">
                             <th class="th-cell">Tool</th>
                             <th class="th-cell">What it answers</th>
@@ -341,7 +342,8 @@
             <DocSection Id="design" Title="What the server exposes"
                         Description="And the three decisions behind it, because they are the ones that decide what a session costs.">
 
-                <table class="table-view mcp-facts">
+                @* It scrolls inside its own frame, so it takes the focus: the arrow keys scroll it once it has it. *@
+                <table class="table-view mcp-facts" tabindex="0" aria-label="What the server exposes">
                     @foreach (var fact in _facts)
                     {
                         <tr class="tdata-row">

@@ -361,7 +361,7 @@ public partial class BitNavDemo
         new()
         {
             Name = "--bit-Nav-hover-description-color",
-            DefaultValue = "--bit-Nav-description-color, then --bit-clr-fg-ter",
+            DefaultValue = "--bit-Nav-description-color, then --bit-clr-fg-sec",
             Description = "Description color of a hovered item (pointer devices only); the selected item, and a collapsed branch that holds it, takes --bit-Nav-selected-hover-description-color instead. The Accent parameter wins over it.",
         },
         new()
@@ -385,7 +385,7 @@ public partial class BitNavDemo
         new()
         {
             Name = "--bit-Nav-pressed-description-color",
-            DefaultValue = "--bit-Nav-hover-description-color, then --bit-Nav-description-color, then --bit-clr-fg-ter (on a touch screen --bit-Nav-description-color, then --bit-clr-fg-ter)",
+            DefaultValue = "--bit-Nav-hover-description-color, then --bit-Nav-description-color, then --bit-clr-fg-sec (on a touch screen --bit-Nav-description-color, then --bit-clr-fg-sec)",
             Description = "Description color of an item while it is pressed; the selected item, and a collapsed branch that holds it, takes --bit-Nav-selected-hover-description-color instead. Where the pointer can hover it falls back on the hovered description color; on a touch screen, where no hover applies, on the one at rest. The Accent parameter wins over it.",
         },
         new()
@@ -409,7 +409,7 @@ public partial class BitNavDemo
         new()
         {
             Name = "--bit-Nav-selected-description-color",
-            DefaultValue = "--bit-Nav-description-color, then --bit-clr-fg-ter",
+            DefaultValue = "--bit-Nav-description-color, then --bit-clr-fg-sec",
             Description = "Description color of the selected item, and of a collapsed branch that holds it. The Accent parameter wins over it.",
         },
         new()
@@ -439,7 +439,7 @@ public partial class BitNavDemo
         new()
         {
             Name = "--bit-Nav-selected-hover-description-color",
-            DefaultValue = "--bit-Nav-selected-description-color, then --bit-Nav-description-color, then --bit-clr-fg-ter",
+            DefaultValue = "--bit-Nav-selected-description-color, then --bit-Nav-description-color, then --bit-clr-fg-sec",
             Description = "Description color of the selected item, and of a collapsed branch that holds it, while it is hovered or pressed. The Accent parameter wins over it.",
         },
         new()

@@ -252,8 +252,8 @@
                     <ul>
                         <li><b>Label</b> is its text; the default is "Search", and an empty one shows the icon alone. Its accessible name starts
                             with the text it shows - the label, then the key caps of the hint - and goes on to say what it does - "Search the
-                            docs… Ctrl K, Open command palette", with the keys of the toggle shortcut in force and a symbol's key named in words
-                            ("Command K" for ⌘ K) - so someone who
+                            docs… Ctrl K, Open command palette", with the keys of the toggle shortcut in force, a symbol said as the symbol it
+                            shows ("⌘ K", which VoiceOver reads as "command K") - so someone who
                             says "click Search the docs" with voice control reaches it (WCAG 2.5.3, label in name). The words come from
                             <b>BitCommandPaletteStrings.OpenPalette</b> and <b>TriggerNameSeparator</b>; a label that already says it all is
                             the whole name, and an <b>AriaLabel</b> overrides both.</li>
@@ -1215,7 +1215,7 @@
                                        Commands="dLabCommands"
                                        Placeholder="Try gs, fm, rc, mcp or Mcp…"
                                        OnQueryChanged="DLabQueryChanged" />
-                    <div class="d-scroll">
+                    <div class="d-scroll" tabindex="0" role="region" aria-label="Fuzzy matching scores">
                         <table class="d-table">
                             <thead>
                                 <tr><th>#</th><th>Command</th><th class="d-num">Score</th><th class="d-num">Rank</th></tr>
@@ -1269,7 +1269,7 @@
                                        Placeholder="Try cafe, lodz, علی, کتاب or ۱۲…" />
                     <br />
                     <BitToggle Label="Match literally (Normalize = false)" @bind-Value="dFoldLiteral" />
-                    <div class="d-scroll">
+                    <div class="d-scroll" tabindex="0" role="region" aria-label="What each typed text finds">
                         <table class="d-table">
                             <thead>
                                 <tr><th>Typed</th><th>Finds</th><th>Why</th></tr>
@@ -1348,7 +1348,7 @@
                             <span class="d-term">@term.Operator <code>@term.Text</code></span>
                         }
                     </div>
-                    <div class="d-scroll">
+                    <div class="d-scroll" tabindex="0" role="region" aria-label="Query operators">
                         <table class="d-table">
                             <thead>
                                 <tr><th>Query</th><th>Means</th></tr>
@@ -1429,7 +1429,7 @@
                                        Commands="dWeightCommands"
                                        Placeholder="Try color, col or clr…"
                                        OnQueryChanged="DWeightQueryChanged" />
-                    <div class="d-scroll">
+                    <div class="d-scroll" tabindex="0" role="region" aria-label="Field weights">
                         <table class="d-table">
                             <thead>
                                 <tr>
@@ -1493,7 +1493,7 @@
                         <BitSlider Label="Uses of Weekly report" Min="0" Max="20" Step="1" @bind-Value="dRankWeeklyUses" />
                     </div>
                     <BitText>rank = score + priority × @DFormat(dPriorityWeight) + ln(1 + frecency) × @DFormat(dFrecencyWeight)</BitText>
-                    <div class="d-scroll">
+                    <div class="d-scroll" tabindex="0" role="region" aria-label="Priority and frecency ranking">
                         <table class="d-table">
                             <thead>
                                 <tr>
@@ -1566,7 +1566,7 @@
                     </BitChoiceGroup>
                     <br />
                     <BitTextField Label="Query" @bind-Value="dMatcherQuery" Immediate />
-                    <div class="d-scroll">
+                    <div class="d-scroll" tabindex="0" role="region" aria-label="Custom matcher scores">
                         <table class="d-table">
                             <thead>
                                 <tr><th>#</th><th>Command</th><th class="d-num">Score</th></tr>
@@ -1624,7 +1624,7 @@
                     </div>
                     <br />
                     <BitCommandPalette Inline Placeholder="Type >, ? or >>, or pick a mode…" />
-                    <div class="d-scroll">
+                    <div class="d-scroll" tabindex="0" role="region" aria-label="Modes">
                         <table class="d-table">
                             <thead>
                                 <tr><th>Prefix</th><th>Mode</th><th>Lists</th><th>Hint</th></tr>
@@ -1698,7 +1698,7 @@
                     </BitChoiceGroup>
                     <br />
                     <BitButton Variant="BitVariant.Text" OnClick="DClearSourceCalls">Clear the calls</BitButton>
-                    <div class="d-scroll">
+                    <div class="d-scroll" tabindex="0" role="region" aria-label="Async source calls">
                         <table class="d-table">
                             <thead>
                                 <tr>
@@ -1842,7 +1842,7 @@
                                        Placeholder="Try c12, cmd 1234 or ^command 7…" />
                     @if (dPerfResults.Count > 0)
                     {
-                        <div class="d-scroll">
+                        <div class="d-scroll" tabindex="0" role="region" aria-label="Performance results">
                             <table class="d-table">
                                 <thead>
                                     <tr>
@@ -3203,7 +3203,7 @@
                                        EnableHistory="false"
                                        Commands="fColorCommands"
                                        Class="f-custom-class"
-                                       Style="--bit-CommandPalette-accent: #7c3aed; --bit-CommandPalette-active-background: #7c3aed22;" />
+                                       Style="--bit-CommandPalette-accent: #6d28d9; --bit-CommandPalette-active-background: #7c3aed22;" />
                     <br />
                     <BitCommandPalette Inline
                                        IncludeRegisteredCommands="false"
@@ -3215,7 +3215,7 @@
                                                          List = "padding: 0.75rem;",
                                                          GroupHeading = "color: #7c3aed; text-transform: none; letter-spacing: 0;",
                                                          Item = "margin-block: 2px;",
-                                                         ActiveItem = "background: #7c3aed; color: white;",
+                                                         ActiveItem = "background: #7c3aed; color: white; --bit-CommandPalette-accent: white;",
                                                          Empty = "color: #7c3aed;",
                                                          NoResults = "color: #b91c1c;",
                                                          Footer = "background: #7c3aed14;",
@@ -3251,7 +3251,7 @@
                         <BitCommandPaletteTrigger Styles="@(new() { Root = "border-color: #7c3aed; border-radius: 999px;",
                                                                     Icon = "color: #7c3aed;",
                                                                     Label = "font-weight: 600;",
-                                                                    Shortcut = "opacity: .7;" })" />
+                                                                    Shortcut = "opacity: .85;" })" />
                         <BitCommandPaletteTrigger Classes="@(new() { Root = "f-trigger",
                                                                      Icon = "f-trigger-icon",
                                                                      Label = "f-trigger-label",

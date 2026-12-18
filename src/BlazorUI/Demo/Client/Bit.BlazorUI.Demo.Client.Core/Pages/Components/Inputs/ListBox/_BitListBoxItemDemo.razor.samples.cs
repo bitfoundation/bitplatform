@@ -150,7 +150,7 @@ private readonly List<BitListBoxItem<string>> externalIconItems2 =
 
     .custom-item .bit-lbx-txt {
         font-weight: bold;
-        color: dodgerblue;
+        color: #0067cb;
     }
 
     .custom-selected {
@@ -173,7 +173,7 @@ private readonly List<BitListBoxItem<string>> externalIconItems2 =
     private readonly string example10CsharpCode = @"
 private readonly List<BitListBoxItem<string>> styleClassItems =
 [
-    new() { Text = ""Apple"", Value = ""apple"", Style = ""color: seagreen;"" },
+    new() { Text = ""Apple"", Value = ""apple"", Style = ""color: #27764a;"" },
     new() { Text = ""Banana"", Value = ""banana"", Class = ""custom-item"" },
     new() { Text = ""Cherry"", Value = ""cherry"" }
 ];

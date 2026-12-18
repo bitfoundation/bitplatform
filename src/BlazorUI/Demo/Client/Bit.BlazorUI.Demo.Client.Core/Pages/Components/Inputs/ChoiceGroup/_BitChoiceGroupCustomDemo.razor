@@ -234,14 +234,14 @@
                             Items="basicCustoms"
                             NameSelectors="@(new() { Text = { Name = nameof(Order.Name) }, Value = { Name = nameof(Order.ItemValue) } })" />
             <br />
-            <BitTextField @bind-Value="oneWayValue" />
+            <BitTextField AriaLabel="One-way value" @bind-Value="oneWayValue" />
         </div>
         <div>
             <BitChoiceGroup Label="Two-way" @bind-Value="twoWayValue"
                             Items="basicCustoms"
                             NameSelectors="@(new() { Text = { Selector = i => i.Name }, Value = { Selector = i => i.ItemValue } })" />
             <br />
-            <BitTextField @bind-Value="twoWayValue" />
+            <BitTextField AriaLabel="Two-way value" @bind-Value="twoWayValue" />
         </div>
     </div>
 </DemoExample>
@@ -1076,7 +1076,7 @@
         <BitChoiceGroup Label="Styled ChoiceGroup"
                         Items="basicCustoms"
                         DefaultValue="basicCustoms[1].ItemValue"
-                        Style="margin-inline: 16px; color:lightseagreen; text-shadow: lightseagreen 0 0 8px;"
+                        Style="margin-inline: 16px; color:#006b65; text-shadow: lightseagreen 0 0 8px;"
                         NameSelectors="@(new() { Text = { Name = nameof(Order.Name) }, Value = { Name = nameof(Order.ItemValue) } })" />
 
         <BitChoiceGroup Label="Classed ChoiceGroup"
@@ -1122,7 +1122,7 @@
     <div><b>CSS variables</b>:</div>
     <br />
     <div>
-        The ChoiceGroup also reads a set of <BitLink Href="#css-variables-section">CSS variables</BitLink> off its root. They
+        The ChoiceGroup also reads a set of <BitLink Underlined Href="#css-variables-section">CSS variables</BitLink> off its root. They
         inherit, so a value on <code>:root</code> or any ancestor re-skins every ChoiceGroup below it, and one on the <b>Style</b>
         of an instance re-skins that one and any ChoiceGroup nested in it. They restyle the default, not a choice: an explicit
         <b>Color</b>, <b>Size</b> or <b>Gap</b> wins over the variables for what it sets.
@@ -1191,7 +1191,7 @@
                 ItemValue = "Day",
                 Fragment = (item => @<div class="custom-container @(itemTemplateValue2 == item.ItemValue ? "selected" : "")">
         <div class="custom-circle" />
-        <span style="color:red">@item.Name</span>
+        <span style="color:#c00000">@item.Name</span>
     </div>)
             },
             new()

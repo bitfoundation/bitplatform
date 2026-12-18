@@ -10,7 +10,7 @@ public partial class BitAiEmptyStateDemo
 
 <BitAiEmptyState Title=""Start a new thread"">
     <DescriptionTemplate>
-        Questions are answered from the <BitLink Href=""/components"">component gallery</BitLink> and nothing else.
+        Questions are answered from the <BitLink Underlined Href=""/components"">component gallery</BitLink> and nothing else.
     </DescriptionTemplate>
 </BitAiEmptyState>";
 

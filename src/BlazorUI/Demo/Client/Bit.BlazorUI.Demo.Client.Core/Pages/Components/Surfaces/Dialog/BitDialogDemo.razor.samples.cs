@@ -425,7 +425,7 @@ private void OpenDialogInPosition(BitPosition value)
            Title=""The page is locked""
            Message=""The page behind this Dialog cannot be scrolled while it is open."" />
 
-<div class=""relative-container"">
+<div class=""relative-container"" tabindex=""0"" role=""region"" aria-label=""Scrolling box"">
     <BitDialog AbsolutePosition
                AutoToggleScroll
                ScrollerSelector="".relative-container""

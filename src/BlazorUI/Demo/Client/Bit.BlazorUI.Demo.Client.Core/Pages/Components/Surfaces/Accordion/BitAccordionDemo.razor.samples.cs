@@ -176,7 +176,7 @@ private async Task LoadOrders(BitAccordionToggleArgs args)
 </BitAccordion>
 <BitAccordion Title=""ExpanderTemplate"" NoExpanderRotation>
     <ExpanderTemplate Context=""isExpanded"">
-        <BitText Typography=""BitTypography.Caption1"" Color=""BitColor.Primary"">@(isExpanded ? ""Less"" : ""More"")</BitText>
+        <BitIcon IconName=""@(isExpanded ? BitIconName.Remove : BitIconName.Add)"" Color=""BitColor.Primary"" />
     </ExpanderTemplate>
     <Body>
         Every story starts with a blank canvas, a quiet space waiting to be filled with ideas, emotions, and dreams.
@@ -356,8 +356,8 @@ private BitColorKind borderColorKind = BitColorKind.Primary;";
 
     <BitAccordion Title=""Styles""
                   Description=""I am an accordion""
-                  Styles=""@(new() { Title = ""color: tomato;"",
-                                    ExpanderIcon = ""color: tomato;"",
+                  Styles=""@(new() { Title = ""color: #b33a1a;"",
+                                    ExpanderIcon = ""color: #b33a1a;"",
                                     ExpandedIcon = ""color: seagreen;"",
                                     Expanded = ""border-color: seagreen;"",
                                     Content = ""font-style: italic;"" })"">
@@ -397,7 +397,7 @@ private BitColorKind borderColorKind = BitColorKind.Primary;";
     }
 
     .custom-acd-title {
-        color: tomato;
+        color: #b33a1a;
         font-style: italic;
     }
 

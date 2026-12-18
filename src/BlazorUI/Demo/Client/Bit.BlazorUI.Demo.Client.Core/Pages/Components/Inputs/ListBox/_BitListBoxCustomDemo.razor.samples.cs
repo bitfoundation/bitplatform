@@ -176,7 +176,7 @@ private readonly List<Produce> externalIconItems2 =
 
     .custom-item .bit-lbx-txt {
         font-weight: bold;
-        color: dodgerblue;
+        color: #0067cb;
     }
 
     .custom-selected {
@@ -199,7 +199,7 @@ private readonly List<Produce> externalIconItems2 =
     private readonly string example10CsharpCode = nameSelectorsCode + @"
 private readonly List<Produce> styleClassItems =
 [
-    new() { Name = ""Apple"", Code = ""apple"", Inline = ""color: seagreen;"" },
+    new() { Name = ""Apple"", Code = ""apple"", Inline = ""color: #27764a;"" },
     new() { Name = ""Banana"", Code = ""banana"", Css = ""custom-item"" },
     new() { Name = ""Cherry"", Code = ""cherry"" }
 ];

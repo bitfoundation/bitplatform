@@ -34,7 +34,7 @@
                     <li><b>Disabled</b>: the field cannot be focused or opened, and the clear button is hidden.</li>
                     <li><b>Required</b>: renders the <code>required</code> attribute and an asterisk after the label. It
                         does not validate on its own - in an <code>EditForm</code> the model's <code>[Required]</code>
-                        does (see <BitLink Href="/components/datepicker/behavior#example19">Validation &amp; messages</BitLink>).</li>
+                        does (see <BitLink Underlined Href="/components/datepicker/behavior#example19">Validation &amp; messages</BitLink>).</li>
                     <li><b>ShowWeekNumbers</b>: a column of week numbers before the weeks, by the FirstFullWeek rule unless
                         <b>WeekNumberRule</b> says otherwise.</li>
                     <li><b>HighlightCurrentMonth</b> / <b>HighlightSelectedMonth</b>: mark this month and the selected
@@ -102,15 +102,15 @@
             <div class="example-content">
                 <div>Min: Now.AddDays(-5)</div>
                 <div>Max: Now.AddDays(+5)</div>
-                <BitDatePicker MinDate="DateTimeOffset.Now.AddDays(-5)" MaxDate="DateTimeOffset.Now.AddDays(5)" />
+                <BitDatePicker AriaLabel="Date within 5 days" MinDate="DateTimeOffset.Now.AddDays(-5)" MaxDate="DateTimeOffset.Now.AddDays(5)" />
                 <br /><br />
                 <div>Min: Now.AddMonths(-2)</div>
                 <div>Max: Now.AddMonths(+1)</div>
-                <BitDatePicker MinDate="DateTimeOffset.Now.AddMonths(-2)" MaxDate="DateTimeOffset.Now.AddMonths(1)" />
+                <BitDatePicker AriaLabel="Date within the months around now" MinDate="DateTimeOffset.Now.AddMonths(-2)" MaxDate="DateTimeOffset.Now.AddMonths(1)" />
                 <br /><br />
                 <div>Min: Now.AddYears(-5)</div>
                 <div>Max: Now.AddYears(+1)</div>
-                <BitDatePicker MinDate="DateTimeOffset.Now.AddYears(-5)" MaxDate="DateTimeOffset.Now.AddYears(1)" />
+                <BitDatePicker AriaLabel="Date within the years around now" MinDate="DateTimeOffset.Now.AddYears(-5)" MaxDate="DateTimeOffset.Now.AddYears(1)" />
                 <br /><br />
                 <BitDatePicker Label="DisablePast (from today on)" DisablePast />
                 <br /><br />
@@ -225,7 +225,7 @@
                 to the overlay when it is not. Beside a time picker the time takes that place, so the month picker
                 is opened over the day grid from the title in the same way. Neither parameter applies to the
                 MonthPicker and YearPicker modes of the
-                <BitLink Href="/components/datepicker/modes#example13">Mode</BitLink> section, where the month or
+                <BitLink Underlined Href="/components/datepicker/modes#example13">Mode</BitLink> section, where the month or
                 year grid is the only view.
             </div>
             <br />
@@ -327,7 +327,7 @@
                 an allowed time.", where the field is <b>DisplayName</b> or the bound property's name. The messages
                 go to the <code>EditContext</code>, so they show inside an <code>EditForm</code>, through
                 <b>ShowValidationMessage</b> or a <code>ValidationMessage</code> (see
-                <BitLink Href="/components/datepicker/behavior#example19">Validation &amp; messages</BitLink>).
+                <BitLink Underlined Href="/components/datepicker/behavior#example19">Validation &amp; messages</BitLink>).
             </div>
             <div class="example-content">
                 <BitDatePicker Label="DateFormat"
@@ -365,7 +365,7 @@
                 through <b>OnChange</b>. A bound <b>Value</b> wins over it. <b>OnChange</b> and <b>ValueChanged</b>
                 fire for every change of the value, however it came - a picked day, the time picker, typed text, the
                 clear button or a deselection (<code>null</code>) - while <b>OnSelectDate</b> (see
-                <BitLink Href="/components/datepicker/behavior#example17">Events</BitLink>) reports only what is
+                <BitLink Underlined Href="/components/datepicker/behavior#example17">Events</BitLink>) reports only what is
                 picked in the calendar.
                 <br /><br />
                 A value the picker produces carries the UTC offset of its <b>TimeZone</b> (the local one by default)
@@ -393,7 +393,7 @@
                 <b>Culture</b> supplies the names, the first day of the week, the formats and the calendar itself
                 (the Persian one below is a calendar of its own). Every title and accessible name is a parameter, so
                 the rest is localized too - the last picker sets them all. See
-                <BitLink Href="https://github.com/bitfoundation/bitplatform/blob/develop/src/BlazorUI/Demo/Client/Bit.BlazorUI.Demo.Client.Core/Helpers/CultureInfoHelper.cs" Target="_blank">
+                <BitLink Underlined Href="https://github.com/bitfoundation/bitplatform/blob/develop/src/BlazorUI/Demo/Client/Bit.BlazorUI.Demo.Client.Core/Helpers/CultureInfoHelper.cs" Target="_blank">
                     CultureInfoHelper
                 </BitLink> for building a custom culture.
                 <br /><br />
@@ -455,7 +455,7 @@
             <div>
                 <b>TimeZone</b> is the zone the value is read and shown in: the selected day, the month the calendar
                 opens on and the time. Time zone data differs per OS and runtime settings (e.g. InvariantTimezone,
-                <BitLink Href="https://learn.microsoft.com/en-us/aspnet/core/blazor/globalization-localization?view=aspnetcore-9.0#timezone-information"
+                <BitLink Underlined Href="https://learn.microsoft.com/en-us/aspnet/core/blazor/globalization-localization?view=aspnetcore-9.0#timezone-information"
                          Target="_blank">more info</BitLink>).
                 <br /><br />
                 Left unset, it is <code>TimeZoneInfo.Local</code> - the browser's zone in WebAssembly, the server's
@@ -467,7 +467,7 @@
             <br /><br />
             <div><b>Default (local TimeZone)</b>:</div><br/>
             <div class="example-content">
-                <BitDatePicker @bind-Value="@timeZoneDate1" ShowTimePicker />
+                <BitDatePicker AriaLabel="Date and time in the local time zone" @bind-Value="@timeZoneDate1" ShowTimePicker />
             </div>
             <br />
             <div>Selected date: @timeZoneDate1?.ToString()</div>
@@ -485,7 +485,7 @@
                 <br /><br /><br /><br />
                 <div><b>"@timeZoneInfo.Id" TimeZone</b>:</div><br/>
                 <div class="example-content">
-                    <BitDatePicker TimeZone="timeZoneInfo" @bind-Value="@timeZoneDate2" ShowTimePicker />
+                    <BitDatePicker AriaLabel="Date and time in the chosen time zone" TimeZone="timeZoneInfo" @bind-Value="@timeZoneDate2" ShowTimePicker />
                 </div>
                 <br />
                 <div>Selected date: @timeZoneDate2?.ToString()</div>
@@ -774,7 +774,7 @@
                 <b>Space</b> stay with the text (Enter submits the form) and only the arrows open the calendar. Today
                 carries <code>aria-current="date"</code> and the selected day <code>aria-selected</code>, and the texts
                 a screen reader hears are all parameters (see
-                <BitLink Href="/components/datepicker/input#example10">Culture &amp; localization</BitLink>).
+                <BitLink Underlined Href="/components/datepicker/input#example10">Culture &amp; localization</BitLink>).
             </div>
             <br />
             <div class="example-content">
@@ -807,7 +807,7 @@
                 also gives the forced <b>Invalid</b> state something to announce.
                 <br /><br />
                 The messages the picker adds itself for typed text are covered in
-                <BitLink Href="/components/datepicker/input#example8">Date format &amp; text input</BitLink>; they name
+                <BitLink Underlined Href="/components/datepicker/input#example8">Date format &amp; text input</BitLink>; they name
                 the field by <b>DisplayName</b>. <b>NoValidate</b> keeps the picker out of validation altogether.
             </div>
             <br />
@@ -890,7 +890,7 @@
                     <li><b>IconPlacement</b> honours <code>Start</code> and <code>End</code> (the default) only; the side
                         follows the reading direction. <b>IconName</b> picks a built-in icon (default
                         <code>CalendarMirrored</code>); external icons are in
-                        <BitLink Href="/components/datepicker/styling#example25">External Icons</BitLink>.</li>
+                        <BitLink Underlined Href="/components/datepicker/styling#example25">External Icons</BitLink>.</li>
                     <li>The go-to-today button moves the calendar to today's month without selecting anything.</li>
                     <li><b>DropDirection</b> defaults to <code>TopAndBottom</code>: the callout opens below the field,
                         or above it when there is no room. <code>All</code> also lets it open to either side.</li>
@@ -987,7 +987,7 @@
                 <br /><br />
                 Left unset (<code>null</code>), the picker is primary unless the <code>--bit-DatePicker-*</code> today
                 and focus color variables of the
-                <BitLink Href="/components/datepicker/styling#example22">CSS variables</BitLink> section say otherwise;
+                <BitLink Underlined Href="/components/datepicker/styling#example22">CSS variables</BitLink> section say otherwise;
                 an explicit <b>Color</b> wins over those variables. The open field's border and the focus ring follow it
                 too. The selected day keeps its own style.
             </div>
@@ -1141,14 +1141,14 @@
             <br /><br />
             <div>Component's Style & Class:</div><br />
             <div class="example-content">
-                <BitDatePicker Style="margin: 1rem; box-shadow: dodgerblue 0 0 1rem;" />
+                <BitDatePicker AriaLabel="Styled date" Style="margin: 1rem; box-shadow: dodgerblue 0 0 1rem;" />
                 <br />
-                <BitDatePicker Class="custom-class" />
+                <BitDatePicker AriaLabel="Classed date" Class="custom-class" />
             </div>
             <br /><br /><br />
             <div><b>Styles</b> & <b>Classes</b>:</div><br />
             <div class="example-content">
-                <BitDatePicker ShowTimePicker
+                <BitDatePicker AriaLabel="Date and time" ShowTimePicker
                                Styles="@(new() { Root = "margin-inline: 1rem;",
                                                  Focused = "--focused-background: #b2b2b25a;",
                                                  Input = "padding: 0.5rem;",
@@ -1197,7 +1197,7 @@
             <br />
             <div dir="rtl">
                 <div class="example-content">
-                    <BitDatePicker Dir="BitDir.Rtl" />
+                    <BitDatePicker AriaLabel="تاریخ" Dir="BitDir.Rtl" />
                 </div>
             </div>
         </DemoExample>

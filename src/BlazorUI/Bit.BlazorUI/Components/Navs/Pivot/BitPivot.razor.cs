@@ -157,9 +157,14 @@ public partial class BitPivot : BitComponentBase
     [Parameter] public string? DefaultSelectedKey { get; set; }
 
     /// <summary>
-    /// The format of the aria-label of the dismiss button of the pivot items (default: "Remove {0}"),
+    /// The format of the accessible text of the dismiss button of the pivot items (default: "Remove {0}"),
     /// where the placeholder is filled with the header text of the item.
     /// </summary>
+    /// <remarks>
+    /// A tab is one control whose content is presentational, so the dismiss button is drawn for the pointer alone and
+    /// this text describes the tab itself (aria-describedby), next to the Delete key of its aria-keyshortcuts that
+    /// dismisses it from the keyboard.
+    /// </remarks>
     [Parameter] public string? DismissAriaLabelFormat { get; set; }
 
     /// <summary>

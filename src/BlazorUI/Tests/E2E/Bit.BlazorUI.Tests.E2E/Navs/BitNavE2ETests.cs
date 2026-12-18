@@ -128,7 +128,11 @@ public class BitNavE2ETests : E2ETestBase
         await Expect(description).ToHaveTextAsync("Start here");
         var descriptionId = await description.GetAttributeAsync("id");
         await Expect(home).ToHaveAttributeAsync("aria-describedby", descriptionId!);
-        await Expect(home).ToHaveAttributeAsync("aria-label", "Home");
+        // Named by its text alone: the description is hidden from the name (and still read through aria-describedby),
+        // so no aria-label is needed, which would leave the description it shows outside its name.
+        await Expect(description).ToHaveAttributeAsync("aria-hidden", "true");
+        await Expect(home).ToHaveAccessibleNameAsync("Home");
+        await Expect(home).ToHaveAccessibleDescriptionAsync("Start here");
 
         // An item without a URL is a button, and a parent reports its state.
         var docs = Item("nav-basic", "Docs");
@@ -897,7 +901,7 @@ public class BitNavE2ETests : E2ETestBase
         var described = Item("nav-a11y", "Described item");
         var descriptionId = await described.Locator(".bit-nav-des").GetAttributeAsync("id");
         await Expect(described).ToHaveAttributeAsync("aria-describedby", descriptionId!);
-        await Expect(described).ToHaveAttributeAsync("aria-label", "Described item");
+        await Expect(described).ToHaveAccessibleNameAsync("Described item");
     }
 
     [TestMethod]
@@ -1029,8 +1033,8 @@ public class BitNavE2ETests : E2ETestBase
         await Expect(Item("nav-badges", "Silent dot").Locator(".bit-nav-bdt")).ToHaveCountAsync(1);
         await Expect(Item("nav-badges", "Silent dot").Locator(".bit-nav-vhd")).ToHaveCountAsync(0);
 
-        // Named through an aria-label, the count goes into it.
-        await Expect(Item("nav-badges", "Named")).ToHaveAttributeAsync("aria-label", "Named item (4)");
+        // Named through an aria-label, the count goes into it, set off with a comma rather than put in parentheses.
+        await Expect(Item("nav-badges", "Named")).ToHaveAttributeAsync("aria-label", "Named item, 4");
 
         // A badge wins over a dot.
         await Expect(Item("nav-badges", "Both").Locator(".bit-nav-bdg")).ToHaveTextAsync("2");
@@ -1048,7 +1052,7 @@ public class BitNavE2ETests : E2ETestBase
         var inbox = Page.Locator("#nav-badges-icononly .bit-nav-ict").First;
         await Expect(inbox.Locator(".bit-nav-itm")).ToHaveClassAsync(HasClass("bit-nav-icb"));
         await Expect(inbox.Locator(".bit-nav-sfx")).ToHaveCSSAsync("position", "absolute");
-        await Expect(inbox).ToHaveAttributeAsync("aria-label", "Inbox (3)");
+        await Expect(inbox).ToHaveAttributeAsync("aria-label", "Inbox, 3");
 
         var item = await BoxAsync(inbox.Locator(".bit-nav-itm"));
         var badge = await BoxAsync(inbox.Locator(".bit-nav-bdg"));

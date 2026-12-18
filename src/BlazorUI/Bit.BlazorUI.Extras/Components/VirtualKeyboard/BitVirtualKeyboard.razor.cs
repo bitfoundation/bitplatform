@@ -526,18 +526,27 @@ public partial class BitVirtualKeyboard : BitComponentBase
     }
 
     // The accessible name: the layout's own, else the label, else the words of the Strings; a label that says something
-    // other than those words comes first, so the name always holds what the key shows (WCAG 2.5.3).
+    // other than those words comes first, so the name always holds what the key shows (WCAG 2.5.3). The hint drawn in
+    // the corner of a key (the letters of a phone keypad's digit) is text it shows too, so it follows the label in the
+    // name the way it follows it on the key ("2 ABC"): a name of the label alone leaves it out.
     private string GetAriaLabel(BitVirtualKeyboardCompiledKey key)
     {
         if (key.AriaLabel is not null) return key.AriaLabel;
 
         var label = GetLabel(key);
         var words = GetWords(key);
+        var hint = string.IsNullOrEmpty(key.Hint) ? null : key.Hint;
 
-        if (string.IsNullOrEmpty(label)) return words ?? key.KeyId;
-        if (words is null || string.Equals(label, words, StringComparison.CurrentCultureIgnoreCase)) return label;
+        if (string.IsNullOrEmpty(label))
+        {
+            var name = words ?? key.KeyId;
+            return hint is null ? name : $"{name}, {hint}";
+        }
 
-        return $"{label}, {words}";
+        var shown = hint is null ? label : $"{label} {hint}";
+        if (words is null || string.Equals(label, words, StringComparison.CurrentCultureIgnoreCase)) return shown;
+
+        return $"{shown}, {words}";
     }
 
     // The words of the Strings a key stands for, if it is one of the keys they name.

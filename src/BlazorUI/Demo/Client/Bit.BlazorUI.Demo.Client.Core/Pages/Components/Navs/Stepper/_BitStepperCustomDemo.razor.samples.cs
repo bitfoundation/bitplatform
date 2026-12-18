@@ -315,7 +315,7 @@ private readonly List<Milestone> externalIconItems2 =
     }
 
     .custom-item .bit-str-txt {
-        color: dodgerblue;
+        color: #0067cb;
     }
 
     .custom-current .bit-str-ind {

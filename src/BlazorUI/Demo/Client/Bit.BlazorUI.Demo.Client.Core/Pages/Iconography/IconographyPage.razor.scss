@@ -179,8 +179,9 @@
     }
 }
 
+// Full strength, not faded: a count is read as text, and the chip's own colors are what meet 4.5:1
+// (an opacity of 0.7 took the fg-secondary count under 4:1 on the page and on the active fill).
 .icon-chip-count {
-    opacity: 0.7;
     font-size: $bit-typography-fs-2xs;
     font-variant-numeric: tabular-nums;
 }
@@ -614,6 +615,10 @@
 .icon-compare-scroll {
     overflow-x: auto;
     margin-block: $doc-space-sm;
+
+    &:focus-visible {
+        @include doc-focus-ring;
+    }
 }
 
 .icon-sets-table,

@@ -440,9 +440,15 @@ $_block-spacing: var(--bit-MarkdownViewer-block-spacing, 1em);
         --bit-mdv-kind-clr: var(--bit-MarkdownViewer-important-color, #{$clr-pri-fg});
     }
 
-    .markdown-alert-warning,
-    .markdown-container-warning {
+    .markdown-alert-warning {
         --bit-mdv-kind-clr: var(--bit-MarkdownViewer-warning-color, #{$clr-wrn-fg});
+    }
+
+    // A container sits on a tint of its own, which takes the margin the warning foreground - the lightest of the role
+    // foregrounds - has on the page: the title is drawn with 15% of the text color in it, so it keeps its 4.5:1 on the
+    // tint over a secondary surface as well.
+    .markdown-container-warning {
+        --bit-mdv-kind-clr: var(--bit-MarkdownViewer-warning-color, color-mix(in srgb, #{$clr-wrn-fg}, #{$clr-fg-pri} 15%));
     }
 
     .markdown-alert-caution,
@@ -549,10 +555,6 @@ $_block-spacing: var(--bit-MarkdownViewer-block-spacing, 1em);
         > ol {
             margin-bottom: 0;
         }
-    }
-
-    .footnote-backref {
-        text-decoration: none;
     }
 }
 

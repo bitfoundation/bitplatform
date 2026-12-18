@@ -43,7 +43,7 @@
         gap: 4px;
         flex-grow: 1;
         display: flex;
-        color: #ff7800;
+        color: #a84f00;
         font-weight: 600;
         align-items: center;
         flex-flow: row nowrap;
@@ -51,7 +51,7 @@
 
     // A shortcut hint at the end of an item, ahead of its badge.
     .nav-custom-suffix {
-        opacity: 0.6;
+        color: var(--bit-clr-fg-sec);
         font-size: 11px;
         font-family: monospace;
     }

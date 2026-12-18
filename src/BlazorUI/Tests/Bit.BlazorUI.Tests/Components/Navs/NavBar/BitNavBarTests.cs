@@ -685,8 +685,27 @@ public class BitNavBarTests : BunitTestContext
 
         var component = RenderNavBar(items);
 
-        Assert.AreEqual("Products (12)", component.FindAll(".bit-nbr-itm")[1].GetAttribute("aria-label"));
+        // An item that shows its text is named by its content, the badge read out of a visually hidden copy after
+        // the text: an aria-label would leave the badge and the text it shows outside its name (WCAG 2.5.3).
+        var item = component.FindAll(".bit-nbr-itm")[1];
+        Assert.IsNull(item.GetAttribute("aria-label"));
+        Assert.AreEqual(" (12)", item.QuerySelector(".bit-nbr-vhd")!.TextContent);
         Assert.IsNull(component.FindAll(".bit-nbr-itm")[0].GetAttribute("aria-label"));
+        Assert.IsNull(component.FindAll(".bit-nbr-itm")[0].QuerySelector(".bit-nbr-vhd"));
+    }
+
+    [TestMethod]
+    public void BitNavBarShouldKeepTheBadgeOfAnItemApartFromItsText()
+    {
+        // Razor drops the whitespace between the icon (with its badge) and the text, so a reader collecting the text
+        // the item shows would otherwise run the two together ("12Products").
+        var items = BasicItems();
+        items[1].Badge = "12";
+
+        var component = RenderNavBar(items);
+
+        var text = System.Text.RegularExpressions.Regex.Replace(component.FindAll(".bit-nbr-itm")[1].TextContent, @"\s+", " ").Trim();
+        Assert.AreEqual("12 Products (12)", text);
     }
 
     [TestMethod]
@@ -698,7 +717,7 @@ public class BitNavBarTests : BunitTestContext
 
         var component = RenderNavBar(items);
 
-        Assert.AreEqual("Products (12 unread messages)", component.FindAll(".bit-nbr-itm")[1].GetAttribute("aria-label"));
+        Assert.AreEqual(" (12 unread messages)", component.FindAll(".bit-nbr-itm")[1].QuerySelector(".bit-nbr-vhd")!.TextContent);
     }
 
     [TestMethod]
@@ -711,11 +730,12 @@ public class BitNavBarTests : BunitTestContext
         var component = RenderNavBar(items);
 
         Assert.IsNull(component.FindAll(".bit-nbr-itm")[1].GetAttribute("aria-label"));
+        Assert.IsNull(component.FindAll(".bit-nbr-itm")[1].QuerySelector(".bit-nbr-vhd"));
 
         items[1].BadgeAriaLabel = "needs attention";
         component.Render();
 
-        Assert.AreEqual("Products (needs attention)", component.FindAll(".bit-nbr-itm")[1].GetAttribute("aria-label"));
+        Assert.AreEqual(" (needs attention)", component.FindAll(".bit-nbr-itm")[1].QuerySelector(".bit-nbr-vhd")!.TextContent);
     }
 
     [TestMethod]
@@ -727,7 +747,8 @@ public class BitNavBarTests : BunitTestContext
 
         var component = RenderNavBar(items);
 
-        Assert.AreEqual("All the products (12)", component.FindAll(".bit-nbr-itm")[1].GetAttribute("aria-label"));
+        Assert.AreEqual("All the products, 12", component.FindAll(".bit-nbr-itm")[1].GetAttribute("aria-label"));
+        Assert.IsNull(component.FindAll(".bit-nbr-itm")[1].QuerySelector(".bit-nbr-vhd"));
     }
 
     [TestMethod]
@@ -738,7 +759,9 @@ public class BitNavBarTests : BunitTestContext
 
         var component = RenderNavBar(items, p => p.Add(c => c.IconOnly, true));
 
-        Assert.AreEqual("Products (12)", component.FindAll(".bit-nbr-itm")[1].GetAttribute("aria-label"));
+        // The badge is the one text the item shows, so it is set off with a comma rather than put in parentheses,
+        // which speech input passes over as an aside (Label in Name, WCAG 2.5.3).
+        Assert.AreEqual("Products, 12", component.FindAll(".bit-nbr-itm")[1].GetAttribute("aria-label"));
     }
 
     [TestMethod]
@@ -2017,8 +2040,12 @@ public class BitNavBarTests : BunitTestContext
         Assert.AreEqual("7", component.Find(".bit-nbr-bdg").TextContent);
 
         Assert.IsTrue(rendered[2].ClassList.Contains("bit-nbr-dis"));
-        // It opens a new tab as well, which is said after everything else its name is made of.
-        Assert.AreEqual("Products (7 new products) (opens in a new tab)", rendered[1].GetAttribute("aria-label"));
+        // It shows its text, so it is named by its content - the text, then the description of its badge and the new-tab
+        // sentence out of visually hidden copies, in that order - rather than by an aria-label that would leave the text
+        // it shows outside its name.
+        Assert.IsNull(rendered[1].GetAttribute("aria-label"));
+        CollectionAssert.AreEqual(new[] { "(7 new products)", "(opens in a new tab)" },
+                                  rendered[1].QuerySelectorAll(".bit-nbr-vhd").Select(e => e.TextContent.Trim()).ToArray());
         Assert.AreEqual("Your profile", rendered[2].GetAttribute("aria-label"));
         Assert.AreEqual(1, component.FindAll(".bit-nbr-bdt").Count);
     }
@@ -2402,8 +2429,11 @@ public class BitNavBarTests : BunitTestContext
         Assert.IsTrue(icons[0].ClassList.Contains("bit-icon--Home"));
         Assert.IsTrue(icons[1].ClassList.Contains("bit-icon--ContactSolid"));
 
-        Assert.AreEqual("Home (12)", items[0].GetAttribute("aria-label"));
-        Assert.AreEqual("Profile (needs attention)", items[1].GetAttribute("aria-label"));
+        // Each shows its text, so the badge is read out of a visually hidden copy after it rather than folded into an aria-label.
+        Assert.IsNull(items[0].GetAttribute("aria-label"));
+        Assert.AreEqual("(12)", items[0].QuerySelector(".bit-nbr-vhd")?.TextContent.Trim());
+        Assert.IsNull(items[1].GetAttribute("aria-label"));
+        Assert.AreEqual("(needs attention)", items[1].QuerySelector(".bit-nbr-vhd")?.TextContent.Trim());
     }
 
     [TestMethod]

@@ -158,7 +158,7 @@
         <br />
         <div class="container">
             <BitFooter Bordered NoGutter>
-                <BitProgress Percent="60" />
+                <BitProgress Percent="60" AriaLabel="Page progress" />
             </BitFooter>
         </div>
     </DemoExample>
@@ -173,7 +173,7 @@
         <br />
         <div>Sticky (scroll inside the box):</div>
         <br />
-        <div class="scroll-demo">
+        <div class="scroll-demo" tabindex="0" role="region" aria-label="Scrolling page">
             @for (var i = 1; i <= 12; i++)
             {
                 <div class="scroll-demo-row">Row @i</div>
@@ -207,7 +207,7 @@
         <br />
         <div>Scroll inside the box: <b>@(isFooterRevealed ? "revealed" : "hidden")</b></div>
         <br />
-        <div class="scroll-demo">
+        <div class="scroll-demo" tabindex="0" role="region" aria-label="Scrolling page">
             @for (var i = 1; i <= 12; i++)
             {
                 <div class="scroll-demo-row">Row @i</div>
@@ -227,7 +227,7 @@
         </div>
         <br />
         <div class="fixed-demo">
-            <div id="footer-reveal-pane" class="shell-pane">
+            <div id="footer-reveal-pane" class="shell-pane" tabindex="0" role="region" aria-label="Scrolling content">
                 @for (var i = 1; i <= 12; i++)
                 {
                     <div class="scroll-demo-row">Row @i</div>
@@ -252,7 +252,7 @@
         <br />
         <div>Scroll to the end of the box: <b>@(isFooterOverlapping ? "content below" : "at the end")</b></div>
         <br />
-        <div class="scroll-demo">
+        <div class="scroll-demo" tabindex="0" role="region" aria-label="Scrolling page">
             @for (var i = 1; i <= 12; i++)
             {
                 <div class="scroll-demo-row">Row @i</div>
@@ -290,7 +290,7 @@
     <DemoExample Title="Translucent" RazorCode="@example10RazorCode" Id="example10">
         <div><b>Translucent</b> softens the background and blurs what scrolls behind it (Fill variant only).</div>
         <br />
-        <div class="scroll-demo">
+        <div class="scroll-demo" tabindex="0" role="region" aria-label="Scrolling page">
             @for (var i = 1; i <= 6; i++)
             {
                 <div class="scroll-demo-row">Content behind the footer - row @i</div>
@@ -489,7 +489,7 @@
         <br />
         <div class="container">
             <BitFooter Styles="@(new() { Root = "border-block-start: 2px dashed tomato;",
-                                         Container = "justify-content: center; font-weight: bold; color: tomato;" })">
+                                         Container = "justify-content: center; font-weight: bold; color: #b33a1a;" })">
                 Styles
             </BitFooter>
         </div>
@@ -501,7 +501,7 @@
         </div>
         <br /><br />
         <div>
-            <BitLink Href="#css-variables-section">CSS variables</BitLink> inherit: set one on <code>:root</code> or an ancestor to
+            <BitLink Underlined Href="#css-variables-section">CSS variables</BitLink> inherit: set one on <code>:root</code> or an ancestor to
             re-skin every footer below it, or on the <b>Style</b> of one footer. They restyle the default, not a choice: an explicit
             <b>Color</b> or <b>Size</b> wins over the variables for what it sets:
         </div>

@@ -28,7 +28,7 @@
         <BitText>
             BitAiStructuredDataView reads the renderers registered with <b>AddBitBlazorUIAIServices</b>
             (<b>ConfigureRenderers</b>), so the app calls it at startup even where it registers none. Inside a
-            <BitLink Href="/components/ai/chat">BitAiChat</BitLink> it is rendered for every structured part on its own; render
+            <BitLink Underlined Href="/components/ai/chat">BitAiChat</BitLink> it is rendered for every structured part on its own; render
             it yourself to show a part outside a conversation. A session fills the part from the
             <b>BitAiStructuredDataDeltaEvent</b>s of its transport - see the
             <BitLink Href="/ai/scenarios/structured">Structured output</BitLink> and <BitLink Href="/ai/scenarios/forms">Forms</BitLink>
@@ -49,8 +49,8 @@
         <DemoExample Title="Shapes" RazorCode="@example2RazorCode" CsharpCode="@example2CsharpCode" Id="example2">
             <div>
                 With no renderer registered for its schema, the view reads the shape of the value: an array of objects becomes a
-                <BitLink Href="/components/ai/datatable">BitAiDataTable</BitLink>, any other value - an array of scalars, a
-                number, a string - a <BitLink Href="/components/ai/jsonview">BitAiJsonView</BitLink>, and a nested object or
+                <BitLink Underlined Href="/components/ai/datatable">BitAiDataTable</BitLink>, any other value - an array of scalars, a
+                number, a string - a <BitLink Underlined Href="/components/ai/jsonview">BitAiJsonView</BitLink>, and a nested object or
                 array inside a list of labelled values a tree opened one level deep.
             </div>
             <br />
@@ -87,12 +87,12 @@
                 <b>BitAiStructuredDataContext</b>: the <b>Part</b>, which may still be streaming, and the <b>Message</b> it belongs
                 to. This site registers one at startup (<b>ConfigureRenderers</b> of <b>AddBitBlazorUIAIServices</b>, the
                 Program.cs tab) for <b>booking_form</b>, which turns the JSON Schema a model streams into a
-                <BitLink Href="/components/ai/form">BitAiForm</BitLink> for the user to check - so the transport proposing a
+                <BitLink Underlined Href="/components/ai/form">BitAiForm</BitLink> for the user to check - so the transport proposing a
                 booking below gets a form rather than raw JSON. The renderer runs inside a
-                <BitLink Href="/components/ai/rendererboundary">BitAiRendererBoundary</BitLink>: one that throws is replaced
+                <BitLink Underlined Href="/components/ai/rendererboundary">BitAiRendererBoundary</BitLink>: one that throws is replaced
                 by a notice, and the answer around it stays. A region that wants renderers of its own cascades a registry of its
                 own; the whole registry is described on the
-                <BitLink Href="/components/ai/messagepartview#renderer-registry">AiMessagePartView</BitLink> page.
+                <BitLink Underlined Href="/components/ai/messagepartview#renderer-registry">AiMessagePartView</BitLink> page.
             </div>
             <br />
             <BitButton OnClick="ProposeBookingAsync" Disabled="bookingSession.IsGenerating">Book a table for Friday</BitButton>
@@ -137,7 +137,7 @@
                 <br />
                 <BitAiStructuredDataView Part="flightPart" Classes="@(new() { List = "custom-list", Entry = "custom-entry", Label = "custom-label" })" />
                 <br />
-                <div style="--bit-AiStructuredDataView-background: transparent; --bit-AiStructuredDataView-border-color: #d2691e; --bit-AiStructuredDataView-label-color: #d2691e; --bit-AiStructuredDataView-gap: 0.25rem">
+                <div style="--bit-AiStructuredDataView-background: transparent; --bit-AiStructuredDataView-border-color: #d2691e; --bit-AiStructuredDataView-label-color: #a0521a; --bit-AiStructuredDataView-gap: 0.25rem">
                     <BitAiStructuredDataView Part="flightPart" />
                 </div>
             </div>

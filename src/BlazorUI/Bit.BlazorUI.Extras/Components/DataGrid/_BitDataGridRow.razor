@@ -153,10 +153,13 @@
 
     // The row's expanded state: its tree node's when the row has children (a treegrid puts the state on
     // the row), otherwise its detail content's. A row that expands neither way reports nothing rather
-    // than advertising a collapsed state that cannot be opened.
+    // than advertising a collapsed state that cannot be opened. ARIA takes aria-expanded on a row of a
+    // treegrid only, so the row of a grid or a table says its detail's state only when the row itself is
+    // the control (RowKeyboardToggle): where the toggle column is shown, its button carries the state, and
+    // the row repeating it would be an attribute its role does not support.
     private string? RowExpandedState
         => Grid.IsTreeMode && Grid.TreeHasChildren(Item) ? (Grid.IsTreeRowExpanded(Item) ? "true" : "false")
-         : RowExpandable ? (Grid.IsDetailExpanded(Item) ? "true" : "false")
+         : RowExpandable && (Grid.IsTreeMode || RowKeyboardToggle) ? (Grid.IsDetailExpanded(Item) ? "true" : "false")
          : null;
 
     // With cell navigation the cells are the grid's one tab stop (the APG grid pattern), so the per-row controls whose

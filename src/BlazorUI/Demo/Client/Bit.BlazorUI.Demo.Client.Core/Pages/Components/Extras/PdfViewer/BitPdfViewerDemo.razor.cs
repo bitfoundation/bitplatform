@@ -1810,7 +1810,7 @@ public partial class BitPdfViewerDemo
     private const string cssVariablesStyle = "--bit-PdfViewer-border-radius:1rem;" +
                                              "--bit-PdfViewer-border-color:var(--bit-clr-pri);" +
                                              "--bit-PdfViewer-background:var(--bit-clr-bg-pri);" +
-                                             "--bit-PdfViewer-toolbar-background:var(--bit-clr-pri-light);" +
+                                             "--bit-PdfViewer-toolbar-background:var(--bit-clr-pri-tint);" +
                                              "--bit-PdfViewer-button-radius:999px;" +
                                              "--bit-PdfViewer-page-shadow:none;" +
                                              "--bit-PdfViewer-page-gap:0.5rem;" +

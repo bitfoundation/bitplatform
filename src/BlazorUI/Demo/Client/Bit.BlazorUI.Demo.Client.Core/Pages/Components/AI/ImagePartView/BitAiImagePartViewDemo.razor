@@ -26,7 +26,7 @@
         <br />
         <BitText>
             A chat renders it for every <b>BitAiImagePart</b> of a message (through
-            <BitLink Href="/components/ai/messagepartview">BitAiMessagePartView</BitLink>); render it yourself to show an image part
+            <BitLink Underlined Href="/components/ai/messagepartview">BitAiMessagePartView</BitLink>); render it yourself to show an image part
             anywhere else. It needs no chat session, only the part. A chat session adds an image part to the answer for every
             <b>BitAiImageEvent</b> its transport sends - its <b>Url</b>, <b>Alt</b>, <b>Width</b> and <b>Height</b> become those of
             the part (a caption is set on the part by the app). A model will not always describe the
@@ -36,7 +36,7 @@
         <br />
         <BitText>
             The image follows the image policy of the options (<b>BitAiUiOptions.Images</b>, a
-            <BitLink Href="/components/ai/markdownview#image-policy">BitAiImagePolicy</BitLink>), as the images written inside
+            <BitLink Underlined Href="/components/ai/markdownview#image-policy">BitAiImagePolicy</BitLink>), as the images written inside
             Markdown do: one the policy loads only on request is a placeholder that loads it on click, and one it blocks is replaced
             by its alternative text. A relative URL is resolved against the base address of the document before the policy is
             asked, so listing the app's own host with <b>AllowListedHosts</b> shows its images; a URL of a scheme that can run
@@ -85,8 +85,8 @@
         <DemoExample Title="Image policy" RazorCode="@example5RazorCode" CsharpCode="@example5CsharpCode" Id="example5">
             <div>
                 The image follows <b>BitAiUiOptions.Images</b>, the
-                <BitLink Href="/components/ai/markdownview#image-policy">BitAiImagePolicy</BitLink> the images of Markdown follow
-                too, cascaded here by a <BitLink Href="/components/ai/optionsprovider">BitAiOptionsProvider</BitLink>. Under
+                <BitLink Underlined Href="/components/ai/markdownview#image-policy">BitAiImagePolicy</BitLink> the images of Markdown follow
+                too, cascaded here by a <BitLink Underlined Href="/components/ai/optionsprovider">BitAiOptionsProvider</BitLink>. Under
                 <b>ClickToLoad</b> (the first) nothing is fetched until the reader presses the placeholder, a button named after the
                 <b>Alt</b> of the part that hands the focus on to the image it loads; under <b>Block</b> (the second) the alternative text stands in for the image. The caption is
                 shown either way. A relative URL, like this one, is resolved against the base address of the page before the policy
@@ -140,7 +140,7 @@
                 <BitAiImagePartView Part="styledImage"
                                     Classes="@(new() { Root = "custom-root", Image = "custom-image", Caption = "custom-caption" })" />
 
-                <div style="max-width: 18rem; --bit-AiImagePartView-radius: 2rem; --bit-AiImagePartView-caption-color: mediumseagreen; --bit-AiImagePartView-caption-font-size: 1rem;">
+                <div style="max-width: 18rem; --bit-AiImagePartView-radius: 2rem; --bit-AiImagePartView-caption-color: #27764a; --bit-AiImagePartView-caption-font-size: 1rem;">
                     <BitAiImagePartView Part="styledImage" />
                 </div>
 
@@ -150,7 +150,7 @@
                 </BitAiOptionsProvider>
 
                 <BitAiOptionsProvider UiOptions="blockOptions">
-                    <div style="max-width: 18rem; --bit-AiImagePartView-muted-color: tomato;">
+                    <div style="max-width: 18rem; --bit-AiImagePartView-muted-color: #b33a1a;">
                         <BitAiImagePartView Part="styledImage" Styles="@(new() { BlockedImage = "font-style: normal;" })" />
                     </div>
                 </BitAiOptionsProvider>

@@ -83,8 +83,6 @@ public partial class _BitNavItemDemo
         new()
         {
             Text = "Mercedes-Benz",
-            ExpandAriaLabel = "Mercedes-Benz Expanded",
-            CollapseAriaLabel = "Mercedes-Benz Collapsed",
             Title = "Mercedes-Benz Car Models",
             IsExpanded = true,
             Description = "Cars manufactured under the brand of Mercedes-Benz",

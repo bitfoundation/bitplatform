@@ -80,8 +80,8 @@
             receives the current state. Either way the whole toggle steps up to a roomier geometry - and stays
             there in both states, so flipping it never resizes it under the pointer - and the knob stays hidden
             from screen readers, which take the state from the switch. While the toggle is
-            <BitLink Href="#example6">loading</BitLink> the spinner takes the knob back from both. The
-            <BitLink Href="#example16">External Icons</BitLink> section shows the <b>BitIconInfo</b>
+            <BitLink Underlined Href="#example6">loading</BitLink> the spinner takes the knob back from both. The
+            <BitLink Underlined Href="#example16">External Icons</BitLink> section shows the <b>BitIconInfo</b>
             counterparts of the two icon parameters.
         </div>
         <br />
@@ -184,7 +184,7 @@
         <br /><br /><br />
         <div>
             The spinner takes over the knob from whatever it was carrying - a glyph, a
-            <BitLink Href="#example4">template</BitLink>, nothing at all - and is drawn to the size of whichever
+            <BitLink Underlined Href="#example4">template</BitLink>, nothing at all - and is drawn to the size of whichever
             knob it lands in, so turning a toggle busy never resizes it in front of the person waiting on it:
         </div>
         <br />
@@ -214,7 +214,7 @@
         <div>
             <b>Required</b> marks the label with an asterisk and tells assistive technologies the choice has to be
             made. Because a switch is always in one of its two states, the rule that makes one of them wrong belongs
-            to the model - see the <BitLink Href="#example11">Validation</BitLink> section - rather than to the
+            to the model - see the <BitLink Underlined Href="#example11">Validation</BitLink> section - rather than to the
             browser's own required check.
         </div><br />
         <BitToggle Label="I accept the terms" Required />
@@ -285,7 +285,7 @@
             was, so a change can be refused instead of being reverted after the fact. It is awaited, so it can take
             its time - asking for confirmation, or checking with the server before letting the state through. While it
             is taking that time the BitToggle stops accepting clicks, so a second click cannot start a change that
-            races the one still being decided; use <BitLink Href="#example6">Loading</BitLink> alongside it when the
+            races the one still being decided; use <BitLink Underlined Href="#example6">Loading</BitLink> alongside it when the
             wait is long enough to be worth showing.
         </div><br />
         <BitToggle Label="Allow the change" @bind-Value="allowChange" />
@@ -330,7 +330,7 @@
             described BitToggle spans its container - the layout a settings row wants anyway - while stacked it keeps
             hugging its content. <b>DescriptionTemplate</b> puts arbitrary markup there instead. Where the explanation
             should only be announced and never shown, use
-            <BitLink Href="#example12">AriaDescription</BitLink> instead.
+            <BitLink Underlined Href="#example12">AriaDescription</BitLink> instead.
         </div>
         <br />
         <BitToggle Label="Auto renew"
@@ -353,7 +353,7 @@
         <BitToggle Label="Beta features">
             <DescriptionTemplate>
                 Turning this on opts you into features that are still changing.
-                <BitLink Href="https://bitplatform.dev" Target="_blank">Learn more</BitLink>
+                <BitLink Underlined Href="https://bitplatform.dev" Target="_blank">Learn more</BitLink>
             </DescriptionTemplate>
         </BitToggle>
     </DemoExample>
@@ -400,7 +400,7 @@
             Not every rejection comes from an <b>EditForm</b>. <b>Invalid</b> forces the error styling and
             <b>aria-invalid</b> on a state something else refused - a server, a rule spanning two controls -
             and <b>ErrorMessage</b> adds the line that says why, on its own line under the toggle and above
-            any <BitLink Href="#example10">description</BitLink>. A message implies <b>Invalid</b>, so the
+            any <BitLink Underlined Href="#example10">description</BitLink>. A message implies <b>Invalid</b>, so the
             flag on its own is for marking a toggle whose explanation lives somewhere else. It is announced
             by a live region the moment it appears, rather than waiting for the next focus.
             <b>ErrorMessageTemplate</b> puts arbitrary markup there instead. A template has no text a screen
@@ -453,7 +453,7 @@
         <div>
             A BitToggle without a visible label needs an <b>AriaLabel</b> to have an accessible name, and
             <b>AriaDescription</b> adds a visually hidden description that screen readers read after the name -
-            the announced-only counterpart of the visible <BitLink Href="#example10">Description</BitLink>.
+            the announced-only counterpart of the visible <BitLink Underlined Href="#example10">Description</BitLink>.
         </div><br />
         <div class="example-box">
             <BitToggle AriaLabel="Dark mode" />
@@ -727,7 +727,7 @@
         </div>
         <br /><br /><br />
         <div>
-            The BitToggle also reads a set of <BitLink Href="#css-variables-section">CSS variables</BitLink> off its
+            The BitToggle also reads a set of <BitLink Underlined Href="#css-variables-section">CSS variables</BitLink> off its
             root. They inherit, so a value on <code>:root</code> or on any ancestor re-skins every toggle below it, and
             one on the <b>Style</b> of an instance re-skins that one and any toggle nested in it. They restyle the
             default, not a choice: an explicit <b>Color</b> or <b>Size</b> wins over the variables for what it sets. The

@@ -27,8 +27,8 @@
         <BitText>
             BitAiArtifactPartView renders a <BitLink Href="/components/ai/artifactview">BitAiArtifactView</BitLink>, so it needs
             what that needs: <b>AddBitBlazorUIAIServices</b> at startup. Inside a
-            <BitLink Href="/components/ai/chat">BitAiChat</BitLink> it is rendered for every artifact part of a message on its
-            own, by the <BitLink Href="/components/ai/messagepartview">BitAiMessagePartView</BitLink> of the part, which hands it
+            <BitLink Underlined Href="/components/ai/chat">BitAiChat</BitLink> it is rendered for every artifact part of a message on its
+            own, by the <BitLink Underlined Href="/components/ai/messagepartview">BitAiMessagePartView</BitLink> of the part, which hands it
             the session's conversation as its <b>Conversation</b>; a session adds the part to the message whose transport sent
             the <b>BitAiArtifactCreatedEvent</b>, stamped with the version it opened. The body of the panel is drawn by the
             artifact view, so a renderer registered for an artifact kind (<b>BitAiRendererRegistry.RegisterArtifact</b>, see

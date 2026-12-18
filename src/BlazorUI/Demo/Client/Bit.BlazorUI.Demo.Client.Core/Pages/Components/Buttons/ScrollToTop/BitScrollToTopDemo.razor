@@ -68,7 +68,7 @@
             </div>
             <br />
             <div class="pane">
-                <div id="scroll-to-top-pane" class="pane-content">
+                <div id="scroll-to-top-pane" class="pane-content" tabindex="0" role="region" aria-label="Scrolling pane">
                     @for (var i = 1; i <= 30; i++)
                     {
                         <div>Line @i of a pane long enough to scroll.</div>
@@ -85,7 +85,7 @@
             </div>
             <br />
             <div class="pane">
-                <div id="scroll-to-top-jump" class="pane-content">
+                <div id="scroll-to-top-jump" class="pane-content" tabindex="0" role="region" aria-label="Instantly scrolled pane">
                     @for (var i = 1; i <= 30; i++)
                     {
                         <div>Line @i of a pane long enough to scroll.</div>
@@ -97,7 +97,7 @@
 
         <DemoExample Title="External Icons" RazorCode="@example6RazorCode" Id="example6">
             <div>Use icons from external libraries like FontAwesome and Bootstrap Icons with the <b>Icon</b> parameter.</div>
-            <div>See the <BitLink Href="#bit-icon-info">BitIconInfo</BitLink> section in the parameters table for usage.</div>
+            <div>See the <BitLink Underlined Href="#bit-icon-info">BitIconInfo</BitLink> section in the parameters table for usage.</div>
             <br />
             <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.1/css/all.min.css" />
             <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />

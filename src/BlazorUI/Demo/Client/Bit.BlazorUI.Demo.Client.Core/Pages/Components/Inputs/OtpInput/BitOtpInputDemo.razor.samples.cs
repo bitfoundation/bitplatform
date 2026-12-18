@@ -148,10 +148,10 @@ private string? transformedPasteValue;";
 
     private readonly string example11RazorCode = @"
 <BitOtpInput Label=""One-way"" Value=""@oneWayValue"" />
-<BitTextField Style=""margin-top: 5px;"" @bind-Value=""oneWayValue"" />
+<BitTextField AriaLabel=""One-way value"" Style=""margin-top: 5px;"" @bind-Value=""oneWayValue"" />
 
 <BitOtpInput Label=""Two-way"" @bind-Value=""twoWayValue"" />
-<BitTextField Style=""margin-top: 5px;"" @bind-Value=""twoWayValue"" />";
+<BitTextField AriaLabel=""Two-way value"" Style=""margin-top: 5px;"" @bind-Value=""twoWayValue"" />";
     private readonly string example11CsharpCode = @"
 private string? oneWayValue;
 private string? twoWayValue;";
@@ -405,12 +405,12 @@ private readonly BitOtpInputParams[] otpInputParams =
     }
 
     .custom-label {
-        color: tomato;
+        color: #ce1f00;
         letter-spacing: 0.1rem;
     }
 
     .custom-description {
-        color: tomato;
+        color: #ce1f00;
     }
 
     .custom-wrapper {
@@ -432,7 +432,7 @@ private readonly BitOtpInputParams[] otpInputParams =
     }
 
     .custom-separator {
-        color: tomato;
+        color: #ce1f00;
         font-weight: 700;
     }
 </style>

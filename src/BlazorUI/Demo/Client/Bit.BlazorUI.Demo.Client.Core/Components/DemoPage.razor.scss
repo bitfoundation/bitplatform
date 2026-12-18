@@ -89,6 +89,11 @@
         border: rem2(1px) solid $bit-color-border-secondary;
 
         @include doc-scrollbar(8px);
+
+        // Drawn inside the frame: the table fills the width of the column, where a ring outside it would be cut off.
+        &:focus-visible {
+            @include doc-focus-ring(-2px);
+        }
     }
 
     .th-row {

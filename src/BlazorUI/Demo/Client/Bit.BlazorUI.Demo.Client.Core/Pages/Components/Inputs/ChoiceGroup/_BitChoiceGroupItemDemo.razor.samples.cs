@@ -203,7 +203,7 @@ private readonly List<BitChoiceGroupItem<string>> iconItems =
     private readonly string example6RazorCode = @"
 <style>
     .custom-label {
-        color: red;
+        color: #c00000;
         font-size: 18px;
         font-weight: bold;
     }
@@ -249,7 +249,7 @@ private readonly List<BitChoiceGroupItem<string>> basicItems =
     }
 
     .custom-container.selected {
-        color: #C66;
+        color: #B33;
     }
 
     .custom-container.selected .custom-circle {
@@ -327,7 +327,7 @@ protected override void OnInitialized()
             Value = ""Day"",
             Template = (item => @<div class=""custom-container @(itemTemplateValue2 == item.Value ? ""selected"" : """")"">
                                      <div class=""custom-circle"" />
-                                     <span style=""color:red"">@item.Text</span>
+                                     <span style=""color:#c00000"">@item.Text</span>
                                  </div>)
         },
         new()
@@ -357,10 +357,10 @@ protected override void OnInitialized()
 <div>Selected: <b>@uncontrolledValue</b></div>
 
 <BitChoiceGroup Label=""One-way"" Items=""basicItems"" Value=""@oneWayValue"" />
-<BitTextField @bind-Value=""oneWayValue"" />
+<BitTextField AriaLabel=""One-way value"" @bind-Value=""oneWayValue"" />
 
 <BitChoiceGroup Label=""Two-way"" Items=""basicItems"" @bind-Value=""twoWayValue"" />
-<BitTextField @bind-Value=""twoWayValue"" />";
+<BitTextField AriaLabel=""Two-way value"" @bind-Value=""twoWayValue"" />";
     private readonly string example8CsharpCode = @"
 private string oneWayValue = ""A"";
 private string twoWayValue = ""A"";
@@ -398,7 +398,7 @@ private readonly List<BitChoiceGroupItem<string>> basicItems =
                 ErrorMessageAriaLabel=""This plan is not available in your region."">
     <ErrorMessageTemplate>
         This plan is not available in your
-        <BitLink Href=""https://bitplatform.dev"" Target=""_blank"">region</BitLink>.
+        <BitLink Underlined Href=""https://bitplatform.dev"" Target=""_blank"">region</BitLink>.
     </ErrorMessageTemplate>
 </BitChoiceGroup>";
     private readonly string example9CsharpCode = @"
@@ -1071,7 +1071,7 @@ private readonly List<BitChoiceGroupItem<string>> iconItems =
     private readonly string example26RazorCode = @"
 <style>
     .custom-class {
-        color: dodgerblue;
+        color: #0d5aa7;
         margin-inline: 16px;
         text-shadow: dodgerblue 0 0 8px;
     }
@@ -1115,7 +1115,7 @@ private readonly List<BitChoiceGroupItem<string>> iconItems =
 <BitChoiceGroup Label=""Styled ChoiceGroup""
                 Items=""basicItems""
                 DefaultValue=""basicItems[1].Value""
-                Style=""margin-inline: 16px; color:lightseagreen; text-shadow: lightseagreen 0 0 8px;"" />
+                Style=""margin-inline: 16px; color:#006b65; text-shadow: lightseagreen 0 0 8px;"" />
 
 <BitChoiceGroup Label=""Classed ChoiceGroup""
                 Items=""basicItems""

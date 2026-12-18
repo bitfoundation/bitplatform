@@ -760,8 +760,50 @@ public class BitPivotTests : BunitTestContext
         });
 
         Assert.AreEqual(1, component.FindAll(".bit-pvti-dbt").Count);
-        Assert.AreEqual("Remove A", component.Find(".bit-pvti-dbt").GetAttribute("aria-label"));
-        Assert.AreEqual("-1", component.Find(".bit-pvti-dbt").GetAttribute("tabindex"));
+        Assert.AreEqual("Remove A", DismissHint(component, component.FindAll("[role=tab]")[0]));
+        Assert.IsNull(DismissHint(component, component.FindAll("[role=tab]")[1]));
+    }
+
+    [TestMethod]
+    public void BitPivotShouldNotNestAControlInsideATab()
+    {
+        // A tab is one control whose content is presentational, so the dismiss affordance is drawn for the pointer
+        // alone - no button, nothing focusable, hidden from assistive technologies - and what it does describes the
+        // tab instead, beside the Delete of its aria-keyshortcuts (axe: nested-interactive).
+        var component = RenderComponent<BitPivot>(parameters =>
+        {
+            parameters.Add(p => p.Dismissible, true);
+            parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.HeaderText, "A").Add(i => i.HtmlAttributes, new Dictionary<string, object> { ["aria-describedby"] = "page-note" }));
+        });
+
+        var tab = component.Find("[role=tab]");
+        var dismiss = component.Find(".bit-pvti-dbt");
+
+        Assert.AreEqual(0, tab.QuerySelectorAll("button, [tabindex]").Length);
+        // A div, as the hint is: the stylesheet lays out every span child of a tab as its content row, which would
+        // restyle the affordance and show the hidden hint.
+        Assert.AreEqual("DIV", dismiss.TagName);
+        Assert.AreEqual("true", dismiss.GetAttribute("aria-hidden"));
+        Assert.IsNull(dismiss.GetAttribute("aria-label"));
+
+        // An aria-describedby the page wrote is kept ahead of the hint.
+        var ids = tab.GetAttribute("aria-describedby")!.Split(' ');
+        Assert.AreEqual("page-note", ids[0]);
+        var hint = component.Find($"[id='{ids[1]}']");
+        Assert.IsTrue(hint.HasAttribute("hidden"));
+        Assert.AreEqual("DIV", hint.TagName);
+        Assert.AreEqual("Remove A", hint.TextContent);
+    }
+
+    // The text the dismiss affordance of a tab describes the tab with, read off the hidden element its
+    // aria-describedby points at last.
+    private static string? DismissHint<TComponent>(IRenderedComponent<TComponent> component, AngleSharp.Dom.IElement tab)
+        where TComponent : IComponent
+    {
+        var describedBy = tab.GetAttribute("aria-describedby");
+        if (describedBy is null) return null;
+
+        return component.Find($"[id='{describedBy.Split(' ')[^1]}']").TextContent;
     }
 
     [TestMethod]
@@ -1684,13 +1726,13 @@ public class BitPivotTests : BunitTestContext
                 .Add(i => i.Header, (RenderFragment)(builder => builder.AddMarkupContent(0, "<span>B</span>"))));
         });
 
-        var buttons = component.FindAll(".bit-pvti-dbt");
+        var tabs = component.FindAll("[role=tab]");
 
-        Assert.AreEqual("Remove The first tab", buttons[0].GetAttribute("aria-label"));
+        Assert.AreEqual("Remove The first tab", DismissHint(component, tabs[0]));
 
         // Nothing names the second one, so the label falls back to the title of the button itself
         // rather than reading as a Remove with nothing after it.
-        Assert.AreEqual("Remove", buttons[1].GetAttribute("aria-label"));
+        Assert.AreEqual("Remove", DismissHint(component, tabs[1]));
     }
 
     [TestMethod]
@@ -2930,11 +2972,11 @@ public class BitPivotTests : BunitTestContext
         var buttons = component.FindAll(".bit-pvti-dbt");
 
         Assert.AreEqual("Close", buttons[0].GetAttribute("title"));
-        Assert.AreEqual("Close the A tab", buttons[0].GetAttribute("aria-label"));
+        Assert.AreEqual("Close the A tab", DismissHint(component, component.FindAll("[role=tab]")[0]));
         Assert.AreEqual(1, buttons[0].QuerySelectorAll("i.bit-icon--ChromeClose").Length);
 
         // With nothing to fill the format with, the title is what names the button.
-        Assert.AreEqual("Close", buttons[1].GetAttribute("aria-label"));
+        Assert.AreEqual("Close", DismissHint(component, component.FindAll("[role=tab]")[1]));
     }
 
     [TestMethod]
@@ -3225,7 +3267,7 @@ public class BitPivotTests : BunitTestContext
 
         var dismiss = component.Find(".bit-pvti-dbt");
 
-        Assert.AreEqual("Drop A", dismiss.GetAttribute("aria-label"));
+        Assert.AreEqual("Drop A", DismissHint(component, component.Find("[role=tab]")));
         Assert.AreEqual("Drop", dismiss.GetAttribute("title"));
         Assert.AreEqual(1, dismiss.QuerySelectorAll("i.bit-icon--ChromeClose").Length);
 

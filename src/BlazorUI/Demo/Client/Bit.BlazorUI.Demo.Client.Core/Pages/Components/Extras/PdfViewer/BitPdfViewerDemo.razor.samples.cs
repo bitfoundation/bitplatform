@@ -3,7 +3,7 @@
 public partial class BitPdfViewerDemo
 {
     private readonly string example1RazorCode = @"
-<InputFile OnChange=""OnBasicFileChange"" accept="".pdf,application/pdf"" />
+<InputFile OnChange=""OnBasicFileChange"" accept="".pdf,application/pdf"" aria-label=""Choose a pdf file"" />
 
 <BitPdfViewer Source=""basicSource"" AllowDropFile />";
     private readonly string example1CsharpCode = @"
@@ -197,7 +197,7 @@ private BitPdfViewer? infoViewerRef;
 // var structure = infoViewerRef.StructureTree;";
 
     private readonly string example10RazorCode = @"
-<InputFile OnChange=""OnPasswordFileChange"" accept="".pdf,application/pdf"" />
+<InputFile OnChange=""OnPasswordFileChange"" accept="".pdf,application/pdf"" aria-label=""Choose an encrypted pdf file"" />
 
 <BitPdfViewer Source=""passwordSource"" Height=""400px"" RespectPermissions />
 
@@ -494,6 +494,13 @@ private readonly BitPdfViewerParams[] pdfViewerParams =
     .custom-toolbar {
         font-weight: bold;
     }
+
+    /* The page label and count are drawn in the secondary text color, which is for the default toolbar: on this
+       one's primary fill they take its text color instead. */
+    .custom-toolbar .bit-pdv-page-label,
+    .custom-toolbar .bit-pdv-page-total {
+        color: inherit;
+    }
 </style>
 
 <BitButton Disabled=""styleSource is not null""
@@ -514,7 +521,7 @@ private BitPdfSource? styleSource;
 private const string cssVariablesStyle = ""--bit-PdfViewer-border-radius:1rem;"" +
                                          ""--bit-PdfViewer-border-color:var(--bit-clr-pri);"" +
                                          ""--bit-PdfViewer-background:var(--bit-clr-bg-pri);"" +
-                                         ""--bit-PdfViewer-toolbar-background:var(--bit-clr-pri-light);"" +
+                                         ""--bit-PdfViewer-toolbar-background:var(--bit-clr-pri-tint);"" +
                                          ""--bit-PdfViewer-button-radius:999px;"" +
                                          ""--bit-PdfViewer-page-shadow:none;"" +
                                          ""--bit-PdfViewer-page-gap:0.5rem;"" +

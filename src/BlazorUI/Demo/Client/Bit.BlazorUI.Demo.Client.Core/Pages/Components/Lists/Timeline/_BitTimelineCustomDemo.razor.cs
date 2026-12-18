@@ -163,7 +163,7 @@ public partial class _BitTimelineCustomDemo
 
     private List<Event> styleClassCustoms =
     [
-        new() { FirstText = "Styled", Style = "color: dodgerblue;", Icon = BitIconName.Brush },
+        new() { FirstText = "Styled", Style = "color: #005bb5;", Icon = BitIconName.Brush },
         new() { FirstText = "Classed", Class = "custom-item", Icon = BitIconName.FormatPainter }
     ];
 

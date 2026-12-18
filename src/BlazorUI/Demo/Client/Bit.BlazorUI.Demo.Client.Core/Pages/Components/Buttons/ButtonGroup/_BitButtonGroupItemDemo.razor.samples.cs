@@ -612,7 +612,7 @@ private List<BitButtonGroupItem> basicItems =
 <BitButtonGroup Disabled Color=""BitColor.Error"" Variant=""BitVariant.Text"" Items=""basicItems"" />
 
 
-<div style=""background:var(--bit-clr-fg-sec);padding:1rem"">
+<div style=""background:var(--bit-clr-bg-sec);padding:1rem"">
     <BitButtonGroup Disabled Color=""BitColor.PrimaryBackground"" Variant=""BitVariant.Fill"" Items=""basicItems"" />
     <BitButtonGroup Disabled Color=""BitColor.PrimaryBackground"" Variant=""BitVariant.Outline"" Items=""basicItems"" />
     <BitButtonGroup Disabled Color=""BitColor.PrimaryBackground"" Variant=""BitVariant.Text"" Items=""basicItems"" />
@@ -701,7 +701,7 @@ private List<BitButtonGroupItem> basicItems =
     }
 
     .custom-class button {
-        color: tomato;
+        color: #b33a1a;
         border-color: tomato;
     }
 
@@ -712,7 +712,7 @@ private List<BitButtonGroupItem> basicItems =
 
     .custom-item {
         color: peachpuff;
-        background-color: tomato;
+        background-color: #b33a1a;
     }
 
     .custom-btn {
@@ -732,7 +732,7 @@ private List<BitButtonGroupItem> basicItems =
 
 <BitButtonGroup Items=""basicItems""
                 Variant=""BitVariant.Text""
-                Styles=""@(new() { Button = ""color: darkcyan; border-color: deepskyblue; background-color: azure;"" })"" />
+                Styles=""@(new() { Button = ""color: teal; border-color: deepskyblue; background-color: azure;"" })"" />
 
 <BitButtonGroup Items=""basicItems""
                 Variant=""BitVariant.Text""
@@ -762,7 +762,7 @@ private List<BitButtonGroupItem> styleClassItems =
     new()
     {
         Text = ""Styled"",
-        Style = ""color: tomato; border-color: brown; background-color: peachpuff;"",
+        Style = ""color: #b33a1a; border-color: brown; background-color: peachpuff;"",
         IconName = BitIconName.Brush,
     },
     new()
