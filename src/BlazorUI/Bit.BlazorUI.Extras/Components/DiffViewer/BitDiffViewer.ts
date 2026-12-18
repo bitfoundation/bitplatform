@@ -55,11 +55,10 @@
 
             const onFocusIn = (e: FocusEvent) => {
                 const row = rowOf(e.target);
-                if (row !== actionRow) {
-                    if (actionRow) setActions(actionRow, false);
-                    actionRow = row;
-                    if (row) setActions(row, true);
-                }
+                if (actionRow && row !== actionRow) setActions(actionRow, false);
+                actionRow = row;
+                // The same row too: its buttons may have been drawn since the focus was last on it.
+                if (row) setActions(row, true);
 
                 const index = indexOf(row);
                 if (index >= 0) Utils.notifyDotNet(dotnetObj, 'RowFocused', index);
@@ -71,6 +70,19 @@
                 setActions(actionRow, false);
                 actionRow = null;
             };
+
+            // A render draws every button out of the tab order, so the buttons it puts into the row the focus is on - an
+            // action that left a change on that row, Actions turned on - are put into it again. A row gone from the page,
+            // or one the focus left without a focusout (its focused button removed), has its buttons out of it.
+            const onRowsChanged = () => {
+                if (!actionRow) return;
+                const active = document.activeElement;
+                const focused = actionRow.isConnected && !!active && actionRow.contains(active);
+                setActions(actionRow, focused);
+                if (!focused) actionRow = null;
+            };
+            const observer = new MutationObserver(onRowsChanged);
+            observer.observe(root, { childList: true, subtree: true });
 
             // A scroll does not bubble, so the bars are heard in the capture phase, all of them through the root, which
             // stays while the bars come and go with the texts.
@@ -163,6 +175,7 @@
                     root.removeEventListener('pointermove', onPointerMove);
                     root.removeEventListener('pointerup', onPointerEnd);
                     root.removeEventListener('pointercancel', onPointerEnd);
+                    observer.disconnect();
                     drag = null;
                     actionRow = null;
                 }

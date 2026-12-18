@@ -369,5 +369,109 @@ public class BitDiffViewerActionsTests : BunitTestContext
         Assert.AreEqual(2, viewer.Instance.Result.Changes.Count);
         var folds = viewer.FindAll(".bit-dfv-fld");
         Assert.AreEqual(2, folds.Count, "The run before line 50 (now one with the lines of the change taken) and the one after line 80.");
+
+        // Taking the change of line 50 merges the run before it with the one shown after it: the lines shown stay shown,
+        // and only the lines above them fold - all but the context before line 80, as one run would fold them.
+        viewer.FindAll(".bit-dfv-atk")[0].Click();
+
+        Assert.AreEqual(1, viewer.Instance.Result.Changes.Count);
+        var labels = viewer.FindAll(".bit-dfv-fal").Select(f => f.TextContent).ToArray();
+        CollectionAssert.AreEqual(new[] { "55 unchanged lines", "17 unchanged lines" }, labels);
+        var drawn = viewer.FindAll(".bit-dfv-old .bit-dfv-cod").Select(c => c.TextContent).ToArray();
+        CollectionAssert.Contains(drawn, "line 54", "The first line the opened fold showed.");
+        CollectionAssert.Contains(drawn, "line 76", "The last line the opened fold showed.");
+        CollectionAssert.DoesNotContain(drawn, "line 53");
+    }
+
+    [TestMethod]
+    public void OpeningAFold_ThenMergingItsRunWithAFoldedOne_KeepsTheOtherOnesLinesFolded()
+    {
+        SetupViewport(4000);
+        var original = Lines(100);
+        var modified = original.Replace("line 30\n", "LINE 30\n").Replace("line 60\n", "LINE 60\n");
+        var texts = new Texts { Original = original, Modified = modified };
+        var viewer = RenderBound(texts, p =>
+        {
+            p.Add(c => c.Actions, BitDiffActions.All);
+            p.Add(c => c.CollapseUnchanged, true);
+        });
+
+        // The folds: before line 30, between 30 and 60, after 60. The first shows all its lines.
+        CollectionAssert.AreEqual(new[] { "26 unchanged lines", "23 unchanged lines", "37 unchanged lines" },
+                                  viewer.FindAll(".bit-dfv-fal").Select(f => f.TextContent).ToArray());
+        viewer.FindAll(".bit-dfv-fal")[0].Click();
+        CollectionAssert.AreEqual(new[] { "23 unchanged lines", "37 unchanged lines" },
+                                  viewer.FindAll(".bit-dfv-fal").Select(f => f.TextContent).ToArray());
+
+        // Reverting the change of line 30 merges the shown run with the folded one after it: the lines shown stay shown,
+        // and the rest of the merged run folds as one run would (up to the context before line 60) - it is not all shown.
+        viewer.FindAll(".bit-dfv-arv")[0].Click();
+
+        CollectionAssert.AreEqual(new[] { "30 unchanged lines", "37 unchanged lines" },
+                                  viewer.FindAll(".bit-dfv-fal").Select(f => f.TextContent).ToArray());
+        var drawn = viewer.FindAll(".bit-dfv-old .bit-dfv-cod").Select(c => c.TextContent).ToArray();
+        CollectionAssert.Contains(drawn, "line 1");
+        CollectionAssert.Contains(drawn, "line 26");
+        CollectionAssert.DoesNotContain(drawn, "line 34");
+    }
+
+    [TestMethod]
+    public async Task ASecondAction_WhileTheFirstOnesTextIsStillHandedOut_IsRefused()
+    {
+        var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var handed = new List<string?>();
+        var viewer = RenderComponent<BitDiffViewer>(p =>
+        {
+            p.Add(c => c.Original, Original);
+            p.Add(c => c.Modified, Modified);
+            p.Add(c => c.ModifiedChanged, async (string? v) =>
+            {
+                handed.Add(v);
+                await pending.Task;
+            });
+        });
+
+        // Started, not awaited: the callback holds it.
+        Task<bool> first = null!;
+        await viewer.InvokeAsync(() => { first = viewer.Instance.RevertChangeAsync(0); });
+        Assert.IsFalse(first.IsCompleted, "The callback still holds the first text.");
+
+        // Built from the text before the first one, it would hand out a text undoing it.
+        Assert.IsFalse(await viewer.InvokeAsync(() => viewer.Instance.RevertChangeAsync(1)));
+        Assert.IsFalse(await viewer.InvokeAsync(() => viewer.Instance.TakeChangeAsync(1)));
+        CollectionAssert.AreEqual(new[] { "a\nb\nc\nd\ne\nF\ng\nh\n" }, handed);
+
+        pending.SetResult();
+        Assert.IsTrue(await first);
+        Assert.AreEqual(2, viewer.Instance.Result.Changes.Count);
+
+        // Once it is done, the next one is built from its text.
+        Assert.IsTrue(await viewer.InvokeAsync(() => viewer.Instance.RevertChangeAsync(0)));
+        Assert.AreEqual("a\nb\nc\nd\ne\nf\ng\nh\n", handed[^1]);
+    }
+
+    [TestMethod]
+    public async Task ATextHandedOut_CountsAsChanged_WhenTheViewerIsGoneBeforeItCompares()
+    {
+        var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        string? handed = null;
+        var viewer = RenderComponent<BitDiffViewer>(p =>
+        {
+            p.Add(c => c.Original, Original);
+            p.Add(c => c.Modified, Modified);
+            p.Add(c => c.ModifiedChanged, async (string? v) =>
+            {
+                handed = v;
+                await pending.Task;
+            });
+        });
+
+        Task<bool> action = null!;
+        await viewer.InvokeAsync(() => { action = viewer.Instance.RevertChangeAsync(0); });
+        await Context.DisposeComponentsAsync();
+        pending.SetResult();
+
+        Assert.IsTrue(await action, "The callback took the new text, which stays.");
+        Assert.AreEqual("a\nb\nc\nd\ne\nF\ng\nh\n", handed);
     }
 }
