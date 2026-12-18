@@ -40,7 +40,6 @@ public class BitParams : ComponentBase
     private ContentHost? _contentHost;
     private readonly RenderFragment _renderContent;
     private readonly List<BitCascadingValue> _values = [];
-    private readonly List<BitParamsKey> _cascadedKeys = [];
 
 
 
@@ -137,32 +136,12 @@ public class BitParams : ComponentBase
 
         if (_scope is null) return;
 
-        // The ancestors' params objects are cascaded again here as well, whether this one is isolated or not, so
-        // that becoming isolated, or no longer, changes what the chain carries and never its shape.
-        foreach (var (key, _) in _scope.Own)
-        {
-            if (_cascadedKeys.Contains(key) is false) _cascadedKeys.Add(key);
-        }
-
-        foreach (var key in ParentScope?.All.Keys ?? [])
-        {
-            if (_cascadedKeys.Contains(key) is false) _cascadedKeys.Add(key);
-        }
-
-        // The scope goes first, and is cascaded even when this one adds nothing to it, so that the chain never
-        // goes from no value at all to some.
+        // Only the scope is cascaded: each component takes its own params object from it (see
+        // BitComponentBase.TakeParamsFromScope), and the scope merges that object the first time one asks for it.
         _values.Add(new(_scope, ScopeName, false, typeof(BitParamsScope)));
-
-        // Every value keeps the slot it was first rendered in, and none is ever dropped: the provider renders its
-        // content at the end of the chain, so a chain that changes its length or its order tears down and builds
-        // again every component under it, with all the state they hold. A key this one stops supplying is cascaded
-        // with whatever is in effect for it instead - the ancestors' object, or a null that hides theirs from the
-        // content of an isolated one.
-        foreach (var key in _cascadedKeys)
-        {
-            _values.Add(new(_scope.All.GetValueOrDefault(key), key.Name, false, key.Type));
-        }
     }
+
+
 
     private void RenderContent(RenderTreeBuilder builder)
     {

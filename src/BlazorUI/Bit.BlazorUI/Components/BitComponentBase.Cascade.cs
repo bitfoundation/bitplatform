@@ -40,6 +40,17 @@ public abstract partial class BitComponentBase : IBitCascadeTarget
     /// </summary>
     private protected virtual IBitComponentParams? CascadedParams => GetCascadeMap()?.GetParams(this);
 
+    /// <summary>
+    /// The scope of the nearest <see cref="BitParams"/>, which the component takes its params object from.
+    /// </summary>
+    [CascadingParameter(Name = BitParams.ScopeName)] private protected BitParamsScope? ParamsScope { get; set; }
+
+    /// <summary>
+    /// Takes the component's params object from the scope of the nearest <see cref="BitParams"/>, unless one reached
+    /// it through a CascadingValue of the app's own. The source generator writes it for each component.
+    /// </summary>
+    private protected virtual void TakeParamsFromScope(BitParamsScope scope) { }
+
     // Asked through HasNotBeenSet, not IsSetByMarkup: a class outside the assemblies that see IsSetByMarkup adds its
     // own parameters by overriding HasNotBeenSet, so only that answer covers them too.
     bool IBitCascadeTarget.IsSetByMarkup(string name) => HasNotBeenSet(name) is false;

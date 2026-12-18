@@ -114,7 +114,9 @@ public class ComponentSourceGenerator : IIncrementalGenerator
             CallOnSetAsyncMethodName: callOnSetAsyncName,
             TracksSetByMarkup: tracksSetByMarkup,
             TakesParametersDictionary: takesParametersDictionary,
-            IsCascadedParams: isCascadedParams);
+            IsCascadedParams: isCascadedParams,
+            CascadedParamsTypeForTypeof: isCascadedParams ? prop.Type.WithNullableAnnotation(NullableAnnotation.NotAnnotated).ToDisplayString() : null,
+            CascadedParamsName: isCascadedParams ? GetCascadingName(prop) : null);
     }
 
     /// <summary>
@@ -162,6 +164,17 @@ public class ComponentSourceGenerator : IIncrementalGenerator
         var isCascading = prop.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "Microsoft.AspNetCore.Components.CascadingParameterAttribute");
 
         return isCascading && prop.Type.AllInterfaces.Contains(paramsType, SymbolEqualityComparer.Default);
+    }
+
+    /// <summary>
+    /// The Name of the property's CascadingParameter attribute, which together with its type is the key a BitParams scope
+    /// holds its params object by.
+    /// </summary>
+    private static string? GetCascadingName(IPropertySymbol prop)
+    {
+        var attribute = prop.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == "Microsoft.AspNetCore.Components.CascadingParameterAttribute");
+
+        return attribute?.NamedArguments.FirstOrDefault(a => a.Key == "Name").Value.Value as string;
     }
 
     private static void Execute(SourceProductionContext spc, ImmutableArray<BlazorParameter> parameters)
@@ -411,6 +424,14 @@ namespace {namespaceName}
             builder.AppendLine($@"        [global::System.Diagnostics.DebuggerNonUserCode]
         [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
         private protected override global::Bit.BlazorUI.IBitComponentParams? CascadedParams => {cascadedParams[0].PropertyName};");
+            var nameLiteral = cascadedParams[0].CascadedParamsName is { } name ? SymbolDisplay.FormatLiteral(name, quote: true) : "null";
+            builder.AppendLine("");
+            builder.AppendLine($@"        [global::System.Diagnostics.DebuggerNonUserCode]
+        [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+        private protected override void TakeParamsFromScope(global::Bit.BlazorUI.BitParamsScope scope)
+        {{
+            {cascadedParams[0].PropertyName} ??= ({cascadedParams[0].PropertyType})scope.Get(new global::Bit.BlazorUI.BitParamsKey(typeof({cascadedParams[0].CascadedParamsTypeForTypeof}), {nameLiteral}));
+        }}");
         }
 
         if (twoWayParameters.Length > 0) builder.AppendLine("");
