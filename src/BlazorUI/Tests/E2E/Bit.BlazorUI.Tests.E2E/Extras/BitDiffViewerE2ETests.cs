@@ -11,6 +11,8 @@ namespace Bit.BlazorUI.Tests.E2E.Extras;
 /// no-changes and empty states; and the original on the right of a comparison read right to left. Stage 3: F7 and Shift+F7
 /// from change to change and from the row the arrow keys reached, with the live region's words and the wrap; the summary's
 /// next button keeping the focus; and the folds of the unchanged lines opened a step at a time, by Enter and by a click.
+/// Stage 4: a change's Revert and Take buttons reached by Tab from its row, reverting and taking into the bound texts, and a
+/// selection keeping to the side it started in.
 /// </summary>
 [TestClass]
 [E2ERetry]
@@ -294,6 +296,67 @@ public class BitDiffViewerE2ETests : E2ETestBase
         await GridRow("dfv-fold", 1).Locator(".bit-dfv-fal").ClickAsync();
         await Expect(grid).ToHaveAttributeAsync("aria-rowcount", "154");
         await Expect(GridRow("dfv-fold", 1).Locator(".bit-dfv-old .bit-dfv-cod")).ToHaveTextAsync("Line 1");
+    }
+
+    [TestMethod]
+    public async Task AChangesButtons_AreReachedByTab_AndRevertAndTakeTheBoundTexts()
+    {
+        await OpenAsync(Url);
+
+        var live = Page.Locator("#dfv-act .bit-dfv-liv");
+        var take = GridRow("dfv-act", 2).Locator(".bit-dfv-atk");
+        var revert = GridRow("dfv-act", 2).Locator(".bit-dfv-arv");
+        await Expect(revert).ToHaveTextAsync("Revert");
+        await Expect(revert).ToHaveAttributeAsync("tabindex", "-1");
+
+        // The grid is one tab stop: on the change's first row, Tab reaches its buttons, Take then Revert.
+        await GridRow("dfv-act", 2).FocusAsync();
+        await Expect(revert).ToHaveAttributeAsync("tabindex", "0");
+        await Page.Keyboard.PressAsync("Tab");
+        await Expect(take).ToBeFocusedAsync();
+        await Page.Keyboard.PressAsync("Tab");
+        await Expect(revert).ToBeFocusedAsync();
+
+        // Reverted: the modified takes the original's line back, the comparison follows, and the focus is on the line's row.
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(Page.Locator("#dfv-act-modified")).ToHaveTextAsync("a|b|c|d|e|F|g|h|");
+        await Expect(Page.Locator("#dfv-act .bit-dfv-scn")).ToHaveTextAsync("2 changes");
+        await Expect(live).ToHaveTextAsync(new System.Text.RegularExpressions.Regex("^Change 1 reverted\\.\\s?$"));
+        await Expect(GridRow("dfv-act", 2)).ToBeFocusedAsync();
+        await Expect(GridRow("dfv-act", 2).Locator(".bit-dfv-act")).ToHaveCountAsync(0);
+
+        // Leaving a change's row takes its buttons out of the tab order again.
+        await GridRow("dfv-act", 6).FocusAsync();
+        await Page.Keyboard.PressAsync("ArrowDown");
+        await Expect(GridRow("dfv-act", 6).Locator(".bit-dfv-arv")).ToHaveAttributeAsync("tabindex", "-1");
+
+        // Taken by a click: the original takes the added line.
+        await GridRow("dfv-act", 8).Locator(".bit-dfv-atk").ClickAsync();
+        await Expect(Page.Locator("#dfv-act-original")).ToHaveTextAsync("a|b|c|d|e|f|g|h|");
+        await Expect(Page.Locator("#dfv-act .bit-dfv-scn")).ToHaveTextAsync("1 change");
+        await Expect(live).ToHaveTextAsync(new System.Text.RegularExpressions.Regex("^Change 2 taken into the original\\.\\s?$"));
+    }
+
+    [TestMethod]
+    public async Task ASelection_KeepsToTheSideItStartedIn()
+    {
+        await OpenAsync(Url);
+
+        // From the start of the original's first line to the end of the modified's fourth: only the original is selected.
+        var from = await BoxAsync(Rows("dfv-code").Nth(0).Locator(".bit-dfv-old .bit-dfv-cod"));
+        var to = await BoxAsync(Rows("dfv-code").Nth(3).Locator(".bit-dfv-new"));
+        await Page.Mouse.MoveAsync(from.X + 1, from.Y + from.Height / 2);
+        await Page.Mouse.DownAsync();
+        await Page.Mouse.MoveAsync(to.X + to.Width - 2, to.Y + to.Height / 2, new() { Steps = 8 });
+        await Page.Mouse.UpAsync();
+
+        await Expect(Page.Locator("#dfv-code .bit-dfv-bdy")).ToHaveAttributeAsync("data-bit-dfv-sel", "o");
+        Assert.AreEqual("none", await Rows("dfv-code").First.Locator(".bit-dfv-new").EvaluateAsync<string>("e => getComputedStyle(e).userSelect || getComputedStyle(e).webkitUserSelect"));
+
+        var selected = await Page.EvaluateAsync<string>("() => getSelection().toString()");
+        StringAssert.Contains(selected, "Greets the people");
+        StringAssert.Contains(selected, "of the world. */");
+        Assert.IsFalse(selected.Contains("by name", StringComparison.Ordinal), $"The modified's text was selected: {selected}");
     }
 
     [TestMethod]

@@ -20,6 +20,12 @@ public class BitDiffViewerStrings
     /// <summary>How many changes the summary above the lines counts ({0}), when there is more than one.</summary>
     public string ChangeCount { get; set; } = "{0} changes";
 
+    /// <summary>What a reverted change announces, with its number ({0}).</summary>
+    public string ChangeReverted { get; set; } = "Change {0} reverted.";
+
+    /// <summary>What a change taken into the original announces, with its number ({0}).</summary>
+    public string ChangeTaken { get; set; } = "Change {0} taken into the original.";
+
     /// <summary>
     /// The name of the comparison for screen readers, with the names of the original ({0}) and the modified ({1}) text,
     /// when the viewer has no AriaLabel of its own.
@@ -82,6 +88,14 @@ public class BitDiffViewerStrings
     /// <summary>What screen readers hear before a line the modified text removed.</summary>
     public string Removed { get; set; } = "removed";
 
+    /// <summary>The word drawn on the button that reverts a change.</summary>
+    public string Revert { get; set; } = "Revert";
+
+    /// <summary>
+    /// The name of the button that reverts a change, with its number ({0}); it starts with the word drawn on the button.
+    /// </summary>
+    public string RevertChange { get; set; } = "Revert change {0}";
+
     /// <summary>The name of the scroll bar that scrolls the lines sideways when they are inline, in one column.</summary>
     public string ScrollLinesSideways { get; set; } = "Scroll the lines sideways";
 
@@ -92,6 +106,15 @@ public class BitDiffViewerStrings
 
     /// <summary>The name of a fold, which shows all the unchanged lines it hides ({0} of them).</summary>
     public string ShowUnchangedLines { get; set; } = "Show the {0} unchanged lines";
+
+    /// <summary>The word drawn on the button that takes a change into the original.</summary>
+    public string Take { get; set; } = "Take";
+
+    /// <summary>
+    /// The name of the button that takes a change into the original, with its number ({0}); it starts with the word drawn
+    /// on the button.
+    /// </summary>
+    public string TakeChange { get; set; } = "Take change {0} into the original";
 
     /// <summary>What screen readers hear before a line both texts have.</summary>
     public string Unchanged { get; set; } = "unchanged";

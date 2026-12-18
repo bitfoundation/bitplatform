@@ -6,10 +6,11 @@
     var hasTitles = OriginalTitle.HasValue() || ModifiedTitle.HasValue();
 }
 
-@* A comparison of two texts (BL-55 §4, §6): the summary and the titles above, then one row per line of the comparison in a
-   virtualized, read-only grid, then a scroll bar per side under it that scrolls that side's text sideways. What it has to
-   activate only moves through what it shows and unfolds it - nothing changes - so its Disabled changes nothing and the
-   page's handlers on it stay as they are (HtmlAttributes). *@
+@* A comparison of two texts (BL-55 §4, §6, §7): the summary and the titles above, then one row per line of the comparison
+   in a virtualized, read-only grid, with the Revert and Take buttons of a change on its first row, then a scroll bar per
+   side under it that scrolls that side's text sideways. Disabled, the buttons of the changes are drawn disabled; moving
+   through the lines and unfolding them change nothing, so they stay, and so do the page's handlers on the root
+   (HtmlAttributes). *@
 <div @ref="RootElement" @attributes="HtmlAttributes"
      id="@_RootId"
      style="@StyleBuilder.Value"

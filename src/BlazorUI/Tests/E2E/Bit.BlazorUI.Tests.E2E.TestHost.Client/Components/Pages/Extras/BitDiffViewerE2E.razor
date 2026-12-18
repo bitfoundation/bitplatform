@@ -1,9 +1,9 @@
 ﻿@page "/e2e/diffviewer"
 
-@* BitDiffViewer (BL-55 stages 2 and 3): a highlighted comparison of two versions of a C# file side by side, switched to
+@* BitDiffViewer (BL-55 stages 2 to 4): a highlighted comparison of two versions of a C# file side by side, switched to
    inline by a button; a long comparison of 10,000 lines with long lines, each side scrolling sideways on its own, moved
-   through change by change; a comparison of 200 lines with its unchanged lines folded; two equal texts and two empty ones;
-   and a comparison read right to left. *@
+   through change by change; a comparison of 200 lines with its unchanged lines folded; a comparison of two bound texts
+   whose changes are reverted and taken; two equal texts and two empty ones; and a comparison read right to left. *@
 
 <PageTitle>BitDiffViewer E2E</PageTitle>
 
@@ -38,6 +38,12 @@
     <BitDiffViewer Id="dfv-fold" Original="@_foldOriginal" Modified="@_foldModified" CollapseUnchanged />
 </E2ESection>
 
+<E2ESection Id="actions" Title="Changes reverted and taken">
+    <BitDiffViewer Id="dfv-act" @bind-Original="_actOriginal" @bind-Modified="_actModified" Actions="BitDiffActions.All" />
+    <div>Original: <span id="dfv-act-original">@Escape(_actOriginal)</span></div>
+    <div>Modified: <span id="dfv-act-modified">@Escape(_actModified)</span></div>
+</E2ESection>
+
 <E2ESection Id="states" Title="No changes and nothing to compare">
     <BitDiffViewer Id="dfv-same" Original="a&#10;b&#10;" Modified="a&#10;b&#10;" />
     <BitDiffViewer Id="dfv-empty" EmptyText="Nothing to compare" />
@@ -67,4 +73,10 @@
     // 200 lines, lines 50 and 150 changed: folds of 46, 93 and 47 lines around them, three lines kept beside each change.
     private static readonly string _foldOriginal = string.Concat(Enumerable.Range(1, 200).Select(i => $"Line {i}\n"));
     private static readonly string _foldModified = _foldOriginal.Replace("Line 50\n", "Line fifty\n").Replace("Line 150\n", "Line one hundred fifty\n");
+
+    // Three changes: line 2 and line 6 changed, line 8 added; the texts as the viewer hands them back, line breaks shown.
+    private string? _actOriginal = "a\nb\nc\nd\ne\nf\ng\n";
+    private string? _actModified = "a\nB\nc\nd\ne\nF\ng\nh\n";
+
+    private static string Escape(string? text) => (text ?? "").Replace("\n", "|");
 }

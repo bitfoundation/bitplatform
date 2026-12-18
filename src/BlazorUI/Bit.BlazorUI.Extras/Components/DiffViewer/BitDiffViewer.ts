@@ -8,6 +8,9 @@
     // The keys of the changes and the folds (BL-55 §6) are heard here too: F7 and Shift+F7 anywhere in the viewer, taken
     // from the browser (Firefox and Chromium offer caret browsing on F7), and Enter on a fold's row. A row the focus moves
     // to is told to the viewer, so a move to a change starts from the row the user is on, however they got there.
+    //
+    // And the parts of acting on a change (BL-55 §7): the Revert and Take buttons of a change join the tab order while the
+    // focus is on their row, and a selection started on one side's text keeps to that side.
     export class DiffViewer {
         private static _viewers = new Map<string, { root: HTMLElement, stop: () => void }>();
 
@@ -43,9 +46,30 @@
                 }
             };
 
+            // The buttons of a change (Revert, Take) are in the tab order only while the focus is on their row or in it, so
+            // the grid stays one tab stop and Tab from a change's first row reaches them.
+            let actionRow: HTMLElement | null = null;
+            const setActions = (row: HTMLElement, on: boolean) => {
+                row.querySelectorAll('.bit-dfv-act').forEach(b => b.setAttribute('tabindex', on ? '0' : '-1'));
+            };
+
             const onFocusIn = (e: FocusEvent) => {
-                const index = indexOf(rowOf(e.target));
+                const row = rowOf(e.target);
+                if (row !== actionRow) {
+                    if (actionRow) setActions(actionRow, false);
+                    actionRow = row;
+                    if (row) setActions(row, true);
+                }
+
+                const index = indexOf(row);
                 if (index >= 0) Utils.notifyDotNet(dotnetObj, 'RowFocused', index);
+            };
+
+            const onFocusOut = (e: FocusEvent) => {
+                const next = e.relatedTarget as Node | null;
+                if (!actionRow || (next && actionRow.contains(next))) return;
+                setActions(actionRow, false);
+                actionRow = null;
             };
 
             // A scroll does not bubble, so the bars are heard in the capture phase, all of them through the root, which
@@ -87,7 +111,19 @@
             // scroll, which cancels the pointer. A bar itself scrolls natively.
             let drag: { id: number, x: number, left: number, bar: HTMLElement } | null = null;
 
+            // A selection keeps to the side it starts in: a press on a side's text marks the body with that side, and the
+            // stylesheet makes the other side's text unselectable until a press elsewhere.
+            const markSelection = (target: Element | null) => {
+                const body = root.querySelector('.bit-dfv-bdy') as HTMLElement | null;
+                if (!body) return;
+                const cell = target && target.closest ? target.closest('.bit-dfv-cel') : null;
+                const side = cell && root.contains(cell) ? cell.getAttribute('data-bit-dfv-side') : null;
+                if (side === 'o' || side === 'n') body.setAttribute('data-bit-dfv-sel', side);
+                else body.removeAttribute('data-bit-dfv-sel');
+            };
+
             const onPointerDown = (e: PointerEvent) => {
+                if (e.button === 0) markSelection(e.target as Element | null);
                 if (e.pointerType !== 'touch' || drag) return;
                 const target = e.target as Element | null;
                 if (!target || !target.closest || target.closest('.bit-dfv-hsb')) return;
@@ -113,12 +149,14 @@
             root.addEventListener('pointercancel', onPointerEnd);
             root.addEventListener('keydown', onKeyDown);
             root.addEventListener('focusin', onFocusIn);
+            root.addEventListener('focusout', onFocusOut);
 
             DiffViewer._viewers.set(id, {
                 root,
                 stop: () => {
                     root.removeEventListener('keydown', onKeyDown);
                     root.removeEventListener('focusin', onFocusIn);
+                    root.removeEventListener('focusout', onFocusOut);
                     root.removeEventListener('scroll', onScroll, true);
                     root.removeEventListener('wheel', onWheel);
                     root.removeEventListener('pointerdown', onPointerDown);
@@ -126,6 +164,7 @@
                     root.removeEventListener('pointerup', onPointerEnd);
                     root.removeEventListener('pointercancel', onPointerEnd);
                     drag = null;
+                    actionRow = null;
                 }
             });
         }

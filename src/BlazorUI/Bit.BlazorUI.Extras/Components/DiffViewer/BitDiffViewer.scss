@@ -14,6 +14,8 @@
 //   --bit-DiffViewer-line-number-color          the line numbers                              (default: $clr-fg-sec)
 //   --bit-DiffViewer-fold-background            the row standing for folded unchanged lines   (default: 8% of $clr-pri)
 //   --bit-DiffViewer-fold-color                 text color of a fold and its buttons          (default: $clr-fg-sec)
+//   --bit-DiffViewer-action-background          background of the Revert and Take buttons of a change (default: $clr-bg-pri)
+//   --bit-DiffViewer-action-color               text color of the Revert and Take buttons     (default: $clr-pri-fg)
 //   --bit-DiffViewer-added-background           tint of an added line                         (default: 14% of $clr-suc)
 //   --bit-DiffViewer-removed-background         tint of a removed line                        (default: 14% of $clr-err)
 //   --bit-DiffViewer-added-word-background      tint of a changed word in an added line       (default: 32% of $clr-suc)
@@ -265,6 +267,8 @@ $dfv-number-width: calc(var(--bit-dfv-gw, 1ch) + 4ch);
     min-width: 0;
     display: flex;
     overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
     grid-column: 1 / -1;
     align-items: stretch;
     font-size: $tg-fs-xs;
@@ -326,6 +330,7 @@ $dfv-number-width: calc(var(--bit-dfv-gw, 1ch) + 4ch);
 .bit-dfv-cel {
     min-width: 0;
     overflow: hidden;
+    position: relative;
     tab-size: 4;
     direction: ltr;
     touch-action: pan-y pinch-zoom;
@@ -374,6 +379,61 @@ $dfv-number-width: calc(var(--bit-dfv-gw, 1ch) + 4ch);
 
 .bit-dfv-add .bit-dfv-wrd {
     background-color: var(--bit-DiffViewer-added-word-background, #{translucent($clr-suc, 32%)});
+}
+
+// A selection keeps to the side it started in: the script marks the body with that side as a press starts on its text,
+// and the other side's text cannot be selected meanwhile, so a copy holds one text alone.
+.bit-dfv-bdy[data-bit-dfv-sel="o"] .bit-dfv-new,
+.bit-dfv-bdy[data-bit-dfv-sel="n"] .bit-dfv-old {
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+// The Revert and Take buttons of a change, at the end of its first row's text, over the text they cover.
+.bit-dfv-acs {
+    display: flex;
+    gap: spacing(0.5);
+    position: absolute;
+    inset-block: 1px;
+    inset-inline-end: spacing(0.5);
+}
+
+// The hover moves the variable the background is painted from rather than the paint, so a button an app restyles through
+// Classes.Action keeps its paint under the pointer.
+.bit-dfv-act {
+    --bit-dfv-ahb: initial;
+
+    margin: 0;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    white-space: nowrap;
+    font-size: $tg-fs-xs;
+    font-family: $tg-font-family;
+    font-weight: $tg-fw-semibold;
+    letter-spacing: $tg-ctrl-letter-spacing;
+    padding: 0 spacing(0.75);
+    border-radius: $shp-radius-sm;
+    color: var(--bit-DiffViewer-action-color, #{$clr-pri-fg});
+    background-color: var(--bit-dfv-ahb, var(--bit-DiffViewer-action-background, #{$clr-bg-pri}));
+    border: $shp-border-width $shp-border-style var(--bit-DiffViewer-border-color, #{$clr-brd-sec});
+
+    @media (hover: hover) {
+        &:hover {
+            --bit-dfv-ahb: #{color-mix(in srgb, $clr-pri 12%, $clr-bg-pri)};
+        }
+    }
+
+    &:focus-visible {
+        @include focus-ring-inset($clr-pri-focus);
+    }
+
+    &:disabled,
+    &[aria-disabled="true"] {
+        cursor: default;
+        color: $clr-fg-dis;
+        --bit-dfv-ahb: initial;
+    }
 }
 
 .bit-dfv-eof {
