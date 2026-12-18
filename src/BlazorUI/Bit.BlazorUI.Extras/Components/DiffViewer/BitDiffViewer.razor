@@ -6,9 +6,9 @@
     var hasTitles = OriginalTitle.HasValue() || ModifiedTitle.HasValue();
 }
 
-@* A comparison of two texts (BL-55 §4, §6, §7): the summary and the titles above, then one row per line of the comparison
-   in a virtualized, read-only grid, with the Revert and Take buttons of a change on its first row, then a scroll bar per
-   side under it that scrolls that side's text sideways. Disabled, the buttons of the changes are drawn disabled; moving
+@* A comparison of two texts (BL-55 §4, §6, §7, §8): the summary, the titles and the notices above, then one row per line of
+   the comparison in a virtualized, read-only grid, with the Revert and Take buttons of a change on its first row, then a
+   scroll bar per side under it that scrolls that side's text sideways (none while the lines wrap). Disabled, the buttons of the changes are drawn disabled; moving
    through the lines and unfolding them change nothing, so they stay, and so do the page's handlers on the root
    (HtmlAttributes). *@
 <div @ref="RootElement" @attributes="HtmlAttributes"
@@ -16,7 +16,8 @@
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
      dir="@Dir.ToHtmlDir()">
-    @if (BothEmpty)
+    @* Two empty texts, unless newer ones are still being compared. *@
+    @if (BothEmpty && Comparing is false)
     {
         <div style="@Styles?.Empty" class="bit-dfv-emp @Classes?.Empty">
             @if (EmptyTemplate is not null)
@@ -81,9 +82,20 @@
                 </div>
             }
 
-            @if (_result.Identical)
+            @if (_result.Identical && Comparing is false)
             {
                 <div style="@Styles?.NoChanges" class="bit-dfv-noc @Classes?.NoChanges">@(NoChangesText ?? Words.NoChanges)</div>
+            }
+
+            @* Long texts compared away from the render, while the comparison before them is still drawn (with the grid busy);
+               and a comparison the MaxCost cut short, part of which is one changed block. *@
+            @if (Comparing)
+            {
+                <div style="@Styles?.Notice" class="bit-dfv-ntc @Classes?.Notice">@Words.Comparing</div>
+            }
+            else if (_result.Approximate)
+            {
+                <div style="@Styles?.Notice" class="bit-dfv-ntc @Classes?.Notice">@Words.Approximate</div>
             }
 
             @* What the grid is described by: the summary and the keys. Hidden, it is still read as the description, and
@@ -110,15 +122,19 @@
                     }
                 </div>
             }
-            else
+            else if (BothEmpty is false)
             {
                 @* The rows of the comparison, of which only the ones in view are drawn: each says where it is among all of
-                   them (aria-rowindex), so a screen reader counts them as the grid's whole. *@
+                   them (aria-rowindex), so a screen reader counts them as the grid's whole. Wrapped, a row is as high as its
+                   longer line, which the list measures as it draws it. None while the first texts are compared: the notice
+                   says so, and there is nothing to draw yet. *@
                 <BitVirtualize @ref="_list"
                                TItem="_BitDiffViewerRow"
                                Id="@GridId"
                                Items="_rows"
                                ItemSize="RowHeight"
+                               Dynamic="WordWrap"
+                               EstimatedItemSize="RowHeight"
                                Role="grid"
                                ItemRole="row"
                                ItemAttributes="_rowAttributes"
@@ -127,6 +143,7 @@
                                aria-describedby="@DescriptionId"
                                aria-readonly="true"
                                aria-rowcount="@_rows.Count"
+                               aria-busy="@(Comparing ? "true" : null)"
                                Class="@($"bit-dfv-lst {Classes?.List}")"
                                Style="@Styles?.List"
                                Classes="_listClasses"
@@ -134,18 +151,21 @@
 
                 @* A scroll bar per side, as wide as its longest line: its scroll moves that side's text (the script), and so
                    does a sideways wheel or swipe over the side. Each bar is in the tab order and named, so the keyboard
-                   scrolls its side with the arrow keys. *@
-                <div class="bit-dfv-hsr">
-                    @if (sideBySide)
-                    {
-                        @RenderScrollBar("o", "bit-dfv-hso", ScrollColumns(_original), ScrollLabel(OriginalTitle ?? Words.Original))
-                        @RenderScrollBar("n", "bit-dfv-hsn", ScrollColumns(_modified), ScrollLabel(ModifiedTitle ?? Words.Modified))
-                    }
-                    else
-                    {
-                        @RenderScrollBar("i", "bit-dfv-hsi", Math.Max(ScrollColumns(_original), ScrollColumns(_modified)), Words.ScrollLinesSideways)
-                    }
-                </div>
+                   scrolls its side with the arrow keys. Wrapped lines have nothing to scroll to. *@
+                @if (WordWrap is false)
+                {
+                    <div class="bit-dfv-hsr">
+                        @if (sideBySide)
+                        {
+                            @RenderScrollBar("o", "bit-dfv-hso", ScrollColumns(_original), ScrollLabel(OriginalTitle ?? Words.Original))
+                            @RenderScrollBar("n", "bit-dfv-hsn", ScrollColumns(_modified), ScrollLabel(ModifiedTitle ?? Words.Modified))
+                        }
+                        else
+                        {
+                            @RenderScrollBar("i", "bit-dfv-hsi", Math.Max(ScrollColumns(_original), ScrollColumns(_modified)), Words.ScrollLinesSideways)
+                        }
+                    </div>
+                }
             }
         </div>
     }

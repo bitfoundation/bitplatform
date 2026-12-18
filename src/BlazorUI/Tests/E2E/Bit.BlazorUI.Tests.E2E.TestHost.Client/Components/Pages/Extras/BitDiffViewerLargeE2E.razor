@@ -1,0 +1,57 @@
+﻿@page "/e2e/diffviewer-large"
+
+@* BitDiffViewer with large texts (BL-55 stage 5): a 10,000-line C# file with 50 changes, and a comparison of 100,000 lines,
+   each loaded on demand by a button, so a test times what the viewer does with them from the click on. Both are over the
+   100,000 characters an interactive viewer compares away from the render. *@
+
+<PageTitle>BitDiffViewer large texts E2E</PageTitle>
+
+<h1>BitDiffViewer: large texts</h1>
+
+<E2EStatus />
+
+<E2ESection Id="ten-thousand" Title="10,000 lines of C# with 50 changes">
+    <button type="button" id="dfv-big-load" @onclick="LoadBig">Load 10,000 lines</button>
+    <BitDiffViewer Id="dfv-big" Original="@_bigOriginal" Modified="@_bigModified" Language="csharp" />
+</E2ESection>
+
+<E2ESection Id="hundred-thousand" Title="100,000 lines">
+    <button type="button" id="dfv-huge-load" @onclick="LoadHuge">Load 100,000 lines</button>
+    <BitDiffViewer Id="dfv-huge" Original="@_hugeOriginal" Modified="@_hugeModified" />
+</E2ESection>
+
+@code {
+    // Line i (from 1) reads "    var value{i} = Compute({i}); // step {i % 7}"; in the modified, lines 100, 300, ..., 9900
+    // call Calculate instead: 50 changes of one line, the change k (from 1) on line 200k - 100. The texts are made once, so
+    // a click only hands them to the viewer.
+    private static readonly string BigOriginal = Lines(10_000, i => FormattableString.Invariant($"    var value{i} = Compute({i}); // step {i % 7}"));
+    private static readonly string BigModified = Lines(10_000, i => FormattableString.Invariant($"    var value{i} = {(i % 200 == 100 ? "Calculate" : "Compute")}({i}); // step {i % 7}"));
+
+    // 100,000 lines reading "n{i % 100} = {i % 10};" (from 0), every 2,000th of them (1000, 3000, ...) changed: 50 changes.
+    private static readonly string HugeOriginal = Lines(100_000, i => FormattableString.Invariant($"n{(i - 1) % 100} = {(i - 1) % 10};"));
+    private static readonly string HugeModified = Lines(100_000, i => FormattableString.Invariant($"n{(i - 1) % 100} = {((i - 1) % 2000 == 1000 ? "changed" : ((i - 1) % 10).ToString(System.Globalization.CultureInfo.InvariantCulture))};"));
+
+    private string? _bigOriginal;
+    private string? _bigModified;
+    private string? _hugeOriginal;
+    private string? _hugeModified;
+
+    private void LoadBig()
+    {
+        _bigOriginal = BigOriginal;
+        _bigModified = BigModified;
+    }
+
+    private void LoadHuge()
+    {
+        _hugeOriginal = HugeOriginal;
+        _hugeModified = HugeModified;
+    }
+
+    private static string Lines(int count, Func<int, string> line)
+    {
+        var sb = new System.Text.StringBuilder();
+        for (var i = 1; i <= count; i++) sb.Append(line(i)).Append('\n');
+        return sb.ToString();
+    }
+}

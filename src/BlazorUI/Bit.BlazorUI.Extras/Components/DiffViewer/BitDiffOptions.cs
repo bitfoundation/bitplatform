@@ -7,9 +7,10 @@
 public class BitDiffOptions
 {
     /// <summary>
-    /// The default limit of <see cref="MaxCost"/>.
+    /// The default limit of <see cref="MaxCost"/>: about 30 ms of search on .NET on a desktop, and a few hundred on a
+    /// WebAssembly client, which runs it several times slower.
     /// </summary>
-    public const long DefaultMaxCost = 10_000_000;
+    public const long DefaultMaxCost = 4_000_000;
 
 
 

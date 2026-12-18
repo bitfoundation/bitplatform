@@ -280,7 +280,8 @@ public class BitDiffViewerTests : BunitTestContext
         var modified = original.Replace("line 5000\n", "line five thousand\n");
         var viewer = RenderViewer(original, modified);
 
-        Assert.AreEqual("10000", viewer.Find("[role=grid]").GetAttribute("aria-rowcount"));
+        // Over 100,000 characters together: compared away from the render, and drawn once that is done.
+        viewer.WaitForAssertion(() => Assert.AreEqual("10000", viewer.Find("[role=grid]").GetAttribute("aria-rowcount")));
         var drawn = viewer.FindAll(".bit-dfv-row").Count;
         Assert.IsTrue(drawn > 0 && drawn < 200, $"{drawn} rows drawn.");
     }

@@ -80,6 +80,20 @@ public partial class BitDiffViewerDemo
         },
         new()
         {
+            Name = "MaxCost",
+            Type = "long",
+            DefaultValue = "BitDiffOptions.DefaultMaxCost (4,000,000)",
+            Description = "How much work the comparison of the lines may do before it settles for a simpler answer (the MaxCost of BitDiffOptions): two long texts with little in common cost the most, and past the limit the rest of them is shown as one changed block, with a notice saying so. Zero or less sets no limit. The default is sized for a WebAssembly client; a viewer on a server compares long texts away from the render, and can afford more.",
+        },
+        new()
+        {
+            Name = "MaxHighlightLength",
+            Type = "int",
+            DefaultValue = "2000000",
+            Description = "The longest text, in characters, that is highlighted: a longer side is drawn as plain text, which keeps a very large comparison quick to draw. Zero or less highlights a text of any length.",
+        },
+        new()
+        {
             Name = "Modified",
             Type = "string?",
             DefaultValue = "null",
@@ -179,6 +193,13 @@ public partial class BitDiffViewerDemo
             LinkType = LinkType.Link,
             Href = "#diff-whitespace-enum",
         },
+        new()
+        {
+            Name = "WordWrap",
+            Type = "bool",
+            DefaultValue = "false",
+            Description = "Wraps the long lines at the edge of their side rather than scrolling the side sideways: a row is then as high as the longer of its two lines, and the list measures its rows as they are drawn.",
+        },
     ];
 
     private readonly List<ComponentParameter> componentPublicMembers =
@@ -230,7 +251,7 @@ public partial class BitDiffViewerDemo
             Parameters =
             [
                 new() { Name = "AddedLines", Type = "int", DefaultValue = "", Description = "How many lines of the modified text are not in the original." },
-                new() { Name = "Approximate", Type = "bool", DefaultValue = "", Description = "Whether the cost cap stopped the search: the changes are still correct, but not the fewest." },
+                new() { Name = "Approximate", Type = "bool", DefaultValue = "", Description = "Whether the cost cap stopped the search: the changes are still correct, but not the fewest (the viewer says so above the lines)." },
                 new() { Name = "Changes", Type = "IReadOnlyList<BitDiffChange>", DefaultValue = "", Description = "The changes, in the order of the lines.", LinkType = LinkType.Link, Href = "#diff-change" },
                 new() { Name = "Identical", Type = "bool", DefaultValue = "", Description = "Whether the texts are the same under the options." },
                 new() { Name = "ModifiedEndsWithNewline", Type = "bool", DefaultValue = "", Description = "Whether the modified text ends with a line break." },
@@ -265,10 +286,12 @@ public partial class BitDiffViewerDemo
             Parameters =
             [
                 new() { Name = "Added", Type = "string", DefaultValue = "\"added\"", Description = "What screen readers hear before a line the modified text added." },
+                new() { Name = "Approximate", Type = "string", DefaultValue = "\"Showing a simplified comparison: the texts differ too much to compare them line by line in full.\"", Description = "What the viewer says above the lines when the texts differ too much to be compared in full within the MaxCost of the viewer, and part of them is shown as one changed block." },
                 new() { Name = "ChangeAnnouncement", Type = "string", DefaultValue = "\"Change {0} of {1}: {2}.\"", Description = "What a move to a change announces, with its number ({0}), the number of the changes ({1}) and its lines ({2})." },
                 new() { Name = "ChangeCount", Type = "string", DefaultValue = "\"{0} changes\"", Description = "How many changes the summary above the lines counts ({0}), when there is more than one." },
                 new() { Name = "ChangeReverted", Type = "string", DefaultValue = "\"Change {0} reverted.\"", Description = "What a reverted change announces, with its number ({0})." },
                 new() { Name = "ChangeTaken", Type = "string", DefaultValue = "\"Change {0} taken into the original.\"", Description = "What a change taken into the original announces, with its number ({0})." },
+                new() { Name = "Comparing", Type = "string", DefaultValue = "\"Comparing...\"", Description = "What the viewer says above the lines while it compares long texts away from the render, before it draws them." },
                 new() { Name = "Comparison", Type = "string", DefaultValue = "\"Comparison of {0} and {1}\"", Description = "The name of the comparison for screen readers, with the names of the original ({0}) and the modified ({1}) text, when the viewer has no AriaLabel of its own." },
                 new() { Name = "ExpandDown", Type = "string", DefaultValue = "\"Show {0} more lines down\"", Description = "The name of the button of a fold that shows the next lines down from the lines above it ({0} of them)." },
                 new() { Name = "ExpandUp", Type = "string", DefaultValue = "\"Show {0} more lines up\"", Description = "The name of the button of a fold that shows the next lines up from the lines below it ({0} of them)." },
@@ -312,6 +335,7 @@ public partial class BitDiffViewerDemo
                 new() { Name = "OriginalTitle", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the title of the original text of the BitDiffViewer." },
                 new() { Name = "ModifiedTitle", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the title of the modified text of the BitDiffViewer." },
                 new() { Name = "NoChanges", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for what the BitDiffViewer says above the lines when the two texts are the same." },
+                new() { Name = "Notice", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the notices the BitDiffViewer shows above the lines: that it is comparing long texts, and that the comparison it shows is a simplified one." },
                 new() { Name = "Empty", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for what the BitDiffViewer shows in place of the lines when both texts are empty." },
                 new() { Name = "List", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the list of the lines of the BitDiffViewer, which scrolls up and down." },
                 new() { Name = "Row", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for every row of the BitDiffViewer: a line of each side, or of one." },
@@ -381,10 +405,10 @@ public partial class BitDiffViewerDemo
         new() { Name = "--bit-DiffViewer-fold-color", DefaultValue = "--bit-clr-fg-sec", Description = "Text color of a fold and its buttons." },
         new() { Name = "--bit-DiffViewer-action-background", DefaultValue = "--bit-clr-bg-pri", Description = "Background of the Revert and Take buttons of a change." },
         new() { Name = "--bit-DiffViewer-action-color", DefaultValue = "--bit-clr-pri-fg", Description = "Text color of the Revert and Take buttons." },
-        new() { Name = "--bit-DiffViewer-added-background", DefaultValue = "14% of --bit-clr-suc", Description = "Tint of an added line." },
-        new() { Name = "--bit-DiffViewer-removed-background", DefaultValue = "14% of --bit-clr-err", Description = "Tint of a removed line." },
-        new() { Name = "--bit-DiffViewer-added-word-background", DefaultValue = "32% of --bit-clr-suc", Description = "Tint of a changed word in an added line." },
-        new() { Name = "--bit-DiffViewer-removed-word-background", DefaultValue = "32% of --bit-clr-err", Description = "Tint of a changed word in a removed line." },
+        new() { Name = "--bit-DiffViewer-added-background", DefaultValue = "10% of --bit-clr-suc", Description = "Tint of an added line." },
+        new() { Name = "--bit-DiffViewer-removed-background", DefaultValue = "10% of --bit-clr-err", Description = "Tint of a removed line." },
+        new() { Name = "--bit-DiffViewer-added-word-background", DefaultValue = "32% of --bit-clr-suc", Description = "Tint of a changed word in an added line, which is drawn in the text color: the syntax colors fall under 4.5:1 over a tint this strong." },
+        new() { Name = "--bit-DiffViewer-removed-word-background", DefaultValue = "32% of --bit-clr-err", Description = "Tint of a changed word in a removed line, which is drawn in the text color." },
         new() { Name = "--bit-DiffViewer-filler-background", DefaultValue = "4% of --bit-clr-fg-pri", Description = "The empty side opposite a line the other side has alone." },
         new() { Name = "--bit-DiffViewer-added-marker-color", DefaultValue = "--bit-clr-suc-fg", Description = "The + beside an added line, and the count of the added lines." },
         new() { Name = "--bit-DiffViewer-removed-marker-color", DefaultValue = "--bit-clr-err-fg", Description = "The - beside a removed line, and the count of the removed lines." },
@@ -464,6 +488,12 @@ public partial class BitDiffViewerDemo
 
     private BitDiffViewer textViewer = default!;
     private string? changeText;
+
+    private bool wordWrap = true;
+
+    // 200 lines, each one of five, in two orders: too different to compare in full within a MaxCost of 2,000.
+    private static readonly string scrambledOriginal = string.Concat(Enumerable.Range(0, 200).Select(i => $"item {i % 5}\n"));
+    private static readonly string scrambledModified = string.Concat(Enumerable.Range(0, 200).Select(i => $"item {(i * 3 + 1) % 5}\n"));
 
     private const string rtlOriginal = "سلام دنیا\nخط دوم\n";
     private const string rtlModified = "سلام دنیای زیبا\nخط دوم\nخط سوم\n";

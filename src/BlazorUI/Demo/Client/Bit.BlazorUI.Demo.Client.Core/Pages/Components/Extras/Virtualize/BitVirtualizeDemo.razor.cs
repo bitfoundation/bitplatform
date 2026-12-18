@@ -125,7 +125,7 @@ public partial class BitVirtualizeDemo
             Name = "ItemRole",
             Type = "string?",
             DefaultValue = "listitem",
-            Description = "The ARIA role of each item element.",
+            Description = "The ARIA role of each item element. An item of a role ARIA gives a place in a set (listitem, option, article, treeitem, a row of a treegrid, ...) says where it is in the whole set (aria-setsize, aria-posinset); the row of a grid or a table does not, and says it through an aria-rowindex the ItemAttributes write.",
          },
          new()
          {

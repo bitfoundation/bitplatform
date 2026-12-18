@@ -12,7 +12,8 @@ namespace Bit.BlazorUI.Tests.E2E.Extras;
 /// from change to change and from the row the arrow keys reached, with the live region's words and the wrap; the summary's
 /// next button keeping the focus; and the folds of the unchanged lines opened a step at a time, by Enter and by a click.
 /// Stage 4: a change's Revert and Take buttons reached by Tab from its row, reverting and taking into the bound texts, and a
-/// selection keeping to the side it started in.
+/// selection keeping to the side it started in. Stage 5: wrapped lines growing their row. Large texts and the accessibility
+/// pass are in <see cref="BitDiffViewerLargeE2ETests"/> and <see cref="BitDiffViewerAccessibilityE2ETests"/>.
 /// </summary>
 [TestClass]
 [E2ERetry]
@@ -357,6 +358,30 @@ public class BitDiffViewerE2ETests : E2ETestBase
         StringAssert.Contains(selected, "Greets the people");
         StringAssert.Contains(selected, "of the world. */");
         Assert.IsFalse(selected.Contains("by name", StringComparison.Ordinal), $"The modified's text was selected: {selected}");
+    }
+
+    [TestMethod]
+    public async Task WrappedLines_GrowTheirRow_WhichTheListLaysTheNextRowsUnder()
+    {
+        await OpenAsync(Url);
+
+        await Expect(Page.Locator("#dfv-wrap")).ToHaveClassAsync(HasClass("bit-dfv-wrp"));
+        await Expect(Page.Locator("#dfv-wrap .bit-dfv-hsb")).ToHaveCountAsync(0);
+
+        // Row 2's line wraps on both sides: the row is several lines high, its sides level, and row 3 below it, measured.
+        var first = await BoxAsync(Rows("dfv-wrap").Nth(0));
+        await Page.WaitForFunctionAsync("() => { const r = document.querySelectorAll('#dfv-wrap .bit-dfv-row'); return r.length === 3 && r[2].getBoundingClientRect().top >= r[1].getBoundingClientRect().bottom - 0.5; }");
+        var wrapped = await BoxAsync(Rows("dfv-wrap").Nth(1));
+        var next = await BoxAsync(Rows("dfv-wrap").Nth(2));
+        Assert.IsTrue(wrapped.Height >= 2 * first.Height - 0.5, $"The wrapped row is {wrapped.Height}px high, a line {first.Height}px.");
+        Assert.AreEqual(wrapped.Y + wrapped.Height, next.Y, 0.5, "The next row starts where the wrapped one ends.");
+
+        var old = await BoxAsync(Rows("dfv-wrap").Nth(1).Locator(".bit-dfv-old"));
+        var @new = await BoxAsync(Rows("dfv-wrap").Nth(1).Locator(".bit-dfv-new"));
+        Assert.AreEqual(old.Y, @new.Y, 0.5, "Both sides of the line are level.");
+
+        // Nothing is cut off at the side's edge.
+        Assert.IsFalse(await Rows("dfv-wrap").Nth(1).Locator(".bit-dfv-new").EvaluateAsync<bool>("e => e.scrollWidth > e.clientWidth + 1"));
     }
 
     [TestMethod]

@@ -34,6 +34,12 @@ public class BitDiffViewerClassStyles
     public string? NoChanges { get; set; }
 
     /// <summary>
+    /// Custom CSS classes/styles for the notices the BitDiffViewer shows above the lines: that it is comparing long texts,
+    /// and that the comparison it shows is a simplified one.
+    /// </summary>
+    public string? Notice { get; set; }
+
+    /// <summary>
     /// Custom CSS classes/styles for what the BitDiffViewer shows in place of the lines when both texts are empty.
     /// </summary>
     public string? Empty { get; set; }
