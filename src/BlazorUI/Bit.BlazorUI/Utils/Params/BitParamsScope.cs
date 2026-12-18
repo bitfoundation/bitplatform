@@ -37,37 +37,44 @@ internal sealed class BitParamsScope
 
 
 
+    // Every key a params object is in effect for under the BitParams: its own and, unless isolated, its ancestors'.
+    private readonly HashSet<BitParamsKey> _keys;
+
+
+
     private BitParamsScope(BitParamsScope? parent,
                            List<object?> inputs,
                            Dictionary<BitParamsKey, OwnEntry> ownEntries,
-                           List<KeyValuePair<BitParamsKey, IBitComponentParams>> own,
-                           Dictionary<BitParamsKey, IBitComponentParams> all,
+                           HashSet<BitParamsKey> keys,
                            bool isIsolated)
     {
         _parent = parent;
         _inputs = inputs;
         _ownEntries = ownEntries;
-        Own = own;
-        All = all;
+        _keys = keys;
         IsIsolated = isIsolated;
     }
 
 
 
     /// <summary>
-    /// The params objects to cascade, in the order they were first listed.
-    /// </summary>
-    public IReadOnlyList<KeyValuePair<BitParamsKey, IBitComponentParams>> Own { get; }
-
-    /// <summary>
-    /// Every params object in effect under the <see cref="BitParams"/>.
-    /// </summary>
-    public IReadOnlyDictionary<BitParamsKey, IBitComponentParams> All { get; }
-
-    /// <summary>
     /// Whether the <see cref="BitParams"/> ignores the params objects its ancestors provide.
     /// </summary>
     public bool IsIsolated { get; }
+
+
+
+    /// <summary>
+    /// The params object in effect under the <see cref="BitParams"/> for the key, or null when there is none. It is
+    /// merged the first time a component asks for it, so the params of the components a page never renders - and
+    /// the types behind them - cost nothing.
+    /// </summary>
+    public IBitComponentParams? Get(BitParamsKey key)
+    {
+        if (_ownEntries.TryGetValue(key, out var entry)) return entry.GetValue();
+
+        return IsIsolated ? null : _parent?.Get(key);
+    }
 
 
 
@@ -88,9 +95,8 @@ internal sealed class BitParamsScope
                                         bool isolated,
                                         BitParamsScope? previous = null)
     {
-        var inherited = isolated ? null : parent?.All;
+        var basisScope = isolated ? null : parent;
         var inputs = new List<object?>();
-        var keys = new List<BitParamsKey>();
         var ownEntries = new Dictionary<BitParamsKey, OwnEntry>();
 
         foreach (var item in parameters ?? [])
@@ -105,53 +111,31 @@ internal sealed class BitParamsScope
 
             if (ownEntries.TryGetValue(key, out var entry) is false)
             {
-                ownEntries.Add(key, entry = new(inherited?.GetValueOrDefault(key)));
-                keys.Add(key);
+                ownEntries.Add(key, entry = new(key, basisScope));
             }
 
             entry.Items.Add(item);
             entry.Snapshots.Add(snapshot);
         }
 
-        var own = new List<KeyValuePair<BitParamsKey, IBitComponentParams>>(keys.Count);
-
-        foreach (var key in keys)
+        if (previous is not null)
         {
-            var entry = ownEntries[key];
-
-            if (previous is not null
-                && previous._ownEntries.TryGetValue(key, out var previousEntry)
-                && ReferenceEquals(previousEntry.Basis, entry.Basis)
-                && AreAllEqual(previousEntry.Snapshots, entry.Snapshots))
+            foreach (var (key, entry) in ownEntries)
             {
-                entry.Value = previousEntry.Value;
-            }
-            else
-            {
-                var value = entry.Basis;
-
-                foreach (var item in entry.Items)
+                if (previous._ownEntries.TryGetValue(key, out var previousEntry)
+                    && ReferenceEquals(previousEntry.BasisScope, entry.BasisScope)
+                    && AreAllEqual(previousEntry.Snapshots, entry.Snapshots))
                 {
-                    value = Merge(value, item);
+                    entry.TakeOver(previousEntry);
                 }
-
-                entry.Value = value!;
             }
-
-            // The listed objects are only needed to merge them, and are not kept beyond it.
-            entry.Items.Clear();
-
-            own.Add(new(key, entry.Value));
         }
 
-        var all = inherited is null ? [] : new Dictionary<BitParamsKey, IBitComponentParams>(inherited);
+        var keys = basisScope is null ? new HashSet<BitParamsKey>() : new HashSet<BitParamsKey>(basisScope._keys);
 
-        foreach (var (key, value) in own)
-        {
-            all[key] = value;
-        }
+        keys.UnionWith(ownEntries.Keys);
 
-        return new(parent, inputs, ownEntries, own, all, isolated);
+        return new(parent, inputs, ownEntries, keys, isolated);
     }
 
     /// <summary>
@@ -194,18 +178,13 @@ internal sealed class BitParamsScope
 
     private static bool HaveTheSameKeys(BitParamsScope? first, BitParamsScope? second)
     {
-        var firstCount = first?.All.Count ?? 0;
-        var secondCount = second?.All.Count ?? 0;
+        var firstCount = first?._keys.Count ?? 0;
+        var secondCount = second?._keys.Count ?? 0;
 
         if (firstCount != secondCount) return false;
         if (firstCount == 0) return true;
 
-        foreach (var key in first!.All.Keys)
-        {
-            if (second!.All.ContainsKey(key) is false) return false;
-        }
-
-        return true;
+        return first!._keys.SetEquals(second!._keys);
     }
 
     /// <summary>
@@ -290,6 +269,9 @@ internal sealed class BitParamsScope
     /// </summary>
     private static object? TakeSnapshot(IBitComponentParams item)
     {
+        // A lazy params object stands for whatever its factory makes, so it is compared as the very same object.
+        if (item is IBitLazyParams) return item;
+
         return (item as IBitGeneratedParams)?.TakeSnapshot() ?? TakeSnapshot(item, 0);
     }
 
@@ -451,22 +433,66 @@ internal sealed class BitParamsScope
 
 
 
-    private sealed class OwnEntry(IBitComponentParams? basis)
+    private sealed class OwnEntry(BitParamsKey key, BitParamsScope? basisScope)
     {
+        private IBitComponentParams? _value;
+        private OwnEntry? _takenOver;
+
         /// <summary>
-        /// The params object of the same type the ancestors carry, which the listed ones are merged over.
+        /// The scope of the ancestors whose params object of the same type the listed ones are merged over.
         /// </summary>
-        public IBitComponentParams? Basis { get; } = basis;
+        public BitParamsScope? BasisScope { get; } = basisScope;
 
         public List<IBitComponentParams> Items { get; } = [];
 
         public List<object?> Snapshots { get; } = [];
 
         /// <summary>
+        /// Makes this entry hand down the very object the entry of the previous scope merged, or merges, from the same
+        /// things, so the components it cascades to can tell it has not changed.
+        /// </summary>
+        public void TakeOver(OwnEntry previous)
+        {
+            if (previous._value is not null)
+            {
+                _value = previous._value;
+            }
+            else
+            {
+                _takenOver = previous._takenOver ?? previous;
+            }
+        }
+
+        /// <summary>
         /// The merged params object cascaded for the type.
         /// </summary>
-        public IBitComponentParams Value { get; set; } = default!;
+        public IBitComponentParams GetValue()
+        {
+            if (_value is not null) return _value;
+
+            if (_takenOver is not null)
+            {
+                _value = _takenOver.GetValue();
+                _takenOver = null;
+                Items.Clear();
+                return _value;
+            }
+
+            var value = BasisScope?.Get(key);
+
+            foreach (var item in Items)
+            {
+                value = Merge(value, item is IBitLazyParams lazy ? lazy.Value : item);
+            }
+
+            // The listed objects are only needed to merge them, and are not kept beyond it.
+            Items.Clear();
+
+            return _value = value!;
+        }
     }
+
+
 
     internal sealed record ObjectSnapshot(Type Type, object?[] Values);
 
@@ -486,8 +512,9 @@ internal readonly record struct BitParamsKey(Type Type, string? Name)
     public static BitParamsKey From(IBitComponentParams parameters)
     {
         var name = parameters.Name;
+        var type = parameters is IBitLazyParams lazy ? lazy.ParamsType : parameters.GetType();
 
-        return new(parameters.GetType(), string.IsNullOrWhiteSpace(name) ? null : name);
+        return new(type, string.IsNullOrWhiteSpace(name) ? null : name);
     }
 
     public bool Equals(BitParamsKey other)
