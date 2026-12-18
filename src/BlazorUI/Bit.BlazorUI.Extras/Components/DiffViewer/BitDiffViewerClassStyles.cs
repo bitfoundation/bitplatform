@@ -59,6 +59,11 @@ public class BitDiffViewerClassStyles
     public string? Text { get; set; }
 
     /// <summary>
+    /// Custom CSS classes/styles for every button of a change of the BitDiffViewer (Revert and Take, as its Actions allow).
+    /// </summary>
+    public string? Action { get; set; }
+
+    /// <summary>
     /// Custom CSS classes/styles for every fold of the BitDiffViewer: the row standing for the unchanged lines it hides,
     /// with the buttons that show them again.
     /// </summary>

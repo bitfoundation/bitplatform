@@ -6,6 +6,15 @@ public partial class BitDiffViewerDemo
     [
         new()
         {
+            Name = "Actions",
+            Type = "BitDiffActions",
+            DefaultValue = "BitDiffActions.None",
+            Description = "What the user can do with each change, from the buttons on its first row: revert it (the modified text takes the original's lines back) and take it (the original text takes the modified's lines). The new text goes out through ModifiedChanged or OriginalChanged, and the texts are compared again. A button is shown for a side the app binds (@bind-Modified for Revert, @bind-Original for Take), or leaves unset; a side handed one way stays as it is given. Disabled, the buttons are drawn disabled.",
+            LinkType = LinkType.Link,
+            Href = "#diff-actions-enum",
+        },
+        new()
+        {
             Name = "Classes",
             Type = "BitDiffViewerClassStyles?",
             DefaultValue = "null",
@@ -74,7 +83,14 @@ public partial class BitDiffViewerDemo
             Name = "Modified",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The modified text: what the original became.",
+            Description = "The modified text: what the original became. Bind it (@bind-Modified) for the Revert of Actions, which changes it.",
+        },
+        new()
+        {
+            Name = "ModifiedChanged",
+            Type = "EventCallback<string?>",
+            DefaultValue = "",
+            Description = "The callback raised with the new modified text after a change was reverted.",
         },
         new()
         {
@@ -104,7 +120,14 @@ public partial class BitDiffViewerDemo
             Name = "Original",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The original text: what the modified one is compared with.",
+            Description = "The original text: what the modified one is compared with. Bind it (@bind-Original) for the Take of Actions, which changes it.",
+        },
+        new()
+        {
+            Name = "OriginalChanged",
+            Type = "EventCallback<string?>",
+            DefaultValue = "",
+            Description = "The callback raised with the new original text after a change was taken into it.",
         },
         new()
         {
@@ -162,6 +185,13 @@ public partial class BitDiffViewerDemo
     [
         new()
         {
+            Name = "GetChangeText",
+            Type = "Func<int, bool, string?>",
+            DefaultValue = "",
+            Description = "GetChangeText(int change, bool original = false) - the text of a change's lines on one side, the original's or the modified's, with the line breaks between them as they are written and none after the last; empty for a side the change has no lines of, and null when there is no such change.",
+        },
+        new()
+        {
             Name = "GoToNextChangeAsync",
             Type = "Func<Task>",
             DefaultValue = "",
@@ -173,6 +203,20 @@ public partial class BitDiffViewerDemo
             Type = "Func<Task>",
             DefaultValue = "",
             Description = "Goes to the previous change before the row the user is on (the last one when there is none yet, and from the first back to the last), as Shift+F7 does. The focus stays where it is.",
+        },
+        new()
+        {
+            Name = "RevertChangeAsync",
+            Type = "Func<int, Task<bool>>",
+            DefaultValue = "",
+            Description = "RevertChangeAsync(int change) - reverts a change as its Revert button does, whatever Actions allows: the modified text takes the original's lines back and goes out through ModifiedChanged. Returns whether the text changed: not for an index with no change, nor for a Modified handed one way.",
+        },
+        new()
+        {
+            Name = "TakeChangeAsync",
+            Type = "Func<int, Task<bool>>",
+            DefaultValue = "",
+            Description = "TakeChangeAsync(int change) - takes a change as its Take button does, whatever Actions allows: the original text takes the modified's lines and goes out through OriginalChanged. Returns whether the text changed: not for an index with no change, nor for an Original handed one way.",
         },
     ];
 
@@ -223,6 +267,8 @@ public partial class BitDiffViewerDemo
                 new() { Name = "Added", Type = "string", DefaultValue = "\"added\"", Description = "What screen readers hear before a line the modified text added." },
                 new() { Name = "ChangeAnnouncement", Type = "string", DefaultValue = "\"Change {0} of {1}: {2}.\"", Description = "What a move to a change announces, with its number ({0}), the number of the changes ({1}) and its lines ({2})." },
                 new() { Name = "ChangeCount", Type = "string", DefaultValue = "\"{0} changes\"", Description = "How many changes the summary above the lines counts ({0}), when there is more than one." },
+                new() { Name = "ChangeReverted", Type = "string", DefaultValue = "\"Change {0} reverted.\"", Description = "What a reverted change announces, with its number ({0})." },
+                new() { Name = "ChangeTaken", Type = "string", DefaultValue = "\"Change {0} taken into the original.\"", Description = "What a change taken into the original announces, with its number ({0})." },
                 new() { Name = "Comparison", Type = "string", DefaultValue = "\"Comparison of {0} and {1}\"", Description = "The name of the comparison for screen readers, with the names of the original ({0}) and the modified ({1}) text, when the viewer has no AriaLabel of its own." },
                 new() { Name = "ExpandDown", Type = "string", DefaultValue = "\"Show {0} more lines down\"", Description = "The name of the button of a fold that shows the next lines down from the lines above it ({0} of them)." },
                 new() { Name = "ExpandUp", Type = "string", DefaultValue = "\"Show {0} more lines up\"", Description = "The name of the button of a fold that shows the next lines up from the lines below it ({0} of them)." },
@@ -240,9 +286,13 @@ public partial class BitDiffViewerDemo
                 new() { Name = "Original", Type = "string", DefaultValue = "\"original\"", Description = "What the original text is called where it has no OriginalTitle." },
                 new() { Name = "PreviousChange", Type = "string", DefaultValue = "\"Previous change\"", Description = "The name of the button that goes to the previous change." },
                 new() { Name = "Removed", Type = "string", DefaultValue = "\"removed\"", Description = "What screen readers hear before a line the modified text removed." },
+                new() { Name = "Revert", Type = "string", DefaultValue = "\"Revert\"", Description = "The word drawn on the button that reverts a change." },
+                new() { Name = "RevertChange", Type = "string", DefaultValue = "\"Revert change {0}\"", Description = "The name of the button that reverts a change, with its number ({0}); it starts with the word drawn on the button." },
                 new() { Name = "ScrollLinesSideways", Type = "string", DefaultValue = "\"Scroll the lines sideways\"", Description = "The name of the scroll bar that scrolls the lines sideways when they are inline, in one column." },
                 new() { Name = "ScrollSideways", Type = "string", DefaultValue = "\"Scroll {0} sideways\"", Description = "The name of the scroll bar under a side, with the name of that side's text ({0}), when they are side by side." },
                 new() { Name = "ShowUnchangedLines", Type = "string", DefaultValue = "\"Show the {0} unchanged lines\"", Description = "The name of a fold, which shows all the unchanged lines it hides ({0} of them)." },
+                new() { Name = "Take", Type = "string", DefaultValue = "\"Take\"", Description = "The word drawn on the button that takes a change into the original." },
+                new() { Name = "TakeChange", Type = "string", DefaultValue = "\"Take change {0} into the original\"", Description = "The name of the button that takes a change into the original, with its number ({0}); it starts with the word drawn on the button." },
                 new() { Name = "Unchanged", Type = "string", DefaultValue = "\"unchanged\"", Description = "What screen readers hear before a line both texts have." },
                 new() { Name = "UnchangedLines", Type = "string", DefaultValue = "\"{0} unchanged lines\"", Description = "What a fold says of the unchanged lines it hides ({0} of them)." },
                 new() { Name = "UnchangedLinesShown", Type = "string", DefaultValue = "\"{0} unchanged lines shown.\"", Description = "What a fold that was opened announces, with the number of the lines it showed ({0})." },
@@ -267,6 +317,7 @@ public partial class BitDiffViewerDemo
                 new() { Name = "Row", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for every row of the BitDiffViewer: a line of each side, or of one." },
                 new() { Name = "LineNumber", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for every cell of the line numbers (and the + and - markers) of the BitDiffViewer." },
                 new() { Name = "Text", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for every cell of the text of a line of the BitDiffViewer." },
+                new() { Name = "Action", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for every button of a change of the BitDiffViewer (Revert and Take, as its Actions allow)." },
                 new() { Name = "Fold", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for every fold of the BitDiffViewer: the row standing for the unchanged lines it hides, with the buttons that show them again." },
                 new() { Name = "ScrollBar", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for each side's scroll bar under the lines of the BitDiffViewer, which scrolls that side's text sideways (by the arrow keys too, while it is focused)." },
             ]
@@ -275,6 +326,19 @@ public partial class BitDiffViewerDemo
 
     private readonly List<ComponentSubEnum> componentSubEnums =
     [
+        new()
+        {
+            Id = "diff-actions-enum",
+            Name = "BitDiffActions",
+            Description = "What a BitDiffViewer lets the user do with each change, from the buttons on its first row. A [Flags] enum.",
+            Items =
+            [
+                new() { Name = "None", Value = "0", Description = "No buttons: the viewer only shows the changes (the default)." },
+                new() { Name = "Revert", Value = "1", Description = "A button that reverts the change: the modified text takes the original's lines back, through ModifiedChanged." },
+                new() { Name = "Take", Value = "2", Description = "A button that takes the change: the original text takes the modified's lines, through OriginalChanged." },
+                new() { Name = "All", Value = "3", Description = "Both buttons." },
+            ]
+        },
         new()
         {
             Id = "diff-view-enum",
@@ -315,6 +379,8 @@ public partial class BitDiffViewerDemo
         new() { Name = "--bit-DiffViewer-line-number-color", DefaultValue = "--bit-clr-fg-sec", Description = "The line numbers." },
         new() { Name = "--bit-DiffViewer-fold-background", DefaultValue = "8% of --bit-clr-pri", Description = "The row standing for folded unchanged lines." },
         new() { Name = "--bit-DiffViewer-fold-color", DefaultValue = "--bit-clr-fg-sec", Description = "Text color of a fold and its buttons." },
+        new() { Name = "--bit-DiffViewer-action-background", DefaultValue = "--bit-clr-bg-pri", Description = "Background of the Revert and Take buttons of a change." },
+        new() { Name = "--bit-DiffViewer-action-color", DefaultValue = "--bit-clr-pri-fg", Description = "Text color of the Revert and Take buttons." },
         new() { Name = "--bit-DiffViewer-added-background", DefaultValue = "14% of --bit-clr-suc", Description = "Tint of an added line." },
         new() { Name = "--bit-DiffViewer-removed-background", DefaultValue = "14% of --bit-clr-err", Description = "Tint of a removed line." },
         new() { Name = "--bit-DiffViewer-added-word-background", DefaultValue = "32% of --bit-clr-suc", Description = "Tint of a changed word in an added line." },
@@ -387,6 +453,17 @@ public partial class BitDiffViewerDemo
 
     private BitDiffViewer navViewer = default!;
     private bool collapse = true;
+
+    private string? actionOriginal = codeOriginal;
+    private string? actionModified = codeModified;
+    private void ResetTexts()
+    {
+        actionOriginal = codeOriginal;
+        actionModified = codeModified;
+    }
+
+    private BitDiffViewer textViewer = default!;
+    private string? changeText;
 
     private const string rtlOriginal = "سلام دنیا\nخط دوم\n";
     private const string rtlModified = "سلام دنیای زیبا\nخط دوم\nخط سوم\n";

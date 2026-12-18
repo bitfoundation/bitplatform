@@ -117,6 +117,36 @@ private BitDiffViewer navViewer = default!;";
 private bool collapse = true;";
 
     private readonly string example12RazorCode = @"
+<BitButton Variant=""BitVariant.Outline"" OnClick=""ResetTexts"">Reset the texts</BitButton>
+
+<BitDiffViewer @bind-Original=""actionOriginal""
+               @bind-Modified=""actionModified""
+               Actions=""BitDiffActions.All""
+               Language=""csharp"" />";
+    private readonly string example12CsharpCode = CodeTexts + @"
+
+private string? actionOriginal = codeOriginal;
+private string? actionModified = codeModified;
+
+private void ResetTexts()
+{
+    actionOriginal = codeOriginal;
+    actionModified = codeModified;
+}";
+
+    private readonly string example13RazorCode = @"
+<BitButton Variant=""BitVariant.Outline"" OnClick=""() => changeText = textViewer.GetChangeText(1)"">The modified lines of change 2</BitButton>
+<BitButton Variant=""BitVariant.Outline"" OnClick=""() => changeText = textViewer.GetChangeText(1, original: true)"">Its original lines</BitButton>
+
+<BitDiffViewer @ref=""textViewer"" Original=""@codeOriginal"" Modified=""@codeModified"" Language=""csharp"" />
+
+<pre>@changeText</pre>";
+    private readonly string example13CsharpCode = CodeTexts + @"
+
+private BitDiffViewer textViewer = default!;
+private string? changeText;";
+
+    private readonly string example14RazorCode = @"
 <style>
     .custom-header {
         text-transform: uppercase;
@@ -137,13 +167,13 @@ private bool collapse = true;";
                OriginalTitle=""before""
                ModifiedTitle=""after""
                Classes=""@(new() { Header = ""custom-header"", Text = ""custom-text"" })"" />";
-    private readonly string example12CsharpCode = BasicTexts;
+    private readonly string example14CsharpCode = BasicTexts;
 
-    private readonly string example13RazorCode = @"
+    private readonly string example15RazorCode = @"
 <div dir=""rtl"">
     <BitDiffViewer Original=""@rtlOriginal"" Modified=""@rtlModified"" OriginalTitle=""نسخه قبلی"" ModifiedTitle=""نسخه جدید"" Dir=""BitDir.Rtl"" />
 </div>";
-    private readonly string example13CsharpCode = @"
+    private readonly string example15CsharpCode = @"
 private const string rtlOriginal = ""سلام دنیا\nخط دوم\n"";
 private const string rtlModified = ""سلام دنیای زیبا\nخط دوم\nخط سوم\n"";";
 }

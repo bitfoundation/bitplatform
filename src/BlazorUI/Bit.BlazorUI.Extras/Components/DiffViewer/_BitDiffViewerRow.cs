@@ -20,11 +20,10 @@ internal enum _BitDiffViewerRowKind : byte
 // _BitDiffViewerFold in place of a change.
 internal readonly record struct _BitDiffViewerRow(int Index, _BitDiffViewerRowKind Kind, int Original, int Modified, int Change);
 
-// A run of unchanged lines folded away: the run it is in (by the original's index of the run's first line, which keeps what
-// was shown of it), its row, the first line it hides of each text, how many it hides, and which ends of it a step reveals
-// from - the top, under the lines above it, and the bottom, over the lines below it. A run at the start of the texts has
-// nothing above it to grow down from, and one at their end nothing below it to grow up from.
-internal readonly record struct _BitDiffViewerFold(int Run, int Row, int Original, int Modified, int Count, bool Down, bool Up);
+// Unchanged lines folded away: its row, the first line it hides of each text, how many it hides, and which ends of it a step
+// reveals from - the top, under the lines above it, and the bottom, over the lines below it. A fold at the start of the
+// texts has nothing above it to grow down from, and one at their end nothing below it to grow up from.
+internal readonly record struct _BitDiffViewerFold(int Row, int Original, int Modified, int Count, bool Down, bool Up);
 
 // What a fold is asked to show: all its lines, or a step more down from its top or up from its bottom.
 internal enum _BitDiffViewerExpansion : byte
