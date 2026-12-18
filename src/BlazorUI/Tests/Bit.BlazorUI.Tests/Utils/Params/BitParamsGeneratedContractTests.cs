@@ -206,7 +206,7 @@ public class BitParamsGeneratedContractTests
         Assert.IsNull(Internals.MergeOver(derived, null));
 
         var scope = Internals.Create(null, [derived]);
-        var copy = (DerivedButtonParams)Internals.All(scope).Values.Cast<object>().Single();
+        var copy = scope.Get<DerivedButtonParams>(BitButtonParams.ParamName)!;
 
         Assert.AreNotSame(derived, copy);
         Assert.AreEqual("a", copy.Extra);
@@ -224,7 +224,7 @@ public class BitParamsGeneratedContractTests
         var outer = Internals.Create(null, [new BitButtonParams { Title = "outer", Color = BitColor.Error }]);
         var inner = Internals.Create(outer, [new BitButtonParams { Title = "inner" }]);
 
-        var merged = (BitButtonParams)Internals.All(inner).Values.Cast<object>().Single(p => p is BitButtonParams);
+        var merged = inner.Get<BitButtonParams>(BitButtonParams.ParamName)!;
 
         Assert.AreEqual("inner", merged.Title);
         Assert.AreEqual(BitColor.Error, merged.Color);
@@ -236,7 +236,7 @@ public class BitParamsGeneratedContractTests
     // The internals of BitParamsScope and the generated code, which the tests reach through reflection.
     private static class Internals
     {
-        private static readonly Type Scope = typeof(BitButton).Assembly.GetType("Bit.BlazorUI.BitParamsScope", throwOnError: true)!;
+        private static readonly Type Scope = typeof(BitParamsScope);
 
         public static readonly Type Generated = typeof(BitButton).Assembly.GetType("Bit.BlazorUI.IBitGeneratedParams", throwOnError: true)!;
 
@@ -261,13 +261,11 @@ public class BitParamsGeneratedContractTests
 
         public static bool IsCopy(IBitComponentParams item) => (bool)Scope.GetMethod("IsCopy", Static)!.Invoke(null, [item])!;
 
-        public static object Create(object? parent, IBitComponentParams[] parameters)
-            => Scope.GetMethod("Create", Static)!.Invoke(null, [parent, parameters, false, null])!;
+        public static BitParamsScope Create(BitParamsScope? parent, IBitComponentParams[] parameters)
+            => (BitParamsScope)Scope.GetMethod("Create", Static)!.Invoke(null, [parent, parameters, false, null])!;
 
-        public static bool IsCreatedFrom(object scope, object? parent, IBitComponentParams[] parameters)
-            => (bool)Scope.GetMethod("IsCreatedFrom")!.Invoke(scope, [parent, parameters, false])!;
-
-        public static IDictionary All(object scope) => (IDictionary)Scope.GetProperty("All")!.GetValue(scope)!;
+        public static bool IsCreatedFrom(BitParamsScope scope, BitParamsScope? parent, IBitComponentParams[] parameters)
+            => (bool)Scope.GetMethod("IsCreatedFrom", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(scope, [parent, parameters, false])!;
     }
 
     public class DerivedButtonParams : BitButtonParams
@@ -279,8 +277,10 @@ public class BitParamsGeneratedContractTests
 
     private static IEnumerable<Type> ParamsTypes()
     {
+        // A BitDeferredParams stands for the params object its factory makes, and is no params type of a component.
         return Libraries.SelectMany(a => a.GetTypes())
                         .Where(t => t.IsClass && t.IsAbstract is false && t.IsNested is false && typeof(IBitComponentParams).IsAssignableFrom(t))
+                        .Where(t => typeof(BitDeferredParams).IsAssignableFrom(t) is false)
                         .Select(t => t.IsGenericTypeDefinition ? Close(t) : t);
 
         static Type Close(Type definition)

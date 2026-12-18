@@ -176,8 +176,10 @@ public class BitParamsContractTests
 
     private static IEnumerable<Type> ParamsTypes()
     {
+        // A BitDeferredParams stands for the params object its factory makes, and is no params type of a component.
         return Libraries.SelectMany(a => a.GetTypes())
                         .Where(t => t.IsClass && t.IsAbstract is false && typeof(IBitComponentParams).IsAssignableFrom(t))
+                        .Where(t => typeof(BitDeferredParams).IsAssignableFrom(Definition(t)) is false)
                         .Select(Definition);
     }
 

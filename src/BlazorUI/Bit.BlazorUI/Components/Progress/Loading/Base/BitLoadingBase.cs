@@ -416,6 +416,11 @@ public abstract class BitLoadingBase : BitComponentBase
     // Read straight off the property rather than through reflection, as the generated code of a component does.
     private protected override IBitComponentParams? CascadedParams => CascadingParameters;
 
+    private protected override void TakeParamsFromScope(BitParamsScope? scope)
+    {
+        if (scope is not null) CascadingParameters ??= scope.Get<BitLoadingParams>(BitLoadingParams.ParamName);
+    }
+
     /// <summary>
     /// The role the root element ends up with: the parameter where it was given one, then a plain 'role'
     /// HTML attribute passed through the splat, and the "status" default when neither was supplied.

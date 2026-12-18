@@ -26,6 +26,14 @@ internal sealed class BitCascadeTracker
 
 
     /// <summary>
+    /// The params object a component the source generator writes nothing for last took from a scope through
+    /// reflection, which it replaces with the next one the scope hands out.
+    /// </summary>
+    public IBitComponentParams? TakenFromScope { get; set; }
+
+
+
+    /// <summary>
     /// Puts back every parameter the params object supplied before and no longer does, and remembers the value each
     /// newly supplied one replaces. Called once every parameter is assigned and before the params object is applied,
     /// which is when a parameter still holds the value it had before the cascade.
