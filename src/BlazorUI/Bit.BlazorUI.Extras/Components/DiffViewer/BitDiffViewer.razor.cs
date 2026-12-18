@@ -8,20 +8,27 @@ namespace Bit.BlazorUI;
 /// the added, removed and changed lines marked and the changed words inside a changed line marked again.
 /// </summary>
 /// <remarks>
-/// The comparison is <see cref="BitDiff.Compare"/>'s, made in .NET as the viewer renders, and so are the highlighting and
-/// the rows. An interactive viewer virtualizes its lines (a <see cref="BitVirtualize{TItem}"/> of one row per line of the
+/// The comparison is <see cref="BitDiff.Compare"/>'s, made in .NET, and so are the highlighting and the rows. Two long
+/// texts (over 100,000 characters together) are compared and highlighted away from the render by an interactive viewer -
+/// on a thread of the pool on a server or in a Hybrid app, in slices the browser paints between on WebAssembly - which says
+/// "Comparing..." meanwhile, and keeps drawing the comparison before; newer texts cancel the comparison of older ones.
+/// An interactive viewer virtualizes its lines (a <see cref="BitVirtualize{TItem}"/> of one row per line of the
 /// comparison), so a long text draws only the rows in view - a prerendered one shows its first rows, and the rest as it
 /// turns interactive and is scrolled; each row is one line high (<see cref="LineHeight"/>), and each side scrolls sideways
-/// on its own, by the scroll bar under it. A viewer rendered by static SSR draws every row, with its long lines wrapped,
-/// and needs no script to be read.
+/// on its own, by the scroll bar under it, unless <see cref="WordWrap"/> wraps the lines. A viewer rendered by static SSR
+/// draws every row, with its long lines wrapped, and needs no script to be read.
 /// <br />
 /// The viewer is read-only: it shows the texts, never takes typing. Added and removed lines are said in words to a screen
 /// reader and drawn with a + or a - beside them, never by their color alone.
 /// </remarks>
 public partial class BitDiffViewer : BitComponentBase
 {
-    // A side longer than this is drawn plain: highlighting it would cost more than it is worth (BitCodeEditor's limit).
-    internal const int MaxHighlightLength = 2_000_000;
+    // The default of MaxHighlightLength: BitCodeEditor's limit.
+    internal const int DefaultMaxHighlightLength = 2_000_000;
+
+    // The length of the two texts together past which an interactive viewer compares and highlights them away from the
+    // render (about 2,500 lines of 40 characters): below it, the work takes a few milliseconds even on WebAssembly.
+    internal const int AwayLength = 100_000;
 
     // How many of a fold's lines a step down or up shows; a fold hiding no more than this shows them all at once.
     internal const int ExpandStep = 20;
@@ -38,13 +45,18 @@ public partial class BitDiffViewer : BitComponentBase
         "bit-dfv-met", "bit-dfv-lab", "bit-dfv-vrb",
     ];
 
-    // The comparison drawn and what it was made of.
+    // The comparison drawn and the texts it was made of.
     private BitDiffResult _result = BitDiff.Compare(null, null);
     private string? _comparedOriginal;
     private string? _comparedModified;
-    private BitDiffWhitespace _comparedWhitespace;
-    private bool _comparedIgnoreCase;
-    private bool _compared;
+    // What the latest comparison was asked for: its texts and options. A comparison made away from the render may still be
+    // making it, while the one drawn is older.
+    private string? _requestedOriginal;
+    private string? _requestedModified;
+    private BitDiffWhitespace _requestedWhitespace;
+    private bool _requestedIgnoreCase;
+    private long _requestedMaxCost;
+    private bool _requested;
     // A comparison not yet reported through OnChangesComputed, which is raised after the render that draws it.
     private BitDiffResult? _unreported;
 
@@ -52,6 +64,13 @@ public partial class BitDiffViewer : BitComponentBase
     private _BitDiffViewerSide _original = _BitDiffViewerSide.Empty;
     private _BitDiffViewerSide _modified = _BitDiffViewerSide.Empty;
     private string? _highlightedLanguage;
+    private int _highlightedMax;
+
+    // The work done away from the render for long texts - a comparison and the highlighting of its sides, or the
+    // highlighting alone - which newer work cancels, the task doing it, and whether it compares; none while null.
+    private CancellationTokenSource? _away;
+    private Task? _awayTask;
+    private bool _awayCompares;
 
     // The rows of the comparison in the View and the folding they were laid out for, the folds among them, and the first
     // row of each change.
@@ -96,8 +115,13 @@ public partial class BitDiffViewer : BitComponentBase
     private BitVirtualizeClassStyles _listClasses = new() { Item = "bit-dfv-row" };
     private BitVirtualizeClassStyles? _listStyles;
 
-    // Whether the viewer is rendered by static SSR, where every row is drawn and no script runs.
+    // Whether the viewer is rendered by static SSR, where every row is drawn and no script runs; and whether it is
+    // interactive, which a prerender is not either: only an interactive viewer works away from the render, as a render
+    // that is not would be sent before the work is done.
     private bool _static;
+    private bool _interactive;
+    // Whether the lines wrapped in the last render, whose scroll bars a switch adds or takes away.
+    private bool _drawnWrap;
     // The setup of the script, which a dispose waits for: it may still be loading the script.
     private Task? _setup;
     private DotNetObjectReference<BitDiffViewer>? _dotnetObj;
@@ -198,6 +222,24 @@ public partial class BitDiffViewer : BitComponentBase
     [Parameter, ResetClassBuilder, ResetStyleBuilder] public bool LineNumbers { get; set; } = true;
 
     /// <summary>
+    /// How much work the comparison of the lines may do before it settles for a simpler answer (the MaxCost of
+    /// <see cref="BitDiffOptions"/>): two long texts with little in common cost the most, and past the limit the rest of
+    /// them is shown as one changed block, with a notice saying so. Zero or less sets no limit.
+    /// <br />
+    /// The default value is <see cref="BitDiffOptions.DefaultMaxCost"/>, sized for a WebAssembly client; a viewer on a
+    /// server compares long texts away from the render, and can afford more.
+    /// </summary>
+    [Parameter] public long MaxCost { get; set; } = BitDiffOptions.DefaultMaxCost;
+
+    /// <summary>
+    /// The longest text, in characters, that is highlighted: a longer side is drawn as plain text, which keeps a very large
+    /// comparison quick to draw. Zero or less highlights a text of any length.
+    /// <br />
+    /// The default value is <strong>2,000,000</strong>.
+    /// </summary>
+    [Parameter] public int MaxHighlightLength { get; set; } = DefaultMaxHighlightLength;
+
+    /// <summary>
     /// The modified text: what the original became. Bind it (<c>@bind-Modified</c>) for the Revert of
     /// <see cref="Actions"/>, which changes it.
     /// </summary>
@@ -265,6 +307,14 @@ public partial class BitDiffViewer : BitComponentBase
     /// </summary>
     [Parameter] public BitDiffWhitespace Whitespace { get; set; }
 
+    /// <summary>
+    /// Wraps the long lines at the edge of their side rather than scrolling the side sideways: a row is then as high as the
+    /// longer of its two lines, and the list measures its rows as they are drawn.
+    /// <br />
+    /// The default value is <strong>false</strong>.
+    /// </summary>
+    [Parameter, ResetClassBuilder] public bool WordWrap { get; set; }
+
 
 
     /// <summary>
@@ -302,7 +352,7 @@ public partial class BitDiffViewer : BitComponentBase
     /// <see cref="ModifiedChanged"/>, and the texts are compared again. It works whatever <see cref="Actions"/> allows,
     /// and the focus stays where it is. Returns whether the text changed: not for an index with no change, nor for a
     /// Modified handed one way (with no ModifiedChanged), nor while another action is still handing its text out, which
-    /// would be undone by one built from the text before it. A text handed out stays changed, and counts, even when the
+    /// would be undone by one built from the text before it, nor while long texts are still being compared. A text handed out stays changed, and counts, even when the
     /// viewer is gone before it could compare the texts again.
     /// </summary>
     /// <param name="change">The index of the change in the Changes of the comparison, from 0.</param>
@@ -313,7 +363,7 @@ public partial class BitDiffViewer : BitComponentBase
     /// <see cref="OriginalChanged"/>, and the texts are compared again. It works whatever <see cref="Actions"/> allows,
     /// and the focus stays where it is. Returns whether the text changed: not for an index with no change, nor for an
     /// Original handed one way (with no OriginalChanged), nor while another action is still handing its text out, which
-    /// would be undone by one built from the text before it. A text handed out stays changed, and counts, even when the
+    /// would be undone by one built from the text before it, nor while long texts are still being compared. A text handed out stays changed, and counts, even when the
     /// viewer is gone before it could compare the texts again.
     /// </summary>
     /// <param name="change">The index of the change in the Changes of the comparison, from 0.</param>
@@ -373,6 +423,9 @@ public partial class BitDiffViewer : BitComponentBase
 
     private bool BothEmpty => _result.OriginalLines.Count == 0 && _result.ModifiedLines.Count == 0;
 
+    // Whether newer texts are being compared away from the render: the comparison drawn meanwhile is the one before them.
+    private bool Comparing => _away is not null && _awayCompares;
+
     private string GridLabel => AriaLabel ?? string.Format(CultureInfo.CurrentCulture, Words.Comparison,
                                                            OriginalTitle ?? Words.Original, ModifiedTitle ?? Words.Modified);
 
@@ -390,6 +443,8 @@ public partial class BitDiffViewer : BitComponentBase
     {
         get
         {
+            if (Comparing) return Words.Comparing;
+
             if (_result.Identical) return NoChangesText ?? Words.NoChanges;
 
             var summary = $"{ChangeCountText}, {LineCountsText}.";
@@ -410,6 +465,8 @@ public partial class BitDiffViewer : BitComponentBase
         parts.Add(View == BitDiffView.Inline ? "bit-dfv-inl" : "bit-dfv-sbs");
 
         parts.Add(LineNumbers is false, "bit-dfv-nln");
+
+        parts.Add(WordWrap, "bit-dfv-wrp");
     }
 
     protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
@@ -427,7 +484,9 @@ public partial class BitDiffViewer : BitComponentBase
     {
         // Of the two renders that are not interactive, a static one has no render mode, and a prerender has the one of the
         // interactive render that follows it, which draws the rest of the rows.
-        _static = IsStaticRender(_js) && AssignedRenderMode is null;
+        var notInteractive = IsStaticRender(_js);
+        _static = notInteractive && AssignedRenderMode is null;
+        _interactive = notInteractive is false;
 
         base.OnInitialized();
     }
@@ -439,6 +498,14 @@ public partial class BitDiffViewer : BitComponentBase
         Highlight();
 
         LayOutRows();
+
+        // The bars of the side scroll come and go with the wrapping: the offsets the script set for the old ones are taken
+        // back after the render that draws the new ones (or none).
+        if (_drawnWrap != WordWrap)
+        {
+            _drawnWrap = WordWrap;
+            _resyncScroll = true;
+        }
 
         _listClasses = new() { Item = Classes?.Row is { Length: > 0 } row ? $"bit-dfv-row {row}" : "bit-dfv-row" };
         _listStyles = Styles?.Row is { Length: > 0 } style ? new() { Item = style } : null;
@@ -483,6 +550,9 @@ public partial class BitDiffViewer : BitComponentBase
     {
         if (IsDisposed || disposing is false) return;
 
+        // Nothing is left to draw the work done away from the render in.
+        CancelAway();
+
         // The script's listeners still call back through the reference until they are removed.
         await _dotnetObj.DisposeAfterAsync(async () =>
         {
@@ -504,38 +574,179 @@ public partial class BitDiffViewer : BitComponentBase
 
 
     // Compares the texts again only when they or the options changed: a viewer re-rendered by its parent keeps its
-    // comparison.
+    // comparison. Long texts are compared away from the render by an interactive viewer, which draws the comparison before
+    // them until it is done; newer texts cancel it.
     private void Compare()
     {
-        if (_compared &&
-            string.Equals(_comparedOriginal, Original, StringComparison.Ordinal) &&
-            string.Equals(_comparedModified, Modified, StringComparison.Ordinal) &&
-            _comparedWhitespace == Whitespace &&
-            _comparedIgnoreCase == IgnoreCase) return;
+        var maxCost = MaxCost;
+        if (_requested &&
+            string.Equals(_requestedOriginal, Original, StringComparison.Ordinal) &&
+            string.Equals(_requestedModified, Modified, StringComparison.Ordinal) &&
+            _requestedWhitespace == Whitespace &&
+            _requestedIgnoreCase == IgnoreCase &&
+            _requestedMaxCost == maxCost) return;
 
-        _compared = true;
-        _comparedOriginal = Original;
-        _comparedModified = Modified;
-        _comparedWhitespace = Whitespace;
-        _comparedIgnoreCase = IgnoreCase;
+        _requested = true;
+        _requestedOriginal = Original;
+        _requestedModified = Modified;
+        _requestedWhitespace = Whitespace;
+        _requestedIgnoreCase = IgnoreCase;
+        _requestedMaxCost = maxCost;
 
-        _result = BitDiff.Compare(Original, Modified, new BitDiffOptions { Whitespace = Whitespace, IgnoreCase = IgnoreCase });
-        _unreported = _result;
+        // Whatever is still being done for older texts would be drawn over these.
+        CancelAway();
+
+        var options = new BitDiffOptions { Whitespace = Whitespace, IgnoreCase = IgnoreCase, MaxCost = maxCost };
+
+        if (IsLong(Original, Modified))
+        {
+            StartAway(compare: true, Original, Modified, options);
+            return;
+        }
+
+        Draw(BitDiff.Compare(Original, Modified, options), Original, Modified);
+    }
+
+    // The comparison to draw, and the texts it was made of.
+    private void Draw(BitDiffResult result, string? original, string? modified)
+    {
+        _result = result;
+        _comparedOriginal = original;
+        _comparedModified = modified;
+        _unreported = result;
 
         // The gutter is as wide as the longest line number of either text.
         ClassBuilder.Reset();
         StyleBuilder.Reset();
     }
 
-    // Each side is highlighted whole, once per comparison and language, so a comment opened on one line still colors the
-    // lines after it; the spans are then cut at the line ends as the rows are drawn.
+    // Each side is highlighted whole, once per comparison, language and limit, so a comment opened on one line still colors
+    // the lines after it; the spans are then cut at the line ends as the rows are drawn. Long texts are highlighted away
+    // from the render by an interactive viewer, which draws them as they were meanwhile; a comparison under way highlights
+    // what it compares, and highlights it again if the language or the limit changed before it was done.
     private void Highlight()
     {
-        if (ReferenceEquals(_original.Result, _result) && string.Equals(_highlightedLanguage, Language, StringComparison.Ordinal)) return;
+        if (_away is not null) return;
+
+        var max = MaxHighlightLength;
+        if (ReferenceEquals(_original.Result, _result) && string.Equals(_highlightedLanguage, Language, StringComparison.Ordinal) &&
+            _highlightedMax == max) return;
+
+        if (IsLong(_comparedOriginal, _comparedModified))
+        {
+            StartAway(compare: false, _comparedOriginal, _comparedModified, null);
+            return;
+        }
 
         _highlightedLanguage = Language;
-        _original = _BitDiffViewerSide.Create(_result, _result.OriginalLines, _result.OriginalEndsWithNewline, Language, original: true);
-        _modified = _BitDiffViewerSide.Create(_result, _result.ModifiedLines, _result.ModifiedEndsWithNewline, Language, original: false);
+        _highlightedMax = max;
+        _original = _BitDiffViewerSide.Create(_result, _result.OriginalLines, _result.OriginalEndsWithNewline, Language, max, original: true);
+        _modified = _BitDiffViewerSide.Create(_result, _result.ModifiedLines, _result.ModifiedEndsWithNewline, Language, max, original: false);
+    }
+
+    // Whether the texts are long enough to be worked on away from the render, which only an interactive viewer does.
+    private bool IsLong(string? original, string? modified) =>
+        _interactive && (long)(original?.Length ?? 0) + (modified?.Length ?? 0) > AwayLength;
+
+    private void StartAway(bool compare, string? original, string? modified, BitDiffOptions? options)
+    {
+        var cts = new CancellationTokenSource();
+        _away = cts;
+        _awayCompares = compare;
+        _awayTask = WorkAwayAsync(compare ? null : _result, original, modified, options, Language, MaxHighlightLength, cts);
+    }
+
+    private void CancelAway()
+    {
+        if (_away is not { } cts) return;
+
+        _away = null;
+        _awayTask = null;
+        cts.Cancel();
+        cts.Dispose();
+    }
+
+    // Compares long texts (unless the comparison is given) and highlights their sides away from the render: on a thread of
+    // the pool where there is one, and on WebAssembly, which has one thread, in slices - the comparison, then each side's
+    // highlighting - with a pause before each, in which the browser paints. The comparison of the lines is the longest
+    // slice, and the MaxCost bounds it. Only the latest work is drawn: newer work cancels this, and what it finds after
+    // being canceled is dropped.
+    private async Task WorkAwayAsync(BitDiffResult? given, string? original, string? modified, BitDiffOptions? options,
+                                     string? language, int max, CancellationTokenSource cts)
+    {
+        var token = cts.Token;
+
+        try
+        {
+            BitDiffResult result;
+            _BitDiffViewerSide originalSide, modifiedSide;
+
+            if (OperatingSystem.IsBrowser())
+            {
+                await Task.Delay(1, token);
+                result = given ?? BitDiff.Compare(original, modified, options, token);
+
+                await Task.Delay(1, token);
+                originalSide = _BitDiffViewerSide.Create(result, result.OriginalLines, result.OriginalEndsWithNewline, language, max, original: true);
+
+                await Task.Delay(1, token);
+                modifiedSide = _BitDiffViewerSide.Create(result, result.ModifiedLines, result.ModifiedEndsWithNewline, language, max, original: false);
+            }
+            else
+            {
+                (result, originalSide, modifiedSide) = await Task.Run(() =>
+                {
+                    var r = given ?? BitDiff.Compare(original, modified, options, token);
+                    token.ThrowIfCancellationRequested();
+                    var o = _BitDiffViewerSide.Create(r, r.OriginalLines, r.OriginalEndsWithNewline, language, max, original: true);
+                    token.ThrowIfCancellationRequested();
+                    var m = _BitDiffViewerSide.Create(r, r.ModifiedLines, r.ModifiedEndsWithNewline, language, max, original: false);
+                    return (r, o, m);
+                }, token);
+            }
+
+            await InvokeAsync(() =>
+            {
+                if (token.IsCancellationRequested || ReferenceEquals(_away, cts) is false || IsDisposed) return;
+
+                _away = null;
+                _awayTask = null;
+                cts.Dispose();
+
+                if (given is null)
+                {
+                    Draw(result, original, modified);
+                }
+
+                _original = originalSide;
+                _modified = modifiedSide;
+                _highlightedLanguage = language;
+                _highlightedMax = max;
+
+                // The language or the limit changed while the work was being done: the sides are highlighted again.
+                Highlight();
+                LayOutRows();
+                StateHasChanged();
+            });
+        }
+        catch (OperationCanceledException) { } // newer work took its place, or the viewer is gone
+        catch (ObjectDisposedException) when (token.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            // A viewer gone has nowhere to report it; nothing awaits this task.
+            if (IsDisposed) return;
+
+            await InvokeAsync(() =>
+            {
+                if (ReferenceEquals(_away, cts) is false) return;
+
+                _away = null;
+                _awayTask = null;
+                cts.Dispose();
+            });
+
+            await DispatchExceptionAsync(ex);
+        }
     }
 
     // One row per line of the comparison. Side by side, a change's lines are paired, a removed line opposite an added one,
@@ -836,7 +1047,7 @@ public partial class BitDiffViewer : BitComponentBase
     // are not compared again yet, so a second one would be built from the same old text and undo the first - it is refused.
     private async Task<bool> ActAsync(BitDiffResult result, int index, bool revert, bool focus)
     {
-        if (_acting || _static || IsDisposed || ReferenceEquals(result, _result) is false) return false;
+        if (_acting || Comparing || _static || IsDisposed || ReferenceEquals(result, _result) is false) return false;
         if (index < 0 || index >= result.Changes.Count) return false;
 
         var change = result.Changes[index];
@@ -858,6 +1069,15 @@ public partial class BitDiffViewer : BitComponentBase
 
             // A bound text has been handed back by now, and compared; an unset one is compared here.
             Compare();
+
+            // Long texts are compared away from the render: the action is done once they are drawn, which keeps what was
+            // shown of the folds too.
+            if (_awayTask is { } away)
+            {
+                await away;
+                if (IsDisposed) return true;
+            }
+
             Highlight();
             LayOutRows();
         }
@@ -867,7 +1087,8 @@ public partial class BitDiffViewer : BitComponentBase
             _acting = false;
         }
 
-        var row = RowOfOriginalLine(change.OriginalStart);
+        // Newer texts the app handed in meanwhile are still being compared: their rows are not known yet.
+        var row = Comparing ? -1 : RowOfOriginalLine(change.OriginalStart);
         if (row >= 0)
         {
             _currentRow = row;
@@ -943,7 +1164,8 @@ public partial class BitDiffViewer : BitComponentBase
 
         // The first row of a change carries its buttons, where Actions asks for them: the Take in the original's text (it
         // changes the original), the Revert in the modified's (it changes the modified), and both in the one text inline.
-        var first = _static is false && row.Change >= 0 && _changeRows[row.Change] == row.Index;
+        // None while newer texts are compared: the changes drawn are not theirs, and an action on one is refused.
+        var first = _static is false && Comparing is false && row.Change >= 0 && _changeRows[row.Change] == row.Index;
         var take = first && CanTake ? row.Change : -1;
         var revert = first && CanRevert ? row.Change : -1;
 

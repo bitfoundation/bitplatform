@@ -58,8 +58,8 @@
                        appended to its own). *@
                     <div @key="GetItemKeyAt(index, hasItem, item)"
                          role="@ItemRole"
-                         aria-setsize="@(ItemRole.HasValue() ? GetSetSize().ToString(System.Globalization.CultureInfo.InvariantCulture) : null)"
-                         aria-posinset="@(ItemRole.HasValue() ? index + 1 : null)"
+                         aria-setsize="@(ItemsTakeSetPosition ? GetSetSize().ToString(System.Globalization.CultureInfo.InvariantCulture) : null)"
+                         aria-posinset="@(ItemsTakeSetPosition ? index + 1 : null)"
                          aria-busy="@(hasItem ? null : "true")"
                          @attributes="attributes"
                          class="bit-vir-itm@(Dynamic ? null : " bit-vir-fix") @Classes?.Item @GetAttributeText(attributes, "class")"

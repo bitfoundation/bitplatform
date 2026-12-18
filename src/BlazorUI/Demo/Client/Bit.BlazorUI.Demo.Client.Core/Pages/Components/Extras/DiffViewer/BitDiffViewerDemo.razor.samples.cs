@@ -147,6 +147,24 @@ private BitDiffViewer textViewer = default!;
 private string? changeText;";
 
     private readonly string example14RazorCode = @"
+<BitCheckbox @bind-Value=""wordWrap"" Label=""WordWrap"" />
+
+<BitDiffViewer Original=""@longOriginal"" Modified=""@longModified"" WordWrap=""wordWrap"" />";
+    private readonly string example14CsharpCode = LongTexts + @"
+
+private bool wordWrap = true;";
+
+    private readonly string example15RazorCode = @"
+<BitDiffViewer Original=""@scrambledOriginal"" Modified=""@scrambledModified"" MaxCost=""2000"" />
+
+<BitDiffViewer Original=""@codeOriginal"" Modified=""@codeModified"" Language=""csharp"" MaxHighlightLength=""100"" />";
+    private readonly string example15CsharpCode = CodeTexts + @"
+
+// 200 lines, each one of five, in two orders: too different to compare in full within a MaxCost of 2,000.
+private static readonly string scrambledOriginal = string.Concat(Enumerable.Range(0, 200).Select(i => $""item {i % 5}\n""));
+private static readonly string scrambledModified = string.Concat(Enumerable.Range(0, 200).Select(i => $""item {(i * 3 + 1) % 5}\n""));";
+
+    private readonly string example16RazorCode = @"
 <style>
     .custom-header {
         text-transform: uppercase;
@@ -167,13 +185,13 @@ private string? changeText;";
                OriginalTitle=""before""
                ModifiedTitle=""after""
                Classes=""@(new() { Header = ""custom-header"", Text = ""custom-text"" })"" />";
-    private readonly string example14CsharpCode = BasicTexts;
+    private readonly string example16CsharpCode = BasicTexts;
 
-    private readonly string example15RazorCode = @"
+    private readonly string example17RazorCode = @"
 <div dir=""rtl"">
     <BitDiffViewer Original=""@rtlOriginal"" Modified=""@rtlModified"" OriginalTitle=""نسخه قبلی"" ModifiedTitle=""نسخه جدید"" Dir=""BitDir.Rtl"" />
 </div>";
-    private readonly string example15CsharpCode = @"
+    private readonly string example17CsharpCode = @"
 private const string rtlOriginal = ""سلام دنیا\nخط دوم\n"";
 private const string rtlModified = ""سلام دنیای زیبا\nخط دوم\nخط سوم\n"";";
 }

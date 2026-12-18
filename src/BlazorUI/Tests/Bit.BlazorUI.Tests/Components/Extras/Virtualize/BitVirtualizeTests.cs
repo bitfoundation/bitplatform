@@ -403,6 +403,33 @@ public class BitVirtualizeTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitVirtualizeShouldGiveASetPositionOnlyToTheRolesThatTakeOne()
+    {
+        // An article of a feed is in a set...
+        var component = RenderList(10, 50, p =>
+        {
+            p.Add(x => x.Role, "feed");
+            p.Add(x => x.ItemRole, "article");
+        });
+        Assert.AreEqual("10", component.Find(".bit-vir-itm").GetAttribute("aria-setsize"));
+        Assert.AreEqual("1", component.Find(".bit-vir-itm").GetAttribute("aria-posinset"));
+
+        // ... a row of a grid is not (its aria-rowindex says where it is, against the grid's aria-rowcount) ...
+        component.Render(p =>
+        {
+            p.Add(x => x.Role, "grid");
+            p.Add(x => x.ItemRole, "row");
+        });
+        Assert.IsFalse(component.Find(".bit-vir-itm").HasAttribute("aria-setsize"));
+        Assert.IsFalse(component.Find(".bit-vir-itm").HasAttribute("aria-posinset"));
+
+        // ... and a row of a treegrid is.
+        component.Render(p => p.Add(x => x.Role, "treegrid"));
+        Assert.AreEqual("10", component.Find(".bit-vir-itm").GetAttribute("aria-setsize"));
+        Assert.AreEqual("1", component.Find(".bit-vir-itm").GetAttribute("aria-posinset"));
+    }
+
+    [TestMethod]
     public void BitVirtualizeShouldHideSpacerAndBlockFromAssistiveTechnologies()
     {
         var component = RenderList(10, 50);

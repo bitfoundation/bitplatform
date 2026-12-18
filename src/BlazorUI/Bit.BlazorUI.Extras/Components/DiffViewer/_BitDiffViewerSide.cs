@@ -59,7 +59,7 @@ internal sealed class _BitDiffViewerSide
     public bool NotesNoNewline { get; }
 
     public static _BitDiffViewerSide Create(BitDiffResult result, IReadOnlyList<string> lines, bool endsWithNewline,
-                                            string? language, bool original)
+                                            string? language, int maxHighlightLength, bool original)
     {
         var count = lines.Count;
         var starts = new int[count];
@@ -85,7 +85,8 @@ internal sealed class _BitDiffViewerSide
             }
         }
 
-        var tokens = count == 0 || length - 1 > BitDiffViewer.MaxHighlightLength || string.IsNullOrWhiteSpace(language)
+        // Past the limit (zero or less sets none), the side is drawn plain.
+        var tokens = count == 0 || (maxHighlightLength > 0 && length - 1 > maxHighlightLength) || string.IsNullOrWhiteSpace(language)
             ? []
             : BitCodeHighlighter.Highlight(string.Join('\n', lines), language);
 

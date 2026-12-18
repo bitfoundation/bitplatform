@@ -16,17 +16,18 @@
 //   --bit-DiffViewer-fold-color                 text color of a fold and its buttons          (default: $clr-fg-sec)
 //   --bit-DiffViewer-action-background          background of the Revert and Take buttons of a change (default: $clr-bg-pri)
 //   --bit-DiffViewer-action-color               text color of the Revert and Take buttons     (default: $clr-pri-fg)
-//   --bit-DiffViewer-added-background           tint of an added line                         (default: 14% of $clr-suc)
-//   --bit-DiffViewer-removed-background         tint of a removed line                        (default: 14% of $clr-err)
-//   --bit-DiffViewer-added-word-background      tint of a changed word in an added line       (default: 32% of $clr-suc)
-//   --bit-DiffViewer-removed-word-background    tint of a changed word in a removed line      (default: 32% of $clr-err)
+//   --bit-DiffViewer-added-background           tint of an added line                         (default: 10% of $clr-suc)
+//   --bit-DiffViewer-removed-background         tint of a removed line                        (default: 10% of $clr-err)
+//   --bit-DiffViewer-added-word-background      tint of a changed word in an added line, drawn in the text color (default: 32% of $clr-suc)
+//   --bit-DiffViewer-removed-word-background    tint of a changed word in a removed line, drawn in the text color (default: 32% of $clr-err)
 //   --bit-DiffViewer-filler-background          the empty side opposite a line the other side has alone (default: 4% of $clr-fg-pri)
 //   --bit-DiffViewer-added-marker-color         the + beside an added line, and the count of the added lines (default: $clr-suc-fg)
 //   --bit-DiffViewer-removed-marker-color       the - beside a removed line, and the count of the removed lines (default: $clr-err-fg)
 //
 // The syntax colors are BitCodeBlock's and BitCodeEditor's: each kind of token a theme role's "-fg" color, legible on the
-// page in the light and in the dark scheme alike, or one of the neutral text colors. Set any of them to restyle that kind
-// of token alone:
+// page in the light and in the dark scheme alike, or one of the neutral text colors, and at 4.5:1 over the tints of the
+// lines too. A changed word is drawn in the text color instead: no role's color keeps 4.5:1 over a tint strong enough to
+// mark the word in every preset (a type's green over an added word's). Set any of them to restyle that kind of token alone:
 //   --bit-DiffViewer-keyword-color              keywords                                      (default: $clr-pri-fg)
 //   --bit-DiffViewer-type-color                 type names, lifetimes and labels              (default: $clr-suc-fg)
 //   --bit-DiffViewer-string-color               string and character literals                 (default: $clr-swr-fg)
@@ -183,12 +184,15 @@ $dfv-number-width: calc(var(--bit-dfv-gw, 1ch) + 4ch);
 }
 
 .bit-dfv-noc,
+.bit-dfv-ntc,
 .bit-dfv-emp {
     font-family: $tg-font-family;
     color: var(--bit-DiffViewer-header-color, #{$clr-fg-sec});
 }
 
-.bit-dfv-noc {
+// The notes above the lines: no changes, comparing long texts, a simplified comparison.
+.bit-dfv-noc,
+.bit-dfv-ntc {
     flex-shrink: 0;
     font-size: $tg-fs-xs;
     padding: spacing(0.5) spacing(1);
@@ -212,11 +216,14 @@ $dfv-number-width: calc(var(--bit-dfv-gw, 1ch) + 4ch);
 .bit-dfv-stl {
     overflow-y: auto;
     overflow-x: hidden;
+}
 
-    > .bit-dfv-row {
-        white-space: pre-wrap;
-        overflow-wrap: anywhere;
-    }
+// A long line wraps at the edge of its side, its row growing with it: rendered statically, and with WordWrap, where the
+// list measures each row it draws.
+.bit-dfv-stl > .bit-dfv-row,
+.bit-dfv-wrp .bit-dfv-row {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
 }
 
 .bit-dfv-row {
@@ -355,22 +362,33 @@ $dfv-number-width: calc(var(--bit-dfv-gw, 1ch) + 4ch);
 }
 
 .bit-dfv-rem {
-    background-color: var(--bit-DiffViewer-removed-background, #{translucent($clr-err, 14%)});
+    background-color: var(--bit-DiffViewer-removed-background, #{translucent($clr-err, 10%)});
 }
 
 .bit-dfv-add {
-    background-color: var(--bit-DiffViewer-added-background, #{translucent($clr-suc, 14%)});
+    background-color: var(--bit-DiffViewer-added-background, #{translucent($clr-suc, 10%)});
 }
 
 .bit-dfv-fil {
     background-color: var(--bit-DiffViewer-filler-background, #{translucent($clr-fg-pri, 4%)});
 }
 
+// Wrapped lines have no side scroll: an offset the script set before the wrapping is not drawn.
+.bit-dfv-wrp .bit-dfv-cel > .bit-dfv-cod {
+    margin-inline-start: 0;
+}
+
 // A changed word: its tint, and the ins or del it is wrapped in, which some screen readers announce, without the
-// underline or the line through the browser draws for them.
+// underline or the line through the browser draws for them. It is drawn in the text color, its tokens too: their syntax
+// colors fall under 4.5:1 over the word's stronger tint.
 .bit-dfv-wrd {
     text-decoration: none;
     border-radius: $shp-radius-xs;
+    color: var(--bit-DiffViewer-color, #{$clr-fg-pri});
+
+    > span {
+        color: inherit;
+    }
 }
 
 .bit-dfv-rem .bit-dfv-wrd {
@@ -389,13 +407,15 @@ $dfv-number-width: calc(var(--bit-dfv-gw, 1ch) + 4ch);
     -webkit-user-select: none;
 }
 
-// The Revert and Take buttons of a change, at the end of its first row's text, over the text they cover.
+// The Revert and Take buttons of a change, at the end of its first row's text, over the text they cover: as high as a line,
+// on the first one of a row whose line wraps.
 .bit-dfv-acs {
     display: flex;
     gap: spacing(0.5);
     position: absolute;
-    inset-block: 1px;
+    inset-block-start: 1px;
     inset-inline-end: spacing(0.5);
+    height: calc(var(--bit-dfv-lh, 20px) - 2px);
 }
 
 // The hover moves the variable the background is painted from rather than the paint, so a button an app restyles through

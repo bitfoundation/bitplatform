@@ -237,7 +237,9 @@ public partial class BitVirtualize<TItem> : BitComponentBase
     [Parameter] public Func<TItem, object>? ItemKey { get; set; }
 
     /// <summary>
-    /// The ARIA role of each item element.
+    /// The ARIA role of each item element. An item of a role ARIA gives a place in a set (listitem, option, article,
+    /// treeitem, a row of a treegrid, ...) says where it is in the whole set (aria-setsize, aria-posinset); the row of a
+    /// grid or a table does not, and says it through an aria-rowindex the ItemAttributes write.
     /// </summary>
     [Parameter] public string? ItemRole { get; set; } = "listitem";
 
@@ -992,6 +994,13 @@ public partial class BitVirtualize<TItem> : BitComponentBase
 
     // An unknown size of the set is -1 for assistive technologies.
     private int GetSetSize() => AwaitsFirstWindow() ? -1 : _itemCount;
+
+    // Whether the items say where they are in the set (aria-setsize, aria-posinset): only the roles ARIA takes them on do,
+    // and a row only in a treegrid. A grid's or a table's row says it with aria-rowindex instead, which its ItemAttributes
+    // write, as the size of the set is the container's aria-rowcount.
+    private bool ItemsTakeSetPosition => ItemRole is "listitem" or "option" or "article" or "treeitem" or "menuitem" or "menuitemcheckbox"
+                                                  or "menuitemradio" or "radio" or "tab" or "comment"
+                                         || (ItemRole is "row" && Role is "treegrid");
 
     private float FixedSize => ItemSize >= 1 ? ItemSize : 1f;
 

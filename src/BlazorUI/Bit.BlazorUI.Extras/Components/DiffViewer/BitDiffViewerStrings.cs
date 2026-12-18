@@ -13,6 +13,12 @@ public class BitDiffViewerStrings
     public string Added { get; set; } = "added";
 
     /// <summary>
+    /// What the viewer says above the lines when the texts differ too much to be compared in full within the MaxCost of
+    /// the viewer, and part of them is shown as one changed block.
+    /// </summary>
+    public string Approximate { get; set; } = "Showing a simplified comparison: the texts differ too much to compare them line by line in full.";
+
+    /// <summary>
     /// What a move to a change announces, with its number ({0}), the number of the changes ({1}) and its lines ({2}).
     /// </summary>
     public string ChangeAnnouncement { get; set; } = "Change {0} of {1}: {2}.";
@@ -25,6 +31,11 @@ public class BitDiffViewerStrings
 
     /// <summary>What a change taken into the original announces, with its number ({0}).</summary>
     public string ChangeTaken { get; set; } = "Change {0} taken into the original.";
+
+    /// <summary>
+    /// What the viewer says above the lines while it compares long texts away from the render, before it draws them.
+    /// </summary>
+    public string Comparing { get; set; } = "Comparing...";
 
     /// <summary>
     /// The name of the comparison for screen readers, with the names of the original ({0}) and the modified ({1}) text,
