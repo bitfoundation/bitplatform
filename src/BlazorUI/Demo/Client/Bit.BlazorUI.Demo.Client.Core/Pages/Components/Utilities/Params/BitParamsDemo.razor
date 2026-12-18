@@ -6,7 +6,7 @@
 
 <DemoPage Name="Params"
           Description="BitParams cascades shared default parameters to every bit BlazorUI component in a subtree, so a toolbar, a form or a whole app sets them once. Each component reads the params object of its own type (BitButtonParams, BitTagParams, ...), and a parameter it sets itself always wins, except Classes and Styles, which merge with the params object's part by part."
-          Notes="A params object fills in only what a component leaves unset, one parameter at a time. Classes and Styles are merged part by part instead: for a part both set, the params object's class or style comes first and the component's own after - for a component another one renders too, like the button of a BitCopyButton. Class and Style are not merged: a component's own replaces the params object's. To keep a part of the page out of the params object's classes, set its own Classes on a nested BitParams. BitParams re-reads its objects on every render and tells the components below only when a value actually changed, so rebuilding the list inline or changing a property of one of its objects is fine; a parameter an object stops setting goes back to what the component held before. For values of your own, use BitCascadingValueProvider."
+          Notes="A params object fills in only what a component leaves unset, one parameter at a time. Classes and Styles are merged part by part instead: for a part both set, the params object's class or style comes first and the component's own after - for a component another one renders too, like the button of a BitCopyButton. Class and Style are not merged: a component's own replaces the params object's. To keep a part of the page out of the params object's classes, set its own Classes on a nested BitParams. BitParams re-reads its objects on every render and tells the components below only when a value actually changed, so rebuilding the list inline or changing a property of one of its objects is fine; a parameter an object stops setting goes back to what the component held before. A BitDeferredParams is made once and compared as the very same object, so hand a new one to change what it makes. A BitParams cascades one BitParamsScope, which every component takes its params object from: a component of your own that does not derive from BitComponentBase takes it as [CascadingParameter] BitParamsScope? ParamsScope and asks ParamsScope?.Get<MyParams>(MyParams.ParamName). For values of your own, use BitCascadingValueProvider."
           Parameters="componentParameters"
           SubClasses="componentSubClasses"
           SubEnums="componentSubEnums"
@@ -73,6 +73,28 @@
                     </BitStack>
                 </BitParams>
             </BitStack>
+        </BitParams>
+    </DemoExample>
+
+    <DemoExample Title="Deferred" RazorCode="@example4RazorCode" CsharpCode="@example4CsharpCode" Id="example4">
+        <div>
+            A <b>BitDeferredParams</b> makes its params object only when the first component reading it renders - here, once the section is shown - so a BitParams can hold the params of every component an app uses and build only the ones its pages render.
+            Given the ParamName alone, it does not touch the params type until then: an app sets the params of a component whose assembly Blazor WebAssembly loads lazily (BlazorWebAssemblyLazyLoad), like the BitMarkdownViewer of Bit.BlazorUI.Extras, in a BitParams it renders at startup.
+        </div>
+        <br />
+        <BitToggle @bind-Value="showDeferred" Label="Show the section" Inline />
+        <br />
+        <BitParams Parameters="deferredParams">
+            @if (showDeferred)
+            {
+                <BitStack Gap="1rem">
+                    <BitStack Horizontal Wrap VerticalAlign="BitAlignment.Center">
+                        <BitButton>Publish</BitButton>
+                        <BitButton>Schedule</BitButton>
+                    </BitStack>
+                    <BitMarkdownViewer Markdown="@("**Release notes** take their look from a params object made only now.")" />
+                </BitStack>
+            }
         </BitParams>
     </DemoExample>
 </DemoPage>

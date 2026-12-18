@@ -44,8 +44,9 @@ page) are `BlazorWebAssemblyLazyLoad` assemblies, and nothing of the AI packages
 boot configuration lists them as lazy, that the publish still keeps the chat's stylesheets, modules, boot module,
 initializer and glyph font, and - with `RUN_BROWSER_TESTS=1` - that the app starts without downloading any of the AI
 assemblies, its on-demand modules or its font (only the boot module and the modules it imports, `BitAiScrollStops.js`,
-load at startup), and that once the chat opens they come, the chat is styled and answers, and its copy
-button draws its glyph and reaches its script.
+load at startup), though the `BitParams` it starts with lists the chat's params object by its name alone in a
+`BitDeferredParams`, and that once the chat opens they come, the chat takes that params object, is styled and answers, and
+its copy button draws its glyph and reaches its script.
 
 `LazyScriptsTrimmingTests` publishes both apps with `BitBlazorUILazyScripts`: one module per script and the boot modules
 instead of the bundles, trimmed to what the app can reach, and - with `RUN_BROWSER_TESTS=1` - runs them (the WebAssembly

@@ -25,7 +25,7 @@ public partial class BitParamsDemo
             Name = "Parameters",
             Type = "IEnumerable<IBitComponentParams>?",
             DefaultValue = "null",
-            Description = "The params objects to provide, one per component type (BitButtonParams, BitTagParams, ...). A later or nested object of the same type only replaces the parameters it sets.",
+            Description = "The params objects to provide, one per component type (BitButtonParams, BitTagParams, ...), each as it is or in a BitDeferredParams that makes it only when a component asks for it. A later or nested object of the same type only replaces the parameters it sets.",
             LinkType = LinkType.Link,
             Href = "#component-params",
         },
@@ -45,7 +45,7 @@ public partial class BitParamsDemo
                     Name = "Name",
                     Type = "string",
                     DefaultValue = "",
-                    Description = "The cascading name the component reads the params object by (its ParamName constant).",
+                    Description = "The name the component reads the params object by (its ParamName constant).",
                 }
             ]
         },
@@ -155,6 +155,38 @@ public partial class BitParamsDemo
                 }
             ]
         },
+        new()
+        {
+            Id = "deferred-params",
+            Title = "BitDeferredParams",
+            Description = "A params object made by its factory only when the first component reading it asks for it, and only once. new BitDeferredParams<TParams>(() => new TParams { ... }) reads the name off the type; new BitDeferredParams(TParams.ParamName, () => new TParams { ... }) takes the name alone, so the method that lists it does not need the assembly of TParams: use it for a component whose assembly is loaded lazily.",
+            Parameters =
+            [
+                new()
+                {
+                    Name = "Name",
+                    Type = "string",
+                    DefaultValue = "",
+                    Description = "The name of the params object the factory makes, which the components reading it ask for.",
+                }
+            ]
+        },
+        new()
+        {
+            Id = "params-scope",
+            Title = "BitParamsScope",
+            Description = "What a BitParams cascades: the params objects in effect under it, each merged the first time a component asks for it. A component of your own that does not derive from BitComponentBase takes it as a [CascadingParameter] and asks it for its params object.",
+            Parameters =
+            [
+                new()
+                {
+                    Name = "Get<TParams>(string? name)",
+                    Type = "TParams?",
+                    DefaultValue = "",
+                    Description = "The params object a component reading a TParams by the given name takes: the one of the nearest BitParams holding one, merged over its ancestors' one, or null when there is none.",
+                }
+            ]
+        },
     ];
 
     // BitParams inherits no BitComponentBase, so the page shows no table of its own of the two enums
@@ -182,5 +214,16 @@ public partial class BitParamsDemo
     private readonly List<IBitComponentParams> dangerParams =
     [
         new BitButtonParams { Color = BitColor.Error },
+    ];
+
+    private bool showDeferred;
+
+    private readonly List<IBitComponentParams> deferredParams =
+    [
+        new BitDeferredParams<BitButtonParams>(() => new() { Variant = BitVariant.Outline, Color = BitColor.Secondary }),
+        new BitDeferredParams(BitMarkdownViewerParams.ParamName, () => new BitMarkdownViewerParams
+        {
+            Style = "border-inline-start: 3px solid var(--bit-clr-pri); padding-inline-start: 0.5rem"
+        }),
     ];
 }
