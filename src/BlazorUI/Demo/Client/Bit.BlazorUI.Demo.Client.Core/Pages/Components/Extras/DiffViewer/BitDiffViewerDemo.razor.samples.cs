@@ -83,11 +83,7 @@ private bool ignoreCase;";
 
     private readonly string example8RazorCode = @"
 <BitDiffViewer Original=""@longOriginal"" Modified=""@longModified"" />";
-    private readonly string example8CsharpCode = @"
-private static readonly string longOriginal = string.Concat(Enumerable.Range(1, 10_000).Select(i => $""Line {i}: the quick brown fox jumps over the lazy dog, and then runs a long way off to the end of this rather long line.\n""));
-private static readonly string longModified = longOriginal.Replace(""Line 120: the quick"", ""Line 120: the slow"")
-                                                          .Replace(""Line 4000: "", ""Line 4000 (edited): "")
-                                                          .Replace(""Line 9990: the quick brown fox"", ""Line 9990: a new line\nLine 9990: the quick brown fox"");";
+    private readonly string example8CsharpCode = LongTexts;
 
     private readonly string example9RazorCode = @"
 <BitDiffViewer Original=""@codeOriginal"" Modified=""@codeModified"" Language=""csharp"" OnChangesComputed=""r => summary = r"" />
@@ -97,7 +93,30 @@ private static readonly string longModified = longOriginal.Replace(""Line 120: t
 
 private BitDiffResult? summary;";
 
+    private const string LongTexts = @"
+private static readonly string longOriginal = string.Concat(Enumerable.Range(1, 10_000).Select(i => $""Line {i}: the quick brown fox jumps over the lazy dog, and then runs a long way off to the end of this rather long line.\n""));
+private static readonly string longModified = longOriginal.Replace(""Line 120: the quick"", ""Line 120: the slow"")
+                                                          .Replace(""Line 4000: "", ""Line 4000 (edited): "")
+                                                          .Replace(""Line 9990: the quick brown fox"", ""Line 9990: a new line\nLine 9990: the quick brown fox"");";
+
     private readonly string example10RazorCode = @"
+<BitButton Variant=""BitVariant.Outline"" OnClick=""() => navViewer.GoToPreviousChangeAsync()"">Previous change</BitButton>
+<BitButton Variant=""BitVariant.Outline"" OnClick=""() => navViewer.GoToNextChangeAsync()"">Next change</BitButton>
+
+<BitDiffViewer @ref=""navViewer"" Original=""@longOriginal"" Modified=""@longModified"" ShowSummary=""false"" />";
+    private readonly string example10CsharpCode = LongTexts + @"
+
+private BitDiffViewer navViewer = default!;";
+
+    private readonly string example11RazorCode = @"
+<BitCheckbox @bind-Value=""collapse"" Label=""CollapseUnchanged"" />
+
+<BitDiffViewer Original=""@longOriginal"" Modified=""@longModified"" CollapseUnchanged=""collapse"" ContextLines=""2"" />";
+    private readonly string example11CsharpCode = LongTexts + @"
+
+private bool collapse = true;";
+
+    private readonly string example12RazorCode = @"
 <style>
     .custom-header {
         text-transform: uppercase;
@@ -118,13 +137,13 @@ private BitDiffResult? summary;";
                OriginalTitle=""before""
                ModifiedTitle=""after""
                Classes=""@(new() { Header = ""custom-header"", Text = ""custom-text"" })"" />";
-    private readonly string example10CsharpCode = BasicTexts;
+    private readonly string example12CsharpCode = BasicTexts;
 
-    private readonly string example11RazorCode = @"
+    private readonly string example13RazorCode = @"
 <div dir=""rtl"">
     <BitDiffViewer Original=""@rtlOriginal"" Modified=""@rtlModified"" OriginalTitle=""نسخه قبلی"" ModifiedTitle=""نسخه جدید"" Dir=""BitDir.Rtl"" />
 </div>";
-    private readonly string example11CsharpCode = @"
+    private readonly string example13CsharpCode = @"
 private const string rtlOriginal = ""سلام دنیا\nخط دوم\n"";
 private const string rtlModified = ""سلام دنیای زیبا\nخط دوم\nخط سوم\n"";";
 }

@@ -9,6 +9,7 @@
           SecondaryNames="@(["DiffEditor", "Diff", "Compare"])"
           Description="BitDiffViewer shows how one text became another: side by side or inline, highlighted in the language of the text, with the added, removed and changed lines marked and the changed words inside a changed line marked again. The comparison, the highlighting and the rows are made in .NET, and only the rows in view of a long text are drawn: a prerendered page shows the first rows of a long comparison, and the rest as the page turns interactive and is scrolled, while a page rendered by static SSR shows every row."
           Parameters="componentParameters"
+          PublicMembers="componentPublicMembers"
           CssVariables="componentCssVariables"
           SubClasses="componentSubClasses"
           SubEnums="componentSubEnums"
@@ -151,7 +152,38 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Style & Class" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" Id="example10">
+        <DemoExample Title="Summary and navigation" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" Id="example10">
+            <div>
+                The summary above the lines counts the changes and the added and removed lines, and its buttons go to the previous
+                and the next change, as Shift+F7 and F7 do while the viewer has the focus: the change is scrolled into view, its
+                first row becomes the current one, and a screen reader hears which change it is. <b>ShowSummary="false"</b>
+                leaves the summary out, and <b>GoToPreviousChangeAsync</b> and <b>GoToNextChangeAsync</b> go from buttons of the
+                app's own.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitButton Variant="BitVariant.Outline" OnClick="() => navViewer.GoToPreviousChangeAsync()">Previous change</BitButton>
+                <BitButton Variant="BitVariant.Outline" OnClick="() => navViewer.GoToNextChangeAsync()">Next change</BitButton>
+                <br /><br />
+                <BitDiffViewer @ref="navViewer" Original="@longOriginal" Modified="@longModified" ShowSummary="false" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Collapse unchanged" RazorCode="@example11RazorCode" CsharpCode="@example11CsharpCode" Id="example11">
+            <div>
+                <b>CollapseUnchanged</b> folds the runs of unchanged lines away, keeping <b>ContextLines</b> of them (3 by default)
+                next to each change. The row standing for the rest shows them all on a click or Enter, and 20 more at a time from
+                its arrows.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitCheckbox @bind-Value="collapse" Label="CollapseUnchanged" />
+                <br />
+                <BitDiffViewer Original="@longOriginal" Modified="@longModified" CollapseUnchanged="collapse" ContextLines="2" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Style & Class" RazorCode="@example12RazorCode" CsharpCode="@example12CsharpCode" Id="example12">
             <div>
                 Restyle the viewer with its CSS variables, or with <b>Style</b>, <b>Class</b>, <b>Styles</b> and <b>Classes</b>.
             </div>
@@ -169,7 +201,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="RTL" RazorCode="@example11RazorCode" CsharpCode="@example11CsharpCode" Id="example11">
+        <DemoExample Title="RTL" RazorCode="@example13RazorCode" CsharpCode="@example13CsharpCode" Id="example13">
             <div>
                 Use BitDiffViewer in right-to-left (RTL): the original stands on the start side, at the right, and the text of
                 each line, written left to right, stays so.

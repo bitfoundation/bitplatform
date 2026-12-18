@@ -6,9 +6,10 @@
     var hasTitles = OriginalTitle.HasValue() || ModifiedTitle.HasValue();
 }
 
-@* A comparison of two texts (BL-55 §4): the titles above, then one row per line of the comparison in a virtualized,
-   read-only grid, then a scroll bar per side under it that scrolls that side's text sideways. There is nothing in it to
-   activate, so its Disabled changes nothing and the page's handlers on it stay as they are (HtmlAttributes). *@
+@* A comparison of two texts (BL-55 §4, §6): the summary and the titles above, then one row per line of the comparison in a
+   virtualized, read-only grid, then a scroll bar per side under it that scrolls that side's text sideways. What it has to
+   activate only moves through what it shows and unfolds it - nothing changes - so its Disabled changes nothing and the
+   page's handlers on it stay as they are (HtmlAttributes). *@
 <div @ref="RootElement" @attributes="HtmlAttributes"
      id="@_RootId"
      style="@StyleBuilder.Value"
@@ -32,6 +33,41 @@
         @* The body carries the sideways offset of each side, which the script sets on it as a side scrolls: Blazor never
            writes a style of its own on it, so a render never takes the offset back. *@
         <div class="bit-dfv-bdy">
+            @if (ShowSummary && _result.Identical is false)
+            {
+                @* The counts, in words for a screen reader (the + and - counts are drawn for the eye), and the buttons that
+                   go to the previous and the next change - none in a static render, where nothing would answer them. *@
+                <div style="@Styles?.Summary" class="bit-dfv-sum @Classes?.Summary">
+                    <span class="bit-dfv-scn">@ChangeCountText</span>
+                    <span class="bit-dfv-sad" aria-hidden="true">+@_result.AddedLines</span>
+                    <span class="bit-dfv-srm" aria-hidden="true">-@_result.RemovedLines</span>
+                    <span class="bit-dfv-srt">@LineCountsText</span>
+                    @if (_static is false)
+                    {
+                        <span class="bit-dfv-nav">
+                            <BitButton IconOnly
+                                       IconName="ChevronUp"
+                                       Variant="BitVariant.Text"
+                                       Size="BitSize.Small"
+                                       Title="@($"{Words.PreviousChange} (Shift+F7)")"
+                                       AriaLabel="@Words.PreviousChange"
+                                       OnClick="GoToPreviousChangeAsync"
+                                       aria-keyshortcuts="Shift+F7"
+                                       Class="bit-dfv-pcb" />
+                            <BitButton IconOnly
+                                       IconName="ChevronDown"
+                                       Variant="BitVariant.Text"
+                                       Size="BitSize.Small"
+                                       Title="@($"{Words.NextChange} (F7)")"
+                                       AriaLabel="@Words.NextChange"
+                                       OnClick="GoToNextChangeAsync"
+                                       aria-keyshortcuts="F7"
+                                       Class="bit-dfv-ncb" />
+                        </span>
+                    }
+                </div>
+            }
+
             @if (hasTitles)
             {
                 <div style="@Styles?.Header" class="bit-dfv-hdr @Classes?.Header">
@@ -49,6 +85,10 @@
                 <div style="@Styles?.NoChanges" class="bit-dfv-noc @Classes?.NoChanges">@(NoChangesText ?? Words.NoChanges)</div>
             }
 
+            @* What the grid is described by: the summary and the keys. Hidden, it is still read as the description, and
+               never a second time as text of the page. *@
+            <span id="@DescriptionId" hidden>@Description</span>
+
             @if (_static)
             {
                 @* Rendered statically, no script ever draws more rows or scrolls a side, so every row is drawn and each
@@ -56,6 +96,7 @@
                 <div id="@GridId"
                      role="grid"
                      aria-label="@GridLabel"
+                     aria-describedby="@DescriptionId"
                      aria-readonly="true"
                      aria-rowcount="@_rows.Count"
                      style="@Styles?.List"
@@ -72,7 +113,8 @@
             {
                 @* The rows of the comparison, of which only the ones in view are drawn: each says where it is among all of
                    them (aria-rowindex), so a screen reader counts them as the grid's whole. *@
-                <BitVirtualize TItem="_BitDiffViewerRow"
+                <BitVirtualize @ref="_list"
+                               TItem="_BitDiffViewerRow"
                                Id="@GridId"
                                Items="_rows"
                                ItemSize="RowHeight"
@@ -81,6 +123,7 @@
                                ItemAttributes="_rowAttributes"
                                ItemTemplate="_renderRow"
                                AriaLabel="@GridLabel"
+                               aria-describedby="@DescriptionId"
                                aria-readonly="true"
                                aria-rowcount="@_rows.Count"
                                Class="@($"bit-dfv-lst {Classes?.List}")"
@@ -104,6 +147,13 @@
                 </div>
             }
         </div>
+    }
+
+    @if (_static is false)
+    {
+        @* What the grid does not show: the change a move landed on, and the lines a fold showed. It is there from the first
+           render on, empty, so a screen reader is already listening when it first speaks. *@
+        <div class="bit-dfv-liv" role="status">@_announcement</div>
     }
 </div>
 

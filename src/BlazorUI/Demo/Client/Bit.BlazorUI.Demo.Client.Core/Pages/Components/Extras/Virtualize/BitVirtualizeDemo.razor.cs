@@ -289,6 +289,15 @@ public partial class BitVirtualizeDemo
     [
          new()
          {
+            Name = "ActivateIndexAsync",
+            Type = "Func<int, bool, BitScrollAlignment, Task>",
+            DefaultValue = "",
+            Description = "Makes the item at the provided index the active one - the one item of the list in the tab order, which the arrow keys move on from - and scrolls it into view; with focus (true by default), the focus moves to it too, once it is drawn.",
+            LinkType = LinkType.Link,
+            Href = "#scroll-alignment-enum",
+         },
+         new()
+         {
             Name = "RefreshDataAsync",
             Type = "Func<Task>",
             DefaultValue = "",
