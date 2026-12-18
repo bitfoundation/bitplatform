@@ -99,10 +99,11 @@ public partial class BitDiffViewer : BitComponentBase
     // whether the focus goes to it.
     private int _pendingActivation = -1;
     private bool _pendingActivationFocus;
-    // Set by an action on a change, for the new comparison it brings: the original's line from which the lines shown of the
-    // folded runs move, and by how many lines (a take changes the original's lines; a revert moves none). The lines shown
-    // are kept rather than folded again.
-    private (int From, int Delta)? _shownShift;
+    // Set by an action on a change, for the comparison of the texts it makes (Original, Modified): the original's line from
+    // which the lines shown of the folded runs move, and by how many lines (a take changes the original's lines; a revert
+    // moves none). The lines shown are kept for that comparison alone: other texts - the app's own, handed in meanwhile -
+    // fold every run again, as any new comparison does.
+    private (int From, int Delta, string? Original, string? Modified)? _shownShift;
     // Set while an action hands its text out and the texts are compared again: a second one meanwhile would be built from
     // the text the first one is changing, and undo it.
     private bool _acting;
@@ -766,12 +767,14 @@ public partial class BitDiffViewer : BitComponentBase
         // the render that draws them.
         if (_rowsResult is not null && _rowsView != View) _resyncScroll = true;
 
-        // A new comparison folds every run again, and so does folding turned on again - but one an action on a change
-        // brought keeps the lines shown, moved with the original's lines. They are unchanged lines, so none of them is one
-        // of the change's: each stretch is wholly before the lines the change replaced or wholly after them.
+        // A new comparison folds every run again, and so does folding turned on again - but the one of the texts an action
+        // on a change made keeps the lines shown, moved with the original's lines. They are unchanged lines, so none of them
+        // is one of the change's: each stretch is wholly before the lines the change replaced or wholly after them.
         if (ReferenceEquals(_rowsResult, _result) is false || (collapse && _rowsCollapse is false))
         {
-            if (_shownShift is { } shift && ReferenceEquals(_rowsResult, _result) is false && collapse && _rowsCollapse)
+            if (_shownShift is { } shift && ReferenceEquals(_rowsResult, _result) is false && collapse && _rowsCollapse &&
+                string.Equals(_comparedOriginal, shift.Original, StringComparison.Ordinal) &&
+                string.Equals(_comparedModified, shift.Modified, StringComparison.Ordinal))
             {
                 for (var i = 0; shift.Delta != 0 && i < _revealed.Count; i++)
                 {
@@ -1055,11 +1058,15 @@ public partial class BitDiffViewer : BitComponentBase
             ? _BitDiffViewerEdit.Replace(_comparedModified, change.ModifiedStart, change.ModifiedCount, _comparedOriginal, change.OriginalStart, change.OriginalCount)
             : _BitDiffViewerEdit.Replace(_comparedOriginal, change.OriginalStart, change.OriginalCount, _comparedModified, change.ModifiedStart, change.ModifiedCount);
 
+        // The texts the action makes, which its comparison is made of.
+        var (ownOriginal, ownModified) = revert ? (_comparedOriginal, text) : (text, _comparedModified);
+
         _acting = true;
         try
         {
             // The runs after the change move in the original by as many lines as a take puts in more than it takes out.
-            _shownShift = revert ? (0, 0) : (change.OriginalStart + change.OriginalCount, change.ModifiedCount - change.OriginalCount);
+            _shownShift = revert ? (0, 0, ownOriginal, ownModified)
+                                 : (change.OriginalStart + change.OriginalCount, change.ModifiedCount - change.OriginalCount, ownOriginal, ownModified);
 
             var assigned = revert ? await AssignModified(text) : await AssignOriginal(text);
             if (assigned is false) return false;
@@ -1070,9 +1077,10 @@ public partial class BitDiffViewer : BitComponentBase
             // A bound text has been handed back by now, and compared; an unset one is compared here.
             Compare();
 
-            // Long texts are compared away from the render: the action is done once they are drawn, which keeps what was
-            // shown of the folds too.
-            if (_awayTask is { } away)
+            // Long texts are compared away from the render: the action is done once the comparison that is drawn is -
+            // its own, which keeps what was shown of the folds too, or that of newer texts the app handed in meanwhile,
+            // which canceled it.
+            while (_awayTask is { } away)
             {
                 await away;
                 if (IsDisposed) return true;

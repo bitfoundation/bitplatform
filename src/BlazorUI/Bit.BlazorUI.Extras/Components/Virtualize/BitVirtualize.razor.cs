@@ -995,12 +995,26 @@ public partial class BitVirtualize<TItem> : BitComponentBase
     // An unknown size of the set is -1 for assistive technologies.
     private int GetSetSize() => AwaitsFirstWindow() ? -1 : _itemCount;
 
-    // Whether the items say where they are in the set (aria-setsize, aria-posinset): only the roles ARIA takes them on do,
-    // and a row only in a treegrid. A grid's or a table's row says it with aria-rowindex instead, which its ItemAttributes
-    // write, as the size of the set is the container's aria-rowcount.
-    private bool ItemsTakeSetPosition => ItemRole is "listitem" or "option" or "article" or "treeitem" or "menuitem" or "menuitemcheckbox"
-                                                  or "menuitemradio" or "radio" or "tab" or "comment"
-                                         || (ItemRole is "row" && Role is "treegrid");
+    // Whether an item says where it is in the set (aria-setsize, aria-posinset): only the roles ARIA takes them on do, and a
+    // row only in a treegrid. A grid's or a table's row says it with aria-rowindex instead, which its ItemAttributes write,
+    // as the size of the set is the container's aria-rowcount. The role is the item's own: one its ItemAttributes write
+    // (where the first of its tokens is the one taken) replaces the ItemRole, as it does in the markup; an aria-setsize or
+    // aria-posinset they write is written after these and stays.
+    private bool TakesSetPosition(IReadOnlyDictionary<string, object>? attributes)
+    {
+        var role = attributes is not null && attributes.TryGetValue("role", out var value) ? value?.ToString() : ItemRole;
+        if (string.IsNullOrWhiteSpace(role)) return false;
+
+        var first = role.AsSpan().Trim();
+        var space = first.IndexOfAny(' ', '\t', '\n');
+        if (space >= 0) first = first[..space];
+
+        static bool Is(ReadOnlySpan<char> role, string name) => role.Equals(name, StringComparison.OrdinalIgnoreCase);
+
+        return Is(first, "listitem") || Is(first, "option") || Is(first, "article") || Is(first, "treeitem") ||
+               Is(first, "menuitem") || Is(first, "menuitemcheckbox") || Is(first, "menuitemradio") || Is(first, "radio") ||
+               Is(first, "tab") || Is(first, "comment") || (Is(first, "row") && Role is "treegrid");
+    }
 
     private float FixedSize => ItemSize >= 1 ? ItemSize : 1f;
 

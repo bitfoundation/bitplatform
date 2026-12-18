@@ -113,25 +113,32 @@ public class BitDiffViewerLargeE2ETests : E2ETestBase
         var grid = Page.Locator("#dfv-huge [role=grid]");
 
         // Forty jumps from the top to the end, each waiting for the rows it lands on to be drawn, every task of the page
-        // meanwhile recorded.
+        // meanwhile recorded - up to the drawing of the last one, whose entries the observer may not have delivered yet. A
+        // jump whose rows are not drawn within two seconds fails the test rather than going on to the next.
         var longest = await grid.EvaluateAsync<double>(@"async grid => {
             const tasks = [];
-            const observer = new PerformanceObserver(list => { for (const entry of list.getEntries()) tasks.push(entry.duration); });
+            const record = entries => { for (const entry of entries) tasks.push(entry.duration); };
+            const observer = new PerformanceObserver(list => record(list.getEntries()));
             observer.observe({ type: 'longtask' });
             const frame = () => new Promise(r => requestAnimationFrame(() => r()));
-            for (let i = 1; i <= 40; i++) {
-                grid.scrollTop = (grid.scrollHeight - grid.clientHeight) * i / 40;
-                const row = Math.floor(grid.scrollTop / 20) + 1;
-                const start = performance.now();
-                while (performance.now() - start < 2000) {
-                    await frame();
-                    const near = [...grid.querySelectorAll('.bit-dfv-row')].some(r => Math.abs(parseInt(r.getAttribute('aria-rowindex'), 10) - row) < 5);
-                    if (near) break;
+            try {
+                for (let i = 1; i <= 40; i++) {
+                    grid.scrollTop = (grid.scrollHeight - grid.clientHeight) * i / 40;
+                    const row = Math.floor(grid.scrollTop / 20) + 1;
+                    const start = performance.now();
+                    let near = false;
+                    while (!near) {
+                        if (performance.now() - start >= 2000) throw new Error(`The rows near row ${row} were not drawn within 2 s (jump ${i} of 40).`);
+                        await frame();
+                        near = [...grid.querySelectorAll('.bit-dfv-row')].some(r => Math.abs(parseInt(r.getAttribute('aria-rowindex'), 10) - row) < 5);
+                    }
                 }
+                await frame();
+                await frame();
+                record(observer.takeRecords());
+            } finally {
+                observer.disconnect();
             }
-            await frame();
-            await frame();
-            observer.disconnect();
             return tasks.length ? Math.max(...tasks) : 0;
         }");
 

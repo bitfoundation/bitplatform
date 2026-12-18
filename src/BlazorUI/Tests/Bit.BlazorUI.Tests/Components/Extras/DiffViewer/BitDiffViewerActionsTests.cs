@@ -416,6 +416,44 @@ public class BitDiffViewerActionsTests : BunitTestContext
     }
 
     [TestMethod]
+    public async Task TextsTheAppHandsInWhileAnActionsTextIsHandedOut_FoldEveryRunAgain()
+    {
+        SetupViewport(4000);
+        var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var original = Lines(100);
+        var viewer = RenderComponent<BitDiffViewer>(p =>
+        {
+            p.Add(c => c.Original, original);
+            p.Add(c => c.Modified, original.Replace("line 50\n", "LINE 50\n"));
+            p.Add(c => c.CollapseUnchanged, true);
+            p.Add(c => c.ModifiedChanged, async (string? _) => await pending.Task);
+        });
+
+        // The folds: before line 50 and after it. The first shows all its lines.
+        Assert.AreEqual(2, viewer.FindAll(".bit-dfv-fld").Count);
+        viewer.FindAll(".bit-dfv-fal")[0].Click();
+        Assert.AreEqual(1, viewer.FindAll(".bit-dfv-fld").Count);
+
+        // Started, not awaited: the callback holds it.
+        Task<bool> action = null!;
+        await viewer.InvokeAsync(() => { action = viewer.Instance.RevertChangeAsync(0); });
+
+        // Texts of the app's own meanwhile, not the ones the action made: their comparison folds every run, as any new
+        // comparison does, and keeps none of the lines shown of the comparison before them.
+        var other = original.Replace("line", "row", StringComparison.Ordinal);
+        viewer.Render(p =>
+        {
+            p.Add(c => c.Original, other);
+            p.Add(c => c.Modified, other.Replace("row 50\n", "ROW 50\n", StringComparison.Ordinal));
+        });
+        Assert.AreEqual(2, viewer.FindAll(".bit-dfv-fld").Count);
+
+        pending.SetResult();
+        Assert.IsTrue(await action);
+        Assert.AreEqual(2, viewer.FindAll(".bit-dfv-fld").Count);
+    }
+
+    [TestMethod]
     public async Task ASecondAction_WhileTheFirstOnesTextIsStillHandedOut_IsRefused()
     {
         var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

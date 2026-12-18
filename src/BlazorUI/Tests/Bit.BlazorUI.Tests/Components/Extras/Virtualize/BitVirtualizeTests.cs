@@ -430,6 +430,43 @@ public class BitVirtualizeTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitVirtualizeShouldGiveASetPositionByTheRoleTheItemAttributesWrite()
+    {
+        // A role the ItemAttributes write is the item's own: an option of a grid's ItemRole is in a set...
+        var component = RenderList(10, 50, p =>
+        {
+            p.Add(x => x.Role, "grid");
+            p.Add(x => x.ItemRole, "row");
+            p.Add(x => x.ItemAttributes, i => i == 0 ? new Dictionary<string, object> { ["role"] = "Option" } : null);
+        });
+        var items = component.FindAll(".bit-vir-itm");
+        Assert.AreEqual("option", items[0].GetAttribute("role")!.ToLowerInvariant());
+        Assert.AreEqual("10", items[0].GetAttribute("aria-setsize"));
+        Assert.AreEqual("1", items[0].GetAttribute("aria-posinset"));
+        Assert.IsFalse(items[1].HasAttribute("aria-setsize"));
+
+        // ... a row written over a listitem is not ...
+        component.Render(p =>
+        {
+            p.Add(x => x.Role, "list");
+            p.Add(x => x.ItemRole, "listitem");
+            p.Add(x => x.ItemAttributes, i => i == 0 ? new Dictionary<string, object> { ["role"] = "row" } : null);
+        });
+        items = component.FindAll(".bit-vir-itm");
+        Assert.IsFalse(items[0].HasAttribute("aria-setsize"));
+        Assert.IsFalse(items[0].HasAttribute("aria-posinset"));
+        Assert.AreEqual("10", items[1].GetAttribute("aria-setsize"));
+
+        // ... and a set position they write themselves stays theirs.
+        component.Render(p => p.Add(x => x.ItemAttributes, i => i == 0
+            ? new Dictionary<string, object> { ["aria-setsize"] = "-1", ["aria-posinset"] = "7" }
+            : null));
+        items = component.FindAll(".bit-vir-itm");
+        Assert.AreEqual("-1", items[0].GetAttribute("aria-setsize"));
+        Assert.AreEqual("7", items[0].GetAttribute("aria-posinset"));
+    }
+
+    [TestMethod]
     public void BitVirtualizeShouldHideSpacerAndBlockFromAssistiveTechnologies()
     {
         var component = RenderList(10, 50);
