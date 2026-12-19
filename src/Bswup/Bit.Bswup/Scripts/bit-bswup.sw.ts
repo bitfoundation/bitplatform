@@ -1022,11 +1022,12 @@ async function serveAssetCore(e: any, req: Request, asset: any, start: string) {
     // rendering a newer deployment's markup, with BitAssetVersion / asp-append-version, before the
     // worker of that deployment takes over) is the network's: the cached copy is another version's
     // bytes. It goes out as the page sent it and is not cached, since the cache key is this
-    // version's. The cached copy only answers when the network does not, as any copy left from
+    // version's. The cached copy only answers when the network does not - a failed connection or a
+    // gateway status (isServerUnavailableStatus), as for serveServerDocument - as any copy left from
     // another version does (lastResort).
     if (asset.reqUrl && reqMatchesAsset && requestsOtherVersion(req, asset)) {
         const response = await tryFetch(req);
-        if (response) {
+        if (response && !isServerUnavailableStatus((response as any).status)) {
             diagFetch('+++ serveAsset ended - the request names another version, served from the network:', start, asset, req.url);
             return response;
         }
@@ -1034,11 +1035,13 @@ async function serveAssetCore(e: any, req: Request, asset: any, start: string) {
         const cache = await tryCacheOpen();
         const cached = cache ? await tryCacheMatch(cache, cacheUrl) : undefined;
         if (cached) {
-            diagFetch('*** serveAsset - the request names another version and the network failed, serving the cached version:', start, asset, req.url);
+            diagFetch('*** serveAsset - the request names another version and the network did not answer, serving the cached version:', start, asset, req.url, response && (response as any).status);
             return await applyRangeHeader(req, cached);
         }
 
-        return await lastResort(cache, req, asset);
+        const fallback = await lastResort(cache, req, asset);
+        // The gateway's own error page beats a bare network error.
+        return response && (fallback as any).type === 'error' ? response : fallback;
     }
 
     // CacheStorage is not guaranteed available: it throws under storage pressure, in some

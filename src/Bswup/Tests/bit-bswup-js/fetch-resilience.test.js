@@ -1325,6 +1325,32 @@ describe('a request naming another version of a cached asset', () => {
         expect(decodeBody(response)).toBe('cached bytes');
     });
 
+    for (const status of [502, 503, 504, 522, 530]) {
+        it(`serves the cached version when a gateway answers ${status}`, async () => {
+            const sw = await bootCached({ fetchHandler: async () => new FakeResponse('gateway error', { status }) });
+
+            const { handled, response } = await sw.fetchEvent({ url: `${ORIGIN}/app.js?v=sha256-${base64Url(NEW)}` });
+            expect(handled).toBe(true);
+            expect(decodeBody(response)).toBe('cached bytes');
+        });
+    }
+
+    it("answers the gateway's error page when a gateway answers 503 and nothing is cached", async () => {
+        const sw = boot({ assets: [asset], fetchHandler: async () => new FakeResponse('gateway error', { status: 503 }) });
+
+        const { handled, response } = await sw.fetchEvent({ url: `${ORIGIN}/app.js?v=sha256-${base64Url(NEW)}` });
+        expect(handled).toBe(true);
+        expect(response.status).toBe(503);
+        expect(decodeBody(response)).toBe('gateway error');
+    });
+
+    it("passes the app's own error status through, which is not a gateway's", async () => {
+        const sw = await bootCached({ fetchHandler: async () => new FakeResponse('not found', { status: 404 }) });
+
+        const { response } = await sw.fetchEvent({ url: `${ORIGIN}/app.js?v=sha256-${base64Url(NEW)}` });
+        expect(response.status).toBe(404);
+    });
+
     it('answers a network error, never a rejection, when the network fails and nothing is cached', async () => {
         const sw = boot({ assets: [asset], fetchHandler: NETWORK_DOWN });
 
