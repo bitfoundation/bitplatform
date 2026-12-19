@@ -366,11 +366,20 @@ public sealed class BsyncDocumentGenerator : IIncrementalGenerator
                 properties.Add(new PropertyModel(property.Name, property.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat.WithMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier | SymbolDisplayMiscellaneousOptions.UseSpecialTypes)), clone, jsonName, index, version, set, counter));
             }
 
-            foreach (var field in symbol.GetMembers().OfType<IFieldSymbol>())
+            // Fields of base classes too, as for properties: System.Text.Json serializes them, so the cloner must copy them.
+            var members = new HashSet<string>(seen, StringComparer.Ordinal);
+            for (var type = symbol; type is not null && type.SpecialType != SpecialType.System_Object; type = type.BaseType)
             {
-                // A field is serialized only with [JsonInclude] (or the context's IncludeFields): copy what is serialized.
-                if (!field.IsStatic && !field.IsConst && !field.IsImplicitlyDeclared && (JsonIncluded(field) || field.DeclaredAccessibility == Microsoft.CodeAnalysis.Accessibility.Public))
+                foreach (var field in type.GetMembers().OfType<IFieldSymbol>())
                 {
+                    // A field is serialized only with [JsonInclude] (or the context's IncludeFields): copy what is serialized.
+                    if (field.IsStatic || field.IsConst || field.IsImplicitlyDeclared
+                        || !(JsonIncluded(field) || field.DeclaredAccessibility == Microsoft.CodeAnalysis.Accessibility.Public)
+                        || !members.Add(field.Name))
+                    {
+                        continue;
+                    }
+
                     if (field.IsReadOnly)
                     {
                         if (JsonIncluded(field))
@@ -378,6 +387,12 @@ public sealed class BsyncDocumentGenerator : IIncrementalGenerator
                             problem ??= $"the field '{field.Name}' is serialized ([JsonInclude]) but read-only";
                         }
 
+                        continue;
+                    }
+
+                    if (!Reachable(symbol, field, field.DeclaredAccessibility))
+                    {
+                        problem ??= $"the field '{field.Name}' is serialized ([JsonInclude]) but cannot be assigned from '{symbol.Name}'";
                         continue;
                     }
 
@@ -416,12 +431,16 @@ public sealed class BsyncDocumentGenerator : IIncrementalGenerator
 
         /// <summary>Whether an object initializer inside <paramref name="document"/> may assign <paramref name="property"/>.</summary>
         private static bool Assignable(INamedTypeSymbol document, IPropertySymbol property) =>
-            SymbolEqualityComparer.Default.Equals(property.ContainingType, document)
-            || property.SetMethod!.DeclaredAccessibility switch
+            Reachable(document, property, property.SetMethod!.DeclaredAccessibility);
+
+        /// <summary>Whether code inside <paramref name="document"/> may assign <paramref name="member"/>, whose setter has <paramref name="accessibility"/>.</summary>
+        private static bool Reachable(INamedTypeSymbol document, ISymbol member, Microsoft.CodeAnalysis.Accessibility accessibility) =>
+            SymbolEqualityComparer.Default.Equals(member.ContainingType, document)
+            || accessibility switch
             {
                 Microsoft.CodeAnalysis.Accessibility.Public or Microsoft.CodeAnalysis.Accessibility.Protected or Microsoft.CodeAnalysis.Accessibility.ProtectedOrInternal => true,
                 Microsoft.CodeAnalysis.Accessibility.Internal or Microsoft.CodeAnalysis.Accessibility.ProtectedAndInternal =>
-                    SymbolEqualityComparer.Default.Equals(property.ContainingAssembly, document.ContainingAssembly),
+                    SymbolEqualityComparer.Default.Equals(member.ContainingAssembly, document.ContainingAssembly),
                 _ => false,
             };
 

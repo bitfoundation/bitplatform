@@ -61,12 +61,33 @@ public interface IBsyncBlobStore
     /// <summary>
     /// Every object, with when it was last stored (for <see cref="BsyncBlobCollector"/>). A <see cref="CompleteAsync"/> that
     /// finds the object already stored (deduplication) counts as storing it again: the collector's grace period protects
-    /// content from its latest upload until the document naming it is written, not from its first.
+    /// content from its latest upload until the document naming it is written, not from its first. So does <see cref="TouchAsync"/>.
     /// </summary>
     IAsyncEnumerable<(string Sha256, DateTimeOffset Stored)> ListAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Marks the existing object <paramref name="sha256"/> as stored now, so <see cref="ListAsync"/> reports the time, and
+    /// returns whether it exists (<see langword="false"/> when it does not). The blob routes call it when they answer an
+    /// upload "complete" without new bytes, because the caller's scope already holds the content: the collector's grace
+    /// period then protects the content until the document attaching it again is written, however long ago it was stored.
+    /// </summary>
+    Task<bool> TouchAsync(string sha256, CancellationToken cancellationToken = default);
+
     /// <summary>Deletes an object.</summary>
     Task DeleteAsync(string sha256, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Deletes the object <paramref name="sha256"/> unless it was stored (<see cref="CompleteAsync"/>, <see cref="TouchAsync"/>)
+    /// at or after <paramref name="storedBefore"/>, and returns whether it deleted it (for <see cref="BsyncBlobCollector"/>).
+    /// The default deletes without checking, which leaves a short window: content stored again between the collector's last
+    /// listing and this call is lost. Override it when the store can check and delete in one step (a conditional delete, or
+    /// a lock shared with <see cref="CompleteAsync"/> and <see cref="TouchAsync"/>, as <see cref="BsyncFileSystemBlobStore"/> does).
+    /// </summary>
+    async Task<bool> DeleteStaleAsync(string sha256, DateTimeOffset storedBefore, CancellationToken cancellationToken = default)
+    {
+        await DeleteAsync(sha256, cancellationToken).ConfigureAwait(false);
+        return true;
+    }
 
     /// <summary>
     /// Deletes partial uploads not appended to since <paramref name="before"/>, and completions older than that which were

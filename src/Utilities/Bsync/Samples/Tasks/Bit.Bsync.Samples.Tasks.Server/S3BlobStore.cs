@@ -92,7 +92,8 @@ public sealed class S3BlobStore(IAmazonS3 s3, string bucket, BsyncFileSystemBlob
             return false;
         }
 
-        if (!await ExistsAsync(sha256, cancellationToken).ConfigureAwait(false))
+        // Deduplicated when the object exists: refreshed instead of written again (and written when it went meanwhile).
+        if (!await ExistsAsync(sha256, cancellationToken).ConfigureAwait(false) || !await TouchAsync(sha256, cancellationToken).ConfigureAwait(false))
         {
             await s3.PutObjectAsync(new PutObjectRequest
             {
@@ -104,30 +105,37 @@ public sealed class S3BlobStore(IAmazonS3 s3, string bucket, BsyncFileSystemBlob
                 ChecksumSHA256 = Convert.ToBase64String(Convert.FromHexString(sha256))
             }, cancellationToken).ConfigureAwait(false);
         }
-        else
-        {
-            await RefreshAsync(sha256, cancellationToken).ConfigureAwait(false);
-        }
 
         File.Delete(path);
         return true;
     }
 
-    /// <summary>
-    /// Marks a deduplicated object as stored now (<see cref="IBsyncBlobStore.ListAsync"/>): a copy onto itself moves its
-    /// LastModified without sending the bytes again, so the collector's grace period protects the new upload.
-    /// </summary>
-    private Task RefreshAsync(string sha256, CancellationToken cancellationToken) =>
-        s3.CopyObjectAsync(new CopyObjectRequest
+    /// <inheritdoc />
+    /// <remarks>
+    /// A copy of the object onto itself moves its LastModified (<see cref="IBsyncBlobStore.ListAsync"/>) without sending the
+    /// bytes again, so the collector's grace period protects the new upload or attachment.
+    /// </remarks>
+    public async Task<bool> TouchAsync(string sha256, CancellationToken cancellationToken = default)
+    {
+        try
         {
-            SourceBucket = bucket,
-            SourceKey = Key(sha256),
-            DestinationBucket = bucket,
-            DestinationKey = Key(sha256),
-            MetadataDirective = S3MetadataDirective.REPLACE,
-            ContentType = "application/octet-stream",
-            ChecksumAlgorithm = ChecksumAlgorithm.SHA256,
-        }, cancellationToken);
+            await s3.CopyObjectAsync(new CopyObjectRequest
+            {
+                SourceBucket = bucket,
+                SourceKey = Key(sha256),
+                DestinationBucket = bucket,
+                DestinationKey = Key(sha256),
+                MetadataDirective = S3MetadataDirective.REPLACE,
+                ContentType = "application/octet-stream",
+                ChecksumAlgorithm = ChecksumAlgorithm.SHA256,
+            }, cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        catch (AmazonS3Exception error) when (error.StatusCode == HttpStatusCode.NotFound)
+        {
+            return false;
+        }
+    }
 
     /// <inheritdoc />
     public async Task<Uri?> PresignWriteAsync(string upload, long size, TimeSpan validity, CancellationToken cancellationToken = default) =>
@@ -246,7 +254,7 @@ public sealed class S3BlobStore(IAmazonS3 s3, string bucket, BsyncFileSystemBlob
             file.Position = 0;
             var actual = Convert.ToHexStringLower(await System.Security.Cryptography.SHA256.HashDataAsync(file, cancellationToken).ConfigureAwait(false));
             var verified = string.Equals(actual, sha256, StringComparison.Ordinal);
-            if (verified && !await ExistsAsync(sha256, cancellationToken).ConfigureAwait(false))
+            if (verified && (!await ExistsAsync(sha256, cancellationToken).ConfigureAwait(false) || !await TouchAsync(sha256, cancellationToken).ConfigureAwait(false)))
             {
                 file.Position = 0;
                 await s3.PutObjectAsync(new PutObjectRequest
@@ -261,10 +269,6 @@ public sealed class S3BlobStore(IAmazonS3 s3, string bucket, BsyncFileSystemBlob
                     UseChunkEncoding = false,
                     ChecksumSHA256 = Convert.ToBase64String(Convert.FromHexString(actual))
                 }, cancellationToken).ConfigureAwait(false);
-            }
-            else if (verified)
-            {
-                await RefreshAsync(sha256, cancellationToken).ConfigureAwait(false);
             }
             await s3.DeleteObjectAsync(bucket, UploadKey(upload), cancellationToken).ConfigureAwait(false);
             return verified;

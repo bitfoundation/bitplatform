@@ -94,7 +94,12 @@ public sealed class BlobRouteTests : IDisposable
 
         public IAsyncEnumerable<(string Sha256, DateTimeOffset Stored)> ListAsync(CancellationToken cancellationToken = default) => inner.ListAsync(cancellationToken);
 
+        public Task<bool> TouchAsync(string sha256, CancellationToken cancellationToken = default) => inner.TouchAsync(sha256, cancellationToken);
+
         public Task DeleteAsync(string sha256, CancellationToken cancellationToken = default) => inner.DeleteAsync(sha256, cancellationToken);
+
+        public Task<bool> DeleteStaleAsync(string sha256, DateTimeOffset storedBefore, CancellationToken cancellationToken = default) =>
+            inner.DeleteStaleAsync(sha256, storedBefore, cancellationToken);
 
         public Task<int> PurgePartialsAsync(DateTimeOffset before, CancellationToken cancellationToken = default) => inner.PurgePartialsAsync(before, cancellationToken);
     }
@@ -706,6 +711,82 @@ public sealed class BlobRouteTests : IDisposable
 
         Assert.AreEqual((0, 0), await BsyncBlobCollector.CollectAsync(host.Files, Referenced, TimeSpan.FromDays(1)));
         Assert.IsTrue(await host.Files.ExistsAsync(sha256));
+    }
+
+    [TestMethod(DisplayName = "F1: content stored long ago and attached again by a scope that holds it (no new upload) is kept for a new grace period")]
+    public async Task CollectorKeepsContentAttachedAgain()
+    {
+        await using var host = await StartAsync();
+        using var client = host.Client("team-1");
+        var content = Content(3000, 83);
+        var (cache, sha256) = await CachedAsync("reattach", content);
+        var transfer = new BsyncHttpBlobTransfer(client, new() { DirectUploads = false });
+        await transfer.UploadAsync(cache, sha256);
+        AgeObjects(TimeSpan.FromDays(3)); // stored long ago; the last document naming it was deleted
+
+        // The user attaches the content again: the scope holds it, so start answers "complete" without an upload.
+        using (var start = await client.PostAsync($"sync/blobs/{sha256}/uploads?size={content.Length}", null))
+        using (var status = System.Text.Json.JsonDocument.Parse(await start.Content.ReadAsStringAsync()))
+        {
+            Assert.IsTrue(status.RootElement.GetProperty("complete").GetBoolean());
+        }
+
+        // The collector runs before the document naming the content is pushed.
+        var collected = await BsyncBlobCollector.CollectAsync(host.Files, _ => Task.FromResult<IReadOnlySet<string>>(new HashSet<string>()), TimeSpan.FromDays(1));
+
+        Assert.AreEqual((0, 0), collected);
+        Assert.IsTrue(await host.Files.ExistsAsync(sha256));
+    }
+
+    [TestMethod(DisplayName = "F1: the file store deletes for the collector only content not stored again since the cutoff, also after the collector's last listing")]
+    public async Task FileStoreDeletesOnlyStaleContent()
+    {
+        await using var host = await StartAsync();
+        var (cache, sha256) = await CachedAsync("stale-delete", Content(2000, 84));
+        await new BsyncHttpBlobTransfer(host.Client("team-1"), new() { DirectUploads = false }).UploadAsync(cache, sha256);
+        AgeObjects(TimeSpan.FromDays(3));
+        var cutoff = DateTimeOffset.UtcNow.AddDays(-1);
+
+        // Stored again after the collector listed it as stale (a deduplicated upload or an attachment by a holder).
+        Assert.IsTrue(await host.Files.TouchAsync(sha256));
+        Assert.IsFalse(await host.Files.DeleteStaleAsync(sha256, cutoff));
+        Assert.IsTrue(await host.Files.ExistsAsync(sha256));
+
+        AgeObjects(TimeSpan.FromDays(3));
+        Assert.IsTrue(await host.Files.DeleteStaleAsync(sha256, cutoff));
+        Assert.IsFalse(await host.Files.ExistsAsync(sha256));
+        Assert.IsFalse(await host.Files.TouchAsync(sha256));
+        Assert.IsFalse(await host.Files.DeleteStaleAsync(sha256, cutoff));
+    }
+
+    [TestMethod(DisplayName = "A13: a finish repeated after its content was collected restarts the upload instead of answering complete")]
+    public async Task FinishRepeatedAfterCollectionRestarts()
+    {
+        await using var host = await StartAsync();
+        using var client = host.Client("team-1");
+        var content = Content(3000, 85);
+        var sha256 = Sha(content);
+        await client.PostAsync($"sync/blobs/{sha256}/uploads?size={content.Length}", null);
+        (await client.PutAsync($"sync/blobs/{sha256}/uploads/0", new ByteArrayContent(content))).EnsureSuccessStatusCode();
+        host.Access.FailNextRecord = true;
+        await Assert.ThrowsAsync<Exception>(async () => (await client.PostAsync($"sync/blobs/{sha256}/uploads/finish", null)).EnsureSuccessStatusCode());
+        await host.Files.DeleteAsync(sha256); // collected while the completion record stayed
+
+        using var retried = await client.PostAsync($"sync/blobs/{sha256}/uploads/finish", null);
+        using var status = System.Text.Json.JsonDocument.Parse(await retried.Content.ReadAsStringAsync());
+
+        Assert.AreEqual(HttpStatusCode.OK, retried.StatusCode);
+        Assert.IsFalse(status.RootElement.GetProperty("complete").GetBoolean());
+        Assert.AreEqual(0, host.Access.Recorded);
+    }
+
+    /// <summary>Dates every stored object <paramref name="age"/> back.</summary>
+    private void AgeObjects(TimeSpan age)
+    {
+        foreach (var file in Directory.EnumerateFiles(Path.Combine(_root, "server", "objects"), "*", SearchOption.AllDirectories))
+        {
+            File.SetLastWriteTimeUtc(file, DateTime.UtcNow - age);
+        }
     }
 
     [TestMethod(DisplayName = "F1: a scope whose recorded content was collected is asked to upload it again, not told it is complete")]

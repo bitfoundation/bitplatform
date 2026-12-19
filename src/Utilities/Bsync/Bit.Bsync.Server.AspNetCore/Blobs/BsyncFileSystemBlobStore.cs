@@ -5,7 +5,8 @@ namespace Bit.Bsync;
 
 /// <summary>
 /// Blob storage in a directory: <c>objects/ab/&lt;sha256&gt;</c>, <c>uploads/&lt;upload&gt;.part</c> and, between a verified
-/// completion and the access record, <c>uploads/&lt;upload&gt;.done</c>.
+/// completion and the access record, <c>uploads/&lt;upload&gt;.done</c>. Lock files (<c>uploads/&lt;upload&gt;.lock</c>, and
+/// <c>uploads/object-&lt;sha256&gt;.lock</c> per object) serialize work across the processes sharing the directory.
 /// </summary>
 public sealed class BsyncFileSystemBlobStore : IBsyncBlobStore
 {
@@ -140,22 +141,59 @@ public sealed class BsyncFileSystemBlobStore : IBsyncBlobStore
             // Written before the partial goes, so a finish repeated after a fault still knows this upload was verified.
             await WriteCompletionAsync(upload, sha256, new FileInfo(partial).Length, cancellationToken).ConfigureAwait(false);
 
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            if (File.Exists(target))
+            // Under the object's lock, which the collector's DeleteStaleAsync takes too: the object cannot go between the
+            // check and the refresh. Stored now, also when deduplicated: the collector's grace period then covers this upload
+            // until its document is written, however long ago the content was first stored (ListAsync).
+            await using (await LockObjectAsync(sha256, cancellationToken).ConfigureAwait(false))
             {
-                File.Delete(partial); // deduplicated: the content is already stored once
-            }
-            else
-            {
-                File.Move(partial, target);
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                if (Touch(target))
+                {
+                    File.Delete(partial); // deduplicated: the content is already stored once
+                }
+                else
+                {
+                    File.SetLastWriteTimeUtc(partial, DateTime.UtcNow);
+                    File.Move(partial, target);
+                }
             }
 
-            // Stored now, also when deduplicated: the collector's grace period then covers this upload until its document
-            // is written, however long ago the content was first stored (ListAsync).
-            File.SetLastWriteTimeUtc(target, DateTime.UtcNow);
             return true;
         }
     }
+
+    /// <inheritdoc />
+    /// <remarks>Under the object's lock, so a collector's <see cref="DeleteStaleAsync"/> either runs first (and this returns <see langword="false"/>) or sees the new time.</remarks>
+    public async Task<bool> TouchAsync(string sha256, CancellationToken cancellationToken = default)
+    {
+        var target = ObjectPath(sha256);
+        await using (await LockObjectAsync(sha256, cancellationToken).ConfigureAwait(false))
+        {
+            return Touch(target);
+        }
+    }
+
+    /// <summary>Sets the object's last write time to now; <see langword="false"/> when it does not exist.</summary>
+    private static bool Touch(string target)
+    {
+        try
+        {
+            File.SetLastWriteTimeUtc(target, DateTime.UtcNow);
+            return true;
+        }
+        catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// The lock of one object, shared by <see cref="CompleteAsync(string, string, CancellationToken)"/>, <see cref="TouchAsync"/>
+    /// and <see cref="DeleteStaleAsync"/> across threads and processes, so the collector never deletes content stored again
+    /// after it listed it. A lock file next to the uploads' (<c>object-&lt;sha256&gt;.lock</c>), which no upload key can name.
+    /// </summary>
+    internal Task<IAsyncDisposable> LockObjectAsync(string sha256, CancellationToken cancellationToken) =>
+        LockAsync("object-" + Hash(sha256), cancellationToken);
 
     /// <summary>Verifies the partial upload from one read that excludes writers, records the completion and publishes it.</summary>
     private async Task<bool> PublishAsync(string upload, string partial, string sha256, Func<string, Stream, CancellationToken, Task> publish, CancellationToken cancellationToken)
@@ -235,6 +273,24 @@ public sealed class BsyncFileSystemBlobStore : IBsyncBlobStore
     {
         File.Delete(ObjectPath(sha256));
         return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    /// <remarks>Checks the object's time and deletes it under the object's lock, which completions and <see cref="TouchAsync"/> take too.</remarks>
+    public async Task<bool> DeleteStaleAsync(string sha256, DateTimeOffset storedBefore, CancellationToken cancellationToken = default)
+    {
+        var target = new FileInfo(ObjectPath(sha256));
+        await using (await LockObjectAsync(sha256, cancellationToken).ConfigureAwait(false))
+        {
+            target.Refresh();
+            if (!target.Exists || target.LastWriteTimeUtc >= storedBefore.UtcDateTime)
+            {
+                return false;
+            }
+
+            target.Delete();
+            return true;
+        }
     }
 
     /// <inheritdoc />

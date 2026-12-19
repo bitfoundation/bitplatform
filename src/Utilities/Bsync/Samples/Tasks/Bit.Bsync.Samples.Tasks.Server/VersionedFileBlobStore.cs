@@ -135,7 +135,24 @@ public sealed class VersionedFileBlobStore(BsyncFileSystemBlobStore staging, IBs
             after = page[^1].Key;
         }
     }
-    public async Task DeleteAsync(string sha256, CancellationToken cancellationToken = default)
+    public async Task<bool> TouchAsync(string sha256, CancellationToken cancellationToken = default)
+    {
+        // Under the owner lease, like completion and deletion: the collector either deleted the mapping first or sees the new time.
+        var key = Key(sha256);
+        await using var lease = await BsyncExecutionLease.TryAcquireAsync(metadata, "external-file-owner/" + sha256, TimeSpan.FromSeconds(30), cancellationToken: cancellationToken);
+        if (lease is null) throw new IOException("External mapping is in use.");
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lease.Lost);
+        var token = stop.Token;
+        var record = await metadata.ReadAsync(key, token); var mapping = Decode(record);
+        if (mapping is not { File: not null, Deleting: false }) return false;
+        if (!await metadata.TryWriteAsync([new(key, record!.Revision, Encode(mapping with { CreatedAt = DateTimeOffset.UtcNow }))], lease.Fence, token))
+            throw new IOException("File mapping changed.");
+        return true;
+    }
+    public Task DeleteAsync(string sha256, CancellationToken cancellationToken = default) => DeleteAsync(sha256, null, cancellationToken);
+    public Task<bool> DeleteStaleAsync(string sha256, DateTimeOffset storedBefore, CancellationToken cancellationToken = default) =>
+        DeleteAsync(sha256, storedBefore, cancellationToken);
+    private async Task<bool> DeleteAsync(string sha256, DateTimeOffset? storedBefore, CancellationToken cancellationToken)
     {
         var key = Key(sha256);
         await using var lease = await BsyncExecutionLease.TryAcquireAsync(metadata, "external-file-owner/" + sha256, TimeSpan.FromSeconds(30), cancellationToken: cancellationToken);
@@ -143,8 +160,9 @@ public sealed class VersionedFileBlobStore(BsyncFileSystemBlobStore staging, IBs
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lease.Lost);
         var token = stop.Token;
         var record = await metadata.ReadAsync(key, token); var mapping = Decode(record);
-        if (mapping is null) return;
+        if (mapping is null) return false;
         if (mapping.File is null) throw new IOException("Resolve unfinished external completion before orphan deletion.");
+        if (!mapping.Deleting && mapping.CreatedAt >= storedBefore) return false; // stored again since the collector listed it
         if (!mapping.Deleting)
         {
             if (!await metadata.TryWriteAsync([new(key, record!.Revision, Encode(mapping with { Deleting = true }))], lease.Fence, token)) throw new IOException("File mapping changed.");
@@ -153,6 +171,7 @@ public sealed class VersionedFileBlobStore(BsyncFileSystemBlobStore staging, IBs
         await service.DeleteAsync(mapping.File, token);
         await staging.DeleteAsync(sha256, token);
         if (!await metadata.TryWriteAsync([new(key, record!.Revision, null)], lease.Fence, token)) throw new IOException("Deletion acknowledgement requires retry.");
+        return true;
     }
     public Task<int> PurgePartialsAsync(DateTimeOffset before, CancellationToken cancellationToken = default) => staging.PurgePartialsAsync(before, cancellationToken);
 }

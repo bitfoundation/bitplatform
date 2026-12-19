@@ -133,7 +133,9 @@ public static class BitBsyncStorageIndexedDb
 
         // Removes this collection's replica from the account's database, as the contract asks (other collections of the
         // account keep theirs); the database goes with the last one, so sign-out on a shared device (every collection's
-        // replica deleted) still leaves nothing behind.
+        // replica deleted) still leaves nothing behind. Stores of the collection that other tabs opened before can no longer
+        // write it (their writes fail with "closed"), so a tab still running the signed-out account's replica cannot bring
+        // its data back.
         protected override Task DeleteReplicaAsync<TDocument>(IServiceProvider services, string account, BsyncCollection<TDocument> collection, CancellationToken cancellationToken)
         {
             var store = new BsyncIndexedDbStoreOptions { DatabaseName = $"bsync-{account}", Collection = collection.Name };

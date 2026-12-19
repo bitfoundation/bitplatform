@@ -192,7 +192,10 @@ app.MapBitBsyncBlobs(store, new MyBlobAccess(connectionString), syncOptions).Req
   preflight it and other sites cannot use the user's cookies on these routes.
 - A custom `IBsyncBlobStore` should implement `GetCompletedSizeAsync` and `ForgetCompletedAsync` (as `BsyncFileSystemBlobStore`
   and `BsyncStagedBlobStore` do) so a finish repeated after a fault needs no new upload; without them such a finish
-  restarts the upload. For an object store, derive from `BsyncStagedBlobStore` (see
+  restarts the upload. `TouchAsync` marks content stored now when a scope that already holds it attaches it again (no
+  new upload), so the collector keeps it until the new document is written; override `DeleteStaleAsync` when the store
+  can check an object's time and delete it in one step, closing the race between the collector and a new upload (the
+  file system store does, under a per-object lock). For an object store, derive from `BsyncStagedBlobStore` (see
   [Attachments on FluentStorage](#attachments-on-fluentstorage-s3-azure-blob-local)).
 
 #### Transfers and object storage
@@ -224,7 +227,8 @@ images) can keep attachments there too, on whichever provider it configured. Obj
 so uploads in progress stay on the server's disk: derive from `BsyncStagedBlobStore` and implement `WriteAsync`,
 `ExistsAsync`, `OpenReadAsync`, `ListAsync` and `DeleteAsync` over the store. `ListAsync` reports when each object was
 last written: an upload of content already stored writes it again (`RefreshAsync`, which a store with a cheap refresh,
-such as an S3 copy of the object onto itself, overrides), so the collector's grace period starts from the latest upload. The Attachments sample's
+such as an S3 copy of the object onto itself, overrides), and so does attaching it again (`TouchAsync`, which by default
+reads the object and hands it to `RefreshAsync`), so the collector's grace period starts from the latest use. The Attachments sample's
 [`FluentStorageBlobStore`](../Samples/Attachments/FluentStorageBlobStore.cs) is that adapter, about 35 lines of code: copy it
 and reference `FluentStorage` 8.x.
 
@@ -1248,8 +1252,10 @@ experimental.
   await db.SaveChangesAndPublishAsync(BsyncProjection.For(orders, authority));   // authority: IBsyncPublisher<OrderDocument>
   ```
 
-  Rows are keyed by their primary key alone, so the same id cannot live in two scopes; to move a row between scopes,
-  delete and add it. With a retrying execution strategy, wrap the save in `CreateExecutionStrategy().ExecuteAsync`.
+  Rows are keyed by their primary key alone, so the same id cannot live in two scopes. A row whose scope column changes
+  moves: it is deleted from the old scope's feed and published in the new one. The changes are accepted only after they
+  are saved, published and committed, so when publishing fails the context still holds them and saving again retries;
+  with a retrying execution strategy, wrap the save in `CreateExecutionStrategy().ExecuteAsync`.
 
 - **Live pages on one connection (C2).** A group of collections now also offers `POST {prefix}/stream`. Clients
   registered with `AddBitBsyncServices` and more than one collection (or transports sharing one `BsyncHttpPullBatch`) open one stream per

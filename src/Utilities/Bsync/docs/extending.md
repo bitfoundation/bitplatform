@@ -254,7 +254,10 @@ download, a finish repeated after a failure, a hash mismatch, the collector.
 
 **Pitfalls.** Return a seekable stream from `OpenReadAsync` when you can: only then can a proxied download resume. Name
 objects with `ObjectKey` only (lowercase hexadecimal SHA-256), never with anything a client sent. A write that fails must
-leave the upload staged so the next finish writes it once.
+leave the upload staged so the next finish writes it once. `TouchAsync` (a scope attaching content it already holds) reads the
+object and writes it again by default: override `RefreshAsync`, or `TouchAsync` itself, when the store can refresh an
+object's time without the bytes. Override `DeleteStaleAsync` when the store can check an object's time and delete it in one
+step (a conditional delete): the default deletes after the collector's last listing without checking again.
 
 ## Conflict handlers
 

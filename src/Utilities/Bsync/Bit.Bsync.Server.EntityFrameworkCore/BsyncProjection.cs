@@ -44,10 +44,22 @@ public abstract class BsyncProjection
                 switch (entry.State)
                 {
                     case EntityState.Deleted:
-                        var (scope, id) = (set.ScopeOf(entity), mapping.IdOf(entity));
+                        // The row leaves the scope it was stored in, also when the application changed its scope column first.
+                        var (scope, id) = (StoredScope(entry), mapping.IdOf(entity));
                         steps.Add((_, transaction, cancellationToken) => publisher.DeleteAsync(scope, id, transaction, cancellationToken));
                         break;
-                    case EntityState.Added or EntityState.Modified:
+                    case EntityState.Modified:
+                        // A row moved to another scope leaves the old one: its replicas get a tombstone instead of keeping a
+                        // document that no longer belongs to them. (The key of a tracked row cannot change.)
+                        var (stored, moved) = (StoredScope(entry), mapping.IdOf(entity));
+                        if (!string.Equals(stored, set.ScopeOf(entity), StringComparison.Ordinal))
+                        {
+                            steps.Add((_, transaction, cancellationToken) => publisher.DeleteAsync(stored, moved, transaction, cancellationToken));
+                        }
+
+                        steps.Add((db, transaction, cancellationToken) => publisher.UpsertAsync(set.ScopeOf(entity), set.Document(db, entity), transaction, cancellationToken));
+                        break;
+                    case EntityState.Added:
                         // Read after saving, so store-generated values are included.
                         steps.Add((db, transaction, cancellationToken) => publisher.UpsertAsync(set.ScopeOf(entity), set.Document(db, entity), transaction, cancellationToken));
                         break;
@@ -55,6 +67,23 @@ public abstract class BsyncProjection
             }
 
             return steps;
+        }
+
+        /// <summary>
+        /// The scope of the row as stored: <see cref="BsyncEntitySet{TDocument, TEntity}.ScopeOf"/> of a copy holding the
+        /// entry's original values. A <c>ScopeOf</c> that reads a navigation finds none on that copy; the row's current
+        /// scope is used then.
+        /// </summary>
+        private string StoredScope(Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry<TEntity> entry)
+        {
+            try
+            {
+                return set.ScopeOf((TEntity)entry.OriginalValues.ToObject());
+            }
+            catch (NullReferenceException)
+            {
+                return set.ScopeOf(entry.Entity);
+            }
         }
     }
 }

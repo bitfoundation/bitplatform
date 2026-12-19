@@ -49,6 +49,58 @@ public static partial class Harness
             return Error(error);
         }
     }
+
+    /// <summary>
+    /// A store that opened before a collection's replica was deleted (another tab, here another service provider of the
+    /// page) cannot write the replica back, and a database that stays only because such a store holds it still gets a new
+    /// clock identity.
+    /// </summary>
+    [JSInvokable(nameof(IndexedDbDeletedReplicaChecks))]
+    public static async Task<string> IndexedDbDeletedReplicaChecks(string account)
+    {
+        try
+        {
+            await using var tab1 = NotesOnly();
+            await using var tab2 = NotesOnly();
+            var notes = tab1.GetRequiredService<BsyncSession<BsyncConformanceDocument>>();
+            var stale = await tab2.GetRequiredService<BsyncSession<BsyncConformanceDocument>>().GetEngineAsync(account);
+
+            var note = await (await notes.GetEngineAsync(account)).WriteAsync(new BsyncConformanceDocument { Id = "n1", Title = "note" });
+            await notes.DeleteReplicaAsync(account); // the database stays, empty: the other store holds it
+
+            try
+            {
+                await stale.WriteAsync(new BsyncConformanceDocument { Id = "n2", Title = "written back" });
+                throw new Exception("A store opened before the replica was deleted wrote it back.");
+            }
+            catch (BsyncLocalStoreUnavailableException error) when (error.Reason == "closed")
+            {
+            }
+
+            var again = await notes.GetEngineAsync(account);
+            if ((await again.QueryAsync(includeDeleted: true)).Count != 0) throw new Exception("The deleted replica has documents.");
+            var renewed = await again.WriteAsync(new BsyncConformanceDocument { Id = "n3", Title = "again" });
+            if (renewed.UpdatedAt.Node == note.UpdatedAt.Node) throw new Exception("A deleted replica in a database another store held came back with its old clock identity.");
+
+            await notes.DeleteReplicaAsync(account);
+            return "ok";
+        }
+        catch (Exception error)
+        {
+            return Error(error);
+        }
+
+        static ServiceProvider NotesOnly()
+        {
+            var services = new ServiceCollection();
+            services.AddSingleton(_js);
+            services.AddBitBsyncServices(bsync => bsync
+                .UseHttp(_baseAddress)
+                .UseIndexedDb(options => options.TabCoordination = false)
+                .AddCollection<BsyncConformanceDocument>("notes", BsyncConformanceJsonContext.Default, schemaId: "notes-v1", configure: o => o with { StartReplication = false }));
+            return services.BuildServiceProvider();
+        }
+    }
 }
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]

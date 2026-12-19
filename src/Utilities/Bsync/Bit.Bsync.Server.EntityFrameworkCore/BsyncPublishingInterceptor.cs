@@ -1,7 +1,5 @@
-﻿using System.Runtime.CompilerServices;
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
-using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Bit.Bsync;
 
@@ -13,16 +11,20 @@ namespace Bit.Bsync;
 /// <c>options.AddInterceptors(new BsyncPublishingInterceptor(BsyncProjection.For(todos, publisher)))</c>.
 /// </summary>
 /// <remarks>
-/// Replicated writes applied by <see cref="BsyncEntityFrameworkWriteHandler{TDocument, TEntity, TContext}"/> and saves
+/// <para>Replicated writes applied by <see cref="BsyncEntityFrameworkWriteHandler{TDocument, TEntity, TContext}"/> and saves
 /// made through <c>SaveChangesAndPublishAsync</c> are not published again, so the interceptor can sit on every context
 /// of the application. Publishing is asynchronous: a synchronous <c>SaveChanges</c> that changes a mapped row throws.
-/// With a retrying execution strategy, save inside <c>CreateExecutionStrategy().ExecuteAsync</c>.
+/// With a retrying execution strategy, save inside <c>CreateExecutionStrategy().ExecuteAsync</c>.</para>
+/// <para>A save that has rows to publish is made by the interceptor itself, before EF Core's own (which it skips): it saves
+/// without accepting the changes, publishes, commits the transaction it started, and only then accepts the changes. When
+/// publishing fails, that transaction rolls back and the context still holds the changes, so saving again retries them
+/// (with <c>acceptAllChangesOnSuccess: false</c> the changes are accepted all the same). Other save-changes interceptors
+/// of the context therefore see such a save twice: once for the application's call, once for the interceptor's.</para>
 /// </remarks>
 public sealed class BsyncPublishingInterceptor : SaveChangesInterceptor
 {
     private static readonly AsyncLocal<int> Suppressed = new();
     private readonly Func<IReadOnlyList<BsyncProjection>> _projections;
-    private readonly ConditionalWeakTable<DbContext, Pending> _pending = [];
 
     /// <summary>Publishes the changes of <paramref name="projections"/>.</summary>
     public BsyncPublishingInterceptor(params IEnumerable<BsyncProjection> projections)
@@ -53,7 +55,7 @@ public sealed class BsyncPublishingInterceptor : SaveChangesInterceptor
     /// <inheritdoc />
     public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
     {
-        if (eventData.Context is { } context && Suppressed.Value == 0 && Capture(context).Count > 0)
+        if (eventData.Context is { } context && Suppressed.Value == 0 && !result.HasResult && Capture(context).Count > 0)
         {
             throw new InvalidOperationException(
                 "Saving rows that Bsync publishes needs SaveChangesAsync: publishing to the sync feed is asynchronous.");
@@ -65,7 +67,7 @@ public sealed class BsyncPublishingInterceptor : SaveChangesInterceptor
     /// <inheritdoc />
     public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
     {
-        if (eventData.Context is not { } context || Suppressed.Value > 0)
+        if (eventData.Context is not { } context || Suppressed.Value > 0 || result.HasResult)
         {
             return result;
         }
@@ -76,73 +78,13 @@ public sealed class BsyncPublishingInterceptor : SaveChangesInterceptor
             return result;
         }
 
-        var own = context.Database.CurrentTransaction is null
-            ? await context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false)
-            : null;
-        _pending.AddOrUpdate(context, new Pending(steps, own));
-        return result;
+        // Saved, published and committed here, and the changes accepted only then; EF Core's own save is skipped.
+        return InterceptionResult<int>.SuppressWithResult(
+            await BsyncDbContextExtensions.SaveAndPublishAsync(context, steps, cancellationToken).ConfigureAwait(false));
     }
-
-    /// <inheritdoc />
-    public override async ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData eventData, int result, CancellationToken cancellationToken = default)
-    {
-        if (eventData.Context is not { } context || !_pending.TryGetValue(context, out var pending))
-        {
-            return result;
-        }
-
-        _pending.Remove(context);
-        try
-        {
-            var transaction = context.Database.CurrentTransaction!.GetDbTransaction();
-            foreach (var step in pending.Steps)
-            {
-                await step(context, transaction, cancellationToken).ConfigureAwait(false);
-            }
-
-            if (pending.Own is not null)
-            {
-                await pending.Own.CommitAsync(cancellationToken).ConfigureAwait(false);
-            }
-        }
-        finally
-        {
-            if (pending.Own is not null)
-            {
-                await pending.Own.DisposeAsync().ConfigureAwait(false);
-            }
-        }
-
-        return result;
-    }
-
-    /// <inheritdoc />
-    public override async Task SaveChangesFailedAsync(DbContextErrorEventData eventData, CancellationToken cancellationToken = default) =>
-        await AbandonAsync(eventData.Context).ConfigureAwait(false);
-
-    /// <inheritdoc />
-    public override async Task SaveChangesCanceledAsync(DbContextEventData eventData, CancellationToken cancellationToken = default) =>
-        await AbandonAsync(eventData.Context).ConfigureAwait(false);
 
     private List<Func<DbContext, System.Data.Common.DbTransaction, CancellationToken, Task>> Capture(DbContext context) =>
         [.. _projections().SelectMany(p => p.Capture(context))];
-
-    private async Task AbandonAsync(DbContext? context)
-    {
-        if (context is null || !_pending.TryGetValue(context, out var pending))
-        {
-            return;
-        }
-
-        _pending.Remove(context);
-        if (pending.Own is not null)
-        {
-            // Disposing an uncommitted transaction rolls it back: nothing was saved or published.
-            await pending.Own.DisposeAsync().ConfigureAwait(false);
-        }
-    }
-
-    private sealed record Pending(List<Func<DbContext, System.Data.Common.DbTransaction, CancellationToken, Task>> Steps, IDbContextTransaction? Own);
 
     private sealed class Restore : IDisposable
     {

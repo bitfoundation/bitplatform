@@ -67,6 +67,39 @@ public sealed class GroupTests
         Assert.ContainsSingle(last.Select(o => o.Group).Distinct());
     }
 
+    [TestMethod(DisplayName = "I11 I19: discarding a kept conflict in a group releases the parked rest, which is sent without it")]
+    public async Task DiscardReleasesGroup()
+    {
+        var (server, other, client) = await WithSharedDocumentsAsync();
+        await other.Engine.WriteAsync(Doc("line", "theirs"));
+        await other.Engine.SyncAsync();
+        await client.Engine.WriteGroupAsync([Doc("order", "total 30"), Doc("line", "3 items")]);
+        await client.Engine.SyncAsync();
+        Assert.AreEqual(BsyncPushErrorCodes.GroupFailed, (await client.RecordAsync("order")).Rejection!.ErrorCode);
+
+        Assert.IsTrue(await client.Engine.DiscardConflictAsync("line"));
+        var released = await client.Engine.SyncAsync();
+
+        Assert.IsTrue(released.IsComplete);
+        Assert.IsNull((await client.RecordAsync("order")).Rejection);
+        Assert.AreEqual(("total 30", "theirs"), (server.Get("order").Title, server.Get("line").Title));
+        Assert.AreSequenceEqual(["order"], client.Transport.PushLog[^1].Operations.Select(o => o.DocumentId));
+    }
+
+    [TestMethod(DisplayName = "I19: reverting a rejected member of a group releases the parked rest, which is sent without it")]
+    public async Task RevertReleasesGroup()
+    {
+        var (server, _, client) = await WithSharedDocumentsAsync(validator: (_, op, _) => op.Document.Title == "bad" ? BsyncPushErrorCodes.Forbidden : null);
+        await client.Engine.WriteGroupAsync([Doc("order", "fine"), Doc("line", "bad")]);
+        await client.Engine.SyncAsync();
+        Assert.AreEqual(BsyncPushErrorCodes.GroupFailed, (await client.RecordAsync("order")).Rejection!.ErrorCode);
+
+        Assert.IsTrue(await client.Engine.RevertAsync("line"));
+
+        Assert.IsTrue((await client.Engine.SyncAsync()).IsComplete);
+        Assert.AreEqual(("fine", "v1"), (server.Get("order").Title, server.Get("line").Title));
+    }
+
     [TestMethod(DisplayName = "I19: a conflict the handler resolves is resent with the rest of the group in the same sync")]
     public async Task HandlerResolutionResendsGroup()
     {

@@ -45,11 +45,14 @@ public static class BsyncBlobCollector
             }
         }
 
+        // Each delete checks the time again (DeleteStaleAsync): content stored again after the second listing is kept too.
         var objects = 0;
         foreach (var sha256 in candidates.Where(stale.Contains))
         {
-            await store.DeleteAsync(sha256, cancellationToken).ConfigureAwait(false);
-            objects++;
+            if (await store.DeleteStaleAsync(sha256, cutoff, cancellationToken).ConfigureAwait(false))
+            {
+                objects++;
+            }
         }
 
         return (objects, await store.PurgePartialsAsync(cutoff, cancellationToken).ConfigureAwait(false));

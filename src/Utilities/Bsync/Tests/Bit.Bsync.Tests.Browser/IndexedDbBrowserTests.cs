@@ -1101,6 +1101,16 @@ public sealed class IndexedDbBrowserTests
             $"bsync-{account}"));
     }
 
+    [TestMethod(DisplayName = "G3: a store opened before its replica was deleted cannot write it back; a held database gets a new clock identity")]
+    [DynamicData(nameof(Browsers))]
+    public async Task DeletedReplicaStaysDeleted(string browser)
+    {
+        var (context, page) = await NewDeviceAsync(browser);
+        await using var _ = context;
+
+        Assert.AreEqual("ok", await page.CallAsync("IndexedDbDeletedReplicaChecks", Unique("delete-held")));
+    }
+
     [TestMethod(DisplayName = "T45 I10: a deleted browser database is detected (new replica id) and repopulated from the server")]
     [DynamicData(nameof(Browsers))]
     public async Task DeletedDatabaseIsRepopulated(string browser)

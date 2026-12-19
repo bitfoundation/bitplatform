@@ -324,8 +324,8 @@ public sealed class BsyncEngine<TDocument>
     /// <para>If one change of the group conflicts or is rejected, nothing of the group is applied. A conflict resolved by
     /// the conflict handler is resent with the rest of the group; a conflict kept for the user, a conflict settled with the
     /// server state, or a rejection parks the other changes with <see cref="BsyncPushErrorCodes.GroupFailed"/>. Resolving
-    /// (<see cref="ResolveConflictAsync(string, TDocument, CancellationToken)"/>) or retrying (<see cref="RetryRejectedAsync"/>)
-    /// any member releases the parked ones.</para>
+    /// (<see cref="ResolveConflictAsync(string, TDocument, CancellationToken)"/>), retrying (<see cref="RetryRejectedAsync"/>),
+    /// discarding (<see cref="DiscardConflictAsync"/>) or reverting (<see cref="RevertAsync"/>) any member releases the parked ones.</para>
     /// <para>Groups are sent only to servers that advertise <see cref="BsyncFeatures.Groups"/>; with other servers the changes
     /// are parked with <see cref="BsyncPushErrorCodes.GroupsUnsupported"/> instead of being applied one by one. A group is sent in
     /// one request, so keep it within the server's operation limit.</para>
@@ -400,7 +400,10 @@ public sealed class BsyncEngine<TDocument>
         return new BsyncLocalWriteReceipt(id, record.LocalRevision, copy.UpdatedAt);
     }
 
-    /// <summary>Discards a kept conflict: the local change is dropped and the server state stays. Returns whether one existed.</summary>
+    /// <summary>
+    /// Discards a kept conflict: the local change is dropped and the server state stays. Returns whether one existed. The
+    /// other changes of its dependency group, parked while the conflict waited, are released and sent without it.
+    /// </summary>
     public async Task<bool> DiscardConflictAsync(string id, CancellationToken cancellationToken = default)
     {
         BsyncIds.Validate(id);
@@ -415,7 +418,13 @@ public sealed class BsyncEngine<TDocument>
                 Current = !existing.IsDirty && existing.Base is { } server ? _clone(server) : existing.Current,
             })],
             cancellationToken: cancellationToken).ConfigureAwait(false);
-        return results[0].Changed;
+        if (results[0] is not { Changed: true, Record: { } record })
+        {
+            return false;
+        }
+
+        await ReleaseGroupAsync(record.Group, cancellationToken).ConfigureAwait(false);
+        return true;
     }
 
     /// <summary>Returns up to <paramref name="limit"/> records whose latest local change the server rejected.</summary>
@@ -491,7 +500,8 @@ public sealed class BsyncEngine<TDocument>
     /// </summary>
     /// <remarks>
     /// An operation already sent cannot be recalled: if the server accepted it before the revert, the next pull shows
-    /// that state. A kept conflict is not affected; see <see cref="DiscardConflictAsync"/>.
+    /// that state. A kept conflict is not affected; see <see cref="DiscardConflictAsync"/>. The other changes of the
+    /// document's dependency group, parked because of it, are released and sent without it.
     /// </remarks>
     public async Task<bool> RevertAsync(string id, CancellationToken cancellationToken = default)
     {
@@ -517,7 +527,13 @@ public sealed class BsyncEngine<TDocument>
                     : clean with { MissingAfterReset = true };
             })],
             cancellationToken: cancellationToken).ConfigureAwait(false);
-        return results[0].Changed;
+        if (results[0] is not { Changed: true, Record: { } record })
+        {
+            return false;
+        }
+
+        await ReleaseGroupAsync(record.Group, cancellationToken).ConfigureAwait(false);
+        return true;
     }
 
     /// <summary>

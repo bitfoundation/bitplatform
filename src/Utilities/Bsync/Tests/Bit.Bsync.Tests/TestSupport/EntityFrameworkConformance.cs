@@ -225,6 +225,89 @@ public abstract class EntityFrameworkConformance
         Assert.AreEqual(created.Version, pulled.Changes.Single(c => c.Document.Id == "n1").Version);
     }
 
+    /// <summary>A publisher whose next upsert fails, as a transient database fault would.</summary>
+    private sealed class FailingPublisher(IBsyncPublisher<Note> inner) : IBsyncPublisher<Note>
+    {
+        public bool FailNext { get; set; } = true;
+
+        public Task<BsyncPublishResult> UpsertAsync(string scope, Note document, DbTransaction? transaction = null, CancellationToken cancellationToken = default)
+        {
+            if (FailNext)
+            {
+                FailNext = false;
+                throw new TimeoutException("The feed is unavailable.");
+            }
+
+            return inner.UpsertAsync(scope, document, transaction, cancellationToken);
+        }
+
+        public Task<BsyncPublishResult> DeleteAsync(string scope, string id, DbTransaction? transaction = null, CancellationToken cancellationToken = default) =>
+            inner.DeleteAsync(scope, id, transaction, cancellationToken);
+
+        public Task<BsyncPublishResult> ReplaceScopeAsync(string scope, IEnumerable<Note> documents, DbTransaction? transaction = null, CancellationToken cancellationToken = default) =>
+            inner.ReplaceScopeAsync(scope, documents, transaction, cancellationToken);
+
+        public Task<BsyncPublishResult> PublishAsync(Note document, IEnumerable<string> scopes, DbTransaction? transaction = null, CancellationToken cancellationToken = default) =>
+            inner.PublishAsync(document, scopes, transaction, cancellationToken);
+    }
+
+    [TestMethod(DisplayName = "O3 D9: when publishing fails nothing is saved and the context keeps the changes, so saving again saves and publishes them")]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task FailedPublishCanBeRetried(bool intercepted)
+    {
+        var authority = await AuthorityAsync(handler: null);
+        await using var _ = (IAsyncDisposable)authority;
+        var publisher = new FailingPublisher((IBsyncPublisher<Note>)authority);
+        var projection = BsyncProjection.For(Rows, publisher);
+        await using (var db = new NoteDb(intercepted ? Intercepted(new BsyncPublishingInterceptor(projection)) : Options()))
+        {
+            db.Notes.Add(new NoteRow { Id = "r", Tenant = "team", Title = "retried" });
+            Task<int> Save() => intercepted ? db.SaveChangesAsync() : db.SaveChangesAndPublishAsync(projection);
+
+            await Assert.ThrowsExactlyAsync<TimeoutException>(Save);
+            Assert.IsNull(await RowAsync("r"));
+            Assert.AreEqual(EntityState.Added, db.Entry(db.Notes.Local.Single(r => r.Id == "r")).State);
+
+            Assert.AreEqual(1, await Save());
+            Assert.AreEqual(EntityState.Unchanged, db.Entry(db.Notes.Local.Single(r => r.Id == "r")).State);
+        }
+
+        Assert.AreEqual("retried", (await RowAsync("r"))!.Title);
+        Assert.AreEqual("retried", (await FeedAsync(authority))["r"].Title);
+    }
+
+    [TestMethod(DisplayName = "O3 D9: a row moved to another scope is deleted from the old scope's feed and published in the new one")]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task MovedRowLeavesItsOldScope(bool intercepted)
+    {
+        var authority = await AuthorityAsync(handler: null);
+        await using var _ = (IAsyncDisposable)authority;
+        var projection = BsyncProjection.For(Rows, (IBsyncPublisher<Note>)authority);
+        await using (var db = new NoteDb(intercepted ? Intercepted(new BsyncPublishingInterceptor(projection)) : Options()))
+        {
+            Task<int> Save() => intercepted ? db.SaveChangesAsync() : db.SaveChangesAndPublishAsync(projection);
+            db.Notes.Add(new NoteRow { Id = "m", Tenant = "team", Title = "moving" });
+            db.Notes.Add(new NoteRow { Id = "d", Tenant = "team", Title = "moved and deleted" });
+            await Save();
+            (await db.Notes.SingleAsync(r => r.Id == "m")).Tenant = "other";
+            await Save();
+            var deleted = await db.Notes.SingleAsync(r => r.Id == "d");
+            deleted.Tenant = "other"; // changed and deleted in one save: it leaves the scope it was stored in
+            db.Notes.Remove(deleted);
+            await Save();
+        }
+
+        var team = await FeedAsync(authority);
+        var other = await FeedAsync(authority, "other");
+
+        Assert.IsTrue(team["m"].Deleted);
+        Assert.AreEqual(("moving", false), (other["m"].Title, other["m"].Deleted));
+        Assert.IsTrue(team["d"].Deleted);
+        Assert.IsFalse(other.ContainsKey("d"));
+    }
+
     [TestMethod(DisplayName = "O3: a synchronous SaveChanges of a published row is refused before anything is written")]
     public async Task SynchronousSaveOfPublishedRowsThrows()
     {

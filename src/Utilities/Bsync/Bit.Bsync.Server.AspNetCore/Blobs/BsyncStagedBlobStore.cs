@@ -58,6 +58,30 @@ public abstract class BsyncStagedBlobStore : IBsyncBlobStore
         WriteAsync(sha256, content, cancellationToken);
 
     /// <inheritdoc />
+    /// <remarks>
+    /// The default copies the object to a temporary file and hands that to <see cref="RefreshAsync"/> (the object itself
+    /// is closed first, so a store that rewrites it in place can). Override it when the object store can refresh an object
+    /// without reading it.
+    /// </remarks>
+    public virtual async Task<bool> TouchAsync(string sha256, CancellationToken cancellationToken = default)
+    {
+        await using var copy = new FileStream(Path.GetTempFileName(), FileMode.Create, FileAccess.ReadWrite, FileShare.None, 81920, FileOptions.Asynchronous | FileOptions.DeleteOnClose);
+        await using (var content = await OpenReadAsync(sha256, cancellationToken).ConfigureAwait(false))
+        {
+            if (content is null)
+            {
+                return false;
+            }
+
+            await content.CopyToAsync(copy, cancellationToken).ConfigureAwait(false);
+        }
+
+        copy.Position = 0;
+        await RefreshAsync(sha256, copy, cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <inheritdoc />
     public abstract Task<bool> ExistsAsync(string sha256, CancellationToken cancellationToken = default);
 
     /// <inheritdoc />

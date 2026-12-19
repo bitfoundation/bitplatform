@@ -16,6 +16,8 @@
 //                          writer's index set; a writer with another set stores "!" there and queries fall back.
 //            baseSame, payloadSame, observedSame (schema 5, P10): the field equals `current` and is not stored again.
 //   meta:    keyPath ["collection", "key"]
+//            ["", "deleted:<collection>"] changes each time the collection's replica is deleted (deleteCollection);
+//            a handle refuses to write a collection whose mark changed since it opened (another tab deleted it).
 //
 // Writes are optimistic: .NET reads records with their write stamps, computes new states, and commits in
 // one readwrite transaction that aborts if any stamp changed. No transaction spans a .NET await.
@@ -152,6 +154,26 @@ function attach(entry: any, db: any) {
   };
 }
 
+// Deletion marks: deleteCollection writes a new ["", "deleted:<collection>"] each time it deletes a collection's replica.
+// A handle keeps the marks it opened with (also across a transparent reopen), and its writes to a collection whose mark
+// changed since are refused: a tab still running a replica that another tab deleted (sign-out on a shared device) cannot
+// write its records, checkpoint or clock back into the database.
+const DELETED = "deleted:";
+
+async function readMarks(db: any) {
+  const tx = db.transaction("meta", "readonly");
+  const found = await request(tx.objectStore("meta").getAll(IDBKeyRange.bound(["", DELETED], ["", DELETED + "\uffff"])));
+  return new Map(found.map((mark: any) => [mark.key.substring(DELETED.length), mark.value]));
+}
+
+async function checkNotDeleted(handle: any, meta: any, collection: any) {
+  const entry = databases.get(handle);
+  const mark = await request(meta.get(["", DELETED + collection]));
+  if ((mark ? mark.value : null) !== ((entry && entry.marks.get(collection)) ?? null)) {
+    throw fail("closed", "This collection's replica was deleted (by this or another tab) since the store opened; open it again.");
+  }
+}
+
 // Replica identity is created once per database.
 async function ensureIdentity(db: any) {
   const tx = db.transaction("meta", "readwrite");
@@ -170,17 +192,19 @@ export async function open(name: any, blockedTimeoutMs: any, keyBase64: any) {
   let key;
   let strict;
   let checkValue;
+  let marks;
   try {
     key = await importKey(keyBase64);
     strict = await checkEncryption(db, key);
     checkValue = await readMeta(db, "encryptionCheck");
     await ensureIdentity(db);
+    marks = await readMarks(db);
   } catch (error) {
     db.close();
     throw classify(error);
   }
   const handle = nextHandle++;
-  const entry = { db: null, name, blockedTimeoutMs, closedReason: null, key, strict, checkValue, reopening: null };
+  const entry = { db: null, name, blockedTimeoutMs, closedReason: null, key, strict, checkValue, marks, reopening: null };
   attach(entry, db);
   databases.set(handle, entry);
   return handle;
@@ -533,7 +557,7 @@ export async function commit(handle: any, collection: any, entriesJson: any, met
   try {
     // A rotation (or encryption) started since this handle opened: its values would be sealed with a retired key (A15).
     const entry = databases.get(handle);
-    const [check, rotating] = await Promise.all([request(meta.get(["", "encryptionCheck"])), request(meta.get(["", "rotationTarget"]))]);
+    const [check, rotating] = await Promise.all([request(meta.get(["", "encryptionCheck"])), request(meta.get(["", "rotationTarget"])), checkNotDeleted(handle, meta, collection)]);
     if (rotating || ((check ? check.value : null) !== (entry ? entry.checkValue : null))) {
       throw fail("key", "The encryption key of this database changed; reopen it with the current key.");
     }
@@ -761,6 +785,7 @@ export async function beginReindex(handle: any, collection: any, signature: any)
   const db = await connection(handle);
   const tx = db.transaction("meta", "readwrite", { durability: "strict" });
   const meta = tx.objectStore("meta");
+  await checkNotDeleted(handle, meta, collection);
   const stored = await request(meta.get([collection, "indexes"]));
   if (((stored && stored.value) || "") === signature) {
     await transactionDone(tx);
@@ -803,6 +828,7 @@ export async function endReindex(handle: any, collection: any, signature: any, t
   const db = await connection(handle);
   const tx = db.transaction("meta", "readwrite", { durability: "strict" });
   const meta = tx.objectStore("meta");
+  await checkNotDeleted(handle, meta, collection);
   const stored = await request(meta.get([collection, "indexes"]));
   // A writer with another set ("!") or another rebuild replaced the token meanwhile: the keys stay unusable.
   const finished = stored && stored.value === token;
@@ -853,8 +879,16 @@ export async function getMeta(handle: any, collection: any) {
 export async function setHighWater(handle: any, collection: any, value: any) {
   const db = await connection(handle);
   const tx = db.transaction("meta", "readwrite", { durability: "strict" });
+  const done = transactionDone(tx);
+  try {
+    await checkNotDeleted(handle, tx.objectStore("meta"), collection);
+  } catch (error) {
+    tx.abort();
+    await done.catch(() => {});
+    throw error;
+  }
   tx.objectStore("meta").put({ collection, key: "clockHighWater", value });
-  await transactionDone(tx);
+  await done;
 }
 
 export async function newIncarnation(handle: any) {
@@ -870,13 +904,16 @@ export async function deleteDatabase(name: any) {
 
 // Deletes one collection's replica from an account's database: its records and meta, nothing of the other collections.
 // The database itself goes once no collection has anything left in it and this page holds no connection to it; one that
-// stays gets a new incarnation, so the clock of a replica created again never reissues a timestamp of the deleted one.
+// stays (also an empty one this page holds) gets a new incarnation, so the clock of a replica created again never
+// reissues a timestamp of the deleted one. A new deletion mark stops every handle that opened before, in any tab, from
+// writing the collection back (checkNotDeleted); deleting the database closes the other tabs' connections instead.
 export async function deleteCollection(name: any, blockedTimeoutMs: any, collection: any) {
   if (typeof indexedDB !== "undefined" && indexedDB !== null && typeof indexedDB.databases === "function") {
     const existing = await indexedDB.databases();
     if (!existing.some((database: any) => database.name === name)) return;
   }
   const db = await openDatabase(name, blockedTimeoutMs);
+  const held = [...databases.values()].some((entry: any) => entry.name === name);
   let empty;
   try {
     const tx = db.transaction(["records", "meta"], "readwrite", { durability: "strict" });
@@ -885,18 +922,18 @@ export async function deleteCollection(name: any, blockedTimeoutMs: any, collect
     const meta = tx.objectStore("meta");
     records.delete(prefix(collection));
     meta.delete(prefix(collection));
+    meta.put({ collection: "", key: DELETED + collection, value: crypto.randomUUID().replaceAll("-", "") });
     const recordsLeft = request(records.count());
     // Meta keys of the database itself use the "" collection, which sorts before every other key; ["", []] is past them.
     const metaLeft = request(meta.count(IDBKeyRange.lowerBound(["", []], true)));
     empty = (await recordsLeft) === 0 && (await metaLeft) === 0;
-    if (!empty) {
+    if (!empty || held) {
       meta.put({ collection: "", key: "incarnation", value: crypto.randomUUID().replaceAll("-", "") });
     }
     await done;
   } finally {
     db.close();
   }
-  const held = [...databases.values()].some((entry: any) => entry.name === name);
   if (empty && !held) {
     await request(indexedDB.deleteDatabase(name));
   }

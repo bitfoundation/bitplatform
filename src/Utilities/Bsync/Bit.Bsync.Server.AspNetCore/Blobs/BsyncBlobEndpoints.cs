@@ -142,9 +142,11 @@ internal static class BsyncBlobEndpoints
             }
 
             var upload = BsyncFileSystemBlobStore.UploadKey(caller.Scope, sha256);
-            if (await store.GetCompletedSizeAsync(upload, sha256, http.RequestAborted) is { } completed)
+            if (await store.GetCompletedSizeAsync(upload, sha256, http.RequestAborted) is { } completed
+                && await store.TouchAsync(sha256, http.RequestAborted))
             {
-                // A13: verified earlier, but recording access failed or its answer was lost.
+                // A13: verified earlier, but recording access failed or its answer was lost. The content is still stored
+                // (the collector may have removed it since) and counts as stored now, like the upload being finished again.
                 await access.RecordAsync(caller, sha256, completed, http.RequestAborted);
                 await store.ForgetCompletedAsync(upload, http.RequestAborted);
                 Requests.Add(1, Tag("finish"), Ok);
@@ -308,12 +310,16 @@ internal static class BsyncBlobEndpoints
     private static KeyValuePair<string, object?> Result(string result) => new("bsync.result", result);
 
     /// <summary>
-    /// Whether the caller's scope holds <paramref name="sha256"/> and the content is still stored. An access record
-    /// alone is not enough: when the collector removed the object but its record stayed (the application did not drop
-    /// it), answering "complete" would leave the client sure of an upload the server cannot serve, so it uploads again.
+    /// Whether the caller's scope holds <paramref name="sha256"/> and the content is still stored, which then counts as
+    /// stored now (<see cref="IBsyncBlobStore.TouchAsync"/>). An access record alone is not enough: when the collector
+    /// removed the object but its record stayed (the application did not drop it), answering "complete" would leave the
+    /// client sure of an upload the server cannot serve, so it uploads again. And the answer "complete" stands for an
+    /// upload: the content is being attached again, possibly long after it was stored and after its last document was
+    /// deleted, so the collector's grace period must start again or it could remove the content before that document is
+    /// written.
     /// </summary>
     private static async Task<bool> HoldsAsync(IBsyncBlobAccess access, IBsyncBlobStore store, BsyncCallContext caller, string sha256, CancellationToken cancellationToken) =>
-        await access.HoldsAsync(caller, sha256, cancellationToken) && await store.ExistsAsync(sha256, cancellationToken);
+        await access.HoldsAsync(caller, sha256, cancellationToken) && await store.TouchAsync(sha256, cancellationToken);
 
     /// <summary>The route's content hash, which <see cref="Caller"/> has checked is 64 lowercase hexadecimal digits.</summary>
     private static string Sha(HttpContext http) =>

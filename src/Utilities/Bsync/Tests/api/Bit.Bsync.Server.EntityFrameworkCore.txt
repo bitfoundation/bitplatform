@@ -110,10 +110,7 @@ sealed class Bit.Bsync.BsyncPublishingInterceptor : Microsoft.EntityFrameworkCor
   ctor(System.Collections.Generic.IEnumerable<Bit.Bsync.BsyncProjection> projections)
   ctor(System.Func<System.Collections.Generic.IEnumerable<Bit.Bsync.BsyncProjection>> projections)
   virtual Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Int32> SavingChanges(Microsoft.EntityFrameworkCore.Diagnostics.DbContextEventData eventData, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Int32> result)
-  virtual System.Threading.Tasks.Task SaveChangesCanceledAsync(Microsoft.EntityFrameworkCore.Diagnostics.DbContextEventData eventData, System.Threading.CancellationToken cancellationToken = default)
-  virtual System.Threading.Tasks.Task SaveChangesFailedAsync(Microsoft.EntityFrameworkCore.Diagnostics.DbContextErrorEventData eventData, System.Threading.CancellationToken cancellationToken = default)
   virtual System.Threading.Tasks.ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Int32>> SavingChangesAsync(Microsoft.EntityFrameworkCore.Diagnostics.DbContextEventData eventData, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Int32> result, System.Threading.CancellationToken cancellationToken = default)
-  virtual System.Threading.Tasks.ValueTask<System.Int32> SavedChangesAsync(Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesCompletedEventData eventData, System.Int32 result, System.Threading.CancellationToken cancellationToken = default)
 sealed class Bit.Bsync.BsyncReceiptRow
   System.Int16 Kind { get; set; }
   System.Int32 FeedId { get; set; }

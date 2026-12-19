@@ -199,6 +199,61 @@ public sealed class GeneratorTests
         Assert.AreEqual("7/ann/n/t", type.GetMethod("Read")!.Invoke(copy, []));
     }
 
+    [TestMethod(DisplayName = "D4: the cloner copies serialized fields of base classes too")]
+    public void CloneCopiesBaseClassFields()
+    {
+        var assembly = Compile("""
+            using System.Text.Json.Serialization;
+            namespace App;
+            public class CardBase : Bit.Bsync.BsyncEntity
+            {
+                [JsonInclude] public string Tag = "";
+                [JsonInclude] protected internal string Owner = "";
+                public int[] Marks = [];
+            }
+            [Bit.Bsync.BsyncDocument]
+            public partial class Card : CardBase
+            {
+                public string Title { get; set; } = "";
+                public void Set(string owner) => Owner = owner;
+                public string Read() => $"{Tag}/{Owner}/{string.Join(",", Marks)}/{Title}";
+            }
+            """);
+        var type = assembly.GetType("App.Card")!;
+        var card = Activator.CreateInstance(type)!;
+        type.GetField("Tag")!.SetValue(card, "tag");
+        type.GetField("Marks")!.SetValue(card, new[] { 1, 2 });
+        type.GetMethod("Set")!.Invoke(card, ["ann"]);
+        type.GetProperty("Title")!.SetValue(card, "t");
+
+        var copy = Clone(assembly, "App.Card", card);
+
+        Assert.AreEqual("tag/ann/1,2/t", type.GetMethod("Read")!.Invoke(copy, []));
+        Assert.AreNotSame(type.GetField("Marks")!.GetValue(card), type.GetField("Marks")!.GetValue(copy));
+    }
+
+    [TestMethod(DisplayName = "D4: a serialized private field of a base class falls back to the JSON cloner, with BSYNC003")]
+    public void UnreachableBaseClassFieldIsReported()
+    {
+        var (diagnostics, sources) = Run("""
+            using System.Text.Json.Serialization;
+            namespace App;
+            public class CardBase : Bit.Bsync.BsyncEntity
+            {
+                [JsonInclude] private string _secret = "";
+            }
+            [Bit.Bsync.BsyncDocument]
+            public partial class Card : CardBase
+            {
+            }
+            [JsonSerializable(typeof(Card))]
+            public partial class CardJson : JsonSerializerContext;
+            """);
+
+        Assert.Contains(d => d.Id == "BSYNC003" && d.GetMessage().Contains("_secret", StringComparison.Ordinal), diagnostics);
+        Assert.DoesNotContain("SyncClone(", Assert.ContainsSingle(sources), StringComparison.Ordinal);
+    }
+
     [TestMethod(DisplayName = "D4: a serialized member the cloner cannot copy falls back to the JSON cloner, with BSYNC003")]
     public void UncopyableJsonIncludedMemberIsReported()
     {
