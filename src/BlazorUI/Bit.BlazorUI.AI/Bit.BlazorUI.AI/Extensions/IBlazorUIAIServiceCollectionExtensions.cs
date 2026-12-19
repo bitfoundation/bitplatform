@@ -1,5 +1,6 @@
 ﻿using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 
 namespace Bit.BlazorUI;
 
@@ -46,11 +47,11 @@ public static class IBlazorUIAIServiceCollectionExtensions
         // way, as it may depend on per-user services.
         if (trySingleton)
         {
-            services.TryAddSingleton<IBitAiToolApprovalPolicy, BitAiDefaultToolApprovalPolicy>();
+            services.TryAdd(ServiceDescriptor.Singleton<IBitAiToolApprovalPolicy, BitAiDefaultToolApprovalPolicy>(_ => new BitAiDefaultToolApprovalPolicy()));
         }
         else
         {
-            services.TryAddScoped<IBitAiToolApprovalPolicy, BitAiDefaultToolApprovalPolicy>();
+            services.TryAdd(ServiceDescriptor.Scoped<IBitAiToolApprovalPolicy, BitAiDefaultToolApprovalPolicy>(_ => new BitAiDefaultToolApprovalPolicy()));
         }
 
         // Singletons in every host: what they hold is the startup configuration (the tools, the defaults, the
@@ -61,14 +62,20 @@ public static class IBlazorUIAIServiceCollectionExtensions
         // A session created with options naming no strings takes the UI options' (BitAiChatSessionFactory.Create), read
         // as the session is created so a later ConfigureUi is what counts.
         services.TryAddSingleton(new BitAiDefaultStrings(static sp => (sp.GetService(typeof(BitAiUiOptions)) as BitAiUiOptions)?.Strings));
-        services.TryAddSingleton<BitAiRendererRegistry>();
-        services.TryAddSingleton<BitAiGenerativeUiRegistry>();
+        services.TryAddSingleton(_ => new BitAiRendererRegistry());
+        services.TryAddSingleton(_ => new BitAiGenerativeUiRegistry());
         services.TryAddSingleton<IBitAiGenerativeUiRegistry>(sp => sp.GetRequiredService<BitAiGenerativeUiRegistry>());
 
         // Never singleton, regardless of trySingleton. The session factory hands its own service provider to the tools
         // it runs and takes the transport and the approval policy, which are scoped: a singleton would capture the root
         // scope's instances and give every tool call root services.
-        services.TryAddScoped<BitAiChatSessionFactory>();
+        services.TryAddScoped(sp => new BitAiChatSessionFactory(
+            sp,
+            sp.GetRequiredService<IBitAiTransport>(),
+            sp.GetRequiredService<IBitAiToolRegistry>(),
+            sp.GetRequiredService<IBitAiToolApprovalPolicy>(),
+            sp.GetRequiredService<BitAiChatSessionOptions>(),
+            sp.GetRequiredService<ILoggerFactory>()));
 
         configure?.Invoke(new BitAiBuilder(services));
 
