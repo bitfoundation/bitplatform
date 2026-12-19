@@ -144,7 +144,8 @@ public sealed class BitParamsScope
     /// the <see cref="BitParams"/> chain this scope ends, the way a CascadingValue of each type and name the chain lists
     /// would reach it: false when none of the <see cref="BitParams"/> lists one it can read, so a CascadingValue of the
     /// app's own farther up is what reaches it; true with null when one does but an isolated <see cref="BitParams"/>
-    /// between hides it.
+    /// between hides it - and a deferred params object beyond it, which is never made for it, counts as one it can read
+    /// unless it is made already.
     /// </summary>
     internal bool TryGet(string? name, Func<object, bool> canRead, out object? value)
     {
@@ -156,9 +157,18 @@ public sealed class BitParamsScope
         {
             var group = name is null ? scope._unnamed : scope._named.GetValueOrDefault(name);
 
-            if (group?.Find(canRead) is { } entry)
+            if (isHidden)
             {
-                value = isHidden ? null : entry.GetValue();
+                // Beyond an isolated BitParams nothing is taken, so a factory there is never run just to tell what it hides.
+                if (group?.MayHide(canRead) is true)
+                {
+                    value = null;
+                    return true;
+                }
+            }
+            else if (group?.Find(canRead) is { } entry)
+            {
+                value = entry.GetValue();
                 return true;
             }
 
@@ -713,6 +723,27 @@ public sealed class BitParamsScope
             }
 
             return found;
+        }
+
+        /// <summary>
+        /// Whether an isolated <see cref="BitParams"/> below hides a params object of the group from a component reading
+        /// params objects the given test accepts, told without making any: a deferred one not made yet stands for
+        /// whatever it makes, so it counts as one the component could read - the name is listed, and that is what the
+        /// isolated one cascades a scope under.
+        /// </summary>
+        public bool MayHide(Func<object, bool> canRead)
+        {
+            foreach (var entry in _entries)
+            {
+                if (canRead(entry.Sample)) return true;
+            }
+
+            foreach (var (_, item, _) in _pending ?? [])
+            {
+                if (item.IsMade is false || canRead(item.Make())) return true;
+            }
+
+            return false;
         }
 
         /// <summary>

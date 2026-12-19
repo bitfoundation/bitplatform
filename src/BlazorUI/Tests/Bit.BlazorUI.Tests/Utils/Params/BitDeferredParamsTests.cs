@@ -244,8 +244,15 @@ public class BitDeferredParamsTests : BunitTestContext
         // The second ask starts only once the factory is running for the first, so the two contend for it.
         Assert.IsTrue(entered.Wait(TimeSpan.FromSeconds(10)), "The factory did not start.");
 
-        var secondAsk = Task.Run(() => second.Get<BitButtonParams>(BitButtonParams.ParamName));
+        using var secondStarted = new ManualResetEventSlim();
+        var secondAsk = Task.Run(() =>
+        {
+            secondStarted.Set();
+            return second.Get<BitButtonParams>(BitButtonParams.ParamName);
+        });
 
+        // Waited for while the factory is still held, so the second ask is surely on its way to Get before it is released.
+        Assert.IsTrue(secondStarted.Wait(TimeSpan.FromSeconds(10)), "The second ask did not start.");
         Assert.IsFalse(secondAsk.Wait(TimeSpan.FromMilliseconds(100)), "The second ask did not wait for the factory the first one runs.");
 
         release.Set();
@@ -295,6 +302,40 @@ public class BitDeferredParamsTests : BunitTestContext
         });
 
         Assert.IsTrue(component.FindAll("button").All(b => b.ClassList.Contains("bit-btn-lg")));
+    }
+
+    [TestMethod]
+    public void AnObjectMadeUnderAnotherNameThanAnInnerDeferredObjectsShouldBeReported()
+    {
+        var inner = new BitDeferredParams(BitTagParams.ParamName, () => new BitButtonParams());
+        var outer = new BitDeferredParams(BitButtonParams.ParamName, () => inner);
+
+        var scope = ScopeOf(RenderComponent<BitParams>(builder => builder.Add(p => p.Parameters, [outer])));
+
+        var exception = Assert.ThrowsExactly<InvalidOperationException>(() => scope.Get<BitButtonParams>(BitButtonParams.ParamName));
+
+        Assert.Contains($"named '{BitTagParams.ParamName}'", exception.Message);
+    }
+
+    [TestMethod]
+    public void TheFactoryOfAnObjectAnIsolatedBitParamsHidesShouldNotRun()
+    {
+        var calls = 0;
+        var deferred = new BitDeferredParams<BitButtonParams>(() => { calls++; return new() { Size = BitSize.Small }; });
+
+        var component = RenderComponent<BitParams>(builder =>
+        {
+            builder.Add(p => p.Parameters, [deferred]);
+            builder.AddChildContent<BitParams>(inner =>
+            {
+                inner.Add(p => p.Isolated, true);
+                inner.AddChildContent(TwoButtons);
+            });
+        });
+
+        Assert.AreEqual(0, calls);
+        Assert.IsTrue(component.FindAll("button").All(b => b.ClassList.Contains("bit-btn-sm") is false));
+        Assert.IsNull(component.FindComponent<BitButton>().Instance.CascadingParameters);
     }
 
     [TestMethod]

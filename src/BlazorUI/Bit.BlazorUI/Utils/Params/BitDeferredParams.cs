@@ -103,9 +103,15 @@ public class BitDeferredParams : IBitComponentParams
 
         var value = (IBitComponentParams)made!;
 
-        if (_name is not null && string.Equals(value.Name, _name, StringComparison.OrdinalIgnoreCase) is false)
+        // What it made stands for every object of the chain, so it is held to the name of each that has one, this one first.
+        EnsureNamed(value);
+
+        if (reached is not null)
         {
-            throw new InvalidOperationException($"The {nameof(BitDeferredParams)} named '{_name}' made a {value.GetType().Name}, whose name is '{value.Name}', so the components that read it would never get it. Name it after the params object its factory makes: {value.GetType().Name}.ParamName.");
+            foreach (var deferred in reached)
+            {
+                deferred.EnsureNamed(value);
+            }
         }
 
         lock (LazyInitializer.EnsureInitialized(ref _syncLock))
@@ -121,6 +127,13 @@ public class BitDeferredParams : IBitComponentParams
     }
 
 
+
+    private void EnsureNamed(IBitComponentParams value)
+    {
+        if (_name is null || string.Equals(value.Name, _name, StringComparison.OrdinalIgnoreCase)) return;
+
+        throw new InvalidOperationException($"The {nameof(BitDeferredParams)} named '{_name}' made a {value.GetType().Name}, whose name is '{value.Name}', so the components that read it would never get it. Name it after the params object its factory makes: {value.GetType().Name}.ParamName.");
+    }
 
     /// <summary>
     /// Runs the factory once, and answers what it returned: a params object, or another <see cref="BitDeferredParams"/>.

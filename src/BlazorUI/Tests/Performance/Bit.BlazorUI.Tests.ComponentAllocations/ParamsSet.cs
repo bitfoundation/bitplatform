@@ -21,14 +21,31 @@ internal static class ParamsSet
         .ToList();
 
     /// <summary>
-    /// The params type the component reads, by the convention of the packages (BitButton reads BitButtonParams).
+    /// The params type the component reads: the type of its CascadingParameters, which a family's components share
+    /// (BitCircleLoading reads BitLoadingParams). A component reading none of the set is refused, since changing its own
+    /// params object would measure nothing.
     /// </summary>
-    public static Type? OwnTypeOf(Type componentType) => Types.FirstOrDefault(t => t.Name == componentType.Name + "Params");
+    public static Type OwnTypeOf(Type componentType)
+    {
+        var type = componentType.GetProperty("CascadingParameters", BindingFlags.Public | BindingFlags.Instance)?.PropertyType;
+
+        if (type is null || Types.Contains(type) is false)
+        {
+            throw new InvalidOperationException($"{componentType.Name} reads no params type of the set ({type?.Name ?? "no CascadingParameters"}), so its own params object cannot be changed.");
+        }
+
+        return type;
+    }
 
     /// <summary>
     /// The params type of the page no measured component reads.
     /// </summary>
-    public static Type OtherTypeOf(Type componentType) => Types.First(t => t != OwnTypeOf(componentType));
+    public static Type OtherTypeOf(Type componentType)
+    {
+        var own = OwnTypeOf(componentType);
+
+        return Types.First(t => t != own);
+    }
 
     /// <summary>
     /// One params object of every type, the own one's and the other one's Style set from their versions.
