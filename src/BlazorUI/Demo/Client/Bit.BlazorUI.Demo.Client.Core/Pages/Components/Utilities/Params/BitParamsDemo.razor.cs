@@ -159,7 +159,7 @@ public partial class BitParamsDemo
         {
             Id = "deferred-params",
             Title = "BitDeferredParams",
-            Description = "A params object made by its factory only when the first component reading it asks for it, and only once. new BitDeferredParams<TParams>(() => new TParams { ... }) reads the name off the type; new BitDeferredParams(TParams.ParamName, () => new TParams { ... }) takes the name alone, so the method that lists it does not need the assembly of TParams: use it for a component whose assembly is loaded lazily.",
+            Description = "A params object made by its factory only when the first component reading it asks for it, and only once. new BitDeferredParams<TParams>(() => new TParams { ... }) reads the name off the type; new BitDeferredParams(TParams.ParamName, () => new TParams { ... }) takes the name alone, so the method that lists it does not need the assembly of TParams: use it for a component whose assembly is loaded lazily. A TParams without a ParamName is made as the BitParams renders, to read its name off it.",
             Parameters =
             [
                 new()
@@ -175,7 +175,7 @@ public partial class BitParamsDemo
         {
             Id = "params-scope",
             Title = "BitParamsScope",
-            Description = "What a BitParams cascades: the params objects in effect under it, each merged the first time a component asks for it. A component of your own that does not derive from BitComponentBase takes it as a [CascadingParameter] and asks it for its params object.",
+            Description = "What a BitParams cascades: the params objects in effect under it, each merged the first time a component asks for it. A component of your own reading a params object of the packages, or one handed in a BitDeferredParams, takes it as a [CascadingParameter] and asks it for its params object.",
             Parameters =
             [
                 new()

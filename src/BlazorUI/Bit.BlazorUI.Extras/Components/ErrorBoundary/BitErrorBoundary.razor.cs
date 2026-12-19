@@ -64,8 +64,10 @@ public partial class BitErrorBoundary : ErrorBoundaryBase, IBitCascadeTarget, ID
     [CascadingParameter(Name = BitErrorBoundaryParams.ParamName)]
     public BitErrorBoundaryParams? CascadingParameters { get; set; }
 
-    // The scope of the nearest BitParams, which the boundary takes its params object from, as a BitComponentBase does.
-    [CascadingParameter] private BitParamsScope? CascadingParamsScope { get; set; }
+    // Whatever is cascaded under the name the params object is read by: the scope of the nearest BitParams listing it,
+    // or a params object of the app's own - whichever of the two is nearer, as for a BitComponentBase.
+    [CascadingParameter(Name = BitErrorBoundaryParams.ParamName)]
+    private object? CascadingParametersCascade { get; set; }
 
 
 
@@ -478,7 +480,7 @@ public partial class BitErrorBoundary : ErrorBoundaryBase, IBitCascadeTarget, ID
 
         // A cascade that no longer reaches the boundary is absent from the ParameterView rather than passed as null.
         CascadingParameters = null;
-        CascadingParamsScope = null;
+        CascadingParametersCascade = null;
 
         return base.SetParametersAsync(parameters);
     }
@@ -492,7 +494,10 @@ public partial class BitErrorBoundary : ErrorBoundaryBase, IBitCascadeTarget, ID
 
     protected override void OnParametersSet()
     {
-        CascadingParameters ??= (BitErrorBoundaryParams?)CascadingParamsScope?.Get(BitErrorBoundaryParams.ParamName, static p => p is BitErrorBoundaryParams);
+        if (CascadingParametersCascade is BitParamsScope scope && scope.TryGet(BitErrorBoundaryParams.ParamName, static p => p is BitErrorBoundaryParams, out var value))
+        {
+            CascadingParameters = (BitErrorBoundaryParams?)value;
+        }
 
         RestoreDroppedCascadeParameters();
 

@@ -26,14 +26,6 @@ internal sealed class BitCascadeTracker
 
 
     /// <summary>
-    /// The params object a component the source generator writes nothing for last took from a scope through
-    /// reflection, which it replaces with the next one the scope hands out.
-    /// </summary>
-    public IBitComponentParams? TakenFromScope { get; set; }
-
-
-
-    /// <summary>
     /// Puts back every parameter the params object supplied before and no longer does, and remembers the value each
     /// newly supplied one replaces. Called once every parameter is assigned and before the params object is applied,
     /// which is when a parameter still holds the value it had before the cascade.
@@ -91,7 +83,7 @@ internal sealed class BitCascadeTracker
 
             if (_cascadeSetByMarkup is { Count: > 0 })
             {
-                _cascadeSetByMarkup.RemoveWhere(name => current is null || map.Parameters[name].IsSuppliedBy(current) is false);
+                RemoveUnsupplied(_cascadeSetByMarkup, map, current);
             }
 
             if (current is not null)
@@ -266,5 +258,12 @@ internal sealed class BitCascadeTracker
                 (_cascadeOriginals ??= []).Add(name, map.Parameters[name].GetFromComponent(component));
             }
         }
+    }
+
+    // Apart from RestoreDropped, which runs on every render of every component under a BitParams: a lambda capturing its
+    // parameters would make the compiler allocate the closure as that method starts, whether this ever runs or not.
+    private static void RemoveUnsupplied(HashSet<string> names, BitCascadeMap map, IBitComponentParams? current)
+    {
+        names.RemoveWhere(name => current is null || map.Parameters[name].IsSuppliedBy(current) is false);
     }
 }

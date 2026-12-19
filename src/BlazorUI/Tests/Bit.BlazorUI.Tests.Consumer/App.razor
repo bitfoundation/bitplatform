@@ -2,7 +2,7 @@
    inferred, templates, cascades - compiled as C# 14. *@
 
 <BitThemeProvider>
-    <BitParams Parameters="@([new BitButtonParams { Variant = BitVariant.Outline }])">
+    <BitParams Parameters="_params">
         <BitStack Gap="1rem">
             <BitButton OnClick="ToggleModal">Open</BitButton>
             <BitTextField Label="Name" @bind-Value="_name" />
@@ -76,6 +76,14 @@
     private bool _isModalOpen;
     private string? _modelId = "fast";
     private int _selectedBars;
+
+    // The toggle's params object is made by its factory once the toggle asks for it, its name read off the type's
+    // ParamName, which a trimmed app keeps for it.
+    private readonly IBitComponentParams[] _params =
+    [
+        new BitButtonParams { Variant = BitVariant.Outline },
+        new BitDeferredParams<BitToggleParams>(() => new() { Class = "deferred-toggle" }),
+    ];
 
     private readonly BitResourceTimelineConfig _planning = new()
     {
