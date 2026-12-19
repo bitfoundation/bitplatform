@@ -36,6 +36,40 @@ public class BitParamsContractTests
     }
 
     [TestMethod]
+    public void EveryComponentReadingAParamsObjectShouldReadWhatABitParamsCascadesUnderItsName()
+    {
+        // A BitParams cascades its scope under the name of every params object it lists, never the params object
+        // itself, so a component reads it through a cascading parameter of that name that any value reaches - which is
+        // also how the nearer of a BitParams and a CascadingValue of the app's own is the one it takes. The source
+        // generator writes it for a component of the packages; a component without one gets nothing from a BitParams.
+        var missing = new List<string>();
+
+        foreach (var (component, cascade) in Readers())
+        {
+            var name = cascade.GetCustomAttribute<CascadingParameterAttribute>()!.Name;
+
+            var receivers = Hierarchy(component)
+                .SelectMany(t => t.GetProperties(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+                .Where(p => p.PropertyType == typeof(object)
+                         && p.GetCustomAttribute<CascadingParameterAttribute>() is { } attribute
+                         && string.Equals(attribute.Name, name, StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+
+            if (receivers.Length != 1) missing.Add($"{component.Name} ({receivers.Length})");
+        }
+
+        Assert.AreEqual(0, missing.Count, $"Without exactly one object-typed cascading parameter named after the params object they read: {string.Join(", ", missing)}");
+
+        static IEnumerable<Type> Hierarchy(Type type)
+        {
+            for (var current = type; current is not null; current = current.BaseType)
+            {
+                yield return current;
+            }
+        }
+    }
+
+    [TestMethod]
     public void EveryValueAParamsTypeSuppliesShouldBeAParameterTheComponentCanTakeBack()
     {
         var unmatched = new List<string>();

@@ -308,9 +308,20 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
             parametersDictionary = [];
         }
 
+        // A host that no longer reaches the component is absent from the view rather than passed as null.
+        CascadingParamsHost = null;
+
         // Filled from the view itself rather than cast from ToDictionary, whose concrete type is no part of its contract.
+        // The host of a BitParams is taken here and kept out of the dictionary: every component under a BitParams gets
+        // it, and one entry more would grow the dictionary each component keeps to its next size for many of them.
         foreach (var parameter in parameters)
         {
+            if (parameter.Name is nameof(CascadingParamsHost))
+            {
+                CascadingParamsHost = (BitParamsHost?)parameter.Value;
+                continue;
+            }
+
             parametersDictionary[parameter.Name] = parameter.Value;
         }
 
@@ -354,8 +365,6 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
     {
         _assignedParameters = BitComponentBaseParameter.None;
         _htmlAttributes.Clear();
-        // A scope that no longer reaches the component is absent from the ParameterView rather than passed as null.
-        CascadingParamsScope = null;
         // The dictionary is this pass's own, and removing an entry does not invalidate the enumerator of a dictionary.
         var parametersDictionary = TakeParametersDictionary(parameters);
         try
@@ -364,11 +373,6 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
             {
                 switch (parameter.Key)
                 {
-                    case nameof(CascadingParamsScope):
-                        CascadingParamsScope = (BitParamsScope?)parameter.Value;
-                        parametersDictionary.Remove(parameter.Key);
-                        break;
-
                     case nameof(CascadingDir):
                         _assignedParameters |= BitComponentBaseParameter.CascadingDir;
                         var cascadingDir = (BitDir?)parameter.Value;
@@ -474,7 +478,7 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
         // A pass that leaves the parameter out keeps the dictionary passed before, as it keeps every other parameter.
         AddMissingHtmlAttributes(_htmlAttributesParameter);
 
-        if (CascadingParamsScope is not null || _cascadeTracker?.TakenFromScope is not null) TakeParamsFromScope(CascadingParamsScope);
+        TakeParamsFromScope();
 
         var restore = RestoreDroppedCascadeParameters();
 
@@ -1157,6 +1161,9 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         IsDisposing = true;
+
+        // The host of a BitParams the component took its params object from tells it of no change from now on.
+        _paramsHostReader?.Leave();
 
         try
         {

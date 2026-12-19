@@ -31,6 +31,12 @@ public class BitDeferredParams : IBitComponentParams
     private bool _isMade;
     private object? _syncLock;
 
+    // What the factory returned, which is the params object itself unless it is another BitDeferredParams, and whether
+    // the factory is running on the thread holding the lock - which only a factory reading this very object can see.
+    private object? _made;
+    private bool _hasRun;
+    private bool _isRunning;
+
 
 
     /// <summary>
@@ -72,29 +78,94 @@ public class BitDeferredParams : IBitComponentParams
     /// <summary>
     /// The params object the factory made, made on the first call.
     /// </summary>
+    /// <remarks>
+    /// A factory may hand back another <see cref="BitDeferredParams"/>, which stands for what its own factory makes. Each
+    /// factory runs under the lock of its own object alone, never inside another one's, so two threads making the same
+    /// objects from opposite ends cannot wait on each other; and a factory that hands back an object it was reached from,
+    /// or that reads the name of the very object it makes, is reported rather than run again until the stack runs out.
+    /// </remarks>
     internal IBitComponentParams Make()
     {
         if (Volatile.Read(ref _isMade)) return _value!;
 
+        var made = RunFactory();
+        HashSet<BitDeferredParams>? reached = null;
+
+        while (made is BitDeferredParams deferred)
+        {
+            if (ReferenceEquals(deferred, this) || (reached ??= new(ReferenceEqualityComparer.Instance)).Add(deferred) is false)
+            {
+                throw new InvalidOperationException($"The factory of the {nameof(BitDeferredParams)} named '{_name}' hands back a {nameof(BitDeferredParams)} that leads back to one it was reached from, so no params object is ever made. Make the params object in the factory itself.");
+            }
+
+            made = deferred.RunFactory();
+        }
+
+        var value = (IBitComponentParams)made!;
+
+        // What it made stands for every object of the chain, so it is held to the name of each that has one, this one first.
+        EnsureNamed(value);
+
+        if (reached is not null)
+        {
+            foreach (var deferred in reached)
+            {
+                deferred.EnsureNamed(value);
+            }
+        }
+
+        lock (LazyInitializer.EnsureInitialized(ref _syncLock))
+        {
+            if (_isMade is false)
+            {
+                _value = value;
+                Volatile.Write(ref _isMade, true);
+            }
+
+            return _value!;
+        }
+    }
+
+
+
+    private void EnsureNamed(IBitComponentParams value)
+    {
+        if (_name is null || string.Equals(value.Name, _name, StringComparison.OrdinalIgnoreCase)) return;
+
+        throw new InvalidOperationException($"The {nameof(BitDeferredParams)} named '{_name}' made a {value.GetType().Name}, whose name is '{value.Name}', so the components that read it would never get it. Name it after the params object its factory makes: {value.GetType().Name}.ParamName.");
+    }
+
+    /// <summary>
+    /// Runs the factory once, and answers what it returned: a params object, or another <see cref="BitDeferredParams"/>.
+    /// </summary>
+    private object RunFactory()
+    {
         // A BitParams of a server app may be shared by the circuits rendering at the same time, and the factory still
         // runs once.
         lock (LazyInitializer.EnsureInitialized(ref _syncLock))
         {
-            if (_isMade) return _value!;
+            if (_hasRun) return _made!;
 
-            var value = _factory() ?? throw new InvalidOperationException($"The factory of the {nameof(BitDeferredParams)} named '{_name}' made no params object.");
-
-            if (value is BitDeferredParams deferred) value = deferred.Make();
-
-            if (_name is not null && string.Equals(value.Name, _name, StringComparison.OrdinalIgnoreCase) is false)
+            // The lock lets the thread holding it in again, which only the factory itself can be on.
+            if (_isRunning)
             {
-                throw new InvalidOperationException($"The {nameof(BitDeferredParams)} named '{_name}' made a {value.GetType().Name}, whose name is '{value.Name}', so the components that read it would never get it. Name it after the params object its factory makes: {value.GetType().Name}.ParamName.");
+                throw new InvalidOperationException($"The factory of the {nameof(BitDeferredParams)} named '{_name}' reads the very {nameof(BitDeferredParams)} it makes the params object of - its Name, which a type without a ParamName is made to answer - so no params object is ever made. Give it a name, or make the params object without reading it.");
             }
 
-            _value = value;
-            Volatile.Write(ref _isMade, true);
+            _isRunning = true;
 
-            return value;
+            try
+            {
+                _made = _factory() ?? throw new InvalidOperationException($"The factory of the {nameof(BitDeferredParams)} named '{_name}' made no params object.");
+            }
+            finally
+            {
+                _isRunning = false;
+            }
+
+            _hasRun = true;
+
+            return _made;
         }
     }
 }

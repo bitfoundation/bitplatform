@@ -226,31 +226,151 @@ public class BitDeferredParamsTests : BunitTestContext
     public void TheFactoryShouldRunOnceWhenTwoScopesAskAtOnce()
     {
         var calls = 0;
-        using var started = new ManualResetEventSlim();
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
         var deferred = new BitDeferredParams<BitButtonParams>(() =>
         {
             Interlocked.Increment(ref calls);
-            started.Wait(TimeSpan.FromMilliseconds(200));
+            entered.Set();
+            release.Wait(TimeSpan.FromSeconds(10));
             return new() { Size = BitSize.Small };
         });
 
         var first = ScopeOf(RenderComponent<BitParams>(builder => builder.Add(p => p.Parameters, [deferred])));
         var second = ScopeOf(RenderComponent<BitParams>(builder => builder.Add(p => p.Parameters, [deferred])));
 
-        var asks = new[] { first, second }.Select(scope => Task.Run(() => scope.Get<BitButtonParams>(BitButtonParams.ParamName))).ToArray();
+        var firstAsk = Task.Run(() => first.Get<BitButtonParams>(BitButtonParams.ParamName));
 
-        started.Set();
-        Task.WaitAll(asks);
+        // The second ask starts only once the factory is running for the first, so the two contend for it.
+        Assert.IsTrue(entered.Wait(TimeSpan.FromSeconds(10)), "The factory did not start.");
 
+        using var secondStarted = new ManualResetEventSlim();
+        var secondAsk = Task.Run(() =>
+        {
+            secondStarted.Set();
+            return second.Get<BitButtonParams>(BitButtonParams.ParamName);
+        });
+
+        // Waited for while the factory is still held, so the second ask is surely on its way to Get before it is released.
+        Assert.IsTrue(secondStarted.Wait(TimeSpan.FromSeconds(10)), "The second ask did not start.");
+        Assert.IsFalse(secondAsk.Wait(TimeSpan.FromMilliseconds(100)), "The second ask did not wait for the factory the first one runs.");
+
+        release.Set();
+
+        Assert.IsTrue(Task.WaitAll([firstAsk, secondAsk], TimeSpan.FromSeconds(10)), "The asks did not finish.");
         Assert.AreEqual(1, calls);
-        Assert.IsTrue(asks.All(a => a.Result!.Size == BitSize.Small));
+        Assert.AreEqual(BitSize.Small, firstAsk.Result!.Size);
+        Assert.AreEqual(BitSize.Small, secondAsk.Result!.Size);
+    }
+
+    [TestMethod]
+    public void AFactoryHandingBackItsOwnObjectShouldBeReported()
+    {
+        BitDeferredParams deferred = null!;
+        deferred = new BitDeferredParams(BitButtonParams.ParamName, () => deferred);
+
+        var exception = Assert.ThrowsExactly<InvalidOperationException>(() => ScopeOf(RenderComponent<BitParams>(builder => builder.Add(p => p.Parameters, [deferred]))).Get<BitButtonParams>(BitButtonParams.ParamName));
+
+        StringAssert.Contains(exception.Message, "leads back");
+    }
+
+    [TestMethod]
+    public void FactoriesHandingBackEachOtherShouldBeReported()
+    {
+        BitDeferredParams first = null!;
+        var second = new BitDeferredParams(BitButtonParams.ParamName, () => first);
+        first = new BitDeferredParams(BitButtonParams.ParamName, () => second);
+
+        var scope = ScopeOf(RenderComponent<BitParams>(builder => builder.Add(p => p.Parameters, [first])));
+
+        Assert.ThrowsExactly<InvalidOperationException>(() => scope.Get<BitButtonParams>(BitButtonParams.ParamName));
+
+        // Reported again, rather than left half made, when the next component asks.
+        Assert.ThrowsExactly<InvalidOperationException>(() => scope.Get<BitButtonParams>(BitButtonParams.ParamName));
+    }
+
+    [TestMethod]
+    public void AFactoryHandingBackAnotherDeferredObjectShouldMakeWhatThatOneMakes()
+    {
+        var inner = new BitDeferredParams<BitButtonParams>(() => new() { Size = BitSize.Large });
+        var outer = new BitDeferredParams(BitButtonParams.ParamName, () => inner);
+
+        var component = RenderComponent<BitParams>(builder =>
+        {
+            builder.Add(p => p.Parameters, [outer]);
+            builder.AddChildContent(TwoButtons);
+        });
+
+        Assert.IsTrue(component.FindAll("button").All(b => b.ClassList.Contains("bit-btn-lg")));
+    }
+
+    [TestMethod]
+    public void AnObjectMadeUnderAnotherNameThanAnInnerDeferredObjectsShouldBeReported()
+    {
+        var inner = new BitDeferredParams(BitTagParams.ParamName, () => new BitButtonParams());
+        var outer = new BitDeferredParams(BitButtonParams.ParamName, () => inner);
+
+        var scope = ScopeOf(RenderComponent<BitParams>(builder => builder.Add(p => p.Parameters, [outer])));
+
+        var exception = Assert.ThrowsExactly<InvalidOperationException>(() => scope.Get<BitButtonParams>(BitButtonParams.ParamName));
+
+        Assert.Contains($"named '{BitTagParams.ParamName}'", exception.Message);
+    }
+
+    [TestMethod]
+    public void TheFactoryOfAnObjectAnIsolatedBitParamsHidesShouldNotRun()
+    {
+        var calls = 0;
+        var deferred = new BitDeferredParams<BitButtonParams>(() => { calls++; return new() { Size = BitSize.Small }; });
+
+        var component = RenderComponent<BitParams>(builder =>
+        {
+            builder.Add(p => p.Parameters, [deferred]);
+            builder.AddChildContent<BitParams>(inner =>
+            {
+                inner.Add(p => p.Isolated, true);
+                inner.AddChildContent(TwoButtons);
+            });
+        });
+
+        Assert.AreEqual(0, calls);
+        Assert.IsTrue(component.FindAll("button").All(b => b.ClassList.Contains("bit-btn-sm") is false));
+        Assert.IsNull(component.FindComponent<BitButton>().Instance.CascadingParameters);
+    }
+
+    [TestMethod]
+    public void AFactoryReadingTheNameOfItsOwnObjectShouldBeReported()
+    {
+        // A type without a ParamName is made to answer its name, which here is what its factory reads.
+        BitDeferredParams<NamelessParams> deferred = null!;
+        deferred = new BitDeferredParams<NamelessParams>(() => new NamelessParams { Label = deferred.Name });
+
+        var exception = Assert.ThrowsExactly<InvalidOperationException>(() => _ = deferred.Name);
+
+        StringAssert.Contains(exception.Message, "reads the very");
+    }
+
+    [TestMethod]
+    public void ADeferredObjectShouldBeComparedByItsReferenceWhateverItsEqualsSays()
+    {
+        var component = RenderComponent<BitParams>(builder =>
+        {
+            builder.Add(p => p.Parameters, [new AlwaysEqualDeferredParams(() => new BitButtonParams { Size = BitSize.Small })]);
+            builder.AddChildContent(TwoButtons);
+        });
+
+        Assert.IsTrue(component.FindAll("button").All(b => b.ClassList.Contains("bit-btn-sm")));
+
+        component.Render(builder => builder.Add(p => p.Parameters, [new AlwaysEqualDeferredParams(() => new BitButtonParams { Size = BitSize.Large })]));
+
+        Assert.IsTrue(component.FindAll("button").All(b => b.ClassList.Contains("bit-btn-lg")));
     }
 
 
 
     private static BitParamsScope ScopeOf(IRenderedComponent<BitParams> component)
     {
-        return (BitParamsScope)component.FindComponent<BitCascadingValueProvider>().Instance.Values!.Single().Value!;
+        return (BitParamsScope)component.FindComponent<BitCascadingValueProvider>().Instance.Values!.Single(v => v.Name is null && v.ValueType == typeof(BitParamsScope)).Value!;
     }
 
     private static void TwoButtons(RenderTreeBuilder builder)
@@ -262,5 +382,24 @@ public class BitDeferredParamsTests : BunitTestContext
         builder.OpenComponent<BitButton>(2);
         builder.AddComponentParameter(3, nameof(BitButton.ChildContent), (RenderFragment)(b => b.AddContent(0, "Share")));
         builder.CloseComponent();
+    }
+
+
+
+    public sealed class NamelessParams : IBitComponentParams
+    {
+        public string? Label { get; set; }
+
+        public string Name => "Nameless";
+    }
+
+    /// <summary>
+    /// A deferred params object an app derived, whose Equals takes every other one for itself.
+    /// </summary>
+    private sealed class AlwaysEqualDeferredParams(Func<IBitComponentParams> factory) : BitDeferredParams(BitButtonParams.ParamName, factory)
+    {
+        public override bool Equals(object? obj) => obj is AlwaysEqualDeferredParams;
+
+        public override int GetHashCode() => 0;
     }
 }

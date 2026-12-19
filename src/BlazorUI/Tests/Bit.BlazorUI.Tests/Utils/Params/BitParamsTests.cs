@@ -36,24 +36,45 @@ public class BitParamsTests : BunitTestContext
     }
 
     [TestMethod]
-    public void ShouldCascadeItsScopeAloneAndWatchIt()
+    public void ShouldCascadeItsScopeUnderEveryNameAndAParamsObjectOfAnAppsTypeAsItself()
     {
         var param = new FakeParamsA();
 
         var component = RenderComponent<BitParams>(builder =>
         {
-            builder.Add(p => p.Parameters, [param]);
+            builder.Add(p => p.Parameters, [param, new BitButtonParams()]);
             builder.AddChildContent("<div>content</div>");
         });
 
         var provider = component.FindComponent<BitCascadingValueProvider>().Instance;
-        var value = provider.Values!.Single();
+        var values = provider.Values!.ToList();
 
-        Assert.IsInstanceOfType<BitParamsScope>(value.Value);
-        Assert.AreEqual(typeof(BitParamsScope), value.ValueType);
-        Assert.IsNull(value.Name);
-        Assert.IsFalse(value.IsFixed);
-        Assert.IsInstanceOfType<FakeParamsA>(((BitParamsScope)value.Value!).Get<FakeParamsA>(param.Name));
+        // The fixed host first, then the unnamed scope, then the app's type as itself, then the scope under every name.
+        Assert.HasCount(5, values);
+
+        Assert.IsNull(values[0].Name);
+        Assert.AreEqual("BitParamsHost", values[0].ValueType.Name);
+        Assert.IsTrue(values[0].IsFixed);
+
+        var scope = values[1].Value as BitParamsScope;
+
+        Assert.IsNotNull(scope);
+        Assert.AreEqual(typeof(BitParamsScope), values[1].ValueType);
+        Assert.IsNull(values[1].Name);
+
+        Assert.AreEqual(typeof(FakeParamsA), values[2].ValueType);
+        Assert.AreEqual("A", values[2].Name);
+        Assert.AreSame(scope.Get<FakeParamsA>("A"), values[2].Value);
+
+        Assert.AreEqual(typeof(BitParamsScope), values[3].ValueType);
+        Assert.AreEqual("A", values[3].Name);
+        Assert.AreSame(scope, values[3].Value);
+
+        Assert.AreEqual(typeof(BitParamsScope), values[4].ValueType);
+        Assert.AreEqual(BitButtonParams.ParamName, values[4].Name);
+        Assert.AreSame(scope, values[4].Value);
+
+        Assert.IsTrue(values.Skip(1).All(v => v.IsFixed is false));
     }
 
     [TestMethod]

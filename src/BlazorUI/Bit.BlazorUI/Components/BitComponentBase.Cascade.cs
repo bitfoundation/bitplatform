@@ -1,6 +1,6 @@
 ﻿namespace Bit.BlazorUI;
 
-public abstract partial class BitComponentBase : IBitCascadeTarget
+public abstract partial class BitComponentBase : IBitCascadeTarget, IBitParamsHostReader
 {
     // The map of this component's type, looked up once rather than on every render.
     private BitCascadeMap? _cascadeMap;
@@ -8,6 +8,10 @@ public abstract partial class BitComponentBase : IBitCascadeTarget
 
     // What this component remembers of the params object it takes its defaults from, created with the first one.
     private BitCascadeTracker? _cascadeTracker;
+
+    // What this component remembers of the host of the nearest BitParams, made the first time it reads a name from it
+    // that no CascadingValue of that BitParams carries.
+    private BitParamsHostReader? _paramsHostReader;
 
     // Whether the params object cascaded on the last render is another one than the one before it.
     private bool _isCascadeRenewed;
@@ -20,6 +24,14 @@ public abstract partial class BitComponentBase : IBitCascadeTarget
     /// an object the component already holds.
     /// </summary>
     internal bool IsCascadeRenewed => _isCascadeRenewed;
+
+
+
+    /// <summary>
+    /// The host of the nearest <see cref="BitParams"/>, cascaded fixed, which a component reading a name that
+    /// <see cref="BitParams"/> cascades no scope under takes its params object from (see <see cref="BitParamsHost"/>).
+    /// </summary>
+    [CascadingParameter] private protected BitParamsHost? CascadingParamsHost { get; set; }
 
 
 
@@ -41,32 +53,61 @@ public abstract partial class BitComponentBase : IBitCascadeTarget
     private protected virtual IBitComponentParams? CascadedParams => GetCascadeMap()?.GetParams(this);
 
     /// <summary>
-    /// The scope of the nearest <see cref="BitParams"/>, which the component takes its params object from.
+    /// Takes the component's params object from the scope of the nearest <see cref="BitParams"/> that lists its name,
+    /// when that is nearer than any CascadingValue of the app's own of that name. The source generator writes it for
+    /// each component of the packages, which reads that name through a cascading parameter of its own that any value of
+    /// the name reaches - the scope a <see cref="BitParams"/> cascades under it, or the app's own params object - so
+    /// whichever of the two is nearer is the one it gets. A component of an app's own takes a params object of its own
+    /// type through its cascading parameter, which a <see cref="BitParams"/> cascades that type under, and has nothing
+    /// to take here.
     /// </summary>
-    [CascadingParameter] private protected BitParamsScope? CascadingParamsScope { get; set; }
+    private protected virtual void TakeParamsFromScope() { }
 
     /// <summary>
-    /// Takes the component's params object from the scope of the nearest <see cref="BitParams"/>, unless one reached
-    /// it through a CascadingValue of the app's own. The source generator writes it for each component of the
-    /// packages; a component of an app's own has its cascading parameter of a params type read and written through
-    /// reflection here.
+    /// The params object a component reading one by its name takes, which its <see cref="TakeParamsFromScope"/> assigns
+    /// to its cascading parameter: of what is cascaded under the name, the scope of the nearest <see cref="BitParams"/>
+    /// listing it, or a CascadingValue of the app's own when that is nearer - and, for a name the nearest
+    /// <see cref="BitParams"/> cascades no scope under, the params object in effect under it, which its host tells the
+    /// component of whenever it changes.
     /// </summary>
-    private protected virtual void TakeParamsFromScope(BitParamsScope? scope)
+    /// <param name="cascade">What the component got under the name: a scope, a params object of the app's own, or nothing.</param>
+    /// <param name="current">What the component's cascading parameter holds.</param>
+    /// <param name="name">The name the component reads its params object by.</param>
+    /// <param name="canRead">Which params objects the component can read: a static lambda, the same one every time.</param>
+    private protected object? TakeParams(object? cascade, object? current, string name, Func<object, bool> canRead)
     {
-        if (BitCascadeMap.CascadeOf(GetType()) is not { } cascade) return;
+        // Where every component outside a BitParams stays.
+        if (cascade is null && CascadingParamsHost is null && _paramsHostReader is null) return current;
 
-        var taken = _cascadeTracker?.TakenFromScope;
-        var current = cascade.Get(this);
+        return BitParamsHostReader.Take(ref _paramsHostReader, this, CascadingParamsHost, cascade, current, name, canRead);
+    }
 
-        // Only the object taken from a scope before is replaced: any other one came through a CascadingValue of the
-        // app's own, which Blazor assigns again on every render it reaches the component.
-        if (current is not null && ReferenceEquals(current, taken) is false) return;
+    void IBitParamsHostReader.RefreshParamsFromHost()
+    {
+        if (_isInitialized is false || IsDisposing || IsDisposed) return;
 
-        var next = (IBitComponentParams?)scope?.Get(cascade.Name, cascade.CanRead);
+        TakeParamsFromScope();
 
-        if (ReferenceEquals(next, current) is false) cascade.Set(this, next);
+        var restore = RestoreDroppedCascadeParameters();
+        var task = restore.IsCompletedSuccessfully ? RunLifecycleAsync() : SetParametersAfterAsync(restore);
 
-        if (next is not null || taken is not null) (_cascadeTracker ??= new()).TakenFromScope = next;
+        if (task.IsCompletedSuccessfully) return;
+
+        _ = DispatchRefreshExceptionAsync(task);
+    }
+
+    // A refresh is no pass of the renderer's, which would hand what it throws to the nearest error boundary, so it is
+    // handed there from here.
+    private async Task DispatchRefreshExceptionAsync(Task task)
+    {
+        try
+        {
+            await task;
+        }
+        catch (Exception exception)
+        {
+            await DispatchExceptionAsync(exception);
+        }
     }
 
     // Asked through HasNotBeenSet, not IsSetByMarkup: a class outside the assemblies that see IsSetByMarkup adds its

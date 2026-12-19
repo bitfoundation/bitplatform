@@ -23,8 +23,23 @@ namespace Bit.BlazorUI;
 /// A params object is merged only when the first component reading it asks for it, and a <see cref="BitDeferredParams"/>
 /// is made only then, so of the params of many components a <see cref="BitParams"/> builds only the ones the components
 /// it renders read. A <see cref="BitDeferredParams"/> also lets it hold the params of a component whose assembly is
-/// loaded lazily. What it hands down is one <see cref="BitParamsScope"/>, which each component takes its params object
-/// from; a component of an app's own that does not derive from <see cref="BitComponentBase"/> asks it for its own.
+/// loaded lazily. Only a <see cref="BitDeferredParams{TParams}"/> of a params type without a ParamName is made as the
+/// <see cref="BitParams"/> renders, since its name has to be read off what it makes.
+/// <br />
+/// What it hands down is its <see cref="BitParamsScope"/>, once under every name of the params objects it lists, so the
+/// nearest of it and a CascadingValue of the app's own named after a params object is the one a component takes that
+/// params object from, as with any cascading value. The components reading a name it does not list do not render again
+/// when what it carries changes. A params object of an app's own type is also cascaded as its own type, merged, and
+/// reaches a component of the app through its cascading parameter; a component of an app's own reading a params
+/// object of the packages, or one handed in a <see cref="BitDeferredParams"/>, asks the scope for it (see
+/// <see cref="BitParamsScope"/>).
+/// <br />
+/// A component is matched with the cascading values around it once, as it is created, so a name of the packages this
+/// one starts listing after its content has rendered gets no CascadingValue of its own, which would build all of that
+/// content again: the components reading it take it from this one all the same, and a CascadingValue of the app's own
+/// named after it reaches them ahead of it, wherever it is, until the content is built again. A params object of an
+/// app's own type does reach its components only through a CascadingValue of its type, so listing a type and name of
+/// that kind no <see cref="BitParams"/> around listed before, or no longer listing one, builds the content again.
 /// <br />
 /// The params objects are read on every render of this component, so assigning a new list or changing a
 /// property of one of its objects reaches every component under it once the component that owns them
@@ -37,7 +52,14 @@ public class BitParams : ComponentBase
     private BitParamsScope? _scope;
     private ContentHost? _contentHost;
     private readonly RenderFragment _renderContent;
+    private readonly BitParamsHost _host = new();
     private readonly List<BitCascadingValue> _values = [];
+
+    // Every value cascaded besides the host and the unnamed scope, as they were last rendered: the type and name of a
+    // params object of an app's own type, and, in the order each was first cascaded, a name the scope is cascaded under.
+    private readonly List<BitParamsKey> _cascadedTypedKeys = [];
+    private readonly List<string> _cascadedNames = [];
+    private readonly HashSet<string> _cascadedNameSet = new(StringComparer.OrdinalIgnoreCase);
 
 
 
@@ -109,6 +131,10 @@ public class BitParams : ComponentBase
 
         _scope = BitParamsScope.Create(ParentScope, Parameters, Isolated, _scope);
 
+        // Ahead of the render, so a component reading a name no CascadingValue of this one carries, which the host tells
+        // here, reads the new scope - as does any rendered with the content before the CascadingValues are.
+        _host.Update(_scope);
+
         UpdateValues();
 
         return base.SetParametersAsync(ParameterView.Empty);
@@ -135,10 +161,57 @@ public class BitParams : ComponentBase
 
         if (_scope is null) return;
 
-        // Only the scope is cascaded: each component takes its own params object from it (see
-        // BitComponentBase.TakeParamsFromScope), and the scope merges that object the first time one asks for it.
+        // The host never changes, so it is cascaded fixed, at no cost to the components reading it: it is where a
+        // component reading a name no CascadingValue of this one carries takes its params object from (see BitParamsHost).
+        _values.Add(new(_host, null, true, typeof(BitParamsHost)));
+
+        // The unnamed scope is what a nested BitParams refines, and what a component of an app's own asks.
         _values.Add(new(_scope, null, false, typeof(BitParamsScope)));
+
+        // The scope again under every name it lists, which the components reading that name take their params object
+        // from (see BitComponentBase.TakeParamsFromScope): being a cascading value of that name, it is matched against a
+        // CascadingValue of the app's own of the same name by which of the two is nearer, and only the components
+        // reading one of the names subscribe to it. A params object of an app's own type is cascaded as its own type too,
+        // merged, for the cascading parameter of the app's component reading it. What its ancestors carry is cascaded
+        // again here, isolated or not, so that becoming isolated, or no longer, changes what the chain carries and never
+        // its shape - and so that the nearest BitParams carrying a name is the one a component asks, as it always was.
+        //
+        // The provider renders its content at the end of the chain, so a chain that gains, loses or reorders a value
+        // tears down and builds again every component under it, with all the state they hold. A params object of an
+        // app's own type reaches a component only through a CascadingValue of its type, which has to be there when the
+        // component is created, so the keys follow the chain all the same - nested so that the nearest BitParams, and of
+        // its keys the one listed last, is the one a component of the app gets, and dropped once no BitParams lists them,
+        // so a CascadingValue of the app's own farther up reaches it again - and a change of them builds the content
+        // again. A name is only ever added, and only then, or before the first render: a name listed at any other time
+        // reaches the components through the host instead, with no CascadingValue of its own.
+        var typedKeys = _scope.TypedKeysOfTheChain();
+
+        if (_contentHost is null || typedKeys.SequenceEqual(_cascadedTypedKeys) is false)
+        {
+            _cascadedTypedKeys.Clear();
+            _cascadedTypedKeys.AddRange(typedKeys);
+
+            foreach (var name in _scope.NamesOfTheChain())
+            {
+                if (_cascadedNameSet.Add(name)) _cascadedNames.Add(name);
+            }
+        }
+
+        // The names come last, so that under a name this one lists, the scope is nearer than a params object of an app's
+        // type it lists under it: the scope then hands a component of the packages the one of the types it can read
+        // listed last.
+        foreach (var key in _cascadedTypedKeys)
+        {
+            _values.Add(new(_scope.GetTyped(key), key.Name, false, key.Type));
+        }
+
+        foreach (var name in _cascadedNames)
+        {
+            _values.Add(new(_scope, name, false, typeof(BitParamsScope)));
+        }
     }
+
+
 
     private void RenderContent(RenderTreeBuilder builder)
     {
