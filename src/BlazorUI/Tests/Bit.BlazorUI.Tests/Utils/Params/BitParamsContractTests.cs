@@ -149,22 +149,24 @@ public class BitParamsContractTests
     [TestMethod]
     public void EveryParamsTypeShouldBeKeptByItsOwnConstructor()
     {
-        // BitParams reads a params object by reflection - copying it, comparing it, matching its properties to the
-        // parameters of its component - so a trimmed app has to keep all of it. Its constructor says so, which ILLink
+        // BitParams reads a params object's properties by reflection - copying it, comparing it, matching them to the
+        // parameters of its component - so a trimmed app has to keep them. Its constructor says so, which ILLink
         // follows only where an app creates one: a params type no app creates keeps nothing but the UpdateParameters
-        // its component calls, emptied, rather than every property and the two lambdas per property behind it.
+        // its component calls, emptied, rather than every property and the two lambdas per property behind it. Its
+        // properties alone: kept whole, it would keep its UpdateParameters, and the component it takes with it, in an
+        // app that creates it for a component it never renders.
         var unkept = new List<string>();
 
         foreach (var type in ParamsTypes())
         {
             var keepsItself = type.GetConstructor(Type.EmptyTypes)?
                                   .GetCustomAttributes<DynamicDependencyAttribute>()
-                                  .Any(d => d.Type == type && d.MemberTypes == DynamicallyAccessedMemberTypes.All) ?? false;
+                                  .Any(d => d.Type == type && d.MemberTypes == DynamicallyAccessedMemberTypes.PublicProperties) ?? false;
 
             if (keepsItself is false) unkept.Add(type.Name);
         }
 
-        Assert.AreEqual(0, unkept.Count, $"No public parameterless constructor carrying [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(<itself>))]: {string.Join(", ", unkept)}");
+        Assert.AreEqual(0, unkept.Count, $"No public parameterless constructor carrying [DynamicDependency(DynamicallyAccessedMemberTypes.PublicProperties, typeof(<itself>))]: {string.Join(", ", unkept)}");
     }
 
     [TestMethod]

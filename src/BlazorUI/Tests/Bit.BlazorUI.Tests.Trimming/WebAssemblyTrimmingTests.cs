@@ -77,6 +77,16 @@ public sealed class WebAssemblyTrimmingTests
             var kept = members.Properties.Concat(members.Fields).Concat(members.NestedTypes).ToList();
             Assert.AreEqual(0, kept.Count, $"{type}, which the app never creates, keeps {string.Join(", ", kept)}.");
         }
+
+        // It creates a markdown editor's params but renders no markdown editor: the params type keeps what BitParams
+        // reads of it, and the component, which only the UpdateParameters it would call takes, is gone with its styles.
+        var editorParams = Published.ReadTrimmedAssembly(Extras).FindType("Bit.BlazorUI.BitMarkdownEditorParams");
+        Assert.IsNotNull(editorParams, "BitMarkdownEditorParams, which the app creates, was trimmed away.");
+        CollectionAssert.AreEquivalent(PublishResult.ReadUntrimmedAssembly(Extras).FindType("Bit.BlazorUI.BitMarkdownEditorParams")!.Properties, editorParams.Properties,
+                                       "BitMarkdownEditorParams, which the app creates, lost properties BitParams reads by reflection.");
+        Assert.IsNull(Published.ReadTrimmedAssembly(Extras).FindType("Bit.BlazorUI.BitMarkdownEditor"),
+                      "BitMarkdownEditor, which the app never renders, is kept for the params object the app creates.");
+        CollectionAssert.DoesNotContain(Published.KeptStyles(Extras), "BitMarkdownEditor");
     }
 
     [TestMethod]

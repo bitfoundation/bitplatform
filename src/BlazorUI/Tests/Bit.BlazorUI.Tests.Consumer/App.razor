@@ -78,11 +78,12 @@
     private int _selectedBars;
 
     // The toggle's params object is made by its factory once the toggle asks for it, its name read off the type's
-    // ParamName, which a trimmed app keeps for it.
+    // ParamName, which a trimmed app keeps for it. The markdown editor's is listed for an editor the app never renders.
     private readonly IBitComponentParams[] _params =
     [
         new BitButtonParams { Variant = BitVariant.Outline },
         new BitDeferredParams<BitToggleParams>(() => new() { Class = "deferred-toggle" }),
+        new BitMarkdownEditorParams { Placeholder = "Write in markdown" },
     ];
 
     private readonly BitResourceTimelineConfig _planning = new()

@@ -28,7 +28,7 @@ public partial class BitBasicListParams : BitComponentBaseParams, IBitComponentP
 
     // What BitParams reads of a params object by reflection is kept by its constructor rather than by the component
     // reading it, so the trimmer keeps it only for the params types an app creates.
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BitBasicListParams))]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicProperties, typeof(BitBasicListParams))]
     public BitBasicListParams() { }
 
 
