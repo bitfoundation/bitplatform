@@ -36,7 +36,7 @@ public class BitParamsTests : BunitTestContext
     }
 
     [TestMethod]
-    public void ShouldProvideValuesWithNamesAndWatchThem()
+    public void ShouldCascadeItsScopeAloneAndWatchIt()
     {
         var param = new FakeParamsA();
 
@@ -47,11 +47,13 @@ public class BitParamsTests : BunitTestContext
         });
 
         var provider = component.FindComponent<BitCascadingValueProvider>().Instance;
-        var value = provider.Values!.Single(v => v.Name == param.Name);
+        var value = provider.Values!.Single();
 
-        Assert.IsInstanceOfType<FakeParamsA>(value.Value);
-        Assert.AreEqual(typeof(FakeParamsA), value.ValueType);
+        Assert.IsInstanceOfType<BitParamsScope>(value.Value);
+        Assert.AreEqual(typeof(BitParamsScope), value.ValueType);
+        Assert.IsNull(value.Name);
         Assert.IsFalse(value.IsFixed);
+        Assert.IsInstanceOfType<FakeParamsA>(((BitParamsScope)value.Value!).Get<FakeParamsA>(param.Name));
     }
 
     [TestMethod]
@@ -67,11 +69,10 @@ public class BitParamsTests : BunitTestContext
             });
         });
 
-        var provider = component.FindComponent<BitCascadingValueProvider>().Instance;
-        var values = provider.Values!.Where(v => v.Value is IBitComponentParams).ToList();
+        var scope = component.FindComponent<ParamsConsumer>().Instance.ParamsScope!;
 
-        Assert.HasCount(1, values);
-        Assert.AreEqual("B", values[0].Name);
+        Assert.IsNull(scope.Get<FakeParamsA>("A"));
+        Assert.IsInstanceOfType<FakeParamsB>(scope.Get<FakeParamsB>("B"));
         component.MarkupMatches("-Hello");
     }
 
@@ -1104,6 +1105,92 @@ public class BitParamsTests : BunitTestContext
 
 
 
+    [TestMethod]
+    public void AParamsObjectOfADerivedTypeShouldReachTheComponentReadingItsBase()
+    {
+        var component = RenderComponent<BitParams>(builder =>
+        {
+            builder.Add(p => p.Parameters, [new WideButtonParams { Size = BitSize.Small }]);
+            builder.AddChildContent<StaticButtonHost>();
+        });
+
+        Assert.IsTrue(component.Find("button").ClassList.Contains("bit-btn-sm"));
+    }
+
+    [TestMethod]
+    public void AParamsObjectOfAnotherTypeUnderTheNameShouldLeaveTheAncestorsOneInEffect()
+    {
+        var component = RenderComponent<BitParams>(builder =>
+        {
+            builder.Add(p => p.Parameters, [new BitButtonParams { Size = BitSize.Small }]);
+            builder.AddChildContent<BitParams>(inner =>
+            {
+                inner.Add(p => p.Parameters, [new BitDeferredParams(BitButtonParams.ParamName, () => new SameNamedParams())]);
+                inner.AddChildContent<StaticButtonHost>();
+            });
+        });
+
+        Assert.IsTrue(component.Find("button").ClassList.Contains("bit-btn-sm"));
+    }
+
+    [TestMethod]
+    public void OfTheParamsObjectsAComponentCanReadTheOneListedLastShouldReachIt()
+    {
+        var component = RenderComponent<BitParams>(builder =>
+        {
+            builder.Add(p => p.Parameters, [new WideButtonParams { Size = BitSize.Small }, new BitButtonParams { Size = BitSize.Large }]);
+            builder.AddChildContent<StaticButtonHost>();
+        });
+
+        Assert.IsTrue(component.Find("button").ClassList.Contains("bit-btn-lg"));
+
+        component.Render(builder => builder.Add(p => p.Parameters, [new BitButtonParams { Size = BitSize.Large }, new WideButtonParams { Size = BitSize.Small }]));
+
+        Assert.IsTrue(component.Find("button").ClassList.Contains("bit-btn-sm"));
+    }
+
+    [TestMethod]
+    public void AComponentOfTheAppsOwnDerivedFromBitComponentBaseShouldTakeItsParamsObject()
+    {
+        var @params = new FakeMergeParams { Text = "first" };
+
+        var component = RenderComponent<BitParams>(builder =>
+        {
+            builder.Add(p => p.Parameters, [@params]);
+            builder.AddChildContent<OwnParamsReader>();
+        });
+
+        component.MarkupMatches("<div class=\"own-reader\">first</div>");
+
+        @params.Text = "second";
+        component.Render(builder => builder.Add(p => p.Parameters, [@params]));
+
+        component.MarkupMatches("<div class=\"own-reader\">second</div>");
+
+        component.Render(builder => builder.Add(p => p.Parameters, []));
+
+        component.MarkupMatches("<div class=\"own-reader\">none</div>");
+    }
+
+    [TestMethod]
+    public void TheParamsObjectOfACascadingValueOfTheAppsOwnShouldBeKept()
+    {
+        var component = RenderComponent<BitParams>(builder =>
+        {
+            builder.Add(p => p.Parameters, [new FakeMergeParams { Text = "scope" }]);
+            builder.AddChildContent<CascadingValue<FakeMergeParams>>(value =>
+            {
+                value.Add(p => p.Name, "M");
+                value.Add(p => p.Value, new FakeMergeParams { Text = "own" });
+                value.AddChildContent<OwnParamsReader>();
+            });
+        });
+
+        component.MarkupMatches("<div class=\"own-reader\">own</div>");
+    }
+
+
+
     private static void BadgeAndButtonContent(RenderTreeBuilder builder)
     {
         builder.OpenComponent<BitBadge>(0);
@@ -1203,6 +1290,46 @@ public class BitParamsTests : BunitTestContext
     };
 
 
+
+    public sealed class WideButtonParams : BitButtonParams
+    {
+        public string? Width { get; set; }
+    }
+
+    public sealed class SameNamedParams : IBitComponentParams
+    {
+        public string Name => BitButtonParams.ParamName;
+    }
+
+    /// <summary>
+    /// A component of an app's own that derives from BitComponentBase, which the source generator of the packages does
+    /// not write for, so it takes its params object through reflection. Its parameters are assigned the way
+    /// Bit.SourceGenerators assigns them in an app.
+    /// </summary>
+    public sealed class OwnParamsReader : BitComponentBase
+    {
+        [CascadingParameter(Name = "M")] public FakeMergeParams? Params { get; set; }
+
+        protected override string RootElementClass => "own-reader";
+
+        public override Task SetParametersAsync(ParameterView parameters)
+        {
+            foreach (var parameter in parameters)
+            {
+                if (parameter.Name == nameof(Params)) Params = (FakeMergeParams?)parameter.Value;
+            }
+
+            return base.SetParametersAsync(parameters);
+        }
+
+        protected override void BuildRenderTree(RenderTreeBuilder builder)
+        {
+            builder.OpenElement(0, "div");
+            builder.AddAttribute(1, "class", RootElementClass);
+            builder.AddContent(2, Params?.Text ?? "none");
+            builder.CloseElement();
+        }
+    }
 
     private sealed class StaticNestedHost : ComponentBase
     {

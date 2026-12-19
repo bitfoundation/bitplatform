@@ -7,11 +7,23 @@ using System.Runtime.CompilerServices;
 namespace Bit.BlazorUI;
 
 /// <summary>
-/// What a <see cref="BitParams"/> hands down: the params objects it cascades itself, each already merged with the
-/// one of the same type its ancestors carry, and every params object in effect under it, which is what a nested
-/// <see cref="BitParams"/> merges its own ones with in turn.
+/// What a <see cref="BitParams"/> hands down to everything under it: the params objects in effect there, its own
+/// merged over the ones its ancestors carry. A component takes the params object it reads from it, which is merged
+/// only then, the first time one asks.
 /// </summary>
-internal sealed class BitParamsScope
+/// <remarks>
+/// A component of the packages takes its own. A component of an app's own that does not derive from
+/// <see cref="BitComponentBase"/> takes the scope as a cascading parameter and asks it for its params object:
+/// <code>
+/// [CascadingParameter] public BitParamsScope? ParamsScope { get; set; }
+///
+/// private MyParams? Params => ParamsScope?.Get&lt;MyParams&gt;(MyParams.ParamName);
+/// </code>
+/// A new scope is cascaded whenever what a <see cref="BitParams"/> carries changes, so such a component renders again
+/// with it, and the params object a scope hands out stays the very same object for as long as nothing it carries has
+/// changed.
+/// </remarks>
+public sealed class BitParamsScope
 {
     // How deep a value is taken apart for its snapshot; anything deeper is compared as it is.
     internal const int MaxSnapshotDepth = 16;
@@ -24,6 +36,7 @@ internal sealed class BitParamsScope
     // the next scope take a new copy. A component that is handed one can tell a change by the reference alone.
     private static readonly ConditionalWeakTable<IBitComponentParams, object> _copies = new();
 
+    // The scope of the nearest BitParams ancestor, unless this one is isolated from it.
     private readonly BitParamsScope? _parent;
 
     // What each params object the scope was created from held then, in the order they were listed. A merged copy is
@@ -32,42 +45,76 @@ internal sealed class BitParamsScope
     // while it can still be told apart from what it holds later.
     private readonly List<object?> _inputs;
 
-    // How each params object the scope cascades itself was merged: from what, and the snapshots of the listed ones.
-    private readonly Dictionary<BitParamsKey, OwnEntry> _ownEntries;
+    // The params objects the scope lists, by the name they are read by.
+    private readonly Dictionary<string, NameGroup> _named;
+
+    // The params objects the scope lists that have no name, which are read by their type.
+    private readonly NameGroup? _unnamed;
 
 
 
     private BitParamsScope(BitParamsScope? parent,
                            List<object?> inputs,
-                           Dictionary<BitParamsKey, OwnEntry> ownEntries,
-                           List<KeyValuePair<BitParamsKey, IBitComponentParams>> own,
-                           Dictionary<BitParamsKey, IBitComponentParams> all,
+                           Dictionary<string, NameGroup> named,
+                           NameGroup? unnamed,
                            bool isIsolated)
     {
         _parent = parent;
         _inputs = inputs;
-        _ownEntries = ownEntries;
-        Own = own;
-        All = all;
+        _named = named;
+        _unnamed = unnamed;
         IsIsolated = isIsolated;
     }
 
 
 
     /// <summary>
-    /// The params objects to cascade, in the order they were first listed.
-    /// </summary>
-    public IReadOnlyList<KeyValuePair<BitParamsKey, IBitComponentParams>> Own { get; }
-
-    /// <summary>
-    /// Every params object in effect under the <see cref="BitParams"/>.
-    /// </summary>
-    public IReadOnlyDictionary<BitParamsKey, IBitComponentParams> All { get; }
-
-    /// <summary>
     /// Whether the <see cref="BitParams"/> ignores the params objects its ancestors provide.
     /// </summary>
-    public bool IsIsolated { get; }
+    internal bool IsIsolated { get; }
+
+
+
+    /// <summary>
+    /// The params object in effect under the <see cref="BitParams"/> for a component reading a
+    /// <typeparamref name="TParams"/> by the given name, or null when there is none.
+    /// </summary>
+    /// <remarks>
+    /// As a CascadingValue matches a cascading parameter, a params object is found by its name and by a type the
+    /// component can read it as: a params object of another type under the same name - a
+    /// <c>BitDropdownParams&lt;TItem, TValue&gt;</c> of other type arguments - is not. The nearest
+    /// <see cref="BitParams"/> holding one is the one it comes from, merged over the one of the same type its
+    /// ancestors hold; of several of one <see cref="BitParams"/>, the one listed last.
+    /// </remarks>
+    /// <typeparam name="TParams">The type the component reads the params object as.</typeparam>
+    /// <param name="name">
+    /// The name the params object is read by, its Name: the ParamName of a params type of the packages. Null finds a
+    /// params object that has no name by its type alone.
+    /// </param>
+    public TParams? Get<TParams>(string? name) where TParams : class, IBitComponentParams
+    {
+        return (TParams?)Get(name, static p => p is TParams);
+    }
+
+    /// <summary>
+    /// <see cref="Get{TParams}(string?)"/> for a component telling the params objects it can read by the given test, which
+    /// the components of the packages ask through. It names no params type and no interface one implements: a method
+    /// naming its params type in a typeof or a type argument, or along with an interface the type implements, keeps
+    /// members of that params type in a trimmed app that never creates one.
+    /// </summary>
+    internal object? Get(string? name, Func<object, bool> canRead)
+    {
+        name = string.IsNullOrWhiteSpace(name) ? null : name;
+
+        for (var scope = this; scope is not null; scope = scope._parent)
+        {
+            var group = name is null ? scope._unnamed : scope._named.GetValueOrDefault(name);
+
+            if (group?.Find(canRead) is { } entry) return entry.GetValue();
+        }
+
+        return null;
+    }
 
 
 
@@ -79,79 +126,58 @@ internal sealed class BitParamsScope
     /// <param name="isolated">Whether the <see cref="BitParams"/> ignores what its ancestors carry.</param>
     /// <param name="previous">
     /// The scope the same <see cref="BitParams"/> created before, if any. A params object merged from exactly what
-    /// one of it was merged from is taken over from it as the very same object, so that the components it cascades
-    /// to can tell it has not changed: changing one params object under a <see cref="BitParams"/> hands a new
-    /// object down to the components of that type alone, and not to every one of the others it carries.
+    /// one of it was merged from is taken over from it as the very same object, so that the components reading it
+    /// can tell it has not changed: changing one params object under a <see cref="BitParams"/> hands a new object
+    /// to the components reading that one alone, and not to the readers of every other one it carries.
     /// </param>
-    public static BitParamsScope Create(BitParamsScope? parent,
-                                        IEnumerable<IBitComponentParams>? parameters,
-                                        bool isolated,
-                                        BitParamsScope? previous = null)
+    internal static BitParamsScope Create(BitParamsScope? parent,
+                                          IEnumerable<IBitComponentParams>? parameters,
+                                          bool isolated,
+                                          BitParamsScope? previous = null)
     {
-        var inherited = isolated ? null : parent?.All;
+        var basisScope = isolated ? null : parent;
         var inputs = new List<object?>();
-        var keys = new List<BitParamsKey>();
-        var ownEntries = new Dictionary<BitParamsKey, OwnEntry>();
+        var named = new Dictionary<string, NameGroup>(StringComparer.OrdinalIgnoreCase);
+        NameGroup? unnamed = null;
 
         foreach (var item in parameters ?? [])
         {
             if (item is null) continue;
 
             var snapshot = TakeSnapshot(item);
+            var index = inputs.Count;
 
             inputs.Add(snapshot);
 
-            var key = BitParamsKey.From(item);
+            var name = item.Name;
 
-            if (ownEntries.TryGetValue(key, out var entry) is false)
+            name = string.IsNullOrWhiteSpace(name) ? null : name;
+
+            NameGroup group;
+
+            if (name is null)
             {
-                ownEntries.Add(key, entry = new(inherited?.GetValueOrDefault(key)));
-                keys.Add(key);
+                group = unnamed ??= new(null, basisScope);
+            }
+            else if (named.TryGetValue(name, out group!) is false)
+            {
+                named.Add(name, group = new(name, basisScope));
             }
 
-            entry.Items.Add(item);
-            entry.Snapshots.Add(snapshot);
+            group.Add(index, item, snapshot);
         }
 
-        var own = new List<KeyValuePair<BitParamsKey, IBitComponentParams>>(keys.Count);
-
-        foreach (var key in keys)
+        if (previous is not null)
         {
-            var entry = ownEntries[key];
+            unnamed?.TakeOver(previous._unnamed);
 
-            if (previous is not null
-                && previous._ownEntries.TryGetValue(key, out var previousEntry)
-                && ReferenceEquals(previousEntry.Basis, entry.Basis)
-                && AreAllEqual(previousEntry.Snapshots, entry.Snapshots))
+            foreach (var (name, group) in named)
             {
-                entry.Value = previousEntry.Value;
+                group.TakeOver(previous._named.GetValueOrDefault(name));
             }
-            else
-            {
-                var value = entry.Basis;
-
-                foreach (var item in entry.Items)
-                {
-                    value = Merge(value, item);
-                }
-
-                entry.Value = value!;
-            }
-
-            // The listed objects are only needed to merge them, and are not kept beyond it.
-            entry.Items.Clear();
-
-            own.Add(new(key, entry.Value));
         }
 
-        var all = inherited is null ? [] : new Dictionary<BitParamsKey, IBitComponentParams>(inherited);
-
-        foreach (var (key, value) in own)
-        {
-            all[key] = value;
-        }
-
-        return new(parent, inputs, ownEntries, own, all, isolated);
+        return new(basisScope, inputs, named, unnamed, isolated);
     }
 
     /// <summary>
@@ -159,7 +185,7 @@ internal sealed class BitParamsScope
     /// one, rather than one cascaded as it was given - by a CascadingValue of the app's own, or by a BitParams for a
     /// type that cannot be copied - which can change in place without anything telling the components reading it.
     /// </summary>
-    public static bool IsCopy(IBitComponentParams parameters) => _copies.TryGetValue(parameters, out _);
+    internal static bool IsCopy(IBitComponentParams parameters) => _copies.TryGetValue(parameters, out _);
 
     /// <summary>
     /// Whether a scope created from the given ancestors' scope and params objects would carry exactly what this one
@@ -167,12 +193,12 @@ internal sealed class BitParamsScope
     /// components under it. Only the params objects listed are taken apart for it, and nothing is merged: the
     /// ancestors' scope stays the very same object for as long as what it carries stays the same.
     /// </summary>
-    public bool IsCreatedFrom(BitParamsScope? parent, IEnumerable<IBitComponentParams>? parameters, bool isolated)
+    internal bool IsCreatedFrom(BitParamsScope? parent, IEnumerable<IBitComponentParams>? parameters, bool isolated)
     {
         if (isolated != IsIsolated) return false;
 
-        // An isolated scope takes nothing from its ancestors but the params objects it hides from its content.
-        if (ReferenceEquals(parent, _parent) is false && (isolated is false || HaveTheSameKeys(parent, _parent) is false)) return false;
+        // An isolated scope takes nothing from its ancestors.
+        if (isolated is false && ReferenceEquals(parent, _parent) is false) return false;
 
         var index = 0;
 
@@ -191,22 +217,6 @@ internal sealed class BitParamsScope
     }
 
 
-
-    private static bool HaveTheSameKeys(BitParamsScope? first, BitParamsScope? second)
-    {
-        var firstCount = first?.All.Count ?? 0;
-        var secondCount = second?.All.Count ?? 0;
-
-        if (firstCount != secondCount) return false;
-        if (firstCount == 0) return true;
-
-        foreach (var key in first!.All.Keys)
-        {
-            if (second!.All.ContainsKey(key) is false) return false;
-        }
-
-        return true;
-    }
 
     /// <summary>
     /// Creates a copy of <paramref name="overlay"/> in which every parameter it leaves unset is taken from
@@ -290,6 +300,9 @@ internal sealed class BitParamsScope
     /// </summary>
     private static object? TakeSnapshot(IBitComponentParams item)
     {
+        // A deferred params object stands for whatever its factory makes, so it is compared as the very same object.
+        if (item is BitDeferredParams) return item;
+
         return (item as IBitGeneratedParams)?.TakeSnapshot() ?? TakeSnapshot(item, 0);
     }
 
@@ -451,48 +464,207 @@ internal sealed class BitParamsScope
 
 
 
-    private sealed class OwnEntry(IBitComponentParams? basis)
+    /// <summary>
+    /// The params objects a scope lists under one name, or under none: an entry for each type they are of. A
+    /// <see cref="BitDeferredParams"/> joins the entry of the type it makes once a component reads that name, as its
+    /// type is not known before it is made.
+    /// </summary>
+    private sealed class NameGroup(string? name, BitParamsScope? basisScope)
     {
-        /// <summary>
-        /// The params object of the same type the ancestors carry, which the listed ones are merged over.
-        /// </summary>
-        public IBitComponentParams? Basis { get; } = basis;
+        private readonly List<OwnEntry> _entries = [];
 
-        public List<IBitComponentParams> Items { get; } = [];
+        private List<(int Index, BitDeferredParams Item, object? Snapshot)>? _pending;
+
+        public void Add(int index, IBitComponentParams item, object? snapshot)
+        {
+            if (item is not BitDeferredParams deferred)
+            {
+                EntryOf(item).Add(index, item, snapshot);
+            }
+            else if (deferred.IsMade)
+            {
+                EntryOf(deferred.Make()).Add(index, item, snapshot);
+            }
+            else
+            {
+                (_pending ??= []).Add((index, deferred, snapshot));
+            }
+        }
+
+        /// <summary>
+        /// The entry a component reading params objects the given test accepts takes its params object from: of the
+        /// types it can read, the one listed last.
+        /// </summary>
+        public OwnEntry? Find(Func<object, bool> canRead)
+        {
+            MakePending();
+
+            OwnEntry? found = null;
+
+            foreach (var entry in _entries)
+            {
+                if ((found is null || entry.LastIndex > found.LastIndex) && canRead(entry.Sample)) found = entry;
+            }
+
+            return found;
+        }
+
+        /// <summary>
+        /// Makes each entry hand down the very object the entry of the previous scope merged, or merges, from the same
+        /// things, so the components reading it can tell it has not changed.
+        /// </summary>
+        public void TakeOver(NameGroup? previous)
+        {
+            if (previous is null || ReferenceEquals(previous.BasisScope, BasisScope) is false || HasThePendingOf(previous) is false) return;
+
+            foreach (var entry in _entries)
+            {
+                var previousEntry = previous._entries.Find(e => e.Type == entry.Type);
+
+                if (previousEntry is not null && AreAllEqual(previousEntry.Snapshots, entry.Snapshots))
+                {
+                    entry.TakeOver(previousEntry);
+                }
+            }
+        }
+
+
+
+        private BitParamsScope? BasisScope { get; } = basisScope;
+
+        // The entry of the type a params object is merged as: the one it is of, or for a deferred one the one it made.
+        private OwnEntry EntryOf(IBitComponentParams instance)
+        {
+            var type = instance.GetType();
+            var entry = _entries.Find(e => e.Type == type);
+
+            if (entry is null) _entries.Add(entry = new(instance, name, BasisScope));
+
+            return entry;
+        }
+
+        private void MakePending()
+        {
+            if (_pending is null) return;
+
+            while (_pending.Count > 0)
+            {
+                var (index, item, snapshot) = _pending[0];
+
+                // Left pending when its factory throws, so the next component asking reports it again.
+                var made = item.Make();
+
+                _pending.RemoveAt(0);
+
+                EntryOf(made).Insert(index, item, snapshot);
+            }
+
+            _pending = null;
+        }
+
+        private bool HasThePendingOf(NameGroup previous)
+        {
+            var count = _pending?.Count ?? 0;
+
+            if ((previous._pending?.Count ?? 0) != count) return false;
+
+            for (var i = 0; i < count; i++)
+            {
+                if (_pending![i].Index != previous._pending![i].Index || ReferenceEquals(_pending[i].Item, previous._pending[i].Item) is false) return false;
+            }
+
+            return true;
+        }
+    }
+
+    private sealed class OwnEntry(IBitComponentParams sample, string? name, BitParamsScope? basisScope)
+    {
+        // Where each listed object stands in the BitParams' list, in that order.
+        private readonly List<int> _indexes = [];
+        private readonly List<IBitComponentParams> _items = [];
+
+        private IBitComponentParams? _value;
+        private OwnEntry? _takenOver;
+
+        public Type Type { get; } = sample.GetType();
+
+        // A params object of the entry's type, which a component's test of what it can read is run on.
+        public IBitComponentParams Sample { get; } = sample;
 
         public List<object?> Snapshots { get; } = [];
 
+        public int LastIndex => _indexes[^1];
+
+        public void Add(int index, IBitComponentParams item, object? snapshot)
+        {
+            _indexes.Add(index);
+            _items.Add(item);
+            Snapshots.Add(snapshot);
+        }
+
         /// <summary>
-        /// The merged params object cascaded for the type.
+        /// Puts a deferred params object made only now where it was listed, before anything is merged from the entry.
         /// </summary>
-        public IBitComponentParams Value { get; set; } = default!;
+        public void Insert(int index, IBitComponentParams item, object? snapshot)
+        {
+            var at = _indexes.FindIndex(i => i > index);
+
+            if (at < 0) at = _indexes.Count;
+
+            _indexes.Insert(at, index);
+            _items.Insert(at, item);
+            Snapshots.Insert(at, snapshot);
+
+            _takenOver = null;
+        }
+
+        public void TakeOver(OwnEntry previous)
+        {
+            if (previous._value is not null)
+            {
+                _value = previous._value;
+            }
+            else
+            {
+                _takenOver = previous._takenOver ?? previous;
+            }
+        }
+
+        /// <summary>
+        /// The merged params object handed out for the entry, merged on the first call over the one in effect for its
+        /// type under the ancestors.
+        /// </summary>
+        public IBitComponentParams GetValue()
+        {
+            if (_value is not null) return _value;
+
+            if (_takenOver is not null)
+            {
+                _value = _takenOver.GetValue();
+                _takenOver = null;
+                _items.Clear();
+                return _value;
+            }
+
+            var value = (IBitComponentParams?)basisScope?.Get(name, Type.IsInstanceOfType);
+
+            foreach (var item in _items)
+            {
+                value = Merge(value, item is BitDeferredParams deferred ? deferred.Make() : item);
+            }
+
+            // The listed objects are only needed to merge them, and are not kept beyond it.
+            _items.Clear();
+
+            return _value = value!;
+        }
     }
+
+
 
     internal sealed record ObjectSnapshot(Type Type, object?[] Values);
 
     private sealed record SequenceSnapshot(List<object?> Items);
 
     private sealed record DictionarySnapshot(List<KeyValuePair<object, object?>> Entries);
-}
-
-
-
-/// <summary>
-/// Identifies a params object the way its consumers do: by its type and by its name, which the CascadingValue
-/// component matches case-insensitively.
-/// </summary>
-internal readonly record struct BitParamsKey(Type Type, string? Name)
-{
-    public static BitParamsKey From(IBitComponentParams parameters)
-    {
-        var name = parameters.Name;
-
-        return new(parameters.GetType(), string.IsNullOrWhiteSpace(name) ? null : name);
-    }
-
-    public bool Equals(BitParamsKey other)
-        => Type == other.Type && string.Equals(Name, other.Name, StringComparison.OrdinalIgnoreCase);
-
-    public override int GetHashCode()
-        => HashCode.Combine(Type, Name is null ? 0 : StringComparer.OrdinalIgnoreCase.GetHashCode(Name));
 }

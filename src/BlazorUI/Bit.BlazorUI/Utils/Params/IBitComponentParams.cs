@@ -6,7 +6,7 @@
 public interface IBitComponentParams
 {
     /// <summary>
-    /// The cascading name the component reads this params object by, which is its ParamName constant.
+    /// The name the component reads this params object by, which is its ParamName constant.
     /// </summary>
     string Name { get; }
 }

@@ -16,6 +16,7 @@ internal sealed class BitCascadeMap
     private const string ResetStyleBuilderAttributeName = "Bit.BlazorUI.ResetStyleBuilderAttribute";
 
     private static readonly ConcurrentDictionary<Type, BitCascadeMap?> _maps = new();
+    private static readonly ConcurrentDictionary<Type, BitParamsCascade?> _cascades = new();
 
     private readonly PropertyInfo _cascade;
 
@@ -42,6 +43,29 @@ internal sealed class BitCascadeMap
 
 
     /// <summary>
+    /// The cascading parameter a component type reads its params object by, or null for one that reads none, or more
+    /// than one.
+    /// </summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "The public properties of a component type are preserved for its parameters, and a cascading parameter is one.")]
+    public static BitParamsCascade? CascadeOf(Type type)
+    {
+        return _cascades.GetOrAdd(type, static t =>
+        {
+            var cascades = t.GetProperties(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+                            .Where(p => p.IsDefined(typeof(CascadingParameterAttribute))
+                                     && typeof(IBitComponentParams).IsAssignableFrom(p.PropertyType)
+                                     && p.CanRead)
+                            .ToArray();
+
+            if (cascades.Length != 1) return null;
+
+            var cascade = cascades[0];
+
+            return new(cascade, cascade.GetCustomAttribute<CascadingParameterAttribute>()!.Name, cascade.PropertyType.IsInstanceOfType);
+        });
+    }
+
+    /// <summary>
     /// The map of a component type, or null for one that reads no params object or that has nothing it can take
     /// from one.
     /// </summary>
@@ -52,16 +76,9 @@ internal sealed class BitCascadeMap
     {
         return _maps.GetOrAdd(type, static t =>
         {
+            if (CascadeOf(t)?.Property is not { } cascade) return null;
+
             var properties = t.GetProperties(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-
-            var cascades = properties.Where(p => p.IsDefined(typeof(CascadingParameterAttribute))
-                                              && typeof(IBitComponentParams).IsAssignableFrom(p.PropertyType)
-                                              && p.CanRead)
-                                     .ToArray();
-
-            if (cascades.Length != 1) return null;
-
-            var cascade = cascades[0];
             var parameters = new Dictionary<string, BitCascadeParameter>(StringComparer.Ordinal);
 
             // Every parameter of the component, the most derived one of each name: the ones the params object cannot
@@ -347,5 +364,27 @@ internal sealed class BitCascadeMap
 
             return true;
         }
+    }
+}
+
+
+
+/// <summary>
+/// The cascading parameter a component type reads its params object by, and the name and the test of what it can
+/// read it asks a <see cref="BitParamsScope"/> for it by.
+/// </summary>
+internal sealed class BitParamsCascade(PropertyInfo property, string? name, Func<object, bool> canRead)
+{
+    public PropertyInfo Property { get; } = property;
+
+    public string? Name { get; } = name;
+
+    public Func<object, bool> CanRead { get; } = canRead;
+
+    public IBitComponentParams? Get(object component) => (IBitComponentParams?)Property.GetValue(component);
+
+    public void Set(object component, IBitComponentParams? value)
+    {
+        if (Property.CanWrite) Property.SetValue(component, value);
     }
 }

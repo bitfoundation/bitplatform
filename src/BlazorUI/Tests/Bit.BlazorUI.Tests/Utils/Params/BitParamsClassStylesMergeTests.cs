@@ -432,8 +432,10 @@ public class BitParamsClassStylesMergeTests : BunitTestContext
 
     private static IEnumerable<Type> ParamsTypes()
     {
+        // A BitDeferredParams stands for the params object its factory makes, and is no params type of a component.
         return Libraries.SelectMany(a => a.GetTypes())
                         .Where(t => t.IsClass && t.IsAbstract is false && t.IsNested is false && typeof(IBitComponentParams).IsAssignableFrom(t))
+                        .Where(t => typeof(BitDeferredParams).IsAssignableFrom(t) is false)
                         .Select(t => t.IsGenericTypeDefinition ? Close(t) : t);
 
         static Type Close(Type definition)

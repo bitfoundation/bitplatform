@@ -40,6 +40,35 @@ public abstract partial class BitComponentBase : IBitCascadeTarget
     /// </summary>
     private protected virtual IBitComponentParams? CascadedParams => GetCascadeMap()?.GetParams(this);
 
+    /// <summary>
+    /// The scope of the nearest <see cref="BitParams"/>, which the component takes its params object from.
+    /// </summary>
+    [CascadingParameter] private protected BitParamsScope? CascadingParamsScope { get; set; }
+
+    /// <summary>
+    /// Takes the component's params object from the scope of the nearest <see cref="BitParams"/>, unless one reached
+    /// it through a CascadingValue of the app's own. The source generator writes it for each component of the
+    /// packages; a component of an app's own has its cascading parameter of a params type read and written through
+    /// reflection here.
+    /// </summary>
+    private protected virtual void TakeParamsFromScope(BitParamsScope? scope)
+    {
+        if (BitCascadeMap.CascadeOf(GetType()) is not { } cascade) return;
+
+        var taken = _cascadeTracker?.TakenFromScope;
+        var current = cascade.Get(this);
+
+        // Only the object taken from a scope before is replaced: any other one came through a CascadingValue of the
+        // app's own, which Blazor assigns again on every render it reaches the component.
+        if (current is not null && ReferenceEquals(current, taken) is false) return;
+
+        var next = (IBitComponentParams?)scope?.Get(cascade.Name, cascade.CanRead);
+
+        if (ReferenceEquals(next, current) is false) cascade.Set(this, next);
+
+        if (next is not null || taken is not null) (_cascadeTracker ??= new()).TakenFromScope = next;
+    }
+
     // Asked through HasNotBeenSet, not IsSetByMarkup: a class outside the assemblies that see IsSetByMarkup adds its
     // own parameters by overriding HasNotBeenSet, so only that answer covers them too.
     bool IBitCascadeTarget.IsSetByMarkup(string name) => HasNotBeenSet(name) is false;

@@ -18,6 +18,27 @@ only in this file.
 
 ## 11.2.0
 
+### `BitParams` cascades its scope alone, not one value per params object ([#15895](https://github.com/bitfoundation/bitplatform/issues/15895))
+
+`BitParams` used to cascade every params object it holds as a cascading value named after it
+(`BitButtonParams.ParamName`, ...), each merged with the one of the `BitParams` around it on every render. Now it
+cascades a single `BitParamsScope`, and each component takes its own params object from it the first time it asks: an
+object no component reads is never merged, and one handed in a `BitDeferredParams` is never made.
+
+The components of the packages, and the components of your own that derive from `BitComponentBase`, take theirs as
+before. A component of your own that does not derive from `BitComponentBase` and reads a params object through
+`[CascadingParameter(Name = BitButtonParams.ParamName)]` gets nothing from a `BitParams` now. Take the scope and ask it:
+
+```csharp
+[CascadingParameter] public BitParamsScope? ParamsScope { get; set; }
+
+private BitButtonParams? ButtonParams => ParamsScope?.Get<BitButtonParams>(BitButtonParams.ParamName);
+```
+
+A `CascadingValue` of your own named after a params object still reaches the components below it, and now comes first
+there: a `BitParams` inside it no longer replaces it. To have a nested `BitParams` merged over it, hand its params object
+in a `BitParams` instead.
+
 ### `BitEmbed`'s placeholder is named by what its template says ([#15847](https://github.com/bitfoundation/bitplatform/issues/15847))
 
 Given no `PlaceholderAriaLabel`, the click-to-load button of a `BitEmbed` with a `PlaceholderTemplate` used to carry

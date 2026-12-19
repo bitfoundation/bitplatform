@@ -20,6 +20,12 @@ namespace Bit.BlazorUI;
 /// too only replaces the parameters it sets, and the rest are still taken from the outer one, unless
 /// <see cref="Isolated"/> is set.
 /// <br />
+/// A params object is merged only when the first component reading it asks for it, and a <see cref="BitDeferredParams"/>
+/// is made only then, so of the params of many components a <see cref="BitParams"/> builds only the ones the components
+/// it renders read. A <see cref="BitDeferredParams"/> also lets it hold the params of a component whose assembly is
+/// loaded lazily. What it hands down is one <see cref="BitParamsScope"/>, which each component takes its params object
+/// from; a component of an app's own that does not derive from <see cref="BitComponentBase"/> asks it for its own.
+/// <br />
 /// The params objects are read on every render of this component, so assigning a new list or changing a
 /// property of one of its objects reaches every component under it once the component that owns them
 /// re-renders - and only then, since a render that changes nothing is not passed on to them. A parameter a params
@@ -28,19 +34,10 @@ namespace Bit.BlazorUI;
 /// </remarks>
 public class BitParams : ComponentBase
 {
-    /// <summary>
-    /// The name the scope of the nearest <see cref="BitParams"/> ancestor is cascaded with, which is what lets a
-    /// nested one take over what its ancestors carry.
-    /// </summary>
-    internal const string ScopeName = $"{nameof(BitParams)}.{nameof(BitParamsScope)}";
-
-
-
     private BitParamsScope? _scope;
     private ContentHost? _contentHost;
     private readonly RenderFragment _renderContent;
     private readonly List<BitCascadingValue> _values = [];
-    private readonly List<BitParamsKey> _cascadedKeys = [];
 
 
 
@@ -51,7 +48,7 @@ public class BitParams : ComponentBase
 
 
 
-    [CascadingParameter(Name = ScopeName)] private BitParamsScope? ParentScope { get; set; }
+    [CascadingParameter] private BitParamsScope? ParentScope { get; set; }
 
 
 
@@ -67,7 +64,8 @@ public class BitParams : ComponentBase
     [Parameter] public bool Isolated { get; set; }
 
     /// <summary>
-    /// List of parameters to provide for the children components.
+    /// List of parameters to provide for the children components: params objects such as a <see cref="BitButtonParams"/>,
+    /// and <see cref="BitDeferredParams"/> that make theirs only when a component asks for them.
     /// Of two params objects of the same type, the later one only replaces the parameters it sets.
     /// </summary>
     [Parameter] public IEnumerable<IBitComponentParams>? Parameters { get; set; }
@@ -137,31 +135,9 @@ public class BitParams : ComponentBase
 
         if (_scope is null) return;
 
-        // The ancestors' params objects are cascaded again here as well, whether this one is isolated or not, so
-        // that becoming isolated, or no longer, changes what the chain carries and never its shape.
-        foreach (var (key, _) in _scope.Own)
-        {
-            if (_cascadedKeys.Contains(key) is false) _cascadedKeys.Add(key);
-        }
-
-        foreach (var key in ParentScope?.All.Keys ?? [])
-        {
-            if (_cascadedKeys.Contains(key) is false) _cascadedKeys.Add(key);
-        }
-
-        // The scope goes first, and is cascaded even when this one adds nothing to it, so that the chain never
-        // goes from no value at all to some.
-        _values.Add(new(_scope, ScopeName, false, typeof(BitParamsScope)));
-
-        // Every value keeps the slot it was first rendered in, and none is ever dropped: the provider renders its
-        // content at the end of the chain, so a chain that changes its length or its order tears down and builds
-        // again every component under it, with all the state they hold. A key this one stops supplying is cascaded
-        // with whatever is in effect for it instead - the ancestors' object, or a null that hides theirs from the
-        // content of an isolated one.
-        foreach (var key in _cascadedKeys)
-        {
-            _values.Add(new(_scope.All.GetValueOrDefault(key), key.Name, false, key.Type));
-        }
+        // Only the scope is cascaded: each component takes its own params object from it (see
+        // BitComponentBase.TakeParamsFromScope), and the scope merges that object the first time one asks for it.
+        _values.Add(new(_scope, null, false, typeof(BitParamsScope)));
     }
 
     private void RenderContent(RenderTreeBuilder builder)
