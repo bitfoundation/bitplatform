@@ -1,0 +1,240 @@
+﻿@page "/conflicts"
+@implements IDisposable
+
+<PageTitle>Conflict lab · Bsync</PageTitle>
+
+<div class="bb-intro">
+    <h1>Conflict lab</h1>
+    <p class="bb-subtitle">
+        A scripted scenario: two devices edit the same note while offline, then sync. Pick how the second device
+        resolves the conflict and step through to see exactly how Bsync reconciles the two edits.
+    </p>
+</div>
+
+<div class="bb-card">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-danger"></span> Two offline edits, one note</h3>
+    <p class="bb-card-desc">
+        The Laptop syncs first and wins the race to the cloud. The Phone then pushes an edit based on a version the
+        cloud has moved past: the push comes back as a conflict, with the server's version, and the Phone's conflict
+        handler decides what is kept. The handler sees all three sides - the server's version (<em>real master</em>),
+        the version the edit started from (<em>assumed master</em>) and the edit itself (<em>fork</em>).
+    </p>
+
+    @if (RendererInfo.IsInteractive is false)
+    {
+        <p class="bb-empty"><span class="bb-spinner" aria-hidden="true"></span> Preparing the lab…</p>
+    }
+    else
+    {
+        <div class="bb-toolbar lab-steps">
+            <button type="button" class="btn @(_step == 0 ? "btn-primary" : "btn-secondary")" disabled="@(_step != 0)" @onclick="Step1CreateAndShareAsync">
+                1 · Create and share a note
+            </button>
+            <button type="button" class="btn @(_step == 1 ? "btn-primary" : "btn-secondary")" disabled="@(_step != 1)" @onclick="Step2EditOfflineAsync">
+                2 · Edit it offline on both
+            </button>
+            <label class="bb-field lab-strategy">
+                Phone resolves with
+                <select @bind="_strategy" disabled="@(_step != 2)">
+                    @foreach (var strategy in Enum.GetValues<ConflictStrategy>())
+                    {
+                        <option value="@strategy">@DisplayHelpers.StrategyLabel(strategy)</option>
+                    }
+                </select>
+            </label>
+            <button type="button" class="btn @(_step == 2 ? "btn-primary" : "btn-secondary")" disabled="@(_step != 2)" @onclick="Step3ResolveAsync">
+                3 · Sync and resolve
+            </button>
+            <span class="bb-spacer"></span>
+            <button type="button" class="btn btn-outline" @onclick="Reset">Start over</button>
+        </div>
+
+        <p class="bb-note" role="status">@_narrative</p>
+
+        @if (_outcome is not null)
+        {
+            <p class="bb-note bb-note-success"><strong>Outcome.</strong> @_outcome</p>
+        }
+
+        <div class="bb-split lab-columns">
+            <section class="bb-demo device" style="--device-color:@DisplayHelpers.ColorFor(_laptop.NodeId)">
+                <header class="bb-demo-bar">
+                    <span class="device-dot" aria-hidden="true"></span>
+                    <span class="device-name">@_laptop.Name</span>
+                    <span class="bb-badge @(_laptop.IsOnline ? "bb-badge-success" : "bb-badge-warn")">@(_laptop.IsOnline ? "online" : "offline")</span>
+                </header>
+                @Notes(_laptopNotes)
+            </section>
+
+            <section class="bb-demo device" style="--device-color:@DisplayHelpers.ColorFor(_phone.NodeId)">
+                <header class="bb-demo-bar">
+                    <span class="device-dot" aria-hidden="true"></span>
+                    <span class="device-name">@_phone.Name</span>
+                    <span class="bb-badge @(_phone.IsOnline ? "bb-badge-success" : "bb-badge-warn")">@(_phone.IsOnline ? "online" : "offline")</span>
+                </header>
+                @Notes(_phoneNotes)
+            </section>
+
+            <section class="bb-demo device device-cloud">
+                <header class="bb-demo-bar">
+                    <span class="bb-demo-label">Cloud - the authority</span>
+                </header>
+                @Notes(_cloudNotes)
+            </section>
+        </div>
+
+        <ActivityLogView Log="_log" />
+    }
+</div>
+
+<div class="bb-card">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-primary"></span> The handlers</h3>
+    <div class="bb-scroll">
+        <table class="bb-table">
+            <thead>
+                <tr><th>Strategy</th><th>Handler</th><th>What is kept</th></tr>
+            </thead>
+            <tbody>
+                <tr><td class="bb-table-key">Client wins</td><td><code>BsyncClientWinsConflictHandler&lt;T&gt;</code></td><td>The local edit, pushed again over the server's version.</td></tr>
+                <tr><td class="bb-table-key">Server wins</td><td><code>BsyncServerWinsConflictHandler&lt;T&gt;</code></td><td>The server's version; the local edit is discarded.</td></tr>
+                <tr><td class="bb-table-key">Last write wins</td><td><code>BsyncLastWriteWinsConflictHandler&lt;T&gt;</code></td><td>Whichever was written later, by the authors' hybrid logical clocks.</td></tr>
+                <tr><td class="bb-table-key">Field merge</td><td><code>BsyncDelegateConflictHandler&lt;T&gt;</code></td><td>This demo's own three-way merge: the title from the side that changed it, both bodies when both changed, and a deletion on either side wins.</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <p class="bb-card-desc">
+        A <code>BsyncEngine</code> with no handler, and every <code>IBsyncCollection&lt;T&gt;</code> by default,
+        <strong>keeps</strong> a conflict for the application to resolve (<code>GetConflictsAsync</code>,
+        <code>ResolveConflictAsync</code>, <code>DiscardConflictAsync</code>). A collection chooses a policy in its
+        registration instead; the library also ships <code>BsyncThreeWayMergeConflictHandler</code>, which merges
+        members.
+    </p>
+    <pre class="bb-code">bsync.AddCollection&lt;TodoItemDto&gt;(<span class="s">"todos"</span>, json, configure: o =&gt; o <span class="k">with</span>
+{
+    ConflictHandler = <span class="k">new</span> BsyncLastWriteWinsConflictHandler&lt;TodoItemDto&gt;()
+});</pre>
+</div>
+
+@code {
+    private readonly ActivityLog _log = new();
+    private BsyncInMemorySyncServer<DemoNote> _server = null!;
+    private DeviceContext _laptop = null!;
+    private DeviceContext _phone = null!;
+
+    private IReadOnlyList<DemoNote> _laptopNotes = [];
+    private IReadOnlyList<DemoNote> _phoneNotes = [];
+    private IReadOnlyList<DemoNote> _cloudNotes = [];
+
+    private int _step;
+    private string _narrative = string.Empty;
+    private string? _outcome;
+    private ConflictStrategy _strategy = ConflictStrategy.ClientWins;
+    private string _noteId = string.Empty;
+
+    protected override void OnInitialized()
+    {
+        _log.Changed += OnLogChanged;
+        Build();
+    }
+
+    public void Dispose() => _log.Changed -= OnLogChanged;
+
+    private void OnLogChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private void Build()
+    {
+        _server = DemoWorkspace.CreateServer();
+        _laptop = new DeviceContext("Laptop", "laptop-lab", _server, _log);
+        _phone = new DeviceContext("Phone", "phone-lab", _server, _log);
+        _laptopNotes = _phoneNotes = _cloudNotes = [];
+        _step = 0;
+        _narrative = "Step 1 creates a note on the Laptop and syncs it to the cloud and the Phone.";
+        _outcome = null;
+        _noteId = string.Empty;
+    }
+
+    private async Task Step1CreateAndShareAsync()
+    {
+        await _laptop.CreateNoteAsync("Q4 plan", "Draft outline", "Work");
+        await _laptop.SyncAsync();
+        await _phone.SyncAsync();
+
+        _noteId = (await _laptop.GetNotesAsync()).First().Id;
+        _step = 1;
+        _narrative = "Both devices hold the same note. Step 2 takes them offline and edits the note differently on each.";
+        await RefreshAsync();
+    }
+
+    private async Task Step2EditOfflineAsync()
+    {
+        _laptop.IsOnline = false;
+        _phone.IsOnline = false;
+
+        var onLaptop = (await _laptop.GetNotesAsync()).First(n => n.Id == _noteId).Clone();
+        onLaptop.Title = "Q4 plan - Laptop";
+        onLaptop.Body = "Draft outline\nLaptop: added revenue targets";
+        await _laptop.UpdateNoteAsync(onLaptop);
+
+        var onPhone = (await _phone.GetNotesAsync()).First(n => n.Id == _noteId).Clone();
+        onPhone.Title = "Q4 plan - Phone";
+        onPhone.Body = "Draft outline\nPhone: added hiring plan";
+        await _phone.UpdateNoteAsync(onPhone);
+
+        _step = 2;
+        _narrative = "Two edits of one note exist. Choose how the Phone resolves the conflict, then run step 3: the Laptop syncs first and wins the cloud, then the Phone syncs and meets the conflict.";
+        await RefreshAsync();
+    }
+
+    private async Task Step3ResolveAsync()
+    {
+        _laptop.IsOnline = true;
+        _phone.IsOnline = true;
+        _phone.Strategy = _strategy;
+
+        await _laptop.SyncAsync(); // The Laptop wins the race to the cloud.
+        await _phone.SyncAsync();  // The Phone's push conflicts, and its handler resolves it.
+        await _laptop.SyncAsync(); // The Laptop pulls the outcome.
+
+        await RefreshAsync();
+
+        var cloud = _cloudNotes.First(n => n.Id == _noteId);
+        _outcome = _strategy switch
+        {
+            ConflictStrategy.ClientWins => $"The Phone's edit won: it pushed its version again over the Laptop's, and the cloud's title is now \"{cloud.Title}\".",
+            ConflictStrategy.ServerWins => $"The Laptop's edit was kept (\"{cloud.Title}\") and the Phone discarded its own.",
+            ConflictStrategy.LastWriteWins => $"The later write won, by the authors' clocks: the cloud's title is \"{cloud.Title}\".",
+            ConflictStrategy.FieldMerge => $"The fields were merged: the title is \"{cloud.Title}\" and both bodies were kept - see the cloud's copy.",
+            _ => $"Resolved to \"{cloud.Title}\".",
+        };
+        _step = 3;
+        _narrative = "The three copies agree again. Start over to try another strategy.";
+    }
+
+    private void Reset()
+    {
+        _log.Clear();
+        Build();
+    }
+
+    private async Task RefreshAsync()
+    {
+        _laptopNotes = await _laptop.GetNotesAsync(includeDeleted: true);
+        _phoneNotes = await _phone.GetNotesAsync(includeDeleted: true);
+        _cloudNotes = _server.Snapshot(includeDeleted: true);
+    }
+
+    private static RenderFragment Notes(IReadOnlyList<DemoNote> notes) => @<div class="lab-notes">
+        @if (notes.Count == 0)
+        {
+            <p class="bb-soft">Nothing yet.</p>
+        }
+        @foreach (var note in notes)
+        {
+            <div class="lab-note @(note.Deleted ? "note-deleted" : null)">
+                <div class="lab-note-title">@(string.IsNullOrEmpty(note.Title) ? "(untitled)" : note.Title)</div>
+                <pre class="lab-note-body">@note.Body</pre>
+                <HlcBadge Timestamp="note.UpdatedAt" />
+            </div>
+        }
+    </div>;
+}

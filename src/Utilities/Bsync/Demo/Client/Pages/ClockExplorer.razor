@@ -1,0 +1,156 @@
+﻿@page "/clock"
+
+<PageTitle>Clock explorer · Bsync</PageTitle>
+
+<div class="bb-intro">
+    <h1>Clock explorer</h1>
+    <p class="bb-subtitle">
+        Bsync stamps every write with a hybrid logical clock: a wall-clock millisecond, a logical counter and a node
+        id. It never runs backwards, it tells apart two events of the same millisecond, and it moves past every
+        timestamp it receives - a causal order of writes that does not trust any single device's clock.
+    </p>
+</div>
+
+<div class="bb-card">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-primary"></span> Two nodes, two clocks</h3>
+    <p class="bb-card-desc">
+        Each node is a <code>BsyncHybridLogicalClock</code>. A local event calls <code>Now()</code>; <em>Send</em>
+        hands one node's last timestamp to the other, which calls <code>Update(received)</code> and gets a timestamp
+        that comes after it.
+    </p>
+
+    <div class="clock-grid">
+        <section class="bb-demo device" style="--device-color:@DisplayHelpers.ColorFor("node-a")">
+            <header class="bb-demo-bar">
+                <span class="device-dot" aria-hidden="true"></span>
+                <span class="device-name">Node A</span>
+            </header>
+            <p class="clock-now"><HlcBadge Timestamp="_lastA" /></p>
+            <button type="button" class="btn btn-primary" disabled="@(RendererInfo.IsInteractive is false)" @onclick="TickA">Local event on A</button>
+        </section>
+
+        <div class="clock-transfer">
+            <button type="button" class="btn btn-secondary" disabled="@(RendererInfo.IsInteractive is false)" @onclick="SendAToB">Send A → B</button>
+            <button type="button" class="btn btn-secondary" disabled="@(RendererInfo.IsInteractive is false)" @onclick="SendBToA">Send B → A</button>
+        </div>
+
+        <section class="bb-demo device" style="--device-color:@DisplayHelpers.ColorFor("node-b")">
+            <header class="bb-demo-bar">
+                <span class="device-dot" aria-hidden="true"></span>
+                <span class="device-name">Node B</span>
+            </header>
+            <p class="clock-now"><HlcBadge Timestamp="_lastB" /></p>
+            <button type="button" class="btn btn-primary" disabled="@(RendererInfo.IsInteractive is false)" @onclick="TickB">Local event on B</button>
+        </section>
+    </div>
+
+    <div class="bb-toolbar">
+        <button type="button" class="btn btn-secondary" disabled="@(RendererInfo.IsInteractive is false)" @onclick="BurstA">Five events on A at once</button>
+        <span class="bb-spacer"></span>
+        <button type="button" class="btn btn-outline" disabled="@(RendererInfo.IsInteractive is false)" @onclick="Reset">Reset the clocks</button>
+    </div>
+
+    @if (_events.Count == 0)
+    {
+        <p class="bb-empty">Make a few events to see how the counter moves.</p>
+    }
+    else
+    {
+        <div class="bb-scroll">
+            <table class="bb-table">
+                <thead><tr><th>#</th><th>Event</th><th>Timestamp</th><th>Wall time (ms)</th><th>Counter</th></tr></thead>
+                <tbody>
+                    @foreach (var e in _events)
+                    {
+                        <tr>
+                            <td>@e.Seq</td>
+                            <td>@e.Action</td>
+                            <td><HlcBadge Timestamp="e.Stamp" /></td>
+                            <td class="bb-mono">@e.Stamp.WallTime</td>
+                            <td class="bb-mono">@e.Stamp.Counter</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+<div class="bb-card">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-success"></span> Where the clock is used</h3>
+    <p class="bb-card-desc">
+        A document's <code>UpdatedAt</code> is the timestamp of the write that produced it, taken on the device that
+        wrote it, and <code>BsyncLastWriteWinsConflictHandler</code> compares these authoring times: a device whose wall
+        clock is behind still orders its writes after everything it has already seen. Give every replica a stable node
+        id of its own (letters, digits and <code>._~-</code>, up to 64 characters); a SQLite replica takes it from its
+        store's identity, which changes when a database file may have been copied.
+    </p>
+    <pre class="bb-code"><span class="k">var</span> clock = <span class="k">new</span> BsyncHybridLogicalClock(node: <span class="s">"device-a"</span>);
+BsyncHlcTimestamp local = clock.Now();               <span class="c">// a local write</span>
+BsyncHlcTimestamp after = clock.Update(received);    <span class="c">// after a timestamp from another node</span></pre>
+</div>
+
+@code {
+    private BsyncHybridLogicalClock _a = new("node-a");
+    private BsyncHybridLogicalClock _b = new("node-b");
+    private BsyncHlcTimestamp _lastA = BsyncHlcTimestamp.MinValue;
+    private BsyncHlcTimestamp _lastB = BsyncHlcTimestamp.MinValue;
+    private readonly List<TimelineEvent> _events = [];
+    private int _seq;
+
+    private void TickA()
+    {
+        _lastA = _a.Now();
+        Record("A: local event", _lastA);
+    }
+
+    private void TickB()
+    {
+        _lastB = _b.Now();
+        Record("B: local event", _lastB);
+    }
+
+    private void SendAToB()
+    {
+        if (_lastA.WallTime == 0)
+        {
+            TickA();
+        }
+
+        _lastB = _b.Update(_lastA);
+        Record("B: received from A", _lastB);
+    }
+
+    private void SendBToA()
+    {
+        if (_lastB.WallTime == 0)
+        {
+            TickB();
+        }
+
+        _lastA = _a.Update(_lastB);
+        Record("A: received from B", _lastA);
+    }
+
+    private void BurstA()
+    {
+        for (var i = 0; i < 5; i++)
+        {
+            _lastA = _a.Now();
+            Record("A: burst event", _lastA);
+        }
+    }
+
+    private void Reset()
+    {
+        _a = new BsyncHybridLogicalClock("node-a");
+        _b = new BsyncHybridLogicalClock("node-b");
+        _lastA = _lastB = BsyncHlcTimestamp.MinValue;
+        _events.Clear();
+        _seq = 0;
+    }
+
+    private void Record(string action, BsyncHlcTimestamp stamp) => _events.Insert(0, new TimelineEvent(++_seq, action, stamp));
+
+    private sealed record TimelineEvent(int Seq, string Action, BsyncHlcTimestamp Stamp);
+}

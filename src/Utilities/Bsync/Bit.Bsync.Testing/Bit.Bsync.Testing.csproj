@@ -1,0 +1,21 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <Import Project="../../../Bit.Build.props" />
+
+  <PropertyGroup>
+    <RootNamespace>Bit.Bsync</RootNamespace>
+    <TargetFrameworks>net11.0;net10.0</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- A test kit: it runs in test hosts, never in a trimmed or AOT-compiled app. -->
+    <IsAotCompatible>false</IsAotCompatible>
+    <Description>Conformance suites for Bsync: the public authority and local store cases every implementation must pass, the in-memory and HTTP drivers, and the document and JSON context they use. Framework-neutral: a failed case throws.</Description>
+    <PackageDescription>$(Description)</PackageDescription>
+    <PackageTags>$(PackageTags);Bsync;Blazor;Offline;Local-first;Sync;Replication;testing;conformance</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Bit.Bsync\Bit.Bsync.csproj" />
+  </ItemGroup>
+
+</Project>

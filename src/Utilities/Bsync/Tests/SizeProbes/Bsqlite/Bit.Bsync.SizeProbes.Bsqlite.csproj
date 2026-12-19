@@ -1,0 +1,25 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+
+  <!-- BsqliteBaseline plus one IBsyncCollection<T> over UseHttp().UseBsqlite(), in the app's own Bsqlite database
+       (Directory.Build.props). -->
+  <PropertyGroup>
+    <RootNamespace>Bit.Bsync.SizeProbes</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\ProbeItem.cs" Link="ProbeItem.cs" />
+    <Compile Include="..\Shared\ProbeDbContext.cs" Link="ProbeDbContext.cs" />
+    <Compile Include="..\Shared\ProbeNote.cs" Link="ProbeNote.cs" />
+    <Compile Include="..\Shared\ProbeJson.cs" Link="ProbeJson.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\Bsqlite\Bit.Bsqlite\Bit.Bsqlite.csproj" />
+    <ProjectReference Include="..\..\..\Bit.Bsync\Bit.Bsync.csproj" />
+    <ProjectReference Include="..\..\..\Bit.Bsync.Storage.Bsqlite\Bit.Bsync.Storage.Bsqlite.csproj" />
+  </ItemGroup>
+
+  <!-- What the Bit.Bsqlite package imports into every app that references it, and a project reference does not. -->
+  <Import Project="..\..\..\..\Bsqlite\Bit.Bsqlite\buildTransitive\Bit.Bsqlite.targets" />
+
+</Project>

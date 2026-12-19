@@ -1,0 +1,321 @@
+﻿@page "/live"
+@inject IBsyncCollection<LiveNote> Notes
+@implements IDisposable
+
+<PageTitle>Live, across tabs · Bsync</PageTitle>
+
+<div class="bb-intro">
+    <h1>Live, across tabs</h1>
+    <p class="bb-subtitle">
+        Every other page in this demo keeps its devices side by side in one tab, in memory. This one is the real thing:
+        a replica in this browser's IndexedDB, replicating over HTTP to the demo server, which keeps the feed in a SQLite
+        database through the EF Core authority. Open this page in another tab, another browser or on your phone, and
+        write in both.
+    </p>
+</div>
+
+<p class="bb-note bb-note-warn">
+    <strong>Everything written here is public.</strong> Every visitor of this page shares one collection, so anyone
+    can read, change or delete what you write, and the demo server's database may be reset at any time. Do not write
+    anything personal. A note is at most @LiveNote.MaxTextLength characters.
+</p>
+
+<div class="bb-card">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-primary"></span> Your replica</h3>
+    <p class="bb-card-desc">
+        A note is saved in this browser at once and uploaded in the background; the other tabs and browsers get it from
+        the server's hint stream a moment later. While the page is prerendered, the same component reads the server
+        itself - the <code>IBsyncCollection&lt;LiveNote&gt;</code> the server registers - and once it runs in the
+        browser it reads the local replica.
+    </p>
+
+    <section class="bb-demo live">
+        <header class="bb-demo-bar">
+            <span class="bb-demo-label">notes</span>
+            <span class="bb-badge" title="Where this collection keeps its data">@HostText</span>
+            <span class="bb-badge @StatusBadgeClass" role="status">@StatusText</span>
+            @if (Notes.Status.Pending > 0)
+            {
+                <span class="bb-badge bb-badge-warn">@Notes.Status.Pending not uploaded yet</span>
+            }
+        </header>
+
+        <p class="bb-soft live-capabilities">
+            @if (Notes.Capabilities.DurableOfflineWrites)
+            {
+                <text>Saved on this device first and uploaded when possible: it works offline, and survives a reload.</text>
+            }
+            else
+            {
+                <text>Rendered by the server, which saves directly to its database. The page turns into a local replica in a moment.</text>
+            }
+            @if (Notes.Status.LastSynced is { } lastSynced)
+            {
+                <text> Last synced at @lastSynced.ToLocalTime().ToString("HH:mm:ss").</text>
+            }
+        </p>
+
+        <form class="add-note" @onsubmit="AddAsync">
+            <input placeholder="Write a note…" aria-label="New note" maxlength="@LiveNote.MaxTextLength" @bind="_text" @bind:event="oninput" disabled="@(RendererInfo.IsInteractive is false)" />
+            <button type="submit" class="btn btn-primary" disabled="@(RendererInfo.IsInteractive is false || string.IsNullOrWhiteSpace(_text))">Add</button>
+        </form>
+
+        @if (_lastResult is not null)
+        {
+            <p class="bb-soft live-result">@_lastResult</p>
+        }
+
+        @if (_conflicts.Count > 0)
+        {
+            <div class="bb-note bb-note-danger live-conflicts">
+                <p>These notes were changed here and elsewhere at the same time. Choose which version to keep.</p>
+                <ul>
+                    @foreach (var conflict in _conflicts)
+                    {
+                        <li>
+                            Yours: <strong>@Describe(conflict.Local)</strong> · Theirs: <strong>@Describe(conflict.Server)</strong>
+                            <button type="button" class="btn btn-secondary btn-sm" @onclick="() => KeepMineAsync(conflict)">Keep mine</button>
+                            <button type="button" class="btn btn-secondary btn-sm" @onclick="() => KeepTheirsAsync(conflict.Id)">Keep theirs</button>
+                        </li>
+                    }
+                </ul>
+            </div>
+        }
+
+        @if (_notes.Count == 0)
+        {
+            <p class="bb-empty">No notes yet. Write the first one.</p>
+        }
+        else
+        {
+            <ul class="live-notes">
+                @foreach (var note in _notes)
+                {
+                    <li @key="note.Id" class="live-note @(note.Done ? "live-note-done" : null)">
+                        <input type="checkbox" checked="@note.Done" aria-label="Done" disabled="@(RendererInfo.IsInteractive is false)" @onchange="e => SetDoneAsync(note, (bool)e.Value!)" />
+                        @if (_editing == note.Id)
+                        {
+                            <input class="live-edit" aria-label="Edit note" maxlength="@LiveNote.MaxTextLength" @bind="_editText" @bind:event="oninput" />
+                            <button type="button" class="btn btn-primary btn-sm" @onclick="() => SaveEditAsync(note)">Save</button>
+                            <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _editing = null">Cancel</button>
+                        }
+                        else
+                        {
+                            <span class="live-text">@note.Text</span>
+                            @if (_itemStatus.GetValueOrDefault(note.Id) is { } item && item.State != BsyncItemState.Synced)
+                            {
+                                <span class="bb-badge @(item.State == BsyncItemState.Pending ? "bb-badge-warn" : "bb-badge-danger")">@DescribeState(item)</span>
+                                @if (item.State == BsyncItemState.Rejected)
+                                {
+                                    <button type="button" class="btn btn-secondary btn-sm" @onclick="() => RevertAsync(note.Id)">Discard my change</button>
+                                }
+                            }
+                            <span class="bb-spacer"></span>
+                            <button type="button" class="btn btn-secondary btn-sm" disabled="@(RendererInfo.IsInteractive is false)" @onclick="() => (_editing, _editText) = (note.Id, note.Text)">Edit</button>
+                            <button type="button" class="btn btn-secondary btn-sm" disabled="@(RendererInfo.IsInteractive is false)" @onclick="() => DeleteAsync(note.Id)">Delete</button>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+</div>
+
+<div class="bb-card">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-success"></span> Things to try</h3>
+    <ul class="bb-card-desc">
+        <li>Open this page in a second tab. One tab of the browser replicates for all of them (the others show <em>Another tab is syncing</em>), and every tab sees every change.</li>
+        <li>Open it in another browser, or on your phone: that is another replica, and it catches up through the server.</li>
+        <li>Go offline (your browser's developer tools can do it), add and change notes, reload the page - they are still there - then go online again and watch them upload.</li>
+        <li>Change the same note in two browsers while one of them is offline. When it comes back, the conflict is kept and offered to you: <em>Keep mine</em> or <em>Keep theirs</em>.</li>
+    </ul>
+</div>
+
+<div class="bb-card">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-warning"></span> How this page is wired</h3>
+    <p class="bb-card-desc">
+        The browser registers the collection on an IndexedDB replica, replicated over HTTP to the site it was loaded
+        from (<code>Demo/Client/Program.cs</code>):
+    </p>
+    <pre class="bb-code">builder.Services.AddBitBsyncServices(bsync =&gt; bsync
+    .UseHttp(<span class="k">new</span> Uri(builder.HostEnvironment.BaseAddress))
+    .UseIndexedDb()
+    .AddCollection&lt;LiveNote&gt;(<span class="s">"notes"</span>, LiveNotesJson.Default));</pre>
+    <p class="bb-card-desc">
+        The server keeps the feed in its own <code>DbContext</code>: <code>modelBuilder.AddBitBsync()</code> adds the
+        <code>bs_*</code> tables to its model, the EF Core authority keeps the collection there, and
+        <code>MapBitBsync</code> maps the routes the browser replicates through. An application creates the tables
+        with its migrations; this demo, whose only tables they are, calls <code>EnsureCreated</code> at startup
+        (<code>Demo/Server/Program.cs</code>):
+    </p>
+    <pre class="bb-code"><span class="k">protected override void</span> OnModelCreating(ModelBuilder modelBuilder) =&gt; modelBuilder.AddBitBsync();
+
+builder.Services.AddDbContextFactory&lt;BsyncDemoDbContext&gt;(options =&gt; options.UseSqlite(connectionString));
+builder.Services.AddBitBsyncServerServices(bsync =&gt; bsync
+    .UseEntityFrameworkCore&lt;BsyncDemoDbContext&gt;()
+    .AddCollection&lt;LiveNote&gt;(<span class="s">"notes"</span>, LiveNotesJson.Default));
+
+<span class="c">// The same interface while a page is prerendered: the authority, called in-process.</span>
+builder.Services.AddServerSyncCollection&lt;LiveNote&gt;(sp =&gt; sp.GetRequiredService&lt;IBsyncAuthority&lt;LiveNote&gt;&gt;(), n =&gt; n.Clone());
+
+<span class="c">// ...</span>
+app.MapBitBsync(BsyncEndpointOptions.SharedScope(), allowAnonymous: <span class="k">true</span>);   <span class="c">// a public demo: one scope for everyone</span></pre>
+    <p class="bb-card-desc">
+        An application resolves the scope from the signed-in user or tenant instead, and keeps anonymous callers out:
+        <code>app.MapBitBsync(http =&gt; http.User.FindFirst("tenant")?.Value)</code>. The component itself only knows
+        <code>IBsyncCollection&lt;LiveNote&gt;</code>: <code>QueryAsync</code>, <code>SaveAsync</code>,
+        <code>DeleteAsync</code>, <code>Subscribe</code>, <code>GetItemStatusAsync</code> and the conflict methods, the
+        same in every render mode.
+    </p>
+</div>
+
+@code {
+    private IReadOnlyList<LiveNote> _notes = [];
+    private IReadOnlyDictionary<string, BsyncItemStatus> _itemStatus = new Dictionary<string, BsyncItemStatus>();
+    private IReadOnlyList<BsyncDocumentConflict<LiveNote>> _conflicts = [];
+    private IDisposable? _subscription;
+    private Timer? _statusTimer;
+    private string? _text;
+    private string? _lastResult;
+    private string? _editing;
+    private string? _editText;
+
+    private string HostText => Notes.Capabilities.DurableOfflineWrites ? $"replica · {Notes.Capabilities.Host}" : "server";
+
+    private string StatusText => Notes.Status.State switch
+    {
+        BsyncState.Starting => "Starting",
+        BsyncState.Synced => Notes.Capabilities.WritesConfirmedByServer ? "Connected to the server" : "Synced",
+        BsyncState.Syncing => "Syncing",
+        BsyncState.Offline => "Offline - changes are kept on this device",
+        BsyncState.Follower => "Another tab is syncing",
+        BsyncState.AttentionRequired => $"Needs attention: {Notes.Status.Detail}",
+        BsyncState.Paused => "Paused",
+        _ => "Stopped",
+    };
+
+    private string StatusBadgeClass => Notes.Status.State switch
+    {
+        BsyncState.Synced or BsyncState.Follower => "bb-badge-success",
+        BsyncState.Offline or BsyncState.Paused or BsyncState.Starting or BsyncState.Syncing => "bb-badge-warn",
+        _ => "bb-badge-danger",
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        _subscription = Notes.Subscribe(() => _ = InvokeAsync(ReloadAsync));
+        await ReloadAsync();
+
+        // The status (offline, syncing, pending) moves on its own as the session works; the page looks at it once a second.
+        if (RendererInfo.IsInteractive)
+        {
+            _statusTimer = new Timer(_ => _ = InvokeAsync(StateHasChanged), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+        }
+    }
+
+    private async Task ReloadAsync()
+    {
+        var notes = await Notes.QueryAsync(new BsyncQuery<LiveNote> { Order = (a, b) => b.UpdatedAt.CompareTo(a.UpdatedAt), Limit = 200 });
+        var status = new Dictionary<string, BsyncItemStatus>();
+        IReadOnlyList<BsyncDocumentConflict<LiveNote>> conflicts = [];
+        if (Notes.Capabilities.DurableOfflineWrites)
+        {
+            foreach (var note in notes)
+            {
+                if (await Notes.GetItemStatusAsync(note.Id) is { } item)
+                {
+                    status[note.Id] = item;
+                }
+            }
+
+            conflicts = await Notes.GetConflictsAsync();
+        }
+
+        (_notes, _itemStatus, _conflicts) = (notes, status, conflicts);
+        StateHasChanged();
+    }
+
+    private async Task AddAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_text))
+        {
+            return;
+        }
+
+        var result = await Notes.SaveAsync(new LiveNote { Text = Shorten(_text) });
+        _lastResult = Describe(result);
+        _text = null;
+        await ReloadAsync();
+    }
+
+    private async Task SaveEditAsync(LiveNote note)
+    {
+        // A copy: the listed note may be the collection's own cached instance.
+        var edited = note.Clone();
+        edited.Text = Shorten(_editText ?? string.Empty);
+        _lastResult = Describe(await Notes.SaveAsync(edited));
+        _editing = null;
+        await ReloadAsync();
+    }
+
+    private async Task SetDoneAsync(LiveNote note, bool done)
+    {
+        var edited = note.Clone();
+        edited.Done = done;
+        _lastResult = Describe(await Notes.SaveAsync(edited));
+        await ReloadAsync();
+    }
+
+    private async Task DeleteAsync(string id)
+    {
+        _lastResult = Describe(await Notes.DeleteAsync(id));
+        await ReloadAsync();
+    }
+
+    private async Task KeepMineAsync(BsyncDocumentConflict<LiveNote> conflict)
+    {
+        _lastResult = Describe(await Notes.ResolveConflictAsync(conflict.Id, conflict.Local));
+        await ReloadAsync();
+    }
+
+    private async Task KeepTheirsAsync(string id)
+    {
+        await Notes.DiscardConflictAsync(id);
+        await ReloadAsync();
+    }
+
+    private async Task RevertAsync(string id)
+    {
+        await Notes.RevertAsync(id);
+        await ReloadAsync();
+    }
+
+    private static string Shorten(string text)
+    {
+        text = text.Trim();
+        return text.Length <= LiveNote.MaxTextLength ? text : text[..LiveNote.MaxTextLength];
+    }
+
+    private static string Describe(LiveNote note) => note.Deleted ? "(deleted)" : note.Text;
+
+    private static string Describe(BsyncWriteResult result) => result.Confirmation switch
+    {
+        BsyncConfirmation.SavedLocally => "Saved in this browser; it is uploaded in the background.",
+        BsyncConfirmation.AcceptedByServer => "Accepted by the server.",
+        _ => $"Not saved: {result.Confirmation}{(result.Message is null ? null : $" - {result.Message}")}",
+    };
+
+    private static string DescribeState(BsyncItemStatus item) => item.State switch
+    {
+        BsyncItemState.Pending => "not uploaded yet",
+        BsyncItemState.Conflicted => "conflict",
+        BsyncItemState.Rejected => $"rejected: {item.Detail}",
+        _ => item.State.ToString(),
+    };
+
+    public void Dispose()
+    {
+        _statusTimer?.Dispose();
+        _subscription?.Dispose();
+    }
+}

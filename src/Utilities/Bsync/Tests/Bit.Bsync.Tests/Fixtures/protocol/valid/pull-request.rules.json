@@ -1,0 +1,8 @@
+{
+  "checkpoint": null,
+  "limit": 100,
+  "features": ["removals"],
+  "subscription": { "rule": "project", "parameter": "p-42" },
+  "also": [{ "rule": "mine", "parameter": null }],
+  "leaving": true
+}

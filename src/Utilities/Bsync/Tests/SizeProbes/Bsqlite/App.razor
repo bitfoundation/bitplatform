@@ -1,0 +1,31 @@
+﻿@using Bit.Bsqlite
+@using Bit.Bsync
+@using Microsoft.EntityFrameworkCore
+@inject IBsqliteDbContextFactory<ProbeDbContext> Contexts
+@inject IBsyncCollection<ProbeNote> Notes
+
+<p>@_items items</p>
+<p>@_notes notes, @Notes.Status.State</p>
+<button @onclick="AddAsync">Add</button>
+
+@code {
+    private int _items;
+    private int _notes;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await Contexts.CreateDbContextAsync();
+        _items = await db.Items.CountAsync();
+        _notes = (await Notes.QueryAsync()).Count;
+    }
+
+    private async Task AddAsync()
+    {
+        await using var db = await Contexts.CreateDbContextAsync();
+        db.Items.Add(new ProbeItem { Name = "probe" });
+        await db.SaveChangesAsync();
+        _items++;
+        await Notes.SaveAsync(new ProbeNote { Text = "probe" });
+        _notes++;
+    }
+}

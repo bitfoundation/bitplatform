@@ -1,0 +1,35 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- MSTest runner on Microsoft.Testing.Platform, which src/global.json selects for dotnet test. -->
+    <EnableMSTestRunner>true</EnableMSTestRunner>
+    <OutputType>Exe</OutputType>
+    <!-- Signed with the repository key, which the libraries' InternalsVisibleTo names. -->
+    <SignAssembly>true</SignAssembly>
+    <AssemblyOriginatorKeyFile>..\..\..\..\AssemblyOriginatorKeyFile.snk</AssemblyOriginatorKeyFile>
+    <RootNamespace>Bit.Bsync.Tests.SqliteEncrypted</RootNamespace>
+    <TargetFrameworks>net11.0;net10.0</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <Description>Tests of the SQLite store on the SQLCipher native library (encryption at rest). A separate project: the plain and SQLCipher bundles cannot share a process.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MSTest" Version="4.5.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Bit.Bsync.Storage.Sqlite\Bit.Bsync.Storage.Sqlite.csproj" />
+    <ProjectReference Include="..\..\Bit.Bsync\Bit.Bsync.csproj" />
+    <ProjectReference Include="..\..\Bit.Bsync.Testing\Bit.Bsync.Testing.csproj" />
+    <ProjectReference Include="..\Bit.Bsync.Tests.SqliteEncrypted.CrashHost\Bit.Bsync.Tests.SqliteEncrypted.CrashHost.csproj" />
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlcipher" Version="2.1.11" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\TestSupport.cs" Link="TestSupport.cs" />
+  </ItemGroup>
+
+</Project>

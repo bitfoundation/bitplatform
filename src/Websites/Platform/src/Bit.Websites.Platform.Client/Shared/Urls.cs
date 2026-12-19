@@ -29,6 +29,7 @@ public static class Urls
     public const string Blow = "https://blow.bitplatform.dev/";
     public const string Bdnd = "https://bdnd.bitplatform.dev/";
     public const string Bsqlite = "https://bsqlite.bitplatform.dev/";
+    public const string Bsync = "https://bsync.bitplatform.dev/";
     public const string BlazeDb = "https://blazedb.bitplatform.dev/";
     public const string Belemetry = "https://belemetry.bitplatform.dev/";
     public const string Bheadless = "https://bheadless.bitplatform.dev/";

@@ -1,0 +1,118 @@
+static class Bit.Bsync.BitBsyncBlazor
+  static Bit.Bsync.BsyncClientBuilder UseBrowserLifecycle(Bit.Bsync.BsyncClientBuilder builder)
+  static Bit.Bsync.BsyncClientBuilder UseBrowserPersistence(Bit.Bsync.BsyncClientBuilder builder, System.Boolean requestOnOpen = true)
+  static Bit.Bsync.BsyncClientBuilder UseBrowserTabCoordination(Bit.Bsync.BsyncClientBuilder builder)
+  static Microsoft.Extensions.DependencyInjection.IServiceCollection AddServerSyncCollection<TDocument>(Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Func<System.IServiceProvider, Bit.Bsync.IBsyncAuthority<TDocument>> authority, System.Func<TDocument, TDocument> cloner, System.Func<System.Security.Claims.ClaimsPrincipal, System.String> resolveScope = null) where TDocument : class, Bit.Bsync.IBsyncEntity
+sealed class Bit.Bsync.BsyncBrowserAccountResourceLock : Bit.Bsync.IBsyncAccountResourceLock, System.IAsyncDisposable
+  System.Threading.Tasks.ValueTask DisposeAsync()
+  System.Threading.Tasks.ValueTask<System.IAsyncDisposable> TryAcquireAsync(Bit.Bsync.BsyncAccountScope account, System.Boolean exclusive, System.Threading.CancellationToken cancellationToken = default)
+  static System.Threading.Tasks.Task<Bit.Bsync.BsyncBrowserAccountResourceLock> OpenAsync(Microsoft.JSInterop.IJSRuntime js, System.Threading.CancellationToken cancellationToken = default)
+sealed class Bit.Bsync.BsyncBrowserLifecycleFeature : Bit.Bsync.IBsyncSessionFeature
+  Bit.Bsync.BsyncSessionOptions<TDocument> Configure<TDocument>(System.IServiceProvider services, Bit.Bsync.BsyncCollection<TDocument> collection, Bit.Bsync.BsyncSessionOptions<TDocument> options) where TDocument : class, Bit.Bsync.IBsyncEntity
+  static Bit.Bsync.BsyncBrowserLifecycleFeature Instance { get; }
+sealed class Bit.Bsync.BsyncBrowserLifecycleWatcher : System.IAsyncDisposable
+  System.Threading.Tasks.ValueTask DisposeAsync()
+  System.Void Visibility(System.Boolean visible)
+  System.Void Wake()
+  static System.Threading.Tasks.Task<Bit.Bsync.BsyncBrowserLifecycleWatcher> StartAsync(Microsoft.JSInterop.IJSRuntime js, System.Action wake, System.Action<System.Boolean> visibility, System.Threading.CancellationToken cancellationToken = default)
+  static System.Threading.Tasks.Task<Bit.Bsync.BsyncBrowserLifecycleWatcher> StartAsync(Microsoft.JSInterop.IJSRuntime js, System.Action wake, System.Threading.CancellationToken cancellationToken = default)
+sealed class Bit.Bsync.BsyncBrowserPeerChannel : Bit.Bsync.IBsyncPeerChannel, System.IAsyncDisposable
+  System.Threading.Tasks.ValueTask DisposeAsync()
+  System.Void Post(Bit.Bsync.BsyncPeerMessage message)
+  System.Void Receive(System.Int32 signal, System.String[] ids)
+  public event System.Action<Bit.Bsync.BsyncPeerMessage> Received
+  static System.Threading.Tasks.Task<Bit.Bsync.BsyncBrowserPeerChannel> OpenAsync(Microsoft.JSInterop.IJSRuntime js, System.String name, System.Threading.CancellationToken cancellationToken = default)
+sealed class Bit.Bsync.BsyncBrowserPersistenceFeature : Bit.Bsync.IBsyncSessionFeature
+  Bit.Bsync.BsyncSessionOptions<TDocument> Configure<TDocument>(System.IServiceProvider services, Bit.Bsync.BsyncCollection<TDocument> collection, Bit.Bsync.BsyncSessionOptions<TDocument> options) where TDocument : class, Bit.Bsync.IBsyncEntity
+  System.Boolean RequestsOnOpen { get; }
+  static Bit.Bsync.BsyncBrowserPersistenceFeature Instance { get; }
+  static Bit.Bsync.BsyncBrowserPersistenceFeature ReportOnly { get; }
+sealed class Bit.Bsync.BsyncBrowserReplicaLease : System.IAsyncDisposable
+  System.Threading.Tasks.ValueTask DisposeAsync()
+  static System.Threading.Tasks.Task<Bit.Bsync.BsyncBrowserReplicaLease> TryAcquireAsync(Microsoft.JSInterop.IJSRuntime js, System.String name, System.Threading.CancellationToken cancellationToken = default)
+static class Bit.Bsync.BsyncBrowserStorage
+  static System.Threading.Tasks.Task<Bit.Bsync.BsyncStorageEstimate> EstimateAsync(Microsoft.JSInterop.IJSRuntime js, System.Threading.CancellationToken cancellationToken = default)
+  static System.Threading.Tasks.Task<System.Boolean> IsPersistedAsync(Microsoft.JSInterop.IJSRuntime js, System.Threading.CancellationToken cancellationToken = default)
+  static System.Threading.Tasks.Task<System.Boolean> RequestPersistenceAsync(Microsoft.JSInterop.IJSRuntime js, System.Threading.CancellationToken cancellationToken = default)
+sealed class Bit.Bsync.BsyncBrowserTabCoordinationFeature : Bit.Bsync.IBsyncSessionFeature
+  Bit.Bsync.BsyncSessionOptions<TDocument> Configure<TDocument>(System.IServiceProvider services, Bit.Bsync.BsyncCollection<TDocument> collection, Bit.Bsync.BsyncSessionOptions<TDocument> options) where TDocument : class, Bit.Bsync.IBsyncEntity
+  static Bit.Bsync.BsyncBrowserTabCoordinationFeature Instance { get; }
+sealed class Bit.Bsync.BsyncDiagnosticsPanel<TDocument> : Microsoft.AspNetCore.Components.ComponentBase, Microsoft.AspNetCore.Components.IComponent, Microsoft.AspNetCore.Components.IHandleAfterRender, Microsoft.AspNetCore.Components.IHandleEvent, System.IDisposable where TDocument : class, Bit.Bsync.IBsyncEntity
+  System.Int32 IssueLimit { get; set; }
+  System.Void Dispose()
+  ctor()
+  protected virtual System.Threading.Tasks.Task OnInitializedAsync()
+  protected virtual System.Void BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder builder)
+record Bit.Bsync.BsyncIssueItem<TDocument> where TDocument : class, Bit.Bsync.IBsyncEntity
+  Bit.Bsync.BsyncIssue Issue { get; init; }
+  Bit.Bsync.IBsyncCollection<TDocument> Collection { get; init; }
+  System.Boolean Equals(Bit.Bsync.BsyncIssueItem<TDocument> other)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncWriteResult> ResolveAsync(TDocument resolved)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncWriteResult> RetryAsync()
+  System.Threading.Tasks.Task<System.Boolean> DiscardAsync()
+  System.Threading.Tasks.Task<System.Boolean> RevertAsync()
+  System.Void Deconstruct(out Bit.Bsync.BsyncIssue Issue, out Bit.Bsync.IBsyncCollection<TDocument> Collection)
+  ctor(Bit.Bsync.BsyncIssue Issue, Bit.Bsync.IBsyncCollection<TDocument> Collection)
+  virtual System.Boolean Equals(System.Object obj)
+  virtual System.Int32 GetHashCode()
+  virtual System.String ToString()
+sealed class Bit.Bsync.BsyncIssueList<TDocument> : Microsoft.AspNetCore.Components.ComponentBase, Microsoft.AspNetCore.Components.IComponent, Microsoft.AspNetCore.Components.IHandleAfterRender, Microsoft.AspNetCore.Components.IHandleEvent, System.IDisposable where TDocument : class, Bit.Bsync.IBsyncEntity
+  Microsoft.AspNetCore.Components.RenderFragment Empty { get; set; }
+  Microsoft.AspNetCore.Components.RenderFragment Unsupported { get; set; }
+  Microsoft.AspNetCore.Components.RenderFragment<Bit.Bsync.BsyncIssueItem<TDocument>> ItemTemplate { get; set; }
+  System.Int32 Limit { get; set; }
+  System.Int32 Total { get; }
+  System.Void Dispose()
+  ctor()
+  protected virtual System.Threading.Tasks.Task OnInitializedAsync()
+  protected virtual System.Void BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder builder)
+sealed class Bit.Bsync.BsyncLiveQueryView<TDocument> : Microsoft.AspNetCore.Components.ComponentBase, Microsoft.AspNetCore.Components.IComponent, Microsoft.AspNetCore.Components.IHandleAfterRender, Microsoft.AspNetCore.Components.IHandleEvent, System.IAsyncDisposable where TDocument : class, Bit.Bsync.IBsyncEntity
+  Bit.Bsync.BsyncQuery<TDocument> Query { get; set; }
+  Microsoft.AspNetCore.Components.RenderFragment Loading { get; set; }
+  Microsoft.AspNetCore.Components.RenderFragment<System.Collections.Generic.IReadOnlyList<TDocument>> ChildContent { get; set; }
+  Microsoft.AspNetCore.Components.RenderFragment<System.Exception> Error { get; set; }
+  System.Exception Failure { get; }
+  System.String PersistKey { get; set; }
+  System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.List<TDocument>> PersistAs { get; set; }
+  System.Threading.Tasks.ValueTask DisposeAsync()
+  ctor()
+  protected virtual System.Threading.Tasks.Task OnInitializedAsync()
+  protected virtual System.Void BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder builder)
+sealed class Bit.Bsync.BsyncOfflineDiagnosticReportView : Microsoft.AspNetCore.Components.ComponentBase, Microsoft.AspNetCore.Components.IComponent, Microsoft.AspNetCore.Components.IHandleAfterRender, Microsoft.AspNetCore.Components.IHandleEvent
+  Bit.Bsync.BsyncOfflineDiagnosticReport Report { get; set; }
+  System.String Json { get; set; }
+  ctor()
+  protected virtual System.Void BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder builder)
+sealed class Bit.Bsync.BsyncServerSyncClock
+  Bit.Bsync.BsyncHybridLogicalClock Clock { get; }
+  ctor()
+sealed class Bit.Bsync.BsyncServerSyncCollection<TDocument> : Bit.Bsync.IBsyncCollection<TDocument>, System.IDisposable where TDocument : class, Bit.Bsync.IBsyncEntity
+  Bit.Bsync.BsyncCapabilities Capabilities { get; }
+  Bit.Bsync.BsyncStatus Status { get; }
+  System.IDisposable Subscribe(System.Action onChanged)
+  System.IDisposable Subscribe(System.Action<Bit.Bsync.BsyncChange> onChanged)
+  System.Int32 SubscriberCount { get; }
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncGoalResult> SyncAsync(Bit.Bsync.BsyncGoal goal, System.TimeSpan budget, System.IProgress<Bit.Bsync.BsyncProgress> progress = null, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncIssuePage> GetIssuesAsync(System.Int32 offset = 0, System.Int32 limit = 100, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncItemStatus> GetItemStatusAsync(System.String id, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncWriteResult> DeleteAsync(System.String id, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncWriteResult> ResolveConflictAsync(System.String id, TDocument resolved, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncWriteResult> RetryAsync(System.String id, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncWriteResult> SaveAsync(TDocument document, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Boolean> DiscardConflictAsync(System.String id, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Boolean> RevertAsync(System.String id, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncDocumentConflict<TDocument>>> GetConflictsAsync(System.Int32 limit = 100, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncWriteResult>> SaveAllAsync(System.Collections.Generic.IReadOnlyList<TDocument> documents, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<TDocument>> QueryAsync(Bit.Bsync.BsyncQuery<TDocument> query = null, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Int32> CountAsync(Bit.Bsync.BsyncQuery<TDocument> query = null, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<TDocument> GetAsync(System.String id, System.Threading.CancellationToken cancellationToken = default)
+  System.TimeSpan ChangeNotificationDelay { get; init; }
+  System.Void Dispose()
+  const System.Int32 ScanLimit = 10000
+  ctor(Bit.Bsync.IBsyncAuthority<TDocument> authority, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Bit.Bsync.BsyncCallContext>> context, Bit.Bsync.BsyncHybridLogicalClock clock, System.Func<TDocument, TDocument> cloner)
+sealed class Bit.Bsync.BsyncStatusProvider<TDocument> : Microsoft.AspNetCore.Components.ComponentBase, Microsoft.AspNetCore.Components.IComponent, Microsoft.AspNetCore.Components.IHandleAfterRender, Microsoft.AspNetCore.Components.IHandleEvent, System.IDisposable where TDocument : class, Bit.Bsync.IBsyncEntity
+  Microsoft.AspNetCore.Components.RenderFragment ChildContent { get; set; }
+  System.Void Dispose()
+  ctor()
+  protected virtual System.Void BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder builder)
+  protected virtual System.Void OnInitialized()

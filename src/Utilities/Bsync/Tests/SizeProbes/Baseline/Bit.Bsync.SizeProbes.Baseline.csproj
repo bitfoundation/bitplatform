@@ -1,0 +1,8 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+
+  <!-- The empty app every probe is measured against (Directory.Build.props). -->
+  <PropertyGroup>
+    <RootNamespace>Bit.Bsync.SizeProbes</RootNamespace>
+  </PropertyGroup>
+
+</Project>

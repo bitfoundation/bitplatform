@@ -1,0 +1,51 @@
+static class Bit.Bsync.BitBsyncStorageIndexedDb
+  static Bit.Bsync.BsyncClientBuilder UseIndexedDb(Bit.Bsync.BsyncClientBuilder builder, System.Action<Bit.Bsync.BsyncIndexedDbOptions> configure = null)
+  static Microsoft.Extensions.DependencyInjection.IServiceCollection AddBrowserSyncCollection<TDocument>(Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.String collection, System.Text.Json.Serialization.Metadata.JsonTypeInfo<TDocument> documentType, System.Func<System.IServiceProvider, System.String, Bit.Bsync.IBsyncTransport<TDocument>> transport, System.Func<System.IServiceProvider, System.Threading.CancellationToken, System.Threading.Tasks.Task<System.String>> resolveAccount = null, System.Func<Bit.Bsync.BsyncSessionOptions<TDocument>, Bit.Bsync.BsyncSessionOptions<TDocument>> configure = null, System.Collections.Generic.IEnumerable<Bit.Bsync.BsyncIndex<TDocument>> indexes = null, System.Func<System.IServiceProvider, System.String, System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Byte[]>> encryptionKey = null, System.Action<Bit.Bsync.BsyncIndexedDbOptions> storage = null) where TDocument : class, Bit.Bsync.IBsyncEntity
+static class Bit.Bsync.BsyncIndexedDbEncryption
+  static System.Threading.Tasks.Task<System.Int32> RotateKeyAsync(Microsoft.JSInterop.IJSRuntime js, System.String databaseName, System.Byte[] currentKey, System.Byte[] newKey, System.Threading.CancellationToken cancellationToken = default)
+sealed class Bit.Bsync.BsyncIndexedDbLocalStore<TDocument> : Bit.Bsync.IBsyncLocalStore<TDocument>, Bit.Bsync.IBsyncReplicaStore<TDocument>, System.IAsyncDisposable where TDocument : class, Bit.Bsync.IBsyncEntity
+  System.Threading.Tasks.Task ResetClockHighWaterAsync(Bit.Bsync.BsyncHlcTimestamp value, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncHlcTimestamp> GetClockHighWaterAsync(System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncRecord<TDocument>> GetAsync(System.String id, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncReplicaCursor> GetCursorAsync(System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncReplicaIdentity> BeginNewIncarnationAsync(System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncReplicaIdentity> GetReplicaIdentityAsync(System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Boolean> PrepareIndexAsync(Bit.Bsync.BsyncIndex<TDocument> index, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncRecord<TDocument>>> GetConflictsAsync(System.Int32 limit, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncRecord<TDocument>>> GetPendingAsync(System.Int32 limit, System.Collections.Generic.IReadOnlySet<System.String> exclude = null, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncRecord<TDocument>>> GetRejectedAsync(System.Int32 limit, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncRecord<TDocument>>> GetStaleAsync(System.Int64 generation, System.Int32 limit, System.String afterId, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncRecord<TDocument>>> GetStaleAsync(System.Int64 generation, System.Int32 limit, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncRecordUpdateResult<TDocument>>> UpdateAsync(System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncRecordUpdate<TDocument>> updates, Bit.Bsync.BsyncReplicaCursor? cursor = null, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<TDocument>> QueryAsync(System.Boolean includeDeleted = false, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<TDocument>> QueryIndexAsync(Bit.Bsync.BsyncIndexQuery<TDocument> query, Bit.Bsync.BsyncIndexCursor? after, System.Int32 limit, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<TDocument>> QueryPageAsync(System.String afterId, System.Int32 limit, System.Boolean includeDeleted = false, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Int32> CountDirtyAsync(System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Int32> CountIndexAsync(Bit.Bsync.BsyncIndexQuery<TDocument> query, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Int32> CountLiveAsync(System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Int32> PurgeAsync(System.Collections.Generic.IReadOnlyList<System.String> ids, System.Int64 generation, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.ValueTask DisposeAsync()
+  static System.Threading.Tasks.Task DeleteDatabaseAsync(Microsoft.JSInterop.IJSRuntime js, System.String databaseName, System.Threading.CancellationToken cancellationToken = default)
+  static System.Threading.Tasks.Task<Bit.Bsync.BsyncIndexedDbLocalStore<TDocument>> OpenAsync(Microsoft.JSInterop.IJSRuntime js, Bit.Bsync.BsyncIndexedDbStoreOptions options, System.Text.Json.Serialization.Metadata.JsonTypeInfo<TDocument> typeInfo, System.Collections.Generic.IEnumerable<Bit.Bsync.BsyncIndex<TDocument>> indexes, System.Threading.CancellationToken cancellationToken = default)
+  static System.Threading.Tasks.Task<Bit.Bsync.BsyncIndexedDbLocalStore<TDocument>> OpenAsync(Microsoft.JSInterop.IJSRuntime js, Bit.Bsync.BsyncIndexedDbStoreOptions options, System.Text.Json.Serialization.Metadata.JsonTypeInfo<TDocument> typeInfo, System.Threading.CancellationToken cancellationToken = default)
+sealed class Bit.Bsync.BsyncIndexedDbOptions
+  System.Boolean Lifecycle { get; set; }
+  System.Boolean RequestPersistence { get; set; }
+  System.Boolean TabCoordination { get; set; }
+  System.Func<System.IServiceProvider, System.String, System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Byte[]>> EncryptionKey { get; set; }
+  ctor()
+sealed class Bit.Bsync.BsyncIndexedDbOrchestrationStore : Bit.Bsync.IBsyncOrchestrationFeatureStore, Bit.Bsync.IBsyncOrchestrationStore, System.IAsyncDisposable
+  System.Threading.Tasks.Task DeleteAllAsync(System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task RequireFeatureVersionAsync(System.Int32 version, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncOrchestrationRecord> ReadAsync(System.String key, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Boolean> TryWriteAsync(System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncOrchestrationMutation> mutations, Bit.Bsync.BsyncOrchestrationFence fence = null, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncOrchestrationRecord>> ReadPageAsync(System.String prefix, System.String afterKey, System.Int32 limit, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.ValueTask DisposeAsync()
+  static System.Threading.Tasks.Task<Bit.Bsync.BsyncIndexedDbOrchestrationStore> OpenAsync(Microsoft.JSInterop.IJSRuntime js, Bit.Bsync.BsyncAccountScope account, System.Threading.CancellationToken cancellationToken = default)
+sealed class Bit.Bsync.BsyncIndexedDbStoreOptions
+  System.Byte[] EncryptionKey { get; init; }
+  System.Int32 MaxCommitAttempts { get; init; }
+  System.String Collection { get; init; }
+  System.String DatabaseName { get; init; }
+  System.TimeSpan BlockedTimeout { get; init; }
+  ctor()

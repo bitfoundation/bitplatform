@@ -1,0 +1,142 @@
+﻿@page "/mcp-server"
+
+@* Describes the MCP server this demo's host maps at /mcp. Its route differs from the endpoint's on
+   purpose: two literal endpoints on /mcp would make a GET of it ambiguous. *@
+
+<PageTitle>MCP server · Bsync</PageTitle>
+
+<div class="bb-intro">
+    <h1>MCP server</h1>
+    <p class="bb-subtitle">
+        This site hosts a Model Context Protocol server at <code>/mcp</code>, so an AI agent adding local-first
+        replication with Bit.Bsync reads the library itself - the compiled API documentation of its packages, its
+        README and guides, and these demo pages - instead of guessing at an API it half remembers, or at the 0.x names
+        it may have seen. Every tool is read-only.
+    </p>
+</div>
+
+<section class="bb-card">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-success"></span> Connect a client</h3>
+
+    <p>
+        The endpoint is plain Streamable HTTP, so any MCP client connects with a URL and nothing else:
+        <code>https://bsync.bitplatform.dev/mcp</code>, or <code>http://localhost:5590/mcp</code> while the demo runs
+        locally.
+    </p>
+
+    <pre class="bb-code">@ClientConfig</pre>
+
+    <p>
+        Or from the command line, in Claude Code:
+    </p>
+
+    <pre class="bb-code">claude mcp add --transport http bsync https://bsync.bitplatform.dev/mcp</pre>
+
+    <p>
+        The server introduces itself on connecting - its name, the library's version and a short set of instructions
+        put in front of the model before it calls anything - and offers completions for every argument that takes a
+        name from a fixed list (a document, a section, a type, a source path, a host), so a client can type ahead.
+    </p>
+</section>
+
+<section class="bb-card">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-primary"></span> Tools</h3>
+
+    <div class="bb-scroll">
+        <table class="bb-table">
+            <thead>
+                <tr><th>Tool</th><th>What it answers</th></tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td class="bb-table-key"><code>SearchBsync</code></td>
+                    <td>Everything at once - the README, the guides, every public member of the packages, the setup guides and the demo sources - each hit with the exact follow-up call.</td>
+                </tr>
+                <tr>
+                    <td class="bb-table-key"><code>GetBsyncSetupGuide</code></td>
+                    <td>The complete wiring for one host - web-app, wasm, server or native on the client; postgresql, sqlserver or efcore on the server - or the index of them.</td>
+                </tr>
+                <tr>
+                    <td class="bb-table-key"><code>GetBsyncDocument</code></td>
+                    <td>The README or one of the guides - getting started, concepts, the guide, the protocol, migrating from Datasync - whole or one section at a time, or the index of documents and their sections.</td>
+                </tr>
+                <tr>
+                    <td class="bb-table-key"><code>GetBsyncApi</code></td>
+                    <td>One public type with its constructors, properties and methods, their real defaults and their documentation - or the index of types. Every package is reflected but Bit.Bsync.Maui, which the guide describes.</td>
+                </tr>
+                <tr>
+                    <td class="bb-table-key"><code>GetBsyncSourceFile</code></td>
+                    <td>One demo file verbatim - the live page's replica, the server's EF Core authority, the simulated devices of the playground - or the index of files.</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <p>
+        Start with <code>SearchBsync</code> when you do not know where an answer lives: every hit names the exact call
+        that returns its full text. Every tool called without its argument returns its index - the hosts, the
+        documents and their sections, the public types, the demo's files.
+    </p>
+</section>
+
+<section class="bb-card">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-danger"></span> Resources and prompts</h3>
+
+    <p>
+        The same material is exposed as resources a client can attach to a conversation:
+    </p>
+
+    <div class="bb-scroll">
+        <table class="bb-table">
+            <thead>
+                <tr><th>Resource</th><th>What it holds</th></tr>
+            </thead>
+            <tbody>
+                <tr><td class="bb-table-key"><code>bsync://guide</code></td><td>The README.</td></tr>
+                <tr><td class="bb-table-key"><code>bsync://docs/{name}</code></td><td>One document in full; every document is listed on its own.</td></tr>
+                <tr><td class="bb-table-key"><code>bsync://api</code></td><td>The index of public types; <code>bsync://api/{typeName}</code> one type with its members.</td></tr>
+                <tr><td class="bb-table-key"><code>bsync://setup/{host}</code></td><td>The setup guide for one host; every host is listed on its own.</td></tr>
+                <tr><td class="bb-table-key"><code>bsync://source/{path}</code></td><td>One of the demo's files, verbatim.</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <p>
+        And four prompts walk an agent through the common jobs in the right order: <code>add-bsync-to-app</code>
+        wires the library into an app of a given host, <code>implement-bsync-feature</code> builds an offline-capable
+        feature - deciding first what happens to a conflict - <code>debug-bsync-sync</code> diagnoses a problem:
+        changes that never reach the server, a 401 from the sync routes, a prerender that throws, a replica that
+        resets - and <code>migrate-from-datasync</code> moves an app off CommunityToolkit.Datasync.
+    </p>
+</section>
+
+<section class="bb-card">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-warning"></span> The same tools over plain HTTP</h3>
+
+    <p>
+        Every tool is also a <code>GET</code> under <code>/api/mcp/...</code>: open one in a browser tab to read
+        exactly what an agent is handed.
+    </p>
+
+    <ul class="bb-detail-list">
+        <li><a href="/api/mcp/SearchBsync?query=conflict%20handler" target="_blank" rel="noopener">/api/mcp/SearchBsync?query=conflict handler</a></li>
+        <li><a href="/api/mcp/GetBsyncSetupGuide?host=web-app" target="_blank" rel="noopener">/api/mcp/GetBsyncSetupGuide?host=web-app</a></li>
+        <li><a href="/api/mcp/GetBsyncDocument?name=concepts&amp;section=Conflict%20handlers" target="_blank" rel="noopener">/api/mcp/GetBsyncDocument?name=concepts&amp;section=Conflict handlers</a></li>
+        <li><a href="/api/mcp/GetBsyncApi?typeName=BsyncClientBuilder" target="_blank" rel="noopener">/api/mcp/GetBsyncApi?typeName=BsyncClientBuilder</a></li>
+        <li><a href="/api/mcp/GetBsyncSourceFile?path=Demo/Server/Program.cs" target="_blank" rel="noopener">/api/mcp/GetBsyncSourceFile?path=Demo/Server/Program.cs</a></li>
+    </ul>
+</section>
+
+@code {
+    private const string ClientConfig = """
+        // .mcp.json (Claude Code, VS Code, and anything else reading this shape)
+        {
+          "mcpServers": {
+            "bsync": {
+              "type": "http",
+              "url": "https://bsync.bitplatform.dev/mcp"
+            }
+          }
+        }
+        """;
+}

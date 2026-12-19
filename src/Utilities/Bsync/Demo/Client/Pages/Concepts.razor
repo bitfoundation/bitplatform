@@ -1,0 +1,214 @@
+﻿@page "/concepts"
+
+<PageTitle>Concepts · Bsync</PageTitle>
+
+<div class="bb-intro">
+    <h1>Concepts</h1>
+    <p class="bb-subtitle">
+        How Bsync replicates documents, what it guarantees, and the words the rest of the documentation uses. For a first app
+        see <a href="getting-started">getting started</a>; for operations and recipes see the <a href="guide">guide</a>; for the decisions
+        behind it see <a href="https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/docs/engineering/architecture.md" target="_blank" rel="noopener noreferrer">architecture</a>.
+    </p>
+</div>
+
+<div class="bb-card" id="what-it-guarantees-today">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-primary"></span> What it guarantees today</h3>
+    <p class="bb-card-desc">
+        Precisely, for the reference authority and the stores that pass the conformance suite (in-memory, SQLite,
+        IndexedDB; details and evidence in <a href="https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/docs/engineering/architecture.md#invariants" target="_blank" rel="noopener noreferrer">architecture.md#invariants</a>):
+    </p>
+    <ul class="bb-detail-list">
+        <li><strong>Atomic local writes.</strong> A write and its pending upload commit together and never wait for the network.</li>
+        <li><strong>No lost local edits.</strong> An acknowledgement, pull or conflict resolution never overwrites or marks clean a local edit made while the network call was in flight.</li>
+        <li><strong>Retry-safe pushes.</strong> Each write becomes an operation with a persisted id and immutable payload. If a response is lost, the same operation is resent and the server replays its original outcome.</li>
+        <li><strong>Per-document optimistic concurrency.</strong> The server accepts a write only if it was based on the current version; otherwise it returns a conflict for the client's handler.</li>
+        <li><strong>Nothing overwritten by default.</strong> A conflicting local change is kept as an unresolved conflict next to the server state until the app or user decides (or a policy you choose decides).</li>
+        <li><strong>Atomic, monotone pull.</strong> A page and its checkpoint commit together; older versions never replace newer ones.</li>
+        <li><strong>Bounded, honest runs.</strong> Batch and retry budgets are enforced, and <code>BsyncResult.IsComplete</code> says whether work remains.</li>
+        <li><strong>All-or-nothing groups.</strong> Changes written together with <code>WriteGroupAsync</code>/<code>SaveAllAsync</code> are applied by the server all together or not at all.</li>
+    </ul>
+    <p class="bb-card-desc">
+        It does <strong>not</strong> provide cross-collection transactions, causal consistency, or offline execution for purely
+        server-rendered UI.
+    </p>
+</div>
+
+<div class="bb-card" id="how-it-works">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-success"></span> How it works</h3>
+    <p class="bb-card-desc">
+        A <code>BsyncEngine&lt;TDocument&gt;</code> replicates one collection between a local store and a server transport.
+        Entities implement <code>IBsyncEntity</code>:
+    </p>
+    <pre class="bb-code"><span class="k">public</span> <span class="k">interface</span> IBsyncEntity
+{
+    <span class="k">string</span> Id { <span class="k">get</span>; <span class="k">set</span>; }              <span class="c">// stable, globally unique key (e.g. GUIDv7 assigned on create)</span>
+    BsyncHlcTimestamp UpdatedAt { <span class="k">get</span>; <span class="k">set</span>; } <span class="c">// origin timestamp: when/where the current state was authored</span>
+    <span class="k">bool</span> Deleted { <span class="k">get</span>; <span class="k">set</span>; }           <span class="c">// soft-delete flag so deletions replicate</span>
+}</pre>
+    <p class="bb-card-desc">
+        Replication metadata lives in the store's <code>BsyncRecord&lt;T&gt;</code> envelope, not on the entity:
+    </p>
+    <div class="bb-scroll">
+        <table class="bb-table">
+            <thead>
+                <tr><th>Metadata</th><th>Meaning</th></tr>
+            </thead>
+            <tbody>
+                <tr><td class="bb-table-key"><code>LocalRevision</code></td><td>Incremented by every local write; decides whether an acknowledgement still applies.</td></tr>
+                <tr><td class="bb-table-key"><code>Pending</code></td><td>The persisted operation (id, revision, base version, immutable payload) being sent.</td></tr>
+                <tr><td class="bb-table-key"><code>Base</code>, <code>BaseVersion</code></td><td>Last confirmed server state and its server version (the concurrency token).</td></tr>
+                <tr><td class="bb-table-key"><code>Rejection</code></td><td>Set when the server permanently rejected a revision; the record is parked until edited again.</td></tr>
+                <tr><td class="bb-table-key"><code>Conflict</code></td><td>A local change kept after it conflicted with a newer server change: server state, local change, common ancestor.</td></tr>
+                <tr><td class="bb-table-key">Checkpoint</td><td>Opaque server-issued feed position (per store).</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <h4 id="local-writes">Local writes</h4>
+    <p class="bb-card-desc">
+        <code>WriteAsync</code> stores a copy of the document stamped with a fresh HLC timestamp and returns a
+        <code>BsyncLocalWriteReceipt</code>. <code>DeleteAsync</code> stores a tombstone. Both are atomic compare-and-transform operations
+        on the store and never wait for replication.
+    </p>
+    <h4 id="pull">Pull</h4>
+    <p class="bb-card-desc">
+        <code>PullAsync</code> asks for changes after the stored checkpoint and applies each page together with its new
+        checkpoint in one atomic store update. Records with unconfirmed local changes keep their local state; the
+        newer server state is remembered and the divergence is resolved on push.
+    </p>
+    <h4 id="push">Push</h4>
+    <p class="bb-card-desc">
+        <code>PushAsync</code> drains the pending queue in batches. For each record it first persists an operation with a
+        new id, then sends it with the base version it was made against. Each operation gets its own outcome:
+    </p>
+    <ul class="bb-detail-list">
+        <li><strong>Accepted</strong>: the record adopts the server version, unless it was edited again meanwhile, in which case the later edit stays pending on the new base.</li>
+        <li><strong>Conflict</strong>: the configured <code>IBsyncConflictHandler&lt;T&gt;</code> decides; by default the conflict is kept for a decision.</li>
+        <li><strong>Rejected</strong>: the record is parked with <code>BsyncRecord.Rejection</code> and does not block other records.</li>
+        <li><strong>Retry later</strong> or no outcome: the operation stays pending and is resent with the same id.</li>
+    </ul>
+    <p class="bb-card-desc">
+        <code>SyncAsync</code> runs pull then push. Replication on one engine is single-flight.
+    </p>
+    <h4 id="conflict-handlers">Conflict handlers</h4>
+    <div class="bb-scroll">
+        <table class="bb-table">
+            <thead>
+                <tr><th>Handler</th><th>Behaviour</th></tr>
+            </thead>
+            <tbody>
+                <tr><td class="bb-table-key"><code>BsyncDeferConflictHandler&lt;T&gt;</code></td><td><strong>Default.</strong> Shows the server state and keeps the local change as an unresolved conflict. Nothing is lost.</td></tr>
+                <tr><td class="bb-table-key"><code>BsyncThreeWayMergeConflictHandler&lt;T&gt;</code></td><td>Merges changes to different fields (JSON-level, AOT-safe) and pushes the result; same-field conflicts go to a fallback (<code>Defer</code> by default).</td></tr>
+                <tr><td class="bb-table-key"><code>BsyncClientWinsConflictHandler&lt;T&gt;</code></td><td>Local change is re-pushed over the concurrent server change (the remote edit is lost).</td></tr>
+                <tr><td class="bb-table-key"><code>BsyncServerWinsConflictHandler&lt;T&gt;</code></td><td>Server state wins; the conflicting local change is discarded.</td></tr>
+                <tr><td class="bb-table-key"><code>BsyncLastWriteWinsConflictHandler&lt;T&gt;</code></td><td>The later <em>authoring</em> timestamp wins, independent of upload order. Depends on roughly synchronized clocks.</td></tr>
+                <tr><td class="bb-table-key"><code>BsyncDelegateConflictHandler&lt;T&gt;</code></td><td>Wraps a function for custom merges.</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <p class="bb-card-desc">
+        A handler receives copies of <code>RealMaster</code> (server current), <code>AssumedMaster</code> (the base of the local edit)
+        and <code>Fork</code> (latest local state) and returns <code>AcceptMaster()</code>, <code>KeepFork()</code>, <code>Resolve(merged)</code> or <code>Defer()</code>.
+        Handlers must be deterministic and side-effect free; they never run for a replayed outcome.
+    </p>
+    <p class="bb-card-desc">
+        Kept conflicts survive restarts and are decided explicitly:
+    </p>
+    <pre class="bb-code"><span class="k">foreach</span> (<span class="k">var</span> <span class="k">record</span> <span class="k">in</span> <span class="k">await</span> engine.GetConflictsAsync())
+{
+    <span class="k">var</span> (server, mine, ancestor) = (<span class="k">record</span>.Conflict!.Server, <span class="k">record</span>.Conflict.Local, <span class="k">record</span>.Conflict.Base);
+    <span class="k">var</span> merge = ancestor <span class="k">is</span> <span class="k">null</span> ? <span class="k">null</span> : BsyncThreeWayMerge.Merge(ancestor, mine, server, AppJsonContext.Default.Note);
+    <span class="k">if</span> (merge <span class="k">is</span> { IsClean: <span class="k">true</span> }) <span class="k">await</span> engine.ResolveConflictAsync(<span class="k">record</span>.Current.Id, merge.Merged);
+    <span class="k">else</span> <span class="k">await</span> engine.DiscardConflictAsync(<span class="k">record</span>.Current.Id);   <span class="c">// or show both versions to the user</span>
+}</pre>
+    <p class="bb-card-desc">
+        Merge rules: members changed on one side win; different changes of the same member conflict (the server
+        value is kept and the JSON Pointer reported); objects merge per member, arrays and scalars are atomic, an
+        absent member differs from <code>null</code>, and delete versus edit is a conflict. Counters and sets are not merged
+        semantically.
+    </p>
+</div>
+
+<div class="bb-card" id="groups-changes-that-belong-together">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-warning"></span> Groups: changes that belong together</h3>
+    <pre class="bb-code"><span class="k">await</span> engine.WriteGroupAsync([order, line1, line2]);          <span class="c">// or IBsyncCollection.SaveAllAsync</span></pre>
+    <p class="bb-card-desc">
+        The group is committed locally at once, uploaded in one request, and applied all together or not at all. If one
+        change conflicts, the policy decides. A resolved change resends the group; a conflict kept for the user parks the
+        others until it is resolved. Only authorities that advertise <code>groups</code> receive grouped changes (both included
+        authorities do). See protocol §4.1.
+    </p>
+</div>
+
+<div class="bb-card" id="observing-changes">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-danger"></span> Observing changes</h3>
+    <pre class="bb-code"><span class="k">using</span> <span class="k">var</span> subscription = engine.Observe(change =&gt;
+    Console.WriteLine(<span class="s">$"{change.Kind}: {string.Join("</span>, <span class="s">", change.Ids)}"</span>));</pre>
+    <p class="bb-card-desc">
+        One callback per committed transaction, after the commit. Dispatch to your UI thread yourself.
+    </p>
+</div>
+
+<div class="bb-card" id="hybrid-logical-clock">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-primary"></span> Hybrid Logical Clock</h3>
+    <p class="bb-card-desc">
+        <code>BsyncHlcTimestamp(WallTime, Counter, Node)</code> is validated on construction (wall time ≤ 15 digits, counter ≤
+        999,999, ASCII node alphabet), so numeric order and the ordinal order of <code>Encode()</code> always agree.
+        <code>BsyncHybridLogicalClock</code> is thread-safe and strictly monotonic; counter overflow carries into wall time.
+        The engine seeds its clock from the store's high-water mark before its first write, so timestamps are not
+        reused after a restart. The server validates that timestamps are not too far in the future and never
+        re-stamps them.
+    </p>
+</div>
+
+<div class="bb-card" id="server-restores-access-changes-and-retention">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-success"></span> Server restores, access changes and retention</h3>
+    <p class="bb-card-desc">
+        If the server is restored from a backup, it must start a new epoch and never reuse a version number.
+        Replicas then reset automatically: they keep pending edits and kept conflicts, pull a fresh snapshot, and
+        mark local records the restored server no longer has as <code>MissingAfterReset</code> (hidden, not deleted).
+    </p>
+    <p class="bb-card-desc">
+        With read membership (in-memory, SQL Server and PostgreSQL authorities, ADR-015), each caller pulls only the documents it may
+        read, and a document that leaves its view arrives as a removal: clean copies leave the device, local drafts are kept
+        hidden. Nothing else resets:
+    </p>
+    <pre class="bb-code">Readers = note =&gt; note.SharedWith,                              <span class="c">// computed at every write; a change is a new version</span>
+PrincipalKey = caller =&gt; caller.Principal.FindFirst(<span class="s">"sub"</span>)?.Value,</pre>
+    <p class="bb-card-desc">
+        Without membership, when what a user may see changes (revoked or granted access, a different filter), the authority's
+        <code>ScopeFingerprint</code> changes and the old checkpoint is refused with reason <code>scope-changed</code>; the replica
+        resnapshots and removes documents it may no longer see from the device (never from the server). Documents
+        with local changes or kept conflicts are never removed.
+    </p>
+    <p class="bb-card-desc">
+        Tombstones and operation receipts can be purged on the server (<code>PurgeTombstones</code>, <code>PurgeReceipts</code>). A
+        replica offline for longer than the retention horizon resets (<code>expired</code>), and an edit based on a purged
+        document is rejected with <code>base-expired</code> rather than resurrecting it; writing it again recreates it.
+        <code>BsyncResult.ResetPerformed</code>, <code>MissingAfterReset</code> and <code>PurgedAfterReset</code> report what happened. See
+        <code>docs/protocol.md</code> §4 and §6.1.
+    </p>
+    <p class="bb-card-desc">
+        To purge on a schedule, register the retention service; it purges what is older than the offline horizon in
+        every authority it is given, and refuses (at startup) a receipt horizon shorter than that horizon:
+    </p>
+    <pre class="bb-code">builder.Services.AddSyncRetention(options =&gt;
+{
+    options.MaxOfflineHorizon = TimeSpan.FromDays(45); <span class="c">// the default</span>
+    options.Targets.Add(authority);                    <span class="c">// or register authorities as IBsyncRetentionTarget</span>
+});</pre>
+    <p class="bb-card-desc">
+        Replicas drop their own clean tombstones below the server's retention horizon (feature <code>retention</code>), so local
+        tombstones do not accumulate either.
+    </p>
+</div>
+
+<div class="bb-card" id="wire-protocol">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-warning"></span> Wire protocol</h3>
+    <p class="bb-card-desc">
+        The messages, JSON encoding (64-bit versions as digit strings, canonical HLC strings, opaque checkpoints)
+        and the rules for authorities and replicas are specified in <a href="protocol">protocol.md</a>,
+        with fixtures in <code>src/Tests/Bit.Bsync.Tests/Fixtures/protocol</code>. Add the protocol types for your document to a
+        <code>JsonSerializerContext</code> (<code>BsyncPullRequest</code>, <code>BsyncPullResult&lt;T&gt;</code>, <code>BsyncPushRequest&lt;T&gt;</code>, <code>BsyncPushResult&lt;T&gt;</code>). Give
+        documents a <code>[JsonExtensionData]</code> member so fields unknown to older clients are not erased.
+    </p>
+</div>
