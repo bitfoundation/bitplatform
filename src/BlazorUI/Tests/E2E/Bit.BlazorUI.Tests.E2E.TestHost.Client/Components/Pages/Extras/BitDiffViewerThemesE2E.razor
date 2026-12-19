@@ -1,0 +1,43 @@
+﻿@page "/e2e/diffviewer-themes"
+
+@* BitDiffViewer in every packaged design system and both schemes (BL-55 stage 5's contrast pass): a C# comparison side by
+   side with its titles, its summary, a fold, the buttons of its changes, the changed words and a missing final line
+   break, and the same texts inline. A test sets the theme on the page and has axe measure every text over its tint. *@
+
+@* The three packaged design systems are override-only bundles, linked after the core stylesheet. *@
+<HeadContent>
+    <link rel="stylesheet" href="_content/Bit.BlazorUI.Extras/styles/bit.blazorui.fluent2.css" />
+    <link rel="stylesheet" href="_content/Bit.BlazorUI.Extras/styles/bit.blazorui.material.css" />
+    <link rel="stylesheet" href="_content/Bit.BlazorUI.Extras/styles/bit.blazorui.cupertino.css" />
+</HeadContent>
+
+<PageTitle>BitDiffViewer themes E2E</PageTitle>
+
+<h1>BitDiffViewer: themes</h1>
+
+<E2EStatus />
+
+<E2ESection Id="themes" Title="Every part of a comparison">
+    <BitDiffViewer Id="dfv-sbs"
+                   @bind-Original="_original"
+                   @bind-Modified="_modified"
+                   Actions="BitDiffActions.All"
+                   CollapseUnchanged
+                   ContextLines="1"
+                   Language="csharp"
+                   OriginalTitle="a/Greeter.cs"
+                   ModifiedTitle="b/Greeter.cs" />
+    <br />
+    <BitDiffViewer Id="dfv-inl" Original="@Original" Modified="@Modified" Language="csharp" View="BitDiffView.Inline" />
+</E2ESection>
+
+@code {
+    // Every kind of token the highlighter colors in C#, in removed and added lines and in unchanged ones: comments,
+    // keywords, types, strings, numbers, functions, operators, punctuation, attributes and constants; six unchanged lines
+    // between the changes, four of which fold; and the modified's last line, changed, with no line break after it.
+    private const string Original = "/* Greets the people\n   of the world. */\n[Serializable]\npublic class Greeter\n{\n    private const int Times = 1;\n    private readonly bool _loud = false;\n    private readonly string _name = \"world\";\n    private readonly double _ratio = 0.5;\n    private readonly char _mark = '!';\n    public string Greet(string name)\n    {\n        return \"Hello, \" + name;\n    }\n}\n";
+    private const string Modified = "/* Greets the people\n   of the world, by name. */\n[Serializable]\npublic class Greeter\n{\n    private const int Times = 1;\n    private readonly bool _loud = false;\n    private readonly string _name = \"world\";\n    private readonly double _ratio = 0.5;\n    private readonly char _mark = '!';\n    public string Greet(string name, bool shout = true)\n    {\n        var greeting = $\"Hello, {name}!\"; // 2 + 2\n        return shout ? greeting.ToUpperInvariant() : greeting;\n    }\n} // end";
+
+    private string? _original = Original;
+    private string? _modified = Modified;
+}

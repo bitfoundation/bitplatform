@@ -652,6 +652,10 @@ public class BitTextRotatorE2ETests : E2ETestBase
     public async Task Axe_EachSection_HasNoWcagAOrAAViolation(string section)
     {
         await OpenAsync(Route);
+        // The page's rotators turn every few hundred milliseconds, each turn a fade in and out that axe would read
+        // half-painted, and that no wait for the animations to end outlasts. Timed at 0s through their public variable,
+        // every turn is made at once, so whichever item axe reads is painted at rest.
+        await Page.AddStyleTagAsync(new() { Content = ".bit-trt { --bit-TextRotator-duration: 0s; }" });
 
         await AssertNoAxeViolationsAsync($"#{section}");
     }

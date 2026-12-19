@@ -107,10 +107,15 @@ public class BitScrollToTopE2ETests : E2ETestBase
         await Page.WaitForFunctionAsync("() => window.scrollY === 0");
         Assert.IsTrue(await Page.EvaluateAsync<bool>("() => document.activeElement === document.body"));
 
-        // The next Tab reaches the top of the page, and the body gives its tab stop back. That is the first control there,
-        // or in Firefox the scrolling pane around it, which that engine gives a tab stop of its own.
+        // The next Tab reaches the first control at the top of the page, and the body gives its tab stop back. Firefox
+        // makes every scroll container a tab stop, so there the pane the control sits in comes first.
         await Page.Keyboard.PressAsync("Tab");
-        await Expect(Page.Locator(IsFirefox ? "#basic-pane" : "#basic-first")).ToBeFocusedAsync();
+        if (IsFirefox)
+        {
+            await Expect(Page.Locator("#basic-pane")).ToBeFocusedAsync();
+            await Page.Keyboard.PressAsync("Tab");
+        }
+        await Expect(Page.Locator("#basic-first")).ToBeFocusedAsync();
         Assert.IsFalse(await Page.EvaluateAsync<bool>("() => document.body.hasAttribute('tabindex')"));
     }
 

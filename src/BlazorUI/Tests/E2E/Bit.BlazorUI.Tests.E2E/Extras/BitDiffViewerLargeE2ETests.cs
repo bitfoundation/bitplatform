@@ -1,0 +1,149 @@
+﻿using System.Globalization;
+
+namespace Bit.BlazorUI.Tests.E2E.Extras;
+
+/// <summary>
+/// BitDiffViewer with large texts (BL-55 §8) on <c>/e2e/diffviewer-large</c>, against the targets of the spec: a
+/// 10,000-line C# file with 50 changes compared, highlighted and its first screen drawn within 300 ms of the click that
+/// hands it over on Blazor Server (600 ms on WebAssembly); a step to the next change within 100 ms; and a comparison of
+/// 100,000 lines scrolled from end to end with no task of the page over 50 ms.
+/// </summary>
+/// <remarks>
+/// The times are taken in the page: from the click, heard in the capture phase before Blazor hears it, to the DOM that
+/// shows the result, so the round trips to the server are counted, as a user waits for them too. Long tasks are read
+/// through the Long Tasks API, which only Chromium has.
+/// </remarks>
+[TestClass]
+[E2ERetry]
+public class BitDiffViewerLargeE2ETests : E2ETestBase
+{
+    private const string Route = "/e2e/diffviewer-large";
+
+    private ILocator GridRow(string id, int rowIndex) =>
+        Page.Locator($"#{id} .bit-dfv-row[aria-rowindex='{rowIndex.ToString(CultureInfo.InvariantCulture)}']");
+
+    private async Task LoadAsync(string id, string rowCount)
+    {
+        await Page.Locator($"#{id}-load").ClickAsync();
+        await Expect(Page.Locator($"#{id} [role=grid]")).ToHaveAttributeAsync("aria-rowcount", rowCount);
+    }
+
+    [TestMethod]
+    public async Task TenThousandLinesWithFiftyChanges_AreComparedAndTheirFirstScreenDrawn_InTime()
+    {
+        await OpenAsync(Route);
+
+        // Done once the grid counts every row and the first row's comment is colored: compared, highlighted and drawn.
+        await Page.EvaluateAsync(@"() => {
+            const root = document.querySelector('#dfv-big');
+            window.__dfvStart = 0;
+            window.__dfvDrawn = 0;
+            document.getElementById('dfv-big-load').addEventListener('click', () => { window.__dfvStart = performance.now(); }, true);
+            const drawn = () => {
+                const grid = root.querySelector('[role=grid]');
+                return !!grid && grid.getAttribute('aria-rowcount') === '10000' &&
+                       !!root.querySelector('.bit-dfv-row[aria-rowindex=""1""] .bit-dfv-old .bit-dfv-cmt');
+            };
+            new MutationObserver((_, observer) => {
+                if (window.__dfvStart && drawn()) {
+                    window.__dfvDrawn = performance.now();
+                    observer.disconnect();
+                }
+            }).observe(root, { childList: true, subtree: true, attributes: true, characterData: true });
+        }");
+
+        await Page.Locator("#dfv-big-load").ClickAsync();
+        await Page.WaitForFunctionAsync("() => window.__dfvDrawn > 0");
+
+        var time = await Page.EvaluateAsync<double>("() => window.__dfvDrawn - window.__dfvStart");
+        var target = IsWasm ? 600 : 300;
+        Console.WriteLine(FormattableString.Invariant($"10,000 lines compared and drawn in {time:0} ms ({RenderMode})."));
+        Assert.IsTrue(time < target, $"Comparing 10,000 lines and drawing them took {time:0} ms ({RenderMode}; the target is {target} ms).");
+
+        await Expect(Page.Locator("#dfv-big .bit-dfv-scn")).ToHaveTextAsync("50 changes");
+        await Expect(Page.Locator("#dfv-big .bit-dfv-ntc")).ToHaveCountAsync(0);
+    }
+
+    [TestMethod]
+    public async Task AStepToTheNextChange_TakesUnder100Ms()
+    {
+        await OpenAsync(Route);
+        await LoadAsync("dfv-big", "10000");
+
+        await GridRow("dfv-big", 1).FocusAsync();
+
+        // From the key, heard in the capture phase, to the focus arriving on a row of the grid.
+        await Page.EvaluateAsync(@"() => {
+            window.__dfvSteps = [];
+            document.addEventListener('keydown', e => { if (e.key === 'F7') window.__dfvKey = performance.now(); }, true);
+            document.addEventListener('focusin', e => {
+                if (window.__dfvKey && e.target.closest && e.target.closest('#dfv-big .bit-dfv-row')) {
+                    window.__dfvSteps.push(performance.now() - window.__dfvKey);
+                    window.__dfvKey = 0;
+                }
+            }, true);
+        }");
+
+        // The changes' first rows: 100, 300, 500, ...
+        for (var k = 0; k < 7; k++)
+        {
+            await Page.Keyboard.PressAsync("F7");
+            await Expect(GridRow("dfv-big", 100 + 200 * k)).ToBeFocusedAsync();
+        }
+
+        var steps = await Page.EvaluateAsync<double[]>("() => window.__dfvSteps");
+        Assert.HasCount(7, steps);
+        var sorted = steps.OrderBy(s => s).ToArray();
+        var median = sorted[sorted.Length / 2];
+        Console.WriteLine($"Steps to the next change: {string.Join(", ", sorted.Select(s => s.ToString("0", CultureInfo.InvariantCulture)))} ms ({RenderMode}).");
+        Assert.IsTrue(median < 100, $"A step to the next change took {median:0} ms (median of {string.Join(", ", sorted.Select(s => s.ToString("0", CultureInfo.InvariantCulture)))}).");
+    }
+
+    [TestMethod]
+    public async Task ScrollingAHundredThousandLineComparison_RunsNoTaskOver50Ms()
+    {
+        if (IsChromium is false)
+        {
+            Assert.Inconclusive($"Long tasks are read through the Long Tasks API, which {BrowserName} does not have.");
+        }
+
+        await OpenAsync(Route);
+        await LoadAsync("dfv-huge", "100000");
+
+        var grid = Page.Locator("#dfv-huge [role=grid]");
+
+        // Forty jumps from the top to the end, each waiting for the rows it lands on to be drawn, every task of the page
+        // meanwhile recorded - up to the drawing of the last one, whose entries the observer may not have delivered yet. A
+        // jump whose rows are not drawn within two seconds fails the test rather than going on to the next.
+        var longest = await grid.EvaluateAsync<double>(@"async grid => {
+            const tasks = [];
+            const record = entries => { for (const entry of entries) tasks.push(entry.duration); };
+            const observer = new PerformanceObserver(list => record(list.getEntries()));
+            observer.observe({ type: 'longtask' });
+            const frame = () => new Promise(r => requestAnimationFrame(() => r()));
+            try {
+                for (let i = 1; i <= 40; i++) {
+                    grid.scrollTop = (grid.scrollHeight - grid.clientHeight) * i / 40;
+                    const row = Math.floor(grid.scrollTop / 20) + 1;
+                    const start = performance.now();
+                    let near = false;
+                    while (!near) {
+                        if (performance.now() - start >= 2000) throw new Error(`The rows near row ${row} were not drawn within 2 s (jump ${i} of 40).`);
+                        await frame();
+                        near = [...grid.querySelectorAll('.bit-dfv-row')].some(r => Math.abs(parseInt(r.getAttribute('aria-rowindex'), 10) - row) < 5);
+                    }
+                }
+                await frame();
+                await frame();
+                record(observer.takeRecords());
+            } finally {
+                observer.disconnect();
+            }
+            return tasks.length ? Math.max(...tasks) : 0;
+        }");
+
+        Console.WriteLine(FormattableString.Invariant($"The longest task while scrolling 100,000 lines: {longest:0} ms ({RenderMode})."));
+        Assert.IsTrue(longest < 50, $"A task ran {longest:0} ms while the comparison was scrolled.");
+        await Expect(GridRow("dfv-huge", 100000)).ToBeAttachedAsync();
+    }
+}

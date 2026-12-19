@@ -89,6 +89,7 @@ public class InstallResilienceTests : BswupTest
     {
         AllowConsoleError("install error");
         AllowConsoleError("Failed to load resource");
+        AllowConsoleError("is missing or malformed");
 
         await Session.AddFaultAsync(new { path = @"service-worker-assets\.js", status = 500 });
 

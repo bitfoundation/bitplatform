@@ -28,11 +28,11 @@
 
     <ItemGroup>
         <PackageReference Condition="$(TargetFramework.StartsWith('net10.0'))" Include="Microsoft.Maui.Controls" Version="10.0.130" />
-        <PackageReference Condition="$(TargetFramework.StartsWith('net11.0'))" Include="Microsoft.Maui.Controls" Version="11.0.10" />
+        <PackageReference Condition="$(TargetFramework.StartsWith('net11.0'))" Include="Microsoft.Maui.Controls" Version="11.0.20" />
         <!-- For BlazorWebView's type only: the app references it in full, and its build assets - blazor.webview.js
              among them - would otherwise be the library's static web assets too, and clash with the app's. -->
         <PackageReference Condition="$(TargetFramework.StartsWith('net10.0'))" Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="10.0.130" ExcludeAssets="build;buildTransitive" />
-        <PackageReference Condition="$(TargetFramework.StartsWith('net11.0'))" Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="11.0.10" ExcludeAssets="build;buildTransitive" />
+        <PackageReference Condition="$(TargetFramework.StartsWith('net11.0'))" Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="11.0.20" ExcludeAssets="build;buildTransitive" />
     </ItemGroup>
 
     <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">

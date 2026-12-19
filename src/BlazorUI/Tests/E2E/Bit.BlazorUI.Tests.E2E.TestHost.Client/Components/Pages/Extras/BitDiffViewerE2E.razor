@@ -1,0 +1,93 @@
+﻿@page "/e2e/diffviewer"
+
+@* BitDiffViewer (BL-55 stages 2 to 5): a highlighted comparison of two versions of a C# file side by side, switched to
+   inline by a button; a long comparison of 10,000 lines with long lines (compared away from the render), each side
+   scrolling sideways on its own, moved through change by change; a comparison of 200 lines with its unchanged lines
+   folded; a comparison of two bound texts whose changes are reverted and taken; long lines wrapped; two equal texts and
+   two empty ones; and a comparison read right to left. *@
+
+<PageTitle>BitDiffViewer E2E</PageTitle>
+
+<h1>BitDiffViewer</h1>
+
+<E2EStatus />
+
+<E2ESection Id="code" Title="A highlighted comparison">
+    <BitDiffViewer Id="dfv-code"
+                   Original="@CodeOriginal"
+                   Modified="@CodeModified"
+                   Language="csharp"
+                   View="_view"
+                   OriginalTitle="a/Greeter.cs"
+                   ModifiedTitle="b/Greeter.cs"
+                   OnChangesComputed="Summarize" />
+    <div>Summary: <span id="dfv-summary">@_summary</span></div>
+</E2ESection>
+
+@* The test's own control, outside the section an axe scan reads. *@
+<E2ESection Id="controls" Title="Its view">
+    <button type="button" id="dfv-inline" @onclick="() => _view = _view == BitDiffView.Inline ? BitDiffView.SideBySide : BitDiffView.Inline">Switch the view</button>
+</E2ESection>
+
+<E2ESection Id="long" Title="A long comparison">
+    <div style="width: 640px">
+        <BitDiffViewer Id="dfv-long" Original="@_longOriginal" Modified="@_longModified" />
+    </div>
+</E2ESection>
+
+<E2ESection Id="fold" Title="Unchanged lines folded">
+    <BitDiffViewer Id="dfv-fold" Original="@_foldOriginal" Modified="@_foldModified" CollapseUnchanged />
+</E2ESection>
+
+<E2ESection Id="actions" Title="Changes reverted and taken">
+    <BitDiffViewer Id="dfv-act" @bind-Original="_actOriginal" @bind-Modified="_actModified" Actions="BitDiffActions.All" />
+    <div>Original: <span id="dfv-act-original">@Escape(_actOriginal)</span></div>
+    <div>Modified: <span id="dfv-act-modified">@Escape(_actModified)</span></div>
+</E2ESection>
+
+<E2ESection Id="wrap" Title="Long lines wrapped">
+    <div style="width: 480px">
+        <BitDiffViewer Id="dfv-wrap" Original="@WrapOriginal" Modified="@WrapModified" WordWrap />
+    </div>
+</E2ESection>
+
+<E2ESection Id="states" Title="No changes and nothing to compare">
+    <BitDiffViewer Id="dfv-same" Original="a&#10;b&#10;" Modified="a&#10;b&#10;" />
+    <BitDiffViewer Id="dfv-empty" EmptyText="Nothing to compare" />
+</E2ESection>
+
+<E2ESection Id="rtl" Title="Right to left">
+    <div dir="rtl">
+        <BitDiffViewer Id="dfv-rtl" Original="@("one\ntwo\n")" Modified="@("one\n2\n")" Dir="BitDir.Rtl" />
+    </div>
+</E2ESection>
+
+@code {
+    private const string CodeOriginal = "/* Greets the people\n   of the world. */\npublic class Greeter\n{\n    public string Greet(string name)\n    {\n        return \"Hello, \" + name;\n    }\n}\n";
+    private const string CodeModified = "/* Greets the people\n   of the world, by name. */\npublic class Greeter\n{\n    public string Greet(string name, bool shout = false)\n    {\n        var greeting = $\"Hello, {name}!\";\n        return shout ? greeting.ToUpperInvariant() : greeting;\n    }\n}\n";
+
+    private BitDiffView _view;
+    private string? _summary;
+
+    private void Summarize(BitDiffResult result) => _summary = $"{result.Changes.Count} +{result.AddedLines} -{result.RemovedLines}";
+
+    // 10,000 lines of about 120 characters; line 120 changed, line 5000 removed, and a line added after line 9990.
+    private static readonly string _longOriginal = string.Concat(Enumerable.Range(1, 10_000).Select(i => $"Line {i}: the quick brown fox jumps over the lazy dog, and then runs a long way off to the end of this long line.\n"));
+    private static readonly string _longModified = _longOriginal.Replace("Line 120: the quick", "Line 120: the slow")
+                                                                .Replace("Line 5000: the quick brown fox jumps over the lazy dog, and then runs a long way off to the end of this long line.\n", "")
+                                                                .Replace("Line 9990: the quick", "An added line\nLine 9990: the quick");
+
+    // 200 lines, lines 50 and 150 changed: folds of 46, 93 and 47 lines around them, three lines kept beside each change.
+    private static readonly string _foldOriginal = string.Concat(Enumerable.Range(1, 200).Select(i => $"Line {i}\n"));
+    private static readonly string _foldModified = _foldOriginal.Replace("Line 50\n", "Line fifty\n").Replace("Line 150\n", "Line one hundred fifty\n");
+
+    // Three changes: line 2 and line 6 changed, line 8 added; the texts as the viewer hands them back, line breaks shown.
+    private string? _actOriginal = "a\nb\nc\nd\ne\nf\ng\n";
+    private string? _actModified = "a\nB\nc\nd\ne\nF\ng\nh\n";
+
+    // Line 2 is long enough to wrap in either side of a 480px viewer, and changed; the lines around it are short.
+    private const string WrapOriginal = "short\nThe quick brown fox jumps over the lazy dog, and then it runs a long way off to the far end of this line.\nend\n";
+    private const string WrapModified = "short\nThe quick red fox jumps over the lazy dog, and then it runs a long way off to the far end of this line.\nend\n";
+
+    private static string Escape(string? text) => (text ?? "").Replace("\n", "|");
+}
