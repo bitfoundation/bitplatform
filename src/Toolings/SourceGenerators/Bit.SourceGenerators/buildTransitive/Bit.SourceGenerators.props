@@ -2,4 +2,9 @@
     <ItemGroup>
         <CompilerVisibleProperty Include="BitHttpClientProxyName" />
     </ItemGroup>
+
+    <!-- ServiceFactorySourceGenerator writes its interceptors in this namespace. -->
+    <PropertyGroup>
+        <InterceptorsNamespaces>$(InterceptorsNamespaces);Bit.SourceGenerators.Generated</InterceptorsNamespaces>
+    </PropertyGroup>
 </Project>
