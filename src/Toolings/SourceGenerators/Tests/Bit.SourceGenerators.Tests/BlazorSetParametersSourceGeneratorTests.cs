@@ -625,9 +625,19 @@ public class BlazorSetParametersSourceGeneratorTests
     [TestMethod]
     public void Code_behind_of_a_razor_file_that_declares_parameters_does_not_capture_unmatched_values()
     {
-        var (run, _) = RunCodeBehind(new TestAdditionalText("/app/Components/Counter.razor", "@code { [Parameter] public int Step { get; set; } }"));
+        var (run, compilation) = RunCodeBehind(new TestAdditionalText("/app/Components/Counter.razor", "@code { [Parameter, EditorRequired] public int Step { get; set; } }"));
 
         Assert.DoesNotContain("__unmatchedValues", run.Source("Counter"));
+        Assert.DoesNotContain("__isCaptureUnmatchedValuesSetExplicitly", run.Source("Counter"));
+        Assert.IsEmpty(compilation.GetDiagnostics().Where(d => d.Severity >= DiagnosticSeverity.Warning), run.Describe("The compilation has errors or warnings", compilation.GetDiagnostics()));
+    }
+
+    [TestMethod]
+    public void Razor_file_that_only_names_a_parameter_in_code_still_captures_unmatched_values()
+    {
+        var (run, _) = RunCodeBehind(new TestAdditionalText("/app/Components/Counter.razor", "@code { void Build(RenderTreeBuilder b) => b.AddComponentParameter(1, \"Parameter\", 2); }"));
+
+        StringAssert.Contains(run.Source("Counter"), "__unmatchedValues");
     }
 
     [TestMethod]

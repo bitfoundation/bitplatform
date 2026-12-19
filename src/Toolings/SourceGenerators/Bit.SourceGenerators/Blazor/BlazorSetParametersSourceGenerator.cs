@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -154,6 +155,8 @@ public class BlazorSetParametersSourceGenerator : IIncrementalGenerator
             CapturesUnmatchedValues: capturesUnmatchedValues);
     }
 
+    private static readonly Regex ParameterAttributeUsage = new(@"\[[^\]\r\n]*\b(Parameter|CascadingParameter|SupplyParameterFrom\w*)\b", RegexOptions.CultureInvariant);
+
     private static RazorFile DescribeRazorFile(AdditionalText file, CancellationToken ct)
     {
         var path = file.Path.Replace('\\', '/');
@@ -165,7 +168,7 @@ public class BlazorSetParametersSourceGenerator : IIncrementalGenerator
             Name: fileName.Substring(0, fileName.Length - ".razor".Length),
             HasInherits: text.Split('\n').Any(line => line.TrimStart().StartsWith("@inherits", StringComparison.Ordinal)),
             // a parameter declared in the .razor file is out of this generator's sight
-            MayDeclareParameters: text.IndexOf("Parameter", StringComparison.Ordinal) >= 0);
+            MayDeclareParameters: ParameterAttributeUsage.IsMatch(text));
     }
 
     private static void Execute(SourceProductionContext spc, ImmutableArray<BlazorComponent> components, ImmutableArray<RazorFile> razorFiles)
@@ -251,7 +254,7 @@ public override global::System.Threading.Tasks.Task SetParametersAsync(global::M
                 source.AppendLine($"               {parameter.Name} = {value};");
             }
 
-            if (parameter.IsCaptureUnmatchedValues)
+            if (capturesUnmatchedValues && parameter.IsCaptureUnmatchedValues)
             {
                 source.AppendLine("               __isCaptureUnmatchedValuesSetExplicitly = true;");
             }
