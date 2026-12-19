@@ -21,5 +21,5 @@ internal readonly record struct BlazorParameter(
     // through ParametersCache rather than through a view built from them.
     bool TakesParametersDictionary,
     bool IsCascadedParams,
-    string? CascadedParamsTypeForTypeof = null,
+    string? CascadedParamsTypeName = null,
     string? CascadedParamsName = null);

@@ -61,7 +61,7 @@ internal sealed class BitCascadeMap
 
             var cascade = cascades[0];
 
-            return new(cascade, new(cascade.PropertyType, cascade.GetCustomAttribute<CascadingParameterAttribute>()!.Name));
+            return new(cascade, cascade.GetCustomAttribute<CascadingParameterAttribute>()!.Name, cascade.PropertyType.IsInstanceOfType);
         });
     }
 
@@ -370,14 +370,16 @@ internal sealed class BitCascadeMap
 
 
 /// <summary>
-/// The cascading parameter a component type reads its params object by, and the type and name it asks a
-/// <see cref="BitParamsScope"/> for it by.
+/// The cascading parameter a component type reads its params object by, and the name and the test of what it can
+/// read it asks a <see cref="BitParamsScope"/> for it by.
 /// </summary>
-internal sealed class BitParamsCascade(PropertyInfo property, BitParamsKey key)
+internal sealed class BitParamsCascade(PropertyInfo property, string? name, Func<object, bool> canRead)
 {
     public PropertyInfo Property { get; } = property;
 
-    public BitParamsKey Key { get; } = key;
+    public string? Name { get; } = name;
+
+    public Func<object, bool> CanRead { get; } = canRead;
 
     public IBitComponentParams? Get(object component) => (IBitComponentParams?)Property.GetValue(component);
 

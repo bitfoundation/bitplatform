@@ -492,7 +492,7 @@ public partial class BitErrorBoundary : ErrorBoundaryBase, IBitCascadeTarget, ID
 
     protected override void OnParametersSet()
     {
-        CascadingParameters ??= CascadingParamsScope?.Get<BitErrorBoundaryParams>(BitErrorBoundaryParams.ParamName);
+        CascadingParameters ??= (BitErrorBoundaryParams?)CascadingParamsScope?.Get(BitErrorBoundaryParams.ParamName, static p => p is BitErrorBoundaryParams);
 
         RestoreDroppedCascadeParameters();
 

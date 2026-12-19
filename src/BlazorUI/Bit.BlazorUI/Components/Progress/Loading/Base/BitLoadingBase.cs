@@ -418,7 +418,7 @@ public abstract class BitLoadingBase : BitComponentBase
 
     private protected override void TakeParamsFromScope(BitParamsScope? scope)
     {
-        if (scope is not null) CascadingParameters ??= scope.Get<BitLoadingParams>(BitLoadingParams.ParamName);
+        if (scope is not null) CascadingParameters ??= (BitLoadingParams?)scope.Get(BitLoadingParams.ParamName, static p => p is BitLoadingParams);
     }
 
     /// <summary>

@@ -115,7 +115,7 @@ public class ComponentSourceGenerator : IIncrementalGenerator
             TracksSetByMarkup: tracksSetByMarkup,
             TakesParametersDictionary: takesParametersDictionary,
             IsCascadedParams: isCascadedParams,
-            CascadedParamsTypeForTypeof: isCascadedParams ? prop.Type.WithNullableAnnotation(NullableAnnotation.NotAnnotated).ToDisplayString() : null,
+            CascadedParamsTypeName: isCascadedParams ? prop.Type.WithNullableAnnotation(NullableAnnotation.NotAnnotated).ToDisplayString() : null,
             CascadedParamsName: isCascadedParams ? GetCascadingName(prop) : null);
     }
 
@@ -432,7 +432,7 @@ namespace {namespaceName}
         [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
         private protected override void TakeParamsFromScope(global::Bit.BlazorUI.BitParamsScope? scope)
         {{
-            if (scope is not null) {cascadedParams[0].PropertyName} ??= scope.Get<{cascadedParams[0].CascadedParamsTypeForTypeof}>({nameLiteral});
+            if (scope is not null) {cascadedParams[0].PropertyName} ??= ({cascadedParams[0].PropertyType})scope.Get({nameLiteral}, static p => p is {cascadedParams[0].CascadedParamsTypeName});
         }}");
         }
 

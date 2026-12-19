@@ -62,7 +62,7 @@ public abstract partial class BitComponentBase : IBitCascadeTarget
         // app's own, which Blazor assigns again on every render it reaches the component.
         if (current is not null && ReferenceEquals(current, taken) is false) return;
 
-        var next = scope?.Get(cascade.Key);
+        var next = (IBitComponentParams?)scope?.Get(cascade.Name, cascade.CanRead);
 
         if (ReferenceEquals(next, current) is false) cascade.Set(this, next);
 

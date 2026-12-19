@@ -93,13 +93,28 @@ public sealed class BitParamsScope
     /// </param>
     public TParams? Get<TParams>(string? name) where TParams : class, IBitComponentParams
     {
-        return (TParams?)Get(typeof(TParams), name);
+        return (TParams?)Get(name, static p => p is TParams);
     }
 
     /// <summary>
-    /// <see cref="Get{TParams}(string?)"/> for the type and name a cascading parameter reads.
+    /// <see cref="Get{TParams}(string?)"/> for a component telling the params objects it can read by the given test, which
+    /// the components of the packages ask through. It names no params type and no interface one implements: a method
+    /// naming its params type in a typeof or a type argument, or along with an interface the type implements, keeps
+    /// members of that params type in a trimmed app that never creates one.
     /// </summary>
-    internal IBitComponentParams? Get(BitParamsKey key) => Get(key.Type, key.Name);
+    internal object? Get(string? name, Func<object, bool> canRead)
+    {
+        name = string.IsNullOrWhiteSpace(name) ? null : name;
+
+        for (var scope = this; scope is not null; scope = scope._parent)
+        {
+            var group = name is null ? scope._unnamed : scope._named.GetValueOrDefault(name);
+
+            if (group?.Find(canRead) is { } entry) return entry.GetValue();
+        }
+
+        return null;
+    }
 
 
 
@@ -202,20 +217,6 @@ public sealed class BitParamsScope
     }
 
 
-
-    private IBitComponentParams? Get(Type type, string? name)
-    {
-        name = string.IsNullOrWhiteSpace(name) ? null : name;
-
-        for (var scope = this; scope is not null; scope = scope._parent)
-        {
-            var group = name is null ? scope._unnamed : scope._named.GetValueOrDefault(name);
-
-            if (group?.Find(type) is { } entry) return entry.GetValue();
-        }
-
-        return null;
-    }
 
     /// <summary>
     /// Creates a copy of <paramref name="overlay"/> in which every parameter it leaves unset is taken from
@@ -465,8 +466,8 @@ public sealed class BitParamsScope
 
     /// <summary>
     /// The params objects a scope lists under one name, or under none: an entry for each type they are of. A
-    /// <see cref="BitDeferredParams"/> given by its name alone joins the entry of the type it makes once a component
-    /// reads that name, as its type is not known before it is made.
+    /// <see cref="BitDeferredParams"/> joins the entry of the type it makes once a component reads that name, as its
+    /// type is not known before it is made.
     /// </summary>
     private sealed class NameGroup(string? name, BitParamsScope? basisScope)
     {
@@ -476,21 +477,25 @@ public sealed class BitParamsScope
 
         public void Add(int index, IBitComponentParams item, object? snapshot)
         {
-            if (TypeOf(item) is { } type)
+            if (item is not BitDeferredParams deferred)
             {
-                EntryOf(type).Add(index, item, snapshot);
+                EntryOf(item).Add(index, item, snapshot);
+            }
+            else if (deferred.IsMade)
+            {
+                EntryOf(deferred.Make()).Add(index, item, snapshot);
             }
             else
             {
-                (_pending ??= []).Add((index, (BitDeferredParams)item, snapshot));
+                (_pending ??= []).Add((index, deferred, snapshot));
             }
         }
 
         /// <summary>
-        /// The entry a component reading the given type takes its params object from: of the types it can read, the
-        /// one listed last.
+        /// The entry a component reading params objects the given test accepts takes its params object from: of the
+        /// types it can read, the one listed last.
         /// </summary>
-        public OwnEntry? Find(Type type)
+        public OwnEntry? Find(Func<object, bool> canRead)
         {
             MakePending();
 
@@ -498,7 +503,7 @@ public sealed class BitParamsScope
 
             foreach (var entry in _entries)
             {
-                if (type.IsAssignableFrom(entry.Type) && (found is null || entry.LastIndex > found.LastIndex)) found = entry;
+                if ((found is null || entry.LastIndex > found.LastIndex) && canRead(entry.Sample)) found = entry;
             }
 
             return found;
@@ -527,22 +532,13 @@ public sealed class BitParamsScope
 
         private BitParamsScope? BasisScope { get; } = basisScope;
 
-        // The type a params object is merged as: its own, or for a deferred one the type it was declared with, else
-        // the one it made, and none while it has made nothing.
-        private static Type? TypeOf(IBitComponentParams item)
+        // The entry of the type a params object is merged as: the one it is of, or for a deferred one the one it made.
+        private OwnEntry EntryOf(IBitComponentParams instance)
         {
-            if (item is not BitDeferredParams deferred) return item.GetType();
-
-            if (deferred.ParamsType != typeof(IBitComponentParams)) return deferred.ParamsType;
-
-            return deferred.IsMade ? deferred.Make().GetType() : null;
-        }
-
-        private OwnEntry EntryOf(Type type)
-        {
+            var type = instance.GetType();
             var entry = _entries.Find(e => e.Type == type);
 
-            if (entry is null) _entries.Add(entry = new(type, name, BasisScope));
+            if (entry is null) _entries.Add(entry = new(instance, name, BasisScope));
 
             return entry;
         }
@@ -556,11 +552,11 @@ public sealed class BitParamsScope
                 var (index, item, snapshot) = _pending[0];
 
                 // Left pending when its factory throws, so the next component asking reports it again.
-                var type = item.Make().GetType();
+                var made = item.Make();
 
                 _pending.RemoveAt(0);
 
-                EntryOf(type).Insert(index, item, snapshot);
+                EntryOf(made).Insert(index, item, snapshot);
             }
 
             _pending = null;
@@ -581,7 +577,7 @@ public sealed class BitParamsScope
         }
     }
 
-    private sealed class OwnEntry(Type type, string? name, BitParamsScope? basisScope)
+    private sealed class OwnEntry(IBitComponentParams sample, string? name, BitParamsScope? basisScope)
     {
         // Where each listed object stands in the BitParams' list, in that order.
         private readonly List<int> _indexes = [];
@@ -590,7 +586,10 @@ public sealed class BitParamsScope
         private IBitComponentParams? _value;
         private OwnEntry? _takenOver;
 
-        public Type Type { get; } = type;
+        public Type Type { get; } = sample.GetType();
+
+        // A params object of the entry's type, which a component's test of what it can read is run on.
+        public IBitComponentParams Sample { get; } = sample;
 
         public List<object?> Snapshots { get; } = [];
 
@@ -647,7 +646,7 @@ public sealed class BitParamsScope
                 return _value;
             }
 
-            var value = basisScope?.Get(Type, name);
+            var value = (IBitComponentParams?)basisScope?.Get(name, Type.IsInstanceOfType);
 
             foreach (var item in _items)
             {
@@ -669,10 +668,3 @@ public sealed class BitParamsScope
 
     private sealed record DictionarySnapshot(List<KeyValuePair<object, object?>> Entries);
 }
-
-
-
-/// <summary>
-/// The type and the name a cascading parameter reads its params object by.
-/// </summary>
-internal readonly record struct BitParamsKey(Type Type, string? Name);

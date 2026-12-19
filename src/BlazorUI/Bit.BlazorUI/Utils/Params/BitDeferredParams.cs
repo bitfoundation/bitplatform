@@ -45,16 +45,14 @@ public class BitDeferredParams : IBitComponentParams
 
         _name = name;
         _factory = factory;
-        ParamsType = typeof(IBitComponentParams);
     }
 
-    private protected BitDeferredParams(string? name, Func<IBitComponentParams> factory, Type paramsType)
+    private protected BitDeferredParams(Func<IBitComponentParams> factory, string? name)
     {
         ArgumentNullException.ThrowIfNull(factory);
 
         _name = string.IsNullOrWhiteSpace(name) ? null : name;
         _factory = factory;
-        ParamsType = paramsType;
     }
 
 
@@ -63,11 +61,6 @@ public class BitDeferredParams : IBitComponentParams
     /// The name of the params object the factory makes, which the components reading it ask for.
     /// </summary>
     public string Name => _name ?? Make().Name;
-
-    /// <summary>
-    /// The type the params object is declared to be, or <see cref="IBitComponentParams"/> where only its name is known.
-    /// </summary>
-    internal Type ParamsType { get; }
 
     /// <summary>
     /// Whether the factory has made the params object.
@@ -109,8 +102,8 @@ public class BitDeferredParams : IBitComponentParams
 
 
 /// <summary>
-/// A params object for <see cref="BitParams"/> that its factory makes only when the first component reading it asks for
-/// it, so the params of a component no page renders are never made (see <see cref="BitDeferredParams"/>).
+/// A params object for <see cref="BitParams"/> that its factory makes only when the first component reading params of
+/// its name asks for them, so the params of a component no page renders are never made (see <see cref="BitDeferredParams"/>).
 /// </summary>
 /// <remarks>
 /// The name is read off the type's ParamName constant, so the method creating it needs the assembly of
@@ -131,7 +124,7 @@ public sealed class BitDeferredParams<[DynamicallyAccessedMembers(DynamicallyAcc
     /// A params object made by the factory the first time a component asks for it.
     /// </summary>
     /// <param name="factory">Makes the params object, once.</param>
-    public BitDeferredParams(Func<TParams> factory) : base(_paramName, factory, typeof(TParams)) { }
+    public BitDeferredParams(Func<TParams> factory) : base(factory, _paramName) { }
 
 
 
