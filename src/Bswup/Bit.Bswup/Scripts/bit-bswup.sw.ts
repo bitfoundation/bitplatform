@@ -1166,7 +1166,13 @@ function requestsOtherVersion(req: Request, asset: any) {
     const prefixed = /^sha(256|384|512)-(.+)$/.exec(v);
     if (prefixed ? prefixed[1] !== sri[1] : sri[1] !== '256') return false;
 
-    const normalize = (digest: string) => digest.replace(/[+ ]/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    // The padding is trimmed by a scan, not /=+$/: `v` comes from the URL, and that regex backtracks
+    // quadratically over a long run of '=' that does not end the value.
+    const normalize = (digest: string) => {
+        let end = digest.length;
+        while (end > 0 && digest.charCodeAt(end - 1) === 61 /* '=' */) end--;
+        return digest.slice(0, end).replace(/[+ ]/g, '-').replace(/\//g, '_');
+    };
     const requested = normalize(prefixed ? prefixed[2] : v);
     const cached = normalize(sri[2]);
 

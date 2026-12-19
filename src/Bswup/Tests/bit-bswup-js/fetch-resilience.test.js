@@ -1369,6 +1369,14 @@ describe('a request naming another version of a cached asset', () => {
         expect(sw.fetchLog.length).toBe(0);
     });
 
+    it("keeps the cache, without backtracking, for a long run of '=' that does not end the v", async () => {
+        const sw = await bootCached();
+
+        const { response } = await sw.fetchEvent({ url: `${ORIGIN}/app.js?v=sha256-${'='.repeat(200_000)}a` });
+        expect(decodeBody(response)).toBe('cached bytes');
+        expect(sw.fetchLog.length).toBe(0);
+    });
+
     it('keeps the cache for a digest of another algorithm, which cannot be compared', async () => {
         const sha384 = createHash('sha384').update('new app.js').digest('base64');
         const sw = await bootCached();
