@@ -62,7 +62,7 @@ private void HandleOnMonthChange(DateTimeOffset month)
     private readonly string example5RazorCode = @"
 <style>
     .sunday-cell {
-        color: red;
+        color: #c00000;
     }
 </style>
 
@@ -226,7 +226,7 @@ private string? openedEvent;";
     }
 
     .weekend-cell {
-        color: red;
+        color: #c00000;
     }
 
     .badge {
@@ -336,7 +336,7 @@ private DateTimeOffset? timeZoneDate2;";
     private readonly string example13RazorCode = @"
 <style>
     .validation-message {
-        color: red;
+        color: #c00000;
     }
 </style>
 
@@ -485,7 +485,7 @@ private DateTimeOffset? seasonDate;";
 <style>
     .custom-class {
         margin: 1rem;
-        background: #8a2be270;
+        background: #8a2be238;
         border-radius: 1rem;
         box-shadow: blueviolet 0 0 1rem;
     }
@@ -544,7 +544,7 @@ private DateTimeOffset? seasonDate;";
 </style>
 
 
-<BitCalendar Style=""margin: 1rem; border-radius: 1rem; background: #a5104457;"" />
+<BitCalendar Style=""margin: 1rem; border-radius: 1rem; background: #a5104428;"" />
 
 <BitCalendar Class=""custom-class"" />
 
@@ -552,7 +552,7 @@ private DateTimeOffset? seasonDate;";
 <BitCalendar ShowTimePicker=""true""
              Styles=""@(new() { Root = ""margin: 1rem; border: 1px solid mediumseagreen; background: #1c73324d;"",
                                Divider = ""border-color: mediumseagreen;"",
-                               DayPickerMonth = ""color: darkgreen;"",
+                               DayPickerMonth = ""color: #004d00;"",
                                TodayDayButton = ""background-color: green;"",
                                SelectedDayButton = ""background-color: limegreen;"",
                                TimePickerIncreaseHourButton = ""background-color: limegreen;"",

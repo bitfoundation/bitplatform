@@ -548,8 +548,12 @@ $tgi-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-focus, gap, fontsi
     background: none transparent;
     color: var(--bit-TagsInput-color, #{$clr-fg-pri});
     //the caret sits on the line the chips are on rather than on a shorter one of its own, so a field
-    //with no tag in it yet is exactly as tall as the same field once the first one is added.
-    min-height: var(--bit-tgi-tagminheight, var(--bit-TagsInput-tag-min-height, #{$siz-chip-sm}));
+    //with no tag in it yet is exactly as tall as the same field once the first one is added. That line is
+    //never shorter than the 24 CSS pixels WCAG 2.2 asks of a pointer target, though: chips wrapped onto the
+    //line above would otherwise leave the input, and the fold chip over it, too little room to be told apart
+    //by a finger (Target Size (Minimum)). In CSS pixels rather than spacing(), which the density of a theme
+    //scales: the success criterion is an absolute size.
+    min-height: max(24px, var(--bit-tgi-tagminheight, var(--bit-TagsInput-tag-min-height, #{$siz-chip-sm})));
 
     @include input-placeholder(var(--bit-TagsInput-placeholder-color, #{$clr-fg-sec}));
 }

@@ -765,7 +765,7 @@ private readonly BitButtonGroupParams[] buttonGroupParams =
 </BitButtonGroup>
 
 
-<div style=""background:var(--bit-clr-fg-sec);padding:1rem"">
+<div style=""background:var(--bit-clr-bg-sec);padding:1rem"">
     <BitButtonGroup Disabled Color=""BitColor.PrimaryBackground"" Variant=""BitVariant.Fill"" TItem=""BitButtonGroupOption"">
         <BitButtonGroupOption Text=""Add"" /><BitButtonGroupOption Text=""Edit"" /><BitButtonGroupOption Text=""Delete"" />
     </BitButtonGroup>
@@ -927,7 +927,7 @@ private readonly BitButtonGroupParams[] buttonGroupParams =
     }
 
     .custom-class button {
-        color: tomato;
+        color: #b33a1a;
         border-color: tomato;
     }
 
@@ -938,7 +938,7 @@ private readonly BitButtonGroupParams[] buttonGroupParams =
 
     .custom-item {
         color: peachpuff;
-        background-color: tomato;
+        background-color: #b33a1a;
     }
 
     .custom-btn {
@@ -959,7 +959,7 @@ private readonly BitButtonGroupParams[] buttonGroupParams =
 
 
 <BitButtonGroup Variant=""BitVariant.Text"" TItem=""BitButtonGroupOption"">
-    <BitButtonGroupOption Text=""Styled"" IconName=""@BitIconName.Brush"" Style=""color: tomato; border-color: brown; background-color: peachpuff;"" />
+    <BitButtonGroupOption Text=""Styled"" IconName=""@BitIconName.Brush"" Style=""color: #b33a1a; border-color: brown; background-color: peachpuff;"" />
     <BitButtonGroupOption Text=""Classed"" IconName=""@BitIconName.FormatPainter"" Class=""custom-item"" />
 </BitButtonGroup>
 
@@ -974,7 +974,7 @@ private readonly BitButtonGroupParams[] buttonGroupParams =
 
 <BitButtonGroup Variant=""BitVariant.Text""
                 TItem=""BitButtonGroupOption""
-                Styles=""@(new() { Button = ""color: darkcyan; border-color: deepskyblue; background-color: azure;"" })"">
+                Styles=""@(new() { Button = ""color: teal; border-color: deepskyblue; background-color: azure;"" })"">
     <BitButtonGroupOption Text=""Add"" /><BitButtonGroupOption Text=""Edit"" /><BitButtonGroupOption Text=""Delete"" />
 </BitButtonGroup>
 

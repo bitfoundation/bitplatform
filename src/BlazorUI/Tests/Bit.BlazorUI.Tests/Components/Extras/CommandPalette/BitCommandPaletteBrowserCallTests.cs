@@ -218,25 +218,28 @@ public class BitCommandPaletteBrowserCallTests : BunitTestContext
     }
 
     [TestMethod]
-    public void The_trigger_names_a_key_cap_that_shows_a_symbol_by_its_key()
+    public void The_trigger_names_a_key_cap_that_shows_a_symbol_by_the_symbol_it_shows()
     {
-        // A screen reader reads a glyph as a character name, if at all; label in name covers the text shown, not symbols.
+        // The glyph is the text the button shows, so the name holds it as shown (WCAG 2.5.3, label in name): a name
+        // spelling it "Command" would not contain the visible "⌘ K".
         var trigger = Context.Render<BitCommandPaletteTrigger>(p => p.Add(x => x.MacKeys, true));
 
         Assert.AreEqual("⌘ K", NormalizeSpace(trigger.Find(".bit-cpl-shortcut-keys").TextContent));
-        Assert.AreEqual("Search Command K, Open command palette", trigger.Find("button").GetAttribute("aria-label"));
+        Assert.AreEqual("Search ⌘ K, Open command palette", trigger.Find("button").GetAttribute("aria-label"));
+        Assert.AreEqual("Meta+K", trigger.Find("button").GetAttribute("aria-keyshortcuts"));
     }
 
     [TestMethod]
-    public void The_trigger_names_every_symbolic_key_cap_in_words()
+    public void The_trigger_names_every_symbolic_key_cap_as_it_shows_it()
     {
         Context.Render<BitCommandPalette>(p => p.Add(x => x.ToggleShortcut, "Mod+Alt+Shift+ArrowUp"));
         var mac = Context.Render<BitCommandPaletteTrigger>(p => p.Add(x => x.MacKeys, true));
         var other = Context.Render<BitCommandPaletteTrigger>(p => p.Add(x => x.MacKeys, false));
 
-        Assert.AreEqual("Search Command Option Shift Up, Open command palette", mac.Find("button").GetAttribute("aria-label"));
+        Assert.AreEqual($"Search {NormalizeSpace(mac.Find(".bit-cpl-shortcut-keys").TextContent)}, Open command palette",
+                        mac.Find("button").GetAttribute("aria-label"));
         // Elsewhere the modifiers show their names, which the name keeps as shown; the arrow is a symbol everywhere.
-        Assert.AreEqual("Search Ctrl Alt Shift Up, Open command palette", other.Find("button").GetAttribute("aria-label"));
+        Assert.AreEqual("Search Ctrl Alt Shift ↑, Open command palette", other.Find("button").GetAttribute("aria-label"));
     }
 
     [TestMethod]

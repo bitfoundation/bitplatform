@@ -327,7 +327,7 @@
             <BitFileUpload @ref="speedFileUpload" Label="Select or drag and drop files" UploadUrl="@UploadUrl" Multiple
                            OnFilesChange="@(_ => StateHasChanged())" OnProgress="@(_ => StateHasChanged())" />
             <br />
-            <BitProgress Percent="@(speedFileUpload?.OverallUploadProgress ?? 0)" ShowPercentNumber />
+            <BitProgress Percent="@(speedFileUpload?.OverallUploadProgress ?? 0)" ShowPercentNumber AriaLabel="Overall upload progress" />
             <br />
             @foreach (var file in SpeedFiles)
             {
@@ -505,11 +505,12 @@
                 Every control is a real button with a visible focus ring, and each item action is labelled with its file
                 name. The list is named by <b>FileListAriaLabel</b>, progress bars expose their value, and a live region
                 announces selections and outcomes - reworded or translated through <b>AnnouncementProvider</b>.
-                <b>AriaLabel</b> names the browse button when its text is not enough.
+                <b>AriaLabel</b> names the browse button when its text is not enough, and starts with that text, which is
+                what speech input users say to reach it.
             </div>
             <br />
             <BitFileUpload Label="Select or drag and drop files" UploadUrl="@UploadUrl"
-                           AriaLabel="Select a document to upload" />
+                           AriaLabel="Select or drag and drop files to upload" />
             <br />
             <BitFileUpload Label="Select or drag and drop files" UploadUrl="@UploadUrl" Multiple
                            ShowRemoveButton RemoveUrl="@RemoveUrl"
@@ -553,7 +554,7 @@
                Description="The button variants, defaults for every uploader of a subtree through BitParams, colors, external icons, sizes, Style & Class, and right-to-left layouts.">
         <DemoExample Title="Variant" RazorCode="@example21RazorCode" CsharpCode="@example21CsharpCode" CodeFiles="@example21CodeFiles" Id="example21">
             <div>
-                <b>Variant</b> sets how much of the <BitLink Href="#example23">Color</BitLink> the browse button carries:
+                <b>Variant</b> sets how much of the <BitLink Underlined Href="#example23">Color</BitLink> the browse button carries:
                 <b>Fill</b> (default), <b>Outline</b> or <b>Text</b>. Disabled, every variant takes the neutral disabled look.
             </div>
             <br />
@@ -629,7 +630,7 @@
         <DemoExample Title="External Icons" RazorCode="@example24RazorCode" CsharpCode="@example24CsharpCode" CodeFiles="@example24CodeFiles" Id="example24">
             <div>
                 <b>LabelIcon</b>, <b>UploadIcon</b>, <b>RetryIcon</b>, <b>PauseIcon</b>, <b>CancelIcon</b> and
-                <b>RemoveIcon</b> take a <BitLink Href="/components/fileupload/api#bit-icon-info">BitIconInfo</BitLink> or a raw class string from
+                <b>RemoveIcon</b> take a <BitLink Underlined Href="/components/fileupload/api#bit-icon-info">BitIconInfo</BitLink> or a raw class string from
                 any loaded icon library (<b>BitIconInfo.Fa()</b>, <b>.Bi()</b>, <b>.Css()</b>).
             </div>
             <br />
@@ -710,11 +711,11 @@
             <div>
                 <BitFileUpload Label="Styles" UploadUrl="@UploadUrl" ShowRemoveButton RemoveUrl="@RemoveUrl" LabelIconName="Upload" Styles="@(new()
                                {
-                                   Label = "border-color: deeppink; background-color: deeppink; color: white;",
+                                   Label = "border-color: mediumvioletred; background-color: mediumvioletred; color: white;",
                                    LabelIcon = "color: yellow;",
                                    Dragging = "background-color: lavenderblush;",
-                                   FileName = "color: deeppink;",
-                                   ProgressBar = "background-color: deeppink;"
+                                   FileName = "color: mediumvioletred;",
+                                   ProgressBar = "background-color: mediumvioletred;"
                                })" />
                 <br />
                 <BitFileUpload Label="Classes" UploadUrl="@UploadUrl" ShowRemoveButton RemoveUrl="@RemoveUrl" Classes="@(new()

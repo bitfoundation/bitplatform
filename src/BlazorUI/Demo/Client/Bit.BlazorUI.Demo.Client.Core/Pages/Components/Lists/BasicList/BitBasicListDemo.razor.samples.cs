@@ -3,7 +3,7 @@
 public partial class BitBasicListDemo
 {
     private readonly string example1RazorCode = @"
-<BitBasicList Items=""fewPeople"" Style=""border: 1px solid var(--bit-clr-brd-sec); border-radius: 4px;"">
+<BitBasicList Items=""fewPeople"" TabIndex=""0"" AriaLabel=""People"" Style=""border: 1px solid var(--bit-clr-brd-sec); border-radius: 4px;"">
     <RowTemplate Context=""person"">
         <div role=""listitem"" style=""padding: 5px 20px; margin: 10px; background-color: var(--bit-clr-bg-sec);"">
             Name: <strong>@person.FirstName</strong>
@@ -11,7 +11,7 @@ public partial class BitBasicListDemo
     </RowTemplate>
 </BitBasicList>
 <br />
-<BitBasicList Items=""fruits"" Style=""border: 1px solid var(--bit-clr-brd-sec); border-radius: 4px; height: 150px;"" />";
+<BitBasicList Items=""fruits"" TabIndex=""0"" AriaLabel=""Fruits"" Style=""border: 1px solid var(--bit-clr-brd-sec); border-radius: 4px; height: 150px;"" />";
     private readonly string example1CsharpCode = @"
 private readonly List<Person> fewPeople = [.. Enumerable.Range(0, 100).Select(i => new Person
 {
@@ -58,7 +58,7 @@ public class Person
 }";
 
     private readonly string example3RazorCode = @"
-<BitBasicList Items=""fewPeople"" StickyHeader Style=""border: 1px solid var(--bit-clr-brd-sec); border-radius: 4px; height: 300px;"">
+<BitBasicList Items=""fewPeople"" StickyHeader TabIndex=""0"" AriaLabel=""People"" Style=""border: 1px solid var(--bit-clr-brd-sec); border-radius: 4px; height: 300px;"">
     <HeaderTemplate>
         <BitStack Horizontal HorizontalAlign=""BitAlignment.SpaceBetween""
                   Style=""padding: 0.5rem 1rem; background: var(--bit-clr-bg-sec);"">
@@ -98,7 +98,7 @@ public class Person
 <BitToggleButton @bind-Checked=""isLoading"" Text=""@(isLoading ? ""Stop loading"" : ""Start loading"")"" />
 <br /><br />
 <BitStack Horizontal Wrap>
-    <BitBasicList Items=""fewPeople"" Loading=""isLoading"" LoadingLabel=""Fetching people...""
+    <BitBasicList Items=""fewPeople"" Loading=""isLoading"" LoadingLabel=""Fetching people..."" TabIndex=""0"" AriaLabel=""People""
                   Style=""border: 1px solid var(--bit-clr-brd-sec); border-radius: 4px; height: 200px; flex: 1 1 250px;"">
         <RowTemplate Context=""person"">
             <div role=""listitem"" style=""padding: 5px 20px; margin: 10px; background-color: var(--bit-clr-bg-sec);"">
@@ -106,7 +106,7 @@ public class Person
             </div>
         </RowTemplate>
     </BitBasicList>
-    <BitBasicList Items=""fewPeople"" Loading=""isLoading""
+    <BitBasicList Items=""fewPeople"" Loading=""isLoading"" TabIndex=""0"" AriaLabel=""People""
                   Style=""border: 1px solid var(--bit-clr-brd-sec); border-radius: 4px; height: 200px; flex: 1 1 250px;"">
         <RowTemplate Context=""person"">
             <div role=""listitem"" style=""padding: 5px 20px; margin: 10px; background-color: var(--bit-clr-bg-sec);"">
@@ -142,6 +142,8 @@ public class Person
 
     private readonly string example5RazorCode = @"
 <BitBasicList Virtualize
+              TabIndex=""0""
+              AriaLabel=""People""
               ItemSize=""140""
               OverscanCount=""5""
               Items=""lotsOfPeople""
@@ -177,6 +179,8 @@ public class Person
 
     private readonly string example6RazorCode = @"
 <BitBasicList Virtualize
+              TabIndex=""0""
+              AriaLabel=""Products""
               ItemSize=""83""
               TItem=""ProductDto""
               ItemsProvider=""productsProvider""
@@ -242,6 +246,8 @@ public partial class AppJsonContext : JsonSerializerContext { }";
 
     private readonly string example7RazorCode = @"
 <BitBasicList Virtualize
+              TabIndex=""0""
+              AriaLabel=""Products by category""
               ItemSize=""32""
               TItem=""CategoryOrProductDto""
               ItemsProvider=""categoriesAndProductsProvider""
@@ -468,7 +474,7 @@ public class Person
 }";
 
     private readonly string example10RazorCode = @"
-<BitBasicList Horizontal Items=""fewPeople"" Style=""border: 1px solid var(--bit-clr-brd-sec); border-radius: 4px;"">
+<BitBasicList Horizontal Items=""fewPeople"" TabIndex=""0"" AriaLabel=""People"" Style=""border: 1px solid var(--bit-clr-brd-sec); border-radius: 4px;"">
     <RowTemplate Context=""person"">
         <div role=""listitem"" style=""width: 150px; margin: 10px; padding: 10px; text-align: center; background-color: var(--bit-clr-bg-sec);"">
             <div><strong>@person.FirstName</strong></div>
@@ -478,6 +484,8 @@ public class Person
 </BitBasicList>
 
 <BitBasicList Items=""fewPeople""
+              TabIndex=""0""
+              AriaLabel=""People""
               Style=""border: 1px solid var(--bit-clr-brd-sec); border-radius: 4px; height: 300px;""
               Styles=""@(new() { Items = ""display: grid; gap: 10px; padding: 10px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));"" })"">
     <RowTemplate Context=""person"">
@@ -512,7 +520,7 @@ public class Person
     <BitButton OnClick=""AddPerson"">Add a person</BitButton>
 </BitStack>
 <br />
-<BitBasicList @ref=""listRef"" Items=""mutablePeople"" Style=""border: 1px solid var(--bit-clr-brd-sec); border-radius: 4px; height: 250px;"">
+<BitBasicList @ref=""listRef"" Items=""mutablePeople"" TabIndex=""0"" AriaLabel=""People"" Style=""border: 1px solid var(--bit-clr-brd-sec); border-radius: 4px; height: 250px;"">
     <RowTemplate Context=""person"">
         <div role=""listitem"" style=""padding: 5px 20px; margin: 10px; background-color: var(--bit-clr-bg-sec);"">
             <strong>@person.Id</strong> - @person.FirstName
@@ -674,6 +682,8 @@ public class Person
     private readonly string example14RazorCode = @"
 <div>Class:</div><br />
 <BitBasicList Virtualize
+              TabIndex=""0""
+              AriaLabel=""People""
               Items=""lotsOfPeople""
               Class=""custom-class""
               Style=""border: 1px solid var(--bit-clr-brd-sec); border-radius: 4px;"">
@@ -689,9 +699,9 @@ public class Person
 <div>Styles:</div><br />
 <BitBasicList LoadMore
               Items=""fewPeople""
-              Styles=""@(new() { Root = ""border: 1px solid tomato; border-radius: 4px; height: 250px;"",
-                                Header = ""padding: 0.5rem 1rem; font-weight: bold; background: tomato; color: white;"",
-                                LoadMoreText = ""color: tomato; font-weight: bold;"" })"">
+              Styles=""@(new() { Root = ""border: 1px solid #b33a1a; border-radius: 4px; height: 250px;"",
+                                Header = ""padding: 0.5rem 1rem; font-weight: bold; background: #b33a1a; color: white;"",
+                                LoadMoreText = ""color: #b33a1a; font-weight: bold;"" })"">
     <HeaderTemplate>People</HeaderTemplate>
     <RowTemplate Context=""person"">
         <div role=""listitem"" style=""padding: 5px 20px; margin: 10px; background-color: var(--bit-clr-bg-sec);"">
@@ -750,7 +760,7 @@ public class Person
         margin: 0.5rem;
         flex-wrap: wrap;
         border-radius: 0.25rem;
-        background-color: tomato;
+        background-color: #b33a1a;
     }
 }";
 
@@ -760,7 +770,7 @@ public class Person
     ];
 
     private readonly string example15RazorCode = @"
-<BitBasicList Dir=""BitDir.Rtl"" Items=""fewPeopleRtl"" Style=""border: 1px solid var(--bit-clr-brd-sec); border-radius: 4px;"">
+<BitBasicList Dir=""BitDir.Rtl"" Items=""fewPeopleRtl"" TabIndex=""0"" AriaLabel=""افراد"" Style=""border: 1px solid var(--bit-clr-brd-sec); border-radius: 4px;"">
     <RowTemplate Context=""person"">
         <div role=""listitem"" style=""padding: 5px 20px; margin: 10px; background-color: var(--bit-clr-bg-sec);"">
             <p>شناسه: <strong>@person.Id</strong></p>

@@ -407,7 +407,7 @@ private readonly BitAiCodeBlockViewParams[] codeBlockParams = [new() { ShowHeade
     }
 
     .custom-label {
-        color: #8b5cf6;
+        color: #6d28d9;
         font-weight: bold;
     }
 
@@ -421,12 +421,12 @@ private readonly BitAiCodeBlockViewParams[] codeBlockParams = [new() { ShowHeade
 <BitAiCodeBlockView Language=""bash"" Code=""@styleCode"" Class=""custom-class"" />
 
 <BitAiCodeBlockView Language=""bash"" Code=""@styleCode""
-                    Styles=""@(new() { Header = ""background-color: tomato; color: white;"", Code = ""font-size: 1rem;"" })"" />
+                    Styles=""@(new() { Header = ""background-color: #b33a1a; color: white;"", Code = ""font-size: 1rem;"" })"" />
 
 <BitAiCodeBlockView Language=""bash"" Code=""@styleCode""
                     Classes=""@(new() { Root = ""custom-root"", Label = ""custom-label"", Pre = ""custom-pre"" })"" />
 
-<div style=""--bit-AiCodeBlockView-background: #0f172a; --bit-AiCodeBlockView-color: #e2e8f0; --bit-AiCodeBlockView-header-background: #1e293b; --bit-AiCodeBlockView-header-color: #94a3b8; --bit-AiCodeBlockView-border-color: #334155; --bit-AiCodeBlockView-radius: 1rem;"">
+<div style=""--bit-AiCodeBlockView-background: #0f172a; --bit-AiCodeBlockView-color: #e2e8f0; --bit-AiCodeBlockView-header-background: #1e293b; --bit-AiCodeBlockView-header-color: #94a3b8; --bit-AiCodeBlockView-border-color: #334155; --bit-AiCodeBlockView-function-color: #fbbf24; --bit-AiCodeBlockView-radius: 1rem;"">
     <BitAiCodeBlockView Language=""bash"" Code=""@styleCode"" />
 </div>";
     private readonly string example12CsharpCode = @"

@@ -33,7 +33,7 @@
             <b>Outline</b> for the secondary ones beside it, and <b>Text</b> for the lowest-emphasis commands.
         </div>
         <div>
-            Using the <b>Variant</b> parameter and its value of type <BitLink Href="#variant-enum">BitVariant</BitLink>
+            Using the <b>Variant</b> parameter and its value of type <BitLink Underlined Href="#variant-enum">BitVariant</BitLink>
             enum:
         </div>
         <br />
@@ -78,7 +78,7 @@
             since the label beside them already says what the button does.
         </div>
         <div>
-            Using the <b>IconPlacement</b> parameter and <BitLink Href="#placement-enum">BitPlacement</BitLink>
+            Using the <b>IconPlacement</b> parameter and <BitLink Underlined Href="#placement-enum">BitPlacement</BitLink>
             enum as its value:
         </div>
         <br />
@@ -147,7 +147,7 @@
         </div>
         <br />
         <div>
-            Using the <b>LoadingLabelPlacement</b> parameter and its value of type <BitLink Href="#placement-enum">
+            Using the <b>LoadingLabelPlacement</b> parameter and its value of type <BitLink Underlined Href="#placement-enum">
             BitPlacement</BitLink> enum:
         </div>
         <br />
@@ -224,7 +224,7 @@
         <br /><br />
         <div>
             <b>Rel</b> describes the relationship between this page and the linked one, built from the
-            <BitLink Href="#link-rels-enum">BitLinkRels</BitLink> flags and ignored for empty or hash-only hrefs. A
+            <BitLink Underlined Href="#link-rels-enum">BitLinkRels</BitLink> flags and ignored for empty or hash-only hrefs. A
             <b>_blank</b> target gets <b>noopener</b> added to whatever Rel says, which closes the reverse-tabnabbing
             hole - unless Rel already says NoOpener, NoReferrer or Opener, the last being the one way to hand the new tab
             its opener back. A rel written by hand is kept the same way.
@@ -256,7 +256,7 @@
         </div>
         <div>
             Using the <b>ButtonType</b> parameter and its value of type
-            <BitLink Href="#button-type-enum">BitButtonType</BitLink> enum:
+            <BitLink Underlined Href="#button-type-enum">BitButtonType</BitLink> enum:
         </div>
         <br />
         <div class="form-container">
@@ -476,7 +476,7 @@
         </div>
         <div>
             Using the <b>FloatPosition</b> parameter and its value of type
-            <BitLink Href="#position-enum">BitPosition</BitLink> enum:
+            <BitLink Underlined Href="#position-enum">BitPosition</BitLink> enum:
         </div>
         <br />
         <div class="example-content">
@@ -492,7 +492,7 @@
         <div class="float-container">
             <BitButton IconOnly AriaLabel="Edit" IconName="@BitIconName.Edit" Draggable FloatAbsolute
                        FloatPosition="floatPosition" FloatOffset="@floatOffset" />
-            <div class="float-container-content">
+            <div class="float-container-content" tabindex="0" role="region" aria-label="Scrolling story">
                 Every story starts with a blank canvas, a quiet space waiting to be filled with ideas, emotions, and
                 dreams. These placeholder words symbolize the beginning - a moment of possibility where creativity has
                 yet to take shape. Imagine this text as the scaffolding of something remarkable, a foundation upon
@@ -633,7 +633,7 @@
             semantic roles, the background, foreground and border roles suit buttons that have to blend into a surface.
         </div>
         <div>
-            Using the <b>Color</b> parameter and its value of type <BitLink Href="#color-enum">BitColor</BitLink> enum:
+            Using the <b>Color</b> parameter and its value of type <BitLink Underlined Href="#color-enum">BitColor</BitLink> enum:
         </div>
         <br />
         <div class="example-content">
@@ -752,7 +752,7 @@
             (<b>Css</b>, <b>Fa</b>, <b>Bi</b>) to build them.
         </div>
         <div>
-            See the <BitLink Href="#bit-icon-info">BitIconInfo</BitLink> section in the parameters table for usage.
+            See the <BitLink Underlined Href="#bit-icon-info">BitIconInfo</BitLink> section in the parameters table for usage.
         </div>
         <br />
 
@@ -796,7 +796,7 @@
             square and above the minimum pointer target.
         </div>
         <div>
-            Using the <b>Size</b> parameter and its value of type <BitLink Href="#size-enum">BitSize</BitLink> enum:
+            Using the <b>Size</b> parameter and its value of type <BitLink Underlined Href="#size-enum">BitSize</BitLink> enum:
         </div>
         <br />
         <div><b>Small</b>:</div><br />
@@ -850,7 +850,7 @@
         <div>
             Beyond the root <b>Style</b> and <b>Class</b>, the <b>Styles</b> and <b>Classes</b> parameters reach the
             button's individual parts - root, icon, the two lines of text, the loading container, the spinner and its
-            label - through the <BitLink Href="#button-class-styles">BitButtonClassStyles</BitLink> class.
+            label - through the <BitLink Underlined Href="#button-class-styles">BitButtonClassStyles</BitLink> class.
         </div>
         <br />
         <div>Component's Style & Class:</div>
@@ -871,8 +871,8 @@
         <div class="example-content">
             <BitButton Loading="stylesLoading" LoadingLabel="Wait..." OnClick="LoadingStylesClick" Styles="@(new()
                        {
-                           Root = "background-color: peachpuff; border-color: peachpuff; min-width: 6rem;",
-                           LoadingLabel = "color: tomato; font-weight: bold;",
+                           Root = "color: saddlebrown; background-color: peachpuff; border-color: peachpuff; min-width: 6rem;",
+                           LoadingLabel = "color: #b33a1a; font-weight: bold;",
                            Spinner = "border-color: tomato; border-top-color: goldenrod;"
                        })">
                 Click me
@@ -890,7 +890,7 @@
         </div>
         <br /><br /><br />
         <div>
-            The public <BitLink Href="#css-variables-section">CSS variables</BitLink> restyle the defaults. They are read
+            The public <BitLink Underlined Href="#css-variables-section">CSS variables</BitLink> restyle the defaults. They are read
             off the root and never declared by the component, so one set on an ancestor re-skins every button inside it,
             and one set on the <b>Style</b> of an instance re-skins that one and any button nested in it - a tighter
             toolbar row, a taller touch target, a squared-off box, without a single selector. They restyle the default,
@@ -956,9 +956,9 @@
         </div>
         <br />
         <div class="example-content" dir="rtl">
-            <BitButton Loading Dir="BitDir.Rtl" LoadingLabel="در حال بارگذاری" Variant="BitVariant.Fill" />
-            <BitButton Loading Dir="BitDir.Rtl" LoadingLabel="در حال بارگذاری" Variant="BitVariant.Outline" />
-            <BitButton Loading Dir="BitDir.Rtl" LoadingLabel="در حال بارگذاری" Variant="BitVariant.Text" />
+            <BitButton Loading Dir="BitDir.Rtl" LoadingLabel="در حال بارگذاری" Variant="BitVariant.Fill">ذخیره</BitButton>
+            <BitButton Loading Dir="BitDir.Rtl" LoadingLabel="در حال بارگذاری" Variant="BitVariant.Outline">ذخیره</BitButton>
+            <BitButton Loading Dir="BitDir.Rtl" LoadingLabel="در حال بارگذاری" Variant="BitVariant.Text">ذخیره</BitButton>
         </div>
     </DemoExample>
 </DemoPage>

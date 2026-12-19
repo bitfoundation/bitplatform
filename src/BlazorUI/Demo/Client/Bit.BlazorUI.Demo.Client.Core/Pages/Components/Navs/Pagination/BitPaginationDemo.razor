@@ -35,11 +35,11 @@
         <div class="binding-box">
             <div>One-way:</div>
             <BitPagination Count="5" SelectedPage="oneWaySelectedPage" />
-            <BitNumberField @bind-Value="oneWaySelectedPage" Min="1" Max="5" />
+            <BitNumberField AriaLabel="One-way page" @bind-Value="oneWaySelectedPage" Min="1" Max="5" />
             <br />
             <div>Two-way:</div>
             <BitPagination Count="5" @bind-SelectedPage="twoWaySelectedPage" />
-            <BitNumberField @bind-Value="twoWaySelectedPage" Min="1" Max="5" />
+            <BitNumberField AriaLabel="Two-way page" @bind-Value="twoWaySelectedPage" Min="1" Max="5" />
             <br />
             <div>OnChange:</div>
             <BitPagination Count="5" OnChange="p => onChangeSelectedPage = p" />
@@ -343,7 +343,7 @@
     <DemoExample Title="External Icons" RazorCode="@example17RazorCode" Id="example17">
         <div>
             <b>FirstButtonIcon</b>, <b>PreviousButtonIcon</b>, <b>NextButtonIcon</b> and <b>LastButtonIcon</b> take a
-            <BitLink Href="#bit-icon-info">BitIconInfo</BitLink> from any icon set (FontAwesome, Bootstrap Icons, ...).
+            <BitLink Underlined Href="#bit-icon-info">BitIconInfo</BitLink> from any icon set (FontAwesome, Bootstrap Icons, ...).
         </div>
         <br />
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.1/css/all.min.css" />
@@ -373,11 +373,11 @@
     <DemoExample Title="Size" RazorCode="@example18RazorCode" Id="example18">
         <div><b>Size</b> scales the buttons, the text, the selector and the jump together.</div>
         <br />
-        <BitPagination Count="5" Size="BitSize.Small" ShowSummary ShowGoToPage PreviousButtonText="Prev" NextButtonText="Next" />
+        <BitPagination Count="5" Size="BitSize.Small" ShowSummary ShowGoToPage PreviousButtonText="Previous" NextButtonText="Next" />
         <br /><br />
-        <BitPagination Count="5" Size="BitSize.Medium" ShowSummary ShowGoToPage PreviousButtonText="Prev" NextButtonText="Next" />
+        <BitPagination Count="5" Size="BitSize.Medium" ShowSummary ShowGoToPage PreviousButtonText="Previous" NextButtonText="Next" />
         <br /><br />
-        <BitPagination Count="5" Size="BitSize.Large" ShowSummary ShowGoToPage PreviousButtonText="Prev" NextButtonText="Next" />
+        <BitPagination Count="5" Size="BitSize.Large" ShowSummary ShowGoToPage PreviousButtonText="Previous" NextButtonText="Next" />
     </DemoExample>
 
     <DemoExample Title="Style & Class" RazorCode="@example19RazorCode" CodeFiles="@example19CodeFiles" Id="example19">

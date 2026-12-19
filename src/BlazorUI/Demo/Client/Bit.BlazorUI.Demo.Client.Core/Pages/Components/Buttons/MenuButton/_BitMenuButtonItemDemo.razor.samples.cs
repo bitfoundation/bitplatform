@@ -193,7 +193,7 @@ protected override void OnInitialized()
 
 <BitMenuButton Items=""basicItems"">
     <HeaderTemplate>
-        <div style=""font-weight: bold; color: #d13438;"">
+        <div style=""font-weight: bold; color: var(--bit-clr-pri-text);"">
             Custom Header!
         </div>
     </HeaderTemplate>
@@ -822,7 +822,7 @@ private static List<BitMenuButtonItem> navigationItems =
 <BitMenuButton Text=""Error"" Items=""basicItems"" Variant=""BitVariant.Text"" Color=""BitColor.Error"" Disabled Split />
 
 
-<div style=""background:var(--bit-clr-fg-sec);padding:1rem"">
+<div style=""background:var(--bit-clr-bg-sec);padding:1rem"">
 <BitMenuButton Text=""PrimaryBackground"" Items=""basicItems"" Variant=""BitVariant.Fill"" Color=""BitColor.PrimaryBackground"" Disabled />
 <BitMenuButton Text=""PrimaryBackground"" Items=""basicItems"" Variant=""BitVariant.Outline"" Color=""BitColor.PrimaryBackground"" Disabled />
 <BitMenuButton Text=""PrimaryBackground"" Items=""basicItems"" Variant=""BitVariant.Text"" Color=""BitColor.PrimaryBackground"" Disabled />
@@ -992,7 +992,7 @@ private List<BitMenuButtonItem> basicItems =
     }
 
     .custom-class > button {
-        color: tomato;
+        color: #b31b00;
         border-color: tomato;
         background: transparent;
     }
@@ -1004,17 +1004,17 @@ private List<BitMenuButtonItem> basicItems =
 
     .custom-item {
         color: peachpuff;
-        background-color: tomato;
+        background-color: #b31b00;
     }
 
 
     .custom-button {
-        color: deepskyblue;
+        color: #007196;
         background: transparent;
     }
 
     .custom-opened .custom-button {
-        color: cornflowerblue;
+        color: #2f5fc4;
     }
 
     .custom-callout {
@@ -1054,8 +1054,8 @@ private List<BitMenuButtonItem> basicItems =
                                   ItemButton = ""custom-item-button"" })"" />
 
 <BitMenuButton Text=""Styles"" Items=""basicItems"" IconName=""@BitIconName.Brush""
-               Styles=""@(new() { Root = ""--button-background: tomato; background: var(--button-background); border-color: var(--button-background); border-radius: 0.25rem;"",
-                                 Opened = ""--button-background: orangered;"",
+               Styles=""@(new() { Root = ""--button-background: #ce1f00; background: var(--button-background); border-color: var(--button-background); border-radius: 0.25rem;"",
+                                 Opened = ""--button-background: #b33000;"",
                                  OperatorButton = ""background: var(--button-background);"",
                                  ItemButton = ""background: lightcoral;"",
                                  Callout = ""border-radius: 0.25rem; box-shadow: lightgray 0 0 0.5rem;"" })"" />
@@ -1084,7 +1084,7 @@ private List<BitMenuButtonItem> basicItems = new()
 private static List<BitMenuButtonItem> itemStyleClassItems =
 [
     new() { Text = ""Item A (Default)"", Key = ""A"", IconName = BitIconName.Emoji, Style = ""color: brown"" },
-    new() { Text = ""Item C (Styled)"", Key = ""B"", IconName = BitIconName.Emoji, Style = ""color: tomato; border-color: brown; background-color: peachpuff;"" },
+    new() { Text = ""Item C (Styled)"", Key = ""B"", IconName = BitIconName.Emoji, Style = ""color: #b31b00; border-color: brown; background-color: peachpuff;"" },
     new() { Text = ""Item B (Classed)"", Key = ""C"", IconName = BitIconName.Emoji2, Class = ""custom-item"" }
 ];
 

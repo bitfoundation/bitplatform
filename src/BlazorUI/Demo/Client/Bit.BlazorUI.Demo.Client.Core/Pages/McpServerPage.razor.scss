@@ -48,6 +48,10 @@
         border-radius: $bit-shape-radius-surface;
 
         @include doc-scrollbar(8px);
+
+        &:focus-visible {
+            @include doc-focus-ring(-2px);
+        }
     }
 
     .th-row {

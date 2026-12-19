@@ -3122,7 +3122,7 @@ public partial class BitCommandPaletteDemo : IDisposable
         "--bit-CommandPalette-row-height: 3rem;" +
         "--bit-CommandPalette-item-radius: 999px;" +
         "--bit-CommandPalette-active-background: color-mix(in srgb, #ea580c 16%, transparent);" +
-        "--bit-CommandPalette-accent: #ea580c;" +
+        "--bit-CommandPalette-accent: #9a3412;" +
         "--bit-CommandPalette-mark-background: color-mix(in srgb, #ea580c 30%, transparent);" +
         "--bit-CommandPalette-detail-width: 35%;" +
         "--bit-CommandPalette-focus-color: #ea580c;";

@@ -28,8 +28,9 @@
     <ChildContent>
         @* A plain wrapper: DocsArticle renders no element this file owns, and scoped CSS only lands
            on elements written here - so without it the rules beside this page would have nothing to
-           descend from. *@
-        <div class="mcp-doc">
+           descend from. data-demo-pending says the page is still filling itself with its first round trips
+           (see _startingUp). *@
+        <div class="mcp-doc" data-demo-pending="@(_startingUp ? "true" : null)">
 
             <DocSection Id="connect" Title="Connect your agent"
                         Description="One endpoint, no SDK, no key. Point any MCP client at it and the tools appear.">
@@ -148,7 +149,8 @@
 
                 @if (_tools.Count > 0)
                 {
-                    <table class="table-view mcp-tools">
+                    @* It scrolls inside its own frame, so it takes the focus: the arrow keys scroll it once it has it. *@
+                    <table class="table-view mcp-tools" tabindex="0" aria-label="Tools">
                         <tr class="th-row">
                             <th class="th-cell">Tool</th>
                             <th class="th-cell">What it answers</th>
@@ -341,7 +343,8 @@
             <DocSection Id="design" Title="What the server exposes"
                         Description="And the three decisions behind it, because they are the ones that decide what a session costs.">
 
-                <table class="table-view mcp-facts">
+                @* It scrolls inside its own frame, so it takes the focus: the arrow keys scroll it once it has it. *@
+                <table class="table-view mcp-facts" tabindex="0" aria-label="What the server exposes">
                     @foreach (var fact in _facts)
                     {
                         <tr class="tdata-row">

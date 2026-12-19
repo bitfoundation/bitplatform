@@ -76,7 +76,8 @@
 //                                                 mode, which the Gap parameter sets per
 //                                                 instance                                      (default: spacing(1))
 //   --bit-ButtonGroup-badge-color                 text color of a button's badge                (default: the button's own text color)
-//   --bit-ButtonGroup-badge-background            background of a button's badge                (default: a 20% tint of that text color)
+//   --bit-ButtonGroup-badge-background            background of a button's badge, which is drawn
+//                                                 as a ring of its text color                   (default: transparent)
 //   --bit-ButtonGroup-badge-font-size             text size of a button's badge                 (default: $tg-fs-xs, one ramp step below
 //                                                                                               the button's own text)
 //
@@ -412,11 +413,13 @@ $btg-private-properties: clr, clr-fg, clr-txt, clr-brd, clr-hover, clr-active, c
     border-radius: $shp-radius-full;
     font-size: var(--bit-btg-itm-bdg-fs, var(--bit-ButtonGroup-badge-font-size, #{$tg-fs-xs}));
 
-    // Tinting the current foreground keeps the badge legible on every variant,
-    // including the ones whose button background is transparent.
+    // A ring of the current foreground rather than a tint of it: the badge's text is the button's own text on the
+    // button's own background, so it is exactly as legible as the label beside it on every variant and role. A wash of
+    // the text color under it would blend the background towards the text - a 20% one took white on the primary fill,
+    // and the primary on its own tint, under the 4.5:1 of WCAG 1.4.3 at the badge's small size.
     color: var(--bit-ButtonGroup-badge-color, currentcolor);
-    background-color: rgb(128 128 128 / 25%);
-    background-color: var(--bit-ButtonGroup-badge-background, #{translucent(currentcolor, 20%)});
+    background-color: var(--bit-ButtonGroup-badge-background, transparent);
+    box-shadow: inset 0 0 0 $shp-border-width var(--bit-ButtonGroup-badge-color, currentcolor);
 }
 
 .bit-btg-spn {
@@ -784,10 +787,13 @@ $btg-private-properties: clr, clr-fg, clr-txt, clr-brd, clr-hover, clr-active, c
     --bit-btg-clr-dis-text: #{$clr-fg-ter-dis-text};
 }
 
+// The labels on a border role's fill take the on-color of the role map: the page's own color on the mid tone of the
+// primary border, which the primary foreground does not reach 4.5:1 on, and the primary foreground on the light
+// secondary and tertiary borders, where the page's color would all but vanish.
 .bit-btg-pbr {
     --bit-btg-clr: #{$clr-brd-pri};
     --bit-btg-clr-fg: #{$clr-fg-pri};
-    --bit-btg-clr-txt: #{$clr-fg-pri};
+    --bit-btg-clr-txt: #{$clr-bg-pri};
     --bit-btg-clr-brd: #{$clr-brd-pri};
     --bit-btg-clr-hover: #{$clr-brd-pri-hover};
     --bit-btg-clr-active: #{$clr-brd-pri-active};
@@ -802,7 +808,7 @@ $btg-private-properties: clr, clr-fg, clr-txt, clr-brd, clr-hover, clr-active, c
 .bit-btg-sbr {
     --bit-btg-clr: #{$clr-brd-sec};
     --bit-btg-clr-fg: #{$clr-fg-pri};
-    --bit-btg-clr-txt: #{$clr-bg-pri};
+    --bit-btg-clr-txt: #{$clr-fg-pri};
     --bit-btg-clr-brd: #{$clr-brd-sec};
     --bit-btg-clr-hover: #{$clr-brd-sec-hover};
     --bit-btg-clr-active: #{$clr-brd-sec-active};
@@ -817,7 +823,7 @@ $btg-private-properties: clr, clr-fg, clr-txt, clr-brd, clr-hover, clr-active, c
 .bit-btg-tbr {
     --bit-btg-clr: #{$clr-brd-ter};
     --bit-btg-clr-fg: #{$clr-fg-pri};
-    --bit-btg-clr-txt: #{$clr-bg-pri};
+    --bit-btg-clr-txt: #{$clr-fg-pri};
     --bit-btg-clr-brd: #{$clr-brd-ter};
     --bit-btg-clr-hover: #{$clr-brd-ter-hover};
     --bit-btg-clr-active: #{$clr-brd-ter-active};

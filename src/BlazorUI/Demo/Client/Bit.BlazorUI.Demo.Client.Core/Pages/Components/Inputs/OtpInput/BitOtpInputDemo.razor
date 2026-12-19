@@ -281,10 +281,10 @@
         </div>
         <br />
         <BitOtpInput Label="One-way" Value="@oneWayValue" />
-        <BitTextField Style="margin-top: 5px;" @bind-Value="oneWayValue" />
+        <BitTextField AriaLabel="One-way value" Style="margin-top: 5px;" @bind-Value="oneWayValue" />
         <br /><br />
         <BitOtpInput Label="Two-way" @bind-Value="twoWayValue" />
-        <BitTextField Style="margin-top: 5px;" @bind-Value="twoWayValue" />
+        <BitTextField AriaLabel="Two-way value" Style="margin-top: 5px;" @bind-Value="twoWayValue" />
     </DemoExample>
 
     <DemoExample Title="Events" RazorCode="@example12RazorCode" CsharpCode="@example12CsharpCode" Id="example12">
@@ -529,7 +529,7 @@
         </div>
         <br /><br />
         <div>
-            The public <BitLink Href="#css-variables-section">CSS variables</BitLink> inherit, so one set on
+            The public <BitLink Underlined Href="#css-variables-section">CSS variables</BitLink> inherit, so one set on
             <code>:root</code> or an ancestor restyles every otp input below it, and one on <b>Style</b> restyles
             a single instance. The <b>filled</b> pair paints the boxes that hold a character. They restyle the default,
             not a choice: an explicit <b>Accent</b> or <b>Size</b> wins over the variables for what it sets.

@@ -482,7 +482,7 @@ private readonly BitMarkdownEditorParams[] markdownEditorParams =
 <BitMarkdownEditor Style=""border-color:brown"" Class=""custom-class"" Height=""8rem"" />
 
 <BitMarkdownEditor Classes=""@(new() { Toolbar = ""custom-toolbar"", TextArea = ""custom-textarea"" })""
-                   Styles=""@(new() { StatusBar = ""color:tomato;font-weight:bold"" })""
+                   Styles=""@(new() { StatusBar = ""color:#b33a1a;font-weight:bold"" })""
                    Height=""8rem"" />
 
 <BitMarkdownEditor Style=""@cssVariablesStyle"" DefaultValue=""@cssVariablesDefaultValue"" />";

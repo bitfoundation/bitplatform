@@ -165,6 +165,37 @@ public partial class BitButtonGroupStylesheetTests
         }
     }
 
+    [TestMethod]
+    public void BitButtonGroupShouldDrawTheLabelsOnASurfaceRoleFillInTheRoleMapOnColor()
+    {
+        var stylesheet = ReadStylesheet();
+
+        // The labels of a Fill group sit on the role's fill, so a hand-written surface role takes the on-color the role map
+        // pairs it with (color-role-maps.scss): the primary foreground on the backgrounds and on the light secondary and
+        // tertiary borders, the page's own color on the foregrounds and on the mid tone of the primary border - which the
+        // primary foreground does not reach 4.5:1 on (WCAG 1.4.3), and white on the light borders reached barely 2:1.
+        foreach (var (role, text) in new[] { ("pbg", "fg-pri"), ("sbg", "fg-pri"), ("tbg", "fg-pri"), ("pfg", "bg-pri"), ("sfg", "bg-pri"),
+                                             ("tfg", "bg-pri"), ("pbr", "bg-pri"), ("sbr", "fg-pri"), ("tbr", "fg-pri") })
+        {
+            StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, $"\n.bit-btg-{role} {{"), $"--bit-btg-clr-txt: #{{$clr-{text}}};");
+        }
+    }
+
+    [TestMethod]
+    public void BitButtonGroupShouldDrawTheBadgeAsARingThatKeepsTheLabelContrast()
+    {
+        var stylesheet = ReadStylesheet();
+        var badge = SourceFiles.StripScssComments(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-btg-bdg {"));
+
+        // The badge's text is the button's own text on the button's own background, ringed rather than washed: a tint of
+        // the text color under it blended the background towards the text, under 4:1 for white on the primary fill and
+        // for the primary on its own tint at the badge's small size (WCAG 1.4.3).
+        StringAssert.Contains(badge, "background-color: var(--bit-ButtonGroup-badge-background, transparent);");
+        StringAssert.Contains(badge, "box-shadow: inset 0 0 0 $shp-border-width var(--bit-ButtonGroup-badge-color, currentcolor);");
+        Assert.IsFalse(SourceFiles.StripScssComments(SourceFiles.GetScssBlock(stylesheet, "\n.bit-btg-bdg {")).Contains("translucent("),
+                       "The badge is tinted with its own text color again.");
+    }
+
     private static string ReadStylesheet() => SourceFiles.ReadStylesheet("Bit.BlazorUI", "Components", "Buttons", "ButtonGroup", "BitButtonGroup.scss");
 
     [GeneratedRegex(@"^//\s+(--bit-ButtonGroup-[a-z-]+)\s", RegexOptions.Multiline)]

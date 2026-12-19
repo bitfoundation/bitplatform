@@ -22,9 +22,9 @@ private DateTimeOffset? customToday = new DateTimeOffset(2021, 3, 15, 0, 0, 0, D
 private DateTimeOffset? startingValue = new DateTimeOffset(2020, 12, 4, 20, 45, 0, DateTimeOffset.Now.Offset);";
 
     private readonly string example2RazorCode = @"
-<BitDatePicker MinDate=""DateTimeOffset.Now.AddDays(-5)"" MaxDate=""DateTimeOffset.Now.AddDays(5)"" />
-<BitDatePicker MinDate=""DateTimeOffset.Now.AddMonths(-2)"" MaxDate=""DateTimeOffset.Now.AddMonths(1)"" />
-<BitDatePicker MinDate=""DateTimeOffset.Now.AddYears(-5)"" MaxDate=""DateTimeOffset.Now.AddYears(1)"" />
+<BitDatePicker AriaLabel=""Date within 5 days"" MinDate=""DateTimeOffset.Now.AddDays(-5)"" MaxDate=""DateTimeOffset.Now.AddDays(5)"" />
+<BitDatePicker AriaLabel=""Date within the months around now"" MinDate=""DateTimeOffset.Now.AddMonths(-2)"" MaxDate=""DateTimeOffset.Now.AddMonths(1)"" />
+<BitDatePicker AriaLabel=""Date within the years around now"" MinDate=""DateTimeOffset.Now.AddYears(-5)"" MaxDate=""DateTimeOffset.Now.AddYears(1)"" />
 
 <BitDatePicker Label=""DisablePast (from today on)"" DisablePast />
 <BitDatePicker Label=""DisableFuture (up to today)"" DisableFuture />";
@@ -214,7 +214,7 @@ private DateTimeOffset? selectedDate = new DateTimeOffset(2020, 1, 17, 0, 0, 0, 
                TimePickerDecreaseMinuteTitle=""کاهش دقیقه"" />";
 
     private readonly string example11RazorCode = @"
-<BitDatePicker @bind-Value=""@timeZoneDate1"" ShowTimePicker />
+<BitDatePicker AriaLabel=""Date and time in the local time zone"" @bind-Value=""@timeZoneDate1"" ShowTimePicker />
 <div>Selected date: @timeZoneDate1?.ToString()</div>
 
 @{
@@ -227,7 +227,7 @@ private DateTimeOffset? selectedDate = new DateTimeOffset(2020, 1, 17, 0, 0, 0, 
 }
 @if (timeZoneInfo is not null) {
     <div>""@timeZoneInfo.Id"" TimeZone:</div><br/>
-    <BitDatePicker TimeZone=""timeZoneInfo"" @bind-Value=""@timeZoneDate2"" ShowTimePicker />
+    <BitDatePicker AriaLabel=""Date and time in the chosen time zone"" TimeZone=""timeZoneInfo"" @bind-Value=""@timeZoneDate2"" ShowTimePicker />
     <div>Selected date: @timeZoneDate2?.ToString()</div>
 }";
     private readonly string example11CsharpCode = @"
@@ -692,7 +692,7 @@ private readonly List<IBitComponentParams> datePickerParams =
         z-index: 1;
         padding: 0;
         font-size: 1rem;
-        color: darkgray;
+        color: dimgray;
         position: absolute;
         transform-origin: top left;
         transform: translate(0, 22px) scale(1);
@@ -792,12 +792,12 @@ private readonly List<IBitComponentParams> datePickerParams =
 </style>
 
 
-<BitDatePicker Style=""margin: 1rem; box-shadow: dodgerblue 0 0 1rem;"" />
+<BitDatePicker AriaLabel=""Styled date"" Style=""margin: 1rem; box-shadow: dodgerblue 0 0 1rem;"" />
 
-<BitDatePicker Class=""custom-class"" />
+<BitDatePicker AriaLabel=""Classed date"" Class=""custom-class"" />
 
 
-<BitDatePicker ShowTimePicker
+<BitDatePicker AriaLabel=""Date and time"" ShowTimePicker
                Styles=""@(new() { Root = ""margin-inline: 1rem;"",
                                  Focused = ""--focused-background: #b2b2b25a;"",
                                  Input = ""padding: 0.5rem;"",
@@ -842,5 +842,5 @@ private readonly DateTimeOffset[] highlightedDates =
 ];";
 
     private readonly string example28RazorCode = @"
-<BitDatePicker Dir=""BitDir.Rtl"" />";
+<BitDatePicker AriaLabel=""تاریخ"" Dir=""BitDir.Rtl"" />";
 }

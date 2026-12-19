@@ -29,11 +29,11 @@
             deltas its transport streams; render it yourself to show a part anywhere else. It needs the part and the message the
             part belongs to, whose citations the markers resolve against. It does not listen to the part itself: it renders the
             part as it stands each time its parent renders it, so whatever appends to a part re-renders its parent - inside a chat
-            that is the <BitLink Href="/components/ai/messagepartview">BitAiMessagePartView</BitLink> of the part, which follows
+            that is the <BitLink Underlined Href="/components/ai/messagepartview">BitAiMessagePartView</BitLink> of the part, which follows
             it; on a page of your own, the page (the Streaming example below does it through a
             <BitLink Href="/components/ai/optionsprovider#render-scheduler">BitAiRenderScheduler</BitLink>). Two of the AI options
             reach it: <b>InlineCitations</b> (the citation markers) and <b>ShowStreamingCaret</b> (the caret), set for a region with a
-            <BitLink Href="/components/ai/optionsprovider">BitAiOptionsProvider</BitLink>. Model output is untrusted: the Markdown is
+            <BitLink Underlined Href="/components/ai/optionsprovider">BitAiOptionsProvider</BitLink>. Model output is untrusted: the Markdown is
             rendered by a BitAiMarkdownView, which escapes raw HTML and neutralises script URLs (see
             <BitLink Href="/components/ai/markdownview">AiMarkdownView</BitLink>). See it at work in the
             <BitLink Href="/ai/scenarios/streaming">Streaming</BitLink> and <BitLink Href="/ai/scenarios/citations">Citations</BitLink>
@@ -71,12 +71,12 @@
         <DemoExample Title="Citations" RazorCode="@example3RazorCode" CsharpCode="@example3CsharpCode" Id="example3">
             <div>
                 A citation of the message anchored to the part (<b>StartIndex</b> / <b>EndIndex</b> of its text, and its <b>PartId</b>
-                - see <BitLink Href="/components/ai/citationmarker#citation">BitAiCitation</BitLink>) is drawn as a numbered chip where its
+                - see <BitLink Underlined Href="/components/ai/citationmarker#citation">BitAiCitation</BitLink>) is drawn as a numbered chip where its
                 span ends, numbered as the message numbers it. <b>OnCitationClick</b> is raised when the user activates one. The second
                 citation of this message ends inside a code span, so it gets no marker - a source list under the message still
                 lists it. A span the streamed text has not reached yet gets its marker once it has. <b>BitAiUiOptions.InlineCitations</b>
                 turns the markers off for every part at once (see the Basic example of
-                <BitLink Href="/components/ai/optionsprovider">AiOptionsProvider</BitLink>).
+                <BitLink Underlined Href="/components/ai/optionsprovider">AiOptionsProvider</BitLink>).
             </div>
             <br />
             <BitAiTextPartView Part="citedPart" Message="citedMessage" OnCitationClick="(BitAiCitation citation) => clickedSource = citation.Source.Title" />
@@ -116,12 +116,12 @@
                 <BitAiTextPartView Part="stylePart" Message="styleMessage" Class="custom-class" />
                 <br />
                 <BitAiTextPartView Part="stylePart" Message="styleMessage"
-                                   Styles="@(new() { Markdown = new() { Markdown = new() { InlineCode = "color: tomato;", Link = "color: mediumseagreen;" } } })" />
+                                   Styles="@(new() { Markdown = new() { Markdown = new() { InlineCode = "color: #b33a1a;", Link = "color: #27764a;" } } })" />
                 <br />
                 <BitAiTextPartView Part="stylePart" Message="styleMessage"
                                    Classes="@(new() { Root = "custom-root", Markdown = new() { Markdown = new() { Paragraph = "custom-paragraph" } } })" />
                 <br />
-                <div style="--bit-AiMarkdownView-link-color: hotpink; --bit-AiMarkdownView-code-background: #fde68a; --bit-AiMarkdownView-code-color: #78350f;">
+                <div style="--bit-AiMarkdownView-link-color: #c2185b; --bit-AiMarkdownView-code-background: #fde68a; --bit-AiMarkdownView-code-color: #78350f;">
                     <BitAiTextPartView Part="stylePart" Message="styleMessage" />
                 </div>
             </div>

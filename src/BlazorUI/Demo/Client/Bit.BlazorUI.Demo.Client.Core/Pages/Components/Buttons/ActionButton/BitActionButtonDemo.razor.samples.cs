@@ -411,7 +411,7 @@ private readonly BitActionButtonParams[] actionButtonParams =
     Error
 </BitActionButton>
 
-<div style=""background:var(--bit-clr-fg-ter);padding:1rem"">
+<div style=""background:var(--bit-clr-bg-sec);padding:1rem"">
     <BitActionButton Color=""BitColor.PrimaryBackground"" IconName=""@BitIconName.ColorSolid"">
         PrimaryBackground
     </BitActionButton>

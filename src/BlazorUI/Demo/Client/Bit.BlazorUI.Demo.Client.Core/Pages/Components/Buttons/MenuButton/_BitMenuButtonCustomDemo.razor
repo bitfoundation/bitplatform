@@ -240,7 +240,7 @@
     <div>HeaderTemplate</div>
     <BitMenuButton Items="basicCustoms" NameSelectors="nameSelectors">
         <HeaderTemplate>
-            <div style="font-weight: bold; color: #d13438;">
+            <div style="font-weight: bold; color: var(--bit-clr-pri-text);">
                 Custom Header!
             </div>
         </HeaderTemplate>
@@ -705,7 +705,7 @@
                        Color="BitColor.Error" Split />
     </div>
     <br /><br />
-    <div style="background:var(--bit-clr-fg-sec);padding:1rem">
+    <div style="background:var(--bit-clr-bg-sec);padding:1rem">
         <div class="example-content">
             <BitMenuButton Text="PrimaryBackground" Items="basicCustoms" NameSelectors="nameSelectors"
                            Variant="BitVariant.Fill" Color="BitColor.PrimaryBackground" />
@@ -1016,7 +1016,7 @@
                        Color="BitColor.Error" Disabled Split />
     </div>
     <br /><br />
-    <div style="background:var(--bit-clr-fg-sec);padding:1rem">
+    <div style="background:var(--bit-clr-bg-sec);padding:1rem">
         <div class="example-content">
             <BitMenuButton Text="PrimaryBackground" Items="basicCustoms" NameSelectors="nameSelectors"
                            Variant="BitVariant.Fill" Color="BitColor.PrimaryBackground" Disabled />
@@ -1304,8 +1304,8 @@
         <BitMenuButton Text="Styles" Items="basicCustoms" IconName="@BitIconName.Brush" NameSelectors="nameSelectors"
                        Styles="@(new()
                        {
-                           Root = "--button-background: tomato; background: var(--button-background); border-color: var(--button-background); border-radius: 0.25rem;",
-                           Opened = "--button-background: orangered;",
+                           Root = "--button-background: #ce1f00; background: var(--button-background); border-color: var(--button-background); border-radius: 0.25rem;",
+                           Opened = "--button-background: #b33000;",
                            OperatorButton = "background: var(--button-background);",
                            ItemButton = "background: lightcoral;",
                            Callout = "border-radius: 0.25rem; box-shadow: lightgray 0 0 0.5rem;"
@@ -1363,4 +1363,4 @@
             Fragment = (item => @<div class="item-template-box" style="color:red">@item.Name (@item.Id)</div>)
         }
     ];
-}
+}

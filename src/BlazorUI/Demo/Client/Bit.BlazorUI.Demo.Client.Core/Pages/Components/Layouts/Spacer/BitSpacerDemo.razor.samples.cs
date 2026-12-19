@@ -23,11 +23,11 @@ public partial class BitSpacerDemo
 
 
 <div class=""demo-row"">
-    <BitButton Variant=""BitVariant.Text"" IconName=""@BitIconName.GlobalNavButton"" />
+    <BitButton Variant=""BitVariant.Text"" IconName=""@BitIconName.GlobalNavButton"" AriaLabel=""Menu"" />
     <BitSpacer />
     <BitText Typography=""BitTypography.H6"">Title</BitText>
     <BitSpacer />
-    <BitButton Variant=""BitVariant.Text"" IconName=""@BitIconName.Contact"" />
+    <BitButton Variant=""BitVariant.Text"" IconName=""@BitIconName.Contact"" AriaLabel=""Profile"" />
 </div>
 
 <div class=""demo-row"">

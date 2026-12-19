@@ -72,6 +72,19 @@ public class BitVirtualKeyboardTests : BunitTestContext
     }
 
     [TestMethod]
+    public void TheHintOfAKeyShouldBeInItsName()
+    {
+        var component = RenderComponent<BitVirtualKeyboard>(p => p.Add(c => c.Layout, BitVirtualKeyboardLayouts.Phone));
+
+        var two = component.FindAll("button.bit-vkb-key").Single(b => b.QuerySelector(".bit-vkb-hnt")?.TextContent == "ABC");
+
+        // The hint is text the key shows, so the name holds it after the label, in the order the key shows them
+        // (Label in Name, WCAG 2.5.3), and the two are kept apart in the text a reader collects off the key.
+        Assert.AreEqual("2 ABC", two.GetAttribute("aria-label"));
+        Assert.AreEqual("2 ABC", System.Text.RegularExpressions.Regex.Replace(two.TextContent, @"\s+", " ").Trim());
+    }
+
+    [TestMethod]
     public void ModifierKeysShouldBeTogglesAndTheOthersNot()
     {
         var component = RenderComponent<BitVirtualKeyboard>(p => p.Add(c => c.Layout, Small()));

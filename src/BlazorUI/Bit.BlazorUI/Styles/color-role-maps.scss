@@ -15,7 +15,11 @@
  *   - kind "semantic": pri/sec/ter/inf/suc/wrn/swr/err - accent roles with a dedicated on-color.
  *   - kind "surface":  pbg/sbg/tbg (backgrounds), pfg/sfg/tfg (foregrounds), pbr/sbr/tbr
  *     (borders) - neutral families whose "on" slot is the cross-family contrast color
- *     (fg-pri over backgrounds/borders, bg-pri over foregrounds).
+ *     (fg-pri over backgrounds and the secondary and tertiary borders, bg-pri over foregrounds and
+ *     the primary border). The primary border is the mid tone a hairline needs to stand 3:1 off the
+ *     page (WCAG 1.4.11), and a mid tone is one the primary foreground does not reach 4.5:1 on - 3.5:1
+ *     under every packaged preset, less still on its hover and pressed fills - while the page's own
+ *     color does, so text on a primary border fill is drawn in that.
  *
  * Slots: main, on, hover, active, dark, dark-hover, dark-active, light, light-hover,
  * light-active, dis, dis-text, focus, fg, tint. All slots are defined for every role, so component
@@ -27,7 +31,8 @@
  * to be a fill. A foreground role (pfg/sfg/tfg) is a text color already, so its fg is simply its
  * main. A background or border role (pbg/sbg/tbg/pbr/sbr/tbr) is not: its main read as text on the
  * page is the page's own color (invisible) or a hairline's (far under the 4.5:1 of WCAG 1.4.3), so
- * its fg is its on color, the text that role is already paired with. The label of an unfilled
+ * its fg is the primary foreground, the text the page itself is written in (which is also its on
+ * color, the primary border's aside). The label of an unfilled
  * control reads it through role-text() below, which differs from it for the primary role alone.
  *
  * `tint` is the role laid over a surface as a faint wash rather than as a fill - the surface of a
@@ -290,7 +295,7 @@ $bit-color-roles: (
     pbr: (
         kind: surface,
         main: $clr-brd-pri,
-        on: $clr-fg-pri,
+        on: $clr-bg-pri,
         hover: $clr-brd-pri-hover,
         active: $clr-brd-pri-active,
         dark: $clr-brd-pri-dark,

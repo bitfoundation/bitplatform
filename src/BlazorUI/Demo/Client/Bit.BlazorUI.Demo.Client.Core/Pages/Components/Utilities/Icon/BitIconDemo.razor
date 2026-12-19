@@ -17,7 +17,7 @@
           GitHubDemoUrl="Utilities/Icon/BitIconDemo.razor">
     <DemoExample Title="Basic" RazorCode="@example1RazorCode" Id="example1">
         <div>
-            <b>IconName</b> names a glyph of the built-in set (all of them are on the <BitLink Href="/iconography">iconography page</BitLink>).
+            <b>IconName</b> names a glyph of the built-in set (all of them are on the <BitLink Underlined Href="/iconography">iconography page</BitLink>).
             <b>Disabled</b> draws it in the disabled color.
         </div>
         <br /><br />
@@ -160,7 +160,7 @@
             <b>OnClick</b> makes the icon a button: a tab stop with a focus ring, hover and pressed states, Enter and Space, and a pointer
             target grown to 24&times;24px without growing the icon. Name it with an <b>AriaLabel</b> or a <b>Title</b>; a toggle also takes an
             <code>aria-pressed</code>. A disabled one leaves the tab order but keeps its <b>Title</b> tooltip. For anything more than an icon,
-            use a <BitLink Href="/components/button">BitButton</BitLink>.
+            use a <BitLink Underlined Href="/components/button">BitButton</BitLink>.
         </div>
         <br /><br />
         <div class="example-content">
@@ -230,7 +230,7 @@
             An unnamed icon is decorative: <code>aria-hidden</code>, skipped by screen readers - right beside a label that says the same.
             <b>AriaLabel</b>, <b>Title</b> (also a native tooltip) or your own <code>aria-labelledby</code> names it with the <code>img</code> role.
             A native tooltip never shows for keyboard or touch users: for text meant to be read, give the icon a <b>TabIndex</b> and wrap it in a
-            <BitLink Href="/components/tooltip">BitTooltip</BitLink>. A focusable icon is never hidden and gets the themed focus ring - so
+            <BitLink Underlined Href="/components/tooltip">BitTooltip</BitLink>. A focusable icon is never hidden and gets the themed focus ring - so
             name it too: only a glyph with a name of its own (an <b>IconName</b>, a ligature) falls back to that name.
             Ligature icons are marked <code>translate="no"</code>; forced-colors mode keeps variants and the disabled state visible.
         </div>
@@ -319,7 +319,7 @@
             <BitIcon Icon="@BitIconInfo.Ms("home")" />
             <BitIcon Icon="@BitIconInfo.Ms("favorite")" Color="BitColor.Error" />
             <BitIcon Icon="@BitIconInfo.Ms("settings")" Animation="BitIconAnimation.Spin" />
-            <BitIcon Icon="@BitIconInfo.Ms("rocket_launch")" Color="BitColor.Secondary" />
+            <BitIcon Icon="@BitIconInfo.Ms("rocket_launch")" Color="BitColor.Primary" />
         </div>
         <br />
         <div>IconResolver (plain names read as FontAwesome ones; Accept falls through to the built-in set)</div>

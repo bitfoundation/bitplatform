@@ -174,6 +174,35 @@ public class BitKanbanTests : BitSortableTestContext
     }
 
     [TestMethod]
+    public void ABoardWhoseCardsAreNoTabStops_IsOneItself_SoTheKeyboardCanScrollIt()
+    {
+        // A board the user can drag on has cards to tab to, and takes no tab stop of its own.
+        var enabled = RenderBoard(Cards());
+        Assert.IsFalse(enabled.Find(".bit-kbn").HasAttribute("tabindex"));
+
+        // Disabled, its cards are no tab stops: the board, which scrolls the columns sideways, takes one.
+        var disabled = RenderBoard(Cards(), p => p.Add(c => c.Disabled, true));
+        Assert.AreEqual("0", disabled.Find(".bit-kbn").GetAttribute("tabindex"));
+
+        // Under a search box the body is what scrolls, so the body takes it.
+        var searchable = RenderBoard(Cards(), p =>
+        {
+            p.Add(c => c.Disabled, true);
+            p.Add(c => c.ShowSearchBox, true);
+        });
+        Assert.IsFalse(searchable.Find(".bit-kbn").HasAttribute("tabindex"));
+        Assert.AreEqual("0", searchable.Find(".bit-kbn-bdy").GetAttribute("tabindex"));
+
+        // An app's TabIndex wins on the board.
+        var own = RenderBoard(Cards(), p =>
+        {
+            p.Add(c => c.Disabled, true);
+            p.Add(c => c.TabIndex, "-1");
+        });
+        Assert.AreEqual("-1", own.Find(".bit-kbn").GetAttribute("tabindex"));
+    }
+
+    [TestMethod]
     public async Task ADisabledBoard_OrAReadOnlyList_MovesNoCard()
     {
         var cards = Cards();

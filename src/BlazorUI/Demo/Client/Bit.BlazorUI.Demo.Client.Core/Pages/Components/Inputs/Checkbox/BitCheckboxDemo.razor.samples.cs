@@ -76,7 +76,7 @@ public partial class BitCheckboxDemo
 
 <BitCheckbox Label=""I accept the terms"">
     <DescriptionTemplate>
-        Read the <BitLink Href=""/components/checkbox"">full agreement</BitLink> before you agree.
+        Read the <BitLink Underlined Href=""/components/checkbox"">full agreement</BitLink> before you agree.
     </DescriptionTemplate>
 </BitCheckbox>";
 
@@ -283,7 +283,7 @@ private void HandleOnChanging(BitCheckboxChangeArgs args)
 
 <BitCheckbox Required>
     <LabelTemplate>
-        I accept the <BitLink Href=""/components/checkbox"">terms</BitLink>
+        I accept the <BitLink Underlined Href=""/components/checkbox"">terms</BitLink>
     </LabelTemplate>
 </BitCheckbox>";
 
@@ -370,8 +370,10 @@ private void HandleInvalidSubmit()
 <BitCheckbox Label=""Disabled but still reachable"" Disabled AllowDisabledFocus />
 
 
-<BitCheckbox Label=""Item 3"" AriaSetSize=""10"" AriaPositionInSet=""3"" />
-<BitCheckbox Label=""Item 4"" AriaSetSize=""10"" AriaPositionInSet=""4"" />
+<div role=""list"">
+    <div role=""listitem"" aria-setsize=""10"" aria-posinset=""3""><BitCheckbox Label=""Item 3"" /></div>
+    <div role=""listitem"" aria-setsize=""10"" aria-posinset=""4""><BitCheckbox Label=""Item 4"" /></div>
+</div>
 
 
 <BitCheckbox Label=""Select all fruits"" AriaControls=""fruits"" Indeterminate />
@@ -657,7 +659,7 @@ private readonly BitCheckboxParams[] checkboxParams =
 
     .custom-label {
         font-weight: bold;
-        color: lightseagreen;
+        color: #006b65;
     }
 
     .custom-icon {
@@ -687,7 +689,7 @@ private readonly BitCheckboxParams[] checkboxParams =
 </style>
 
 
-<BitCheckbox Label=""Styled checkbox"" Style=""color: dodgerblue; text-shadow: lightskyblue 0 0 1rem;"" />
+<BitCheckbox Label=""Styled checkbox"" Style=""color: #0d5aa7; text-shadow: lightskyblue 0 0 1rem;"" />
 
 <BitCheckbox Label=""Classed checkbox"" Class=""custom-class"" />
 

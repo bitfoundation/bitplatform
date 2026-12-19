@@ -147,7 +147,7 @@ private readonly BitAiDataTableParams[] dataTableParams =
 
 <BitAiDataTable Rows="models" Classes="@(new() { Root = "custom-table", Row = "custom-table-row" })" />
 
-<div style="--bit-AiDataTable-header-background: #d2691e; --bit-AiDataTable-header-color: white; --bit-AiDataTable-cell-padding: 0.25rem 0.5rem; --bit-AiDataTable-divider-color: #d2691e">
+<div style="--bit-AiDataTable-header-background: #a0521a; --bit-AiDataTable-header-color: white; --bit-AiDataTable-cell-padding: 0.25rem 0.5rem; --bit-AiDataTable-divider-color: #d2691e">
     <BitAiDataTable Rows="models" />
 </div>
 """;

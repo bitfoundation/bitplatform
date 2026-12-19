@@ -713,17 +713,20 @@ public class BitNavBarE2ETests : E2ETestBase
         await Expect(badge).ToHaveAttributeAsync("aria-hidden", "true");
         await Expect(badge).ToHaveCSSAsync("position", "absolute");
         await Expect(badge).ToHaveCSSAsync("background-color", await ResolveColorAsync("var(--bit-clr-err)"));
-        await Expect(inbox).ToHaveAttributeAsync("aria-label", "Inbox (12)");
+        // Hidden where it is drawn, the count is read out of a visually hidden copy after the text the item is named by.
+        await Expect(inbox).ToHaveAccessibleNameAsync("Inbox (12)");
 
         var icon = await BoxAsync(inbox.Locator(".bit-nbr-ico"));
         var badgeBox = await BoxAsync(badge);
         Assert.IsTrue(badgeBox.X > icon.X && badgeBox.Y < icon.Y + icon.Height / 2, "The badge overlaps the top end of the icon.");
 
-        await Expect(Item("nbr-badge", "Chat")).ToHaveAttributeAsync("aria-label", "Chat (3 unread chats)");
+        var chat = Item("nbr-badge", "Chat");
+        await Expect(chat).Not.ToHaveAttributeAsync("aria-label", new Regex(".*"));
+        await Expect(chat).ToHaveAccessibleNameAsync("Chat (3 unread chats)");
 
         var alerts = Item("nbr-badge", "Alerts");
         await Expect(alerts.Locator(".bit-nbr-bdg.bit-nbr-bdt")).ToHaveTextAsync("");
-        await Expect(alerts).ToHaveAttributeAsync("aria-label", "Alerts (New alerts)");
+        await Expect(alerts).ToHaveAccessibleNameAsync("Alerts (New alerts)");
         var dot = await BoxAsync(alerts.Locator(".bit-nbr-bdt"));
         Assert.AreEqual(dot.Width, dot.Height, 0.5);
         Assert.IsTrue(dot.Height < badgeBox.Height);
@@ -736,7 +739,7 @@ public class BitNavBarE2ETests : E2ETestBase
         await Expect(noIcon.Locator(".bit-nbr-icc")).ToHaveClassAsync(HasClass("bit-nbr-nic"));
         await Expect(noIcon.Locator(".bit-nbr-bdg")).ToHaveCSSAsync("position", "static");
 
-        await Expect(Item("nbr-badge", "Named")).ToHaveAttributeAsync("aria-label", "Custom (1)");
+        await Expect(Item("nbr-badge", "Named")).ToHaveAttributeAsync("aria-label", "Custom, 1");
     }
 
     // ---- Templates ----
