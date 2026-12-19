@@ -1,5 +1,6 @@
 ﻿using Bit.Bmotion.Tests.TestInfra;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.JSInterop;
 
 namespace Bit.Bmotion.Tests.Services;
 
@@ -34,12 +35,12 @@ public class ServiceRegistrationTests
     }
 
     [TestMethod]
-    public void AddBitBmotionServices_UsesTheRealBridge()
+    public async Task AddBitBmotionServices_UsesTheRealBridge()
     {
-        var services = new ServiceCollection();
-        services.AddBitBmotionServices();
+        await using var app = new ServiceCollection().AddSingleton<IJSRuntime>(new NoJSRuntime()).AddBitBmotionServices().BuildServiceProvider();
+        await using var scope = app.CreateAsyncScope();
 
-        Assert.AreEqual(typeof(BmotionInterop), services.Single(d => d.ServiceType == typeof(IBmotionInterop)).ImplementationType);
+        Assert.IsInstanceOfType<BmotionInterop>(scope.ServiceProvider.GetRequiredService<IBmotionInterop>());
     }
 
     [TestMethod]
@@ -73,5 +74,12 @@ public class ServiceRegistrationTests
         Assert.IsNotNull(ctx.Services.GetRequiredService<BmotionLayoutRegistry>());
         Assert.IsNotNull(ctx.Services.GetRequiredService<BmotionPrerenderState>());
         Assert.IsTrue(ctx.Services.GetRequiredService<BmotionCapabilities>().SupportsFrameLoop, "capabilities read the fake bridge");
+    }
+
+    private sealed class NoJSRuntime : IJSRuntime
+    {
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) => throw new NotSupportedException();
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) => throw new NotSupportedException();
     }
 }
