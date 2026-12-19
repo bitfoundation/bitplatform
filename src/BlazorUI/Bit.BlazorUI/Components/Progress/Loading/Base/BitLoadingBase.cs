@@ -52,7 +52,7 @@ public abstract class BitLoadingBase : BitComponentBase
     public BitLoadingParams? CascadingParameters { get; set; }
 
     // Whatever is cascaded under the name the params object is read by: the scope of the nearest BitParams listing it,
-    // or a params object of the app's own - whichever of the two is nearer (see BitComponentBase.TakeParamsFromScope).
+    // or a params object of the app's own - whichever of the two is nearer (see BitComponentBase.TakeParams).
     [CascadingParameter(Name = BitLoadingParams.ParamName)]
     private object? CascadingParametersCascade { get; set; }
 
@@ -428,10 +428,7 @@ public abstract class BitLoadingBase : BitComponentBase
 
     private protected override void TakeParamsFromScope()
     {
-        if (CascadingParametersCascade is BitParamsScope scope && scope.TryGet(BitLoadingParams.ParamName, static p => p is BitLoadingParams, out var value))
-        {
-            CascadingParameters = (BitLoadingParams?)value;
-        }
+        CascadingParameters = (BitLoadingParams?)TakeParams(CascadingParametersCascade, CascadingParameters, BitLoadingParams.ParamName, static p => p is BitLoadingParams);
     }
 
     /// <summary>

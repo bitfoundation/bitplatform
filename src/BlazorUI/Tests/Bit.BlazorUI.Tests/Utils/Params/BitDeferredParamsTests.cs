@@ -329,7 +329,7 @@ public class BitDeferredParamsTests : BunitTestContext
 
     private static BitParamsScope ScopeOf(IRenderedComponent<BitParams> component)
     {
-        return (BitParamsScope)component.FindComponent<BitCascadingValueProvider>().Instance.Values!.Single(v => v.Name is null).Value!;
+        return (BitParamsScope)component.FindComponent<BitCascadingValueProvider>().Instance.Values!.Single(v => v.Name is null && v.ValueType == typeof(BitParamsScope)).Value!;
     }
 
     private static void TwoButtons(RenderTreeBuilder builder)

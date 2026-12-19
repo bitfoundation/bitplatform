@@ -449,19 +449,18 @@ namespace {namespaceName}
 
         if (paramsCascade is { } taken)
         {
-            // The scope is the nearer only when it came through that property: then the params object is the one it
-            // holds for the name, or - when no BitParams of its chain lists one this class can read - whatever CascadingValue
-            // of the app's own farther up the pass above assigned. Any other value there is the app's own, which the pass
-            // above assigned to the params property too.
+            // A BitParams is the nearer only when its scope came through that property, or nothing did: then the params
+            // object is the one in effect for the name under the nearest BitParams - which also covers a name it started
+            // listing after the component was created, and cascades no scope under - or, when none of its chain lists one
+            // this class can read, whatever CascadingValue of the app's own farther up the pass above assigned. Any other
+            // value there is the app's own, which the pass above assigned to the params property too (see
+            // BitComponentBase.TakeParams).
             builder.AppendLine("");
             builder.AppendLine($@"        [global::System.Diagnostics.DebuggerNonUserCode]
         [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
         private protected override void TakeParamsFromScope()
         {{
-            if ({paramsCascadeName} is global::Bit.BlazorUI.BitParamsScope __scope && __scope.TryGet({SymbolDisplay.FormatLiteral(taken.CascadedParamsName!, quote: true)}, static p => p is {taken.CascadedParamsTypeName}, out var __value))
-            {{
-                {taken.PropertyName} = ({taken.PropertyType})__value;
-            }}
+            {taken.PropertyName} = ({taken.PropertyType})TakeParams({paramsCascadeName}, {taken.PropertyName}, {SymbolDisplay.FormatLiteral(taken.CascadedParamsName!, quote: true)}, static p => p is {taken.CascadedParamsTypeName});
         }}");
         }
 

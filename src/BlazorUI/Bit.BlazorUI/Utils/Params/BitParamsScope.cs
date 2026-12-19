@@ -33,6 +33,9 @@ public sealed class BitParamsScope
     private static readonly ConcurrentDictionary<Type, PropertyInfo[]?> _copyablePropertiesCache = new();
     private static readonly ConcurrentDictionary<Type, PropertyInfo[]?> _snapshotPropertiesCache = new();
 
+    // What TypedKeysOfTheChain answers for a chain that lists no params object of an app's own type, which is read only.
+    private static readonly List<BitParamsKey> _noTypedKeys = [];
+
     // Every merged copy a scope has made. Nothing but a scope ever holds one to change it, so the same copy always
     // carries the same values - down into its nested objects, since a change made to one of those in place makes
     // the next scope take a new copy. A component that is handed one can tell a change by the reference alone.
@@ -43,14 +46,20 @@ public sealed class BitParamsScope
     private readonly BitParamsScope? _parent;
 
     // The scope of the nearest BitParams ancestor, isolated or not, which an isolated one still reads the names off
-    // that it hides from its content.
-    private readonly BitParamsScope? _ancestor;
+    // that it hides from its content. An isolated scope takes nothing else from it, so it is kept, and pointed at the
+    // new one, when its ancestors create another scope that lists the very same (see IsCreatedFrom).
+    private BitParamsScope? _ancestor;
 
     // What each params object the scope was created from held then, in the order they were listed. A merged copy is
     // only shallow, so a nested object - a ClassStyles, an icon, a list - is the very one the markup holds, and a
     // change made to it in place shows in the copy too. What every params object held is therefore taken apart now,
     // while it can still be told apart from what it holds later.
     private readonly List<object?> _inputs;
+
+    // What each params object the scope was created from is, in the order they were listed: its name, and its type - or,
+    // for a deferred one, the very object, as its type is not known before it is made. It is all an isolated scope below
+    // reads off this one: which names and types it hides.
+    private readonly List<(string? Name, object Kind)> _shape;
 
     // The params objects the scope lists, by the name they are read by.
     private readonly Dictionary<string, NameGroup> _named;
@@ -62,6 +71,7 @@ public sealed class BitParamsScope
 
     private BitParamsScope(BitParamsScope? ancestor,
                            List<object?> inputs,
+                           List<(string? Name, object Kind)> shape,
                            Dictionary<string, NameGroup> named,
                            NameGroup? unnamed,
                            List<BitParamsKey> ownTypedKeys,
@@ -70,6 +80,7 @@ public sealed class BitParamsScope
         _ancestor = ancestor;
         _parent = isIsolated ? null : ancestor;
         _inputs = inputs;
+        _shape = shape;
         _named = named;
         _unnamed = unnamed;
         OwnTypedKeys = ownTypedKeys;
@@ -85,7 +96,7 @@ public sealed class BitParamsScope
 
     /// <summary>
     /// The params objects of an app's own type the scope lists as they are - not in a <see cref="BitDeferredParams"/> -
-    /// one key a type and name, in the order they were first listed. A type is an app's own when the source generator
+    /// one key a type and name, in the order each was last listed. A type is an app's own when the source generator
     /// of the packages did not write its snapshot: a type of the app, or one it derived from a type of the packages.
     /// Each reaches the components reading it through a CascadingValue of its own type, as every params object once did,
     /// so a component of the app reads it by its cascading parameter whatever it derives from.
@@ -175,17 +186,49 @@ public sealed class BitParamsScope
 
     /// <summary>
     /// The keys of the params objects of an app's own type this scope and the scopes of its ancestors list, isolated
-    /// from them or not.
+    /// from them or not, in the order their CascadingValues are nested in, the outermost first: the farthest
+    /// <see cref="BitParams"/> first, and of one <see cref="BitParams"/> the one listed last innermost. A key more than
+    /// one of them lists goes where the nearest one puts it. A component of the app reading a type that more than one
+    /// key's type can be read as then gets the CascadingValue of the nearest <see cref="BitParams"/>, and of its keys the
+    /// one listed last - the very one the scope would hand it.
     /// </summary>
-    internal IEnumerable<BitParamsKey> TypedKeysOfTheChain()
+    internal List<BitParamsKey> TypedKeysOfTheChain()
     {
+        List<BitParamsKey>? keys = null;
+        List<BitParamsScope>? scopes = null;
+
         for (var scope = this; scope is not null; scope = scope._ancestor)
         {
-            foreach (var key in scope.OwnTypedKeys)
+            if (scope.OwnTypedKeys.Count > 0) (scopes ??= []).Add(scope);
+        }
+
+        if (scopes is null) return _noTypedKeys;
+
+        for (var i = scopes.Count - 1; i >= 0; i--)
+        {
+            foreach (var key in scopes[i].OwnTypedKeys)
             {
-                yield return key;
+                keys ??= [];
+                keys.Remove(key);
+                keys.Add(key);
             }
         }
+
+        return keys!;
+    }
+
+    /// <summary>
+    /// Whether the given scope is this one or the scope of one of its <see cref="BitParams"/> ancestors, isolated from
+    /// them or not.
+    /// </summary>
+    internal bool Reaches(BitParamsScope scope)
+    {
+        for (var current = this; current is not null; current = current._ancestor)
+        {
+            if (ReferenceEquals(current, scope)) return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -223,6 +266,7 @@ public sealed class BitParamsScope
     {
         var basisScope = isolated ? null : parent;
         var inputs = new List<object?>();
+        var shape = new List<(string? Name, object Kind)>();
         var named = new Dictionary<string, NameGroup>(StringComparer.OrdinalIgnoreCase);
         var typedKeys = new List<BitParamsKey>();
         NameGroup? unnamed = null;
@@ -240,11 +284,15 @@ public sealed class BitParamsScope
 
             name = string.IsNullOrWhiteSpace(name) ? null : name;
 
+            shape.Add((name, item is BitDeferredParams ? item : item.GetType()));
+
             if (isGenerated is false && item is not BitDeferredParams)
             {
                 var key = new BitParamsKey(item.GetType(), name);
 
-                if (typedKeys.Contains(key) is false) typedKeys.Add(key);
+                // The one listed last is the one the scope hands out of the types a component can read, so it goes last.
+                typedKeys.Remove(key);
+                typedKeys.Add(key);
             }
 
             NameGroup group;
@@ -271,7 +319,7 @@ public sealed class BitParamsScope
             }
         }
 
-        return new(parent, inputs, named, unnamed, typedKeys, isolated);
+        return new(parent, inputs, shape, named, unnamed, typedKeys, isolated);
     }
 
     /// <summary>
@@ -287,12 +335,19 @@ public sealed class BitParamsScope
     /// components under it. Only the params objects listed are taken apart for it, and nothing is merged: the
     /// ancestors' scope stays the very same object for as long as what it carries stays the same.
     /// </summary>
+    /// <remarks>
+    /// An isolated scope takes no params object from its ancestors, only the names and the types they list, which it
+    /// hides from its content. Another ancestors' scope listing the very same names and types therefore changes nothing
+    /// under it: the scope is kept, and points at that one from then on, so that a change farther up - which an
+    /// isolated <see cref="BitParams"/> is there to keep out - renders nothing under it again.
+    /// </remarks>
     internal bool IsCreatedFrom(BitParamsScope? parent, IEnumerable<IBitComponentParams>? parameters, bool isolated)
     {
         if (isolated != IsIsolated) return false;
 
-        // An isolated scope takes no params object from its ancestors, but still hides theirs by their names.
-        if (ReferenceEquals(parent, _ancestor) is false) return false;
+        var isSameAncestor = ReferenceEquals(parent, _ancestor);
+
+        if (isSameAncestor is false && (isolated is false || ListTheSame(parent, _ancestor) is false)) return false;
 
         var index = 0;
 
@@ -313,7 +368,41 @@ public sealed class BitParamsScope
             index++;
         }
 
-        return index == _inputs.Count;
+        if (index != _inputs.Count) return false;
+
+        if (isSameAncestor is false) _ancestor = parent;
+
+        return true;
+    }
+
+    /// <summary>
+    /// Whether two chains of <see cref="BitParams"/> scopes list the very same names and types, level by level, and
+    /// isolate at the same levels: all an isolated scope below either of them reads off it.
+    /// </summary>
+    private static bool ListTheSame(BitParamsScope? first, BitParamsScope? second)
+    {
+        while (first is not null && second is not null)
+        {
+            if (ReferenceEquals(first, second)) return true;
+
+            if (first.IsIsolated != second.IsIsolated || first._shape.Count != second._shape.Count) return false;
+
+            for (var i = 0; i < first._shape.Count; i++)
+            {
+                var (firstName, firstKind) = first._shape[i];
+                var (secondName, secondKind) = second._shape[i];
+
+                if (string.Equals(firstName, secondName, StringComparison.OrdinalIgnoreCase) is false) return false;
+
+                // A type, or a deferred params object, which stands for whatever it makes and is the same only as itself.
+                if (ReferenceEquals(firstKind, secondKind) is false) return false;
+            }
+
+            first = first._ancestor;
+            second = second._ancestor;
+        }
+
+        return first is null && second is null;
     }
 
 

@@ -29,7 +29,12 @@ made.
 The components of the packages take theirs as before, and so does a component of your own reading a params type of your
 own (`[CascadingParameter(Name = MyParams.ParamName)] MyParams?`): a params object of a type of your own is still
 cascaded as its type, merged. Which of a `BitParams` and a `CascadingValue` of your own named after a params object a
-component takes it from is still decided by which of the two is nearer.
+component takes it from is still decided by which of the two is nearer - except for a params object of the packages
+under a name the `BitParams` starts listing only after its content has rendered: that one reaches the components
+without building them again, so a `CascadingValue` of your own named after it comes first there, wherever it is. List
+the name from the first render (an empty params object will do) to keep the nearer one winning. Listing, or no longer
+listing, a params object of a type of your own builds the content of the `BitParams` again, as listing a new one always
+did: a `CascadingValue` of its type has to be there when a component is created to reach it.
 
 A component of your own that reads a params object of the packages through its cascading parameter
 (`[CascadingParameter(Name = BitButtonParams.ParamName)] BitButtonParams?`), or one handed in a `BitDeferredParams`,

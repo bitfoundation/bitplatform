@@ -1,6 +1,6 @@
 ﻿namespace Bit.BlazorUI;
 
-public abstract partial class BitComponentBase : IBitCascadeTarget
+public abstract partial class BitComponentBase : IBitCascadeTarget, IBitParamsHostReader
 {
     // The map of this component's type, looked up once rather than on every render.
     private BitCascadeMap? _cascadeMap;
@@ -8,6 +8,10 @@ public abstract partial class BitComponentBase : IBitCascadeTarget
 
     // What this component remembers of the params object it takes its defaults from, created with the first one.
     private BitCascadeTracker? _cascadeTracker;
+
+    // What this component remembers of the host of the nearest BitParams, made the first time it reads a name from it
+    // that no CascadingValue of that BitParams carries.
+    private BitParamsHostReader? _paramsHostReader;
 
     // Whether the params object cascaded on the last render is another one than the one before it.
     private bool _isCascadeRenewed;
@@ -20,6 +24,14 @@ public abstract partial class BitComponentBase : IBitCascadeTarget
     /// an object the component already holds.
     /// </summary>
     internal bool IsCascadeRenewed => _isCascadeRenewed;
+
+
+
+    /// <summary>
+    /// The host of the nearest <see cref="BitParams"/>, cascaded fixed, which a component reading a name that
+    /// <see cref="BitParams"/> cascades no scope under takes its params object from (see <see cref="BitParamsHost"/>).
+    /// </summary>
+    [CascadingParameter] private protected BitParamsHost? CascadingParamsHost { get; set; }
 
 
 
@@ -50,6 +62,53 @@ public abstract partial class BitComponentBase : IBitCascadeTarget
     /// to take here.
     /// </summary>
     private protected virtual void TakeParamsFromScope() { }
+
+    /// <summary>
+    /// The params object a component reading one by its name takes, which its <see cref="TakeParamsFromScope"/> assigns
+    /// to its cascading parameter: of what is cascaded under the name, the scope of the nearest <see cref="BitParams"/>
+    /// listing it, or a CascadingValue of the app's own when that is nearer - and, for a name the nearest
+    /// <see cref="BitParams"/> cascades no scope under, the params object in effect under it, which its host tells the
+    /// component of whenever it changes.
+    /// </summary>
+    /// <param name="cascade">What the component got under the name: a scope, a params object of the app's own, or nothing.</param>
+    /// <param name="current">What the component's cascading parameter holds.</param>
+    /// <param name="name">The name the component reads its params object by.</param>
+    /// <param name="canRead">Which params objects the component can read: a static lambda, the same one every time.</param>
+    private protected object? TakeParams(object? cascade, object? current, string name, Func<object, bool> canRead)
+    {
+        // Where every component outside a BitParams stays.
+        if (cascade is null && CascadingParamsHost is null && _paramsHostReader is null) return current;
+
+        return BitParamsHostReader.Take(ref _paramsHostReader, this, CascadingParamsHost, cascade, current, name, canRead);
+    }
+
+    void IBitParamsHostReader.RefreshParamsFromHost()
+    {
+        if (_isInitialized is false || IsDisposing || IsDisposed) return;
+
+        TakeParamsFromScope();
+
+        var restore = RestoreDroppedCascadeParameters();
+        var task = restore.IsCompletedSuccessfully ? RunLifecycleAsync() : SetParametersAfterAsync(restore);
+
+        if (task.IsCompletedSuccessfully) return;
+
+        _ = DispatchRefreshExceptionAsync(task);
+    }
+
+    // A refresh is no pass of the renderer's, which would hand what it throws to the nearest error boundary, so it is
+    // handed there from here.
+    private async Task DispatchRefreshExceptionAsync(Task task)
+    {
+        try
+        {
+            await task;
+        }
+        catch (Exception exception)
+        {
+            await DispatchExceptionAsync(exception);
+        }
+    }
 
     // Asked through HasNotBeenSet, not IsSetByMarkup: a class outside the assemblies that see IsSetByMarkup adds its
     // own parameters by overriding HasNotBeenSet, so only that answer covers them too.
