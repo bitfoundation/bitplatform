@@ -20,7 +20,7 @@ namespace Bit.Blex;
 ///
 /// &lt;BlexView Stores="[Cart, Profile]"&gt; ... &lt;/BlexView&gt;
 /// </code></example>
-public sealed class BlexView : ComponentBase, IDisposable
+public sealed partial class BlexView : ComponentBase, IDisposable
 {
     private readonly List<IBlexStore> _subscribed = [];
     private bool _disposed;

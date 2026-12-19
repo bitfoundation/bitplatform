@@ -9,7 +9,7 @@ namespace Bit.Blow;
 /// them changed - on the WebAssembly interpreter that walk alone is most of a frame. Infrastructure: not meant to be
 /// used directly.
 /// </summary>
-public sealed class BlowRenderGate : ComponentBase
+public sealed partial class BlowRenderGate : ComponentBase
 {
     /// <summary>The content is rendered again whenever this changes, and only then.</summary>
     [Parameter] public int Version { get; set; }

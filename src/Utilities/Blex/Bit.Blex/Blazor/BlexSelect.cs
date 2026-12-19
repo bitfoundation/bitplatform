@@ -25,7 +25,7 @@ namespace Bit.Blex;
 ///     &lt;strong&gt;@total.ToString("C")&lt;/strong&gt;
 /// &lt;/BlexSelect&gt;
 /// </code></example>
-public sealed class BlexSelect<TValue> : ComponentBase, IDisposable
+public sealed partial class BlexSelect<TValue> : ComponentBase, IDisposable
 {
     private IBlexStore? _subscribed;
     private TValue _value = default!;

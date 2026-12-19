@@ -33,7 +33,7 @@ namespace Bit.Blex;
 ///     &lt;CheckoutSteps /&gt;   @* [CascadingParameter] public CheckoutStore Checkout { get; set; } *@
 /// &lt;/BlexScope&gt;
 /// </code></example>
-public sealed class BlexScope<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TStore> : ComponentBase, IDisposable
+public sealed partial class BlexScope<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TStore> : ComponentBase, IDisposable
     where TStore : BlexStoreBase
 {
     private BlexStoreScope<TStore>? _scope;
