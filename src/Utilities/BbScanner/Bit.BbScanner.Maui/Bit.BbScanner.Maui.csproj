@@ -1,6 +1,11 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
     <Import Project="../../../Bit.Build.props" />
+    <Import Project="../../../Toolings/SourceGenerators/Bit.SourceGenerators/buildTransitive/Bit.SourceGenerators.props" />
+
+    <ItemGroup>
+        <ProjectReference Include="../../../Toolings/SourceGenerators/Bit.SourceGenerators/Bit.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    </ItemGroup>
 
     <PropertyGroup>
         <!-- .NET 11 and 10, as Bit.BbScanner: an app on either gets the build of both libraries for its own TFM. Built

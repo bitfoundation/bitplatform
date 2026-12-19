@@ -15,7 +15,7 @@ namespace Bit.Bmotion;
 /// Animation math runs in the C# <see cref="BmotionAnimationEngine"/>; JS is used only
 /// for DOM style mutation, pointer/focus events, viewport observation and FLIP.
 /// </summary>
-public sealed class Bmotion : ComponentBase, IAsyncDisposable
+public sealed partial class Bmotion : ComponentBase, IAsyncDisposable
 {
     // ── Injected services ──────────────────────────────────────────────────────
     // Taken from BitBmotion.GetBmotionServices rather than injected one by one, so the element also animates in a

@@ -1,5 +1,6 @@
 ﻿using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 
 namespace Bit.BlazorUI;
 
@@ -56,11 +57,11 @@ public static class IBlazorUIExtrasServiceCollectionExtensions
 
         if (trySingleton)
         {
-            services.TryAddSingleton<BitMessageBoxService>();
+            services.TryAddSingleton(sp => new BitMessageBoxService(sp.GetRequiredService<BitModalService>()));
         }
         else
         {
-            services.TryAddScoped<BitMessageBoxService>();
+            services.TryAddScoped(sp => new BitMessageBoxService(sp.GetRequiredService<BitModalService>()));
         }
 
         // Never singleton, regardless of trySingleton: its constructor takes IJSRuntime,
@@ -69,9 +70,15 @@ public static class IBlazorUIExtrasServiceCollectionExtensions
         // JS runtime that is never attached to any WebView - and either break interop silently or
         // throw under scope validation. Scoped is also the lifetime the accent needs: one shared
         // color per circuit/WebView, alive across every switcher instance.
-        services.TryAddScoped<BitAccentColorService>();
+        services.TryAddScoped(sp => new BitAccentColorService(
+            sp.GetRequiredService<IJSRuntime>(),
+            sp.GetRequiredService<BitThemeManager>(),
+            sp.GetRequiredService<BitThemeNotifications>(),
+            sp.GetService<ILoggerFactory>(),
+            sp.GetService<IBitAccentColorStore>(),
+            sp.GetService<BitAccentColorConfig>()));
 
-        services.TryAddScoped<BitExtraServices>();
+        services.TryAddScoped(sp => new BitExtraServices(sp.GetRequiredService<IJSRuntime>()));
 
         TryAddCommandPaletteServices(services, commandPalette);
 
@@ -91,7 +98,7 @@ public static class IBlazorUIExtrasServiceCollectionExtensions
         services.TryAddSingleton(sp => new BitCommandPaletteRanker(sp.GetRequiredService<BitCommandPaletteOptions>()));
         services.TryAddScoped<BitCommandPaletteService>();
         services.TryAddScoped<IBitCommandPaletteService>(sp => sp.GetRequiredService<BitCommandPaletteService>());
-        services.TryAddScoped<IBitCommandPaletteHistoryStore, BitCommandPaletteBrowserStorageHistoryStore>();
+        services.TryAdd(ServiceDescriptor.Scoped<IBitCommandPaletteHistoryStore, BitCommandPaletteBrowserStorageHistoryStore>(sp => new BitCommandPaletteBrowserStorageHistoryStore(sp.GetRequiredService<IJSRuntime>(), sp.GetRequiredService<BitCommandPaletteOptions>())));
         services.TryAddScoped<BitCommandPaletteHistory>();
         services.TryAddSingleton(TimeProvider.System);
     }

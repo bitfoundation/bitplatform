@@ -275,6 +275,8 @@ public static class BrouterApiCatalog
             if (method.IsSpecialName) continue;                                     // property/event accessors and operators
             if (method.Name.Contains('<', StringComparison.Ordinal)) continue;
             if (method.DeclaringType == typeof(object)) continue;
+            // SetParametersAsync and the other members a component overrides are the framework's, documented there.
+            if (method.GetBaseDefinition().DeclaringType?.Assembly == typeof(ComponentBase).Assembly) continue;
 
             var signature = Signature(method);
             if (seen.Add($"{method.Name}{signature}") is false) continue;

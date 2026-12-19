@@ -72,6 +72,44 @@ internal static class AutoInjectHelper
         return result.OrderBy(o => o.Name, MemberNameComparer).ToList();
     }
 
+    /// <summary>
+    /// The parameters of the constructor <see cref="AutoInjectSourceGenerator"/> writes for a class, in their order, each with
+    /// whether it defaults to null; null when it writes none. Another generator can't see that constructor, so this follows
+    /// the same rules: the class's own [AutoInject] members and those of its base classes, ordered as the generated constructor
+    /// orders them.
+    /// </summary>
+    public static IReadOnlyList<(ITypeSymbol Type, bool IsNullable)>? GetGeneratedConstructorParameters(INamedTypeSymbol classSymbol, INamedTypeSymbol? attributeSymbol)
+    {
+        if (attributeSymbol is null ||
+            classSymbol.TypeKind is not (TypeKind.Class or TypeKind.Struct) ||
+            BitSourceGeneratorUtil.HasNamedContainingTypes(classSymbol) is false ||
+            classSymbol.AllInterfaces.Any(i => i.ToDisplayString() == "Microsoft.AspNetCore.Components.IComponent"))
+            return null;
+
+        var directMembers = classSymbol.GetMembers()
+            .Where(m => m.Kind is SymbolKind.Field or SymbolKind.Property &&
+                        string.IsNullOrEmpty(m.Name) is false &&
+                        m.GetAttributes().Any(a => SymbolEqualityComparer.Default.Equals(a.AttributeClass, attributeSymbol)))
+            .OrderBy(m => m.Name, MemberNameComparer)
+            .ToList();
+
+        if (directMembers.Count == 0 && (classSymbol.BaseType is null || classSymbol.BaseType.ToDisplayString() == "System.Object"))
+            return null;
+
+        var baseMembers = GetBaseClassEligibleMembers(classSymbol, attributeSymbol);
+
+        if (directMembers.Count == 0 && baseMembers.Count == 0)
+            return null;
+
+        return directMembers.Concat(baseMembers)
+            .Select(m => m is IFieldSymbol f ? (Name: f.Name, Type: f.Type, IsNullable: f.NullableAnnotation is NullableAnnotation.Annotated)
+                                             : (Name: m.Name, Type: ((IPropertySymbol)m).Type, IsNullable: ((IPropertySymbol)m).NullableAnnotation is NullableAnnotation.Annotated))
+            .OrderBy(p => p.IsNullable)
+            .ThenBy(p => p.Name, MemberNameComparer)
+            .Select(p => (p.Type, p.IsNullable))
+            .ToList();
+    }
+
     public static IReadOnlyList<string> GetUniqueNames(IEnumerable<string> names)
     {
         var usedNames = new HashSet<string>(StringComparer.Ordinal);
