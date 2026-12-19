@@ -833,6 +833,89 @@ public class BitPivotTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitPivotShouldOfferTheSelectedTabsDismissAsAButtonBesideTheTablist()
+    {
+        // A screen reader on a phone or a tablet has no Delete key and never lands on the dismiss affordance, which is
+        // hidden from it, so the selected tab's dismiss is a real button beside the tablist that swiping reaches.
+        var dismissed = new List<string?>();
+
+        var component = RenderComponent<BitPivot>(parameters =>
+        {
+            parameters.Add(p => p.Dismissible, true);
+            parameters.Add(p => p.OnItemDismiss, (BitPivotItem i) => dismissed.Add(i.HeaderText));
+            parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.HeaderText, "A"));
+            parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.HeaderText, "B"));
+        });
+
+        var button = component.Find(".bit-pvt-sdb");
+        var tab = component.FindAll("[role=tab]")[0];
+
+        Assert.AreEqual("BUTTON", button.TagName);
+        Assert.AreEqual("button", button.GetAttribute("type"));
+        Assert.AreEqual("Remove A", button.GetAttribute("aria-label"));
+        Assert.AreEqual(tab.Id, button.GetAttribute("aria-controls"));
+        // The keyboard has the Delete key, so the button takes no stop of its own in the tab order.
+        Assert.AreEqual("-1", button.GetAttribute("tabindex"));
+        // A tablist owns tabs and nothing else.
+        Assert.IsNull(button.Closest("[role=tablist]"));
+        Assert.IsNull(button.Closest("[role=tab]"));
+
+        button.Click();
+
+        Assert.AreEqual(1, dismissed.Count);
+        Assert.AreEqual("A", dismissed[0]);
+
+        // It follows the selection.
+        component.FindAll("[role=tab]")[1].Click();
+
+        Assert.AreEqual("Remove B", component.Find(".bit-pvt-sdb").GetAttribute("aria-label"));
+    }
+
+    [TestMethod]
+    public void BitPivotShouldNotOfferTheDismissButtonWhereDismissingDoesNothing()
+    {
+        // Not dismissible.
+        var plain = RenderComponent<BitPivot>(parameters =>
+        {
+            parameters.Add(p => p.OnItemDismiss, (BitPivotItem _) => { });
+            parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.HeaderText, "A"));
+        });
+
+        Assert.AreEqual(0, plain.FindAll(".bit-pvt-sdb").Count);
+
+        // Nothing handles the dismiss.
+        var unhandled = RenderComponent<BitPivot>(parameters =>
+        {
+            parameters.Add(p => p.Dismissible, true);
+            parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.HeaderText, "A"));
+        });
+
+        Assert.AreEqual(0, unhandled.FindAll(".bit-pvt-sdb").Count);
+
+        // The selected tab opts out on its own.
+        var optedOut = RenderComponent<BitPivot>(parameters =>
+        {
+            parameters.Add(p => p.Dismissible, true);
+            parameters.Add(p => p.OnItemDismiss, (BitPivotItem _) => { });
+            parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.HeaderText, "A").Add(i => i.Dismissible, false));
+            parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.HeaderText, "B"));
+        });
+
+        Assert.AreEqual(0, optedOut.FindAll(".bit-pvt-sdb").Count);
+
+        // The pivot is disabled.
+        var disabled = RenderComponent<BitPivot>(parameters =>
+        {
+            parameters.Add(p => p.Disabled, true);
+            parameters.Add(p => p.Dismissible, true);
+            parameters.Add(p => p.OnItemDismiss, (BitPivotItem _) => { });
+            parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.HeaderText, "A"));
+        });
+
+        Assert.AreEqual(0, disabled.FindAll(".bit-pvt-sdb").Count);
+    }
+
+    [TestMethod]
     public void BitPivotShouldNotDismissAnItemThatIsNotDismissible()
     {
         var count = 0;

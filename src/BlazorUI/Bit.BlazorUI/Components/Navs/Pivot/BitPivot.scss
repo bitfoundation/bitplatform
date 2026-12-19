@@ -900,6 +900,12 @@ $pvt-private-properties:
     font-size: $siz-icon-sm;
 }
 
+// The selected tab's dismiss for a screen reader without a keyboard (see BitPivot.razor): in the
+// accessibility tree and out of sight, against the header wrapper, which is its containing block.
+.bit-pvt-sdb {
+    @include visually-hidden;
+}
+
 // Asks for a new tab rather than being one of them, so it is a fixed affordance beside the header
 // that keeps its own width whatever the tabs sharing the line do.
 .bit-pvt-abt {

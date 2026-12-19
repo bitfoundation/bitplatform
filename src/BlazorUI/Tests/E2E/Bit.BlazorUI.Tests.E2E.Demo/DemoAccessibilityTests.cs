@@ -122,8 +122,10 @@ public sealed class DemoAccessibilityTests
     }
 
     /// <summary>
-    /// What is wrong with one page, or null when nothing is. A page that could not be opened is tried once more, in a
-    /// context of its own, before it counts: a cold server or a slow runner times out now and then, a broken page always.
+    /// What is wrong with one page, or null when nothing is. A page that could not be opened or scanned is tried once
+    /// more, in a context of its own, before it counts: a cold server or a slow runner times out now and then, and a
+    /// page that navigates while axe runs destroys its execution context, but a broken page fails both times. Either
+    /// way it ends as this page's failure, never as an exception that would take every other page's report with it.
     /// </summary>
     private static async Task<string?> AuditAsync(string path, BrowserNewContextOptions options)
     {
@@ -143,22 +145,31 @@ public sealed class DemoAccessibilityTests
                 return $"The page could not be opened: {ex.Message.Split('\n')[0]}";
             }
 
-            if (await page.Locator("#blazor-error-ui").IsVisibleAsync())
+            try
             {
-                return "The page shows Blazor's error UI.";
-            }
+                if (await page.Locator("#blazor-error-ui").IsVisibleAsync())
+                {
+                    return "The page shows Blazor's error UI.";
+                }
 
-            var violations = await DemoAxe.ViolationsAsync(page);
-            return violations.Length > 0
-                ? $"axe-core found {violations.Length} violation(s):\n{string.Join("\n", violations)}"
-                : null;
+                var violations = await DemoAxe.ViolationsAsync(page);
+                return violations.Length > 0
+                    ? $"axe-core found {violations.Length} violation(s):\n{string.Join("\n", violations)}"
+                    : null;
+            }
+            catch (Exception ex) when (ex is PlaywrightException or TimeoutException)
+            {
+                if (attempt < 2) continue;
+                return $"The page could not be scanned: {ex.Message.Split('\n')[0]}";
+            }
         }
     }
 
     /// <summary>
     /// Opens the page and waits until it is the page a visitor gets: interactive (the layout marks its content once it
     /// has rendered interactively rather than prerendered), its requests settled, and every example's live preview
-    /// mounted - a preview is held back only until it nears the viewport after the first page of a visit.
+    /// mounted - a preview is held back only until it nears the viewport after the first page of a visit - and anything
+    /// the page marks <c>data-demo-pending</c> while it fills itself done.
     /// </summary>
     private static async Task OpenAsync(IPage page, string path)
     {
@@ -180,6 +191,19 @@ public sealed class DemoAccessibilityTests
         {
             var pending = await page.Locator(".example-container.pending").CountAsync();
             throw new TimeoutException($"{pending} example preview(s) were still held back after {PageTimeout.TotalSeconds}s, so a reader who never scrolls to them never gets them.");
+        }
+
+        try
+        {
+            // A page that fills itself with round trips of its own as it opens (the MCP server page) says so with
+            // data-demo-pending until they are done. Under Blazor Server those calls are the server's, so the
+            // browser has no request to go idle on, and a scan taken meanwhile catches the page half-filled, its
+            // controls changing color between disabled and enabled.
+            await page.WaitForFunctionAsync("() => document.querySelector('[data-demo-pending]') === null");
+        }
+        catch (TimeoutException)
+        {
+            throw new TimeoutException($"The page was still filling itself (data-demo-pending) after {PageTimeout.TotalSeconds}s.");
         }
     }
 }

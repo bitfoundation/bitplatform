@@ -37,6 +37,11 @@ BLAZORUI_DEMO_E2E_BASE_URL=http://localhost:5000 BLAZORUI_DEMO_E2E_PAGES="^/comp
 | `BLAZORUI_DEMO_E2E_PAGES` | a regular expression the path of a page has to match to be audited |
 | `HEADED=1` | watch the browser |
 
+A page is scanned once it is interactive, its requests have settled and every example preview is mounted. A page that
+fills itself with round trips of its own as it opens marks an element `data-demo-pending` until they are done (the MCP
+server page): under Blazor Server those calls are made on the server, so the browser has nothing to go idle on, and the
+audit waits for the marker to go instead.
+
 A failure lists every page that failed, with each violation: the rule, up to five of its elements and what axe says
 is wrong with each. Passing the audit is necessary, not sufficient: the keyboard, the screen readers and every state a
 page does not open in are still checked by hand.

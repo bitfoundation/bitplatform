@@ -89,7 +89,9 @@
        that assistive technologies cannot reach as one, and that a screen reader still lands on in browse mode
        (WCAG 4.1.2; axe: nested-interactive). The tab holding it is the tab stop, the Delete key of its
        aria-keyshortcuts is what dismisses it from the keyboard, and the label of the affordance describes the tab
-       from the hidden copy below, so that is what assistive technologies are told. Both are divs: the stylesheet lays
+       from the hidden copy below, so that is what assistive technologies are told. A screen reader with no keyboard
+       (a phone, a tablet) dismisses the selected tab through the out-of-sight button the pivot renders beside the
+       tablist (BitPivot.razor). Both are divs: the stylesheet lays
        out every span child of a tab as its content row (.bit-pvti > span), which would restyle the affordance and
        show the hidden copy (an author display beats the hidden attribute). *@
     @if (dismissible && Parent is not null)

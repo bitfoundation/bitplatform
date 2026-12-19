@@ -28,8 +28,9 @@
     <ChildContent>
         @* A plain wrapper: DocsArticle renders no element this file owns, and scoped CSS only lands
            on elements written here - so without it the rules beside this page would have nothing to
-           descend from. *@
-        <div class="mcp-doc">
+           descend from. data-demo-pending says the page is still filling itself with its first round trips
+           (see _startingUp). *@
+        <div class="mcp-doc" data-demo-pending="@(_startingUp ? "true" : null)">
 
             <DocSection Id="connect" Title="Connect your agent"
                         Description="One endpoint, no SDK, no key. Point any MCP client at it and the tools appear.">
