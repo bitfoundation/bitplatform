@@ -691,9 +691,11 @@ $nav-private-properties: item-font-size, item-min-height, icon-size, des-font-si
             --bit-nav-clr-sel-active: #{nav-selected-state-fill(role($tokens, on), nav-selected-state-fill(role($tokens, on), role($tokens, active)))};
         }
 
-        @if role($tokens, kind) == semantic {
+        @if role($tokens, kind) == semantic or role($tokens, on) == $clr-bg-pri {
             // A semantic accent covers the item with a vivid fill, so the icon and the description
-            // follow the accent's on-color together with the text.
+            // follow the accent's on-color together with the text. So does a surface accent whose on-color is the
+            // page's own (the foregrounds and the primary border): its fill is a tone the colors the icon and the
+            // description have at rest do not read on, so all three take the color drawn over it.
             --bit-nav-clr-icon: #{role($tokens, on)};
             --bit-nav-clr-des: #{role($tokens, on)};
         } @else {

@@ -1124,8 +1124,9 @@ public class BitMessageBoxE2ETests : E2ETestBase
         await Expect(area).ToHaveAttributeAsync("rows", "3");
         // The field selects what it holds once it has the focus, through a script its first render wires a few round
         // trips after the focus is given; typed before that, "First" is what it would select, for the Enter below to
-        // replace. So the typing waits for it.
-        await Page.WaitForFunctionAsync("area => !!BitBlazorUI.TextField._abortControllers[area.closest('.bit-tfl').id]?.selectOnFocus", await area.ElementHandleAsync());
+        // replace. So the typing waits for it. The script keys it by the field's unique id, which its input's id
+        // (BitTextField-<id>-input) carries; the root renders no id of its own.
+        await Page.WaitForFunctionAsync("area => !!BitBlazorUI.TextField._abortControllers[area.id.replace(/^BitTextField-/, '').replace(/-input$/, '')]?.selectOnFocus", await area.ElementHandleAsync());
         // Each part is let round trip before the next: on a loaded circuit the render of a keystroke can come back after
         // the keystrokes typed since and put the older value back over them.
         await Page.Keyboard.TypeAsync("First");

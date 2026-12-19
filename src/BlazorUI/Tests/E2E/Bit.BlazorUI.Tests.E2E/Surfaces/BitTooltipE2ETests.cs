@@ -53,7 +53,10 @@ public class BitTooltipE2ETests : E2ETestBase
 
         Assert.IsTrue(response.Ok);
         StringAssert.Contains(html, "role=\"tooltip\"");
-        Assert.IsTrue(Regex.IsMatch(html, "id=\"ttp-basic\"[^>]*aria-describedby=\""), "The description is not prerendered.");
+        // The root's opening tag, whatever order its attributes are written in.
+        var root = Regex.Match(html, "<[^>]*\\sid=\"ttp-basic\"[^>]*>");
+        Assert.IsTrue(root.Success, "The tooltip's root is not prerendered.");
+        StringAssert.Contains(root.Value, "aria-describedby=\"", "The description is not prerendered.");
         StringAssert.Contains(html, "This is the tooltip text");
         StringAssert.Contains(html, "<span id=\"status\">Loading</span>");
     }

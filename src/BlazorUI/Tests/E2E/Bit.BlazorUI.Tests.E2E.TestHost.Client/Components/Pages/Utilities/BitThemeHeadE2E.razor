@@ -25,24 +25,29 @@
                   ThemeColors="@_themeColors" />
 </HeadContent>
 
-<h1>BitThemeHead - @_mode</h1>
+@* The host page paints nothing of its own, so under a dark theme its headings would be drawn in the dark scheme's
+   system text color over the browser's own canvas, which axe reads as white. The page is painted from the theme the head
+   resolved instead, as an app's page would be. *@
+<div style="background-color: var(--bit-clr-bg-pri); color: var(--bit-clr-fg-pri);">
+    <h1>BitThemeHead - @_mode</h1>
 
-<E2ESection Id="surface" Title="The surfaces of the theme the head resolved">
-    @* Painted from the theme tokens, so the theme bit-theme names on <html> is what they show. *@
-    <div id="probe-surface" style="background-color: var(--bit-clr-bg-pri); color: var(--bit-clr-fg-pri); padding: 8px;">
-        The page background and text of the resolved theme
-    </div>
-</E2ESection>
+    <E2ESection Id="surface" Title="The surfaces of the theme the head resolved">
+        @* Painted from the theme tokens, so the theme bit-theme names on <html> is what they show. *@
+        <div id="probe-surface" style="background-color: var(--bit-clr-bg-pri); color: var(--bit-clr-fg-pri); padding: 8px;">
+            The page background and text of the resolved theme
+        </div>
+    </E2ESection>
 
-<E2ESection Id="setup" Title="The configuration of this route, and a runtime change of it">
-    <dl>
-        <dt>Route</dt>
-        <dd id="setup-mode">@_mode</dd>
-        <dt>EmitThemeColor</dt>
-        <dd id="setup-emit">@_emitThemeColor</dd>
-    </dl>
-    <button id="btn-emit" @onclick="() => _emitThemeColor = !_emitThemeColor">Toggle EmitThemeColor</button>
-</E2ESection>
+    <E2ESection Id="setup" Title="The configuration of this route, and a runtime change of it">
+        <dl>
+            <dt>Route</dt>
+            <dd id="setup-mode">@_mode</dd>
+            <dt>EmitThemeColor</dt>
+            <dd id="setup-emit">@_emitThemeColor</dd>
+        </dl>
+        <button id="btn-emit" @onclick="() => _emitThemeColor = !_emitThemeColor">Toggle EmitThemeColor</button>
+    </E2ESection>
+</div>
 
 <E2EStatus />
 

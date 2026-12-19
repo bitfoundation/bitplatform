@@ -34,6 +34,9 @@ public static class DemoAxe
 
     private static readonly Lazy<string> Script = new(() => new BundledAxeScriptProvider().GetScript());
 
+    /// <summary>The longest <see cref="WaitForRestAsync"/> waits: well past any entrance transition, short of a page's budget.</summary>
+    private const int RestTimeoutMs = 5_000;
+
     /// <summary>
     /// Every violation on the page once it is at rest: its impact, rule and help, then for up to five of its elements the
     /// selector, the markup and what axe says is wrong with it.
@@ -62,16 +65,21 @@ public static class DemoAxe
 
     /// <summary>
     /// Waits until every animation and transition that ends has ended: axe reads colors as they are painted, and an
-    /// element still fading in is painted blended with what is behind it. The ones that never end (a spinner) are left.
+    /// element still fading in is painted blended with what is behind it. The ones that never end (a spinner) are left,
+    /// and so is the rest of a long one (a countdown, a progress bar): the wait gives up after
+    /// <see cref="RestTimeoutMs"/>, so no page can hold the audit of the others up.
     /// </summary>
     private static Task WaitForRestAsync(IPage page)
     {
         return page.EvaluateAsync(
             """
-            async () => {
+            async (timeout) => {
               const ending = document.getAnimations().filter(a => a.playState === 'running' && a.effect?.getComputedTiming().endTime !== Infinity);
-              await Promise.all(ending.map(a => a.finished.catch(() => null)));
+              await Promise.race([
+                Promise.all(ending.map(a => a.finished.catch(() => null))),
+                new Promise(resolve => setTimeout(resolve, timeout))
+              ]);
             }
-            """);
+            """, RestTimeoutMs);
     }
 }

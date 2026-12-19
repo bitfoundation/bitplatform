@@ -40,10 +40,11 @@ public class BitColorPickerE2ETests : E2ETestBase
 
     private ILocator Out(string id) => Page.Locator($"#{id}");
 
-    private async Task<ILocator> FieldAsync(string scope, string name)
+    // A field's id is the picker's own id and the channel's name. The root renders that id only when it is given one
+    // (or AutoId), so the field is found by the end of its id, inside the picker.
+    private Task<ILocator> FieldAsync(string scope, string name)
     {
-        var id = await Root(scope).GetAttributeAsync("id");
-        return Page.Locator($"[id='{id}-{name}']");
+        return Task.FromResult(Root(scope).Locator($"input[id$='-{name}']").First);
     }
 
     private static Task<string> StyleOfAsync(ILocator locator, string property)

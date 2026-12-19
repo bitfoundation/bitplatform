@@ -16,9 +16,9 @@ public static class DemoEnvironment
     /// <summary>
     /// <c>BLAZORUI_DEMO_E2E_DIR</c>: a folder holding a <c>dotnet publish</c> output of Bit.BlazorUI.Demo.Server (CI
     /// publishes it in a step of its own). The suite starts that instead of publishing the demo itself. A relative path is
-    /// read from the folder of the test binaries, where the test platform runs, so a path from anywhere else is absolute.
+    /// read from the folder of the test binaries, whichever folder the run is started from.
     /// </summary>
-    public static string? DemoDirectory { get; } = Read("BLAZORUI_DEMO_E2E_DIR") is { } directory ? Path.GetFullPath(directory) : null;
+    public static string? DemoDirectory { get; } = Read("BLAZORUI_DEMO_E2E_DIR") is { } directory ? Path.GetFullPath(directory, AppContext.BaseDirectory) : null;
 
     /// <summary>
     /// <c>BLAZORUI_DEMO_E2E_PAGES</c>: a regular expression the path of a page has to match to be audited

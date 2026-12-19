@@ -213,6 +213,16 @@ public class BitNavStylesheetTests
         StringAssert.Contains(accent, "--bit-nav-clr-des: #{role($tokens, on)};");
         StringAssert.Contains(accent, "--bit-nav-clr-icon: var(--bit-nav-clr, #{$nav-icon-color});");
         StringAssert.Contains(accent, "--bit-nav-clr-des: #{$nav-filled-description-color};");
+
+        // A surface accent whose on-color is the page's own (the foregrounds, the primary border) fills the item with a
+        // tone the icon's and the description's colors at rest do not read on, so they follow its on-color with the text.
+        StringAssert.Contains(accent, "@if role($tokens, kind) == semantic or role($tokens, on) == $clr-bg-pri {");
+        var bundle = SourceFiles.Read("Bit.BlazorUI", "wwwroot", "styles", "bit.blazorui.css");
+        foreach (var role in new[] { "pbr", "pfg", "sfg", "tfg" })
+        {
+            StringAssert.Contains(bundle, $".bit-nav-a{role}{{--bit-nav-clr-icon: var(--bit-clr-bg-pri);--bit-nav-clr-des: var(--bit-clr-bg-pri)}}", role);
+        }
+        StringAssert.Contains(bundle, ".bit-nav-asbr{--bit-nav-clr-icon: var(--bit-nav-clr, var(--bit-Nav-icon-color, var(--bit-clr-pri)));");
     }
 
     [TestMethod]
