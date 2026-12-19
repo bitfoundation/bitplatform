@@ -111,7 +111,7 @@ public partial class _BitButtonGroupCustomDemo
         new()
         {
             Name = "Styled",
-            Style = "color: tomato; border-color: brown; background-color: peachpuff;",
+            Style = "color: #b33a1a; border-color: brown; background-color: peachpuff;",
             Image = BitIconName.Brush,
         },
         new()

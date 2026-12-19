@@ -165,7 +165,11 @@ public partial class DemoExample
         if (InPrerenderSession) return false;
         if (_previewElementId is null) return false;
         if (NavigationManager.Uri.Contains('#', StringComparison.Ordinal)) return false;
-        if (Page?.HasRendered is true) return false;
+        // Outside a DemoPage (the forms page, the AI scenarios) there is no backfill queue to build a held-back
+        // preview in the browser's idle time, so one the reader never scrolls to would stay a placeholder for the
+        // life of the page - and find-in-page would miss its words.
+        if (Page is null) return false;
+        if (Page.HasRendered) return false;
 
         // A page this app built, or a hybrid app that never prerenders anything: there is no copy of
         // this preview on screen for a placeholder to contradict.

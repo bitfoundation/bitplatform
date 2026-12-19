@@ -95,7 +95,7 @@ public class BitNavPanelTests : BunitTestContext
 
         Assert.AreEqual("3", component.Find(".bit-nav-bdg").TextContent);
         Assert.AreEqual(0, component.FindAll(".suffix").Count);
-        Assert.AreEqual("Inbox (3)", component.Find(".bit-nav-ict").GetAttribute("aria-label"));
+        Assert.AreEqual("Inbox, 3", component.Find(".bit-nav-ict").GetAttribute("aria-label"));
     }
 
     [TestMethod]

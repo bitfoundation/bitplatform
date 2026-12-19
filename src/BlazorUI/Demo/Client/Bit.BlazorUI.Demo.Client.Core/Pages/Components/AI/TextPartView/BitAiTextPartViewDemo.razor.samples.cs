@@ -162,12 +162,12 @@ private readonly BitAiTextPartViewParams[] textPartViewParams =
 <BitAiTextPartView Part=""stylePart"" Message=""styleMessage"" Class=""custom-class"" />
 
 <BitAiTextPartView Part=""stylePart"" Message=""styleMessage""
-                   Styles=""@(new() { Markdown = new() { Markdown = new() { InlineCode = ""color: tomato;"", Link = ""color: mediumseagreen;"" } } })"" />
+                   Styles=""@(new() { Markdown = new() { Markdown = new() { InlineCode = ""color: #b33a1a;"", Link = ""color: #27764a;"" } } })"" />
 
 <BitAiTextPartView Part=""stylePart"" Message=""styleMessage""
                    Classes=""@(new() { Root = ""custom-root"", Markdown = new() { Markdown = new() { Paragraph = ""custom-paragraph"" } } })"" />
 
-<div style=""--bit-AiMarkdownView-link-color: hotpink; --bit-AiMarkdownView-code-background: #fde68a; --bit-AiMarkdownView-code-color: #78350f;"">
+<div style=""--bit-AiMarkdownView-link-color: #c2185b; --bit-AiMarkdownView-code-background: #fde68a; --bit-AiMarkdownView-code-color: #78350f;"">
     <BitAiTextPartView Part=""stylePart"" Message=""styleMessage"" />
 </div>";
     private readonly string example5CsharpCode = @"

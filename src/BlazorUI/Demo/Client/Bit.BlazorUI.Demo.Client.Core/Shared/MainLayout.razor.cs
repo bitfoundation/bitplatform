@@ -4,6 +4,9 @@ namespace Bit.BlazorUI.Demo.Client.Core.Shared;
 
 public partial class MainLayout : IDisposable
 {
+    // The defaults of the site's own text: see the BitParams around the body.
+    private static readonly IBitComponentParams[] _contentParams = [new BitLinkParams { Underlined = true }];
+
     private bool _isHomePage;
 
     /// <summary>

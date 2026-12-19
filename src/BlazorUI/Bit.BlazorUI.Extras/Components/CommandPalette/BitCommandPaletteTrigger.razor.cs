@@ -158,33 +158,16 @@ public partial class BitCommandPaletteTrigger : BitComponentBase
     }
 
     /// <summary>
-    /// The text the key caps of the shortcut hint show, in the order and the words they show it - "Ctrl K", "G then S" -
-    /// or null when the trigger shows none. The caps are hidden from screen readers, so the name is where their text is
-    /// said. A cap that shows a symbol rather than text (⌘ ⇧ ⌥ ⌃ ↩ and the arrows) is named by its key's name - "Command
-    /// K" for ⌘ K - since a screen reader reads the glyph as a character name, if at all, and label in name covers the
-    /// text a control shows, not its symbols.
+    /// The text the key caps of the shortcut hint show, in the order and the words they show it - "Ctrl K", "⌘ K",
+    /// "G then S" - or null when the trigger shows none. The caps are hidden from screen readers, so the name is where
+    /// their text is said. A cap that shows a symbol (⌘ ⇧ ⌥ ⌃ ↩ and the arrows) is said as the symbol it shows, never
+    /// put into words: the glyph is the text the button shows, so a name that spells it "Command" no longer holds that
+    /// text (WCAG 2.5.3, label in name). The platforms that draw those caps read them by their keys (VoiceOver says
+    /// "command" for ⌘), and aria-keyshortcuts names the keys to every assistive technology that reads it.
     /// </summary>
     private string? ShownKeyCaps => ChildContent is null && ShowShortcut && Shortcut is { } shortcut
-        ? string.Join($" {S.ShortcutThen ?? "then"} ", shortcut.DisplayTokens(EffectiveMacKeys).Select(chord => string.Join(" ", chord.Select(SpokenKey))))
+        ? string.Join($" {S.ShortcutThen ?? "then"} ", shortcut.DisplayTokens(EffectiveMacKeys).Select(chord => string.Join(" ", chord)))
         : null;
-
-    /// <summary>The name of the key a symbolic key cap stands for; a cap that shows text is said as it shows.</summary>
-    private static string SpokenKey(string cap) => cap switch
-    {
-        "⌘" => "Command",
-        "⌃" => "Control",
-        "⌥" => "Option",
-        "⇧" => "Shift",
-        "↩" => "Return",
-        "⌫" => "Delete",
-        "⌦" => "Forward Delete",
-        "⇥" => "Tab",
-        "↑" => "Up",
-        "↓" => "Down",
-        "←" => "Left",
-        "→" => "Right",
-        _ => cap,
-    };
 
     /// <summary>Value for <c>aria-keyshortcuts</c>, which uses DOM key names (Control, Meta, Shift, Alt).</summary>
     private string? ShortcutText => Shortcut is null ? null : string.Join(" ", Shortcut.Chords.Select(AriaChord));

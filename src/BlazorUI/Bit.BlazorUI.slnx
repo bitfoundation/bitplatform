@@ -40,6 +40,7 @@
     <Project Path="Tests/E2E/Bit.BlazorUI.Tests.E2E.TestHost/Bit.BlazorUI.Tests.E2E.TestHost.csproj" />
     <Project Path="Tests/E2E/Bit.BlazorUI.Tests.E2E.TestHost.Client/Bit.BlazorUI.Tests.E2E.TestHost.Client.csproj" />
     <Project Path="Tests/E2E/Bit.BlazorUI.Tests.E2E/Bit.BlazorUI.Tests.E2E.csproj" />
+    <Project Path="Tests/E2E/Bit.BlazorUI.Tests.E2E.Demo/Bit.BlazorUI.Tests.E2E.Demo.csproj" />
   </Folder>
   <Folder Name="/Tests/Performance/">
     <File Path="Tests/Performance/README.md" />

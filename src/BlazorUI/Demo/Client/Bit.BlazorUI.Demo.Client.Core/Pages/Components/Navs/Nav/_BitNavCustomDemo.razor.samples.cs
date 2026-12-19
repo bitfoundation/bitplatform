@@ -171,8 +171,6 @@ private static readonly List<CarMenu> customCarNavItems =
     new()
     {
         Name = ""Mercedes-Benz"",
-        ExpandedAriaLabel = ""Mercedes-Benz Expanded"",
-        CollapsedAriaLabel = ""Mercedes-Benz Collapsed"",
         Tooltip = ""Mercedes-Benz Car Models"",
         IsExpandedParent = true,
         Comment = ""Cars manufactured under the brand of Mercedes-Benz"",
@@ -559,8 +557,6 @@ private static readonly List<CarMenu> customCarNavItems =
     new()
     {
         Name = ""Mercedes-Benz"",
-        ExpandedAriaLabel = ""Mercedes-Benz Expanded"",
-        CollapsedAriaLabel = ""Mercedes-Benz Collapsed"",
         Tooltip = ""Mercedes-Benz Car Models"",
         IsExpandedParent = true,
         Comment = ""Cars manufactured under the brand of Mercedes-Benz"",
@@ -939,7 +935,7 @@ private static readonly BitNavNameSelectors<Section> sectionSelectors = new()
 
 <style>
     .nav-custom-suffix {
-        opacity: 0.6;
+        color: var(--bit-clr-fg-sec);
         font-size: 11px;
         font-family: monospace;
     }
@@ -1121,10 +1117,10 @@ private static readonly BitNavNameSelectors<Section> sectionSelectors = new()
         DefaultSelectedItem=""customCustomStyleNavItems[1]""
         Styles=""@(new() { Root = ""background: #2a2a2a; border-radius: 8px; padding: 4px;"",
                           ItemContainer = ""border: 1px solid green; margin: 2px;"",
-                          SelectedItemContainer = ""border-color: gold;"",
+                          SelectedItemContainer = ""border-color: gold; background-color: #3d3d3d;"",
                           ToggleButton = ""color: cyan;"",
                           ToggleIcon = ""font-size: 12px;"",
-                          Item = ""color: orangered;"",
+                          Item = ""color: #ff6a33;"",
                           SelectedItem = ""color: gold;"",
                           ItemIcon = ""color: gold; margin-inline-end: 15px;"",
                           ItemText = ""letter-spacing: 1px;"",

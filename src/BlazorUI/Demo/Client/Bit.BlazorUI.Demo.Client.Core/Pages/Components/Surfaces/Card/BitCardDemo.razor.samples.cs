@@ -14,7 +14,7 @@ public partial class BitCardDemo
 </BitCard>";
 
     private readonly string example2RazorCode = @"
-<BitCard Width=""14rem"" Height=""8rem"" ScrollableBody>
+<BitCard Width=""14rem"" Height=""8rem"" ScrollableBody TabIndex=""0"" AriaLabel=""Scrolling card"">
     <BitText Typography=""BitTypography.Body2"">
         Width, Height and ScrollableBody: this text is long enough to scroll inside the card
         instead of spilling out of it, so the layout around it stays where it is.
@@ -200,7 +200,8 @@ private bool isMonitoringSelected;";
         <BitText Typography=""BitTypography.Body2"">The whole card is the link; the pin is not. Pinned: @isPinned</BitText>
     </ChildContent>
     <Footer>
-        <BitLink Href=""https://github.com/bitfoundation/bitplatform"" Target=""_blank"">GitHub</BitLink>
+        <BitLink Href=""https://github.com/bitfoundation/bitplatform"" Target=""_blank""
+                 Style=""display: inline-block; padding-block: 0.125rem;"">GitHub</BitLink>
     </Footer>
 </BitCard>";
     private readonly string example8CsharpCode = @"
@@ -242,7 +243,7 @@ private double elevation = 4;";
 </BitCard>
 
 
-<div style=""padding:1rem;background:gray"">
+<div style=""padding:1rem;background:silver"">
     <BitCard Background=""BitColorKind.Primary"" Title=""Primary"" Width=""12rem"" />
     <BitCard Background=""BitColorKind.Secondary"" Title=""Secondary"" Subtitle=""The default"" Width=""12rem"" />
     <BitCard Background=""BitColorKind.Tertiary"" Title=""Tertiary"" Width=""12rem"" />
@@ -444,11 +445,11 @@ private readonly BitColor[] semanticColors =
     }
 
     .custom-title {
-        color: mediumpurple;
+        color: #7353c9;
     }
 
     .custom-icon {
-        color: mediumpurple;
+        color: #7353c9;
     }
 </style>
 
@@ -465,8 +466,8 @@ private readonly BitColor[] semanticColors =
 <BitCard Title=""Styles"" Subtitle=""Per-part inline styles"" IconName=""@BitIconName.Color"" Width=""18rem""
          Styles=""@(new() { Root = ""border: 1px solid darkcyan"",
                            Header = ""border-bottom: 1px solid darkcyan; padding-bottom: 0.5rem"",
-                           Title = ""color: darkcyan"",
-                           Icon = ""color: darkcyan"" })"">
+                           Title = ""color: #007373"",
+                           Icon = ""color: #007373"" })"">
     <BitText Typography=""BitTypography.Body2"">Every part can be styled on its own.</BitText>
 </BitCard>
 

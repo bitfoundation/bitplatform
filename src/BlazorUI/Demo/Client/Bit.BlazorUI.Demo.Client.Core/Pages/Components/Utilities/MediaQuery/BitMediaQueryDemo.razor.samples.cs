@@ -213,7 +213,7 @@ private readonly BitMediaQueryParams[] mediaQueryParams =
 ];";
 
     private readonly string example12RazorCode = @"
-<BitMediaQuery Style=""color: tomato; font-weight: bold;"" ScreenQuery=""BitScreenQuery.GtXs"">
+<BitMediaQuery Style=""color: #ce1f00; font-weight: bold;"" ScreenQuery=""BitScreenQuery.GtXs"">
     <MatchedTemplate>Styled through the Style parameter (GtXs).</MatchedTemplate>
     <NotMatchedTemplate>Styled through the Style parameter, not matched (GtXs).</NotMatchedTemplate>
 </BitMediaQuery>

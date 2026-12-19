@@ -368,10 +368,10 @@
                 <br />
                 <div class="example-box">
                     <div>Disabled:</div>
-                    <BitPhoneInput Disabled DefaultCountry="BitCountries.Spain" Value="+341234567" />
+                    <BitPhoneInput Label="Phone number" Disabled DefaultCountry="BitCountries.Spain" Value="+341234567" />
                     <br />
                     <div>ReadOnly:</div>
-                    <BitPhoneInput ReadOnly DefaultCountry="BitCountries.Spain" Value="+341234567" />
+                    <BitPhoneInput Label="Phone number" ReadOnly DefaultCountry="BitCountries.Spain" Value="+341234567" />
                 </div>
             </DemoExample>
 
@@ -606,7 +606,7 @@
             <DemoExample Title="Style & Class" RazorCode="@example27RazorCode" CodeFiles="@example27CodeFiles" Id="example27">
                 <div>
                     The public <b>--bit-PhoneInput-*</b> custom properties (see the
-                    <BitLink Href="/components/phoneinput/api#css-variables-section">CSS variables</BitLink> table) re-skin the field without a selector:
+                    <BitLink Underlined Href="/components/phoneinput/api#css-variables-section">CSS variables</BitLink> table) re-skin the field without a selector:
                     on <code>:root</code> for the whole app, on an ancestor for the fields inside it, or in one field's
                     <b>Style</b>. The country list is moved to the end of the body while it is open, yet it keeps inheriting
                     from the field and every ancestor of it, so a variable set in any of those places re-skins the list as well.

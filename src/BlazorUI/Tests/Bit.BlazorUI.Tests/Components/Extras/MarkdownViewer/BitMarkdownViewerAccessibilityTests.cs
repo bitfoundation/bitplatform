@@ -611,8 +611,9 @@ public class BitMarkdownViewerAccessibilityTests : BunitTestContext
 
         Assert.IsFalse(boxes[0].HasAttribute("checked"));
         Assert.IsTrue(boxes[1].HasAttribute("checked"));
-        // Nothing names a box nobody can tick: it is not a control of the page.
-        Assert.IsFalse(boxes[0].HasAttribute("aria-label"));
+        // A box nobody can tick is still a form control a screen reader lands on, so it is named after its item too.
+        Assert.AreEqual("one", boxes[0].GetAttribute("aria-label"));
+        Assert.AreEqual("two", boxes[1].GetAttribute("aria-label"));
     }
 
     [TestMethod]

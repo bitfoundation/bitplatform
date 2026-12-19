@@ -586,18 +586,18 @@ private readonly BitTimelineParams[] timelineParams =
     private readonly string example17RazorCode = @"
 <style>
     .custom-class {
-        color: dodgerblue;
+        color: #005bb5;
         font-weight: bold;
         margin-inline: 1rem;
         padding-block: 1rem;
-        text-shadow: dodgerblue 0 0 1rem;
+        text-shadow: #005bb5 0 0 1rem;
     }
 
 
     .custom-item {
-        color: dodgerblue;
+        color: #005bb5;
         font-weight: bold;
-        text-shadow: dodgerblue 0 0 1rem;
+        text-shadow: #005bb5 0 0 1rem;
     }
 
 
@@ -620,7 +620,7 @@ private readonly BitTimelineParams[] timelineParams =
 </style>
 
 
-<BitTimeline Style=""max-width: max-content; color: dodgerblue;"" TItem=""BitTimelineOption"">
+<BitTimeline Style=""max-width: max-content; color: #005bb5;"" TItem=""BitTimelineOption"">
     <BitTimelineOption PrimaryText=""Option 1"" />
     <BitTimelineOption PrimaryText=""Option 2"" SecondaryText=""Option 2 Secondary"" />
     <BitTimelineOption PrimaryText=""Option 3"" />
@@ -634,7 +634,7 @@ private readonly BitTimelineParams[] timelineParams =
 
 
 <BitTimeline TItem=""BitTimelineOption"">
-    <BitTimelineOption PrimaryText=""Styled"" IconName=""@BitIconName.Brush"" Style=""color: dodgerblue;"" />
+    <BitTimelineOption PrimaryText=""Styled"" IconName=""@BitIconName.Brush"" Style=""color: #005bb5;"" />
     <BitTimelineOption PrimaryText=""Classed"" IconName=""@BitIconName.FormatPainter"" Class=""custom-item"" />
 </BitTimeline>
 
@@ -642,7 +642,7 @@ private readonly BitTimelineParams[] timelineParams =
 <BitTimeline TItem=""BitTimelineOption""
              Styles=""@(new() { Icon = ""color: whitesmoke;"",
                                Dot = ""background-color: lightseagreen; border-color: mediumseagreen;"",
-                               PrimaryText = ""color: lightseagreen; font-weight: bold;"" })"">
+                               PrimaryText = ""color: #157570; font-weight: bold;"" })"">
     <BitTimelineOption PrimaryText=""Option 1"" IconName=""@BitIconName.Add"" />
     <BitTimelineOption PrimaryText=""Option 2"" IconName=""@BitIconName.Edit"" SecondaryText=""Option 2 Secondary"" IsDisabled />
     <BitTimelineOption PrimaryText=""Option 3"" IconName=""@BitIconName.Delete"" />

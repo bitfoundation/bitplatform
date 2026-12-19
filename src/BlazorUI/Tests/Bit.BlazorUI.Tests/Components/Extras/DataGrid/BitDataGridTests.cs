@@ -2030,6 +2030,9 @@ public class BitDataGridTests : BunitTestContext
             parameters.Add(p => p.ExpandDetailOnRowClick, true);
         });
         Assert.IsNull(withToggle.Find(".bit-dtg-body > .bit-dtg-row").GetAttribute("tabindex"));
+        // The toggle button carries the state: aria-expanded is not an attribute of a grid's or a table's row.
+        Assert.IsNull(withToggle.Find(".bit-dtg-body > .bit-dtg-row").GetAttribute("aria-expanded"));
+        Assert.AreEqual("false", withToggle.Find(".bit-dtg-body > .bit-dtg-row .bit-dtg-cell-detail button").GetAttribute("aria-expanded"));
 
         // Cell navigation already routes Enter through the focused cell (HandleCellKeyDownAsync).
         var withCellNav = RenderGrid(configure: parameters =>
@@ -2045,6 +2048,15 @@ public class BitDataGridTests : BunitTestContext
         // ...and the row keydown stays inert there, so the cell's Enter can't toggle twice.
         navRow.KeyDown("Enter");
         Assert.AreEqual(0, withCellNav.FindAll(".bit-dtg-detail-row").Count);
+
+        // The row is no treegrid row and has no toggle button there, so the cells Enter toggles carry the state.
+        Assert.IsNull(navRow.GetAttribute("aria-expanded"));
+        var navCells = navRow.Children.Where(c => c.GetAttribute("role") is "gridcell" or "rowheader").ToList();
+        Assert.IsTrue(navCells.Count > 0);
+        Assert.IsTrue(navCells.All(c => c.GetAttribute("aria-expanded") == "false"));
+        navCells[0].KeyDown("Enter");
+        Assert.AreEqual(1, withCellNav.FindAll(".bit-dtg-detail-row").Count);
+        Assert.IsTrue(withCellNav.Find(".bit-dtg-body > .bit-dtg-row").Children.Where(c => c.GetAttribute("role") is "gridcell" or "rowheader").All(c => c.GetAttribute("aria-expanded") == "true"));
     }
 
     [TestMethod]

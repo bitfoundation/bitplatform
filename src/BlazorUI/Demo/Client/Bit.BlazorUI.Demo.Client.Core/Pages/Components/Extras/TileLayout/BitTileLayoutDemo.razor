@@ -206,8 +206,8 @@
                                ItemLabel="t => t.Title"
                                ColumnSpan="t => t.Columns"
                                RowSpan="t => t.Rows"
-                               Style="--bit-TileLayout-row-height: 6rem; --bit-TileLayout-gap: 0.5rem; --bit-TileLayout-tile-background: var(--bit-clr-pri-light);"
-                               Styles="@(new() { Title = "color: var(--bit-clr-pri); text-transform: uppercase;" })">
+                               Style="--bit-TileLayout-row-height: 8rem; --bit-TileLayout-gap: 0.5rem; --bit-TileLayout-tile-background: var(--bit-clr-pri-light);"
+                               Styles="@(new() { Title = "color: var(--bit-clr-pri-fg); text-transform: uppercase;" })">
                     <ItemTemplate Context="tile">@tile.Text</ItemTemplate>
                 </BitTileLayout>
                 <br />

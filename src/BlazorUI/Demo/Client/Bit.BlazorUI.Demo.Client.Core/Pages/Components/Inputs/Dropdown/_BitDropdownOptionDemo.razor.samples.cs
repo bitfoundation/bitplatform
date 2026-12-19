@@ -843,15 +843,15 @@ private readonly List<BitDropdownItem<string>> basicItems =
     }
 
     .custom-drp.custom-drp-lbl {
-        color: dodgerblue;
+        color: #0d5aa7;
     }
 
     .custom-drp.custom-drp-txt {
-        color: goldenrod;
+        color: #8b6914;
     }
 
     .custom-drp.custom-drp-ph {
-        color: orangered;
+        color: #c03600;
     }
 
     .custom-drp.custom-drp-item {
@@ -862,7 +862,7 @@ private readonly List<BitDropdownItem<string>> basicItems =
     .custom-drp.custom-drp-header {
         width: 100%;
         padding: 5px 12px;
-        color: #ff4600;
+        color: #c03600;
         font-weight: bold;
     }
 </style>
@@ -1684,7 +1684,7 @@ private readonly List<BitDropdownItem<string>> basicItems =
     }
 
     .custom-drp.custom-drp-empty {
-        color: orangered;
+        color: #c03600;
         padding: 5px 12px;
         justify-content: center;
     }
@@ -1780,7 +1780,7 @@ private readonly List<BitDropdownItem<string>> basicItems =
     }
 
     .custom-drp.custom-drp-empty {
-        color: orangered;
+        color: #c03600;
         padding: 5px 12px;
         justify-content: center;
     }
@@ -2178,7 +2178,7 @@ private readonly List<BitDropdownItem<string>> basicItems =
 
     .custom-drp.custom-drp-des {
         gap: 4px;
-        color: dodgerblue;
+        color: #0d5aa7;
     }
 </style>
 
@@ -2679,7 +2679,7 @@ private readonly List<BitDropdownItem<string>> basicItems =
              TItem=""BitDropdownOption<string>"" TValue=""string""
              Styles=""@(new() { Label = ""text-shadow: dodgerblue 0 0 0.5rem;"",
                                Container = ""box-shadow: dodgerblue 0 0 0.5rem; border-color: lightskyblue; color: lightskyblue;"",
-                               ItemHeader = ""color: dodgerblue; text-shadow: dodgerblue 0 0 0.5rem;"",
+                               ItemHeader = ""color: #0d5aa7; text-shadow: dodgerblue 0 0 0.5rem;"",
                                ItemButton = ""color: lightskyblue"",
                                Callout = ""border-radius: 0.25rem; box-shadow: lightskyblue 0 0 0.5rem;"" })"">
     @foreach (var item in basicItems)

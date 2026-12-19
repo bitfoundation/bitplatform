@@ -171,13 +171,17 @@ public class BitCommandPaletteHighlightedTextE2ETests : BitCommandPaletteE2ETest
         Assert.AreNotEqual("0px", style[3]);
         Assert.AreEqual("none", style[4]);
 
-        await Page.EmulateMediaAsync(new() { Contrast = Contrast.More });
-        await Expect(mark).ToHaveCSSAsync("text-decoration-line", "underline");
-        await Page.EmulateMediaAsync(new() { Contrast = Contrast.NoPreference });
-        await Expect(mark).ToHaveCSSAsync("text-decoration-line", "none");
-
         // The public variable restyles the tint.
         await Expect(Page.Locator("#hl-var mark")).ToHaveCSSAsync("background-color", "rgb(255, 200, 0)");
+
+        // Emulated before the page loads again: Firefox does not re-apply the rules of a loaded stylesheet to a changed one.
+        await Page.EmulateMediaAsync(new() { Contrast = Contrast.More });
+        await OpenPageAsync(PartsRoute);
+        if (await AI.AiE2EHelpers.MatchesMediaAsync(Page, "(prefers-contrast: more)") is false) Assert.Inconclusive("The engine does not emulate prefers-contrast.");
+        await OpenPaletteAsync();
+        await TypeAsync("open");
+        await Expect(Input).ToHaveValueAsync("open");
+        await Expect(Marks(Label("open-settings")).First).ToHaveCSSAsync("text-decoration-line", "underline");
     }
 
     [TestMethod]

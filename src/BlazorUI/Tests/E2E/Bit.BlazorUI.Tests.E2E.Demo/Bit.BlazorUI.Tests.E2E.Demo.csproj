@@ -1,0 +1,41 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- Audits every page of the demo site with axe-core in a real Chromium, at a desktop and a phone viewport - see
+         README.md. Run by the demo job of .github/workflows/ci.blazorui.e2e.yml. -->
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <IsPackable>false</IsPackable>
+        <IsTestProject>true</IsTestProject>
+        <LangVersion>14.0</LangVersion>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <RollForward>Major</RollForward>
+        <!-- The repo's global.json mandates the Microsoft.Testing.Platform runner, which EnableMSTestRunner builds into
+             the assembly itself. -->
+        <EnableMSTestRunner>true</EnableMSTestRunner>
+        <OutputType>Exe</OutputType>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Microsoft.Playwright" Version="1.65.2" />
+        <!-- axe-core itself, run inside the page under test (DemoAxe.cs): the script alone, the version the component
+             E2E suite and the utilities' E2E suites run. -->
+        <PackageReference Include="Deque.AxeCore.Commons" Version="4.14.0" />
+        <PackageReference Include="MSTest" Version="4.5.3" />
+        <PackageReference Include="MSTest.Analyzers" Version="4.5.3">
+          <PrivateAssets>all</PrivateAssets>
+          <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+        </PackageReference>
+    </ItemGroup>
+
+    <ItemGroup>
+        <Using Include="Microsoft.VisualStudio.TestTools.UnitTesting" />
+        <Using Include="Microsoft.Playwright" />
+    </ItemGroup>
+
+    <!-- Deliberately no ProjectReference to the demo: the suite publishes Bit.BlazorUI.Demo.Server the way
+         cd.blazorui.demo.yml publishes it and runs that output as a process of its own (DemoHost.cs), since only a
+         publish trims the WebAssembly client. A reference would also build the libraries and the demo a second time,
+         into the same obj folders, on every test build. -->
+
+</Project>

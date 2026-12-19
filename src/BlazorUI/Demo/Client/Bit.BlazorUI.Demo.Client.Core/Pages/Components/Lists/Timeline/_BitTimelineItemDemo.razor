@@ -166,7 +166,10 @@
     <BitTimeline Items="templateItems" />
     <br /><br /><br />
     <div>Horizontal</div><br />
-    <BitTimeline Items="templateItems" Horizontal />
+    @* Wider than a phone: the box scrolls sideways, and takes the focus for the keyboard to scroll it. *@
+    <div class="scroll-region" tabindex="0" role="region" aria-label="Horizontal timeline with templates">
+        <BitTimeline Items="templateItems" Horizontal />
+    </div>
     <br /><br /><br />
     <div>Item's Template & the timeline's DotTemplate</div><br />
     <BitTimeline Items="fullTemplateItems" TruncateLine="BitTimelineTruncateLine.Both">
@@ -224,56 +227,59 @@
         item. Each timeline shows the three dot variants, enabled and disabled.
     </div>
     <br /><br /><br />
-    <div>Primary</div><br />
-    <BitTimeline Horizontal Color="BitColor.Primary" Items="variantItems" />
-    <br /><br />
-    <div>Secondary</div><br />
-    <BitTimeline Horizontal Color="BitColor.Secondary" Items="variantItems" />
-    <br /><br />
-    <div>Tertiary</div><br />
-    <BitTimeline Horizontal Color="BitColor.Tertiary" Items="variantItems" />
-    <br /><br />
-    <div>Info</div><br />
-    <BitTimeline Horizontal Color="BitColor.Info" Items="variantItems" />
-    <br /><br />
-    <div>Success</div><br />
-    <BitTimeline Horizontal Color="BitColor.Success" Items="variantItems" />
-    <br /><br />
-    <div>Warning</div><br />
-    <BitTimeline Horizontal Color="BitColor.Warning" Items="variantItems" />
-    <br /><br />
-    <div>SevereWarning</div><br />
-    <BitTimeline Horizontal Color="BitColor.SevereWarning" Items="variantItems" />
-    <br /><br />
-    <div>Error</div><br />
-    <BitTimeline Horizontal Color="BitColor.Error" Items="variantItems" />
-    <br /><br />
-    <div>PrimaryBackground</div><br />
-    <BitTimeline Horizontal Color="BitColor.PrimaryBackground" Items="variantItems" />
-    <br /><br />
-    <div>SecondaryBackground</div><br />
-    <BitTimeline Horizontal Color="BitColor.SecondaryBackground" Items="variantItems" />
-    <br /><br />
-    <div>TertiaryBackground</div><br />
-    <BitTimeline Horizontal Color="BitColor.TertiaryBackground" Items="variantItems" />
-    <br /><br />
-    <div>PrimaryForeground</div><br />
-    <BitTimeline Horizontal Color="BitColor.PrimaryForeground" Items="variantItems" />
-    <br /><br />
-    <div>SecondaryForeground</div><br />
-    <BitTimeline Horizontal Color="BitColor.SecondaryForeground" Items="variantItems" />
-    <br /><br />
-    <div>TertiaryForeground</div><br />
-    <BitTimeline Horizontal Color="BitColor.TertiaryForeground" Items="variantItems" />
-    <br /><br />
-    <div>PrimaryBorder</div><br />
-    <BitTimeline Horizontal Color="BitColor.PrimaryBorder" Items="variantItems" />
-    <br /><br />
-    <div>SecondaryBorder</div><br />
-    <BitTimeline Horizontal Color="BitColor.SecondaryBorder" Items="variantItems" />
-    <br /><br />
-    <div>TertiaryBorder</div><br />
-    <BitTimeline Horizontal Color="BitColor.TertiaryBorder" Items="variantItems" />
+    @* Wider than a phone: the box scrolls sideways, and takes the focus for the keyboard to scroll it. *@
+    <div class="scroll-region" tabindex="0" role="region" aria-label="Timelines in every color">
+        <div>Primary</div><br />
+        <BitTimeline Horizontal Color="BitColor.Primary" Items="variantItems" />
+        <br /><br />
+        <div>Secondary</div><br />
+        <BitTimeline Horizontal Color="BitColor.Secondary" Items="variantItems" />
+        <br /><br />
+        <div>Tertiary</div><br />
+        <BitTimeline Horizontal Color="BitColor.Tertiary" Items="variantItems" />
+        <br /><br />
+        <div>Info</div><br />
+        <BitTimeline Horizontal Color="BitColor.Info" Items="variantItems" />
+        <br /><br />
+        <div>Success</div><br />
+        <BitTimeline Horizontal Color="BitColor.Success" Items="variantItems" />
+        <br /><br />
+        <div>Warning</div><br />
+        <BitTimeline Horizontal Color="BitColor.Warning" Items="variantItems" />
+        <br /><br />
+        <div>SevereWarning</div><br />
+        <BitTimeline Horizontal Color="BitColor.SevereWarning" Items="variantItems" />
+        <br /><br />
+        <div>Error</div><br />
+        <BitTimeline Horizontal Color="BitColor.Error" Items="variantItems" />
+        <br /><br />
+        <div>PrimaryBackground</div><br />
+        <BitTimeline Horizontal Color="BitColor.PrimaryBackground" Items="variantItems" />
+        <br /><br />
+        <div>SecondaryBackground</div><br />
+        <BitTimeline Horizontal Color="BitColor.SecondaryBackground" Items="variantItems" />
+        <br /><br />
+        <div>TertiaryBackground</div><br />
+        <BitTimeline Horizontal Color="BitColor.TertiaryBackground" Items="variantItems" />
+        <br /><br />
+        <div>PrimaryForeground</div><br />
+        <BitTimeline Horizontal Color="BitColor.PrimaryForeground" Items="variantItems" />
+        <br /><br />
+        <div>SecondaryForeground</div><br />
+        <BitTimeline Horizontal Color="BitColor.SecondaryForeground" Items="variantItems" />
+        <br /><br />
+        <div>TertiaryForeground</div><br />
+        <BitTimeline Horizontal Color="BitColor.TertiaryForeground" Items="variantItems" />
+        <br /><br />
+        <div>PrimaryBorder</div><br />
+        <BitTimeline Horizontal Color="BitColor.PrimaryBorder" Items="variantItems" />
+        <br /><br />
+        <div>SecondaryBorder</div><br />
+        <BitTimeline Horizontal Color="BitColor.SecondaryBorder" Items="variantItems" />
+        <br /><br />
+        <div>TertiaryBorder</div><br />
+        <BitTimeline Horizontal Color="BitColor.TertiaryBorder" Items="variantItems" />
+    </div>
 </DemoExample>
 
 <DemoExample Title="External Icons" RazorCode="@example15RazorCode" CsharpCode="@example15CsharpCode" Id="example15">
@@ -313,14 +319,17 @@
         Size scales the dots and the text: Small, Medium (default) or Large.
     </div>
     <br /><br /><br />
-    <div>Small</div><br />
-    <BitTimeline Horizontal Size="BitSize.Small" Items="variantItems" />
-    <br /><br />
-    <div>Medium</div><br />
-    <BitTimeline Horizontal Size="BitSize.Medium" Items="variantItems" />
-    <br /><br />
-    <div>Large</div><br />
-    <BitTimeline Horizontal Size="BitSize.Large" Items="variantItems" />
+    @* Wider than a phone: the box scrolls sideways, and takes the focus for the keyboard to scroll it. *@
+    <div class="scroll-region" tabindex="0" role="region" aria-label="Timelines in every size">
+        <div>Small</div><br />
+        <BitTimeline Horizontal Size="BitSize.Small" Items="variantItems" />
+        <br /><br />
+        <div>Medium</div><br />
+        <BitTimeline Horizontal Size="BitSize.Medium" Items="variantItems" />
+        <br /><br />
+        <div>Large</div><br />
+        <BitTimeline Horizontal Size="BitSize.Large" Items="variantItems" />
+    </div>
 </DemoExample>
 
 <DemoExample Title="Style & Class" RazorCode="@example17RazorCode" CsharpCode="@example17CsharpCode" Id="example17">
@@ -332,7 +341,7 @@
     </div>
     <br /><br /><br />
     <div>Component's Style & Class:</div><br />
-    <BitTimeline Style="max-width: max-content; color: dodgerblue;" Items="basicItems" />
+    <BitTimeline Style="max-width: max-content; color: #005bb5;" Items="basicItems" />
     <br /><br />
     <BitTimeline Horizontal Class="custom-class" Items="basicItems" />
     <br /><br /><br /><br />
@@ -344,7 +353,7 @@
         <BitTimeline Items="iconItems"
                      Styles="@(new() { Icon = "color: whitesmoke;",
                                            Dot = "background-color: lightseagreen; border-color: mediumseagreen;",
-                                           PrimaryText = "color: lightseagreen; font-weight: bold;" })" />
+                                           PrimaryText = "color: #157570; font-weight: bold;" })" />
         <BitTimeline Items="iconItems"
                      Variant="BitVariant.Outline"
                      Classes="@(new() { Dot = "custom-dot",
@@ -354,7 +363,7 @@
     </div>
     <br /><br /><br /><br />
     <div>
-        <BitLink Href="#css-variables-section">CSS variables</BitLink> inherit: set one on <code>:root</code> or an ancestor to
+        <BitLink Underlined Href="#css-variables-section">CSS variables</BitLink> inherit: set one on <code>:root</code> or an ancestor to
         re-skin every timeline below it, on the Style of a timeline, or on the Style of a single item. A disabled item keeps its
         disabled colors. They restyle the default, not a choice: an explicit Color or Size, of the timeline or of a single
         entry, wins over them for what it sets.

@@ -267,7 +267,7 @@ private async Task HandleAutoLoadingChange()
     private readonly string example13RazorCode = @"
 <BitToggleButton OnText=""Muted"" OffText=""Unmuted"" />
 
-<BitToggleButton AriaLabel=""Mute"" OnText=""Muted"" OffText=""Unmuted"" />
+<BitToggleButton AriaLabel=""Muted or unmuted"" OnText=""Muted"" OffText=""Unmuted"" />
 
 <BitToggleButton IconOnly IconName=""@BitIconName.Microphone""
                  OnTitle=""Click to unmute"" OffTitle=""Click to mute"" />
@@ -311,8 +311,8 @@ private async Task HandleAutoLoadingChange()
 </BitParams>
 
 <BitParams Parameters=""checkedToggleButtonParams"">
-    <BitToggleButton OnText=""Muted"" OffText=""Unmuted"" AriaLabel=""Mute"" />
-    <BitToggleButton OnText=""Pinned"" OffText=""Unpinned"" AriaLabel=""Pin"" />
+    <BitToggleButton Text=""Mute"" />
+    <BitToggleButton Text=""Pin"" />
 </BitParams>";
     private readonly string example14CsharpCode = @"
 private readonly BitToggleButtonParams[] toolbarToggleButtonParams =
@@ -435,7 +435,7 @@ private readonly BitToggleButtonParams[] checkedToggleButtonParams =
 <BitToggleButton Disabled Variant=""BitVariant.Outline"" Color=""BitColor.Error"">Error</BitToggleButton>
 <BitToggleButton Disabled Variant=""BitVariant.Text"" Color=""BitColor.Error"">Error</BitToggleButton>
 
-<div style=""background:var(--bit-clr-fg-sec);padding:1rem"">
+<div style=""background:var(--bit-clr-bg-sec);padding:1rem"">
     <BitToggleButton Disabled Variant=""BitVariant.Fill"" Color=""BitColor.PrimaryBackground"">PrimaryBackground</BitToggleButton>
     <BitToggleButton Disabled Variant=""BitVariant.Outline"" Color=""BitColor.PrimaryBackground"">PrimaryBackground</BitToggleButton>
     <BitToggleButton Disabled Variant=""BitVariant.Text"" Color=""BitColor.PrimaryBackground"">PrimaryBackground</BitToggleButton>
@@ -577,7 +577,7 @@ private readonly BitToggleButtonParams[] checkedToggleButtonParams =
                  Styles=""@(new() { Root = ""--toggle-background: pink; background: var(--toggle-background); border: none;"",
                                    Checked = ""--toggle-background: peachpuff;"",
                                    Icon = ""color: red;"",
-                                   Text = ""color: tomato;"" })"" />
+                                   Text = ""color: #a01800;"" })"" />
 
 <BitToggleButton Variant=""BitVariant.Text""
                  OnText=""Classed Button: Muted"" OnIconName=""@BitIconName.MicOff""

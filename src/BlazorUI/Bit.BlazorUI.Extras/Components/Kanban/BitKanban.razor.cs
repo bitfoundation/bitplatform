@@ -401,6 +401,9 @@ public partial class BitKanban<TItem> : BitComponentBase
     // A read-only list (an array) can be shown, but no card of it moved.
     private bool IsReadOnly => Items is null || Items.IsReadOnly;
 
+    // The sortables of a disabled or read-only board make their cards no focus targets (see BitKanban.razor).
+    private bool CardsAreNoTabStops => Disabled || IsReadOnly;
+
     private RenderFragment<TItem> CardTemplate => ItemTemplate ?? (item => builder => builder.AddContent(0, LabelOf(item)));
 
     // A disabled sortable makes none of its cards focusable, so on a read-only board with ItemsPerColumn each card's

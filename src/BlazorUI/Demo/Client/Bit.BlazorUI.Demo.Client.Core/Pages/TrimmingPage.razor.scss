@@ -7,6 +7,11 @@
     overflow-x: auto;
 
     @include doc-scrollbar(6px);
+
+    // It takes the focus (a named region in the markup), so the keyboard can scroll a table that holds no link.
+    &:focus-visible {
+        @include doc-focus-ring;
+    }
 }
 
 .tr-table {

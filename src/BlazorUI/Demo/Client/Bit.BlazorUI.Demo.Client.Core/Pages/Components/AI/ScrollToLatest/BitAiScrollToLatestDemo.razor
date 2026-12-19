@@ -26,8 +26,8 @@
         <br />
         <BitText>
             The button decides nothing on its own: <b>Visible</b> says whether to show it and <b>OnClick</b> what pressing it
-            does. <BitLink Href="/components/ai/chat">BitAiChat</BitLink> wires both to its transcript for you; a chat assembled
-            by hand wires them to a <BitLink Href="/components/ai/messagelist">BitAiMessageList</BitLink>. It is positioned
+            does. <BitLink Underlined Href="/components/ai/chat">BitAiChat</BitLink> wires both to its transcript for you; a chat assembled
+            by hand wires them to a <BitLink Underlined Href="/components/ai/messagelist">BitAiMessageList</BitLink>. It is positioned
             absolutely, so its container needs <b>position: relative</b> (or any other positioning) and room above it.
         </BitText>
         <br />
@@ -36,7 +36,7 @@
             otherwise), so it is reachable with the keyboard and named for a screen reader. Once pressed it goes away, as the
             view reaches the newest message, and the focus would go with it to the page: BitAiChat moves it to its composer,
             and a chat assembled by hand does the same in its <b>OnClick</b> (the <b>FocusAsync</b> of a
-            <BitLink Href="/components/ai/promptinput">BitAiPromptInput</BitLink>). Its entrance follows the motion tokens and
+            <BitLink Underlined Href="/components/ai/promptinput">BitAiPromptInput</BitLink>). Its entrance follows the motion tokens and
             is skipped under reduced motion, and it is left out of a printout.
         </BitText>
     </NotesTemplate>

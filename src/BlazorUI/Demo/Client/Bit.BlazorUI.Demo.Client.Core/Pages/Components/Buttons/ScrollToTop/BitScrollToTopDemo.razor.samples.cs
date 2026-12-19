@@ -32,7 +32,7 @@ public partial class BitScrollToTopDemo
 </style>
 
 <div class=""pane"">
-    <div id=""scroll-to-top-pane"" class=""pane-content"">
+    <div id=""scroll-to-top-pane"" class=""pane-content"" tabindex=""0"" role=""region"" aria-label=""Scrolling pane"">
         @for (var i = 1; i <= 30; i++)
         {
             <div>Line @i of a pane long enough to scroll.</div>
@@ -56,7 +56,7 @@ public partial class BitScrollToTopDemo
 </style>
 
 <div class=""pane"">
-    <div id=""scroll-to-top-jump"" class=""pane-content"">
+    <div id=""scroll-to-top-jump"" class=""pane-content"" tabindex=""0"" role=""region"" aria-label=""Instantly scrolled pane"">
         @for (var i = 1; i <= 30; i++)
         {
             <div>Line @i of a pane long enough to scroll.</div>

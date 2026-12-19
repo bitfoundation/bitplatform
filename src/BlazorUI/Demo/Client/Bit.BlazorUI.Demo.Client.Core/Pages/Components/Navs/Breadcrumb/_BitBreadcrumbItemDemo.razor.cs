@@ -59,10 +59,10 @@ public partial class _BitBreadcrumbItemDemo
 
     private readonly List<BitBreadcrumbItem> BreadcrumbItemsWithStyle =
     [
-        new() { Text = "Item 1", Href = "/components/breadcrumb", Style = "color: dodgerblue; text-shadow: dodgerblue 0 0 1rem;" },
-        new() { Text = "Item 2", Href = "/components/breadcrumb", Style = "color: aqua; text-shadow: aqua 0 0 1rem;" },
-        new() { Text = "Item 3", Href = "/components/breadcrumb", Style = "color: dodgerblue; text-shadow: dodgerblue 0 0 1rem;" },
-        new() { Text = "Item 4", Href = "/components/breadcrumb", Style = "color: aqua; text-shadow: aqua 0 0 1rem;", IsSelected = true }
+        new() { Text = "Item 1", Href = "/components/breadcrumb", Style = "color: #0d5aa7; text-shadow: #0d5aa7 0 0 1rem;" },
+        new() { Text = "Item 2", Href = "/components/breadcrumb", Style = "color: #006b6b; text-shadow: #006b6b 0 0 1rem;" },
+        new() { Text = "Item 3", Href = "/components/breadcrumb", Style = "color: #0d5aa7; text-shadow: #0d5aa7 0 0 1rem;" },
+        new() { Text = "Item 4", Href = "/components/breadcrumb", Style = "color: #006b6b; text-shadow: #006b6b 0 0 1rem;", IsSelected = true }
     ];
 
     private readonly List<BitBreadcrumbItem> BreadcrumbItemsWithControlled =

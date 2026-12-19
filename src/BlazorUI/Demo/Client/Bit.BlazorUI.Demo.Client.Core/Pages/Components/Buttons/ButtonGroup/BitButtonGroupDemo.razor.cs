@@ -588,8 +588,8 @@ public partial class BitButtonGroupDemo
         new()
         {
             Name = "--bit-ButtonGroup-badge-background",
-            DefaultValue = "A 20% tint of the button's own text color",
-            Description = "Background of a button's badge, tinted out of the text color by default so it stays legible on every variant.",
+            DefaultValue = "transparent",
+            Description = "Background of a button's badge. By default the badge is a ring of its text color on the button's own background, so it stays as legible as the label on every variant.",
         },
     ];
 

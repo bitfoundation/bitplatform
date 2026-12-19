@@ -509,8 +509,9 @@ public class BitBasicListE2ETests : E2ETestBase
         // Busy, still focusable, and the LoadingLabel announced in the status region.
         await Expect(button).ToHaveAttributeAsync("aria-busy", "true");
         await Expect(button).ToBeFocusedAsync();
+        await Expect(button).Not.ToHaveAttributeAsync("aria-label", new System.Text.RegularExpressions.Regex(".*"));
+        await Expect(button).ToHaveAccessibleNameAsync("Load more");
         await Expect(button).ToBeEnabledAsync();
-        await Expect(button).ToHaveAttributeAsync("aria-label", "Load more");
         await Expect(list.Locator("> [role=status] .bit-bsl-stt")).ToHaveTextAsync("Loading more team members...");
         await Expect(list.Locator("> .bit-bsl-itm")).ToHaveAttributeAsync("aria-busy", "true");
 

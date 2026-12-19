@@ -60,9 +60,9 @@
                 <br /><br />
                 The value is a <code>DateTimeOffset?</code>: <code>null</code> until a day is picked. A picked day
                 carries the time the calendar is holding - midnight, unless a bound value, <b>StartingValue</b> or
-                the <BitLink Href="/components/calendar/time#example8">Time picker</BitLink> says otherwise - and
+                the <BitLink Underlined Href="/components/calendar/time#example8">Time picker</BitLink> says otherwise - and
                 the UTC offset that the calendar's
-                <BitLink Href="/components/calendar/culture#example12">TimeZone</BitLink> has on that day. Picking
+                <BitLink Underlined Href="/components/calendar/culture#example12">TimeZone</BitLink> has on that day. Picking
                 another day keeps the time of day the value had.
                 <ul>
                     <li><b>OnSelectDate</b> runs after every pick made by the user, with the new value, even when the
@@ -70,7 +70,7 @@
                         selected day is cleared. It is not raised for a value set from code.</li>
                     <li>A value set from code moves the view onto its month (unless the month is already on screen).
                         It is shown as given: the bounds and the disabled days of the
-                        <BitLink Href="/components/calendar/dates">Dates &amp; navigation</BitLink> topic only stop
+                        <BitLink Underlined Href="/components/calendar/dates">Dates &amp; navigation</BitLink> topic only stop
                         the user from picking a day, they never change or reject a bound value.</li>
                     <li>Clicking a selected day that opens an events dialog shows the dialog and keeps the day
                         selected, even with <b>AllowDeselect</b>.</li>
@@ -95,7 +95,7 @@
         <DemoExample Title="Starting view" RazorCode="@example3RazorCode" CsharpCode="@example3CsharpCode" Id="example3">
             <div>
                 Without a value the calendar opens on today. <b>StartingValue</b> opens it somewhere else (and seeds
-                the time of the <BitLink Href="/components/calendar/time#example8">Time picker</BitLink>), and
+                the time of the <BitLink Underlined Href="/components/calendar/time#example8">Time picker</BitLink>), and
                 <b>Today</b> overrides which day counts as today, for a custom time provider or a test.
                 <b>OnMonthChange</b> reports the first day of the newly displayed month after every navigation, which
                 is where the events of that month are usually loaded.
@@ -141,7 +141,7 @@
                 <ul>
                     <li>The bounds rule out whole days, compared in the calendar's <b>TimeZone</b>: the day a bound
                         falls on stays selectable whatever time of day it carries. That time only limits the hours of
-                        that one day in the <BitLink Href="/components/calendar/time#example8">Time picker</BitLink>.</li>
+                        that one day in the <BitLink Underlined Href="/components/calendar/time#example8">Time picker</BitLink>.</li>
                     <li>The months and years wholly outside the range are disabled in the month and year grids, the
                         arrows are disabled at the edges, and the keyboard stops there too.</li>
                     <li>A calendar whose value (or today) is outside the range opens on the month of the nearest
@@ -186,7 +186,7 @@
                     <li><b>GetDayClass</b> adds its class to the day's button. A class written in a scoped
                         (<code>.razor.css</code>) stylesheet needs <code>::deep</code> to reach it; per-state styles
                         with no function of your own are on <b>Classes</b> / <b>Styles</b> (see the
-                        <BitLink Href="/components/calendar/styling#example20">Style &amp; Class</BitLink> section).</li>
+                        <BitLink Underlined Href="/components/calendar/styling#example20">Style &amp; Class</BitLink> section).</li>
                     <li><b>HighlightToday</b> (default <code>true</code>) paints today's day. Turned off, the day looks
                         like any other but still reports <code>aria-current="date"</code> to a screen reader.</li>
                 </ul>
@@ -227,7 +227,7 @@
                         With <b>ShowOutsideDays</b> off those cells stay empty, and <b>FixedWeeks</b> then pads the
                         grid with empty rows.</li>
                     <li>With more than one month on screen (see
-                        <BitLink Href="/components/calendar/styling#example15">Multiple months</BitLink>),
+                        <BitLink Underlined Href="/components/calendar/styling#example15">Multiple months</BitLink>),
                         <b>FixedWeeks</b> is always on and <b>ShowOutsideDays</b> has no effect.</li>
                 </ul>
             </div>
@@ -348,7 +348,7 @@
                 an event's row in the dialog itself, and <b>EventTimeFromText</b> / <b>EventTimeUntilText</b>
                 localize the one-sided time rows.
                 <ul>
-                    <li>Each <BitLink Href="/components/calendar/api#calendar-event">BitCalendarEvent</BitLink> has a
+                    <li>Each <BitLink Underlined Href="/components/calendar/api#calendar-event">BitCalendarEvent</BitLink> has a
                         required <b>Title</b>, a <b>Date</b>, and optionally a <b>Body</b>, a <b>Color</b>, a
                         <b>StartTime</b> and an <b>EndTime</b>. <b>Date</b> is a <code>DateOnly</code> matched to the
                         day as the calendar shows it, so the <b>TimeZone</b> never moves an event to another day.</li>
@@ -483,7 +483,7 @@
                 designators and the calendar system itself off its <b>Culture</b>, defaulting to the culture of the
                 app. A non-Gregorian calendar (Persian, Hebrew - including its thirteen-month leap years) needs
                 nothing else. See our
-                <BitLink Href="https://github.com/bitfoundation/bitplatform/blob/develop/src/BlazorUI/Demo/Client/Bit.BlazorUI.Demo.Client.Core/Helpers/CultureInfoHelper.cs"
+                <BitLink Underlined Href="https://github.com/bitfoundation/bitplatform/blob/develop/src/BlazorUI/Demo/Client/Bit.BlazorUI.Demo.Client.Core/Helpers/CultureInfoHelper.cs"
                          Target="_blank">CultureInfoHelper</BitLink> for how such a culture is built.
                 <ul>
                     <li>The default is <code>CultureInfo.CurrentUICulture</code> (not <code>CurrentCulture</code>).
@@ -494,7 +494,7 @@
                         written as text - what a screen reader is told on a selection, the heading of the event dialog,
                         and the value's text form in a form.</li>
                     <li>A culture written right to left lays the calendar out right to left when <b>Dir</b> is not
-                        set (see <BitLink Href="/components/calendar/styling#example21">RTL</BitLink>).</li>
+                        set (see <BitLink Underlined Href="/components/calendar/styling#example21">RTL</BitLink>).</li>
                     <li>The button names and tooltips are not translated by the culture: set the <b>*Title</b>
                         parameters (as <b>GoToTodayTitle</b> below) and <b>EventTimeFromText</b> /
                         <b>EventTimeUntilText</b> yourself.</li>
@@ -520,7 +520,7 @@
                 <b>TimeZone</b> is the zone the days and the time picker are read and written in, defaulting to the
                 local one. The available zone data differs between runtimes - it depends on the OS and on project
                 settings such as InvariantTimezone
-                (<BitLink Href="https://learn.microsoft.com/en-us/aspnet/core/blazor/globalization-localization?view=aspnetcore-9.0#timezone-information"
+                (<BitLink Underlined Href="https://learn.microsoft.com/en-us/aspnet/core/blazor/globalization-localization?view=aspnetcore-9.0#timezone-information"
                           Target="_blank">more info</BitLink>).
                 <ul>
                     <li>The default is <code>TimeZoneInfo.Local</code>: the browser's zone in WebAssembly, but the
@@ -730,7 +730,7 @@
                 and event variables can restyle it; a <b>Color</b> that is set wins over them. An event's own
                 <b>Color</b> wins over the calendar's for its dot and its row in the details dialog. The
                 <code>*Background</code> colors are close to the page's own background, so they are shown on a
-                contrasting surface below.
+                secondary surface below, which keeps the calendar's own text readable.
             </div>
             <br /><br />
             <div class="example-content">
@@ -758,7 +758,7 @@
                 <div>Error:</div>
                 <BitCalendar Color="BitColor.Error" HighlightCurrentMonth />
                 <br /><br />
-                <div style="background:var(--bit-clr-fg-ter);padding:1rem">
+                <div style="background:var(--bit-clr-bg-sec);padding:1rem">
                     <div>PrimaryBackground:</div>
                     <BitCalendar Color="BitColor.PrimaryBackground" HighlightCurrentMonth />
                     <br /><br />
@@ -792,7 +792,7 @@
         <DemoExample Title="External Icons" RazorCode="@example18RazorCode" Id="example18">
             <div>
                 Every icon of the calendar has an <b>*Icon</b> parameter taking a
-                <BitLink Href="/components/calendar/api#bit-icon-info">BitIconInfo</BitLink> from an external library
+                <BitLink Underlined Href="/components/calendar/api#bit-icon-info">BitIconInfo</BitLink> from an external library
                 (<b>BitIconInfo.Fa(...)</b>, <b>BitIconInfo.Bi(...)</b>, <b>BitIconInfo.Css(...)</b>), and an
                 <b>*IconName</b> one taking a built-in Fluent icon. The <b>Icon</b> form wins when both are set.
                 <ul>
@@ -842,7 +842,7 @@
                 Left unset (the default) the calendar is medium, and <code>--bit-Calendar-day-size</code> /
                 <code>--bit-Calendar-day-font-size</code> can resize it; a <b>Size</b> that is set wins over them.
                 For a size between the three, leave <b>Size</b> unset and use the variables (see the
-                <BitLink Href="#example20">Style &amp; Class</BitLink> section).
+                <BitLink Underlined Href="#example20">Style &amp; Class</BitLink> section).
             </div>
             <br /><br />
             <div class="example-content">
@@ -861,7 +861,7 @@
             <div>
                 <b>Style</b> and <b>Class</b> land on the root, while <b>Styles</b> and <b>Classes</b> reach every
                 part of the calendar on its own - see
-                <BitLink Href="/components/calendar/api#calendar-class-styles">BitCalendarClassStyles</BitLink>. Prefer <b>Classes</b> when
+                <BitLink Underlined Href="/components/calendar/api#calendar-class-styles">BitCalendarClassStyles</BitLink>. Prefer <b>Classes</b> when
                 your CSS owns states such as hover and focus, which inline styles cannot express.
                 <ul>
                     <li>A day has a part for every state - <b>SelectedDayButton</b>, <b>TodayDayButton</b>,
@@ -879,7 +879,7 @@
             <div>Component's Style &amp; Class:</div>
             <br />
             <div class="example-content">
-                <BitCalendar Style="margin: 1rem; border-radius: 1rem; background: #a5104457;" />
+                <BitCalendar Style="margin: 1rem; border-radius: 1rem; background: #a5104428;" />
 
                 <BitCalendar Class="custom-class" />
             </div>
@@ -891,7 +891,7 @@
                              {
                                  Root = "margin: 1rem; border: 1px solid mediumseagreen; background: #1c73324d;",
                                  Divider = "border-color: mediumseagreen;",
-                                 DayPickerMonth = "color: darkgreen;",
+                                 DayPickerMonth = "color: #004d00;",
                                  TodayDayButton = "background-color: green;",
                                  SelectedDayButton = "background-color: limegreen;",
                                  TimePickerIncreaseHourButton = "background-color: limegreen;",
@@ -916,7 +916,7 @@
             </div>
             <br /><br /><br />
             <div>
-                The calendar also reads a set of <BitLink Href="/components/calendar/api#css-variables-section">CSS variables</BitLink> off
+                The calendar also reads a set of <BitLink Underlined Href="/components/calendar/api#css-variables-section">CSS variables</BitLink> off
                 its root. They inherit, so a value on <code>:root</code> or any ancestor re-skins every calendar below
                 it, and one on the <b>Style</b> of an instance re-skins that one and any calendar nested in it. They restyle
                 the default, not a choice: an explicit <b>Color</b> or <b>Size</b> wins over the variables for what it sets.

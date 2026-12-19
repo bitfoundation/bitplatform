@@ -53,7 +53,7 @@
                 <b>HorizontalAlign</b> and <b>VerticalAlign</b> name the screen axis, not the flexbox property, so they keep
                 their meaning when the direction flips. The space distributions only apply along the children's axis,
                 <b>Baseline</b> and <b>Stretch</b> only across it; a value that does not apply falls back to <b>Alignment</b>, the both-axes
-                shorthand. To push one child away from the rest, use a <BitLink Href="/components/spacer">BitSpacer</BitLink>.
+                shorthand. To push one child away from the rest, use a <BitLink Underlined Href="/components/spacer">BitSpacer</BitLink>.
             </div>
             <div class="example-content">
                 <BitStack Horizontal>
@@ -162,7 +162,7 @@
                 theme spacing (<code>1rem</code>), which <code>--bit-Stack-gap</code> overrides app-wide.
                 <b>HorizontalGap</b> and <b>VerticalGap</b> replace it on one axis. It is a CSS gap, so there is never room
                 before the first child or after the last. For a visible divider, put a
-                <BitLink Href="/components/separator">BitSeparator</BitLink> between two children.
+                <BitLink Underlined Href="/components/separator">BitSeparator</BitLink> between two children.
             </div>
             <div class="example-content">
                 <BitSlider Label="Gap between items" Max="5" ValueFormat="0.0 rem" Step="0.1" @bind-Value="@gap" />

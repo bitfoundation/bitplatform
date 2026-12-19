@@ -163,7 +163,10 @@ else
                  style="@(_pendingPreviewHeight > 0 && _isPreviewMounted is false ? $"min-height:{_pendingPreviewHeight}px" : null)">
                 @if (_isPreviewMounted)
                 {
-                    @ChildContent
+                    @* Isolated from the defaults the layout gives the site's own text (its underlined links). *@
+                    <BitParams Isolated>
+                        @ChildContent
+                    </BitParams>
                 }
             </div>
         </div>

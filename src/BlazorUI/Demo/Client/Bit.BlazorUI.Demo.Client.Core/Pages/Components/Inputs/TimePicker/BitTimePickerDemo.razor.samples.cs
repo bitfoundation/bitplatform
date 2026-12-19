@@ -315,7 +315,7 @@ private BitTimePicker? programmaticPicker;";
 
 <BitTimePicker Label=""Custom icon"" Placeholder=""Select a time..."">
     <IconTemplate>
-        <img src=""https://img.icons8.com/fluency/2x/clock.png"" width=""24"" height=""24"" />
+        <img src=""https://img.icons8.com/fluency/2x/clock.png"" width=""24"" height=""24"" alt="""" />
     </IconTemplate>
 </BitTimePicker>
 
@@ -467,7 +467,7 @@ private readonly List<IBitComponentParams> timePickerParams =
         z-index: 1;
         padding: 0;
         font-size: 1rem;
-        color: darkgray;
+        color: dimgray;
         position: absolute;
         transform-origin: top left;
         transform: translate(0, 22px) scale(1);
@@ -518,9 +518,9 @@ private readonly List<IBitComponentParams> timePickerParams =
 </style>
 
 
-<BitTimePicker Style=""margin: 1rem; box-shadow: dodgerblue 0 0 1rem;"" />
+<BitTimePicker AriaLabel=""Styled time"" Style=""margin: 1rem; box-shadow: dodgerblue 0 0 1rem;"" />
 
-<BitTimePicker Class=""custom-class"" />
+<BitTimePicker AriaLabel=""Classed time"" Class=""custom-class"" />
 
 
 <BitTimePicker Placeholder=""Select a time...""

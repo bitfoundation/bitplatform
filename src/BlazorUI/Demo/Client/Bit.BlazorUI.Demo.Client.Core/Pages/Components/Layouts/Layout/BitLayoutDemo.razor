@@ -201,7 +201,8 @@
             <BitToggle Label="Sticky Footer" @bind-Value="stickyFooter" />
         </BitStack>
         <br />
-        <div class="container">
+        @* The box scrolls plain content, so it takes the focus itself for the keyboard to scroll it. *@
+        <div class="container" tabindex="0" role="region" aria-label="Sticky sections layout">
             <BitLayout HeaderHeight="40"
                        FooterHeight="40"
                        NavPanelWidth="120"
@@ -260,7 +261,8 @@
         <br />
         <BitToggle Label="ScrollableMain" @bind-Value="scrollableMain" />
         <br />
-        <div class="container">
+        @* The box scrolls plain content, so it takes the focus itself for the keyboard to scroll it. *@
+        <div class="container" tabindex="0" role="region" aria-label="ScrollableMain layout">
             <BitLayout Bordered NavPanelWidth="120" ScrollableMain="scrollableMain">
                 <Header>
                     <div class="pad">Header</div>
@@ -439,7 +441,7 @@
         </div>
         <br />
         <div>
-            The public <BitLink Href="#css-variables-section">CSS variables</BitLink> inherit, so one set on <code>:root</code>
+            The public <BitLink Underlined Href="#css-variables-section">CSS variables</BitLink> inherit, so one set on <code>:root</code>
             restyles every layout and one on <b>Style</b> restyles a single instance. A parameter (Gap, Padding,
             HeaderHeight, ...) wins over its variable.
         </div>

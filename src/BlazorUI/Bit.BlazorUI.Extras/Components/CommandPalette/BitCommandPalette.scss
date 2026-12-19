@@ -17,7 +17,8 @@
 //   --bit-CommandPalette-row-height         least height of a row (Virtualize pins it inline)    (default: $siz-item-lg)
 //   --bit-CommandPalette-item-radius        corner radius of a row                               (default: $shp-radius-md)
 //   --bit-CommandPalette-active-background  fill of the active row                               (default: $clr-bg-pri-hover)
-//   --bit-CommandPalette-accent             mode chip, badges, checked rows and switches         (default: $clr-pri)
+//   --bit-CommandPalette-accent             mode chip, badges, checked rows and switches         (default: $clr-pri;
+//                                                                                                a badge's text $clr-pri-fg)
 //   --bit-CommandPalette-mark-background    fill of the matched characters                       (default: $clr-pri-tint)
 //   --bit-CommandPalette-detail-width       width of the detail pane                             (default: 40%)
 //   --bit-CommandPalette-focus-color        focus ring of the palette's buttons                  (default: the global ring)
@@ -536,7 +537,9 @@ $cpl-private-properties: row-height;
     font-weight: $tg-fw-semibold;
     background: $clr-pri-tint;
     border-radius: $shp-radius-full;
-    color: var(--bit-CommandPalette-accent, #{$clr-pri});
+    // The text of the badge is drawn in the primary foreground, the primary tuned for text: its tint over the fill of
+    // the active row takes the primary itself under 4.5:1 at this size.
+    color: var(--bit-CommandPalette-accent, #{$clr-pri-fg});
 
     @media (forced-colors: active) {
         border: 1px solid CanvasText;

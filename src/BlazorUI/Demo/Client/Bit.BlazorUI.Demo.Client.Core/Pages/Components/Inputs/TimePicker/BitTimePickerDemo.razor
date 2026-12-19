@@ -106,7 +106,7 @@
         <div class="example-desc">
             By default the time is written in the pattern of the <code>Culture</code>, which also supplies the AM/PM
             designators and, for a right-to-left culture, the layout direction (see
-            <BitLink Href="https://github.com/bitfoundation/bitplatform/blob/develop/src/BlazorUI/Demo/Client/Bit.BlazorUI.Demo.Client.Core/Helpers/CultureInfoHelper.cs" Target="_blank">CultureInfoHelper</BitLink>).
+            <BitLink Underlined Href="https://github.com/bitfoundation/bitplatform/blob/develop/src/BlazorUI/Demo/Client/Bit.BlazorUI.Demo.Client.Core/Helpers/CultureInfoHelper.cs" Target="_blank">CultureInfoHelper</BitLink>).
             <code>ValueFormat</code> sets a .NET time format instead, used for both display and typed input.
         </div>
         <div class="example-content">
@@ -440,7 +440,7 @@
             <br /><br />
             <BitTimePicker Label="Custom icon" Placeholder="Select a time...">
                 <IconTemplate>
-                    <img src="https://img.icons8.com/fluency/2x/clock.png" width="24" height="24" />
+                    <img src="https://img.icons8.com/fluency/2x/clock.png" width="24" height="24" alt="" />
                 </IconTemplate>
             </BitTimePicker>
             <br /><br />
@@ -620,9 +620,9 @@
         <div>Component's Style & Class:</div>
         <br />
         <div class="example-content">
-            <BitTimePicker Style="margin: 1rem; box-shadow: dodgerblue 0 0 1rem;" />
+            <BitTimePicker AriaLabel="Styled time" Style="margin: 1rem; box-shadow: dodgerblue 0 0 1rem;" />
             <br />
-            <BitTimePicker Class="custom-class" />
+            <BitTimePicker AriaLabel="Classed time" Class="custom-class" />
         </div>
         <br /><br /><br />
         <div><b>Styles</b> & <b>Classes</b>:</div>

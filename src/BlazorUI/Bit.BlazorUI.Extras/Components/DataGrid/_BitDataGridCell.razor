@@ -13,6 +13,7 @@
 <div @ref="_el" class="@CssClass" role="@(Column.RowHeader ? "rowheader" : Grid.CellRole)" style="@Style" tabindex="@TabIndex" title="@Title"
      aria-colindex="@Grid.AriaColIndex(ColIndex)"
      aria-colspan="@(ColSpan > 1 ? ColSpan : (int?)null)"
+     aria-expanded="@Expanded"
      data-bit-dtg-edit="@(ShowsEditor ? Column.Id : null)"
      data-bit-dtg-edit-version="@(ShowsEditor && Grid.IsCellEditMode ? Grid.EditVersion : (int?)null)"
      data-bit-dtg-typable="@(Grid.OpensEditorByTyping(Column) ? (Column.EffectiveDataType == BitDataGridColumnDataType.Number ? "number" : "text") : null)"
@@ -37,6 +38,10 @@
     [Parameter] public int ColSpan { get; set; } = 1;
     [Parameter, EditorRequired] public BitDataGridColumn<TItem> Column { get; set; } = default!;
     [Parameter] public string? CssClass { get; set; }
+
+    /// <summary>The detail's state, <c>"true"</c> or <c>"false"</c>, when Enter on this cell toggles the row's detail and
+    /// nothing else in the row can say so (see <c>_BitDataGridRow.CellExpandedState</c>); otherwise null.</summary>
+    [Parameter] public string? Expanded { get; set; }
     [Parameter, EditorRequired] public BitDataGrid<TItem> Grid { get; set; } = default!;
     [Parameter, EditorRequired] public TItem Item { get; set; } = default!;
     [Parameter] public string? Style { get; set; }

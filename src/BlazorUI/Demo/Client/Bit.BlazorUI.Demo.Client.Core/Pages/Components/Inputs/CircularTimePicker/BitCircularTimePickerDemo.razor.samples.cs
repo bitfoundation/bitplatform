@@ -214,7 +214,7 @@ private TimeSpan? readOnlyTime = new(2, 50, 0);";
                        IconPlacement=""BitPlacement.Start""
                        Placeholder=""Select a time"">
     <IconTemplate>
-        <img src=""https://img.icons8.com/fluency/2x/clock.png"" width=""24"" height=""24"" />
+        <img src=""https://img.icons8.com/fluency/2x/clock.png"" width=""24"" height=""24"" alt="""" />
     </IconTemplate>
 </BitCircularTimePicker>
 
@@ -480,7 +480,7 @@ private readonly BitCircularTimePickerParams[] bookingPickerParams =
         z-index: 1;
         padding: 0;
         font-size: 1rem;
-        color: darkgray;
+        color: dimgray;
         position: absolute;
         transform-origin: top left;
         transform: translate(0, 22px) scale(1);
@@ -575,12 +575,13 @@ private readonly BitCircularTimePickerParams[] bookingPickerParams =
 </style>
 
 
-<BitCircularTimePicker Style=""margin: 1rem; box-shadow: dodgerblue 0 0 1rem;"" />
+<BitCircularTimePicker AriaLabel=""Styled time"" Style=""margin: 1rem; box-shadow: dodgerblue 0 0 1rem;"" />
 
-<BitCircularTimePicker Class=""custom-class"" />
+<BitCircularTimePicker AriaLabel=""Classed time"" Class=""custom-class"" />
 
 
-<BitCircularTimePicker Styles=""@(new() { Root = ""margin-inline: 1rem;"",
+<BitCircularTimePicker AriaLabel=""Time""
+                       Styles=""@(new() { Root = ""margin-inline: 1rem;"",
                                          Focused = ""--focused-background: #b2b2b25a;"",
                                          Input = ""padding: 0.5rem;"",
                                          InputContainer = ""background: var(--focused-background);"",

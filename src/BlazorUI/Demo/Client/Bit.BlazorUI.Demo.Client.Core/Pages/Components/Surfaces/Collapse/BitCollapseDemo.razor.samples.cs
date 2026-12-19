@@ -265,7 +265,7 @@ private readonly BitCollapseParams[] collapseParams =
 
     .custom-wrapper {
         font-weight: 600;
-        color: var(--bit-clr-sec);
+        color: var(--bit-clr-sec-fg);
     }
 </style>
 
