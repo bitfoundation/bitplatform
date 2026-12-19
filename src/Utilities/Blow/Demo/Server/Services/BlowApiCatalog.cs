@@ -280,6 +280,8 @@ public static class BlowApiCatalog
             if (method.IsSpecialName) continue;                                     // property/event accessors and operators
             if (method.Name.Contains('<', StringComparison.Ordinal)) continue;
             if (method.DeclaringType == typeof(object)) continue;
+            // SetParametersAsync and the other members a component overrides are the framework's, documented there.
+            if (method.GetBaseDefinition().DeclaringType?.Assembly == typeof(ComponentBase).Assembly) continue;
             // What the compiler writes for a record - Equals, GetHashCode, ToString, Deconstruct - is the
             // same on every record and documented nowhere; listing it on each of the library's many records
             // would bury the members someone wrote on purpose.

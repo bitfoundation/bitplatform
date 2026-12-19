@@ -12,7 +12,7 @@ namespace Bit.Bmotion;
 /// &lt;/BmotionLayoutGroup&gt;
 /// </code>
 /// </summary>
-public sealed class BmotionLayoutGroup : ComponentBase
+public sealed partial class BmotionLayoutGroup : ComponentBase
 {
     /// <summary>The namespace prefix for descendant LayoutIds.</summary>
     [Parameter, EditorRequired] public string Name { get; set; } = default!;

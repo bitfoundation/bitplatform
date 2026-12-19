@@ -21,7 +21,7 @@ namespace Bit.Bmotion;
 /// Items are matched across renders by <see cref="ItemKey"/> (the item itself when omitted -
 /// fine for value-semantic items like records, strings or numbers). Keys must be unique.
 /// </summary>
-public sealed class BmotionPresenceGroup<TItem> : ComponentBase
+public sealed partial class BmotionPresenceGroup<TItem> : ComponentBase
 {
     /// <summary>The current items, in render order.</summary>
     [Parameter, EditorRequired] public IEnumerable<TItem>? Items { get; set; }

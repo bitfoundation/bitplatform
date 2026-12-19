@@ -11,7 +11,7 @@ namespace Bit.Blex;
 /// your app, wrapping your routes:
 /// <code>&lt;BlexProvider&gt;&lt;Router ... /&gt;&lt;/BlexProvider&gt;</code>
 /// </summary>
-public sealed class BlexProvider : ComponentBase, IAsyncDisposable
+public sealed partial class BlexProvider : ComponentBase, IAsyncDisposable
 {
     private BlexReduxDevToolsConnector? _connector;
     private BlexComponentStatePersistence? _componentState;

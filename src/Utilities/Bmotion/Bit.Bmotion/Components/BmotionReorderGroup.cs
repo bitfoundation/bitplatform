@@ -25,7 +25,7 @@ namespace Bit.Bmotion;
 /// Each step is announced to screen readers (<see cref="Announce"/>). Items are made focusable if they aren't.
 /// </para>
 /// </summary>
-public sealed class BmotionReorderGroup<TItem> : ComponentBase, IDisposable
+public sealed partial class BmotionReorderGroup<TItem> : ComponentBase, IDisposable
 {
     // Taken from BitBmotion.GetBmotionServices rather than injected, as the Bmotion component takes them, so the list
     // also reorders in a WebAssembly app that lazy loads Bit.Bmotion and so never called AddBitBmotionServices.

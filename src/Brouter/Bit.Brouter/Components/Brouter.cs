@@ -16,7 +16,7 @@ namespace Bit.Brouter;
 /// The root component of Bit.Brouter. Hosts a tree of <see cref="Broute"/> children and renders
 /// the matching one for the current URL.
 /// </summary>
-public class Brouter : ComponentBase, IDisposable, IAsyncDisposable
+public partial class Brouter : ComponentBase, IDisposable, IAsyncDisposable
 {
     private static readonly char[] _separators = ['/'];
 

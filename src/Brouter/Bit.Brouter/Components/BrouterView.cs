@@ -26,7 +26,7 @@
 /// &lt;/Broute&gt;
 /// </code>
 /// </example>
-public sealed class BrouterView : ComponentBase, IDisposable
+public sealed partial class BrouterView : ComponentBase, IDisposable
 {
     [CascadingParameter(Name = "ParentRoute")] internal Broute? Route { get; set; }
 
