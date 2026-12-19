@@ -25,11 +25,12 @@ public class BitFullCalendarThemeAndAccessibilityTests : BunitTestContext
     [TestInitialize]
     public void PinTheClock()
     {
-        // Handed down through a BitParams, the way an app hands its users' clock to every calendar, so no render below
-        // has to carry it. The BitParams of the cascading-params tests merges its own params object over this one.
-        IBitComponentParams[] clock = [new BitFullCalendarParams { TimeProvider = new FixedTimeProvider(Today.AddHours(12)) }];
-
-        Context.RenderTree.Add<BitParams>(parameters => parameters.Add(p => p.Parameters, clock));
+        // Handed down the way an app hands its users' clock to every calendar, so no render below has to carry it. The
+        // BitParams of the cascading-params tests hands down its own params object, which is the nearer one there.
+        Context.RenderTree.Add<CascadingValue<BitFullCalendarParams>>(parameters => parameters
+            .Add(p => p.Name, BitFullCalendarParams.ParamName)
+            .Add(p => p.IsFixed, true)
+            .Add(p => p.Value, new BitFullCalendarParams { TimeProvider = new FixedTimeProvider(Today.AddHours(12)) }));
     }
 
     private List<BitFullCalendarEvent> Events()

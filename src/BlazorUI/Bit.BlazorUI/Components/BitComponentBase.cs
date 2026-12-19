@@ -354,8 +354,6 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
     {
         _assignedParameters = BitComponentBaseParameter.None;
         _htmlAttributes.Clear();
-        // A scope that no longer reaches the component is absent from the ParameterView rather than passed as null.
-        CascadingParamsScope = null;
         // The dictionary is this pass's own, and removing an entry does not invalidate the enumerator of a dictionary.
         var parametersDictionary = TakeParametersDictionary(parameters);
         try
@@ -364,11 +362,6 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
             {
                 switch (parameter.Key)
                 {
-                    case nameof(CascadingParamsScope):
-                        CascadingParamsScope = (BitParamsScope?)parameter.Value;
-                        parametersDictionary.Remove(parameter.Key);
-                        break;
-
                     case nameof(CascadingDir):
                         _assignedParameters |= BitComponentBaseParameter.CascadingDir;
                         var cascadingDir = (BitDir?)parameter.Value;
@@ -474,7 +467,7 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
         // A pass that leaves the parameter out keeps the dictionary passed before, as it keeps every other parameter.
         AddMissingHtmlAttributes(_htmlAttributesParameter);
 
-        if (CascadingParamsScope is not null || _cascadeTracker?.TakenFromScope is not null) TakeParamsFromScope(CascadingParamsScope);
+        TakeParamsFromScope();
 
         var restore = RestoreDroppedCascadeParameters();
 
