@@ -1200,6 +1200,74 @@ public class ServiceFactorySourceGeneratorTests
     }
 
     [TestMethod]
+    public void Keyed_parameter_of_a_service_the_container_provides_itself_leaves_the_registration_to_the_container()
+    {
+        // Before version 11, IServiceProviderIsKeyedService says these are registered under any key, though nothing is and
+        // the container refuses the parameter: a factory would take that for a registered factory that returned null and
+        // pass null on. This runtime's container answers right, so what is checked is that no factory is written for them.
+        var source = """
+            #pragma warning disable CS9113 // a constructor here only says what it takes
+            namespace TestApp
+            {
+                public sealed class NeedsKeyedProvider([FromKeyedServices("k")] IServiceProvider services) { }
+                public sealed class NeedsKeyedScopeFactory([FromKeyedServices("k")] IServiceScopeFactory? scopes = null) { }
+                public sealed class NeedsKeyedIsService([FromKeyedServices("k")] IServiceProviderIsService isService) { }
+                public sealed class NeedsKeyedIsKeyedService([FromKeyedServices("k")] IServiceProviderIsKeyedService isKeyedService) { }
+
+                // the same services without a key, and a keyed one the container doesn't provide itself, still get factories
+                public sealed class NeedsProvider(IServiceProvider services, IServiceScopeFactory scopes) { }
+                public sealed class NeedsKeyedProviderOfItsOwn([FromKeyedServices("k")] IKeyedServiceProvider services) { }
+
+                public static class Registrations
+                {
+                    public static void Register(IServiceCollection services)
+                    {
+                        services.AddScoped<NeedsKeyedProvider>();
+                        services.AddScoped<NeedsKeyedScopeFactory>();
+                        services.AddScoped<NeedsKeyedIsService>();
+                        services.AddScoped<NeedsKeyedIsKeyedService>();
+                        services.AddScoped<NeedsProvider>();
+                        services.AddScoped<NeedsKeyedProviderOfItsOwn>();
+                    }
+                }
+            }
+            """;
+
+        string Resolve(Assembly assembly, string type)
+        {
+            using var provider = Register(assembly).BuildServiceProvider();
+            using var scope = provider.CreateScope();
+            try
+            {
+                return scope.ServiceProvider.GetRequiredService(assembly.GetType(type)!).GetType().Name;
+            }
+            catch (InvalidOperationException e)
+            {
+                return e.Message;
+            }
+        }
+
+        var generated = Run(source).AssertSucceeded().Load();
+        var registrations = Register(generated);
+
+        foreach (var name in new[] { "NeedsKeyedProvider", "NeedsKeyedScopeFactory", "NeedsKeyedIsService", "NeedsKeyedIsKeyedService" })
+        {
+            Assert.IsNull(registrations.Single(d => d.ServiceType.Name == name).ImplementationFactory, name);
+        }
+
+        foreach (var name in new[] { "NeedsProvider", "NeedsKeyedProviderOfItsOwn" })
+        {
+            Assert.IsNotNull(registrations.Single(d => d.ServiceType.Name == name).ImplementationFactory, name);
+        }
+
+        var reflected = LoadWithoutGenerator(source);
+        foreach (var name in new[] { "NeedsKeyedProvider", "NeedsKeyedScopeFactory", "NeedsKeyedIsService", "NeedsKeyedIsKeyedService", "NeedsProvider", "NeedsKeyedProviderOfItsOwn" })
+        {
+            Assert.AreEqual(Resolve(reflected, $"TestApp.{name}"), Resolve(generated, $"TestApp.{name}"), name);
+        }
+    }
+
+    [TestMethod]
     public void Service_registered_with_a_factory_that_returns_null_reaches_the_constructor_as_null()
     {
         var source = """
@@ -1278,6 +1346,23 @@ public class ServiceFactorySourceGeneratorTests
                     public string Describe() => $"{repo is null}";
                 }
 
+                public sealed class OptionalConsumer(IRepo<int>? repo = null)
+                {
+                    public string Describe() => $"{repo is null}";
+                }
+
+                public sealed class DefaultedConsumer(IRepo<int>? repo = null, Counter counter = default, IRepo<long>? other = null, string name = "fallback")
+                {
+                    public string Describe() => $"{repo is null},{counter.Value},{other is null},{name}";
+                }
+
+                public sealed class OptionalKeyedConsumer([FromKeyedServices("k")] IRepo<int>? repo = null)
+                {
+                    public string Describe() => $"{repo is null}";
+                }
+
+                public struct Counter { public int Value; }
+
                 public static class Registrations
                 {
                     public static void Register(IServiceCollection services)
@@ -1286,6 +1371,9 @@ public class ServiceFactorySourceGeneratorTests
                         services.AddKeyedScoped(typeof(IRepo<>), "k", typeof(Repo<>));
                         services.AddScoped<Consumer>();
                         services.AddScoped<KeyedConsumer>();
+                        services.AddScoped<OptionalConsumer>();
+                        services.AddScoped<DefaultedConsumer>();
+                        services.AddScoped<OptionalKeyedConsumer>();
                     }
                 }
             }
@@ -1307,9 +1395,9 @@ public class ServiceFactorySourceGeneratorTests
         }
 
         var generated = Run(source).AssertSucceeded();
-        Assert.IsTrue(Register(generated.Load()).Where(d => d.ServiceType.Name is "Consumer" or "KeyedConsumer").All(d => d.ImplementationFactory is not null));
+        Assert.IsTrue(Register(generated.Load()).Where(d => d.ServiceType.Name.EndsWith("Consumer", StringComparison.Ordinal)).All(d => d.ImplementationFactory is not null));
 
-        foreach (var type in new[] { "TestApp.Consumer", "TestApp.KeyedConsumer" })
+        foreach (var type in new[] { "TestApp.Consumer", "TestApp.KeyedConsumer", "TestApp.OptionalConsumer", "TestApp.DefaultedConsumer", "TestApp.OptionalKeyedConsumer" })
         {
             var reflected = Resolve(LoadWithoutGenerator(source), type);
             StringAssert.StartsWith(reflected, nameof(ArgumentException), type);

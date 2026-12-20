@@ -24,6 +24,22 @@ public class ServiceGraphTests
         public IRepo Repo { get; } = repo;
     }
 
+    public sealed class RepoHost(IEnumerable<IRepo> repos)
+    {
+        public IEnumerable<IRepo> Repos { get; } = repos;
+    }
+
+    public interface IStore<T> { }
+
+    public sealed class Store<T> : IStore<T> { }
+
+    public sealed class IntStore : IStore<int> { }
+
+    public sealed class StoreHost(IEnumerable<IStore<int>> stores)
+    {
+        public IEnumerable<IStore<int>> Stores { get; } = stores;
+    }
+
     public sealed class A(B b)
     {
         public B B { get; } = b;
@@ -92,6 +108,82 @@ public class ServiceGraphTests
         Assert.IsEmpty(captor.Dependencies);
         Assert.IsEmpty(graph.Services.Single(s => s.ServiceType == typeof(IRepo) && s.IsKeyed is false).Consumers);
         Assert.DoesNotContain(f => f.RuleId == "di.captive", graph.Analyze().ToList());
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void A_collection_parameter_depends_on_every_registration_of_its_item(bool generatedFactory)
+    {
+        var services = new ServiceCollection();
+        services.AddScoped<IRepo, Repo>();
+        services.AddSingleton<IRepo, Repo>();
+        services.AddKeyedScoped<IRepo, Repo>("primary");
+        if (generatedFactory)
+        {
+            services.AddSingleton<RepoHost>(Bit.SourceGenerators.Generated.FakeServiceFactoryInterceptors.Create_2);
+        }
+        else
+        {
+            services.AddSingleton<RepoHost>();
+        }
+
+        var graph = BevToolsServiceGraph.Build(services);
+
+        // the container hands the singleton both unkeyed repos, the scoped one too, though a single IRepo would be the last
+        var host = graph.Services.Single(s => s.ServiceType == typeof(RepoHost));
+        var repos = graph.Services.Where(s => s.ServiceType == typeof(IRepo) && s.IsKeyed is false).ToList();
+        Assert.AreEqual(generatedFactory, host.IsGeneratedFactory);
+        CollectionAssert.AreEquivalent(repos, host.Dependencies);
+        Assert.IsTrue(repos.All(r => r.Consumers.Contains(host)));
+        Assert.AreEqual(2, host.SubtreeSize);
+
+        var captive = Assert.ContainsSingle(f => f.RuleId == "di.captive", graph.Analyze());
+        Assert.Contains("RepoHost captures scoped IRepo", captive.Title);
+    }
+
+    [TestMethod]
+    public void A_collection_of_many_registrations_is_one_constructor_dependency()
+    {
+        var services = new ServiceCollection();
+        for (var i = 0; i < 10; i++)
+        {
+            services.AddSingleton<IRepo, Repo>();
+        }
+
+        services.AddSingleton<RepoHost>();
+        var graph = BevToolsServiceGraph.Build(services);
+
+        Assert.HasCount(10, graph.Services.Single(s => s.ServiceType == typeof(RepoHost)).Dependencies);
+        Assert.DoesNotContain(f => f.RuleId == "di.large-graph", graph.Analyze().ToList());
+    }
+
+    [TestMethod]
+    public void A_collection_parameter_without_registrations_is_empty_rather_than_unregistered()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<RepoHost>();
+        var graph = BevToolsServiceGraph.Build(services);
+
+        var host = graph.Services.Single(s => s.ServiceType == typeof(RepoHost));
+        Assert.IsEmpty(host.Dependencies);
+        Assert.IsEmpty(host.UnresolvedDependencies);
+    }
+
+    [TestMethod]
+    public void A_collection_parameter_takes_closed_and_open_generic_registrations()
+    {
+        var services = new ServiceCollection();
+        services.AddScoped(typeof(IStore<>), typeof(Store<>));
+        services.AddScoped<IStore<int>, IntStore>();
+        services.AddScoped<IStore<string>, Store<string>>();
+        services.AddScoped<StoreHost>();
+        var graph = BevToolsServiceGraph.Build(services);
+
+        var host = graph.Services.Single(s => s.ServiceType == typeof(StoreHost));
+        CollectionAssert.AreEquivalent(
+            graph.Services.Where(s => s.ServiceType == typeof(IStore<>) || s.ServiceType == typeof(IStore<int>)).ToList(),
+            host.Dependencies);
     }
 
     [TestMethod]

@@ -11,4 +11,7 @@ internal static class FakeServiceFactoryInterceptors
 
     public static Bit.BevTools.Tests.ServiceGraphTests.KeyedCaptor Create_1(IServiceProvider sp)
         => new(sp.GetRequiredKeyedService<Bit.BevTools.Tests.ServiceGraphTests.IRepo>("primary"));
+
+    public static Bit.BevTools.Tests.ServiceGraphTests.RepoHost Create_2(IServiceProvider sp)
+        => new(sp.GetServices<Bit.BevTools.Tests.ServiceGraphTests.IRepo>());
 }

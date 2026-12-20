@@ -256,6 +256,11 @@ public class ServiceFactorySourceGenerator : IIncrementalGenerator
             if (compilation.GetTypeByMetadataName("Microsoft.Extensions.DependencyInjection.IKeyedServiceProvider") is null ||
                 compilation.GetTypeByMetadataName("Microsoft.Extensions.DependencyInjection.IServiceProviderIsKeyedService") is null) return null;
 
+            // The container's own services, which IServiceProviderIsKeyedService before version 11 says are registered under
+            // any key, though nothing is: the helpers would take that for a registered factory that returned null and pass
+            // null on where the container refuses the parameter.
+            if (IsBuiltInService(type, compilation)) return null;
+
             usesKeys = true;
         }
 
@@ -409,6 +414,20 @@ public class ServiceFactorySourceGenerator : IIncrementalGenerator
         }
 
         return false;
+    }
+
+    // the services the container provides without a registration of its own (CallSiteFactory.IsService)
+    private static readonly string[] BuiltInServices =
+    [
+        "System.IServiceProvider",
+        "Microsoft.Extensions.DependencyInjection.IServiceScopeFactory",
+        "Microsoft.Extensions.DependencyInjection.IServiceProviderIsService",
+        "Microsoft.Extensions.DependencyInjection.IServiceProviderIsKeyedService",
+    ];
+
+    private static bool IsBuiltInService(ITypeSymbol type, Compilation compilation)
+    {
+        return BuiltInServices.Any(name => compilation.GetTypeByMetadataName(name) is { } builtIn && SymbolEqualityComparer.Default.Equals(type, builtIn));
     }
 
     private static bool InheritsFrom(INamedTypeSymbol type, string baseTypeName)

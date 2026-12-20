@@ -76,6 +76,7 @@ public sealed class BevToolsServiceGraph
         }
 
         var byType = new Dictionary<Type, BevToolsServiceInfo>();
+        var allByType = new Dictionary<Type, List<BevToolsServiceInfo>>();
         foreach (var service in services)
         {
             if (service.IsKeyed)
@@ -89,6 +90,13 @@ public sealed class BevToolsServiceGraph
             }
 
             byType[service.ServiceType] = service;
+
+            if (allByType.TryGetValue(service.ServiceType, out var all) is false)
+            {
+                allByType[service.ServiceType] = all = [];
+            }
+
+            all.Add(service);
         }
 
         foreach (var service in services)
@@ -98,7 +106,7 @@ public sealed class BevToolsServiceGraph
                 continue;
             }
 
-            var ctor = PickConstructor(service.ImplementationType, byType);
+            var ctor = PickConstructor(service.ImplementationType, byType, allByType);
             if (ctor is null)
             {
                 continue;
@@ -114,8 +122,8 @@ public sealed class BevToolsServiceGraph
 
             foreach (var parameter in ctor.GetParameters())
             {
-                var dependency = Resolve(parameter.ParameterType, byType);
-                if (dependency is null)
+                var dependencies = Resolve(parameter.ParameterType, byType, allByType);
+                if (dependencies is null)
                 {
                     if (!parameter.HasDefaultValue && !IsWellKnown(parameter.ParameterType))
                     {
@@ -125,8 +133,12 @@ public sealed class BevToolsServiceGraph
                     continue;
                 }
 
-                service.Dependencies.Add(dependency);
-                dependency.Consumers.Add(service);
+                service.DependencyParameterCount++;
+                foreach (var dependency in dependencies)
+                {
+                    service.Dependencies.Add(dependency);
+                    dependency.Consumers.Add(service);
+                }
             }
         }
 
@@ -144,7 +156,7 @@ public sealed class BevToolsServiceGraph
     /// edges fed an <c>Error</c>-severity captive-dependency finding — a false alarm is worse than a missing one.
     /// </summary>
     [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "The type is a ServiceDescriptor's ImplementationType, whose public constructors trimming keeps, or the type a generated factory constructs, whose one public constructor that factory calls.")]
-    private static ConstructorInfo? PickConstructor(Type type, Dictionary<Type, BevToolsServiceInfo> byType)
+    private static ConstructorInfo? PickConstructor(Type type, Dictionary<Type, BevToolsServiceInfo> byType, Dictionary<Type, List<BevToolsServiceInfo>> allByType)
     {
         if (type.IsAbstract || type.IsInterface || type.IsGenericTypeDefinition)
         {
@@ -162,7 +174,7 @@ public sealed class BevToolsServiceGraph
         foreach (var ctor in ctors.OrderByDescending(c => c.GetParameters().Length))
         {
             best ??= ctor;
-            if (ctor.GetParameters().All(p => p.HasDefaultValue || IsWellKnown(p.ParameterType) || Resolve(p.ParameterType, byType) is not null))
+            if (ctor.GetParameters().All(p => p.HasDefaultValue || IsWellKnown(p.ParameterType) || Resolve(p.ParameterType, byType, allByType) is not null))
             {
                 return ctor;
             }
@@ -171,7 +183,40 @@ public sealed class BevToolsServiceGraph
         return best;
     }
 
-    private static BevToolsServiceInfo? Resolve(Type parameterType, Dictionary<Type, BevToolsServiceInfo> byType)
+    /// <summary>
+    /// The registrations the container hands a parameter of this type, or null when it has none to hand. An
+    /// <see cref="IEnumerable{T}"/> the container makes itself gets every unkeyed registration of <c>T</c>, the closed ones
+    /// and those of its open generic definition, and is empty rather than missing when there are none: linking it to the
+    /// last registration alone hid a scoped item behind a singleton one, and the captive dependency it is with it.
+    /// </summary>
+    private static IReadOnlyList<BevToolsServiceInfo>? Resolve(Type parameterType, Dictionary<Type, BevToolsServiceInfo> byType, Dictionary<Type, List<BevToolsServiceInfo>> allByType)
+    {
+        if (byType.TryGetValue(parameterType, out var direct))
+        {
+            return [direct];
+        }
+
+        if (parameterType.IsConstructedGenericType && parameterType.GetGenericTypeDefinition() == typeof(IEnumerable<>))
+        {
+            var item = parameterType.GetGenericArguments()[0];
+            var items = new List<BevToolsServiceInfo>();
+            if (allByType.TryGetValue(item, out var closed))
+            {
+                items.AddRange(closed);
+            }
+
+            if (item.IsConstructedGenericType && allByType.TryGetValue(item.GetGenericTypeDefinition(), out var open))
+            {
+                items.AddRange(open);
+            }
+
+            return items;
+        }
+
+        return ResolveOne(parameterType, byType) is { } single ? [single] : null;
+    }
+
+    private static BevToolsServiceInfo? ResolveOne(Type parameterType, Dictionary<Type, BevToolsServiceInfo> byType)
     {
         if (byType.TryGetValue(parameterType, out var direct))
         {
@@ -180,13 +225,8 @@ public sealed class BevToolsServiceGraph
 
         if (parameterType.IsGenericType)
         {
-            var definition = parameterType.GetGenericTypeDefinition();
-            if (definition == typeof(IEnumerable<>) || definition == typeof(Lazy<>) || definition == typeof(Microsoft.Extensions.Options.IOptions<>))
-            {
-                return Resolve(parameterType.GetGenericArguments()[0], byType) is { } inner && definition == typeof(IEnumerable<>) ? inner : byType.TryGetValue(definition, out var open) ? open : null;
-            }
-
-            if (byType.TryGetValue(definition, out var openGeneric))
+            // Lazy<T> and IOptions<T> too, which resolve only through an open generic registration
+            if (byType.TryGetValue(parameterType.GetGenericTypeDefinition(), out var openGeneric))
             {
                 return openGeneric;
             }
@@ -300,12 +340,13 @@ public sealed class BevToolsServiceGraph
                 }
             }
 
-            if (service.Dependencies.Count >= 8)
+            // counted by parameter: a collection of many registrations is one thing the constructor takes
+            if (service.DependencyParameterCount >= 8)
             {
                 yield return new BevToolsDiagnostic(
                     "di.large-graph",
                     BevToolsDiagnosticSeverity.Info,
-                    $"{service.ServiceTypeName} has {service.Dependencies.Count} constructor dependencies",
+                    $"{service.ServiceTypeName} has {service.DependencyParameterCount} constructor dependencies",
                     "Dependencies: " + string.Join(", ", service.Dependencies.Select(d => d.ServiceTypeName)),
                     "Large constructors are a maintainability signal, not a bug; consider splitting responsibilities.",
                     Fingerprint: $"di.large-graph:{service.Index}");

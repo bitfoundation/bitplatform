@@ -45,6 +45,9 @@ public sealed class BevToolsServiceInfo
 
     public List<string> UnresolvedDependencies { get; } = [];
 
+    /// <summary>The constructor's parameters that <see cref="Dependencies"/> come from: an <c>IEnumerable&lt;T&gt;</c> is one, however many registrations it is.</summary>
+    internal int DependencyParameterCount { get; set; }
+
     public List<BevToolsServiceInfo> Consumers { get; } = [];
 
     /// <summary>True when this registration is shadowed by a later registration of the same service type.</summary>
