@@ -49,7 +49,7 @@ jobs:
     # Bit.Bcrdt compiles its TypeScript (bit-bcrdt.ts) with npm-installed tsc and esbuild as part of its build.
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
-        node-version: 24
+        node-version: 26
 
     # The workloads of what this job builds, not of the whole solution, whose MAUI sample would bring maui-android.
     - name: dotnet workload restore
@@ -109,7 +109,7 @@ jobs:
     # Bit.Bcrdt compiles its TypeScript (bit-bcrdt.ts) with npm-installed tsc and esbuild as part of its build.
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
-        node-version: 24
+        node-version: 26
 
     # AOT compilation needs it. From inside src, so src/global.json picks the SDK: the workload has to be installed for
     # the SDK that publishes.

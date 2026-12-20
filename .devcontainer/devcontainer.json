@@ -12,7 +12,7 @@
       "helm": "4",
       "minikube": "1"
     },
-    "ghcr.io/devcontainers/features/node:2": { "version": "24" }
+    "ghcr.io/devcontainers/features/node:2": { "version": "26" }
   },
   "image": "mcr.microsoft.com/dotnet/sdk:11.0.101",
   "postStartCommand": "dotnet workload install wasm-tools && dotnet dev-certs https --trust",
