@@ -1,9 +1,12 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk" TreatAsLocalProperty="TargetFrameworks">
 
     <Import Project="../../../Bit.Build.props" />
 
     <PropertyGroup>
         <TargetFramework>netstandard2.0</TargetFramework>
+        <!-- Always single-targeted, whatever a build passes down: the libraries' publish gates narrow every project
+             with -p:TargetFrameworks=net11.0, which would otherwise restore this analyzer for net11.0. -->
+        <TargetFrameworks></TargetFrameworks>
         <IncludeBuildOutput>false</IncludeBuildOutput>
         <IsRoslynComponent>true</IsRoslynComponent>
         <PackageTags>$(PackageTags) Source-Generators</PackageTags>
