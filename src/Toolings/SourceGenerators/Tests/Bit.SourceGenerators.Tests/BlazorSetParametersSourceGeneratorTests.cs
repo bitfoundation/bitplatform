@@ -993,6 +993,24 @@ public class BlazorSetParametersSourceGeneratorTests
         Assert.IsEmpty(RunCodeBehind(new TestAdditionalText("/app/Components/Counter.razor", "@code { public override Task SetParametersAsync(ParameterView parameters) => base.SetParametersAsync(parameters); }")).Run.GeneratedSources);
         Assert.IsEmpty(RunCodeBehind(CounterCodeBehind.Replace("public partial class Counter", "public partial class Counter : ComponentBase"), CounterRazorPart,
             new TestAdditionalText("/app/Components/Counter.razor", "@code { public override Task SetParametersAsync(ParameterView parameters) => base.SetParametersAsync(parameters); }")).Run.GeneratedSources);
+        Assert.IsEmpty(RunCodeBehind(new TestAdditionalText("/app/Components/Counter.razor", "@code { Task IComponent.SetParametersAsync(ParameterView parameters) => base.SetParametersAsync(parameters); }")).Run.GeneratedSources);
+    }
+
+    [TestMethod]
+    public void Razor_file_that_only_mentions_SetParametersAsync_gets_the_override()
+    {
+        var run = RunCodeBehind(new TestAdditionalText("/app/Components/Counter.razor", """
+            @* public override Task SetParametersAsync(ParameterView parameters) *@
+            <p title="SetParametersAsync(x)">@Start</p>
+            @code {
+                // public override Task SetParametersAsync(ParameterView parameters) => base.SetParametersAsync(parameters);
+                /* Task SetParametersAsync(ParameterView parameters) */
+                private string Note => "Task SetParametersAsync(ParameterView parameters)";
+                private Task Again() => base.SetParametersAsync(ParameterView.Empty);
+            }
+            """)).Run;
+
+        Assert.Contains("SetParametersAsync", run.Source("Counter"));
     }
 
     [TestMethod]

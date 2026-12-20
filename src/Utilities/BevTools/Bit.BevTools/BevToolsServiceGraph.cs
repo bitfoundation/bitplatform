@@ -104,6 +104,14 @@ public sealed class BevToolsServiceGraph
                 continue;
             }
 
+            // A keyed parameter's service is told apart by its key, which the graph has no edge for: linked by its type
+            // alone it would name an unkeyed registration the container never hands it, and a finding on that would be false.
+            if (ctor.GetParameters().Any(p => p.IsDefined(typeof(FromKeyedServicesAttribute), true)))
+            {
+                service.HasKeyedConstructorParameters = true;
+                continue;
+            }
+
             foreach (var parameter in ctor.GetParameters())
             {
                 var dependency = Resolve(parameter.ParameterType, byType);

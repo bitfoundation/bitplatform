@@ -8,4 +8,7 @@ internal static class FakeServiceFactoryInterceptors
 {
     public static Bit.BevTools.Tests.ServiceGraphTests.ScopedThing Create_0(IServiceProvider sp)
         => new(sp.GetRequiredService<Bit.BevTools.Tests.ServiceGraphTests.IRepo>());
+
+    public static Bit.BevTools.Tests.ServiceGraphTests.KeyedCaptor Create_1(IServiceProvider sp)
+        => new(sp.GetRequiredKeyedService<Bit.BevTools.Tests.ServiceGraphTests.IRepo>("primary"));
 }

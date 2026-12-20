@@ -19,6 +19,11 @@ public class ServiceGraphTests
         public ScopedThing Thing { get; } = thing;
     }
 
+    public sealed class KeyedCaptor([FromKeyedServices("primary")] IRepo repo)
+    {
+        public IRepo Repo { get; } = repo;
+    }
+
     public sealed class A(B b)
     {
         public B B { get; } = b;
@@ -58,6 +63,35 @@ public class ServiceGraphTests
         Assert.IsFalse(captor.IsGeneratedFactory);
         Assert.IsFalse(captor.HasInspectableConstructor);
         Assert.IsEmpty(captor.Dependencies);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void A_constructor_that_takes_a_keyed_service_is_left_unknown_rather_than_linked_by_type(bool generatedFactory)
+    {
+        var services = new ServiceCollection();
+        services.AddKeyedSingleton<IRepo, Repo>("primary");
+        services.AddScoped<IRepo, Repo>();
+        if (generatedFactory)
+        {
+            services.AddSingleton<KeyedCaptor>(Bit.SourceGenerators.Generated.FakeServiceFactoryInterceptors.Create_1);
+        }
+        else
+        {
+            services.AddSingleton<KeyedCaptor>();
+        }
+
+        var graph = BevToolsServiceGraph.Build(services);
+
+        // the keyed singleton is what the constructor gets, not the unkeyed scoped IRepo: no captive dependency to report
+        var captor = graph.Services.Single(s => s.ServiceType == typeof(KeyedCaptor));
+        Assert.AreEqual(generatedFactory, captor.IsGeneratedFactory);
+        Assert.IsTrue(captor.HasKeyedConstructorParameters);
+        Assert.IsFalse(captor.HasInspectableConstructor);
+        Assert.IsEmpty(captor.Dependencies);
+        Assert.IsEmpty(graph.Services.Single(s => s.ServiceType == typeof(IRepo) && s.IsKeyed is false).Consumers);
+        Assert.DoesNotContain(f => f.RuleId == "di.captive", graph.Analyze().ToList());
     }
 
     [TestMethod]

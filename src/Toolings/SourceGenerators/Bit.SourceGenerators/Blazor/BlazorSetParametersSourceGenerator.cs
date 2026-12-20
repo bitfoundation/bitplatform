@@ -257,6 +257,8 @@ public class BlazorSetParametersSourceGenerator : IIncrementalGenerator
     // before the next one is still there to match.
     private static readonly Regex DeclaredName = new(@"(?:\w\s+|[>\]?)]\s*|,\s*)@?(\w+)(?=\s*(?:\{|=>|\(|;|=(?!=)|,|<|:|where\b))", RegexOptions.CultureInvariant);
 
+    private static readonly Regex ExplicitSetParametersAsync = new(@"\bIComponent\s*\.\s*@?SetParametersAsync\b", RegexOptions.CultureInvariant);
+
     // @inject Type Name: a property of the component
     private static readonly Regex InjectDirective = new(@"^\s*@inject\s+.+?\s+@?(\w+)\s*$", RegexOptions.CultureInvariant | RegexOptions.Multiline);
 
@@ -315,7 +317,9 @@ public class BlazorSetParametersSourceGenerator : IIncrementalGenerator
             NamespaceDirective: namespaceDirective.Success ? namespaceDirective.Groups[1].Value : null,
             MayDeclareParameters: ParameterAttributeUsage.IsMatch(text) || ParameterAttributeUsage.IsMatch(code) || MayDeclareAParameter(text) || MayDeclareAParameter(code),
             MayAliasParameterAttributes: ParameterAttributeAlias.IsMatch(text),
-            MentionsSetParametersAsync: text.Contains("SetParametersAsync"),
+            // a member of that name the code declares (an override, one that hides it, IComponent's own), not a mention in a
+            // comment or a string, nor a call
+            MentionsSetParametersAsync: DeclaredName.Matches(code).Cast<Match>().Any(m => m.Groups[1].Value == "SetParametersAsync") || ExplicitSetParametersAsync.IsMatch(code),
             DeclaredNames: new EquatableArray<string>(DeclaredName.Matches(text).Cast<Match>()
                 .Concat(DeclaredName.Matches(code).Cast<Match>())
                 .Concat(InjectDirective.Matches(directives).Cast<Match>())

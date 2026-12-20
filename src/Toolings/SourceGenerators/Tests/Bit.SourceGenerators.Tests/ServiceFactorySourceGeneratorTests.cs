@@ -794,6 +794,128 @@ public class ServiceFactorySourceGeneratorTests
     }
 
     [TestMethod]
+    public void Service_a_constructor_body_resolves_again_is_no_cycle()
+    {
+        var source = """
+            namespace TestApp
+            {
+                public sealed class A(B b) { public string Name => b.Name; }
+
+                public sealed class B
+                {
+                    private static int depth;
+
+                    public B(IServiceProvider services)
+                    {
+                        if (depth > 0)
+                        {
+                            Name = "inner";
+                            return;
+                        }
+
+                        depth++;
+                        try
+                        {
+                            // the service whose argument this is, built again while this one is built: the container
+                            // calls the constructor once its arguments are resolved, and sees no cycle in what it does
+                            Name = "outer>" + ((A)services.GetRequiredService(typeof(A))).Name;
+                        }
+                        finally
+                        {
+                            depth--;
+                        }
+                    }
+
+                    public string Name { get; }
+                }
+
+                public static class Registrations
+                {
+                    public static void Register(IServiceCollection services)
+                    {
+                        services.AddTransient<A>();
+                        services.AddTransient<B>();
+                    }
+                }
+            }
+            """;
+
+        string Resolve(Assembly assembly)
+        {
+            using var provider = Register(assembly).BuildServiceProvider();
+            using var scope = provider.CreateScope();
+            var a = scope.ServiceProvider.GetRequiredService(assembly.GetType("TestApp.A")!);
+            return (string)a.GetType().GetProperty("Name")!.GetValue(a)!;
+        }
+
+        var generated = Run(source).AssertSucceeded().Load();
+        Assert.IsTrue(Register(generated).All(d => d.ImplementationFactory is not null));
+
+        Assert.AreEqual("outer>inner", Resolve(generated));
+        Assert.AreEqual(Resolve(LoadWithoutGenerator(source)), Resolve(generated));
+    }
+
+    [TestMethod]
+    public void Scoped_service_a_factory_resolves_again_in_a_scope_of_its_own_is_no_cycle()
+    {
+        var source = """
+            namespace TestApp
+            {
+                public sealed class A(X x) { public string Name => x.Name; }
+
+                public sealed class X(string name)
+                {
+                    private static int depth;
+
+                    public string Name => name;
+
+                    public static X Create(IServiceProvider services)
+                    {
+                        if (depth > 0) return new X("inner");
+
+                        depth++;
+                        try
+                        {
+                            // a factory of the application's that builds the service being built again, in a scope it opens
+                            using var scope = ((IServiceScopeFactory)services.GetRequiredService(typeof(IServiceScopeFactory))).CreateScope();
+                            return new X("outer>" + ((A)scope.ServiceProvider.GetRequiredService(typeof(A))).Name);
+                        }
+                        finally
+                        {
+                            depth--;
+                        }
+                    }
+                }
+
+                public static class Registrations
+                {
+                    public static void Register(IServiceCollection services)
+                    {
+                        services.AddScoped<A>();
+                        services.AddScoped(X.Create);
+                    }
+                }
+            }
+            """;
+
+        string Resolve(Assembly assembly)
+        {
+            using var provider = Register(assembly).BuildServiceProvider();
+            using var scope = provider.CreateScope();
+            var a = scope.ServiceProvider.GetRequiredService(assembly.GetType("TestApp.A")!);
+            return (string)a.GetType().GetProperty("Name")!.GetValue(a)!;
+        }
+
+        var generated = Run(source).AssertSucceeded().Load();
+        Assert.IsNotNull(Register(generated).Single(d => d.ServiceType.Name == "A").ImplementationFactory);
+
+        // twice: a failed attempt would leave nothing behind to make the second one pass
+        Assert.AreEqual("outer>inner", Resolve(generated));
+        Assert.AreEqual("outer>inner", Resolve(generated));
+        Assert.AreEqual(Resolve(LoadWithoutGenerator(source)), Resolve(generated));
+    }
+
+    [TestMethod]
     public void Service_resolved_again_from_another_container_is_no_cycle()
     {
         var source = """

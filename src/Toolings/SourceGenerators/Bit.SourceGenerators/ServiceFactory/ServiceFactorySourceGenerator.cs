@@ -568,7 +568,17 @@ namespace {InterceptorsNamespace}
         members.AppendLine("                Exit(depth);");
         members.AppendLine("            }");
         members.AppendLine();
-        members.AppendLine($"            return new {registration.ImplementationType}({string.Join(", ", Enumerable.Range(0, registration.Arguments.Length).Select(i => $"argument{i}"))});");
+
+        // the registrations this one is an argument of are set aside while its constructor's body runs, and put back after
+        members.AppendLine("            var ancestors = SetAncestorsAside();");
+        members.AppendLine("            try");
+        members.AppendLine("            {");
+        members.AppendLine($"                return new {registration.ImplementationType}({string.Join(", ", Enumerable.Range(0, registration.Arguments.Length).Select(i => $"argument{i}"))});");
+        members.AppendLine("            }");
+        members.AppendLine("            finally");
+        members.AppendLine("            {");
+        members.AppendLine("                resolving = ancestors;");
+        members.AppendLine("            }");
         members.AppendLine("        }");
         members.AppendLine();
     }
@@ -720,15 +730,16 @@ namespace {InterceptorsNamespace}
 
             for (var index = 0; index < chain.Count; index++)
             {
-                // a registration of another container, one a factory here builds and resolves from, is another chain
-                if (chain[index].Service != serviceType || chain[index].Implementation != implementationType || IsSameContainer(chain[index].Provider, sp) is false) continue;
+                // a registration of another container, one a factory here builds and resolves from, or of another scope, is
+                // another activation
+                if (chain[index].Service != serviceType || chain[index].Implementation != implementationType || IsSameActivation(chain[index].Provider, sp) is false) continue;
 
                 // the container's message: the service, then the path from the outermost one, each service with its
                 // implementation when it differs
                 var path = new global::System.Text.StringBuilder();
                 for (var i = 0; i < chain.Count; i++)
                 {
-                    if (IsSameContainer(chain[i].Provider, sp) is false) continue;
+                    if (IsSameActivation(chain[i].Provider, sp) is false) continue;
 
                     path.Append(Display(chain[i].Service));
                     if (chain[i].Implementation != chain[i].Service) path.Append('(').Append(Display(chain[i].Implementation)).Append(')');
@@ -751,6 +762,27 @@ namespace {InterceptorsNamespace}
 
             var scopeFactory = typeof(global::Microsoft.Extensions.DependencyInjection.IServiceScopeFactory);
             return left.GetService(scopeFactory) is { } leftRoot && ReferenceEquals(leftRoot, right.GetService(scopeFactory));
+        }
+
+        // One resolution through constructors reaches a scope and the root of its container - a singleton's factory
+        // resolves from the root - and no other scope. Two scopes of one container are two activations: a factory may open
+        // a scope of its own and resolve the same scoped service there, which the container doesn't refuse either.
+        private static bool IsSameActivation(global::System.IServiceProvider left, global::System.IServiceProvider right)
+        {
+            if (ReferenceEquals(left, right)) return true;
+            if (IsSameContainer(left, right) is false) return false;
+
+            var root = left.GetService(typeof(global::Microsoft.Extensions.DependencyInjection.IServiceScopeFactory));
+            return ReferenceEquals(root, left) || ReferenceEquals(root, right);
+        }
+
+        // What a constructor's body resolves is a resolution of its own, as it is when the container calls the constructor:
+        // it starts a chain of its own, so it is never taken for a cycle through the registrations it is an argument of.
+        private static global::System.Collections.Generic.List<(global::System.Type Service, global::System.Type Implementation, global::System.IServiceProvider Provider)> SetAncestorsAside()
+        {
+            var chain = resolving;
+            if (chain is { Count: > 0 }) resolving = null;
+            return chain;
         }
 
         private static void Exit(int depth)

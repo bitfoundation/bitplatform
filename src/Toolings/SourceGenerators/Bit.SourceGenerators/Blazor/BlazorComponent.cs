@@ -51,6 +51,7 @@ internal readonly record struct RazorFile(
     bool MayDeclareParameters,
     // it may alias a parameter attribute (@using P = ...ParameterAttribute), for itself or the components below it
     bool MayAliasParameterAttributes,
+    // it declares a member named SetParametersAsync, which a mention in a comment or a string, or a call, is not
     bool MentionsSetParametersAsync,
     // the names it may declare a member by, which would hide a base's parameter of the same name
     EquatableArray<string> DeclaredNames);

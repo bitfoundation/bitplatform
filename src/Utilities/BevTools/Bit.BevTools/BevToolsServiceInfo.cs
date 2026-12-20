@@ -25,8 +25,14 @@ public sealed class BevToolsServiceInfo
     /// </summary>
     public bool IsGeneratedFactory { get; init; }
 
+    /// <summary>
+    /// The constructor the container calls takes a keyed service (<see cref="FromKeyedServicesAttribute"/>), which the graph
+    /// can't tell from an unkeyed registration of the same type: its dependencies are left unknown.
+    /// </summary>
+    public bool HasKeyedConstructorParameters { get; internal set; }
+
     /// <summary>Whether <see cref="Dependencies"/> come from the constructor the container calls, rather than being unknown.</summary>
-    public bool HasInspectableConstructor => RegistrationKind == "Type" || IsGeneratedFactory;
+    public bool HasInspectableConstructor => (RegistrationKind == "Type" || IsGeneratedFactory) && HasKeyedConstructorParameters is false;
 
     public bool IsKeyed { get; init; }
 
