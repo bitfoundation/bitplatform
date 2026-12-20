@@ -1,4 +1,4 @@
-// bit version: 11.2.0-pre-04
+// bit version: 11.2.0
 
 self.assetsExclude = [/\.scp\.css$/, /weather\.json$/];
 self.caseInsensitiveUrl = true;
