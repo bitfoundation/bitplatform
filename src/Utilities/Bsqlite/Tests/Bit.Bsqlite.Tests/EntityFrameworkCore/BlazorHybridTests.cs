@@ -131,6 +131,30 @@ public sealed class BlazorHybridTests
     }
 
     /// <summary>
+    /// Where the container builds services through reflection, Bit.SourceGenerators turns the app's
+    /// AddScoped&lt;IBsqliteStorageProvider, BsqliteFileSystemStorageProvider&gt;() into a factory of its own: still the
+    /// registration by type, which the Blazor Hybrid default doesn't join.
+    /// </summary>
+    [TestMethod]
+    public async Task FileSystemBackendRegisteredByType_ThroughAGeneratedFactory_IsRegisteredOnce()
+    {
+        var services = new ServiceCollection();
+        services.AddScoped<IBsqliteStorageProvider, BsqliteFileSystemStorageProvider>(Bit.SourceGenerators.Generated.FakeServiceFactoryInterceptors.Create_0);
+        services.AddBitBsqliteServices(sqlite =>
+        {
+            sqlite.Host = BsqliteHostKind.BlazorHybrid;
+            sqlite
+                .UseStorage(s => s.Prefer(BsqliteFileSystemStorageProvider.ProviderName))
+                .ConfigureFileSystemStorage(o => o.RootDirectory = _root.Path)
+                .AddDatabase("app.db");
+        });
+
+        await using var app = services.BuildServiceProvider();
+
+        Assert.AreEqual(1, app.GetServices<IBsqliteStorageProvider>().Count(provider => provider.Name == "file-system"));
+    }
+
+    /// <summary>
     /// A file system backend the app registers itself - through a factory, whose product registration cannot see -
     /// takes the place of the one a Blazor Hybrid app gets on its own, rather than colliding with it.
     /// </summary>

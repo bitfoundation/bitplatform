@@ -269,12 +269,15 @@ public sealed class BsqliteBuilder
             // browser, so the same registration serves the WebAssembly client and the native app. Registered
             // wherever the process may be one; selection offers it only to a scope that is (BsqliteHost.Of).
             // Registered once across AddBitBsqliteServices calls; one the app registers through a factory,
-            // which cannot be seen into here, takes its place in selection.
+            // which cannot be seen into here, takes its place in selection. A factory Bit.SourceGenerators wrote
+            // for the app's AddScoped<IBsqliteStorageProvider, BsqliteFileSystemStorageProvider>() is that
+            // registration by type.
             var registered = Services.Any(service => service.ServiceType == typeof(IBsqliteStorageProvider)
                 && !service.IsKeyedService
                 && (service.ImplementationType == typeof(BsqliteFileSystemStorageProvider)
                     || service.ImplementationInstance is BsqliteFileSystemStorageProvider
-                    || ReferenceEquals(service.ImplementationFactory, DefaultFileSystemProvider)));
+                    || ReferenceEquals(service.ImplementationFactory, DefaultFileSystemProvider)
+                    || BsqliteGeneratedServiceFactory.ImplementationOf(service.ImplementationFactory) == typeof(BsqliteFileSystemStorageProvider)));
             if (!registered)
             {
                 Services.AddScoped(DefaultFileSystemProvider);
