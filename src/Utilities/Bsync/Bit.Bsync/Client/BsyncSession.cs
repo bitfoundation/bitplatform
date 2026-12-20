@@ -508,6 +508,8 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
     /// <inheritdoc />
     bool IBsyncCoordinatedSession.CanDeleteReplica => _options.DeleteReplica is not null;
 
+    bool IBsyncCoordinatedSession.ReplicationEnabled => _replicationEnabled;
+
     /// <inheritdoc />
     Task IBsyncCoordinatedSession.DeleteReplicaAsync(string account, CancellationToken cancellationToken) => DeleteReplicaAsync(account, cancellationToken);
 

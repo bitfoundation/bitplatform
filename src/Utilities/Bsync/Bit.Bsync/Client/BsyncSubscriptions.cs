@@ -12,7 +12,7 @@
 /// uploaded is hidden and parked as <c>forbidden</c>, like any document that leaves the caller's view.</para>
 /// <para>Each account's replica holds its own subscriptions. Changes, refusals, <see cref="Current"/> and
 /// <see cref="Refused"/> belong to the account whose replica is open; changes made while no replica is open apply to the
-/// next account whose replica syncs.</para>
+/// next account whose replica opens, not to another account synced in the background meanwhile.</para>
 /// </remarks>
 public class BsyncSubscriptions
 {
@@ -89,15 +89,19 @@ public class BsyncSubscriptions
 
     /// <summary>
     /// The desired set of <paramref name="account"/>'s replica given what it holds; called by the transport before each
-    /// pull. Changes made while no replica was open are taken over by the first account that asks.
+    /// pull. Changes made while no replica was open are taken over by the account whose replica the session opens next
+    /// (without a session, by the first account that asks).
     /// </summary>
     internal IReadOnlyList<BsyncSubscription> Desired(string? account, IReadOnlyList<BsyncSubscription> held)
     {
+        var key = account ?? Unbound;
+
+        // Read outside the gate (see Active). Another account's replica may sync in the background while none is open.
+        var adopt = key != Unbound && (ActiveAccount is not { } active || active() == key);
         lock (_gate)
         {
-            var key = account ?? Unbound;
             var pending = Of(key);
-            if (key != Unbound && _accounts.Remove(Unbound, out var unbound))
+            if (adopt && _accounts.Remove(Unbound, out var unbound))
             {
                 pending.Adopt(unbound);
             }

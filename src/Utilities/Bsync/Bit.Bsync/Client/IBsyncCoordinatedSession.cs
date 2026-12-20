@@ -6,6 +6,9 @@ internal interface IBsyncCoordinatedSession
 {
     Task OpenAsync(string account, CancellationToken token);
     Task SetReplicationEnabledAsync(bool enabled, CancellationToken cancellationToken);
+
+    /// <summary>Whether network work is enabled (<see cref="SetReplicationEnabledAsync"/>).</summary>
+    bool ReplicationEnabled { get; }
     Task<BsyncAccountPendingWork> PendingWorkAsync(CancellationToken token);
     Task StopAsync();
     event Action? Changed;

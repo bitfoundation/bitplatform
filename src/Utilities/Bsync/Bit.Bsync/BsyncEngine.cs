@@ -1346,8 +1346,10 @@ public sealed class BsyncEngine<TDocument>
 
     /// <summary>
     /// ADR-017 part 2. A write rejected with <c>clock-skew</c> carries a timestamp above anything the server accepted, so
-    /// no peer has seen it. Moves the clock back to the newest timestamp this replica holds that is not above the server's
-    /// time (plus the default allowance), gives the skew-rejected writes (and group members parked with them) new
+    /// no peer has seen it. Moves the clock back to the newest timestamp the server may hold: clean documents, the confirmed
+    /// base of dirty ones and operations that may have been accepted. A dirty write never sent (held back, deferred or
+    /// excluded this run) does not count: stamped while the clock ran ahead, it would keep the clock there, and the server
+    /// refuses it in turn when it is sent. Gives the skew-rejected writes (and group members parked with them) new
     /// timestamps in their original order as new operations, and lowers the stored high-water mark so a restart does not
     /// jump ahead again. Returns the ids of the records re-stamped.
     /// </summary>
@@ -1367,14 +1369,36 @@ public sealed class BsyncEngine<TDocument>
             return [];
         }
 
-        var ids = targets.Select(static r => r.Current.Id).ToHashSet(StringComparer.Ordinal);
-        var bound = _clock.PhysicalMilliseconds() + (long)_clock.PhysicalOffset.TotalMilliseconds + (long)SkewAllowance.TotalMilliseconds;
-        var floor = BsyncHlcTimestamp.MinValue;
-        foreach (var document in await _store.QueryAsync(includeDeleted: true, cancellationToken).ConfigureAwait(false))
+        // Dirty records are read first: one that a push confirms meanwhile then counts with its older base (the clock may
+        // fall a little lower), while a write made meanwhile is missed and counts as confirmed (the clock stays ahead and
+        // the re-stamped writes are refused once more: they stay parked for a later run).
+        var dirty = new Dictionary<string, BsyncRecord<TDocument>>(StringComparer.Ordinal);
+        foreach (var record in (await _store.GetPendingAsync(int.MaxValue, cancellationToken: cancellationToken).ConfigureAwait(false)).Concat(rejected))
         {
-            if (!ids.Contains(document.Id) && document.UpdatedAt.WallTime <= bound && document.UpdatedAt > floor)
+            dirty[record.Current.Id] = record;
+        }
+
+        var floor = BsyncHlcTimestamp.MinValue;
+        void Raise(TDocument? document)
+        {
+            if (document is not null && document.UpdatedAt > floor)
             {
                 floor = document.UpdatedAt;
+            }
+        }
+
+        foreach (var document in await _store.QueryAsync(includeDeleted: true, cancellationToken).ConfigureAwait(false))
+        {
+            if (!dirty.TryGetValue(document.Id, out var record))
+            {
+                Raise(document); // the server's state
+                continue;
+            }
+
+            Raise(record.Base);
+            if (record is { Pending: { } sent, Rejection: null })
+            {
+                Raise(sent.Payload); // possibly accepted already, its answer lost
             }
         }
 
@@ -1393,18 +1417,9 @@ public sealed class BsyncEngine<TDocument>
         })).ToList();
         var results = await CommitAsync(BsyncChangeKind.Sync, updates, cancellationToken: cancellationToken).ConfigureAwait(false);
 
-        var highWater = floor;
-        foreach (var document in await _store.QueryAsync(includeDeleted: true, cancellationToken).ConfigureAwait(false))
-        {
-            if (document.UpdatedAt > highWater)
-            {
-                highWater = document.UpdatedAt;
-            }
-        }
-
         try
         {
-            await _store.ResetClockHighWaterAsync(highWater > _clock.Last ? highWater : _clock.Last, cancellationToken).ConfigureAwait(false);
+            await _store.ResetClockHighWaterAsync(floor > _clock.Last ? floor : _clock.Last, cancellationToken).ConfigureAwait(false);
         }
         catch (NotSupportedException)
         {
@@ -1413,9 +1428,6 @@ public sealed class BsyncEngine<TDocument>
 
         return [.. results.Where(static r => r.Changed && r.Record is not null).Select(static r => r.Record!.Current.Id)];
     }
-
-    /// <summary>The servers' default <c>MaxClockSkew</c>: timestamps up to this far ahead were acceptable.</summary>
-    private static readonly TimeSpan SkewAllowance = TimeSpan.FromMinutes(5);
 
     /// <summary>
     /// Removes candidates that <see cref="BsyncOptions{TDocument}.ReadyToPush"/> holds back, with every member of their

@@ -228,7 +228,11 @@ public sealed class BsyncInMemoryLocalStore<TDocument> : IBsyncLocalStore<TDocum
         lock (_gate)
         {
             // The ids are kept sorted, so a page costs its own size, not the collection's.
-            var ids = afterId is null ? _ids : _ids.GetViewBetween(afterId, _ids.Max ?? afterId);
+            // GetViewBetween throws when its lower bound sorts after the upper one: the id a
+            // caller pages after may have been purged since, and sort after every id left.
+            if (afterId is not null && (_ids.Max is not { } max || string.CompareOrdinal(afterId, max) >= 0))
+                return Task.FromResult<IReadOnlyList<TDocument>>([]);
+            var ids = afterId is null ? _ids : _ids.GetViewBetween(afterId, _ids.Max!);
             var documents = ids
                 .Where(id => afterId is null || string.CompareOrdinal(id, afterId) > 0)
                 .Select(id => _records[id])

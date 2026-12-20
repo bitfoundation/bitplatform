@@ -163,16 +163,18 @@ public sealed class SubscriptionTransportTests
         Assert.IsEmpty(await replica.Local());
     }
 
-    [TestMethod(DisplayName = "C1: each account keeps its own subscription changes and refusals; changes made before any replica opens go to the first")]
+    [TestMethod(DisplayName = "C1: each account keeps its own subscription changes and refusals; changes made before any replica opens go to the next one opened, not to one synced in the background")]
     public void SubscriptionsArePerAccount()
     {
         string? active = null;
         var subscriptions = new BsyncSubscriptions { ActiveAccount = () => active };
 
         subscriptions.Subscribe("mine"); // before any replica is open
-        CollectionAssert.AreEqual(new[] { new BsyncSubscription("mine") }, subscriptions.Desired("a", []).ToArray());
-
+        Assert.IsEmpty(subscriptions.Desired("b", [])); // b syncs in the background while no replica is open
         active = "a";
+        CollectionAssert.AreEqual(new[] { new BsyncSubscription("mine") }, subscriptions.Desired("a", []).ToArray());
+        Assert.IsEmpty(subscriptions.Desired("b", []));
+
         subscriptions.Set([P1]);
         subscriptions.Refuse("a", P2);
         Assert.AreSequenceEqual([P1], subscriptions.Desired("a", [new BsyncSubscription("mine")]));
@@ -184,6 +186,17 @@ public sealed class SubscriptionTransportTests
         Assert.IsEmpty(subscriptions.Refused);
         Assert.AreSequenceEqual([P2, P1], subscriptions.Desired("b", [P2]));
         Assert.AreSequenceEqual([P1], subscriptions.Desired("a", [P1]));
+    }
+
+    [TestMethod(DisplayName = "C1: without a session, changes made before any replica opens go to the first account that syncs")]
+    public void UnboundSubscriptionsWithoutSession()
+    {
+        var subscriptions = new BsyncSubscriptions();
+
+        subscriptions.Subscribe("mine");
+
+        Assert.AreSequenceEqual([new BsyncSubscription("mine")], subscriptions.Desired("a", []));
+        Assert.IsEmpty(subscriptions.Desired("b", []));
     }
 
     [TestMethod(DisplayName = "C3: a batched push whose caller stopped before the batch left is never sent; one already sent is aborted before the caller returns")]

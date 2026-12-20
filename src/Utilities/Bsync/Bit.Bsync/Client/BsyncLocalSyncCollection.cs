@@ -227,7 +227,9 @@ public sealed class BsyncLocalSyncCollection<TDocument> : IBsyncCollection<TDocu
         ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
         var engine = await EngineAsync(cancellationToken).ConfigureAwait(false);
         var counts = await engine.CountIssuesAsync(cancellationToken).ConfigureAwait(false);
-        var wanted = (int)Math.Min((long)offset + limit, int.MaxValue);
+        // Conflicts come first. A page past them reads none, so the rejected list is skipped by the conflicts before it.
+        var skipped = offset < counts.Conflicts ? 0 : counts.Conflicts;
+        var wanted = (int)Math.Min((long)offset - skipped + limit, int.MaxValue);
         var conflicts = offset < counts.Conflicts ? await engine.GetConflictsAsync(wanted, cancellationToken).ConfigureAwait(false) : [];
         var rejected = offset + limit > counts.Conflicts ? await engine.GetRejectedAsync(wanted, cancellationToken).ConfigureAwait(false) : [];
         var items = conflicts.Select(r => new BsyncIssue(r.Current.Id, BsyncIssueKind.Conflict))
@@ -237,7 +239,7 @@ public sealed class BsyncLocalSyncCollection<TDocument> : IBsyncCollection<TDocu
                 r.Rejection?.ErrorCode,
                 r.Rejection?.Message)
             { Arguments = r.Rejection?.Arguments }))
-            .Skip(offset)
+            .Skip(offset - skipped)
             .Take(limit)
             .ToList();
         return new BsyncIssuePage(items, counts.Total);

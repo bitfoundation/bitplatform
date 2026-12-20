@@ -71,6 +71,31 @@ public sealed class ClockSkewTests
         Assert.AreEqual((1, 0), (after.Pushed, after.Rejected));
     }
 
+    [TestMethod(DisplayName = "ADR-017 I12: a write held back does not keep the clock ahead: a server with a tighter MaxClockSkew still accepts the re-stamped write")]
+    public async Task HeldBackWriteDoesNotKeepClockAhead()
+    {
+        var options = NoteJson.ServerOptions(new ManualClock(ServerNow));
+        var server = new InMemorySyncServerRef(new BsyncInMemorySyncServer<Note>(new BsyncInMemorySyncServerOptions<Note>
+        {
+            Cloner = options.Cloner,
+            Fingerprint = options.Fingerprint,
+            PhysicalClock = options.PhysicalClock,
+            MaxClockSkew = TimeSpan.FromMinutes(1),
+        }));
+        var device = new ManualClock(ServerNow + (long)TimeSpan.FromMinutes(3).TotalMilliseconds);
+        var store = new BsyncInMemoryLocalStore<Note>(NoteJson.Clone);
+        var client = new TestReplica(server, "fast", physicalClock: device, store: store,
+            options: new BsyncOptions<Note> { ReadyToPush = (note, _) => ValueTask.FromResult(note.Id != "held") });
+        await client.Engine.WriteAsync(new Note { Id = "held" }); // both stamped three minutes ahead, within the default allowance
+        await client.Engine.WriteAsync(new Note { Id = "sent" });
+
+        var result = await client.Engine.SyncAsync();
+
+        Assert.AreEqual((1, 0), (result.Pushed, result.Rejected));
+        Assert.IsInRange(ServerNow - 5_000, ServerNow + 5_000, server.Get("sent").UpdatedAt.WallTime);
+        Assert.IsTrue(await store.GetClockHighWaterAsync() < (await client.Engine.GetAsync("held"))!.Current.UpdatedAt); // a restart does not jump ahead again
+    }
+
     [TestMethod(DisplayName = "ADR-017: with re-stamping turned off, a write stamped before the first pull stays parked with clock-skew")]
     public async Task RestampingCanBeTurnedOff()
     {

@@ -1687,12 +1687,13 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
         var raw = new List<(long Version, bool Granted, string Id, long? DocumentVersion, string? Json, bool Elsewhere)>();
         long purgedThrough = 0;
         long floor = 0;
+        long head = 0;
         var full = false;
         if (key is not null && BsyncIds.IsValid(key))
         {
             await using var command = Command(
                 $"""
-                SELECT [purged_through] FROM {_schema}.[feeds] WHERE [collection_key] = @collection AND [scope_key] = @scope;
+                SELECT [purged_through], [sequence] FROM {_schema}.[feeds] WHERE [collection_key] = @collection AND [scope_key] = @scope;
                 SELECT TOP (@take) a.[version], a.[granted], a.[id], d.[version], CASE WHEN @leaving = 1 THEN NULL ELSE d.[document] END,
                        CASE WHEN EXISTS (SELECT 1 FROM {_schema}.[document_access] o JOIN @others k ON k.[k] = o.[principal_key]
                                          WHERE o.[feed_id] = a.[feed_id] AND o.[id_key] = a.[id_key] AND o.[granted] = 1) THEN 1 ELSE 0 END
@@ -1715,6 +1716,7 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
             if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
                 floor = reader.GetInt64(0);
+                head = reader.GetInt64(1);
             }
 
             await reader.NextResultAsync(cancellationToken).ConfigureAwait(false);
@@ -1739,7 +1741,7 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
         }
 
         requested.CheckHorizon(purgedThrough);
-        var from = BsyncFeedPosition.Begin(request.Since, requested, leaving, floor);
+        var from = BsyncFeedPosition.Begin(request.Since, requested, leaving, floor, head);
         var hasMore = full || raw.Count > limit;
         if (raw.Count > limit)
         {
@@ -1781,9 +1783,9 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
                     changes.Add(new BsyncRemoteChange<TDocument>(document, row.DocumentVersion!.Value));
                 }
             }
-            else if (!row.Granted && since > 0 && !row.Elsewhere)
+            else if (!row.Granted && from.MayHold(row.Version) && !row.Elsewhere)
             {
-                // A snapshot from the start never needs a removal: the replica holds nothing it may not see.
+                // A snapshot never needs a removal for a row revoked before it began: the replica never got that document.
                 if (!acceptsRemovals)
                 {
                     throw new BsyncResetRequiredException("A document left this caller's view.", BsyncResetReasons.ScopeChanged);

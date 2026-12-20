@@ -121,6 +121,8 @@ public sealed partial class BsyncCoordinator
     /// Deletes an account using a durable journal in AccountCatalog. Open the account before starting deletion so pending
     /// work can be checked. Interrupted deletion can be retried without reopening. Returns false when PreservePending refuses.
     /// Hosts must quiesce UI writes before deletion/export. Resource names are journaled; changing them mid-deletion is refused.
+    /// Without AccountResourceLock, replication is suspended while pending work is checked; a refused deletion (or a failed
+    /// export) enables it again for the collections that replicated before, so the pending work can still upload.
     /// With AccountResourceLock configured, deletion closes this account first, refuses other open lifetimes, then reopens
     /// locally under exclusive access to recheck pending work. Even a refused deletion leaves this coordinator closed.
     /// </summary>
@@ -140,13 +142,25 @@ public sealed partial class BsyncCoordinator
                 if (_account != account) throw new InvalidOperationException("Open the account before starting deletion to inspect pending work.");
                 if (Snapshot().Any(m => !m.Session.CanDeleteReplica)) throw new InvalidOperationException("Every collection must provide DeleteReplica.");
                 var resources = ResourceNames();
+                var replicating = Snapshot().Where(m => m.Session.ReplicationEnabled).ToList();
                 await SuspendAccountCoreAsync().ConfigureAwait(false);
-                var pending = await PendingWorkCoreAsync(cancellationToken).ConfigureAwait(false);
-                if (pending.HasWork && policy == BsyncAccountDeletionPolicy.PreservePending) return false;
-                if (policy == BsyncAccountDeletionPolicy.ExportPending)
+                var deleting = false;
+                try
                 {
-                    var export = _options.ExportAccountWork ?? throw new InvalidOperationException("Configure a durable ExportAccountWork callback.");
-                    await export(account, cancellationToken).ConfigureAwait(false);
+                    var pending = await PendingWorkCoreAsync(cancellationToken).ConfigureAwait(false);
+                    if (pending.HasWork && policy == BsyncAccountDeletionPolicy.PreservePending) return false;
+                    if (policy == BsyncAccountDeletionPolicy.ExportPending)
+                    {
+                        var export = _options.ExportAccountWork ?? throw new InvalidOperationException("Configure a durable ExportAccountWork callback.");
+                        await export(account, cancellationToken).ConfigureAwait(false);
+                    }
+                    deleting = true; // from here another owner may be deleting too: replication stays suspended
+                }
+                finally
+                {
+                    // Refused before anything was journaled: the pending work must still be able to upload.
+                    if (!deleting)
+                        foreach (var member in replicating) await member.Session.SetReplicationEnabledAsync(true, CancellationToken.None).ConfigureAwait(false);
                 }
                 var journal = new BsyncAccountDeletionJournal(1, resources, []);
                 if (!await catalog.TryWriteAsync([new(DeletionKey(account), null, JsonSerializer.Serialize(journal, BsyncAccountLifecycleJson.Default.BsyncAccountDeletionJournal))],

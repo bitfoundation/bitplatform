@@ -80,4 +80,45 @@ public sealed class LiveQueryTests
         await SyncedAsync();
         Assert.AreSequenceEqual(["a1"], query.Results.Select(n => n.Id));
     }
+
+    [TestMethod(DisplayName = "D5: a paged live query shifts when a document skipped before its page is deleted or stops matching")]
+    public async Task SkippedChangeShiftsPage()
+    {
+        for (var i = 1; i <= 6; i++)
+        {
+            await _notes.SaveAsync(new Note { Id = $"n{i}", Title = "a" });
+        }
+
+        await using var query = new BsyncLiveQuery<Note>(_notes, new BsyncQuery<Note> { Where = n => n.Title == "a", Skip = 2, Limit = 2 });
+        await query.StartAsync();
+        await SyncedAsync();
+        Assert.AreSequenceEqual(["n3", "n4"], query.Results.Select(n => n.Id));
+
+        await _notes.DeleteAsync("n1");
+        await SyncedAsync();
+        Assert.AreSequenceEqual(["n4", "n5"], query.Results.Select(n => n.Id));
+
+        await _notes.SaveAsync(new Note { Id = "n2", Title = "b" }); // stops matching
+        await SyncedAsync();
+        Assert.AreSequenceEqual(["n5", "n6"], query.Results.Select(n => n.Id));
+    }
+
+    [TestMethod(DisplayName = "D5: changes announced from many threads while the query re-runs are all reflected once the burst ends")]
+    public async Task ConcurrentChangesAreNotLost()
+    {
+        await using var query = new BsyncLiveQuery<Note>(_notes, new BsyncQuery<Note> { Where = n => n.Title == "a", Limit = 1000 });
+        await query.StartAsync();
+
+        for (var round = 0; round < 20; round++)
+        {
+            await Task.WhenAll(Enumerable.Range(0, 16).Select(i => Task.Run(() => _notes.SaveAsync(new Note { Id = $"r{round:00}-{i:00}", Title = "a" }))));
+            var expected = (round + 1) * 16;
+            for (var attempt = 0; attempt < 200 && query.Results.Count != expected; attempt++)
+            {
+                await Task.Delay(10);
+            }
+
+            Assert.AreEqual(expected, query.Results.Count, $"round {round}");
+        }
+    }
 }

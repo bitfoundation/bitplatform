@@ -364,6 +364,9 @@ public static class BsyncLocalStoreConformance
             BsyncCheck.Equal(string.Join("|", expected), string.Join("|", walked));
             BsyncCheck.Equal("tomb", string.Join("|", (await store.QueryPageAsync("b", 10, includeDeleted: true)).Select(d => d.Id).Where(id => id == "tomb")));
             BsyncCheck.Equal(0, (await store.QueryPageAsync("\uffff", 10)).Count);
+
+            // The id a caller resumes after may have been purged since, and sort after every id left.
+            BsyncCheck.Equal(0, (await store.QueryPageAsync("\uffff\uffff", 10)).Count);
         }),
 
         new("Store: queries hide tombstones unless asked", async create =>

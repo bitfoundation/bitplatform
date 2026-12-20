@@ -55,6 +55,29 @@ public sealed class AccountLifecycleTests
     }
 
     [TestMethod]
+    public async Task RefusedDeletionResumesReplicationItSuspended()
+    {
+        await using var catalog = new BsyncInMemoryOrchestrationStore();
+        await using var coordinator = new BsyncCoordinator(new() { AccountCatalog = catalog });
+        var transport = new ControlledTransport();
+        await using var session = Session(coordinator, transport);
+        await coordinator.OpenAccountAsync(_alice, enableReplication: true);
+        await (await session.GetEngineAsync(_alice.StorageKey)).WriteAsync(new Note { Id = "unsynced" });
+        await transport.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var calls = Volatile.Read(ref transport.Calls);
+
+        Assert.IsFalse(await coordinator.DeleteAccountAsync(_alice));
+
+        Assert.IsTrue(((IBsyncCoordinatedSession)session).ReplicationEnabled); // the unsynced write can still upload
+        for (var attempt = 0; attempt < 500 && Volatile.Read(ref transport.Calls) == calls; attempt++) await Task.Delay(10);
+        Assert.IsTrue(Volatile.Read(ref transport.Calls) > calls);
+
+        await coordinator.SuspendAccountAsync();
+        Assert.IsFalse(await coordinator.DeleteAccountAsync(_alice));
+        Assert.IsFalse(((IBsyncCoordinatedSession)session).ReplicationEnabled); // suspended by the host before: stays suspended
+    }
+
+    [TestMethod]
     public async Task SharedAccountLifetimesPreventDeletionAndExclusiveDeletionPreventsOpen()
     {
         var directory = Directory.CreateTempSubdirectory("bsync-account-lock-").FullName;

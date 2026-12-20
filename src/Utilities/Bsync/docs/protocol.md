@@ -121,6 +121,8 @@ Replicas MUST store and return it verbatim and MUST NOT parse or construct it.
   `changes` and `removals`; together they count against `limit`. A replica MUST remove clean copies (never deleting
   anything on the server) and MUST keep copies with local changes or unresolved conflicts, hidden. An authority that would
   need a removal for a request without `"removals"` MUST answer `reset-required` with reason `scope-changed` instead.
+  A snapshot read in several pages needs no removal for a document whose access was revoked before the snapshot began
+  (the replica never got it); one revoked after an earlier page sent it does.
 
 ### 3.3 Push request
 

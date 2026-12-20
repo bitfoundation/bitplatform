@@ -411,6 +411,38 @@ public sealed class BlazorIntegrationTests
         Assert.AreSequenceEqual(["n4"], last.Items.Select(i => i.Id));
     }
 
+    [TestMethod(DisplayName = "C5 I16: paging past the conflicts lists every rejected write once")]
+    public async Task IssuePagesPastConflicts()
+    {
+        var harness = new LocalHarness();
+        await using var _ = harness.Session;
+        var store = harness.Stores.GetOrAdd(harness.Account, _ => new BsyncInMemoryLocalStore<Note>(NoteJson.Clone));
+        static Note Doc(string id, string title) => new() { Id = id, Title = title, UpdatedAt = new BsyncHlcTimestamp(1, 0, "n") };
+        await store.UpdateAsync([
+            .. Enumerable.Range(0, 3).Select(i => new BsyncRecordUpdate<Note>($"c{i}", _ => new BsyncRecord<Note>(Doc($"c{i}", "theirs"), Doc($"c{i}", "theirs"), IsDirty: false)
+            {
+                BaseVersion = 1,
+                LocalRevision = 2,
+                Conflict = new BsyncConflict<Note>(Doc($"c{i}", "theirs"), 1, Doc($"c{i}", "mine"), null),
+            })),
+            .. Enumerable.Range(0, 10).Select(i => new BsyncRecordUpdate<Note>($"r{i}", _ => new BsyncRecord<Note>(Doc($"r{i}", "bad"), null, IsDirty: true)
+            {
+                LocalRevision = 1,
+                Rejection = new BsyncRejection(1, BsyncPushErrorCodes.Forbidden, null),
+            })),
+        ]);
+
+        var listed = new List<string>();
+        for (var offset = 0; offset < 14; offset += 2)
+        {
+            var page = await harness.Collection.GetIssuesAsync(offset, 2);
+            Assert.AreEqual(13, page.Total);
+            listed.AddRange(page.Items.Select(i => i.Id));
+        }
+
+        Assert.AreSequenceEqual(["c0", "c1", "c2", .. Enumerable.Range(0, 10).Select(i => $"r{i}")], listed);
+    }
+
     [TestMethod(DisplayName = "C3 C5 F14: an idle background cycle notifies no subscriber; staleness follows the last pull")]
     public async Task IdleCyclesAreQuiet()
     {

@@ -185,7 +185,7 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
 
         var requested = ParseCheckpoint(context, request.Since);
         requested.CheckHorizon(purgedThrough);
-        var from = BsyncFeedPosition.Begin(request.Since, requested, request.Leaving && others is not null, purgedThrough);
+        var from = BsyncFeedPosition.Begin(request.Since, requested, request.Leaving && others is not null, purgedThrough, _principalKey is null ? 0 : sequence);
         if (_principalKey is { } principalKey)
         {
             var membership = await PullMembershipAsync(connection, transaction, feed, context, request, principalKey(context), from, limit, purgedThrough, others, cancellationToken).ConfigureAwait(false);
@@ -322,9 +322,9 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
                     changes.Add(new BsyncRemoteChange<TDocument>(document, row.DocumentVersion!.Value));
                 }
             }
-            else if (!row.Granted && since > 0 && !row.Elsewhere)
+            else if (!row.Granted && from.MayHold(row.Version) && !row.Elsewhere)
             {
-                // A snapshot from the start never needs a removal: the replica holds nothing it may not see.
+                // A snapshot never needs a removal for a row revoked before it began: the replica never got that document.
                 if (!acceptsRemovals)
                 {
                     throw new BsyncResetRequiredException("A document left this caller's view.", BsyncResetReasons.ScopeChanged);

@@ -13,7 +13,8 @@ public sealed record BsyncQuery<TDocument>
     public Func<TDocument, bool>? Where { get; init; }
 
     /// <summary>
-    /// Sort order evaluated in memory, which reads the whole collection. Default: by id (ordinal). Prefer
+    /// Sort order evaluated in memory, which reads the whole collection. Default: by id (ordinal). Documents the order
+    /// ranks equal are ordered by id, so pages read with <see cref="Skip"/> neither repeat nor miss one. Prefer
     /// <see cref="Index"/> for large collections; the two cannot be combined.
     /// </summary>
     public Comparison<TDocument>? Order { get; init; }
@@ -65,7 +66,10 @@ public sealed record BsyncQuery<TDocument>
         }
         else
         {
-            matching.Sort(Order ?? ((a, b) => string.CompareOrdinal(a.Id, b.Id)));
+            // List.Sort is not stable: ties are broken by id, as the server collection does.
+            matching.Sort(Order is { } order
+                ? (a, b) => order(a, b) is var result && result != 0 ? result : string.CompareOrdinal(a.Id, b.Id)
+                : (a, b) => string.CompareOrdinal(a.Id, b.Id));
         }
 
         return [.. matching.Skip(Skip).Take(Limit)];

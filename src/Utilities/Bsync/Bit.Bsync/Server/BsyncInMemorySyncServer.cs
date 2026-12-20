@@ -238,7 +238,7 @@ public sealed class BsyncInMemorySyncServer<TDocument> : IBsyncAuthority<TDocume
             // Tombstones at or below the horizon are gone: a replica that has not seen everything up to it cannot
             // learn about those deletions incrementally and must resnapshot.
             requested.CheckHorizon(_purgedThrough);
-            var from = BsyncFeedPosition.Begin(request.Since, requested, request.Leaving && others is not null, _purgedThrough);
+            var from = BsyncFeedPosition.Begin(request.Since, requested, request.Leaving && others is not null, _purgedThrough, _principalKey is null ? 0 : _sequence);
             if (_principalKey is { } principalKey)
             {
                 return PullMembership(context, request, principalKey(context), from, limit, others);
@@ -331,9 +331,9 @@ public sealed class BsyncInMemorySyncServer<TDocument> : IBsyncAuthority<TDocume
                     changes.Add(new BsyncRemoteChange<TDocument>(_clone(entry.Document), entry.Version));
                 }
             }
-            else if (since > 0)
+            else if (from.MayHold(access.Version))
             {
-                // A snapshot from the start never needs a removal: the replica holds nothing it may not see.
+                // A snapshot never needs a removal for a row revoked before it began: the replica never got that document.
                 if (HeldElsewhere(id))
                 {
                     continue;

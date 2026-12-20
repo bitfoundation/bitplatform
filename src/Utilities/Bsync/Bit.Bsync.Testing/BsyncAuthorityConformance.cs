@@ -341,7 +341,7 @@ public static class BsyncAuthorityConformance
             await using var authority = await CreateAsync(driver);
             var client = authority.Connect(BsyncCallContext.Anonymous);
 
-            var versions = new Dictionary<string, long>(StringComparer.Ordinal);
+            var versions = new Dictionary<string, long?>(StringComparer.Ordinal);
             for (var i = 0; i < 7; i++)
             {
                 versions[$"d{i}"] = (await Push(client, Op($"o{i}", $"d{i}", null)))[0].Version!.Value;
@@ -775,6 +775,59 @@ public static class BsyncAuthorityConformance
             BsyncCheck.Equal(BsyncResetReasons.ScopeChanged, legacy.Reason);
             BsyncCheck.Equal("y|alice", Single(alices.Changes).Document.Title);
             BsyncCheck.Equal(0, fresh.Changes.Count + (fresh.Removals?.Count ?? 0)); // a snapshot never mentions what bob cannot see
+        }),
+
+        new("Authority C1 I10 I14: a snapshot read in several pages skips rows revoked before it began, and still removes what it sent before a revocation", BsyncAuthorityCapabilities.Membership, async driver =>
+        {
+            await using var authority = await CreateAsync(driver, membership: true);
+            var alice = authority.Connect(User("alice"));
+            var bob = authority.Connect(User("bob"));
+            var versions = new Dictionary<string, long?>(StringComparer.Ordinal);
+            for (var i = 0; i < 5; i++)
+            {
+                versions[$"d{i}"] = (await Push(alice, Op($"o{i}", $"d{i}", null, "x|alice,bob")))[0].Version;
+            }
+
+            // Revoked before any snapshot below begins: on bob's third page, after the documents he can still read.
+            versions["d4"] = (await Push(alice, Op("r4", "d4", versions["d4"], "y|alice")))[0].Version;
+
+            async Task<(List<string> Seen, List<string> Removed)> Snapshot(bool removals, string? revokeAfterFirstPage)
+            {
+                var seen = new List<string>();
+                var removed = new List<string>();
+                var checkpoint = BsyncCheckpoint.Start;
+                for (var pages = 0; pages < 20; pages++)
+                {
+                    var page = await bob.PullAsync(removals ? WithRemovals(checkpoint, 2) : new BsyncPullRequest(checkpoint, 2));
+                    seen.AddRange(page.Changes.Select(c => c.Document.Id));
+                    removed.AddRange(page.Removals ?? []);
+                    checkpoint = page.Checkpoint;
+                    if (pages == 0 && revokeAfterFirstPage is { } id)
+                    {
+                        versions[id] = (await Push(alice, Op($"r-{id}", id, versions[id], "z|alice")))[0].Version;
+                    }
+
+                    if (!page.HasMore)
+                    {
+                        return (seen, removed);
+                    }
+                }
+
+                throw new BsyncConformanceFailure("The snapshot did not end after 20 pages.");
+            }
+
+            // A replica without removals finishes its snapshot instead of resetting on a row it never got.
+            var legacy = await Snapshot(removals: false, revokeAfterFirstPage: null);
+            BsyncCheck.Sequence(["d0", "d1", "d2", "d3"], legacy.Seen.Order(StringComparer.Ordinal));
+
+            // A document the snapshot already sent and that is revoked before it ends is still removed.
+            var current = await Snapshot(removals: true, revokeAfterFirstPage: "d0");
+            BsyncCheck.True(current.Seen.Contains("d0"));
+            BsyncCheck.Sequence(["d0"], current.Removed);
+
+            // Without removals that revocation is scope-changed, as it is after a snapshot.
+            var reset = await Catch<BsyncResetRequiredException>(() => Snapshot(removals: false, revokeAfterFirstPage: "d1"));
+            BsyncCheck.Equal(BsyncResetReasons.ScopeChanged, reset.Reason);
         }),
 
         new("Authority C1 I07: a non-reader cannot write or see a document; regranting brings it back", BsyncAuthorityCapabilities.Membership, async driver =>

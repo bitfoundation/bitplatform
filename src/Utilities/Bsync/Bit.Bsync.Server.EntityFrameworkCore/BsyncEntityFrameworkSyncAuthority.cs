@@ -207,7 +207,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
             var head = await ReadFeedAsync(db, context.Scope, cancellationToken).ConfigureAwait(false);
             var requested = ParseCheckpoint(context, request.Since);
             requested.CheckHorizon(head?.PurgedThrough ?? 0);
-            var from = BsyncFeedPosition.Begin(request.Since, requested, request.Leaving && others is not null, head?.PurgedThrough ?? 0);
+            var from = BsyncFeedPosition.Begin(request.Since, requested, request.Leaving && others is not null, head?.PurgedThrough ?? 0, _principalKey is null ? 0 : head?.Sequence ?? 0);
             var sequence = head?.Sequence ?? 0;
             if (_principalKey is { } principalKey)
             {
@@ -404,9 +404,9 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
                         changes.Add(new BsyncRemoteChange<TDocument>(document, kept.Version));
                     }
                 }
-                else if (!row.Granted && since > 0 && !elsewhere.Contains(row.Id))
+                else if (!row.Granted && from.MayHold(row.Version) && !elsewhere.Contains(row.Id))
                 {
-                    // A snapshot from the start never needs a removal: the replica holds nothing it may not see.
+                    // A snapshot never needs a removal for a row revoked before it began: the replica never got that document.
                     if (!acceptsRemovals)
                     {
                         throw new BsyncResetRequiredException("A document left this caller's view.", BsyncResetReasons.ScopeChanged);

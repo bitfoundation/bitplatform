@@ -61,6 +61,22 @@ public sealed class IndexedQueryTests
         Assert.AreSequenceEqual(["x3", "x0"], query.Apply(documents).Select(n => n.Id));
     }
 
+    [TestMethod(DisplayName = "I16: a custom order breaks ties by id, so pages neither repeat nor miss a document whatever order the documents come in")]
+    public void CustomOrderPagesAreStable()
+    {
+        var documents = Enumerable.Range(0, 300).Select(i => new Note { Id = $"n{i * 7919 % 300:D3}", Title = "open" }).ToList();
+        var paged = new List<string>();
+        for (var page = 0; page < 3; page++)
+        {
+            // Each page reads the documents in another order, as a store may return them after writes.
+            var input = page switch { 0 => documents, 1 => documents.AsEnumerable().Reverse().ToList(), _ => [.. documents.OrderBy(d => d.Id.GetHashCode(StringComparison.Ordinal))] };
+            var query = new BsyncQuery<Note> { Order = (a, b) => string.CompareOrdinal(a.Title, b.Title), Skip = page * 100, Limit = 100 };
+            paged.AddRange(query.Apply(input).Select(n => n.Id));
+        }
+
+        Assert.AreSequenceEqual(documents.Select(d => d.Id).Order(StringComparer.Ordinal), paged);
+    }
+
     [TestMethod]
     public async Task QueryMetricsDistinguishMaterializedPagesFromFullSortWithoutContentTags()
     {

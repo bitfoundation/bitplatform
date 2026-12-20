@@ -3,7 +3,9 @@
 /// <summary>
 /// A query that keeps its results current (D5). It re-runs only when a change can affect it: a changed document it
 /// shows, or a changed document that now matches its filter or index range (checked by reading just the changed
-/// documents), or a change whose records are unknown. A burst of changes while a re-run is under way leads to one more.
+/// documents), or a change whose records are unknown. With <see cref="BsyncQuery{TDocument}.Skip"/> any change re-runs it:
+/// a document skipped before the page that is deleted or stops matching shifts the page. A burst of changes while a
+/// re-run is under way leads to one more.
 /// </summary>
 /// <typeparam name="TDocument">The synchronized entity type.</typeparam>
 /// <example>
@@ -83,23 +85,22 @@ public sealed class BsyncLiveQuery<TDocument> : IAsyncDisposable
             return;
         }
 
+        // Queued before it is flagged, so a drainer woken by the flag finds it (a drainer that already emptied the queue sees
+        // the flag afterwards and drains again).
+        Pending.Enqueue(change);
         Interlocked.Exchange(ref _dirty, 1);
         if (Interlocked.CompareExchange(ref _running, 1, 0) == 0)
         {
-            _ = Task.Run(() => DrainAsync(change));
-        }
-        else
-        {
-            Pending.Enqueue(change);
+            _ = Task.Run(DrainAsync);
         }
     }
 
     private System.Collections.Concurrent.ConcurrentQueue<BsyncChange> Pending { get; } = new();
 
     // One re-evaluation at a time; changes that arrive meanwhile are evaluated together afterwards.
-    private async Task DrainAsync(BsyncChange first)
+    private async Task DrainAsync()
     {
-        var batch = new List<BsyncChange> { first };
+        var batch = new List<BsyncChange>();
         while (true)
         {
             Interlocked.Exchange(ref _dirty, 0);
@@ -110,7 +111,7 @@ public sealed class BsyncLiveQuery<TDocument> : IAsyncDisposable
 
             try
             {
-                if (!_disposed && await AffectsAsync(batch).ConfigureAwait(false))
+                if (!_disposed && batch.Count > 0 && await AffectsAsync(batch).ConfigureAwait(false))
                 {
                     await RefreshAsync().ConfigureAwait(false);
                 }
@@ -147,6 +148,13 @@ public sealed class BsyncLiveQuery<TDocument> : IAsyncDisposable
         var shown = _shown;
         if (ids.Overlaps(shown) || ids.Count > MaxProbe)
         {
+            return true;
+        }
+
+        if (_query.Skip > 0 && ids.Count > 0)
+        {
+            // A skipped document that was deleted or stopped matching shifts the page, and nothing tells it from one that
+            // never matched.
             return true;
         }
 

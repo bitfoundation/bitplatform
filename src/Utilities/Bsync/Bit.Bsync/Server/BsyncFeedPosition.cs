@@ -14,9 +14,19 @@ namespace Bit.Bsync;
 /// <para><c>l</c> marks a leaving scan (C1): it reads the subscription from the start and evicts what only it held. Its floor
 /// is what the replica's last checkpoint of the subscription covered, so a purge the replica never caught up with still
 /// resets it instead of leaving documents behind.</para>
+/// <para>The snapshot mark (<c>s{head}</c>) is the feed's sequence when a snapshot from the start began. A membership row
+/// revoked at or below it was revoked before the snapshot read anything, so the replica never got that document: a later
+/// page of the snapshot skips it instead of asking for a removal (or a resnapshot, which would meet the same row again).
+/// Once the version passes the mark the suffix is dropped.</para>
 /// </remarks>
-internal readonly record struct BsyncFeedPosition(long Version, long Floor = 0, bool Leaving = false)
+internal readonly record struct BsyncFeedPosition(long Version, long Floor = 0, bool Leaving = false, long Snapshot = 0)
 {
+    /// <summary>
+    /// Whether a membership row revoked at <paramref name="version"/> may name a document the replica holds: false on the
+    /// first page of a snapshot and, on its later pages, for rows revoked before it began.
+    /// </summary>
+    public bool MayHold(long version) => Version > 0 && version > Snapshot;
+
     /// <summary>Whether the authority purged tombstones this position may still need (reason <c>expired</c>).</summary>
     public bool IsBehind(long purgedThrough) => (Version > 0 || Floor > 0) && purgedThrough > Math.Max(Version, Floor);
 
@@ -31,9 +41,10 @@ internal readonly record struct BsyncFeedPosition(long Version, long Floor = 0, 
 
     /// <summary>
     /// Where a pull reads from, given the requested position (already checked against the horizon) and the horizon read
-    /// before the page. A pull from the start records the horizon as its floor; a leaving pull scans from the start.
+    /// before the page. A pull from the start records the horizon as its floor, and <paramref name="head"/> (the feed's
+    /// sequence, read before the page) as its snapshot mark; a leaving pull scans from the start.
     /// </summary>
-    public static BsyncFeedPosition Begin(BsyncCheckpoint since, BsyncFeedPosition requested, bool leaving, long purgedThrough)
+    public static BsyncFeedPosition Begin(BsyncCheckpoint since, BsyncFeedPosition requested, bool leaving, long purgedThrough, long head = 0)
     {
         if (leaving)
         {
@@ -48,17 +59,17 @@ internal readonly record struct BsyncFeedPosition(long Version, long Floor = 0, 
             throw new BsyncResetRequiredException("The checkpoint belongs to a subscription being left.", BsyncResetReasons.ScopeChanged);
         }
 
-        return since.IsStart ? new(0, purgedThrough) : requested;
+        return since.IsStart ? new(0, purgedThrough, Snapshot: head) : requested;
     }
 
     /// <summary>The position after a page that read through <paramref name="version"/>.</summary>
-    public BsyncFeedPosition Advance(long version) => this with { Version = version, Floor = Floor > version ? Floor : 0 };
+    public BsyncFeedPosition Advance(long version) => this with { Version = version, Floor = Floor > version ? Floor : 0, Snapshot = Snapshot > version ? Snapshot : 0 };
 
     /// <summary>The position after a page that read <paramref name="rows"/> rows, the last at <paramref name="last"/>.</summary>
     public BsyncFeedPosition After(int rows, long last) => rows > 0 ? Advance(last) : Advance(Version);
 
     /// <summary>The text after the checkpoint's last <c>:</c>.</summary>
-    public string Format() => string.Create(CultureInfo.InvariantCulture, $"{Version}{(Floor > Version ? $"h{Floor}" : string.Empty)}{(Leaving ? "l" : string.Empty)}");
+    public string Format() => string.Create(CultureInfo.InvariantCulture, $"{Version}{(Floor > Version ? $"h{Floor}" : string.Empty)}{(Snapshot > Version ? $"s{Snapshot}" : string.Empty)}{(Leaving ? "l" : string.Empty)}");
 
     /// <summary>Parses <see cref="Format"/>'s text; false when it is malformed.</summary>
     public static bool TryParse(ReadOnlySpan<char> text, out BsyncFeedPosition position)
@@ -68,6 +79,18 @@ internal readonly record struct BsyncFeedPosition(long Version, long Floor = 0, 
         if (leaving)
         {
             text = text[..^1];
+        }
+
+        long snapshot = 0;
+        var snapshotMark = text.IndexOf('s');
+        if (snapshotMark >= 0)
+        {
+            if (!long.TryParse(text[(snapshotMark + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out snapshot))
+            {
+                return false;
+            }
+
+            text = text[..snapshotMark];
         }
 
         long floor = 0;
@@ -87,7 +110,7 @@ internal readonly record struct BsyncFeedPosition(long Version, long Floor = 0, 
             return false;
         }
 
-        position = new(version, floor, leaving);
+        position = new(version, floor, leaving, snapshot);
         return true;
     }
 }
