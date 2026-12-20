@@ -94,6 +94,29 @@ public sealed class BitDiffTests
     }
 
     [TestMethod]
+    public void LineBreaks_AreFoundWhereverTheyFall_AmongCharsJustBelowAndAboveThem()
+    {
+        // The lines are read four chars at a time where no line break is among them.
+        var random = new Random(15919);
+        char[] chars = ['a', ' ', '\t', '\v', '\f', '\0', '\u000E', '\n', '\r', 'é', '中', '\uFFFF'];
+
+        for (var n = 0; n < 3000; n++)
+        {
+            var text = new string(Enumerable.Range(0, random.Next(0, 41)).Select(_ => chars[random.Next(chars.Length)]).ToArray());
+
+            var normalized = text.Replace("\r\n", "\n").Replace('\r', '\n');
+            var expected = normalized.Length == 0 ? new List<string>() : normalized.Split('\n').ToList();
+            var endsWithNewline = normalized.EndsWith('\n');
+            if (endsWithNewline) expected.RemoveAt(expected.Count - 1);
+
+            var (lines, endsWith) = BitDiff.SplitLines(text);
+            var escaped = text.Replace("\r", "\\r").Replace("\n", "\\n");
+            CollectionAssert.AreEqual(expected, lines, escaped);
+            Assert.AreEqual(endsWithNewline, endsWith, escaped);
+        }
+    }
+
+    [TestMethod]
     public void AMissingFinalLineBreak_ChangesTheLastLine_OnlyWhileWhitespaceCounts()
     {
         var compared = BitDiff.Compare("a\nb\n", "a\nb");

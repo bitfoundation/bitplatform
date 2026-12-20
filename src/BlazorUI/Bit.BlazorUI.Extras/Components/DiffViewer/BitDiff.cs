@@ -1,4 +1,5 @@
 ﻿using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace Bit.BlazorUI;
@@ -93,9 +94,22 @@ public static class BitDiff
         var lines = new List<string>();
         if (string.IsNullOrEmpty(text)) return (lines, false);
 
+        // The text four chars at a time, a stretch of them skipped at once where none is below U+000E, as no line break is:
+        // quicker on WebAssembly's interpreter than a char at a time. Subtracting 0x000E from each char borrows from its top
+        // bit only where it is below.
+        var fours = MemoryMarshal.Cast<char, ulong>(text.AsSpan());
+
         var start = 0;
         for (var i = 0; i < text.Length; i++)
         {
+            while ((i & 3) == 0 && i / 4 < fours.Length &&
+                   ((fours[i / 4] - 0x000E_000E_000E_000EUL) & ~fours[i / 4] & 0x8000_8000_8000_8000UL) == 0)
+            {
+                i += 4;
+            }
+
+            if (i == text.Length) break;
+
             var c = text[i];
             if (c != '\n' && c != '\r') continue;
 
@@ -128,11 +142,9 @@ public static class BitDiff
                 key += "\n";
             }
 
-            if (ids.TryGetValue(key, out var id) is false)
-            {
-                id = ids.Count;
-                ids.Add(key, id);
-            }
+            // One lookup, which hashes the line once, whether or not it is new.
+            ref var id = ref CollectionsMarshal.GetValueRefOrAddDefault(ids, key, out var known);
+            if (known is false) id = ids.Count - 1;
 
             result[i] = id;
         }

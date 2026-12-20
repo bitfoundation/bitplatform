@@ -5,8 +5,9 @@ namespace Bit.BlazorUI.Tests.E2E.Extras;
 /// <summary>
 /// BitDiffViewer with large texts (BL-55 §8) on <c>/e2e/diffviewer-large</c>, against the targets of the spec: a
 /// 10,000-line C# file with 50 changes compared, highlighted and its first screen drawn within 300 ms of the click that
-/// hands it over on Blazor Server (600 ms on WebAssembly); a step to the next change within 100 ms; and a comparison of
-/// 100,000 lines scrolled from end to end with no task of the page over 50 ms.
+/// hands it over on Blazor Server (600 ms on WebAssembly), and its lines past the first screen highlighted too; a step to
+/// the next change within 100 ms; and a comparison of 100,000 lines scrolled from end to end with no task of the page over
+/// 50 ms.
 /// </summary>
 /// <remarks>
 /// The times are taken in the page: from the click, heard in the capture phase before Blazor hears it, to the DOM that
@@ -62,6 +63,20 @@ public class BitDiffViewerLargeE2ETests : E2ETestBase
 
         await Expect(Page.Locator("#dfv-big .bit-dfv-scn")).ToHaveTextAsync("50 changes");
         await Expect(Page.Locator("#dfv-big .bit-dfv-ntc")).ToHaveCountAsync(0);
+    }
+
+    [TestMethod]
+    public async Task TheLinesPastTheFirstScreen_AreHighlightedToo()
+    {
+        await OpenAsync(Route);
+        await LoadAsync("dfv-big", "10000");
+
+        // On WebAssembly they are highlighted after the first screen is drawn, a slice at a time, and the rows drawn plain
+        // meanwhile are drawn again.
+        await Page.Locator("#dfv-big [role=grid]").EvaluateAsync("grid => { grid.scrollTop = grid.scrollHeight; }");
+
+        await Expect(GridRow("dfv-big", 10000).Locator(".bit-dfv-old .bit-dfv-cmt")).ToHaveTextAsync("// step 4", new() { Timeout = DefaultTimeout });
+        await Expect(GridRow("dfv-big", 10000).Locator(".bit-dfv-new .bit-dfv-cmt")).ToHaveTextAsync("// step 4", new() { Timeout = DefaultTimeout });
     }
 
     [TestMethod]
