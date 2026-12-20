@@ -216,7 +216,16 @@ public partial class BitCarouselItem : BitComponentBase
 
         var format = Carousel?.ItemAriaLabelFormat;
 
-        return string.Format(CultureInfo.CurrentCulture, format.HasValue() ? format! : "{0} of {1}", Index + 1, count);
+        if (format.HasValue())
+        {
+            try
+            {
+                return string.Format(CultureInfo.CurrentCulture, format!, Index + 1, count);
+            }
+            catch (FormatException) { } // a format that cannot be filled in falls back to the default one
+        }
+
+        return string.Format(CultureInfo.CurrentCulture, "{0} of {1}", Index + 1, count);
     }
 
 
@@ -229,4 +238,9 @@ public partial class BitCarouselItem : BitComponentBase
 
         return base.DisposeAsync(disposing);
     }
+
+
+
+    // The carousel tells the item a focus came from by the id the browser reports for it.
+    internal override bool _NeedsRootId => true;
 }

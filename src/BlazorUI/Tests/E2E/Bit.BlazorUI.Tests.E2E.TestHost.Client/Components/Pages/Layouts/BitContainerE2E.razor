@@ -1,0 +1,156 @@
+﻿@page "/e2e/container"
+
+<PageTitle>BitContainer E2E</PageTitle>
+
+<h1>BitContainer</h1>
+
+@* Every container sits in a band of a fixed width, so the width it takes, the room it centers itself in and its
+   gutters are numbers the tests can compute. A band wider than the viewport is clipped by a wrapper of its own, so the
+   page never scrolls sideways. *@
+<style>
+    .cnt-band { width: 1000px; background: #f4f4f4; }
+    .cnt-clip { overflow: hidden; }
+    .cnt-wide { width: 1500px; background: #f4f4f4; }
+    .cnt-fill { background: #dde8f4; min-height: 24px; }
+    .cnt-custom { outline: 2px solid rgb(0, 128, 0); }
+</style>
+
+<E2ESection Id="basic" Title="Basic: the full width it is given, up to 80rem, with gutters that step with the window">
+    <div class="cnt-band" id="basic-band">
+        <BitContainer Id="cnt-basic">
+            <div class="cnt-fill" id="cnt-basic-content">Content of a container in a 1000px band</div>
+        </BitContainer>
+    </div>
+    <div class="cnt-clip">
+        <div class="cnt-wide" id="wide-band">
+            <BitContainer Id="cnt-wide">
+                <div class="cnt-fill" id="cnt-wide-content">Content of a container in a 1500px band</div>
+            </BitContainer>
+        </div>
+    </div>
+</E2ESection>
+
+<E2ESection Id="max-width" Title="MaxWidth: a cap of its own, centered in the band, or none at all">
+    <div class="cnt-band" id="mw-band">
+        <BitContainer Id="cnt-mw-600" MaxWidth="600px">
+            <div class="cnt-fill" id="cnt-mw-600-content">600px</div>
+        </BitContainer>
+        <BitContainer Id="cnt-mw-rem" MaxWidth="25rem">
+            <div class="cnt-fill">25rem</div>
+        </BitContainer>
+    </div>
+    <div class="cnt-clip">
+        <div class="cnt-wide" id="mw-wide-band">
+            <BitContainer Id="cnt-mw-none" MaxWidth="none">
+                <div class="cnt-fill">none</div>
+            </BitContainer>
+        </div>
+    </div>
+</E2ESection>
+
+<E2ESection Id="no-gutter" Title="NoGutter: the content spans the full width of the container">
+    <div class="cnt-band">
+        <BitContainer Id="cnt-ngt" MaxWidth="600px" NoGutter>
+            <div class="cnt-fill" id="cnt-ngt-content">No gutter</div>
+        </BitContainer>
+    </div>
+</E2ESection>
+
+<E2ESection Id="variables" Title="The public CSS variables restyle the default, and a parameter wins over them">
+    <div class="cnt-band" id="var-band" style="--bit-Container-max-width: 500px; --bit-Container-padding-inline: 10px; --bit-Container-padding-block: 6px;">
+        <BitContainer Id="cnt-var">
+            <div class="cnt-fill" id="cnt-var-content">From the variables</div>
+        </BitContainer>
+        <BitContainer Id="cnt-var-param" MaxWidth="300px" NoGutter>
+            <div class="cnt-fill" id="cnt-var-param-content">Parameters win</div>
+        </BitContainer>
+        <BitContainer Id="cnt-var-own" Style="--bit-Container-padding-inline: 40px;">
+            <div class="cnt-fill" id="cnt-var-own-content">Set on its own Style</div>
+        </BitContainer>
+    </div>
+</E2ESection>
+
+<E2ESection Id="nested" Title="A container nested in another one takes none of its parameters">
+    <div class="cnt-band">
+        <BitContainer Id="cnt-outer" MaxWidth="700px" NoGutter>
+            <BitContainer Id="cnt-inner">
+                <div class="cnt-fill" id="cnt-inner-content">Inner</div>
+            </BitContainer>
+        </BitContainer>
+    </div>
+</E2ESection>
+
+<E2ESection Id="element" Title="Element, AriaLabel, TabIndex, Style, Class and HtmlAttributes">
+    <div class="cnt-band">
+        <BitContainer Id="cnt-main" Element="main" AriaLabel="Main content" MaxWidth="600px">
+            <div class="cnt-fill">A main landmark</div>
+        </BitContainer>
+        <BitContainer Id="cnt-span" Element="span" MaxWidth="400px">
+            <span class="cnt-fill">An inline element that is still a block</span>
+        </BitContainer>
+        <BitContainer Id="cnt-empty-element" Element="">
+            <div class="cnt-fill">An empty Element is a div</div>
+        </BitContainer>
+        <BitContainer Id="cnt-attrs" Class="cnt-custom" Style="background-color: rgb(255, 250, 205);" TabIndex="0" AriaLabel="Focusable region"
+                      Element="section" HtmlAttributes="@_attrs" data-own="yes">
+            <div class="cnt-fill">Styled, classed and focusable</div>
+        </BitContainer>
+    </div>
+    <button id="btn-after-attrs">After</button>
+</E2ESection>
+
+<E2ESection Id="params" Title="BitParams hands its defaults down, and a parameter of the container wins">
+    <div class="cnt-band">
+        <BitParams Parameters="@_params">
+            <BitContainer Id="cnt-casc">
+                <div class="cnt-fill" id="cnt-casc-content">Cascaded</div>
+            </BitContainer>
+            <BitContainer Id="cnt-casc-own" MaxWidth="800px" Element="article">
+                <div class="cnt-fill">Its own</div>
+            </BitContainer>
+        </BitParams>
+    </div>
+</E2ESection>
+
+<E2ESection Id="rtl" Title="RTL: the content starts on the right, inherited or explicit">
+    <div class="cnt-band" dir="rtl" id="rtl-band">
+        <BitContainer Id="cnt-rtl" MaxWidth="600px">
+            <span id="cnt-rtl-text">Start</span>
+        </BitContainer>
+    </div>
+    <div class="cnt-band" id="rtl-dir-band">
+        <BitContainer Id="cnt-rtl-dir" MaxWidth="600px" Dir="BitDir.Rtl">
+            <span id="cnt-rtl-dir-text">Start</span>
+        </BitContainer>
+    </div>
+</E2ESection>
+
+<E2ESection Id="rerender" Title="Runtime: parameters changed, hidden, unmounted and mounted again">
+    <div class="cnt-band">
+        @if (_mounted)
+        {
+            <BitContainer Id="cnt-rerender" MaxWidth="@_maxWidth" NoGutter="@_noGutter" Visibility="@_visibility">
+                <div class="cnt-fill" id="cnt-rerender-content">Changing</div>
+            </BitContainer>
+        }
+        <div id="after-rerender" class="cnt-fill">After</div>
+    </div>
+    <button id="btn-max-width" @onclick="@(() => _maxWidth = _maxWidth == "600px" ? "800px" : "600px")">Toggle MaxWidth</button>
+    <button id="btn-no-gutter" @onclick="() => _noGutter = !_noGutter">Toggle NoGutter</button>
+    <button id="btn-collapse" @onclick="() => _visibility = _visibility == BitVisibility.Collapsed ? BitVisibility.Visible : BitVisibility.Collapsed">Toggle collapsed</button>
+    <button id="btn-mount" @onclick="() => _mounted = !_mounted">Toggle mounted</button>
+    <p>MaxWidth: <span id="rerender-max-width">@_maxWidth</span>, NoGutter: <span id="rerender-no-gutter">@_noGutter</span>, mounted: <span id="rerender-mounted">@_mounted</span></p>
+</E2ESection>
+
+<E2EStatus />
+
+@code {
+    private string _maxWidth = "600px";
+    private bool _noGutter;
+    private bool _mounted = true;
+    private BitVisibility _visibility = BitVisibility.Visible;
+
+    private readonly BitContainerParams[] _params = [new() { MaxWidth = "400px", NoGutter = true, Element = "section" }];
+
+    private readonly Dictionary<string, object> _attrs = new() { ["data-test"] = "container", ["title"] = "A container" };
+}

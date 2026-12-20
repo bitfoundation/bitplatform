@@ -21,7 +21,7 @@ public partial class _BitFcTimelineWeekView
     private const int _laneHeight = 44;
     private const int _laneGap = 4;
     private const int _rowPadding = 4;
-    private readonly string _scrollContainerId = "bit-bfc-tl-week-scroll-" + Guid.NewGuid().ToString("N");
+    private readonly string _scrollContainerId = "bit-bfc-tl-week-scroll-" + BitShortId.NewId();
 
     private string? _scrollSignature;
 

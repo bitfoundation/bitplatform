@@ -223,6 +223,8 @@ public partial class BitResourceTimelineDemo
         new() { Name = "--bit-ResourceTimeline-axis-border-color", DefaultValue = "var(--bit-clr-brd-pri)", Description = "Lines within and around the axes. Options.Colors.AxisBorder wins over it." },
         new() { Name = "--bit-ResourceTimeline-tick-color", DefaultValue = "var(--bit-clr-brd-pri)", Description = "Hour ticks of the time axis. Options.Colors.Tick wins over it." },
         new() { Name = "--bit-ResourceTimeline-label-color", DefaultValue = "var(--bit-clr-fg-sec)", Description = "Hour and resource labels. Options.Colors.Label wins over it." },
+        new() { Name = "--bit-ResourceTimeline-local-hour-label-color", DefaultValue = "var(--bit-ResourceTimeline-label-color)", Description = "Hour labels of the local (TimeZone) hour row. Options.Colors.LocalHourLabel and Options.Colors.Label win over it." },
+        new() { Name = "--bit-ResourceTimeline-utc-hour-label-color", DefaultValue = "var(--bit-ResourceTimeline-label-color)", Description = "Hour labels of the UTC hour row. Options.Colors.UtcHourLabel and Options.Colors.Label win over it." },
         new() { Name = "--bit-ResourceTimeline-date-label-color", DefaultValue = "var(--bit-clr-fg-pri)", Description = "Date labels of the time axis. Options.Colors.DateLabel wins over it." },
         new() { Name = "--bit-ResourceTimeline-grid-color", DefaultValue = "var(--bit-clr-brd-sec)", Description = "Grid lines of the content. Options.Colors.Grid wins over it." },
         new() { Name = "--bit-ResourceTimeline-bar-color", DefaultValue = "var(--bit-clr-pri)", Description = "Fill of a bar that has no Color of its own. Options.Colors.Bar wins over it." },
@@ -544,7 +546,7 @@ public partial class BitResourceTimelineDemo
                 new() { Name = "StackOnLabelCollision", Type = "bool?", DefaultValue = "null", Description = "Whether bars whose labels, icons or edge bars would collide stack too, not only overlapping times (true)." },
                 new() { Name = "CollapseMatchingEdgeLabels", Type = "bool?", DefaultValue = "null", Description = "Whether neighbouring bars whose facing labels match (one's Texts.End, the next one's Texts.Start) draw that text once in the gap between them, without stacking for it, while the gap holds the word but is too narrow to show both clearly (false). Follows the zoom; the allocations keep both texts." },
                 new() { Name = "StickyBarLabels", Type = "bool?", DefaultValue = "null", Description = "Whether what is centered on a bar - its TopCenter and BottomCenter texts, the Above, Below and Center icons, a section's centered text and icon - follows the part of the bar in view, so a long bar keeps its labels on screen while it is scrolled, and its TopStart, TopEnd, BottomStart and BottomEnd texts are held in from the edge of the timeline the bar reaches past (false). They never leave their bar; they keep the BarLabelGap clear of the edge of the timeline, one wider than its bar stays centered without holding the others back, the Center icons stay between the icons inside the bar while a section's centered content steps aside for them, and the Start and End texts stay beside the bar." },
-                new() { Name = "AlwaysShowBarTexts", Type = "bool?", DefaultValue = "null", Description = "Whether the Texts of every bar are drawn whatever the zoom and the room around them: on bars narrower than MinBarWidthForLabels, and all three texts of a line above or below a bar even where they overlap (false). The icons of a narrow bar are still left out and a section's text still drops out where it does not fit; a narrow bar still claims no room for its texts when bars are stacked, and a label CollapseMatchingEdgeLabels merges is still drawn once." },
+                new() { Name = "AlwaysShowBarTexts", Type = "bool?", DefaultValue = "null", Description = "Whether to draw all bar texts at every zoom level, including on bars narrower than MinBarWidthForLabels (false). Crowded texts move into nearby gaps in the row, the Start and End texts possibly above or below the bar, and may still overlap when space runs out. Narrow bars still omit icons and reserve no label space when stacked. Section texts must still fit, and CollapseMatchingEdgeLabels still draws a merged label once." },
                 new() { Name = "MinBarWidth", Type = "int?", DefaultValue = "null", Description = "Minimum drawn width of a bar in px (2)." },
                 new() { Name = "MinBarWidthForLabels", Type = "int?", DefaultValue = "null", Description = "Minimum bar width for its labels and icons to be drawn, in px (24). AlwaysShowBarTexts draws the texts of a narrower bar all the same." },
                 new() { Name = "BarLabelFont", Type = "string?", DefaultValue = "null", Description = "CSS font of the bar labels (11px, theme font family)." },
@@ -607,6 +609,8 @@ public partial class BitResourceTimelineDemo
                 new() { Name = "AxisBorder", Type = "string?", DefaultValue = "null", Description = "Lines within and around the axes." },
                 new() { Name = "Tick", Type = "string?", DefaultValue = "null", Description = "Hour ticks of the time axis." },
                 new() { Name = "Label", Type = "string?", DefaultValue = "null", Description = "Hour labels of the time axis and the resource labels." },
+                new() { Name = "LocalHourLabel", Type = "string?", DefaultValue = "null", Description = "Hour labels of the local hour row of the time axis, the one in TimeZone (or the viewer's zone). Falls back to Label." },
+                new() { Name = "UtcHourLabel", Type = "string?", DefaultValue = "null", Description = "Hour labels of the UTC hour row of the time axis (ShowUtcTime). Falls back to Label." },
                 new() { Name = "DateLabel", Type = "string?", DefaultValue = "null", Description = "Labels of the date row of the time axis (days, or weeks, months and years as the zoom drops)." },
                 new() { Name = "Grid", Type = "string?", DefaultValue = "null", Description = "Grid lines across the content area." },
                 new() { Name = "Bar", Type = "string?", DefaultValue = "null", Description = "Fill of a bar that has no Color of its own." },
@@ -1892,6 +1896,9 @@ public partial class BitResourceTimelineDemo
     private readonly BitResourceTimelineConfig styleConfig = BitResourceTimelineDemoData.Airport(BitResourceTimelineDemoData.Gates(3), fromDay: 0, toDay: 3, labeled: true);
     private readonly BitResourceTimelineOptions colorsOptions = new()
     {
+        // The UTC row shares the band under the day labels, so the axis grows with it.
+        ShowUtcTime = true,
+        TimeAxisHeight = 80,
         Colors = new()
         {
             Bar = "#9c36b5",
@@ -1899,6 +1906,8 @@ public partial class BitResourceTimelineDemo
             BarSelectedBorder = "#e8590c",
             Now = "#e8590c",
             Grid = "rgba(156, 54, 181, 0.2)",
+            LocalHourLabel = "#1971c2",
+            UtcHourLabel = "#e8590c",
         },
     };
 }

@@ -150,9 +150,9 @@ private readonly BitElementParams[] elementParams =
 ];";
 
     private readonly string example12RazorCode = @"
-<BitElement Style=""color: tomato; font-weight: bold;"">Styled through the Style parameter</BitElement>
+<BitElement Style=""color: #b33a1a; font-weight: bold;"">Styled through the Style parameter</BitElement>
 <BitElement Class=""demo-boxed"">Classed through the Class parameter</BitElement>
-<BitElement Class=""demo-boxed"" style=""color: mediumseagreen;"">A Class parameter and a plain style attribute</BitElement>
+<BitElement Class=""demo-boxed"" style=""color: #2a7a50;"">A Class parameter and a plain style attribute</BitElement>
 
 <BitElement Element=""button"" Disabled Style=""--bit-Element-disabled-opacity: 0.2;"">Disabled, dimmed further</BitElement>
 <BitElement Element=""fieldset"" Disabled Style=""--bit-Element-disabled-opacity: 1;"">

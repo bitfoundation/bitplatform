@@ -16,7 +16,8 @@ namespace Bit.BlazorUI.SourceGenerators.Params;
 /// while a WebAssembly app's first page is being built. What it writes is the reflection of BitParamsScope spelled out -
 /// the same properties, in the same order, taken apart to the same depth into the same snapshots - so the two never
 /// disagree on whether a params object has changed, and BitParamsGeneratedContractTests compares them for every params
-/// type.
+/// type. It also writes how a class-style object the params type supplies - a Classes, a Styles - merges part by part
+/// with the one a component sets itself, which has no reflection to stand in for.
 /// </summary>
 /// <remarks>
 /// Each params type is turned into its code in the transform step, as plain text compared by value (a
@@ -291,6 +292,7 @@ public class ParamsSourceGenerator : IIncrementalGenerator
         private readonly Compilation _compilation;
         private readonly INamedTypeSymbol? _attributesType;
         private readonly Dictionary<string, string> _nestedMethods = new();
+        private readonly Dictionary<string, bool> _classStyles = new();
         private readonly Queue<(INamedTypeSymbol Type, string ClassName)> _pendingNested = new();
         private readonly ImmutableArray<NestedSnapshot>.Builder _nested = ImmutableArray.CreateBuilder<NestedSnapshot>();
 
@@ -380,6 +382,33 @@ public class ParamsSourceGenerator : IIncrementalGenerator
 
             sb.AppendLine("            };");
             sb.AppendLine("        }");
+            sb.AppendLine();
+
+            // The merge of a class-style object with the one a component sets itself.
+            sb.Append("        object global::").Append(GeneratedInterfaceName).AppendLine(".MergeClassStyles(string name, object cascaded, object own)");
+            sb.AppendLine("        {");
+
+            var classStyles = properties.Where(p => p.IsCopyable && IsClassStylesParameter(p.Property)).ToList();
+
+            if (classStyles.Count > 0)
+            {
+                sb.AppendLine("            switch (name)");
+                sb.AppendLine("            {");
+
+                foreach (var p in classStyles)
+                {
+                    var isStyle = p.Property.Name.EndsWith("Styles", StringComparison.Ordinal) ? "true" : "false";
+
+                    sb.Append("                case \"").Append(p.Property.Name).Append("\": return ").Append(MergeClass((INamedTypeSymbol)p.Property.Type))
+                      .Append(".MergeObject(cascaded, own, ").Append(isStyle).AppendLine(");");
+                }
+
+                sb.AppendLine("            }");
+                sb.AppendLine();
+            }
+
+            sb.AppendLine("            return null;");
+            sb.AppendLine("        }");
             sb.AppendLine("    }");
 
             if (ns is not null) sb.AppendLine("}");
@@ -441,6 +470,53 @@ public class ParamsSourceGenerator : IIncrementalGenerator
                 || assembly == "Bit.BlazorUI" || assembly.StartsWith("Bit.BlazorUI.", StringComparison.Ordinal);
         }
 
+        // A parameter that holds a class-style object and is named for the classes or the styles it gives the parts of a
+        // component, which is what a params object merges part by part with the one the component sets itself.
+        private bool IsClassStylesParameter(IPropertySymbol property)
+        {
+            var isNamedSo = property.Name.EndsWith("Classes", StringComparison.Ordinal) || property.Name.EndsWith("Styles", StringComparison.Ordinal);
+
+            return isNamedSo && IsClassStyles(property.Type);
+        }
+
+        /// <summary>
+        /// Whether a value of the type is a class-style object, the type a Classes and a Styles parameter are of: a
+        /// class of the packages named a ClassStyles, whose parts - every property it has - are read, written and
+        /// either a string or another class-style object.
+        /// </summary>
+        private bool IsClassStyles(ITypeSymbol type)
+        {
+            if (type is not INamedTypeSymbol { TypeKind: TypeKind.Class, IsAbstract: false, IsGenericType: false } named) return false;
+            if (named.Name.EndsWith("ClassStyles", StringComparison.Ordinal) is false) return false;
+
+            var key = named.ToDisplayString(_typeFormat);
+
+            if (_classStyles.TryGetValue(key, out var known)) return known;
+
+            // A type that holds itself, however deep, is none: its merge would never end.
+            _classStyles.Add(key, false);
+
+            var properties = IsOwnType(named) && IsEnumerable(named) is false && HasPublicParameterlessConstructor(named)
+                             && _compilation.IsSymbolAccessibleWithin(named, _compilation.Assembly)
+                                 ? GetSnapshotProperties(named)
+                                 : null;
+
+            var isClassStyles = properties is { Count: > 0 }
+                                && properties.All(p => p.IsCopyable && (p.Property.Type.SpecialType == SpecialType.System_String || IsClassStyles(p.Property.Type)));
+
+            _classStyles[key] = isClassStyles;
+
+            return isClassStyles;
+        }
+
+        // The class the merge of a class-style object is written into: the one the snapshot of its type is written into.
+        private string MergeClass(INamedTypeSymbol type)
+        {
+            NestedMethod(type);
+
+            return "global::" + NestedNamespace + "." + GetSnapshotClassName(type);
+        }
+
         private string NestedMethod(INamedTypeSymbol type)
         {
             var key = type.ToDisplayString(_typeFormat);
@@ -464,7 +540,8 @@ public class ParamsSourceGenerator : IIncrementalGenerator
             var typeName = type.ToDisplayString(_typeFormat);
             var sb = new StringBuilder();
 
-            sb.Append("    /// <summary>The snapshot of a ").Append(type.Name).AppendLine(" a params object holds, written out like the params object's.</summary>");
+            sb.Append("    /// <summary>The snapshot of a ").Append(type.Name).Append(" a params object holds, written out like the params object's")
+              .Append(IsClassStyles(type) ? ", and its merge with the one a component sets itself" : "").AppendLine(".</summary>");
             sb.Append("    file static class ").AppendLine(className);
             sb.AppendLine("    {");
             sb.Append("        public static object Take(").Append(typeName).AppendLine(" value, int depth)");
@@ -498,10 +575,57 @@ public class ParamsSourceGenerator : IIncrementalGenerator
             }
 
             sb.AppendLine("        }");
+
+            if (IsClassStyles(type))
+            {
+                WriteClassStylesMerge(sb, type, typeName, properties!);
+            }
+
             sb.AppendLine("    }");
             sb.AppendLine();
 
             return sb.ToString();
+        }
+
+        // The merge of a class-style object a params object supplies with the one a component sets itself, part by part:
+        // the two strings of a part joined, the params' first, and the two objects of a nested part merged the same way.
+        private void WriteClassStylesMerge(StringBuilder sb, INamedTypeSymbol type, string typeName, List<SnapshotProperty> properties)
+        {
+            sb.AppendLine();
+            sb.AppendLine("        public static object MergeObject(object cascaded, object own, bool isStyle)");
+            sb.AppendLine("        {");
+            sb.Append("            return cascaded is ").Append(typeName).Append(" c && own is null or ").Append(typeName)
+              .Append(" ? Merge(c, (").Append(typeName).AppendLine(")own, isStyle) : null;");
+            sb.AppendLine("        }");
+            sb.AppendLine();
+            sb.Append("        public static ").Append(typeName).Append(" Merge(").Append(typeName).Append(" cascaded, ").Append(typeName).AppendLine(" own, bool isStyle)");
+            sb.AppendLine("        {");
+            sb.AppendLine("            if (cascaded is null) return own;");
+            sb.AppendLine("            if (own is null) return cascaded;");
+            sb.AppendLine();
+            sb.Append("            return new ").Append(typeName).AppendLine();
+            sb.AppendLine("            {");
+
+            foreach (var p in properties)
+            {
+                var name = p.Property.Name;
+
+                sb.Append("                ").Append(name).Append(" = ");
+
+                if (p.Property.Type.SpecialType == SpecialType.System_String)
+                {
+                    sb.Append(Snapshot).Append(".JoinPart(cascaded.").Append(name).Append(", own.").Append(name).Append(", isStyle)");
+                }
+                else
+                {
+                    sb.Append(MergeClass((INamedTypeSymbol)p.Property.Type)).Append(".Merge(cascaded.").Append(name).Append(", own.").Append(name).Append(", isStyle)");
+                }
+
+                sb.AppendLine(",");
+            }
+
+            sb.AppendLine("            };");
+            sb.AppendLine("        }");
         }
     }
 }

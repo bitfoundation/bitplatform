@@ -14,7 +14,7 @@
 }
 
 <div @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      style="@StyleBuilder.Value"
      data-bit-popup-style="@(GetPopupStyle(HasFocus, Styles?.Focused, Styles?.Root))"
      class="@ClassBuilder.Value"
@@ -44,7 +44,7 @@
 
     @if (Standalone is false)
     {
-        <div style="@Styles?.InputWrapper" class="bit-tpc-wrp @Classes?.InputWrapper" id="@_timePickerId" aria-owns="@(IsOpen ? _calloutId : null)" @onclick="HandleOnClick">
+        <div style="@Styles?.InputWrapper" class="bit-tpc-wrp @Classes?.InputWrapper" id="@_TimePickerId" aria-owns="@(IsOpen ? _calloutId : null)" @onclick="HandleOnClick">
             <div style="@Styles?.InputContainer" class="bit-tpc-icn @Classes?.InputContainer">
                 @if (PrefixTemplate is not null)
                 {
@@ -137,6 +137,10 @@
             The value carrier of a standalone picker, so that one still posts and validates like any other
             field. It is invisible, so it is taken out of the tab order: a tab stop nobody can see is a
             place the focus disappears into on the way to the time inputs, which are the part being operated.
+            It is kept out of the accessibility tree along with it, as the one of the BitCircularTimePicker is:
+            the label points at the hour input and names the group of the time inputs, which carry the value
+            between them, so an unreachable text box beside them would only be a second, unnamed copy of the
+            same field (axe: label). The AriaLabel names that group instead.
         *@
         <input @ref="InputElement" @attributes="InputHtmlAttributes"
                type="text"
@@ -144,7 +148,7 @@
                id="@_inputId"
                tabindex="-1"
                required="@Required"
-               aria-label="@AriaLabel"
+               aria-hidden="true"
                class="bit-input-hidden"
                value="@CurrentValueAsString"
                disabled="@(Disabled)"
@@ -180,7 +184,7 @@
              role="@(Standalone ? "group" : "dialog")"
              aria-modal="@(Standalone ? null : "true")"
              @attributes="_calloutHtmlAttributes"
-             aria-label="@(StandaloneHasLabel ? null : CalloutAriaLabel)"
+             aria-label="@(StandaloneHasLabel ? null : (Standalone && AriaLabel.HasValue() ? AriaLabel : CalloutAriaLabel))"
              aria-labelledby="@(StandaloneHasLabel ? _labelId : null)">
 
             @if (CalloutHeaderTemplate is not null)

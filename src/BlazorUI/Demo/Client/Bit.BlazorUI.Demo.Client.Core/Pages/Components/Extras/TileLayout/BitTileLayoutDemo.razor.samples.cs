@@ -186,8 +186,8 @@ private readonly IList<DashboardTile> disabledTiles = Tiles();";
                ItemLabel=""t => t.Title""
                ColumnSpan=""t => t.Columns""
                RowSpan=""t => t.Rows""
-               Style=""--bit-TileLayout-row-height: 6rem; --bit-TileLayout-gap: 0.5rem; --bit-TileLayout-tile-background: var(--bit-clr-pri-light);""
-               Styles=""@(new() { Title = ""color: var(--bit-clr-pri); text-transform: uppercase;"" })"">
+               Style=""--bit-TileLayout-row-height: 8rem; --bit-TileLayout-gap: 0.5rem; --bit-TileLayout-tile-background: var(--bit-clr-pri-light);""
+               Styles=""@(new() { Title = ""color: var(--bit-clr-pri-fg); text-transform: uppercase;"" })"">
     <ItemTemplate Context=""tile"">@tile.Text</ItemTemplate>
 </BitTileLayout>
 
@@ -227,7 +227,7 @@ private IList<DashboardTile> rtlTiles =
 [
     new() { Id = 1, Title = ""درآمد"", Text = ""۴۸٬۲۰۰ دلار در این ماه"", Columns = 2 },
     new() { Id = 2, Title = ""سفارش‌ها"", Text = ""۱٬۲۸۴ سفارش"" },
-    new() { Id = 3, Title = ""بازدیدکنندگان"", Text = ""۳۲٬۹۰۴ بازدیدکننده"", Rows = 2 },
+    new() { Id = 3, Title = ""بازدیدکنندگان"", Text = ""۳۲٬۹۰۴ بازدید"", Rows = 2 },
     new() { Id = 4, Title = ""کارها"", Text = ""۷ کار باز"" },
 ];";
 }

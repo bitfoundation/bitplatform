@@ -123,6 +123,13 @@
     <Project Path="Utilities/Bmage/Tests/Bit.Bmage.Tests.Hosting/Bit.Bmage.Tests.Hosting.csproj" />
     <Project Path="Utilities/Bmage/Tests/Bit.Bmage.Tests.Mcp/Bit.Bmage.Tests.Mcp.csproj" />
   </Folder>
+  <Folder Name="/Utilities/Bmail/">
+    <File Path="Utilities/Bmail/README.md" />
+    <Project Path="Utilities/Bmail/Bit.Bmail/Bit.Bmail.csproj" />
+  </Folder>
+  <Folder Name="/Utilities/Bmail/Tests/">
+    <Project Path="Utilities/Bmail/Tests/Bit.Bmail.Tests/Bit.Bmail.Tests.csproj" />
+  </Folder>
   <Folder Name="/Utilities/Bsqlite/">
     <File Path="Utilities/Bsqlite/README.md" />
     <Project Path="Utilities/Bsqlite/Bit.Bsqlite/Bit.Bsqlite.csproj" />

@@ -505,18 +505,18 @@ private List<Event> variantCustoms =
     private readonly string example17RazorCode = @"
 <style>
     .custom-class {
-        color: dodgerblue;
+        color: #005bb5;
         font-weight: bold;
         margin-inline: 1rem;
         padding-block: 1rem;
-        text-shadow: dodgerblue 0 0 1rem;
+        text-shadow: #005bb5 0 0 1rem;
     }
 
 
     .custom-item {
-        color: dodgerblue;
+        color: #005bb5;
         font-weight: bold;
-        text-shadow: dodgerblue 0 0 1rem;
+        text-shadow: #005bb5 0 0 1rem;
     }
 
 
@@ -539,7 +539,7 @@ private List<Event> variantCustoms =
 </style>
 
 
-<BitTimeline Style=""max-width: max-content; color: dodgerblue;"" Items=""basicCustoms"" NameSelectors=""nameSelectors"" />
+<BitTimeline Style=""max-width: max-content; color: #005bb5;"" Items=""basicCustoms"" NameSelectors=""nameSelectors"" />
 
 <BitTimeline Horizontal Class=""custom-class"" Items=""basicCustoms"" NameSelectors=""nameSelectors"" />
 
@@ -550,7 +550,7 @@ private List<Event> variantCustoms =
 <BitTimeline Items=""iconCustoms"" NameSelectors=""nameSelectors""
              Styles=""@(new() { Icon = ""color: whitesmoke;"",
                                Dot = ""background-color: lightseagreen; border-color: mediumseagreen;"",
-                               PrimaryText = ""color: lightseagreen; font-weight: bold;"" })"" />
+                               PrimaryText = ""color: #157570; font-weight: bold;"" })"" />
 
 <BitTimeline Items=""iconCustoms"" NameSelectors=""nameSelectors""
              Variant=""BitVariant.Outline""
@@ -583,7 +583,7 @@ private List<Event> iconCustoms =
 
 private List<Event> styleClassCustoms =
 [
-    new() { FirstText = ""Styled"", Style = ""color: dodgerblue;"", Icon = BitIconName.Brush },
+    new() { FirstText = ""Styled"", Style = ""color: #005bb5;"", Icon = BitIconName.Brush },
     new() { FirstText = ""Classed"", Class = ""custom-item"", Icon = BitIconName.FormatPainter }
 ];
 

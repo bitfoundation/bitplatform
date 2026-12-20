@@ -108,14 +108,14 @@
                     Description="Three steps from an empty Blazor project to a working component.">
 
             <BitText Element="h3" Typography="BitTypography.Subtitle1">1. Install the package</BitText>
-            <CodeBox>dotnet add package Bit.BlazorUI</CodeBox>
+            <BitCodeBlock Language="bash" ShowLanguage="false">dotnet add package Bit.BlazorUI</BitCodeBlock>
 
             <BitText Element="h3" Typography="BitTypography.Subtitle1">2. Add the styles and scripts</BitText>
-            <CodeBox Language="html">&lt;link href="_content/Bit.BlazorUI/styles/bit.blazorui.css" rel="stylesheet" />
-&lt;script src="_content/Bit.BlazorUI/scripts/bit.blazorui.js">&lt;/script></CodeBox>
+            <BitCodeBlock Language="html" ShowLanguage="false">&lt;link href="_content/Bit.BlazorUI/styles/bit.blazorui.css" rel="stylesheet" />
+&lt;script src="_content/Bit.BlazorUI/scripts/bit.blazorui.js">&lt;/script></BitCodeBlock>
 
             <BitText Element="h3" Typography="BitTypography.Subtitle1">3. Use a component</BitText>
-            <CodeBox Language="cshtml">@@using Bit.BlazorUI
+            <BitCodeBlock Language="cshtml" ShowLanguage="false">@@using Bit.BlazorUI
 
 &lt;BitButton Size="BitSize.Large" IconName="@@BitIconName.Add">
     Click me
@@ -123,7 +123,7 @@
 
 &lt;BitTextField Label="Enter your name" Placeholder="Name" />
 
-&lt;BitDatePicker Label="Select a date" /></CodeBox>
+&lt;BitDatePicker Label="Select a date" /></BitCodeBlock>
 
             <BitLink Href="/getting-started">
                 The full getting started guide - optional packages, cache busting, MCP
@@ -135,10 +135,10 @@
                     Description="A clean solution wired for theming, SSR and responsive layouts, so the first commit is your app rather than its setup.">
 
             <BitText Element="p">Install the template once:</BitText>
-            <CodeBox>dotnet new install Bit.BlazorEmpty</CodeBox>
+            <BitCodeBlock Language="bash" ShowLanguage="false">dotnet new install Bit.BlazorEmpty</BitCodeBlock>
 
             <BitText Element="p">Then create an app from it:</BitText>
-            <CodeBox>dotnet new bit-empty -n MyBitBlazorEmptyApp</CodeBox>
+            <BitCodeBlock Language="bash" ShowLanguage="false">dotnet new bit-empty -n MyBitBlazorEmptyApp</BitCodeBlock>
         </DocSection>
 
         <DocSection Id="packages" Title="The packages"
@@ -188,7 +188,9 @@
                     </div>
                     <p class="package-text">
                         The Fabric (MDL2) icon set that <code>BitIconName</code> names, shipped as a font
-                        and browsable on the <BitLink Href="/iconography">iconography page</BitLink>.
+                        and browsable on the <BitLink Underlined Href="/iconography">iconography page</BitLink> - and the
+                        same icons, and the components' own, drawn with the Fluent UI System Icons, Material
+                        Symbols, Phosphor, Font Awesome Free or Bootstrap Icons, a stylesheet and a font each.
                     </p>
                 </div>
 
@@ -469,12 +471,3 @@
 
     </ChildContent>
 </DocsArticle>
-
-@code {
-    protected override async Task OnAfterFirstRenderAsync()
-    {
-        await base.OnAfterFirstRenderAsync();
-
-        await JSRuntime.InvokeVoid("highlightSnippet");
-    }
-}

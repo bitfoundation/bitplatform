@@ -99,8 +99,8 @@
        into the name as well it would be read out again on every stop of the card. Only a card with no body to
        point at either - a plain padded box, or one that is still loading - is named by everything it says,
        which is verbose but never nameless; an AriaLabel says it shorter. *@
-    var bodyId = _IsSectioned && Loading is false && ChildContent is not null ? $"{_Id}-bdy" : null;
-    var stretchedLabelledBy = label.HasValue() ? null : (splattedLabelledBy ?? titleId ?? subtitleId ?? bodyId ?? _Id);
+    var bodyId = _HasStretchedControl && _IsSectioned && Loading is false && ChildContent is not null ? $"{_Id}-bdy" : null;
+    var stretchedLabelledBy = label.HasValue() ? null : (splattedLabelledBy ?? titleId ?? subtitleId ?? bodyId ?? (_HasStretchedControl ? _Id : null));
     var bodyNamesControl = _HasStretchedControl && bodyId is not null && stretchedLabelledBy == bodyId;
 
     @* A control named by the title leaves the subtitle beside it unread - a reader tabbing through a page of
@@ -334,7 +334,7 @@
         builder.AddMultipleAttributes(1, DisabledAwareHtmlAttributes);
         builder.AddAttribute(2, "onclick", onClick);
         builder.AddEventStopPropagationAttribute(3, "onclick", StopPropagation);
-        builder.AddAttribute(4, "id", _Id);
+        builder.AddAttribute(4, "id", _RootId);
         builder.AddAttribute(5, "role", role);
         builder.AddAttribute(6, "tabindex", rootTabIndex);
         builder.AddAttribute(7, "aria-label", labelOnRoot ? label : null);

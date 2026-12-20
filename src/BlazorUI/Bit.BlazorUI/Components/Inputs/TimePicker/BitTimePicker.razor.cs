@@ -22,7 +22,7 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
     private string _calloutId = string.Empty;
     private string _overlayId = string.Empty;
     private string _hourInputId = string.Empty;
-    private string _timePickerId = string.Empty;
+    private string _TimePickerId => field ??= $"BitTimePicker-{UniqueId}";
     private string _errorId = string.Empty;
     private string _errorLabelId = string.Empty;
     private string _descriptionId = string.Empty;
@@ -1044,20 +1044,19 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
 
     protected override void OnInitialized()
     {
-        _timePickerId = $"BitTimePicker-{UniqueId}";
-        _labelId = $"{_timePickerId}-label";
-        _inputId = $"{_timePickerId}-input";
-        _headerId = $"{_timePickerId}-header";
-        _footerId = $"{_timePickerId}-footer";
-        _calloutId = $"{_timePickerId}-callout";
-        _overlayId = $"{_timePickerId}-overlay";
-        _hourInputId = $"{_timePickerId}-hour-input";
-        _errorId = $"{_timePickerId}-error";
-        _errorLabelId = $"{_timePickerId}-error-label";
-        _descriptionId = $"{_timePickerId}-description";
-        _ariaDescriptionId = $"{_timePickerId}-aria-description";
-        _prefixId = $"{_timePickerId}-prefix";
-        _suffixId = $"{_timePickerId}-suffix";
+        _labelId = $"{_TimePickerId}-label";
+        _inputId = $"{_TimePickerId}-input";
+        _headerId = $"{_TimePickerId}-header";
+        _footerId = $"{_TimePickerId}-footer";
+        _calloutId = $"{_TimePickerId}-callout";
+        _overlayId = $"{_TimePickerId}-overlay";
+        _hourInputId = $"{_TimePickerId}-hour-input";
+        _errorId = $"{_TimePickerId}-error";
+        _errorLabelId = $"{_TimePickerId}-error-label";
+        _descriptionId = $"{_TimePickerId}-description";
+        _ariaDescriptionId = $"{_TimePickerId}-aria-description";
+        _prefixId = $"{_TimePickerId}-prefix";
+        _suffixId = $"{_TimePickerId}-suffix";
 
         SetDefaultValue();
 
@@ -1268,7 +1267,7 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
 
         await _js.BitCalloutToggleCallout(
             dotnetObj: _dotnetObj,
-            componentId: _timePickerId,
+            componentId: _TimePickerId,
             component: null,
             calloutId: _calloutId,
             callout: null,

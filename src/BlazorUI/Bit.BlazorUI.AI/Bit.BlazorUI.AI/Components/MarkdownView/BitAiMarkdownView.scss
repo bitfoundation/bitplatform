@@ -293,12 +293,16 @@
 .bit-aimdv-fra,
 .bit-aimdv-fnb {
     padding: 0 0.15em;
-    text-decoration: none;
     border-radius: $shp-radius-xs;
+    // Underlined at rest like every other link of the text: it ends the footnote's own text, and a color is all
+    // that would tell it from that text otherwise (WCAG 1.4.1).
+    text-decoration-line: underline;
+    text-underline-offset: 0.2em;
+    text-decoration-thickness: $shp-border-width;
     color: var(--bit-AiMarkdownView-link-color, #{$clr-pri-fg});
 
     &:hover {
-        text-decoration: underline;
+        text-decoration-thickness: $shp-border-width-thick;
     }
 
     &:focus-visible {

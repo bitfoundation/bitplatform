@@ -230,7 +230,7 @@ public partial class BitTileLayout<TItem> : BitComponentBase
         var limits = SpanLimits?.Invoke(item);
         var maxColumns = Math.Clamp(limits?.MaxColumns ?? ColumnCount, 1, ColumnCount);
         var minColumns = Math.Clamp(limits?.MinColumns ?? 1, 1, maxColumns);
-        var maxRows = Math.Max(1, limits?.MaxRows ?? int.MaxValue);
+        var maxRows = Math.Clamp(limits?.MaxRows ?? BitTileLayoutSpanLimits.MaxRowSpan, 1, BitTileLayoutSpanLimits.MaxRowSpan);
         var minRows = Math.Clamp(limits?.MinRows ?? 1, 1, maxRows);
         return (minColumns, maxColumns, minRows, maxRows);
     }
@@ -253,7 +253,7 @@ public partial class BitTileLayout<TItem> : BitComponentBase
     // The columns a tile spans, cut to the grid's, and the rows it spans.
     private int ColumnSpanOf(TItem item) => Math.Clamp(ColumnSpan?.Invoke(item) ?? 1, 1, ColumnCount);
 
-    private int RowSpanOf(TItem item) => Math.Max(1, RowSpan?.Invoke(item) ?? 1);
+    private int RowSpanOf(TItem item) => Math.Clamp(RowSpan?.Invoke(item) ?? 1, 1, BitTileLayoutSpanLimits.MaxRowSpan);
 
     // A tile's spans, written on the sortable's item that is the tile.
     private string? SpanStyle(TItem item)

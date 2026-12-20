@@ -72,7 +72,7 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     private string _actionsId = string.Empty;
     private string _calloutId = string.Empty;
     private string _overlayId = string.Empty;
-    private string _dateRangePickerId = string.Empty;
+    private string _DateRangePickerId => field ??= $"DateRangePicker-{UniqueId}";
     private string _errorId = string.Empty;
     private string _errorLabelId = string.Empty;
     private bool _hasLiveRegion;
@@ -1469,16 +1469,15 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
         // Culture or MonthCount applied only there would arrive after the view it shapes was settled.
         CascadingParameters?.UpdateParameters(this);
 
-        _dateRangePickerId = $"DateRangePicker-{UniqueId}";
-        _labelId = $"{_dateRangePickerId}-label";
-        _headerId = $"{_dateRangePickerId}-header";
-        _footerId = $"{_dateRangePickerId}-footer";
-        _actionsId = $"{_dateRangePickerId}-actions";
-        _calloutId = $"{_dateRangePickerId}-callout";
-        _overlayId = $"{_dateRangePickerId}-overlay";
-        _inputId = $"{_dateRangePickerId}-input";
-        _errorId = $"{_dateRangePickerId}-error";
-        _errorLabelId = $"{_dateRangePickerId}-error-label";
+        _labelId = $"{_DateRangePickerId}-label";
+        _headerId = $"{_DateRangePickerId}-header";
+        _footerId = $"{_DateRangePickerId}-footer";
+        _actionsId = $"{_DateRangePickerId}-actions";
+        _calloutId = $"{_DateRangePickerId}-callout";
+        _overlayId = $"{_DateRangePickerId}-overlay";
+        _inputId = $"{_DateRangePickerId}-input";
+        _errorId = $"{_DateRangePickerId}-error";
+        _errorLabelId = $"{_DateRangePickerId}-error-label";
 
         SetDefaultValue();
 
@@ -1521,7 +1520,7 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
                 // handlers of the day buttons and of the field, since Blazor cannot conditionally
                 // preventDefault per key. A standalone picker has no field to pass along: what it carries
                 // instead is a hidden input nobody can land on.
-                await _js.BitCalendarsSetup(_calloutId, Standalone ? null : _dateRangePickerId);
+                await _js.BitCalendarsSetup(_calloutId, Standalone ? null : _DateRangePickerId);
 
                 // The swipe dismisses the callout, and standalone there is no callout to dismiss.
                 if (Responsive && Standalone is false)
@@ -3236,7 +3235,7 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
 
     private string GetDayButtonId(DateTime date)
     {
-        return FormattableString.Invariant($"{_dateRangePickerId}-day-{date.Year:D4}-{date.Month:D2}-{date.Day:D2}");
+        return FormattableString.Invariant($"{_DateRangePickerId}-day-{date.Year:D4}-{date.Month:D2}-{date.Day:D2}");
     }
 
     private bool IsDayRendered(DateTime date, int monthIndex)
@@ -3289,7 +3288,7 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
 
     private string GetMonthButtonId(int month)
     {
-        return FormattableString.Invariant($"{_dateRangePickerId}-month-{month:D2}");
+        return FormattableString.Invariant($"{_DateRangePickerId}-month-{month:D2}");
     }
 
     // The id of the title of the month shown at the given index, which names the days grid of that month - or null
@@ -3299,12 +3298,12 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     {
         if (monthIndex == 0 && ShowMonthPicker && (_showMonthPickerAsOverlayInternal || (ShowTimePicker && _showTimePickerAsOverlayInternal is false))) return null;
 
-        return FormattableString.Invariant($"{_dateRangePickerId}-title-{monthIndex}");
+        return FormattableString.Invariant($"{_DateRangePickerId}-title-{monthIndex}");
     }
 
     private string GetYearButtonId(int year)
     {
-        return FormattableString.Invariant($"{_dateRangePickerId}-year-{year:D4}");
+        return FormattableString.Invariant($"{_DateRangePickerId}-year-{year:D4}");
     }
 
     private int GetMonthsInCurrentYear()
@@ -4478,7 +4477,7 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
 
         return await _js.BitCalloutToggleCallout(
             dotnetObj: _dotnetObj,
-            componentId: _dateRangePickerId,
+            componentId: _DateRangePickerId,
             component: null,
             calloutId: _calloutId,
             callout: null,
@@ -4667,4 +4666,9 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
         });
         _dotnetObj = null;
     }
+
+
+
+    // The callout finds the root by its id (rootId) to carry its variables and theme to the popup.
+    internal override bool _NeedsRootId => true;
 }

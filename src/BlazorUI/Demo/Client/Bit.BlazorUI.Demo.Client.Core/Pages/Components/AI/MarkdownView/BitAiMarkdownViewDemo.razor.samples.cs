@@ -211,7 +211,7 @@ private static RenderFragment RenderBars(BitAiCodeBlockContext context) => build
     if (context.IsStreaming)
     {
         builder.OpenElement(0, ""div"");
-        builder.AddAttribute(1, ""style"", ""padding: 1rem; font-style: italic; opacity: 0.7;"");
+        builder.AddAttribute(1, ""style"", ""padding: 1rem; font-style: italic; color: var(--bit-clr-fg-sec);"");
         builder.AddContent(2, ""Drawing the chart..."");
         builder.CloseElement();
         return;
@@ -558,7 +558,7 @@ private static string TextOf(IEnumerable<BitAiMarkdownInline> inlines) =>
 <BitParams Parameters=""markdownParams"">
     <BitAiMarkdownView Document=""paramsDocument"" />
 
-    <BitAiMarkdownView Document=""paramsDocument"" Styles=""@(new() { Link = ""color: mediumseagreen;"" })"" />
+    <BitAiMarkdownView Document=""paramsDocument"" Styles=""@(new() { Link = ""color: #27764a;"" })"" />
 </BitParams>";
     private readonly string example14CsharpCode = @"
 private const string paramsMarkdown = """"""
@@ -589,7 +589,7 @@ private readonly BitAiMarkdownViewParams[] markdownParams =
     }
 
     .custom-link {
-        color: tomato;
+        color: #b33a1a;
         text-decoration-style: wavy;
     }
 
@@ -603,7 +603,7 @@ private readonly BitAiMarkdownViewParams[] markdownParams =
 <BitAiMarkdownView Document=""styleDocument"" Class=""custom-class"" />
 
 <BitAiMarkdownView Document=""styleDocument""
-                   Styles=""@(new() { Heading = ""color: tomato;"", InlineCode = ""color: tomato;"", Quote = ""font-style: italic;"" })"" />
+                   Styles=""@(new() { Heading = ""color: #b33a1a;"", InlineCode = ""color: #b33a1a;"", Quote = ""font-style: italic;"" })"" />
 
 <BitAiMarkdownView Document=""styleDocument""
                    Classes=""@(new() { Root = ""custom-root"", Link = ""custom-link"", ListItem = ""custom-item"" })"" />

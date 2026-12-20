@@ -38,7 +38,7 @@ public partial class BitCircularTimePicker : BitInputBase<TimeSpan?>
     private string _footerId = string.Empty;
     private string _calloutId = string.Empty;
     private string _overlayId = string.Empty;
-    private string _circularTimePickerId = string.Empty;
+    private string _CircularTimePickerId => field ??= $"BitCircularTimePicker-{UniqueId}";
     private readonly BitPublicCssVariables _standaloneCssVariables = new("--bit-CircularTimePicker-");
     private BitCircularTimePickerView _view = BitCircularTimePickerView.Hour;
     private CultureInfo _culture = CultureInfo.CurrentUICulture;
@@ -807,15 +807,14 @@ public partial class BitCircularTimePicker : BitInputBase<TimeSpan?>
 
     protected override void OnInitialized()
     {
-        _circularTimePickerId = $"BitCircularTimePicker-{UniqueId}";
-        _labelId = $"{_circularTimePickerId}-label";
-        _inputId = $"{_circularTimePickerId}-input";
-        _clockId = $"{_circularTimePickerId}-clock";
-        _clockLabelId = $"{_circularTimePickerId}-clock-label";
-        _headerId = $"{_circularTimePickerId}-header";
-        _footerId = $"{_circularTimePickerId}-footer";
-        _calloutId = $"{_circularTimePickerId}-callout";
-        _overlayId = $"{_circularTimePickerId}-overlay";
+        _labelId = $"{_CircularTimePickerId}-label";
+        _inputId = $"{_CircularTimePickerId}-input";
+        _clockId = $"{_CircularTimePickerId}-clock";
+        _clockLabelId = $"{_CircularTimePickerId}-clock-label";
+        _headerId = $"{_CircularTimePickerId}-header";
+        _footerId = $"{_CircularTimePickerId}-footer";
+        _calloutId = $"{_CircularTimePickerId}-callout";
+        _overlayId = $"{_CircularTimePickerId}-overlay";
 
         SetDefaultValue();
 
@@ -1710,7 +1709,7 @@ public partial class BitCircularTimePicker : BitInputBase<TimeSpan?>
 
         await _js.BitCalloutToggleCallout(
             dotnetObj: _dotnetObj,
-            componentId: _circularTimePickerId,
+            componentId: _CircularTimePickerId,
             component: null,
             calloutId: _calloutId,
             callout: null,
@@ -2692,4 +2691,9 @@ public partial class BitCircularTimePicker : BitInputBase<TimeSpan?>
             _dotnetObj?.Dispose();
         }
     }
+
+
+
+    // The callout finds the root by its id (rootId) to carry its variables and theme to the popup.
+    internal override bool _NeedsRootId => true;
 }

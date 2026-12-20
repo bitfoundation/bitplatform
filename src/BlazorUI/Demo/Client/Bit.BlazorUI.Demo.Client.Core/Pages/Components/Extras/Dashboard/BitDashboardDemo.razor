@@ -10,6 +10,7 @@
           Parameters="componentParameters"
           CssVariables="componentCssVariables"
           SubClasses="componentSubClasses"
+          PublicMembers="componentPublicMembers"
           GitHubExtrasUrl="Dashboard/BitDashboard.razor"
           GitHubDemoUrl="Extras/Dashboard/BitDashboardDemo.razor">
     <NotesTemplate>
@@ -36,6 +37,8 @@
                 Register the kinds of widget (<b>Kinds</b>, each with its <b>Template</b>) and hand the dashboard its
                 <b>Widgets</b>. With <b>EditToggle</b>, a button switches customizing on: then a widget moves by its header and
                 resizes by its corner, and from the keyboard Space on a widget picks it up and the arrows on its corner resize it.
+                Its header then hides or removes it, and <b>Add widgets</b> opens the catalog, which shows a hidden widget again
+                or adds one of a kind.
             </div>
             <br />
             <div class="example-content">
@@ -120,7 +123,67 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="Style & Class" RazorCode="@example8RazorCode" CsharpCode="@example8CsharpCode" Id="example8">
+        <DemoExample Title="Hiding, removing and adding" RazorCode="@example8RazorCode" CsharpCode="@example8CsharpCode" Id="example8">
+            <div>
+                While customizing, a widget's header hides it (<b>Hidden</b>: kept with its size and place) or removes it;
+                <b>OnWidgetRemove</b> may cancel a removal. The catalog lists the hidden widgets to show again and the kinds to
+                add one of: bind <b>CatalogOpen</b> to open it from a button of your own, give new widgets their ids with
+                <b>NewWidgetId</b>, and hear of them, or cancel them, with <b>OnWidgetAdd</b>.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitToggle @bind-Value="catalogEditing" Label="Customize" />
+                <BitButton Disabled="@(catalogEditing is false)" OnClick="() => catalogOpen = true">Open the catalog</BitButton>
+                <BitDashboard @bind-Widgets="catalogWidgets"
+                              @bind-Editing="catalogEditing"
+                              @bind-CatalogOpen="catalogOpen"
+                              Kinds="kinds"
+                              NewWidgetId="NewCatalogWidgetId"
+                              OnWidgetAdd="HandleWidgetAdd"
+                              OnWidgetRemove="HandleWidgetRemove" />
+                <div>Last change: @lastCatalogChange</div>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Saving the layout" RazorCode="@example9RazorCode" CsharpCode="@example9CsharpCode" Id="example9">
+            <div>
+                <b>GetLayout</b> takes the widgets, their order, sizes and hidden ones as a snapshot, and <b>ApplyLayoutAsync</b>
+                restores it; <b>ExportLayout</b> and <b>ImportLayoutAsync</b> write and read it as JSON, a small versioned form to
+                store where you keep such things. Customize the dashboard, save, change it and restore.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitDashboard @ref="layoutDashboard" @bind-Widgets="layoutWidgets" Kinds="kinds" EditToggle />
+                <div class="layout-actions">
+                    <BitButton OnClick="SaveLayout">Save</BitButton>
+                    <BitButton Disabled="savedLayout is null" OnClick="RestoreLayout">Restore</BitButton>
+                    <BitButton Variant="BitVariant.Outline" OnClick="ExportLayout">Export</BitButton>
+                    <BitButton Variant="BitVariant.Outline" OnClick="ImportLayout">Import</BitButton>
+                </div>
+                <BitTextField Label="Layout JSON" Multiline Rows="4" @bind-Value="layoutJson" />
+                <div>@layoutMessage</div>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Responsive columns" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" Id="example10">
+            <div>
+                The grid has fewer columns when the dashboard itself is narrow - its own width, not the window's, since a
+                dashboard often sits in a pane: by default 1 column below 600px and 2 below 900px. <b>ColumnBreakpoints</b> sets
+                your own (empty, none). A widget wider than the grid spans all of it, and keeps its width for a wider one. Drag
+                the corner of the pane below to change its width.
+            </div>
+            <br />
+            <div class="example-content">
+                <div class="resizable-pane">
+                    <BitDashboard @bind-Widgets="responsiveWidgets"
+                                  Kinds="kinds"
+                                  Columns="6"
+                                  ColumnBreakpoints="breakpoints" />
+                </div>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Style & Class" RazorCode="@example11RazorCode" CsharpCode="@example11CsharpCode" Id="example11">
             <div>
                 Restyle the dashboard with its CSS variables and its tile layout's (<b>--bit-TileLayout-*</b>), or with
                 <b>Style</b>, <b>Class</b>, <b>Styles</b> and <b>Classes</b>.
@@ -137,7 +200,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="RTL" RazorCode="@example9RazorCode" CsharpCode="@example9CsharpCode" Id="example9">
+        <DemoExample Title="RTL" RazorCode="@example12RazorCode" CsharpCode="@example12CsharpCode" Id="example12">
             <div>
                 Use BitDashboard in right-to-left (RTL): the widgets flow from the right, and the arrow keys follow the layout.
             </div>

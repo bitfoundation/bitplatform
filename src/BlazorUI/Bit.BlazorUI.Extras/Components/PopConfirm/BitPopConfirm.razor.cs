@@ -24,9 +24,9 @@ public partial class BitPopConfirm : BitComponentBase
     [Inject] private IJSRuntime _js { get; set; } = default!;
 
     private BitCallout _callout = default!;
-    private string _triggerId = default!;
-    private string _titleId = default!;
-    private string _messageId = default!;
+    private string _TriggerId => field ??= $"{_Id}-trg";
+    private string _TitleId => field ??= $"{_Id}-ttl";
+    private string _MessageId => field ??= $"{_Id}-msg";
     private BitCalloutClassStyles? _calloutClasses;
     private BitCalloutClassStyles? _calloutStyles;
 
@@ -130,10 +130,6 @@ public partial class BitPopConfirm : BitComponentBase
 
     protected override void OnInitialized()
     {
-        _triggerId = $"{_Id}-trg";
-        _titleId = $"{_Id}-ttl";
-        _messageId = $"{_Id}-msg";
-
         base.OnInitialized();
     }
 
@@ -152,12 +148,12 @@ public partial class BitPopConfirm : BitComponentBase
 
     private string? GetAriaLabelledBy()
     {
-        if (Title.HasValue()) return _titleId;
+        if (Title.HasValue()) return _TitleId;
 
-        return Message.HasValue() ? _messageId : null;
+        return Message.HasValue() ? _MessageId : null;
     }
 
-    private string? GetAriaDescribedBy() => Title.HasValue() && Message.HasValue() ? _messageId : null;
+    private string? GetAriaDescribedBy() => Title.HasValue() && Message.HasValue() ? _MessageId : null;
 
     // The callout closes on its own for Escape and for a click outside of it, which is a no to the question; the close
     // the two buttons cause is answered by their own handlers.
@@ -182,7 +178,7 @@ public partial class BitPopConfirm : BitComponentBase
 
         try
         {
-            await _js.BitUtilsFocusFirstElement(_triggerId);
+            await _js.BitUtilsFocusFirstElement(_TriggerId);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }

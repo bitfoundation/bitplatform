@@ -12,7 +12,7 @@
 }
 
 .weekend-cell {
-    color: red;
+    color: #c00000;
 }
 
 .badge {
@@ -42,16 +42,16 @@
 
 ::deep {
     .validation-message {
-        color: red;
+        color: #c00000;
     }
 
     .sunday-cell {
-        color: red;
+        color: #c00000;
     }
 
     .custom-class {
         margin: 1rem;
-        background: #8a2be270;
+        background: #8a2be238;
         border-radius: 1rem;
         box-shadow: blueviolet 0 0 1rem;
     }

@@ -51,7 +51,7 @@ namespace Bit.Brouter;
 /// like the old OnInitializedAsync was.
 /// </para>
 /// </remarks>
-internal sealed class BrouterInitializer : ComponentBase
+internal sealed partial class BrouterInitializer : ComponentBase
 {
     /// <summary>
     /// Consecutive registration-quiet generations required before the route tree is considered
@@ -148,7 +148,7 @@ internal sealed class BrouterInitializer : ComponentBase
 /// an auth gate's loader redirecting) propagates out of it so the endpoint can issue the HTTP
 /// redirect.
 /// </summary>
-internal sealed class BrouterInitialNavigator : ComponentBase
+internal sealed partial class BrouterInitialNavigator : ComponentBase
 {
     [Parameter] public Brouter Router { get; set; } = default!;
 
@@ -177,7 +177,7 @@ internal sealed class BrouterInitialNavigator : ComponentBase
 /// requests that turn out to be no-ops cost a single completed-task return.
 /// </para>
 /// </remarks>
-internal sealed class BrouterRematchRunner : ComponentBase
+internal sealed partial class BrouterRematchRunner : ComponentBase
 {
     [Parameter] public Brouter Router { get; set; } = default!;
 

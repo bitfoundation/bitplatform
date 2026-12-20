@@ -21,6 +21,19 @@ versioned and released on its own schedule, and a BlazorUI branch that carries c
 So: grep the whole repo to *find out* what a change reaches, and say so. Only write inside
 `src/BlazorUI`.
 
+## The Legacy package is out of scope for assessments and reviews
+
+**`Bit.BlazorUI.Legacy` is on its way out.** Its components (`BitChartLegacy`, `BitDataGridLegacy` and its
+columns, paginator and infrastructure, `BitMarkdownEditorLegacy`, `BitMarkdownViewerLegacy`, `BitPdfReaderLegacy`,
+`BitRichTextEditorLegacy`) are not maintained for the long term: they will be removed or re-purposed soon.
+
+- **Leave the Legacy package out of every assessment, audit and review** - test coverage, missing tests,
+  accessibility, performance, API consistency, code review, contract checks and the like. Do not list its
+  components as gaps or findings, and do not propose work on them.
+- **Do not write new tests, features or refactors for it**, unless the task names the Legacy package itself.
+- Keeping it building and keeping its existing tests green is still required: a change elsewhere that breaks
+  it is fixed like any other break.
+
 ## Every source file starts with a BOM
 
 `src/.editorconfig` sets `charset = utf-8-bom` for every file, and `SourceFilesBomTests` fails CI on any
@@ -142,6 +155,38 @@ trimmed - off the app's type references and everything they reach. A piece left 
   does not, `ContactInfoMirrored`); a change to the .NET cut's output raises its `DotNetVersion`, so no stale cut is reused.
   The icon stylesheet's `.bit-icon` lists the core's own font after its own, which draws the core components' built-in
   icons wherever a cut (an `Explicit` list) leaves them out - `BitIconFontCutTests` pins it.
+- **A design system's icon set re-draws `BitIconName`**, as one more stylesheet and font of `Bit.BlazorUI.Icons`
+  (`bit.blazorui.icons.<set>.css`: `fluent`, `material`, `phosphor`, `fontawesome`, `bootstrap`), never a package of its
+  own. Each has a rule per MDL2 name it maps (`[bit-icons=fluent] .bit-icon--Add::before`, and the filled glyph under
+  `.bit-icon-filled`), so the trimming keeps the same names in every set, and each glyph's rules are one piece
+  (`build-assets.mjs`, `IconFontSubsetter.Codepoints`). The csproj's `BitIconStylesheet` items list the stylesheets the
+  manifest names; each loads a font of its own under a family of its own (`bit Fluent System Icons`, never upstream's).
+  A rule reads one `bit-icons` value (`BitIconSetsTests`), so a region of one set nested inside another's is drawn by the
+  stylesheet linked last, not the nearer attribute: the Iconography page says to put regions side by side, or link the
+  inner set's stylesheet last. Nearest-region selectors need `@scope`, too new for older Hybrid WebViews.
+  A set's stylesheet, font and section of `THIRD-PARTY-NOTICES.txt` are written by `update-icons/<set>.mjs` from a
+  pinned upstream release, never by hand. Every icon the components draw on their own - their glyph subsets and the
+  names in `update-icons/component-icons.mjs` (default parameters, the icons picked by presence, file type, color or
+  state) - is mapped in every set, the scripts fail otherwise; a new default goes into that list, and
+  `BitIconSetsTests` fails on one the components' sources name that it lacks, on a set leaving one out, and on a toggle
+  drawn alike in both states. Material Symbols is instanced from the variable font (pinned by commit), the filled glyph
+  at its regular one's codepoint in plane 16 (Delete: U+E92E, U+10E92E), so both engines cut it like any other font
+  (`BitMaterialIconsTests`), and each glyph scaled by 8/7 into a one-em line box, so its 0.7em of ink matches the 0.8em
+  of Fluent's, Phosphor's and Font Awesome's (`BitIconSetsTests` measures every set's font). Phosphor merges its Regular and Fill weights the same way, with a filled glyph only where
+  the fill keeps the regular glyph's outline - none for a line icon such as a check or a caret (`BitPhosphorIconsTests`).
+  Font Awesome Free draws Solid glyphs, the Regular one at plane 16 only where the outline is what the name says (an
+  unselected FavoriteStar, Like, CircleRing) with the Solid one under `.bit-icon-filled`, and a brand logo only for the
+  name of that logo, in one static TrueType font of 1em squares renamed bit FA Free, since "Font Awesome" is the OFL's
+  Reserved Font Name (`BitFontAwesomeIconsTests`). Bootstrap Icons moves each `-fill` glyph to its outline's codepoint in
+  plane 16, only where it fills the outline in, and the glyphs the release sets past the private use area (U+F900 on)
+  into it from U+E000, each glyph scaled by 4/5 so its ink, the whole em upstream, is the others' 0.8em
+  (`BitBootstrapIconsTests`). Fluent's filled glyphs keep their own codepoints (`BitFluentIconsTests`).
+  An icon stylesheet the app links none of - its file name and its `bit-icons` value nowhere in the app's code and markup,
+  no `<BitBlazorUIAsset>` naming it - is left out of the publish with its font under `BitBlazorUITrimVendorAssets`, like a
+  vendor folder, so no service worker lists it (`HostedAppTrimmingTests`, `WebAssemblyTrimmingTests`); a font whose file
+  name the app's code or markup holds (an `@font-face` of its own) stays, whole. Only where the app's own assemblies were read (trimmed or scanned): with the scan off, the
+  App.razor linking it went unseen, and every set is kept. A `<BitBlazorUIIcon>` item resolves against every set,
+  the ones left out included.
 - `BitAssetTrimmingContractTests` checks these against the compiled assemblies (every identifier resolves, every owner is a
   type, every component brings the stylesheets of the classes it renders); `Tests/Bit.BlazorUI.Tests.Trimming` publishes
   real apps and reads what came out (`dotnet run`, see its README). Run both after touching a script's exports, a

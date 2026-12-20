@@ -46,6 +46,8 @@ public abstract class E2ETestBase
     // not an error of the test (see LeaveThePageAsync).
     private readonly List<(int From, int To)> _leavingPageErrors = [];
     private readonly List<(int From, int To)> _leavingConsoleErrors = [];
+    // The stretches of _consoleErrors (from, to) the test read and found to be ones it expects (see ExpectConsoleErrors).
+    private readonly List<(int From, int To)> _expectedConsoleErrors = [];
     // What the pages arrived on through OpenAsync or ReloadAsync recorded of their own connection being gone, on the way
     // to their first interactive render: those stretches let go of such errors whichever page raised them, so the
     // arriving page's are read off the page itself (see ConnectionErrorsRecorder) and fail the test all the same.
@@ -81,6 +83,17 @@ public abstract class E2ETestBase
     /// catching one, a circuit torn down on purpose). Uncaught page errors still fail it.
     /// </summary>
     protected bool AllowConsoleErrors { get; set; }
+
+    /// <summary>
+    /// Lets the entries of <see cref="ConsoleErrors"/> from <paramref name="from"/> up to <paramref name="to"/> (not
+    /// included) end the test, for one that has read them and found each to be an error it expects - one an engine
+    /// logs of its own for something the test does on purpose. Unlike <see cref="AllowConsoleErrors"/>, every other
+    /// console error, before or after them, still fails the test.
+    /// </summary>
+    protected void ExpectConsoleErrors(int from, int to)
+    {
+        _expectedConsoleErrors.Add((from, to));
+    }
 
     /// <summary>
     /// Lets a test end with uncaught page errors as well as console errors.
@@ -266,7 +279,7 @@ public abstract class E2ETestBase
                 else FailInCleanup(message);
             }
 
-            var consoleErrors = WithoutTheConnectionsLeftBehind(_consoleErrors, _leavingConsoleErrors);
+            var consoleErrors = WithoutTheConnectionsLeftBehind(_consoleErrors, _leavingConsoleErrors, _expectedConsoleErrors);
             consoleErrors.AddRange(_arrivingConnectionErrors.Select(error => $"(raised by a page arriving) {error}"));
             if (AllowConsoleErrors is false && consoleErrors.Count > 0)
             {
@@ -399,10 +412,11 @@ public abstract class E2ETestBase
         catch (PlaywrightException) { }
     }
 
-    private static List<string> WithoutTheConnectionsLeftBehind(List<string> errors, List<(int From, int To)> leaving)
+    private static List<string> WithoutTheConnectionsLeftBehind(List<string> errors, List<(int From, int To)> leaving, List<(int From, int To)>? expected = null)
     {
-        return errors.Where((error, index) => IsTheConnectionGone(error) is false
-                                              || leaving.Any(stretch => index >= stretch.From && index < stretch.To) is false)
+        return errors.Where((error, index) => expected?.Any(stretch => index >= stretch.From && index < stretch.To) is not true
+                                              && (IsTheConnectionGone(error) is false
+                                                  || leaving.Any(stretch => index >= stretch.From && index < stretch.To) is false))
                      .ToList();
     }
 

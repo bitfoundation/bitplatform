@@ -65,7 +65,7 @@ public partial class _BitFcDateTimePicker : IDisposable
 
     [CascadingParameter] public BitFullCalendarState? State { get; set; }
 
-    private readonly string _id = $"bit-bfc-dtp-{Guid.NewGuid():N}";
+    private readonly string _id = $"bit-bfc-dtp-{BitShortId.NewId()}";
     private string _TriggerId => TriggerId ?? $"{_id}-trigger";
     private string _PanelId => $"{_id}-panel";
     private DateTime? _focusDate;

@@ -1,5 +1,4 @@
-﻿declare var Prism: any;
-declare var katex: any;
+﻿declare var katex: any;
 
 function scrollToElement(targetElementId: string) {
     const element = document.getElementById(targetElementId);
@@ -215,18 +214,6 @@ function unregisterSideRailScrollSpy(id: string) {
 
 function copyToClipboard(codeSampleContentForCopy: string) {
     navigator.clipboard.writeText(codeSampleContentForCopy);
-}
-
-function highlightSnippet(id: string | undefined) {
-    const el = (id && document.getElementById(id)) || document;
-
-    el.querySelectorAll('pre code').forEach((el) => {
-        Prism.highlightElement(el);
-    });
-}
-
-function getInnerText(element: HTMLElement) {
-    return element?.innerText;
 }
 
 // The KaTeX build the Markdown viewer's Mathematics example typesets with. It is fetched the first

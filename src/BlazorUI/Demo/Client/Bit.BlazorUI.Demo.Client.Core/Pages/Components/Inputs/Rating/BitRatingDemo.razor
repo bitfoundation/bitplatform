@@ -323,7 +323,7 @@
             <br />
             <div>Two-way:</div>
             <BitRating @bind-Value="twoWayBinding" />
-            <BitNumberField Step="0.5" @bind-Value="twoWayBinding" />
+            <BitNumberField AriaLabel="Rating value" Step="0.5" @bind-Value="twoWayBinding" />
         </div>
     </DemoExample>
 
@@ -425,7 +425,7 @@
                        ErrorMessageAriaLabel="Low scores need a reason before they are published.">
                 <ErrorMessageTemplate>
                     Low scores need a reason before they are published.
-                    <BitLink Href="https://bitplatform.dev" Target="_blank">Add one</BitLink>
+                    <BitLink Underlined Href="https://bitplatform.dev" Target="_blank">Add one</BitLink>
                 </ErrorMessageTemplate>
             </BitRating>
         </div>
@@ -664,7 +664,7 @@
         </div>
         <br /><br />
         <div>
-            The rating also reads a set of <BitLink Href="#css-variables-section">CSS variables</BitLink> off its
+            The rating also reads a set of <BitLink Underlined Href="#css-variables-section">CSS variables</BitLink> off its
             root. They inherit, so a value on <code>:root</code> or any ancestor re-skins every rating below it, and
             one on the <b>Style</b> of an instance re-skins that one and any rating nested in it. They restyle the
             default, not a choice: an explicit <b>Color</b> or <b>Size</b> wins over the variables for what it sets.

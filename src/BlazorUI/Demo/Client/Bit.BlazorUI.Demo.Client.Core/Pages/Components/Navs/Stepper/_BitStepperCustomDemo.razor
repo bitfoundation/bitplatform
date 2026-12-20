@@ -61,7 +61,8 @@
 <DemoExample Title="ReadOnly" RazorCode="@example5RazorCode" CsharpCode="@example5CsharpCode" Id="example5">
     <div>A ReadOnly stepper only shows where the process is: no step can be clicked.</div>
     <br />
-    <div>
+    @* Wider than a phone: the box scrolls sideways, and takes the focus for the keyboard to scroll it. *@
+    <div class="scroll-region" tabindex="0" role="region" aria-label="Read-only stepper">
         <BitStepper ReadOnly Items="basicItems" NameSelectors="nameSelectors" CurrentIndex="2" />
     </div>
 </DemoExample>

@@ -16,8 +16,10 @@ namespace Bit.BlazorUI;
 /// one is drawn, then the start one where it clears it, then the end one where it clears both. With
 /// <see cref="BitResourceTimelineOptions.StickyBarLabels"/>, the center one slides between the start and end ones
 /// where there is room for it. With <see cref="BitResourceTimelineOptions.AlwaysShowBarTexts"/>, all three are drawn
-/// even where they overlap, and so are the texts of a bar narrower than
-/// <see cref="BitResourceTimelineOptions.MinBarWidthForLabels"/>.
+/// even on bars narrower than <see cref="BitResourceTimelineOptions.MinBarWidthForLabels"/>. Crowded texts
+/// move to nearby free space in the row where possible: along their line, or to another line within the row, so a
+/// top or bottom text can move to the other side of its bar and the <see cref="Start"/> and <see cref="End"/>
+/// texts can leave the bar's center line for one just above or below the bar.
 /// </para>
 /// <para>
 /// The first text of <see cref="TopCenter"/>, <see cref="TopStart"/>, <see cref="TopEnd"/>, <see cref="Start"/>,

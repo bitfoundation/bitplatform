@@ -1732,49 +1732,50 @@ private string? maskedPhone;";
     private readonly string example11RazorCode = @"
 <BitTextField>
     <LabelTemplate>
-        <BitLabel Style=""color:coral"">Custom Label</BitLabel>
+        <BitLabel Style=""color:#c33400"">Custom Label</BitLabel>
     </LabelTemplate>
 </BitTextField>
 
 <BitTextField Required>
     <LabelTemplate>
-        <BitLabel Style=""color:coral"">Custom Label of a required field</BitLabel>
+        <BitLabel Style=""color:#c33400"">Custom Label of a required field</BitLabel>
     </LabelTemplate>
 </BitTextField>
 
 <BitTextField Label=""Custom Description"">
     <DescriptionTemplate>
-        <BitLabel Style=""color:coral"">Description</BitLabel>
+        <BitLabel Style=""color:#c33400"">Description</BitLabel>
     </DescriptionTemplate>
 </BitTextField>
 
 <BitTextField Label=""Custom Prefix"">
     <PrefixTemplate>
-        <BitLabel Style=""color:coral;margin:0 5px"">Prefix</BitLabel>
+        <BitLabel Style=""color:#c33400;margin:0 5px"">Prefix</BitLabel>
     </PrefixTemplate>
 </BitTextField>
 
 <BitTextField Label=""Custom Suffix"">
     <SuffixTemplate>
-        <BitLabel Style=""color:coral;margin:0 5px"">Suffix</BitLabel>
+        <BitLabel Style=""color:#c33400;margin:0 5px"">Suffix</BitLabel>
     </SuffixTemplate>
 </BitTextField>
 
 <BitTextField Label=""Custom clear button"" ShowClearButton DefaultValue=""Clear me"">
     <ClearButtonTemplate>
-        <span style=""color:coral"">✕</span>
+        <span style=""color:#c33400"">✕</span>
     </ClearButtonTemplate>
 </BitTextField>
 
-<BitTextField Label=""Custom reveal password button"" Type=""BitInputType.Password"" CanRevealPassword DefaultValue=""p@ssw0rd"">
+<BitTextField Label=""Custom reveal password button"" Type=""BitInputType.Password"" CanRevealPassword DefaultValue=""p@ssw0rd""
+              RevealPasswordAriaLabel=""Show or hide password"">
     <RevealPasswordTemplate Context=""isRevealed"">
-        <span style=""color:coral;font-size:0.75rem"">@(isRevealed ? ""hide"" : ""show"")</span>
+        <span style=""color:#c33400;font-size:0.75rem"">@(isRevealed ? ""hide"" : ""show"")</span>
     </RevealPasswordTemplate>
 </BitTextField>
 
 <BitTextField Label=""Custom counter"" ShowCount MaxLength=""20"" Immediate>
     <CountTemplate Context=""count"">
-        <span style=""color:coral"">@count of 20 characters</span>
+        <span style=""color:#c33400"">@count of 20 characters</span>
     </CountTemplate>
 </BitTextField>
 
@@ -2308,12 +2309,12 @@ private readonly BitTextFieldParams[] textFieldParams =
     .tfl-brand-scope {
         --bit-TextField-radius: 0.75rem;
         --bit-TextField-border-width: 2px;
-        --bit-TextField-border-color: #7c4dff;
+        --bit-TextField-border-color: #5b3ae8;
         --bit-TextField-hover-border-color: #b388ff;
-        --bit-TextField-focus-color: #7c4dff;
-        --bit-TextField-label-color: #7c4dff;
+        --bit-TextField-focus-color: #5b3ae8;
+        --bit-TextField-label-color: #5b3ae8;
         --bit-TextField-placeholder-color: #9e86d4;
-        --bit-TextField-count-color: #7c4dff;
+        --bit-TextField-count-color: #5b3ae8;
     }
 
 
@@ -2417,9 +2418,9 @@ private readonly BitTextFieldParams[] textFieldParams =
 </div>
 
 
-<BitTextField Style=""box-shadow: aqua 0 0 1rem; margin-inline: 1rem;"" />
+<BitTextField AriaLabel=""Styled field"" Style=""box-shadow: aqua 0 0 1rem; margin-inline: 1rem;"" />
 
-<BitTextField Class=""custom-class"" />
+<BitTextField AriaLabel=""Classed field"" Class=""custom-class"" />
 
 
 <BitTextField Label=""Styles""

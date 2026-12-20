@@ -1058,6 +1058,8 @@ public sealed partial class BmotionAnimationEngine : IAsyncDisposable
         IReadOnlyCollection<string>? stylesheetKeys = null, Func<bool>? isCurrent = null,
         bool yieldsToExit = false, object? owner = null, IReadOnlyDictionary<string, object?>? owners = null)
     {
+        // The velocities it takes over are judged as of now, however long the reads and the building below take.
+        long startedAt = Environment.TickCount64;
         if (claim) state.Claim(values.Keys);
 
         // Reported parts need an end to watch, even when the caller doesn't wait for one.
@@ -1131,7 +1133,7 @@ public sealed partial class BmotionAnimationEngine : IAsyncDisposable
         bool browserDeclined = false;
         if (browserValues is not null)
         {
-            offload = await TryBuildBrowserPlanAsync(state, browserValues, transition);
+            offload = await TryBuildBrowserPlanAsync(state, browserValues, transition, startedAt);
             if (!IsLive(elementId, state))
             {
                 tcs?.TrySetResult(false);
@@ -1189,7 +1191,7 @@ public sealed partial class BmotionAnimationEngine : IAsyncDisposable
             }
             RegisterWaapiPlan(elementId, state, offload.Plan);
             foreach (var key in offload.Plan.Keys) state.StartWritten(key);
-            _ = SuperviseOffloadAsync(elementId, state, browserValues!, transition, offload, offload.Plan.Completion);
+            _ = SuperviseOffloadAsync(elementId, state, browserValues!, transition, offload, offload.Plan.Completion, startedAt);
         }
 
         if (loopValues is not null)
@@ -1205,7 +1207,7 @@ public sealed partial class BmotionAnimationEngine : IAsyncDisposable
                 tcs?.TrySetResult(false);
                 return;
             }
-            state.AnimateTo(loopValues, transition, loopPart);
+            state.AnimateTo(loopValues, transition, loopPart, startedAt);
         }
 
         // Noted once whatever plays them is running (starting it forgets an earlier landing on the same keys).
@@ -1406,13 +1408,16 @@ public sealed partial class BmotionAnimationEngine : IAsyncDisposable
     /// caller then runs the animation on the frame loop.
     /// </summary>
     private async ValueTask<WaapiOffload?> TryBuildBrowserPlanAsync(
-        BmotionElementAnimationState state, Dictionary<string, object?> values, BmotionTransitionConfig? transition)
+        BmotionElementAnimationState state, Dictionary<string, object?> values, BmotionTransitionConfig? transition,
+        long handoffAsOfMs)
     {
         var config = transition ?? new BmotionTransitionConfig();
         // Per-property transitions that all resolve to one (a reduced-motion fade keeps only opacity, with its
         // normal transition) are just that one transition.
         config = SharedTransition(values, config) ?? config;
-        return await TryBuildTimelineAsync(state, values, config) ?? TryBuildSampled(state, values, config);
+        return await TryBuildTimelineAsync(state, values, config, handoffAsOfMs)
+            ?? TryBuildKeyframesTimeline(state, values, config)
+            ?? TryBuildSampled(state, values, config, handoffAsOfMs);
     }
 
     /// <summary>
@@ -1444,7 +1449,8 @@ public sealed partial class BmotionAnimationEngine : IAsyncDisposable
     /// engine does.
     /// </summary>
     private async ValueTask<WaapiOffload?> TryBuildTimelineAsync(
-        BmotionElementAnimationState state, Dictionary<string, object?> values, BmotionTransitionConfig config)
+        BmotionElementAnimationState state, Dictionary<string, object?> values, BmotionTransitionConfig config,
+        long handoffAsOfMs)
     {
         if (config.Properties is { Count: > 0 } perKey && values.Keys.Any(perKey.ContainsKey)) return null;
         if (config.Eases is not null) return null;
@@ -1466,7 +1472,7 @@ public sealed partial class BmotionAnimationEngine : IAsyncDisposable
             {
                 if (!TryNumericEndpoints(state, key, raw, out double from, out double to, out bool current)) return null;
                 // A spring that inherits velocity plays a curve of its own on every key.
-                if (config.Type == BmotionTransitionType.Spring && state.HandoffVelocity(key) != 0) return null;
+                if (config.Type == BmotionTransitionType.Spring && state.HandoffVelocity(key, handoffAsOfMs) != 0) return null;
                 numeric[key] = (from, to);
                 fromIsCurrent &= current;
             }
@@ -1545,6 +1551,163 @@ public sealed partial class BmotionAnimationEngine : IAsyncDisposable
             : ShownAutoFrame(state, fromFrame) is { } autoFrame ? [autoFrame, toFrame] : [toFrame];
         return new WaapiOffload(plan, keyframes, timing);
     }
+
+    /// <summary>
+    /// The keyframes shape: a linear tween over keyframes the author wrote out in full ([0, 0, 1, 0, 0]), handed to the
+    /// browser as those keyframes, each at its time as its offset, which is exactly how the frame loop's keyframes driver
+    /// plays them (see <see cref="BmotionNumericKeyframesDriver"/>): straight lines between them. Without it such a tween
+    /// was recorded (<see cref="TryBuildSampled"/>): the whole of it, an endless loop's cycle included, stepped frame by
+    /// frame through a fork of the element's state at 60 Hz, which on the WebAssembly interpreter cost a phone tens of
+    /// milliseconds an element - a page of thirty looping highlights, over a second. The plan keeps those keyframes at
+    /// their times to answer for the value on screen (an interruption, a seek), whatever the duration. Null when the
+    /// tween is anything more: another curve (eased segments stay recorded), a spring, per-property curves, a repeat
+    /// delay or a reversing repeat, times that don't run from 0 to 1, a keyframe left to the element's current value, an
+    /// opacity or pathLength outside [0, 1], a string value, keyframes whose transforms the browser would interpolate as matrices, or a transform a frame-loop
+    /// driver or a drag already owns.
+    /// </summary>
+    private WaapiOffload? TryBuildKeyframesTimeline(
+        BmotionElementAnimationState state, Dictionary<string, object?> values, BmotionTransitionConfig config)
+    {
+        if (config.Type != BmotionTransitionType.Tween) return null;
+        if (config.Ease != BmotionEase.Linear || config.EaseCubicBezier is not null || config.StepCount > 0 || config.Eases is not null) return null;
+        if (config.Properties is { Count: > 0 } perKey && values.Keys.Any(perKey.ContainsKey)) return null;
+        if (config.Path is not null && BmotionArcTargets.Applies(values)) return null;
+        if (config.RepeatDelay > 0) return null;
+        if (config.RepeatType is BmotionRepeatType.Reverse or BmotionRepeatType.Mirror && (config.IsInfiniteRepeat || config.Repeat > 0)) return null;
+        if (!(config.Duration > 0) || !double.IsFinite(config.Duration) || !double.IsFinite(config.Delay)) return null;
+
+        int count = 0;
+        var frames = new Dictionary<string, double[]>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, raw) in values)
+        {
+            if (raw is null) continue;
+            if (!IsNumericKey(key) || raw is not double[] keyframes || keyframes.Length < 2) return null;
+            if (count == 0) count = keyframes.Length;
+            else if (keyframes.Length != count) return null;
+            // A wildcard (NaN) or an infinite keyframe is left to the drivers, which resolve it against the element.
+            if (!Array.TrueForAll(keyframes, double.IsFinite)) return null;
+            // The browser clamps each opacity / pathLength keyframe to [0, 1] before it interpolates, where the keyframes
+            // driver interpolates the authored values and clamps what it shows: past the range the two draw other lines.
+            if (key is "opacity" or "pathLength" && !Array.TrueForAll(keyframes, v => v is >= 0 and <= 1)) return null;
+            frames[key] = keyframes;
+        }
+        if (frames.Count == 0) return null;
+
+        double[] times;
+        if (config.Times is { } given)
+        {
+            if (given.Length != count) return null;
+            for (int i = 0; i < given.Length; i++)
+                if (!double.IsFinite(given[i]) || given[i] < 0 || given[i] > 1 || (i > 0 && given[i] < given[i - 1])) return null;
+            // The keyframes driver holds the first frame before the first time and the last after the last, but the
+            // browser fills a missing 0 or 1 offset from the element's own style: only times spanning the whole run match.
+            if (given[0] != 0 || given[^1] != 1) return null;
+            times = (double[])given.Clone();
+        }
+        else
+        {
+            times = new double[count];
+            for (int i = 0; i < count; i++) times[i] = (double)i / (count - 1);
+        }
+
+        var numeric = frames.ToDictionary(kv => kv.Key, kv => (From: kv.Value[0], To: kv.Value[^1]), StringComparer.OrdinalIgnoreCase);
+        bool touchesTransform = numeric.Keys.Any(BmotionTransformComposer.IsTransformProp);
+        if (touchesTransform && (state.HasActiveTransformDriver() || state.IsDragging)) return null;
+
+        var keyframeList = new Dictionary<string, object>[count];
+        for (int i = 0; i < count; i++)
+        {
+            int index = i;
+            var frame = ComposeFrame(state, numeric, key => frames[key][index], touchesTransform);
+            frame["offset"] = times[i];
+            keyframeList[i] = frame;
+        }
+        if (touchesTransform && !TransformListsInterpolate(keyframeList)) return null;
+
+        // The plan keeps the keyframes themselves at their times: the browser plays them, and the keyframes driver
+        // draws the same straight lines between them, so reading them back gives the value on screen exactly.
+        double durationMs = config.Duration * 1000;
+        bool infinite = config.IsInfiniteRepeat;
+        double delayMs = config.Delay * 1000;
+        var plan = new BmotionElementAnimationState.WaapiPlan
+        {
+            Token = ++_waapiTokenSeq,
+            StartMs = Environment.TickCount64,
+            DelayMs = delayMs,
+            DurationMs = durationMs,
+            Progress = [0, 1],
+            Values = numeric,
+            Frames = frames,
+            FrameTimes = times,
+            Iterations = infinite ? -1 : config.Repeat,
+            Mirror = false,
+        };
+
+        var timing = new Dictionary<string, object?>
+        {
+            ["duration"] = durationMs,
+            ["delay"] = delayMs,
+            ["easing"] = "linear",
+            ["iterations"] = infinite ? -1 : config.Repeat + 1,
+            ["direction"] = "normal",
+        };
+        ApplyRate(state, plan, timing);
+        return new WaapiOffload(plan, keyframeList, timing);
+    }
+
+    /// <summary>
+    /// Whether the browser interpolates each pair of adjacent keyframes' transforms function by function, as the
+    /// keyframes driver interpolates each component. A composed transform leaves out the components at their identity,
+    /// so two keyframes can list different functions, and where neither list is the start of the other (rotate(180deg)
+    /// then translate(100px,0px) rotate(360deg)) the browser falls back to interpolating matrices, which takes another
+    /// path: rotate(360deg) is the identity matrix, so the element would turn back instead of on.
+    /// </summary>
+    private static bool TransformListsInterpolate(Dictionary<string, object>[] keyframes)
+    {
+        List<string>? previous = null;
+        foreach (var keyframe in keyframes)
+        {
+            var functions = TransformFunctions(keyframe.TryGetValue("transform", out var transform) ? transform as string : null);
+            if (previous is not null)
+            {
+                int shared = Math.Min(previous.Count, functions.Count);
+                for (int i = 0; i < shared; i++)
+                    if (previous[i] != functions[i]) return false;
+            }
+            previous = functions;
+        }
+        return true;
+    }
+
+    // The transform functions a CSS transform lists, each named by the primitive the browser interpolates it as
+    // (translate(...) and translate3d(...) both translate, scale(...) and scaleX(...) both scale, ...).
+    private static List<string> TransformFunctions(string? transform)
+    {
+        var functions = new List<string>();
+        if (string.IsNullOrWhiteSpace(transform) || transform.Trim() == "none") return functions;
+        int depth = 0, start = -1;
+        for (int i = 0; i < transform.Length; i++)
+        {
+            char c = transform[i];
+            if (c == '(')
+            {
+                if (depth++ == 0 && start >= 0) functions.Add(TransformPrimitive(transform[start..i].Trim()));
+                start = -1;
+            }
+            else if (c == ')') depth--;
+            else if (depth == 0 && start < 0 && !char.IsWhiteSpace(c)) start = i;
+        }
+        return functions;
+    }
+
+    private static string TransformPrimitive(string function) => function.ToLowerInvariant() switch
+    {
+        "translate" or "translatex" or "translatey" or "translatez" or "translate3d" => "translate",
+        "scale" or "scalex" or "scaley" or "scalez" or "scale3d" => "scale",
+        "rotate" or "rotatez" => "rotate",
+        "skewx" or "skewy" or "skew" => "skew",
+        var other => other,
+    };
 
     // The part of a first keyframe the page can't start from on its own: the sizes it shows as "auto".
     private static Dictionary<string, object>? ShownAutoFrame(BmotionElementAnimationState state, IReadOnlyDictionary<string, object> first)
@@ -1702,7 +1865,8 @@ public sealed partial class BmotionAnimationEngine : IAsyncDisposable
     /// repeat, per-property transitions that repeat forever, or more than <see cref="BmotionFrameRecorder.MaxMs"/>.
     /// </summary>
     private WaapiOffload? TryBuildSampled(
-        BmotionElementAnimationState state, Dictionary<string, object?> values, BmotionTransitionConfig config)
+        BmotionElementAnimationState state, Dictionary<string, object?> values, BmotionTransitionConfig config,
+        long handoffAsOfMs)
     {
         bool perKey = config.Properties is { Count: > 0 } properties && values.Keys.Any(properties.ContainsKey);
         if (perKey && values.Keys.Any(k => config.Properties!.TryGetValue(k, out var c) && c.IsInfiniteRepeat)) return null;
@@ -1726,7 +1890,7 @@ public sealed partial class BmotionAnimationEngine : IAsyncDisposable
         }
 
         BmotionFrameRecorder.Recording? recording;
-        try { recording = BmotionFrameRecorder.Record(state, values, record, holdMs); }
+        try { recording = BmotionFrameRecorder.Record(state, values, record, holdMs, handoffAsOfMs: handoffAsOfMs); }
         catch { return null; } // a value the drivers reject (non-finite config) - the frame loop reports it
         if (recording is null || recording.FrameCount < 2) return null;
 
@@ -1985,7 +2149,8 @@ public sealed partial class BmotionAnimationEngine : IAsyncDisposable
     /// <summary>
     /// Starts compositor playback for an already-registered plan and settles state / the
     /// completion source when it finishes, is interrupted, or fails to start (falling back to
-    /// the rAF / instant path in that last case).
+    /// the rAF / instant path in that last case). <paramref name="startedAtMs"/> is when the animation was started,
+    /// which the replay judges the velocities it takes over by, as the recording did.
     /// </summary>
     private async Task SuperviseOffloadAsync(
         string elementId,
@@ -1993,7 +2158,8 @@ public sealed partial class BmotionAnimationEngine : IAsyncDisposable
         Dictionary<string, object?> values,
         BmotionTransitionConfig? transition,
         WaapiOffload offload,
-        TaskCompletionSource<bool>? tcs)
+        TaskCompletionSource<bool>? tcs,
+        long startedAtMs)
     {
         bool finished;
         try { finished = await _interop.PlayWaapiAnimationAsync(elementId, offload.Plan.Token, offload.Keyframes, offload.Timing); }
@@ -2039,7 +2205,7 @@ public sealed partial class BmotionAnimationEngine : IAsyncDisposable
                     tcs?.TrySetResult(false);
                     return;
                 }
-                state.AnimateTo(values, transition, tcs);
+                state.AnimateTo(values, transition, tcs, startedAtMs);
                 await EnsureTickingAsync(elementId, state);
             }
             catch

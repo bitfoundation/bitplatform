@@ -8,7 +8,7 @@
    of the layout only takes the moving away: the tiles stay live, so the page's handlers on it stay as they are
    (HtmlAttributes). *@
 <div @ref="RootElement" @attributes="HtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
      dir="@Dir.ToHtmlDir()">
@@ -74,7 +74,7 @@
                         data-bit-tly-min-cols="@minColumns"
                         data-bit-tly-max-cols="@maxColumns"
                         data-bit-tly-min-rows="@minRows"
-                        data-bit-tly-max-rows="@(maxRows == int.MaxValue ? null : maxRows)"></button>
+                        data-bit-tly-max-rows="@maxRows"></button>
             }
         </text>;
 }

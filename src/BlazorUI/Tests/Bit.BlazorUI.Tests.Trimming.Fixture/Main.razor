@@ -7,7 +7,32 @@
     <BitText>Trimming fixture</BitText>
     <BitButton>Save</BitButton>
     <BitTextField Label="Name" />
-    <BitDropdown TItem="BitDropdownItem<string>" TValue="string" Label="Color" Items="_colors" />
+    <div bit-icons="fluent">
+        <BitDropdown TItem="BitDropdownItem<string>" TValue="string" Label="Color" Items="_colors" />
+        <BitIcon IconName="@BitIconName.Add" />
+        <BitIcon IconName="@BitIconName.Add" Class="bit-icon-filled" />
+    </div>
+    <div bit-icons="material">
+        <BitIcon IconName="@BitIconName.Add" />
+        <BitIcon IconName="@BitIconName.Home" />
+        <BitIcon IconName="@BitIconName.Home" Class="bit-icon-filled" />
+    </div>
+    <div bit-icons="phosphor">
+        <BitIcon IconName="@BitIconName.Add" />
+        <BitIcon IconName="@BitIconName.Home" />
+        <BitIcon IconName="@BitIconName.Home" Class="bit-icon-filled" />
+    </div>
+    <div bit-icons="fontawesome">
+        <BitIcon IconName="@BitIconName.Add" />
+        <BitIcon IconName="@BitIconName.FavoriteStar" />
+        <BitIcon IconName="@BitIconName.FavoriteStar" Class="bit-icon-filled" />
+    </div>
+    <div bit-icons="bootstrap">
+        <BitIcon IconName="@BitIconName.Add" />
+        <BitIcon IconName="@BitIconName.Suitcase" />
+        <BitIcon IconName="@BitIconName.Home" />
+        <BitIcon IconName="@BitIconName.Home" Class="bit-icon-filled" />
+    </div>
     <BitTooltip Text="Help">
         <BitIcon IconName="@BitIconName.Add" />
     </BitTooltip>

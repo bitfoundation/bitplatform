@@ -25,7 +25,7 @@ public class BitAiMarkdownViewTests : BitAiTestBase
         var root = component.Find(".bit-aimdv");
 
         Assert.AreEqual("DIV", root.TagName);
-        Assert.AreEqual(component.Instance.UniqueId, root.GetAttribute("id"));
+        Assert.IsFalse(root.HasAttribute("id"), "Nothing reads the id of the root, so it renders none of its own.");
         Assert.AreEqual("Hello", root.QuerySelector("p.bit-aimdv-par")!.TextContent);
     }
 

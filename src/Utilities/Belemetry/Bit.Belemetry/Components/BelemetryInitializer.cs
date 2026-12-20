@@ -7,7 +7,7 @@ namespace Bit.Belemetry;
 /// has not, synchronizes consent and the user context, enables relaying (Hybrid) and the unload flush (WebAssembly).
 /// Place it once in <c>Routes.razor</c> or the main layout. Renders nothing.
 /// </summary>
-public sealed class BelemetryInitializer : ComponentBase
+public sealed partial class BelemetryInitializer : ComponentBase
 {
     [Inject] private BelemetryJsBridge Bridge { get; set; } = default!;
 

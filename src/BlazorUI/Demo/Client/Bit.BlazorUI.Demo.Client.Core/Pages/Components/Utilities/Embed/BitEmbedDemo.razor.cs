@@ -55,7 +55,7 @@ public partial class BitEmbedDemo
             Name = "PlaceholderAriaLabel",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The accessible name of the placeholder button. Defaults to BitStrings.LoadFormat (\"Load {0}\") filled in with the Title.",
+            Description = "The accessible name of the placeholder button, replacing everything it says; it has to hold the words the template shows. Defaults to the text of the template followed by BitStrings.LoadFormat (\"Load {0}\") filled in with the Title, read by assistive technology only.",
         },
         new()
         {

@@ -7,13 +7,17 @@
    headers over a row per swimlane, which holds a cell per column, each the BitSortable of the column's cards in that lane,
    and a row of the columns' footers. With ReorderColumns the columns (or with swimlanes their headers) are themselves the
    items of a horizontal BitSortable, dragged by their headers. The Disabled of the board only takes the dragging away:
-   the cards stay live, so the page's handlers on the board stay as they are (HtmlAttributes). *@
+   the cards stay live, so the page's handlers on the board stay as they are (HtmlAttributes).
+   A disabled or read-only board's cards are no tab stops, so the element that scrolls the columns sideways - the board,
+   or the body under a search box - is one itself (TabIndex), or a board wider than its box could not be scrolled from the
+   keyboard (WCAG 2.1.1). *@
 <div @ref="RootElement" @attributes="HtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      role="group"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
      dir="@Dir.ToHtmlDir()"
+     tabindex="@(TabIndex ?? (CardsAreNoTabStops && ShowSearchBox is false ? "0" : null))"
      aria-label="@AriaLabel">
     @if (ShowSearchBox)
     {
@@ -27,7 +31,8 @@
                           Disabled="@Disabled"
                           Class="bit-kbn-sch" />
         </div>
-        <div class="@(HasLanes ? "bit-kbn-bdy bit-kbn-swl" : "bit-kbn-bdy")">
+        <div class="@(HasLanes ? "bit-kbn-bdy bit-kbn-swl" : "bit-kbn-bdy")"
+             tabindex="@(CardsAreNoTabStops ? "0" : null)">
             @BoardFragment()
         </div>
     }

@@ -26,7 +26,7 @@ public class BitToggleE2ETests : E2ETestBase
         ("suc", "suc", "suc-text"), ("wrn", "wrn", "wrn-text"), ("swr", "swr", "swr-text"), ("err", "err", "err-text"),
         ("pbg", "bg-pri", "fg-pri"), ("sbg", "bg-sec", "fg-pri"), ("tbg", "bg-ter", "fg-pri"),
         ("pfg", "fg-pri", "bg-pri"), ("sfg", "fg-sec", "bg-pri"), ("tfg", "fg-ter", "bg-pri"),
-        ("pbr", "brd-pri", "fg-pri"), ("sbr", "brd-sec", "fg-pri"), ("tbr", "brd-ter", "fg-pri")
+        ("pbr", "brd-pri", "bg-pri"), ("sbr", "brd-sec", "fg-pri"), ("tbr", "brd-ter", "fg-pri")
     ];
 
     private static readonly Regex NotNone = new("^(?!none$).+");

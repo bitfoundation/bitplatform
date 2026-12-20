@@ -59,7 +59,7 @@
             <b>OnText</b> and <b>OffText</b> label each state separately, which reads well when the wording is the
             clearest signal of what is going on - though it also changes the accessible name, so the BitToggleButton
             stops announcing <b>aria-pressed</b>. The
-            <BitLink Href="#example13">Accessibility</BitLink> section covers why, and what to do about it.
+            <BitLink Underlined Href="#example13">Accessibility</BitLink> section covers why, and what to do about it.
         </div><br />
         <div>Text:</div><br />
         <BitToggleButton Text="Microphone" />
@@ -470,10 +470,12 @@
         </div>
         <br /><br /><br />
         <div>
-            Adding a stable <b>AriaLabel</b> pins the name down for both states, so <b>aria-pressed</b> comes back:
+            Adding a stable <b>AriaLabel</b> pins the name down for both states, so <b>aria-pressed</b> comes back. The
+            label still holds the text each state shows, which is what speech input users say to reach the button
+            (Label in Name, WCAG 2.5.3):
         </div><br />
         <div class="example-box">
-            <BitToggleButton AriaLabel="Mute" OnText="Muted" OffText="Unmuted" />
+            <BitToggleButton AriaLabel="Muted or unmuted" OnText="Muted" OffText="Unmuted" />
         </div>
         <br /><br /><br />
         <div>
@@ -596,8 +598,8 @@
         </div><br />
         <BitParams Parameters="checkedToggleButtonParams">
             <div class="example-box">
-                <BitToggleButton OnText="Muted" OffText="Unmuted" AriaLabel="Mute" />
-                <BitToggleButton OnText="Pinned" OffText="Unpinned" AriaLabel="Pin" />
+                <BitToggleButton Text="Mute" />
+                <BitToggleButton Text="Pin" />
             </div>
         </BitParams>
         <br /><br /><br />
@@ -662,7 +664,7 @@
             <BitToggleButton Variant="BitVariant.Text" Color="BitColor.Error">Error</BitToggleButton>
         </div>
         <br />
-        <div style="background:var(--bit-clr-fg-sec);padding:1rem">
+        <div style="background:var(--bit-clr-bg-sec);padding:1rem">
             <div class="example-box">
                 <BitToggleButton Variant="BitVariant.Fill" Color="BitColor.PrimaryBackground">PrimaryBackground</BitToggleButton>
                 <BitToggleButton Variant="BitVariant.Outline" Color="BitColor.PrimaryBackground">PrimaryBackground</BitToggleButton>
@@ -768,7 +770,7 @@
             <BitToggleButton Disabled Variant="BitVariant.Text" Color="BitColor.Error">Error</BitToggleButton>
         </div>
         <br /><br />
-        <div style="background:var(--bit-clr-fg-sec);padding:1rem">
+        <div style="background:var(--bit-clr-bg-sec);padding:1rem">
             <div class="example-box">
                 <BitToggleButton Disabled Variant="BitVariant.Fill" Color="BitColor.PrimaryBackground">PrimaryBackground</BitToggleButton>
                 <BitToggleButton Disabled Variant="BitVariant.Outline" Color="BitColor.PrimaryBackground">PrimaryBackground</BitToggleButton>
@@ -920,7 +922,7 @@
                              Styles="@(new() { Root = "--toggle-background: pink; background: var(--toggle-background); border: none;",
                                                Checked = "--toggle-background: peachpuff;",
                                                Icon = "color: red;",
-                                               Text = "color: tomato;" })" />
+                                               Text = "color: #a01800;" })" />
 
             <BitToggleButton Variant="BitVariant.Text"
                              OnText="Classed Button: Muted" OnIconName="@BitIconName.MicOff"
@@ -943,7 +945,7 @@
         <br /><br /><br />
         <div>
             The BitToggleButton reads a set of
-            <BitLink Href="#css-variables-section">CSS variables</BitLink> off its root. The two states have their own,
+            <BitLink Underlined Href="#css-variables-section">CSS variables</BitLink> off its root. The two states have their own,
             so restyling the resting look never quietly takes the state indication with it. They inherit, so a value on
             <code>:root</code> or any ancestor re-skins every toggle button below it, and one on the <b>Style</b> of an
             instance re-skins that one and any toggle button nested in it. They restyle the default, not a choice: an

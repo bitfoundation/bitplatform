@@ -59,6 +59,9 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
     private int _focusOutToken;
     private bool _scrollLocked;
     private bool _focusTrapped;
+    // The id the focus trap was set up under: the root is found by it, and it is torn down under the same id even
+    // where the Id changed while it was up.
+    private string? _focusTrapId;
     private bool _focusTaken;
     private decimal _diffXPanel;
     private Task<bool>? _swipeRtl;
@@ -1554,7 +1557,8 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         try
         {
-            await _js.BitUtilsSetupFocusTrap(_Id);
+            _focusTrapId = _Id;
+            await _js.BitUtilsSetupFocusTrap(_focusTrapId);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1569,7 +1573,7 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         try
         {
-            await _js.BitUtilsDisposeFocusTrap(_Id);
+            await _js.BitUtilsDisposeFocusTrap(_focusTrapId ?? _Id);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1584,7 +1588,7 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         try
         {
-            await _js.BitUtilsStoreFocus(_Id, scopeId: _Id);
+            await _js.BitUtilsStoreFocus(UniqueId, scopeId: _Id);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1599,7 +1603,7 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         try
         {
-            await _js.BitUtilsRestoreFocus(_Id, onlyWhenLost: true, scopeId: _Id);
+            await _js.BitUtilsRestoreFocus(UniqueId, onlyWhenLost: true, scopeId: _Id);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1614,11 +1618,11 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
         {
             if (AppShellContainer.HasValue)
             {
-                await _js.BitUtilsLockScroll(_Id, AppShellContainer.Value);
+                await _js.BitUtilsLockScroll(UniqueId, AppShellContainer.Value);
             }
             else
             {
-                await _js.BitUtilsLockScroll(_Id);
+                await _js.BitUtilsLockScroll(UniqueId);
             }
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
@@ -1632,7 +1636,7 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         try
         {
-            await _js.BitUtilsUnlockScroll(_Id);
+            await _js.BitUtilsUnlockScroll(UniqueId);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1654,7 +1658,7 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
             {
                 _focusOriginStored = false;
 
-                await _js.BitUtilsForgetFocus(_Id);
+                await _js.BitUtilsForgetFocus(UniqueId);
             }
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
@@ -1668,4 +1672,9 @@ public partial class BitNavPanel<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         await base.DisposeAsync(disposing);
     }
+
+
+
+    // The toggle controls the panel (aria-controls), and the focus trap and restore find it by its id.
+    internal override bool _NeedsRootId => true;
 }

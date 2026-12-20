@@ -1,0 +1,59 @@
+name: CI Bmail
+
+# Build plus the unit tests, and the package packed the way the release workflows pack it. The build fetches the newest
+# list of disposable email domains and stops when it names a domain people keep their mail at, so a pull request
+# shows a list a release couldn't ship.
+
+on:
+  workflow_dispatch:
+  workflow_call:
+  pull_request:
+    paths:
+    - 'src/Utilities/Bmail/**'
+
+env:
+  DOTNET_SYSTEM_CONSOLE_ALLOW_ANSI_COLOR_REDIRECTION: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-bmail-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+
+  build-Bmail:
+    if: startsWith(github.event.pull_request.title, 'Prerelease') != true && startsWith(github.event.pull_request.title, 'Release') != true && startsWith(github.event.pull_request.title, 'Version') != true
+    name: build Bit.Bmail
+    runs-on: ubuntu-26.04
+
+    steps:
+
+    - name: Checkout source code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+          persist-credentials: false
+
+    - name: Setup .NET 11.0
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        global-json-file: src/global.json
+
+    - name: Setup .NET 10.0
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        dotnet-version: 10.0.x
+
+    - name: dotnet build
+      run: dotnet build src/Utilities/Bmail/Bit.Bmail.slnx
+
+    - name: dotnet test (net10.0/net11.0)
+      # Run from inside src so src/global.json's "test" runner setting applies
+      # (from the repo root the SDK falls back to the unsupported VSTest path).
+      run: cd src/Utilities/Bmail/Tests/Bit.Bmail.Tests && dotnet test --no-build
+
+    - name: dotnet pack
+      run: |
+        dotnet build src/Utilities/Bmail/Bit.Bmail/Bit.Bmail.csproj -c Release -p:GeneratePackageOnBuild=false -p:WarningLevel=0 -p:RunCodeAnalysis=false
+        dotnet pack src/Utilities/Bmail/Bit.Bmail/Bit.Bmail.csproj --output ./packages --configuration Release

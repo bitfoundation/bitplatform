@@ -9,7 +9,7 @@ public class BitPageVisibility(IJSRuntime js) : IDisposable, IAsyncDisposable
 {
     // The page is shared by every .NET side that listens to it (a replaced circuit, the two runtimes of the Auto
     // mode), so each instance registers itself under an id of its own and takes only itself back out.
-    private readonly string _id = Guid.NewGuid().ToString("N");
+    private readonly string _id = BitShortId.NewId();
 
     // A script that is still loading answers a moment later, so a failed call is made again on its own, a little
     // later each time, rather than waiting for a caller that may never come back (a message that never renders

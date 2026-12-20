@@ -3225,6 +3225,26 @@ public class BitTimePickerTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitTimePickerStandaloneShouldKeepItsValueCarrierOutOfTheAccessibilityTree()
+    {
+        var component = RenderComponent<BitTimePicker>(parameters =>
+        {
+            parameters.Add(p => p.Standalone, true);
+            parameters.Add(p => p.AriaLabel, "Meeting time");
+            parameters.Add(p => p.CalloutAriaLabel, "Clock");
+        });
+
+        var hidden = component.Find("input.bit-input-hidden");
+
+        // The carrier is unreachable and the time inputs hold the value, so it is hidden from assistive technologies
+        // rather than left there as an unnamed text box (axe: label); the AriaLabel names the group of the time
+        // inputs instead, ahead of the CalloutAriaLabel.
+        Assert.AreEqual("true", hidden.GetAttribute("aria-hidden"));
+        Assert.IsFalse(hidden.HasAttribute("aria-label"));
+        Assert.AreEqual("Meeting time", component.Find(".bit-tpc-cac").GetAttribute("aria-label"));
+    }
+
+    [TestMethod]
     public void BitTimePickerShouldKeepTheCalloutAriaLabelOnAFloatingDialog()
     {
         var component = RenderComponent<BitTimePicker>(parameters =>

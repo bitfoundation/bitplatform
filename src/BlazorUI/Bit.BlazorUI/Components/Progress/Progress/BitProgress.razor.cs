@@ -8,8 +8,8 @@ namespace Bit.BlazorUI;
 /// </summary>
 public partial class BitProgress : BitComponentBase
 {
-    private string _labelId = string.Empty;
-    private string _descriptionId = string.Empty;
+    private string _LabelId => field ??= $"BitProgress-{UniqueId}-label";
+    private string _DescriptionId => field ??= $"BitProgress-{UniqueId}-description";
     private double? _lastAnnouncedStep;
     private string? _announcement;
     private int _announcementGeneration;
@@ -400,9 +400,6 @@ public partial class BitProgress : BitComponentBase
 
     protected override Task OnInitializedAsync()
     {
-        _labelId = $"BitProgress-{UniqueId}-label";
-        _descriptionId = $"BitProgress-{UniqueId}-description";
-
         return base.OnInitializedAsync();
     }
 
@@ -636,9 +633,9 @@ public partial class BitProgress : BitComponentBase
 
     private string? _AriaValueMax => Indeterminate ? null : Css(Value.HasValue ? Math.Max(Min, Max) : 100);
 
-    private string? _AriaLabelledBy => _HasLabel && AriaLabel.HasNoValue() ? _labelId : null;
+    private string? _AriaLabelledBy => _HasLabel && AriaLabel.HasNoValue() ? _LabelId : null;
 
-    private string? _AriaDescribedBy => _HasDescription ? _descriptionId : null;
+    private string? _AriaDescribedBy => _HasDescription ? _DescriptionId : null;
 
     private string _BarClass
     {

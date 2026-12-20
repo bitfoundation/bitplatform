@@ -24,7 +24,7 @@
 {
     @* In the page rather than over it: a region named like the dialog, always showing its list. *@
     <section @ref="RootElement" @attributes="HtmlAttributes"
-             id="@_Id"
+             id="@_RootId"
              style="@StyleBuilder.Value"
              class="@ClassBuilder.Value"
              dir="@Dir.ToHtmlDir()"
@@ -46,7 +46,7 @@ else
        The browser layer acts on Escape itself (a confirmation, then a page, then the dialog) and claims the key by
        preventing its default, so a surface around the palette leaves it alone; the dialog's own cancel is turned off. *@
     <dialog @ref="RootElement" @attributes="HtmlAttributes"
-            id="@_Id"
+            id="@_RootId"
             style="@StyleBuilder.Value"
             class="@ClassBuilder.Value"
             dir="@Dir.ToHtmlDir()"

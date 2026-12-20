@@ -1049,7 +1049,7 @@ public partial class BitStack : BitComponentBase
             builder.AddAttribute(1, "role", "list");
         }
         builder.AddMultipleAttributes(2, RuntimeHelpers.TypeCheck(HtmlAttributes));
-        builder.AddAttribute(3, "id", _Id);
+        builder.AddAttribute(3, "id", _RootId);
         // A null value here is not the same as nothing at all: the builder still records the name and drops the
         // attribute of the same name that came out of HtmlAttributes, so an unset parameter is only added when the
         // parameter itself carries a value and the splatted one is left alone otherwise.

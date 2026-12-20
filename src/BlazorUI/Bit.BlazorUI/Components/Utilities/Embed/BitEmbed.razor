@@ -6,7 +6,7 @@
     it fills it. *@
 <div @ref="RootElement"
      @attributes="HtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
      dir="@Dir.ToHtmlDir()">
@@ -15,8 +15,10 @@
         var src = _src;
 
         @*  The click-to-load facade: nothing of the embedded page is requested until the user asks for it. A native
-            button, so the keyboard and a screen reader reach it like any other, named by what it does - the template
-            is mostly a picture, which says nothing to either.
+            button, so the keyboard and a screen reader reach it like any other, named by what it does.
+            Without a PlaceholderAriaLabel it is named by its content: what the template says (nothing, when it is a
+            picture alone), then "Load {Title}" in text only assistive technology reads. An aria-label would replace the
+            template's text, and a name without the words a user sees on the button fails WCAG 2.5.3 (Label in Name).
             Keyed by the address it loads and handed that address, so a click still in flight when a new one arrives
             reaches the button it was made on, and agrees to the address that button showed rather than the new one. *@
         <button @key="src"
@@ -27,8 +29,14 @@
                 class="bit-emb-plh @Classes?.Placeholder"
                 disabled="@Disabled"
                 aria-disabled="@(Disabled ? "true" : null)"
-                aria-label="@_PlaceholderAriaLabel">
+                aria-label="@(PlaceholderAriaLabel.HasValue() ? PlaceholderAriaLabel : null)">
             @PlaceholderTemplate
+            @if (PlaceholderAriaLabel.HasValue() is false)
+            {
+                @*  Led by a space, so the name does not run the template's last word into "Load" in a browser that joins
+                    inline text as it is. *@
+                <span class="bit-emb-lbl">@(" " + _DefaultPlaceholderLabel)</span>
+            }
         </button>
     }
     else if (_src is not null)

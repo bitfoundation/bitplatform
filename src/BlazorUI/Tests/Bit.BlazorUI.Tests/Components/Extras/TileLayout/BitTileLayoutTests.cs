@@ -234,9 +234,9 @@ public class BitTileLayoutTests : BitSortableTestContext
         Assert.AreEqual("Use the arrow keys to change the size.", instructions.TextContent);
         Assert.IsTrue(instructions.HasAttribute("hidden"));
 
-        // A's limits, its most columns cut to the grid's; B's the defaults, with no most rows.
+        // A's limits, its most columns cut to the grid's; B's the defaults, its most rows the most a tile can span.
         Assert.AreSequenceEqual(["2", "1", "2", "4", "1", "3"], new[] { "cols", "rows", "min-cols", "max-cols", "min-rows", "max-rows" }.Select(n => handles[0].GetAttribute($"data-bit-tly-{n}")).ToList());
-        Assert.AreSequenceEqual(["1", "1", "1", "4", "1", null], new[] { "cols", "rows", "min-cols", "max-cols", "min-rows", "max-rows" }.Select(n => handles[1].GetAttribute($"data-bit-tly-{n}")).ToList());
+        Assert.AreSequenceEqual(["1", "1", "1", "4", "1", "1000"], new[] { "cols", "rows", "min-cols", "max-cols", "min-rows", "max-rows" }.Select(n => handles[1].GetAttribute($"data-bit-tly-{n}")).ToList());
 
         // The script is set up on the layout's root.
         Assert.IsTrue(JSInterop.Invocations.Any(i => i.Identifier == "BitBlazorUI.BitTileLayout.setup"));

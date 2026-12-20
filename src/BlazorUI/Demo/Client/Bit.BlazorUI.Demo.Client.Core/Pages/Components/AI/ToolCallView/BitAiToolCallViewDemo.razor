@@ -59,7 +59,7 @@
         <DemoExample Title="Tool definition" RazorCode="@example2RazorCode" CsharpCode="@example2CsharpCode" Id="example2">
             <div>
                 The header is drawn from the <b>BitAiToolDefinition</b> of the tool (its table is on the
-                <BitLink Href="/components/ai/toolapproval#tool-definition">AiToolApproval</BitLink> page): its <b>DisplayName</b> - the
+                <BitLink Underlined Href="/components/ai/toolapproval#tool-definition">AiToolApproval</BitLink> page): its <b>DisplayName</b> - the
                 <b>Title</b>, else the <b>Name</b> - and its <b>Icon</b>, a Fabric MDL2 icon name drawn in place of the default wrench. A call
                 carries the definition as its <b>Definition</b>, which a session sets as it starts running the call; until then - and for a call
                 no session runs, such as one a server ran - the card reads the definition registered for the tool (<b>IBitAiToolRegistry</b>).
@@ -138,7 +138,7 @@
             <div>
                 A renderer registered for a tool (<b>BitAiRendererRegistry.RegisterTool</b>, see the tables below) replaces the card wherever
                 that tool is called. It is drawn in the card's place - with no frame, header or approval of the card's own - inside a
-                <BitLink Href="/components/ai/rendererboundary">BitAiRendererBoundary</BitLink>, so a renderer that throws on a shape it did not
+                <BitLink Underlined Href="/components/ai/rendererboundary">BitAiRendererBoundary</BitLink>, so a renderer that throws on a shape it did not
                 expect is replaced by a notice rather than taking the page down. It is handed a <b>BitAiToolCallContext</b>: the call, its
                 <b>Message</b> and the <b>Session</b>. This site registers a <b>SearchResultCard</b> for <b>search_docs</b> at startup, so the call
                 below - run by a session, with the progress the tool reports - is drawn by it.

@@ -74,7 +74,7 @@ public partial class BitHeaderDemo
 </div>
 
 <BitHeader Bordered NoGutter>
-    <BitProgress Percent=""60"" />
+    <BitProgress Percent=""60"" AriaLabel=""Page progress"" />
 </BitHeader>
 
 <BitHeader Bordered MaxWidth=""24rem"" Color=""BitColor.SecondaryBackground"" Alignment=""BitAlignment.SpaceBetween"">
@@ -266,7 +266,7 @@ private bool isHeaderScrolled;";
                Color=""BitColor.PrimaryBackground"">
         I react to the pane below me
     </BitHeader>
-    <div id=""header-scroll-pane"" class=""split-demo-pane"">
+    <div id=""header-scroll-pane"" class=""split-demo-pane"" tabindex=""0"" role=""region"" aria-label=""Scrolling content"">
         @for (var i = 1; i <= 12; i++)
         {
             <div class=""scroll-demo-row"">Row @i</div>
@@ -550,7 +550,7 @@ private readonly BitHeaderParams[] headerParams =
 
 
 <BitHeader Styles=""@(new() { Root = ""border-block-end: 2px dashed tomato;"",
-                             Container = ""justify-content: center; font-weight: bold; color: tomato;"" })"">
+                             Container = ""justify-content: center; font-weight: bold; color: #b33a1a;"" })"">
     Styles
 </BitHeader>
 

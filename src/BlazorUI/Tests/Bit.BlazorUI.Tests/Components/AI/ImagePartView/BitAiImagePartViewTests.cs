@@ -19,7 +19,7 @@ public class BitAiImagePartViewTests : BitAiTestBase
 
         var root = component.Find(".bit-aiipv");
         Assert.AreEqual("FIGURE", root.TagName);
-        Assert.AreEqual(component.Instance.UniqueId, root.GetAttribute("id"));
+        Assert.IsFalse(root.HasAttribute("id"), "Nothing reads the id of the root, so it renders none of its own.");
 
         var image = root.QuerySelector("img.bit-aiipv-img")!;
         Assert.AreEqual("https://img.x.dev/cat.png", image.GetAttribute("src"));

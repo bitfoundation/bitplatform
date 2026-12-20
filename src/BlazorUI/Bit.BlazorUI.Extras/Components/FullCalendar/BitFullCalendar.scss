@@ -607,6 +607,9 @@ $bfc-private-properties: evt-color;
     background: none;
     font-family: inherit;
     text-align: start;
+    /* As tall as an event badge above it: one line of the small text is a few pixels short of the 24px floor of
+       WCAG 2.2's target-size minimum, and the badge right above it leaves it no spacing to make up for that. */
+    min-height: rem2(24px);
     --bit-bfc-mmr-sfg: initial;
     color: var(--bit-bfc-mmr-sfg, var(--bit-bfc-text-secondary));
 }
@@ -2909,6 +2912,11 @@ button.bit-bfc-cell-add-hint:focus-visible {
     font-weight: $tg-fw-medium;
     color: var(--bit-bfc-text-muted);
     white-space: nowrap;
+}
+
+/* Today's tint takes the muted text under 4.5:1, so today's label reads in the secondary text color. */
+.bit-bfc-tl-time-cell.today .bit-bfc-tl-time-cell-label {
+    color: var(--bit-bfc-text-secondary);
 }
 
 .bit-bfc-tl-resource-cell {

@@ -32,7 +32,7 @@
             renderer. It is the extension point for content the library has no view for: give
             the part a kind of its own (<b>BitAiCustomPart&lt;T&gt;</b>, <b>BitAiCustomJsonPart</b>) and register a renderer for that kind with
             <b>BitAiRendererRegistry</b> at startup. A registered renderer is handed what the model produced, so it is rendered inside a
-            <BitLink Href="/components/ai/rendererboundary">BitAiRendererBoundary</BitLink>: a shape it did not expect replaces that one part with
+            <BitLink Underlined Href="/components/ai/rendererboundary">BitAiRendererBoundary</BitLink>: a shape it did not expect replaces that one part with
             a notice. See the <BitLink Href="/ai/scenarios/streaming">Streaming</BitLink>,
             <BitLink Href="/ai/scenarios/custom-tool">Custom tool UI</BitLink> and
             <BitLink Href="/ai/scenarios/performance">Performance</BitLink> scenarios.
@@ -116,7 +116,7 @@
             <div>
                 Two kinds of part need more than their message. An artifact part only names its artifact, which belongs to the
                 conversation: handed the <b>Conversation</b>, the view finds it there and shows it in a panel - without one, a
-                placeholder tag (see the Missing artifacts example of <BitLink Href="/components/ai/artifactpartview">AiArtifactPartView</BitLink>). A tool call
+                placeholder tag (see the Missing artifacts example of <BitLink Underlined Href="/components/ai/artifactpartview">AiArtifactPartView</BitLink>). A tool call
                 waiting for approval hands the decision to the <b>Session</b> waiting for it. A registered part renderer is handed both
                 (<b>BitAiMessagePartContext</b>). Below, a session continues a conversation whose first answer wrote a plan: ask it to
                 delete the archived records, and allow or decline the call it makes - the turn waits for your decision.
@@ -164,7 +164,7 @@
         <DemoExample Title="Renderer failure" RazorCode="@example7RazorCode" CsharpCode="@example7CsharpCode" Id="example7">
             <div>
                 A registered renderer is handed what a model produced, so the view renders it inside a
-                <BitLink Href="/components/ai/rendererboundary">BitAiRendererBoundary</BitLink>. The second invoice below has no <b>lines</b>,
+                <BitLink Underlined Href="/components/ai/rendererboundary">BitAiRendererBoundary</BitLink>. The second invoice below has no <b>lines</b>,
                 which the card was not written for: it throws, and that one part is replaced by a notice naming the kind whose renderer failed
                 (point at it for the exception). The rest of the message is unaffected.
             </div>

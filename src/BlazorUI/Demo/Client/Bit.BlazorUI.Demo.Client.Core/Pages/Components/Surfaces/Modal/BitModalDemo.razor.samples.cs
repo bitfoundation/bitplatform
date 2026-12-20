@@ -415,7 +415,7 @@ private bool isOpenModeless;";
 
 <br />
 
-<div class=""relative-container"" id=""modal-scroller"">
+<div class=""relative-container"" id=""modal-scroller"" tabindex=""0"" role=""region"" aria-label=""Modal container"">
     <BitModal @bind-IsOpen=""isOpenAbsolute"" AbsolutePosition ShowCloseButton HeaderText=""AbsolutePosition"" MaxWidth=""24rem"">
         <BitText>This Modal covers the bordered box rather than the page.</BitText>
     </BitModal>

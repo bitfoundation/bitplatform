@@ -151,23 +151,6 @@ public partial class PopularComponents
         await base.OnInitAsync();
     }
 
-    /// <summary>
-    /// The id of this section's code box, so the highlight pass below can be aimed at it.
-    /// </summary>
-    private const string CodeBoxId = "home-showcase-code";
-
-    /// <summary>
-    /// Prism has to be re-run after every selection, because the code box holds a different sample
-    /// each time - but only over this one block. Highlighting the whole document (which is what an
-    /// id-less call does) would re-tokenize every other code box on the home page on every click.
-    /// </summary>
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        await JSRuntime.InvokeVoid("highlightSnippet", CodeBoxId);
-
-        await base.OnAfterRenderAsync(firstRender);
-    }
-
     private void SelectComponent(PopularComponent com)
     {
         SelectedComponent = com;

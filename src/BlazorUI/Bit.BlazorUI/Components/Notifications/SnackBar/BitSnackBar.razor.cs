@@ -2130,4 +2130,9 @@ public partial class BitSnackBar : BitComponentBase
         [BitColor.SecondaryBorder] = "Info",
         [BitColor.TertiaryBorder] = "Info"
     };
+
+
+
+    // SnackBars.ts finds the region by its id for the hotkey, the swipe and the focus it passes.
+    internal override bool _NeedsRootId => true;
 }

@@ -36,6 +36,8 @@ public partial class BitKanban<TItem> : BitComponentBase
     private int? _columnDragOn;
     // The id of each cell's list, kept while the cell is there, wherever its column moves.
     private readonly Dictionary<Cell, string> _listIds = [];
+    // The Id (or unique id) the ids in _listIds were made with.
+    private string? _listIdsPrefix;
     private int _nextList;
     private BitSortableClassStyles? _columnSortableClasses;
     private BitSortableClassStyles? _sortableClasses;
@@ -399,6 +401,9 @@ public partial class BitKanban<TItem> : BitComponentBase
     // A read-only list (an array) can be shown, but no card of it moved.
     private bool IsReadOnly => Items is null || Items.IsReadOnly;
 
+    // The sortables of a disabled or read-only board make their cards no focus targets (see BitKanban.razor).
+    private bool CardsAreNoTabStops => Disabled || IsReadOnly;
+
     private RenderFragment<TItem> CardTemplate => ItemTemplate ?? (item => builder => builder.AddContent(0, LabelOf(item)));
 
     // A disabled sortable makes none of its cards focusable, so on a read-only board with ItemsPerColumn each card's
@@ -600,6 +605,18 @@ public partial class BitKanban<TItem> : BitComponentBase
     // on the board, so a reorder of the columns leaves each sortable its id.
     private string ListId(Cell cell)
     {
+        // The board was given another Id since the ids were made: every list keeps its number under the new one, so each
+        // cell keeps its list, and no list goes on carrying an id the board no longer has.
+        if (_listIdsPrefix != _Id)
+        {
+            if (_listIdsPrefix is { } oldPrefix)
+            {
+                foreach (var key in _listIds.Keys.ToList()) _listIds[key] = _Id + _listIds[key][oldPrefix.Length..];
+            }
+
+            _listIdsPrefix = _Id;
+        }
+
         if (_listIds.TryGetValue(cell, out var id) is false) _listIds[cell] = id = $"{_Id}-c{_nextList++}";
         return id;
     }

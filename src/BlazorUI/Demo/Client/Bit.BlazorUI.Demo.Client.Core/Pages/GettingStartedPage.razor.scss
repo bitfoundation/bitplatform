@@ -224,7 +224,7 @@
 // The site's prose rhythm (.doc-prose > * + *) is a global rule that stops at a section's own
 // children, and a pivot panel is several levels below one. What the panel holds is the same
 // paragraph-then-code pair the section holds directly, so it takes the same air - reached through
-// ::deep because a CodeBox renders its own root, which this file's scope attribute never lands on.
+// ::deep because a BitCodeBlock renders its own root, which this file's scope attribute never lands on.
 .gs-doc ::deep .gs-stack > * + * {
     margin-top: $doc-space-sm;
 }

@@ -78,25 +78,25 @@ private readonly BitDateRangePickerPreset[] presets =
 ];";
 
     private readonly string example3RazorCode = @"
-<BitDateRangePicker MinDate=""DateTimeOffset.Now.AddDays(-5)"" MaxDate=""DateTimeOffset.Now.AddDays(5)"" />
-<BitDateRangePicker MinDate=""DateTimeOffset.Now.AddMonths(-2)"" MaxDate=""DateTimeOffset.Now.AddMonths(1)"" />
-<BitDateRangePicker MinDate=""DateTimeOffset.Now.AddYears(-5)"" MaxDate=""DateTimeOffset.Now.AddYears(1)"" />
+<BitDateRangePicker AriaLabel=""Range within 5 days"" MinDate=""DateTimeOffset.Now.AddDays(-5)"" MaxDate=""DateTimeOffset.Now.AddDays(5)"" />
+<BitDateRangePicker AriaLabel=""Range within the months around now"" MinDate=""DateTimeOffset.Now.AddMonths(-2)"" MaxDate=""DateTimeOffset.Now.AddMonths(1)"" />
+<BitDateRangePicker AriaLabel=""Range within the years around now"" MinDate=""DateTimeOffset.Now.AddYears(-5)"" MaxDate=""DateTimeOffset.Now.AddYears(1)"" />
 
-<BitDateRangePicker DisablePast />
-<BitDateRangePicker DisableFuture />
-<BitDateRangePicker MaxRange=""new TimeSpan(2, 4, 30, 0)"" ShowTimePicker />
-<BitDateRangePicker MaxRange=""TimeSpan.FromHours(6)"" ShowTimePicker />
-<BitDateRangePicker MinRange=""TimeSpan.FromDays(3)"" />
-<BitDateRangePicker MinRange=""TimeSpan.FromDays(2)"" MaxRange=""TimeSpan.FromDays(7)"" />";
+<BitDateRangePicker AriaLabel=""Range from today on"" DisablePast />
+<BitDateRangePicker AriaLabel=""Range up to today"" DisableFuture />
+<BitDateRangePicker AriaLabel=""Range of at most 2 days, 4 hours and 30 minutes"" MaxRange=""new TimeSpan(2, 4, 30, 0)"" ShowTimePicker />
+<BitDateRangePicker AriaLabel=""Range of at most 6 hours"" MaxRange=""TimeSpan.FromHours(6)"" ShowTimePicker />
+<BitDateRangePicker AriaLabel=""Range of at least 3 days"" MinRange=""TimeSpan.FromDays(3)"" />
+<BitDateRangePicker AriaLabel=""Range of 2 to 7 days"" MinRange=""TimeSpan.FromDays(2)"" MaxRange=""TimeSpan.FromDays(7)"" />";
 
     private readonly string example4RazorCode = @"
-<BitDateRangePicker DisabledDaysOfWeek=""@([DayOfWeek.Saturday, DayOfWeek.Sunday])"" />
+<BitDateRangePicker AriaLabel=""Range of weekdays"" DisabledDaysOfWeek=""@([DayOfWeek.Saturday, DayOfWeek.Sunday])"" />
 
-<BitDateRangePicker DisabledDates=""disabledDates"" />
+<BitDateRangePicker AriaLabel=""Range with disabled dates"" DisabledDates=""disabledDates"" />
 
-<BitDateRangePicker IsDateDisabled=""@(date => date.Date < DateTimeOffset.Now.Date)"" />
+<BitDateRangePicker AriaLabel=""Range from today on"" IsDateDisabled=""@(date => date.Date < DateTimeOffset.Now.Date)"" />
 
-<BitDateRangePicker DisabledDates=""disabledDates"" ExcludeDisabledDates />";
+<BitDateRangePicker AriaLabel=""Range without the disabled dates"" DisabledDates=""disabledDates"" ExcludeDisabledDates />";
     private readonly string example4CsharpCode = @"
 private readonly DateTimeOffset[] disabledDates =
 [
@@ -114,9 +114,9 @@ private readonly DateTimeOffset[] disabledDates =
 </style>
 
 
-<BitDateRangePicker HighlightedDates=""highlightedDates"" />
+<BitDateRangePicker AriaLabel=""Range with highlighted dates"" HighlightedDates=""highlightedDates"" />
 
-<BitDateRangePicker GetDayClass=""@(date => date.DayOfWeek == DayOfWeek.Friday ? ""custom-friday"" : null)"" />";
+<BitDateRangePicker AriaLabel=""Range with Fridays marked"" GetDayClass=""@(date => date.DayOfWeek == DayOfWeek.Friday ? ""custom-friday"" : null)"" />";
     private readonly string example5CsharpCode = @"
 private readonly DateTimeOffset[] highlightedDates =
 [
@@ -206,7 +206,7 @@ private BitDateRangePickerValue? monthCountValue;";
                     Placeholder=""dd/MM/yyyy - dd/MM/yyyy"" />";
 
     private readonly string example11RazorCode = @"
-<BitDateRangePicker @bind-Value=""@selectedDateRange"" />
+<BitDateRangePicker AriaLabel=""Date range"" @bind-Value=""@selectedDateRange"" />
 <div>From: <b>@selectedDateRange?.StartDate.ToString()</b></div>
 <div>To: <b>@selectedDateRange?.EndDate.ToString()</b></div>";
     private readonly string example11CsharpCode = @"
@@ -290,7 +290,7 @@ private void LogClose() => Log(""OnClose"");";
                     Culture=""CultureInfoHelper.GetFaIrCultureWithFingilishNames()"" />";
 
     private readonly string example15RazorCode = @"
-<BitDateRangePicker @bind-Value=""@timeZoneDateRange1"" ShowTimePicker />
+<BitDateRangePicker AriaLabel=""Range in the local time zone"" @bind-Value=""@timeZoneDateRange1"" ShowTimePicker />
 <div>Selected date range: from @(timeZoneDateRange1?.StartDate?.ToString() ?? ""-"") to @(timeZoneDateRange1?.EndDate?.ToString() ?? ""-"")</div>
 
 @{
@@ -304,7 +304,7 @@ private void LogClose() => Log(""OnClose"");";
 
 @if (timeZoneInfo is not null) {
     <div>""@timeZoneInfo.Id"" TimeZone:</div><br/>
-    <BitDateRangePicker TimeZone=""timeZoneInfo"" @bind-Value=""@timeZoneDateRange2"" ShowTimePicker />
+    <BitDateRangePicker AriaLabel=""Range in the chosen time zone"" TimeZone=""timeZoneInfo"" @bind-Value=""@timeZoneDateRange2"" ShowTimePicker />
     <div>Selected date range: from @(timeZoneDateRange2?.StartDate?.ToString() ?? ""-"") to @(timeZoneDateRange2?.EndDate?.ToString() ?? ""-"")</div>
 }";
     private readonly string example15CsharpCode = @"
@@ -388,7 +388,7 @@ private CultureInfo culture = CultureInfo.CurrentUICulture;";
 <EditForm Model=""validationModel"" OnValidSubmit=""HandleValidSubmit"" OnInvalidSubmit=""HandleInvalidSubmit"">
     <DataAnnotationsValidator />
 
-    <BitDateRangePicker @bind-Value=""validationModel.DateRange"" ShowValidationMessage />
+    <BitDateRangePicker Label=""Date range"" @bind-Value=""validationModel.DateRange"" ShowValidationMessage />
 
     <BitButton ButtonType=""BitButtonType.Submit"">Submit</BitButton>
     <BitButton ButtonType=""BitButtonType.Reset"" Variant=""BitVariant.Outline""
@@ -655,7 +655,7 @@ private readonly IBitComponentParams[] dateRangePickerParams =
         z-index: 1;
         padding: 0;
         font-size: 1rem;
-        color: darkgray;
+        color: dimgray;
         position: absolute;
         transform-origin: top left;
         transform: translate(0, 22px) scale(1);
@@ -770,12 +770,12 @@ private readonly IBitComponentParams[] dateRangePickerParams =
 </style>
 
 
-<BitDateRangePicker Style=""margin: 1rem; box-shadow: dodgerblue 0 0 1rem;"" />
+<BitDateRangePicker AriaLabel=""Styled range"" Style=""margin: 1rem; box-shadow: dodgerblue 0 0 1rem;"" />
 
-<BitDateRangePicker Class=""custom-class"" />
+<BitDateRangePicker AriaLabel=""Classed range"" Class=""custom-class"" />
 
 
-<BitDateRangePicker ShowTimePicker
+<BitDateRangePicker AriaLabel=""Date and time range"" ShowTimePicker
                     Styles=""@(new() { Root = ""margin-inline: 1rem;"",
                                       Focused = ""--focused-background: #b2b2b25a;"",
                                       Input = ""padding: 0.5rem;"",
@@ -829,5 +829,5 @@ private readonly IBitComponentParams[] dateRangePickerParams =
 private BitDateRangePickerValue? classesValue;";
 
     private readonly string example28RazorCode = @"
-<BitDateRangePicker Dir=""BitDir.Rtl"" />";
+<BitDateRangePicker AriaLabel=""بازه تاریخ"" Dir=""BitDir.Rtl"" />";
 }

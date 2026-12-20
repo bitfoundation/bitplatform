@@ -1029,4 +1029,9 @@ public partial class BitButton : BitComponentBase
             await _dotnetObj.DisposeAfterAsync(() => _js.BitDraggablesDisable(_Id));
         }
     }
+
+
+
+    // Draggables.ts finds the button by its id, while it is draggable and on the render that turns that off.
+    internal override bool _NeedsRootId => Draggable || _draggableEnabled;
 }

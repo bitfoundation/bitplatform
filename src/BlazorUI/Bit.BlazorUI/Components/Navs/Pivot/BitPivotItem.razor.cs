@@ -256,4 +256,9 @@ public partial class BitPivotItem : BitComponentBase
 
         await base.DisposeAsync(disposing);
     }
+
+
+
+    // The pivot's panel is labelled by the item (aria-labelledby), and the order of the items is read off their ids.
+    internal override bool _NeedsRootId => true;
 }

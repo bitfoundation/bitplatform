@@ -4,7 +4,7 @@
 @* The root carries no role of its own: it holds the tablist and the tabpanel, and any role here
    would sit between the two and break the association the WAI-ARIA tabs pattern relies on. *@
 <div @ref="RootElement" @attributes="HtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
      dir="@Dir.ToHtmlDir()">
@@ -55,6 +55,22 @@
                  class="bit-pvt-hct @Classes?.Header">
                 @ChildContent
             </div>
+
+            @if (_selectedItem is not null && CanDismissItem(_selectedItem))
+            {
+                @* The dismiss affordance of a tab is drawn for the pointer alone (see BitPivotItem), and the Delete key
+                   of its aria-keyshortcuts needs a keyboard, which a screen reader on a phone or a tablet does not
+                   have. So the selected tab's dismiss is also a real button: beside the tablist rather than inside
+                   it, since a tablist owns tabs and nothing else, out of sight, since the tab already shows its own
+                   affordance, and out of the tab order, since the keyboard has the Delete key. Swiping from the tab
+                   lands on it. *@
+                <button type="button"
+                        tabindex="-1"
+                        aria-label="@GetDismissAriaLabel(_selectedItem)"
+                        aria-controls="@_selectedItem._Id"
+                        @onclick="HandleSelectedItemDismissClick"
+                        class="bit-pvt-sdb"></button>
+            }
 
             @if (OverflowBehavior is BitPivotOverflowBehavior.Menu)
             {

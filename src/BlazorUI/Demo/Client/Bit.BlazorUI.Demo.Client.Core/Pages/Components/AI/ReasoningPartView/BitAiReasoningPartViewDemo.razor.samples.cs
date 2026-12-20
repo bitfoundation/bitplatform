@@ -142,7 +142,7 @@ private readonly BitAiReasoningPartViewParams[] reasoningPartViewParams =
 
 <BitAiReasoningPartView Part=""finishedReasoning""
                         Styles=""@(new() { Icon = ""color: goldenrod;"",
-                                          Title = ""color: goldenrod; font-style: italic;"",
+                                          Title = ""color: #8a6510; font-style: italic;"",
                                           Body = ""padding: 0.5rem; border-radius: 0.5rem; background-color: #fef3c7; color: #78350f;"" })"" />
 
 <BitAiReasoningPartView Part=""finishedReasoning""

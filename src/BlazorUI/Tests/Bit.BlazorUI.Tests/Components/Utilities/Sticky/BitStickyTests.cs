@@ -131,6 +131,8 @@ public class BitStickyTests : BunitTestContext
         var component = RenderComponent<BitSticky>(parameters =>
         {
             parameters.Add(p => p.Id, id);
+            // The id rendered when none is given is the unique one, once AutoId asks for it.
+            parameters.Add(p => p.AutoId, true);
         });
 
         var expectedId = id.HasValue() ? id : component.Instance.UniqueId.ToString();

@@ -46,7 +46,7 @@ public partial class _BitMenuButtonItemDemo
     private static List<BitMenuButtonItem> itemStyleClassItems =
     [
         new() { Text = "Item A (Default)", Key = "A", IconName = BitIconName.Emoji, Style = "color: brown"  },
-        new() { Text = "Item C (Styled)", Key = "B", IconName = BitIconName.Emoji, Style = "color: tomato; border-color: brown; background-color: peachpuff;" },
+        new() { Text = "Item C (Styled)", Key = "B", IconName = BitIconName.Emoji, Style = "color: #b31b00; border-color: brown; background-color: peachpuff;" },
         new() { Text = "Item B (Classed)", Key = "C", IconName = BitIconName.Emoji2, Class = "custom-item" }
     ];
 

@@ -208,6 +208,8 @@ public class BitAppShellTests : BunitTestContext
         var component = RenderComponent<BitAppShell>(parameters =>
         {
             parameters.Add(p => p.Id, id);
+            // The id rendered when none is given is the unique one, once AutoId asks for it.
+            parameters.Add(p => p.AutoId, true);
         });
 
         var root = component.Find(".bit-ash");
@@ -2645,7 +2647,7 @@ public class BitAppShellTests : BunitTestContext
         // The second one sets its own values, which must not be overwritten - an own false included.
         Assert.IsFalse(roots[1].ClassList.Contains("bit-ash-nin"));
         Assert.IsTrue(mains[1].ClassList.Contains("own-main"));
-        Assert.IsFalse(mains[1].ClassList.Contains("cascaded-main"));
+        StringAssert.Contains(mains[1].GetAttribute("class"), "cascaded-main own-main");
         Assert.IsFalse(mains[1].ClassList.Contains("bit-ash-nsc"));
         Assert.IsTrue(mains[1].ClassList.Contains("bit-ash-smt"));
         StringAssert.Contains(mains[1].GetAttribute("style"), "scroll-padding:1rem");

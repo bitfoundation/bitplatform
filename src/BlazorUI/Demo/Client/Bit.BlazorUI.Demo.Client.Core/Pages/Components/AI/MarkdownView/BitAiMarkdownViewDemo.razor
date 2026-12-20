@@ -30,7 +30,7 @@
             tree of <b>BitAiMarkdownBlock</b> and <b>BitAiMarkdownInline</b> nodes (see the tables below) an app can read as well.
             For text that is still arriving, use <BitLink Href="/components/ai/streamingmarkdown">BitAiStreamingMarkdown</BitLink>,
             which parses incrementally and renders through this view. Fenced code is drawn by a
-            <BitLink Href="/components/ai/codeblockview">BitAiCodeBlockView</BitLink>, whose page lists the highlighted languages
+            <BitLink Underlined Href="/components/ai/codeblockview">BitAiCodeBlockView</BitLink>, whose page lists the highlighted languages
             and how to add one, and resolved citation markers by a <BitLink Href="/components/ai/citationmarker">BitAiCitationMarker</BitLink>. The registered renderers (<b>BitAiRendererRegistry</b>) are a
             singleton: register them once, at startup, with <b>ConfigureRenderers</b> of <b>AddBitBlazorUIAIServices</b>.
         </BitText>
@@ -58,9 +58,9 @@
         <DemoExample Title="Blocks" RazorCode="@example2RazorCode" CsharpCode="@example2CsharpCode" Id="example2">
             <div>
                 Tables, their columns aligned by the delimiter row (<b>:---</b> start, <b>:---:</b> centre, <b>---:</b> end - see
-                <BitLink Href="#column-alignment-enum">BitAiColumnAlignment</BitLink>) and scrolling in their own frame; block
+                <BitLink Underlined Href="#column-alignment-enum">BitAiColumnAlignment</BitLink>) and scrolling in their own frame; block
                 quotes; task lists, whose checkboxes show what the model wrote and cannot be changed; thematic breaks; and fenced
-                code - every fenced block is a <BitLink Href="/components/ai/codeblockview">BitAiCodeBlockView</BitLink> with its
+                code - every fenced block is a <BitLink Underlined Href="/components/ai/codeblockview">BitAiCodeBlockView</BitLink> with its
                 header, copy button and highlighting in the language of its fence.
             </div>
             <br />
@@ -201,7 +201,7 @@
                 Turn each off to see what it reads: the text it covers stays as written. The view here is handed the
                 <b>Citations</b> of the Citations example, so <b>[1]</b> is a chip while <b>CitationMarkers</b> is on.
                 <b>HideDanglingDelimiters</b> only matters while text streams (see the Markdown options of
-                <BitLink Href="/components/ai/streamingmarkdown">AiStreamingMarkdown</BitLink>), and
+                <BitLink Underlined Href="/components/ai/streamingmarkdown">AiStreamingMarkdown</BitLink>), and
                 <b>AllowRawHtml</b> is shown under Untrusted content above.
             </div>
             <br />
@@ -268,7 +268,7 @@
             <BitParams Parameters="markdownParams">
                 <BitAiMarkdownView Document="paramsDocument" />
                 <br />
-                <BitAiMarkdownView Document="paramsDocument" Styles="@(new() { Link = "color: mediumseagreen;" })" />
+                <BitAiMarkdownView Document="paramsDocument" Styles="@(new() { Link = "color: #27764a;" })" />
             </BitParams>
         </DemoExample>
 
@@ -287,7 +287,7 @@
                 <BitAiMarkdownView Document="styleDocument" Class="custom-class" />
                 <br />
                 <BitAiMarkdownView Document="styleDocument"
-                                   Styles="@(new() { Heading = "color: tomato;", InlineCode = "color: tomato;", Quote = "font-style: italic;" })" />
+                                   Styles="@(new() { Heading = "color: #b33a1a;", InlineCode = "color: #b33a1a;", Quote = "font-style: italic;" })" />
                 <br />
                 <BitAiMarkdownView Document="styleDocument"
                                    Classes="@(new() { Root = "custom-root", Link = "custom-link", ListItem = "custom-item" })" />

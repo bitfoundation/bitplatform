@@ -3518,7 +3518,7 @@ public partial class BitCommandPalette : BitComponentBase
         if (_scrollLocked || Inline) return;
 
         _scrollLocked = true;
-        _scrollLockKey = _Id;
+        _scrollLockKey = UniqueId;
         try
         {
             await _js.BitUtilsLockScroll(_scrollLockKey);
@@ -3533,7 +3533,7 @@ public partial class BitCommandPalette : BitComponentBase
         if (_scrollLocked is false) return;
 
         _scrollLocked = false;
-        var key = _scrollLockKey ?? _Id;
+        var key = _scrollLockKey ?? UniqueId;
         _scrollLockKey = null;
         try
         {

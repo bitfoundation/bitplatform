@@ -229,7 +229,7 @@ public class BitActionButtonTests : BunitTestContext
         // aria-describedby takes an id, never the text itself: the description lives in a visually hidden
         // sibling the attribute points at, so it is read after the name without becoming part of it.
         var describedBy = button.GetAttribute("aria-describedby");
-        Assert.AreEqual($"{button.Id}-dsc", describedBy);
+        Assert.AreEqual($"{component.Instance.UniqueId}-dsc", describedBy);
 
         var description = component.Find($"[id='{describedBy}']");
         Assert.AreEqual(ariaDescription, description.TextContent);

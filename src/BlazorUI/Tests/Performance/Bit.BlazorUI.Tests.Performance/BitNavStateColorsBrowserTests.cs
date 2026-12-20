@@ -65,10 +65,12 @@ public class BitNavStateColorsBrowserTests : PerformanceTestBase
     {
         await Open(Page);
 
+        // The description of an item drawn on a fill is the secondary foreground: the tertiary one it has at rest falls
+        // short of the contrast a 12px text needs on the selected grey.
         await AssertParts(Page, "plain", Selected,
             await Resolve(Page, "plain", "var(--bit-clr-fg-pri)"),
             await Resolve(Page, "plain", "var(--bit-clr-pri)"),
-            await Resolve(Page, "plain", "var(--bit-clr-fg-ter)"));
+            await Resolve(Page, "plain", "var(--bit-clr-fg-sec)"));
     }
 
     [TestMethod]
@@ -254,7 +256,7 @@ public class BitNavStateColorsBrowserTests : PerformanceTestBase
         await AssertParts(Page, "plain", Selected,
             await Resolve(Page, "plain", "var(--bit-clr-fg-pri)"),
             await Resolve(Page, "plain", "var(--bit-clr-pri)"),
-            await Resolve(Page, "plain", "var(--bit-clr-fg-ter)"));
+            await Resolve(Page, "plain", "var(--bit-clr-fg-sec)"));
         await AssertBackground(Page, "plain", Selected,
             await ResolveBackground(Page, "plain", "color-mix(in srgb, var(--bit-clr-fg-pri) 8%, var(--bit-clr-bg-pri-active))"));
         await AssertBackgroundIsNot(Page, "plain", Selected,

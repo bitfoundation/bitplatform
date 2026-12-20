@@ -73,7 +73,7 @@
 @if (Inline)
 {
     <span @ref="RootElement" @attributes="@HtmlAttributes"
-          id="@_Id"
+          id="@_RootId"
           style="@StyleBuilder.Value"
           class="@ClassBuilder.Value"
           dir="@Dir.ToHtmlDir()"
@@ -84,7 +84,7 @@
 else
 {
     <div @ref="RootElement" @attributes="@HtmlAttributes"
-         id="@_Id"
+         id="@_RootId"
          style="@StyleBuilder.Value"
          class="@ClassBuilder.Value"
          dir="@Dir.ToHtmlDir()"

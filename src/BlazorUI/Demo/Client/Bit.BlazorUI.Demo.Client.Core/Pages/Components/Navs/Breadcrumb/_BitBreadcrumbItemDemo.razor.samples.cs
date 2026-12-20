@@ -216,8 +216,8 @@ private readonly List<BitBreadcrumbItem> BreadcrumbItemTemplateItems =
     new()
     {
         Text = ""Item 2"", Href = ""/components/breadcrumb"",
-        Template = (item => @<div style=""color:goldenrod"">@item.Text</div>),
-        OverflowTemplate = (item => @<div style=""color:goldenrod;text-decoration:underline;"">@item.Text</div>)
+        Template = (item => @<div style=""color:#8b6914"">@item.Text</div>),
+        OverflowTemplate = (item => @<div style=""color:#8b6914;text-decoration:underline;"">@item.Text</div>)
     },
     new()
     {
@@ -433,7 +433,7 @@ private readonly List<BitBreadcrumbItem> BreadcrumbItems =
     }
 
     .custom-item {
-        color: #e03131;
+        color: #b02525;
 
         &:hover {
             color: #c92a2a;
@@ -442,19 +442,19 @@ private readonly List<BitBreadcrumbItem> BreadcrumbItems =
     }
 
     .custom-item-1 {
-        color: #2f9e44;
+        color: #237a34;
 
         &:hover {
-            color: #2b8a3e;
+            color: #1b5e27;
             background: transparent;
         }
     }
 
     .custom-item-2 {
-        color: #e67700;
+        color: #a85600;
 
         &:hover {
-            color: #d9480f;
+            color: #8a3a0b;
             background: transparent;
         }
     }
@@ -485,7 +485,7 @@ private readonly List<BitBreadcrumbItem> BreadcrumbItems =
                Classes=""@(new() { Item = ""custom-item"", SelectedItem = ""custom-selected-item"" })"" />
 
 <BitBreadcrumb Items=""BreadcrumbItems""
-               Styles=""@(new() { Item = ""color: green;"", SelectedItem = ""color: lightseagreen; text-shadow: lightseagreen 0 0 1rem;"" })"" />
+               Styles=""@(new() { Item = ""color: green;"", SelectedItem = ""color: #006b65; text-shadow: #006b65 0 0 1rem;"" })"" />
 
 
 <BitBreadcrumb Items=""BreadcrumbItems""
@@ -515,10 +515,10 @@ private readonly List<BitBreadcrumbItem> BreadcrumbItemsWithClass =
 
 private readonly List<BitBreadcrumbItem> BreadcrumbItemsWithStyle =
 [
-    new() { Text = ""Item 1"", Href = ""/components/breadcrumb"", Style = ""color: dodgerblue; text-shadow: dodgerblue 0 0 1rem;"" },
-    new() { Text = ""Item 2"", Href = ""/components/breadcrumb"", Style = ""color: aqua; text-shadow: aqua 0 0 1rem;"" },
-    new() { Text = ""Item 3"", Href = ""/components/breadcrumb"", Style = ""color: dodgerblue; text-shadow: dodgerblue 0 0 1rem;"" },
-    new() { Text = ""Item 4"", Href = ""/components/breadcrumb"", Style = ""color: aqua; text-shadow: aqua 0 0 1rem;"", IsSelected = true }
+    new() { Text = ""Item 1"", Href = ""/components/breadcrumb"", Style = ""color: #0d5aa7; text-shadow: #0d5aa7 0 0 1rem;"" },
+    new() { Text = ""Item 2"", Href = ""/components/breadcrumb"", Style = ""color: #006b6b; text-shadow: #006b6b 0 0 1rem;"" },
+    new() { Text = ""Item 3"", Href = ""/components/breadcrumb"", Style = ""color: #0d5aa7; text-shadow: #0d5aa7 0 0 1rem;"" },
+    new() { Text = ""Item 4"", Href = ""/components/breadcrumb"", Style = ""color: #006b6b; text-shadow: #006b6b 0 0 1rem;"", IsSelected = true }
 ];";
 
     private readonly string example17RazorCode = @"

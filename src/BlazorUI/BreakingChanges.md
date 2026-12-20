@@ -18,6 +18,71 @@ only in this file.
 
 ## 11.2.0
 
+### `BitParams` cascades the params objects of the packages through its scope ([#15895](https://github.com/bitfoundation/bitplatform/issues/15895))
+
+`BitParams` used to cascade every params object it holds as a cascading value of its type, named after it
+(`BitButtonParams.ParamName`, ...), each merged with the one of the `BitParams` around it on every render. Now it
+cascades a `BitParamsScope` under each of those names instead, and each component takes its own params object from it
+the first time it asks: an object no component reads is never merged, and one handed in a `BitDeferredParams` is never
+made.
+
+The components of the packages take theirs as before, and so does a component of your own reading a params type of your
+own (`[CascadingParameter(Name = MyParams.ParamName)] MyParams?`): a params object of a type of your own is still
+cascaded as its type, merged. Which of a `BitParams` and a `CascadingValue` of your own named after a params object a
+component takes it from is still decided by which of the two is nearer - except for a params object of the packages
+under a name the `BitParams` starts listing only after its content has rendered: that one reaches the components
+without building them again, so a `CascadingValue` of your own named after it comes first there, wherever it is. List
+the name from the first render (an empty params object will do) to keep the nearer one winning. Listing, or no longer
+listing, a params object of a type of your own builds the content of the `BitParams` again, as listing a new one always
+did: a `CascadingValue` of its type has to be there when a component is created to reach it.
+
+A component of your own that reads a params object of the packages through its cascading parameter
+(`[CascadingParameter(Name = BitButtonParams.ParamName)] BitButtonParams?`), or one handed in a `BitDeferredParams`,
+gets nothing from a `BitParams` now. Take the scope and ask it:
+
+```csharp
+[CascadingParameter] public BitParamsScope? ParamsScope { get; set; }
+
+private BitButtonParams? ButtonParams => ParamsScope?.Get<BitButtonParams>(BitButtonParams.ParamName);
+```
+
+### `BitEmbed`'s placeholder is named by what its template says ([#15847](https://github.com/bitfoundation/bitplatform/issues/15847))
+
+Given no `PlaceholderAriaLabel`, the click-to-load button of a `BitEmbed` with a `PlaceholderTemplate` used to carry
+`aria-label="Load {Title}"`, which replaced whatever text the template showed: a "Play video" on the button was not
+part of its name, so speech input saying it did not reach the button (WCAG 2.5.3, Label in Name). Now the button
+carries no `aria-label` and is named by its content: the template's text, then the "Load {Title}" in a visually hidden
+`<span class="bit-emb-lbl">` - `Play video Load Getting started`, or `Load Getting started` for a template that is a
+picture alone. A `PlaceholderAriaLabel` still names the button by itself, as before.
+
+A test or a script that finds the button by `[aria-label="Load ..."]` finds nothing now: find it by its role and name
+(`GetByRole(AriaRole.Button, new() { Name = "Load Getting started" })` matches either name), or by `.bit-emb-plh`. A
+`PlaceholderAriaLabel` you set has to hold the words your template shows.
+
+### A component given no `Id` renders no id on its root unless it needs one, or `AutoId` asks for it ([#15783](https://github.com/bitfoundation/bitplatform/issues/15783))
+
+Every component used to render its `UniqueId` as the id of its root element whenever no `Id` was given, so a page of
+2,000 components made and carried 2,000 ids nothing read. Now the root element renders:
+
+- the `Id` you give it, as before;
+- else its `UniqueId`, where the component needs it to work (its script or its parts look the root up by id - a
+  dropdown, a dialog, a callout, a tooltip, a draggable button, ...) or where the new `AutoId` parameter asks for it;
+- else no id at all.
+
+`UniqueId` itself is unchanged: it is still unique, still the same for the life of the component, and still made the
+first time something reads it. Nothing changes for a component you give an `Id`.
+
+Code that looks the root element up by the `UniqueId` it read off a component (`document.getElementById(...)`, a
+`#...` selector, an `aria-*` reference to it) now finds nothing. Give that component an `Id`, or set `AutoId="true"`
+on it, or bring the old behaviour back for every component at once:
+
+```csharp
+builder.Services.AddBitBlazorUIServices(options => options.AutoId = true);
+```
+
+(or `BitComponentBase.DefaultAutoId = true;` at startup). A component's `Bit*Params` object (`BitButtonParams`, ...)
+cascaded through `BitParams` can set `AutoId` for the components it reaches, as it does `Dir` or `Disabled`.
+
 ### The components' own `[JSInvokable]` callbacks take arrays and records as a `JsonElement` ([#15740](https://github.com/bitfoundation/bitplatform/issues/15740))
 
 JS interop serializes with reflection, which in an app published with Native AOT has no converter for an array of

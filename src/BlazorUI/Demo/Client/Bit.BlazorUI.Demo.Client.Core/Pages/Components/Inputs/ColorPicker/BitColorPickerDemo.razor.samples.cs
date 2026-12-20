@@ -337,7 +337,7 @@ private string cascadedSmallColor = ""rgba(126,74,226,1)"";";
                 ErrorMessageAriaLabel=""Your plan does not include custom theme colors. Upgrade to use them."">
     <ErrorMessageTemplate>
         Your plan does not include custom theme colors.
-        <BitLink Href=""https://bitplatform.dev"" Target=""_blank"">Upgrade</BitLink>
+        <BitLink Underlined Href=""https://bitplatform.dev"" Target=""_blank"">Upgrade</BitLink>
     </ErrorMessageTemplate>
 </BitColorPicker>";
     private readonly string example13CsharpCode = @"

@@ -336,7 +336,7 @@ private readonly List<Order> iconCustoms =
     private readonly string example6RazorCode = @"
 <style>
     .custom-label {
-        color: red;
+        color: #c00000;
         font-size: 18px;
         font-weight: bold;
     }
@@ -390,7 +390,7 @@ private readonly List<Order> basicCustoms =
     }
 
     .custom-container.selected {
-        color: #C66;
+        color: #B33;
     }
 
     .custom-container.selected .custom-circle {
@@ -487,7 +487,7 @@ protected override void OnInitialized()
             ItemValue = ""Day"",
             Fragment = (item => @<div class=""custom-container @(itemTemplateValue2 == item.ItemValue ? ""selected"" : """")"">
                                      <div class=""custom-circle"" />
-                                     <span style=""color:red"">@item.Name</span>
+                                     <span style=""color:#c00000"">@item.Name</span>
                                  </div>)
         },
         new()
@@ -521,12 +521,12 @@ protected override void OnInitialized()
 <BitChoiceGroup Label=""One-way"" Value=""@oneWayValue""
                 Items=""basicCustoms""
                 NameSelectors=""@(new() { Text = { Name = nameof(Order.Name) }, Value = { Name = nameof(Order.ItemValue) } })"" />
-<BitTextField @bind-Value=""oneWayValue"" />
+<BitTextField AriaLabel=""One-way value"" @bind-Value=""oneWayValue"" />
 
 <BitChoiceGroup Label=""Two-way"" @bind-Value=""twoWayValue""
                 Items=""basicCustoms""
                 NameSelectors=""@(new() { Text = { Selector = i => i.Name }, Value = { Selector = i => i.ItemValue } })"" />
-<BitTextField @bind-Value=""twoWayValue"" />";
+<BitTextField AriaLabel=""Two-way value"" @bind-Value=""twoWayValue"" />";
     private readonly string example8CsharpCode = @"
 private string oneWayValue = ""A"";
 private string twoWayValue = ""A"";
@@ -1503,7 +1503,7 @@ private readonly List<Order> iconCustoms =
     private readonly string example26RazorCode = @"
 <style>
     .custom-class {
-        color: dodgerblue;
+        color: #0d5aa7;
         margin-inline: 16px;
         text-shadow: dodgerblue 0 0 8px;
     }
@@ -1547,7 +1547,7 @@ private readonly List<Order> iconCustoms =
 <BitChoiceGroup Label=""Styled ChoiceGroup""
                 Items=""basicCustoms""
                 DefaultValue=""basicCustoms[1].ItemValue""
-                Style=""margin-inline: 16px; color:lightseagreen; text-shadow: lightseagreen 0 0 8px;""
+                Style=""margin-inline: 16px; color:#006b65; text-shadow: lightseagreen 0 0 8px;""
                 NameSelectors=""@(new() { Text = { Name = nameof(Order.Name) }, Value = { Name = nameof(Order.ItemValue) } })"" />
 
 <BitChoiceGroup Label=""Classed ChoiceGroup""

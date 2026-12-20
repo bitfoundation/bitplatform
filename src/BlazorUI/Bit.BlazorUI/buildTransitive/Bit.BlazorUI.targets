@@ -8,7 +8,9 @@
     https://blazorui.bitplatform.dev/trimming
 
     The packages ship their JavaScript and CSS as bundles an app links once - bit.blazorui.js, bit.blazorui.css (and its
-    Fluent variants), bit.blazorui.extras.js / .css, bit.blazorui.ai.js / .css, bit.blazorui.legacy.js / .css, bit.blazorui.icons.css - and, beside
+    Fluent variants), bit.blazorui.extras.js / .css, bit.blazorui.ai.js / .css, bit.blazorui.legacy.js / .css,
+    bit.blazorui.icons.css, bit.blazorui.icons.fluent.css, bit.blazorui.icons.material.css,
+    bit.blazorui.icons.phosphor.css, bit.blazorui.icons.fontawesome.css, bit.blazorui.icons.bootstrap.css - and, beside
     them, the pieces those bundles are made of: one per TypeScript file and one per component stylesheet. A trimmed
     publish puts each bundle back together from only the pieces the app can use, under the same name and URL, so the
     <script> and <link> tags stay exactly as they are. A build - and dotnet run and dotnet watch, which run on one - is
@@ -65,20 +67,28 @@
                                  Legacy package's pdf.js, quill, chart.js and marked, the Extras' Leaflet and OpenLayers
                                  loaders and its flag images - wherever nothing the app can run asks for them: the code
                                  loading one names its folder (_content/Bit.BlazorUI.Legacy/pdf.js/), and so does markup
-                                 of the app's own that links one. They are never downloaded unless asked for, so this
-                                 is the size of the publish, not of a page. Default: BitBlazorUITrimAssets.
-      BitBlazorUITrimIcons       Trim bit.blazorui.icons.css (Bit.BlazorUI.Icons), and the icon font it loads, down to the
-                                 glyphs of the icons the app uses. Default: false, whatever the switches above say - an
-                                 app that reads icon names out of data (a menu from a database, a user's choice) names
-                                 them nowhere in its code.
+                                 of the app's own that links one. And the icon stylesheets of Bit.BlazorUI.Icons the app
+                                 links none of (bit.blazorui.icons.css, .fluent.css, .material.css, ...), with their
+                                 fonts: one is kept where the app's markup or code names its file or its bit-icons value
+                                 (bit-icons="fluent"). They are never downloaded unless asked for, so for a page this is
+                                 the size of the publish - but a PWA that works offline installs every file its service
+                                 worker lists, and these are not listed. Default: BitBlazorUITrimAssets.
+      BitBlazorUITrimIcons       Trim the icon stylesheets of Bit.BlazorUI.Icons - bit.blazorui.icons.css, and
+                                 bit.blazorui.icons.fluent.css, .material.css, .phosphor.css, .fontawesome.css and
+                                 .bootstrap.css, which re-draw the same icons under bit-icons="<set>" - and the font each
+                                 one loads, down to the glyphs of the icons the app uses.
+                                 Default: false, whatever the switches above say - an app that reads icon names out of
+                                 data (a menu from a database, a user's choice) names them nowhere in its code.
                                  true      The glyphs whose names appear in the app's code and markup, and the ones
                                            <BitBlazorUIIcon> lists. Turn it on where every icon is named in code.
                                  Explicit  Exactly the glyphs <BitBlazorUIIcon> lists, nothing read off the app: for an app
                                            whose icons the code does not show (names from data, glyphs its own
                                            stylesheets draw from the font by codepoint). The list is all it goes on, so
                                            it trims the icons with none of the signals below - with no list, no icon.
-      BitBlazorUITrimIconFont    How the icon font (fonts/FabMDL2.4.66.woff2) is cut down to the glyphs kept, wherever
-                                 BitBlazorUITrimIcons is on.
+      BitBlazorUITrimIconFont    How the icon fonts (fonts/FabMDL2.4.66.woff2, fonts/FluentSystemIcons-Resizable.*.woff2,
+                                 fonts/MaterialSymbolsOutlined.*.woff2, fonts/Phosphor-Regular.*.woff2,
+                                 fonts/FAFree.*.woff2, fonts/bootstrap-icons.*.woff2) are cut down to the glyphs kept,
+                                 wherever BitBlazorUITrimIcons is on.
                                  Auto      (default) On Node.js - fonttools, which writes the smallest font - and where
                                            that fails (no Node.js, no network for its first download), on .NET.
                                  Node      On Node.js alone: fonttools' pyftsubset (@web-alchemy/fonttools on Pyodide),
@@ -133,14 +143,17 @@
                                  every project it references, are read, and so are the string literals of its assemblies),
                                  or markup of the app's own using a component's classes without the component. A script
                                  comes with every script it uses; a component stylesheet comes alone - name the component
-                                 in <BitBlazorUIComponent> for everything it needs. A name that is neither fails the
-                                 publish.
+                                 in <BitBlazorUIComponent> for everything it needs. Or an icon stylesheet of
+                                 Bit.BlazorUI.Icons (bit.blazorui.icons.fluent.css), kept with its font where the app
+                                 links it by a name its code does not hold (put together at run time). A name that is
+                                 none of these fails the publish.
 
       <BitBlazorUIIcon Include="Add;Delete;U+E8FB" />
                                  Glyphs kept whatever the code says, with BitBlazorUITrimIcons on - the icon names that
                                  come from data, and the glyphs a stylesheet of the app's own draws from the font by
-                                 codepoint, which it names as the stylesheet writes it (U+E8FB, \E8FB or 0xE8FB). With
-                                 BitBlazorUITrimIcons Explicit, the whole of the glyphs kept.
+                                 codepoint, which it names as the stylesheet writes it (U+E8FB, \E8FB or 0xE8FB) - every
+                                 icon set's glyph at that codepoint. With BitBlazorUITrimIcons Explicit, the whole of the
+                                 glyphs kept.
 
       <BitBlazorUIScanAssembly Include="..." />
                                  Which assemblies BitBlazorUIScan reads. Defaults to this project's own assembly and its

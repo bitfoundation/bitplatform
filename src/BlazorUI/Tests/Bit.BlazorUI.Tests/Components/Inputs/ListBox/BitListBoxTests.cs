@@ -31,6 +31,19 @@ public class BitListBoxTests : BunitTestContext
         com.Find("ul[role=listbox]").KeyDown(new KeyboardEventArgs { Key = key, ShiftKey = shift });
 
     [TestMethod]
+    public void BitListBoxShouldKeepAnIdPassedForTheListbox()
+    {
+        // Nothing of the component reads an id of the listbox, so it writes none over the one the page gives it.
+        var com = RenderComponent<BitListBox<BitListBoxItem<string>, string>>(parameters =>
+        {
+            parameters.Add(p => p.Items, Fruits());
+            parameters.Add(p => p.InputHtmlAttributes, new Dictionary<string, object> { ["id"] = "fruits" });
+        });
+
+        Assert.AreEqual("fruits", com.Find("ul[role=listbox]").Id);
+    }
+
+    [TestMethod]
     public void BitListBoxShouldRenderAListboxOfOptionsWithOneTabStop()
     {
         var com = RenderComponent<BitListBox<BitListBoxItem<string>, string>>(parameters =>

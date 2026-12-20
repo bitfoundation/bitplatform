@@ -59,6 +59,6 @@ public class BitAiMarkdownViewParamsTests : BitAiTestBase
         var root = component.Find(".bit-aimdv");
 
         Assert.IsTrue(root.ClassList.Contains("own-root"));
-        Assert.IsFalse(root.ClassList.Contains("cascaded-root"));
+        StringAssert.Contains(root.GetAttribute("class"), "cascaded-root own-root");
     }
 }

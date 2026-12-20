@@ -5,10 +5,10 @@ public partial class BitDashboardDemo
     private const string Registry = @"
 private static readonly BitDashboardWidgetKind[] kinds =
 [
-    new() { Key = ""revenue"", Title = ""Revenue"", Columns = 2, Template = w => b => b.AddContent(0, ""$48,200 this month"") },
-    new() { Key = ""orders"", Title = ""Orders"", Template = w => b => b.AddContent(0, ""1,284 orders"") },
-    new() { Key = ""visitors"", Title = ""Visitors"", Rows = 2, Template = w => b => b.AddContent(0, ""32,904 visitors"") },
-    new() { Key = ""tasks"", Title = ""Tasks"", Limits = new() { MaxColumns = 2, MaxRows = 1 }, Template = w => b => b.AddContent(0, ""7 open tasks"") },
+    new() { Key = ""revenue"", Title = ""Revenue"", Description = ""The money taken this month."", IconName = BitIconName.Money, Columns = 2, Template = w => b => b.AddContent(0, ""$48,200 this month"") },
+    new() { Key = ""orders"", Title = ""Orders"", Description = ""How many orders came in."", IconName = BitIconName.ShoppingCart, Template = w => b => b.AddContent(0, ""1,284 orders"") },
+    new() { Key = ""visitors"", Title = ""Visitors"", Description = ""Who visited the store."", IconName = BitIconName.People, Rows = 2, Template = w => b => b.AddContent(0, ""32,904 visitors"") },
+    new() { Key = ""tasks"", Title = ""Tasks"", Description = ""The tasks still open."", IconName = BitIconName.TaskList, Limits = new() { MaxColumns = 2, MaxRows = 1 }, Template = w => b => b.AddContent(0, ""7 open tasks"") },
 ];
 
 // Two widgets of one kind are two instances: Orders and Returns.
@@ -86,6 +86,106 @@ private readonly IList<BitDashboardWidget> emptyWidgets = [];";
 private readonly IList<BitDashboardWidget> disabledWidgets = Widgets();";
 
     private readonly string example8RazorCode = @"
+<BitToggle @bind-Value=""catalogEditing"" Label=""Customize"" />
+<BitButton Disabled=""@(catalogEditing is false)"" OnClick=""() => catalogOpen = true"">Open the catalog</BitButton>
+<BitDashboard @bind-Widgets=""catalogWidgets""
+              @bind-Editing=""catalogEditing""
+              @bind-CatalogOpen=""catalogOpen""
+              Kinds=""kinds""
+              NewWidgetId=""NewCatalogWidgetId""
+              OnWidgetAdd=""HandleWidgetAdd""
+              OnWidgetRemove=""HandleWidgetRemove"" />
+<div>Last change: @lastCatalogChange</div>";
+    private readonly string example8CsharpCode = Registry + @"
+
+// Visitors starts hidden: the catalog shows it again.
+private IList<BitDashboardWidget> catalogWidgets = [.. Widgets().Select(w => { w.Hidden = w.Id == ""w3""; return w; })];
+private bool catalogEditing = true;
+private bool catalogOpen;
+private int addedCount;
+private string lastCatalogChange = ""none yet"";
+
+private string NewCatalogWidgetId(BitDashboardWidgetKind kind) => $""{kind.Key}-{++addedCount}"";
+
+private void HandleWidgetAdd(BitDashboardWidgetAddEventArgs e) => lastCatalogChange = $""{e.Widget.Id} added"";
+
+// Revenue stays: its remove is canceled.
+private void HandleWidgetRemove(BitDashboardWidgetRemoveEventArgs e)
+{
+    e.Cancel = e.Widget.Kind == ""revenue"";
+    lastCatalogChange = e.Cancel ? $""{e.Widget.Id} cannot be removed"" : $""{e.Widget.Id} removed"";
+}";
+
+    private readonly string example9RazorCode = @"
+<BitDashboard @ref=""layoutDashboard"" @bind-Widgets=""layoutWidgets"" Kinds=""kinds"" EditToggle />
+<div class=""layout-actions"">
+    <BitButton OnClick=""SaveLayout"">Save</BitButton>
+    <BitButton Disabled=""savedLayout is null"" OnClick=""RestoreLayout"">Restore</BitButton>
+    <BitButton Variant=""BitVariant.Outline"" OnClick=""ExportLayout"">Export</BitButton>
+    <BitButton Variant=""BitVariant.Outline"" OnClick=""ImportLayout"">Import</BitButton>
+</div>
+<BitTextField Label=""Layout JSON"" Multiline Rows=""4"" @bind-Value=""layoutJson"" />
+<div>@layoutMessage</div>";
+    private readonly string example9CsharpCode = Registry + @"
+
+private BitDashboard layoutDashboard = default!;
+private IList<BitDashboardWidget> layoutWidgets = Widgets();
+private BitDashboardLayout? savedLayout;
+private string? layoutJson;
+private string? layoutMessage;
+
+private void SaveLayout()
+{
+    savedLayout = layoutDashboard.GetLayout();
+    layoutMessage = ""Saved."";
+}
+
+private async Task RestoreLayout()
+{
+    await layoutDashboard.ApplyLayoutAsync(savedLayout!);
+    layoutMessage = ""Restored."";
+}
+
+private void ExportLayout() => layoutJson = layoutDashboard.ExportLayout();
+
+private async Task ImportLayout()
+{
+    try
+    {
+        await layoutDashboard.ImportLayoutAsync(layoutJson ?? """");
+        layoutMessage = ""Imported."";
+    }
+    catch (Exception e) when (e is System.Text.Json.JsonException or NotSupportedException)
+    {
+        layoutMessage = $""Not imported: {e.Message}"";
+    }
+}";
+
+    private readonly string example10RazorCode = @"
+<div class=""resizable-pane"">
+    <BitDashboard @bind-Widgets=""responsiveWidgets""
+                  Kinds=""kinds""
+                  Columns=""6""
+                  ColumnBreakpoints=""breakpoints"" />
+</div>
+
+<style>
+    .resizable-pane {
+        resize: horizontal;
+        overflow: auto;
+        width: 100%;
+        min-width: 12rem;
+        max-width: 100%;
+        padding: 0.5rem;
+        border: 1px dashed var(--bit-clr-brd-pri);
+    }
+</style>";
+    private readonly string example10CsharpCode = Registry + @"
+
+private IList<BitDashboardWidget> responsiveWidgets = Widgets();
+private readonly BitDashboardBreakpoint[] breakpoints = [new() { Width = 480, Columns = 1 }, new() { Width = 720, Columns = 3 }];";
+
+    private readonly string example11RazorCode = @"
 <style>
     .custom-widget {
         border: 1px dashed var(--bit-clr-brd-pri);
@@ -103,16 +203,16 @@ private readonly IList<BitDashboardWidget> disabledWidgets = Widgets();";
 <BitDashboard @bind-Widgets=""classWidgets""
               Kinds=""kinds""
               Classes=""@(new() { Widget = ""custom-widget"", Title = ""custom-title"" })"" />";
-    private readonly string example8CsharpCode = Registry + @"
+    private readonly string example11CsharpCode = Registry + @"
 
 private IList<BitDashboardWidget> styleWidgets = Widgets();
 private IList<BitDashboardWidget> classWidgets = Widgets();";
 
-    private readonly string example9RazorCode = @"
+    private readonly string example12RazorCode = @"
 <div dir=""rtl"">
     <BitDashboard @bind-Widgets=""rtlWidgets"" Kinds=""rtlKinds"" EditToggle Dir=""BitDir.Rtl"" />
 </div>";
-    private readonly string example9CsharpCode = @"
+    private readonly string example12CsharpCode = @"
 private static readonly BitDashboardWidgetKind[] rtlKinds =
 [
     new() { Key = ""revenue"", Title = ""درآمد"", Columns = 2, Template = w => b => b.AddContent(0, ""۴۸٬۲۰۰ دلار در این ماه"") },

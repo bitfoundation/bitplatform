@@ -150,7 +150,7 @@ public class BitAccentColorSwitcherParamsTests : BunitTestContext
         Assert.AreEqual(1, component.FindAll(".bit-acs-swt").Count);
         Assert.AreEqual("Teal", swatch.GetAttribute("title"));
         Assert.IsTrue(swatch.ClassList.Contains("own-swatch"));
-        Assert.IsFalse(swatch.ClassList.Contains("cascaded-swatch"));
+        StringAssert.Contains(swatch.GetAttribute("class"), "cascaded-swatch own-swatch");
     }
 
     [TestMethod]

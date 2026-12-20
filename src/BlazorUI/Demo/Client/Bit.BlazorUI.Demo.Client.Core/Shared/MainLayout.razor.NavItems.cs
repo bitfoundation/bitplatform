@@ -152,13 +152,14 @@ public partial class MainLayout
             ChildItems =
             [
                 new() { Text = "CascadingValueProvider", Url = "/components/cascadingvalueprovider" },
-                new() { Text = "CodeBlock", Url = "/components/codeblock", AdditionalUrls = ["/components/code-block"], Description = "CodeSnippet, Snippet", Data = "Code, Pre, Copy to clipboard, Copy button, Terminal, Shell, Command, Console, Monospace" },
+                new() { Text = "CodeBlock", Url = "/components/codeblock", AdditionalUrls = ["/components/code-block"], Description = "CodeSnippet, Snippet", Data = "Code, Pre, Syntax highlighting, Copy to clipboard, Copy button, Terminal, Shell, Command, Console, Monospace" },
                 new() { Text = "Element", Url = "/components/element", Description = "DynamicElement, Slot", Data = "Tag, HtmlTag, Polymorphic, CustomElement, WebComponent, Wrapper" },
                 new() { Text = "Embed", Url = "/components/embed", Description = "Iframe, VideoEmbed, ResponsiveEmbed", Data = "YouTube, Vimeo, Video, Map, iframe, Aspect ratio, Responsive video, Click to load, Facade, Lazy" },
                 new() { Text = "FocusOnInvalidSubmit", Url = "/components/focusoninvalidsubmit", Description = "FocusFirstInvalid, ScrollToFirstError", Data = "EditForm, Validation, Submit, aria-invalid, Focus, Invalid field, Error" },
                 new() { Text = "Icon", Url = "/components/icon", Description = "Glyph, Symbol" },
                 new() { Text = "Image", Url = "/components/image", Description = "Img, Picture", Data = "Photo, Figure, Thumbnail, Lazy, Srcset, AspectRatio, Placeholder, Fallback" },
                 new() { Text = "Label",  Url = "/components/label" },
+                new() { Text = "Lazy", Url = "/components/lazy", Description = "InView, RenderOnVisible, Defer", Data = "Lazy render, Lazy load, Deferred rendering, Render on scroll, Viewport, IntersectionObserver, Below the fold, Placeholder" },
                 new() { Text = "Link", Url = "/components/link", Description = "Anchor" },
                 new() { Text = "LongPress", Url = "/components/longpress", AdditionalUrls = ["/components/long-press"], Description = "PressAndHold, TapAndHold", Data = "Long press, Press and hold, Tap and hold, Hold, Touch hold, Context menu on touch, Secondary action, Gesture" },
                 new() { Text = "MediaQuery", Url = "/components/mediaquery", Description = "Breakpoint, Responsive", Data = "matchMedia, Hidden, Show, Hide, useMediaQuery" },
@@ -188,6 +189,7 @@ public partial class MainLayout
                 new() { Text = "CountryPicker", Url = "/components/countrypicker", Description = "CountrySelector, CountrySelect", Data = "Country, Nationality, Country of residence, Billing country, Flag, ISO code", Match = BitNavMatch.Prefix },
                 new() { Text = "Dashboard", Url = "/components/dashboard", Description = "WidgetBoard, WidgetDashboard", Data = "Widgets, Widget registry, Customize, Edit mode, Tiles, Cards, Charts, KPI, Layout, Drag and drop, Resize, Analytics, Admin panel" },
                 new() { Text = "DataGrid", Url = "/components/datagrid", AdditionalUrls = ["/components/data-grid"], Description = "DataTable, TreeGrid, TreeList", Match = BitNavMatch.Prefix },
+                new() { Text = "DiffViewer", Url = "/components/diffviewer", Description = "DiffEditor, Diff, Compare", Data = "Diff viewer, Diff editor, Compare files, Text comparison, Code review, Side by side, Inline diff, Changes, Added, Removed, Git diff, Patch, Unified diff, Monaco diff, Versions, Revisions", AdditionalUrls = ["/components/diff-viewer"] },
                 new() { Text = "ErrorBoundary", Url = "/components/errorboundary" },
                 new() { Text = "Flag", Url = "/components/flag", Description = "Country, CountryFlag" },
                 new() { Text = "FullCalendar", Url = "/components/fullcalendar", Description = "Scheduler, EventCalendar, Planner", Match = BitNavMatch.Prefix },

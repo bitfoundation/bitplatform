@@ -746,6 +746,7 @@ private readonly BitCalloutParams[] calloutParams =
 
     .custom-anchor {
         color: white;
+        --bit-Button-color: white;
         cursor: pointer;
         padding: 8px 16px;
         border-radius: 4px;

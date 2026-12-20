@@ -16,4 +16,24 @@
 
     /// <summary>Tags applied to all children (for mode scoping).</summary>
     [Parameter] public string[]? Tags { get; set; }
+
+
+    private string? _signature;
+
+    // The group is cascaded as a fixed value, so an option whose own parameters did not change is never handed
+    // parameters again when the group's do: the group tells its options instead, and they re-register.
+    internal event Action? Changed;
+
+    protected override void OnParametersSet()
+    {
+        var signature = string.Join('\u001f', Heading, Priority, Tags is null ? null : string.Join(',', Tags));
+        var changed = _signature is not null && _signature != signature;
+
+        _signature = signature;
+
+        if (changed)
+        {
+            Changed?.Invoke();
+        }
+    }
 }

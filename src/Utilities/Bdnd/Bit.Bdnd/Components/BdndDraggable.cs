@@ -14,7 +14,7 @@ namespace Bit.Bdnd;
 /// a <see cref="BdndDragState"/> with the collected props (e.g. <c>IsDragging</c>).
 /// </summary>
 /// <typeparam name="TItem">The type of the dragged item payload.</typeparam>
-public sealed class BdndDraggable<TItem> : ComponentBase, IHandleEvent, IAsyncDisposable, IBdndDragSourceHandler
+public sealed partial class BdndDraggable<TItem> : ComponentBase, IHandleEvent, IAsyncDisposable, IBdndDragSourceHandler
 {
     [CascadingParameter] private BdndDragDropManager? Manager { get; set; }
     [CascadingParameter] private BdndDropTargetScope? TargetScope { get; set; }

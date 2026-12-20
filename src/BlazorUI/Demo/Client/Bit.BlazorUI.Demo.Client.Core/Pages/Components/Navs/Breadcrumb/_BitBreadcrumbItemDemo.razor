@@ -392,7 +392,7 @@
 <DemoExample Title="Style & Class" RazorCode="@example16RazorCode" CsharpCode="@example16CsharpCode" Id="example16">
     <div>
         <b>Style</b>/<b>Class</b> reach the root, an item's own <b>Style</b>/<b>Class</b> reach that item, and
-        <b>Styles</b>/<b>Classes</b> reach every part by name. The <BitLink Href="#css-variables-section">CSS variables</BitLink>
+        <b>Styles</b>/<b>Classes</b> reach every part by name. The <BitLink Underlined Href="#css-variables-section">CSS variables</BitLink>
         inherit: set on <code>:root</code> or an ancestor they re-skin every breadcrumb below it, set in a
         breadcrumb's <b>Style</b> or class just that one - and in every case its overflow menu as well, which keeps
         inheriting from the breadcrumb while it is open at the end of the body. They restyle the default, not a
@@ -418,7 +418,7 @@
                            Classes="@(new() { Item = "custom-item", SelectedItem = "custom-selected-item" })" />
             <br />
             <BitBreadcrumb Items="BreadcrumbItems"
-                           Styles="@(new() { Item = "color: green;", SelectedItem = "color: lightseagreen; text-shadow: lightseagreen 0 0 1rem;" })" />
+                           Styles="@(new() { Item = "color: green;", SelectedItem = "color: #006b65; text-shadow: #006b65 0 0 1rem;" })" />
         </div>
         <div>
             <div>CSS variables</div>
@@ -454,8 +454,8 @@
         new()
         {
             Text = "Item 2", Href = "/components/breadcrumb",
-            Template = (item => @<div style="color:goldenrod">@item.Text</div>),
-            OverflowTemplate = (item => @<div style="color:goldenrod;text-decoration:underline;">@item.Text</div>)
+            Template = (item => @<div style="color:#8b6914">@item.Text</div>),
+            OverflowTemplate = (item => @<div style="color:#8b6914;text-decoration:underline;">@item.Text</div>)
         },
         new()
         {

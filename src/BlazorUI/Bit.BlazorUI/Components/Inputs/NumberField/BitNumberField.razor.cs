@@ -43,14 +43,14 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     private bool? _registeredSelectOnFocus;
     private bool _plainTextSwappedInBrowser;
     private string _inputMode;
-    private readonly string _labelId;
-    private readonly string _inputId;
-    private readonly string _errorId;
-    private readonly string _errorLabelId;
-    private readonly string _prefixId;
-    private readonly string _ariaDescriptionId;
-    private readonly string _suffixId;
-    private readonly string _descriptionId;
+    private string _LabelId => field ??= $"BitNumberField-{UniqueId}-label";
+    private string _InputId => field ??= $"BitNumberField-{UniqueId}-input";
+    private string _ErrorId => field ??= $"BitNumberField-{UniqueId}-error";
+    private string _ErrorLabelId => field ??= $"BitNumberField-{UniqueId}-error-label";
+    private string _PrefixId => field ??= $"BitNumberField-{UniqueId}-prefix";
+    private string _AriaDescriptionId => field ??= $"BitNumberField-{UniqueId}-aria-description";
+    private string _SuffixId => field ??= $"BitNumberField-{UniqueId}-suffix";
+    private string _DescriptionId => field ??= $"BitNumberField-{UniqueId}-description";
     private readonly string _defaultInputMode;
     private readonly Type _typeOfValue;
     private readonly TValue _zeroValue;
@@ -92,14 +92,6 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
         _min = GetTypeMinValue();
         _max = GetTypeMaxValue();
 
-        _inputId = $"BitNumberField-{UniqueId}-input";
-        _labelId = $"BitNumberField-{UniqueId}-label";
-        _errorId = $"BitNumberField-{UniqueId}-error";
-        _errorLabelId = $"BitNumberField-{UniqueId}-error-label";
-        _ariaDescriptionId = $"BitNumberField-{UniqueId}-aria-description";
-        _prefixId = $"BitNumberField-{UniqueId}-prefix";
-        _suffixId = $"BitNumberField-{UniqueId}-suffix";
-        _descriptionId = $"BitNumberField-{UniqueId}-description";
 
         _defaultInputMode = (_typeOfValue == typeof(decimal) || _typeOfValue == typeof(double) || _typeOfValue == typeof(float)) ? "decimal" : "numeric";
         _inputMode = _defaultInputMode;
@@ -1494,16 +1486,16 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
                 // A label stands in for the template on focus as well, which may well be a bare icon with no
                 // text to describe the field with at all. The forced state's label gives way to a message of the
                 // EditContext on screen, which is the text the reader can see.
-                HasErrorAriaLabel && (HasErrorMessage || ShownValidationMessage is null) ? _errorLabelId
-                    : HasErrorLine ? _errorId
+                HasErrorAriaLabel && (HasErrorMessage || ShownValidationMessage is null) ? _ErrorLabelId
+                    : HasErrorLine ? _ErrorId
                     : null,
-                HasDescription ? _descriptionId : null,
-                AriaDescription.HasValue() ? _ariaDescriptionId : null,
+                HasDescription ? _DescriptionId : null,
+                AriaDescription.HasValue() ? _AriaDescriptionId : null,
                 // The unit or the currency sits beside the field rather than inside its value, so without
                 // this a screen reader reads out a bare number and never says what it is counted in. A
                 // template takes the whole slot over, id and all, so there is nothing left to point at.
-                PrefixTemplate is null && Prefix.HasValue() ? _prefixId : null,
-                SuffixTemplate is null && Suffix.HasValue() ? _suffixId : null
+                PrefixTemplate is null && Prefix.HasValue() ? _PrefixId : null,
+                SuffixTemplate is null && Suffix.HasValue() ? _SuffixId : null
             }.Where(id => id.HasValue()));
 
             return ids.HasValue() ? ids : null;
@@ -1560,7 +1552,7 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     // its own was given would quietly throw that name away. The visible label keeps naming the input
     // through the for/id pair either way, which is what the label element is for.
     private string? LabelledBy => (Label.HasValue() || LabelTemplate is not null) && AriaLabel.HasNoValue()
-                                    ? _labelId
+                                    ? _LabelId
                                     : null;
 
     /// <summary>

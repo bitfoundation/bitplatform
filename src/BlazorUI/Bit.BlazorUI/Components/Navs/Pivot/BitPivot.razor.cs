@@ -157,9 +157,15 @@ public partial class BitPivot : BitComponentBase
     [Parameter] public string? DefaultSelectedKey { get; set; }
 
     /// <summary>
-    /// The format of the aria-label of the dismiss button of the pivot items (default: "Remove {0}"),
+    /// The format of the accessible text of the dismiss button of the pivot items (default: "Remove {0}"),
     /// where the placeholder is filled with the header text of the item.
     /// </summary>
+    /// <remarks>
+    /// A tab is one control whose content is presentational, so the dismiss button is drawn for the pointer alone and
+    /// this text describes the tab itself (aria-describedby), next to the Delete key of its aria-keyshortcuts that
+    /// dismisses it from the keyboard. It also names the out-of-sight button beside the tablist that dismisses the
+    /// selected tab, which is how a screen reader without a keyboard (on a phone or a tablet) reaches the dismiss.
+    /// </remarks>
     [Parameter] public string? DismissAriaLabelFormat { get; set; }
 
     /// <summary>
@@ -631,7 +637,7 @@ public partial class BitPivot : BitComponentBase
                 if (_dotnetObj is not null)
                 {
                     _jsSetup = false;
-                    await _js.BitPivotDispose(_Id);
+                    await _js.BitPivotDispose(UniqueId);
                     await _js.BitUtilsDisposePreventDefaultKeys(_MenuId);
                     await _js.BitUtilsDisposePreventDefaultKeys(_MoreId);
                     _dotnetObj.Dispose();
@@ -650,7 +656,7 @@ public partial class BitPivot : BitComponentBase
                     _dotnetObj = DotNetObjectReference.Create(this);
 
                     await _js.BitPivotSetup(
-                        _Id,
+                        UniqueId,
                         _headerRef,
                         behavior is BitPivotOverflowBehavior.Menu ? _moreRef : null,
                         behavior is BitPivotOverflowBehavior.Menu,
@@ -679,7 +685,7 @@ public partial class BitPivot : BitComponentBase
         {
             try
             {
-                ApplyOverflowItems(await _js.BitPivotRefresh(_Id));
+                ApplyOverflowItems(await _js.BitPivotRefresh(UniqueId));
             }
             catch (JSDisconnectedException) { } // we can ignore this exception here
         }
@@ -924,6 +930,16 @@ public partial class BitPivot : BitComponentBase
         return _visibleItemCount;
     }
 
+    // Whether dismissing the item does anything: the item takes the dismiss, nothing disables it, and something
+    // handles it. The Delete key of the tab and the dismiss button beside the tablist are offered only then.
+    internal bool CanDismissItem(BitPivotItem item)
+    {
+        return Disabled is false
+            && item.Disabled is false
+            && GetItemDismissible(item)
+            && (OnItemDismiss.HasDelegate || item.OnDismiss.HasDelegate);
+    }
+
     // The dismiss button of a tab is out of the tab order and inside an element whose content is presentational
     // to assistive technologies, and a drag is not something a keyboard can do, so the keys that do both are
     // announced on the tab itself - as long as something handles them.
@@ -931,7 +947,7 @@ public partial class BitPivot : BitComponentBase
     {
         List<string> keys = [];
 
-        if (Disabled is false && item.Disabled is false && GetItemDismissible(item) && (OnItemDismiss.HasDelegate || item.OnDismiss.HasDelegate))
+        if (CanDismissItem(item))
         {
             keys.Add("Delete");
         }
@@ -1176,6 +1192,13 @@ public partial class BitPivot : BitComponentBase
         await item.OnDismiss.InvokeAsync();
 
         await OnItemDismiss.InvokeAsync(item);
+    }
+
+    private async Task HandleSelectedItemDismissClick()
+    {
+        if (_selectedItem is null || CanDismissItem(_selectedItem) is false) return;
+
+        await HandleItemDismiss(_selectedItem);
     }
 
     internal void HandleItemFocusIn(BitPivotItem item)
@@ -1823,7 +1846,7 @@ public partial class BitPivot : BitComponentBase
             {
                 // The new fold is read from the refresh itself rather than waited for on the callback,
                 // since it is what decides where the focus goes just below.
-                ApplyOverflowItems(await _js.BitPivotRefresh(_Id));
+                ApplyOverflowItems(await _js.BitPivotRefresh(UniqueId));
             }
             catch (JSDisconnectedException) { } // we can ignore this exception here
         }
@@ -1854,7 +1877,7 @@ public partial class BitPivot : BitComponentBase
 
         try
         {
-            await _js.BitPivotSlide(_Id, forward);
+            await _js.BitPivotSlide(UniqueId, forward);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1872,7 +1895,7 @@ public partial class BitPivot : BitComponentBase
 
             if (_dotnetObj is not null)
             {
-                await _js.BitPivotDispose(_Id);
+                await _js.BitPivotDispose(UniqueId);
                 await _js.BitUtilsDisposePreventDefaultKeys(_MenuId);
                 await _js.BitUtilsDisposePreventDefaultKeys(_MoreId);
             }

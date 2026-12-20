@@ -13,6 +13,12 @@
         }
     }
 
+    // Horizontal timelines wider than a phone scroll sideways inside this box rather than the whole preview; the
+    // markup makes it a focusable, named region so the keyboard can scroll it too.
+    .scroll-region {
+        overflow-x: auto;
+    }
+
     // A dot template stands in for the dot of the timeline, so it takes the size of a medium dot
     // instead of shrinking to whatever it wraps: an icon then reads as a dot rather than as a blob
     // around a glyph, and a loading indicator keeps the size it had as a dot.
@@ -43,17 +49,17 @@
     }
 
     .custom-class {
-        color: dodgerblue;
+        color: #005bb5;
         font-weight: bold;
         margin-inline: 1rem;
         padding-block: 1rem;
-        text-shadow: dodgerblue 0 0 1rem;
+        text-shadow: #005bb5 0 0 1rem;
     }
 
     .custom-item {
-        color: dodgerblue;
+        color: #005bb5;
         font-weight: bold;
-        text-shadow: dodgerblue 0 0 1rem;
+        text-shadow: #005bb5 0 0 1rem;
     }
 
     .custom-dot {

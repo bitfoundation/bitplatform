@@ -26,7 +26,10 @@
 }
 else
 {
+@* A day out of the allowed range is unavailable - no click, drop or add affordance, dimmed with the disabled opacity -
+   and says so on the cell that stands for it, as an inactive part of the calendar (WCAG 1.4.3 asks no contrast of it). *@
 <div class="bit-bfc-month-cell @(!Cell.CurrentMonth ? "other-month" : "") @(isOutOfRange ? "bit-bfc-out-of-range" : "") @(isOffDay ? "bit-bfc-day-off" : "") @(LastColumn ? "bit-bfc-month-cell-last-col" : "") @(dayBackground.Count > 0 ? "bit-bfc-month-cell-has-bg" : null) bit-bfc-droppable"
+     aria-disabled="@(isOutOfRange ? "true" : null)"
      @ondragover="OnDragOver"
      @ondragover:preventDefault="true"
      @ondrop="OnDrop"

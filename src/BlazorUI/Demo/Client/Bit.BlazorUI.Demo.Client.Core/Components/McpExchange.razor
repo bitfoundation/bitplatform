@@ -23,11 +23,11 @@ else
         <div class="mcp-panes">
             <div class="mcp-pane">
                 <BitText Element="span" Typography="BitTypography.Overline" Color="BitColor.TertiaryForeground">Request</BitText>
-                <CodeBox Language="@Call.RequestLanguage" MaxHeight="20rem">@Call.Request</CodeBox>
+                <BitCodeBlock Language="@Call.RequestLanguage" ShowLanguage="false" MaxHeight="20rem" Code="@Call.Request" />
             </div>
             <div class="mcp-pane">
                 <BitText Element="span" Typography="BitTypography.Overline" Color="BitColor.TertiaryForeground">Response</BitText>
-                <CodeBox Language="json" MaxHeight="20rem">@Call.Response</CodeBox>
+                <BitCodeBlock Language="json" ShowLanguage="false" MaxHeight="20rem" Code="@Call.Response" />
             </div>
         </div>
 
@@ -37,7 +37,7 @@ else
                response pane, with the JSON string escaping undone so it can be read. *@
             <div class="mcp-pane">
                 <BitText Element="span" Typography="BitTypography.Overline" Color="BitColor.TertiaryForeground">@Call.ResultLabel</BitText>
-                <CodeBox Language="markdown" MaxHeight="26rem">@Call.Result</CodeBox>
+                <BitCodeBlock Language="markdown" ShowLanguage="false" MaxHeight="26rem" Code="@Call.Result" />
             </div>
         }
     </div>

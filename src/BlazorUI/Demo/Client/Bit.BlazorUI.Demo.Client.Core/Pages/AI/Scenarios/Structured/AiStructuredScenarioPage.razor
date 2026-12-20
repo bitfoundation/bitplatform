@@ -42,9 +42,9 @@
                 schema, an array of objects is drawn as a table, an object as a list of labelled values, and anything else as a
                 tree.
             </p>
-            <CodeBox Language="csharp">// {"items":[{"name":"Ac  ->  {"items":[{"name":"Ac"}]}
+            <BitCodeBlock Language="csharp" ShowLanguage="false">// {"items":[{"name":"Ac  ->  {"items":[{"name":"Ac"}]}
 var value = BitAiPartialJson.TryParse(part.RawJson);
-var options = part.As(MyJsonContext.Default.ListOption);</CodeBox>
+var options = part.As(MyJsonContext.Default.ListOption);</BitCodeBlock>
             <p>
                 The <code>SchemaName</code> of the deltas (<code>options</code> here) names the shape, which is what picks a
                 renderer registered for it (<code>renderers.RegisterStructured(name, ...)</code>, as the
@@ -92,8 +92,8 @@ var options = part.As(MyJsonContext.Default.ListOption);</CodeBox>
         <DocSection Id="components" Title="Components used">
             <ul>
                 <li><BitLink Href="/components/ai/structureddataview"><code>BitAiStructuredDataView</code></BitLink> - the structured part: a registered renderer, else a default that reads the shape.</li>
-                <li><BitLink Href="/components/ai/datatable"><code>BitAiDataTable</code></BitLink> - an array of objects as a table.</li>
-                <li><BitLink Href="/components/ai/jsonview"><code>BitAiJsonView</code></BitLink> - any other value, as a collapsible tree.</li>
+                <li><BitLink Underlined Href="/components/ai/datatable"><code>BitAiDataTable</code></BitLink> - an array of objects as a table.</li>
+                <li><BitLink Underlined Href="/components/ai/jsonview"><code>BitAiJsonView</code></BitLink> - any other value, as a collapsible tree.</li>
                 <li><BitLink Href="/components/ai/markdownview"><code>BitAiMarkdownView</code></BitLink> - the table the second demo writes as text when no format is asked for.</li>
             </ul>
         </DocSection>

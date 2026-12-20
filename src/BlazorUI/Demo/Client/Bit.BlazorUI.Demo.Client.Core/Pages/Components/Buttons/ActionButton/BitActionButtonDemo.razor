@@ -96,7 +96,7 @@
         </div>
         <br /><br />
         <div>
-            <b>Rel</b> declares the relationship with the destination. It is a flags enum (<BitLink Href="#link-rels-enum">BitLinkRels</BitLink>), so values combine with <code>|</code>.
+            <b>Rel</b> declares the relationship with the destination. It is a flags enum (<BitLink Underlined Href="#link-rels-enum">BitLinkRels</BitLink>), so values combine with <code>|</code>.
             It is emitted for real navigations only, never for empty or hash-only hrefs.
         </div>
         <br />
@@ -464,9 +464,9 @@
     <DemoExample Title="Color" RazorCode="@example12RazorCode" Id="example12">
         <div>
             <b>Color</b> paints the icon and the spinner at rest, takes over the text on hover and press, and picks the focus ring, all from the current theme.
-            Beyond the semantic roles, the background, foreground, and border roles suit buttons that must blend into a surface, such as the ones on the dark panel below.
+            Beyond the semantic roles, the background, foreground, and border roles suit buttons that must blend into a surface, such as the ones on the panel below.
         </div>
-        <div>Using the <b>Color</b> parameter and its value of type <BitLink Href="#color-enum">BitColor</BitLink> enum:</div>
+        <div>Using the <b>Color</b> parameter and its value of type <BitLink Underlined Href="#color-enum">BitColor</BitLink> enum:</div>
         <br />
         <div>
             <div class="example-content">
@@ -549,7 +549,7 @@
                 </BitActionButton>
             </div>
             <br /><br />
-            <div style="background:var(--bit-clr-fg-ter);padding:1rem">
+            <div style="background:var(--bit-clr-bg-sec);padding:1rem">
                 <div class="example-content">
                     <BitActionButton Color="BitColor.PrimaryBackground" IconName="@BitIconName.ColorSolid">
                         PrimaryBackground
@@ -745,7 +745,7 @@
         <div>
             Each preset scales the text, the icon, the spinner, and the padding together. Medium is the default; Small suits dense toolbars and table rows, Large prominent standalone actions.
         </div>
-        <div>Using the <b>Size</b> parameter and its value of type <BitLink Href="#size-enum">BitSize</BitLink> enum:</div>
+        <div>Using the <b>Size</b> parameter and its value of type <BitLink Underlined Href="#size-enum">BitSize</BitLink> enum:</div>
         <br />
         <div class="example-content">
             <BitActionButton Size="BitSize.Small" IconName="@BitIconName.FontSize">
@@ -767,7 +767,7 @@
             <b>Style</b> and <b>Class</b> land on the root; <b>Styles</b> and <b>Classes</b> reach every part on its own: the root, the icon, the content, the loading label, and the spinner.
             Prefer <b>Classes</b> when your CSS should own states such as hover and focus, which inline styles cannot express.
         </div>
-        <div>Using the <b>Styles</b> and <b>Classes</b> parameters and their value of <BitLink Href="#class-styles">BitActionButtonClassStyles</BitLink> class:</div>
+        <div>Using the <b>Styles</b> and <b>Classes</b> parameters and their value of <BitLink Underlined Href="#class-styles">BitActionButtonClassStyles</BitLink> class:</div>
         <br />
         <div class="example-content column">
             <BitActionButton IconName="@BitIconName.Brush"
@@ -786,7 +786,7 @@
         </div>
         <br /><br />
         <div>
-            The button also reads a set of <BitLink Href="#css-variables-section">CSS variables</BitLink> off its root, which restyle its defaults. They inherit, so a value on <code>:root</code>
+            The button also reads a set of <BitLink Underlined Href="#css-variables-section">CSS variables</BitLink> off its root, which restyle its defaults. They inherit, so a value on <code>:root</code>
             or any ancestor re-skins every button below it, and one on the <b>Style</b> of an instance re-skins that one and any
             action button nested in it. They restyle the default, not a choice: an explicit <b>Color</b> or <b>Size</b> wins over the
             variables for what it sets.

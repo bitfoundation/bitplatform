@@ -184,6 +184,13 @@ public partial class McpServerPage
     private bool _busy;
     private int _id;
 
+    /// <summary>
+    /// Whether the round trips that fill the page as it opens are still running. The page says so with
+    /// data-demo-pending, which the demo's accessibility audit waits on, since those calls are made on the
+    /// server under Blazor Server and the browser has no request of its own to wait for.
+    /// </summary>
+    private bool _startingUp;
+
     private string McpEndpoint => $"{_origin}mcp";
     private string HttpEndpoint => $"{_origin}api/mcp/";
 
@@ -219,6 +226,11 @@ public partial class McpServerPage
         if (_origin.EndsWith('/') is false) _origin += "/";
 
         _live = IsHttp(_origin);
+
+        // The controls stay disabled from the first paint until the startup round trips are done (see
+        // OnAfterFirstRenderAsync), so they switch on once rather than off and on again for each call.
+        _startingUp = _live;
+        _busy = _live;
 
         _clientConfig = $$"""
             {
@@ -262,14 +274,22 @@ public partial class McpServerPage
     {
         if (_live is false) return;
 
-        await Handshake();
-        await ListTools();
+        try
+        {
+            await Handshake();
+            await ListTools();
 
-        // The prompt picker in section 4 and the completion demo in section 5 both need a round
-        // trip before they have anything to show, and a section that starts empty reads as one that
-        // does not work. Both are cheap, and neither blocks the two above.
-        await ListPrompts();
-        await Complete();
+            // The prompt picker in section 4 and the completion demo in section 5 both need a round
+            // trip before they have anything to show, and a section that starts empty reads as one that
+            // does not work. Both are cheap, and neither blocks the two above.
+            await ListPrompts();
+            await Complete();
+        }
+        finally
+        {
+            _startingUp = false;
+            _busy = false;
+        }
 
         StateHasChanged();
     }
@@ -570,7 +590,8 @@ public partial class McpServerPage
         finally
         {
             stopwatch.Stop();
-            if (busy) _busy = false;
+            // The startup calls leave the flag to the startup, which clears it once they are all done.
+            if (busy && _startingUp is false) _busy = false;
         }
 
         using (response)

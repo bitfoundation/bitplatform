@@ -55,6 +55,10 @@
       <Compile Include="..\..\Demo\Client\Bit.BlazorUI.Demo.Client.Core\Models\ComponentEnumItem.cs" Link="Demo\Models\ComponentEnumItem.cs" />
       <!-- And the flattening that generated half is written with, less the MSBuild task around it. -->
       <Compile Include="..\..\Demo\Client\Bit.BlazorUI.Demo.Client.Core\MSBuild\DemoSharedEnumDocs.cs" Link="Demo\MSBuild\DemoSharedEnumDocs.cs" />
+      <!-- Compile-linked so BitParameterPassTests can run the component generator over a hierarchy of its own, compiled in
+           memory, without referencing the unsigned generator assembly from this signed one. -->
+      <Compile Include="..\..\Bit.BlazorUI.SourceGenerators\Component\ComponentSourceGenerator.cs" Link="SourceGenerators\Component\ComponentSourceGenerator.cs" />
+      <Compile Include="..\..\Bit.BlazorUI.SourceGenerators\Component\BlazorParameter.cs" Link="SourceGenerators\Component\BlazorParameter.cs" />
       <!-- Compile-linked so ComponentCatalogItemTests can rank terms the way the site's search boxes do. -->
       <Compile Include="..\..\Demo\Client\Bit.BlazorUI.Demo.Client.Core\Models\ComponentCatalogItem.cs" Link="Demo\Models\ComponentCatalogItem.cs" />
     </ItemGroup>
@@ -63,7 +67,7 @@
         <PackageReference Include="bunit" Version="2.15.2" />
         <PackageReference Include="MSTest" Version="4.5.3" />
         <!-- FakeTimeProvider, the clock the command palette's history and frecency tests run on. -->
-        <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.0.1" />
+        <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.1.0" />
     </ItemGroup>
 
     <!-- The AI packages' transports end to end: the SSE and WebSocket endpoints and the hub of Bit.BlazorUI.AI.Server hosted
@@ -105,7 +109,7 @@
         <!-- The breaking-change analyzer, referenced as a library: its tests run it over compilations of their own, and
              check its BreakingChanges.json against the compiled packages above. -->
         <ProjectReference Include="..\..\Bit.BlazorUI.Analyzers\Bit.BlazorUI.Analyzers.csproj" />
-        <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0" />
     </ItemGroup>
 
     <!-- The tests that pin a contract a render cannot see read the source checkout itself - stylesheets, demo

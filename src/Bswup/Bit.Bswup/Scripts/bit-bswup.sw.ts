@@ -1,4 +1,4 @@
-(self as any)['bit-bswup.sw version'] = '11.2.0-pre-01';
+(self as any)['bit-bswup.sw version'] = '11.2.0-pre-04';
 
 // This file (and bit-bswup.sw-cleanup.ts) is a classic service-worker script loaded via
 // importScripts - not an ES module - and is compiled against the "WebWorker" lib (see
@@ -1018,6 +1018,32 @@ async function serveAssetCore(e: any, req: Request, asset: any, start: string) {
         ? !!(asset.url && typeof asset.url.test === 'function' && asset.url.test(req.url))
         : true; // pattern assets are keyed by the live request URL - the request IS the asset
 
+    // A request whose `?v=` names another version of the file than the one cached (a server
+    // rendering a newer deployment's markup, with BitAssetVersion / asp-append-version, before the
+    // worker of that deployment takes over) is the network's: the cached copy is another version's
+    // bytes. It goes out as the page sent it and is not cached, since the cache key is this
+    // version's. The cached copy only answers when the network does not - a failed connection or a
+    // gateway status (isServerUnavailableStatus), as for serveServerDocument - as any copy left from
+    // another version does (lastResort).
+    if (asset.reqUrl && reqMatchesAsset && requestsOtherVersion(req, asset)) {
+        const response = await tryFetch(req);
+        if (response && !isServerUnavailableStatus((response as any).status)) {
+            diagFetch('+++ serveAsset ended - the request names another version, served from the network:', start, asset, req.url);
+            return response;
+        }
+
+        const cache = await tryCacheOpen();
+        const cached = cache ? await tryCacheMatch(cache, cacheUrl) : undefined;
+        if (cached) {
+            diagFetch('*** serveAsset - the request names another version and the network did not answer, serving the cached version:', start, asset, req.url, response && (response as any).status);
+            return await applyRangeHeader(req, cached);
+        }
+
+        const fallback = await lastResort(cache, req, asset);
+        // The gateway's own error page beats a bare network error.
+        return response && (fallback as any).type === 'error' ? response : fallback;
+    }
+
     // CacheStorage is not guaranteed available: it throws under storage pressure, in some
     // private-browsing modes, and when the origin's quota is exhausted. Losing the cache is
     // survivable (we fall through to the network); letting it reject is not.
@@ -1117,6 +1143,42 @@ async function serveAssetCore(e: any, req: Request, asset: any, start: string) {
     diagFetch('+++ serveAsset ended - lazily caching asset:', start, asset, e, req);
 
     return response;
+}
+
+// Whether the request's `v` query parameter is the content hash of a version of the asset other
+// than the one its SRI hash names. BitAssetVersion writes `sha256-<base64url>`, asp-append-version
+// the bare base64url SHA-256 and createNewAssetRequest the asset's own hash base64url-normalized;
+// padding, the base64 or base64url alphabet and a `+` decoded to a space all compare alike. Only a
+// value shaped like a digest of the asset's algorithm is compared - a bare one is a SHA-256 - so a
+// `v` an app writes for its own reasons (`?v=2`), or an asset without an SRI hash, keeps the cache.
+function requestsOtherVersion(req: Request, asset: any) {
+    const sri = SRI_HASH.exec(String(asset.hash || ''));
+    if (!sri) return false;
+
+    let v: string | null;
+    try {
+        v = new URL(req.url).searchParams.get('v');
+    } catch {
+        return false;
+    }
+    if (!v) return false;
+
+    const prefixed = /^sha(256|384|512)-(.+)$/.exec(v);
+    if (prefixed ? prefixed[1] !== sri[1] : sri[1] !== '256') return false;
+
+    // The padding is trimmed by a scan, not /=+$/: `v` comes from the URL, and that regex backtracks
+    // quadratically over a long run of '=' that does not end the value.
+    const normalize = (digest: string) => {
+        let end = digest.length;
+        while (end > 0 && digest.charCodeAt(end - 1) === 61 /* '=' */) end--;
+        return digest.slice(0, end).replace(/[+ ]/g, '-').replace(/\//g, '_');
+    };
+    const requested = normalize(prefixed ? prefixed[2] : v);
+    const cached = normalize(sri[2]);
+
+    if (!/^[A-Za-z0-9_-]+$/.test(requested) || requested.length !== cached.length) return false;
+
+    return requested !== cached;
 }
 
 // Writes a fetched response into the cache in the background while the page consumes it.

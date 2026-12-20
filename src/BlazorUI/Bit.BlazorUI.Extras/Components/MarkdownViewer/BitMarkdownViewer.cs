@@ -260,6 +260,7 @@ public partial class BitMarkdownViewer : BitComponentBase
             ApplyHeadingLevelOffset();
             ApplyHeadingIdPrefix();
             ScopeFootnoteIds();
+            NameTaskCheckboxes();
             _hasInPageLinks = HoldsInPageLinks();
             _wiredInteractiveTasks = false;
             _parsedSource = Markdown;
@@ -307,13 +308,37 @@ public partial class BitMarkdownViewer : BitComponentBase
     }
 
     /// <summary>
-    /// Gives every task-list checkbox the handler that makes it interactive, and the text it is named
-    /// after, when the host is listening - or takes the handler back off when it no longer is. The handler
-    /// reads <see cref="OnTaskChanged"/> at the moment it fires rather than capturing it, so the callback the
-    /// host most recently supplied is always the one invoked. The name is read off the finished tree, after
-    /// every extension has rewritten the text.
+    /// Gives every task-list checkbox the text it is named after - the read-only boxes as well, which are
+    /// still form controls a screen reader lands on. The name is read off the finished tree, after every
+    /// extension has rewritten the text.
+    /// </summary>
+    private void NameTaskCheckboxes()
+    {
+        foreach (var (paragraph, box) in TaskCheckboxes())
+        {
+            var text = new BitMarkdownParagraphNode();
+            text.Inlines.AddRange(paragraph.Inlines.Skip(1));
+            box.Label = BitMarkdownAstHelper.ToPlainText(text);
+        }
+    }
+
+    /// <summary>
+    /// Gives every task-list checkbox the handler that makes it interactive when the host is listening - or
+    /// takes the handler back off when it no longer is. The handler reads <see cref="OnTaskChanged"/> at the
+    /// moment it fires rather than capturing it, so the callback the host most recently supplied is always
+    /// the one invoked.
     /// </summary>
     private void WireTaskCheckboxes(bool interactive)
+    {
+        foreach (var (_, box) in TaskCheckboxes())
+        {
+            box.OnChange = interactive
+                ? EventCallback.Factory.Create<ChangeEventArgs>(this, args => HandleTaskChangedAsync(box, args))
+                : null;
+        }
+    }
+
+    private IEnumerable<(BitMarkdownParagraphNode Paragraph, BitMarkdownTaskCheckboxNode Box)> TaskCheckboxes()
     {
         foreach (var node in BitMarkdownAstHelper.Descendants(_document))
         {
@@ -321,16 +346,7 @@ public partial class BitMarkdownViewer : BitComponentBase
             if (item.Children.FirstOrDefault() is not BitMarkdownParagraphNode paragraph) continue;
             if (paragraph.Inlines.FirstOrDefault() is not BitMarkdownTaskCheckboxNode box) continue;
 
-            if (interactive is false)
-            {
-                box.OnChange = null;
-                continue;
-            }
-
-            var text = new BitMarkdownParagraphNode();
-            text.Inlines.AddRange(paragraph.Inlines.Skip(1));
-            box.Label = BitMarkdownAstHelper.ToPlainText(text);
-            box.OnChange = EventCallback.Factory.Create<ChangeEventArgs>(this, args => HandleTaskChangedAsync(box, args));
+            yield return (paragraph, box);
         }
     }
 
@@ -478,7 +494,7 @@ public partial class BitMarkdownViewer : BitComponentBase
         builder.OpenElement(0, asSpan ? "span" : "div");
 
         builder.AddMultipleAttributes(1, HtmlAttributes);
-        builder.AddAttribute(2, "id", _Id);
+        builder.AddAttribute(2, "id", _RootId);
         builder.AddAttribute(3, "style", StyleBuilder.Value);
         builder.AddAttribute(4, "class", ClassBuilder.Value);
         if (Dir is not null)

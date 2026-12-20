@@ -28,7 +28,7 @@
 
     .mdv-hint {
         font-size: 0.85em;
-        opacity: 0.75;
+        color: $bit-color-foreground-secondary;
         margin-bottom: 12px;
     }
 
@@ -88,7 +88,7 @@
         margin-bottom: 8px;
         font-size: 0.85em;
         font-weight: 600;
-        opacity: 0.75;
+        color: $bit-color-foreground-secondary;
     }
 
     // The table-of-contents rail beside the document it was read out of.
@@ -112,10 +112,14 @@
         margin-bottom: 4px;
         font-size: 0.85em;
         font-weight: 600;
-        opacity: 0.75;
+        color: $bit-color-foreground-secondary;
     }
 
+    // A row of the contents is a target of its own, so it stands at least 24px tall (WCAG 2.5.8).
     .mdv-toc-item {
+        display: flex;
+        align-items: center;
+        min-height: 24px;
         font-size: 0.9em;
     }
 
@@ -125,7 +129,7 @@
 
     .mdv-toc-level-3 {
         padding-inline-start: 24px;
-        opacity: 0.8;
+        font-size: 0.85em;
     }
 
     // The Style & Class example's own stylesheet.

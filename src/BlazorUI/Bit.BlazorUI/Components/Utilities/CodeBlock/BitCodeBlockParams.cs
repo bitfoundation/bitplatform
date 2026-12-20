@@ -65,6 +65,11 @@ public partial class BitCodeBlockParams : BitComponentBaseParams, IBitComponentP
     public bool? ShowCopyButton { get; set; }
 
     /// <summary>
+    /// Shows the language as a label in the header.
+    /// </summary>
+    public bool? ShowLanguage { get; set; }
+
+    /// <summary>
     /// Custom CSS styles for different parts of the code block.
     /// </summary>
     public BitCodeBlockClassStyles? Styles { get; set; }
@@ -121,6 +126,11 @@ public partial class BitCodeBlockParams : BitComponentBaseParams, IBitComponentP
         if (ShowCopyButton.HasValue)
         {
             bitCodeBlock.TakeFromCascade(nameof(ShowCopyButton), ShowCopyButton.Value, static e => e.ShowCopyButton, static (e, v) => e.ShowCopyButton = v);
+        }
+
+        if (ShowLanguage.HasValue)
+        {
+            bitCodeBlock.TakeFromCascade(nameof(ShowLanguage), ShowLanguage.Value, static e => e.ShowLanguage, static (e, v) => e.ShowLanguage = v);
         }
 
         if (Styles is not null)

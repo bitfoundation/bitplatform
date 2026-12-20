@@ -38,16 +38,16 @@ public partial class BitSearchBox : BitTextInputBase<string?>
     private string? _registeredShortcut;
     private bool? _registeredSelectOnFocus;
     private string? _pendingAutoFillTerm;
-    private string _inputId = string.Empty;
-    private string _labelId = string.Empty;
-    private string _errorId = string.Empty;
-    private string _errorLabelId = string.Empty;
-    private string _calloutId = string.Empty;
-    private string _overlayId = string.Empty;
-    private string _descriptionId = string.Empty;
-    private string _ariaDescriptionId = string.Empty;
+    private string _InputId => field ??= $"BitSearchBox-{UniqueId}-input";
+    private string _LabelId => field ??= $"BitSearchBox-{UniqueId}-label";
+    private string _ErrorId => field ??= $"BitSearchBox-{UniqueId}-error";
+    private string _ErrorLabelId => field ??= $"BitSearchBox-{UniqueId}-error-label";
+    private string _CalloutId => field ??= $"BitSearchBox-{UniqueId}-callout";
+    private string _OverlayId => field ??= $"BitSearchBox-{UniqueId}-overlay";
+    private string _DescriptionId => field ??= $"BitSearchBox-{UniqueId}-description";
+    private string _AriaDescriptionId => field ??= $"BitSearchBox-{UniqueId}-aria-description";
     private List<string> _viewSuggestedItems = [];
-    private string _scrollContainerId = string.Empty;
+    private string _ScrollContainerId => field ??= $"BitSearchBox-{UniqueId}-scroll-container";
     private CancellationTokenSource? _cancellationTokenSource;
     private DotNetObjectReference<BitSearchBox> _dotnetObj = default!;
 
@@ -822,16 +822,6 @@ public partial class BitSearchBox : BitTextInputBase<string?>
 
     protected override async Task OnInitializedAsync()
     {
-        _calloutId = $"BitSearchBox-{UniqueId}-callout";
-        _overlayId = $"BitSearchBox-{UniqueId}-overlay";
-        _scrollContainerId = $"BitSearchBox-{UniqueId}-scroll-container";
-        _inputId = $"BitSearchBox-{UniqueId}-input";
-        _labelId = $"BitSearchBox-{UniqueId}-label";
-        _errorId = $"BitSearchBox-{UniqueId}-error";
-        _errorLabelId = $"BitSearchBox-{UniqueId}-error-label";
-        _descriptionId = $"BitSearchBox-{UniqueId}-description";
-        _ariaDescriptionId = $"BitSearchBox-{UniqueId}-aria-description";
-
         _dotnetObj = DotNetObjectReference.Create(this);
 
         SetDefaultValue();
@@ -925,11 +915,11 @@ public partial class BitSearchBox : BitTextInputBase<string?>
             {
                 if (FocusShortcut.HasValue())
                 {
-                    await _js.BitSearchBoxRegisterShortcut(_inputId, FocusShortcut!);
+                    await _js.BitSearchBoxRegisterShortcut(_InputId, FocusShortcut!);
                 }
                 else if (previous.HasValue())
                 {
-                    await _js.BitSearchBoxUnregisterShortcut(_inputId);
+                    await _js.BitSearchBoxUnregisterShortcut(_InputId);
                 }
             }
             catch (JSDisconnectedException) { } // we can ignore this exception here
@@ -992,7 +982,7 @@ public partial class BitSearchBox : BitTextInputBase<string?>
     // aria-labelledby wins over aria-label, so pointing the input at the visible label while a name of its
     // own was given would quietly throw that name away. The visible label keeps naming the input through
     // the for/id pair either way, which is what the label element is for.
-    private string? LabelledBy => HasLabel && AriaLabel.HasNoValue() ? _labelId : null;
+    private string? LabelledBy => HasLabel && AriaLabel.HasNoValue() ? _LabelId : null;
 
     // The base class writes the aria-invalid of a failing validation into the splatted attributes, so the
     // value a consumer set is read back here instead of being overwritten by the explicit attribute below.
@@ -1016,9 +1006,9 @@ public partial class BitSearchBox : BitTextInputBase<string?>
                 // A label stands in for the template on focus as well, which may well be a bare icon with no
                 // text to describe the field with at all. It only ever speaks for a template, which leaves no
                 // room for the messages of the EditContext on screen.
-                HasErrorAriaLabel ? _errorLabelId : HasErrorLine ? _errorId : null,
-                HasDescription ? _descriptionId : null,
-                AriaDescription.HasValue() ? _ariaDescriptionId : null
+                HasErrorAriaLabel ? _ErrorLabelId : HasErrorLine ? _ErrorId : null,
+                HasDescription ? _DescriptionId : null,
+                AriaDescription.HasValue() ? _AriaDescriptionId : null
             }.Where(id => id.HasValue()));
 
             return ids.HasValue() ? ids : null;
@@ -2040,14 +2030,14 @@ public partial class BitSearchBox : BitTextInputBase<string?>
                 dotnetObj: _dotnetObj,
                 componentId: _Id,
                 component: null,
-                calloutId: _calloutId,
+                calloutId: _CalloutId,
                 callout: null,
-                overlayId: _overlayId,
+                overlayId: _OverlayId,
                 isCalloutOpen: _isOpen,
                 responsiveMode: BitResponsiveMode.None,
                 dropDirection: BitDropDirection.TopAndBottom,
                 isRtl: ExplicitRtl,
-                scrollContainerId: _scrollContainerId,
+                scrollContainerId: _ScrollContainerId,
                 scrollOffset: 0,
                 headerId: string.Empty,
                 footerId: string.Empty,
@@ -2154,7 +2144,7 @@ public partial class BitSearchBox : BitTextInputBase<string?>
 
         try
         {
-            await _js.BitSearchBoxScrollItemIntoView(_scrollContainerId, GetItemId(_selectedIndex));
+            await _js.BitSearchBoxScrollItemIntoView(_ScrollContainerId, GetItemId(_selectedIndex));
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -2250,7 +2240,7 @@ public partial class BitSearchBox : BitTextInputBase<string?>
             try
             {
                 // The listener is on the document, so it outlives the component unless it is taken off.
-                await _js.BitSearchBoxUnregisterShortcut(_inputId);
+                await _js.BitSearchBoxUnregisterShortcut(_InputId);
             }
             catch (JSDisconnectedException) { } // we can ignore this exception here
         }
@@ -2258,7 +2248,12 @@ public partial class BitSearchBox : BitTextInputBase<string?>
         if (_dotnetObj is not null)
         {
             // The callout still calls back through the reference until it is cleared.
-            await _dotnetObj.DisposeAfterAsync(() => _js.BitCalloutClearCallout(_calloutId));
+            await _dotnetObj.DisposeAfterAsync(() => _js.BitCalloutClearCallout(_CalloutId));
         }
     }
+
+
+
+    // The suggestions callout is positioned against the root, which it finds by its id (componentId, rootId).
+    internal override bool _NeedsRootId => SuggestItems is not null || SuggestItemsProvider is not null;
 }

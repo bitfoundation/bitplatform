@@ -25,7 +25,7 @@ public partial class BitImageViewer : BitComponentBase
     [Inject] private IJSRuntime _js { get; set; } = default!;
 
     private ElementReference _viewportRef;
-    private string _instructionsId = default!;
+    private string _InstructionsId => field ??= $"{_Id}-ins";
     private DotNetObjectReference<BitImageViewer>? _dotnetObj;
     private IJSObjectReference? _handle;
 
@@ -38,6 +38,9 @@ public partial class BitImageViewer : BitComponentBase
     // which follows FullScreen a render behind: the hold is taken once the viewer is drawn over the page, and given back
     // once it is drawn in it again.
     private bool _heldFullScreen;
+    // The id the focus trap was set up under: the root is found by it, and it is torn down under the same id even
+    // where the Id changed while it was up.
+    private string? _focusTrapId;
 
     // Set by the full screen button for the hold it starts: not every engine focuses a button it has just dispatched a
     // click for - WebKit leaves the focus where it was - and a focus that never reached the button is a focus that
@@ -250,7 +253,6 @@ public partial class BitImageViewer : BitComponentBase
 
     protected override void OnInitialized()
     {
-        _instructionsId = $"{_Id}-ins";
         _scriptZoom = Zoom;
 
         base.OnInitialized();
@@ -312,9 +314,9 @@ public partial class BitImageViewer : BitComponentBase
             _heldFullScreen = false;
             try
             {
-                await _js.BitUtilsDisposeFocusTrap(_Id);
-                await _js.BitUtilsUnlockScroll(_Id);
-                await _js.BitUtilsForgetFocus(_Id);
+                await _js.BitUtilsDisposeFocusTrap(_focusTrapId ?? _Id);
+                await _js.BitUtilsUnlockScroll(UniqueId);
+                await _js.BitUtilsForgetFocus(UniqueId);
             }
             catch (JSDisconnectedException) { } // we can ignore this exception here
         }
@@ -404,17 +406,18 @@ public partial class BitImageViewer : BitComponentBase
                 await _fullScreenButtonRef.FocusAsync();
             }
 
-            await _js.BitUtilsStoreFocus(_Id);
-            await _js.BitUtilsLockScroll(_Id);
-            await _js.BitUtilsSetupFocusTrap(_Id);
+            await _js.BitUtilsStoreFocus(UniqueId);
+            await _js.BitUtilsLockScroll(UniqueId);
+            _focusTrapId = _Id;
+            await _js.BitUtilsSetupFocusTrap(_focusTrapId);
             await _viewportRef.FocusAsync();
         }
         else
         {
-            await _js.BitUtilsDisposeFocusTrap(_Id);
-            await _js.BitUtilsUnlockScroll(_Id);
+            await _js.BitUtilsDisposeFocusTrap(_focusTrapId ?? _Id);
+            await _js.BitUtilsUnlockScroll(UniqueId);
             // The focus is still inside the viewer, which stays in the page, so it counts as lost (scopeId).
-            await _js.BitUtilsRestoreFocus(_Id, onlyWhenLost: true, scopeId: _Id);
+            await _js.BitUtilsRestoreFocus(UniqueId, onlyWhenLost: true, scopeId: _Id);
         }
     }
 
@@ -432,4 +435,9 @@ public partial class BitImageViewer : BitComponentBase
     private string GetZoomText() => string.Format(CultureInfo.CurrentCulture, "{0:0}%", ClampZoom(Zoom) * 100);
 
     private string? GetViewportStyle() => JoinStyles(Height.HasValue() && FullScreen is false ? $"height:{Height}" : null, Styles?.Viewport);
+
+
+
+    // The full-screen focus trap and focus restore find the root by its id.
+    internal override bool _NeedsRootId => true;
 }

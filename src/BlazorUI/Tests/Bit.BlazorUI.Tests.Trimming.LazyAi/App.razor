@@ -3,26 +3,31 @@
 @inject LazyAssemblyLoader AssemblyLoader
 
 @* The chat's page lives in a library of its own, lazy-loaded with the AI packages: the router learns of it once
-   OnNavigateAsync has loaded it, before it routes to /chat. *@
-<Router AppAssembly="typeof(App).Assembly"
-        AdditionalAssemblies="_lazyLoaded"
-        OnNavigateAsync="OnNavigateAsync">
-    <Found Context="routeData">
-        <RouteView RouteData="routeData" />
-    </Found>
-    <Navigating>
-        <p id="chat-loading">Loading the chat...</p>
-    </Navigating>
-    <NotFound>
-        <p>Nothing here.</p>
-    </NotFound>
-</Router>
+   OnNavigateAsync has loaded it, before it routes to /chat. The app's params of the chat are given by their name alone,
+   so the BitParams rendered here at startup loads nothing of the AI packages: they are made once the chat renders. *@
+<BitParams Parameters="_params">
+    <Router AppAssembly="typeof(App).Assembly"
+            AdditionalAssemblies="_lazyLoaded"
+            OnNavigateAsync="OnNavigateAsync">
+        <Found Context="routeData">
+            <RouteView RouteData="routeData" />
+        </Found>
+        <Navigating>
+            <p id="chat-loading">Loading the chat...</p>
+        </Navigating>
+        <NotFound>
+            <p>Nothing here.</p>
+        </NotFound>
+    </Router>
+</BitParams>
 
 @code {
     // Set only where the assemblies are marked (the project file): loading an assembly that is not marked throws.
     private static readonly bool LazyLoadsChat = AppContext.TryGetSwitch("Bit.BlazorUI.Tests.Trimming.LazyAi.LazyLoadsChat", out var on) && on;
 
     private readonly List<Assembly> _lazyLoaded = [];
+
+    private readonly IBitComponentParams[] _params = [new BitDeferredParams(BitAiChatParams.ParamName, () => new BitAiChatParams { Class = "app-chat" })];
 
     private async Task OnNavigateAsync(NavigationContext context)
     {

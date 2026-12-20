@@ -82,9 +82,14 @@ public class BitCollapseTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitCollapseShouldRenderTheDefaultIdOnTheRoot()
+    public void BitCollapseShouldRenderTheUniqueIdOnTheRootOnlyWhenAutoIdAsksForIt()
     {
+        // Only the content region's id is read (ContentId); the root's is not, so it renders none of its own.
         var component = RenderComponent<BitCollapse>();
+
+        Assert.IsFalse(component.Find(".bit-col").HasAttribute("id"));
+
+        component.Render(parameters => parameters.Add(p => p.AutoId, true));
 
         Assert.AreEqual(component.Instance.UniqueId, component.Find(".bit-col").GetAttribute("id"));
     }

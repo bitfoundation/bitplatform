@@ -143,7 +143,7 @@
         <div>NoGutter:</div>
         <div class="container">
             <BitHeader Bordered NoGutter>
-                <BitProgress Percent="60" />
+                <BitProgress Percent="60" AriaLabel="Page progress" />
             </BitHeader>
         </div>
         <br />
@@ -190,7 +190,7 @@
         <br />
         <div>Sticky (scroll inside the box):</div>
         <br />
-        <div class="scroll-demo">
+        <div class="scroll-demo" tabindex="0" role="region" aria-label="Scrolling page">
             <BitHeader Sticky Bordered Color="BitColor.SecondaryBackground">I'm a sticky Header</BitHeader>
             @for (var i = 1; i <= 12; i++)
             {
@@ -224,7 +224,7 @@
         <br />
         <div>Scroll inside the box: <b>@(isHeaderRevealed ? "revealed" : "hidden")</b></div>
         <br />
-        <div class="scroll-demo">
+        <div class="scroll-demo" tabindex="0" role="region" aria-label="Scrolling page">
             <BitHeader Sticky Reveal Elevated
                        Color="BitColor.Primary"
                        Alignment="BitAlignment.Center"
@@ -238,7 +238,7 @@
         </div>
         <br />
         <br />
-        <div class="scroll-demo">
+        <div class="scroll-demo" tabindex="0" role="region" aria-label="Scrolling page">
             <BitHeader Sticky Reveal Elevated
                        RevealOffset="100"
                        Color="BitColor.Tertiary"
@@ -259,7 +259,7 @@
             shrink the header and swap its title.
         </div>
         <br />
-        <div class="scroll-demo">
+        <div class="scroll-demo" tabindex="0" role="region" aria-label="Scrolling page">
             <BitHeader Sticky ElevateOnScroll Color="BitColor.PrimaryBackground">I gain my shadow once you scroll</BitHeader>
             @for (var i = 1; i <= 12; i++)
             {
@@ -268,7 +268,7 @@
         </div>
         <br />
         <br />
-        <div class="scroll-demo">
+        <div class="scroll-demo" tabindex="0" role="region" aria-label="Scrolling page">
             <BitHeader Sticky ElevateOnScroll
                        ElevateOffset="40"
                        Color="BitColor.PrimaryBackground"
@@ -297,7 +297,7 @@
                        Color="BitColor.PrimaryBackground">
                 I react to the pane below me
             </BitHeader>
-            <div id="header-scroll-pane" class="split-demo-pane">
+            <div id="header-scroll-pane" class="split-demo-pane" tabindex="0" role="region" aria-label="Scrolling content">
                 @for (var i = 1; i <= 12; i++)
                 {
                     <div class="scroll-demo-row">Row @i</div>
@@ -331,7 +331,7 @@
     <DemoExample Title="Translucent" RazorCode="@example12RazorCode" Id="example12">
         <div><b>Translucent</b> softens the Fill background and blurs what scrolls behind it - the frosted glass of a native mobile bar.</div>
         <br />
-        <div class="translucent-demo">
+        <div class="translucent-demo" tabindex="0" role="region" aria-label="Scrolling page">
             <BitHeader Sticky Translucent Bordered Color="BitColor.PrimaryBackground">I'm a translucent Header</BitHeader>
             @for (var i = 1; i <= 10; i++)
             {
@@ -346,7 +346,7 @@
             <b>Styles</b> (and the <b>bit-hdr-scr</b> class) reach anything else.
         </div>
         <br />
-        <div class="translucent-demo">
+        <div class="translucent-demo" tabindex="0" role="region" aria-label="Scrolling page">
             <BitHeader Sticky Translucent Bordered ElevateOnScroll
                        Style="--bit-Header-background: transparent;
                               --bit-Header-border-color: transparent;
@@ -425,7 +425,7 @@
         <br />
         <BitToggleButton @bind-Checked="isHeaderTall" OnText="Make the header shorter" OffText="Make the header taller" />
         <br /><br />
-        <div class="scroll-demo">
+        <div class="scroll-demo" tabindex="0" role="region" aria-label="Scrolling page">
             <BitHeader Sticky Bordered PublishHeight Color="BitColor.PrimaryBackground"
                        Height="@(isHeaderTall ? 96 : 48)">
                 I publish my height
@@ -610,7 +610,7 @@
         <br />
         <div class="container">
             <BitHeader Styles="@(new() { Root = "border-block-end: 2px dashed tomato;",
-                                         Container = "justify-content: center; font-weight: bold; color: tomato;" })">
+                                         Container = "justify-content: center; font-weight: bold; color: #b33a1a;" })">
                 Styles
             </BitHeader>
         </div>

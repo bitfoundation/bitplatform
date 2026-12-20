@@ -11,7 +11,7 @@
 }
 
 <div @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
      dir="@Dir.ToHtmlDir()">
@@ -81,7 +81,7 @@
         @if (prompt is not null)
         {
             <div style="@Styles?.Prompt" class="bit-aiarv-prm @Classes?.Prompt">
-                <div id="@_promptId" style="@Styles?.Question" class="bit-aiarv-qst @Classes?.Question">@prompt</div>
+                <div id="@_PromptId" style="@Styles?.Question" class="bit-aiarv-qst @Classes?.Question">@prompt</div>
 
                 @* The suggestions are the neutral answers next to the primary one below, drawn the way a host of the library
                    draws a button it does not lead with: unset, with the tertiary default class (bit-btn-dft-ter). *@

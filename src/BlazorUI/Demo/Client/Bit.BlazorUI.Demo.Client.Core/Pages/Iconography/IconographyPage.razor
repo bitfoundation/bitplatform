@@ -3,8 +3,17 @@
 
 <PageOutlet Url="iconography"
             Title="Iconography"
-            Keywords="Blazor icons, Fluent icons, MDL2 icons, Fabric icons, Blazor icon font, BitIconName"
-            Description="@($"Search all {IconCatalog.Items.Count} Fabric (MDL2) icons in bit BlazorUI, copy any name with a click, and learn how icons work across the library - sizing, color, accessibility and external icon sets.")" />
+            Keywords="Blazor icons, Fluent icons, MDL2 icons, Fabric icons, Blazor icon font, BitIconName, Fluent UI System Icons, Material Symbols, Phosphor icons, Font Awesome, Bootstrap Icons"
+            Description="@($"Search all {IconCatalog.Items.Count} Fabric (MDL2) icons in bit BlazorUI, copy any name with a click, draw them with Fluent 2, Material, Phosphor, Font Awesome or Bootstrap icons, and learn how icons work across the library.")">
+    @* The icon sets that re-draw the same names, linked on this page alone: each applies only under its bit-icons value,
+       and its font is fetched only once a glyph of it is drawn - so the other pages of the site pay nothing for them. *@
+    <HeadTemplate>
+        @foreach (var set in IconSetCatalog.OtherSets)
+        {
+            <link rel="stylesheet" href="@($"_content/Bit.BlazorUI.Icons/styles/{set.Stylesheet}")" />
+        }
+    </HeadTemplate>
+</PageOutlet>
 
 <DocsArticle Eyebrow="Documentation"
              Title="Iconography"
@@ -102,6 +111,40 @@
                         </div>
                     </div>
 
+                    @* The same names in another set: the grid is drawn inside that set's bit-icons value, as an app's
+                       page would be, a name the set does not re-draw dimmed where it keeps its Fabric glyph - or left
+                       out, to see what the set covers. Filled draws each icon's filled glyph where the set has one. *@
+                    <div class="icon-sets" role="group" aria-label="Icon set">
+                        @foreach (var set in IconSetCatalog.Sets)
+                        {
+                            var isActive = _iconSet.Id == set.Id;
+                            <button type="button"
+                                    aria-pressed="@(isActive ? "true" : "false")"
+                                    class="@($"icon-chip{(isActive ? " active" : null)}")"
+                                    @onclick="() => SelectIconSet(set)">
+                                @set.Title
+                                <span class="icon-chip-count">@IconSetCatalog.Count(set.Id).Drawn</span>
+                            </button>
+                        }
+                        @if (_iconSet.IsFabric is false)
+                        {
+                            <button type="button"
+                                    class="@($"icon-toggle{(_showFilled ? " active" : null)}")"
+                                    aria-pressed="@(_showFilled ? "true" : "false")"
+                                    @onclick="ToggleFilled">
+                                <BitIcon IconName="@BitIconName.CircleFill" />
+                                <span>Filled</span>
+                            </button>
+                            <button type="button"
+                                    class="@($"icon-toggle{(_onlyDrawn ? " active" : null)}")"
+                                    aria-pressed="@(_onlyDrawn ? "true" : "false")"
+                                    @onclick="ToggleOnlyDrawn">
+                                <BitIcon IconName="@BitIconName.Filter" />
+                                <span>Re-drawn only</span>
+                            </button>
+                        }
+                    </div>
+
                     @* A chip carries its count, which turns the filter row into a table of
                        contents. While a term is typed the counts become that term's own - how many
                        of the matches are in each category - so the row says where the answer is,
@@ -151,6 +194,14 @@
                             <b>@_results.Count</b>
                             <text> icons in @_category</text>
                         }
+                        else if (_iconSet.IsFabric is false)
+                        {
+                            var (drawn, filled) = IconSetCatalog.Count(_iconSet.Id);
+                            <b>@drawn</b>
+                            <text> of the @IconCatalog.Items.Count icons drawn by @_iconSet.Source, </text>
+                            <b>@filled</b>
+                            <text> with a filled glyph; the rest keep their Fabric glyph</text>
+                        }
                         else
                         {
                             <b>@IconCatalog.Items.Count</b>
@@ -188,6 +239,9 @@
                    property, so the geometry the virtualizer places rows at and the geometry the
                    browser lays them out with are one set of numbers rather than two that have to
                    be kept in agreement. *@
+                @* display: contents, so the scroller lays out as it did; the attribute and the class are what the set's
+                   rules and its filled glyphs read, on every icon inside. *@
+                <div bit-icons="@_iconSet.Attribute" class="@($"icon-set-scope{(_showFilled && _iconSet.IsFabric is false ? " bit-icon-filled" : null)}")">
                 <BitVirtualize @ref="_grid"
                                Items="_rows"
                                Id="@GRID_ELEMENT_ID"
@@ -204,7 +258,7 @@
                                         title="@icon.Name"
                                         aria-label="@icon.Name"
                                         @onclick="() => OpenPanel(icon)"
-                                        class="@($"icon-box{(_selected?.Name == icon.Name ? " selected" : null)}")">
+                                        class="@($"icon-box{(_selected?.Name == icon.Name ? " selected" : null)}{(IconSetCatalog.Draws(_iconSet.Id, icon.Name) ? null : " fallback")}")">
                                     <i aria-hidden="true" class="@($"bit-icon bit-icon--{icon.Name}")"></i>
                                     <span class="icon-name">@icon.Name</span>
                                 </button>
@@ -239,6 +293,7 @@
                         </div>
                     </EmptyTemplate>
                 </BitVirtualize>
+                </div>
             </div>
         </DocSection>
 
@@ -252,8 +307,8 @@
                 <BitLink Href="/getting-started#install">getting started</BitLink> page.
             </BitText>
 
-            <CodeBox>dotnet add package Bit.BlazorUI.Icons</CodeBox>
-            <CodeBox Language="html">&lt;link href="_content/Bit.BlazorUI.Icons/styles/bit.blazorui.icons.css" rel="stylesheet" /></CodeBox>
+            <BitCodeBlock Language="bash" ShowLanguage="false">dotnet add package Bit.BlazorUI.Icons</BitCodeBlock>
+            <BitCodeBlock Language="html" ShowLanguage="false">&lt;link href="_content/Bit.BlazorUI.Icons/styles/bit.blazorui.icons.css" rel="stylesheet" /></BitCodeBlock>
 
             <BitText Element="p">
                 The core package embeds a @IconCatalog.CoreItems.Count-glyph subset of the same font - about 3&nbsp;KB -
@@ -278,6 +333,316 @@
         </DocSection>
 
 
+        <DocSection Id="icon-sets" Title="Other icon sets"
+                    Description="The same BitIconName names, drawn by the icon set of another design system - the components' own icons included.">
+
+            <BitText Element="p">
+                <code>Bit.BlazorUI.Icons</code> carries five more icon sets beside Fabric MDL2. Each is one stylesheet and
+                one font, linked after <code>bit.blazorui.icons.css</code> and turned on by a <code>bit-icons</code>
+                attribute on <code>&lt;html&gt;</code> or on any element around the part of the page that takes it. The
+                code does not change: <code>BitIconName.Add</code> is drawn by the set's plus, and the chevrons,
+                checkmarks and close buttons the components draw on their own are drawn by the set too. A name a set has
+                no counterpart for keeps its Fabric glyph. A publish leaves out every stylesheet the app links none of,
+                with its font (<BitLink Href="/trimming#unlinked-icon-sets">trimming</BitLink>).
+            </BitText>
+
+            <BitText Element="p">
+                Regions of different sets go side by side, not one inside another. A <code>bit-icons</code> region inside
+                one of another set (<code>bit-icons="material"</code> around a preview on a page whose
+                <code>&lt;html&gt;</code> says <code>bit-icons="fluent"</code>) is drawn by whichever of the two
+                stylesheets is linked last, not by the nearer attribute - so where one set's region does sit inside
+                another's, link the inner set's stylesheet after the outer one's. That holds one level deep.
+            </BitText>
+
+            <div class="icon-sets-table-wrap">
+                <table class="icon-sets-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Set</th>
+                            <th scope="col"><code>bit-icons</code></th>
+                            <th scope="col">Stylesheet</th>
+                            <th scope="col">Icons</th>
+                            <th scope="col">Filled</th>
+                            <th scope="col">License</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var set in IconSetCatalog.OtherSets)
+                        {
+                            var (drawn, filled) = IconSetCatalog.Count(set.Id);
+                            <tr>
+                                <th scope="row"><a href="@($"/iconography#{set.Section}")">@set.Source</a></th>
+                                <td><code>@set.Attribute</code></td>
+                                <td><code>@set.Stylesheet</code></td>
+                                <td>@drawn</td>
+                                <td>@filled</td>
+                                <td>@set.License</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <BitText Element="p">
+                The same names side by side - an icon the set draws in its own glyph, and the one it leaves to Fabric
+                dimmed. Filled draws each set's filled glyph, as <code>bit-icon-filled</code> does on a selected item:
+            </BitText>
+
+            <div class="icon-compare">
+                <div class="icon-compare-controls">
+                    <button type="button"
+                            class="@($"icon-toggle{(_compareFilled ? " active" : null)}")"
+                            aria-pressed="@(_compareFilled ? "true" : "false")"
+                            @onclick="() => _compareFilled = _compareFilled is false">
+                        <BitIcon IconName="@BitIconName.CircleFill" />
+                        <span>Filled</span>
+                    </button>
+                </div>
+                @* A table wider than a phone scrolls sideways, and holds nothing focusable of its own, so the
+                   region takes the focus itself: the arrow keys then scroll it, as they do the page. *@
+                <div class="icon-compare-scroll" tabindex="0" role="region" aria-label="Icon sets compared">
+                    <table class="icon-compare-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">BitIconName</th>
+                                @foreach (var set in IconSetCatalog.Sets)
+                                {
+                                    <th scope="col">@set.Title</th>
+                                }
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var name in compareIcons)
+                            {
+                                <tr>
+                                    <th scope="row"><code>@name</code></th>
+                                    @foreach (var set in IconSetCatalog.Sets)
+                                    {
+                                        var drawn = IconSetCatalog.Draws(set.Id, name);
+                                        <td bit-icons="@set.Attribute"
+                                            title="@(drawn ? $"{name} in {set.Title}" : $"{set.Title} keeps the Fabric glyph of {name}")"
+                                            class="@($"icon-compare-cell{(drawn ? null : " fallback")}{(_compareFilled ? " bit-icon-filled" : null)}")">
+                                            <i aria-hidden="true" class="@($"bit-icon bit-icon--{name}")"></i>
+                                        </td>
+                                    }
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <BitText Element="p">
+                The components' own icons follow the set they sit in - a search box's magnifier and clear button, a
+                password field's eye, a dropdown's chevron, a rating's stars, a checkbox's check, a message's status
+                icon and its dismiss button, a tag's close, a pagination's arrows, a number field's spinners:
+            </BitText>
+
+            <div class="icon-sets-components">
+                <div class="icon-sets" role="group" aria-label="Icon set of the components below">
+                    @foreach (var set in IconSetCatalog.Sets)
+                    {
+                        var isActive = _componentsSet.Id == set.Id;
+                        <button type="button"
+                                aria-pressed="@(isActive ? "true" : "false")"
+                                class="@($"icon-chip{(isActive ? " active" : null)}")"
+                                @onclick="() => _componentsSet = set">
+                            @set.Title
+                        </button>
+                    }
+                </div>
+
+                <div bit-icons="@_componentsSet.Attribute" class="icon-sets-components-preview">
+                    <BitSearchBox Placeholder="Search" DefaultValue="Icons" />
+                    <BitTextField Label="Password" Type="BitInputType.Password" CanRevealPassword DefaultValue="secret" />
+                    <BitDropdown Label="Design system" TItem="BitDropdownItem<string>" TValue="string" Items="designSystems" DefaultValue="@("fluent")" />
+                    <BitNumberField TValue="int" Label="Count" DefaultValue="3" Mode="BitSpinButtonMode.Compact" />
+                    <BitRating DefaultValue="3" />
+                    <BitCheckbox Label="Checked" DefaultValue="true" />
+                    <BitMessage Color="BitColor.Success" Dismissible>Saved</BitMessage>
+                    <BitMessage Color="BitColor.Warning">Almost full</BitMessage>
+                    <BitMessage Color="BitColor.Error">Failed to send</BitMessage>
+                    <BitStack Horizontal Wrap AutoHeight Gap="0.5rem">
+                        <BitTag Text="Dismissible" OnDismiss="() => { }" />
+                        <BitTag Text="Selected" DefaultSelected="true" />
+                    </BitStack>
+                    <BitPagination Count="12" DefaultSelectedPage="4" ShowFirstButton ShowLastButton />
+                </div>
+            </div>
+        </DocSection>
+
+
+        <DocSection Id="fluent" Title="Draw them as Fluent 2 icons"
+                    Description="The same names, drawn with the Fluent UI System Icons - for an app on the Fluent 2 design.">
+
+            <BitText Element="p">
+                <code>bit.blazorui.icons.fluent.css</code>, a stylesheet of <code>Bit.BlazorUI.Icons</code>, re-draws the <code>BitIconName</code> icons with their
+                Fluent glyphs: every icon the components draw themselves (chevrons, checkmarks, dismiss) and some
+                400 of the others. A name with no Fluent counterpart keeps its Fabric glyph, and the code does not
+                change. Link it after <code>bit.blazorui.icons.css</code> and set <code>bit-icons="fluent"</code> on
+                <code>&lt;html&gt;</code>, or on the one region that takes it:
+            </BitText>
+
+            <BitCodeBlock Language="html" ShowLanguage="false">&lt;link href="_content/Bit.BlazorUI.Icons/styles/bit.blazorui.icons.fluent.css" rel="stylesheet" />
+
+&lt;html bit-icons="fluent"></BitCodeBlock>
+
+            <IconSetStrip Set="fluent" Names="stripIcons" />
+
+            <BitText Element="p">
+                A selected item takes the filled glyph: the <code>bit-icon-filled</code> class, on the icon or on an
+                element around it.
+            </BitText>
+
+            <BitCodeBlock Language="cshtml" ShowLanguage="false">&lt;BitIcon IconName="@@BitIconName.Home" Class="bit-icon-filled" /&gt;</BitCodeBlock>
+
+            <BitText Element="p">
+                A publish with <code>BitBlazorUITrimIcons</code> on keeps the Fluent glyphs of the icons the app uses
+                and nothing else (<BitLink Href="/trimming#icons">trimming</BitLink>).
+            </BitText>
+        </DocSection>
+
+
+        <DocSection Id="material" Title="Draw them as Material 3 icons"
+                    Description="The same names, drawn with Material Symbols - for an app on the Material 3 design.">
+
+            <BitText Element="p">
+                <code>bit.blazorui.icons.material.css</code>, a stylesheet of <code>Bit.BlazorUI.Icons</code>, re-draws the <code>BitIconName</code> icons with Material
+                Symbols, in the Outlined style Material 3 draws its own icons in: every icon the components draw
+                themselves and some 450 of the others. A name with no Material counterpart keeps its Fabric glyph, and
+                the code does not change. Link it after <code>bit.blazorui.icons.css</code> and set
+                <code>bit-icons="material"</code> on <code>&lt;html&gt;</code>, or on the one region that takes it:
+            </BitText>
+
+            <BitCodeBlock Language="html" ShowLanguage="false">&lt;link href="_content/Bit.BlazorUI.Icons/styles/bit.blazorui.icons.material.css" rel="stylesheet" />
+
+&lt;html bit-icons="material"></BitCodeBlock>
+
+            <IconSetStrip Set="material" Names="stripIcons" />
+
+            <BitText Element="p">
+                The same <code>bit-icon-filled</code> class draws the filled glyph, where Material Symbols has one that
+                differs from the outlined.
+            </BitText>
+
+            <BitText Element="p">
+                A publish with <code>BitBlazorUITrimIcons</code> on keeps the Material glyphs of the icons the app
+                uses, filled ones included, and nothing else (<BitLink Href="/trimming#icons">trimming</BitLink>).
+            </BitText>
+        </DocSection>
+
+
+        <DocSection Id="phosphor" Title="Draw them as Phosphor icons"
+                    Description="The same names, drawn with Phosphor Icons - for an app that takes the look of Apple's platforms.">
+
+            <BitText Element="p">
+                <code>bit.blazorui.icons.phosphor.css</code>, a stylesheet of <code>Bit.BlazorUI.Icons</code>, re-draws the <code>BitIconName</code> icons with Phosphor
+                Icons, whose Regular weight sits close to SF Symbols beside text, and which, unlike SF Symbols, an app
+                may ship on every platform: every icon the components draw themselves and some 350 of the others. A
+                name with no Phosphor counterpart keeps its Fabric glyph, and the code does not change. Link it after
+                <code>bit.blazorui.icons.css</code> and set <code>bit-icons="phosphor"</code> on <code>&lt;html&gt;</code>,
+                or on the one region that takes it:
+            </BitText>
+
+            <BitCodeBlock Language="html" ShowLanguage="false">&lt;link href="_content/Bit.BlazorUI.Icons/styles/bit.blazorui.icons.phosphor.css" rel="stylesheet" />
+
+&lt;html bit-icons="phosphor"></BitCodeBlock>
+
+            <IconSetStrip Set="phosphor" Names="stripIcons" />
+
+            <BitText Element="p">
+                The same <code>bit-icon-filled</code> class draws the filled glyph, where Phosphor fills the icon in;
+                a line icon, such as a checkmark or a chevron, stays as it is.
+            </BitText>
+
+            <BitText Element="p">
+                A publish with <code>BitBlazorUITrimIcons</code> on keeps the Phosphor glyphs of the icons the app
+                uses, filled ones included, and nothing else (<BitLink Href="/trimming#icons">trimming</BitLink>).
+            </BitText>
+        </DocSection>
+
+
+        <DocSection Id="fontawesome" Title="Draw them as Font Awesome icons"
+                    Description="The same names, drawn with Font Awesome Free - for an app whose look is built on Font Awesome.">
+
+            <BitText Element="p">
+                <code>bit.blazorui.icons.fontawesome.css</code>, a stylesheet of <code>Bit.BlazorUI.Icons</code>, re-draws the <code>BitIconName</code> icons with Font
+                Awesome Free: every icon the components draw themselves and some 400 of the others, a few brand logos
+                among them. A name with no Font Awesome counterpart keeps its Fabric glyph, and the code does not
+                change. Link it after <code>bit.blazorui.icons.css</code> and set <code>bit-icons="fontawesome"</code> on
+                <code>&lt;html&gt;</code>, or on the one region that takes it:
+            </BitText>
+
+            <BitCodeBlock Language="html" ShowLanguage="false">&lt;link href="_content/Bit.BlazorUI.Icons/styles/bit.blazorui.icons.fontawesome.css" rel="stylesheet" />
+
+&lt;html bit-icons="fontawesome"></BitCodeBlock>
+
+            <IconSetStrip Set="fontawesome" Names="stripIcons" />
+
+            <BitText Element="p">
+                The icons are drawn in the Solid style, the one Font Awesome Free draws every icon in, so a screen never
+                mixes two looks. Only an icon whose outline is what it says - an unselected star or thumbs-up, an empty
+                circle or checkbox - is drawn in the Regular style, and the same <code>bit-icon-filled</code> class
+                draws its Solid one; every other icon stays as it is.
+            </BitText>
+
+            <BitText Element="p">
+                A publish with <code>BitBlazorUITrimIcons</code> on keeps the Font Awesome glyphs of the icons the app
+                uses, Regular ones included, and nothing else (<BitLink Href="/trimming#icons">trimming</BitLink>).
+                To use Font Awesome's own names instead, see <BitLink Href="/iconography#external">Use another icon set</BitLink>.
+            </BitText>
+
+            <BitText Element="p">
+                The icons are <BitLink Href="https://fontawesome.com" Target="_blank">Font Awesome Free</BitLink> by
+                Fonticons, Inc., under
+                <BitLink Href="https://creativecommons.org/licenses/by/4.0/" Target="_blank">CC BY 4.0</BitLink>; the
+                package's font, cut from its Solid, Regular and Brands fonts and renamed bit FA Free, is under the
+                <BitLink Href="https://openfontlicense.org" Target="_blank">SIL Open Font License 1.1</BitLink>.
+                The stylesheet carries that credit, trimmed or not, and the package's THIRD-PARTY-NOTICES.txt the
+                licenses.
+            </BitText>
+        </DocSection>
+
+
+        <DocSection Id="bootstrap" Title="Draw them as Bootstrap icons"
+                    Description="The same names, drawn with Bootstrap Icons - for an app whose look is built on Bootstrap.">
+
+            <BitText Element="p">
+                <code>bit.blazorui.icons.bootstrap.css</code>, a stylesheet of <code>Bit.BlazorUI.Icons</code>, re-draws the <code>BitIconName</code> icons with Bootstrap
+                Icons, the icon set of Bootstrap: every icon the components draw themselves and some 500 of the others.
+                A name with no Bootstrap counterpart keeps its Fabric glyph, and the code does not change. Link it after
+                <code>bit.blazorui.icons.css</code> and set <code>bit-icons="bootstrap"</code> on <code>&lt;html&gt;</code>,
+                or on the one region that takes it:
+            </BitText>
+
+            <BitCodeBlock Language="html" ShowLanguage="false">&lt;link href="_content/Bit.BlazorUI.Icons/styles/bit.blazorui.icons.bootstrap.css" rel="stylesheet" />
+
+&lt;html bit-icons="bootstrap"></BitCodeBlock>
+
+            <IconSetStrip Set="bootstrap" Names="stripIcons" />
+
+            <BitText Element="p">
+                The icons are drawn outlined. The same <code>bit-icon-filled</code> class draws an icon's
+                <code>-fill</code> glyph, where Bootstrap Icons has one that fills the outline in; a line icon, such as
+                a checkmark or a chevron, stays as it is.
+            </BitText>
+
+            <BitText Element="p">
+                A publish with <code>BitBlazorUITrimIcons</code> on keeps the Bootstrap glyphs of the icons the app
+                uses, filled ones included, and nothing else (<BitLink Href="/trimming#icons">trimming</BitLink>).
+                To use Bootstrap Icons' own names instead, see <BitLink Href="/iconography#external">Use another icon set</BitLink>.
+            </BitText>
+
+            <BitText Element="p">
+                The icons are <BitLink Href="https://icons.getbootstrap.com" Target="_blank">Bootstrap Icons</BitLink>
+                by The Bootstrap Authors, under the
+                <BitLink Href="https://github.com/twbs/icons/blob/main/LICENSE" Target="_blank">MIT License</BitLink>.
+                The stylesheet carries that notice, trimmed or not, and the package's THIRD-PARTY-NOTICES.txt the
+                license.
+            </BitText>
+        </DocSection>
+
+
         <DocSection Id="usage" Title="Use an icon"
                     Description="Three ways in, depending on whether the icon is the whole component, a part of one, or markup of your own.">
 
@@ -296,10 +661,10 @@
                         <BitIcon IconName="@BitIconName.Shield" />
                         <BitIcon IconName="@BitIconName.Lightbulb" />
                     </div>
-                    <CodeBox Language="cshtml">&lt;BitIcon IconName="@@BitIconName.Rocket" /&gt;
+                    <BitCodeBlock Language="cshtml" ShowLanguage="false">&lt;BitIcon IconName="@@BitIconName.Rocket" /&gt;
 &lt;BitIcon IconName="@@BitIconName.CalendarWeek" /&gt;
 &lt;BitIcon IconName="@@BitIconName.Shield" /&gt;
-&lt;BitIcon IconName="@@BitIconName.Lightbulb" /&gt;</CodeBox>
+&lt;BitIcon IconName="@@BitIconName.Lightbulb" /&gt;</BitCodeBlock>
                 </div>
 
                 <BitText Element="p">
@@ -323,10 +688,10 @@
                         <BitTag IconName="@BitIconName.Tag" Text="Draft" />
                         <BitMessage Color="BitColor.Success" IconName="@BitIconName.CheckMark">Saved</BitMessage>
                     </div>
-                    <CodeBox Language="cshtml">&lt;BitButton IconName="@@BitIconName.Save"&gt;Save&lt;/BitButton&gt;
+                    <BitCodeBlock Language="cshtml" ShowLanguage="false">&lt;BitButton IconName="@@BitIconName.Save"&gt;Save&lt;/BitButton&gt;
 &lt;BitButton IconOnly AriaLabel="Delete" IconName="@@BitIconName.Delete" /&gt;
 &lt;BitTag IconName="@@BitIconName.Tag" Text="Draft" /&gt;
-&lt;BitMessage IconName="@@BitIconName.CheckMark" Color="BitColor.Success"&gt;Saved&lt;/BitMessage&gt;</CodeBox>
+&lt;BitMessage IconName="@@BitIconName.CheckMark" Color="BitColor.Success"&gt;Saved&lt;/BitMessage&gt;</BitCodeBlock>
                 </div>
             </DocSection>
 
@@ -344,7 +709,7 @@
                         <i aria-hidden="true" class="bit-icon bit-icon--CalendarWeek"></i>
                         <i aria-hidden="true" class="bit-icon bit-icon--Shield"></i>
                     </div>
-                    <CodeBox Language="html">&lt;i aria-hidden="true" class="bit-icon bit-icon--Rocket"&gt;&lt;/i&gt;</CodeBox>
+                    <BitCodeBlock Language="html" ShowLanguage="false">&lt;i aria-hidden="true" class="bit-icon bit-icon--Rocket"&gt;&lt;/i&gt;</BitCodeBlock>
                 </div>
 
                 <BitText Element="p">
@@ -352,10 +717,10 @@
                     CSS that draws the glyph itself:
                 </BitText>
 
-                <CodeBox Language="css">.my-button::before {
+                <BitCodeBlock Language="css" ShowLanguage="false">.my-button::before {
     content: "\F3B3"; /* Rocket */
     font-family: "Fabric MDL2";
-}</CodeBox>
+}</BitCodeBlock>
             </DocSection>
         </DocSection>
 
@@ -414,7 +779,7 @@
                 yourself and the icon follows:
             </BitText>
 
-            <CodeBox Language="cshtml">&lt;BitIcon IconName="@@BitIconName.Rocket" Style="font-size: 2.5rem; color: tomato;" /&gt;</CodeBox>
+            <BitCodeBlock Language="cshtml" ShowLanguage="false">&lt;BitIcon IconName="@@BitIconName.Rocket" Style="font-size: 2.5rem; color: tomato;" /&gt;</BitCodeBlock>
         </DocSection>
 
 
@@ -432,10 +797,10 @@
                 classes through untouched:
             </BitText>
 
-            <CodeBox Language="csharp">BitIconInfo.Fa("fa-solid fa-house")   // Font Awesome - the "fa-" prefix is added if missing
+            <BitCodeBlock Language="csharp" ShowLanguage="false">BitIconInfo.Fa("fa-solid fa-house")   // Font Awesome - the "fa-" prefix is added if missing
 BitIconInfo.Bi("house")               // Bootstrap Icons - renders "bi bi-house"
 BitIconInfo.Css("my-icon my-house")   // anything else - the classes, verbatim
-BitIconInfo.Bit("Home")               // back to the built-in set</CodeBox>
+BitIconInfo.Bit("Home")               // back to the built-in set</BitCodeBlock>
 
             @* Font Awesome is not in this site's host page, so the section brings its own copy - which
                is exactly the step being described, performed where it is described. *@
@@ -448,10 +813,10 @@ BitIconInfo.Bit("Home")               // back to the built-in set</CodeBox>
                     <BitButton Icon="@BitIconInfo.Fa("solid rocket")">Launch</BitButton>
                     <BitTag Icon="@BitIconInfo.Fa("solid heart")" Text="Font Awesome" />
                 </div>
-                <CodeBox Language="cshtml">&lt;BitIcon Icon="@@BitIconInfo.Fa("solid house")" /&gt;
+                <BitCodeBlock Language="cshtml" ShowLanguage="false">&lt;BitIcon Icon="@@BitIconInfo.Fa("solid house")" /&gt;
 &lt;BitIcon Icon="@@BitIconInfo.Fa("brands github")" /&gt;
 &lt;BitButton Icon="@@BitIconInfo.Fa("solid rocket")"&gt;Launch&lt;/BitButton&gt;
-&lt;BitTag Icon="@@BitIconInfo.Fa("solid heart")" Text="Font Awesome" /&gt;</CodeBox>
+&lt;BitTag Icon="@@BitIconInfo.Fa("solid heart")" Text="Font Awesome" /&gt;</BitCodeBlock>
             </div>
 
             <BitText Element="p">
@@ -486,12 +851,12 @@ BitIconInfo.Bit("Home")               // back to the built-in set</CodeBox>
                     <BitButton IconOnly Variant="BitVariant.Outline" AriaLabel="Save" Title="Save" IconName="@BitIconName.Save" />
                     <BitIcon IconName="@BitIconName.Warning" Color="BitColor.Warning" AriaLabel="Warning" />
                 </div>
-                <CodeBox Language="cshtml">@@* Decorative: the word "Save" is the label *@@
+                <BitCodeBlock Language="cshtml" ShowLanguage="false">@@* Decorative: the word "Save" is the label *@@
 &lt;BitButton IconName="@@BitIconName.Save"&gt;Save&lt;/BitButton&gt;
 
 @@* Informative: the glyph is the label, so it needs one *@@
 &lt;BitButton IconOnly AriaLabel="Save" Title="Save" IconName="@@BitIconName.Save" /&gt;
-&lt;BitIcon IconName="@@BitIconName.Warning" AriaLabel="Warning" /&gt;</CodeBox>
+&lt;BitIcon IconName="@@BitIconName.Warning" AriaLabel="Warning" /&gt;</BitCodeBlock>
             </div>
 
             <ul>
@@ -664,6 +1029,34 @@ BitIconInfo.Bit("Home")               // back to the built-in set</CodeBox>
                         </BitCard>
                     </section>
 
+                    @* The one name in every set, the way an app on that set would draw it: its own glyph and its filled
+                       one, or the Fabric glyph it keeps. *@
+                    <section>
+                        <BitText Gutter Typography="BitTypography.Subtitle2" Foreground="BitColorKind.Secondary">
+                            In every icon set
+                        </BitText>
+                        <BitCard FullWidth>
+                            <div class="icon-panel-sets">
+                                @foreach (var set in IconSetCatalog.Sets)
+                                {
+                                    var drawn = IconSetCatalog.Draws(set.Id, _selected.Name);
+                                    var filled = IconSetCatalog.HasFilled(set.Id, _selected.Name);
+                                    <div bit-icons="@set.Attribute" class="@($"icon-panel-set{(drawn ? null : " fallback")}")">
+                                        <span class="icon-panel-set-glyphs">
+                                            <i aria-hidden="true" class="@($"bit-icon bit-icon--{_selected.Name}")"></i>
+                                            @if (filled)
+                                            {
+                                                <span class="bit-icon-filled"><i aria-hidden="true" class="@($"bit-icon bit-icon--{_selected.Name}")"></i></span>
+                                            }
+                                        </span>
+                                        <span class="icon-panel-set-name">@set.Title</span>
+                                        <span class="icon-panel-set-note">@(set.IsFabric ? "Every name" : drawn ? (filled ? "Its own, and filled" : "Its own") : "Fabric glyph")</span>
+                                    </div>
+                                }
+                            </div>
+                        </BitCard>
+                    </section>
+
                     @* What it looks like where it will actually be used. A glyph that reads well on its
                        own can still be unrecognisable at button size, and this is the only place on the
                        page that says so before the reader has written any markup. *@
@@ -731,9 +1124,7 @@ BitIconInfo.Bit("Home")               // back to the built-in set</CodeBox>
                                     IconName parameter
                                 </BitText>
 
-                                <CodeBox Language="xml" MaxHeight="4.5rem">
-                                    @($"<BitIcon {_selected.RazorIconName} />")
-                                </CodeBox>
+                                <BitCodeBlock Language="xml" ShowLanguage="false" MaxHeight="4.5rem" Code="@($"<BitIcon {_selected.RazorIconName} />")" />
                             </BitStack>
 
                             <BitStack Gap="0.25rem">
@@ -741,9 +1132,7 @@ BitIconInfo.Bit("Home")               // back to the built-in set</CodeBox>
                                     BitIconInfo
                                 </BitText>
 
-                                <CodeBox Language="xml" MaxHeight="4.5rem">
-                                    @($"<BitButton {_selected.RazorIconInfo} />")
-                                </CodeBox>
+                                <BitCodeBlock Language="xml" ShowLanguage="false" MaxHeight="4.5rem" Code="@($"<BitButton {_selected.RazorIconInfo} />")" />
                             </BitStack>
 
                             <BitStack Gap="0.25rem">
@@ -751,9 +1140,7 @@ BitIconInfo.Bit("Home")               // back to the built-in set</CodeBox>
                                     Plain markup
                                 </BitText>
 
-                                <CodeBox Language="xml" MaxHeight="4.5rem">
-                                    @($"<i aria-hidden=\"true\" class=\"{_selected.CssClass}\"></i>")
-                                </CodeBox>
+                                <BitCodeBlock Language="xml" ShowLanguage="false" MaxHeight="4.5rem" Code="@($"<i aria-hidden=\"true\" class=\"{_selected.CssClass}\"></i>")" />
                             </BitStack>
                         </BitStack>
                     </section>

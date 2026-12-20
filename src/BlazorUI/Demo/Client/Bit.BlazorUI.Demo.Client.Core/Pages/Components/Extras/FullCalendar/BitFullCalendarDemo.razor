@@ -69,7 +69,7 @@
                     <br />
                     Changes made in the dialogs, by dragging or by resizing are kept by the calendar only until the next
                     render that passes a list differing from its copy: handle <b>OnChange</b> (see
-                    <BitLink Href="/components/fullcalendar/rules#example15">OnChange &amp; OnChanging</BitLink>) to keep them.
+                    <BitLink Underlined Href="/components/fullcalendar/rules#example15">OnChange &amp; OnChanging</BitLink>) to keep them.
                 </div>
                 <br />
                 <BitFullCalendar Events="basicEvents" />
@@ -119,8 +119,9 @@
                     permissions - are the app's alone. <b>HideSettings</b> removes the gear.
                     <br />
                     <b>EventLayout</b>: <b>Overlap</b> (the default) cascades overlapping day and week events, each offset and
-                    reaching the column edge; <b>Stack</b> puts them side by side in equal columns. Here the calendar starts with
-                    12-hour times, dot badges and Stack.
+                    reaching the column edge; <b>Stack</b> puts them side by side in equal columns. Here the calendar starts on
+                    the day view, with 12-hour times, dot badges and Stack - a day's column is wide enough for its lanes to stay
+                    easy to tap even on a phone, where the seven columns of a week leave a lane narrower than a fingertip.
                 </div>
                 <br />
                 <BitChoiceGroup Horizontal
@@ -134,7 +135,7 @@
                 <br />
                 <BitFullCalendar Events="settingsEvents"
                                  Settings="settings"
-                                 DefaultView="BitFullCalendarView.Week"
+                                 DefaultView="BitFullCalendarView.Day"
                                  OnSettingsChange="HandleSettingsChange" />
             </DemoExample>
         </DemoTopic>
@@ -365,7 +366,7 @@
                             rule and the occurrence/series choice keep working around it.</li>
                     </ul>
                     To restyle an event rather than replace its content, give it a <b>CssClass</b> (or use
-                    <b>Classes.Event</b>, see <BitLink Href="/components/fullcalendar/customization#example23">Style &amp; Class</BitLink>).
+                    <b>Classes.Event</b>, see <BitLink Underlined Href="/components/fullcalendar/customization#example23">Style &amp; Class</BitLink>).
                 </div>
                 <br />
                 <BitFullCalendar Events="templateEvents"
@@ -387,7 +388,7 @@
                     The Timeline tab appears beside Events only while <b>Resources</b> holds at least one resource and
                     <b>Views</b> lists Day, Week or Month - the only layouts the timeline draws; in it, Year and Agenda fall
                     back to Week. <b>DefaultMode</b> opens the calendar there (bind <b>Mode</b> to control it, see
-                    <BitLink Href="/components/fullcalendar/rules#example16">Binding</BitLink>), and emptying <b>Resources</b>
+                    <BitLink Underlined Href="/components/fullcalendar/rules#example16">Binding</BitLink>), and emptying <b>Resources</b>
                     while it is shown returns the calendar to Event mode.
                     <ul>
                         <li>A <b>BitFullCalendarResource</b> has a required <b>Id</b> - a blank one throws when it is assigned and
@@ -422,7 +423,7 @@
                     bound value is written back through the binding; the Today button lands on the nearest edge when today is
                     outside. A window whose <b>MinDate</b> is after its <b>MaxDate</b> is ignored altogether. A refused change is
                     reported to <b>OnRefused</b> as <b>OutOfRange</b> (see
-                    <BitLink Href="#example13">Booking rules</BitLink>). Here the window runs from ten days ago to twenty days
+                    <BitLink Underlined Href="#example13">Booking rules</BitLink>). Here the window runs from ten days ago to twenty days
                     ahead.
                 </div>
                 <br />
@@ -491,7 +492,7 @@
                         <li><b>AllowDelete</b> covers the Delete action of the details dialog.</li>
                     </ul>
                     To lock single events instead, set their <b>IsReadOnly</b> (see
-                    <BitLink Href="#example13">Booking rules</BitLink>). A change that reaches the calendar while it is not
+                    <BitLink Underlined Href="#example13">Booking rules</BitLink>). A change that reaches the calendar while it is not
                     allowed is refused and reported to <b>OnRefused</b> as <b>ReadOnly</b>.
                 </div>
                 <br />
@@ -798,7 +799,7 @@
                     <br />
                     With <b>Dir</b> unset the calendar takes the culture's writing direction, so <code>fa-IR</code> or
                     <code>ar-SA</code> is right-to-left on its own (see
-                    <BitLink Href="#example19">Localization</BitLink>). <b>BitDir.Ltr</b> keeps a right-to-left culture left to
+                    <BitLink Underlined Href="#example19">Localization</BitLink>). <b>BitDir.Ltr</b> keeps a right-to-left culture left to
                     right, and <b>BitDir.Auto</b> takes the direction the browser resolves from the content. Here the calendar
                     keeps the page's culture and strings; only the layout and the keys turn around.
                 </div>

@@ -89,7 +89,7 @@
                                     column.CellStyleSelector?.Invoke(Item));
 
         <_BitDataGridCell TItem="TItem" Grid="Grid" Item="Item" Column="column" ColIndex="colIndex" ColSpan="span"
-                            CssClass="@CellClass(column)" Style="@cellStyle" Title="@CellTitle(column)">
+                            CssClass="@CellClass(column)" Style="@cellStyle" Title="@CellTitle(column)" Expanded="@CellExpandedState(column)">
             @CellContent(column, colIndex)
         </_BitDataGridCell>
     }
@@ -153,11 +153,23 @@
 
     // The row's expanded state: its tree node's when the row has children (a treegrid puts the state on
     // the row), otherwise its detail content's. A row that expands neither way reports nothing rather
-    // than advertising a collapsed state that cannot be opened.
+    // than advertising a collapsed state that cannot be opened. ARIA takes aria-expanded on a row of a
+    // treegrid only, so the row of a grid or a table says its detail's state only when the row itself is
+    // the control (RowKeyboardToggle): where the toggle column is shown, its button carries the state, and
+    // the row repeating it would be an attribute its role does not support.
     private string? RowExpandedState
         => Grid.IsTreeMode && Grid.TreeHasChildren(Item) ? (Grid.IsTreeRowExpanded(Item) ? "true" : "false")
-         : RowExpandable ? (Grid.IsDetailExpanded(Item) ? "true" : "false")
+         : RowExpandable && (Grid.IsTreeMode || RowKeyboardToggle) ? (Grid.IsDetailExpanded(Item) ? "true" : "false")
          : null;
+
+    // The one case the row cannot say it: cell navigation on and the toggle column hidden, outside a treegrid. Enter on
+    // a focused cell is then the detail's control (HandleCellKeyDownAsync), but the row is no treegrid row and has no
+    // toggle button, so the state goes on the cells that toggle it - gridcell and rowheader take aria-expanded. A cell
+    // whose column opens an editor on Enter toggles nothing, so it says nothing.
+    private string? CellExpandedState(BitDataGridColumn<TItem> column)
+        => RowExpandable && !Grid.IsTreeMode && !Grid.HasDetailColumn && Grid.CellNavigationActive && !Grid.ColumnEditable(column)
+            ? (Grid.IsDetailExpanded(Item) ? "true" : "false")
+            : null;
 
     // With cell navigation the cells are the grid's one tab stop (the APG grid pattern), so the per-row controls whose
     // job a key on the focused cell already does - Space selects, Enter opens the detail or the editor, the arrows open

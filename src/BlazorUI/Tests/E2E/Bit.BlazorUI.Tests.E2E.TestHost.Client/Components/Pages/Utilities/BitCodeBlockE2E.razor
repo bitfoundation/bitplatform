@@ -1,0 +1,127 @@
+﻿@page "/e2e/codeblock"
+
+<PageTitle>BitCodeBlock E2E</PageTitle>
+
+<h1>BitCodeBlock</h1>
+
+<E2ESection Id="basic" Title="Basic">
+    <div style="width:560px">
+        <BitCodeBlock Id="cdb-cs" Code="@CSharpCode" Language="csharp" />
+    </div>
+    <div style="width:560px">
+        <BitCodeBlock Id="cdb-one" Code="dotnet add package Bit.BlazorUI" />
+    </div>
+    <BitCodeBlock Id="cdb-title" Code="@JsonCode" Language="json" Title="appsettings.json" />
+    <BitCodeBlock Id="cdb-unknown" Code="some code in a language nobody knows" Language="klingon" />
+    <BitCodeBlock Id="cdb-nolang" Code="@CSharpCode" Language="csharp" ShowLanguage="false" />
+</E2ESection>
+
+<E2ESection Id="highlighting" Title="Highlighting">
+    <BitCodeBlock Id="cdb-razor" Code="@RazorCode" Language="razor" />
+    <BitCodeBlock Id="cdb-css" Code="@CssCode" Language="scss" />
+    <BitCodeBlock Id="cdb-diff" Code="@DiffCode" Language="diff" />
+    <BitCodeBlock Id="cdb-html" Code="@HtmlCode" Language="html" />
+    <BitCodeBlock Id="cdb-bash" Code="dotnet build -c Release --no-restore" Language="bash" ShowLanguage="false" />
+    @* Code written inside the tag, its markup escaped, is highlighted as a Code is. *@
+    <BitCodeBlock Id="cdb-content" Language="html">&lt;link href="_content/Bit.BlazorUI/styles/bit.blazorui.css" rel="stylesheet" /&gt;</BitCodeBlock>
+    @* A content holding elements of its own is an app's own highlighting, rendered as it is. *@
+    <BitCodeBlock Id="cdb-markup" Language="csharp" Code="var x = 1;"><b class="e2e-cdb-own">var</b> x = 1;</BitCodeBlock>
+</E2ESection>
+
+<E2ESection Id="terminal" Title="Terminal">
+    <div style="width:560px">
+        <BitCodeBlock Id="cdb-term" Code="@TerminalCode" Language="bash" ShowLanguage="false" Terminal Title="Terminal" />
+    </div>
+</E2ESection>
+
+<E2ESection Id="copy" Title="Copy">
+    <button id="cdb-before-copy">Before the copy button</button>
+    <BitCodeBlock Id="cdb-copy" Code="@CSharpCode" Language="csharp" OnCopy="() => _copies++" />
+    <div>Copies: <span id="cdb-copy-count">@_copies</span></div>
+    <BitCodeBlock Id="cdb-copy-click" Code="dotnet run" CopyOnClick />
+    <BitCodeBlock Id="cdb-copy-content" Language="bash">dotnet new install Bit.Boilerplate</BitCodeBlock>
+    <BitCodeBlock Id="cdb-copy-term" Code="@TerminalCode" Terminal />
+    <BitCodeBlock Id="cdb-nocopy" Code="@CSharpCode" Language="csharp" ShowCopyButton="false" />
+    <BitCodeBlock Id="cdb-disabled" Code="@CSharpCode" Language="csharp" Disabled />
+    <BitCodeBlock Id="cdb-texts" Code="x" CopyText="Copy the command" CopiedText="Done" />
+</E2ESection>
+
+<E2ESection Id="scroll" Title="Scrolling">
+    <BitCodeBlock Id="cdb-max" Code="@TallCode" MaxHeight="80px" />
+    <div style="width:300px">
+        <BitCodeBlock Id="cdb-long" Code="@LongCode" />
+    </div>
+    <div style="width:300px">
+        <BitCodeBlock Id="cdb-long-header" Code="@LongCode" Language="csharp" />
+    </div>
+</E2ESection>
+
+@* A page that frames every pre of its own - a background, a border, a wide padding, a flex box - as a site's stylesheet
+   does: none of it may reach the pre of a code block, which would then draw a second box inside the block. The rules are
+   scoped through :where() so they weigh what a page's own pre and code rules weigh; the component's resets are one class,
+   so a part's Classes still wins over them. *@
+<E2ESection Id="page-pre" Title="A page styling every pre">
+    <style>
+        :where(.e2e-cdb-hostile) pre {
+            display: flex;
+            padding: 8px 56px 8px 8px;
+            border: 5px solid rgb(255, 0, 0);
+            border-radius: 9px;
+            background-color: rgb(255, 255, 0);
+            box-shadow: 0 0 4px rgb(0, 0, 255);
+        }
+
+        :where(.e2e-cdb-hostile) code {
+            background-color: rgb(0, 255, 255);
+        }
+    </style>
+    <div class="e2e-cdb-hostile" style="width:560px">
+        <BitCodeBlock Id="cdb-hostile" Code="dotnet add package Bit.BlazorUI" />
+    </div>
+</E2ESection>
+
+<E2ESection Id="rtl" Title="RTL">
+    <div dir="rtl" style="width:480px">
+        <BitCodeBlock Id="cdb-rtl" Code="var total = a + b;" Language="csharp" />
+    </div>
+</E2ESection>
+
+<E2ESection Id="variables" Title="Public variables">
+    <BitCodeBlock Id="cdb-vars" Code="@CSharpCode" Language="csharp"
+                  Style="--bit-CodeBlock-background: rgb(250, 250, 240); --bit-CodeBlock-color: rgb(1, 2, 3); --bit-CodeBlock-border-color: rgb(4, 5, 6); --bit-CodeBlock-radius: 12px; --bit-CodeBlock-padding: 24px; --bit-CodeBlock-font-family: serif; --bit-CodeBlock-font-size: 20px; --bit-CodeBlock-header-background: rgb(7, 8, 9); --bit-CodeBlock-header-color: rgb(10, 11, 12); --bit-CodeBlock-keyword-color: rgb(200, 0, 0); --bit-CodeBlock-string-color: rgb(0, 200, 0); --bit-CodeBlock-number-color: rgb(0, 0, 200); --bit-CodeBlock-comment-color: rgb(13, 14, 15);" />
+    <BitCodeBlock Id="cdb-vars-term" Code="@TerminalCode" Terminal
+                  Style="--bit-CodeBlock-terminal-background: rgb(20, 0, 0); --bit-CodeBlock-terminal-color: rgb(230, 230, 230); --bit-CodeBlock-prompt: '> '; --bit-CodeBlock-prompt-color: rgb(0, 150, 0);" />
+    <div style="--bit-CodeBlock-max-height: 60px">
+        <BitCodeBlock Id="cdb-vars-max" Code="@TallCode" />
+    </div>
+</E2ESection>
+
+<E2ESection Id="parts" Title="Classes and Styles">
+    <BitCodeBlock Id="cdb-parts" Code="@CSharpCode" Language="csharp" Title="Parts"
+                  Classes="@(new() { Root = "e2e-cdb-root", Header = "e2e-cdb-header", Title = "e2e-cdb-title", Language = "e2e-cdb-language", CopyButton = "e2e-cdb-copy", Body = "e2e-cdb-body", Pre = "e2e-cdb-pre", Code = "e2e-cdb-code" })"
+                  Styles="@(new() { Root = "outline: 2px solid rgb(30, 31, 32)", Header = "letter-spacing: 3px", Pre = "padding-top: 30px" })" />
+</E2ESection>
+
+<E2EStatus />
+
+@code {
+    private int _copies;
+
+    private const string CSharpCode = "// Adds two numbers\npublic static int Add(int a, int b)\n{\n    var name = \"total\";\n    return a + b + 42;\n}";
+
+    private const string JsonCode = "{\n  \"name\": \"bit\",\n  \"count\": 3,\n  \"on\": true\n}";
+
+    private const string RazorCode = "@page \"/counter\"\n\n<h1>Count: @count</h1>\n<button @onclick=\"Increment\">Add</button>\n\n@code {\n    private int count;\n}";
+
+    private const string CssCode = ".card {\n    --gap: 8px;\n    color: #ff0000;\n    margin-top: 4px;\n    padding: var(--gap);\n}";
+
+    private const string DiffCode = "@@ -1 +1 @@\n-var x = 1;\n+var x = 2;";
+
+    private const string HtmlCode = "<a href=\"/home\" class=\"link\">Home &amp; away</a>";
+
+    private const string TerminalCode = "dotnet new install Bit.Boilerplate\ndotnet new bit-bp --name MyApp";
+
+    private static readonly string TallCode = string.Join("\n", Enumerable.Range(1, 30).Select(i => $"line {i}"));
+
+    private static readonly string LongCode = "var message = \"" + new string('x', 200) + "\";";
+}

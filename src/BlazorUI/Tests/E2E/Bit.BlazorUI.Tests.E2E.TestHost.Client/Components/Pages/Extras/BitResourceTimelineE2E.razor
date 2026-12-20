@@ -1,0 +1,171 @@
+﻿@page "/e2e/resource-timeline"
+@using System.Globalization
+
+<PageTitle>BitResourceTimeline E2E</PageTitle>
+
+@* The page's own buttons wrap onto a second line, where the browser's default button, under 24px tall, sits too close
+   to the one above or below it for the target size WCAG 2.5.8 asks of it. *@
+<style>
+    .e2e-rtm-actions > button {
+        min-height: 24px;
+    }
+</style>
+
+@* The everyday timeline: three resource rows over four fixed days of March 2025 (UTC, en-US, so the axis and every
+   announcement read the same wherever the tests run), drawn by the HTML renderer so each bar is an element of its own
+   (data-bar-id) a test can find and measure. Everything the timeline reports - the selection, the clicks, the right
+   clicks, the view, the width of the resource column - and what its public methods return is written into the page. *@
+<E2ESection Id="basic" Title="Rows, bars, axes, selection, pointer and keyboard">
+    <div class="e2e-rtm-actions">
+        <button id="btn-zoom-in" @onclick="ZoomInAsync">ZoomInAsync</button>
+        <button id="btn-zoom-out" @onclick="ZoomOutAsync">ZoomOutAsync</button>
+        <button id="btn-reset-zoom" @onclick="ResetZoomAsync">ResetZoomAsync</button>
+        <button id="btn-zoom-days" @onclick="ZoomToDaysAsync">ZoomToDaysAsync(2)</button>
+        <button id="btn-pph" @onclick="SetPixelsPerHourAsync">SetPixelsPerHourAsync(120)</button>
+        <button id="btn-pan-day" @onclick="() => PanByDaysAsync(1)">PanByDaysAsync(1)</button>
+        <button id="btn-pan-back" @onclick="() => PanByDaysAsync(-1)">PanByDaysAsync(-1)</button>
+        <button id="btn-scroll-time" @onclick="ScrollToTimeAsync">ScrollToTimeAsync(Mar 12 12:00)</button>
+        <button id="btn-scroll-alloc" @onclick="ScrollToAllocationAsync">ScrollToAllocationAsync(a5)</button>
+        <button id="btn-today" @onclick="GoToTodayAsync">GoToTodayAsync</button>
+        <button id="btn-select" @onclick="SelectAsync">SelectAsync(a2, a3)</button>
+        <button id="btn-select-add" @onclick="SelectAdditiveAsync">SelectAsync(a4, additive)</button>
+        <button id="btn-clear" @onclick="ClearSelectionAsync">ClearSelectionAsync</button>
+        <button id="btn-get-selected" @onclick="GetSelectedAsync">GetSelectedBarsAsync</button>
+    </div>
+    <div id="basic-host" style="width:900px;height:260px">
+        <BitResourceTimeline @ref="_basic"
+                             Id="rtm"
+                             Config="_basicConfig"
+                             Options="_basicOptions"
+                             OnSelectionChanged="HandleSelection"
+                             OnClick="HandleClick"
+                             OnDoubleClick="HandleDoubleClick"
+                             OnContextMenu="HandleContextMenu"
+                             OnViewChanged="HandleView"
+                             OnResourceAxisWidthChanged="HandleAxisWidth" />
+    </div>
+    <div>Selection: <span id="sel">@_selection</span> (<span id="sel-count">@_selectionCount</span>)</div>
+    <div>Click: <span id="click">@_click</span> (<span id="click-count">@_clickCount</span>)</div>
+    <div>Double click: <span id="dblclick">@_doubleClick</span> (<span id="dblclick-count">@_doubleClickCount</span>)</div>
+    <div>Context menu: <span id="ctx">@_contextMenu</span> (<span id="ctx-count">@_contextMenuCount</span>)</div>
+    <div>View: <span id="view">@_view</span> (<span id="view-count">@_viewCount</span>)</div>
+    <div>Resource column: <span id="axis-width">@_axisWidth</span></div>
+    <div>Last call: <span id="api">@_api</span></div>
+</E2ESection>
+
+<E2EStatus />
+
+@code {
+    private static readonly DateTimeOffset Day0 = new(2025, 3, 10, 0, 0, 0, TimeSpan.Zero);
+
+    private BitResourceTimeline? _basic;
+
+    private readonly BitResourceTimelineConfig _basicConfig = new()
+    {
+        StartDate = Day0,
+        EndDate = Day0.AddDays(4),
+        Resources =
+        [
+            new() { Id = "r1", Name = "Alice" },
+            new() { Id = "r2", Name = "Bob" },
+            new() { Id = "r3", Name = "Carol" },
+        ],
+        Allocations =
+        [
+            new() { Id = "a1", ResourceId = "r1", StartTime = Day0.AddHours(1), EndTime = Day0.AddHours(3), Texts = new() { TopStart = "Design" } },
+            new() { Id = "a2", ResourceId = "r1", StartTime = Day0.AddHours(5), EndTime = Day0.AddHours(7), Texts = new() { TopStart = "Review" } },
+            new() { Id = "a3", ResourceId = "r2", StartTime = Day0.AddHours(2), EndTime = Day0.AddHours(4), Texts = new() { TopStart = "Build" } },
+            new() { Id = "a4", ResourceId = "r3", StartTime = Day0.AddHours(3), EndTime = Day0.AddHours(6), Texts = new() { TopStart = "Test" } },
+            new() { Id = "a5", ResourceId = "r2", StartTime = Day0.AddDays(1).AddHours(14), EndTime = Day0.AddDays(1).AddHours(16), Texts = new() { TopStart = "Deploy" } },
+        ],
+    };
+
+    private readonly BitResourceTimelineOptions _basicOptions = new()
+    {
+        Renderer = BitResourceTimelineRendererType.Html,
+        TimeZone = "UTC",
+        Locale = "en-US",
+        PixelsPerHour = 60,
+        BarHeight = 16,
+        TooltipDelayMs = 50,
+        Colors = new() { Bar = "rgb(10, 100, 200)", BarSelected = "rgb(200, 50, 50)" },
+    };
+
+    private string? _selection;
+    private int _selectionCount;
+    private string? _click;
+    private int _clickCount;
+    private string? _doubleClick;
+    private int _doubleClickCount;
+    private string? _contextMenu;
+    private int _contextMenuCount;
+    private string? _view;
+    private int _viewCount;
+    private string? _axisWidth;
+    private string? _api;
+
+    private static string Format(DateTimeOffset? time) => time?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? "-";
+
+    private static string Format(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+
+    private static string Describe(BitResourceTimelinePointerArgs args)
+        => $"{args.Area}|{args.Allocation?.Id ?? "-"}|{args.Resource?.Id ?? "-"}|{Format(args.Time)}|{(args.CtrlKey ? "ctrl" : "-")}|{(args.ShiftKey ? "shift" : "-")}|{string.Join(",", args.OverflowAllocations.Select(a => a.Id))}";
+
+    private void HandleSelection(BitResourceTimelineAllocation[] selected)
+    {
+        _selectionCount++;
+        _selection = string.Join(",", selected.Select(a => a.Id));
+    }
+
+    private void HandleClick(BitResourceTimelinePointerArgs args)
+    {
+        _clickCount++;
+        _click = Describe(args);
+    }
+
+    private void HandleDoubleClick(BitResourceTimelinePointerArgs args)
+    {
+        _doubleClickCount++;
+        _doubleClick = Describe(args);
+    }
+
+    private void HandleContextMenu(BitResourceTimelineContextMenuArgs args)
+    {
+        _contextMenuCount++;
+        _contextMenu = Describe(args);
+    }
+
+    private void HandleView(BitResourceTimelineView view)
+    {
+        _viewCount++;
+        _view = $"{Format(view.Start)}|{Format(view.End)}|{Format(view.PixelsPerHour)}";
+    }
+
+    private void HandleAxisWidth(int width) => _axisWidth = width.ToString(CultureInfo.InvariantCulture);
+
+    private async Task ZoomInAsync() => _api = Format(await _basic!.ZoomInAsync());
+
+    private async Task ZoomOutAsync() => _api = Format(await _basic!.ZoomOutAsync());
+
+    private async Task ResetZoomAsync() => _api = Format(await _basic!.ResetZoomAsync());
+
+    private async Task ZoomToDaysAsync() => _api = Format(await _basic!.ZoomToDaysAsync(2));
+
+    private async Task SetPixelsPerHourAsync() => _api = Format(await _basic!.SetPixelsPerHourAsync(120));
+
+    private async Task PanByDaysAsync(int days) => _api = (await _basic!.PanByDaysAsync(days)).ToString();
+
+    private async Task ScrollToTimeAsync() => _api = (await _basic!.ScrollToTimeAsync(Day0.AddDays(2).AddHours(12))).ToString();
+
+    private async Task ScrollToAllocationAsync() => _api = (await _basic!.ScrollToAllocationAsync("a5")).ToString();
+
+    private async Task GoToTodayAsync() => _api = (await _basic!.GoToTodayAsync()).ToString();
+
+    private Task SelectAsync() => _basic!.SelectAsync(["a2", "a3"]);
+
+    private Task SelectAdditiveAsync() => _basic!.SelectAsync(["a4"], additive: true);
+
+    private Task ClearSelectionAsync() => _basic!.ClearSelectionAsync();
+
+    private async Task GetSelectedAsync() => _api = string.Join(",", (await _basic!.GetSelectedBarsAsync()).Select(a => a.Id));
+}

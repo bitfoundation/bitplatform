@@ -4,7 +4,8 @@ public partial class BitChoiceGroupOption<TValue> : ComponentBase, IDisposable
 {
     internal const string _OPTION_ID_ATTRIBUTE = "data-bit-chg-opt";
 
-    internal string _OptionId { get; } = BitShortId.NewId();
+    // Made the first time it is read: only a container that reorders its options (AutoReorderOptions) reads it.
+    internal string _OptionId => field ??= BitShortId.NewId();
 
     private bool _disposed;
 

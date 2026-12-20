@@ -760,8 +760,50 @@ public class BitPivotTests : BunitTestContext
         });
 
         Assert.AreEqual(1, component.FindAll(".bit-pvti-dbt").Count);
-        Assert.AreEqual("Remove A", component.Find(".bit-pvti-dbt").GetAttribute("aria-label"));
-        Assert.AreEqual("-1", component.Find(".bit-pvti-dbt").GetAttribute("tabindex"));
+        Assert.AreEqual("Remove A", DismissHint(component, component.FindAll("[role=tab]")[0]));
+        Assert.IsNull(DismissHint(component, component.FindAll("[role=tab]")[1]));
+    }
+
+    [TestMethod]
+    public void BitPivotShouldNotNestAControlInsideATab()
+    {
+        // A tab is one control whose content is presentational, so the dismiss affordance is drawn for the pointer
+        // alone - no button, nothing focusable, hidden from assistive technologies - and what it does describes the
+        // tab instead, beside the Delete of its aria-keyshortcuts (axe: nested-interactive).
+        var component = RenderComponent<BitPivot>(parameters =>
+        {
+            parameters.Add(p => p.Dismissible, true);
+            parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.HeaderText, "A").Add(i => i.HtmlAttributes, new Dictionary<string, object> { ["aria-describedby"] = "page-note" }));
+        });
+
+        var tab = component.Find("[role=tab]");
+        var dismiss = component.Find(".bit-pvti-dbt");
+
+        Assert.AreEqual(0, tab.QuerySelectorAll("button, [tabindex]").Length);
+        // A div, as the hint is: the stylesheet lays out every span child of a tab as its content row, which would
+        // restyle the affordance and show the hidden hint.
+        Assert.AreEqual("DIV", dismiss.TagName);
+        Assert.AreEqual("true", dismiss.GetAttribute("aria-hidden"));
+        Assert.IsNull(dismiss.GetAttribute("aria-label"));
+
+        // An aria-describedby the page wrote is kept ahead of the hint.
+        var ids = tab.GetAttribute("aria-describedby")!.Split(' ');
+        Assert.AreEqual("page-note", ids[0]);
+        var hint = component.Find($"[id='{ids[1]}']");
+        Assert.IsTrue(hint.HasAttribute("hidden"));
+        Assert.AreEqual("DIV", hint.TagName);
+        Assert.AreEqual("Remove A", hint.TextContent);
+    }
+
+    // The text the dismiss affordance of a tab describes the tab with, read off the hidden element its
+    // aria-describedby points at last.
+    private static string? DismissHint<TComponent>(IRenderedComponent<TComponent> component, AngleSharp.Dom.IElement tab)
+        where TComponent : IComponent
+    {
+        var describedBy = tab.GetAttribute("aria-describedby");
+        if (describedBy is null) return null;
+
+        return component.Find($"[id='{describedBy.Split(' ')[^1]}']").TextContent;
     }
 
     [TestMethod]
@@ -788,6 +830,89 @@ public class BitPivotTests : BunitTestContext
 
         Assert.AreEqual(2, dismissed.Count);
         Assert.AreEqual("A", dismissed[1]);
+    }
+
+    [TestMethod]
+    public void BitPivotShouldOfferTheSelectedTabsDismissAsAButtonBesideTheTablist()
+    {
+        // A screen reader on a phone or a tablet has no Delete key and never lands on the dismiss affordance, which is
+        // hidden from it, so the selected tab's dismiss is a real button beside the tablist that swiping reaches.
+        var dismissed = new List<string?>();
+
+        var component = RenderComponent<BitPivot>(parameters =>
+        {
+            parameters.Add(p => p.Dismissible, true);
+            parameters.Add(p => p.OnItemDismiss, (BitPivotItem i) => dismissed.Add(i.HeaderText));
+            parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.HeaderText, "A"));
+            parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.HeaderText, "B"));
+        });
+
+        var button = component.Find(".bit-pvt-sdb");
+        var tab = component.FindAll("[role=tab]")[0];
+
+        Assert.AreEqual("BUTTON", button.TagName);
+        Assert.AreEqual("button", button.GetAttribute("type"));
+        Assert.AreEqual("Remove A", button.GetAttribute("aria-label"));
+        Assert.AreEqual(tab.Id, button.GetAttribute("aria-controls"));
+        // The keyboard has the Delete key, so the button takes no stop of its own in the tab order.
+        Assert.AreEqual("-1", button.GetAttribute("tabindex"));
+        // A tablist owns tabs and nothing else.
+        Assert.IsNull(button.Closest("[role=tablist]"));
+        Assert.IsNull(button.Closest("[role=tab]"));
+
+        button.Click();
+
+        Assert.AreEqual(1, dismissed.Count);
+        Assert.AreEqual("A", dismissed[0]);
+
+        // It follows the selection.
+        component.FindAll("[role=tab]")[1].Click();
+
+        Assert.AreEqual("Remove B", component.Find(".bit-pvt-sdb").GetAttribute("aria-label"));
+    }
+
+    [TestMethod]
+    public void BitPivotShouldNotOfferTheDismissButtonWhereDismissingDoesNothing()
+    {
+        // Not dismissible.
+        var plain = RenderComponent<BitPivot>(parameters =>
+        {
+            parameters.Add(p => p.OnItemDismiss, (BitPivotItem _) => { });
+            parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.HeaderText, "A"));
+        });
+
+        Assert.AreEqual(0, plain.FindAll(".bit-pvt-sdb").Count);
+
+        // Nothing handles the dismiss.
+        var unhandled = RenderComponent<BitPivot>(parameters =>
+        {
+            parameters.Add(p => p.Dismissible, true);
+            parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.HeaderText, "A"));
+        });
+
+        Assert.AreEqual(0, unhandled.FindAll(".bit-pvt-sdb").Count);
+
+        // The selected tab opts out on its own.
+        var optedOut = RenderComponent<BitPivot>(parameters =>
+        {
+            parameters.Add(p => p.Dismissible, true);
+            parameters.Add(p => p.OnItemDismiss, (BitPivotItem _) => { });
+            parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.HeaderText, "A").Add(i => i.Dismissible, false));
+            parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.HeaderText, "B"));
+        });
+
+        Assert.AreEqual(0, optedOut.FindAll(".bit-pvt-sdb").Count);
+
+        // The pivot is disabled.
+        var disabled = RenderComponent<BitPivot>(parameters =>
+        {
+            parameters.Add(p => p.Disabled, true);
+            parameters.Add(p => p.Dismissible, true);
+            parameters.Add(p => p.OnItemDismiss, (BitPivotItem _) => { });
+            parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.HeaderText, "A"));
+        });
+
+        Assert.AreEqual(0, disabled.FindAll(".bit-pvt-sdb").Count);
     }
 
     [TestMethod]
@@ -1684,13 +1809,13 @@ public class BitPivotTests : BunitTestContext
                 .Add(i => i.Header, (RenderFragment)(builder => builder.AddMarkupContent(0, "<span>B</span>"))));
         });
 
-        var buttons = component.FindAll(".bit-pvti-dbt");
+        var tabs = component.FindAll("[role=tab]");
 
-        Assert.AreEqual("Remove The first tab", buttons[0].GetAttribute("aria-label"));
+        Assert.AreEqual("Remove The first tab", DismissHint(component, tabs[0]));
 
         // Nothing names the second one, so the label falls back to the title of the button itself
         // rather than reading as a Remove with nothing after it.
-        Assert.AreEqual("Remove", buttons[1].GetAttribute("aria-label"));
+        Assert.AreEqual("Remove", DismissHint(component, tabs[1]));
     }
 
     [TestMethod]
@@ -2648,9 +2773,9 @@ public class BitPivotTests : BunitTestContext
         var slides = Context.JSInterop.Invocations.Where(i => i.Identifier == "BitBlazorUI.Pivot.slide").ToList();
 
         Assert.AreEqual(2, slides.Count);
-        Assert.AreEqual("pv", slides[0].Arguments[0]);
+        Assert.AreEqual(component.Instance.UniqueId, slides[0].Arguments[0]);
         Assert.AreEqual(true, slides[0].Arguments[1]);
-        Assert.AreEqual("pv", slides[1].Arguments[0]);
+        Assert.AreEqual(component.Instance.UniqueId, slides[1].Arguments[0]);
         Assert.AreEqual(false, slides[1].Arguments[1]);
     }
 
@@ -2930,11 +3055,11 @@ public class BitPivotTests : BunitTestContext
         var buttons = component.FindAll(".bit-pvti-dbt");
 
         Assert.AreEqual("Close", buttons[0].GetAttribute("title"));
-        Assert.AreEqual("Close the A tab", buttons[0].GetAttribute("aria-label"));
+        Assert.AreEqual("Close the A tab", DismissHint(component, component.FindAll("[role=tab]")[0]));
         Assert.AreEqual(1, buttons[0].QuerySelectorAll("i.bit-icon--ChromeClose").Length);
 
         // With nothing to fill the format with, the title is what names the button.
-        Assert.AreEqual("Close", buttons[1].GetAttribute("aria-label"));
+        Assert.AreEqual("Close", DismissHint(component, component.FindAll("[role=tab]")[1]));
     }
 
     [TestMethod]
@@ -3054,7 +3179,7 @@ public class BitPivotTests : BunitTestContext
     ]
     public void BitPivotShouldSetUpItsScriptOnlyWhereTheBehaviorNeedsIt(BitPivotOverflowBehavior behavior, bool needsJs)
     {
-        RenderComponent<BitPivot>(parameters =>
+        var pivot = RenderComponent<BitPivot>(parameters =>
         {
             parameters.Add(p => p.Id, "pv");
             parameters.Add(p => p.OverflowBehavior, behavior);
@@ -3076,7 +3201,7 @@ public class BitPivotTests : BunitTestContext
 
         var args = setups[0].Arguments;
 
-        Assert.AreEqual("pv", args[0]);
+        Assert.AreEqual(pivot.Instance.UniqueId, args[0]);
         Assert.AreEqual(behavior is BitPivotOverflowBehavior.Menu, args[3]);
         Assert.AreEqual(behavior is BitPivotOverflowBehavior.Slide, args[4]);
         Assert.AreEqual(false, args[5]);
@@ -3113,17 +3238,20 @@ public class BitPivotTests : BunitTestContext
     [TestMethod]
     public void BitPivotShouldTearDownItsScriptWhenItIsDisposed()
     {
-        RenderComponent<BitPivot>(parameters =>
+        var pivot = RenderComponent<BitPivot>(parameters =>
         {
             parameters.Add(p => p.Id, "pv");
             parameters.Add(p => p.OverflowBehavior, BitPivotOverflowBehavior.Menu);
             parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.HeaderText, "A"));
         });
 
+        // The script is keyed by the unique id, read while the pivot is still there to read it from.
+        var key = pivot.Instance.UniqueId;
+
         Context.DisposeComponentsAsync().GetAwaiter().GetResult();
 
         Assert.AreEqual("pv-hdr", Context.JSInterop.Invocations.Single(i => i.Identifier == "BitBlazorUI.Pivot.disposeKeys").Arguments[0]);
-        Assert.AreEqual("pv", Context.JSInterop.Invocations.Single(i => i.Identifier == "BitBlazorUI.Pivot.dispose").Arguments[0]);
+        Assert.AreEqual(key, Context.JSInterop.Invocations.Single(i => i.Identifier == "BitBlazorUI.Pivot.dispose").Arguments[0]);
 
         var released = Context.JSInterop.Invocations.Where(i => i.Identifier == "BitBlazorUI.Utils.disposePreventDefaultKeys")
                                                     .Select(i => (string)i.Arguments[0]!)
@@ -3222,7 +3350,7 @@ public class BitPivotTests : BunitTestContext
 
         var dismiss = component.Find(".bit-pvti-dbt");
 
-        Assert.AreEqual("Drop A", dismiss.GetAttribute("aria-label"));
+        Assert.AreEqual("Drop A", DismissHint(component, component.Find("[role=tab]")));
         Assert.AreEqual("Drop", dismiss.GetAttribute("title"));
         Assert.AreEqual(1, dismiss.QuerySelectorAll("i.bit-icon--ChromeClose").Length);
 

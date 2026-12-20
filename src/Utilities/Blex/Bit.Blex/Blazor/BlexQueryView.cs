@@ -26,7 +26,7 @@ namespace Bit.Blex;
 ///     &lt;ChildContent Context="todo"&gt;@todo.Title&lt;/ChildContent&gt;
 /// &lt;/BlexQueryView&gt;
 /// </code></example>
-public sealed class BlexQueryView<TData> : ComponentBase, IDisposable
+public sealed partial class BlexQueryView<TData> : ComponentBase, IDisposable
 {
     private BlexQuery<TData>? _query;
     private bool _disposed;

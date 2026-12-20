@@ -10,11 +10,11 @@
    aria-labelledby to the element it points at even when that element is hidden, so a screen reader has
    the text the moment the anchor is reached, instead of racing the render that shows the tooltip. *@
 <div @ref="RootElement"
-     id="@_Id"
      aria-label="@AriaLabel"
      aria-describedby="@(AriaAttribute == "aria-describedby" ? _tooltipId : null)"
      aria-labelledby="@(AriaAttribute == "aria-labelledby" ? _tooltipId : null)"
      @attributes="HtmlAttributes"
+     id="@_RootId"
      @onkeydown="@HandleKeyDown"
      @onfocusin="@HandleFocusIn"
      @onfocusout="@HandleFocusOut"

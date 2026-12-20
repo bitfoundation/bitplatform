@@ -1,0 +1,18 @@
+﻿@using Bit.BlazorUI
+
+@* A carousel whose slides come and go with the Keys the test hands it. Each slide is keyed and carries an id of its
+   own, so a test can tell which slide went away and follow the ones left behind. *@
+<BitCarousel @ref="Carousel" ItemAriaLabelFormat="@ItemAriaLabelFormat">
+    @foreach (var key in Keys)
+    {
+        <BitCarouselItem @key="key" Id="@($"slide-{key}")"><div class="content">@key</div></BitCarouselItem>
+    }
+</BitCarousel>
+
+@code {
+    [Parameter] public IReadOnlyList<string> Keys { get; set; } = ["a", "b", "c"];
+
+    [Parameter] public string? ItemAriaLabelFormat { get; set; }
+
+    public BitCarousel Carousel { get; private set; } = default!;
+}

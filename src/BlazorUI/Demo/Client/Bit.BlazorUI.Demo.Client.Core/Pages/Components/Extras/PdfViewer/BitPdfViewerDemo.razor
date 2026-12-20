@@ -47,7 +47,7 @@
                         dropped onto the viewer.
                     </div>
                     <br />
-                    <InputFile OnChange="OnBasicFileChange" accept=".pdf,application/pdf" />
+                    <InputFile OnChange="OnBasicFileChange" accept=".pdf,application/pdf" aria-label="Choose a pdf file" />
                     <br /><br />
                     <BitPdfViewer Source="basicSource" AllowDropFile />
                 </DemoExample>
@@ -235,7 +235,7 @@
                     </div>
                     <br />
                     <div>Select an encrypted pdf file to try it:</div>
-                    <InputFile OnChange="OnPasswordFileChange" accept=".pdf,application/pdf" />
+                    <InputFile OnChange="OnPasswordFileChange" accept=".pdf,application/pdf" aria-label="Choose an encrypted pdf file" />
                     <br /><br />
                     <BitPdfViewer Source="passwordSource" Height="400px" RespectPermissions />
                 </DemoExample>

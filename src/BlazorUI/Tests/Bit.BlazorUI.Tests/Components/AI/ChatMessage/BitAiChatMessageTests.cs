@@ -330,7 +330,7 @@ public class BitAiChatMessageTests : BitAiTestBase
         Assert.AreEqual(message.MessageId, root.GetAttribute("data-message-id"));
         Assert.AreEqual("user", root.GetAttribute("data-role"));
         Assert.AreEqual("false", root.GetAttribute("aria-busy"));
-        Assert.AreEqual(component.Instance.UniqueId, root.GetAttribute("id"));
+        Assert.IsFalse(root.HasAttribute("id"), "Nothing reads the id of the root, so it renders none of its own.");
     }
 
     [TestMethod]

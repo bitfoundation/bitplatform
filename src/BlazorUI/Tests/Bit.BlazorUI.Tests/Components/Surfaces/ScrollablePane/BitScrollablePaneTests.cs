@@ -1796,7 +1796,7 @@ public class BitScrollablePaneTests : BunitTestContext
     #region teardown
 
     [TestMethod]
-    public async Task BitScrollablePaneShouldDisposeTheBrowserSideUnderTheIdItWasSetUpWith()
+    public async Task BitScrollablePaneShouldDisposeTheBrowserSideUnderTheKeyItWasSetUpWith()
     {
         var component = RenderComponent<BitScrollablePane>(parameters =>
         {
@@ -1804,14 +1804,17 @@ public class BitScrollablePaneTests : BunitTestContext
             parameters.Add(p => p.Fade, true);
         });
 
-        Assert.AreEqual("first-id", InvocationsOf(SetupFn).Single().Arguments[0]);
+        // The browser side is keyed by the unique id, never by the Id a consumer can change or give two panes alike.
+        var key = component.Instance.UniqueId;
+
+        Assert.AreEqual(key, InvocationsOf(SetupFn).Single().Arguments[0]);
 
         // The Id parameter changes after the first render, while the instance the browser side holds does not.
         component.Render(parameters => parameters.Add(p => p.Id, "second-id"));
 
         await component.Instance.DisposeAsync();
 
-        Assert.AreEqual("first-id", InvocationsOf(DisposeFn).Single().Arguments[0]);
+        Assert.AreEqual(key, InvocationsOf(DisposeFn).Single().Arguments[0]);
     }
 
     [TestMethod]

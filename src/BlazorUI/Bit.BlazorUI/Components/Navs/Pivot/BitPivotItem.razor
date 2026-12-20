@@ -1,8 +1,9 @@
 ﻿@namespace Bit.BlazorUI
 @inherits BitComponentBase
 
-@* The tab is a div rather than a button so that it can hold a dismiss button of its own without
-   nesting one interactive element inside another. Its activation keys are handled by the tablist.
+@* The tab is a div rather than a button, since it holds the dismiss affordance of its own; that one is drawn for
+   the pointer alone rather than being a control nested inside the tab (see below). Its activation keys are handled
+   by the tablist.
 
    The default of the dragover is prevented only while the tab can actually take a drop: a tab that
    always prevented it would swallow anything else dropped on it - a file, a link - that the page
@@ -16,6 +17,12 @@
     var ariaDisabled = _IsDisabled ? "true" : GetSplattedAttribute("aria-disabled");
     var draggable = _IsReorderable ? "true" : GetSplattedAttribute("draggable");
     var keyShortcuts = GetSplattedAttribute("aria-keyshortcuts") ?? Parent?.GetItemKeyShortcuts(this);
+    // A tab is one control whose content is presentational, so the dismiss affordance inside it is drawn for the
+    // pointer alone (see below) and what it does reaches assistive technologies as the description of the tab, next
+    // to the Delete of its aria-keyshortcuts. An aria-describedby the page wrote is kept ahead of it.
+    var dismissible = Parent?.GetItemDismissible(this) is true;
+    var dismissHintId = dismissible ? $"{_Id}-dsh" : null;
+    var describedBy = JoinTokenLists(GetSplattedAttribute("aria-describedby"), dismissHintId);
 }
 <div @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
      @onclick="HandleOnClick"
@@ -25,7 +32,7 @@
      @ondragend="HandleOnDragEnd"
      @ondragover:preventDefault="_IsReorderable"
      @ondrop="HandleOnDrop"
-     id="@_Id"
+     id="@_RootId"
      role="tab"
      title="@Title"
      aria-label="@ariaLabel"
@@ -38,6 +45,7 @@
      aria-posinset="@Parent?.GetItemPosInSet(this)"
      aria-setsize="@Parent?.GetItemSetSize(this)"
      aria-keyshortcuts="@keyShortcuts"
+     aria-describedby="@describedBy"
      aria-disabled="@ariaDisabled"
      aria-selected="@(IsSelected ? "true": "false")">
     <span style="@Parent?.Styles?.HeaderItemContent" class="bit-pvti-cnt @Parent?.Classes?.HeaderItemContent">
@@ -76,23 +84,27 @@
         }
     </span>
 
-    @* Out of the tab order on purpose: the tab holding it is the tab stop, and the Delete key is
-       what dismisses the tab from the keyboard. *@
-    @if (Parent?.GetItemDismissible(this) is true)
+    @* The dismiss affordance is drawn for the pointer alone, the way the close glyph of a browser tab is: a tab is
+       a single control whose content is presentational, so a button inside it is a control nested in another one
+       that assistive technologies cannot reach as one, and that a screen reader still lands on in browse mode
+       (WCAG 4.1.2; axe: nested-interactive). The tab holding it is the tab stop, the Delete key of its
+       aria-keyshortcuts is what dismisses it from the keyboard, and the label of the affordance describes the tab
+       from the hidden copy below, so that is what assistive technologies are told. A screen reader with no keyboard
+       (a phone, a tablet) dismisses the selected tab through the out-of-sight button the pivot renders beside the
+       tablist (BitPivot.razor). Both are divs: the stylesheet lays
+       out every span child of a tab as its content row (.bit-pvti > span), which would restyle the affordance and
+       show the hidden copy (an author display beats the hidden attribute). *@
+    @if (dismissible && Parent is not null)
     {
         var dismissIcon = BitIconInfo.From(Parent.DismissIcon, Parent.DismissIconName ?? "Cancel");
-        @* Its keys are its own as well: the tablist around it would take the Enter that dismisses
-           the tab as an activation of it. *@
-        <button @onclick="HandleOnDismiss"
-                @onclick:stopPropagation="true"
-                @onkeydown:stopPropagation="true"
-                type="button"
-                tabindex="-1"
-                title="@(Parent.DismissTitle ?? BitStrings.Current.Remove)"
-                aria-label="@Parent.GetDismissAriaLabel(this)"
-                style="@Parent.Styles?.DismissButton"
-                class="bit-pvti-dbt @Parent.Classes?.DismissButton">
+        <div @onclick="HandleOnDismiss"
+             @onclick:stopPropagation="true"
+             aria-hidden="true"
+             title="@(Parent.DismissTitle ?? BitStrings.Current.Remove)"
+             style="@Parent.Styles?.DismissButton"
+             class="bit-pvti-dbt @Parent.Classes?.DismissButton">
             <i aria-hidden="true" style="@Parent.Styles?.DismissIcon" class="bit-pvti-dsi @dismissIcon?.GetCssClasses() @Parent.Classes?.DismissIcon" />
-        </button>
+        </div>
+        <div id="@dismissHintId" hidden>@Parent.GetDismissAriaLabel(this)</div>
     }
 </div>

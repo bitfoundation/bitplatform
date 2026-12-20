@@ -1,0 +1,44 @@
+﻿<Project>
+
+    <!-- Which BitIconName names each icon set of Bit.BlazorUI.Icons re-draws, and which have a filled glyph, read out of the
+         sets' stylesheets into a generated half of IconSetCatalog (Pages/Iconography) before every compile, for the
+         Iconography page's browser: the stylesheets are written by the sets' update scripts, so the page follows them. -->
+
+    <ItemGroup>
+        <DemoIconSetStylesheet Include="$(MSBuildThisFileDirectory)..\..\..\..\Bit.BlazorUI.Icons\Styles\fluent.system.icons.scss" Set="fluent" />
+        <DemoIconSetStylesheet Include="$(MSBuildThisFileDirectory)..\..\..\..\Bit.BlazorUI.Icons\Styles\material.symbols.scss" Set="material" />
+        <DemoIconSetStylesheet Include="$(MSBuildThisFileDirectory)..\..\..\..\Bit.BlazorUI.Icons\Styles\phosphor.icons.scss" Set="phosphor" />
+        <DemoIconSetStylesheet Include="$(MSBuildThisFileDirectory)..\..\..\..\Bit.BlazorUI.Icons\Styles\fontawesome.free.scss" Set="fontawesome" />
+        <DemoIconSetStylesheet Include="$(MSBuildThisFileDirectory)..\..\..\..\Bit.BlazorUI.Icons\Styles\bootstrap.icons.scss" Set="bootstrap" />
+    </ItemGroup>
+
+    <UsingTask TaskName="GenerateDemoIconSets" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+        <Task>
+            <Code Type="Class" Language="cs" Source="$(MSBuildThisFileDirectory)DemoIconSets.cs" />
+        </Task>
+    </UsingTask>
+
+    <Target Name="_DemoIconSetsFile">
+        <PropertyGroup>
+            <_DemoIconSetsFile>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'IconSetCatalog.g.cs'))</_DemoIconSetsFile>
+        </PropertyGroup>
+    </Target>
+
+    <Target Name="GenerateDemoIconSets"
+            BeforeTargets="CoreCompile"
+            DependsOnTargets="_DemoIconSetsFile"
+            Inputs="@(DemoIconSetStylesheet);$(MSBuildThisFileFullPath);$(MSBuildThisFileDirectory)DemoIconSets.cs"
+            Outputs="$(_DemoIconSetsFile)">
+        <GenerateDemoIconSets Stylesheets="@(DemoIconSetStylesheet)" OutputFile="$(_DemoIconSetsFile)" />
+    </Target>
+
+    <!-- Compiled whether the generation ran or was up to date. -->
+    <Target Name="_IncludeDemoIconSets" BeforeTargets="CoreCompile" AfterTargets="GenerateDemoIconSets" DependsOnTargets="_DemoIconSetsFile">
+        <ItemGroup Condition="Exists('$(_DemoIconSetsFile)')">
+            <Compile Remove="$(_DemoIconSetsFile)" />
+            <Compile Include="$(_DemoIconSetsFile)" />
+            <FileWrites Include="$(_DemoIconSetsFile)" />
+        </ItemGroup>
+    </Target>
+
+</Project>

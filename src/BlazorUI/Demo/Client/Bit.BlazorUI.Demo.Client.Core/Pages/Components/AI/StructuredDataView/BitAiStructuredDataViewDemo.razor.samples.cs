@@ -270,7 +270,7 @@ private readonly BitAiStructuredDataViewParams[] structuredDataViewParams =
 
 <BitAiStructuredDataView Part="flightPart" Classes="@(new() { List = "custom-list", Entry = "custom-entry", Label = "custom-label" })" />
 
-<div style="--bit-AiStructuredDataView-background: transparent; --bit-AiStructuredDataView-border-color: #d2691e; --bit-AiStructuredDataView-label-color: #d2691e; --bit-AiStructuredDataView-gap: 0.25rem">
+<div style="--bit-AiStructuredDataView-background: transparent; --bit-AiStructuredDataView-border-color: #d2691e; --bit-AiStructuredDataView-label-color: #a0521a; --bit-AiStructuredDataView-gap: 0.25rem">
     <BitAiStructuredDataView Part="flightPart" />
 </div>
 """;

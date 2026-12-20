@@ -1,0 +1,329 @@
+﻿@page "/e2e/resource-timeline/states"
+@using System.Globalization
+
+<PageTitle>BitResourceTimeline E2E - templates and states</PageTitle>
+
+@* The timeline in every state and configuration around its everyday use: nested resource groups with a ResourceTemplate
+   and a TopStartContent, a TooltipTemplate, the disabled state switched at runtime, localized strings and the loading
+   overlay, the theme's public variables, both directions, the three renderers switched at runtime, the Config replaced,
+   taken away and streamed in batches, the component unmounted and mounted again, and the windowed (on-demand) loading.
+   Every timeline lays out fixed days of March 2025 in UTC and en-US, so what the tests read is the same everywhere. *@
+<E2ESection Id="groups" Title="Resource groups, ResourceTemplate and TopStartContent">
+    <div style="width:900px;height:280px">
+        <BitResourceTimeline Id="rtg"
+                             Config="_groupsConfig"
+                             Options="_htmlOptions"
+                             ResourceTemplate="ResourceRow">
+            <TopStartContent><span id="rtg-corner">Crew</span></TopStartContent>
+        </BitResourceTimeline>
+    </div>
+</E2ESection>
+
+<E2ESection Id="tooltip-template" Title="TooltipTemplate">
+    <div style="width:900px;height:200px">
+        <BitResourceTimeline Id="rtt" Config="_basicConfig" Options="_htmlOptions">
+            <TooltipTemplate Context="allocation">
+                <div class="e2e-tip">@allocation.Id: @allocation.Texts?.TopStart?.Text</div>
+            </TooltipTemplate>
+        </BitResourceTimeline>
+    </div>
+</E2ESection>
+
+<E2ESection Id="disabled" Title="Disabled, switched at runtime">
+    <button id="btn-toggle-disabled" @onclick="() => _disabled = !_disabled">Toggle Disabled</button>
+    <div style="width:900px;height:280px">
+        <BitResourceTimeline Id="rtd"
+                             Config="_groupsConfig"
+                             Options="_htmlOptions"
+                             Disabled="_disabled"
+                             ResourceTemplate="ResourceRow"
+                             OnClick="args => { _disabledClicks++; }"
+                             OnSelectionChanged="selected => { _disabledSelection = string.Join(',', selected.Select(a => a.Id)); }"
+                             OnViewChanged="view => { _disabledView = Format(view.Start); }" />
+    </div>
+    <div>Clicks: <span id="rtd-clicks">@_disabledClicks</span></div>
+    <div>Selection: <span id="rtd-sel">@_disabledSelection</span></div>
+    <div>View: <span id="rtd-view">@_disabledView</span></div>
+</E2ESection>
+
+<E2ESection Id="strings" Title="Strings and the loading overlay">
+    <button id="btn-strings-reload" @onclick="ReloadStrings">Assign a new Config</button>
+    <div style="width:900px;height:280px">
+        <BitResourceTimeline Id="rts"
+                             Config="_stringsConfig"
+                             Options="_htmlOptions"
+                             Strings="_strings"
+                             LoadingMinDurationMs="1500"
+                             ResourceTemplate="ResourceRow" />
+    </div>
+</E2ESection>
+
+<E2ESection Id="theme" Title="The public CSS variables">
+    <button id="btn-theme-swap" @onclick="@(() => _themeStyle = "--bit-ResourceTimeline-bar-color: rgb(128, 0, 128); --bit-ResourceTimeline-axis-background: rgb(173, 216, 230)")">Swap the variables</button>
+    <div style="width:900px;height:200px">
+        <BitResourceTimeline Id="rtc"
+                             Config="_themeConfig"
+                             Options="_themeOptions"
+                             Style="@_themeStyle">
+            <TopStartContent><span>Theme</span></TopStartContent>
+        </BitResourceTimeline>
+    </div>
+</E2ESection>
+
+<E2ESection Id="rtl" Title="Right to left, explicit and inherited">
+    <div style="width:900px;height:200px">
+        <BitResourceTimeline Id="rtr"
+                             Dir="BitDir.Rtl"
+                             Config="_basicConfig"
+                             Options="_htmlOptions"
+                             ResourceTemplate="ResourceRow" />
+    </div>
+    <div dir="rtl" style="width:900px;height:200px">
+        <BitResourceTimeline Id="rti"
+                             Config="_basicConfig"
+                             Options="_htmlOptions"
+                             ResourceTemplate="ResourceRow" />
+    </div>
+</E2ESection>
+
+<E2ESection Id="renderers" Title="The canvas, SVG and HTML renderers, switched at runtime">
+    <button id="btn-canvas" @onclick="() => SetRenderer(BitResourceTimelineRendererType.Canvas)">Canvas</button>
+    <button id="btn-svg" @onclick="() => SetRenderer(BitResourceTimelineRendererType.Svg)">SVG</button>
+    <button id="btn-html" @onclick="() => SetRenderer(BitResourceTimelineRendererType.Html)">HTML</button>
+    <div style="width:900px;height:200px">
+        <BitResourceTimeline Id="rtv"
+                             Config="_basicConfig"
+                             Options="_rendererOptions"
+                             OnSelectionChanged="selected => { _rendererSelection = string.Join(',', selected.Select(a => a.Id)); }" />
+    </div>
+    <div>Selection: <span id="rtv-sel">@_rendererSelection</span></div>
+</E2ESection>
+
+<E2ESection Id="runtime" Title="Config replaced, taken away and streamed; unmount and remount">
+    <button id="btn-swap-config" @onclick="() => _runtimeConfig = _runtimeConfig == _basicConfig ? _otherConfig : _basicConfig">Swap the Config</button>
+    <button id="btn-clear-config" @onclick="() => _runtimeConfig = null">Config = null</button>
+    <button id="btn-toggle-template" @onclick="() => _runtimeTemplate = !_runtimeTemplate">Toggle ResourceTemplate</button>
+    <button id="btn-toggle-mount" @onclick="() => _mounted = !_mounted">Toggle mounted</button>
+    <div style="width:900px;height:200px">
+        @if (_mounted)
+        {
+            <BitResourceTimeline Id="rtx"
+                                 Config="_runtimeConfig"
+                                 Options="_htmlOptions"
+                                 LoadBatchSize="2"
+                                 ResourceTemplate="@(_runtimeTemplate ? ResourceRow : null)" />
+        }
+    </div>
+</E2ESection>
+
+<E2ESection Id="windowed" Title="Windowed loading (LoadAllocationsAsync)">
+    <button id="btn-rtw-pan" @onclick="PanWindowedAsync">PanByDaysAsync(20)</button>
+    <div style="width:900px;height:160px">
+        <BitResourceTimeline @ref="_windowed"
+                             Id="rtw"
+                             Config="_windowedConfig"
+                             Options="_windowedOptions"
+                             LoadAllocationsAsync="LoadWindowAsync" />
+    </div>
+    <div>Requests: <span id="rtw-requests">@_windowRequests</span></div>
+    <div>Last window: <span id="rtw-window">@_window</span></div>
+</E2ESection>
+
+<E2EStatus />
+
+@code {
+    private static readonly DateTimeOffset Day0 = new(2025, 3, 10, 0, 0, 0, TimeSpan.Zero);
+
+    private static BitResourceTimelineOptions HtmlOptions(BitResourceTimelineRendererType renderer = BitResourceTimelineRendererType.Html) => new()
+    {
+        Renderer = renderer,
+        TimeZone = "UTC",
+        Locale = "en-US",
+        PixelsPerHour = 60,
+        BarHeight = 16,
+        TooltipDelayMs = 50,
+    };
+
+    private readonly BitResourceTimelineOptions _htmlOptions = HtmlOptions();
+
+    private readonly BitResourceTimelineOptions _themeOptions = HtmlOptions();
+
+    private BitResourceTimelineOptions _rendererOptions = HtmlOptions(BitResourceTimelineRendererType.Canvas);
+
+    private readonly BitResourceTimelineOptions _windowedOptions = new()
+    {
+        Renderer = BitResourceTimelineRendererType.Html,
+        TimeZone = "UTC",
+        Locale = "en-US",
+        PixelsPerHour = 30,
+        BarHeight = 16,
+        WindowDebounceMs = 0,
+    };
+
+    private static List<BitResourceTimelineResource> People() =>
+    [
+        new() { Id = "r1", Name = "Alice" },
+        new() { Id = "r2", Name = "Bob" },
+        new() { Id = "r3", Name = "Carol" },
+    ];
+
+    private readonly BitResourceTimelineConfig _basicConfig = new()
+    {
+        StartDate = Day0,
+        EndDate = Day0.AddDays(4),
+        Resources = People(),
+        Allocations =
+        [
+            new() { Id = "a1", ResourceId = "r1", StartTime = Day0.AddHours(1), EndTime = Day0.AddHours(3), Texts = new() { TopStart = "Design" } },
+            new() { Id = "a2", ResourceId = "r1", StartTime = Day0.AddHours(5), EndTime = Day0.AddHours(7), Texts = new() { TopStart = "Review" } },
+            new() { Id = "a3", ResourceId = "r2", StartTime = Day0.AddHours(2), EndTime = Day0.AddHours(4), Texts = new() { TopStart = "Build" } },
+        ],
+    };
+
+    private readonly BitResourceTimelineConfig _otherConfig = new()
+    {
+        StartDate = Day0,
+        EndDate = Day0.AddDays(2),
+        Resources =
+        [
+            new() { Id = "r4", Name = "Dave" },
+            new() { Id = "r5", Name = "Eve" },
+        ],
+        Allocations =
+        [
+            new() { Id = "x1", ResourceId = "r4", StartTime = Day0.AddHours(1), EndTime = Day0.AddHours(2) },
+            new() { Id = "x2", ResourceId = "r4", StartTime = Day0.AddHours(3), EndTime = Day0.AddHours(4) },
+            new() { Id = "x3", ResourceId = "r5", StartTime = Day0.AddHours(2), EndTime = Day0.AddHours(3) },
+            new() { Id = "x4", ResourceId = "r5", StartTime = Day0.AddHours(5), EndTime = Day0.AddHours(6) },
+            new() { Id = "x5", ResourceId = "r5", StartTime = Day0.AddHours(7), EndTime = Day0.AddHours(8) },
+        ],
+    };
+
+    private readonly BitResourceTimelineConfig _groupsConfig = new()
+    {
+        StartDate = Day0,
+        EndDate = Day0.AddDays(2),
+        Resources =
+        [
+            new() { Id = "g1", Name = "Team A" },
+            new() { Id = "r1", Name = "Alice", ParentId = "g1" },
+            new() { Id = "r2", Name = "Bob", ParentId = "g1" },
+            new() { Id = "g2", Name = "Team B", Collapsed = true },
+            new() { Id = "r3", Name = "Carol", ParentId = "g2" },
+        ],
+        Allocations =
+        [
+            new() { Id = "g1-own", ResourceId = "g1", StartTime = Day0.AddHours(5), EndTime = Day0.AddHours(6) },
+            new() { Id = "a1", ResourceId = "r1", StartTime = Day0.AddHours(1), EndTime = Day0.AddHours(3), Texts = new() { TopStart = "Design" } },
+            new() { Id = "a3", ResourceId = "r2", StartTime = Day0.AddHours(2), EndTime = Day0.AddHours(4) },
+            new() { Id = "a4", ResourceId = "r3", StartTime = Day0.AddHours(3), EndTime = Day0.AddHours(6) },
+        ],
+    };
+
+    private readonly BitResourceTimelineConfig _themeConfig = new()
+    {
+        StartDate = Day0,
+        EndDate = Day0.AddDays(2),
+        Resources = People(),
+        Allocations =
+        [
+            new() { Id = "t1", ResourceId = "r1", StartTime = Day0.AddHours(1), EndTime = Day0.AddHours(3) },
+            new() { Id = "t2", ResourceId = "r2", StartTime = Day0.AddHours(2), EndTime = Day0.AddHours(4), Color = "rgb(255, 165, 0)" },
+        ],
+    };
+
+    private readonly BitResourceTimelineConfig _windowedConfig = new()
+    {
+        StartDate = new(2025, 3, 1, 0, 0, 0, TimeSpan.Zero),
+        EndDate = new(2025, 6, 1, 0, 0, 0, TimeSpan.Zero),
+        Resources = People(),
+        Allocations = [],
+    };
+
+    private BitResourceTimelineConfig _stringsConfig = NewStringsConfig();
+
+    private static BitResourceTimelineConfig NewStringsConfig() => new()
+    {
+        StartDate = Day0,
+        EndDate = Day0.AddDays(2),
+        Resources =
+        [
+            new() { Id = "g1", Name = "Team A" },
+            new() { Id = "r1", Name = "Alice", ParentId = "g1" },
+            new() { Id = "g2", Name = "Team B", Collapsed = true },
+            new() { Id = "r3", Name = "Carol", ParentId = "g2" },
+        ],
+        Allocations =
+        [
+            new() { Id = "a1", ResourceId = "r1", StartTime = Day0.AddHours(1), EndTime = Day0.AddHours(3), Texts = new() { TopStart = "Entwurf" } },
+        ],
+    };
+
+    private readonly BitResourceTimelineStrings _strings = new()
+    {
+        AriaLabel = "Ressourcenplan",
+        RoleDescription = "Zeitplan",
+        Loading = "Wird geladen…",
+        ExpandGroupFormat = "{0} aufklappen",
+        CollapseGroupFormat = "{0} zuklappen",
+        ResizeResourceColumn = "Ressourcenspalte ändern",
+        SelectionCleared = "Auswahl aufgehoben",
+        FocusedLabeledBarFormat = "{0} – {1}",
+        SelectedBarFormat = "{0} (ausgewählt)",
+        EmptyRowFormat = "{0}: leer",
+        GroupCollapsed = "Gruppe zugeklappt",
+        GroupExpanded = "Gruppe aufgeklappt",
+    };
+
+    private bool _disabled = true;
+    private int _disabledClicks;
+    private string? _disabledSelection;
+    private string? _disabledView;
+
+    private string _themeStyle = "--bit-ResourceTimeline-bar-color: rgb(0, 128, 0); --bit-ResourceTimeline-axis-background: rgb(240, 230, 140)";
+
+    private string? _rendererSelection;
+
+    private BitResourceTimelineConfig? _runtimeConfig;
+    private bool _runtimeTemplate;
+    private bool _mounted = true;
+
+    private BitResourceTimeline? _windowed;
+    private int _windowRequests;
+    private string? _window;
+
+    protected override void OnInitialized()
+    {
+        _runtimeConfig = _basicConfig;
+    }
+
+    private static string Format(DateTimeOffset time) => time.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+
+    private RenderFragment<BitResourceTimelineRowContext> ResourceRow => row =>
+        @<span class="e2e-res" data-res="@row.Resource.Id">@row.Resource.Name<small class="e2e-res-depth">@row.Depth</small></span>;
+
+    private void ReloadStrings() => _stringsConfig = NewStringsConfig();
+
+    private void SetRenderer(BitResourceTimelineRendererType renderer) => _rendererOptions = HtmlOptions(renderer);
+
+    private Task<IReadOnlyList<BitResourceTimelineAllocation>> LoadWindowAsync(BitResourceTimelineWindow window)
+    {
+        _windowRequests++;
+        _window = $"{Format(window.Start)}|{Format(window.End)}";
+
+        // A two-hour bar every day at 09:00 for each resource, as a data source would answer for the window asked for.
+        var allocations = new List<BitResourceTimelineAllocation>();
+        for (var day = window.Start.UtcDateTime.Date; day < window.End.UtcDateTime; day = day.AddDays(1))
+        {
+            var start = new DateTimeOffset(day, TimeSpan.Zero).AddHours(9);
+            foreach (var resource in _windowedConfig.Resources)
+            {
+                allocations.Add(new() { Id = $"w-{resource.Id}-{day:yyyyMMdd}", ResourceId = resource.Id, StartTime = start, EndTime = start.AddHours(2) });
+            }
+        }
+        StateHasChanged();
+        return Task.FromResult<IReadOnlyList<BitResourceTimelineAllocation>>(allocations);
+    }
+
+    private Task PanWindowedAsync() => _windowed!.PanByDaysAsync(20);
+}

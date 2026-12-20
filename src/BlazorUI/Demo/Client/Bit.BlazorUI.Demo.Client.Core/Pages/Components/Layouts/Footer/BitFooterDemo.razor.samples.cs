@@ -96,7 +96,7 @@ public partial class BitFooterDemo
 </BitFooter>
 
 <BitFooter Bordered NoGutter>
-    <BitProgress Percent=""60"" />
+    <BitProgress Percent=""60"" AriaLabel=""Page progress"" />
 </BitFooter>";
 
     private readonly string example6RazorCode = @"
@@ -193,7 +193,7 @@ public partial class BitFooterDemo
 
 
 <div class=""fixed-demo"">
-    <div id=""footer-reveal-pane"" class=""shell-pane"">
+    <div id=""footer-reveal-pane"" class=""shell-pane"" tabindex=""0"" role=""region"" aria-label=""Scrolling content"">
         @for (var i = 1; i <= 12; i++)
         {
             <div class=""scroll-demo-row"">Row @i</div>
@@ -432,7 +432,7 @@ private readonly BitFooterParams[] footerParams =
 
 
 <BitFooter Styles=""@(new() { Root = ""border-block-start: 2px dashed tomato;"",
-                             Container = ""justify-content: center; font-weight: bold; color: tomato;"" })"">
+                             Container = ""justify-content: center; font-weight: bold; color: #b33a1a;"" })"">
     Styles
 </BitFooter>
 

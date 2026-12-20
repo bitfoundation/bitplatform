@@ -1160,4 +1160,9 @@ public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMembe
 
         await base.DisposeAsync(disposing);
     }
+
+
+
+    // The order of the options is read off the children of the root, found by its id.
+    internal override bool _NeedsRootId => AutoReorderOptions && (Options ?? ChildContent) is not null;
 }

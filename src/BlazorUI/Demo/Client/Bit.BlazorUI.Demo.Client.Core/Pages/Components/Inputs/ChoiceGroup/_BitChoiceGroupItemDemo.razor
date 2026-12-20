@@ -137,13 +137,13 @@
         <div>
             <BitChoiceGroup Label="One-way" Items="basicItems" Value="@oneWayValue" />
             <br />
-            <BitTextField @bind-Value="oneWayValue" />
+            <BitTextField AriaLabel="One-way value" @bind-Value="oneWayValue" />
         </div>
 
         <div>
             <BitChoiceGroup Label="Two-way" Items="basicItems" @bind-Value="twoWayValue" />
             <br />
-            <BitTextField @bind-Value="twoWayValue" />
+            <BitTextField AriaLabel="Two-way value" @bind-Value="twoWayValue" />
         </div>
     </div>
 </DemoExample>
@@ -195,7 +195,7 @@
                         ErrorMessageAriaLabel="This plan is not available in your region.">
             <ErrorMessageTemplate>
                 This plan is not available in your
-                <BitLink Href="https://bitplatform.dev" Target="_blank">region</BitLink>.
+                <BitLink Underlined Href="https://bitplatform.dev" Target="_blank">region</BitLink>.
             </ErrorMessageTemplate>
         </BitChoiceGroup>
     </div>
@@ -828,7 +828,7 @@
         <BitChoiceGroup Label="Styled ChoiceGroup"
                         Items="basicItems"
                         DefaultValue="basicItems[1].Value"
-                        Style="margin-inline: 16px; color:lightseagreen; text-shadow: lightseagreen 0 0 8px;" />
+                        Style="margin-inline: 16px; color:#006b65; text-shadow: lightseagreen 0 0 8px;" />
 
         <BitChoiceGroup Label="Classed ChoiceGroup"
                         Items="basicItems"
@@ -865,7 +865,7 @@
     <div><b>CSS variables</b>:</div>
     <br />
     <div>
-        The ChoiceGroup also reads a set of <BitLink Href="#css-variables-section">CSS variables</BitLink> off its root. They
+        The ChoiceGroup also reads a set of <BitLink Underlined Href="#css-variables-section">CSS variables</BitLink> off its root. They
         inherit, so a value on <code>:root</code> or any ancestor re-skins every ChoiceGroup below it, and one on the <b>Style</b>
         of an instance re-skins that one and any ChoiceGroup nested in it. They restyle the default, not a choice: an explicit
         <b>Color</b>, <b>Size</b> or <b>Gap</b> wins over the variables for what it sets.
@@ -913,7 +913,7 @@
                 Value = "Day",
                 Template = (item => @<div class="custom-container @(itemTemplateValue2 == item.Value ? "selected" : "")">
         <div class="custom-circle" />
-        <span style="color:red">@item.Text</span>
+        <span style="color:#c00000">@item.Text</span>
     </div>)
             },
             new()

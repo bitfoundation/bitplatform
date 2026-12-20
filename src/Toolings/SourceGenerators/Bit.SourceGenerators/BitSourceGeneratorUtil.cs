@@ -117,6 +117,51 @@ public static class BitSourceGeneratorUtil
         return source.ToString();
     }
 
+    /// <summary>
+    /// What makes generated code that names a symbol fail or warn where reflection doesn't: an obsolete error, an obsolete
+    /// warning under a diagnostic ID of its own (which a generated file's pragma can't name), an experimental API, or an
+    /// API that warns under trimming or AOT - on the symbol, or, with <paramref name="includeContainers"/>, on the types
+    /// and the assembly it is declared in.
+    /// </summary>
+    internal static bool HasBlockingAttribute(ISymbol symbol, bool includeContainers = true)
+    {
+        for (var current = symbol; current is not null and not INamespaceSymbol; current = includeContainers ? current.ContainingSymbol : null)
+        {
+            foreach (var attribute in current.GetAttributes())
+            {
+                switch (attribute.AttributeClass?.ToDisplayString())
+                {
+                    case "System.ObsoleteAttribute" when (attribute.ConstructorArguments.Length > 1 && attribute.ConstructorArguments[1].Value is true) ||
+                                                         attribute.NamedArguments.Any(a => a.Key == "DiagnosticId" && a.Value.Value is string { Length: > 0 }):
+                    case "System.Diagnostics.CodeAnalysis.ExperimentalAttribute":
+                    case "System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute":
+                    case "System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute":
+                    case "System.Diagnostics.CodeAnalysis.RequiresAssemblyFilesAttribute":
+                        return true;
+                }
+            }
+        }
+
+        return includeContainers &&
+               symbol.ContainingAssembly?.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "System.Diagnostics.CodeAnalysis.ExperimentalAttribute") is true;
+    }
+
+    /// <summary>
+    /// A type whose name in generated code would fail or warn: itself, an element or a type argument of it; or one a value
+    /// of type object can't be cast to (a pointer, a function pointer, a ref struct).
+    /// </summary>
+    internal static bool HasBlockingType(ITypeSymbol type)
+    {
+        return type switch
+        {
+            IArrayTypeSymbol array => HasBlockingType(array.ElementType),
+            IPointerTypeSymbol or IFunctionPointerTypeSymbol => true,
+            INamedTypeSymbol named => named.IsRefLikeType || HasBlockingAttribute(named) || named.TypeArguments.Any(HasBlockingType) ||
+                                      (named.ContainingType is { } containing && HasBlockingType(containing)),
+            _ => false
+        };
+    }
+
     private static bool IsPartial(INamedTypeSymbol type)
     {
         return type.DeclaringSyntaxReferences.Any(reference => reference.GetSyntax() is TypeDeclarationSyntax declaration &&

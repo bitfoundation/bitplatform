@@ -340,7 +340,10 @@ $swp-private-properties:
     flex-wrap: wrap;
     align-items: center;
     justify-content: center;
-    gap: spacing(0.5);
+    // The play/pause button is a whole pointer target, but the dot next to it is smaller than one, so the dot is
+    // held far enough off the button for the 24px circle around it (WCAG 2.2 Target Size (Minimum)) to clear the
+    // button, the way the dots are held off each other.
+    gap: max(#{spacing(0.5)}, calc((#{$swp-target} - var(--bit-swp-dot-size)) / 2));
     margin-top: var(--bit-Swiper-dots-margin, #{spacing(1.25)});
 
     // The root clips its overflow, so the row keeps room under its controls for their focus rings.

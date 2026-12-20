@@ -15,7 +15,7 @@ internal sealed class BitEscapeClaimWatch<[DynamicallyAccessedMembers(Dynamicall
 {
     private readonly IJSRuntime _js;
     private readonly T _owner;
-    private readonly string _id = $"bit-esc-{Guid.NewGuid():N}";
+    private readonly string _id = $"bit-esc-{BitShortId.NewId()}";
 
     private readonly BitEscapeVerdict _verdict = new();
 

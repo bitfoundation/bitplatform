@@ -400,11 +400,10 @@ html, body, .site-content, pre, .table-view, .side-rail {
 
 
 // ── Code ──────────────────────────────────────────────────────────────────────────────────────
-// The one code surface for the whole site: the sample panels on a component page and any raw <pre>
-// a demo renders as output. CodeBox draws its own (it resets with `all: revert` first), and Prism
-// paints the tokens; everything around them is the theme's. The <pre> of an AI component (BitAiCodeBlockView's)
-// is that component's own surface, drawn exactly as it is in an app, so it is left out.
-pre:not([class*="bit-ai"]) {
+// The surface of any raw <pre> a demo renders as output. The <pre> of a library component (BitAiCodeBlockView's,
+// BitCodeBlock's - which the sample panels on a component page are too) is that component's own surface, drawn exactly
+// as it is in an app, so it is left out.
+pre:not([class*="bit-ai"], .bit-cdb-pre) {
     margin: 0;
     width: 100%;
     display: flex;
@@ -447,64 +446,6 @@ code {
 code:not(:where(.example-container *)),
 .example-container > :is(div, p):not(:has([class*="bit-"])) {
     overflow-wrap: break-word;
-}
-
-
-// ── Syntax highlighting ───────────────────────────────────────────────────────────────────────
-// Prism ships one palette, tuned for a dark background. The vendored stylesheet does carry a light
-// set of token colors, but it gates them on a `bit-blazorui-light-theme` body class that nothing
-// applies any more - so every code block on the site was painting Monokai's greens and yellows onto
-// a white surface. #a6e22e on white is about 1.7:1; the reader was left to guess.
-//
-// Re-gated here, on the bit-theme attribute the library's own theme script keeps current, so the
-// switch happens with the theme rather than with a class somebody has to remember to set. The
-// selector outranks Prism's own (which is two classes) regardless of stylesheet order, and every
-// value below clears 4.5:1 on the light surfaces.
-:root:not([bit-theme$='dark']) {
-    .token.cdata,
-    .token.comment,
-    .token.doctype,
-    .token.prolog {
-        color: #5b6472;
-    }
-
-    .token.constant,
-    .token.deleted,
-    .token.property,
-    .token.symbol,
-    .token.tag {
-        color: #bb0044;
-    }
-
-    .token.attr-name,
-    .token.builtin,
-    .token.char,
-    .token.inserted,
-    .token.selector,
-    .token.string {
-        color: #557a00;
-    }
-
-    .token.atrule,
-    .token.attr-value,
-    .token.class-name,
-    .token.function {
-        color: #8d6000;
-    }
-
-    .token.keyword {
-        color: #006e7d;
-    }
-
-    .token.boolean,
-    .token.number {
-        color: #7c3aed;
-    }
-
-    .token.important,
-    .token.regex {
-        color: #a8480a;
-    }
 }
 
 

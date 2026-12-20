@@ -1572,6 +1572,9 @@ private readonly BitResourceTimelineStrings germanStrings = new()
 private readonly BitResourceTimelineConfig styleConfig = BitResourceTimelineDemoData.Airport(BitResourceTimelineDemoData.Gates(3), fromDay: 0, toDay: 3, labeled: true);
 private readonly BitResourceTimelineOptions colorsOptions = new()
 {
+    // The UTC row shares the band under the day labels, so the axis grows with it.
+    ShowUtcTime = true,
+    TimeAxisHeight = 80,
     Colors = new()
     {
         Bar = "#9c36b5",
@@ -1579,6 +1582,8 @@ private readonly BitResourceTimelineOptions colorsOptions = new()
         BarSelectedBorder = "#e8590c",
         Now = "#e8590c",
         Grid = "rgba(156, 54, 181, 0.2)",
+        LocalHourLabel = "#1971c2",
+        UtcHourLabel = "#e8590c",
     },
 };
 """;

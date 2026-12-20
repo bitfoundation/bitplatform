@@ -2598,7 +2598,7 @@ private string ChunkedUploadUrl = ""/ChunkedUpload"";";
 <BitFileUpload @ref=""speedFileUpload"" Label=""Select or drag and drop files"" UploadUrl=""@UploadUrl"" Multiple
                OnFilesChange=""@(_ => StateHasChanged())"" OnProgress=""@(_ => StateHasChanged())"" />
 
-<BitProgress Percent=""@(speedFileUpload?.OverallUploadProgress ?? 0)"" ShowPercentNumber />
+<BitProgress Percent=""@(speedFileUpload?.OverallUploadProgress ?? 0)"" ShowPercentNumber AriaLabel=""Overall upload progress"" />
 
 @foreach (var file in SpeedFiles)
 {
@@ -2682,11 +2682,11 @@ private IEnumerable<BitFileInfo> HiddenViewFiles =>
     .browse-file-header i {
         font-size: 24px;
         font-weight: 700;
-        color: #0072CE;
+        color: #0067BD;
     }
 
     .browse-file-header strong {
-        color: #0072CE;
+        color: #0067BD;
     }
 
     .browse-file-footer {
@@ -2695,12 +2695,12 @@ private IEnumerable<BitFileInfo> HiddenViewFiles =>
         justify-content: center;
         align-items: center;
         font-size: 12px;
-        color: #78787D;
+        color: #6A6A6F;
     }
 
     .custom-drop-zone .browse-file {
         border-style: dashed;
-        border-color: #0072CE;
+        border-color: #0067BD;
         background-color: #eaf4fd;
     }
 
@@ -2776,7 +2776,7 @@ private IEnumerable<BitFileInfo> HiddenViewFiles =>
     }
 
     .file-info-btns .upload-ico {
-        color: #0072CE;
+        color: #0067BD;
     }
 
     .file-info-btns .remove-ico {
@@ -2794,7 +2794,7 @@ private IEnumerable<BitFileInfo> HiddenViewFiles =>
     .file-info-progressbar {
         height: 2px;
         transition: width 0.15s linear 0s;
-        background-color: #0072CE;
+        background-color: #0067BD;
     }
 
     .file-info-s-msg {
@@ -2809,7 +2809,7 @@ private IEnumerable<BitFileInfo> HiddenViewFiles =>
 
     .file-list-footer {
         font-size: 12px;
-        color: #78787D;
+        color: #6A6A6F;
     }
 </style>
 
@@ -3005,7 +3005,7 @@ private IEnumerable<BitFileInfo> RemainingAttachments =>
 
     private readonly string example19RazorCode = @"
 <BitFileUpload Label=""Select or drag and drop files"" UploadUrl=""@UploadUrl""
-               AriaLabel=""Select a document to upload"" />
+               AriaLabel=""Select or drag and drop files to upload"" />
 
 <BitFileUpload Label=""Select or drag and drop files"" UploadUrl=""@UploadUrl"" Multiple
                ShowRemoveButton RemoveUrl=""@RemoveUrl""
@@ -3210,13 +3210,13 @@ private string RemoveUrl = ""/Remove"";";
     .custom-class {
         padding: 0.5rem;
         border-radius: 0.25rem;
-        border: 2px dashed mediumseagreen;
+        border: 2px dashed #2a7a50;
     }
 
     .custom-label {
         color: white;
-        border-color: mediumseagreen;
-        background-color: mediumseagreen;
+        border-color: #2a7a50;
+        background-color: #2a7a50;
     }
 
     .custom-dragging {
@@ -3224,12 +3224,12 @@ private string RemoveUrl = ""/Remove"";";
     }
 
     .custom-item {
-        border-color: mediumseagreen;
+        border-color: #2a7a50;
     }
 
     .custom-remove {
         color: white;
-        background-color: mediumseagreen;
+        background-color: #2a7a50;
     }
 
     .custom-vars {
@@ -3253,11 +3253,11 @@ private string RemoveUrl = ""/Remove"";";
 
 <BitFileUpload Label=""Styles"" UploadUrl=""@UploadUrl"" ShowRemoveButton RemoveUrl=""@RemoveUrl"" LabelIconName=""Upload"" Styles=""@(new()
                {
-                   Label = ""border-color: deeppink; background-color: deeppink; color: white;"",
+                   Label = ""border-color: mediumvioletred; background-color: mediumvioletred; color: white;"",
                    LabelIcon = ""color: yellow;"",
                    Dragging = ""background-color: lavenderblush;"",
-                   FileName = ""color: deeppink;"",
-                   ProgressBar = ""background-color: deeppink;""
+                   FileName = ""color: mediumvioletred;"",
+                   ProgressBar = ""background-color: mediumvioletred;""
                })"" />
 
 <BitFileUpload Label=""Classes"" UploadUrl=""@UploadUrl"" ShowRemoveButton RemoveUrl=""@RemoveUrl"" Classes=""@(new()

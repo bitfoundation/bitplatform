@@ -303,7 +303,7 @@ public class BitImageParamsTests : BunitTestContext
         Assert.AreEqual("eager", image.GetAttribute("loading"));
         Assert.IsTrue(image.ClassList.Contains("bit-img-por"));
         Assert.IsTrue(frame.ClassList.Contains("own-root"));
-        Assert.IsFalse(frame.ClassList.Contains("cascaded-root"));
+        StringAssert.Contains(frame.GetAttribute("class"), "cascaded-root own-root");
     }
 
     [TestMethod]
