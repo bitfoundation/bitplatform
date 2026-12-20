@@ -44,11 +44,10 @@ public static class BitDiff
         cancellationToken.ThrowIfCancellationRequested();
 
         var (aLines, aNewline) = SplitLines(original);
-        var (bLines, bNewline) = SplitLines(modified);
 
         var ids = new Dictionary<string, int>(options.IgnoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         var a = LineIds(aLines, aNewline, options.Whitespace, ids);
-        var b = LineIds(bLines, bNewline, options.Whitespace, ids);
+        var (bLines, bNewline, b) = SplitLinesAlong(modified, aLines, aNewline, a, options.Whitespace, ids);
         cancellationToken.ThrowIfCancellationRequested();
 
         var aChanged = new bool[a.Length];
@@ -125,6 +124,90 @@ public static class BitDiff
         }
 
         return (lines, true);
+    }
+
+    // The modified text's lines and their ids, read along the original's lines: where the text goes on with the chars of
+    // the original's line across from it and a line break, it takes that line and its id rather than cutting it out of the
+    // text and looking it up, as most lines of two versions of a text do. The lines are lined up by the last one found on
+    // only one line of the original. The rest are split and looked up as SplitLines and LineIds do.
+    private static (List<string> Lines, bool EndsWithNewline, int[] Ids) SplitLinesAlong(string? text, List<string> original,
+                                                                                        bool originalEndsWithNewline, int[] originalIds,
+                                                                                        BitDiffWhitespace whitespace, Dictionary<string, int> ids)
+    {
+        var lines = new List<string>(original.Count);
+        var lineIds = new List<int>(original.Count);
+        if (string.IsNullOrEmpty(text)) return (lines, false, []);
+
+        // The original's line with each of its ids, -2 for an id of more than one of its lines.
+        var lineOf = new int[ids.Count];
+        Array.Fill(lineOf, -1);
+        for (var i = 0; i < originalIds.Length; i++) lineOf[originalIds[i]] = lineOf[originalIds[i]] == -1 ? i : -2;
+
+        // The original's last line is never taken where no line break follows it, which its id tells (LineIds).
+        var takable = originalEndsWithNewline ? original.Count : Math.Max(0, original.Count - 1);
+        StringBuilder? sb = null;
+        var shift = 0;
+        var start = 0;
+
+        while (start < text.Length)
+        {
+            var across = lines.Count + shift;
+            if ((uint)across < (uint)takable)
+            {
+                var line = original[across];
+                var after = start + line.Length;
+                if (after < text.Length && text[after] is '\n' or '\r' && SameChars(text.AsSpan(start, line.Length), line))
+                {
+                    lines.Add(line);
+                    lineIds.Add(originalIds[across]);
+                    start = NextLine(text, after);
+                    continue;
+                }
+            }
+
+            var end = text.AsSpan(start).IndexOfAny('\n', '\r');
+            end = end < 0 ? text.Length : start + end;
+
+            var cut = text[start..end];
+            var key = Normalize(cut, whitespace, ref sb);
+            if (whitespace == BitDiffWhitespace.Compare && end == text.Length)
+            {
+                key += "\n";
+            }
+
+            ref var id = ref CollectionsMarshal.GetValueRefOrAddDefault(ids, key, out var known);
+            if (known is false) id = ids.Count - 1;
+
+            if (id < lineOf.Length && lineOf[id] >= 0) shift = lineOf[id] - lines.Count;
+            lines.Add(cut);
+            lineIds.Add(id);
+            start = end == text.Length ? end : NextLine(text, end);
+        }
+
+        return (lines, text[^1] is '\n' or '\r', [.. lineIds]);
+    }
+
+    // Where the line after the line break at a position starts: "\r\n" is one break.
+    private static int NextLine(string text, int lineBreak) =>
+        text[lineBreak] == '\r' && lineBreak + 1 < text.Length && text[lineBreak + 1] == '\n' ? lineBreak + 2 : lineBreak + 1;
+
+    // Whether chars are those of a line as long, read four at a time: quicker on WebAssembly's interpreter than a span's
+    // SequenceEqual.
+    private static bool SameChars(ReadOnlySpan<char> chars, string line)
+    {
+        var fours = MemoryMarshal.Cast<char, ulong>(chars);
+        var lineFours = MemoryMarshal.Cast<char, ulong>(line.AsSpan());
+        for (var i = 0; i < fours.Length; i++)
+        {
+            if (fours[i] != lineFours[i]) return false;
+        }
+
+        for (var i = fours.Length * 4; i < line.Length; i++)
+        {
+            if (chars[i] != line[i]) return false;
+        }
+
+        return true;
     }
 
     // Each line's id: equal ids for the lines the options call equal. While white space counts, the last line of a text

@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using System.Runtime.InteropServices;
 
 namespace Bit.BlazorUI;
 
@@ -170,13 +171,14 @@ internal sealed class _BitDiffViewerSide
                                             int highlightedLines = int.MaxValue, string? text = null)
     {
         var count = lines.Count;
+        ReadOnlySpan<string> all = lines is List<string> list ? CollectionsMarshal.AsSpan(list) : lines.ToArray();
         var starts = new int[count];
         var length = 0;
         var longest = 0;
 
-        for (var i = 0; i < count; i++)
+        for (var i = 0; i < all.Length; i++)
         {
-            var lineLength = lines[i].Length;
+            var lineLength = all[i].Length;
             starts[i] = length;
             length += lineLength + 1;
             longest = Math.Max(longest, lineLength);
@@ -187,7 +189,7 @@ internal sealed class _BitDiffViewerSide
         var whole = count > 0 && text is not null && text.Length - (endsWithNewline ? 1 : 0) == length - 1 ? text : null;
         for (var i = 0; whole is not null && i < count - (endsWithNewline ? 0 : 1); i++)
         {
-            if (whole[starts[i] + lines[i].Length] != '\n') whole = null;
+            if (whole[starts[i] + all[i].Length] != '\n') whole = null;
         }
 
         // A tab and a character IsWide could count twice (none of them is below U+1100) are the only ones not one column
@@ -235,15 +237,16 @@ internal sealed class _BitDiffViewerSide
         }
         ranges.Sort(static (a, b) => a.Line != b.Line ? a.Line.CompareTo(b.Line) : a.Start.CompareTo(b.Start));
 
+        BitDiffRange[] sorted = [.. ranges];
         var firstRange = new int[count + 1];
         var r = 0;
         for (var i = 0; i <= count; i++)
         {
-            while (r < ranges.Count && ranges[r].Line < i) r++;
+            while (r < sorted.Length && sorted[r].Line < i) r++;
             firstRange[i] = r;
         }
 
-        var side = new _BitDiffViewerSide(result, lines, endsWithNewline, starts, new int[count + 1], highlighting, [.. ranges],
+        var side = new _BitDiffViewerSide(result, lines, endsWithNewline, starts, new int[count + 1], highlighting, sorted,
                                           firstRange, width, lastWidth, measuredLines, notesNoNewline);
 
         if (highlighting is not null && highlightedLines > 0)
