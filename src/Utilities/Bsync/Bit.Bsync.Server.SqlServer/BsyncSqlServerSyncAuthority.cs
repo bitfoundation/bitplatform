@@ -205,17 +205,21 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
     {
         await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
         await RefreshEpochAsync(connection, null, cancellationToken).ConfigureAwait(false);
-        var since = ParseCheckpoint(context, request.Since);
+        var requested = ParseCheckpoint(context, request.Since);
+        var leaving = request.Leaving && others is not null;
         var limit = Math.Min(request.BatchSize, _options.MaxPageSize);
         if (_principalKey is { } principalKey)
         {
-            return await PullMembershipAsync(connection, context, request, principalKey(context), since, limit, others, cancellationToken).ConfigureAwait(false);
+            return await PullMembershipAsync(connection, context, request, principalKey(context), requested, leaving, limit, others, cancellationToken).ConfigureAwait(false);
         }
 
-        // The documents are read first and the retention horizon second: a purge between the two is then seen as a
-        // raised horizon (reset), never as tombstones silently missing from the page.
+        // The horizon a snapshot starts above is read before the documents (its floor), and the horizon the checkpoint is
+        // checked against after them: a purge between the two is then seen as a raised horizon (reset), never as
+        // tombstones silently missing from the page.
+        var since = BsyncFeedPosition.Begin(request.Since, requested, leaving, 0).Version;
         await using var command = Command(
             $"""
+            SELECT [purged_through] FROM {_schema}.[feeds] WHERE [collection_key] = @collection AND [scope_key] = @scope;
             SELECT TOP (@take) d.[id], d.[version], d.[document]
             FROM {_schema}.[documents] d JOIN {_schema}.[feeds] f ON f.[feed_id] = d.[feed_id]
             WHERE f.[collection_key] = @collection AND f.[scope_key] = @scope AND d.[version] > @since
@@ -231,9 +235,16 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
 
         var raw = new List<(string Id, long Version, string Json)>();
         long purgedThrough = 0;
+        long floor = 0;
         var full = false;
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
         {
+            if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                floor = reader.GetInt64(0);
+            }
+
+            await reader.NextResultAsync(cancellationToken).ConfigureAwait(false);
             var bytes = 0L;
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
@@ -255,11 +266,8 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
             }
         }
 
-        if (since > 0 && since < purgedThrough)
-        {
-            throw new BsyncResetRequiredException("The checkpoint is older than the retention horizon.", BsyncResetReasons.Expired);
-        }
-
+        requested.CheckHorizon(purgedThrough);
+        var from = BsyncFeedPosition.Begin(request.Since, requested, leaving, floor);
         var hasMore = full || raw.Count > limit;
         if (raw.Count > limit)
         {
@@ -289,8 +297,8 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
             }
         }
 
-        var position = raw.Count > 0 ? raw[^1].Version : Math.Max(since, 0);
-        BsyncAuthorityMetrics.RecordVersionsBehind("mssql", head, position);
+        var position = from.After(raw.Count, raw.Count > 0 ? raw[^1].Version : 0);
+        BsyncAuthorityMetrics.RecordVersionsBehind("mssql", head, position.Version);
         return new BsyncPullResult<TDocument>(page, FormatCheckpoint(context, position), hasMore) { Features = [BsyncFeatures.Groups, BsyncFeatures.Limits, BsyncFeatures.ServerTime, BsyncFeatures.Retention], Limits = new BsyncLimits(_options.MaxOperationsPerPush, _options.MaxPageSize), ServerTime = _physical.NowMilliseconds(), RetentionHorizon = purgedThrough };
     }
 
@@ -1671,18 +1679,20 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
     /// ADR-015: reads the caller's access rows in version order (full pages; cost follows what the caller can see). Revoked
     /// rows become removals for replicas that asked for them; others must resnapshot (<c>scope-changed</c>).
     /// </summary>
-    private async Task<BsyncPullResult<TDocument>> PullMembershipAsync(SqlConnection connection, BsyncCallContext context, BsyncPullRequest request, string? key, long since, int limit, HashSet<string>? others, CancellationToken cancellationToken)
+    private async Task<BsyncPullResult<TDocument>> PullMembershipAsync(SqlConnection connection, BsyncCallContext context, BsyncPullRequest request, string? key, BsyncFeedPosition requested, bool leaving, int limit, HashSet<string>? others, CancellationToken cancellationToken)
     {
         // C1: a document still held by another subscription of the replica is not removed; leaving a subscription
         // evicts what only it held.
-        var leaving = request.Leaving && others is not null;
+        var since = BsyncFeedPosition.Begin(request.Since, requested, leaving, 0).Version;
         var raw = new List<(long Version, bool Granted, string Id, long? DocumentVersion, string? Json, bool Elsewhere)>();
         long purgedThrough = 0;
+        long floor = 0;
         var full = false;
         if (key is not null && BsyncIds.IsValid(key))
         {
             await using var command = Command(
                 $"""
+                SELECT [purged_through] FROM {_schema}.[feeds] WHERE [collection_key] = @collection AND [scope_key] = @scope;
                 SELECT TOP (@take) a.[version], a.[granted], a.[id], d.[version], CASE WHEN @leaving = 1 THEN NULL ELSE d.[document] END,
                        CASE WHEN EXISTS (SELECT 1 FROM {_schema}.[document_access] o JOIN @others k ON k.[k] = o.[principal_key]
                                          WHERE o.[feed_id] = a.[feed_id] AND o.[id_key] = a.[id_key] AND o.[granted] = 1) THEN 1 ELSE 0 END
@@ -1702,6 +1712,12 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
             command.Parameters.Add("@leaving", SqlDbType.Bit).Value = leaving;
             AddKeys(command, "@others", others ?? []);
             await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                floor = reader.GetInt64(0);
+            }
+
+            await reader.NextResultAsync(cancellationToken).ConfigureAwait(false);
             var bytes = 0L;
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
@@ -1722,11 +1738,8 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
             }
         }
 
-        if (since > 0 && since < purgedThrough)
-        {
-            throw new BsyncResetRequiredException("The checkpoint is older than the retention horizon.", BsyncResetReasons.Expired);
-        }
-
+        requested.CheckHorizon(purgedThrough);
+        var from = BsyncFeedPosition.Begin(request.Since, requested, leaving, floor);
         var hasMore = full || raw.Count > limit;
         if (raw.Count > limit)
         {
@@ -1753,7 +1766,9 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
 
             if (leaving)
             {
-                if (row.Granted && !row.Elsewhere)
+                // Revoked rows too: a document that moved out of the subscription while the replica was away may still be
+                // on the device, and no later pull of this subscription will remove it.
+                if (!row.Elsewhere)
                 {
                     removals.Add(row.Id);
                 }
@@ -1783,7 +1798,7 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
             throw new BsyncProtocolException("Leaving a subscription needs the removals feature.");
         }
 
-        var position = raw.Count > 0 ? raw[^1].Version : Math.Max(since, 0);
+        var position = from.After(raw.Count, raw.Count > 0 ? raw[^1].Version : 0);
         return new BsyncPullResult<TDocument>(changes, FormatCheckpoint(context, position), hasMore)
         {
             Features = _options.Rules is null
@@ -1952,8 +1967,8 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
     }
 
-    private BsyncCheckpoint FormatCheckpoint(BsyncCallContext context, long position) =>
-        new(string.Create(CultureInfo.InvariantCulture, $"{Epoch}~{ScopeHash(context)}:{position}"));
+    private BsyncCheckpoint FormatCheckpoint(BsyncCallContext context, BsyncFeedPosition position) =>
+        new(string.Create(CultureInfo.InvariantCulture, $"{Epoch}~{ScopeHash(context)}:{position.Format()}"));
 
     // A checkpoint names a position in one feed: bind the collection, the scope and what the caller may see. Each part is
     // length-prefixed, so different (collection, scope, fingerprint) triples never encode to the same text.
@@ -1974,17 +1989,17 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..16];
     }
 
-    private long ParseCheckpoint(BsyncCallContext context, BsyncCheckpoint checkpoint)
+    private BsyncFeedPosition ParseCheckpoint(BsyncCallContext context, BsyncCheckpoint checkpoint)
     {
         if (checkpoint.IsStart)
         {
-            return 0;
+            return default;
         }
 
         var value = checkpoint.Value!;
         var separator = value.LastIndexOf(':');
         var scopeSeparator = value.LastIndexOf('~', Math.Max(separator, 0));
-        if (separator <= 0 || !long.TryParse(value.AsSpan(separator + 1), NumberStyles.None, CultureInfo.InvariantCulture, out var position))
+        if (separator <= 0 || !BsyncFeedPosition.TryParse(value.AsSpan(separator + 1), out var position))
         {
             throw new BsyncProtocolException($"Malformed checkpoint '{value}'.");
         }

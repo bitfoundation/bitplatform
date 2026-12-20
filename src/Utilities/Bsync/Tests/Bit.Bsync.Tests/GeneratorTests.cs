@@ -232,6 +232,47 @@ public sealed class GeneratorTests
         Assert.AreNotSame(type.GetField("Marks")!.GetValue(card), type.GetField("Marks")!.GetValue(copy));
     }
 
+    [TestMethod(DisplayName = "D4: structs are copied by assignment only when nothing inside them is mutable; others fall back to the JSON cloner")]
+    public void StructsWithMutableReferencesAreNotSharedByTheCloner()
+    {
+        var (diagnostics, sources) = Run("""
+            using System.Collections.Generic;
+            using System.Text.Json.Serialization;
+            namespace App;
+            public struct Labels { public List<string> Items { get; set; } }
+            [Bit.Bsync.BsyncDocument]
+            public partial class Card : Bit.Bsync.BsyncEntity
+            {
+                public Labels Labels { get; set; }
+                public List<Labels> History { get; set; } = [];
+            }
+            [JsonSerializable(typeof(Card))]
+            public partial class CardJson : JsonSerializerContext;
+            """);
+
+        Assert.Contains(d => d.Id == "BSYNC003" && d.GetMessage().Contains("Labels", StringComparison.Ordinal), diagnostics);
+        Assert.DoesNotContain("SyncClone(", Assert.ContainsSingle(sources), StringComparison.Ordinal);
+
+        var assembly = Compile("""
+            namespace App;
+            public readonly record struct Point(int X, int Y, string Name);
+            [Bit.Bsync.BsyncDocument]
+            public partial class Shape : Bit.Bsync.BsyncEntity
+            {
+                public Point Origin { get; set; }
+                public System.Collections.Generic.List<Point> Path { get; set; } = [];
+                public System.Guid Key { get; set; }
+                public (int, string) Pair { get; set; }
+            }
+            """);
+        var type = assembly.GetType("App.Shape")!;
+        var shape = Activator.CreateInstance(type)!;
+        var point = Activator.CreateInstance(assembly.GetType("App.Point")!, 1, 2, "o")!;
+        type.GetProperty("Origin")!.SetValue(shape, point);
+
+        Assert.AreEqual(point, type.GetProperty("Origin")!.GetValue(Clone(assembly, "App.Shape", shape)));
+    }
+
     [TestMethod(DisplayName = "D4: a serialized private field of a base class falls back to the JSON cloner, with BSYNC003")]
     public void UnreachableBaseClassFieldIsReported()
     {

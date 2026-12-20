@@ -155,6 +155,58 @@ public sealed class EntityFrameworkAuthorityTests
         Assert.AreSequenceEqual(new[] { "b0", "b1", "b2" }, listed);
     }
 
+    [TestMethod(DisplayName = "ADR-015: a document written between a membership page's two reads makes the page read again, never answer more without advancing")]
+    public async Task MembershipPageRereadsAfterAConcurrentWrite()
+    {
+        using var file = new EntityFrameworkSqliteFile();
+        await file.CreateTablesAsync(wal: true); // the concurrent write commits while the access rows are still being read
+        BsyncEntityFrameworkSyncAuthorityOptions<Note, BsyncTablesDb> Options(Func<BsyncTablesDb> create) => new()
+        {
+            CreateContext = create,
+            DocumentType = NoteJsonContext.Default.Note,
+            Collection = "notes",
+            Readers = static note => note.Body.Split(',', StringSplitOptions.RemoveEmptyEntries),
+            PrincipalKey = static _ => "alice",
+        };
+        await using var writer = await BsyncEntityFrameworkSyncAuthority<Note, BsyncTablesDb>.CreateAsync(Options(file.Create));
+        var interceptor = new ConcurrentWrite();
+        await using var reader = await BsyncEntityFrameworkSyncAuthority<Note, BsyncTablesDb>.CreateAsync(Options(
+            () => new BsyncTablesDb(new DbContextOptionsBuilder<BsyncTablesDb>(file.Options).AddInterceptors(interceptor).Options)));
+        Note Shared(string id, string title) { var note = NoteOf(id, title); note.Body = "alice"; return note; }
+        var first = (await writer.PushAsync(Team, new BsyncPushRequest<Note>([new BsyncPushOperation<Note>("o1", "a", null, Shared("a", "one"))]))).Outcomes[0].Version;
+        var since = (await reader.PullAsync(Team, new BsyncPullRequest(BsyncCheckpoint.Start, 10) { Features = [BsyncFeatures.Removals] })).Checkpoint;
+        var second = (await writer.PushAsync(Team, new BsyncPushRequest<Note>([new BsyncPushOperation<Note>("o2", "a", first, Shared("a", "two"))]))).Outcomes[0].Version;
+
+        interceptor.Arm(() => writer.PushAsync(Team, new BsyncPushRequest<Note>([new BsyncPushOperation<Note>("o3", "a", second, Shared("a", "three"))])).GetAwaiter().GetResult());
+        var page = await reader.PullAsync(Team, new BsyncPullRequest(since, 10) { Features = [BsyncFeatures.Removals] });
+
+        Assert.IsTrue(interceptor.Fired);
+        Assert.IsFalse(page.HasMore && page.Checkpoint == since, "The page reported more without advancing.");
+        Assert.AreEqual("three", Assert.ContainsSingle(page.Changes).Document.Title);
+    }
+
+    // Runs one write right after the first read of the access rows, before the documents are read.
+    private sealed class ConcurrentWrite : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
+    {
+        private Action? _write;
+
+        public bool Fired { get; private set; }
+
+        public void Arm(Action write) => _write = write;
+
+        public override ValueTask<DbDataReader> ReaderExecutedAsync(DbCommand command, Microsoft.EntityFrameworkCore.Diagnostics.CommandExecutedEventData eventData, DbDataReader result, CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("\"bs_document_access\"", StringComparison.Ordinal) && Interlocked.Exchange(ref _write, null) is { } write)
+            {
+                // The reader already holds its snapshot (WAL), so the rows it returns predate the write.
+                write();
+                Fired = true;
+            }
+
+            return ValueTask.FromResult(result);
+        }
+    }
+
     [TestMethod(DisplayName = "O1: head samples, age-based receipt purging, feed states and the retention lease work on the EF tables")]
     public async Task DurableRetentionState()
     {

@@ -1238,7 +1238,8 @@ experimental.
   ```
 
   Upload local changes before unsubscribing (`BsyncSession.SyncAsync`), since an evicted document with pending changes is
-  parked as `forbidden`. Rule values longer than an id or with control characters are hashed: they replicate, but cannot
+  parked as `forbidden`. Subscriptions belong to the account whose replica is open (changes made while none is open go to
+  the next one that syncs), and they are kept in the replica's checkpoint, so they survive restarts and server resets. Rule values longer than an id or with control characters are hashed: they replicate, but cannot
   authorize writes on their own.
 
 - **EF Core (D9).** If the application already keeps its data in EF Core, add `Bit.Bsync.Server.EntityFrameworkCore` and map

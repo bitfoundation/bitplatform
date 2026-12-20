@@ -183,19 +183,18 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
             }
         }
 
-        var since = ParseCheckpoint(context, request.Since);
-        if (since > 0 && since < purgedThrough)
-        {
-            throw new BsyncResetRequiredException("The checkpoint is older than the retention horizon.", BsyncResetReasons.Expired);
-        }
-
+        var requested = ParseCheckpoint(context, request.Since);
+        requested.CheckHorizon(purgedThrough);
+        var from = BsyncFeedPosition.Begin(request.Since, requested, request.Leaving && others is not null, purgedThrough);
         if (_principalKey is { } principalKey)
         {
-            var membership = await PullMembershipAsync(connection, transaction, feed, context, request, principalKey(context), since, limit, purgedThrough, others, cancellationToken).ConfigureAwait(false);
+            var membership = await PullMembershipAsync(connection, transaction, feed, context, request, principalKey(context), from, limit, purgedThrough, others, cancellationToken).ConfigureAwait(false);
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-            BsyncAuthorityMetrics.RecordVersionsBehind("postgresql", sequence, membership.HasMore ? since : sequence);
+            BsyncAuthorityMetrics.RecordVersionsBehind("postgresql", sequence, membership.HasMore ? from.Version : sequence);
             return membership;
         }
+
+        var since = from.Version;
 
         var window = new List<(long Version, string Json)>();
         var hasMore = false;
@@ -242,8 +241,8 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
             }
         }
 
-        var position = window.Count > 0 ? window[^1].Version : Math.Max(since, 0);
-        BsyncAuthorityMetrics.RecordVersionsBehind("postgresql", sequence, position);
+        var position = from.After(window.Count, window.Count > 0 ? window[^1].Version : 0);
+        BsyncAuthorityMetrics.RecordVersionsBehind("postgresql", sequence, position.Version);
         return new BsyncPullResult<TDocument>(page, FormatCheckpoint(context, position), hasMore) { Features = [BsyncFeatures.Groups, BsyncFeatures.Limits, BsyncFeatures.ServerTime, BsyncFeatures.Retention], Limits = new BsyncLimits(_options.MaxOperationsPerPush, _options.MaxPageSize), ServerTime = _physical.NowMilliseconds(), RetentionHorizon = purgedThrough };
     }
 
@@ -251,11 +250,12 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
     /// ADR-015: reads the caller's access rows in version order (full pages; cost follows what the caller can see). Revoked
     /// rows become removals for replicas that asked for them; others must resnapshot (<c>scope-changed</c>).
     /// </summary>
-    private async Task<BsyncPullResult<TDocument>> PullMembershipAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, long? feed, BsyncCallContext context, BsyncPullRequest request, string? key, long since, int limit, long purgedThrough, HashSet<string>? others, CancellationToken cancellationToken)
+    private async Task<BsyncPullResult<TDocument>> PullMembershipAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, long? feed, BsyncCallContext context, BsyncPullRequest request, string? key, BsyncFeedPosition from, int limit, long purgedThrough, HashSet<string>? others, CancellationToken cancellationToken)
     {
         // C1: a document still held by another subscription of the replica is not removed; leaving a subscription
         // evicts what only it held.
-        var leaving = request.Leaving && others is not null;
+        var leaving = from.Leaving;
+        var since = from.Version;
         var raw = new List<(long Version, bool Granted, string Id, long? DocumentVersion, string? Json, bool Elsewhere)>();
         var hasMore = false;
         if (feed is { } feedId && key is not null && BsyncIds.IsValid(key))
@@ -307,7 +307,9 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
         {
             if (leaving)
             {
-                if (row.Granted && !row.Elsewhere)
+                // Revoked rows too: a document that moved out of the subscription while the replica was away may still be
+                // on the device, and no later pull of this subscription will remove it.
+                if (!row.Elsewhere)
                 {
                     removals.Add(row.Id);
                 }
@@ -337,7 +339,7 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
             throw new BsyncProtocolException("Leaving a subscription needs the removals feature.");
         }
 
-        var position = raw.Count > 0 ? raw[^1].Version : Math.Max(since, 0);
+        var position = from.After(raw.Count, raw.Count > 0 ? raw[^1].Version : 0);
         return new BsyncPullResult<TDocument>(changes, FormatCheckpoint(context, position), hasMore)
         {
             Features = _options.Rules is null
@@ -1825,29 +1827,39 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
     }
 
-    private BsyncCheckpoint FormatCheckpoint(BsyncCallContext context, long position) =>
-        new(string.Create(CultureInfo.InvariantCulture, $"{Epoch}~{ScopeHash(context)}:{position}"));
+    private BsyncCheckpoint FormatCheckpoint(BsyncCallContext context, BsyncFeedPosition position) =>
+        new(string.Create(CultureInfo.InvariantCulture, $"{Epoch}~{ScopeHash(context)}:{position.Format()}"));
 
     // A checkpoint names a position in one feed: bind the collection, the scope and what the caller may see, so a
     // checkpoint from another feed of the same database is never resumed.
-    // With membership a checkpoint names a position in one principal's view, so the principal is bound too (only then,
-    // so checkpoints of authorities without membership are unchanged).
-    private string ScopeHash(BsyncCallContext context) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
-            $"{_options.Collection}{context.Scope}{_options.ScopeFingerprint?.Invoke(context)}"
-            + (_principalKey is { } principalKey ? $"{principalKey(context)}" : string.Empty))))[..16];
+    // With membership a checkpoint names a position in one principal's view, so the principal is bound too. Each part is
+    // length-prefixed, so different parts never encode to the same text.
+    private string ScopeHash(BsyncCallContext context)
+    {
+        var fingerprint = _options.ScopeFingerprint?.Invoke(context) ?? string.Empty;
+        var text = string.Create(
+            CultureInfo.InvariantCulture,
+            $"{_options.Collection.Length}:{_options.Collection}|{context.Scope.Length}:{context.Scope}|{fingerprint.Length}:{fingerprint}");
+        if (_principalKey is { } principalKey)
+        {
+            var key = principalKey(context) ?? string.Empty;
+            text += string.Create(CultureInfo.InvariantCulture, $"|{key.Length}:{key}");
+        }
 
-    private long ParseCheckpoint(BsyncCallContext context, BsyncCheckpoint checkpoint)
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..16];
+    }
+
+    private BsyncFeedPosition ParseCheckpoint(BsyncCallContext context, BsyncCheckpoint checkpoint)
     {
         if (checkpoint.IsStart)
         {
-            return 0;
+            return default;
         }
 
         var value = checkpoint.Value!;
         var separator = value.LastIndexOf(':');
         var scopeSeparator = value.LastIndexOf('~', Math.Max(separator, 0));
-        if (separator <= 0 || !long.TryParse(value.AsSpan(separator + 1), NumberStyles.None, CultureInfo.InvariantCulture, out var position))
+        if (separator <= 0 || !BsyncFeedPosition.TryParse(value.AsSpan(separator + 1), out var position))
         {
             throw new BsyncProtocolException($"Malformed checkpoint '{value}'.");
         }

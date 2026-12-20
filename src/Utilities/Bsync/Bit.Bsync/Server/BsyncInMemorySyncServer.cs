@@ -230,22 +230,21 @@ public sealed class BsyncInMemorySyncServer<TDocument> : IBsyncAuthority<TDocume
             context = context with { Bucket = bucket };
         }
 
-        var since = ParseCheckpoint(context, request.Since);
+        var requested = ParseCheckpoint(context, request.Since);
         var limit = Math.Min(request.BatchSize, _options.MaxPageSize);
 
         lock (_gate)
         {
             // Tombstones at or below the horizon are gone: a replica that has not seen everything up to it cannot
             // learn about those deletions incrementally and must resnapshot.
-            if (since > 0 && since < _purgedThrough)
-            {
-                throw new BsyncResetRequiredException("The checkpoint is older than the retention horizon.", BsyncResetReasons.Expired);
-            }
-
+            requested.CheckHorizon(_purgedThrough);
+            var from = BsyncFeedPosition.Begin(request.Since, requested, request.Leaving && others is not null, _purgedThrough);
             if (_principalKey is { } principalKey)
             {
-                return PullMembership(context, request, principalKey(context), since, limit, others);
+                return PullMembership(context, request, principalKey(context), from, limit, others);
             }
+
+            var since = from.Version;
 
             var candidates = _documents.Values
                 .Where(e => e.Version > since)
@@ -267,7 +266,7 @@ public sealed class BsyncInMemorySyncServer<TDocument> : IBsyncAuthority<TDocume
                 .Select(e => new BsyncRemoteChange<TDocument>(_clone(e.Document), e.Version))
                 .ToList();
 
-            var position = window.Count > 0 ? window[^1].Version : Math.Max(since, 0);
+            var position = from.After(window.Count, window.Count > 0 ? window[^1].Version : 0);
             return new BsyncPullResult<TDocument>(page, FormatCheckpoint(context, position), hasMore) { Features = [BsyncFeatures.Groups, BsyncFeatures.Limits, BsyncFeatures.ServerTime, BsyncFeatures.Retention], Limits = new BsyncLimits(_options.MaxOperationsPerPush, _options.MaxPageSize), ServerTime = _physical.NowMilliseconds(), RetentionHorizon = _purgedThrough };
         }
     }
@@ -292,11 +291,12 @@ public sealed class BsyncInMemorySyncServer<TDocument> : IBsyncAuthority<TDocume
     /// ADR-015: reads the caller's access rows in version order, so pages are full and cost follows what the caller can
     /// see. Revoked rows become removals for replicas that asked for them; others must resnapshot (<c>scope-changed</c>).
     /// </summary>
-    private BsyncPullResult<TDocument> PullMembership(BsyncCallContext context, BsyncPullRequest request, string? key, long since, int limit, HashSet<string>? others = null)
+    private BsyncPullResult<TDocument> PullMembership(BsyncCallContext context, BsyncPullRequest request, string? key, BsyncFeedPosition from, int limit, HashSet<string>? others = null)
     {
         // C1: a document still held by another subscription of the replica is not removed; leaving a subscription
         // evicts what only it held.
-        var leaving = request.Leaving && others is not null;
+        var leaving = from.Leaving;
+        var since = from.Version;
         bool HeldElsewhere(string id) => others is not null && others.Any(o => _access.TryGetValue(o, out var rows) && rows.TryGetValue(id, out var row) && row.Granted);
         var rows = key is not null && _access.TryGetValue(key, out var mine)
             ? mine.Where(kv => kv.Value.Version > since).OrderBy(static kv => kv.Value.Version).Take(limit + 1).ToList()
@@ -316,7 +316,9 @@ public sealed class BsyncInMemorySyncServer<TDocument> : IBsyncAuthority<TDocume
         {
             if (leaving)
             {
-                if (access.Granted && !HeldElsewhere(id))
+                // Revoked rows too: a document that moved out of the subscription while the replica was away may still be
+                // on the device, and no later pull of this subscription will remove it.
+                if (!HeldElsewhere(id))
                 {
                     removals.Add(id);
                 }
@@ -351,7 +353,7 @@ public sealed class BsyncInMemorySyncServer<TDocument> : IBsyncAuthority<TDocume
             throw new BsyncProtocolException("Leaving a subscription needs the removals feature.");
         }
 
-        var position = window.Count > 0 ? window[^1].Value.Version : Math.Max(since, 0);
+        var position = from.After(window.Count, window.Count > 0 ? window[^1].Value.Version : 0);
         return new BsyncPullResult<TDocument>(changes, FormatCheckpoint(context, position), hasMore)
         {
             Features = _options.Rules is null
@@ -1037,8 +1039,8 @@ public sealed class BsyncInMemorySyncServer<TDocument> : IBsyncAuthority<TDocume
     }
 
     // Checkpoint: "{epoch}~{scope}:{position}", where scope is a short hash of the caller's scope fingerprint.
-    private BsyncCheckpoint FormatCheckpoint(BsyncCallContext context, long position) =>
-        new(string.Create(CultureInfo.InvariantCulture, $"{Epoch}~{ScopeHash(context)}:{position}"));
+    private BsyncCheckpoint FormatCheckpoint(BsyncCallContext context, BsyncFeedPosition position) =>
+        new(string.Create(CultureInfo.InvariantCulture, $"{Epoch}~{ScopeHash(context)}:{position.Format()}"));
 
     // With membership the caller's principal key is bound too: a checkpoint names a position in one principal's view.
     private string ScopeHash(BsyncCallContext context) =>
@@ -1050,18 +1052,17 @@ public sealed class BsyncInMemorySyncServer<TDocument> : IBsyncAuthority<TDocume
                 $"{fingerprint?.Invoke(context)}\u001f{principal(context)}")))[..16],
         };
 
-    private long ParseCheckpoint(BsyncCallContext context, BsyncCheckpoint checkpoint)
+    private BsyncFeedPosition ParseCheckpoint(BsyncCallContext context, BsyncCheckpoint checkpoint)
     {
         if (checkpoint.IsStart)
         {
-            return 0;
+            return default;
         }
 
         var value = checkpoint.Value!;
         var separator = value.LastIndexOf(':');
         var scopeSeparator = value.LastIndexOf('~', Math.Max(separator, 0));
-        if (separator <= 0
-            || !long.TryParse(value.AsSpan(separator + 1), NumberStyles.None, CultureInfo.InvariantCulture, out var position))
+        if (separator <= 0 || !BsyncFeedPosition.TryParse(value.AsSpan(separator + 1), out var position))
         {
             throw new BsyncProtocolException($"Malformed checkpoint '{value}'.");
         }

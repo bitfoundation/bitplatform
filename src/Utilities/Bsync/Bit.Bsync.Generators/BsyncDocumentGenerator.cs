@@ -491,7 +491,52 @@ public sealed class BsyncDocumentGenerator : IIncrementalGenerator
             }
         }
 
-        /// <summary>Copied by assignment: value types (including JsonElement and BsyncHlcTimestamp) and strings.</summary>
-        private static bool Simple(ITypeSymbol type) => type.IsValueType || type.SpecialType == SpecialType.System_String;
+        /// <summary>
+        /// Copied by assignment: strings, primitives, enums, known immutable structs (JsonElement, BsyncHlcTimestamp, Guid,
+        /// DateTimeOffset, ...), nullables of these, and structs declared in source whose instance fields all are. Any other
+        /// struct may hold a mutable reference (a list), which assignment would share with the source.
+        /// </summary>
+        private static bool Simple(ITypeSymbol type) => Simple(type, 0);
+
+        private static bool Simple(ITypeSymbol type, int depth)
+        {
+            if (type.SpecialType == SpecialType.System_String)
+            {
+                return true;
+            }
+
+            if (!type.IsValueType || type is not INamedTypeSymbol named)
+            {
+                return false;
+            }
+
+            if (named.TypeKind == TypeKind.Enum || named.SpecialType != SpecialType.None)
+            {
+                return true; // primitives, decimal, DateTime
+            }
+
+            if (named.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
+            {
+                return Simple(named.TypeArguments[0], depth);
+            }
+
+            switch (named.OriginalDefinition.ToDisplayString())
+            {
+                case "System.Guid" or "System.DateTimeOffset" or "System.TimeSpan" or "System.DateOnly" or "System.TimeOnly"
+                    or "System.Half" or "System.Int128" or "System.UInt128" or "System.Numerics.BigInteger"
+                    or "System.Text.Json.JsonElement" or "Bit.Bsync.BsyncHlcTimestamp":
+                    return true;
+            }
+
+            // A struct of another assembly may keep private fields this compilation cannot see: only source structs are
+            // inspected (value tuples expose theirs).
+            var tuple = named.IsTupleType || named.OriginalDefinition.ToDisplayString().StartsWith("System.ValueTuple", StringComparison.Ordinal);
+            if (depth > 8 || (!tuple && named.DeclaringSyntaxReferences.Length == 0))
+            {
+                return false;
+            }
+
+            return named.GetMembers().OfType<IFieldSymbol>().Where(static f => !f.IsStatic && !f.IsConst).All(f => Simple(f.Type, depth + 1));
+        }
     }
 }

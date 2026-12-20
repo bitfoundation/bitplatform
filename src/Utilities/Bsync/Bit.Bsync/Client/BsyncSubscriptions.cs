@@ -1,5 +1,4 @@
-﻿
-namespace Bit.Bsync;
+﻿namespace Bit.Bsync;
 
 /// <summary>
 /// The sync-rule subscriptions of a collection's replicas (C1): which server-defined rules, with which parameters, the
@@ -8,30 +7,35 @@ namespace Bit.Bsync;
 /// checkpoint, so subscriptions survive restarts until changed.
 /// </summary>
 /// <remarks>
-/// <see cref="Subscribe"/> and <see cref="Unsubscribe"/> change the subscriptions the replica already holds;
+/// <para><see cref="Subscribe"/> and <see cref="Unsubscribe"/> change the subscriptions the replica already holds;
 /// <see cref="Set"/> replaces them. Upload local changes before unsubscribing: an evicted document with changes not yet
-/// uploaded is hidden and parked as <c>forbidden</c>, like any document that leaves the caller's view.
+/// uploaded is hidden and parked as <c>forbidden</c>, like any document that leaves the caller's view.</para>
+/// <para>Each account's replica holds its own subscriptions. Changes, refusals, <see cref="Current"/> and
+/// <see cref="Refused"/> belong to the account whose replica is open; changes made while no replica is open apply to the
+/// next account whose replica syncs.</para>
 /// </remarks>
 public class BsyncSubscriptions
 {
+    private const string Unbound = "";
+
     private readonly Lock _gate = new();
-    private readonly List<BsyncSubscription> _adds = [];
-    private readonly List<BsyncSubscription> _removes = [];
-    private readonly HashSet<BsyncSubscription> _refused = [];
-    private List<BsyncSubscription>? _replace;
-    private IReadOnlyList<BsyncSubscription> _held = [];
+    private readonly Dictionary<string, Pending> _accounts = new(StringComparer.Ordinal);
 
     /// <summary>Raised after every change, so the session can sync.</summary>
     public event Action? Changed;
+
+    /// <summary>The account whose replica is open, as the session reports it; null outside a session.</summary>
+    internal Func<string?>? ActiveAccount { get; set; }
 
     /// <summary>The subscriptions the replica holds or will hold at the next sync.</summary>
     public IReadOnlyList<BsyncSubscription> Current
     {
         get
         {
+            var key = Active();
             lock (_gate)
             {
-                return Desired(_held);
+                return Of(key).Desired(null);
             }
         }
     }
@@ -44,9 +48,10 @@ public class BsyncSubscriptions
     {
         get
         {
+            var key = Active();
             lock (_gate)
             {
-                return [.. _refused];
+                return [.. Of(key).Refused];
             }
         }
     }
@@ -61,12 +66,10 @@ public class BsyncSubscriptions
     public void Set(IEnumerable<BsyncSubscription> subscriptions)
     {
         ArgumentNullException.ThrowIfNull(subscriptions);
+        var key = Active();
         lock (_gate)
         {
-            _replace = [.. subscriptions.Distinct()];
-            _adds.Clear();
-            _removes.Clear();
-            _refused.Clear();
+            Of(key).Set([.. subscriptions.Distinct()]);
         }
 
         Changed?.Invoke();
@@ -75,12 +78,96 @@ public class BsyncSubscriptions
     private void Change(BsyncSubscription subscription, bool add)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(subscription.Rule);
+        var key = Active();
         lock (_gate)
+        {
+            Of(key).Change(subscription, add);
+        }
+
+        Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// The desired set of <paramref name="account"/>'s replica given what it holds; called by the transport before each
+    /// pull. Changes made while no replica was open are taken over by the first account that asks.
+    /// </summary>
+    internal IReadOnlyList<BsyncSubscription> Desired(string? account, IReadOnlyList<BsyncSubscription> held)
+    {
+        lock (_gate)
+        {
+            var key = account ?? Unbound;
+            var pending = Of(key);
+            if (key != Unbound && _accounts.Remove(Unbound, out var unbound))
+            {
+                pending.Adopt(unbound);
+            }
+
+            return pending.Desired(held);
+        }
+    }
+
+    /// <summary>Records a refusal by <paramref name="account"/>'s server.</summary>
+    internal void Refuse(string? account, BsyncSubscription subscription)
+    {
+        lock (_gate)
+        {
+            Of(account ?? Unbound).Refused.Add(subscription);
+        }
+    }
+
+    /// <summary>Records what <paramref name="account"/>'s replica now holds; pending changes stay until the state that includes them is stored.</summary>
+    internal void Held(string? account, IReadOnlyList<BsyncSubscription> held)
+    {
+        lock (_gate)
+        {
+            Of(account ?? Unbound).Held = held;
+        }
+    }
+
+    // Read outside the gate: it asks the service provider for the session.
+    private string Active() => ActiveAccount?.Invoke() ?? Unbound;
+
+    private Pending Of(string key)
+    {
+        if (!_accounts.TryGetValue(key, out var pending))
+        {
+            _accounts[key] = pending = new Pending();
+        }
+
+        return pending;
+    }
+
+    /// <summary>One account's changes not yet stored in its replica, its refusals, and what its replica holds.</summary>
+    private sealed class Pending
+    {
+        private readonly List<BsyncSubscription> _adds = [];
+        private readonly List<BsyncSubscription> _removes = [];
+        private List<BsyncSubscription>? _replace;
+
+        public HashSet<BsyncSubscription> Refused { get; } = [];
+
+        public IReadOnlyList<BsyncSubscription> Held { get; set; } = [];
+
+        public IReadOnlyList<BsyncSubscription> Desired(IReadOnlyList<BsyncSubscription>? held)
+        {
+            IEnumerable<BsyncSubscription> desired = _replace ?? held ?? Held;
+            return [.. desired.Concat(_adds).Except(_removes).Except(Refused).Distinct()];
+        }
+
+        public void Set(List<BsyncSubscription> subscriptions)
+        {
+            _replace = subscriptions;
+            _adds.Clear();
+            _removes.Clear();
+            Refused.Clear();
+        }
+
+        public void Change(BsyncSubscription subscription, bool add)
         {
             (add ? _removes : _adds).Remove(subscription);
             if (add)
             {
-                _refused.Remove(subscription);
+                Refused.Remove(subscription);
             }
 
             var list = add ? _adds : _removes;
@@ -90,34 +177,23 @@ public class BsyncSubscriptions
             }
         }
 
-        Changed?.Invoke();
-    }
-
-    /// <summary>The desired set given what the replica holds; called by the transport before each pull.</summary>
-    internal IReadOnlyList<BsyncSubscription> Desired(IReadOnlyList<BsyncSubscription> held)
-    {
-        lock (_gate)
+        // Replays the changes made while no replica was open, in effect order: a replacement first, then the edits.
+        public void Adopt(Pending unbound)
         {
-            IEnumerable<BsyncSubscription> desired = _replace ?? held;
-            return [.. desired.Concat(_adds).Except(_removes).Except(_refused).Distinct()];
-        }
-    }
+            if (unbound._replace is { } replace)
+            {
+                Set(replace);
+            }
 
-    /// <summary>Records a refusal by the server.</summary>
-    internal void Refuse(BsyncSubscription subscription)
-    {
-        lock (_gate)
-        {
-            _refused.Add(subscription);
-        }
-    }
+            foreach (var subscription in unbound._removes)
+            {
+                Change(subscription, add: false);
+            }
 
-    /// <summary>Records what the replica now holds; pending changes stay until the state that includes them is stored.</summary>
-    internal void Held(IReadOnlyList<BsyncSubscription> held)
-    {
-        lock (_gate)
-        {
-            _held = held;
+            foreach (var subscription in unbound._adds)
+            {
+                Change(subscription, add: true);
+            }
         }
     }
 }

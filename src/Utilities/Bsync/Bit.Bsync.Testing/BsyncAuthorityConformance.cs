@@ -544,6 +544,46 @@ public static class BsyncAuthorityConformance
             BsyncCheck.Sequence(["gone=written again", "kept=t"], snapshot.Select(c => $"{c.Document.Id}={c.Document.Title}").Order(StringComparer.Ordinal));
         }),
 
+        new("Authority T32: a snapshot read in pages crosses the retention horizon; a purge of a delete it may need expires it", BsyncAuthorityCapabilities.Retention, async driver =>
+        {
+            await using var authority = await CreateAsync(driver);
+            var client = authority.Connect(BsyncCallContext.Anonymous);
+            var a = (await Push(client, Op("o1", "a", null)))[0].Version!.Value;
+            await Push(client, Op("o2", "b", null));
+            await Push(client, Op("o3", "c", null));
+            var gone = (await Push(client, Op("o4", "gone", null)))[0].Version!.Value;
+            var deleted = (await Push(client, new BsyncPushOperation<BsyncConformanceDocument>("o5", "gone", gone, Tombstone("gone"))))[0].Version!.Value;
+            await authority.PurgeTombstonesAsync(BsyncCallContext.Anonymous.Scope, deleted);
+
+            // Every live document is older than the horizon: pages of one still reach the end, and the end resumes.
+            var snapshot = new List<string>();
+            var checkpoint = BsyncCheckpoint.Start;
+            for (var pages = 0; pages < 10; pages++)
+            {
+                var page = await client.PullAsync(new BsyncPullRequest(checkpoint, 1));
+                BsyncCheck.True(!page.HasMore || page.Checkpoint != checkpoint);
+                snapshot.AddRange(page.Changes.Select(c => c.Document.Id));
+                checkpoint = page.Checkpoint;
+                if (!page.HasMore)
+                {
+                    break;
+                }
+            }
+
+            await Push(client, Op("o6", "d", null));
+            var after = await client.PullAsync(new BsyncPullRequest(checkpoint, 10));
+
+            // A snapshot that already read "a" cannot learn of its delete once that tombstone is purged.
+            var started = (await client.PullAsync(new BsyncPullRequest(BsyncCheckpoint.Start, 1))).Checkpoint;
+            var removed = (await Push(client, new BsyncPushOperation<BsyncConformanceDocument>("o7", "a", a, Tombstone("a"))))[0].Version!.Value;
+            await authority.PurgeTombstonesAsync(BsyncCallContext.Anonymous.Scope, removed);
+            var expired = await Catch<BsyncResetRequiredException>(() => client.PullAsync(new BsyncPullRequest(started, 1)));
+
+            BsyncCheck.Sequence(["a", "b", "c"], snapshot);
+            BsyncCheck.Sequence(["d"], after.Changes.Select(c => c.Document.Id));
+            BsyncCheck.Equal(BsyncResetReasons.Expired, expired.Reason);
+        }),
+
         new("Authority T11 I04: after its receipt is purged, a replayed operation is answered as a conflict and never applied twice", BsyncAuthorityCapabilities.Retention, async driver =>
         {
             await using var authority = await CreateAsync(driver);
@@ -767,6 +807,17 @@ public static class BsyncAuthorityConformance
             await BsyncCheck.Throws<BsyncResetRequiredException>(() => authority.Connect(User("bob")).PullAsync(WithRemovals(alices, 10)));
         }),
 
+        new("Authority C1 I07: the scope and the principal are bound into a checkpoint as separate parts", BsyncAuthorityCapabilities.Membership, async driver =>
+        {
+            await using var authority = await CreateAsync(driver, membership: true);
+            var c = authority.Connect(User("c", scope: "ab"));
+            await Push(c, Op("o1", "doc", null, "x|c"));
+            var issued = (await c.PullAsync(WithRemovals(BsyncCheckpoint.Start, 10))).Checkpoint;
+
+            // Scope "ab" with principal "c" and scope "a" with principal "bc" spell the same text when simply joined.
+            await BsyncCheck.Throws<BsyncResetRequiredException>(() => authority.Connect(User("bc", scope: "a")).PullAsync(WithRemovals(issued, 10)));
+        }),
+
         new("Authority C1: a subscription reads its bucket only; parameters are authorized, caller-bound rules use the caller, no subscription reads nothing", BsyncAuthorityCapabilities.Rules, async driver =>
         {
             await using var authority = await CreateAsync(driver, rules: true);
@@ -789,7 +840,7 @@ public static class BsyncAuthorityConformance
             BsyncCheck.Equal(BsyncErrorCodes.Forbidden, impersonated.ErrorCode);
         }),
 
-        new("Authority C1: a document that leaves one subscription but stays in another is not removed; leaving a subscription evicts only what no other holds", BsyncAuthorityCapabilities.Rules, async driver =>
+        new("Authority C1: a document that leaves one subscription but stays in another is not removed; leaving a subscription evicts what no other holds, also what left it unseen", BsyncAuthorityCapabilities.Rules, async driver =>
         {
             await using var authority = await CreateAsync(driver, rules: true);
             var alice = authority.Connect(User("alice", projects: ["p1", "p2"]));
@@ -804,11 +855,16 @@ public static class BsyncAuthorityConformance
             await Push(alice, Op("o5", "only", only, "y|p2|bob"));
             var moved = await alice.PullAsync(Subscribed(since, p1, mine));
             var leaving = await alice.PullAsync(Subscribed(BsyncCheckpoint.Start, p1, mine) with { Leaving = true });
+            var unseen = await alice.PullAsync(Subscribed(since, p1, mine) with { Leaving = true });
 
             BsyncCheck.Sequence(["only"], moved.Removals ?? []);
             BsyncCheck.Equal(0, moved.Changes.Count);
-            BsyncCheck.Sequence(["stays"], leaving.Removals ?? []);
+            BsyncCheck.Sequence(["only", "stays"], (leaving.Removals ?? []).Order(StringComparer.Ordinal));
             BsyncCheck.Equal(0, leaving.Changes.Count);
+
+            // From the checkpoint before the move: "only" left p1 unseen, and leaving still evicts it.
+            BsyncCheck.Sequence(["only", "stays"], (unseen.Removals ?? []).Order(StringComparer.Ordinal));
+            BsyncCheck.Equal(0, unseen.Changes.Count);
         }),
 
         new("Authority C1: writes need a bucket the caller may hold, before and after the write", BsyncAuthorityCapabilities.Rules, async driver =>
@@ -838,6 +894,28 @@ public static class BsyncAuthorityConformance
             var p1 = (await alice.PullAsync(Subscribed(BsyncCheckpoint.Start, new BsyncSubscription("project", "p1")))).Checkpoint;
 
             await BsyncCheck.Throws<BsyncResetRequiredException>(() => alice.PullAsync(Subscribed(p1, new BsyncSubscription("project", "p2"))));
+        }),
+
+        new("Authority C1 T32: leaving from a checkpoint older than the retention horizon resets; from a current one it evicts", BsyncAuthorityCapabilities.Rules | BsyncAuthorityCapabilities.Retention, async driver =>
+        {
+            await using var authority = await CreateAsync(driver, rules: true);
+            var caller = User("alice", projects: ["p1"]);
+            var alice = authority.Connect(caller);
+            var p1 = new BsyncSubscription("project", "p1");
+            var doc = (await Push(alice, Op("o1", "doc", null, "x|p1|bob")))[0].Version!.Value;
+            await Push(alice, Op("o2", "kept", null, "x|p1|bob"));
+            var since = (await alice.PullAsync(Subscribed(BsyncCheckpoint.Start, p1))).Checkpoint;
+            var current = await PullLeaving(alice, since, p1);
+
+            // "doc" is deleted and its tombstone purged before the replica saw it: only a resnapshot can evict it.
+            var deleted = (await Push(alice, new BsyncPushOperation<BsyncConformanceDocument>("o3", "doc", doc, Tombstone("doc", "x|p1|bob"))))[0].Version!.Value;
+            await authority.PurgeTombstonesAsync(caller.Scope, deleted);
+            var expired = await Catch<BsyncResetRequiredException>(() => alice.PullAsync(Subscribed(since, p1) with { Leaving = true }));
+            var never = await PullLeaving(alice, BsyncCheckpoint.Start, p1);
+
+            BsyncCheck.Sequence(["doc", "kept"], current.Order(StringComparer.Ordinal));
+            BsyncCheck.Equal(BsyncResetReasons.Expired, expired.Reason);
+            BsyncCheck.Sequence(["kept"], never);
         }),
     ];
 
@@ -876,6 +954,29 @@ public static class BsyncAuthorityConformance
             static (caller, project) => caller.Principal.HasClaim("project", project))
         .AddForCaller("mine", static document => document.Title.Split('|') is [_, _, var owner] && owner.Length > 0 ? owner : null,
             static caller => caller.Principal.FindFirst(ClaimTypes.Name)?.Value);
+
+    private static BsyncConformanceDocument Tombstone(string id, string title = "t") =>
+        new() { Id = id, Title = title, Deleted = true, UpdatedAt = new BsyncHlcTimestamp(Now, 1, "n") };
+
+    // A leaving pull to its end, one removal a page: the removals of every page.
+    private static async Task<List<string>> PullLeaving(IBsyncTransport<BsyncConformanceDocument> client, BsyncCheckpoint since, BsyncSubscription subscription)
+    {
+        var removals = new List<string>();
+        for (var pages = 0; pages < 100; pages++)
+        {
+            var page = await client.PullAsync(Subscribed(since, subscription) with { Leaving = true, BatchSize = 1 }).ConfigureAwait(false);
+            BsyncCheck.True(!page.HasMore || page.Checkpoint != since);
+            BsyncCheck.Equal(0, page.Changes.Count);
+            removals.AddRange(page.Removals ?? []);
+            since = page.Checkpoint;
+            if (!page.HasMore)
+            {
+                return removals;
+            }
+        }
+
+        throw new BsyncConformanceFailure("The leaving pull did not end after 100 pages.");
+    }
 
     private static BsyncPullRequest Subscribed(BsyncCheckpoint since, BsyncSubscription subscription, params BsyncSubscription[] also) =>
         new(since, 10) { Features = [BsyncFeatures.Removals], Subscription = subscription, Also = also };

@@ -147,6 +147,24 @@ public sealed class ThreeWayMergeTests
         Assert.AreEqual((BsyncConflictOutcome.UseResolved, 17), (resolution.Outcome, resolution.Resolved!.Views));
     }
 
+    [TestMethod(DisplayName = "I11: equal increments on both sides still add up, also when nothing else differs")]
+    public void EqualCounterIncrementsAddUp()
+    {
+        var result = BsyncThreeWayMerge.Merge(Edit(c => c.Views = 10, 1), Edit(c => c.Views = 11, 5), Edit(c => c.Views = 11, 7), CardJsonContext.Default.Card, Semantic);
+
+        Assert.IsTrue(result.IsClean);
+        Assert.AreEqual(12, result.Merged.Views);
+        Assert.IsFalse(result.SameAsServer);
+        var handler = new BsyncThreeWayMergeConflictHandler<Card>(CardJsonContext.Default.Card, options: Semantic);
+        var resolution = handler.Resolve(new BsyncConflictContext<Card>(Edit(c => c.Views = 11, 7), Edit(c => c.Views = 10, 1), Edit(c => c.Views = 11, 5)));
+        Assert.AreEqual((BsyncConflictOutcome.UseResolved, 12), (resolution.Outcome, resolution.Resolved!.Views));
+
+        // Equal edits of other members still agree, beside the counter and without one.
+        var titled = BsyncThreeWayMerge.Merge(Edit(c => c.Views = 10, 1), Edit(c => { c.Views = 11; c.Title = "same"; }, 5), Edit(c => { c.Views = 11; c.Title = "same"; }, 7), CardJsonContext.Default.Card, Semantic);
+        Assert.AreEqual((true, 12, "same"), (titled.IsClean, titled.Merged.Views, titled.Merged.Title));
+        Assert.AreEqual(11, BsyncThreeWayMerge.Merge(Edit(c => c.Views = 10, 1), Edit(c => c.Views = 11, 5), Edit(c => c.Views = 11, 7), CardJsonContext.Default.Card).Merged.Views);
+    }
+
     [TestMethod(DisplayName = "I02: merging never modifies its inputs")]
     public void InputsUntouched()
     {

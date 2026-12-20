@@ -214,7 +214,8 @@ public sealed class BsyncClientBuilder
         _collectionsPerPrefix[prefix] = _collectionsPerPrefix.GetValueOrDefault(prefix) + 1;
         _collections.Add(() => Services.AddSingleton(sp =>
         {
-            var subscriptions = new BsyncSubscriptions<TDocument>();
+            // Each account's replica holds its own subscriptions: changes apply to the account whose replica is open.
+            var subscriptions = new BsyncSubscriptions<TDocument> { ActiveAccount = () => sp.GetService<BsyncSession<TDocument>>()?.Account };
             subscriptions.Changed += () => sp.GetService<BsyncSession<TDocument>>()?.RequestSync();
             return subscriptions;
         }));
@@ -242,7 +243,10 @@ public sealed class BsyncClientBuilder
                                     PullBatch = _collectionsPerPrefix[prefix] > 1 ? _batches.GetOrAdd(account + "\n" + prefix, _ => new BsyncHttpPullBatch(http!(sp), schema, prefix)) : null,
                                 },
                                 types),
-                        subscriptions),
+                        subscriptions)
+                    {
+                        Account = account,
+                    },
                     OpenReplica = static (_, _) => throw new InvalidOperationException("The storage did not set OpenReplica."),
                     LiveHints = true,
                 };

@@ -801,7 +801,7 @@ public sealed class BsyncEngine<TDocument>
             {
                 // Start a new generation and a full snapshot, atomically. Local records are untouched. After a change
                 // of access or retention, records the snapshot lacks are removed rather than kept hidden.
-                cursor = new BsyncReplicaCursor(BsyncCheckpoint.Start, cursor.Generation + 1, Resnapshot: true, PurgeMissing: required.Reason is BsyncResetReasons.ScopeChanged or BsyncResetReasons.Expired);
+                cursor = new BsyncReplicaCursor(required.Restart ?? BsyncCheckpoint.Start, cursor.Generation + 1, Resnapshot: true, PurgeMissing: required.Reason is BsyncResetReasons.ScopeChanged or BsyncResetReasons.Expired);
                 await CommitAsync(BsyncChangeKind.Remote, [], cursor, cancellationToken).ConfigureAwait(false);
                 reset = true;
                 BsyncDiagnostics.Resets.Add(1, _nameTag, new KeyValuePair<string, object?>("bsync.reason", required.Reason));

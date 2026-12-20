@@ -104,7 +104,7 @@ public static class BsyncThreeWayMerge
 
     private static Slot MergeSlot(Slot @base, Slot local, Slot server, string path, List<string> conflicts, BsyncThreeWayMergeOptions options)
     {
-        if (Same(local, server) || Same(@base, server))
+        if (Same(@base, server))
         {
             return local;
         }
@@ -112,6 +112,14 @@ public static class BsyncThreeWayMerge
         if (Same(@base, local))
         {
             return server;
+        }
+
+        // Both sides changed. The same edit on both agrees, except where a counter at or below this member must add both
+        // increments up (two replicas counting 10 to 11 make 12).
+        var counted = Counted(path, options);
+        if (!counted && Same(local, server))
+        {
+            return local;
         }
 
         if (@base.Value is JsonObject baseObject && local.Value is JsonObject localObject && server.Value is JsonObject serverObject)
@@ -129,9 +137,19 @@ public static class BsyncThreeWayMerge
             return new Slot(true, JsonValue.Create(serverCount + (localCount - baseCount)));
         }
 
+        if (counted && Same(local, server))
+        {
+            return local;
+        }
+
         conflicts.Add(path.Length == 0 ? "/" : path);
         return server;
     }
+
+    private static bool Counted(string path, BsyncThreeWayMergeOptions options) =>
+        options.Counters.Any(counter => counter.Length == path.Length
+            ? counter == path
+            : counter.Length > path.Length && counter[path.Length] == '/' && counter.StartsWith(path, StringComparison.Ordinal));
 
     private static JsonObject MergeObject(JsonObject @base, JsonObject local, JsonObject server, string path, List<string> conflicts, BsyncThreeWayMergeOptions options)
     {

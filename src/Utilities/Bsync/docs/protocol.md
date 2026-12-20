@@ -279,7 +279,10 @@ Authority rules:
 
 A checkpoint MUST also be refused with `reset-required` when what the caller may see changed since it was
 issued (permissions, filter; reason `scope-changed`), or when it is older than the retention horizon (reason
-`expired`). The reason tells the replica what to do with records the new snapshot does not contain:
+`expired`). A checkpoint is older than the horizon only when tombstones the replica may still need were purged: the
+pages of a snapshot from the start stay valid however old their documents are, since what was purged before the snapshot
+began cannot be a delete of anything it brought (the reference authorities record that horizon in the checkpoint). The
+reason tells the replica what to do with records the new snapshot does not contain:
 
 | Reason | Meaning | Records absent from the new snapshot |
 |---|---|---|
@@ -383,9 +386,13 @@ start is an error and is not retried.
   authenticated caller (a parameterized rule asks the application; a caller-bound rule takes its parameter from the
   caller, and a sent parameter must equal it) and answers an unauthorized one with `403` `forbidden`; unauthorized
   entries of `also` are ignored. The checkpoint is a position in that subscription's view and is bound to it. A document
-  that leaves the subscription is a removal unless a subscription in `also` still holds it. A leaving pull, from the
-  start, returns no changes and, as removals, the documents of the subscription that no subscription in `also` holds;
-  it requires `removals`. A pull without a subscription returns an empty page. Writes and direct reads require that the
+  that leaves the subscription is a removal unless a subscription in `also` still holds it. A leaving pull sends the
+  subscription's last checkpoint (the start if it never pulled) and continues from the checkpoints it returns; it reads
+  the subscription from the beginning and returns no changes and, as removals, the documents that are or were in the
+  subscription and that no subscription in `also` holds, so a document that left it while the replica was away goes
+  too. A leaving pull whose checkpoint is older than the retention horizon is refused with `reset-required` (`expired`),
+  and one the server refuses with `forbidden` after the subscription brought documents makes the replica reset
+  (`scope-changed`): the snapshot then evicts them. It requires `removals`. A pull without a subscription returns an empty page. Writes and direct reads require that the
   caller may hold at least one subscription of the stored document, and a write must leave the document in at least one
   such subscription (`forbidden` otherwise). Clients keep one checkpoint per subscription; the reference client stores
   them inside its single checkpoint.

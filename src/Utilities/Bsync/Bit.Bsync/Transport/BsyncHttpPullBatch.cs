@@ -362,23 +362,42 @@ public sealed class BsyncHttpPullBatch
     /// Queues one collection's pull and returns its part of the answer: the status and the JSON body (a pull result,
     /// or a problem). Throws <see cref="BsyncTransportException"/> when the batch request itself fails.
     /// </summary>
-    internal async Task<(int Status, JsonElement Body)> PullAsync(string collection, BsyncPullRequest request, JsonTypeInfo<BsyncPullRequest> requestType, CancellationToken cancellationToken)
+    internal Task<(int Status, JsonElement Body)> PullAsync(string collection, BsyncPullRequest request, JsonTypeInfo<BsyncPullRequest> requestType, CancellationToken cancellationToken)
     {
-        var pending = new Pending(collection, JsonSerializer.SerializeToElement(request, requestType));
+        var pending = new Pending(collection, JsonSerializer.SerializeToElement(request, requestType), cancellationToken);
         _pulls.Enqueue(pending);
-        return await pending.Done.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+        return WaitAsync(pending);
     }
 
     /// <summary>Queues one collection's push and returns its part of the answer (C3), as <see cref="PullAsync"/> does.</summary>
-    internal async Task<(int Status, JsonElement Body)> PushAsync<TDocument>(string collection, BsyncPushRequest<TDocument> request, JsonTypeInfo<BsyncPushRequest<TDocument>> requestType, CancellationToken cancellationToken)
+    internal Task<(int Status, JsonElement Body)> PushAsync<TDocument>(string collection, BsyncPushRequest<TDocument> request, JsonTypeInfo<BsyncPushRequest<TDocument>> requestType, CancellationToken cancellationToken)
         where TDocument : class, IBsyncEntity
     {
-        var pending = new Pending(collection, JsonSerializer.SerializeToElement(request, requestType));
+        var pending = new Pending(collection, JsonSerializer.SerializeToElement(request, requestType), cancellationToken);
         _pushes.Enqueue(pending);
+        return WaitAsync(pending);
+    }
 
-        // A push already sent stays sent: the caller may stop waiting, but the operations' outcomes are decided anyway and
-        // the same operation ids are resent later.
-        return await pending.Done.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+    // A caller that stops waiting withdraws its part while it is still queued, so it is never sent: once the session that
+    // queued it has stopped, the request would carry whatever credentials the client attaches by then (cookies, or a
+    // handler reading the current account's token). A part already sent stays sent (its outcome is decided anyway and the
+    // same operation ids are resent later), but the caller returns only after the request is over: the batch aborts it
+    // once every caller in it has stopped, so nothing a stopped session queued is still on the wire.
+    private static async Task<(int Status, JsonElement Body)> WaitAsync(Pending pending)
+    {
+        try
+        {
+            return await pending.Done.Task.WaitAsync(pending.Caller).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (pending.Caller.IsCancellationRequested)
+        {
+            if (!pending.Withdraw())
+            {
+                await ((Task)pending.Done.Task).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            }
+
+            throw;
+        }
     }
 
     /// <summary>One batched endpoint: its queue and its request path.</summary>
@@ -417,12 +436,24 @@ public sealed class BsyncHttpPullBatch
         private async Task SendAsync(List<Pending> batch)
         {
             // One part per collection name: a collection asking twice in one window gets its second pull in the next batch.
-            var parts = batch.GroupBy(p => p.Collection, StringComparer.Ordinal).Select(g => g.First()).ToList();
-            foreach (var later in batch.Except(parts))
+            // Parts withdrawn by their callers are left out, and a part is claimed for sending before it is written, so a
+            // caller withdrawing at the same moment either keeps it out or waits for the request.
+            var live = batch.Where(p => !p.IsWithdrawn).ToList();
+            var parts = live.GroupBy(p => p.Collection, StringComparer.Ordinal).Select(g => g.First()).ToList();
+            foreach (var later in live.Except(parts))
             {
                 Enqueue(later);
             }
 
+            parts.RemoveAll(p => !p.Claim());
+            if (parts.Count > 0)
+            {
+                await DispatchAsync(parts).ConfigureAwait(false);
+            }
+        }
+
+        private async Task DispatchAsync(List<Pending> parts)
+        {
             Interlocked.Increment(ref owner._requests);
             if (kind == "push")
             {
@@ -447,6 +478,28 @@ public sealed class BsyncHttpPullBatch
                 }
 
                 using var timeout = new CancellationTokenSource(owner.RequestTimeout);
+                var callers = new List<CancellationTokenRegistration>(parts.Count);
+                using var aborts = new CallbackDisposer(callers);
+                foreach (var part in parts)
+                {
+                    // When every caller of the batch has stopped waiting, the request is aborted.
+                    callers.Add(part.Caller.UnsafeRegister(static (state, _) =>
+                    {
+                        var (parts, timeout) = ((List<Pending>, CancellationTokenSource))state!;
+                        if (parts.TrueForAll(p => p.Caller.IsCancellationRequested))
+                        {
+                            try
+                            {
+                                timeout.Cancel();
+                            }
+                            catch (ObjectDisposedException)
+                            {
+                                // The request has ended.
+                            }
+                        }
+                    }, (parts, timeout)));
+                }
+
                 using var message = new HttpRequestMessage(HttpMethod.Post, path) { Content = new ByteArrayContent(body.ToArray()) };
                 message.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
                 message.Headers.Add("Bsync-Protocol", BsyncHttpProblems.ProtocolVersion);
@@ -457,7 +510,7 @@ public sealed class BsyncHttpPullBatch
                     // Parts that fit one by one can be too large together: send each in a request of its own, where a part
                     // still too large fails alone and its collection splits it (nothing of a refused batch was applied).
                     response.Dispose();
-                    await Task.WhenAll(parts.Select(part => SendAsync([part]))).ConfigureAwait(false);
+                    await Task.WhenAll(parts.Select(part => DispatchAsync([part]))).ConfigureAwait(false);
                     return;
                 }
 
@@ -507,8 +560,31 @@ public sealed class BsyncHttpPullBatch
 
     }
 
-    private sealed record Pending(string Collection, JsonElement Request)
+    private sealed record Pending(string Collection, JsonElement Request, CancellationToken Caller)
     {
+        private const int Queued = 0, Sent = 1, Withdrawn = 2;
+        private int _state;
+
         public TaskCompletionSource<(int Status, JsonElement Body)> Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public bool IsWithdrawn => Volatile.Read(ref _state) == Withdrawn;
+
+        /// <summary>Marks the part as sent; false when its caller withdrew it first.</summary>
+        public bool Claim() => Interlocked.CompareExchange(ref _state, Sent, Queued) != Withdrawn;
+
+        /// <summary>Keeps the part from being sent; false when it was sent already.</summary>
+        public bool Withdraw() => Interlocked.CompareExchange(ref _state, Withdrawn, Queued) != Sent;
+    }
+
+    // Disposes the callers' registrations before the request's token source, so no callback runs on a disposed source.
+    private readonly struct CallbackDisposer(List<CancellationTokenRegistration> registrations) : IDisposable
+    {
+        public void Dispose()
+        {
+            foreach (var registration in registrations)
+            {
+                registration.Dispose();
+            }
+        }
     }
 }
