@@ -1,4 +1,5 @@
-﻿using System.Globalization;
+﻿using System.Diagnostics;
+using System.Globalization;
 using Microsoft.AspNetCore.Components.Rendering;
 
 namespace Bit.BlazorUI;
@@ -30,10 +31,12 @@ public partial class BitDiffViewer : BitComponentBase
     // render (about 2,500 lines of 40 characters): below it, the work takes a few milliseconds even on WebAssembly.
     internal const int AwayLength = 100_000;
 
-    // On WebAssembly, the lines of each side highlighted with the comparison, so its first screen is drawn in color, and
-    // how long each slice of the rest of the highlighting runs after it is drawn.
+    // On WebAssembly, the lines of each side highlighted with the comparison, so its first screen is drawn in color, how
+    // long each slice of the rest of the highlighting runs after it is drawn, and how long the slices wait after a step to
+    // a change, a fold opened or a row focused, so they never hold up what the user asked for.
     private const int FirstScreenLines = 100;
     private static readonly TimeSpan WorkSlice = TimeSpan.FromMilliseconds(8);
+    private static readonly TimeSpan WorkPauseAfterAction = TimeSpan.FromMilliseconds(200);
 
     // How many of a fold's lines a step down or up shows; a fold hiding no more than this shows them all at once.
     internal const int ExpandStep = 20;
@@ -76,6 +79,9 @@ public partial class BitDiffViewer : BitComponentBase
     private CancellationTokenSource? _away;
     private Task? _awayTask;
     private bool _awayCompares;
+
+    // When the user last stepped to a change, opened a fold or focused a row (a Stopwatch timestamp).
+    private long _lastAction;
 
     // The rows of the comparison in the View and the folding they were laid out for, the folds among them, and the first
     // row of each change.
@@ -407,6 +413,7 @@ public partial class BitDiffViewer : BitComponentBase
     {
         if (IsDisposing) return;
 
+        _lastAction = Stopwatch.GetTimestamp();
         _focusPending = -1;
 
         if (row >= 0 && row < _rows.Count)
@@ -745,6 +752,13 @@ public partial class BitDiffViewer : BitComponentBase
             {
                 await Task.Delay(1, token);
 
+                var sinceAction = Stopwatch.GetElapsedTime(_lastAction);
+                if (sinceAction < WorkPauseAfterAction)
+                {
+                    await Task.Delay(WorkPauseAfterAction - sinceAction, token);
+                    continue;
+                }
+
                 await InvokeAsync(() =>
                 {
                     if (token.IsCancellationRequested || ReferenceEquals(_away, cts) is false || IsDisposed)
@@ -965,6 +979,8 @@ public partial class BitDiffViewer : BitComponentBase
     {
         if (_static || IsDisposed) return;
 
+        _lastAction = Stopwatch.GetTimestamp();
+
         var count = _changeRows.Length;
         if (count == 0)
         {
@@ -1039,6 +1055,8 @@ public partial class BitDiffViewer : BitComponentBase
     private void Expand(int index, _BitDiffViewerExpansion how)
     {
         if (_static || index < 0 || index >= _folds.Count) return;
+
+        _lastAction = Stopwatch.GetTimestamp();
 
         var fold = _folds[index];
         var end = fold.Original + fold.Count;

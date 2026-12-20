@@ -12,10 +12,12 @@ namespace Bit.BlazorUI.Tests.E2E.Extras;
 /// <remarks>
 /// The times are taken in the page: from the click, heard in the capture phase before Blazor hears it, to the DOM that
 /// shows the result, so the round trips to the server are counted, as a user waits for them too. Long tasks are read
-/// through the Long Tasks API, which only Chromium has.
+/// through the Long Tasks API, which only Chromium has. The class is not run beside others (<c>[DoNotParallelize]</c>):
+/// a page booting in the next context over takes the same cores, and its time would be counted with the viewer's.
 /// </remarks>
 [TestClass]
 [E2ERetry]
+[DoNotParallelize]
 public class BitDiffViewerLargeE2ETests : E2ETestBase
 {
     private const string Route = "/e2e/diffviewer-large";
