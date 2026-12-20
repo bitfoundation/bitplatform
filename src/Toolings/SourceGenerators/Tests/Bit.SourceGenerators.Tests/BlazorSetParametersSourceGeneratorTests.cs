@@ -932,6 +932,41 @@ public class BlazorSetParametersSourceGeneratorTests
     }
 
     [TestMethod]
+    public async Task Parameter_whose_setter_takes_a_DynamicallyAccessedMembers_value_is_left_to_Blazor()
+    {
+        var run = Run("""
+            using System.Diagnostics.CodeAnalysis;
+
+            namespace TestApp.Components
+            {
+                [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)]
+                public abstract class RouteBase : ComponentBase
+                {
+                    [Parameter] public int Count { get; set; }
+                }
+
+                public partial class Route : RouteBase
+                {
+                    [Parameter, DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] public Type? Component { get; set; }
+                    [Parameter] public string? TypeName { get; [param: DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] set; }
+                    [Parameter] public string? Title { get; set; }
+
+                    protected override void BuildRenderTree(RenderTreeBuilder builder) => builder.AddContent(0, $"{Component?.Name}|{TypeName}|{Title}|{Count}");
+                }
+            }
+            """).AssertSucceeded();
+
+        var source = run.Source("Route");
+        StringAssert.Contains(source, "case \"Title\":");
+        StringAssert.Contains(source, "case \"Count\":");
+        Assert.DoesNotContain("case \"Component\":", source);
+        Assert.DoesNotContain("case \"TypeName\":", source);
+
+        Assert.AreEqual("String|System.String|t|3", await RenderAsync(run, "TestApp.Components.Route",
+            new() { ["Component"] = typeof(string), ["TypeName"] = "System.String", ["Title"] = "t", ["Count"] = 3 }));
+    }
+
+    [TestMethod]
     public async Task Parameters_named_like_the_generated_codes_locals_are_assigned()
     {
         var run = Run("""
