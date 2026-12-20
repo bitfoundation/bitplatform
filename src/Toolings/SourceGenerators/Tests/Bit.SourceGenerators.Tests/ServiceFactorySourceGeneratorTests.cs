@@ -1134,6 +1134,68 @@ public class ServiceFactorySourceGeneratorTests
     }
 
     [TestMethod]
+    public void Open_generic_service_whose_closed_form_breaks_a_constraint_fails_as_the_container_does_and_is_never_handed_as_null()
+    {
+        // IServiceProviderIsService says yes for IRepo<int> as IRepo<> is registered, though Repo<int> cannot be made;
+        // the container's GetService throws for it rather than returning null, so a factory never takes it for a
+        // registration whose factory returned null
+        var source = """
+            #pragma warning disable CS9113 // a constructor here only says what it takes
+            namespace TestApp
+            {
+                public interface IRepo<T> { }
+                public sealed class Repo<T> : IRepo<T> where T : class { }
+
+                public sealed class Consumer(IRepo<int> repo)
+                {
+                    public string Describe() => $"{repo is null}";
+                }
+
+                public sealed class KeyedConsumer([FromKeyedServices("k")] IRepo<int> repo)
+                {
+                    public string Describe() => $"{repo is null}";
+                }
+
+                public static class Registrations
+                {
+                    public static void Register(IServiceCollection services)
+                    {
+                        services.AddScoped(typeof(IRepo<>), typeof(Repo<>));
+                        services.AddKeyedScoped(typeof(IRepo<>), "k", typeof(Repo<>));
+                        services.AddScoped<Consumer>();
+                        services.AddScoped<KeyedConsumer>();
+                    }
+                }
+            }
+            """;
+
+        string Resolve(Assembly assembly, string type)
+        {
+            using var provider = Register(assembly).BuildServiceProvider();
+            using var scope = provider.CreateScope();
+            try
+            {
+                var consumer = scope.ServiceProvider.GetRequiredService(assembly.GetType(type)!);
+                return (string)consumer.GetType().GetMethod("Describe")!.Invoke(consumer, null)!;
+            }
+            catch (Exception exception)
+            {
+                return $"{exception.GetType().Name}: {exception.Message}";
+            }
+        }
+
+        var generated = Run(source).AssertSucceeded();
+        Assert.IsTrue(Register(generated.Load()).Where(d => d.ServiceType.Name is "Consumer" or "KeyedConsumer").All(d => d.ImplementationFactory is not null));
+
+        foreach (var type in new[] { "TestApp.Consumer", "TestApp.KeyedConsumer" })
+        {
+            var reflected = Resolve(LoadWithoutGenerator(source), type);
+            StringAssert.StartsWith(reflected, nameof(ArgumentException), type);
+            Assert.AreEqual(reflected, Resolve(generated.Load(), type), type);
+        }
+    }
+
+    [TestMethod]
     public void Type_nested_in_an_open_generic_type_is_left_alone_and_a_closed_one_is_intercepted()
     {
         var source = """
