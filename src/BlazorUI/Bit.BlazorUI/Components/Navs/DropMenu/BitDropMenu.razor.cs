@@ -1,6 +1,26 @@
 ﻿
 namespace Bit.BlazorUI;
 
+// Who the open callout answers to. The pointer owns one it opened by hovering until the keyboard asks for it
+// (see TakeOverFromPointer); the keyboard owns one it opened or took over, and the pointer leaving that one
+// does not close it. A callout opened any other way - a click, the Open method, the IsOpen parameter - is the
+// default one. Closing the callout resets it (see OnSetIsOpen).
+internal enum BitDropMenuCalloutOwner
+{
+    Default,
+    Pointer,
+    Keyboard
+}
+
+// The keyboard handling registered for the open callout (see SetupKeyboard): the focus going into it watched
+// for, the focus trapped in it, or it put into the tab order after the button.
+internal enum BitDropMenuCalloutKeyboard
+{
+    FocusIn,
+    FocusTrap,
+    TabOut
+}
+
 /// <summary>
 /// DropMenu component is a versatile dropdown menu used in Blazor applications. It allows you to create a button that,
 /// when clicked, opens a callout hosting any content: an action list, a form, a filter panel, or a navigation menu.
@@ -11,19 +31,19 @@ public partial class BitDropMenu : BitComponentBase
 {
     private static readonly string[] _scrollingKeys = ["ArrowDown", "ArrowUp"];
 
-    private string _buttonId = default!;
-    private string _calloutId = default!;
-    private string _overlayId = default!;
+    private string _ButtonId => field ??= $"BitDropMenu-{UniqueId}-button";
+    private string _CalloutId => field ??= $"BitDropMenu-{UniqueId}-callout";
+    private string _OverlayId => field ??= $"BitDropMenu-{UniqueId}-overlay";
     private bool _openAfterRender;
     private bool _focusAfterRender;
     private bool _notifyOpenAfterRender;
     private bool _contentRendered;
     private bool _selfDrivenIsOpen;
     private bool _focusCalloutOnClick;
-    private CalloutKeyboard? _keyboard;
+    private BitDropMenuCalloutKeyboard? _keyboard;
     private bool _hoverInside;
     private bool _iconOnly;
-    private CalloutOwner _owner;
+    private BitDropMenuCalloutOwner _owner;
     private bool? _isHoverDevice;
     private string? _swipesKey;
     private CancellationTokenSource? _hoverCts;
@@ -518,15 +538,17 @@ public partial class BitDropMenu : BitComponentBase
 
     protected override string RootElementClass => "bit-drm";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
         // Color and Size publish nothing while they are unset, which is what lets the stylesheet tell a default
         // from a choice: the public --bit-DropMenu-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Color(Color, "bit-drm"));
+        parts.Add(BitCssClasses.Color(Color, "bit-drm"));
 
-        ClassBuilder.Register(() => Variant switch
+        parts.Add(Variant switch
         {
             BitVariant.Fill => "bit-drm-fil",
             BitVariant.Outline => "bit-drm-otl",
@@ -534,37 +556,41 @@ public partial class BitDropMenu : BitComponentBase
             _ => string.Empty
         });
 
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-drm"));
+        parts.Add(BitCssClasses.Size(Size, "bit-drm"));
 
-        ClassBuilder.Register(() => IsOpen ? "bit-drm-omn" : string.Empty);
+        parts.Add(IsOpen, "bit-drm-omn");
 
-        ClassBuilder.Register(() => IsOpen ? Classes?.Opened : string.Empty);
+        if (IsOpen)
+        {
+            parts.Add(Classes?.Opened);
+        }
 
-        ClassBuilder.Register(() => FullWidth ? "bit-drm-flw" : string.Empty);
+        parts.Add(FullWidth, "bit-drm-flw");
 
-        ClassBuilder.Register(() => Loading ? "bit-drm-ldg" : string.Empty);
+        parts.Add(Loading, "bit-drm-ldg");
 
-        ClassBuilder.Register(() => Transparent ? "bit-drm-trn" : string.Empty);
+        parts.Add(Transparent, "bit-drm-trn");
 
         // A button with nothing but a glyph in it is squared off to the control height, so it still clears the
         // minimum pointer target of WCAG 2.2 (SC 2.5.8) on the narrow axis. It is read off _iconOnly, which
         // OnParametersSetAsync keeps in step with the Template and the Text, since neither resets the builder.
-        ClassBuilder.Register(() => _iconOnly ? "bit-drm-ion" : string.Empty);
+        parts.Add(_iconOnly, "bit-drm-ion");
     }
 
-    protected override void RegisterCssStyles()
-    {
-        StyleBuilder.Register(() => Styles?.Root);
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
 
-        StyleBuilder.Register(() => IsOpen ? Styles?.Opened : string.Empty);
+    private void BuildCssStyle(BitCssParts parts)
+    {
+        parts.Add(Styles?.Root);
+
+        if (IsOpen)
+        {
+            parts.Add(Styles?.Opened);
+        }
     }
 
     protected override void OnInitialized()
     {
-        _buttonId = $"BitDropMenu-{UniqueId}-button";
-        _calloutId = $"BitDropMenu-{UniqueId}-callout";
-        _overlayId = $"BitDropMenu-{UniqueId}-overlay";
-
         // The uncontrolled starting state. The callout itself can only be shown once the DOM exists,
         // so the actual opening is deferred to the first render like an initially set IsOpen is.
         if (IsOpenHasBeenSet is false && DefaultIsOpen.HasValue)
@@ -668,7 +694,7 @@ public partial class BitDropMenu : BitComponentBase
         // behavior (scrolling the page) Blazor cannot suppress per key from the handler itself.
         try
         {
-            await _js.BitUtilsPreventDefaultKeys(_buttonId, _scrollingKeys);
+            await _js.BitUtilsPreventDefaultKeys(_ButtonId, _scrollingKeys);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -693,7 +719,7 @@ public partial class BitDropMenu : BitComponentBase
         {
             await OpenCallout(focusCallout);
         }
-        else if (focusCallout && _owner is CalloutOwner.Pointer)
+        else if (focusCallout && _owner is BitDropMenuCalloutOwner.Pointer)
         {
             await TakeOverFromPointer(focusCallout: true);
         }
@@ -710,7 +736,7 @@ public partial class BitDropMenu : BitComponentBase
         // keyboard and the AutoFocus and TrapFocus modes each ask for - except on a callout the pointer
         // opened, which those two modes leave the focus out of (see ShouldFocusCallout). The button was just
         // clicked, so it is not scrolled to.
-        if (IsDisposed is false && focusCallout is false && ((AutoFocus || TrapFocus) is false || _owner is CalloutOwner.Pointer))
+        if (IsDisposed is false && focusCallout is false && ((AutoFocus || TrapFocus) is false || _owner is BitDropMenuCalloutOwner.Pointer))
         {
             await _buttonRef.FocusClickedSafelyAsync();
         }
@@ -733,11 +759,11 @@ public partial class BitDropMenu : BitComponentBase
         {
             if (IsOpen is false) return;
 
-            if (e.Key is "Tab" && e.ShiftKey is false && _keyboard is CalloutKeyboard.TabOut) return;
+            if (e.Key is "Tab" && e.ShiftKey is false && _keyboard is BitDropMenuCalloutKeyboard.TabOut) return;
 
             // A callout the pointer opened is the pointer's to close, by leaving it, so a Tab passing through the
             // button leaves it showing for as long as the pointer is on it (WCAG 1.4.13). Escape still dismisses it.
-            if (e.Key is "Tab" && _owner is CalloutOwner.Pointer) return;
+            if (e.Key is "Tab" && _owner is BitDropMenuCalloutOwner.Pointer) return;
 
             await CloseCallout();
             StateHasChanged();
@@ -751,7 +777,7 @@ public partial class BitDropMenu : BitComponentBase
             // asking for it, and the click hands it over rather than closing it (see HandleOnClick).
             if (IsOpen)
             {
-                _focusCalloutOnClick = _owner is CalloutOwner.Pointer;
+                _focusCalloutOnClick = _owner is BitDropMenuCalloutOwner.Pointer;
                 return;
             }
 
@@ -814,7 +840,7 @@ public partial class BitDropMenu : BitComponentBase
 
         // A callout the keyboard is in is the keyboard's to close: the pointer only drifting off the button must
         // not take it away from under the focus.
-        if (Disabled || IsOpen is false || _owner is CalloutOwner.Keyboard) return;
+        if (Disabled || IsOpen is false || _owner is BitDropMenuCalloutOwner.Keyboard) return;
 
         if (await DelayHover(HoverCloseDelay) is false) return;
 
@@ -846,7 +872,7 @@ public partial class BitDropMenu : BitComponentBase
             _selfDrivenIsOpen = false;
         }
 
-        _owner = byHover ? CalloutOwner.Pointer : focusCallout ? CalloutOwner.Keyboard : CalloutOwner.Default;
+        _owner = byHover ? BitDropMenuCalloutOwner.Pointer : focusCallout ? BitDropMenuCalloutOwner.Keyboard : BitDropMenuCalloutOwner.Default;
 
         // A lazy callout opened for the first time has no content yet, and its placement is measured against
         // its content, so the opening is finished by the render that puts the content in it.
@@ -944,9 +970,9 @@ public partial class BitDropMenu : BitComponentBase
                 dotnetObj: _dotnetObj,
                 componentId: _Id,
                 component: null,
-                calloutId: _calloutId,
+                calloutId: _CalloutId,
                 callout: null,
-                overlayId: _overlayId,
+                overlayId: _OverlayId,
                 isCalloutOpen: IsOpen,
                 responsiveMode: Responsive ? BitResponsiveMode.Panel : BitResponsiveMode.None,
                 dropDirection: DropDirection,
@@ -955,7 +981,7 @@ public partial class BitDropMenu : BitComponentBase
                 // the room the viewport leaves. With nothing named, the callout itself takes that role, so that
                 // content taller than the screen scrolls inside the callout instead of running off the bottom
                 // of it, where a fixed-positioned element leaves it out of reach of the page's own scrolling.
-                scrollContainerId: ScrollContainerId.HasValue() ? ScrollContainerId! : (FitsToViewport ? _calloutId : ""),
+                scrollContainerId: ScrollContainerId.HasValue() ? ScrollContainerId! : (FitsToViewport ? _CalloutId : ""),
                 scrollOffset: 0,
                 headerId: "",
                 footerId: "",
@@ -976,7 +1002,7 @@ public partial class BitDropMenu : BitComponentBase
         // a callout nobody owns: whatever opens it names its owner (see OpenCallout).
         if (IsOpen is false)
         {
-            _owner = CalloutOwner.Default;
+            _owner = BitDropMenuCalloutOwner.Default;
         }
 
         // The open/close path of the component toggles the callout itself, right after the assignment.
@@ -1001,7 +1027,7 @@ public partial class BitDropMenu : BitComponentBase
     {
         if (IsOpen)
         {
-            _owner = CalloutOwner.Default;
+            _owner = BitDropMenuCalloutOwner.Default;
 
             await ToggleCallout();
 
@@ -1041,7 +1067,7 @@ public partial class BitDropMenu : BitComponentBase
 
         // One the pointer opened was not asked for from the keyboard, and the pointer only passing over the
         // button must not pull the focus out of whatever the user is typing into (WCAG 3.2.1).
-        return _owner is not CalloutOwner.Pointer;
+        return _owner is not BitDropMenuCalloutOwner.Pointer;
     }
 
     private async Task FocusButton()
@@ -1058,7 +1084,7 @@ public partial class BitDropMenu : BitComponentBase
 
         try
         {
-            return await _js.BitUtilsContainsActiveElement(_calloutId);
+            return await _js.BitUtilsContainsActiveElement(_CalloutId);
         }
         catch (JSDisconnectedException) { return false; } // we can ignore this exception here
     }
@@ -1149,14 +1175,14 @@ public partial class BitDropMenu : BitComponentBase
     {
         if (IsDisposed || IsOpen is false || _dotnetObj is null) return;
 
-        var keyboard = _owner is CalloutOwner.Pointer ? CalloutKeyboard.FocusIn
-                     : TrapFocus ? CalloutKeyboard.FocusTrap
-                     : CalloutKeyboard.TabOut;
+        var keyboard = _owner is BitDropMenuCalloutOwner.Pointer ? BitDropMenuCalloutKeyboard.FocusIn
+                     : TrapFocus ? BitDropMenuCalloutKeyboard.FocusTrap
+                     : BitDropMenuCalloutKeyboard.TabOut;
 
         var mode = keyboard == _keyboard ? null : keyboard switch
         {
-            CalloutKeyboard.FocusIn => "focusIn",
-            CalloutKeyboard.FocusTrap => "focusTrap",
+            BitDropMenuCalloutKeyboard.FocusIn => "focusIn",
+            BitDropMenuCalloutKeyboard.FocusTrap => "focusTrap",
             _ => "tabOut"
         };
         var focusFirst = ShouldFocusCallout(focus);
@@ -1167,7 +1193,7 @@ public partial class BitDropMenu : BitComponentBase
 
         try
         {
-            await _js.BitCalloutSetupMenuKeyboard(_calloutId, _dotnetObj, mode, _buttonId, _Id, focusFirst);
+            await _js.BitCalloutSetupMenuKeyboard(_CalloutId, _dotnetObj, mode, _ButtonId, _Id, focusFirst);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1183,9 +1209,9 @@ public partial class BitDropMenu : BitComponentBase
     {
         if (IsOpen is false) return;
 
-        if (_owner is CalloutOwner.Pointer)
+        if (_owner is BitDropMenuCalloutOwner.Pointer)
         {
-            _owner = CalloutOwner.Keyboard;
+            _owner = BitDropMenuCalloutOwner.Keyboard;
 
             CancelHover();
         }
@@ -1203,7 +1229,7 @@ public partial class BitDropMenu : BitComponentBase
 
         try
         {
-            await _js.BitCalloutDisposeKeyboard(_calloutId, forgetFocusOrigin: false);
+            await _js.BitCalloutDisposeKeyboard(_CalloutId, forgetFocusOrigin: false);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1230,7 +1256,7 @@ public partial class BitDropMenu : BitComponentBase
         try
         {
             await _js.BitSwipesSetup(
-                id: _calloutId,
+                id: _CalloutId,
                 trigger: 0.25m,
                 position: EffectivePanelPosition,
                 isRtl: ExplicitRtl,
@@ -1250,7 +1276,7 @@ public partial class BitDropMenu : BitComponentBase
 
         try
         {
-            await _js.BitSwipesDispose(_calloutId);
+            await _js.BitSwipesDispose(_CalloutId);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
 
@@ -1391,8 +1417,8 @@ public partial class BitDropMenu : BitComponentBase
 
         try
         {
-            await _js.BitCalloutClearCallout(_calloutId);
-            await _js.BitUtilsDisposePreventDefaultKeys(_buttonId);
+            await _js.BitCalloutClearCallout(_CalloutId);
+            await _js.BitUtilsDisposePreventDefaultKeys(_ButtonId);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
 
@@ -1408,23 +1434,6 @@ public partial class BitDropMenu : BitComponentBase
 
 
 
-    // Who the open callout answers to. The pointer owns one it opened by hovering until the keyboard asks for it
-    // (see TakeOverFromPointer); the keyboard owns one it opened or took over, and the pointer leaving that one
-    // does not close it. A callout opened any other way - a click, the Open method, the IsOpen parameter - is the
-    // default one. Closing the callout resets it (see OnSetIsOpen).
-    private enum CalloutOwner
-    {
-        Default,
-        Pointer,
-        Keyboard
-    }
-
-    // The keyboard handling registered for the open callout (see SetupKeyboard): the focus going into it watched
-    // for, the focus trapped in it, or it put into the tab order after the button.
-    private enum CalloutKeyboard
-    {
-        FocusIn,
-        FocusTrap,
-        TabOut
-    }
+    // The callout is positioned against the root, which it finds by its id (componentId, rootId).
+    internal override bool _NeedsRootId => true;
 }

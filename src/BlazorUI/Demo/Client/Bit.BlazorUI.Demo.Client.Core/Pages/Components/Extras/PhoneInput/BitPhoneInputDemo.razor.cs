@@ -1062,9 +1062,9 @@ private bool validationSubmitted;
 private readonly BitPhoneInputValidationModel validationModel = new();";
 
     private readonly string example15RazorCode = @"
-<BitPhoneInput Disabled DefaultCountry=""BitCountries.Spain"" Value=""+341234567"" />
+<BitPhoneInput Label=""Phone number"" Disabled DefaultCountry=""BitCountries.Spain"" Value=""+341234567"" />
 
-<BitPhoneInput ReadOnly DefaultCountry=""BitCountries.Spain"" Value=""+341234567"" />";
+<BitPhoneInput Label=""Phone number"" ReadOnly DefaultCountry=""BitCountries.Spain"" Value=""+341234567"" />";
 
     private readonly string example16RazorCode = @"
 <BitPhoneInput MaxHeight=""200""

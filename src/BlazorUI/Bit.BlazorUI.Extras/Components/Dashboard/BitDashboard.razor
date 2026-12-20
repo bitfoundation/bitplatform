@@ -1,0 +1,208 @@
+﻿@namespace Bit.BlazorUI
+@inherits BitComponentBase
+
+@* A dashboard of widgets on one BitTileLayout (BL-54 §3): the grid, the moving and resizing by every input and the
+   keyboard, and the announcements are the layout's. The dashboard hands it the widgets it shows, a header per widget
+   (its title as a heading, the app's actions) and the content its kind's template draws, and lets it move and resize
+   only while it is being edited. The Disabled of the dashboard only takes the editing away: the widgets stay live, so
+   the page's handlers on it stay as they are (HtmlAttributes). *@
+<div @ref="RootElement" @attributes="HtmlAttributes"
+     id="@_RootId"
+     style="@StyleBuilder.Value"
+     class="@ClassBuilder.Value"
+     dir="@Dir.ToHtmlDir()">
+    @if (EditToggle)
+    {
+        <div style="@Styles?.Toolbar" class="bit-dsb-tbr @Classes?.Toolbar">
+            @if (CanEdit)
+            {
+                @* The catalog's button, while the dashboard is customized: the hidden widgets and the kinds to add. *@
+                <BitButton @ref="_catalogButton"
+                           IconName="Add"
+                           Variant="BitVariant.Outline"
+                           OnClick="OpenCatalogAsync"
+                           Class="bit-dsb-ctb"
+                           aria-haspopup="dialog">@Words.Catalog</BitButton>
+            }
+            <BitToggleButton Checked="@Editing"
+                             CheckedChanged="SetEditingAsync"
+                             OffText="@Words.Edit"
+                             OnText="@Words.Done"
+                             Disabled="@Disabled"
+                             Class="bit-dsb-edt" />
+        </div>
+    }
+    <BitTileLayout TItem="BitDashboardWidget"
+                   Id="@LayoutId"
+                   Items="_view"
+                   ItemKey="w => w.Id"
+                   ItemLabel="TitleOf"
+                   ColumnSpan="ColumnsOf"
+                   RowSpan="RowsOf"
+                   Columns="GridColumns"
+                   Dense="Dense"
+                   Reorderable="CanEdit"
+                   Resizable="CanEdit"
+                   SetSpans="SetSpans"
+                   SpanLimits="LimitsOf"
+                   Strings="Words.TileLayout"
+                   AriaLabel="@(AriaLabel ?? Words.Widgets)"
+                   HeaderTemplate="HeaderFragment"
+                   ItemTemplate="ContentFragment"
+                   EmptyText="@EmptyText"
+                   EmptyTemplate="EmptyTemplate"
+                   Classes="_layoutClasses"
+                   Styles="_layoutStyles"
+                   OnMove="HandleMoveAsync"
+                   OnResize="HandleResizeAsync" />
+
+    @* What screen readers hear when a widget was hidden or removed: the button pressed is gone with it. *@
+    <div class="bit-dsb-liv" aria-live="polite" aria-atomic="true">@_announcement</div>
+
+    @* The catalog (BL-54 §6.6), a panel open only while the dashboard is customized: the hidden widgets to show again,
+       then the kinds of the registry to add a widget of. It says what it did in a live region of its own, since a modal
+       panel keeps screen readers from what is outside it. *@
+    <BitPanel IsOpen="@CatalogShown"
+              IsOpenChanged="SetCatalogOpenAsync"
+              HeaderText="@Words.Catalog"
+              ShowCloseButton
+              Class="bit-dsb-pnl">
+        @* Focusable from code alone: the focus lands here once the last of its buttons is gone with what it showed. *@
+        <div @ref="_catalogElement"
+             tabindex="-1"
+             style="@Styles?.Catalog"
+             class="bit-dsb-ctl @Classes?.Catalog">
+            @{
+                var hidden = HiddenWidgets;
+                var kinds = _kinds.Values.ToList();
+            }
+            @if (hidden.Count > 0)
+            {
+                <h3 id="@($"{_Id}-hdn")" class="bit-dsb-csh">@Words.HiddenWidgets</h3>
+                <ul class="bit-dsb-cls" aria-labelledby="@($"{_Id}-hdn")">
+                    @foreach (var widget in hidden)
+                    {
+                        var title = TitleOf(widget);
+                        <li @key="widget" style="@Styles?.CatalogItem" class="bit-dsb-cit @Classes?.CatalogItem">
+                            <span class="bit-dsb-cnm">@title</span>
+                            <BitButton @ref="_showButtons[widget]"
+                                       IconName="View"
+                                       Variant="BitVariant.Text"
+                                       Size="BitSize.Small"
+                                       AriaLabel="@Format(Words.ShowWidget, title)"
+                                       OnClick="() => ShowAsync(widget)"
+                                       Class="bit-dsb-cbt">@Words.Show</BitButton>
+                        </li>
+                    }
+                </ul>
+            }
+            @if (kinds.Count > 0)
+            {
+                <h3 id="@($"{_Id}-knd")" class="bit-dsb-csh">@Words.WidgetKinds</h3>
+                <ul class="bit-dsb-cls" aria-labelledby="@($"{_Id}-knd")">
+                    @foreach (var kind in kinds)
+                    {
+                        var title = kind.Title ?? kind.Key;
+                        <li @key="kind" style="@Styles?.CatalogItem" class="bit-dsb-cit @Classes?.CatalogItem">
+                            @if (kind.IconName is not null)
+                            {
+                                <BitIcon IconName="@kind.IconName" Class="bit-dsb-cic" aria-hidden="true" />
+                            }
+                            <span class="bit-dsb-cdt">
+                                <span class="bit-dsb-cnm">@title</span>
+                                @if (kind.Description is not null)
+                                {
+                                    <span class="bit-dsb-cds">@kind.Description</span>
+                                }
+                            </span>
+                            <BitButton @ref="_addButtons[kind]"
+                                       IconName="Add"
+                                       Variant="BitVariant.Text"
+                                       Size="BitSize.Small"
+                                       AriaLabel="@Format(Words.AddWidget, title)"
+                                       OnClick="() => AddAsync(kind)"
+                                       Class="bit-dsb-cbt">@Words.Add</BitButton>
+                        </li>
+                    }
+                </ul>
+            }
+            @if (hidden.Count == 0 && kinds.Count == 0)
+            {
+                <div class="bit-dsb-cem">@Words.NothingToAdd</div>
+            }
+            <div class="bit-dsb-liv" aria-live="polite" aria-atomic="true">@_catalogAnnouncement</div>
+        </div>
+    </BitPanel>
+</div>
+
+@code {
+    // A widget's header: its title as a heading of HeadingLevel (or the header template), then the app's actions. Behind
+    // a gate, as its content is, so a render of the dashboard's own leaves the widgets it did not change as they are.
+    private RenderFragment HeaderFragment(BitDashboardWidget widget) => Gated(widget, _renderKey, HeaderOf(widget), editing: CanEdit);
+
+    private RenderFragment HeaderOf(BitDashboardWidget widget) =>
+        @<div class="bit-dsb-hdr">
+            @if (HeaderTemplate is not null)
+            {
+                @HeaderTemplate(widget)
+            }
+            else
+            {
+                @TitleFragment(widget)
+            }
+            @if (WidgetActionsTemplate is not null || CanEdit)
+            {
+                <div style="@Styles?.Actions" class="bit-dsb-act @Classes?.Actions">
+                    @WidgetActionsTemplate?.Invoke(widget)
+                    @if (CanEdit)
+                    {
+                        var title = TitleOf(widget);
+                        @* The dashboard's own buttons read nothing of the page, so they sit behind a gate of their own,
+                           opened by the words, classes and styles they are drawn with rather than by every pass of the
+                           page's parameters: two buttons a widget are most of what rendering a dashboard costs. *@
+                        @Gated(widget, _buttonsRenderKey, ButtonsOf(widget, title), title: title)
+                    }
+                </div>
+            }
+        </div>;
+
+    // Hiding and removing, while the dashboard is customized: buttons inside the header the widget is moved by, which keep
+    // their own presses and keys (BitSortable leaves a control inside a handle alone).
+    private RenderFragment ButtonsOf(BitDashboardWidget widget, string title) =>
+        @<text>
+            <BitButton @ref="_hideButtons[widget]"
+                       IconOnly
+                       IconName="Hide3"
+                       Variant="BitVariant.Text"
+                       Size="BitSize.Small"
+                       Title="@Format(Words.Hide, title)"
+                       AriaLabel="@Format(Words.Hide, title)"
+                       OnClick="() => HideAsync(widget)"
+                       Style="@Styles?.ActionButton"
+                       Class="@($"bit-dsb-hdb {Classes?.ActionButton}")" />
+            <BitButton IconOnly
+                       IconName="Cancel"
+                       Variant="BitVariant.Text"
+                       Size="BitSize.Small"
+                       Title="@Format(Words.Remove, title)"
+                       AriaLabel="@Format(Words.Remove, title)"
+                       OnClick="() => RemoveAsync(widget)"
+                       Style="@Styles?.ActionButton"
+                       Class="@($"bit-dsb-rmb {Classes?.ActionButton}")" />
+        </text>;
+
+    // The content of a widget: its kind's template, or the unknown template for a kind the registry does not have. Drawn
+    // again when customizing starts or ends, which the edit toggle changes with no pass of the page's parameters when
+    // Editing is not bound, since a template may draw a widget differently while the dashboard is customized.
+    private RenderFragment ContentFragment(BitDashboardWidget widget) => Gated(widget, _renderKey, ContentOf(widget), editing: Editing);
+
+    private RenderFragment ContentOf(BitDashboardWidget widget) => __builder =>
+    {
+        var kind = KindOf(widget);
+        var content = kind?.Template ?? (kind is null ? UnknownTemplate : null);
+        if (content is not null)
+        {
+            @content(widget)
+        }
+    };
+}

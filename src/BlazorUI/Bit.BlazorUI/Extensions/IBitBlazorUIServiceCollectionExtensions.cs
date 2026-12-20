@@ -42,9 +42,9 @@ public static class IBitBlazorUIServiceCollectionExtensions
                 sp.GetRequiredService<BitThemeJsNotifierReceiver>(),
                 sp.GetService<ILoggerFactory>()));
 
-        services.TryAddScoped<BitExternalThemeLoader>();
+        services.TryAddScoped(sp => new BitExternalThemeLoader(sp.GetRequiredService<IJSRuntime>()));
 
-        services.TryAddScoped<BitPageVisibility>();
+        services.TryAddScoped(sp => new BitPageVisibility(sp.GetRequiredService<IJSRuntime>()));
 
         // The logger factory is optional: it is what turns "the modal never showed up" into a line naming the
         // missing container, and an app that registers none still gets a working service.
@@ -106,6 +106,8 @@ public static class IBitBlazorUIServiceCollectionExtensions
         }
 
         if (options.Strings is not null) BitStrings.Current = options.Strings;
+
+        if (options.AutoId is { } autoId) BitComponentBase.DefaultAutoId = autoId;
 
         return AddBitBlazorUIServices(services, options.TrySingleton);
     }

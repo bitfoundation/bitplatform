@@ -3,6 +3,7 @@ using System.Text;
 using System.Threading.Tasks;
 using Bunit;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using static Bit.BlazorUI.Tests.JsJson;
 
 namespace Bit.BlazorUI.Tests.Components.Extras.PdfViewer;
 
@@ -209,7 +210,7 @@ public class BitPdfViewerRenderModeTests : BunitTestContext
         component.WaitForAssertion(() => Assert.AreEqual(4, component.FindAll("[data-thumb]").Count));
 
         // The sidebar's spy asks for the thumbnails it scrolls into view, one after the other.
-        await component.InvokeAsync(() => component.Instance.EnsureThumbsRendered([1, 2, 3]));
+        await component.InvokeAsync(() => component.Instance.EnsureThumbsRendered(Json<int[]>([1, 2, 3])));
 
         // Each one built evicts the ones outside its window, so only the last one asked for stays.
         component.WaitForAssertion(() =>
@@ -230,7 +231,7 @@ public class BitPdfViewerRenderModeTests : BunitTestContext
 
         component.WaitForAssertion(() => Assert.AreEqual(4, component.FindAll("[data-thumb]").Count));
 
-        await component.InvokeAsync(() => component.Instance.EnsureThumbsRendered([1, 2, 3]));
+        await component.InvokeAsync(() => component.Instance.EnsureThumbsRendered(Json<int[]>([1, 2, 3])));
 
         component.WaitForAssertion(() => Assert.AreEqual(3, component.FindAll("[data-thumb] .bit-pdv-html-page").Count));
     }
@@ -247,7 +248,7 @@ public class BitPdfViewerRenderModeTests : BunitTestContext
 
         component.WaitForAssertion(() => Assert.AreEqual(1, component.FindAll("[data-thumb]").Count));
 
-        component.InvokeAsync(() => component.Instance.EnsureThumbsRendered([1])).GetAwaiter().GetResult();
+        component.InvokeAsync(() => component.Instance.EnsureThumbsRendered(Json<int[]>([1]))).GetAwaiter().GetResult();
 
         // The script paints the main surface's canvases only, so a thumbnail that was a canvas would stay
         // blank: it is built as self-contained HTML instead.

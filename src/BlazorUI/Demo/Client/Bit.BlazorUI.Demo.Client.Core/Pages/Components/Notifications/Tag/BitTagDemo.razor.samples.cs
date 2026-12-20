@@ -396,7 +396,7 @@ private readonly BitTagParams[] tagParams =
     }
 
     .custom-root {
-        color: mediumpurple;
+        color: #794dd2;
         border-radius: 0.5rem;
         border-color: mediumpurple;
         background-color: transparent;
@@ -409,8 +409,8 @@ private readonly BitTagParams[] tagParams =
     }
 
     .custom-selected {
-        border-color: deeppink;
-        background-color: deeppink;
+        border-color: mediumvioletred;
+        background-color: mediumvioletred;
     }
 </style>
 

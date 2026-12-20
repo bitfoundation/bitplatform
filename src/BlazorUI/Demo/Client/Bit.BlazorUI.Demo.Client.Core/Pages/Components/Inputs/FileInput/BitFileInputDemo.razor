@@ -233,7 +233,7 @@
             <div>
                 Every built-in string has a parameter: <b>Label</b>, <b>Description</b>, <b>RemoveButtonTitle</b>,
                 <b>FileListAriaLabel</b>, the six <b>...ErrorMessage</b>s, <b>FileSizeFormatter</b> and
-                <b>AnnouncementProvider</b> for the screen reader announcement. Set them app-wide with the <BitLink
+                <b>AnnouncementProvider</b> for the screen reader announcement. Set them app-wide with the <BitLink Underlined
                 Href="/components/fileinput/customization#example20">cascading parameters</BitLink>.
             </div>
 
@@ -345,7 +345,7 @@
             <div>
                 <b>LabelTemplate</b> replaces the browse button and <b>FileViewTemplate</b> each file item. A template
                 replaces real controls, so use real buttons in it to keep the keyboard working, and <b>Classes.Dragging</b>
-                to give a custom label its drag feedback. For a ready-made drop panel, see <BitLink Href="/components/fileinput/display#example13">Drop
+                to give a custom label its drag feedback. For a ready-made drop panel, see <BitLink Underlined Href="/components/fileinput/display#example13">Drop
                 zone</BitLink>.
             </div>
 
@@ -420,13 +420,13 @@
                 The browse and remove buttons are real buttons with focus rings, and the focus survives a removal. The list
                 is named by <b>FileListAriaLabel</b>, each remove button names its file and is described by its error, and a
                 live region announces every change (<b>AnnouncementProvider</b>). <b>AriaLabel</b> names the browse button
-                when its text says too little.
+                when its text says too little, and starts with that text, which is what speech input users say to reach it.
             </div>
 
             <br />
 
             <BitFileInput Label="Browse or drop files"
-                          AriaLabel="Select documents to attach"
+                          AriaLabel="Browse or drop files to attach"
                           Multiple ShowRemoveButton MaxSize="1024 * 1024"
                           Description="Up to 1 MB each. Tab to the button, then press Enter or Space." />
         </DemoExample>
@@ -695,10 +695,10 @@
             <div>
                 <BitFileInput Label="Styles" ShowRemoveButton Styles="@(new()
                               {
-                                  Label = "border-color: deeppink; background-color: deeppink; color: white;",
+                                  Label = "border-color: mediumvioletred; background-color: mediumvioletred; color: white;",
                                   Dragging = "background-color: lavenderblush;",
-                                  FileName = "color: deeppink;",
-                                  RemoveButton = "background-color: deeppink; color: white;"
+                                  FileName = "color: mediumvioletred;",
+                                  RemoveButton = "background-color: mediumvioletred; color: white;"
                               })" />
                 <br />
                 <BitFileInput Label="Classes" ShowRemoveButton Classes="@(new()
@@ -713,7 +713,7 @@
             <br /><br /><br />
 
             <div>
-                The public <BitLink Href="/components/fileinput/api#css-variables-section">CSS variables</BitLink> inherit, so they can be set on
+                The public <BitLink Underlined Href="/components/fileinput/api#css-variables-section">CSS variables</BitLink> inherit, so they can be set on
                 <code>:root</code>, on an ancestor or on the <b>Style</b> of one instance. They restyle the default, not a
                 choice: an explicit <b>Color</b> or <b>Size</b> wins over the variables for what it sets.
             </div>

@@ -3833,7 +3833,7 @@ public class BitPhoneInputTests : BunitTestContext
 
         // Both directions and no cap of its own by default: the viewport alone decides the height.
         var toggle = LastToggle();
-        Assert.AreEqual(BitDropDirection.TopAndBottom, toggle.Arguments[8]);
+        Assert.AreEqual((int)BitDropDirection.TopAndBottom, toggle.Arguments[8]);
         Assert.AreEqual(0, toggle.Arguments[17]);
 
         component.Find(".bit-phi-srch").KeyDown("Escape");
@@ -3846,7 +3846,7 @@ public class BitPhoneInputTests : BunitTestContext
 
         toggle = LastToggle();
         Assert.AreEqual(true, toggle.Arguments[6]);
-        Assert.AreEqual(BitDropDirection.TopAndBottom, toggle.Arguments[8]);
+        Assert.AreEqual((int)BitDropDirection.TopAndBottom, toggle.Arguments[8]);
         Assert.AreEqual(240, toggle.Arguments[17]);
 
         // A cap of nothing is no cap.

@@ -12,10 +12,10 @@
 @if (_display is not BitAiToolCallDisplay.Hidden)
 {
 <div @ref="RootElement" @attributes="HtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     @if (_custom is not null)
     {
         <BitAiRendererBoundary Label="@Strings.RendererFailed(Call.ToolName)">
@@ -54,7 +54,7 @@
                 disabled="@Disabled"
                 aria-disabled="@(Disabled ? "true" : null)"
                 aria-expanded="@(_open ? "true" : "false")"
-                aria-controls="@_BodyId"
+                aria-controls="@(_open ? _BodyId : null)"
                 @onclick="HandleOnHeaderClick">
             <i aria-hidden="true" style="@Styles?.ExpanderIcon" class="bit-aitcv-chv @_ChevronIcon @Classes?.ExpanderIcon"></i>
             <i aria-hidden="true" style="@Styles?.Icon" class="bit-aitcv-ico @_ToolIcon @Classes?.Icon"></i>

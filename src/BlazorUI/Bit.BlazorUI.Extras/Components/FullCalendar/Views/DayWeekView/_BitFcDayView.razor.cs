@@ -18,7 +18,7 @@ public partial class _BitFcDayView : IDisposable
     [Parameter] public List<BitFullCalendarEvent> SingleDayEvents { get; set; } = [];
 
     private string? _timeGridScrollSignature;
-    private readonly string _scrollContainerId = "bit-bfc-day-timegrid-scroll-" + Guid.NewGuid().ToString("N");
+    private readonly string _scrollContainerId = "bit-bfc-day-timegrid-scroll-" + BitShortId.NewId();
     private Timer? _nowTimer;
     private bool _isDisposed;
 

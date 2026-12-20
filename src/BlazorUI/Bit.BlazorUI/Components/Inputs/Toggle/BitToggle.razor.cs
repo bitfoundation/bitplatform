@@ -17,15 +17,15 @@ public partial class BitToggle : BitInputBase<bool>
     private int _liveTextId;
     private string? _liveText;
     private string? _announcedLiveText;
-    private string? _errorId;
-    private string? _errorLabelId;
-    private string? _labelId;
-    private string? _buttonId;
+    private string _ErrorId => field ??= $"BitToggle-{UniqueId}-error";
+    private string _ErrorLabelId => field ??= $"BitToggle-{UniqueId}-error-label";
+    private string _LabelId => field ??= $"BitToggle-{UniqueId}-label";
+    private string _ButtonId => field ??= $"BitToggle-{UniqueId}-button";
     private string? _stateText;
-    private string? _stateTextId;
+    private string _StateTextId => field ??= $"BitToggle-{UniqueId}-state-text";
     private string? _labelledById;
-    private string? _descriptionId;
-    private string? _ariaDescriptionId;
+    private string _DescriptionId => field ??= $"BitToggle-{UniqueId}-description";
+    private string _AriaDescriptionId => field ??= $"BitToggle-{UniqueId}-aria-description";
     private ElementReference _buttonRef;
     private string? _ariaChecked => CurrentValue ? "true" : "false";
 
@@ -452,25 +452,30 @@ public partial class BitToggle : BitInputBase<bool>
 
     protected override string RootElementClass => "bit-tgl";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
         // Color and Size publish nothing while they are unset, which is what lets the stylesheet tell a default
         // from a choice: the public --bit-Toggle-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Color(Color, "bit-tgl"));
+        parts.Add(BitCssClasses.Color(Color, "bit-tgl"));
 
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-tgl"));
+        parts.Add(BitCssClasses.Size(Size, "bit-tgl"));
 
-        ClassBuilder.Register(() => CurrentValue ? $"bit-tgl-chk {Classes?.Checked}" : string.Empty);
+        if (CurrentValue)
+        {
+            parts.Add($"bit-tgl-chk {Classes?.Checked}");
+        }
 
-        ClassBuilder.Register(() => FullWidth ? "bit-tgl-fwi" : string.Empty);
+        parts.Add(FullWidth, "bit-tgl-fwi");
 
-        ClassBuilder.Register(() => Inline ? "bit-tgl-inl" : string.Empty);
+        parts.Add(Inline, "bit-tgl-inl");
 
-        ClassBuilder.Register(() => Reversed ? "bit-tgl-rvs" : string.Empty);
+        parts.Add(Reversed, "bit-tgl-rvs");
 
-        ClassBuilder.Register(() => LabelPlacement switch
+        parts.Add(LabelPlacement switch
         {
             BitPlacement.Top => "bit-tgl-ltp",
             BitPlacement.Bottom => "bit-tgl-lbt",
@@ -479,28 +484,28 @@ public partial class BitToggle : BitInputBase<bool>
             _ => string.Empty
         });
 
-        ClassBuilder.Register(() => ReadOnly ? "bit-tgl-rdl" : string.Empty);
+        parts.Add(ReadOnly, "bit-tgl-rdl");
 
-        ClassBuilder.Register(() => IsLoading ? "bit-tgl-ldg" : string.Empty);
+        parts.Add(IsLoading, "bit-tgl-ldg");
 
         // The description takes a line of its own under the toggle, which the row shapes only have room
         // for once the root is allowed to wrap - so the wrapping is turned on only when there is one.
-        ClassBuilder.Register(() => HasDescription ? "bit-tgl-hds" : string.Empty);
+        parts.Add(HasDescription, "bit-tgl-hds");
 
         // An error message asks for the same extra line, and for the same reason, so it turns the same
         // wrapping on through a class of its own rather than by widening what the description class means.
         // The messages of the EditContext take the error line as well (ShowValidationMessage).
-        ClassBuilder.Register(() => HasErrorLine ? "bit-tgl-her" : string.Empty);
+        parts.Add(HasErrorLine, "bit-tgl-her");
 
-        ClassBuilder.Register(() => Disabled is false && Required && HasLabel ? "bit-tgl-req" : string.Empty);
+        parts.Add(Disabled is false && Required && HasLabel, "bit-tgl-req");
 
         // The knob grows to hold a glyph as soon as any of them is configured, rather than only in the
         // state that has one, so that toggling never resizes the toggle underneath the pointer.
-        ClassBuilder.Register(() => HasThumbContent ? "bit-tgl-tic" : string.Empty);
+        parts.Add(HasThumbContent, "bit-tgl-tic");
 
         // Outline and Fill draw the toggle as a card. Text - the default - is the bare switch and label, so it adds no
         // class and leaves the markup of every toggle that does not ask for a card exactly as it was.
-        ClassBuilder.Register(() => Variant switch
+        parts.Add(Variant switch
         {
             BitVariant.Fill => "bit-tgl-fil",
             BitVariant.Outline => "bit-tgl-otl",
@@ -508,23 +513,20 @@ public partial class BitToggle : BitInputBase<bool>
         });
     }
 
-    protected override void RegisterCssStyles()
-    {
-        StyleBuilder.Register(() => Styles?.Root);
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
 
-        StyleBuilder.Register(() => CurrentValue ? Styles?.Checked : string.Empty);
+    private void BuildCssStyle(BitCssParts parts)
+    {
+        parts.Add(Styles?.Root);
+
+        if (CurrentValue)
+        {
+            parts.Add(Styles?.Checked);
+        }
     }
 
     protected override void OnInitialized()
     {
-        _errorId = $"BitToggle-{UniqueId}-error";
-        _errorLabelId = $"BitToggle-{UniqueId}-error-label";
-        _labelId = $"BitToggle-{UniqueId}-label";
-        _buttonId = $"BitToggle-{UniqueId}-button";
-        _stateTextId = $"BitToggle-{UniqueId}-state-text";
-        _descriptionId = $"BitToggle-{UniqueId}-description";
-        _ariaDescriptionId = $"BitToggle-{UniqueId}-aria-description";
-
         SetDefaultValue();
 
         OnValueChanged += HandleOnValueChanged;
@@ -693,15 +695,15 @@ public partial class BitToggle : BitInputBase<bool>
         {
             var ids = string.Join(' ', new[]
             {
-                _stateText.HasValue() && _labelledById != _stateTextId ? _stateTextId : null,
+                _stateText.HasValue() && _labelledById != _StateTextId ? _StateTextId : null,
                 // A label stands in for the template on focus as well, which may well be a bare icon with no
                 // text to describe the switch with at all. The forced state's label gives way to a message of
                 // the EditContext on screen, which is the text the reader can see.
-                HasErrorAriaLabel && (HasErrorMessage || ShownValidationMessage is null) ? _errorLabelId
-                    : HasErrorLine ? _errorId
+                HasErrorAriaLabel && (HasErrorMessage || ShownValidationMessage is null) ? _ErrorLabelId
+                    : HasErrorLine ? _ErrorId
                     : null,
-                HasDescription ? _descriptionId : null,
-                AriaDescription.HasValue() ? _ariaDescriptionId : null,
+                HasDescription ? _DescriptionId : null,
+                AriaDescription.HasValue() ? _AriaDescriptionId : null,
                 AriaDescribedby.HasValue() ? AriaDescribedby : null
             }.Where(id => id.HasValue()));
 
@@ -901,8 +903,8 @@ public partial class BitToggle : BitInputBase<bool>
                       : AriaLabel.HasValue()
                         ? null
                         : HasLabel
-                          ? _labelId
-                          : (_stateText.HasValue() && string.Equals(onText, offText, StringComparison.Ordinal)) ? _stateTextId : null;
+                          ? _LabelId
+                          : (_stateText.HasValue() && string.Equals(onText, offText, StringComparison.Ordinal)) ? _StateTextId : null;
     }
 
 

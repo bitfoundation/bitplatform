@@ -938,9 +938,9 @@ public class BitButtonGroupE2ETests : E2ETestBase
         ["PrimaryForeground", "pfg", "fg-pri", "bg-pri", "fg-pri", "fg-pri-dis"],
         ["SecondaryForeground", "sfg", "fg-sec", "bg-pri", "fg-sec", "fg-sec-dis"],
         ["TertiaryForeground", "tfg", "fg-ter", "bg-pri", "fg-ter", "fg-ter-dis"],
-        ["PrimaryBorder", "pbr", "brd-pri", "fg-pri", "brd-pri", "brd-pri-dis"],
-        ["SecondaryBorder", "sbr", "brd-sec", "bg-pri", "brd-sec", "brd-sec-dis"],
-        ["TertiaryBorder", "tbr", "brd-ter", "bg-pri", "brd-ter", "brd-ter-dis"],
+        ["PrimaryBorder", "pbr", "brd-pri", "bg-pri", "brd-pri", "brd-pri-dis"],
+        ["SecondaryBorder", "sbr", "brd-sec", "fg-pri", "brd-sec", "brd-sec-dis"],
+        ["TertiaryBorder", "tbr", "brd-ter", "fg-pri", "brd-ter", "brd-ter-dis"],
     ];
 
     [TestMethod]

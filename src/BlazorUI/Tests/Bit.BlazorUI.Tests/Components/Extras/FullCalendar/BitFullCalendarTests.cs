@@ -1112,6 +1112,9 @@ public class BitFullCalendarTests : BunitTestContext
         });
 
         Assert.IsTrue(component.FindAll(".bit-bfc-month-cell.bit-bfc-out-of-range").Count > 0);
+        // The unavailable day says so, as the timeline's out-of-range days do; a day in range says nothing.
+        Assert.IsTrue(component.FindAll(".bit-bfc-month-cell.bit-bfc-out-of-range").All(c => c.GetAttribute("aria-disabled") == "true"));
+        Assert.IsTrue(component.FindAll(".bit-bfc-month-cell:not(.bit-bfc-out-of-range)").All(c => c.HasAttribute("aria-disabled") is false));
     }
 
     #endregion

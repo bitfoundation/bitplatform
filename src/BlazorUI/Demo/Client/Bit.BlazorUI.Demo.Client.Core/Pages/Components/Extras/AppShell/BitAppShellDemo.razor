@@ -54,7 +54,7 @@
                 <br /><br />
                 <div class="shell-box">
                     <BitAppShell Id="basic-shell">
-                        <div class="page">
+                        <div class="page" tabindex="0" role="region" aria-label="Page content">
                             <div class="page-head">Header</div>
                             <div class="page-body">
                                 @foreach (var i in Enumerable.Range(1, 12))
@@ -96,7 +96,7 @@
                                  NoTopInset="noTopInset"
                                  NoStartInset="noStartInset"
                                  NoBottomInset="noBottomInset">
-                        <div class="page-body">
+                        <div class="page-body" tabindex="0" role="region" aria-label="Page content">
                             @foreach (var i in Enumerable.Range(1, 12))
                             {
                                 <div class="row">Row @i</div>
@@ -165,7 +165,7 @@
                     <BitAppShell Id="scroll-shell"
                                  @ref="scrollShell"
                                  ScrollBehavior="@(instantScroll ? BitScrollBehavior.Instant : BitScrollBehavior.Smooth)">
-                        <div class="page-body">
+                        <div class="page-body" tabindex="0" role="region" aria-label="Page content">
                             @foreach (var i in Enumerable.Range(1, 30))
                             {
                                 <div class="row" id="@(i == 20 ? "target-row" : null)">
@@ -207,7 +207,7 @@
                                  OnScrollEnd="HandleScrollEnd"
                                  OnReachedTop="HandleReachedTop"
                                  OnReachedBottom="HandleReachedBottom">
-                        <div class="page">
+                        <div class="page" tabindex="0" role="region" aria-label="Page content">
                             <div class="page-head headroom-head">Header</div>
                             <div class="page-body">
                                 @foreach (var i in Enumerable.Range(1, 40))
@@ -255,7 +255,7 @@
                                  Overscroll="overscroll"
                                  Gutter="@(stableGutter ? BitScrollbarGutter.Stable : null)"
                                  OverflowX="@(clipOverflowX ? BitOverflow.Hidden : null)">
-                        <div class="page-body">
+                        <div class="page-body" tabindex="0" role="region" aria-label="Page content">
                             <div class="row wide-row">A row wider than the shell</div>
                             @foreach (var i in Enumerable.Range(1, shortOverflowPage ? 1 : 20))
                             {
@@ -282,7 +282,7 @@
                 <br />
                 <div class="shell-box">
                     <BitAppShell Id="padding-shell" @ref="paddingShell" ScrollPadding="@paddingValue">
-                        <div class="page">
+                        <div class="page" tabindex="0" role="region" aria-label="Page content">
                             <div class="page-head">A sticky header</div>
                             <div class="page-body">
                                 @foreach (var i in Enumerable.Range(1, 30))
@@ -321,7 +321,7 @@
                                  @ref="feedShell"
                                  AutoScroll="autoScroll"
                                  PreserveScroll="preserveScroll">
-                        <div class="page-body">
+                        <div class="page-body" tabindex="0" role="region" aria-label="Page content">
                             @foreach (var message in feed)
                             {
                                 <div class="row">@message</div>
@@ -399,7 +399,7 @@
                 <br /><br />
                 <div class="shell-box">
                     <BitAppShell Id="styled-shell" Classes="shellClasses" Styles="shellStyles">
-                        <div class="page-body">
+                        <div class="page-body" tabindex="0" role="region" aria-label="Page content">
                             @foreach (var i in Enumerable.Range(1, 12))
                             {
                                 <div class="row">Row @i</div>
@@ -417,7 +417,7 @@
                 <br /><br />
                 <div class="shell-box">
                     <BitAppShell Id="rtl-shell" Dir="BitDir.Rtl" Style="@rtlInsets">
-                        <div class="page-body">
+                        <div class="page-body" tabindex="0" role="region" aria-label="محتوای صفحه">
                             @foreach (var i in Enumerable.Range(1, 12))
                             {
                                 <div class="row">سطر @i</div>

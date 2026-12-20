@@ -502,11 +502,13 @@ public partial class BitButtonGroup<[DynamicallyAccessedMembers(DynamicallyAcces
 
     protected override string RootElementClass => "bit-btg";
 
-    protected override void RegisterCssClasses()
-    {
-        ClassBuilder.Register(() => Classes?.Root);
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
 
-        ClassBuilder.Register(() => Variant switch
+    private void BuildCssClasses(BitCssParts parts)
+    {
+        parts.Add(Classes?.Root);
+
+        parts.Add(Variant switch
         {
             BitVariant.Fill => "bit-btg-fil",
             BitVariant.Outline => "bit-btg-otl",
@@ -516,28 +518,28 @@ public partial class BitButtonGroup<[DynamicallyAccessedMembers(DynamicallyAcces
 
         // Color and Size publish nothing while they are unset, which is what lets the stylesheet tell a default
         // from a choice: the public --bit-ButtonGroup-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Color(Color, "bit-btg"));
+        parts.Add(BitCssClasses.Color(Color, "bit-btg"));
 
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-btg"));
+        parts.Add(BitCssClasses.Size(Size, "bit-btg"));
 
-        ClassBuilder.Register(() => Vertical ? "bit-btg-vrt" : string.Empty);
+        parts.Add(Vertical, "bit-btg-vrt");
 
         // Read by the capture-phase key guard in BitButtonGroup.ts, which cancels the page scroll of the
         // keys this group navigates with and has to know, before the event reaches the handler below,
         // whether this group navigates at all.
-        ClassBuilder.Register(() => Navigable ? "bit-btg-nav" : string.Empty);
+        parts.Add(Navigable, "bit-btg-nav");
 
-        ClassBuilder.Register(() => FullWidth ? "bit-btg-flw" : string.Empty);
+        parts.Add(FullWidth, "bit-btg-flw");
 
-        ClassBuilder.Register(() => Justified ? "bit-btg-jst" : string.Empty);
+        parts.Add(Justified, "bit-btg-jst");
 
-        ClassBuilder.Register(() => IconOnly ? "bit-btg-ion" : string.Empty);
+        parts.Add(IconOnly, "bit-btg-ion");
 
-        ClassBuilder.Register(() => Rounded ? "bit-btg-rnd" : string.Empty);
+        parts.Add(Rounded, "bit-btg-rnd");
 
-        ClassBuilder.Register(() => Detached ? "bit-btg-dtc" : string.Empty);
+        parts.Add(Detached, "bit-btg-dtc");
 
-        ClassBuilder.Register(() => Overflow switch
+        parts.Add(Overflow switch
         {
             BitButtonGroupOverflow.Wrap => "bit-btg-wrp",
             BitButtonGroupOverflow.Scroll => "bit-btg-scr",
@@ -546,13 +548,18 @@ public partial class BitButtonGroup<[DynamicallyAccessedMembers(DynamicallyAcces
         });
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
 
         // The same public custom property a consumer can set on :root to space every detached group out
         // at once, so the parameter is that variable for one instance rather than a second knob beside it.
-        StyleBuilder.Register(() => Gap.HasValue() ? $"--bit-ButtonGroup-gap:{Gap}" : string.Empty);
+        if (Gap.HasValue())
+        {
+            parts.Add($"--bit-ButtonGroup-gap:{Gap}");
+        }
     }
 
     protected override async Task OnInitializedAsync()
@@ -1107,6 +1114,7 @@ public partial class BitButtonGroup<[DynamicallyAccessedMembers(DynamicallyAcces
         {
             classes.Add("bit-btg-fst");
         }
+
         if (index == _items.Count - 1)
         {
             classes.Add("bit-btg-lst");

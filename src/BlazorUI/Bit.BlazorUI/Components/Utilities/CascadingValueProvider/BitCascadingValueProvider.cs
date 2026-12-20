@@ -23,9 +23,6 @@ public class BitCascadingValueProvider : ComponentBase, IDisposable
 
     private static readonly RenderFragment _emptyContent = _ => { };
 
-    [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)]
-    private static readonly Type _cascadingValueType = typeof(CascadingValue<>);
-
     private static readonly ConcurrentDictionary<Type, Type> _cascadingValueTypeCache = new();
 
 
@@ -308,15 +305,14 @@ public class BitCascadingValueProvider : ComponentBase, IDisposable
         }
     }
 
-    // Unconditional, so the trimmer honours them too (a #pragma only silences the compiler's analyzer): every member of
-    // CascadingValue<> is kept through the annotated field it is built from, and every instantiation shares them.
-    [UnconditionalSuppressMessage("Trimming", "IL2073", Justification = "Every member of CascadingValue<> is kept through the annotated _cascadingValueType field, and every instantiation of it shares them.")]
-    [UnconditionalSuppressMessage("Trimming", "IL2055", Justification = "Every member of CascadingValue<> is kept through the annotated _cascadingValueType field, and every instantiation of it shares them.")]
+    // Unconditional, so the trimmer honours them too (a #pragma only silences the compiler's analyzer).
+    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(CascadingValue<>))]
+    [UnconditionalSuppressMessage("Trimming", "IL2073", Justification = "Every member of CascadingValue<> is kept by the DynamicDependency above, and every instantiation of it shares them.")]
     [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "A CascadingValue<T> over a value type nothing names statically needs code made for it at run time, which the WebAssembly interpreter and the server's JIT both make.")]
     [return: DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)]
     private static Type GetCascadingValueType(Type valueType)
     {
-        return _cascadingValueTypeCache.GetOrAdd(valueType, static type => _cascadingValueType.MakeGenericType(type));
+        return _cascadingValueTypeCache.GetOrAdd(valueType, static type => typeof(CascadingValue<>).MakeGenericType(type));
     }
 
 

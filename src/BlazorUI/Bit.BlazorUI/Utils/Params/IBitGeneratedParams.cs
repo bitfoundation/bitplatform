@@ -24,6 +24,18 @@ internal interface IBitGeneratedParams
     /// <paramref name="basis"/> when that is of the very same type, or null when the object is of a derived type.
     /// </summary>
     IBitComponentParams? MergeOver(IBitComponentParams? basis);
+
+    /// <summary>
+    /// The class-style object of the named parameter - a Classes or a Styles, a ClassStyles of the packages - merged part
+    /// by part from <paramref name="cascaded"/>, the one the params object supplies, and <paramref name="own"/>, the one
+    /// the component set itself: for a part both set, the params' class or style first and the component's after, and
+    /// a part only one of them sets as that one sets it. Null for a parameter of any other kind.
+    /// </summary>
+    /// <remarks>
+    /// It reads nothing of the params object itself, so an object of a type derived from the one it was generated for
+    /// merges the same.
+    /// </remarks>
+    object? MergeClassStyles(string name, object cascaded, object? own);
 }
 
 /// <summary>
@@ -53,4 +65,13 @@ internal static class BitParamsSnapshot
     /// or the basis' where it is unset.
     /// </summary>
     public static object? MergeAttributes(object? value, object? basisValue) => BitParamsScope.MergeAttributes(value, basisValue);
+
+    /// <summary>
+    /// One part of a merged class-style object: the part the params object supplies, then the component's own, as one
+    /// class list or one style.
+    /// </summary>
+    public static string? JoinPart(string? cascaded, string? own, bool isStyle)
+    {
+        return isStyle ? BitComponentBase.JoinStyles(cascaded, own) : BitComponentBase.JoinClasses(cascaded, own);
+    }
 }

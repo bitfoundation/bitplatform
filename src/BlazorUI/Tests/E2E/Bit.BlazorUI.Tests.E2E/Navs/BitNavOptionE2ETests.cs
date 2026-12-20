@@ -178,7 +178,7 @@ public class BitNavOptionE2ETests : E2ETestBase
         await Expect(Item("onav-icononly", "Home").Locator(".bit-nav-itx")).ToBeHiddenAsync();
         await Expect(Item("onav-icononly", "Home")).ToHaveAttributeAsync("aria-label", "Home");
         await Expect(Item("onav-icononly", "Mail").Locator(".bit-nav-itm")).ToHaveClassAsync(HasClass("bit-nav-icb"));
-        await Expect(Item("onav-icononly", "Mail")).ToHaveAttributeAsync("aria-label", "Mail (3)");
+        await Expect(Item("onav-icononly", "Mail")).ToHaveAttributeAsync("aria-label", "Mail, 3");
     }
 
     [TestMethod]

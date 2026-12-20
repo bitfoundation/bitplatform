@@ -3,6 +3,8 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace Bit.BlazorUI;
 
+internal enum BitTimePickerTimeUnit { Hour, Minute, Second }
+
 /// <summary>
 /// A BitTimePicker offers a drop-down control that's optimized for picking a single time of day using hour and minute
 /// spin buttons, with optional seconds, 12/24-hour formats, culture-aware formatting and parsing, stepping in
@@ -20,7 +22,7 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
     private string _calloutId = string.Empty;
     private string _overlayId = string.Empty;
     private string _hourInputId = string.Empty;
-    private string _timePickerId = string.Empty;
+    private string _TimePickerId => field ??= $"BitTimePicker-{UniqueId}";
     private string _errorId = string.Empty;
     private string _errorLabelId = string.Empty;
     private string _descriptionId = string.Empty;
@@ -36,11 +38,8 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
     private DotNetObjectReference<BitTimePicker> _dotnetObj = default!;
     private int? _typedDigit;
     private int _typedDigitCount;
-    private TimeUnit? _focusedUnit;
+    private BitTimePickerTimeUnit? _focusedUnit;
     private Dictionary<string, object>? _calloutHtmlAttributes;
-
-
-    private enum TimeUnit { Hour, Minute, Second }
 
 
 
@@ -102,7 +101,7 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
 
             _ = UpdateCurrentValue();
 
-            AdvanceAfterTyping(TimeUnit.Hour, typedDigit, TimeFormat == BitTimeFormat.TwelveHours ? 12 : 23);
+            AdvanceAfterTyping(BitTimePickerTimeUnit.Hour, typedDigit, TimeFormat == BitTimeFormat.TwelveHours ? 12 : 23);
         }
     }
 
@@ -130,7 +129,7 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
 
             _ = UpdateCurrentValue();
 
-            AdvanceAfterTyping(TimeUnit.Minute, typedDigit, 59);
+            AdvanceAfterTyping(BitTimePickerTimeUnit.Minute, typedDigit, 59);
         }
     }
 
@@ -994,61 +993,70 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
     // style on it until the callout is closed again.
     private bool HasFocus => _hasFocus || (IsOpen && Standalone is false);
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
         // A culture that writes right to left implies the direction of the picker as well, so a picker
         // that was given no explicit Dir still lays itself out the way its culture reads.
-        ClassBuilder.Register(() => BitCssClasses.CultureRtl(Dir, _culture));
+        parts.Add(BitCssClasses.CultureRtl(Dir, _culture));
 
         // Color and Size publish nothing while they are unset, which is what lets the stylesheet tell a default from
         // a choice: the public --bit-TimePicker-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(GetColorClass);
+        parts.Add(GetColorClass());
 
-        ClassBuilder.Register(GetSizeClass);
+        parts.Add(GetSizeClass());
 
-        ClassBuilder.Register(() => IconPlacement is BitPlacement.Start ? "bit-tpc-lic" : string.Empty);
+        parts.Add(IconPlacement is BitPlacement.Start, "bit-tpc-lic");
 
-        ClassBuilder.Register(() => Underlined ? "bit-tpc-und" : string.Empty);
+        parts.Add(Underlined, "bit-tpc-und");
 
-        ClassBuilder.Register(() => HasBorder is false ? "bit-tpc-nbd" : string.Empty);
+        parts.Add(HasBorder is false, "bit-tpc-nbd");
 
-        ClassBuilder.Register(() => Standalone ? "bit-tpc-sta" : string.Empty);
+        parts.Add(Standalone, "bit-tpc-sta");
 
-        ClassBuilder.Register(() => HasFocus ? $"bit-tpc-foc {Classes?.Focused}" : string.Empty);
+        if (HasFocus)
+        {
+            parts.Add($"bit-tpc-foc {Classes?.Focused}");
+        }
 
-        ClassBuilder.Register(() => Disabled is false && Required ? "bit-tpc-req" : string.Empty);
+        parts.Add(Disabled is false && Required, "bit-tpc-req");
 
         // A read-only picker is not a switched off one: the buttons of the callout carry the disabled
         // attribute there only to keep them from being pressed, and this class takes the look of one back
         // off them.
-        ClassBuilder.Register(() => Disabled is false && ReadOnly ? "bit-tpc-rdl" : string.Empty);
+        parts.Add(Disabled is false && ReadOnly, "bit-tpc-rdl");
     }
 
-    protected override void RegisterCssStyles()
-    {
-        StyleBuilder.Register(() => Styles?.Root);
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
 
-        StyleBuilder.Register(() => HasFocus ? Styles?.Focused : string.Empty);
+    private void BuildCssStyle(BitCssParts parts)
+    {
+        parts.Add(Styles?.Root);
+
+        if (HasFocus)
+        {
+            parts.Add(Styles?.Focused);
+        }
     }
 
     protected override void OnInitialized()
     {
-        _timePickerId = $"BitTimePicker-{UniqueId}";
-        _labelId = $"{_timePickerId}-label";
-        _inputId = $"{_timePickerId}-input";
-        _headerId = $"{_timePickerId}-header";
-        _footerId = $"{_timePickerId}-footer";
-        _calloutId = $"{_timePickerId}-callout";
-        _overlayId = $"{_timePickerId}-overlay";
-        _hourInputId = $"{_timePickerId}-hour-input";
-        _errorId = $"{_timePickerId}-error";
-        _errorLabelId = $"{_timePickerId}-error-label";
-        _descriptionId = $"{_timePickerId}-description";
-        _ariaDescriptionId = $"{_timePickerId}-aria-description";
-        _prefixId = $"{_timePickerId}-prefix";
-        _suffixId = $"{_timePickerId}-suffix";
+        _labelId = $"{_TimePickerId}-label";
+        _inputId = $"{_TimePickerId}-input";
+        _headerId = $"{_TimePickerId}-header";
+        _footerId = $"{_TimePickerId}-footer";
+        _calloutId = $"{_TimePickerId}-callout";
+        _overlayId = $"{_TimePickerId}-overlay";
+        _hourInputId = $"{_TimePickerId}-hour-input";
+        _errorId = $"{_TimePickerId}-error";
+        _errorLabelId = $"{_TimePickerId}-error-label";
+        _descriptionId = $"{_TimePickerId}-description";
+        _ariaDescriptionId = $"{_TimePickerId}-aria-description";
+        _prefixId = $"{_TimePickerId}-prefix";
+        _suffixId = $"{_TimePickerId}-suffix";
 
         SetDefaultValue();
 
@@ -1259,7 +1267,7 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
 
         await _js.BitCalloutToggleCallout(
             dotnetObj: _dotnetObj,
-            componentId: _timePickerId,
+            componentId: _TimePickerId,
             component: null,
             calloutId: _calloutId,
             callout: null,
@@ -1382,7 +1390,7 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
     // a larger move of several steps, and Home and End jump to the ends of what can be selected. Enter takes
     // the time that is on the inputs and puts the focus back on the field, the way a dialog is accepted rather
     // than dismissed.
-    private async Task HandleOnTimeInputKeyDown(KeyboardEventArgs e, TimeUnit unit)
+    private async Task HandleOnTimeInputKeyDown(KeyboardEventArgs e, BitTimePickerTimeUnit unit)
     {
         // Recorded before anything is awaited, so it is in place by the time the input event of the same key
         // reaches the setter of the part.
@@ -1462,13 +1470,13 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
 
     // The first or the last value the unit can be set to, which is the first one its predicate accepts from
     // either end of the clock face; the bounds are applied by the update that follows.
-    private async Task MoveToEdge(TimeUnit unit, bool first)
+    private async Task MoveToEdge(BitTimePickerTimeUnit unit, bool first)
     {
         SeedFromStartingValue();
 
         switch (unit)
         {
-            case TimeUnit.Hour:
+            case BitTimePickerTimeUnit.Hour:
                 // In the 12-hour format the ends of the hour input are the ends of the half of the day it
                 // is in, so Home and End do not carry a morning time into the afternoon.
                 if (TimeFormat == BitTimeFormat.TwelveHours)
@@ -1494,7 +1502,7 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
                 }
                 break;
 
-            case TimeUnit.Minute:
+            case BitTimePickerTimeUnit.Minute:
                 var minute = BitTimeSteps.FindAllowedFrom(first ? 0 : 59, first, 60, IsMinuteAllowed);
                 if (minute.HasValue is false)
                 {
@@ -1504,7 +1512,7 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
                 _minute = minute;
                 break;
 
-            case TimeUnit.Second:
+            case BitTimePickerTimeUnit.Second:
                 var second = BitTimeSteps.FindAllowedFrom(first ? 0 : 59, first, 60, IsSecondAllowed);
                 if (second.HasValue is false)
                 {
@@ -1745,16 +1753,16 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
         return _hour.Value < 12; // am is 00:00 to 11:59
     }
 
-    private void HandleOnHourFocus() => HandleOnTimeInputFocus(TimeUnit.Hour);
+    private void HandleOnHourFocus() => HandleOnTimeInputFocus(BitTimePickerTimeUnit.Hour);
 
-    private void HandleOnMinuteFocus() => HandleOnTimeInputFocus(TimeUnit.Minute);
+    private void HandleOnMinuteFocus() => HandleOnTimeInputFocus(BitTimePickerTimeUnit.Minute);
 
-    private void HandleOnSecondFocus() => HandleOnTimeInputFocus(TimeUnit.Second);
+    private void HandleOnSecondFocus() => HandleOnTimeInputFocus(BitTimePickerTimeUnit.Second);
 
     // Every input starts its own run of digits, however it was reached - by Tab, by the pointer, or by the
     // advance of the one before it. Its text is selected by the script as the focus lands (see TimePicker.ts)
     // rather than from here a round trip later, when the focus may already have moved on.
-    private void HandleOnTimeInputFocus(TimeUnit unit)
+    private void HandleOnTimeInputFocus(BitTimePickerTimeUnit unit)
     {
         _focusedUnit = unit;
         _typedDigitCount = 0;
@@ -1777,7 +1785,7 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
 
     // A part is complete once another digit could not extend it: after its second digit, or after a first one
     // that no second could keep in range - a 3 in the hour of a 24-hour picker is already 03.
-    private void AdvanceAfterTyping(TimeUnit unit, int? typedDigit, int max)
+    private void AdvanceAfterTyping(BitTimePickerTimeUnit unit, int? typedDigit, int max)
     {
         if (AutoAdvance is false || typedDigit.HasValue is false) return;
 
@@ -1789,8 +1797,8 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
 
         ElementReference? next = unit switch
         {
-            TimeUnit.Hour => _inputMinuteRef,
-            TimeUnit.Minute when ShowSeconds => _inputSecondRef,
+            BitTimePickerTimeUnit.Hour => _inputMinuteRef,
+            BitTimePickerTimeUnit.Minute when ShowSeconds => _inputSecondRef,
             _ => null
         };
 
@@ -1806,7 +1814,7 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
         await input.FocusSafelyAsync();
     }
 
-    private async Task HandleOnTimeInputWheel(WheelEventArgs e, TimeUnit unit)
+    private async Task HandleOnTimeInputWheel(WheelEventArgs e, BitTimePickerTimeUnit unit)
     {
         if (IsWheelSpinEnabled is false) return;
 
@@ -1829,7 +1837,7 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
     // How many steps PageUp and PageDown move a time input by: the larger move of the spin button pattern.
     private const int PAGE_STEPS = 5;
 
-    private async Task ChangeTime(bool isNext, TimeUnit unit, int steps = 1)
+    private async Task ChangeTime(bool isNext, BitTimePickerTimeUnit unit, int steps = 1)
     {
         SeedFromStartingValue();
 
@@ -1837,15 +1845,15 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
         {
             switch (unit)
             {
-                case TimeUnit.Hour:
+                case BitTimePickerTimeUnit.Hour:
                     _hour = BitTimeSteps.StepToAllowed(_hour, isNext, 24, IsHourAllowed) ?? _hour;
                     break;
 
-                case TimeUnit.Minute:
+                case BitTimePickerTimeUnit.Minute:
                     _minute = BitTimeSteps.StepToAllowed(_minute, isNext, 60, IsMinuteAllowed) ?? _minute;
                     break;
 
-                case TimeUnit.Second:
+                case BitTimePickerTimeUnit.Second:
                     _second = BitTimeSteps.StepToAllowed(_second, isNext, 60, IsSecondAllowed) ?? _second;
                     break;
             }
@@ -2001,7 +2009,7 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
         return BitTimeSteps.FindNearestAllowed(value, range, isAllowed);
     }
 
-    private async Task HandleOnPointerDown(bool isNext, TimeUnit unit)
+    private async Task HandleOnPointerDown(bool isNext, BitTimePickerTimeUnit unit)
     {
         if (IsInteractive is false) return;
 
@@ -2019,7 +2027,7 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
     // The keyboard fires no pointer events on a button, only the click - which a pointer press also fires
     // after it has already stepped once and started the press-and-hold. A keyboard "click" is told apart by
     // its detail of zero, so each source steps exactly once.
-    private async Task HandleOnSpinClick(MouseEventArgs e, bool isNext, TimeUnit unit)
+    private async Task HandleOnSpinClick(MouseEventArgs e, bool isNext, BitTimePickerTimeUnit unit)
     {
         if (e.Detail != 0) return;
         if (IsInteractive is false) return;
@@ -2030,7 +2038,7 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
     // A loop rather than a call that ends in another one of itself: a button held for a few seconds is
     // hundreds of ticks, and every one of them would otherwise leave a frame of its own alive until the whole
     // chain unwinds at the end of the press.
-    private async Task ContinuousChangeTime(bool isNext, TimeUnit unit, CancellationToken token)
+    private async Task ContinuousChangeTime(bool isNext, BitTimePickerTimeUnit unit, CancellationToken token)
     {
         while (token.IsCancellationRequested is false && IsDisposed is false)
         {
@@ -2063,10 +2071,10 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
         }
     }
 
-    private int? GetTimePart(TimeUnit unit) => unit switch
+    private int? GetTimePart(BitTimePickerTimeUnit unit) => unit switch
     {
-        TimeUnit.Hour => _hour,
-        TimeUnit.Minute => _minute,
+        BitTimePickerTimeUnit.Hour => _hour,
+        BitTimePickerTimeUnit.Minute => _minute,
         _ => _second
     };
 

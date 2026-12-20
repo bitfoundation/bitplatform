@@ -119,7 +119,7 @@
                                 var extension = ExtensionPanels.FirstOrDefault(p => p.Id == Ui.ActivePanelId);
                                 if (extension is not null)
                                 {
-                                    <div class="bev-scroll" style="flex:1"><DynamicComponent Type="extension.ComponentType" /></div>
+                                    <div class="bev-scroll" style="flex:1">@RenderPanel(extension)</div>
                                 }
                                 else
                                 {

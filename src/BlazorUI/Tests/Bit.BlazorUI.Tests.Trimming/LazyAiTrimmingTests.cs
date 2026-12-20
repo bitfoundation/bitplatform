@@ -94,6 +94,9 @@ public sealed class LazyAiTrimmingTests
         await page.GetByRole(AriaRole.Link, new() { Name = "Open the chat" }).ClickAsync();
         await session.WaitForAsync("() => !!document.querySelector('#chat-ready .bit-aicht')", "The chat did not open");
 
+        // The params object the app's BitParams lists by its name alone is made once the chat asks for it.
+        Assert.AreEqual(1, await page.Locator("#chat-ready .bit-aicht.app-chat").CountAsync(), "The chat did not take the params object the app's BitParams makes for it.");
+
         foreach (var assembly in new[] { "Bit.BlazorUI.AI", "Bit.BlazorUI.AI.Core" })
         {
             var file = "/_framework/" + Path.GetFileName(RequireFrameworkAssembly(Published, assembly));

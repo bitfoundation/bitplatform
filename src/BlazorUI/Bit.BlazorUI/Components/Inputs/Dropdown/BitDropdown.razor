@@ -2,6 +2,7 @@
 @inherits BitInputBase<TValue>
 @typeparam TItem
 @typeparam TValue
+@using System.Diagnostics.CodeAnalysis
 
 @{
     var chipsRemoveIconCss = BitIconInfo.From(ChipsRemoveIcon, ChipsRemoveIconName ?? "Cancel")?.GetCssClasses();
@@ -100,10 +101,10 @@
 @* aria-owns is a list of ids, so one the page splatted on is kept beside the popup's rather than replaced by it or
    removed by the null written while the popup is closed (see BitComponentBase.GetSplattedAttribute). *@
 <div @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()"
+     dir="@Dir.ToHtmlDir()"
      aria-owns="@JoinTokenLists(GetSplattedAttribute("aria-owns"), IsOpen ? _scrollContainerId : null)">
     @if (LabelTemplate is not null)
     {
@@ -135,7 +136,7 @@
          @onfocusin="HandleOnFocusIn"
          @onfocusout="HandleOnFocusOut"
          title="@Title"
-         id="@_dropdownId"
+         id="@_DropdownId"
          style="@Styles?.Container"
          class="bit-drp-wrp @Classes?.Container"
          role="@(comboboxOnField ? "combobox" : null)"
@@ -495,7 +496,7 @@
 <div @onkeydown="HandleOnCalloutKeyDown"
      id="@_calloutId"
      tabindex="0"
-     dir="@Dir?.ToString().ToLower()"
+     dir="@Dir.ToHtmlDir()"
      style="@Styles?.Callout"
      class="@GetCalloutCssClasses()">
 
@@ -735,34 +736,7 @@
         }
         else if (Virtualize)
         {
-            if (ItemsProvider is null)
-            {
-                <Virtualize Items="GetDisplayItems()"
-                            ItemSize="ItemSize"
-                            OverscanCount="OverscanCount"
-                            Placeholder="VirtualizePlaceholder">
-                    <ItemContent Context="item">
-                        <_BitDropdownItem Item="item" Dropdown="this" ItemCheckIconCss="@itemCheckIconCss" />
-                    </ItemContent>
-                    <EmptyContent>
-                        @emptyContent
-                    </EmptyContent>
-                </Virtualize>
-            }
-            else
-            {
-                <Virtualize @ref="_virtualizeElement"
-                            OverscanCount="OverscanCount"
-                            Placeholder="VirtualizePlaceholder"
-                            ItemsProvider="InternalItemsProvider">
-                    <ItemContent Context="item">
-                        <_BitDropdownItem Item="item" Dropdown="this" ItemCheckIconCss="@itemCheckIconCss" />
-                    </ItemContent>
-                    <EmptyContent>
-                        @emptyContent
-                    </EmptyContent>
-                </Virtualize>
-            }
+            @RenderVirtualizedItems(itemCheckIconCss, emptyContent)
         }
         else if ((Options ?? ChildContent) is not null)
         {
@@ -798,3 +772,39 @@
 
 </div>
 
+@code {
+    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = BitVirtualizeTrimming.Justification)]
+    private RenderFragment RenderVirtualizedItems(string? itemCheckIconCss, RenderFragment emptyContent) => __builder =>
+    {
+        if (ItemsProvider is null)
+        {
+            <Virtualize TItem="TItem"
+                        Items="GetDisplayItems()"
+                        ItemSize="ItemSize"
+                        OverscanCount="OverscanCount"
+                        Placeholder="VirtualizePlaceholder">
+                <ItemContent Context="item">
+                    <_BitDropdownItem Item="item" Dropdown="this" ItemCheckIconCss="@itemCheckIconCss" />
+                </ItemContent>
+                <EmptyContent>
+                    @emptyContent
+                </EmptyContent>
+            </Virtualize>
+        }
+        else
+        {
+            <Virtualize TItem="TItem"
+                        @ref="_virtualizeElement"
+                        OverscanCount="OverscanCount"
+                        Placeholder="VirtualizePlaceholder"
+                        ItemsProvider="InternalItemsProvider">
+                <ItemContent Context="item">
+                    <_BitDropdownItem Item="item" Dropdown="this" ItemCheckIconCss="@itemCheckIconCss" />
+                </ItemContent>
+                <EmptyContent>
+                    @emptyContent
+                </EmptyContent>
+            </Virtualize>
+        }
+    };
+}

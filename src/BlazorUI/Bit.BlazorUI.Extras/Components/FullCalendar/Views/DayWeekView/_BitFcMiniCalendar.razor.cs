@@ -16,7 +16,7 @@ public partial class _BitFcMiniCalendar
     private string? _lastSyncedCultureName;
     private Type? _lastSyncedCalendarType;
 
-    private readonly string _gridId = "bit-bfc-mini-cal-" + Guid.NewGuid().ToString("N");
+    private readonly string _gridId = "bit-bfc-mini-cal-" + BitShortId.NewId();
     private string _titleId => $"{_gridId}-title";
 
     // Roving tabindex: the mini calendar is a single tab stop the arrow keys walk, rather than one

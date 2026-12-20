@@ -148,6 +148,28 @@ public partial class BitErrorBoundaryTests
     }
 
     [TestMethod]
+    public void BitErrorBoundaryShouldMergeItsOwnClassesAndStylesWithTheCascadedOnesPartByPart()
+    {
+        var component = RenderInBitParams(new BitErrorBoundaryParams
+        {
+            Classes = new() { Root = "cascaded-root", Title = "cascaded-title" },
+            Styles = new() { Title = "color: red;" },
+        },
+        (nameof(BitErrorBoundary.Classes), new BitErrorBoundaryClassStyles { Root = "own-root" }),
+        (nameof(BitErrorBoundary.Styles), new BitErrorBoundaryClassStyles { Title = "margin: 0" }));
+
+        component.Render();
+
+        var errorRoot = component.Find(".bit-erb");
+        var title = component.Find(".bit-erb-ttl");
+
+        StringAssert.Contains(errorRoot.GetAttribute("class"), "cascaded-root own-root");
+        Assert.AreEqual(1, errorRoot.ClassList.Count(c => c == "cascaded-root"));
+        Assert.IsTrue(title.ClassList.Contains("cascaded-title"));
+        StringAssert.Contains(title.GetAttribute("style"), "color: red; margin: 0");
+    }
+
+    [TestMethod]
     public void BitErrorBoundaryDirectParametersShouldOverrideCascadingParameters()
     {
         var component = RenderInBitParams(new BitErrorBoundaryParams

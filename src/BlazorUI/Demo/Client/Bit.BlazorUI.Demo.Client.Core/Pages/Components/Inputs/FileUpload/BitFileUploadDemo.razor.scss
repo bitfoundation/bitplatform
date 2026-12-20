@@ -55,13 +55,13 @@
     .custom-class {
         padding: 0.5rem;
         border-radius: 0.25rem;
-        border: 2px dashed mediumseagreen;
+        border: 2px dashed #2a7a50;
     }
 
     .custom-label {
         color: white;
-        border-color: mediumseagreen;
-        background-color: mediumseagreen;
+        border-color: #2a7a50;
+        background-color: #2a7a50;
     }
 
     .custom-dragging {
@@ -69,17 +69,17 @@
     }
 
     .custom-item {
-        border-color: mediumseagreen;
+        border-color: #2a7a50;
     }
 
     .custom-remove {
         color: white;
-        background-color: mediumseagreen;
+        background-color: #2a7a50;
     }
 
     .custom-drop-zone .browse-file {
         border-style: dashed;
-        border-color: #0072CE;
+        border-color: #0067BD;
         background-color: #eaf4fd;
     }
 
@@ -114,19 +114,19 @@
     justify-content: center;
 
     i {
-        color: #0072CE;
+        color: #0067BD;
         font-size: 24px;
         font-weight: 700;
     }
 
     strong {
-        color: #0072CE;
+        color: #0067BD;
     }
 }
 
 .browse-file-footer {
     display: flex;
-    color: #78787D;
+    color: #6A6A6F;
     font-size: 12px;
     align-items: center;
     flex-direction: column;
@@ -204,7 +204,7 @@
     }
 
     .upload-ico {
-        color: #0072CE;
+        color: #0067BD;
     }
 
     .remove-ico {
@@ -222,7 +222,7 @@
 
 .file-info-progressbar {
     height: 2px;
-    background-color: #0072CE;
+    background-color: #0067BD;
     transition: width 0.15s linear 0s;
 }
 
@@ -237,6 +237,6 @@
 }
 
 .file-list-footer {
-    color: #78787D;
+    color: #6A6A6F;
     font-size: 12px;
 }

@@ -5,10 +5,10 @@
 {
     <div @ref="RootElement"
          @attributes="DisabledAwareHtmlAttributes"
-         id="@_Id"
+         id="@_RootId"
          style="@StyleBuilder.Value"
          class="@ClassBuilder.Value"
-         dir="@Dir?.ToString().ToLower()">
+         dir="@Dir.ToHtmlDir()">
         <BitButton IconName="Down"
                    OnClick="HandleOnClick"
                    Disabled="Disabled"

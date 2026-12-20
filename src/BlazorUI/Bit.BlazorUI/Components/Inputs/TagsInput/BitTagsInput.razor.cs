@@ -30,16 +30,16 @@ public partial class BitTagsInput : BitInputBase<ICollection<string>?>
 
     private bool _hasFocus;
     private string _inputText = string.Empty;
-    private string _inputId = string.Empty;
-    private string _labelId = string.Empty;
-    private string _listId = string.Empty;
-    private string _tagsId = string.Empty;
-    private string _hintId = string.Empty;
-    private string _fixedHintId = string.Empty;
-    private string _countId = string.Empty;
-    private string _prefixId = string.Empty;
-    private string _suffixId = string.Empty;
-    private string _descriptionId = string.Empty;
+    private string _InputId => field ??= $"BitTagsInput-{UniqueId}-input";
+    private string _LabelId => field ??= $"BitTagsInput-{UniqueId}-label";
+    private string _ListId => field ??= $"BitTagsInput-{UniqueId}-list";
+    private string _TagsId => field ??= $"BitTagsInput-{UniqueId}-tags";
+    private string _HintId => field ??= $"BitTagsInput-{UniqueId}-hint";
+    private string _FixedHintId => field ??= $"BitTagsInput-{UniqueId}-fixed-hint";
+    private string _CountId => field ??= $"BitTagsInput-{UniqueId}-count";
+    private string _PrefixId => field ??= $"BitTagsInput-{UniqueId}-prefix";
+    private string _SuffixId => field ??= $"BitTagsInput-{UniqueId}-suffix";
+    private string _DescriptionId => field ??= $"BitTagsInput-{UniqueId}-description";
     private bool _tagsExpanded;
     private string? _separatorsJson;
     private string[] _separators = _emptySeparators;
@@ -1094,11 +1094,13 @@ public partial class BitTagsInput : BitInputBase<ICollection<string>?>
 
     protected override string RootElementClass => "bit-tgi";
 
-    protected override void RegisterCssClasses()
-    {
-        ClassBuilder.Register(() => Classes?.Root);
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
 
-        ClassBuilder.Register(() => Variant switch
+    private void BuildCssClasses(BitCssParts parts)
+    {
+        parts.Add(Classes?.Root);
+
+        parts.Add(Variant switch
         {
             BitVariant.Fill => "bit-tgi-fil",
             BitVariant.Outline => "bit-tgi-otl",
@@ -1106,7 +1108,7 @@ public partial class BitTagsInput : BitInputBase<ICollection<string>?>
             _ => "bit-tgi-otl"
         });
 
-        ClassBuilder.Register(() => TagVariant switch
+        parts.Add(TagVariant switch
         {
             BitVariant.Fill => "bit-tgi-tgf",
             BitVariant.Outline => "bit-tgi-tgo",
@@ -1116,47 +1118,44 @@ public partial class BitTagsInput : BitInputBase<ICollection<string>?>
 
         // Color and Size publish nothing while they are unset, which is what lets the stylesheet tell a default
         // from a choice: the public --bit-TagsInput-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Color(Color, "bit-tgi"));
+        parts.Add(BitCssClasses.Color(Color, "bit-tgi"));
 
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-tgi"));
+        parts.Add(BitCssClasses.Size(Size, "bit-tgi"));
 
-        ClassBuilder.Register(() => NoBorder ? "bit-tgi-nbd" : string.Empty);
+        parts.Add(NoBorder, "bit-tgi-nbd");
 
-        ClassBuilder.Register(() => ReadOnly ? "bit-tgi-rdl" : string.Empty);
+        parts.Add(ReadOnly, "bit-tgi-rdl");
 
         // The rejection stands until the user does something about it, so it is a class of the field
         // rather than a flash: a mark that has already gone by the time the eye reaches the field says
         // no more than no mark at all.
-        ClassBuilder.Register(() => _invalidReason != BitTagsInputInvalidReason.None ? "bit-tgi-rjd" : string.Empty);
+        parts.Add(_invalidReason != BitTagsInputInvalidReason.None, "bit-tgi-rjd");
 
-        ClassBuilder.Register(() => Disabled is false && Required && (Label.HasValue() || LabelTemplate is not null) ? "bit-tgi-req" : string.Empty);
+        parts.Add(Disabled is false && Required && (Label.HasValue() || LabelTemplate is not null), "bit-tgi-req");
 
-        ClassBuilder.Register(() => _hasFocus ? $"bit-tgi-fcs {Classes?.Focused}" : string.Empty);
+        if (_hasFocus)
+        {
+            parts.Add($"bit-tgi-fcs {Classes?.Focused}");
+        }
 
         // While a tag is carried, every other chip is a place to put it down, which is what the field says
         // through this class rather than through a style on each of them.
-        ClassBuilder.Register(() => _pickedUpTagIndex >= 0 ? "bit-tgi-pck" : string.Empty);
+        parts.Add(_pickedUpTagIndex >= 0, "bit-tgi-pck");
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
-        StyleBuilder.Register(() => _hasFocus ? Styles?.Focused : string.Empty);
+        parts.Add(Styles?.Root);
+        if (_hasFocus)
+        {
+            parts.Add(Styles?.Focused);
+        }
     }
 
     protected override async Task OnInitializedAsync()
     {
-        _inputId = $"BitTagsInput-{UniqueId}-input";
-        _labelId = $"BitTagsInput-{UniqueId}-label";
-        _listId = $"BitTagsInput-{UniqueId}-list";
-        _tagsId = $"BitTagsInput-{UniqueId}-tags";
-        _hintId = $"BitTagsInput-{UniqueId}-hint";
-        _fixedHintId = $"BitTagsInput-{UniqueId}-fixed-hint";
-        _countId = $"BitTagsInput-{UniqueId}-count";
-        _prefixId = $"BitTagsInput-{UniqueId}-prefix";
-        _suffixId = $"BitTagsInput-{UniqueId}-suffix";
-        _descriptionId = $"BitTagsInput-{UniqueId}-description";
-
         SetDefaultValue();
 
         _dotnetObj = DotNetObjectReference.Create(this);
@@ -1622,7 +1621,7 @@ public partial class BitTagsInput : BitInputBase<ICollection<string>?>
     /// </summary>
     private string? GetLabelledBy(bool hasLabel)
     {
-        if (hasLabel) return _labelId;
+        if (hasLabel) return _LabelId;
 
         return InputHtmlAttributes is not null && InputHtmlAttributes.TryGetValue("aria-labelledby", out var value)
             ? value?.ToString()
@@ -1663,10 +1662,10 @@ public partial class BitTagsInput : BitInputBase<ICollection<string>?>
         var ids = string.Join(' ', new[]
         {
             custom,
-            HasAffixText(Prefix, PrefixTemplate) ? _prefixId : null,
-            HasAffixText(Suffix, SuffixTemplate) ? _suffixId : null,
-            hasDescription ? _descriptionId : null,
-            hasCount ? _countId : null
+            HasAffixText(Prefix, PrefixTemplate) ? _PrefixId : null,
+            HasAffixText(Suffix, SuffixTemplate) ? _SuffixId : null,
+            hasDescription ? _DescriptionId : null,
+            hasCount ? _CountId : null
         }.Where(i => i.HasValue()));
 
         return ids.HasValue() ? ids : null;

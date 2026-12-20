@@ -240,14 +240,14 @@ internal static class BevToolsActivityObserver
     /// </summary>
     internal static (bool ActivitySource, bool Metrics) ResolveFrameworkServices(IServiceProvider services)
     {
-        return (Resolve("Microsoft.AspNetCore.Components.ComponentsActivitySource"), Resolve("Microsoft.AspNetCore.Components.ComponentsMetrics"));
+        return (Resolve(static () => Type.GetType("Microsoft.AspNetCore.Components.ComponentsActivitySource, Microsoft.AspNetCore.Components", throwOnError: false)),
+            Resolve(static () => Type.GetType("Microsoft.AspNetCore.Components.ComponentsMetrics, Microsoft.AspNetCore.Components", throwOnError: false)));
 
-        bool Resolve(string typeName)
+        bool Resolve(Func<Type?> serviceType)
         {
             try
             {
-                var type = Type.GetType(typeName + ", Microsoft.AspNetCore.Components", throwOnError: false);
-                return type is not null && services.GetService(type) is not null;
+                return serviceType() is { } type && services.GetService(type) is not null;
             }
             catch
             {

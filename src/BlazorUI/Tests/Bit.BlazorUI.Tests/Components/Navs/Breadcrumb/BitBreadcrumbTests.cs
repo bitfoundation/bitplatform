@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Bunit;
+using static Bit.BlazorUI.Tests.JsJson;
 
 namespace Bit.BlazorUI.Tests.Components.Navs.Breadcrumb;
 
@@ -335,7 +336,7 @@ public class BitBreadcrumbTests : BunitTestContext
 
         // The arguments of Callouts.toggle, in order: dotnetObj, componentId, component, calloutId, callout,
         // overlayId, isCalloutOpen, responsiveMode, ...
-        Assert.AreEqual(expected, toggle.Arguments[7]);
+        Assert.AreEqual((int)expected, toggle.Arguments[7]);
     }
 
     [TestMethod]
@@ -2622,8 +2623,8 @@ public class BitBreadcrumbTests : BunitTestContext
     [TestMethod]
     public void BitBreadcrumbShouldApplyCascadedAutoCollapse()
     {
-        var handler = Context.JSInterop.Setup<BitOverflowMetrics?>("BitBlazorUI.Utils.getOverflowMetrics", _ => true);
-        handler.SetResult(new BitOverflowMetrics { Available = 150, Content = 460, Widths = [100, 20, 100, 20, 100, 20, 100] });
+        var handler = Context.JSInterop.Setup<JsonElement>("BitBlazorUI.Utils.getOverflowMetrics", _ => true);
+        handler.SetResult(Json(new BitOverflowMetrics { Available = 150, Content = 460, Widths = [100, 20, 100, 20, 100, 20, 100] }));
 
         var component = RenderComponent<BitParams>(parameters =>
         {

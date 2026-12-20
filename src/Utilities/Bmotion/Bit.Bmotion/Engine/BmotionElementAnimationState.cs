@@ -386,13 +386,17 @@ internal sealed class BmotionElementAnimationState
     public void AnimateTo(
         Dictionary<string, object?> values,
         BmotionTransitionConfig? transition,
-        TaskCompletionSource<bool>? completionSource = null)
+        TaskCompletionSource<bool>? completionSource = null,
+        long? handoffAsOfMs = null)
     {
         // Cheap scan for any non-null target (no allocation).
         bool any = false;
         foreach (var v in values.Values)
             if (v != null) { any = true; break; }
         if (!any) { completionSource?.TrySetResult(true); return; }
+
+        // When this animation was started, for the velocities it takes over (see HandoffVelocity).
+        long asOfMs = handoffAsOfMs ?? Environment.TickCount64;
 
         // Without a frame loop an inertia can't coast, but it still has a resting place: land there
         // at once (snapped and clamped) rather than staying wherever it was released.
@@ -436,7 +440,7 @@ internal sealed class BmotionElementAnimationState
                 if (doubleFrames.Length >= 2)
                     CreateNumericKeyframesDriver(key, doubleFrames, perKey);
                 else if (doubleFrames.Length == 1)
-                    CreateNumericDriver(key, doubleFrames[0], perKey);
+                    CreateNumericDriver(key, doubleFrames[0], perKey, asOfMs);
             }
             else if (IsColorProp(key) && TryGetStringArray(value, out string[]? strFrames))
             {
@@ -466,7 +470,7 @@ internal sealed class BmotionElementAnimationState
                 }
             }
             else if (TryConvertToDouble(value, out double numeric))
-                CreateNumericDriver(key, numeric, perKey);
+                CreateNumericDriver(key, numeric, perKey, asOfMs);
             // else: an unconvertible value (e.g. an arbitrary object in a user Keyframes dict) is
             // skipped rather than throwing - a bad value can't take down the init / event path.
 
@@ -1178,7 +1182,7 @@ internal sealed class BmotionElementAnimationState
         return claimed;
     }
 
-    private void CreateNumericDriver(string key, double toValue, BmotionTransitionConfig config)
+    private void CreateNumericDriver(string key, double toValue, BmotionTransitionConfig config, long handoffAsOfMs)
     {
         bool isTransform = BmotionTransformComposer.IsTransformProp(key);
         double from = isTransform
@@ -1196,7 +1200,7 @@ internal sealed class BmotionElementAnimationState
             apply = v => { inner(v); onUpdate(v); };
         }
 
-        config = WithInheritedVelocity(key, config);
+        config = WithInheritedVelocity(key, config, handoffAsOfMs);
         IBmotionAnimationDriver driver = config.Type switch
         {
             BmotionTransitionType.Spring  => new BmotionSpringDriver(from, toValue, config, apply),
@@ -1324,21 +1328,25 @@ internal sealed class BmotionElementAnimationState
 
     /// <summary>
     /// The velocity the animation <paramref name="key"/> was just taken from handed over - an interrupted driver or
-    /// compositor animation - or 0 when there is none, or it was handed over too long ago to still be moving.
+    /// compositor animation - or 0 when there is none, or it was handed over too long before
+    /// <paramref name="asOfMs"/> to still be moving. <paramref name="asOfMs"/> is when the animation taking the key
+    /// over was started (<see cref="Environment.TickCount64"/>), so the time spent building it - recording a spring on
+    /// a slow device can outlast the window - doesn't start it from rest.
     /// </summary>
-    internal double HandoffVelocity(string key)
-        => _handoff.TryGetValue(key, out var h) && Environment.TickCount64 - h.AtMs <= HandoffWindowMs ? h.Velocity : 0;
+    internal double HandoffVelocity(string key, long asOfMs)
+        => _handoff.TryGetValue(key, out var h) && asOfMs - h.AtMs <= HandoffWindowMs ? h.Velocity : 0;
 
     /// <summary>
     /// What a spring starting on <paramref name="key"/> plays with: an authored velocity wins; otherwise one that
     /// doesn't repeat inherits the velocity of the animation it replaces (motion.dev semantics), so retargeting a
-    /// moving element bends its path instead of stopping it dead.
+    /// moving element bends its path instead of stopping it dead. <paramref name="asOfMs"/> is when that spring was
+    /// started (see <see cref="HandoffVelocity"/>).
     /// </summary>
-    internal BmotionTransitionConfig WithInheritedVelocity(string key, BmotionTransitionConfig config)
+    internal BmotionTransitionConfig WithInheritedVelocity(string key, BmotionTransitionConfig config, long asOfMs)
     {
         if (config.Type != BmotionTransitionType.Spring || config.Velocity != 0) return config;
         if (config.IsInfiniteRepeat || config.Repeat > 0) return config;
-        double velocity = HandoffVelocity(key);
+        double velocity = HandoffVelocity(key, asOfMs);
         if (velocity == 0) return config;
         var inherited = config.Clone();
         inherited.Velocity = velocity;
@@ -1587,6 +1595,13 @@ internal sealed class BmotionElementAnimationState
         // A recorded (sampled) animation is the same shape with a linear Progress: one frame per tick.
         public Dictionary<string, double[]>? Frames { get; init; }
 
+        // The offset of each entry of Frames, ascending from 0 to 1, when they aren't uniform: the author's own keyframe
+        // times, which the browser plays as the keyframes' offsets. Null for uniformly spaced frames.
+        public double[]? FrameTimes { get; init; }
+
+        /// <summary>What <paramref name="frames"/> (one of <see cref="Frames"/>) shows at eased progress <paramref name="p"/>, as the browser interpolates them.</summary>
+        internal double FrameValue(double[] frames, double p) => FrameTimes is { } times ? KeyframeLerp(frames, times, p) : KeyframeLerp(frames, p);
+
         /// <summary>
         /// The string-valued keys (colours, lengths, filters, ...): the value each shows at a progress (the same
         /// eased progress the numeric keys are sampled at), and the authored value it ends on.
@@ -1632,6 +1647,21 @@ internal sealed class BmotionElementAnimationState
             int i = (int)pos;
             if (i >= frames.Length - 1) return frames[^1];
             return frames[i] + (frames[i + 1] - frames[i]) * (pos - i);
+        }
+
+        /// <summary>
+        /// Linear interpolation across keyframes at the ascending offsets <paramref name="times"/> (from 0 to 1) at progress
+        /// <paramref name="p"/>. Where two keyframes share an offset the later one is shown from it on, as in the browser.
+        /// </summary>
+        internal static double KeyframeLerp(double[] frames, double[] times, double p)
+        {
+            if (frames.Length == 1) return frames[0];
+            p = Math.Clamp(p, 0, 1);
+            if (p >= times[^1]) return frames[^1];
+            int i = 0;
+            while (i < frames.Length - 2 && p >= times[i + 1]) i++;
+            double span = times[i + 1] - times[i];
+            return span > 0 ? frames[i] + ((frames[i + 1] - frames[i]) * ((p - times[i]) / span)) : frames[i + 1];
         }
 
         public bool AnimatesTransform
@@ -1717,7 +1747,7 @@ internal sealed class BmotionElementAnimationState
             var (from, to) = Values[key];
             var (progress, _) = SampleAtPlayed(playedMs);
             return Frames != null && Frames.TryGetValue(key, out var frames)
-                ? KeyframeLerp(frames, progress)
+                ? FrameValue(frames, progress)
                 : from + ((to - from) * progress);
         }
 
@@ -2043,7 +2073,7 @@ internal sealed class BmotionElementAnimationState
         foreach (var (key, (from, to)) in plan.Values)
         {
             double value = plan.Frames != null && plan.Frames.TryGetValue(key, out var frames)
-                ? WaapiPlan.KeyframeLerp(frames, progress)
+                ? plan.FrameValue(frames, progress)
                 : from + (to - from) * progress;
             WriteRealizedValue(key, value, markDirty: true);
             // Whatever takes the key over next (a retargeted spring) carries on at the speed the browser had it at -

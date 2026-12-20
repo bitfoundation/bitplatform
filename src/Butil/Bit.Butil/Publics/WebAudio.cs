@@ -465,7 +465,6 @@ public class WebAudio(IJSRuntime js) : IAsyncDisposable
     /// (<see cref="AudioNodeHandle.SetParam"/>, sample-accurate) and messages
     /// (<see cref="AudioWorkletNodeHandle.PostMessage"/>, whenever the thread gets to them).
     /// </remarks>
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(AudioWorkletNodeOptions))]
     public async ValueTask<AudioWorkletNodeHandle?> CreateWorkletNode(string processorName,
                                                                       AudioWorkletNodeOptions? options = null,
                                                                       Action<string>? onMessage = null)
@@ -477,7 +476,7 @@ public class WebAudio(IJSRuntime js) : IAsyncDisposable
         try
         {
             created = await js.Invoke<bool>("BitButil.webAudioWorklet.createWorkletNode",
-                                            id, processorName, options ?? new AudioWorkletNodeOptions(),
+                                            id, processorName, (options ?? new AudioWorkletNodeOptions()).ToJs(WebAudioJsonContext.Default.AudioWorkletNodeOptions),
                                             handle.CallbackRef, AudioWorkletNodeHandle.MessageMethodName);
         }
         catch

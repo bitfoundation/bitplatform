@@ -11,7 +11,8 @@ public partial class _BitNavChild<[DynamicallyAccessedMembers(DynamicallyAccesse
     private ElementReference _headerElement;
     private ElementReference _registeredElement;
     private _BitNavItemContainer? _container;
-    private readonly string _descriptionId = $"bit-nav-des-{BitShortId.NewId()}";
+    // Made the first time it is read: only a child that renders a description reads it.
+    private string _DescriptionId => field ??= $"bit-nav-des-{BitShortId.NewId()}";
 
 
 

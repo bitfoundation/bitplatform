@@ -554,7 +554,7 @@ public class Window(IJSRuntime js) : IAsyncDisposable
     /// </remarks>
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(ComposedRange))]
     public async Task<ComposedRange[]> GetComposedRanges(params ElementReference[] shadowHosts)
-        => await js.Invoke<ComposedRange[]>("BitButil.windowSelection.getComposedRanges", (object)shadowHosts);
+        => await js.Invoke<ComposedRange[]>("BitButil.windowSelection.getComposedRanges", (object)Array.ConvertAll(shadowHosts, host => (object)host));
 
     /// <summary>
     /// Selects every text node inside <paramref name="element"/>. Works on form-control inputs
@@ -593,7 +593,7 @@ public class Window(IJSRuntime js) : IAsyncDisposable
         var listenerId = Guid.NewGuid();
         var mediaQueries = MediaQueries;
         mediaQueries.Add(listenerId, handler);
-        _matchMediaTeardown ??= ids => js.InvokeVoid("BitButil.windowMediaQuery.unsubscribeMatchMedia", ids);
+        _matchMediaTeardown ??= ids => js.InvokeVoid("BitButil.windowMediaQuery.unsubscribeMatchMedia", ids.ToJsList());
 
         await js.InvokeVoid("BitButil.windowMediaQuery.subscribeMatchMedia", mediaQueries.DotNetRef, listenerId, query);
 
@@ -617,7 +617,7 @@ public class Window(IJSRuntime js) : IAsyncDisposable
     public async ValueTask UnsubscribeMatchMedia(Guid id)
     {
         _mediaQueries?.Remove(id);
-        await js.InvokeVoid("BitButil.windowMediaQuery.unsubscribeMatchMedia", new[] { id });
+        await js.InvokeVoid("BitButil.windowMediaQuery.unsubscribeMatchMedia", new[] { id }.ToJsList());
     }
 
     /// <summary>
@@ -628,7 +628,7 @@ public class Window(IJSRuntime js) : IAsyncDisposable
         var ids = _mediaQueries?.RemoveAll(handler) ?? [];
         if (ids.Length == 0) return ids;
 
-        await js.InvokeVoid("BitButil.windowMediaQuery.unsubscribeMatchMedia", ids);
+        await js.InvokeVoid("BitButil.windowMediaQuery.unsubscribeMatchMedia", ids.ToJsList());
 
         return ids;
     }

@@ -307,22 +307,26 @@ public partial class BitVirtualKeyboard : BitComponentBase
 
     protected override string RootElementClass => "bit-vkb";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
-        ClassBuilder.Register(() => Mode is BitVirtualKeyboardMode.Docked ? "bit-vkb-dck" : string.Empty);
+        parts.Add(Mode is BitVirtualKeyboardMode.Docked, "bit-vkb-dck");
 
-        ClassBuilder.Register(() => Mode is BitVirtualKeyboardMode.Docked && Open ? "bit-vkb-opn" : string.Empty);
+        parts.Add(Mode is BitVirtualKeyboardMode.Docked && Open, "bit-vkb-opn");
 
-        ClassBuilder.Register(() => Secure ? "bit-vkb-sec" : string.Empty);
+        parts.Add(Secure, "bit-vkb-sec");
 
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-vkb"));
+        parts.Add(BitCssClasses.Size(Size, "bit-vkb"));
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     protected override async Task OnInitializedAsync()
@@ -522,18 +526,27 @@ public partial class BitVirtualKeyboard : BitComponentBase
     }
 
     // The accessible name: the layout's own, else the label, else the words of the Strings; a label that says something
-    // other than those words comes first, so the name always holds what the key shows (WCAG 2.5.3).
+    // other than those words comes first, so the name always holds what the key shows (WCAG 2.5.3). The hint drawn in
+    // the corner of a key (the letters of a phone keypad's digit) is text it shows too, so it follows the label in the
+    // name the way it follows it on the key ("2 ABC"): a name of the label alone leaves it out.
     private string GetAriaLabel(BitVirtualKeyboardCompiledKey key)
     {
         if (key.AriaLabel is not null) return key.AriaLabel;
 
         var label = GetLabel(key);
         var words = GetWords(key);
+        var hint = string.IsNullOrEmpty(key.Hint) ? null : key.Hint;
 
-        if (string.IsNullOrEmpty(label)) return words ?? key.KeyId;
-        if (words is null || string.Equals(label, words, StringComparison.CurrentCultureIgnoreCase)) return label;
+        if (string.IsNullOrEmpty(label))
+        {
+            var name = words ?? key.KeyId;
+            return hint is null ? name : $"{name}, {hint}";
+        }
 
-        return $"{label}, {words}";
+        var shown = hint is null ? label : $"{label} {hint}";
+        if (words is null || string.Equals(label, words, StringComparison.CurrentCultureIgnoreCase)) return shown;
+
+        return $"{shown}, {words}";
     }
 
     // The words of the Strings a key stands for, if it is one of the keys they name.

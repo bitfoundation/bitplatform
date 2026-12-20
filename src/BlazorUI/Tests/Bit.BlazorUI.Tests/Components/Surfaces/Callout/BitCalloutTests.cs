@@ -2412,8 +2412,8 @@ public class BitCalloutTests : BunitTestContext
 
         var arguments = Context.JSInterop.Invocations["BitBlazorUI.Callouts.toggle"][^1].Arguments;
 
-        Assert.AreEqual(BitResponsiveMode.Panel, arguments[7]);
-        Assert.AreEqual(BitDropDirection.All, arguments[8]);
+        Assert.AreEqual((int)BitResponsiveMode.Panel, arguments[7]);
+        Assert.AreEqual((int)BitDropDirection.All, arguments[8]);
         Assert.AreEqual(true, arguments[9]);
         Assert.AreEqual(18, arguments[11]);
         Assert.AreEqual(true, arguments[14]);
@@ -2436,8 +2436,8 @@ public class BitCalloutTests : BunitTestContext
         // A callout that asks for nothing drops above or below its anchor, leaves its direction to the page
         // (the script reads the one the anchor is laid out in), takes the width of its content and is kept
         // within the screen at every window width.
-        Assert.AreEqual(BitResponsiveMode.None, arguments[7]);
-        Assert.AreEqual(BitDropDirection.TopAndBottom, arguments[8]);
+        Assert.AreEqual((int)BitResponsiveMode.None, arguments[7]);
+        Assert.AreEqual((int)BitDropDirection.TopAndBottom, arguments[8]);
         Assert.IsNull(arguments[9]);
         Assert.AreEqual(0, arguments[11]);
         Assert.AreEqual(false, arguments[14]);
@@ -2807,7 +2807,7 @@ public class BitCalloutTests : BunitTestContext
         // A sheet is swiped away along the axis it slid in on, and the lock is what takes that axis from
         // the page underneath it.
         Assert.AreEqual("bottom", setup[^1].Arguments[2]);
-        Assert.AreEqual(BitSwipeOrientation.Vertical, setup[^1].Arguments[4]);
+        Assert.AreEqual((int)BitSwipeOrientation.Vertical, setup[^1].Arguments[4]);
     }
 
     [TestMethod]

@@ -361,12 +361,22 @@ internal sealed class BinkInterop : IAsyncDisposable
     /// <summary>The object JavaScript calls back into. Kept separate so the public surface stays small.</summary>
     internal sealed class InteropCallbacks(IBinkInteropClient client)
     {
-        /// <summary>Receives one batch of pointer samples per animation frame.</summary>
+        /// <summary>
+        /// Receives one batch of pointer samples per animation frame, as the bytes of the script's Float64Array: JS
+        /// interop carries a byte array as binary, so nothing is parsed. Both ends are little-endian on every platform
+        /// Blazor runs on. The bytes are copied into a double[] rather than read through a cast: a byte[]'s data is only
+        /// 4-byte aligned on a 32-bit runtime (armeabi-v7a in a Hybrid app), where a double read off it can be misaligned.
+        /// </summary>
         [JSInvokable]
-        public void OnPointerSamples(double[] data, int count)
+        public void OnPointerSamples(byte[] data, int count)
         {
-            if (data is null || count <= 0) return;
-            client.OnSamples(data.AsSpan(0, Math.Min(data.Length, count * BinkInputSample.PackedSize)), count);
+            // A length that is not a whole number of doubles is not what the script sends: drop the batch rather than
+            // read a torn sample.
+            if (data is null || count <= 0 || data.Length % sizeof(double) != 0) return;
+
+            var samples = new double[Math.Min(data.Length / sizeof(double), count * BinkInputSample.PackedSize)];
+            Buffer.BlockCopy(data, 0, samples, 0, samples.Length * sizeof(double));
+            client.OnSamples(samples, count);
         }
 
         /// <summary>Reports a size or device pixel ratio change.</summary>

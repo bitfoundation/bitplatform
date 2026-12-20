@@ -2,10 +2,10 @@
 @inherits BitInputBase<string?>
 
 <div @ref="@RootElement" @attributes="DisabledAwareHtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
 
     @if (LabelTemplate is not null)
     {
@@ -19,7 +19,7 @@
         <button @ref="_labelRef"
                 @onclick="Browse"
                 type="button"
-                id="@_buttonId"
+                id="@_ButtonId"
                 title="@Title"
                 tabindex="@TabIndex"
                 disabled="@(Disabled)"
@@ -50,7 +50,7 @@
        The messages of the EditContext (ShowValidationMessage) take the same line while the app has none of its own. *@
     @if (_HasErrorLine)
     {
-        <div id="@_errorId" style="@Styles?.ErrorMessageContainer" class="bit-fin-erm @Classes?.ErrorMessageContainer">
+        <div id="@_ErrorId" style="@Styles?.ErrorMessageContainer" class="bit-fin-erm @Classes?.ErrorMessageContainer">
             @if (ErrorMessageTemplate is not null)
             {
                 @ErrorMessageTemplate
@@ -66,12 +66,12 @@
     {
         @* The text a template (or the forced state) is described by on focus, which the template itself may not have
            at all. It is visually hidden: the template is what is seen, this is what is read. *@
-        <span id="@_errorLabelId" class="bit-fin-vhd">@ErrorMessageAriaLabel</span>
+        <span id="@_ErrorLabelId" class="bit-fin-vhd">@ErrorMessageAriaLabel</span>
     }
 
     @if (_HasDescription)
     {
-        <div id="@_descriptionId" style="@Styles?.Description" class="bit-fin-dsc @Classes?.Description">
+        <div id="@_DescriptionId" style="@Styles?.Description" class="bit-fin-dsc @Classes?.Description">
             @if (DescriptionTemplate is not null)
             {
                 @DescriptionTemplate
@@ -94,7 +94,7 @@
            disabled="@_NativeInputDisabled"
            aria-disabled="@(_NativeInputDisabled ? "true" : null)"
            aria-label="@AriaLabel"
-           aria-labelledby="@(AriaLabel is null && LabelTemplate is null && HideLabel is false ? _buttonId : null)"
+           aria-labelledby="@(AriaLabel is null && LabelTemplate is null && HideLabel is false ? _ButtonId : null)"
            accept="@GetAcceptValue()" />
 
     @if (Files is not null && HideFileList is false)

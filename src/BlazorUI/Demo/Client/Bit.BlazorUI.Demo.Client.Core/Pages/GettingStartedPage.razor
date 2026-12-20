@@ -99,21 +99,21 @@
                     <BitPivotItem HeaderText=".NET CLI">
                         <div class="gs-stack">
                             <BitText Element="p">Run this in the directory of the project your components live in:</BitText>
-                            <CodeBox>dotnet add package Bit.BlazorUI</CodeBox>
+                            <BitCodeBlock Language="bash" ShowLanguage="false">dotnet add package Bit.BlazorUI</BitCodeBlock>
                         </div>
                     </BitPivotItem>
 
                     <BitPivotItem HeaderText="Package Manager">
                         <div class="gs-stack">
                             <BitText Element="p">In the Visual Studio Package Manager Console:</BitText>
-                            <CodeBox>Install-Package Bit.BlazorUI</CodeBox>
+                            <BitCodeBlock Language="powershell" ShowLanguage="false">Install-Package Bit.BlazorUI</BitCodeBlock>
                         </div>
                     </BitPivotItem>
 
                     <BitPivotItem HeaderText="PackageReference">
                         <div class="gs-stack">
                             <BitText Element="p">Or add it to the <code>.csproj</code> by hand:</BitText>
-                            <CodeBox Language="xml">&lt;PackageReference Include="Bit.BlazorUI" Version="@Bit.BlazorUI.Info.Version" /></CodeBox>
+                            <BitCodeBlock Language="xml" ShowLanguage="false">&lt;PackageReference Include="Bit.BlazorUI" Version="@Bit.BlazorUI.Info.Version" /></BitCodeBlock>
                         </div>
                     </BitPivotItem>
                 </BitPivot>
@@ -168,7 +168,10 @@
                                 You want the icons. The core package embeds only the two dozen glyphs its own
                                 components draw with - a 3&nbsp;KB font subset - and this one adds the full
                                 Fabric (MDL2) set that <code>BitIconName</code> names, browsable on the
-                                <BitLink Href="/iconography">iconography page</BitLink>.
+                                <BitLink Underlined Href="/iconography">iconography page</BitLink>. It also carries the same
+                                icons, and the ones the components draw, drawn with the Fluent UI System Icons,
+                                Material Symbols, Phosphor, Font Awesome Free or Bootstrap Icons, for an app on one
+                                of those designs - see <BitLink Href="/iconography#icon-sets">Other icon sets</BitLink>.
                             </td>
                         </tr>
                         <tr>
@@ -196,11 +199,11 @@
 
                 <BitAccordion Title="Install the optional packages">
                     <BitText Element="p">Add whichever of them you need:</BitText>
-                    <CodeBox>dotnet add package Bit.BlazorUI.Extras
+                    <BitCodeBlock Language="bash" ShowLanguage="false">dotnet add package Bit.BlazorUI.Extras
 dotnet add package Bit.BlazorUI.AI
 dotnet add package Bit.BlazorUI.Icons
 dotnet add package Bit.BlazorUI.Assets
-dotnet add package Bit.BlazorUI.Legacy</CodeBox>
+dotnet add package Bit.BlazorUI.Legacy</BitCodeBlock>
                     <BitText Element="p">
                         Each brings its own stylesheet - and Extras, AI and Legacy their own script - which
                         <BitLink Href="/getting-started#styles-and-scripts">step 4</BitLink> links.
@@ -216,7 +219,7 @@ dotnet add package Bit.BlazorUI.Legacy</CodeBox>
                     <code>.razor</code> files - in a Blazor Web App with a WebAssembly client, that is the
                     server project and the <code>.Client</code> project both:
                 </BitText>
-                <CodeBox Language="cshtml">&#64;using Bit.BlazorUI</CodeBox>
+                <BitCodeBlock Language="cshtml" ShowLanguage="false">&#64;using Bit.BlazorUI</BitCodeBlock>
 
                 <BitText Element="p">
                     Every component the library ships lives in this one namespace. If a
@@ -231,7 +234,7 @@ dotnet add package Bit.BlazorUI.Legacy</CodeBox>
                 <BitText Element="p">
                     Add this to <code>Program.cs</code>, beside the rest of your registrations:
                 </BitText>
-                <CodeBox Language="csharp">builder.Services.AddBitBlazorUIServices();</CodeBox>
+                <BitCodeBlock Language="csharp" ShowLanguage="false">builder.Services.AddBitBlazorUIServices();</BitCodeBlock>
 
                 <BitText Element="p">It registers six services:</BitText>
                 <ul>
@@ -256,9 +259,9 @@ dotnet add package Bit.BlazorUI.Legacy</CodeBox>
                     Each of these calls the core registration itself, so the one that matches your
                     packages replaces the line above rather than joining it:
                 </BitText>
-                <CodeBox Language="csharp">builder.Services.AddBitBlazorUIExtrasServices(); // Bit.BlazorUI.Extras
+                <BitCodeBlock Language="csharp" ShowLanguage="false">builder.Services.AddBitBlazorUIExtrasServices(); // Bit.BlazorUI.Extras
 builder.Services.AddBitBlazorUIAIServices(ai => ai.UseTransport&lt;MyTransport>()); // Bit.BlazorUI.AI
-builder.Services.AddBitBlazorUILegacyServices(); // Bit.BlazorUI.Legacy</CodeBox>
+builder.Services.AddBitBlazorUILegacyServices(); // Bit.BlazorUI.Legacy</BitCodeBlock>
 
                 <BitText Element="p">
                     <code>Bit.BlazorUI.AI</code> needs one class of yours: the <code>IBitAiTransport</code> its chat
@@ -273,7 +276,7 @@ builder.Services.AddBitBlazorUILegacyServices(); // Bit.BlazorUI.Legacy</CodeBox
                         All four registrations take a <code>trySingleton</code> flag that registers the
                         eligible services once for the process instead of once per scope:
                     </BitText>
-                    <CodeBox Language="csharp">builder.Services.AddBitBlazorUIServices(trySingleton: true);</CodeBox>
+                    <BitCodeBlock Language="csharp" ShowLanguage="false">builder.Services.AddBitBlazorUIServices(trySingleton: true);</BitCodeBlock>
                     <BitText Element="p">
                         Turn it on for <b>WebAssembly and Hybrid (MAUI) only</b> - the hosting models where
                         the process serves exactly one user. Do <b>not</b> enable it on Blazor Server:
@@ -319,7 +322,7 @@ builder.Services.AddBitBlazorUILegacyServices(); // Bit.BlazorUI.Legacy</CodeBox
                     The stylesheet goes in <code>&lt;head&gt;</code>, and the script at the end of
                     <code>&lt;body&gt;</code>, after the Blazor script:
                 </BitText>
-                <CodeBox Language="html">&lt;head>
+                <BitCodeBlock Language="html" ShowLanguage="false">&lt;head>
     ...
     &lt;link href="_content/Bit.BlazorUI/styles/bit.blazorui.css" rel="stylesheet" />
 &lt;/head>
@@ -327,7 +330,7 @@ builder.Services.AddBitBlazorUILegacyServices(); // Bit.BlazorUI.Legacy</CodeBox
     ...
     &lt;script src="_framework/blazor.web.js">&lt;/script>
     &lt;script src="_content/Bit.BlazorUI/scripts/bit.blazorui.js">&lt;/script>
-&lt;/body></CodeBox>
+&lt;/body></BitCodeBlock>
 
                 <BitMessage Color="BitColor.Info" Multiline>
                     <b>Order matters among the stylesheets.</b> A design-system preset is an
@@ -340,19 +343,21 @@ builder.Services.AddBitBlazorUILegacyServices(); // Bit.BlazorUI.Legacy</CodeBox
                     <BitText Element="p">
                         Add only the lines for the packages you installed in step 1, in this order:
                     </BitText>
-                    <CodeBox Language="html">&lt;!-- in head -->
+                    <BitCodeBlock Language="html" ShowLanguage="false">&lt;!-- in head -->
 &lt;link href="_content/Bit.BlazorUI/styles/bit.blazorui.css" rel="stylesheet" />
 &lt;link href="_content/Bit.BlazorUI.Extras/styles/bit.blazorui.extras.css" rel="stylesheet" />
 &lt;link href="_content/Bit.BlazorUI.AI/styles/bit.blazorui.ai.css" rel="stylesheet" />
 &lt;link href="_content/Bit.BlazorUI.Legacy/styles/bit.blazorui.legacy.css" rel="stylesheet" />
 &lt;link href="_content/Bit.BlazorUI.Icons/styles/bit.blazorui.icons.css" rel="stylesheet" />
+&lt;!-- and, for another icon set, its one stylesheet: fluent, material, phosphor, fontawesome or bootstrap -->
+&lt;link href="_content/Bit.BlazorUI.Icons/styles/bit.blazorui.icons.fluent.css" rel="stylesheet" />
 &lt;link href="_content/Bit.BlazorUI.Assets/styles/bit.blazorui.assets.css" rel="stylesheet" />
 
 &lt;!-- at the end of body -->
 &lt;script src="_content/Bit.BlazorUI/scripts/bit.blazorui.js">&lt;/script>
 &lt;script src="_content/Bit.BlazorUI.Extras/scripts/bit.blazorui.extras.js">&lt;/script>
 &lt;script src="_content/Bit.BlazorUI.AI/scripts/bit.blazorui.ai.js">&lt;/script>
-&lt;script src="_content/Bit.BlazorUI.Legacy/scripts/bit.blazorui.legacy.js">&lt;/script></CodeBox>
+&lt;script src="_content/Bit.BlazorUI.Legacy/scripts/bit.blazorui.legacy.js">&lt;/script></BitCodeBlock>
 
                     <BitText Element="p">
                         The Fluent&nbsp;2, Material and Cupertino presets ship with
@@ -368,7 +373,7 @@ builder.Services.AddBitBlazorUILegacyServices(); // Bit.BlazorUI.Legacy</CodeBox
 
                 <BitText Element="p">Paste this into any page:</BitText>
 
-                <CodeBox Language="cshtml">&lt;BitButton IconName="@@BitIconName.Add">Click me&lt;/BitButton>
+                <BitCodeBlock Language="cshtml" ShowLanguage="false">&lt;BitButton IconName="@@BitIconName.Add">Click me&lt;/BitButton>
 
 &lt;BitTextField Label="Your name" Placeholder="Name" @@bind-Value="name" />
 
@@ -378,7 +383,7 @@ builder.Services.AddBitBlazorUILegacyServices(); // Bit.BlazorUI.Legacy</CodeBox
 
 @@code {
     private string? name;
-}</CodeBox>
+}</BitCodeBlock>
 
                 @* The one thing a screenshot cannot do: the components below are the real ones,
                    rendered by the same library the reader just installed, on whichever preset and
@@ -429,9 +434,9 @@ builder.Services.AddBitBlazorUILegacyServices(); // Bit.BlazorUI.Legacy</CodeBox
                     A clean solution wired for theming, static SSR and responsive layouts - the shortest
                     path from nothing to a page of your own. Install the template once:
                 </BitText>
-                <CodeBox>dotnet new install Bit.BlazorEmpty</CodeBox>
+                <BitCodeBlock Language="bash" ShowLanguage="false">dotnet new install Bit.BlazorEmpty</BitCodeBlock>
                 <BitText Element="p">Then create an app from it:</BitText>
-                <CodeBox>dotnet new bit-empty -n MyBitBlazorApp</CodeBox>
+                <BitCodeBlock Language="bash" ShowLanguage="false">dotnet new bit-empty -n MyBitBlazorApp</BitCodeBlock>
 
                 <BitText Element="p">
                     The template is not a dependency: what it produces
@@ -456,7 +461,7 @@ builder.Services.AddBitBlazorUILegacyServices(); // Bit.BlazorUI.Legacy</CodeBox
                 <BitText Element="p">
                     bit BlazorUI also publishes its own version, which you can append as a query string:
                 </BitText>
-                <CodeBox Language="html">&lt;script src="_content/Bit.BlazorUI/scripts/bit.blazorui.js?v=@@Bit.BlazorUI.Info.Version">&lt;/script></CodeBox>
+                <BitCodeBlock Language="html" ShowLanguage="false">&lt;script src="_content/Bit.BlazorUI/scripts/bit.blazorui.js?v=@@Bit.BlazorUI.Info.Version">&lt;/script></BitCodeBlock>
 
                 <BitText Element="p">
                     <b>Note</b>: that expression only works in <code>App.razor</code>. For other root
@@ -474,16 +479,16 @@ builder.Services.AddBitBlazorUILegacyServices(); // Bit.BlazorUI.Legacy</CodeBox
                     <BitText Element="p">
                         <b>Script</b> - a replacement for <code>&lt;script></code>:
                     </BitText>
-                    <CodeBox Language="cshtml">&lt;Script Src="_content/Bit.BlazorUI/scripts/bit.blazorui.js">&lt;/Script></CodeBox>
+                    <BitCodeBlock Language="cshtml" ShowLanguage="false">&lt;Script Src="_content/Bit.BlazorUI/scripts/bit.blazorui.js">&lt;/Script></BitCodeBlock>
                     <BitText Element="p">renders as:</BitText>
-                    <CodeBox Language="html">&lt;script src="_content/Bit.BlazorUI/scripts/bit.blazorui.js?v=sha256-Z5yBv0K89OBRVurhAVzatpp3aGXsNn00e3GzQiTq_Z4">&lt;/script></CodeBox>
+                    <BitCodeBlock Language="html" ShowLanguage="false">&lt;script src="_content/Bit.BlazorUI/scripts/bit.blazorui.js?v=sha256-Z5yBv0K89OBRVurhAVzatpp3aGXsNn00e3GzQiTq_Z4">&lt;/script></BitCodeBlock>
 
                     <BitText Element="p">
                         <b>Link</b> - a replacement for <code>&lt;link></code>:
                     </BitText>
-                    <CodeBox Language="cshtml">&lt;Link Href="_content/Bit.BlazorUI/styles/bit.blazorui.css" rel="stylesheet" /></CodeBox>
+                    <BitCodeBlock Language="cshtml" ShowLanguage="false">&lt;Link Href="_content/Bit.BlazorUI/styles/bit.blazorui.css" rel="stylesheet" /></BitCodeBlock>
                     <BitText Element="p">renders as:</BitText>
-                    <CodeBox Language="html">&lt;link href="_content/Bit.BlazorUI/styles/bit.blazorui.css?v=sha256-VI6BIGZLTtmyhn3V-4RH-Yyi0Ud3p0g5dHvByeaoZ9Y" rel="stylesheet" /></CodeBox>
+                    <BitCodeBlock Language="html" ShowLanguage="false">&lt;link href="_content/Bit.BlazorUI/styles/bit.blazorui.css?v=sha256-VI6BIGZLTtmyhn3V-4RH-Yyi0Ud3p0g5dHvByeaoZ9Y" rel="stylesheet" /></BitCodeBlock>
 
                     <BitText Element="p">
                         This very site uses both - see
@@ -685,19 +690,19 @@ builder.Services.AddBitBlazorUILegacyServices(); // Bit.BlazorUI.Legacy</CodeBox
                 </ul>
 
                 <BitText Element="p"><b>1. Install</b> the package:</BitText>
-                <CodeBox>dotnet add package Bit.BlazorUI.Legacy</CodeBox>
+                <BitCodeBlock Language="bash" ShowLanguage="false">dotnet add package Bit.BlazorUI.Legacy</BitCodeBlock>
 
                 <BitText Element="p"><b>2. Import</b> the namespace in <code>_Imports.razor</code>:</BitText>
-                <CodeBox Language="cshtml">&#64;using Bit.BlazorUI.Legacy</CodeBox>
+                <BitCodeBlock Language="cshtml" ShowLanguage="false">&#64;using Bit.BlazorUI.Legacy</BitCodeBlock>
 
                 <BitText Element="p">
                     <b>3. Register</b> its services (this also registers the core bit BlazorUI services):
                 </BitText>
-                <CodeBox Language="csharp">builder.Services.AddBitBlazorUILegacyServices();</CodeBox>
+                <BitCodeBlock Language="csharp" ShowLanguage="false">builder.Services.AddBitBlazorUILegacyServices();</BitCodeBlock>
 
                 <BitText Element="p"><b>4. Add</b> its stylesheet and script:</BitText>
-                <CodeBox Language="html">&lt;link href="_content/Bit.BlazorUI.Legacy/styles/bit.blazorui.legacy.css" rel="stylesheet" />
-&lt;script src="_content/Bit.BlazorUI.Legacy/scripts/bit.blazorui.legacy.js">&lt;/script></CodeBox>
+                <BitCodeBlock Language="html" ShowLanguage="false">&lt;link href="_content/Bit.BlazorUI.Legacy/styles/bit.blazorui.legacy.css" rel="stylesheet" />
+&lt;script src="_content/Bit.BlazorUI.Legacy/scripts/bit.blazorui.legacy.js">&lt;/script></BitCodeBlock>
             </DocSection>
 
             <DocSection Id="whats-next" Title="What's next"

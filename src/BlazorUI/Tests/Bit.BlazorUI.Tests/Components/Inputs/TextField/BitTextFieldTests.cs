@@ -2085,6 +2085,23 @@ public class BitTextFieldTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitTextFieldShouldKeyItsScriptByTheUniqueIdRatherThanTheId()
+    {
+        // The script holds the field's features under a key it never looks up in the page, so the key is the unique id:
+        // an Id can change, or be given to two fields alike, and either would cross their features.
+        var component = RenderComponent<BitTextField>(parameters =>
+        {
+            parameters.Add(p => p.Id, "named");
+            parameters.Add(p => p.Multiline, true);
+            parameters.Add(p => p.AutoHeight, true);
+        });
+
+        var setup = Context.JSInterop.Invocations["BitBlazorUI.TextField.setupMultilineInput"].Single();
+
+        Assert.AreEqual(component.Instance.UniqueId, setup.Arguments[0]);
+    }
+
+    [TestMethod]
     public void BitTextFieldMultilineIsWiredUpWhenItIsTurnedOnLater()
     {
         // The textarea only shows up once Multiline is on, so its behaviors cannot all be wired on the

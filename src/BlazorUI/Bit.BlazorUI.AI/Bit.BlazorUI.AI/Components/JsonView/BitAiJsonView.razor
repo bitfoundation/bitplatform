@@ -4,10 +4,10 @@
 @* The toggles are the only thing a page can act on in the tree, so a disabled tree drops the page's activation
    handlers along with them (DisabledAwareHtmlAttributes). *@
 <div @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     @if (Value is { } value)
     {
         @RenderNode(value, null, null, "$", 0)

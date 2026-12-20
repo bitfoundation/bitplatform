@@ -120,7 +120,7 @@ public sealed class BcrdtIndexedDbDocumentStore : IBcrdtDocumentStore, IAsyncDis
         if (readable.Count <= 1) return;
 
         byte[] merged = BcrdtUpdateOperations.Merge([.. readable.Select(record => (ReadOnlyMemory<byte>)record.Data)]);
-        double[] replaced = [.. readable.Select(record => record.Id)];
+        List<object> replaced = [.. readable.Select(record => (object)record.Id)];
 
         IJSObjectReference module = await ModuleAsync(cancellationToken).ConfigureAwait(false);
         await CallAsync(() => module.InvokeVoidAsync("idbReplace", cancellationToken, _database, documentId, replaced, merged)).ConfigureAwait(false);

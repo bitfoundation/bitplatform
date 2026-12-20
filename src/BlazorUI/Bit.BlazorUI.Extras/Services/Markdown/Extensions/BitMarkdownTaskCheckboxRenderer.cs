@@ -28,14 +28,15 @@ public sealed class BitMarkdownTaskCheckboxRenderer : BitMarkdownNodeRenderer
             b.AddAttribute(4, "aria-disabled", "true");
         }
         if (task.Checked) b.AddAttribute(5, "checked", true);
+        // A checkbox with no label element of its own is named after the item it opens - the
+        // text right beside it, so the name a reader hears is the one they see. Only an item
+        // with no text falls back to its number. A read-only box is named too: it is still a
+        // form control a screen reader lands on, and says whether that item is done.
+        b.AddAttribute(6, "aria-label", string.IsNullOrWhiteSpace(task.Label)
+            ? string.Format(CultureInfo.CurrentCulture, r.Strings.Task, task.Index + 1)
+            : task.Label);
         if (interactive)
         {
-            // A checkbox with no label element of its own is named after the item it opens - the
-            // text right beside it, so the name a reader hears is the one they see. Only an item
-            // with no text falls back to its number.
-            b.AddAttribute(6, "aria-label", string.IsNullOrWhiteSpace(task.Label)
-                ? string.Format(CultureInfo.CurrentCulture, r.Strings.Task, task.Index + 1)
-                : task.Label);
             b.AddAttribute(7, "onchange", task.OnChange!.Value);
         }
         b.CloseElement();

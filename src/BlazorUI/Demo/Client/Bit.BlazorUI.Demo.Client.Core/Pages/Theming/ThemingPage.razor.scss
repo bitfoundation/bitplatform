@@ -2,6 +2,6 @@
 
 // The page is one long reference, so its samples are numerous and short. Capping them keeps a
 // section's prose and its code visible together instead of one block filling the viewport.
-.theming-doc ::deep .code-box-content {
-    max-height: rem2(420px);
+.theming-doc ::deep .bit-cdb {
+    --bit-CodeBlock-max-height: #{rem2(420px)};
 }

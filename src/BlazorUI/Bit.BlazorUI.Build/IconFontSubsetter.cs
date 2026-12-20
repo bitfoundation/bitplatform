@@ -50,14 +50,12 @@ public static class IconFontSubsetter
         public List<string> Failures { get; } = [];
     }
 
-    /// <summary>The codepoint a glyph rule draws (.bit-icon--Add::before{content:"\E710"}), or null for a rule naming none.</summary>
-    public static int? Codepoint(string rule)
+    /// <summary>The codepoints a glyph's rules draw (.bit-icon--Add::before{content:"\E710"}), in order: none for rules naming none.</summary>
+    public static List<int> Codepoints(string rules)
     {
-        var match = Content.Match(rule);
-        if (match.Success is false) return null;
-
-        if (match.Groups["hex"].Success) return int.Parse(match.Groups["hex"].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
-        return char.ConvertToUtf32(match.Groups["char"].Value, 0);
+        return Content.Matches(rules).Cast<Match>()
+            .Select(m => m.Groups["hex"].Success ? int.Parse(m.Groups["hex"].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture) : char.ConvertToUtf32(m.Groups["char"].Value, 0))
+            .ToList();
     }
 
     /// <summary>A codepoint as a <c>&lt;BitBlazorUIIcon&gt;</c> item writes it: U+E710, \E710 or 0xE710.</summary>
@@ -81,12 +79,13 @@ public static class IconFontSubsetter
         var codepoints = new SortedSet<int>();
         foreach (var rule in kept)
         {
-            if (Codepoint(rule.Value) is not { } codepoint)
+            var drawn = Codepoints(rule.Value);
+            if (drawn.Count == 0)
             {
                 result.Failures.Add($"the rule of the {rule.Key} glyph names no codepoint");
                 return result;
             }
-            codepoints.Add(codepoint);
+            codepoints.UnionWith(drawn);
         }
 
         var output = Path.Combine(outputRoot, package.PackageId, set.Font!.Replace('/', Path.DirectorySeparatorChar));

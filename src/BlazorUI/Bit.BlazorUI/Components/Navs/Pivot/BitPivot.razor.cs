@@ -1,4 +1,5 @@
-﻿
+﻿using System.Text.Json;
+
 namespace Bit.BlazorUI;
 
 /// <summary>
@@ -156,9 +157,15 @@ public partial class BitPivot : BitComponentBase
     [Parameter] public string? DefaultSelectedKey { get; set; }
 
     /// <summary>
-    /// The format of the aria-label of the dismiss button of the pivot items (default: "Remove {0}"),
+    /// The format of the accessible text of the dismiss button of the pivot items (default: "Remove {0}"),
     /// where the placeholder is filled with the header text of the item.
     /// </summary>
+    /// <remarks>
+    /// A tab is one control whose content is presentational, so the dismiss button is drawn for the pointer alone and
+    /// this text describes the tab itself (aria-describedby), next to the Delete key of its aria-keyshortcuts that
+    /// dismisses it from the keyboard. It also names the out-of-sight button beside the tablist that dismisses the
+    /// selected tab, which is how a screen reader without a keyboard (on a phone or a tablet) reaches the dismiss.
+    /// </remarks>
     [Parameter] public string? DismissAriaLabelFormat { get; set; }
 
     /// <summary>
@@ -444,17 +451,19 @@ public partial class BitPivot : BitComponentBase
     // (data-bit-esc, see Utils.claimEscape): a closed menu leaves the key to the dialog around the pivot.
     private string? EscapeClaim => _isMenuOpen ? "claim" : null;
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
         // Size and Color publish nothing while they are unset, which is what lets the stylesheet tell a default
         // from a choice: the public --bit-Pivot-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-pvt"));
+        parts.Add(BitCssClasses.Size(Size, "bit-pvt"));
 
-        ClassBuilder.Register(() => BitCssClasses.Color(Color, "bit-pvt"));
+        parts.Add(BitCssClasses.Color(Color, "bit-pvt"));
 
-        ClassBuilder.Register(() => HeaderType switch
+        parts.Add(HeaderType switch
         {
             BitPivotHeaderType.Link => "bit-pvt-lnk",
             BitPivotHeaderType.Tab => "bit-pvt-tab",
@@ -462,7 +471,7 @@ public partial class BitPivot : BitComponentBase
             _ => "bit-pvt-lnk"
         });
 
-        ClassBuilder.Register(() => OverflowBehavior switch
+        parts.Add(OverflowBehavior switch
         {
             BitPivotOverflowBehavior.Menu => "bit-pvt-mnu",
             BitPivotOverflowBehavior.Scroll => "bit-pvt-scr",
@@ -472,7 +481,7 @@ public partial class BitPivot : BitComponentBase
             _ => "bit-pvt-non"
         });
 
-        ClassBuilder.Register(() => Placement switch
+        parts.Add(Placement switch
         {
             BitPlacement.Top => "bit-pvt-top",
             BitPlacement.Bottom => "bit-pvt-btm",
@@ -481,25 +490,30 @@ public partial class BitPivot : BitComponentBase
             _ => "bit-pvt-top"
         });
 
-        ClassBuilder.Register(() => FullWidth ? "bit-pvt-fwd" : string.Empty);
+        parts.Add(FullWidth, "bit-pvt-fwd");
 
-        ClassBuilder.Register(() => Stacked ? "bit-pvt-stk" : string.Empty);
+        parts.Add(Stacked, "bit-pvt-stk");
 
-        ClassBuilder.Register(() => Dismissible ? "bit-pvt-dsm" : string.Empty);
+        parts.Add(Dismissible, "bit-pvt-dsm");
 
-        ClassBuilder.Register(() => Reorderable ? "bit-pvt-reo" : string.Empty);
+        parts.Add(Reorderable, "bit-pvt-reo");
     }
 
-    protected override void RegisterCssStyles()
-    {
-        StyleBuilder.Register(() => Styles?.Root);
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
 
-        StyleBuilder.Register(() => Gap.HasValue() ? $"--bit-pvt-gap:{Gap}" : string.Empty);
+    private void BuildCssStyle(BitCssParts parts)
+    {
+        parts.Add(Styles?.Root);
+
+        if (Gap.HasValue())
+        {
+            parts.Add($"--bit-pvt-gap:{Gap}");
+        }
 
         // Baseline and Stretch say nothing about where along the header the tabs go (justify-content has no baseline,
         // and lays a stretch out as flex-start), so they leave the tabs at the start and line them up across the
         // header instead: on the first line of their labels, or each the full height of the header.
-        StyleBuilder.Register(() => Alignment.ForMainAxis() switch
+        parts.Add(Alignment.ForMainAxis() switch
         {
             BitAlignment.Start => "--bit-pvt-hal:flex-start",
             BitAlignment.End => "--bit-pvt-hal:flex-end",
@@ -510,7 +524,7 @@ public partial class BitPivot : BitComponentBase
             _ => "--bit-pvt-hal:flex-start"
         });
 
-        StyleBuilder.Register(() => Alignment switch
+        parts.Add(Alignment switch
         {
             BitAlignment.Baseline => "--bit-pvt-hai:baseline",
             BitAlignment.Stretch => "--bit-pvt-hai:stretch",
@@ -623,7 +637,7 @@ public partial class BitPivot : BitComponentBase
                 if (_dotnetObj is not null)
                 {
                     _jsSetup = false;
-                    await _js.BitPivotDispose(_Id);
+                    await _js.BitPivotDispose(UniqueId);
                     await _js.BitUtilsDisposePreventDefaultKeys(_MenuId);
                     await _js.BitUtilsDisposePreventDefaultKeys(_MoreId);
                     _dotnetObj.Dispose();
@@ -642,7 +656,7 @@ public partial class BitPivot : BitComponentBase
                     _dotnetObj = DotNetObjectReference.Create(this);
 
                     await _js.BitPivotSetup(
-                        _Id,
+                        UniqueId,
                         _headerRef,
                         behavior is BitPivotOverflowBehavior.Menu ? _moreRef : null,
                         behavior is BitPivotOverflowBehavior.Menu,
@@ -671,7 +685,7 @@ public partial class BitPivot : BitComponentBase
         {
             try
             {
-                ApplyOverflowItems(await _js.BitPivotRefresh(_Id));
+                ApplyOverflowItems(await _js.BitPivotRefresh(UniqueId));
             }
             catch (JSDisconnectedException) { } // we can ignore this exception here
         }
@@ -721,11 +735,11 @@ public partial class BitPivot : BitComponentBase
 
 
     [JSInvokable("OnSetOverflowItems")]
-    public void OnSetOverflowItems(int[] indexes)
+    public void OnSetOverflowItems(JsonElement indexes)
     {
         if (IsDisposing) return;
 
-        ApplyOverflowItems(indexes);
+        ApplyOverflowItems(indexes.ReadArray(index => index.GetInt32()));
     }
 
     [JSInvokable("OnSetSlideState")]
@@ -916,6 +930,16 @@ public partial class BitPivot : BitComponentBase
         return _visibleItemCount;
     }
 
+    // Whether dismissing the item does anything: the item takes the dismiss, nothing disables it, and something
+    // handles it. The Delete key of the tab and the dismiss button beside the tablist are offered only then.
+    internal bool CanDismissItem(BitPivotItem item)
+    {
+        return Disabled is false
+            && item.Disabled is false
+            && GetItemDismissible(item)
+            && (OnItemDismiss.HasDelegate || item.OnDismiss.HasDelegate);
+    }
+
     // The dismiss button of a tab is out of the tab order and inside an element whose content is presentational
     // to assistive technologies, and a drag is not something a keyboard can do, so the keys that do both are
     // announced on the tab itself - as long as something handles them.
@@ -923,7 +947,7 @@ public partial class BitPivot : BitComponentBase
     {
         List<string> keys = [];
 
-        if (Disabled is false && item.Disabled is false && GetItemDismissible(item) && (OnItemDismiss.HasDelegate || item.OnDismiss.HasDelegate))
+        if (CanDismissItem(item))
         {
             keys.Add("Delete");
         }
@@ -1168,6 +1192,13 @@ public partial class BitPivot : BitComponentBase
         await item.OnDismiss.InvokeAsync();
 
         await OnItemDismiss.InvokeAsync(item);
+    }
+
+    private async Task HandleSelectedItemDismissClick()
+    {
+        if (_selectedItem is null || CanDismissItem(_selectedItem) is false) return;
+
+        await HandleItemDismiss(_selectedItem);
     }
 
     internal void HandleItemFocusIn(BitPivotItem item)
@@ -1815,7 +1846,7 @@ public partial class BitPivot : BitComponentBase
             {
                 // The new fold is read from the refresh itself rather than waited for on the callback,
                 // since it is what decides where the focus goes just below.
-                ApplyOverflowItems(await _js.BitPivotRefresh(_Id));
+                ApplyOverflowItems(await _js.BitPivotRefresh(UniqueId));
             }
             catch (JSDisconnectedException) { } // we can ignore this exception here
         }
@@ -1846,7 +1877,7 @@ public partial class BitPivot : BitComponentBase
 
         try
         {
-            await _js.BitPivotSlide(_Id, forward);
+            await _js.BitPivotSlide(UniqueId, forward);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1864,7 +1895,7 @@ public partial class BitPivot : BitComponentBase
 
             if (_dotnetObj is not null)
             {
-                await _js.BitPivotDispose(_Id);
+                await _js.BitPivotDispose(UniqueId);
                 await _js.BitUtilsDisposePreventDefaultKeys(_MenuId);
                 await _js.BitUtilsDisposePreventDefaultKeys(_MoreId);
             }

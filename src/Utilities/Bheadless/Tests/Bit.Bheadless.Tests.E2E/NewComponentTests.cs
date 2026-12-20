@@ -395,11 +395,8 @@ public sealed class NewComponentTests : DemoTest
         var box = (await track.BoundingBoxAsync())!;
         float x = box.X + box.Width * 0.6f, y = box.Y + box.Height / 2;
 
-        // The same 30px, let go at once.
-        await page.Mouse.MoveAsync(x, y);
-        await page.Mouse.DownAsync();
-        await page.Mouse.MoveAsync(x - 30, y);
-        await page.Mouse.UpAsync();
+        // The same 30px, let go at once: released 76ms after the press, 0.39px/ms.
+        await FlickAsync(page, x, y, -30, 0);
         await Expect(sample.Locator("section")).ToHaveAttributeAsync("data-index", "0");
 
         Assert.IsGreaterThanOrEqualTo(1, await page.EvaluateAsync<int>("() => window.__bhReleaseAttach()"));

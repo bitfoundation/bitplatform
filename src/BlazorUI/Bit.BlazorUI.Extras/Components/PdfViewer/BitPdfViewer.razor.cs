@@ -1,6 +1,7 @@
 ﻿using System.Net.Http;
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.AspNetCore.Components.Forms;
+using System.Text.Json;
 
 namespace Bit.BlazorUI;
 
@@ -1955,8 +1956,10 @@ public partial class BitPdfViewer : BitComponentBase
     /// up as freezes while scrolling through the document.
     /// </summary>
     [JSInvokable]
-    public async Task EnsurePagesRendered(int[] pageNumbers)
+    public async Task EnsurePagesRendered(JsonElement pages)
     {
+        var pageNumbers = pages.ReadArray(page => page.GetInt32());
+
         if (IsDisposing || _document is null || pageNumbers is null) return;
 
         // Insert this batch ahead of older pending work (preserving its own order):
@@ -2045,8 +2048,10 @@ public partial class BitPdfViewer : BitComponentBase
     /// renders only the handful of thumbnails on screen.
     /// </summary>
     [JSInvokable]
-    public async Task EnsureThumbsRendered(int[] pageNumbers)
+    public async Task EnsureThumbsRendered(JsonElement pages)
     {
+        var pageNumbers = pages.ReadArray(page => page.GetInt32());
+
         if (IsDisposing || _document is null || pageNumbers is null) return;
 
         // Newest sidebar batch first, promoting already-queued thumbnails, mirroring
@@ -2370,22 +2375,32 @@ public partial class BitPdfViewer : BitComponentBase
     /// reads as neither state.</summary>
     private static string AriaBool(bool value) => value ? "true" : "false";
 
-    protected override void RegisterCssClasses()
-    {
-        ClassBuilder.Register(() => Classes?.Root);
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
 
-        ClassBuilder.Register(() => _presenting ? "bit-pdv-presenting" : string.Empty);
+    private void BuildCssClasses(BitCssParts parts)
+    {
+        parts.Add(Classes?.Root);
+
+        parts.Add(_presenting, "bit-pdv-presenting");
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
 
         // Through the public variables rather than the properties themselves, so the stylesheet's own rules - the
         // fullscreen one above all - still outrank a size the host gave.
-        StyleBuilder.Register(() => Height.HasValue() ? $"--bit-PdfViewer-height:{Height}" : string.Empty);
+        if (Height.HasValue())
+        {
+            parts.Add($"--bit-PdfViewer-height:{Height}");
+        }
 
-        StyleBuilder.Register(() => Width.HasValue() ? $"--bit-PdfViewer-width:{Width}" : string.Empty);
+        if (Width.HasValue())
+        {
+            parts.Add($"--bit-PdfViewer-width:{Width}");
+        }
     }
 
     protected override void OnInitialized()
@@ -2438,11 +2453,13 @@ public partial class BitPdfViewer : BitComponentBase
             _scrollModeParam = ScrollMode;
             await SetScrollMode(ScrollMode);
         }
+
         if (_spreadModeParam != SpreadMode)
         {
             _spreadModeParam = SpreadMode;
             await SetSpreadMode(SpreadMode);
         }
+
         if (_cursorToolParam != CursorTool)
         {
             _cursorToolParam = CursorTool;
@@ -2494,7 +2511,6 @@ public partial class BitPdfViewer : BitComponentBase
     }
 
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BitPdfViewerCanvasPage))]
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BitPdfViewerViewport))]
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         int rangeRenderVersion = _loadVersion;

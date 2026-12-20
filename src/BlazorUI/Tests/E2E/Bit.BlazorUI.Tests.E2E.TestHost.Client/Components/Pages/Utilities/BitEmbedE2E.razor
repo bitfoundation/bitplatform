@@ -1,0 +1,143 @@
+﻿@page "/e2e/embed"
+
+<PageTitle>BitEmbed E2E</PageTitle>
+
+<h1>BitEmbed</h1>
+
+@* Every embed sits in a band of a fixed width, so the size its aspect ratio gives it is a number the tests can compute.
+   The frames load a page of the host's own origin (samples/embed-frame.html), each under a query of its own, so a test
+   can tell which embed asked for it and read into it. The lazy one is the last thing on the page, far below a filler,
+   so the browser has no reason to load it before the page is scrolled to it. *@
+<style>
+    .emb-band { width: 640px; }
+    .emb-facade { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+    .emb-custom { outline: 2px solid rgb(0, 128, 0); }
+    .emb-lazy-filler { height: 9000px; background: linear-gradient(#fff, #eee); }
+</style>
+
+<E2ESection Id="basic" Title="Basic: the width of its container and the height of a 16 / 9 frame">
+    <div class="emb-band" id="basic-band">
+        <BitEmbed Id="emb-basic" Src="samples/embed-frame.html?basic" Title="Sample page" Loading="BitImageLoading.Eager" />
+    </div>
+</E2ESection>
+
+<E2ESection Id="aspect" Title="AspectRatio and MaxWidth">
+    <div class="emb-band">
+        <BitEmbed Id="emb-4x3" Src="samples/embed-frame.html?ratio-4x3" Title="Four by three" AspectRatio="4 / 3" Loading="BitImageLoading.Eager" />
+        <BitEmbed Id="emb-square" Src="samples/embed-frame.html?ratio-1" Title="Square" AspectRatio="1" MaxWidth="300px" Loading="BitImageLoading.Eager" />
+    </div>
+</E2ESection>
+
+<E2ESection Id="variables" Title="The public CSS variables restyle the default, and a parameter wins over them">
+    <div class="emb-band" style="--bit-Embed-aspect-ratio: 2 / 1; --bit-Embed-max-width: 400px; --bit-Embed-radius: 12px; --bit-Embed-background: rgb(10, 20, 30);">
+        <BitEmbed Id="emb-var" Src="samples/embed-frame.html?var" Title="From the variables" Loading="BitImageLoading.Eager" />
+        <BitEmbed Id="emb-var-param" Src="samples/embed-frame.html?var-param" Title="Parameters win" AspectRatio="1" MaxWidth="200px" Loading="BitImageLoading.Eager" />
+    </div>
+    @* A private variable of the embed set on an ancestor never reaches it: the root resets and registers them. *@
+    <div class="emb-band" style="--bit-emb-ar: 1; --bit-emb-mxw: 100px;">
+        <BitEmbed Id="emb-private" Src="samples/embed-frame.html?private" Title="Private variables of an ancestor" Loading="BitImageLoading.Eager" />
+    </div>
+</E2ESection>
+
+<E2ESection Id="frame" Title="What the iframe is given: Allow, AllowFullScreen, ReferrerPolicy, Sandbox, Styles and Classes">
+    <div class="emb-band">
+        <BitEmbed Id="emb-attrs" Src="samples/embed-frame.html?attrs" Title="With attributes" Loading="BitImageLoading.Eager"
+                  Allow="autoplay; picture-in-picture" AllowFullScreen ReferrerPolicy="BitImageReferrerPolicy.NoReferrer"
+                  Sandbox="allow-scripts allow-same-origin" Class="emb-custom" Style="margin-top: 4px;"
+                  Classes="@(new() { Frame = "emb-frame-class" })" Styles="@(new() { Frame = "opacity: 0.5;" })"
+                  HtmlAttributes="@_attrs" data-own="yes" />
+        <BitEmbed Id="emb-sandboxed" Src="samples/embed-frame.html?sandboxed" Title="Fully sandboxed" Sandbox="" Loading="BitImageLoading.Eager" />
+    </div>
+</E2ESection>
+
+<E2ESection Id="placeholder" Title="PlaceholderTemplate: nothing is loaded until the user asks for it">
+    <div class="emb-band">
+        <button id="before-facade" style="min-width: 24px; min-height: 24px;">Before</button>
+        <BitEmbed Id="emb-facade" Src="samples/embed-frame.html?facade" Title="Getting started video" Loading="BitImageLoading.Eager">
+            <PlaceholderTemplate>
+                <span class="emb-facade"><span aria-hidden="true">&#9654;</span><span>Play video</span></span>
+            </PlaceholderTemplate>
+        </BitEmbed>
+        <BitEmbed Id="emb-facade-label" Src="samples/embed-frame.html?facade-label" Title="Second video" PlaceholderAriaLabel="Play the second video"
+                  Loading="BitImageLoading.Eager" Classes="@(new() { Placeholder = "emb-plh-class" })" Styles="@(new() { Placeholder = "color: rgb(0, 0, 139);" })">
+            <PlaceholderTemplate>Play</PlaceholderTemplate>
+        </BitEmbed>
+        <BitEmbed Id="emb-facade-disabled" Src="samples/embed-frame.html?facade-disabled" Title="Disabled video" Disabled
+                  Loading="BitImageLoading.Eager">
+            <PlaceholderTemplate>Unavailable</PlaceholderTemplate>
+        </BitEmbed>
+    </div>
+</E2ESection>
+
+<E2ESection Id="src" Title="Src: a new address waits for its own click, and an unsafe one renders nothing">
+    <div class="emb-band">
+        <BitEmbed Id="emb-switch" Src="@_switchSrc" Title="Switching video" Loading="BitImageLoading.Eager">
+            <PlaceholderTemplate>Play</PlaceholderTemplate>
+        </BitEmbed>
+        <button id="btn-switch-src" @onclick="SwitchSrc">Switch the address</button>
+        <span id="switch-src">@_switchSrc</span>
+        <BitEmbed Id="emb-js" Src="javascript:parent.document.title='pwned'" Title="Unsafe javascript" Loading="BitImageLoading.Eager" />
+        <BitEmbed Id="emb-data" Src="@("data:text/html,<p>hi</p>")" Title="Unsafe data" Loading="BitImageLoading.Eager" />
+        <BitEmbed Id="emb-tab" Src="@("java\tscript:parent.document.title='pwned'")" Title="Unsafe with a tab" Loading="BitImageLoading.Eager">
+            <PlaceholderTemplate>Never shown</PlaceholderTemplate>
+        </BitEmbed>
+        <BitEmbed Id="emb-colon" Src="samples/embed-frame.html?time=10:30" Title="A colon in the query" Loading="BitImageLoading.Eager" />
+    </div>
+</E2ESection>
+
+<E2ESection Id="params" Title="BitParams hands its defaults down">
+    <div class="emb-band">
+        <BitParams Parameters="@_params">
+            <BitEmbed Id="emb-casc" Src="samples/embed-frame.html?casc" Title="Cascaded" />
+            <BitEmbed Id="emb-casc-own" Src="samples/embed-frame.html?casc-own" Title="Its own" AspectRatio="2" />
+        </BitParams>
+    </div>
+</E2ESection>
+
+<E2ESection Id="rtl" Title="RTL: a capped frame sits at the start of a right-to-left container">
+    <div class="emb-band" dir="rtl" id="rtl-band">
+        <BitEmbed Id="emb-rtl" Src="samples/embed-frame.html?rtl" Title="Right to left" MaxWidth="300px" Loading="BitImageLoading.Eager" />
+    </div>
+    <div class="emb-band" id="rtl-dir-band">
+        <BitEmbed Id="emb-rtl-dir" Src="samples/embed-frame.html?rtl-dir" Title="Explicit direction" MaxWidth="300px" Dir="BitDir.Rtl" Loading="BitImageLoading.Eager" />
+    </div>
+</E2ESection>
+
+<E2ESection Id="rerender" Title="Runtime: parameters changed, unmounted and mounted again">
+    <div class="emb-band">
+        @if (_mounted)
+        {
+            <BitEmbed Id="emb-rerender" Src="@_rerenderSrc" Title="Changing" AspectRatio="@_aspectRatio" Loading="BitImageLoading.Eager" />
+        }
+    </div>
+    <button id="btn-aspect" @onclick="@(() => _aspectRatio = _aspectRatio is null ? "1" : null)">Toggle AspectRatio</button>
+    <button id="btn-rerender-src" @onclick="@(() => _rerenderSrc = _rerenderSrc.EndsWith("one", StringComparison.Ordinal) ? "samples/embed-frame.html?rerender-two" : "samples/embed-frame.html?rerender-one")">Toggle Src</button>
+    <button id="btn-mount" @onclick="() => _mounted = !_mounted">Toggle mounted</button>
+    <p>AspectRatio: <span id="rerender-aspect">@(_aspectRatio ?? "default")</span>, mounted: <span id="rerender-mounted">@_mounted</span></p>
+</E2ESection>
+
+<div class="emb-lazy-filler" id="lazy-filler"></div>
+
+<E2ESection Id="lazy" Title="Loading: a lazy frame far below the fold is only loaded once it is scrolled to">
+    <div class="emb-band">
+        <BitEmbed Id="emb-lazy" Src="samples/embed-frame.html?lazy" Title="Lazy page" />
+    </div>
+</E2ESection>
+
+<E2EStatus />
+
+@code {
+    private string _switchSrc = "samples/embed-frame.html?switch-one";
+    private string _rerenderSrc = "samples/embed-frame.html?rerender-one";
+    private string? _aspectRatio;
+    private bool _mounted = true;
+
+    private readonly BitEmbedParams[] _params = [new() { AspectRatio = "1", MaxWidth = "200px", Loading = BitImageLoading.Eager, Classes = new() { Frame = "emb-casc-frame" } }];
+
+    private readonly Dictionary<string, object> _attrs = new() { ["data-test"] = "embed" };
+
+    private void SwitchSrc()
+    {
+        _switchSrc = _switchSrc.EndsWith("one", StringComparison.Ordinal) ? "samples/embed-frame.html?switch-two" : "samples/embed-frame.html?switch-one";
+    }
+}

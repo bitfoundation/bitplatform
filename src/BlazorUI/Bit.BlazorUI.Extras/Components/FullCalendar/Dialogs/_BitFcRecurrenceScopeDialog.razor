@@ -12,18 +12,18 @@
         </div>
         <div class="bit-bfc-dialog-body" role="radiogroup" aria-labelledby="@_titleId">
             <label class="bit-bfc-field-inline bit-bfc-scope-option">
-                <input type="radio" name="@_groupName" checked="@(_scope is Scope.This)" @onchange="() => _scope = Scope.This" />
+                <input type="radio" name="@_groupName" checked="@(_scope is BitFullCalendarRecurrenceScope.This)" @onchange="() => _scope = BitFullCalendarRecurrenceScope.This" />
                 <span>@Strings.ThisOccurrenceOption</span>
             </label>
             @if (OnConfirmFollowing.HasDelegate)
             {
                 <label class="bit-bfc-field-inline bit-bfc-scope-option">
-                    <input type="radio" name="@_groupName" checked="@(_scope is Scope.Following)" @onchange="() => _scope = Scope.Following" />
+                    <input type="radio" name="@_groupName" checked="@(_scope is BitFullCalendarRecurrenceScope.Following)" @onchange="() => _scope = BitFullCalendarRecurrenceScope.Following" />
                     <span>@Strings.ThisAndFollowingOption</span>
                 </label>
             }
             <label class="bit-bfc-field-inline bit-bfc-scope-option">
-                <input type="radio" name="@_groupName" checked="@(_scope is Scope.All)" @onchange="() => _scope = Scope.All" />
+                <input type="radio" name="@_groupName" checked="@(_scope is BitFullCalendarRecurrenceScope.All)" @onchange="() => _scope = BitFullCalendarRecurrenceScope.All" />
                 <span>@Strings.AllOccurrencesOption</span>
             </label>
         </div>

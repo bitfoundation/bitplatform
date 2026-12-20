@@ -4,10 +4,10 @@
 
 <div @ref="RootElement"
      @attributes="HtmlAttributes"
-     id="@_Id"
+     id="@_MapId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLowerInvariant()">
+     dir="@Dir.ToHtmlDir()">
     @* The canvas is the focusable surface, and the one element that is named: a labelled region, the
        pattern Google Maps and MapLibre use, rather than a second region wrapped around it - two
        regions both called "Map" are one landmark too many, and a name on a plain div is one ARIA
@@ -20,7 +20,7 @@
        from the pointer at once.
        While the map is being created the region is busy, so a screen reader entering it waits for
        the map rather than reading out a half-built one. *@
-    <div id="@_canvasId"
+    <div id="@_CanvasId"
          @ref="_mapElement"
          class="bit-map-canvas @Classes?.Canvas"
          style="@Styles?.Canvas"
@@ -30,11 +30,11 @@
          tabindex="@(TabIndex ?? "0")"
          inert="@(Disabled)"
          aria-label="@(AriaLabel ?? "Map")"
-         aria-describedby="@_helpId"></div>
+         aria-describedby="@_HelpId"></div>
 
     @* Keyboard instructions, available to assistive tech and to sighted keyboard users
        who focus the map (see the :focus-visible rule in BitMap.scss). *@
-    <div id="@_helpId" class="bit-map-help @Classes?.Instructions" style="@Styles?.Instructions">@KeyboardInstructions</div>
+    <div id="@_HelpId" class="bit-map-help @Classes?.Instructions" style="@Styles?.Instructions">@KeyboardInstructions</div>
 
     @* Announcements of pan/zoom, throttled in code-behind so a drag can't flood the
        screen reader. Always present (an aria-live region has to exist before the text
@@ -45,8 +45,8 @@
     {
         @* Static class attribute: the chrome layer toggles bit-map-gesture-hint-vis on it
            directly, and Blazor only patches attributes it sees change. *@
-        <div id="@_hintId" class="bit-map-gesture-hint @Classes?.GestureHint" style="@Styles?.GestureHint" aria-hidden="true">
-            <span id="@_hintTextId" class="bit-map-gesture-hint-text"></span>
+        <div id="@_HintId" class="bit-map-gesture-hint @Classes?.GestureHint" style="@Styles?.GestureHint" aria-hidden="true">
+            <span id="@_HintTextId" class="bit-map-gesture-hint-text"></span>
         </div>
     }
 
@@ -109,7 +109,7 @@
         @* Anchored by transform from the chrome layer, which recomputes the marker's pixel
            position every frame. The element stays exactly where Blazor put it - handing it to the
            provider's own popup would move it out of the container Blazor patches by position. *@
-        <div class="bit-map-anchor" id="@_popupAnchorId">
+        <div class="bit-map-anchor" id="@_PopupAnchorId">
             @* tabindex="-1" so the popup can be focused on open without becoming a tab stop of its
                own - the WAI-ARIA dialog pattern, and what makes the Escape handler below reachable.
                The popup is only rendered while it is open, and that handler closes it on every Escape pressed
@@ -149,7 +149,7 @@
        map's own overflow does not clip it, and so a long list scrolls with the page rather than
        inside the map. It is a sibling of the map, so it is not carried into fullscreen - which is
        the right way round: fullscreen is a look-at-the-map mode. *@
-    <div class="@MarkerListClass @Classes?.MarkerList" style="@Styles?.MarkerList" dir="@Dir?.ToString().ToLowerInvariant()">
+    <div class="@MarkerListClass @Classes?.MarkerList" style="@Styles?.MarkerList" dir="@Dir.ToHtmlDir()">
         @if (MarkerListTemplate is not null)
         {
             @MarkerListTemplate(OrderedMarkers)

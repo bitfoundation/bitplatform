@@ -11,10 +11,10 @@
        a screen reader hears "1,500 / 10,000 tokens" rather than a bare percentage. Its value is the percentage cut to a
        whole number, and capped at the full bar while the readout beside it goes on past 100%. *@
     <div @ref="RootElement" @attributes="HtmlAttributes"
-         id="@_Id"
+         id="@_RootId"
          style="@StyleBuilder.Value"
          class="@ClassBuilder.Value"
-         dir="@Dir?.ToString().ToLower()"
+         dir="@Dir.ToHtmlDir()"
          title="@(GetSplattedAttribute("title") ?? usage)">
         <span style="@Styles?.Label" class="bit-aictm-ttl @Classes?.Label">@Strings.Context</span>
 

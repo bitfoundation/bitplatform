@@ -56,8 +56,8 @@ public partial class BitFileUpload : BitInputBase<string?>
     // files arriving again with every render do not put the ones the user has since removed back.
     private IReadOnlyCollection<BitFileInfo>? _appliedPreloadedFiles;
     private string[] _appliedPreloadedSignature = [];
-    private string _buttonId = default!;
-    private string _descriptionId = default!;
+    private string _ButtonId => field ??= $"FileUpload-{UniqueId}-label";
+    private string _DescriptionId => field ??= $"FileUpload-{UniqueId}-description";
     private ElementReference _inputRef;
     private ElementReference _labelRef;
     // The button of which file the focus is to be put on after the next render, with the neighbour to fall
@@ -1286,11 +1286,13 @@ public partial class BitFileUpload : BitInputBase<string?>
 
     protected override string RootElementClass => "bit-upl";
 
-    protected override void RegisterCssClasses()
-    {
-        ClassBuilder.Register(() => Classes?.Root);
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
 
-        ClassBuilder.Register(() => Variant switch
+    private void BuildCssClasses(BitCssParts parts)
+    {
+        parts.Add(Classes?.Root);
+
+        parts.Add(Variant switch
         {
             BitVariant.Fill => "bit-upl-fil",
             BitVariant.Outline => "bit-upl-otl",
@@ -1300,27 +1302,27 @@ public partial class BitFileUpload : BitInputBase<string?>
 
         // Color and Size publish nothing while they are unset, which is what lets the stylesheet tell a default
         // from a choice: the public --bit-FileUpload-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Color(Color, "bit-upl"));
+        parts.Add(BitCssClasses.Color(Color, "bit-upl"));
 
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-upl"));
+        parts.Add(BitCssClasses.Size(Size, "bit-upl"));
 
-        ClassBuilder.Register(() => ShowDropArea ? "bit-upl-dra" : string.Empty);
+        parts.Add(ShowDropArea, "bit-upl-dra");
 
-        ClassBuilder.Register(() => LabelIconPlacement is BitPlacement.End ? "bit-upl-eni" : string.Empty);
+        parts.Add(LabelIconPlacement is BitPlacement.End, "bit-upl-eni");
 
-        ClassBuilder.Register(() => ReadOnly ? "bit-upl-rdl" : string.Empty);
+        parts.Add(ReadOnly, "bit-upl-rdl");
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     protected override Task OnInitializedAsync()
     {
         InputId = $"FileUpload-{UniqueId}-input";
-        _buttonId = $"FileUpload-{UniqueId}-label";
-        _descriptionId = $"FileUpload-{UniqueId}-description";
 
         return base.OnInitializedAsync();
     }

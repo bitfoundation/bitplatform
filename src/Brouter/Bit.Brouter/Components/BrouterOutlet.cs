@@ -9,7 +9,7 @@ namespace Bit.Brouter;
 /// <see cref="Name"/> hosts the matched child's same-named <see cref="BrouterView"/> fragment
 /// (Vue's named views / Angular's secondary outlets, minus URL serialization).
 /// </summary>
-public class BrouterOutlet : ComponentBase, IDisposable
+public partial class BrouterOutlet : ComponentBase, IDisposable
 {
     [CascadingParameter(Name = "ParentRoute")] internal Broute? Parent { get; set; }
 

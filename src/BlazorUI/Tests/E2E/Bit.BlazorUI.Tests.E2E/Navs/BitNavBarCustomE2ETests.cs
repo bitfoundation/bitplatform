@@ -52,9 +52,11 @@ public class BitNavBarCustomE2ETests : E2ETestBase
 
         await Expect(Item("cnbr-basic", "Off")).ToBeDisabledAsync();
         await Expect(Item("cnbr-basic", "Inbox").Locator(".bit-nbr-bdg")).ToHaveTextAsync("9");
-        await Expect(Item("cnbr-basic", "Inbox")).ToHaveAttributeAsync("aria-label", "Inbox (9 new)");
+        // An item that shows its text is named by its content, the badge read out of a visually hidden copy after it.
+        await Expect(Item("cnbr-basic", "Inbox")).Not.ToHaveAttributeAsync("aria-label", new System.Text.RegularExpressions.Regex(".*"));
+        await Expect(Item("cnbr-basic", "Inbox")).ToHaveAccessibleNameAsync("Inbox (9 new)");
         await Expect(Item("cnbr-basic", "Alerts").Locator(".bit-nbr-bdt")).ToHaveCountAsync(1);
-        await Expect(Item("cnbr-basic", "Alerts")).ToHaveAttributeAsync("aria-label", "Alerts (New alerts)");
+        await Expect(Item("cnbr-basic", "Alerts")).ToHaveAccessibleNameAsync("Alerts (New alerts)");
         await Expect(Item("cnbr-basic", "Named")).ToHaveAttributeAsync("aria-label", "Custom name");
         await Expect(Item("cnbr-basic", "Pictured").Locator(".bit-nbr-ico")).ToHaveClassAsync(HasClass("my-picture"));
 

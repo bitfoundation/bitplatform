@@ -567,35 +567,37 @@ public partial class BitCollapse : BitComponentBase
 
     protected override string RootElementClass => "bit-col";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
-        ClassBuilder.Register(() => Expanded ? "bit-col-exp" : "bit-col-col");
+        parts.Add(Expanded ? "bit-col-exp" : "bit-col-col");
 
-        ClassBuilder.Register(() => Expanded ? Classes?.Expanded : Classes?.Collapsed);
+        parts.Add(Expanded ? Classes?.Expanded : Classes?.Collapsed);
 
-        ClassBuilder.Register(() => Horizontal ? "bit-col-hor" : string.Empty);
+        parts.Add(Horizontal, "bit-col-hor");
 
-        ClassBuilder.Register(() => NoAnimation ? "bit-col-nan" : string.Empty);
+        parts.Add(NoAnimation, "bit-col-nan");
 
-        ClassBuilder.Register(() => (NoFade || _keepsPeek) ? "bit-col-nfd" : string.Empty);
+        parts.Add(NoFade || _keepsPeek, "bit-col-nfd");
 
-        ClassBuilder.Register(() => NoPadding ? "bit-col-npd" : string.Empty);
+        parts.Add(NoPadding, "bit-col-npd");
 
         // The clipping is only taken off once the expand transition has finished, so the class carries both
         // halves of that condition rather than leaving the stylesheet to guess at the second one.
-        ClassBuilder.Register(() => (NoClip && _entered) ? "bit-col-ncl" : string.Empty);
+        parts.Add(NoClip && _entered, "bit-col-ncl");
 
-        ClassBuilder.Register(() => _keepsPeek ? "bit-col-pek" : string.Empty);
+        parts.Add(_keepsPeek, "bit-col-pek");
 
         // The closed content of a searchable collapse cannot be hidden with visibility, which would take its
         // text back out of find-in-page; the class takes that off and leaves the hiding to the attribute.
-        ClassBuilder.Register(() => _searchable ? "bit-col-huf" : string.Empty);
+        parts.Add(_searchable, "bit-col-huf");
 
-        ClassBuilder.Register(() => ExpandOnPrint ? "bit-col-eop" : string.Empty);
+        parts.Add(ExpandOnPrint, "bit-col-eop");
 
-        ClassBuilder.Register(() => Background switch
+        parts.Add(Background switch
         {
             BitColorKind.Primary => "bit-col-pbg",
             BitColorKind.Secondary => "bit-col-sbg",
@@ -605,24 +607,38 @@ public partial class BitCollapse : BitComponentBase
         });
     }
 
-    protected override void RegisterCssStyles()
-    {
-        StyleBuilder.Register(() => Styles?.Root);
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
 
-        StyleBuilder.Register(() => Expanded ? Styles?.Expanded : Styles?.Collapsed);
+    private void BuildCssStyle(BitCssParts parts)
+    {
+        parts.Add(Styles?.Root);
+
+        parts.Add(Expanded ? Styles?.Expanded : Styles?.Collapsed);
 
         // The pace of the transition is a value rather than a class, so it lands on the root element as a
         // custom property the stylesheet reads with the motion theme token as its fallback. The property
         // carries the duration of the direction that is playing, which is what lets a section open and close
         // at paces of their own. Negative milliseconds are clamped away: a negative duration is not one a
         // browser accepts, and a negative delay would start the transition part-way through.
-        StyleBuilder.Register(() => _durationValue.HasValue ? $"--bit-col-dur-full:{Math.Max(0, _durationValue.Value)}ms" : string.Empty);
+        if (_durationValue.HasValue)
+        {
+            parts.Add($"--bit-col-dur-full:{Math.Max(0, _durationValue.Value)}ms");
+        }
 
-        StyleBuilder.Register(() => Delay.HasValue ? $"--bit-col-del-full:{Math.Max(0, Delay.Value)}ms" : string.Empty);
+        if (Delay.HasValue)
+        {
+            parts.Add($"--bit-col-del-full:{Math.Max(0, Delay.Value)}ms");
+        }
 
-        StyleBuilder.Register(() => Easing.HasValue() ? $"--bit-col-eas:{Easing}" : string.Empty);
+        if (Easing.HasValue())
+        {
+            parts.Add($"--bit-col-eas:{Easing}");
+        }
 
-        StyleBuilder.Register(() => CollapsedSize.HasValue() ? $"--bit-col-csz:{CollapsedSize}" : string.Empty);
+        if (CollapsedSize.HasValue())
+        {
+            parts.Add($"--bit-col-csz:{CollapsedSize}");
+        }
     }
 
     protected override void OnParametersSet()

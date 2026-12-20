@@ -14,11 +14,11 @@
 }
 
 <div @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      style="@StyleBuilder.Value"
      data-bit-popup-style="@(GetPopupStyle(HasFocus, Styles?.Focused, Styles?.Root))"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
 
     @*
         The label names the part of the picker the person operates, which for a standalone one is the hour
@@ -44,7 +44,7 @@
 
     @if (Standalone is false)
     {
-        <div style="@Styles?.InputWrapper" class="bit-tpc-wrp @Classes?.InputWrapper" id="@_timePickerId" aria-owns="@(IsOpen ? _calloutId : null)" @onclick="HandleOnClick">
+        <div style="@Styles?.InputWrapper" class="bit-tpc-wrp @Classes?.InputWrapper" id="@_TimePickerId" aria-owns="@(IsOpen ? _calloutId : null)" @onclick="HandleOnClick">
             <div style="@Styles?.InputContainer" class="bit-tpc-icn @Classes?.InputContainer">
                 @if (PrefixTemplate is not null)
                 {
@@ -137,6 +137,10 @@
             The value carrier of a standalone picker, so that one still posts and validates like any other
             field. It is invisible, so it is taken out of the tab order: a tab stop nobody can see is a
             place the focus disappears into on the way to the time inputs, which are the part being operated.
+            It is kept out of the accessibility tree along with it, as the one of the BitCircularTimePicker is:
+            the label points at the hour input and names the group of the time inputs, which carry the value
+            between them, so an unreachable text box beside them would only be a second, unnamed copy of the
+            same field (axe: label). The AriaLabel names that group instead.
         *@
         <input @ref="InputElement" @attributes="InputHtmlAttributes"
                type="text"
@@ -144,7 +148,7 @@
                id="@_inputId"
                tabindex="-1"
                required="@Required"
-               aria-label="@AriaLabel"
+               aria-hidden="true"
                class="bit-input-hidden"
                value="@CurrentValueAsString"
                disabled="@(Disabled)"
@@ -164,7 +168,7 @@
          id="@_calloutId"
          style="@Styles?.Callout"
          class="@GetCalloutCssClasses()"
-         dir="@Dir?.ToString().ToLower()">
+         dir="@Dir.ToHtmlDir()">
         @*
             The callout is a modal dialog only when it floats over the page, where an overlay closes the rest
             of it off and the focus is held inside it; standalone it is a group of controls that is part of
@@ -180,7 +184,7 @@
              role="@(Standalone ? "group" : "dialog")"
              aria-modal="@(Standalone ? null : "true")"
              @attributes="_calloutHtmlAttributes"
-             aria-label="@(StandaloneHasLabel ? null : CalloutAriaLabel)"
+             aria-label="@(StandaloneHasLabel ? null : (Standalone && AriaLabel.HasValue() ? AriaLabel : CalloutAriaLabel))"
              aria-labelledby="@(StandaloneHasLabel ? _labelId : null)">
 
             @if (CalloutHeaderTemplate is not null)
@@ -199,8 +203,8 @@
                 <div style="@Styles?.HourInputContainer" class="bit-tpc-tpr @Classes?.HourInputContainer">
                     <button @onpointerup="HandleOnPointerUpOrOut"
                             @onpointerout="HandleOnPointerUpOrOut"
-                            @onpointerdown="() => HandleOnPointerDown(true, TimeUnit.Hour)"
-                            @onclick="e => HandleOnSpinClick(e, true, TimeUnit.Hour)"
+                            @onpointerdown="() => HandleOnPointerDown(true, BitTimePickerTimeUnit.Hour)"
+                            @onclick="e => HandleOnSpinClick(e, true, BitTimePickerTimeUnit.Hour)"
                             tabindex="-1"
                             type="button"
                             title="@IncreaseHourTitle"
@@ -222,9 +226,9 @@
                            @bind:event="oninput"
                            @onfocus="HandleOnHourFocus"
                            @onblur="HandleOnTimeInputBlur"
-                           @onwheel="e => HandleOnTimeInputWheel(e, TimeUnit.Hour)"
+                           @onwheel="e => HandleOnTimeInputWheel(e, BitTimePickerTimeUnit.Hour)"
                            data-bit-wheel="@(IsWheelSpinEnabled ? "1" : null)"
-                           @onkeydown="e => HandleOnTimeInputKeyDown(e, TimeUnit.Hour)"
+                           @onkeydown="e => HandleOnTimeInputKeyDown(e, BitTimePickerTimeUnit.Hour)"
                            id="@_hourInputId"
                            min="@(TimeFormat == BitTimeFormat.TwelveHours ? "1" : "0")"
                            max="@(TimeFormat == BitTimeFormat.TwelveHours ? "12" : "23")"
@@ -243,8 +247,8 @@
                            aria-disabled="@(Disabled ? "true" : null)" />
                     <button @onpointerup="HandleOnPointerUpOrOut"
                             @onpointerout="HandleOnPointerUpOrOut"
-                            @onpointerdown="() => HandleOnPointerDown(false, TimeUnit.Hour)"
-                            @onclick="e => HandleOnSpinClick(e, false, TimeUnit.Hour)"
+                            @onpointerdown="() => HandleOnPointerDown(false, BitTimePickerTimeUnit.Hour)"
+                            @onclick="e => HandleOnSpinClick(e, false, BitTimePickerTimeUnit.Hour)"
                             tabindex="-1"
                             type="button"
                             title="@DecreaseHourTitle"
@@ -260,8 +264,8 @@
                 <div style="@Styles?.MinuteInputContainer" class="bit-tpc-tpr @Classes?.MinuteInputContainer">
                     <button @onpointerup="HandleOnPointerUpOrOut"
                             @onpointerout="HandleOnPointerUpOrOut"
-                            @onpointerdown="() => HandleOnPointerDown(true, TimeUnit.Minute)"
-                            @onclick="e => HandleOnSpinClick(e, true, TimeUnit.Minute)"
+                            @onpointerdown="() => HandleOnPointerDown(true, BitTimePickerTimeUnit.Minute)"
+                            @onclick="e => HandleOnSpinClick(e, true, BitTimePickerTimeUnit.Minute)"
                             tabindex="-1"
                             type="button"
                             title="@IncreaseMinuteTitle"
@@ -277,9 +281,9 @@
                            @bind:event="oninput"
                            @onfocus="HandleOnMinuteFocus"
                            @onblur="HandleOnTimeInputBlur"
-                           @onwheel="e => HandleOnTimeInputWheel(e, TimeUnit.Minute)"
+                           @onwheel="e => HandleOnTimeInputWheel(e, BitTimePickerTimeUnit.Minute)"
                            data-bit-wheel="@(IsWheelSpinEnabled ? "1" : null)"
-                           @onkeydown="e => HandleOnTimeInputKeyDown(e, TimeUnit.Minute)"
+                           @onkeydown="e => HandleOnTimeInputKeyDown(e, BitTimePickerTimeUnit.Minute)"
                            min="0"
                            max="59"
                            type="number"
@@ -294,8 +298,8 @@
                            aria-disabled="@(Disabled ? "true" : null)" />
                     <button @onpointerup="HandleOnPointerUpOrOut"
                             @onpointerout="HandleOnPointerUpOrOut"
-                            @onpointerdown="() => HandleOnPointerDown(false, TimeUnit.Minute)"
-                            @onclick="e => HandleOnSpinClick(e, false, TimeUnit.Minute)"
+                            @onpointerdown="() => HandleOnPointerDown(false, BitTimePickerTimeUnit.Minute)"
+                            @onclick="e => HandleOnSpinClick(e, false, BitTimePickerTimeUnit.Minute)"
                             tabindex="-1"
                             type="button"
                             title="@DecreaseMinuteTitle"
@@ -313,8 +317,8 @@
                     <div style="@Styles?.SecondInputContainer" class="bit-tpc-tpr @Classes?.SecondInputContainer">
                         <button @onpointerup="HandleOnPointerUpOrOut"
                                 @onpointerout="HandleOnPointerUpOrOut"
-                                @onpointerdown="() => HandleOnPointerDown(true, TimeUnit.Second)"
-                                @onclick="e => HandleOnSpinClick(e, true, TimeUnit.Second)"
+                                @onpointerdown="() => HandleOnPointerDown(true, BitTimePickerTimeUnit.Second)"
+                                @onclick="e => HandleOnSpinClick(e, true, BitTimePickerTimeUnit.Second)"
                                 tabindex="-1"
                                 type="button"
                                 title="@IncreaseSecondTitle"
@@ -330,9 +334,9 @@
                                @bind:event="oninput"
                                @onfocus="HandleOnSecondFocus"
                                @onblur="HandleOnTimeInputBlur"
-                               @onwheel="e => HandleOnTimeInputWheel(e, TimeUnit.Second)"
+                               @onwheel="e => HandleOnTimeInputWheel(e, BitTimePickerTimeUnit.Second)"
                                data-bit-wheel="@(IsWheelSpinEnabled ? "1" : null)"
-                               @onkeydown="e => HandleOnTimeInputKeyDown(e, TimeUnit.Second)"
+                               @onkeydown="e => HandleOnTimeInputKeyDown(e, BitTimePickerTimeUnit.Second)"
                                min="0"
                                max="59"
                                type="number"
@@ -347,8 +351,8 @@
                                aria-disabled="@(Disabled ? "true" : null)" />
                         <button @onpointerup="HandleOnPointerUpOrOut"
                                 @onpointerout="HandleOnPointerUpOrOut"
-                                @onpointerdown="() => HandleOnPointerDown(false, TimeUnit.Second)"
-                                @onclick="e => HandleOnSpinClick(e, false, TimeUnit.Second)"
+                                @onpointerdown="() => HandleOnPointerDown(false, BitTimePickerTimeUnit.Second)"
+                                @onclick="e => HandleOnSpinClick(e, false, BitTimePickerTimeUnit.Second)"
                                 tabindex="-1"
                                 type="button"
                                 title="@DecreaseSecondTitle"

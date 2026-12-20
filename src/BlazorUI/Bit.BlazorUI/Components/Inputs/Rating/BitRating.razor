@@ -13,7 +13,7 @@
     // read-only rating named by reference adds its value to the reference from a hidden element of its own.
     var nameReference = _NameReference;
     var rendersValueText = ReadOnly && nameReference is not null;
-    var labelledBy = rendersValueText ? $"{nameReference} {_valueTextId}" : nameReference;
+    var labelledBy = rendersValueText ? $"{nameReference} {_ValueTextId}" : nameReference;
     var ariaLabel = nameReference is null ? _AriaLabel : null;
     var describedBy = _AriaDescribedBy;
     // A null written over a splatted attribute removes it, so the states of an interactive rating are resolved against
@@ -38,10 +38,10 @@
    would also report every move of the focus from one item to the next. *@
 <div @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
      @onkeydown="HandleOnKeyDown"
-     id="@_Id"
+     id="@_RootId"
      class="@ClassBuilder.Value"
      style="@StyleBuilder.Value"
-     dir="@Dir?.ToString().ToLower()"
+     dir="@Dir.ToHtmlDir()"
      role="@(ReadOnly ? "img" : "radiogroup")"
      aria-labelledby="@labelledBy"
      aria-describedby="@describedBy"
@@ -57,7 +57,7 @@
     {
         @* A template has no .bit-rtg-lbl for the asterisk of a required rating to follow, so it follows the
            container instead, which then holds nothing but the template. *@
-        <div id="@_labelId"
+        <div id="@_LabelId"
              style="@Styles?.LabelContainer"
              class="bit-rtg-lbc @(LabelTemplate is not null ? "bit-rtg-ltp" : null) @Classes?.LabelContainer">
             @if (LabelTemplate is not null)
@@ -175,7 +175,7 @@
        line while the app has none of its own. *@
     @if (HasErrorLine)
     {
-        <div id="@_errorId" style="@Styles?.ErrorMessageContainer" class="bit-rtg-erm @Classes?.ErrorMessageContainer">
+        <div id="@_ErrorId" style="@Styles?.ErrorMessageContainer" class="bit-rtg-erm @Classes?.ErrorMessageContainer">
             @if (ErrorMessageTemplate is not null)
             {
                 @ErrorMessageTemplate
@@ -191,12 +191,12 @@
     {
         @* The text a template (or the forced state) is described by, which the template itself may not have at all.
            It is visually hidden: the template is what is seen, this is what is read. *@
-        <span id="@_errorLabelId" class="bit-rtg-alb">@ErrorMessageAriaLabel</span>
+        <span id="@_ErrorLabelId" class="bit-rtg-alb">@ErrorMessageAriaLabel</span>
     }
 
     @if (HasDescription)
     {
-        <div id="@_descriptionId"
+        <div id="@_DescriptionId"
              style="@Styles?.Description"
              class="bit-rtg-dsc @Classes?.Description">
             @if (DescriptionTemplate is not null)
@@ -235,7 +235,7 @@
        instead of through aria-label. *@
     @if (rendersValueText)
     {
-        <span id="@_valueTextId" class="bit-rtg-alb">@_ValueText</span>
+        <span id="@_ValueTextId" class="bit-rtg-alb">@_ValueText</span>
     }
 
     @* A read-only rating is an img, whose content is presentational, and a number input inside it is still a

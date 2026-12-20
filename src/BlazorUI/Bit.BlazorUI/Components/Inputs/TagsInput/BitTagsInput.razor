@@ -38,8 +38,8 @@
     var tagHint = GetTagAriaDescription(true);
     var fixedTagHint = CanRemoveTag is null ? tagHint : GetTagAriaDescription(false);
     var sameTagHint = string.Equals(tagHint, fixedTagHint, StringComparison.Ordinal);
-    var tagHintId = tagHint is null ? null : _hintId;
-    var fixedTagHintId = fixedTagHint is null ? null : (sameTagHint ? _hintId : _fixedHintId);
+    var tagHintId = tagHint is null ? null : _HintId;
+    var fixedTagHintId = fixedTagHint is null ? null : (sameTagHint ? _HintId : _FixedHintId);
 
     // The element references are what the arrow key navigation moves the focus with; the array follows
     // the number of drawn tags, so a reference past the end is never focused. It is resized rather than
@@ -80,14 +80,14 @@
 }
 
 <div @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     @if (LabelTemplate is not null)
     {
-        <label id="@_labelId"
-               for="@_inputId"
+        <label id="@_LabelId"
+               for="@_InputId"
                style="@Styles?.Label"
                class="bit-tgi-lbl @Classes?.Label">
             @LabelTemplate
@@ -95,8 +95,8 @@
     }
     else if (Label.HasValue())
     {
-        <label id="@_labelId"
-               for="@_inputId"
+        <label id="@_LabelId"
+               for="@_InputId"
                style="@Styles?.Label"
                class="bit-tgi-lbl @Classes?.Label">
             @Label
@@ -114,7 +114,7 @@
         }
         else if (Prefix.HasValue())
         {
-            <div id="@_prefixId" style="@Styles?.Prefix" class="bit-tgi-pre @Classes?.Prefix">@Prefix</div>
+            <div id="@_PrefixId" style="@Styles?.Prefix" class="bit-tgi-pre @Classes?.Prefix">@Prefix</div>
         }
 
         @if (tagCount > 0)
@@ -127,7 +127,7 @@
                around the field does not close on the press that only takes back the move. One that just walks
                the focus from a chip back to the input leaves nothing behind, and goes on to the dialog. *@
             <div role="list"
-                 id="@_tagsId"
+                 id="@_TagsId"
                  data-bit-esc="@(_pickedUpTagIndex >= 0 && Disabled is false ? "claim" : null)"
                  aria-label="@(TagsAriaLabel ?? BitStrings.Current.Tags)"
                  style="@Styles?.TagsContainer"
@@ -289,7 +289,7 @@
                     type="button"
                     disabled="@(Disabled)"
                     aria-disabled="@(Disabled ? "true" : null)"
-                    aria-controls="@_tagsId"
+                    aria-controls="@_TagsId"
                     aria-expanded="@(_tagsExpanded ? "true" : "false")"
                     aria-label="@(_tagsExpanded ? null : GetMoreTagsAriaLabel(hiddenTagCount))"
                     style="@Styles?.ToggleButton"
@@ -321,7 +321,7 @@
                @bind:set="HandleOnInput"
                @bind:event="oninput"
                type="text"
-               id="@_inputId"
+               id="@_InputId"
                autocorrect="off"
                autocapitalize="none"
                readonly="@ReadOnly"
@@ -334,7 +334,7 @@
                disabled="@(Disabled)"
                aria-disabled="@GetInputAriaDisabled(Disabled)"
                class="bit-tgi-inp @Classes?.Input"
-               list="@(suggestions.Count > 0 ? _listId : null)"
+               list="@(suggestions.Count > 0 ? _ListId : null)"
                data-separators="@_separatorsJson"
                data-no-trim="@(NoTrim ? "true" : null)"
                data-no-add-on-tab="@(NoAddOnTab ? "true" : null)"
@@ -383,7 +383,7 @@
         }
         else if (Suffix.HasValue())
         {
-            <div id="@_suffixId" style="@Styles?.Suffix" class="bit-tgi-suf @Classes?.Suffix">@Suffix</div>
+            <div id="@_SuffixId" style="@Styles?.Suffix" class="bit-tgi-suf @Classes?.Suffix">@Suffix</div>
         }
     </div>
 
@@ -397,13 +397,13 @@
                    just done, and the input never points at an element that is not there. It is not hidden
                    from screen readers - the live region says it once as it happens, and this is what a
                    reader coming back to the field is told. *@
-                <div id="@_descriptionId"
+                <div id="@_DescriptionId"
                      style="@Styles?.InvalidMessage"
                      class="bit-tgi-dsc bit-tgi-ivm @Classes?.InvalidMessage">@invalidMessage</div>
             }
             else if (hasDescription)
             {
-                <div id="@_descriptionId"
+                <div id="@_DescriptionId"
                      style="@Styles?.Description"
                      class="bit-tgi-dsc @Classes?.Description">
                     @if (DescriptionTemplate is not null)
@@ -433,7 +433,7 @@
         @* How many tags the field already holds, referenced by the input rather than announced: the chips
            sit away from the caret, so a reader landing in a field that is not empty is otherwise told only
            that the input is. Read on arrival, and never while the field is being typed into. *@
-        <div id="@_countId" class="bit-tgi-cvs">@countDescription</div>
+        <div id="@_CountId" class="bit-tgi-cvs">@countDescription</div>
     }
 
     @if (tagHint is not null)
@@ -441,13 +441,13 @@
         @* What the keyboard can do with the tag that has just been reached, announced after it: a chip
            looks like nothing but a word, so the gestures it answers to are otherwise never discovered.
            It is referenced rather than drawn, the same sentence serving every tag. *@
-        <div id="@_hintId" class="bit-tgi-vsh">@tagHint</div>
+        <div id="@_HintId" class="bit-tgi-vsh">@tagHint</div>
     }
 
     @if (sameTagHint is false && fixedTagHint is not null)
     {
         @* The same sentence for the tags CanRemoveTag holds in place, less the removal they do not answer to. *@
-        <div id="@_fixedHintId" class="bit-tgi-vsh">@fixedTagHint</div>
+        <div id="@_FixedHintId" class="bit-tgi-vsh">@fixedTagHint</div>
     }
 
     @if (suggestions.Count > 0)
@@ -455,7 +455,7 @@
         @* The suggestion list is the browser's own, which is what keeps it reachable, positioned and
            announced by every platform without a popup of our own. Picking one only fills the input; it
            is the usual Enter (or separator) that turns it into a tag, so nothing skips the validation. *@
-        <datalist id="@_listId">
+        <datalist id="@_ListId">
             @foreach (var suggestion in suggestions)
             {
                 <option value="@suggestion"></option>

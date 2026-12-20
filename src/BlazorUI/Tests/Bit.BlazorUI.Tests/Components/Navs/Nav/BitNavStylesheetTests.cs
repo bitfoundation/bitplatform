@@ -107,7 +107,10 @@ public class BitNavStylesheetTests
         StringAssert.Contains(stylesheet, "$nav-description-color: var(--bit-Nav-description-color, #{$clr-fg-ter});");
         StringAssert.Contains(stylesheet, "$nav-hover-color: var(--bit-Nav-hover-color, #{$clr-fg-pri});");
         StringAssert.Contains(stylesheet, "$nav-hover-icon-color: var(--bit-Nav-hover-icon-color, #{$nav-icon-color});");
-        StringAssert.Contains(stylesheet, "$nav-hover-description-color: var(--bit-Nav-hover-description-color, #{$nav-description-color});");
+        // On a fill - hovered, pressed or selected - the description defaults to the secondary foreground: the tertiary one
+        // it has at rest falls short of 4.5:1 on the grey of those fills.
+        StringAssert.Contains(stylesheet, "$nav-filled-description-color: var(--bit-Nav-description-color, #{$clr-fg-sec});");
+        StringAssert.Contains(stylesheet, "$nav-hover-description-color: var(--bit-Nav-hover-description-color, #{$nav-filled-description-color});");
 
         // Each state reads its own variables, in its own rule: a string searched for in the whole stylesheet would be
         // found in another state's fallbacks too.
@@ -121,7 +124,7 @@ public class BitNavStylesheetTests
         var pressed = SourceFiles.GetScssBlock(item, "\n    &:active {");
         StringAssert.Contains(pressed, "var(--bit-Nav-pressed-color, #{$clr-fg-pri}),");
         StringAssert.Contains(pressed, "var(--bit-Nav-pressed-icon-color, #{$nav-icon-color}),");
-        StringAssert.Contains(pressed, "var(--bit-Nav-pressed-description-color, #{$nav-description-color}),");
+        StringAssert.Contains(pressed, "var(--bit-Nav-pressed-description-color, #{$nav-filled-description-color}),");
         Assert.IsFalse(pressed.Contains("hover", StringComparison.Ordinal), "A press on a touch screen falls back on the hovered colors.");
 
         var hoverablePressAt = item.LastIndexOf("@media (hover: hover) {", StringComparison.Ordinal);
@@ -134,7 +137,7 @@ public class BitNavStylesheetTests
         var selected = SourceFiles.GetScssBlock(stylesheet, "\n.bit-nav-sel,");
         StringAssert.Contains(selected, "var(--bit-Nav-selected-color, #{$clr-fg-pri}),");
         StringAssert.Contains(selected, "var(--bit-Nav-selected-icon-color, #{$nav-icon-color}),");
-        StringAssert.Contains(selected, "var(--bit-Nav-selected-description-color, #{$nav-description-color}));");
+        StringAssert.Contains(selected, "var(--bit-Nav-selected-description-color, #{$nav-filled-description-color}));");
 
         // An explicit Accent and an explicit Color still win over them: the mixin reads its own private variables first.
         var mixin = SourceFiles.GetScssBlock(stylesheet, "@mixin accented-item-content(");
@@ -177,7 +180,7 @@ public class BitNavStylesheetTests
         StringAssert.Contains(state, "--bit-nav-sfg: var(--bit-nav-clr-text, #{$nav-selected-hover-color});");
         StringAssert.Contains(stylesheet, "$nav-selected-hover-color: var(--bit-Nav-selected-hover-color, #{$nav-selected-color});");
         StringAssert.Contains(stylesheet, "$nav-selected-hover-icon-color: var(--bit-Nav-selected-hover-icon-color, var(--bit-Nav-selected-icon-color, #{$nav-icon-color}));");
-        StringAssert.Contains(stylesheet, "$nav-selected-hover-description-color: var(--bit-Nav-selected-hover-description-color, var(--bit-Nav-selected-description-color, #{$nav-description-color}));");
+        StringAssert.Contains(stylesheet, "$nav-selected-hover-description-color: var(--bit-Nav-selected-hover-description-color, var(--bit-Nav-selected-description-color, #{$nav-filled-description-color}));");
         StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n.bit-nav-gcb.bit-nav-sca {"), "color: var(--bit-nav-sfg, var(--bit-nav-clr-text, var(--bit-Nav-selected-color, #{$clr-fg-pri})));");
         StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n.bit-nav-gcb {"), "--bit-nav-sfg: initial;");
 
@@ -203,13 +206,23 @@ public class BitNavStylesheetTests
     {
         var accent = SourceFiles.GetScssBlock(ReadStylesheet(), "\n    .bit-nav-a#{$role} {");
 
-        // A semantic accent draws them in its on-color. A surface one keeps them in the colors they have at rest on its
-        // tint - but publishes them all the same, so a hovered, pressed or selected variable a theme set for its own
+        // A semantic accent draws them in its on-color. A surface one keeps the icon in its color at rest and the
+        // description in the one it has on any fill (its tint is one) - but publishes them all the same, so a hovered, pressed or selected variable a theme set for its own
         // fill never lands on the accent's.
         StringAssert.Contains(accent, "--bit-nav-clr-icon: #{role($tokens, on)};");
         StringAssert.Contains(accent, "--bit-nav-clr-des: #{role($tokens, on)};");
         StringAssert.Contains(accent, "--bit-nav-clr-icon: var(--bit-nav-clr, #{$nav-icon-color});");
-        StringAssert.Contains(accent, "--bit-nav-clr-des: #{$nav-description-color};");
+        StringAssert.Contains(accent, "--bit-nav-clr-des: #{$nav-filled-description-color};");
+
+        // A surface accent whose on-color is the page's own (the foregrounds, the primary border) fills the item with a
+        // tone the icon's and the description's colors at rest do not read on, so they follow its on-color with the text.
+        StringAssert.Contains(accent, "@if role($tokens, kind) == semantic or role($tokens, on) == $clr-bg-pri {");
+        var bundle = SourceFiles.Read("Bit.BlazorUI", "wwwroot", "styles", "bit.blazorui.css");
+        foreach (var role in new[] { "pbr", "pfg", "sfg", "tfg" })
+        {
+            StringAssert.Contains(bundle, $".bit-nav-a{role}{{--bit-nav-clr-icon: var(--bit-clr-bg-pri);--bit-nav-clr-des: var(--bit-clr-bg-pri)}}", role);
+        }
+        StringAssert.Contains(bundle, ".bit-nav-asbr{--bit-nav-clr-icon: var(--bit-nav-clr, var(--bit-Nav-icon-color, var(--bit-clr-pri)));");
     }
 
     [TestMethod]

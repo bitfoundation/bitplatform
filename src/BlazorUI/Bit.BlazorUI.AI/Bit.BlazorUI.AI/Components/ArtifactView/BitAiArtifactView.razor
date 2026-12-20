@@ -2,10 +2,10 @@
 @inherits BitAiComponentBase
 
 <div @ref="RootElement" @attributes="HtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     @if (_expanded)
     {
         <div style="@Styles?.Overlay" class="bit-aiatv-ovl @Classes?.Overlay" aria-hidden="true" @onclick="ToggleExpanded"></div>

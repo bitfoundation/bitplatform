@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Microsoft.AspNetCore.Components;
@@ -37,8 +38,16 @@ internal static class BevToolsCallSites
 
     internal const string Unavailable = "the stack could not be read here (a trimmed or AOT build without stack metadata)";
 
+    internal const string NativeAot = "the stack names no methods in a Native AOT app";
+
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Not used under Native AOT, the one runtime whose stack frames lack their methods' metadata.")]
     public static CallSite Find(int skipFrames)
     {
+        if (BevToolsNativeAot.IsRunning)
+        {
+            return new CallSite(null, null, NativeAot);
+        }
+
         try
         {
             var trace = new StackTrace(skipFrames + 1, fNeedFileInfo: false);

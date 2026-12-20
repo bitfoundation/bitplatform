@@ -18,10 +18,10 @@
 }
 
 <div @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     <BitCard Href="@href"
              Target="@(href is null ? null : "_blank")"
              Rel="@(href is null ? null : BitLinkRels.NoOpener | BitLinkRels.NoReferrer)"

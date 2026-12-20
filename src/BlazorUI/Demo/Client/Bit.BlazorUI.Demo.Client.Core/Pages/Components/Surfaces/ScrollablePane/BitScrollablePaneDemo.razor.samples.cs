@@ -11,7 +11,7 @@ public partial class BitScrollablePaneDemo
     }
 </style>
 
-<BitScrollablePane Height=""10rem"" Class=""pane"">
+<BitScrollablePane Height=""10rem"" Class=""pane"" Focusable AriaLabel=""Story"">
     <p>
         Every story starts with a blank canvas, a quiet space waiting to be filled with ideas, emotions, and dreams.
         These placeholder words symbolize the beginning - a moment of possibility where creativity has yet to take shape.
@@ -46,7 +46,7 @@ public partial class BitScrollablePaneDemo
     }
 </style>
 
-<BitScrollablePane Width=""18rem"" Height=""6rem"" Class=""pane"" ExpandOnPrint>
+<BitScrollablePane Width=""18rem"" Height=""6rem"" Class=""pane"" ExpandOnPrint Focusable AriaLabel=""Fixed size"">
     <p>
         Once upon a time, stories wove connections between people, a symphony of voices crafting shared dreams.
         Each word carried meaning, each pause brought understanding, and every story found its listener.
@@ -57,7 +57,7 @@ public partial class BitScrollablePaneDemo
 
 <BitButton Variant=""BitVariant.Outline"" OnClick=""() => maxHeightLines = 2"">Reset</BitButton>
 
-<BitScrollablePane MaxHeight=""10rem"" Class=""pane"">
+<BitScrollablePane MaxHeight=""10rem"" Class=""pane"" Focusable AriaLabel=""Growing pane"">
     @for (var i = 1; i <= maxHeightLines; i++)
     {
         <div class=""item"">Line @i</div>
@@ -108,14 +108,14 @@ private int maxHeightLines = 2;";
 
 <BitToggle @bind-Value=""noScroll"" Label=""NoScroll"" />
 
-<BitScrollablePane Overflow=""overflow"" NoScroll=""noScroll"" Height=""12rem"" Width=""20rem"" Class=""pane"">
+<BitScrollablePane Overflow=""overflow"" NoScroll=""noScroll"" Height=""12rem"" Width=""20rem"" Class=""pane"" Focusable AriaLabel=""Items"">
     @for (var i = 1; i <= 10; i++)
     {
         <div class=""item"">Item @i</div>
     }
 </BitScrollablePane>
 
-<BitScrollablePane Horizontal Width=""20rem"" Class=""pane"">
+<BitScrollablePane Horizontal Width=""20rem"" Class=""pane"" Focusable AriaLabel=""Chips"">
     <div class=""chip-row"">
         @for (var i = 1; i <= 12; i++)
         {
@@ -152,9 +152,9 @@ private BitOverflow overflow;";
     <BitChoiceGroupOption Text=""None"" Value=""BitOverscroll.None"" />
 </BitChoiceGroup>
 
-<BitScrollablePane Height=""12rem"" Width=""20rem"" Class=""pane"">
+<BitScrollablePane Height=""12rem"" Width=""20rem"" Class=""pane"" Focusable AriaLabel=""Outer pane"">
     <div class=""item"">The outer pane</div>
-    <BitScrollablePane Height=""8rem"" Overscroll=""overscroll"" Class=""pane"">
+    <BitScrollablePane Height=""8rem"" Overscroll=""overscroll"" Class=""pane"" Focusable AriaLabel=""Inner pane"">
         @for (var i = 1; i <= 12; i++)
         {
             <div class=""item"">Inner @i</div>
@@ -207,7 +207,7 @@ private BitOverscroll overscroll = BitOverscroll.Contain;";
     <BitToggle @bind-Value=""scrollbarOverflowing"" Label=""Overflowing"" />
 </BitStack>
 
-<BitScrollablePane Height=""12rem"" Width=""20rem"" Class=""pane""
+<BitScrollablePane Height=""12rem"" Width=""20rem"" Class=""pane"" Focusable AriaLabel=""Items""
                    ScrollbarWidth=""scrollbarWidth""
                    Gutter=""gutter""
                    ScrollbarColor=""@(scrollbarColored ? ""var(--bit-clr-pri) var(--bit-clr-bg-ter)"" : null)"">
@@ -248,7 +248,7 @@ private bool scrollbarOverflowing;";
 <BitToggle @bind-Value=""autoHideScrollbar"" Label=""AutoHideScrollbar"" />
 <BitNumberField Label=""AutoHideDelay (ms)"" Min=""0"" Step=""200"" @bind-Value=""autoHideDelay"" Style=""max-width: 20rem"" />
 
-<BitScrollablePane Height=""10rem"" Class=""pane"" Modern AutoHideScrollbar=""autoHideScrollbar"" AutoHideDelay=""(int)autoHideDelay"">
+<BitScrollablePane Height=""10rem"" Class=""pane"" Modern AutoHideScrollbar=""autoHideScrollbar"" AutoHideDelay=""(int)autoHideDelay"" Focusable AriaLabel=""Story"">
     <p>
         Every story starts with a blank canvas, a quiet space waiting to be filled with ideas, emotions, and dreams.
         These placeholder words symbolize the beginning - a moment of possibility where creativity has yet to take shape.
@@ -267,7 +267,7 @@ private bool scrollbarOverflowing;";
     </p>
 </BitScrollablePane>
 
-<BitScrollablePane Horizontal Width=""20rem"" Class=""pane"" Modern AutoHideScrollbar=""autoHideScrollbar"" AutoHideDelay=""(int)autoHideDelay"">
+<BitScrollablePane Horizontal Width=""20rem"" Class=""pane"" Modern AutoHideScrollbar=""autoHideScrollbar"" AutoHideDelay=""(int)autoHideDelay"" Focusable AriaLabel=""Chips"">
     <div class=""chip-row"">
         @for (var i = 1; i <= 12; i++)
         {
@@ -314,7 +314,7 @@ private double autoHideDelay = 800;";
 
 <BitSlider Label=""FadeSize (rem)"" Min=""0.5"" Max=""5"" Step=""0.5"" @bind-Value=""fadeSize"" Style=""max-width: 20rem"" />
 
-<BitScrollablePane Height=""10rem"" Class=""pane"" Modern AutoHideScrollbar
+<BitScrollablePane Height=""10rem"" Class=""pane"" Modern AutoHideScrollbar Focusable AriaLabel=""Story""
                    Fade=""fade"" FadeSize=""@($""{fadeSize}rem"")"">
     <p>
         Every story starts with a blank canvas, a quiet space waiting to be filled with ideas, emotions, and dreams.
@@ -334,7 +334,7 @@ private double autoHideDelay = 800;";
     </p>
 </BitScrollablePane>
 
-<BitScrollablePane Height=""10rem"" Width=""20rem"" Class=""pane"" ScrollbarWidth=""BitScrollbarWidth.None"" Fade=""fade"">
+<BitScrollablePane Height=""10rem"" Width=""20rem"" Class=""pane"" ScrollbarWidth=""BitScrollbarWidth.None"" Fade=""fade"" Focusable AriaLabel=""Grid"">
     <div class=""wide-grid"">
         @for (var row = 1; row <= 8; row++)
         {
@@ -410,7 +410,7 @@ private bool focusable = true;";
 
 <BitProgress Value=""@((scrollOffset?.PercentY ?? 0) * 100)"" AriaLabel=""Scroll progress"" />
 
-<BitScrollablePane Height=""12rem"" Class=""pane""
+<BitScrollablePane Height=""12rem"" Class=""pane"" Focusable AriaLabel=""Scroll event rows""
                    ScrollThrottle=""(int)scrollThrottle""
                    OnScroll=""HandleScroll""
                    OnScrollStart=""HandleScrollStart""
@@ -471,7 +471,7 @@ private void HandleScrollEnd(BitScrollOffset offset) => scrollState = $""stopped
 
 <BitNumberField Label=""ReachOffset (px)"" Min=""0"" Step=""20"" @bind-Value=""reachOffset"" Style=""max-width: 20rem"" />
 
-<BitScrollablePane Height=""14rem"" Class=""pane""
+<BitScrollablePane Height=""14rem"" Class=""pane"" Focusable AriaLabel=""Endless rows""
                    ReachOffset=""(int)reachOffset""
                    OnReachedTop=""HandleReachedTop""
                    OnReachedBottom=""LoadMoreRows"">
@@ -565,7 +565,7 @@ private async Task LoadMoreRows()
 
 <div class=""readout"">@readPosition</div>
 
-<BitScrollablePane Height=""8rem"" Class=""pane"" InitialScrollTop=""250"">
+<BitScrollablePane Height=""8rem"" Class=""pane"" InitialScrollTop=""250"" Focusable AriaLabel=""Rows opened at 250px"">
     @for (var i = 1; i <= 25; i++)
     {
         <div class=""item"">Row @i</div>
@@ -606,7 +606,7 @@ private async Task ReadScrollOffset()
 
 <BitButton OnClick=""AddAutoScrollContent"" Disabled=""autoScrollRunning"">Add lines periodically</BitButton>
 
-<BitScrollablePane Height=""14rem"" Class=""pane"" AutoScroll AutoScrollThreshold=""(int)autoScrollThreshold"">
+<BitScrollablePane Height=""14rem"" Class=""pane"" AutoScroll AutoScrollThreshold=""(int)autoScrollThreshold"" Focusable AriaLabel=""Log"">
     <div class=""item"">The log starts here.</div>
     @foreach (var line in autoScrollLines)
     {
@@ -665,7 +665,7 @@ private async Task AddAutoScrollContent()
 
 <BitToggle @bind-Value=""preserveScroll"" Label=""PreserveScroll"" />
 
-<BitScrollablePane Height=""14rem"" Class=""pane no-anchor"" Fade
+<BitScrollablePane Height=""14rem"" Class=""pane no-anchor"" Fade Focusable AriaLabel=""Conversation""
                    PreserveScroll=""preserveScroll""
                    ReachOffset=""60""
                    OnReachedTop=""LoadOlderMessages"">
@@ -747,7 +747,7 @@ private async Task LoadOlderMessages()
     <BitButton IconName=""@BitIconName.ChevronLeft"" Variant=""BitVariant.Outline"" AriaLabel=""Previous card""
                Disabled=""@(carouselOffset?.AtLeft is not false)""
                OnClick=""() => carouselPane!.ScrollBy(-136, 0)"" />
-    <BitScrollablePane @ref=""carouselPane"" Horizontal Width=""22rem"" Class=""pane"" Modern
+    <BitScrollablePane @ref=""carouselPane"" Horizontal Width=""22rem"" Class=""pane"" Modern Focusable AriaLabel=""Cards""
                        Snap=""snap"" SnapAlign=""snapAlign"" SnapStop=""snapStop""
                        OnScroll=""o => carouselOffset = o"">
         @for (var i = 1; i <= 10; i++)
@@ -792,7 +792,7 @@ private BitScrollOffset? carouselOffset;";
     <BitToggle @bind-Value=""horizontalWheel"" Label=""HorizontalWheel"" />
 </BitStack>
 
-<BitScrollablePane Horizontal Width=""22rem"" Class=""pane"" Modern
+<BitScrollablePane Horizontal Width=""22rem"" Class=""pane"" Modern Focusable AriaLabel=""Draggable cards""
                    DragScroll=""dragScroll"" DragMomentum=""dragMomentum""
                    HorizontalWheel=""horizontalWheel"">
     @for (var i = 1; i <= 10; i++)
@@ -838,7 +838,7 @@ private bool horizontalWheel = true;";
             <div class=""item"">Styled by the container @i</div>
         }
     </BitScrollablePane>
-    <BitScrollablePane Height=""8rem"" Class=""pane"" Modern Fade
+    <BitScrollablePane Height=""8rem"" Class=""pane"" Modern Fade Focusable AriaLabel=""Pane with its own style""
                        Style=""--bit-ScrollablePane-scrollbar-thumb-color: var(--bit-clr-sec); --bit-ScrollablePane-fade-size: 3rem;"">
         @for (var i = 1; i <= 10; i++)
         {
@@ -865,13 +865,13 @@ private bool horizontalWheel = true;";
 
 <BitParams Parameters=""@scrollablePaneParams"">
     <BitStack Horizontal Wrap Gap=""1rem"">
-        <BitScrollablePane Width=""14rem"" Class=""pane"">
+        <BitScrollablePane Width=""14rem"" Class=""pane"" Focusable AriaLabel=""Cascaded pane"">
             @for (var i = 1; i <= 10; i++)
             {
                 <div class=""item"">Cascaded @i</div>
             }
         </BitScrollablePane>
-        <BitScrollablePane Width=""14rem"" Class=""pane"" Fade=""false"" Height=""6rem"">
+        <BitScrollablePane Width=""14rem"" Class=""pane"" Fade=""false"" Height=""6rem"" Focusable AriaLabel=""Pane with its own values"">
             @for (var i = 1; i <= 10; i++)
             {
                 <div class=""item"">Own Fade, Height @i</div>
@@ -908,7 +908,7 @@ private readonly List<IBitComponentParams> scrollablePaneParams =
     }
 </style>
 
-<BitScrollablePane Height=""8rem""
+<BitScrollablePane Height=""8rem"" Focusable AriaLabel=""Styled pane""
                    Style=""border: 2px solid var(--bit-clr-pri); border-radius: 0.5rem; padding: 0.5rem;"">
     @for (var i = 1; i <= 10; i++)
     {
@@ -916,7 +916,7 @@ private readonly List<IBitComponentParams> scrollablePaneParams =
     }
 </BitScrollablePane>
 
-<BitScrollablePane Height=""8rem"" Class=""custom-pane"" Modern>
+<BitScrollablePane Height=""8rem"" Class=""custom-pane"" Modern Focusable AriaLabel=""Classed pane"">
     @for (var i = 1; i <= 10; i++)
     {
         <div class=""item"">Item @i</div>
@@ -932,7 +932,7 @@ private readonly List<IBitComponentParams> scrollablePaneParams =
     }
 </style>
 
-<BitScrollablePane Dir=""BitDir.Rtl"" lang=""fa"" Height=""8rem"" Class=""pane"" Modern>
+<BitScrollablePane Dir=""BitDir.Rtl"" lang=""fa"" Height=""8rem"" Class=""pane"" Modern Focusable AriaLabel=""داستان"">
     <p>
         داستان‌ها روزگاری پیوند میان مردم را می‌بافتند، سمفونی‌ای از صداها که رویاهای مشترک را می‌ساخت.
         هر واژه معنایی داشت و هر مکث فهمی به همراه می‌آورد.
@@ -947,7 +947,7 @@ private readonly List<IBitComponentParams> scrollablePaneParams =
     </p>
 </BitScrollablePane>
 
-<BitScrollablePane Dir=""BitDir.Rtl"" lang=""fa"" Horizontal Width=""20rem"" Class=""pane"" Fade>
+<BitScrollablePane Dir=""BitDir.Rtl"" lang=""fa"" Horizontal Width=""20rem"" Class=""pane"" Fade Focusable AriaLabel=""یک سطر"">
     داستان‌ها روزگاری پیوند میان مردم را می‌بافتند، سمفونی‌ای از صداها که رویاهای مشترک را می‌ساخت.
 </BitScrollablePane>";
 }

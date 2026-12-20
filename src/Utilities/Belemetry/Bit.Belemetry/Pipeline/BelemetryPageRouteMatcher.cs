@@ -25,15 +25,13 @@ internal sealed class BelemetryPageRouteMatcher
         foreach (var raw in templates)
         {
             if (raw is null) continue;
-            var trimmed = raw.Trim();
-            if (trimmed.StartsWith('~')) trimmed = trimmed[1..];
-            trimmed = trimmed.Trim('/');
-            var template = "/" + trimmed;
+            var texts = Segments(raw);
+            var template = "/" + string.Join('/', texts);
             if (seen.Add(template) is false) continue;
 
             var segments = new List<Segment>();
             var valid = true;
-            foreach (var text in trimmed.Length == 0 ? Array.Empty<string>() : trimmed.Split('/'))
+            foreach (var text in texts)
             {
                 if (text.Length == 0 || ParseSegment(text) is not { } segment)
                 {
@@ -50,6 +48,15 @@ internal sealed class BelemetryPageRouteMatcher
             ? byPrecedence
             : string.CompareOrdinal(a.Template.ToLowerInvariant(), b.Template.ToLowerInvariant()));
         _routes = [.. routes];
+    }
+
+    /// <summary>The segments of a route template (<c>~/orders/{id:int}/</c> has <c>orders</c> and <c>{id:int}</c>); none for the root.</summary>
+    internal static string[] Segments(string template)
+    {
+        var trimmed = template.Trim();
+        if (trimmed.StartsWith('~')) trimmed = trimmed[1..];
+        trimmed = trimmed.Trim('/');
+        return trimmed.Length == 0 ? [] : trimmed.Split('/');
     }
 
     /// <summary>The templates, in the order they are tried.</summary>

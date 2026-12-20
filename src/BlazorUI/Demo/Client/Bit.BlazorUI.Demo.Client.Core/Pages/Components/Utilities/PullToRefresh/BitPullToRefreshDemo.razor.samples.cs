@@ -14,7 +14,7 @@ public partial class BitPullToRefreshDemo
 </style>
 
 <BitPullToRefresh OnRefresh=""HandleOnRefreshBasic"">
-    <div class=""anchor"">
+    <div class=""anchor"" tabindex=""0"" role=""region"" aria-label=""Refreshable list"">
         @foreach (var (idx, i) in basicItems)
         {
             <div @key=""idx"">@(idx.ToString().PadLeft(2, '0')). Item @i</div>
@@ -53,7 +53,7 @@ private static (int, int)[] GenerateRandomNumbers(int min, int max)
                       Margin=""(int)margin""
                       Threshold=""(int)threshold""
                       MaxPull=""(int)maxPull"">
-        <div class=""anchor"">
+        <div class=""anchor"" tabindex=""0"" role=""region"" aria-label=""Refreshable list"">
             @foreach (var (idx, i) in behaviorItems)
             {
                 <div @key=""idx"">@(idx.ToString().PadLeft(2, '0')). Item @i</div>
@@ -103,7 +103,7 @@ private static (int, int)[] GenerateRandomNumbers(int min, int max)
 </style>
 
 <BitPullToRefresh Direction=""BitPullToRefreshDirection.Up"" OnRefresh=""HandleOnRefreshUp"">
-    <div class=""anchor"">
+    <div class=""anchor"" tabindex=""0"" role=""region"" aria-label=""Refreshable list"">
         @foreach (var (idx, i) in upItems)
         {
             <div @key=""idx"">@(idx.ToString().PadLeft(2, '0')). Item @i</div>
@@ -133,7 +133,7 @@ private static (int, int)[] GenerateRandomNumbers(int min, int max)
         overflow: hidden;
         position: relative;
         border-radius: 36px;
-        background-color: #fff;
+        background-color: var(--bit-clr-bg-pri);
         border: 16px solid #333;
         box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
     }
@@ -149,7 +149,7 @@ private static (int, int)[] GenerateRandomNumbers(int min, int max)
     }
 
     .row {
-        color: black;
+        color: var(--bit-clr-fg-pri);
         padding: 10px;
         border-bottom: 1px solid rgba(0, 0, 0, 0.1);
     }
@@ -170,7 +170,7 @@ private static (int, int)[] GenerateRandomNumbers(int min, int max)
             </Header>
             <Main>
                 <BitPullToRefresh OnRefresh=""HandleOnRefreshScroller"" ScrollerSelector="".scroller"" FullWidth>
-                    <div class=""scroller"">
+                    <div class=""scroller"" tabindex=""0"" role=""region"" aria-label=""Refreshable list"">
                         @foreach (var (idx, i) in scrollerItems)
                         {
                             <div class=""row"" @key=""idx"">@(idx.ToString().PadLeft(2, '0')). Item @i</div>
@@ -217,7 +217,7 @@ private static (int, int)[] GenerateRandomNumbers(int min, int max)
 
 <div style=""display:flex; gap:1rem;"">
     <BitPullToRefresh OnRefresh=""HandleOnRefreshComplete"" CompleteDelay=""1000"">
-        <div class=""anchor"">
+        <div class=""anchor"" tabindex=""0"" role=""region"" aria-label=""Refreshable list"">
             @foreach (var (idx, i) in completeItems)
             {
                 <div @key=""idx"">@(idx.ToString().PadLeft(2, '0')). Item @i</div>
@@ -227,7 +227,7 @@ private static (int, int)[] GenerateRandomNumbers(int min, int max)
 
     <BitPullToRefresh OnRefresh=""HandleOnRefreshTemplates"" CompleteDelay=""1500"">
         <Anchor>
-            <div class=""anchor"">
+            <div class=""anchor"" tabindex=""0"" role=""region"" aria-label=""Refreshable list"">
                 @foreach (var (idx, i) in templateItems)
                 {
                     <div @key=""idx"">@(idx.ToString().PadLeft(2, '0')). Item @i</div>
@@ -250,7 +250,7 @@ private static (int, int)[] GenerateRandomNumbers(int min, int max)
 
     <BitPullToRefresh OnRefresh=""HandleOnRefreshIndicator"" CompleteDelay=""1000"">
         <Anchor>
-            <div class=""anchor"">
+            <div class=""anchor"" tabindex=""0"" role=""region"" aria-label=""Refreshable list"">
                 @foreach (var (idx, i) in indicatorItems)
                 {
                     <div @key=""idx"">@(idx.ToString().PadLeft(2, '0')). Item @i</div>
@@ -317,7 +317,7 @@ private static (int, int)[] GenerateRandomNumbers(int min, int max)
                   ReleaseLabel=""Release to load new messages""
                   RefreshingLabel=""Loading new messages""
                   CompleteLabel=""Messages are up to date"">
-    <div class=""anchor"">
+    <div class=""anchor"" tabindex=""0"" role=""region"" aria-label=""Refreshable list"">
         @foreach (var (idx, i) in programmaticItems)
         {
             <div @key=""idx"">@(idx.ToString().PadLeft(2, '0')). Message @i</div>
@@ -364,7 +364,7 @@ private static (int, int)[] GenerateRandomNumbers(int min, int max)
                       OnPullMove=""HandleOnPullMove""
                       OnPullEnd=""HandleOnPullEnd""
                       OnPullCancel=""HandleOnPullCancel"">
-        <div class=""anchor"">
+        <div class=""anchor"" tabindex=""0"" role=""region"" aria-label=""Refreshable list"">
             @foreach (var (idx, i) in eventsItems)
             {
                 <div @key=""idx"">@(idx.ToString().PadLeft(2, '0')). Item @i</div>
@@ -436,7 +436,7 @@ private static (int, int)[] GenerateRandomNumbers(int min, int max)
 <BitToggle @bind-Value=""isDisabled"" Label=""Disabled"" />
 <BitToggle @bind-Value=""noMouse"" Label=""NoMouse"" />
 <BitPullToRefresh Disabled=""isDisabled"" NoMouse=""noMouse"" OnRefresh=""HandleOnRefreshDisabled"">
-    <div class=""anchor"">
+    <div class=""anchor"" tabindex=""0"" role=""region"" aria-label=""Refreshable list"">
         @foreach (var (idx, i) in disabledItems)
         {
             <div @key=""idx"">@(idx.ToString().PadLeft(2, '0')). Item @i</div>
@@ -473,7 +473,7 @@ private static (int, int)[] GenerateRandomNumbers(int min, int max)
 <BitParams Parameters=""@pullToRefreshParams"">
     <div style=""display:flex; gap:1rem;"">
         <BitPullToRefresh OnRefresh=""HandleOnRefreshCascaded"">
-            <div class=""anchor"">
+            <div class=""anchor"" tabindex=""0"" role=""region"" aria-label=""Refreshable list"">
                 @foreach (var (idx, i) in cascadedItems)
                 {
                     <div @key=""idx"">@(idx.ToString().PadLeft(2, '0')). Item @i</div>
@@ -482,7 +482,7 @@ private static (int, int)[] GenerateRandomNumbers(int min, int max)
         </BitPullToRefresh>
 
         <BitPullToRefresh OnRefresh=""HandleOnRefreshOverriding"" Trigger=""60"">
-            <div class=""anchor"">
+            <div class=""anchor"" tabindex=""0"" role=""region"" aria-label=""Refreshable list"">
                 @foreach (var (idx, i) in overridingItems)
                 {
                     <div @key=""idx"">@(idx.ToString().PadLeft(2, '0')). Item @i</div>
@@ -536,7 +536,7 @@ private static (int, int)[] GenerateRandomNumbers(int min, int max)
 
 <div style=""display:flex; gap:1rem;"">
     <BitPullToRefresh OnRefresh=""HandleOnRefreshColor"" Color=""BitColor.Info"">
-        <div class=""anchor"">
+        <div class=""anchor"" tabindex=""0"" role=""region"" aria-label=""Refreshable list"">
             @foreach (var (idx, i) in colorItems)
             {
                 <div @key=""idx"">@(idx.ToString().PadLeft(2, '0')). Item @i</div>
@@ -545,7 +545,7 @@ private static (int, int)[] GenerateRandomNumbers(int min, int max)
     </BitPullToRefresh>
 
     <BitPullToRefresh OnRefresh=""HandleOnRefreshCustomColor"" CustomColor=""#b400ff"">
-        <div class=""anchor"">
+        <div class=""anchor"" tabindex=""0"" role=""region"" aria-label=""Refreshable list"">
             @foreach (var (idx, i) in customColorItems)
             {
                 <div @key=""idx"">@(idx.ToString().PadLeft(2, '0')). Item @i</div>
@@ -602,7 +602,7 @@ private static (int, int)[] GenerateRandomNumbers(int min, int max)
 <div style=""display:flex; gap:1rem; flex-wrap:wrap;"">
     <BitPullToRefresh OnRefresh=""HandleOnRefreshStyle""
                       Styles=""@(new() { Loading = ""background-color: rgb(76, 255, 0, 0.1)"", Spinner = ""padding: 5px;border-radius: 50%;background-color: #4cff00;"", SpinnerCanRelease = ""background-color: #ffd800;"" })"">
-        <div class=""anchor"">
+        <div class=""anchor"" tabindex=""0"" role=""region"" aria-label=""Refreshable list"">
             @foreach (var (idx, i) in styleItems)
             {
                 <div @key=""idx"">@(idx.ToString().PadLeft(2, '0')). Item @i</div>
@@ -612,7 +612,7 @@ private static (int, int)[] GenerateRandomNumbers(int min, int max)
 
     <BitPullToRefresh OnRefresh=""HandleOnRefreshClass""
                       Classes=""@(new() { Loading = ""custom-loading"", Spinner = ""custom-spinner"", SpinnerCanRelease = ""custom-can-release"" })"">
-        <div class=""anchor"">
+        <div class=""anchor"" tabindex=""0"" role=""region"" aria-label=""Refreshable list"">
             @foreach (var (idx, i) in classItems)
             {
                 <div @key=""idx"">@(idx.ToString().PadLeft(2, '0')). Item @i</div>
@@ -622,7 +622,7 @@ private static (int, int)[] GenerateRandomNumbers(int min, int max)
 
     <BitPullToRefresh OnRefresh=""HandleOnRefreshCssVariables""
                       Style=""--bit-PullToRefresh-indicator-size: 3rem; --bit-PullToRefresh-glyph-size: 2rem; --bit-PullToRefresh-indicator-background: var(--bit-clr-pri); --bit-PullToRefresh-refreshing-background: var(--bit-clr-pri-hover); --bit-PullToRefresh-color: var(--bit-clr-pri-text); --bit-PullToRefresh-strip-background: var(--bit-clr-bg-sec);"">
-        <div class=""anchor"">
+        <div class=""anchor"" tabindex=""0"" role=""region"" aria-label=""Refreshable list"">
             @foreach (var (idx, i) in cssVariablesItems)
             {
                 <div @key=""idx"">@(idx.ToString().PadLeft(2, '0')). Item @i</div>
@@ -671,7 +671,7 @@ private static (int, int)[] GenerateRandomNumbers(int min, int max)
 
 <div dir=""rtl"">
     <BitPullToRefresh Dir=""BitDir.Rtl"" OnRefresh=""HandleOnRefreshRtl"">
-        <div class=""anchor"">
+        <div class=""anchor"" tabindex=""0"" role=""region"" aria-label=""Refreshable list"">
             @foreach (var (idx, i) in rtlItems)
             {
                 <div @key=""idx"">@(idx.ToString().PadLeft(2, '0')) .مورد @i</div>

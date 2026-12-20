@@ -71,7 +71,9 @@ public partial class BitVirtualizeParams : BitComponentBaseParams, IBitComponent
     public float? Gap { get; set; }
 
     /// <summary>
-    /// The ARIA role of each item element.
+    /// The ARIA role of each item element. An item of a role ARIA gives a place in a set (listitem, option, article,
+    /// treeitem, a row of a treegrid, ...) says where it is in the whole set (aria-setsize, aria-posinset); the row of a
+    /// grid or a table does not, and says it through an aria-rowindex the ItemAttributes write.
     /// </summary>
     public string? ItemRole { get; set; }
 

@@ -1,5 +1,7 @@
-﻿using Microsoft.AspNetCore.Components;
+﻿using System.Diagnostics.CodeAnalysis;
+using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Infrastructure;
+using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
@@ -95,7 +97,7 @@ public static class BitBevTools
         });
 
     /// <summary>Registers a state provider so the State panel shows it. The provider type must also be resolvable (it is registered as scoped if not already).</summary>
-    public static IServiceCollection AddBevToolsStateProvider<TProvider>(this IServiceCollection services) where TProvider : class, IBevToolsStateProvider
+    public static IServiceCollection AddBevToolsStateProvider<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TProvider>(this IServiceCollection services) where TProvider : class, IBevToolsStateProvider
     {
         services.TryAddScoped<TProvider>();
         services.AddScoped<IBevToolsStateProvider>(sp => sp.GetRequiredService<TProvider>());
@@ -161,7 +163,8 @@ public static class BitBevTools
         if (!services.Any(d => d.ServiceType == typeof(IComponentActivator) && d.ImplementationType == typeof(BevToolsComponentActivator)))
         {
             BevToolsInnerActivator.MoveExisting(services);
-            services.AddScoped<IComponentActivator, BevToolsComponentActivator>();
+            // by type, so the check above finds it by its ImplementationType
+            services.Add(ServiceDescriptor.Scoped<IComponentActivator, BevToolsComponentActivator>());
         }
 
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHttpMessageHandlerBuilderFilter, BevToolsHttpFilter>());
@@ -206,10 +209,9 @@ public static class BitBevTools
                 return (env.IsDevelopment(), $"IHostEnvironment reports environment '{env.EnvironmentName}'.");
             }
 
-            if (descriptor.ServiceType.FullName == "Microsoft.AspNetCore.Components.WebAssembly.Hosting.IWebAssemblyHostEnvironment")
+            if (descriptor.ServiceType == typeof(IWebAssemblyHostEnvironment) && descriptor.ImplementationInstance is IWebAssemblyHostEnvironment wasm)
             {
-                var wasm = descriptor.ImplementationInstance;
-                var environment = wasm.GetType().GetProperty("Environment")?.GetValue(wasm) as string;
+                var environment = wasm.Environment;
                 return (string.Equals(environment, "Development", StringComparison.OrdinalIgnoreCase),
                     $"IWebAssemblyHostEnvironment reports environment '{environment ?? "unknown"}'.");
             }

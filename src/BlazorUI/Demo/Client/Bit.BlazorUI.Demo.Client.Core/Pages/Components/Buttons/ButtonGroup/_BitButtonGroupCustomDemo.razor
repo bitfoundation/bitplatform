@@ -737,8 +737,8 @@
                         NameSelectors="nameSelector" />
     </div>
     <br /><br />
-    <div style="background:var(--bit-clr-fg-sec);padding:1rem">
-        <div style="color:var(--bit-clr-bg-pri)">PrimaryBackground</div>
+    <div style="background:var(--bit-clr-bg-sec);padding:1rem">
+        <div>PrimaryBackground</div>
         <div class="example-content row">
             <BitButtonGroup Color="BitColor.PrimaryBackground" Variant="BitVariant.Fill" Items="basicCustoms"
                             NameSelectors="nameSelector" />
@@ -748,7 +748,7 @@
                             NameSelectors="nameSelector" />
         </div>
         <br /><br />
-        <div style="color:var(--bit-clr-bg-pri)">SecondaryBackground</div>
+        <div>SecondaryBackground</div>
         <div class="example-content row">
             <BitButtonGroup Color="BitColor.SecondaryBackground" Variant="BitVariant.Fill" Items="basicCustoms"
                             NameSelectors="nameSelector" />
@@ -758,7 +758,7 @@
                             NameSelectors="nameSelector" />
         </div>
         <br /><br />
-        <div style="color:var(--bit-clr-bg-pri)">TertiaryBackground</div>
+        <div>TertiaryBackground</div>
         <div class="example-content row">
             <BitButtonGroup Color="BitColor.TertiaryBackground" Variant="BitVariant.Fill" Items="basicCustoms"
                             NameSelectors="nameSelector" />
@@ -911,8 +911,8 @@
                         NameSelectors="nameSelector" />
     </div>
     <br /><br />
-    <div style="background:var(--bit-clr-fg-sec);padding:1rem">
-        <div style="color:var(--bit-clr-bg-pri)">PrimaryBackground</div>
+    <div style="background:var(--bit-clr-bg-sec);padding:1rem">
+        <div>PrimaryBackground</div>
         <div class="example-content row">
             <BitButtonGroup Disabled Color="BitColor.PrimaryBackground" Variant="BitVariant.Fill"
                             Items="basicCustoms" NameSelectors="nameSelector" />
@@ -922,7 +922,7 @@
                             Items="basicCustoms" NameSelectors="nameSelector" />
         </div>
         <br /><br />
-        <div style="color:var(--bit-clr-bg-pri)">SecondaryBackground</div>
+        <div>SecondaryBackground</div>
         <div class="example-content row">
             <BitButtonGroup Disabled Color="BitColor.SecondaryBackground" Variant="BitVariant.Fill"
                             Items="basicCustoms" NameSelectors="nameSelector" />
@@ -932,7 +932,7 @@
                             Items="basicCustoms" NameSelectors="nameSelector" />
         </div>
         <br /><br />
-        <div style="color:var(--bit-clr-bg-pri)">TertiaryBackground</div>
+        <div>TertiaryBackground</div>
         <div class="example-content row">
             <BitButtonGroup Disabled Color="BitColor.TertiaryBackground" Variant="BitVariant.Fill"
                             Items="basicCustoms" NameSelectors="nameSelector" />
@@ -1093,7 +1093,7 @@
         ToggledButton, Icon, Text, Badge,
         Spinner, and SelectionIndicator. For a change that should reach every group at once - a corner radius, a
         selected background, a border width - set one of the
-        <BitLink Href="#css-variables-section"><strong>CSS variables</strong></BitLink> instead, on
+        <BitLink Underlined Href="#css-variables-section"><strong>CSS variables</strong></BitLink> instead, on
         <code>:root</code> or on the Style of a single group. They restyle the default, not a choice: an explicit
         <strong>Color</strong>, <strong>Size</strong> or <strong>Rounded</strong> wins over the variables for what it sets.
     </div>
@@ -1127,7 +1127,7 @@
     <div class="example-content">
         <div><b>Styles</b> & <b>Classes</b>:</div>
         <BitButtonGroup Items="basicCustoms" Variant="BitVariant.Text" NameSelectors="nameSelector"
-                        Styles="@(new() { Button = "color: darkcyan; border-color: deepskyblue; background-color: azure;" })" />
+                        Styles="@(new() { Button = "color: teal; border-color: deepskyblue; background-color: azure;" })" />
 
         <BitButtonGroup Items="basicCustoms" Variant="BitVariant.Text" NameSelectors="nameSelector"
                         Classes="@(new() { Button = "custom-btn" })" />

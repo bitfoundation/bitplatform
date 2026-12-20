@@ -39,13 +39,13 @@
                     <li><b>Label</b> names the field (and its input, for screen readers); <b>Placeholder</b> shows while the value is empty.</li>
                     <li><b>Required</b> adds an asterisk after the <b>Label</b> and the <code>required</code> attribute on the input. It
                         validates nothing on its own: a <code>[Required]</code> rule in an <b>EditForm</b> does (see
-                        <BitLink Href="/components/daterangepicker/validation#example20">Validation</BitLink>).</li>
+                        <BitLink Underlined Href="/components/daterangepicker/validation#example20">Validation</BitLink>).</li>
                     <li><b>Disabled</b> greys the field out; it cannot be focused or opened, and nothing changes its value.</li>
                     <li><b>ShowWeekNumbers</b> adds a column with the week number of each row.</li>
                     <li><b>HighlightCurrentMonth</b> marks today's month in the month picker; <b>HighlightSelectedMonth</b> marks the month
                         the day grid is showing.</li>
                     <li><b>ShowTimePicker</b> adds a start and an end time (see
-                        <BitLink Href="/components/daterangepicker/calendar#example8">Time picker</BitLink>).</li>
+                        <BitLink Underlined Href="/components/daterangepicker/calendar#example8">Time picker</BitLink>).</li>
                     <li><b>IconName</b> swaps the calendar icon for another built-in one (<code>CalendarMirrored</code> by default), and
                         <b>IconPlacement</b> puts it at the <code>Start</code> or the <code>End</code> (default) of the field; any other
                         <b>BitPlacement</b> leaves it at the end.</li>
@@ -90,12 +90,7 @@
                 <br /><br />
                 <BitDateRangePicker Label="Hidden month picker" ShowMonthPicker="false" />
                 <br /><br />
-                <div style="font-weight:600;padding:4px 0;font-size:14px;color:var(--bit-clr-fg-pri);">
-                    <div>StartingValue: December 2020</div>
-                    <div>Start Time: 10:12</div>
-                    <div>End Time: 16:59</div>
-                </div>
-                <BitDateRangePicker ShowTimePicker StartingValue="startingValue" />
+                <BitDateRangePicker Label="StartingValue: December 2020, Start Time: 10:12, End Time: 16:59" ShowTimePicker StartingValue="startingValue" />
             </div>
         </DemoExample>
 
@@ -120,7 +115,7 @@
                 <b>ExcludeDisabledDates</b> is ignored rather than shifted, and <b>OnPresetSelect</b> is not raised. Only
                 <b>MaxRange</b> is enforced by cutting the range: an end past it is pulled back to the start plus
                 <b>MaxRange</b>. The presets also show in a <b>Standalone</b> calendar (see
-                <BitLink Href="/components/daterangepicker/modes#example16">Standalone</BitLink>).
+                <BitLink Underlined Href="/components/daterangepicker/modes#example16">Standalone</BitLink>).
             </div>
             <div class="example-content">
                 <BitDateRangePicker Label="Common ranges" Presets="presets" @bind-Value="presetsValue"
@@ -158,38 +153,38 @@
                 day, with the hours left to the time picker.
                 <br /><br />
                 Text typed with <b>AllowTextInput</b> and the <b>Presets</b> obey the same rules (see
-                <BitLink Href="/components/daterangepicker/input#example10">Text input</BitLink>).
+                <BitLink Underlined Href="/components/daterangepicker/input#example10">Text input</BitLink>).
             </div>
             <div class="example-content">
                 <div>Min: Now.AddDays(-5)</div>
                 <div>Max: Now.AddDays(+5)</div>
-                <BitDateRangePicker MinDate="DateTimeOffset.Now.AddDays(-5)" MaxDate="DateTimeOffset.Now.AddDays(5)" />
+                <BitDateRangePicker AriaLabel="Range within 5 days" MinDate="DateTimeOffset.Now.AddDays(-5)" MaxDate="DateTimeOffset.Now.AddDays(5)" />
                 <br /><br />
                 <div>Min: Now.AddMonths(-2)</div>
                 <div>Max: Now.AddMonths(+1)</div>
-                <BitDateRangePicker MinDate="DateTimeOffset.Now.AddMonths(-2)" MaxDate="DateTimeOffset.Now.AddMonths(1)" />
+                <BitDateRangePicker AriaLabel="Range within the months around now" MinDate="DateTimeOffset.Now.AddMonths(-2)" MaxDate="DateTimeOffset.Now.AddMonths(1)" />
                 <br /><br />
                 <div>Min: Now.AddYears(-5)</div>
                 <div>Max: Now.AddYears(+1)</div>
-                <BitDateRangePicker MinDate="DateTimeOffset.Now.AddYears(-5)" MaxDate="DateTimeOffset.Now.AddYears(1)" />
+                <BitDateRangePicker AriaLabel="Range within the years around now" MinDate="DateTimeOffset.Now.AddYears(-5)" MaxDate="DateTimeOffset.Now.AddYears(1)" />
                 <br /><br />
                 <div>DisablePast:</div>
-                <BitDateRangePicker DisablePast />
+                <BitDateRangePicker AriaLabel="Range from today on" DisablePast />
                 <br /><br />
                 <div>DisableFuture:</div>
-                <BitDateRangePicker DisableFuture />
+                <BitDateRangePicker AriaLabel="Range up to today" DisableFuture />
                 <br /><br />
                 <div>MaxRange: 2 days, 4 hours and 30 minutes</div>
-                <BitDateRangePicker MaxRange="new TimeSpan(2, 4, 30, 0)" ShowTimePicker />
+                <BitDateRangePicker AriaLabel="Range of at most 2 days, 4 hours and 30 minutes" MaxRange="new TimeSpan(2, 4, 30, 0)" ShowTimePicker />
                 <br /><br />
                 <div>MaxRange: 6 hours (shorter than a day, so the range stays on the day it starts on)</div>
-                <BitDateRangePicker MaxRange="TimeSpan.FromHours(6)" ShowTimePicker />
+                <BitDateRangePicker AriaLabel="Range of at most 6 hours" MaxRange="TimeSpan.FromHours(6)" ShowTimePicker />
                 <br /><br />
                 <div>MinRange: 3 days (a stay of at least 3 nights)</div>
-                <BitDateRangePicker MinRange="TimeSpan.FromDays(3)" />
+                <BitDateRangePicker AriaLabel="Range of at least 3 days" MinRange="TimeSpan.FromDays(3)" />
                 <br /><br />
                 <div>MinRange: 2 days &amp; MaxRange: 7 days</div>
-                <BitDateRangePicker MinRange="TimeSpan.FromDays(2)" MaxRange="TimeSpan.FromDays(7)" />
+                <BitDateRangePicker AriaLabel="Range of 2 to 7 days" MinRange="TimeSpan.FromDays(2)" MaxRange="TimeSpan.FromDays(7)" />
             </div>
         </DemoExample>
 
@@ -200,7 +195,7 @@
                 set, which also disables every day the range could only reach by covering one.
                 <br /><br />
                 The three add up: a day is disabled when any of them says so, on top of the bounds of
-                <BitLink Href="#example3">Min &amp; Max</BitLink>. <b>DisabledDates</b> is compared by calendar day in the
+                <BitLink Underlined Href="#example3">Min &amp; Max</BitLink>. <b>DisabledDates</b> is compared by calendar day in the
                 picker's <b>TimeZone</b>, so the time of each entry does not matter. <b>IsDateDisabled</b> is handed each day
                 as a <code>DateTimeOffset</code> at midnight and is called for every day cell on every render, so keep it cheap.
                 A disabled day cannot be clicked, the arrow keys skip over it, and a typed range or a preset with an end on it is
@@ -214,16 +209,16 @@
             <br />
             <div class="example-content">
                 <div>DisabledDaysOfWeek: weekends</div>
-                <BitDateRangePicker DisabledDaysOfWeek="@([DayOfWeek.Saturday, DayOfWeek.Sunday])" />
+                <BitDateRangePicker AriaLabel="Range of weekdays" DisabledDaysOfWeek="@([DayOfWeek.Saturday, DayOfWeek.Sunday])" />
                 <br /><br />
                 <div>DisabledDates: an explicit list of blackout days</div>
-                <BitDateRangePicker DisabledDates="disabledDates" />
+                <BitDateRangePicker AriaLabel="Range with disabled dates" DisabledDates="disabledDates" />
                 <br /><br />
                 <div>IsDateDisabled: every day before today</div>
-                <BitDateRangePicker IsDateDisabled="@(date => date.Date < DateTimeOffset.Now.Date)" />
+                <BitDateRangePicker AriaLabel="Range from today on" IsDateDisabled="@(date => date.Date < DateTimeOffset.Now.Date)" />
                 <br /><br />
                 <div>ExcludeDisabledDates: the range cannot reach past a blackout day</div>
-                <BitDateRangePicker DisabledDates="disabledDates" ExcludeDisabledDates />
+                <BitDateRangePicker AriaLabel="Range without the disabled dates" DisabledDates="disabledDates" ExcludeDisabledDates />
             </div>
         </DemoExample>
 
@@ -242,10 +237,10 @@
             </div>
             <div class="example-content">
                 <div>HighlightedDates: the next three days</div>
-                <BitDateRangePicker HighlightedDates="highlightedDates" />
+                <BitDateRangePicker AriaLabel="Range with highlighted dates" HighlightedDates="highlightedDates" />
                 <br /><br />
                 <div>GetDayClass: paints every Friday</div>
-                <BitDateRangePicker GetDayClass="@(date => date.DayOfWeek == DayOfWeek.Friday ? "custom-friday" : null)" />
+                <BitDateRangePicker AriaLabel="Range with Fridays marked" GetDayClass="@(date => date.DayOfWeek == DayOfWeek.Friday ? "custom-friday" : null)" />
             </div>
         </DemoExample>
     </DemoTopic>
@@ -318,7 +313,7 @@
                 the number of months shown, but never past <b>MinDate</b>/<b>MaxDate</b>. It has no effect with one month.
                 <b>OnMonthChange</b> reports the first month on screen. In a <b>Standalone</b> picker the months are laid out
                 in the page rather than in a callout (see
-                <BitLink Href="/components/daterangepicker/modes#example16">Standalone</BitLink>).
+                <BitLink Underlined Href="/components/daterangepicker/modes#example16">Standalone</BitLink>).
             </div>
             <div class="example-content">
                 <BitDateRangePicker Label="Two months" MonthCount="2" @bind-Value="monthCountValue" />
@@ -423,7 +418,7 @@
             <div class="example-desc">
                 <b>AllowTextInput</b> makes the field editable. Text must follow <b>ValueFormat</b> and <b>DateFormat</b>;
                 <code>---</code> leaves an end open and a reversed pair is swapped. Typed ranges obey every calendar
-                restriction (see <BitLink Href="/components/daterangepicker/validation#example20">Validation</BitLink> for the messages).
+                restriction (see <BitLink Underlined Href="/components/daterangepicker/validation#example20">Validation</BitLink> for the messages).
                 <br /><br />
                 The text is read when the field commits it - on <kbd>Enter</kbd> or when it loses the focus - not on every
                 keystroke. The literal parts of <b>ValueFormat</b> are matched ignoring case, and an end left empty or
@@ -478,10 +473,10 @@
                 from code moves the calendar to its start date; one whose end is earlier than its start (after the start is
                 clamped to <b>MinDate</b>/<b>MaxDate</b>) is replaced by a range holding only the start. Remember that a
                 half-picked range is a valid value: check both dates before using it, as the
-                <BitLink Href="/components/daterangepicker/validation#example20">Validation</BitLink> section does.
+                <BitLink Underlined Href="/components/daterangepicker/validation#example20">Validation</BitLink> section does.
             </div>
             <div class="example-content">
-                <BitDateRangePicker @bind-Value="@selectedDateRange" />
+                <BitDateRangePicker AriaLabel="Date range" @bind-Value="@selectedDateRange" />
             </div>
             <br />
             <div>From: <b>@selectedDateRange?.StartDate.ToString()</b></div>
@@ -568,7 +563,7 @@
             <div class="example-desc">
                 <b>Culture</b> (the current UI culture by default) drives the calendar system, month and day names, first day
                 of the week, AM/PM designators and text direction. See
-                <BitLink Href="https://github.com/bitfoundation/bitplatform/blob/develop/src/BlazorUI/Demo/Client/Bit.BlazorUI.Demo.Client.Core/Helpers/CultureInfoHelper.cs" Target="_blank">
+                <BitLink Underlined Href="https://github.com/bitfoundation/bitplatform/blob/develop/src/BlazorUI/Demo/Client/Bit.BlazorUI.Demo.Client.Core/Helpers/CultureInfoHelper.cs" Target="_blank">
                     CultureInfoHelper
                 </BitLink> for building a custom one.
                 <br /><br />
@@ -582,7 +577,7 @@
                 The culture does not translate the picker's own words: the button titles, the aria labels,
                 <b>ValueFormat</b>, <b>ApplyButtonText</b> and the rest are parameters, written in the page's language, as
                 the <b>GoToTodayTitle</b> and <b>ValueFormat</b> of these pickers are. A <b>BitParams</b> can hand them to
-                every picker at once (see <BitLink Href="/components/daterangepicker/styling#example23">Cascading parameters</BitLink>).
+                every picker at once (see <BitLink Underlined Href="/components/daterangepicker/styling#example23">Cascading parameters</BitLink>).
             </div>
             <br />
             <div class="example-content">
@@ -602,7 +597,7 @@
             <div class="example-desc">
                 <b>TimeZone</b> is the zone the dates are shown and produced in, instead of the local one. Time-zone data
                 depends on the OS and on settings such as InvariantTimezone
-                (<BitLink Href="https://learn.microsoft.com/en-us/aspnet/core/blazor/globalization-localization?view=aspnetcore-9.0#timezone-information"
+                (<BitLink Underlined Href="https://learn.microsoft.com/en-us/aspnet/core/blazor/globalization-localization?view=aspnetcore-9.0#timezone-information"
                           Target="_blank">more info</BitLink>).
                 <br /><br />
                 A picked day becomes a <code>DateTimeOffset</code> carrying that zone's offset for that date (daylight
@@ -617,7 +612,7 @@
             <br />
             <div>Default (local TimeZone):</div><br />
             <div class="example-content">
-                <BitDateRangePicker @bind-Value="@timeZoneDateRange1" ShowTimePicker />
+                <BitDateRangePicker AriaLabel="Range in the local time zone" @bind-Value="@timeZoneDateRange1" ShowTimePicker />
             </div>
             <br />
             <div>Selected date range: from @(timeZoneDateRange1?.StartDate?.ToString() ?? "-") to @(timeZoneDateRange1?.EndDate?.ToString() ?? "-")</div>
@@ -636,7 +631,7 @@
                 <br /><br /><br /><br />
                 <div>"@timeZoneInfo.Id" TimeZone:</div><br />
                 <div class="example-content">
-                    <BitDateRangePicker TimeZone="timeZoneInfo" @bind-Value="@timeZoneDateRange2" ShowTimePicker />
+                    <BitDateRangePicker AriaLabel="Range in the chosen time zone" TimeZone="timeZoneInfo" @bind-Value="@timeZoneDateRange2" ShowTimePicker />
                 </div>
                 <br />
                 <div>Selected date range: from @(timeZoneDateRange2?.StartDate?.ToString() ?? "-") to @(timeZoneDateRange2?.EndDate?.ToString() ?? "-")</div>
@@ -818,7 +813,7 @@
                 <EditForm Model="validationModel" OnValidSubmit="HandleValidSubmit" OnInvalidSubmit="HandleInvalidSubmit">
                     <DataAnnotationsValidator />
 
-                    <BitDateRangePicker @bind-Value="validationModel.DateRange" ShowValidationMessage />
+                    <BitDateRangePicker Label="Date range" @bind-Value="validationModel.DateRange" ShowValidationMessage />
                     <br />
                     <BitButton ButtonType="BitButtonType.Submit">Submit</BitButton>
                     <BitButton ButtonType="BitButtonType.Reset" Variant="BitVariant.Outline"
@@ -1000,7 +995,7 @@
                 <br /><br />
                 Left unset, the picker is <code>Primary</code> unless the <code>--bit-DateRangePicker-*</code> color
                 variables say otherwise; an explicit <b>Color</b> wins over those variables (see
-                <BitLink Href="#example27">Style &amp; Class</BitLink>). The callout takes the color with it. Errors keep
+                <BitLink Underlined Href="#example27">Style &amp; Class</BitLink>). The callout takes the color with it. Errors keep
                 their own error color whatever <b>Color</b> says.
             </div>
             <div class="example-content">
@@ -1146,22 +1141,22 @@
                 <b>StartAndEndSelectionDays</b> style the two ends, <b>SelectedDayButtons</b> the days between them and
                 <b>HoveredDayButtons</b> the preview while the end is still to be picked. Every part is listed in the
                 <b>BitDateRangePickerClassStyles</b> table of the API topic. The
-                <BitLink Href="/components/daterangepicker/api#css-variables-section">CSS variables</BitLink>, shown at the end
+                <BitLink Underlined Href="/components/daterangepicker/api#css-variables-section">CSS variables</BitLink>, shown at the end
                 of this section, restyle every picker at once.
             </div>
             <br /><br />
             <div>Component's Style & Class:</div>
             <br />
             <div class="example-content">
-                <BitDateRangePicker Style="margin: 1rem; box-shadow: dodgerblue 0 0 1rem;" />
+                <BitDateRangePicker AriaLabel="Styled range" Style="margin: 1rem; box-shadow: dodgerblue 0 0 1rem;" />
                 <br />
-                <BitDateRangePicker Class="custom-class" />
+                <BitDateRangePicker AriaLabel="Classed range" Class="custom-class" />
             </div>
             <br /><br /><br />
             <div><b>Styles</b> & <b>Classes</b>:</div>
             <br />
             <div class="example-content">
-                <BitDateRangePicker ShowTimePicker
+                <BitDateRangePicker AriaLabel="Date and time range" ShowTimePicker
                                     Styles="@(new() { Root = "margin-inline: 1rem;",
                                                           Focused = "--focused-background: #b2b2b25a;",
                                                           Input = "padding: 0.5rem;",
@@ -1206,7 +1201,7 @@
             </div>
             <br /><br /><br />
             <div>
-                The <BitLink Href="/components/daterangepicker/api#css-variables-section">CSS variables</BitLink> cover what no parameter does. Set on
+                The <BitLink Underlined Href="/components/daterangepicker/api#css-variables-section">CSS variables</BitLink> cover what no parameter does. Set on
                 <code>:root</code>, they re-skin every picker; on an ancestor, the pickers inside it; in <b>Style</b>, one
                 picker - the field and the calendar it opens alike, since the calendar keeps inheriting from the picker
                 while it is open. A variable in <b>Styles.Callout</b> wins over them on the calendar. They restyle the
@@ -1236,7 +1231,7 @@
             <br />
             <div dir="rtl">
                 <div class="example-content">
-                    <BitDateRangePicker Dir="BitDir.Rtl" />
+                    <BitDateRangePicker AriaLabel="بازه تاریخ" Dir="BitDir.Rtl" />
                 </div>
             </div>
         </DemoExample>

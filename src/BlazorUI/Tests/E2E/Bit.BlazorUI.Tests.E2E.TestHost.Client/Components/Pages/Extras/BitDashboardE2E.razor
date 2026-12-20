@@ -1,0 +1,100 @@
+﻿@page "/e2e/dashboard"
+
+@* A dashboard of five widgets of four kinds and one of a kind its registry no longer has (not shown, kept in its place),
+   customized by its edit toggle; its widgets' order, the hidden ones, its last change and the last widget button pressed
+   written out. Revenue's removal is canceled; a widget added from the catalog is "new-<kind>". Its layout is saved and
+   restored, and exported to and imported from the text area; the pane it sits in is what a test narrows. *@
+
+<PageTitle>BitDashboard E2E</PageTitle>
+
+<h1>BitDashboard</h1>
+
+<E2ESection Id="dashboard" Title="A dashboard">
+    <div id="dsb-pane">
+        <BitDashboard @ref="_dashboard"
+                      Id="dsb"
+                      @bind-Widgets="_widgets"
+                      @bind-Editing="_editing"
+                      Kinds="_kinds"
+                      EditToggle
+                      OnWidgetMove="e => _change = e.Item.Id + ' ' + e.OldIndex + '>' + e.NewIndex + ' ' + e.Input"
+                      OnWidgetResize="e => _change = e.Item.Id + ' ' + e.NewColumnSpan + 'x' + e.NewRowSpan + ' ' + e.Input"
+                      OnWidgetRemove="HandleRemove"
+                      OnWidgetAdd="HandleAdd"
+                      NewWidgetId="NewId" />
+    </div>
+    <div>Order: <span id="dsb-order">@string.Join(",", _widgets.Select(w => w.Id))</span></div>
+    <div>Hidden: <span id="dsb-hidden">@string.Join(",", _widgets.Where(w => w.Hidden).Select(w => w.Id))</span></div>
+    <div>Editing: <span id="dsb-editing">@_editing</span></div>
+    <div>Change: <span id="dsb-change">@_change</span></div>
+    <div>Pressed: <span id="dsb-pressed">@_pressed</span></div>
+</E2ESection>
+
+@* The test's own controls of the layout, outside the section the axe scans read. *@
+<E2ESection Id="layout" Title="Its layout">
+    <div>
+        <button type="button" id="dsb-save" @onclick="() => _saved = _dashboard.GetLayout()">Save</button>
+        <button type="button" id="dsb-restore" @onclick="() => _dashboard.ApplyLayoutAsync(_saved!)">Restore</button>
+        <button type="button" id="dsb-export" @onclick="() => _json = _dashboard.ExportLayout()">Export</button>
+        <button type="button" id="dsb-import" @onclick="() => _dashboard.ImportLayoutAsync(_json)">Import</button>
+    </div>
+    <textarea id="dsb-json" aria-label="Layout JSON" @bind="_json" @bind:event="oninput"></textarea>
+</E2ESection>
+
+@* An empty dashboard with no kinds to add: its message, and a catalog with nothing in it. *@
+<E2ESection Id="empty" Title="An empty dashboard">
+    <BitDashboard Id="dsb-empty"
+                  @bind-Widgets="_none"
+                  EditToggle
+                  EmptyText="No widgets yet" />
+</E2ESection>
+
+<E2EStatus />
+
+@code {
+    private BitDashboardWidgetKind[] _kinds = default!;
+
+    // Revenue (2 columns), Orders, Visitors (2 rows), Tasks (2 columns and a row at most); the weather widget's kind is gone.
+    private IList<BitDashboardWidget> _widgets =
+    [
+        new() { Id = "w1", Kind = "revenue" },
+        new() { Id = "w2", Kind = "orders" },
+        new() { Id = "gone", Kind = "weather" },
+        new() { Id = "w3", Kind = "visitors" },
+        new() { Id = "w4", Kind = "tasks" },
+    ];
+
+    private IList<BitDashboardWidget> _none = [];
+
+    private BitDashboard _dashboard = default!;
+    private BitDashboardLayout? _saved;
+    private string _json = "";
+    private bool _editing;
+    private string _change = "";
+    private string _pressed = "";
+
+    protected override void OnInitialized()
+    {
+        _kinds =
+        [
+            new() { Key = "revenue", Title = "Revenue", Columns = 2, Template = Content },
+            new() { Key = "orders", Title = "Orders", Template = Content },
+            new() { Key = "visitors", Title = "Visitors", Rows = 2, Template = Content },
+            new() { Key = "tasks", Title = "Tasks", Limits = new() { MaxColumns = 2, MaxRows = 1 }, Template = Content },
+        ];
+    }
+
+    private void HandleRemove(BitDashboardWidgetRemoveEventArgs e)
+    {
+        e.Cancel = e.Widget.Id == "w1";
+        _change = (e.Cancel ? "kept " : "removed ") + e.Widget.Id;
+    }
+
+    private void HandleAdd(BitDashboardWidgetAddEventArgs e) => _change = "added " + e.Widget.Id;
+
+    private static string NewId(BitDashboardWidgetKind kind) => "new-" + kind.Key;
+
+    // What every widget shows: a button of its own, which stays live while the dashboard is still.
+    private RenderFragment Content(BitDashboardWidget widget) =>
+        @<button type="button" class="widget-button" @onclick="() => _pressed = widget.Id">Open @widget.Id</button>;
+}

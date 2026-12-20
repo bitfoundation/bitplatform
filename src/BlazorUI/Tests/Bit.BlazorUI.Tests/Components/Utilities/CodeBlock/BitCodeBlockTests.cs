@@ -226,12 +226,26 @@ public class BitCodeBlockTests : BunitTestContext
         var invocation = Context.JSInterop.Setup<bool?>(CopyIdentifier, _ => true);
         invocation.SetResult(true);
 
-        var com = Render(p => p.AddChildContent("dotnet run"));
+        var com = Render(p => p.AddChildContent("<b>dotnet</b> run"));
 
         com.Find(".bit-cdb-cpb").Click();
 
-        // No Code: the script reads the text of the code element it is handed.
+        // No Code and a content of markup: the script reads the text of the code element it is handed.
         Assert.IsNull(invocation.Invocations.Single().Arguments[1]);
+    }
+
+    [TestMethod]
+    public void BitCodeBlockShouldHandTheScriptTheTextOfAContentThatIsTextAlone()
+    {
+        var invocation = Context.JSInterop.Setup<bool?>(CopyIdentifier, _ => true);
+        invocation.SetResult(true);
+
+        var com = Render(p => p.AddChildContent("\n&lt;BitButton /&gt;\n    "));
+
+        com.Find(".bit-cdb-cpb").Click();
+
+        // The leading line break and the trailing white space around code written inside the tag are not the code's.
+        Assert.AreEqual("<BitButton />", invocation.Invocations.Single().Arguments[1]);
     }
 
     [TestMethod]
@@ -423,7 +437,7 @@ public class BitCodeBlockTests : BunitTestContext
 
         com.Find(".bit-cdb-cpb").Click();
 
-        Assert.IsNull(invocation.Invocations.Single().Arguments[1]);
+        Assert.AreEqual("dotnet run", invocation.Invocations.Single().Arguments[1]);
     }
 
     [TestMethod]
@@ -553,5 +567,144 @@ public class BitCodeBlockTests : BunitTestContext
             Assert.IsTrue(element.ClassList.Contains(cssClass), $"{part} misses {cssClass}");
             StringAssert.Contains(element.GetAttribute("style"), style, $"{part} misses {style}");
         }
+    }
+
+    [TestMethod]
+    public void BitCodeBlockShouldHighlightTheCodeInItsLanguage()
+    {
+        var com = Render(p =>
+        {
+            p.Add(c => c.Code, "var count = 1; // one");
+            p.Add(c => c.Language, "C#");
+        });
+
+        Assert.AreEqual("var", com.Find(".bit-cdb-typ").TextContent);
+        Assert.AreEqual("1", com.Find(".bit-cdb-num").TextContent);
+        Assert.AreEqual("// one", com.Find(".bit-cdb-cmt").TextContent);
+        // The spans only color the code: its text is still exactly the Code.
+        Assert.AreEqual("var count = 1; // one", com.Find(".bit-cdb-cod").TextContent);
+    }
+
+    [TestMethod]
+    public void BitCodeBlockShouldDrawTheCodeOfAnUnknownLanguageAsItIs()
+    {
+        var com = Render(p =>
+        {
+            p.Add(c => c.Code, "var count = 1;");
+            p.Add(c => c.Language, "brainfudge");
+        });
+
+        Assert.AreEqual(0, com.FindAll(".bit-cdb-cod span").Count);
+        Assert.AreEqual("var count = 1;", com.Find(".bit-cdb-cod").TextContent);
+    }
+
+    [TestMethod]
+    public void BitCodeBlockShouldHighlightWithNoHeaderWhenTheLanguageIsNotShown()
+    {
+        var com = Render(p =>
+        {
+            p.Add(c => c.Code, "dotnet add package Bit.BlazorUI --prerelease");
+            p.Add(c => c.Language, "bash");
+            p.Add(c => c.ShowLanguage, false);
+        });
+
+        Assert.AreEqual(0, com.FindAll(".bit-cdb-hdr").Count);
+        Assert.AreEqual(0, com.FindAll(".bit-cdb-lng").Count);
+        Assert.AreEqual("dotnet", com.Find(".bit-cdb-fnc").TextContent);
+        Assert.AreEqual("--prerelease", com.Find(".bit-cdb-atr").TextContent);
+        // The scrolling box is still named by the language.
+        Assert.AreEqual("bash", com.Find(".bit-cdb-bdy").GetAttribute("aria-label"));
+    }
+
+    [TestMethod]
+    public void BitCodeBlockShouldHighlightAContentThatIsTextAlone()
+    {
+        var com = Render(p =>
+        {
+            p.Add(c => c.Language, "razor");
+            p.AddChildContent("&lt;BitButton OnClick=\"@Save\"&gt;Save&lt;/BitButton&gt;\n@code { int count; }");
+        });
+
+        Assert.AreEqual("BitButton", com.FindAll(".bit-cdb-tag")[0].TextContent);
+        Assert.AreEqual("OnClick", com.Find(".bit-cdb-atr").TextContent);
+        Assert.AreEqual("@code", com.Find(".bit-cdb-kwd").TextContent);
+        Assert.AreEqual("int", com.Find(".bit-cdb-typ").TextContent);
+        Assert.AreEqual("<BitButton OnClick=\"@Save\">Save</BitButton>\n@code { int count; }", com.Find(".bit-cdb-cod").TextContent);
+    }
+
+    [TestMethod]
+    public void BitCodeBlockShouldRenderAContentOfMarkupAsItIs()
+    {
+        var com = Render(p =>
+        {
+            p.Add(c => c.Language, "csharp");
+            p.AddChildContent("<span class=\"mine\">var</span> x;");
+        });
+
+        Assert.AreEqual("var", com.Find(".mine").TextContent);
+        Assert.AreEqual(0, com.FindAll(".bit-cdb-typ").Count);
+    }
+
+    [TestMethod]
+    public void BitCodeBlockShouldKeepAHighlightedCommentOfSeveralLinesInsideTheLinesOfATerminal()
+    {
+        var com = Render(p =>
+        {
+            p.Add(c => c.Code, "echo \"a\nb\"\nls");
+            p.Add(c => c.Language, "bash");
+            p.Add(c => c.Terminal, true);
+        });
+
+        var lines = com.FindAll(".bit-cdb-lin");
+
+        Assert.AreEqual(3, lines.Count);
+        // The string runs over two lines, so it is cut at the line break into a span in each line.
+        Assert.AreEqual("\"a\n", lines[0].QuerySelector(".bit-cdb-str")?.TextContent);
+        Assert.AreEqual("b\"", lines[1].QuerySelector(".bit-cdb-str")?.TextContent);
+        Assert.AreEqual("ls", lines[2].QuerySelector(".bit-cdb-fnc")?.TextContent);
+        Assert.AreEqual("echo \"a\nb\"\nls", com.Find(".bit-cdb-cod").TextContent);
+    }
+
+    [TestMethod]
+    public void BitCodeBlockShouldMarkACodeOfOneLine()
+    {
+        var one = Render(p => p.Add(c => c.Code, "dotnet run\n"));
+        var two = Render(p => p.Add(c => c.Code, "dotnet build\ndotnet run"));
+
+        Assert.IsTrue(one.Find(".bit-cdb").ClassList.Contains("bit-cdb-sln"));
+        Assert.IsFalse(two.Find(".bit-cdb").ClassList.Contains("bit-cdb-sln"));
+    }
+
+    [TestMethod]
+    public void BitCodeBlockShouldMarkAContentOfOneLineWhenTheSameFragmentRendersOtherText()
+    {
+        var text = "dotnet build\ndotnet run";
+        RenderFragment content = b => b.AddContent(0, text);
+
+        var com = Render(p => p.Add(c => c.ChildContent, content));
+
+        Assert.IsFalse(com.Find(".bit-cdb").ClassList.Contains("bit-cdb-sln"));
+
+        // The same fragment, so no parameter changes: the class still follows the text it renders now.
+        text = "dotnet run";
+        com.Render(p => p.Add(c => c.ChildContent, content));
+
+        Assert.IsTrue(com.Find(".bit-cdb").ClassList.Contains("bit-cdb-sln"));
+    }
+
+    [TestMethod]
+    public void BitCodeBlockShouldHighlightAgainWhenTheLanguageChanges()
+    {
+        var com = Render(p =>
+        {
+            p.Add(c => c.Code, "select 1");
+            p.Add(c => c.Language, "sql");
+        });
+
+        Assert.AreEqual("select", com.Find(".bit-cdb-kwd").TextContent);
+
+        com.Render(p => p.Add(c => c.Language, "text"));
+
+        Assert.AreEqual(0, com.FindAll(".bit-cdb-cod span").Count);
     }
 }

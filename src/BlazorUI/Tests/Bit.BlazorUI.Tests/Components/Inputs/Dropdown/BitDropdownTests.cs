@@ -66,7 +66,7 @@ public class BitDropdownTests : BunitTestContext
         component.Find(".bit-drp-wrp").Click();
 
         var toggle = Context.JSInterop.Invocations.Last(i => i.Identifier == "BitBlazorUI.Callouts.toggle");
-        Assert.AreEqual(isResponsiveModeEnabled ? BitResponsiveMode.Panel : BitResponsiveMode.None, toggle.Arguments[7]);
+        Assert.AreEqual((int)(isResponsiveModeEnabled ? BitResponsiveMode.Panel : BitResponsiveMode.None), toggle.Arguments[7]);
 
         if (isResponsiveModeEnabled is false) return;
 
@@ -5780,7 +5780,7 @@ public class BitDropdownTests : BunitTestContext
         component.Find(".bit-drp-wrp").Click();
 
         var toggle = Context.JSInterop.Invocations.Last(i => i.Identifier == "BitBlazorUI.Callouts.toggle");
-        Assert.AreEqual(BitDropDirection.TopAndBottom, toggle.Arguments[8]);
+        Assert.AreEqual((int)BitDropDirection.TopAndBottom, toggle.Arguments[8]);
         // The callout takes the width of the dropdown unless asked to keep its own.
         Assert.AreEqual(true, toggle.Arguments[14]);
 
@@ -5795,7 +5795,7 @@ public class BitDropdownTests : BunitTestContext
         component.Find(".bit-drp-wrp").Click();
 
         toggle = Context.JSInterop.Invocations.Last(i => i.Identifier == "BitBlazorUI.Callouts.toggle");
-        Assert.AreEqual(BitDropDirection.All, toggle.Arguments[8]);
+        Assert.AreEqual((int)BitDropDirection.All, toggle.Arguments[8]);
         Assert.AreEqual(false, toggle.Arguments[14]);
     }
 

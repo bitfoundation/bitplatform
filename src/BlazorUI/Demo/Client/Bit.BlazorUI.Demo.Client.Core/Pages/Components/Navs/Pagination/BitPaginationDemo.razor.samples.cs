@@ -22,11 +22,11 @@ public partial class BitPaginationDemo
 <div class=""binding-box"">
     <div>One-way:</div>
     <BitPagination Count=""5"" SelectedPage=""oneWaySelectedPage"" />
-    <BitNumberField @bind-Value=""oneWaySelectedPage"" Min=""1"" Max=""5"" />
+    <BitNumberField AriaLabel=""One-way page"" @bind-Value=""oneWaySelectedPage"" Min=""1"" Max=""5"" />
 
     <div>Two-way:</div>
     <BitPagination Count=""5"" @bind-SelectedPage=""twoWaySelectedPage"" />
-    <BitNumberField @bind-Value=""twoWaySelectedPage"" Min=""1"" Max=""5"" />
+    <BitNumberField AriaLabel=""Two-way page"" @bind-Value=""twoWaySelectedPage"" Min=""1"" Max=""5"" />
 
     <div>OnChange:</div>
     <BitPagination Count=""5"" OnChange=""p => onChangeSelectedPage = p"" />
@@ -307,11 +307,11 @@ private readonly BitPaginationParams[] paginationParams =
                LastButtonIcon=""@BitIconInfo.Css(""bi bi-skip-end-fill"")"" />";
 
     private readonly string example18RazorCode = @"
-<BitPagination Count=""5"" Size=""BitSize.Small"" ShowSummary ShowGoToPage PreviousButtonText=""Prev"" NextButtonText=""Next"" />
+<BitPagination Count=""5"" Size=""BitSize.Small"" ShowSummary ShowGoToPage PreviousButtonText=""Previous"" NextButtonText=""Next"" />
 
-<BitPagination Count=""5"" Size=""BitSize.Medium"" ShowSummary ShowGoToPage PreviousButtonText=""Prev"" NextButtonText=""Next"" />
+<BitPagination Count=""5"" Size=""BitSize.Medium"" ShowSummary ShowGoToPage PreviousButtonText=""Previous"" NextButtonText=""Next"" />
 
-<BitPagination Count=""5"" Size=""BitSize.Large"" ShowSummary ShowGoToPage PreviousButtonText=""Prev"" NextButtonText=""Next"" />";
+<BitPagination Count=""5"" Size=""BitSize.Large"" ShowSummary ShowGoToPage PreviousButtonText=""Previous"" NextButtonText=""Next"" />";
 
     private readonly string example19RazorCode = @"
 <BitPagination Count=""5""

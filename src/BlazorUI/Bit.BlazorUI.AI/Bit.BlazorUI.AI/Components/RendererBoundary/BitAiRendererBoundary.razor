@@ -27,10 +27,10 @@
     private RenderFragment RenderNotice(Exception exception) => __builder =>
     {
         <span @ref="RootElement" @attributes="HtmlAttributes"
-              id="@_Id"
+              id="@_RootId"
               style="@StyleBuilder.Value"
               class="@ClassBuilder.Value"
-              dir="@Dir?.ToString().ToLower()">
+              dir="@Dir.ToHtmlDir()">
             <BitTag IconName="Warning"
                     Text="@(Label ?? Strings.RenderFailed)"
                     Title="@exception.Message"

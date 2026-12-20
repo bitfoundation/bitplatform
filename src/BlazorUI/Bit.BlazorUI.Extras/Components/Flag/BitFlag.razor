@@ -116,7 +116,7 @@
     what a click lands on, so the flag stays one target whether it is drawn as an image, as an emoji or
     as a fallback of the page's own. *@
 <div @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      role="@role"
      title="@title"
      tabindex="@rootTabIndex"
@@ -125,7 +125,7 @@
      aria-disabled="@ariaDisabled"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLowerInvariant()"
+     dir="@Dir.ToHtmlDir()"
      onclick="@onClick"
      onkeydown="@onKeyDown"
      onkeyup="@onKeyUp"

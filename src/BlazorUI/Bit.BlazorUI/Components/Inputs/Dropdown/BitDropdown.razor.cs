@@ -84,7 +84,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     private string _footerId = string.Empty;
     private string _calloutId = string.Empty;
     private string _overlayId = string.Empty;
-    private string _dropdownId = string.Empty;
+    private string _DropdownId => field ??= $"Dropdown-{UniqueId}";
 
     private ElementReference _searchInputRef;
     private ElementReference _comboBoxInputRef;
@@ -1409,7 +1409,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
 
                 // A header needs an id to be referenced by the items it names; the ones without their
                 // own id get a generated one, which is why this is a map and not just a lookup.
-                groupId = GetId(item) ?? $"{_dropdownId}-grp-{++groupIndex}";
+                groupId = GetId(item) ?? $"{_DropdownId}-grp-{++groupIndex}";
                 _itemHeaderIds[item] = groupId;
                 continue;
             }
@@ -1823,36 +1823,40 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     protected override string RootElementClass => "bit-drp";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
         // Color and Size publish nothing while they are unset, which is what lets the stylesheet tell a default
         // from a choice: the public --bit-Dropdown-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => GetColorClass());
+        parts.Add(GetColorClass());
 
-        ClassBuilder.Register(() => GetSizeClass());
+        parts.Add(GetSizeClass());
 
-        ClassBuilder.Register(() => Required ? "bit-drp-req" : string.Empty);
+        parts.Add(Required, "bit-drp-req");
 
-        ClassBuilder.Register(() => ReadOnly ? "bit-drp-rol" : string.Empty);
+        parts.Add(ReadOnly, "bit-drp-rol");
 
-        ClassBuilder.Register(() => _selectedItems?.Count > 0 ? "bit-drp-hvl" : string.Empty);
+        parts.Add(_selectedItems?.Count > 0, "bit-drp-hvl");
 
-        ClassBuilder.Register(() => Chips ? "bit-drp-sch" : string.Empty);
+        parts.Add(Chips, "bit-drp-sch");
 
-        ClassBuilder.Register(() => NoBorder ? "bit-drp-nbd" : string.Empty);
+        parts.Add(NoBorder, "bit-drp-nbd");
 
-        ClassBuilder.Register(() => Underlined ? "bit-drp-und" : string.Empty);
+        parts.Add(Underlined, "bit-drp-und");
 
-        ClassBuilder.Register(() => Transparent ? "bit-drp-trn" : string.Empty);
+        parts.Add(Transparent, "bit-drp-trn");
     }
 
-    protected override void RegisterCssStyles()
-    {
-        StyleBuilder.Register(() => Styles?.Root);
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
 
-        StyleBuilder.Register(() => FitWidth ? "width:fit-content" : string.Empty);
+    private void BuildCssStyle(BitCssParts parts)
+    {
+        parts.Add(Styles?.Root);
+
+        parts.Add(FitWidth, "width:fit-content");
     }
 
     protected override void OnInitialized()
@@ -1875,19 +1879,18 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         // collection is created for the dropdown.
         CascadingParameters?.UpdateParameters(this);
 
-        _dropdownId = $"Dropdown-{UniqueId}";
-        _calloutId = $"{_dropdownId}-callout";
-        _overlayId = $"{_dropdownId}-overlay";
-        _scrollContainerId = $"{_dropdownId}-scroll-container";
-        _headerId = $"{_dropdownId}-header";
-        _footerId = $"{_dropdownId}-footer";
+        _calloutId = $"{_DropdownId}-callout";
+        _overlayId = $"{_DropdownId}-overlay";
+        _scrollContainerId = $"{_DropdownId}-scroll-container";
+        _headerId = $"{_DropdownId}-header";
+        _footerId = $"{_DropdownId}-footer";
 
-        _labelId = $"{_dropdownId}-label";
-        _errorId = $"{_dropdownId}-error";
-        _errorLabelId = $"{_dropdownId}-error-label";
-        _ariaDescriptionId = $"{_dropdownId}-aria-description";
-        _descriptionId = $"{_dropdownId}-description";
-        _dropdownTextContainerId = $"{_dropdownId}-text-container";
+        _labelId = $"{_DropdownId}-label";
+        _errorId = $"{_DropdownId}-error";
+        _errorLabelId = $"{_DropdownId}-error-label";
+        _ariaDescriptionId = $"{_DropdownId}-aria-description";
+        _descriptionId = $"{_DropdownId}-description";
+        _dropdownTextContainerId = $"{_DropdownId}-text-container";
 
         if (ItemsProvider is null && Items is null)
         {
@@ -3684,7 +3687,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         _isResponsiveMode = await _js.BitCalloutToggleCallout(
             dotnetObj: _dotnetObj,
-            componentId: _dropdownId,
+            componentId: _DropdownId,
             component: null,
             calloutId: _calloutId,
             callout: null,
@@ -4153,7 +4156,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     // The id the commit target is referenced by from the ComboBox input, for the items that carry no id
     // of their own. Only one item is the target at a time, so a single id is enough to stay unique.
-    internal string CommitTargetId => $"{_dropdownId}-ctg";
+    internal string CommitTargetId => $"{_DropdownId}-ctg";
 
     // Whether the given item is the one a commit would take, which the list shows so that the item Enter
     // is about to select is visible before it is pressed rather than only after. The lookup is cached on
@@ -4181,7 +4184,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     // The id of the row that offers to create an item out of the typed text, which the ComboBox input
     // points at with aria-activedescendant while the row is what a commit would take.
-    internal string DynamicItemId => $"{_dropdownId}-dyn";
+    internal string DynamicItemId => $"{_DropdownId}-dyn";
 
     // The text the callout offers to create a new item out of, or null when there is nothing to offer:
     // outside of the Dynamic ComboBox mode, with nothing typed, while the typed text names an item the
@@ -4442,4 +4445,9 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
             _dotnetObj?.Dispose();
         }
     }
+
+
+
+    // Dropdowns.ts finds the root by its id, and so does the callout (rootId).
+    internal override bool _NeedsRootId => true;
 }

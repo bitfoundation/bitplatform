@@ -370,7 +370,7 @@ private readonly BitTooltipParams[] tooltipParams =
     private readonly string example14RazorCode = @"
 <style>
     .custom-tooltip {
-        color: tomato;
+        color: #ce1f00;
         border: solid tomato;
         border-radius: 0.5rem;
     }

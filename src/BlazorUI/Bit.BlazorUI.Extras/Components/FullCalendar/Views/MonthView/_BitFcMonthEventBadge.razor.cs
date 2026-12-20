@@ -31,7 +31,7 @@ public partial class _BitFcMonthEventBadge
     [Parameter] public string Position { get; set; } = "none";
 
     // The ids a badge drawn by an EventTemplate is named through (_BitFcEventTemplateHost).
-    private readonly string _instanceId = Guid.NewGuid().ToString("N");
+    private readonly string _instanceId = BitShortId.NewId();
 
     private string MarginStyle
     {

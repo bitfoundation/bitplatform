@@ -64,7 +64,8 @@ export interface PageViewsConfig {
     trackVisitTime: boolean;
     /**
      * The app's route templates (`/orders/{id:int}`, relative to the `<base href>`), which a page's path is matched
-     * against for its `url.template`, as the Blazor router matches them. .NET lists the `@page` routes it finds.
+     * against for its `url.template`, as the Blazor router matches them. .NET lists the `@page` routes it finds, each as
+     * its segments (`["orders", "{id:int}"]`), which `resolveConfig` joins back.
      */
     routes: string[];
 }
@@ -255,6 +256,12 @@ export function resolveConfig(input?: BelemetryConfig | null): ResolvedConfig {
         config.sampling.sessionRatio = Number(config.sampling.sessionRatio);
         config.sampling.recordRatio = Number(config.sampling.recordRatio);
         config.sampling.slowSpanMs = Number(config.sampling.slowSpanMs);
+    }
+    // .NET writes each route as its segments: a path in the page's config is a link to a search engine, which would
+    // request `/orders/{id:int}` as it is.
+    if (isPlainObject(config.pageViews) && Array.isArray(config.pageViews.routes)) {
+        config.pageViews.routes = (config.pageViews.routes as unknown[]).map(route =>
+            Array.isArray(route) ? '/' + route.join('/') : route) as string[];
     }
     return config;
 }

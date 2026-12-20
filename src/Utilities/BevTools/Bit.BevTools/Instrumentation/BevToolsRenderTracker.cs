@@ -1,5 +1,6 @@
 ﻿using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Microsoft.AspNetCore.Components;
@@ -772,16 +773,20 @@ internal sealed class BevToolsRenderTracker
     /// Non-capturing child content compiles to one cached delegate on the compiler's empty closure class; that one
     /// renders the same output every time and is compared by instance.
     /// </summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "A field trimming removed holds nothing, and a closure Native AOT shows no fields of counts as one BevTools can't see into.")]
     private static bool RenderFragmentReadsState(Delegate fragment) => fragment.Target is { } target
         && (target is IComponent || StatefulFragmentTargets.GetOrAdd(target.GetType(), static type =>
             !type.IsDefined(typeof(CompilerGeneratedAttribute), false)
-            || type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).Any(f => typeof(IComponent).IsAssignableFrom(f.FieldType))));
+            || type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).Any(f => typeof(IComponent).IsAssignableFrom(f.FieldType))
+            // Native AOT keeps the fields of closures in components only: one elsewhere shows none, not even its cache's.
+            || (BevToolsNativeAot.IsRunning && type.GetFields(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic).Length == 0)));
 
     /// <summary>
     /// Replaces the component's <c>[Inject] IJSRuntime</c> with a tracking decorator. This happens on the first render,
     /// which is the earliest point after the framework has performed property injection; calls made from
     /// <c>OnInitialized(Async)</c> before that first render are therefore not attributed to the component.
     /// </summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Trimming keeps a component type whole: RenderTreeBuilder.OpenComponent requires all its members.")]
     private void PatchInjectedJsRuntime(BevToolsComponentRecord record, ComponentBase component)
     {
         var properties = JsRuntimeProperties.GetOrAdd(component.GetType(), static type =>

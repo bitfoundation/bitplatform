@@ -29,6 +29,10 @@
 
     <link rel="canonical" href="@CanonicalUrl" />
 
+    @* What a page adds to the head of its own: Blazor renders one HeadContent at a time, the latest, so a page's own
+       HeadContent would take the place of this one's. *@
+    @HeadTemplate
+
     @if (BreadcrumbJsonLd is not null)
     {
         @((MarkupString)BreadcrumbJsonLd)
@@ -52,6 +56,9 @@
     // "{Title} - bit BlazorUI" pattern. Useful for the home page where the
     // most valuable title slot should hold primary keywords rather than "Home".
     [Parameter] public string? FullTitle { get; set; }
+
+    // Markup a page adds to the <head>, after the tags of every page: a stylesheet of its own, say.
+    [Parameter] public RenderFragment? HeadTemplate { get; set; }
 
     // Raster image for social cards (1200x630). Crawlers (Facebook, LinkedIn, X, Slack) don't render SVG,
     // so a PNG/JPG is required here. This dedicated og-image is shipped by the Core Razor Class Library and

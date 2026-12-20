@@ -22,6 +22,27 @@
 //
 // The Terminal parameter wins over the plain block's background, color and border: a terminal is drawn dark in both color
 // schemes, so it reads its own variables instead.
+//
+// The syntax colors are BitCodeEditor's: each kind of token a theme role's "-fg" color, legible on the page in the light
+// and in the dark scheme alike, or one of the neutral text colors. A Terminal is dark in both schemes, so its defaults
+// are the roles' own colors lightened toward its text instead. Set any of them to restyle that kind of token alone (in a
+// Terminal too):
+//   --bit-CodeBlock-keyword-color                   keywords                                      (default: $clr-pri-fg)
+//   --bit-CodeBlock-type-color                      type names, lifetimes and labels              (default: $clr-suc-fg)
+//   --bit-CodeBlock-string-color                    string and character literals                 (default: $clr-swr-fg)
+//   --bit-CodeBlock-number-color                    numeric literals and colors                   (default: $clr-sec-fg)
+//   --bit-CodeBlock-comment-color                   comments                                      (default: $clr-fg-ter with 15% of $clr-fg-pri)
+//   --bit-CodeBlock-function-color                  function and command names                    (default: $clr-wrn-fg with 15% of $clr-fg-pri)
+//   --bit-CodeBlock-operator-color                  operators                                     (default: $clr-fg-sec)
+//   --bit-CodeBlock-punctuation-color               punctuation                                   (default: $clr-fg-sec)
+//   --bit-CodeBlock-property-color                  keys and properties (JSON, YAML, CSS)         (default: $clr-pri-fg)
+//   --bit-CodeBlock-tag-color                       markup tags                                   (default: $clr-err-fg)
+//   --bit-CodeBlock-attribute-color                 markup attributes, annotations, options       (default: $clr-sec-fg)
+//   --bit-CodeBlock-constant-color                  true, false, null and other constants         (default: $clr-sec-fg)
+//   --bit-CodeBlock-inserted-color                  lines a diff adds                             (default: $clr-suc-fg)
+//   --bit-CodeBlock-deleted-color                   lines a diff removes                          (default: $clr-err-fg)
+//   --bit-CodeBlock-meta-color                      preprocessor lines, diff headers              (default: $clr-fg-ter with 15% of $clr-fg-pri)
+//   --bit-CodeBlock-variable-color                  variables written with a sigil ($name)        (default: the property color)
 
 // The private properties the C# writes into the inline style of the root (MaxHeight), reset on the root so a code
 // block never takes them from another one around it.
@@ -33,8 +54,11 @@ $cdb-private-properties: mxh;
     }
 
     min-width: 0;
-    // The containing block of the copy button floating over the code (when there is no header) and of the visually
-    // hidden live region, which are both absolutely positioned.
+    // A grid of the code and, where there is no header, the copy button beside it (see below). The header and the code
+    // span both columns otherwise, and the second one is then empty.
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    // The containing block of the visually hidden live region, which is absolutely positioned.
     position: relative;
     overflow: hidden;
     box-sizing: border-box;
@@ -137,11 +161,34 @@ $cdb-private-properties: mxh;
     }
 }
 
+// Floating over the code, the button is centered on its first line - which centers it in a block of one line - rather
+// than pinned to the corner above it.
+.bit-cdb > * {
+    grid-column: 1 / -1;
+}
+
+// With no header, the button sits in a column of its own at the end of the code rather than over it: a line longer than
+// the block scrolls under its own edge, never under the button, and the scrollbar of the code stops short of it too. It
+// is centered on the first line of the code - which centers it in a block of one line - rather than pinned to the
+// corner above it.
 .bit-cdb > .bit-cdb-cpb {
-    z-index: 1;
-    position: absolute;
-    inset-block-start: spacing(0.5);
-    inset-inline-end: spacing(0.5);
+    grid-row: 1;
+    grid-column: 2;
+    align-self: start;
+    margin-inline: spacing(0.5);
+    margin-block-start: max(#{spacing(0.5)}, calc(#{spacing(1.5)} + (var(--bit-CodeBlock-font-size, #{$tg-fs-sm}) * 1.55 - #{$siz-ctrl-sm}) / 2));
+}
+
+.bit-cdb > .bit-cdb-cpb ~ .bit-cdb-bdy {
+    grid-row: 1;
+    grid-column: 1;
+}
+
+// A Code of one line is known to be one, so its button is centered in the block exactly, whatever padding or type the
+// app gives the code.
+.bit-cdb-sln > .bit-cdb-cpb {
+    align-self: center;
+    margin-block-start: 0;
 }
 
 .bit-cdb-cpi {
@@ -160,11 +207,6 @@ $cdb-private-properties: mxh;
     }
 }
 
-// A floating copy button keeps the end of the first lines clear of it while the code is not scrolled.
-.bit-cdb > .bit-cdb-cpb ~ .bit-cdb-bdy {
-    padding-inline-end: calc(#{$siz-ctrl-sm} + #{spacing(0.5)});
-}
-
 .bit-cdb-coc .bit-cdb-bdy {
     cursor: pointer;
 }
@@ -172,8 +214,16 @@ $cdb-private-properties: mxh;
 // Code is written left to right whatever the page around it reads, so the lines are laid out that way and isolated from
 // the surrounding direction - inherited right to left, the bidirectional algorithm would move the punctuation of a line
 // (the ; of a statement) to its other end. The header keeps the direction of the page.
+//
+// The surface is the root's, so the pre draws none of its own: a page's stylesheet that frames every pre (a background,
+// a border, a corner) would otherwise draw a second box inside the block.
 .bit-cdb-pre {
     margin: 0;
+    border: none;
+    display: block;
+    box-shadow: none;
+    border-radius: 0;
+    background: none;
     tab-size: 4;
     direction: ltr;
     unicode-bidi: isolate;
@@ -204,6 +254,152 @@ $cdb-private-properties: mxh;
         border-block-end: none;
         background-color: transparent;
     }
+}
+
+// The tokens of the highlighted code, told apart by their color alone: a weight or a style of their own would change the
+// width of a line and shift the columns of the code below it.
+$cdb-quiet: color-mix(in srgb, #{$clr-fg-ter}, #{$clr-fg-pri} 15%);
+
+// A role's own color, lightened toward the text of a terminal: legible on its dark surface in both color schemes.
+@function cdb-terminal($color) {
+    @return color-mix(in srgb, #{$color}, #{$clr-ntr-gray20} 35%);
+}
+
+// Each kind is written out rather than generated, so every variable read is a literal the docs are checked against.
+.bit-cdb-kwd {
+    color: var(--bit-CodeBlock-keyword-color, #{$clr-pri-fg});
+}
+
+.bit-cdb-trm .bit-cdb-kwd {
+    color: var(--bit-CodeBlock-keyword-color, #{cdb-terminal($clr-pri)});
+}
+
+.bit-cdb-typ {
+    color: var(--bit-CodeBlock-type-color, #{$clr-suc-fg});
+}
+
+.bit-cdb-trm .bit-cdb-typ {
+    color: var(--bit-CodeBlock-type-color, #{cdb-terminal($clr-suc)});
+}
+
+.bit-cdb-str {
+    color: var(--bit-CodeBlock-string-color, #{$clr-swr-fg});
+}
+
+.bit-cdb-trm .bit-cdb-str {
+    color: var(--bit-CodeBlock-string-color, #{cdb-terminal($clr-swr)});
+}
+
+.bit-cdb-num {
+    color: var(--bit-CodeBlock-number-color, #{$clr-sec-fg});
+}
+
+.bit-cdb-trm .bit-cdb-num {
+    color: var(--bit-CodeBlock-number-color, #{cdb-terminal($clr-sec)});
+}
+
+.bit-cdb-cmt {
+    color: var(--bit-CodeBlock-comment-color, #{$cdb-quiet});
+}
+
+.bit-cdb-trm .bit-cdb-cmt {
+    color: var(--bit-CodeBlock-comment-color, #{$clr-ntr-gray90});
+}
+
+.bit-cdb-fnc {
+    color: var(--bit-CodeBlock-function-color, color-mix(in srgb, #{$clr-wrn-fg}, #{$clr-fg-pri} 15%));
+}
+
+.bit-cdb-trm .bit-cdb-fnc {
+    color: var(--bit-CodeBlock-function-color, #{cdb-terminal($clr-wrn)});
+}
+
+.bit-cdb-opr {
+    color: var(--bit-CodeBlock-operator-color, #{$clr-fg-sec});
+}
+
+.bit-cdb-trm .bit-cdb-opr {
+    color: var(--bit-CodeBlock-operator-color, #{$clr-ntr-gray60});
+}
+
+.bit-cdb-pnc {
+    color: var(--bit-CodeBlock-punctuation-color, #{$clr-fg-sec});
+}
+
+.bit-cdb-trm .bit-cdb-pnc {
+    color: var(--bit-CodeBlock-punctuation-color, #{$clr-ntr-gray60});
+}
+
+.bit-cdb-prp {
+    color: var(--bit-CodeBlock-property-color, #{$clr-pri-fg});
+}
+
+.bit-cdb-trm .bit-cdb-prp {
+    color: var(--bit-CodeBlock-property-color, #{cdb-terminal($clr-pri)});
+}
+
+.bit-cdb-tag {
+    color: var(--bit-CodeBlock-tag-color, #{$clr-err-fg});
+}
+
+.bit-cdb-trm .bit-cdb-tag {
+    color: var(--bit-CodeBlock-tag-color, #{cdb-terminal($clr-err)});
+}
+
+.bit-cdb-atr {
+    color: var(--bit-CodeBlock-attribute-color, #{$clr-sec-fg});
+}
+
+.bit-cdb-trm .bit-cdb-atr {
+    color: var(--bit-CodeBlock-attribute-color, #{cdb-terminal($clr-sec)});
+}
+
+.bit-cdb-cst {
+    color: var(--bit-CodeBlock-constant-color, #{$clr-sec-fg});
+}
+
+.bit-cdb-trm .bit-cdb-cst {
+    color: var(--bit-CodeBlock-constant-color, #{cdb-terminal($clr-sec)});
+}
+
+.bit-cdb-ins {
+    color: var(--bit-CodeBlock-inserted-color, #{$clr-suc-fg});
+}
+
+.bit-cdb-trm .bit-cdb-ins {
+    color: var(--bit-CodeBlock-inserted-color, #{cdb-terminal($clr-suc)});
+}
+
+.bit-cdb-del {
+    color: var(--bit-CodeBlock-deleted-color, #{$clr-err-fg});
+}
+
+.bit-cdb-trm .bit-cdb-del {
+    color: var(--bit-CodeBlock-deleted-color, #{cdb-terminal($clr-err)});
+}
+
+.bit-cdb-met {
+    color: var(--bit-CodeBlock-meta-color, #{$cdb-quiet});
+}
+
+.bit-cdb-trm .bit-cdb-met {
+    color: var(--bit-CodeBlock-meta-color, #{$clr-ntr-gray90});
+}
+
+.bit-cdb-lab {
+    color: var(--bit-CodeBlock-type-color, #{$clr-suc-fg});
+}
+
+.bit-cdb-trm .bit-cdb-lab {
+    color: var(--bit-CodeBlock-type-color, #{cdb-terminal($clr-suc)});
+}
+
+.bit-cdb-vrb {
+    color: var(--bit-CodeBlock-variable-color, var(--bit-CodeBlock-property-color, #{$clr-pri-fg}));
+}
+
+.bit-cdb-trm .bit-cdb-vrb {
+    color: var(--bit-CodeBlock-variable-color, var(--bit-CodeBlock-property-color, #{cdb-terminal($clr-pri)}));
 }
 
 // The prompt is generated content, so it is neither selected nor copied with the command after it.

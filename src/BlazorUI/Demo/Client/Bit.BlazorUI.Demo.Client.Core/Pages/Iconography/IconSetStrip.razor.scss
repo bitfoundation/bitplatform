@@ -1,0 +1,51 @@
+﻿@import '../../Styles/abstracts/_docs.scss';
+
+// Each icon of a set's section: its glyph and, beside it, its filled one - or the same glyph again, faint, where the set
+// has no filled glyph for it, so every cell holds two of them and the row reads as two columns.
+.icon-strip {
+    display: grid;
+    gap: $doc-space-2xs;
+    padding: $doc-space-xs;
+    margin-block: $doc-space-sm;
+    grid-template-columns: repeat(auto-fill, minmax(rem2(96px), 1fr));
+
+    @include doc-surface;
+}
+
+.icon-strip-cell {
+    gap: rem2(4px);
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    text-align: center;
+    flex-flow: column nowrap;
+    padding: $doc-space-3xs;
+
+    &.fallback .icon-strip-glyphs {
+        opacity: 0.3;
+    }
+}
+
+.icon-strip-glyphs {
+    display: flex;
+    gap: rem2(10px);
+    font-size: rem2(22px);
+    color: $bit-color-foreground-primary;
+
+    i {
+        line-height: 1;
+    }
+}
+
+.icon-strip-nofill {
+    opacity: 0.25;
+}
+
+.icon-strip-name {
+    overflow: hidden;
+    max-width: 100%;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: $bit-typography-fs-2xs;
+    color: $bit-color-foreground-tertiary;
+}

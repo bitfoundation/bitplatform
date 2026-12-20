@@ -265,6 +265,45 @@ public sealed class BitThemePaletteContrastTests
             $"{paletteFile} has range bodies that fade into the calendar: {string.Join("; ", failures)}");
     }
 
+    // A selected BitSortable item - a selected BitKanban card among them - and the swap target: the primary's tint laid
+    // over the item's own background, with the item's own text read on top, the page's primary and secondary text, over
+    // each of the page's surfaces the item may have.
+    [TestMethod]
+    [DataRow("Fluent", "colors.fluent-light.scss")]
+    [DataRow("Fluent", "colors.fluent-dark.scss")]
+    [DataRow("Fluent2", "colors.fluent2-light.scss")]
+    [DataRow("Fluent2", "colors.fluent2-dark.scss")]
+    [DataRow("Material", "colors.material-light.scss")]
+    [DataRow("Material", "colors.material-dark.scss")]
+    [DataRow("Cupertino", "colors.cupertino-light.scss")]
+    [DataRow("Cupertino", "colors.cupertino-dark.scss")]
+    public void ThePageTextMeetsTheTextContrastFloorOverAMarkedSortableItem(string paletteFolder, string paletteFile)
+    {
+        var stylesheet = SourceFiles.Read("Bit.BlazorUI.Extras", "Components", "Sortable", "BitSortable.scss");
+        foreach (var state in new[] { "selected", "swap" })
+        {
+            StringAssert.Contains(stylesheet, $"var(--bit-Sortable-{state}-background, #{{$clr-pri-tint}})", $"The {state} item is no longer washed with the primary's tint, which this test reads.");
+        }
+
+        var palette = ReadPalette(paletteFolder, paletteFile);
+        var failures = new List<string>();
+        foreach (var surface in new[] { "bg-pri", "bg-sec", "bg-ter" })
+        {
+            var wash = palette.TintOver("pri", surface);
+            foreach (var text in new[] { "fg-pri", "fg-sec" })
+            {
+                var ratio = BitThemeColorContrast.GetContrastRatio(palette.Token(text), wash);
+                if (ratio < 4.5)
+                {
+                    failures.Add($"--bit-clr-{text} {palette.Token(text)} vs --bit-clr-pri-tint over --bit-clr-{surface} ({wash}) = {ratio:F2}:1 (floor 4.5:1)");
+                }
+            }
+        }
+
+        CollectionAssert.AreEqual(Array.Empty<string>(), failures,
+            $"{paletteFile} has text that is unreadable on a selected sortable item: {string.Join("; ", failures)}");
+    }
+
     // A selected outlined or text-only tag under the pointer: the pointer's wash - the tint while it rests there, a deeper wash
     // of the main while it presses - laid over the selection's, past the tint the role's foreground is solved for (a warning
     // amber's drops under the floor there). Its text is that foreground leaned towards the page's text (deep-wash-text in

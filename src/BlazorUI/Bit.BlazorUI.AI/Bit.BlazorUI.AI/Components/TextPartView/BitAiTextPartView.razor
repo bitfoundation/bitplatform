@@ -3,10 +3,10 @@
 
 <div @ref="RootElement"
      @attributes="HtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     <BitAiStreamingMarkdown Text="@_source"
                             Streaming="@Part.IsStreaming"
                             Citations="Message.Citations"

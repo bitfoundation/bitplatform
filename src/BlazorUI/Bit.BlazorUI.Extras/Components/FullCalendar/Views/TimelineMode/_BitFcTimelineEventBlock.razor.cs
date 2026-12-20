@@ -32,7 +32,7 @@ public partial class _BitFcTimelineEventBlock
     /// <summary>Snap interval in minutes used while resizing. Hour timelines snap to 30 min, day timelines snap to a full day.</summary>
     [Parameter] public int SnapMinutes { get; set; } = 30;
 
-    private readonly string _instanceId = Guid.NewGuid().ToString("N");
+    private readonly string _instanceId = BitShortId.NewId();
     private DotNetObjectReference<_BitFcTimelineEventBlock>? _dotNetRef;
     private bool _startResizeInitialized;
     private bool _endResizeInitialized;

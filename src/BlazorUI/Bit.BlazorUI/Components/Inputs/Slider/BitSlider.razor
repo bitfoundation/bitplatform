@@ -15,9 +15,11 @@
     @* A template labels every mark; without one only the marks that carry a label of their own are labelled,
        and a slider with none of either - or with no marks for a template to label - draws no row at all. *@
     var hasMarkLabels = marks.Count > 0 && (MarkLabelTemplate is not null || marks.Exists(m => m.Label.HasValue()));
-    var labelId = $"{_Id}-label";
-    var inputId = $"{_Id}-input";
     var hasLabel = Label.HasValue() || LabelTemplate is not null;
+    @* The label points its for at the input; with no label nothing inside the slider reads either id, so the input
+       keeps one only where the app named the slider (Id), which makes {Id}-input an address of its own. *@
+    var labelId = hasLabel ? $"{_Id}-label" : null;
+    var inputId = hasLabel || Id is not null ? $"{_Id}-input" : null;
 
     @* What the thumbs are described by: the description this slider renders - one element for the whole slider
        rather than one per thumb, since what it says is about the slider and not about either end of it - joined
@@ -85,10 +87,10 @@
 }
 
 <div @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      class="@ClassBuilder.Value"
      style="@StyleBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
 
     @if (hasLabel)
     {

@@ -51,6 +51,9 @@ public static class Publisher
             if (Directory.Exists(obj))
             {
                 foreach (var semaphore in Directory.EnumerateFiles(obj, "Link.semaphore", SearchOption.AllDirectories)) File.Delete(semaphore);
+
+                // ILC skips itself the same way, and then prints none of the warnings a test reads.
+                foreach (var native in Directory.GetDirectories(obj, "native", SearchOption.AllDirectories)) Directory.Delete(native, recursive: true);
             }
 
             // No node reuse: a node kept from an earlier build holds the task assembly it loaded then, and the source

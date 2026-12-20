@@ -8,13 +8,13 @@
     .custom-class {
         padding: 0.5rem;
         border-radius: 0.25rem;
-        border: 2px dashed mediumseagreen;
+        border: 2px dashed #2a7a50;
     }
 
     .custom-label {
         color: white;
-        border-color: mediumseagreen;
-        background-color: mediumseagreen;
+        border-color: #2a7a50;
+        background-color: #2a7a50;
     }
 
     .custom-dragging {
@@ -22,12 +22,12 @@
     }
 
     .custom-item {
-        border-color: mediumseagreen;
+        border-color: #2a7a50;
     }
 
     .custom-remove {
         color: white;
-        background-color: mediumseagreen;
+        background-color: #2a7a50;
     }
 
     // Classes.Dragging lands on the root while files hover over it, so the hand-built panel inside

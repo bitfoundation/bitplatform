@@ -119,6 +119,10 @@ public class BitDropdownE2ETests : BitDropdownE2ETestBase
         await Expect(orange).ToBeDisabledAsync();
         await Expect(orange).ToHaveAttributeAsync("aria-disabled", "true");
 
+        // A forced click skips every check, so it waits first for the row to stop moving and to be what the
+        // point it is clicked at hits: under load the callout is still being placed when it opens, and a click at
+        // where the row was lands outside the callout and closes it.
+        await orange.HoverAsync(new() { Trial = true });
         await orange.ClickAsync(new() { Force = true });
 
         await Expect(callout).ToBeVisibleAsync();

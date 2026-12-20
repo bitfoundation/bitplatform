@@ -2075,7 +2075,7 @@ public class BitMenuButtonTests : BunitTestContext
 
         // The arguments of Callouts.toggle, in order: dotnetObj, componentId, component, calloutId, callout,
         // overlayId, isCalloutOpen, responsiveMode, ...
-        Assert.AreEqual(expected, toggle.Arguments[7]);
+        Assert.AreEqual((int)expected, toggle.Arguments[7]);
     }
 
     [TestMethod]

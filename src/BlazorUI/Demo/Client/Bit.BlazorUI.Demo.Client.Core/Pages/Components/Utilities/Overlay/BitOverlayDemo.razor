@@ -17,7 +17,7 @@
         <BitText>
             The Overlay is a bare layer: it has no role and does not move the focus or trap it. For a dialog - a
             surface that takes the keyboard over until it is dealt with - use
-            <BitLink Href="/components/modal">BitModal</BitLink>. The layer stops the pointer only, so make what it
+            <BitLink Underlined Href="/components/modal">BitModal</BitLink>. The layer stops the pointer only, so make what it
             covers <b>inert</b> while it is open to keep the keyboard out as well; for a loader, also mark what is
             loading <b>aria-busy</b> and name the loader, as the AbsolutePosition example does.
         </BitText>
@@ -132,7 +132,7 @@
             <BitOverlay @bind-IsOpen="pageLockIsOpen" Position="BitPosition.Center" ModeFull AutoToggleScroll>
                 <div class="content small">Try to scroll the page.</div>
             </BitOverlay>
-            <div class="scroller">
+            <div class="scroller" tabindex="0" role="region" aria-label="Scrolling box">
                 <BitOverlay @bind-IsOpen="boxScrollIsOpen"
                             Position="BitPosition.Center"
                             ScrollerSelector=".scroller"

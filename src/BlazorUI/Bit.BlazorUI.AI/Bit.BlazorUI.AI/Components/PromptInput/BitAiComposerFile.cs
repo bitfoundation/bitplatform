@@ -18,6 +18,14 @@
 public sealed record BitAiComposerFile(string Name, string ContentType, long Size, string? Data = null)
 {
     /// <summary>
+    /// An empty file, which JS interop reads one into: in a Native AOT app it has no code for the constructor that takes
+    /// the values, since one of them is a <see cref="long"/>. Public because the trimmer keeps a type's public constructors
+    /// for System.Text.Json and not a private one, but hidden from IntelliSense: app code has no use for an empty file.
+    /// </summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    public BitAiComposerFile() : this(string.Empty, string.Empty, 0) { }
+
+    /// <summary>
     /// The content as a browser stream, or <see langword="null"/> when it was sent inline in
     /// <see cref="Data"/> or withheld because the file was over the size limit.
     /// </summary>

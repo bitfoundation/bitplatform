@@ -1,5 +1,12 @@
 ﻿namespace Bit.BlazorUI;
 
+internal enum BitAiVoiceInputEngine
+{
+    None,
+    Speech,
+    Recording,
+}
+
 /// <summary>
 /// BitAiVoiceInput is a dictation button: speech is turned into text by the speech API of the browser, or - when the app
 /// supplies a transcriber - by the app's own speech-to-text service, from a recording made in the browser.
@@ -46,7 +53,7 @@ public partial class BitAiVoiceInput : BitAiComponentBase
 
     private BitAiIconClassesCache<BitToggleButtonClassStyles> _buttonClasses;
     private int _handle;
-    private Engine _engineInUse;
+    private BitAiVoiceInputEngine _engineInUse;
     private bool _listening;
     private bool _starting;
     private bool _transcribing;
@@ -356,22 +363,36 @@ public partial class BitAiVoiceInput : BitAiComponentBase
 
     protected override string RootElementClass => "bit-aivci";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
         // The root says that it listens, whichever engine does - the speech API of the browser or a recording for the
         // transcriber - which the stylesheet draws as the listening look of the button (bit-aivci-lsn); and, as it always
         // has, that the microphone is recorded for the transcriber (bit-aivci-rec), for a style of the app's own that
         // means a recording - one sent to its server - and nothing else.
-        ClassBuilder.Register(() => Classes?.Root)
-                    .Register(() => _listening ? "bit-aivci-lsn" : string.Empty)
-                    .Register(() => _listening && _engineInUse is Engine.Recording ? "bit-aivci-rec" : string.Empty)
-                    .Register(() => _listening ? Classes?.Listening : string.Empty);
+        parts.Add(Classes?.Root);
+
+        parts.Add(_listening, "bit-aivci-lsn");
+
+        parts.Add(_listening && _engineInUse is BitAiVoiceInputEngine.Recording, "bit-aivci-rec");
+
+        if (_listening)
+        {
+            parts.Add(Classes?.Listening);
+        }
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root)
-                    .Register(() => _listening ? Styles?.Listening : string.Empty);
+        parts.Add(Styles?.Root);
+
+        if (_listening)
+        {
+            parts.Add(Styles?.Listening);
+        }
     }
 
     protected override void OnParametersSet()
@@ -418,7 +439,7 @@ public partial class BitAiVoiceInput : BitAiComponentBase
 
         _probed = true;
 
-        if (CurrentEngine is not Engine.None && IsDisposing is false)
+        if (CurrentEngine is not BitAiVoiceInputEngine.None && IsDisposing is false)
         {
             StateHasChanged();
         }
@@ -432,7 +453,7 @@ public partial class BitAiVoiceInput : BitAiComponentBase
     private bool HasTranscriber => Transcriber is not null || _SpeechToText is not null;
 
     // Which way a press dictates, from what the app supplies and what the browser can do.
-    private Engine CurrentEngine
+    private BitAiVoiceInputEngine CurrentEngine
     {
         get
         {
@@ -440,16 +461,16 @@ public partial class BitAiVoiceInput : BitAiComponentBase
 
             return Mode switch
             {
-                BitAiDictationMode.Recording => recording ? Engine.Recording : Engine.None,
-                BitAiDictationMode.Browser => _speechSupported ? Engine.Speech : recording ? Engine.Recording : Engine.None,
-                _ => recording ? Engine.Recording : _speechSupported ? Engine.Speech : Engine.None,
+                BitAiDictationMode.Recording => recording ? BitAiVoiceInputEngine.Recording : BitAiVoiceInputEngine.None,
+                BitAiDictationMode.Browser => _speechSupported ? BitAiVoiceInputEngine.Speech : recording ? BitAiVoiceInputEngine.Recording : BitAiVoiceInputEngine.None,
+                _ => recording ? BitAiVoiceInputEngine.Recording : _speechSupported ? BitAiVoiceInputEngine.Speech : BitAiVoiceInputEngine.None,
             };
         }
     }
 
     // Shown while the dictation is live, and while it is busy with what it heard - even when the mode or the transcriber
     // has changed since, so it can still be stopped.
-    private bool Visible => CurrentEngine is not Engine.None || _listening || _transcribing;
+    private bool Visible => CurrentEngine is not BitAiVoiceInputEngine.None || _listening || _transcribing;
 
     // Only what the mode can use is asked about, and each once, so a page dictating through the app's transcriber never
     // loads the script of the speech API, and one without a transcriber never loads the recorder's.
@@ -461,7 +482,7 @@ public partial class BitAiVoiceInput : BitAiComponentBase
         }
 
         if (Mode is not BitAiDictationMode.Recording && _speechProbed is false
-            && (CurrentEngine is Engine.None || Mode is BitAiDictationMode.Browser))
+            && (CurrentEngine is BitAiVoiceInputEngine.None || Mode is BitAiDictationMode.Browser))
         {
             _speechProbed = true;
             _speechSupported = await _js.BitAiVoiceInputIsDictationSupported();
@@ -490,14 +511,14 @@ public partial class BitAiVoiceInput : BitAiComponentBase
         }
 
         var engine = CurrentEngine;
-        if (engine is Engine.None) return;
+        if (engine is BitAiVoiceInputEngine.None) return;
 
         _dotnetObj ??= DotNetObjectReference.Create(this);
         _starting = true;
 
         try
         {
-            if (engine is Engine.Recording)
+            if (engine is BitAiVoiceInputEngine.Recording)
             {
                 await StartRecordingAsync();
             }
@@ -516,7 +537,7 @@ public partial class BitAiVoiceInput : BitAiComponentBase
 
                 if (_handle > 0)
                 {
-                    _engineInUse = Engine.Speech;
+                    _engineInUse = BitAiVoiceInputEngine.Speech;
                     await SetListeningAsync(true, Strings.Listening);
                 }
             }
@@ -545,7 +566,7 @@ public partial class BitAiVoiceInput : BitAiComponentBase
         if (handle > 0)
         {
             _handle = handle;
-            _engineInUse = Engine.Recording;
+            _engineInUse = BitAiVoiceInputEngine.Recording;
             _recordingDeadline = DateTimeOffset.UtcNow + max;
             _timeLeftAnnounced = max <= TimeLeftWarning;
             _countdown = Strings.RecordingCountdown(max);
@@ -570,7 +591,7 @@ public partial class BitAiVoiceInput : BitAiComponentBase
         var handle = _handle;
         _handle = 0;
 
-        if (_engineInUse is Engine.Recording)
+        if (_engineInUse is BitAiVoiceInputEngine.Recording)
         {
             StopCountdown();
 
@@ -761,7 +782,7 @@ public partial class BitAiVoiceInput : BitAiComponentBase
             {
                 _listening = false;
 
-                if (_engineInUse is Engine.Recording)
+                if (_engineInUse is BitAiVoiceInputEngine.Recording)
                 {
                     await _js.BitAiVoiceInputStopRecording(_handle, false);
                 }
@@ -780,14 +801,5 @@ public partial class BitAiVoiceInput : BitAiComponentBase
         }
 
         await base.DisposeAsync(disposing);
-    }
-
-
-
-    private enum Engine
-    {
-        None,
-        Speech,
-        Recording,
     }
 }

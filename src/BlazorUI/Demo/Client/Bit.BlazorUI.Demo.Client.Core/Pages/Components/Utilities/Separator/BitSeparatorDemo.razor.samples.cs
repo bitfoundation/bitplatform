@@ -292,7 +292,7 @@ private readonly BitSeparatorParams[] separatorParams =
 <BitSeparator Style=""max-width: 20rem; margin: auto;"">Styled</BitSeparator>
 <BitSeparator Class=""custom-class"">Classed</BitSeparator>
 
-<BitSeparator Styles=""@(new() { Root = ""text-transform: uppercase;"", Content = ""color: dodgerblue; font-weight: 600;"" })"">
+<BitSeparator Styles=""@(new() { Root = ""text-transform: uppercase;"", Content = ""color: #0067cb; font-weight: 600;"" })"">
     Styles
 </BitSeparator>
 <BitSeparator Classes=""@(new() { Content = ""custom-content"" })"">Classes</BitSeparator>";

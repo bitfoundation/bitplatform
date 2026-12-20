@@ -14,7 +14,8 @@ pieces the packages' builds wrote (`obj/bit-assets`), which a trimmed bundle is 
 - `Bit.BlazorUI.Tests.Consumer` - a Blazor WebAssembly app, trimmed by default off what ILLink kept.
   `WebAssemblyTrimmingTests`, one of which also runs the trimmed app in Chromium, Firefox and WebKit. Its publish copies
   what ILLink left of the packages' assemblies beside it (`trimmed/`), since the published ones are WebAssembly modules no
-  metadata reader opens: what the tests read of the params types an app creates or not, and of the map of the lazy
+  metadata reader opens: what the tests read of the params types an app creates or not - and of the ParamName a
+  `BitDeferredParams<BitToggleParams>` reads its name off, which the app lists for its toggle - and of the map of the lazy
   scripts.
 - `Bit.BlazorUI.Tests.Trimming.Hosted` - a Blazor Web App's server hosting `Bit.BlazorUI.Tests.Trimming.Hosted.Client`, a
   WebAssembly client with a service worker, in the `Default` static web asset mode of a Blazor Web App's client. The client
@@ -32,6 +33,11 @@ pieces the packages' builds wrote (`obj/bit-assets`), which a trimmed bundle is 
 runs it: every built-in `BitAiEvent` and a request round-trip through the AI package's wire format, with no trim or AOT
 warning from the packages. The native AOT one is inconclusive on a machine without the platform linker.
 
+`NativeAotTrimmingTests` publishes `Bit.BlazorUI.Tests.Trimming.NativeAot`, a console app compiled as native AOT that
+roots `Bit.BlazorUI`, `Bit.BlazorUI.Extras` and `Bit.BlazorUI.AI` and renders the components a native AOT app keeps the
+most of, and checks that neither ILC nor the analyzers of the packages' own build raise a trim or AOT warning about
+their code. It is inconclusive on a machine without the platform linker, which Native AOT looks for before ILC runs.
+
 `LazyAiTrimmingTests` publishes `Bit.BlazorUI.Tests.Trimming.LazyAi`, a trimmed Blazor WebAssembly app with the lazy
 scripts whose chat is lazy-loaded the way the Trimming page's "Lazy-loading the AI package" section sets it up:
 `Bit.BlazorUI.AI`, `Bit.BlazorUI.AI.Core` and `Bit.BlazorUI.Tests.Trimming.LazyAi.Chat` (the library holding the chat's
@@ -39,8 +45,9 @@ page) are `BlazorWebAssemblyLazyLoad` assemblies, and nothing of the AI packages
 boot configuration lists them as lazy, that the publish still keeps the chat's stylesheets, modules, boot module,
 initializer and glyph font, and - with `RUN_BROWSER_TESTS=1` - that the app starts without downloading any of the AI
 assemblies, its on-demand modules or its font (only the boot module and the modules it imports, `BitAiScrollStops.js`,
-load at startup), and that once the chat opens they come, the chat is styled and answers, and its copy
-button draws its glyph and reaches its script.
+load at startup), though the `BitParams` it starts with lists the chat's params object by its name alone in a
+`BitDeferredParams`, and that once the chat opens they come, the chat takes that params object, is styled and answers, and
+its copy button draws its glyph and reaches its script.
 
 `LazyScriptsTrimmingTests` publishes both apps with `BitBlazorUILazyScripts`: one module per script and the boot modules
 instead of the bundles, trimmed to what the app can reach, and - with `RUN_BROWSER_TESTS=1` - runs them (the WebAssembly

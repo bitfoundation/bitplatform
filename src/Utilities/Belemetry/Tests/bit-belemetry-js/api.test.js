@@ -671,6 +671,15 @@ describe('a second start', () => {
         api.start(relayConfig({ pageViews: { routes: ['/'] } }));
         expect(api._getState().config.pageViews.routes).toBe(routes);
     });
+
+    it('joins the routes .NET writes as their segments, so no path in the page reads as a link', async () => {
+        await load();
+        api.start(relayConfig({ pageViews: { routes: [[], ['orders', '{id:int}']] } }));
+        expect(api._getState().config.pageViews.routes).toEqual(['/', '/orders/{id:int}']);
+
+        api.start(relayConfig({ pageViews: { routes: [['Orders', '{ID:int}'], ['wizard', '{step:int}']] } }));
+        expect(api._getState().config.pageViews.routes).toEqual(['/', '/orders/{id:int}', '/wizard/{step:int}']);
+    });
 });
 
 describe('getStats', () => {

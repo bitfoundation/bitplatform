@@ -8,13 +8,13 @@
 }
 <div @ref="RootElement"
      @attributes="HtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      role="@_GetRole(ariaLabel)"
      tabindex="@_GetTabIndex()"
      aria-label="@ariaLabel"
      aria-keyshortcuts="@_GetKeyShortcuts()"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     @ChildContent
 </div>

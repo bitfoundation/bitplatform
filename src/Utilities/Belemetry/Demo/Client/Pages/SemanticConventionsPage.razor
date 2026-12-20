@@ -344,7 +344,7 @@
           ],
           "features": 4095,                                      // instrumentations switched on by configuration
           "consent": { "default": 0, "persist": true, "honorGlobalPrivacyControl": true, "pendingLimit": 500 },
-          "pageViews": { "trackHashChanges": false, "trackVisitTime": false, "routes": [ "/", "/orders/{id:int}" ] },
+          "pageViews": { "trackHashChanges": false, "trackVisitTime": false, "routes": [ [], [ "orders", "{id:int}" ] ] },  // each route as its segments: "/" and "/orders/{id:int}"
           "interactions": { "events": ["click"], "captureText": false, "maxTextLength": 64, "rageClicks": true },
           "performance": { "webVitals": true, "documentLoad": true, "resources": false, "longTasks": false },
           "dependencies": { "fetch": true, "xhr": true, "propagateTraceContextTo": ["same-origin"], "ignoreUrls": ["/_framework/", "/_blazor", "/_content/"] },

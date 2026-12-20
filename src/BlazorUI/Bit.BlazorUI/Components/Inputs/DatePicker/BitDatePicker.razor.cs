@@ -4,6 +4,10 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace Bit.BlazorUI;
 
+// The parts of the time of day the time picker edits. Everything that moves the time - the spin buttons,
+// the keys, what is typed - names the part it moves rather than carrying a flag per part.
+internal enum BitDatePickerTimeUnit { Hour, Minute, Second }
+
 /// <summary>
 /// A BitDatePicker offers a drop-down control that’s optimized for picking a single date from a calendar view where contextual information like the day of the week or fullness of the calendar is important.
 /// It offers day, month, and year views, an optional time picker, flexible day and week rules such as disabled and highlighted dates, any culture and time zone, typed input, and complete keyboard accessibility.
@@ -24,10 +28,6 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
     private const int DEFAULT_WEEK_COUNT = 6;
     private const int DEFAULT_DAY_COUNT_PER_WEEK = 7;
     private const string YEAR_PATTERN = "yyyy";
-
-    // The parts of the time of day the time picker edits. Everything that moves the time - the spin buttons,
-    // the keys, what is typed - names the part it moves rather than carrying a flag per part.
-    private enum TimeUnit { Hour, Minute, Second }
 
 
 
@@ -72,7 +72,7 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
     private string _overlayId = string.Empty;
     private string _headerId = string.Empty;
     private string _footerId = string.Empty;
-    private string _datePickerId = string.Empty;
+    private string _DatePickerId => field ??= $"DatePicker-{UniqueId}";
     private string _errorId = string.Empty;
     private string _errorLabelId = string.Empty;
     private string _descriptionId = string.Empty;
@@ -1303,57 +1303,66 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
 
     protected override string RootElementClass => "bit-dtp";
 
-    protected override void RegisterCssClasses()
-    {
-        ClassBuilder.Register(() => Classes?.Root);
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
 
-        ClassBuilder.Register(() => BitCssClasses.CultureRtl(Dir, _culture));
+    private void BuildCssClasses(BitCssParts parts)
+    {
+        parts.Add(Classes?.Root);
+
+        parts.Add(BitCssClasses.CultureRtl(Dir, _culture));
 
         // Color and Size publish nothing while they are unset, which is what lets the stylesheet tell a default from
         // a choice: the public --bit-DatePicker-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(GetColorClass);
+        parts.Add(GetColorClass());
 
-        ClassBuilder.Register(GetSizeClass);
+        parts.Add(GetSizeClass());
 
-        ClassBuilder.Register(() => IconPlacement is BitPlacement.Start ? "bit-dtp-lic" : string.Empty);
+        parts.Add(IconPlacement is BitPlacement.Start, "bit-dtp-lic");
 
-        ClassBuilder.Register(() => Underlined ? "bit-dtp-und" : string.Empty);
+        parts.Add(Underlined, "bit-dtp-und");
 
-        ClassBuilder.Register(() => HasBorder is false ? "bit-dtp-nbd" : string.Empty);
+        parts.Add(HasBorder is false, "bit-dtp-nbd");
 
-        ClassBuilder.Register(() => Standalone ? "bit-dtp-sta" : string.Empty);
+        parts.Add(Standalone, "bit-dtp-sta");
 
         // The callout takes the focus with it when it opens, leaving the input with no focus ring to
         // show which control the callout belongs to - so the input carries the open state itself.
-        ClassBuilder.Register(() => (Standalone is false && IsOpen) ? "bit-dtp-opn" : string.Empty);
+        parts.Add(Standalone is false && IsOpen, "bit-dtp-opn");
 
-        ClassBuilder.Register(() => _hasFocus ? $"bit-dtp-foc {Classes?.Focused}" : string.Empty);
+        if (_hasFocus)
+        {
+            parts.Add($"bit-dtp-foc {Classes?.Focused}");
+        }
 
-        ClassBuilder.Register(() => Disabled is false && Required ? "bit-dtp-req" : string.Empty);
+        parts.Add(Disabled is false && Required, "bit-dtp-req");
     }
 
-    protected override void RegisterCssStyles()
-    {
-        StyleBuilder.Register(() => Styles?.Root);
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
 
-        StyleBuilder.Register(() => _hasFocus ? Styles?.Focused : string.Empty);
+    private void BuildCssStyle(BitCssParts parts)
+    {
+        parts.Add(Styles?.Root);
+
+        if (_hasFocus)
+        {
+            parts.Add(Styles?.Focused);
+        }
     }
 
     protected override void OnInitialized()
     {
-        _datePickerId = $"DatePicker-{UniqueId}";
-        _labelId = $"{_datePickerId}-label";
-        _calloutId = $"{_datePickerId}-callout";
-        _dialogId = $"{_datePickerId}-dialog";
-        _formatHintId = $"{_datePickerId}-format";
-        _overlayId = $"{_datePickerId}-overlay";
-        _headerId = $"{_datePickerId}-header";
-        _footerId = $"{_datePickerId}-footer";
-        _errorId = $"{_datePickerId}-error";
-        _errorLabelId = $"{_datePickerId}-error-label";
-        _descriptionId = $"{_datePickerId}-description";
-        _ariaDescriptionId = $"{_datePickerId}-aria-description";
-        _inputId = $"{_datePickerId}-input";
+        _labelId = $"{_DatePickerId}-label";
+        _calloutId = $"{_DatePickerId}-callout";
+        _dialogId = $"{_DatePickerId}-dialog";
+        _formatHintId = $"{_DatePickerId}-format";
+        _overlayId = $"{_DatePickerId}-overlay";
+        _headerId = $"{_DatePickerId}-header";
+        _footerId = $"{_DatePickerId}-footer";
+        _errorId = $"{_DatePickerId}-error";
+        _errorLabelId = $"{_DatePickerId}-error-label";
+        _descriptionId = $"{_DatePickerId}-description";
+        _ariaDescriptionId = $"{_DatePickerId}-aria-description";
+        _inputId = $"{_DatePickerId}-input";
 
         SetDefaultValue();
 
@@ -1387,7 +1396,7 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
                 // handlers of the grid cells and of the field, since Blazor cannot conditionally
                 // preventDefault per key. A standalone picker has no field to pass along: what it carries
                 // instead is a hidden input nobody can land on.
-                await _js.BitCalendarsSetup(_calloutId, Standalone ? null : _datePickerId);
+                await _js.BitCalendarsSetup(_calloutId, Standalone ? null : _DatePickerId);
 
                 // The swipe dismisses the callout, and standalone there is no callout to dismiss.
                 if (Responsive && Standalone is false)
@@ -3143,12 +3152,12 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
 
     private string GetDayButtonId(DateTime date)
     {
-        return FormattableString.Invariant($"{_datePickerId}-day-{date.Year:D4}-{date.Month:D2}-{date.Day:D2}");
+        return FormattableString.Invariant($"{_DatePickerId}-day-{date.Year:D4}-{date.Month:D2}-{date.Day:D2}");
     }
 
     private string GetMonthButtonId(int month)
     {
-        return FormattableString.Invariant($"{_datePickerId}-month-{month:D2}");
+        return FormattableString.Invariant($"{_DatePickerId}-month-{month:D2}");
     }
 
     // The id of the title of the month shown at the given index, which names the days grid of that month - or null
@@ -3158,12 +3167,12 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
     {
         if (monthIndex == 0 && ShowMonthPicker && (_showMonthPickerAsOverlayInternal || (ShowTimePicker && ShowTimePickerAsOverlay is false))) return null;
 
-        return FormattableString.Invariant($"{_datePickerId}-title-{monthIndex}");
+        return FormattableString.Invariant($"{_DatePickerId}-title-{monthIndex}");
     }
 
     private string GetYearButtonId(int year)
     {
-        return FormattableString.Invariant($"{_datePickerId}-year-{year:D4}");
+        return FormattableString.Invariant($"{_DatePickerId}-year-{year:D4}");
     }
 
     private int GetMonthsInCurrentYear()
@@ -3629,7 +3638,7 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
         return _hour >= 0 && _hour < 12; // am is 00:00 to 11:59
     }
 
-    private async Task HandleOnPointerDown(bool isNext, TimeUnit unit)
+    private async Task HandleOnPointerDown(bool isNext, BitDatePickerTimeUnit unit)
     {
         if (ReadOnly) return;
         if (Disabled) return;
@@ -3649,7 +3658,7 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
     // fire a click and no pointer event at all, so without this the buttons would be reachable by keyboard and
     // do nothing. A click that follows a real press carries the number of that press in its detail, which is
     // what tells the two apart - and keeps a pointer press from stepping the time twice.
-    private async Task HandleOnSpinClick(MouseEventArgs e, bool isNext, TimeUnit unit)
+    private async Task HandleOnSpinClick(MouseEventArgs e, bool isNext, BitDatePickerTimeUnit unit)
     {
         if (e.Detail != 0) return;
         if (ReadOnly) return;
@@ -3661,7 +3670,7 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
     // A loop rather than a call that ends in another one of itself: a button held for a few seconds is
     // hundreds of ticks, and every one of them would otherwise leave a frame of its own alive until the whole
     // chain unwinds at the end of the press.
-    private async Task ContinuousChangeTime(bool isNext, TimeUnit unit, CancellationToken token)
+    private async Task ContinuousChangeTime(bool isNext, BitDatePickerTimeUnit unit, CancellationToken token)
     {
         while (token.IsCancellationRequested is false && IsDisposed is false)
         {
@@ -3691,21 +3700,21 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
         }
     }
 
-    private int GetTimePart(TimeUnit unit) => unit switch
+    private int GetTimePart(BitDatePickerTimeUnit unit) => unit switch
     {
-        TimeUnit.Hour => _hour,
-        TimeUnit.Minute => _minute,
+        BitDatePickerTimeUnit.Hour => _hour,
+        BitDatePickerTimeUnit.Minute => _minute,
         _ => _second
     };
 
-    private async Task ChangeTime(bool isNext, TimeUnit unit)
+    private async Task ChangeTime(bool isNext, BitDatePickerTimeUnit unit)
     {
         switch (unit)
         {
-            case TimeUnit.Hour:
+            case BitDatePickerTimeUnit.Hour:
                 await ChangeHour(isNext);
                 break;
-            case TimeUnit.Minute:
+            case BitDatePickerTimeUnit.Minute:
                 await ChangeMinute(isNext);
                 break;
             default:
@@ -3955,7 +3964,7 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
     // never rewrites a half-typed number; the value the editing started from is what tells a move of exactly
     // one - an arrow key - from a number that was typed, so a step of a sparser grid moves on rather than
     // sitting still.
-    private async Task HandleOnTimeInputChange(TimeUnit unit)
+    private async Task HandleOnTimeInputChange(BitDatePickerTimeUnit unit)
     {
         if (Disabled || ReadOnly) return;
 
@@ -3966,13 +3975,13 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
 
         switch (unit)
         {
-            case TimeUnit.Hour:
+            case BitDatePickerTimeUnit.Hour:
                 _hour = BitTimeSteps.FindAllowedNear(_hour, StartOfEdit(_hourInputCount, _hourBeforeInput), 24, IsHourAllowed) ?? _hour;
                 _minute = BitTimeSteps.FindNearestAllowed(_minute, 60, IsMinuteAllowed) ?? _minute;
                 _second = BitTimeSteps.FindNearestAllowed(_second, 60, IsSecondAllowed) ?? _second;
                 _hourInputCount = 0;
                 break;
-            case TimeUnit.Minute:
+            case BitDatePickerTimeUnit.Minute:
                 _minute = BitTimeSteps.FindAllowedNear(_minute, StartOfEdit(_minuteInputCount, _minuteBeforeInput), 60, IsMinuteAllowed) ?? _minute;
                 _second = BitTimeSteps.FindNearestAllowed(_second, 60, IsSecondAllowed) ?? _second;
                 _minuteInputCount = 0;
@@ -3992,7 +4001,7 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
 
     // The hour, the minute and the second answer PageUp and PageDown with the same step the spin buttons next
     // to them move by, so the time can be set without leaving the keyboard or the field.
-    private async Task HandleOnTimeInputKeyDown(KeyboardEventArgs e, TimeUnit unit)
+    private async Task HandleOnTimeInputKeyDown(KeyboardEventArgs e, BitDatePickerTimeUnit unit)
     {
         if (Disabled || ReadOnly) return;
 
@@ -4165,7 +4174,7 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
 
         return await _js.BitCalloutToggleCallout(
             dotnetObj: _dotnetObj,
-            componentId: _datePickerId,
+            componentId: _DatePickerId,
             component: null,
             calloutId: _calloutId,
             callout: null,
@@ -4320,4 +4329,9 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
 
         _dotnetObj?.Dispose();
     }
+
+
+
+    // The callout finds the root by its id (rootId) to carry its variables and theme to the popup.
+    internal override bool _NeedsRootId => true;
 }

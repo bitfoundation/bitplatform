@@ -115,9 +115,8 @@ public class BitCommandPaletteSearchLimitsTests
         var query = string.Join(' ', Enumerable.Repeat("a", 128));
 
         matcher.Match(command, "a");
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        var match = matcher.Match(command, query);
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        BitCommandPaletteMatch? match = null;
+        var allocated = LeastAllocatedBy(() => match = matcher.Match(command, query));
 
         Assert.IsNotNull(match);
         AssertSequence.AreEqual(Enumerable.Range(0, EveryCharacterMatcher.Length), match.TitlePositions);
@@ -273,10 +272,12 @@ public class BitCommandPaletteSearchLimitsTests
 
         BitCommandPaletteFuzzyMatcher.Default.Match(term, description);
         BitCommandPaletteFuzzyMatcher.Default.Match("kubernetes", Article);
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        var scored = BitCommandPaletteFuzzyMatcher.Default.Match(term, description);
-        var aligned = BitCommandPaletteFuzzyMatcher.Default.Match("kubernetes", Article);
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        BitCommandPaletteFieldMatch scored = default, aligned = default;
+        var allocated = LeastAllocatedBy(() =>
+        {
+            scored = BitCommandPaletteFuzzyMatcher.Default.Match(term, description);
+            aligned = BitCommandPaletteFuzzyMatcher.Default.Match("kubernetes", Article);
+        });
 
         Assert.IsTrue(scored.Matched);
         Assert.IsTrue(aligned.Matched);
@@ -290,9 +291,8 @@ public class BitCommandPaletteSearchLimitsTests
         var text = new string('a', 5_000);
 
         BitCommandPaletteFuzzyMatcher.Default.Match(query, text);
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        var match = BitCommandPaletteFuzzyMatcher.Default.Match(query, text);
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        BitCommandPaletteFieldMatch match = default;
+        var allocated = LeastAllocatedBy(() => match = BitCommandPaletteFuzzyMatcher.Default.Match(query, text));
 
         Assert.IsFalse(match.Matched);
         Assert.IsLessThan(1_000L, allocated);
@@ -320,10 +320,12 @@ public class BitCommandPaletteSearchLimitsTests
 
         BitCommandPaletteTypoTolerantMatcher.Approximate(query, text, 2, true);
         BitCommandPaletteTypoTolerantMatcher.Approximate("kubrenetes", Article, 2, true);
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        var missed = BitCommandPaletteTypoTolerantMatcher.Approximate(query, text, 2, true);
-        var found = BitCommandPaletteTypoTolerantMatcher.Approximate("kubrenetes", Article, 2, true);
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        BitCommandPaletteFieldMatch missed = default, found = default;
+        var allocated = LeastAllocatedBy(() =>
+        {
+            missed = BitCommandPaletteTypoTolerantMatcher.Approximate(query, text, 2, true);
+            found = BitCommandPaletteTypoTolerantMatcher.Approximate("kubrenetes", Article, 2, true);
+        });
 
         Assert.IsFalse(missed.Matched);
         Assert.IsTrue(found.Matched);
@@ -377,6 +379,20 @@ public class BitCommandPaletteSearchLimitsTests
     }
 
     /// <summary>Optimal string alignment over the whole table, stored - what <see cref="BitCommandPaletteTypoTolerantMatcher.Approximate"/> computes without it.</summary>
+    /// <summary>The least that three runs of <paramref name="action"/> allocate, so what the runtime allocates for itself during one of them doesn't count.</summary>
+    private static long LeastAllocatedBy(Action action)
+    {
+        var least = long.MaxValue;
+        for (var run = 0; run < 3; run++)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            action();
+            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+
+        return least;
+    }
+
     private static BitCommandPaletteFieldMatch WholeTable(string query, string text, int maxEdits, bool normalize)
     {
         int p = query.Length, t = text.Length;

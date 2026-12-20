@@ -159,6 +159,54 @@ public class ThemeTests
             new Regex(@"width: max\(100%, calc\(var\(--bit-blow-handle-hit-size\) / var\(--bit-blow-zoom, 1\)\)\)"));
     }
 
+    [TestMethod]
+    public void NoRuleHardCodesAFontFamily()
+    {
+        // Text in nodes and labels takes the page's font, so an app with its own font does not have to set it again on
+        // every node. A font shorthand always names a family, so neither it nor font-family may appear in a rule.
+        var declarations = Regex.Matches(Css, @"(?<![\w-])font(-family)?\s*:[^;{}]*")
+            .Select(m => m.Value.Trim())
+            .ToList();
+
+        Assert.IsTrue(declarations.Count == 0, "nodes and labels must inherit the page's font family, but these rules set one:\n  "
+            + string.Join("\n  ", declarations));
+    }
+
+    [TestMethod]
+    [DataRow(@"\.bit-blow-node \{", "12px")]
+    [DataRow(@"\.bit-blow-edge-label \{", "11px")]
+    public void NodesAndEdgeLabelsKeepTheirOwnFontSize(string selector, string size)
+    {
+        StringAssert.Contains(Rule(selector), "font-size: " + size + ";");
+    }
+
+    [TestMethod]
+    [DataRow(@"\.bit-blow-node \{", "normal")]
+    [DataRow(@"\.bit-blow-edge-label \{", "normal")]
+    [DataRow(@"\.bit-blow-node\.bit-blow-run-failed::before,", "bold")]
+    public void NodesAndEdgeLabelsDoNotInheritTheWeightOrSlantAroundTheCanvas(string selector, string weight)
+    {
+        // Only the family is the page's. A canvas inside a <th>, <strong>, <em> or a bold card header would otherwise
+        // draw every node and label bold or italic, which the font shorthand these rules used to set never allowed.
+        var rule = Rule(selector);
+
+        StringAssert.Contains(rule, "font-weight: " + weight + ";");
+        StringAssert.Contains(rule, "font-style: normal;");
+        StringAssert.Contains(rule, "font-variant: normal;");
+        StringAssert.Contains(rule, "font-stretch: normal;");
+    }
+
+    [TestMethod]
+    public void TheNodeErrorBadgeDoesNotInheritTheSlantAroundTheCanvas()
+    {
+        var badges = Regex.Matches(Css, @"content: ""!"";[^}]*").Select(m => m.Value).ToList();
+
+        Assert.AreEqual(1, badges.Count);
+        StringAssert.Contains(badges[0], "font-style: normal;");
+        StringAssert.Contains(badges[0], "font-variant: normal;");
+        StringAssert.Contains(badges[0], "font-stretch: normal;");
+    }
+
     // ---- helpers ----
 
     /// <summary>The body of the first rule whose selector matches.</summary>

@@ -142,5 +142,42 @@ public class BitCodeEditorLanguage
         ["indentOnColon"] = IndentOnColon,
     };
 
+    // The built-in language of a name or an alias in the same form, or null for a name no built-in has (plain text and
+    // Markdown are the script's own). It is the description the packages' highlighters share (BitCodeLanguages), which the
+    // script holds no copy of: Markup and Razor read as its markup mode, and the rules it has no counterpart for (the C# of
+    // a Razor file, CSS hex colors) are left out.
+    internal static JsonObject? BuiltInScript(string? name) => BitCodeLanguages.Find(name) is { } language ? ToScript(language) : null;
+
+    private static JsonObject ToScript(BitCodeLanguage language) => new()
+    {
+        ["name"] = language.Name,
+        ["aliases"] = Array(language.Aliases),
+        ["mode"] = language.Mode switch { BitCodeLanguageMode.Markup => "markup", BitCodeLanguageMode.Diff => "diff", _ => "general" },
+        ["keywords"] = Array(language.Keywords),
+        ["types"] = Array(language.Types),
+        ["constants"] = Array(language.Constants),
+        ["lineComments"] = Array(language.LineComments),
+        ["blockCommentStart"] = language.BlockComments.Count > 0 ? language.BlockComments[0].Open : null,
+        ["blockCommentEnd"] = language.BlockComments.Count > 0 ? language.BlockComments[0].Close : null,
+        ["stringDelimiters"] = language.StringDelimiters,
+        ["escapeCharacter"] = language.StringEscapes ? language.StringEscapeCharacter.ToString() : "",
+        ["multilineStrings"] = language.MultiLineStrings,
+        ["ignoreCase"] = language.IgnoreCase,
+        ["colonProperties"] = language.ColonProperties,
+        ["hyphenatedWords"] = language.HyphenatedWords,
+        ["variablePrefix"] = language.VariablePrefix?.ToString(),
+        ["annotationPrefix"] = language.AnnotationPrefix?.ToString(),
+        ["indentOnColon"] = language.IndentOnColon,
+        ["preprocessor"] = language.Preprocessor,
+        ["stringPrefixes"] = language.StringPrefixes,
+        ["rawStrings"] = language.RawStrings,
+        ["hyphenatedCommands"] = language.HyphenatedCommands,
+        ["urlFunctions"] = language.UrlFunctions,
+        ["capitalizedTypes"] = language.CapitalizedTypes,
+        ["tripleQuotedStrings"] = language.TripleQuotedStrings,
+        ["lifetimes"] = language.Lifetimes,
+        ["shell"] = language.Shell,
+    };
+
     private static JsonArray? Array(IEnumerable<string>? words) => words is null ? null : new([.. words.Select(w => (JsonNode?)JsonValue.Create(w))]);
 }

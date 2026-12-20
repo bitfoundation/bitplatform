@@ -60,11 +60,15 @@ measured overhead - keep all of them accurate when behaviour changes.
    `EndRender`) formats no strings and allocates one sample plus one event. Run the benchmark before and after touching
    it: `dotnet run -c Release --project Tests/Bit.BevTools.Benchmarks`.
 5. **Optional reflection.** Every accessor over Blazor internals lives in `BevToolsBlazorReflection`, is null when the member
-   is missing, and degrades to a reported capability gap rather than an exception. The assembly is deliberately not
-   trim- or AOT-safe (`IsTrimmable`/`IsAotCompatible` are off); it is a development tool, and keeps itself whole in an
-   app that trims and uses it (the embedded `ILLink.Descriptors.xml`; the loader's `DynamicDependency` reaches it when
-   only the loader names it), while an app that never uses it ships none of it. `Bit.BevTools.Loader` is the opposite:
-   no reflection over Blazor, no trim or AOT warnings (build it with `-p:RunTrimAnalyzers=true`).
+   is missing, and degrades to a reported capability gap rather than an exception. The assembly is trim- and AOT-safe,
+   as the Android build of a Blazor Hybrid app ships it under Native AOT: a member read by name is kept with
+   `DynamicDependency`, the reflection BevTools does on its own types is annotated, its JSON is source generated, and what
+   Native AOT has none of (IL, stack frames' methods, assembly files) is detected up front (`BevToolsNativeAot`) and
+   reported as a gap. A suppression says why it is safe in one line; a new warning is fixed, not suppressed. Check a
+   change with a Release build, then with a Native AOT publish of a console app that roots the assembly
+   (`TrimmerRootAssembly`), which finds what the analyzers can't. It keeps itself whole in an app that trims and uses it
+   (the embedded `ILLink.Descriptors.xml`; the loader's `DynamicDependency` reaches it when only the loader names it),
+   while an app that never uses it ships none of it. `Bit.BevTools.Loader` stays reflection free.
 
 ## Coding style
 

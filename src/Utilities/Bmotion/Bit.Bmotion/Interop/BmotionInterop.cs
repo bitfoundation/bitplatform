@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 
 namespace Bit.Bmotion;
 /// <summary>
@@ -97,8 +98,9 @@ public sealed class BmotionInterop : IBmotionInterop
         if (loaded.Result is not IJSInProcessObjectReference module) return null;
         try
         {
-            return module.Invoke<double[]?>("waapiPlayhead", elementId, token) is [var played, var final] && double.IsFinite(played)
-                ? (played, final != 0)
+            return module.Invoke<JsonElement>("waapiPlayhead", elementId, token) is { ValueKind: JsonValueKind.Array } playhead
+                && playhead.GetArrayLength() == 2 && playhead[0].GetDouble() is var played && double.IsFinite(played)
+                ? (played, playhead[1].GetDouble() != 0)
                 : null;
         }
         catch { return null; }   // a bridge that can't answer leaves the engine on its own clock

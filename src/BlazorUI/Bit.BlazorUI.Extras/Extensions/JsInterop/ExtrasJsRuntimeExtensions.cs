@@ -54,7 +54,7 @@ internal static class ExtrasJsRuntimeExtensions
 
     internal static ValueTask<int[]?> BitExtrasGetElementsOrder(this IJSRuntime jsRuntime, ElementReference[] elements)
     {
-        return jsRuntime.Invoke<int[]?>("BitBlazorUI.Extras.getElementsOrder", elements);
+        return jsRuntime.InvokeArray("BitBlazorUI.Extras.getElementsOrder", index => index.GetInt32(), elements.ToJsList());
     }
 
     internal static ValueTask BitExtrasScrollIntoView(this IJSRuntime jsRuntime, ElementReference element)
@@ -94,6 +94,6 @@ internal static class ExtrasJsRuntimeExtensions
 
     internal static ValueTask<double[]?> BitExtrasGetContextMenuPoint(this IJSRuntime jsRuntime, ElementReference root)
     {
-        return jsRuntime.Invoke<double[]?>("BitBlazorUI.Extras.getContextMenuPoint", root);
+        return jsRuntime.InvokeArray("BitBlazorUI.Extras.getContextMenuPoint", value => value.GetDouble(), root);
     }
 }

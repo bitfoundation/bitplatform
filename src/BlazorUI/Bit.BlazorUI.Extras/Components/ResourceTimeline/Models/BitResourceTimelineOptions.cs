@@ -167,6 +167,25 @@ public class BitResourceTimelineOptions
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? StickyBarLabels { get; set; }
 
+    /// <summary>
+    /// When <c>true</c>, the texts of every bar (its <see cref="BitResourceTimelineAllocation.Texts"/>) are drawn
+    /// at every zoom level, including on bars narrower than <see cref="MinBarWidthForLabels"/>. Crowded texts move
+    /// to nearby free space in the row to avoid other texts, bars, icons and overflow markers: along their line, or
+    /// to another line within the part of the row in view, so a top or bottom text can move to the other side of
+    /// its bar and the <see cref="BitResourceTimelineBarTexts.Start"/> and <see cref="BitResourceTimelineBarTexts.End"/>
+    /// texts can leave the bar's center line for one just above or below it. When there is no room nearby, or the
+    /// row is too crowded to search, the texts are still drawn where they are and may overlap.
+    /// <para>
+    /// Only the texts are forced: the icons of a bar narrower than <see cref="MinBarWidthForLabels"/> are still left
+    /// out, and the texts inside its sections still drop out where they do not fit. Only the drawing changes: a bar
+    /// narrower than <see cref="MinBarWidthForLabels"/> still claims no room for its texts when bars are stacked
+    /// (<see cref="StackOnLabelCollision"/>), so zooming out does not grow the rows. With
+    /// <see cref="CollapseMatchingEdgeLabels"/>, a merged label is still drawn once. Defaults to <c>false</c>.
+    /// </para>
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? AlwaysShowBarTexts { get; set; }
+
     /// <summary>Minimum drawn bar width so very short allocations stay visible, in pixels.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? MinBarWidth { get; set; }
@@ -174,6 +193,7 @@ public class BitResourceTimelineOptions
     /// <summary>
     /// Minimum main-bar width (in pixels) for its labels and icons to be drawn.
     /// Bars narrower than this skip decorations, keeping dense timelines readable.
+    /// <see cref="AlwaysShowBarTexts"/> draws the texts of a narrower bar all the same.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? MinBarWidthForLabels { get; set; }

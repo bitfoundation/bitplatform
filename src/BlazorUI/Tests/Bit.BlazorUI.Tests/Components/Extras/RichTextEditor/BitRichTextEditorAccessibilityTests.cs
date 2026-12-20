@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using static Bit.BlazorUI.Tests.JsJson;
 
 namespace Bit.BlazorUI.Tests.Components.Extras.RichTextEditor;
 
@@ -130,7 +131,7 @@ public class BitRichTextEditorAccessibilityTests : BunitTestContext
         Assert.AreEqual("status", limit.GetAttribute("role"));
         Assert.AreEqual("", limit.TextContent);
 
-        component.InvokeAsync(() => component.Instance._OnFactsChanged(new BitRichTextEditorContentFacts(true, false, 5, 1))).Wait();
+        component.InvokeAsync(() => component.Instance._OnFactsChanged(Json(new BitRichTextEditorContentFacts(true, false, 5, 1)))).Wait();
 
         Assert.AreEqual("limit reached", component.Find(".bit-rte-cnt-over").TextContent);
     }

@@ -80,11 +80,13 @@ public partial class BitAiAgentStepView : BitAiComponentBase
 
     protected override string RootElementClass => "bit-aiasv";
 
-    protected override void RegisterCssClasses()
-    {
-        ClassBuilder.Register(() => Classes?.Root);
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
 
-        ClassBuilder.Register(() => _classStatus switch
+    private void BuildCssClasses(BitCssParts parts)
+    {
+        parts.Add(Classes?.Root);
+
+        parts.Add(_classStatus switch
         {
             BitAiAgentStepStatus.Running => "bit-aiasv-run",
             BitAiAgentStepStatus.Blocked => "bit-aiasv-blk",
@@ -95,9 +97,11 @@ public partial class BitAiAgentStepView : BitAiComponentBase
         });
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     protected override void OnParametersSet()

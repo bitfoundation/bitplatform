@@ -38,7 +38,7 @@ namespace Bit.Bmotion;
 /// <see cref="BmotionSplitBy.Words"/> or <see cref="BmotionSplitBy.Lines"/>.
 /// </para>
 /// </summary>
-public sealed class BmotionSplitText : ComponentBase
+public sealed partial class BmotionSplitText : ComponentBase
 {
     /// <summary>The text to split and animate.</summary>
     [Parameter, EditorRequired] public string? Text { get; set; }

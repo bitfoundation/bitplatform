@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
+using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.JSInterop;
 
@@ -47,18 +48,16 @@ public class Gamepad(IJSRuntime js) : IAsyncDisposable
     /// A snapshot of every connected gamepad. Empty until the user has pressed a button on one -
     /// browsers withhold controllers from a page that hasn't been interacted with.
     /// </summary>
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(GamepadState))]
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(GamepadButton))]
-    public ValueTask<GamepadState[]> GetGamepads() => js.Invoke<GamepadState[]>("BitButil.gamepad.getGamepads");
+    public async ValueTask<GamepadState[]> GetGamepads() => await js.InvokeJson("BitButil.gamepad.getGamepads", GamepadJsonContext.Default.GamepadStateArray) ?? [];
 
     /// <summary>
     /// Invoked from JS on <c>gamepadconnected</c>. Public + <see cref="JSInvokableAttribute"/> so it
     /// can be dispatched through the per-instance <see cref="DotNetObjectReference{T}"/>.
     /// </summary>
     [JSInvokable(ConnectedMethodName)]
-    public void InvokeGamepadConnected(Guid id, GamepadState[] gamepads)
+    public void InvokeGamepadConnected(Guid id, JsonElement gamepads)
     {
-        if (_connectionHandlers.TryGetValue(id, out var handlers)) handlers.OnConnected?.Invoke(gamepads);
+        if (_connectionHandlers.TryGetValue(id, out var handlers)) handlers.OnConnected?.Invoke(gamepads.Read(GamepadJsonContext.Default.GamepadStateArray) ?? []);
     }
 
     /// <summary>
@@ -66,9 +65,9 @@ public class Gamepad(IJSRuntime js) : IAsyncDisposable
     /// it can be dispatched through the per-instance <see cref="DotNetObjectReference{T}"/>.
     /// </summary>
     [JSInvokable(DisconnectedMethodName)]
-    public void InvokeGamepadDisconnected(Guid id, GamepadState[] gamepads)
+    public void InvokeGamepadDisconnected(Guid id, JsonElement gamepads)
     {
-        if (_connectionHandlers.TryGetValue(id, out var handlers)) handlers.OnDisconnected?.Invoke(gamepads);
+        if (_connectionHandlers.TryGetValue(id, out var handlers)) handlers.OnDisconnected?.Invoke(gamepads.Read(GamepadJsonContext.Default.GamepadStateArray) ?? []);
     }
 
     /// <summary>
@@ -77,9 +76,9 @@ public class Gamepad(IJSRuntime js) : IAsyncDisposable
     /// <see cref="DotNetObjectReference{T}"/>.
     /// </summary>
     [JSInvokable(ChangedMethodName)]
-    public void InvokeGamepadChanged(Guid id, GamepadState[] gamepads)
+    public void InvokeGamepadChanged(Guid id, JsonElement gamepads)
     {
-        if (_changeHandlers.TryGetValue(id, out var handler)) handler.Invoke(gamepads);
+        if (_changeHandlers.TryGetValue(id, out var handler)) handler.Invoke(gamepads.Read(GamepadJsonContext.Default.GamepadStateArray) ?? []);
     }
 
     /// <summary>
@@ -91,8 +90,6 @@ public class Gamepad(IJSRuntime js) : IAsyncDisposable
     /// <returns>A subscription - dispose it to detach the listeners.</returns>
     [DynamicDependency(nameof(InvokeGamepadConnected), typeof(Gamepad))]
     [DynamicDependency(nameof(InvokeGamepadDisconnected), typeof(Gamepad))]
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(GamepadState))]
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(GamepadButton))]
     public async ValueTask<ButilSubscription> SubscribeConnection(Action<GamepadState[]>? onConnected = null,
                                                                   Action<GamepadState[]>? onDisconnected = null)
     {
@@ -123,8 +120,6 @@ public class Gamepad(IJSRuntime js) : IAsyncDisposable
     /// <c>requestAnimationFrame</c> does, and resumes when the tab is shown again.
     /// </remarks>
     [DynamicDependency(nameof(InvokeGamepadChanged), typeof(Gamepad))]
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(GamepadState))]
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(GamepadButton))]
     public async ValueTask<ButilSubscription> SubscribeChanges(Action<GamepadState[]> handler, int minIntervalMs = 50)
     {
         ArgumentNullException.ThrowIfNull(handler);

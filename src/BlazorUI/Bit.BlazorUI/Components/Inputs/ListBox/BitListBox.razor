@@ -9,21 +9,21 @@
 }
 
 <div @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     @* Not a label element: a listbox is not a labelable element, so the label names it through aria-labelledby. *@
     @if (Label.HasValue())
     {
-        <div id="@_labelId" style="@Styles?.Label" class="bit-lbx-lbl @Classes?.Label">@Label</div>
+        <div id="@_LabelId" style="@Styles?.Label" class="bit-lbx-lbl @Classes?.Label">@Label</div>
     }
 
     @* The options render nothing but a marker each: the items are drawn in the list below from the options that
        registered. The markers are kept outside the list, which holds nothing but its options. *@
     @if (Options is not null || ChildContent is not null)
     {
-        <div hidden aria-hidden="true" style="display:none" id="@_optionsContainerId">
+        <div hidden aria-hidden="true" style="display:none" id="@_OptionsContainerId">
             <CascadingValue Value="this" IsFixed="true">
                 @(Options ?? ChildContent)
             </CascadingValue>
@@ -36,16 +36,15 @@
     <ul @ref="_listRef"
         @attributes="InputHtmlAttributes"
         @onkeydown="HandleOnKeyDown"
-        id="@_listId"
         role="listbox"
         aria-label="@(Label.HasValue() ? null : ResolveAriaLabel())"
-        aria-labelledby="@(Label.HasValue() ? _labelId : null)"
+        aria-labelledby="@(Label.HasValue() ? _LabelId : null)"
         aria-multiselectable="@(MultiSelect ? "true" : null)"
         aria-required="@(Required ? "true" : null)"
         aria-readonly="@(ReadOnly ? "true" : null)"
         aria-disabled="@(Disabled ? "true" : null)"
         aria-invalid="@(IsInvalid ? "true" : null)"
-        aria-describedby="@(errorMessage.HasValue() ? _errorId : null)"
+        aria-describedby="@(errorMessage.HasValue() ? _ErrorId : null)"
         style="@GetListStyle()"
         class="bit-lbx-lst @Classes?.List">
         @for (var i = 0; i < _items.Count; i++)
@@ -96,6 +95,6 @@
 
     @if (errorMessage.HasValue())
     {
-        <div id="@_errorId" style="@Styles?.ErrorMessage" class="bit-lbx-err @Classes?.ErrorMessage">@errorMessage</div>
+        <div id="@_ErrorId" style="@Styles?.ErrorMessage" class="bit-lbx-err @Classes?.ErrorMessage">@errorMessage</div>
     }
 </div>

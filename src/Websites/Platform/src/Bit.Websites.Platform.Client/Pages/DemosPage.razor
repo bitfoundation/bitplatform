@@ -4,7 +4,7 @@
 
 <PageOutlet Url="demos"
             Title="Demos"
-            Description="See bit Fabric, the admin panel and sales demos and BlazorUI at work, on web, Android, iOS, Windows and macOS: every one of them is built on the same foundation.">
+            Description="See bit Fabric, the admin panel and sales demos and BlazorUI at work, on web, Android, iOS, Windows, macOS and Linux: every one of them is built on the same foundation.">
     @* rel=prerender is obsolete: browsers treat it as a no-state prefetch that downloads the demo site
        up front. A preconnect only warms the connection, so a click still opens fast without the
        bandwidth and memory cost on every visit. *@
@@ -29,7 +29,7 @@
             <BitStack Horizontal Wrap Alignment="BitAlignment.Center" Style="max-width:1000px">
                 @foreach (var (text, url) in features)
                 {
-                    <BitTag @key="text" Size="BitSize.Large" Color="BitColor.SecondaryForeground" SecondaryIconName="ChevronRight" Href="@url" Target="_blank">@text</BitTag>
+                    <BitTag @key="text" Size="BitSize.Large" Color="BitColor.SecondaryForeground" SecondaryIconName="ChevronRight" Href="@url" Target="_blank" Style="text-wrap:balance">@text</BitTag>
                 }
             </BitStack>
         </BitStack>

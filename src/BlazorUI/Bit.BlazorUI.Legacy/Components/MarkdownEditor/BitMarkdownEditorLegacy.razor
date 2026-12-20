@@ -6,6 +6,6 @@
      id="@_Id"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     <textarea @ref="_textAreaRef" class="bit-mel-txa" value="@_initialValue" />
 </div>

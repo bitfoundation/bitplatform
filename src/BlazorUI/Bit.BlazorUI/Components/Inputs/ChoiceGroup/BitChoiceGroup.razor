@@ -19,11 +19,11 @@
 @* The invalid state belongs to the choice as a whole, not to the option that happens to be focused,
    so the group carries the aria-invalid too and not only the individual radio inputs of the base class. *@
 <div @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      role="radiogroup"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()"
+     dir="@Dir.ToHtmlDir()"
      aria-label="@ariaLabel"
      aria-labelledby="@GetAriaLabelledBy()"
      aria-describedby="@GetAriaDescribedBy()"
@@ -37,7 +37,7 @@
     {
         @* Not a label element: with no single input to point a "for" at, a label here would label
            nothing; the group is named through aria-labelledby referencing this id instead. *@
-        <div id="@_labelId"
+        <div id="@_LabelId"
              style="@Styles?.LabelContainer"
              class="@Classes?.LabelContainer">
             @if (LabelTemplate is not null)
@@ -53,7 +53,7 @@
 
     @if (HasDescription)
     {
-        <div id="@_descriptionId"
+        <div id="@_DescriptionId"
              style="@Styles?.Description"
              class="bit-chg-gds @Classes?.Description">
             @if (DescriptionTemplate is not null)
@@ -67,7 +67,7 @@
         </div>
     }
 
-    <div id="@_optionsContainerId" style="@Styles?.Container" class="bit-chg-cnt @Classes?.Container">
+    <div id="@_OptionsContainerId" style="@Styles?.Container" class="bit-chg-cnt @Classes?.Container">
         @if (Options is not null || ChildContent is not null)
         {
             <CascadingValue Value="this" IsFixed="true">
@@ -90,7 +90,7 @@
        EditContext (ShowValidationMessage) take the same line while the app has none of its own. *@
     @if (HasErrorLine)
     {
-        <div id="@_errorId" style="@Styles?.ErrorMessageContainer" class="bit-chg-erm @Classes?.ErrorMessageContainer">
+        <div id="@_ErrorId" style="@Styles?.ErrorMessageContainer" class="bit-chg-erm @Classes?.ErrorMessageContainer">
             @if (ErrorMessageTemplate is not null)
             {
                 @ErrorMessageTemplate
@@ -106,7 +106,7 @@
     {
         @* The text a template (or the forced state) is described by, which the template itself may not have at all.
            It is visually hidden: the template is what is seen, this is what is read. *@
-        <span id="@_errorLabelId" class="bit-chg-vhd">@ErrorMessageAriaLabel</span>
+        <span id="@_ErrorLabelId" class="bit-chg-vhd">@ErrorMessageAriaLabel</span>
     }
 
     @* A status rather than an alert: a rejected choice must not steal the focus or interrupt what is being read,

@@ -1,0 +1,26 @@
+﻿// The classes handed to the dashboard through Classes are reached from the example's own frame.
+.example-content ::deep .custom-widget {
+    border: 1px dashed var(--bit-clr-brd-pri);
+}
+
+.example-content ::deep .custom-title {
+    text-transform: uppercase;
+}
+
+.layout-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 0.5rem 0;
+}
+
+// A pane a reader drags narrower and wider, to see the dashboard's columns follow its own width.
+.resizable-pane {
+    resize: horizontal;
+    overflow: auto;
+    width: 100%;
+    min-width: 12rem;
+    max-width: 100%;
+    padding: 0.5rem;
+    border: 1px dashed var(--bit-clr-brd-pri);
+}

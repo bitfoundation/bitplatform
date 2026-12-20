@@ -9,6 +9,7 @@ using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using static Bit.BlazorUI.Tests.JsJson;
 
 namespace Bit.BlazorUI.Tests.Components.Extras.PdfViewer;
 
@@ -205,6 +206,20 @@ public class BitPdfViewerAccessibilityTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitPdfViewerShouldMakeItsToolbarATabStopUntilADocumentIsOpen()
+    {
+        // With no document every page and zoom control is disabled, so the bar that scrolls sideways on a narrow screen
+        // takes the focus itself; once the pages are in, its controls are the tab stops.
+        var component = RenderComponent<BitPdfViewer>();
+
+        Assert.AreEqual("0", component.Find(".bit-pdv-toolbar").GetAttribute("tabindex"));
+
+        component.Render(parameters => parameters.Add(p => p.Source, BitPdfSource.FromBytes(TestPdf.MultiPage(2))));
+
+        component.WaitForAssertion(() => Assert.IsFalse(component.Find(".bit-pdv-toolbar").HasAttribute("tabindex")));
+    }
+
+    [TestMethod]
     public void BitPdfViewerShouldMarkABookmarkWithoutATargetAsDisabled()
     {
         var component = RenderComponent<BitPdfViewer>(parameters =>
@@ -367,7 +382,7 @@ public class BitPdfViewerAccessibilityTests : BunitTestContext
         component.WaitForAssertion(() => Assert.AreEqual(2, component.FindAll("[data-thumb]").Count));
 
         // The sidebar's spy asks for the thumbnails it scrolls into view; there is no browser here to ask.
-        await component.InvokeAsync(() => component.Instance.EnsureThumbsRendered([1]));
+        await component.InvokeAsync(() => component.Instance.EnsureThumbsRendered(Json<int[]>([1])));
         component.WaitForAssertion(() => Assert.AreEqual(1, component.FindAll("[data-thumb='1'] .bit-pdv-html-page").Count));
 
         // An option of a listbox with a tab stop inside it is a tab stop nobody can see: what the thumbnail shows is

@@ -909,7 +909,7 @@ public class BitPanelTests : BunitTestContext
         Assert.AreEqual("bottom", arguments[2]);
         // Given no direction, the gesture follows the one the panel is laid out in, which the script reads.
         Assert.IsNull(arguments[3]);
-        Assert.AreEqual(BitSwipeOrientation.Vertical, arguments[4]);
+        Assert.AreEqual((int)BitSwipeOrientation.Vertical, arguments[4]);
     }
 
     // Every input of the geometry the gesture was registered with is a parameter that can change at runtime.
@@ -934,7 +934,7 @@ public class BitPanelTests : BunitTestContext
         var arguments = Context.JSInterop.Invocations["BitBlazorUI.Swipes.setup"][^1].Arguments;
 
         Assert.AreEqual("top", arguments[2]);
-        Assert.AreEqual(BitSwipeOrientation.Vertical, arguments[4]);
+        Assert.AreEqual((int)BitSwipeOrientation.Vertical, arguments[4]);
     }
 
     // A fraction of the size of the panel that is zero or negative would dismiss the panel on the first pixel

@@ -188,12 +188,12 @@ public sealed class IndexedDbHandle : IAsyncDisposable
         => _js.Invoke<T[]>("BitButil.indexedDbStore.getAll", _id, store, range, count);
 
     /// <summary>Lists every key in a store.</summary>
-    public ValueTask<JsonElement[]> GetAllKeys(string store, int? count = null)
-        => _js.Invoke<JsonElement[]>("BitButil.indexedDbStore.getAllKeys", _id, store, null, count);
+    public async ValueTask<JsonElement[]> GetAllKeys(string store, int? count = null)
+        => await _js.InvokeArray("BitButil.indexedDbStore.getAllKeys", key => key, _id, store, null, count) ?? [];
 
     /// <summary>Lists the keys falling in <paramref name="range"/>.</summary>
-    public ValueTask<JsonElement[]> GetAllKeys(string store, IndexedDbKeyRange range, int? count = null)
-        => _js.Invoke<JsonElement[]>("BitButil.indexedDbStore.getAllKeys", _id, store, range, count);
+    public async ValueTask<JsonElement[]> GetAllKeys(string store, IndexedDbKeyRange range, int? count = null)
+        => await _js.InvokeArray("BitButil.indexedDbStore.getAllKeys", key => key, _id, store, range, count) ?? [];
 
     /// <summary>Counts records in a store, or just those matching <paramref name="query"/>.</summary>
     /// <remarks>
@@ -226,8 +226,8 @@ public sealed class IndexedDbHandle : IAsyncDisposable
         => _js.Invoke<T[]>("BitButil.indexedDbIndex.getAllByIndex", _id, store, index, query, count);
 
     /// <summary>Lists the primary keys of every record matching <paramref name="query"/> through an index.</summary>
-    public ValueTask<JsonElement[]> GetAllKeysByIndex(string store, string index, object query, int? count = null)
-        => _js.Invoke<JsonElement[]>("BitButil.indexedDbIndex.getAllKeysByIndex", _id, store, index, query, count);
+    public async ValueTask<JsonElement[]> GetAllKeysByIndex(string store, string index, object query, int? count = null)
+        => await _js.InvokeArray("BitButil.indexedDbIndex.getAllKeysByIndex", key => key, _id, store, index, query, count) ?? [];
 
     /// <summary>Counts the records matching <paramref name="query"/> through an index.</summary>
     /// <remarks>
@@ -344,10 +344,10 @@ public sealed class IndexedDbHandle : IAsyncDisposable
     // What System.Text.Json reads, not All: All also keeps the RUC Put<T>/Add<T> factories, and preserving them
     // from here raises IL2026 against this method in every trimmed app that calls it.
     [DynamicDependency(LinkerFlags.JsonSerialized, typeof(IndexedDbOperation))]
-    public ValueTask<JsonElement[]> Transact(IndexedDbOperation[] operations,
+    public async ValueTask<JsonElement[]> Transact(IndexedDbOperation[] operations,
         IndexedDbTransactionMode mode = IndexedDbTransactionMode.ReadWrite,
         IndexedDbDurability durability = IndexedDbDurability.Default)
-        => _js.Invoke<JsonElement[]>("BitButil.indexedDbTransaction.transact", _id, operations, ToName(mode), ToName(durability));
+        => await _js.InvokeArray("BitButil.indexedDbTransaction.transact", result => result, _id, operations, ToName(mode), ToName(durability)) ?? [];
 
 
     // Enums cross the wire as the exact strings the DOM expects; Blazor's JSON options would other-

@@ -43,7 +43,8 @@ public static class BitBevToolsServer
                 && descriptor.ImplementationType == typeof(BevToolsCircuitHandler));
             if (enabled && existing is null)
             {
-                services.AddScoped<CircuitHandler, BevToolsCircuitHandler>();
+                // by type, so the lookup above finds it by its ImplementationType
+                services.Add(ServiceDescriptor.Scoped<CircuitHandler, BevToolsCircuitHandler>());
             }
             else if (!enabled && existing is not null)
             {

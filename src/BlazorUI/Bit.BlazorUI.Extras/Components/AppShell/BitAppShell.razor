@@ -7,11 +7,11 @@
      role="@_Role"
      aria-label="@AriaLabel"
      @attributes="HtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      tabindex="@TabIndex"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()">
+     dir="@Dir.ToHtmlDir()">
     <div style="@Styles?.Top" class="bit-ash-top @Classes?.Top"></div>
     @* The direction is repeated here on purpose, and the pair of it and the LOGICAL inset variables the
        two side bars are sized from is what keeps each safe area on the physical edge it belongs to. This
@@ -21,7 +21,7 @@
        the left of the screen would be inset by whatever the right of it needed. *@
     <div style="@Styles?.Center"
          class="bit-ash-center @Classes?.Center"
-         dir="@Dir?.ToString().ToLower()">
+         dir="@Dir.ToHtmlDir()">
         <div style="@Styles?.Left" class="bit-ash-left @Classes?.Left"></div>
         <div id="@MainContainerId" @ref="_containerRef" style="@_MainStyle" class="@_MainClass" data-bit-ash-main>
             <CascadingValue Name="@BitAppShell.Container" Value="_containerRef">

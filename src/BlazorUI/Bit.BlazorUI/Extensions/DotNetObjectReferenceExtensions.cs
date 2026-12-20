@@ -1,4 +1,6 @@
-﻿namespace Bit.BlazorUI;
+﻿using System.Diagnostics.CodeAnalysis;
+
+namespace Bit.BlazorUI;
 
 internal static class DotNetObjectReferenceExtensions
 {
@@ -13,7 +15,7 @@ internal static class DotNetObjectReferenceExtensions
     /// on IsDisposing (or on the disposal flag of its own when it is not a BitComponentBase) - a contract the
     /// BitJsInvokableDisposalContractTests hold each of them to.
     /// </remarks>
-    internal static async ValueTask DisposeAfterAsync<T>(this DotNetObjectReference<T>? reference, Func<ValueTask> teardown) where T : class
+    internal static async ValueTask DisposeAfterAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods)] T>(this DotNetObjectReference<T>? reference, Func<ValueTask> teardown) where T : class
     {
         try
         {

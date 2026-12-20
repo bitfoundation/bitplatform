@@ -261,7 +261,7 @@
                 <Template Context="option">
                     <div class="custom-container @(itemTemplateValue2 == option.Value ? "selected" : "")">
                         <div class="custom-circle"></div>
-                        <span style="color:red">@option.Text</span>
+                        <span style="color:#c00000">@option.Text</span>
                     </div>
                 </Template>
             </BitChoiceGroupOption>
@@ -310,7 +310,7 @@
                 <BitChoiceGroupOption Text="Option D" Value="@("D")" />
             </BitChoiceGroup>
             <br />
-            <BitTextField @bind-Value="oneWayValue" />
+            <BitTextField AriaLabel="One-way value" @bind-Value="oneWayValue" />
         </div>
         <div>
             <BitChoiceGroup Label="Two-way" @bind-Value="twoWayValue"
@@ -321,7 +321,7 @@
                 <BitChoiceGroupOption Text="Option D" Value="@("D")" />
             </BitChoiceGroup>
             <br />
-            <BitTextField @bind-Value="twoWayValue" />
+            <BitTextField AriaLabel="Two-way value" @bind-Value="twoWayValue" />
         </div>
     </div>
 </DemoExample>
@@ -1176,7 +1176,7 @@
     <div class="example-content column">
         <BitChoiceGroup Label="Styled ChoiceGroup" DefaultValue="@("B")"
                         TItem="BitChoiceGroupOption<string>" TValue="string"
-                        Style="margin-inline: 16px; color:lightseagreen; text-shadow: lightseagreen 0 0 8px;">
+                        Style="margin-inline: 16px; color:#006b65; text-shadow: lightseagreen 0 0 8px;">
             <BitChoiceGroupOption Text="Option A" Value="@("A")" />
             <BitChoiceGroupOption Text="Option B" Value="@("B")" />
             <BitChoiceGroupOption Text="Option C" Value="@("C")" />
@@ -1235,7 +1235,7 @@
     <div><b>CSS variables</b>:</div>
     <br />
     <div>
-        The ChoiceGroup also reads a set of <BitLink Href="#css-variables-section">CSS variables</BitLink> off its root. They
+        The ChoiceGroup also reads a set of <BitLink Underlined Href="#css-variables-section">CSS variables</BitLink> off its root. They
         inherit, so a value on <code>:root</code> or any ancestor re-skins every ChoiceGroup below it, and one on the <b>Style</b>
         of an instance re-skins that one and any ChoiceGroup nested in it. They restyle the default, not a choice: an explicit
         <b>Color</b>, <b>Size</b> or <b>Gap</b> wins over the variables for what it sets.

@@ -1,4 +1,5 @@
 ﻿using System.Collections;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Microsoft.AspNetCore.Components;
@@ -89,6 +90,7 @@ internal static class BevToolsNavigationGuards
     }
 
     /// <summary>The component a handler belongs to: its target, or the component a lambda's closure captured.</summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "A closure field trimming removed holds nothing, and a closure that shows none has no owner found.")]
     private static BevToolsComponentRecord? OwnerOf(BevToolsSession session, Delegate handler)
     {
         var target = handler.Target;

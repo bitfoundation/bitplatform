@@ -312,27 +312,3 @@ public class BitCommandPaletteAccessibilityTests : BunitTestContext
             : $"{count} wyników";
     }
 }
-
-[TestClass]
-public class BitCommandPaletteHighlightedTextTests
-{
-    [TestMethod]
-    public void A_match_on_part_of_a_grapheme_marks_all_of_it()
-    {
-        // A decomposed é: the combining acute goes with its e.
-        AssertSequence.AreEqual([false, false, false, true, true], BitCommandPaletteHighlightedText.HitMask("café", [3]));
-        // Both halves of a surrogate pair.
-        AssertSequence.AreEqual([true, true, false], BitCommandPaletteHighlightedText.HitMask("🚀x", [1]));
-        // Plain text is left as it was, and out-of-range positions are ignored.
-        AssertSequence.AreEqual([true, false, true], BitCommandPaletteHighlightedText.HitMask("abc", [0, 2, 9, -1]));
-    }
-
-    [TestMethod]
-    public void No_mark_splits_a_grapheme()
-    {
-        using var ctx = new BunitContext();
-        var cut = ctx.Render<BitCommandPaletteHighlightedText>(p => p.Add(x => x.Text, "café bar").Add(x => x.Positions, [3]));
-
-        Assert.AreEqual("é", cut.Find("mark").TextContent);
-    }
-}

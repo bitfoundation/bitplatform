@@ -20,13 +20,13 @@
         <PackageReference Include="MSTest" Version="4.5.3" />
         <!-- Boots the demo server's real Program.cs in memory, so the MCP server under test is the
              one the app actually maps at /mcp rather than a re-registration of its pieces. -->
-        <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.0" />
+        <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.1" />
         <!-- The MCP client half of the SDK: the tests speak the protocol over the wire, the way a
              real client does, instead of calling the tool methods directly. -->
         <PackageReference Include="ModelContextProtocol" Version="2.4.1" />
         <!-- Compiles the C# files the setup guides hand out against the real packages, so a guide
              cannot show a member that does not exist or a call that does not bind. -->
-        <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0" />
     </ItemGroup>
 
     <ItemGroup>

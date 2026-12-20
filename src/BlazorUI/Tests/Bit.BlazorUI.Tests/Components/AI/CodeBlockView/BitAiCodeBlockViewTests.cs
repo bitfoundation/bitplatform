@@ -19,7 +19,7 @@ public class BitAiCodeBlockViewTests : BitAiTestBase
         var root = component.Find(".bit-aicbv");
 
         Assert.AreEqual("DIV", root.TagName);
-        Assert.AreEqual(component.Instance.UniqueId, root.GetAttribute("id"));
+        Assert.IsFalse(root.HasAttribute("id"), "Nothing reads the id of the root, so it renders none of its own.");
         Assert.AreEqual("csharp", root.QuerySelector(".bit-aicbv-hdr > .bit-aicbv-lng")!.TextContent);
         Assert.IsNotNull(root.QuerySelector(".bit-aicbv-hdr button"));
 

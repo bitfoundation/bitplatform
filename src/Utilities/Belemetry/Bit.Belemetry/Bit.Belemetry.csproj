@@ -1,6 +1,11 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk.Razor">
 
     <Import Project="../../../Bit.Build.props" />
+    <Import Project="../../../Toolings/SourceGenerators/Bit.SourceGenerators/buildTransitive/Bit.SourceGenerators.props" />
+
+    <ItemGroup>
+        <ProjectReference Include="../../../Toolings/SourceGenerators/Bit.SourceGenerators/Bit.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    </ItemGroup>
 
     <PropertyGroup>
         <RootNamespace>Bit.Belemetry</RootNamespace>
@@ -28,7 +33,7 @@
              targets a newer TFM. Everything else Belemetry needs (ActivityListener, MeterListener,
              ILogger, Options, System.Text.Json) comes with the shared framework or transitively
              from this package - deliberately no OpenTelemetry packages. -->
-        <PackageReference Condition="'$(TargetFramework)' == 'net10.0'" Include="Microsoft.AspNetCore.Components.Web" Version="[10.0.0,11.0.0)" />
+        <PackageReference Condition="'$(TargetFramework)' == 'net10.0'" Include="Microsoft.AspNetCore.Components.Web" Version="[10.0.16,11.0.0)" />
         <PackageReference Condition="'$(TargetFramework)' == 'net11.0'" Include="Microsoft.AspNetCore.Components.Web" Version="[11.0.0,12.0.0)" />
     </ItemGroup>
 

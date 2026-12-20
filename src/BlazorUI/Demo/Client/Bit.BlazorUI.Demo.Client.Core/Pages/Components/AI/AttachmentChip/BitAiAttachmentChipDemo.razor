@@ -29,14 +29,14 @@
         <br />
         <BitText>
             The chip only shows a <b>BitAiAttachment</b> - it reads no file and needs no service. The
-            <BitLink Href="/components/ai/promptinput">BitAiPromptInput</BitLink> makes one per staged file, and a
+            <BitLink Underlined Href="/components/ai/promptinput">BitAiPromptInput</BitLink> makes one per staged file, and a
             <BitLink Href="/components/ai/chatmessage">BitAiChatMessage</BitLink> one per file of the message; see the
             <BitLink Href="/ai/scenarios/attachments">attachments scenario</BitLink> for both. A thumbnail is decoration beside the
             name (an empty alt), and the remove button is named after the file (Remove quarterly-report.pdf). Only an image is
             drawn from its own content, and only as the image policy in force (<b>BitAiUiOptions.Images</b>) allows, so point
             <b>ThumbnailUrl</b> or <b>Url</b> only at an image you trust to be one. Its texts - the Remove of the button, the
             UploadFailed of a failed upload without an <b>Error</b>, and the formatted size (<b>FormatBytes</b>) - come from the
-            strings in force, which a <BitLink Href="/components/ai/optionsprovider">BitAiOptionsProvider</BitLink> localizes.
+            strings in force, which a <BitLink Underlined Href="/components/ai/optionsprovider">BitAiOptionsProvider</BitLink> localizes.
         </BitText>
     </NotesTemplate>
     <Examples>
@@ -69,8 +69,8 @@
         <DemoExample Title="Image policy" RazorCode="@example3RazorCode" CsharpCode="@example3CsharpCode" Id="example3">
             <div>
                 The picture of an image follows <b>BitAiUiOptions.Images</b>, the
-                <BitLink Href="/components/ai/markdownview#image-policy">BitAiImagePolicy</BitLink> every image of a chat follows,
-                cascaded here by a <BitLink Href="/components/ai/optionsprovider">BitAiOptionsProvider</BitLink>. A chip is too small
+                <BitLink Underlined Href="/components/ai/markdownview#image-policy">BitAiImagePolicy</BitLink> every image of a chat follows,
+                cascaded here by a <BitLink Underlined Href="/components/ai/optionsprovider">BitAiOptionsProvider</BitLink>. A chip is too small
                 for a placeholder, so an image the policy does not show outright - held back by <b>ClickToLoad</b> or a host
                 <b>AllowListedHosts</b> does not list, or hidden by <b>Block</b> - gets the glyph of its kind instead: the first chip
                 is under the default policy, the second under <b>Block</b>. An address with a script-capable scheme is never drawn,

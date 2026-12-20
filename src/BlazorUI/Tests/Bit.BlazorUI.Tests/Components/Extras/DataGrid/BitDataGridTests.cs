@@ -2030,6 +2030,9 @@ public class BitDataGridTests : BunitTestContext
             parameters.Add(p => p.ExpandDetailOnRowClick, true);
         });
         Assert.IsNull(withToggle.Find(".bit-dtg-body > .bit-dtg-row").GetAttribute("tabindex"));
+        // The toggle button carries the state: aria-expanded is not an attribute of a grid's or a table's row.
+        Assert.IsNull(withToggle.Find(".bit-dtg-body > .bit-dtg-row").GetAttribute("aria-expanded"));
+        Assert.AreEqual("false", withToggle.Find(".bit-dtg-body > .bit-dtg-row .bit-dtg-cell-detail button").GetAttribute("aria-expanded"));
 
         // Cell navigation already routes Enter through the focused cell (HandleCellKeyDownAsync).
         var withCellNav = RenderGrid(configure: parameters =>
@@ -2045,6 +2048,15 @@ public class BitDataGridTests : BunitTestContext
         // ...and the row keydown stays inert there, so the cell's Enter can't toggle twice.
         navRow.KeyDown("Enter");
         Assert.AreEqual(0, withCellNav.FindAll(".bit-dtg-detail-row").Count);
+
+        // The row is no treegrid row and has no toggle button there, so the cells Enter toggles carry the state.
+        Assert.IsNull(navRow.GetAttribute("aria-expanded"));
+        var navCells = navRow.Children.Where(c => c.GetAttribute("role") is "gridcell" or "rowheader").ToList();
+        Assert.IsTrue(navCells.Count > 0);
+        Assert.IsTrue(navCells.All(c => c.GetAttribute("aria-expanded") == "false"));
+        navCells[0].KeyDown("Enter");
+        Assert.AreEqual(1, withCellNav.FindAll(".bit-dtg-detail-row").Count);
+        Assert.IsTrue(withCellNav.Find(".bit-dtg-body > .bit-dtg-row").Children.Where(c => c.GetAttribute("role") is "gridcell" or "rowheader").All(c => c.GetAttribute("aria-expanded") == "true"));
     }
 
     [TestMethod]
@@ -3105,6 +3117,46 @@ public class BitDataGridTests : BunitTestContext
 
         await component.InvokeAsync(() => component.Instance.ClearFiltersAsync());
         Assert.AreEqual(0, filters!.Count);
+    }
+
+    [TestMethod]
+    public async Task ASourceTurnedQueryableDropsTheGroupsAndDelegateSortsItCannotApply()
+    {
+        IReadOnlyList<BitDataGridSortDescriptor>? sorts = null;
+        IReadOnlyList<BitDataGridGroupDescriptor>? groups = null;
+        var rows = CreateRows();
+
+        var component = RenderComponent<BitDataGrid<TestRow>>(parameters =>
+        {
+            parameters.Add(p => p.Items, rows);
+            parameters.Add(p => p.Pageable, true);
+            parameters.Add(p => p.PageSize, 2);
+            parameters.Add(p => p.Groupable, true);
+            parameters.Add(p => p.OnSortChange, (IReadOnlyList<BitDataGridSortDescriptor> s) => sorts = s);
+            parameters.Add(p => p.OnGroupChange, (IReadOnlyList<BitDataGridGroupDescriptor> g) => groups = g);
+            parameters.Add(p => p.ChildContent, (RenderFragment)(builder =>
+            {
+                builder.AddContent(0, DefaultColumns());
+                builder.AddContent(1, TemplateOnlyColumn("custom", row => row.Name));
+            }));
+        });
+
+        await component.InvokeAsync(() => component.Instance.SortByAsync("Price", BitDataGridSortDirection.Ascending));
+        await component.InvokeAsync(() => component.Instance.SortByAsync("custom", BitDataGridSortDirection.Descending, additive: true));
+        await component.InvokeAsync(() => component.Instance.GroupByAsync("Name"));
+        Assert.AreEqual(2, sorts!.Count);
+        Assert.AreEqual(1, groups!.Count);
+        Assert.AreEqual(1, component.Instance.TotalPages);
+
+        component.Render(parameters => parameters.Add(p => p.Items, rows.AsQueryable()));
+
+        // A queryable source neither groups nor sorts by a delegate, so both go and are reported, the field-backed sort
+        // stays, and the flat view pages again.
+        Assert.AreEqual(1, sorts!.Count);
+        Assert.AreEqual("Price", sorts![0].ColumnId);
+        Assert.AreEqual(0, groups!.Count);
+        Assert.AreEqual(3, component.Instance.TotalPages);
+        Assert.AreEqual(2, FirstCellTexts(component).Count);
     }
 
     // ------------------------------------------------------------- View rows

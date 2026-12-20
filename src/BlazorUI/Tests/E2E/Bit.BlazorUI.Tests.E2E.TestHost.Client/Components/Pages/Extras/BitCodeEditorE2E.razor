@@ -28,6 +28,16 @@
     <BitCodeEditor Id="cde-custom" Value="@CustomCode" Language="log" Languages="_languages" />
 </E2ESection>
 
+@* The tokenizer's tests read it through BitBlazorUI.CodeEditor.highlight, and the script holds no word lists of its own:
+   an editor set to a built-in language is what hands it that language (the description the packages' highlighters
+   share), so one hidden editor per language the tests read is set up here. *@
+<E2ESection Id="built-ins" Title="The built-in languages">
+    @foreach (var language in _builtInLanguages)
+    {
+        <BitCodeEditor @key="language" Value="" Language="@language" Style="display: none;" />
+    }
+</E2ESection>
+
 <E2ESection Id="plain" Title="Past MaxHighlightLength">
     <BitCodeEditor Id="cde-plain" Value="var x = 1;" Language="csharp" MaxHighlightLength="5" />
 </E2ESection>
@@ -185,6 +195,8 @@
         new() { Command = BitCodeEditorCommand.AddNextOccurrence, Keys = "Alt+J" },
         new() { Command = BitCodeEditorCommand.AddNextOccurrence, Keys = "F9" },
     ];
+
+    private readonly string[] _builtInLanguages = ["csharp", "javascript", "json", "html", "css", "sql", "bash", "powershell", "yaml", "diff"];
 
     private readonly BitCodeEditorLanguage[] _languages =
     [

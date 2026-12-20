@@ -109,9 +109,15 @@ public partial class BitEmbed : BitComponentBase
     public string? MaxWidth { get; set; }
 
     /// <summary>
-    /// The accessible name of the placeholder button. Default: <see cref="BitStrings.LoadFormat"/> of
-    /// <see cref="BitStrings.Current"/> filled in with the <see cref="Title"/> ("Load {Title}").
+    /// The accessible name of the placeholder button, which replaces everything the button says. Default: the text of
+    /// the <see cref="PlaceholderTemplate"/>, followed by <see cref="BitStrings.LoadFormat"/> of
+    /// <see cref="BitStrings.Current"/> filled in with the <see cref="Title"/> ("Load {Title}") in text only assistive
+    /// technology reads.
     /// </summary>
+    /// <remarks>
+    /// A name set here has to hold the words the template shows, so a user who says what they see on the button
+    /// (speech input) reaches it (WCAG 2.5.3, Label in Name).
+    /// </remarks>
     [Parameter] public string? PlaceholderAriaLabel { get; set; }
 
     /// <summary>
@@ -121,7 +127,8 @@ public partial class BitEmbed : BitComponentBase
     /// </summary>
     /// <remarks>
     /// It is rendered inside a button that fills the frame, so it should hold no interactive content of its own. The
-    /// button is named by <see cref="PlaceholderAriaLabel"/>, and once activated, the iframe takes its place and its focus.
+    /// button is named by what the template says followed by "Load {Title}", or by <see cref="PlaceholderAriaLabel"/>,
+    /// and once activated, the iframe takes its place and its focus.
     /// <br />
     /// What the template itself shows is loaded as it renders: a thumbnail served by another site is requested from it
     /// before the activation, so one kept on the app's own server is what keeps that site out of the page entirely.
@@ -173,26 +180,34 @@ public partial class BitEmbed : BitComponentBase
     // empty the frame and drop the focus to the page.
     private bool _ShowsPlaceholder => PlaceholderTemplate is not null && _activated is false && _src is not null;
 
-    private string _PlaceholderAriaLabel => PlaceholderAriaLabel.HasValue()
-        ? PlaceholderAriaLabel!
-        : FormatLoadLabel(BitStrings.Current.LoadFormat, Title);
+    private string _DefaultPlaceholderLabel => FormatLoadLabel(BitStrings.Current.LoadFormat, Title);
 
 
 
     protected override string RootElementClass => "bit-emb";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
 
-        StyleBuilder.Register(() => AspectRatio.HasValue() ? $"--bit-emb-ar:{AspectRatio}" : string.Empty);
+        if (AspectRatio.HasValue())
+        {
+            parts.Add($"--bit-emb-ar:{AspectRatio}");
+        }
 
-        StyleBuilder.Register(() => MaxWidth.HasValue() ? $"--bit-emb-mxw:{MaxWidth}" : string.Empty);
+        if (MaxWidth.HasValue())
+        {
+            parts.Add($"--bit-emb-mxw:{MaxWidth}");
+        }
     }
 
     protected override void OnParametersSet()

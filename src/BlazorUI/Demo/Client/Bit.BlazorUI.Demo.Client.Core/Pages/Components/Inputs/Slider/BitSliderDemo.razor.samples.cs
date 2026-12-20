@@ -172,34 +172,34 @@ private static string GetVolumeIcon(double value) => value switch
 };";
 
     private readonly string example7RazorCode = @"
-<BitSlider Ranged Max=""100"" Step=""5"" @bind-RangeValue=""freeRange"" />
+<BitSlider AriaLabel=""Unconstrained range"" Ranged Max=""100"" Step=""5"" @bind-RangeValue=""freeRange"" />
 <BitLabel>@freeRange.Lower - @freeRange.Upper</BitLabel>
 
-<BitSlider Ranged NoSwap Max=""100"" Step=""5"" DefaultLowerValue=""30"" DefaultUpperValue=""70"" />
+<BitSlider AriaLabel=""NoSwap range"" Ranged NoSwap Max=""100"" Step=""5"" DefaultLowerValue=""30"" DefaultUpperValue=""70"" />
 
-<BitSlider Ranged MinRange=""20"" Max=""100"" Step=""5"" DefaultLowerValue=""20"" DefaultUpperValue=""60"" />
+<BitSlider AriaLabel=""Range of at least 20"" Ranged MinRange=""20"" Max=""100"" Step=""5"" DefaultLowerValue=""20"" DefaultUpperValue=""60"" />
 
-<BitSlider Ranged MaxRange=""30"" Max=""100"" Step=""5"" DefaultLowerValue=""30"" DefaultUpperValue=""50"" />
+<BitSlider AriaLabel=""Range of at most 30"" Ranged MaxRange=""30"" Max=""100"" Step=""5"" DefaultLowerValue=""30"" DefaultUpperValue=""50"" />
 
-<BitSlider Ranged MinRange=""10"" MaxRange=""40"" Max=""100"" Step=""5"" DefaultLowerValue=""30"" DefaultUpperValue=""50"" />
+<BitSlider AriaLabel=""Range of 10 to 40"" Ranged MinRange=""10"" MaxRange=""40"" Max=""100"" Step=""5"" DefaultLowerValue=""30"" DefaultUpperValue=""50"" />
 
-<BitSlider Ranged Pushable MinRange=""20"" Max=""100"" Step=""5"" @bind-RangeValue=""pushableRange"" />
+<BitSlider AriaLabel=""Pushable range"" Ranged Pushable MinRange=""20"" Max=""100"" Step=""5"" @bind-RangeValue=""pushableRange"" />
 <BitLabel>@pushableRange.Lower - @pushableRange.Upper (@pushableRange.Length wide)</BitLabel>
 
-<BitSlider Ranged Pushable NoSwap Max=""100"" Step=""5"" DefaultLowerValue=""30"" DefaultUpperValue=""70"" />";
+<BitSlider AriaLabel=""Pushable NoSwap range"" Ranged Pushable NoSwap Max=""100"" Step=""5"" DefaultLowerValue=""30"" DefaultUpperValue=""70"" />";
     private readonly string example7CsharpCode = @"
 private BitSliderRangeValue freeRange = new(30, 70);
 private BitSliderRangeValue pushableRange = new(20, 40);";
 
     private readonly string example8RazorCode = @"
-<BitSlider Ranged DraggableTrack Max=""100"" Step=""5"" @bind-RangeValue=""draggableRange"" />
+<BitSlider AriaLabel=""Draggable range"" Ranged DraggableTrack Max=""100"" Step=""5"" @bind-RangeValue=""draggableRange"" />
 <BitLabel>@draggableRange.Lower - @draggableRange.Upper (@draggableRange.Length wide)</BitLabel>
 
-<BitSlider Ranged DraggableTrack MinRange=""20"" MaxRange=""20"" Max=""100"" Step=""5""
+<BitSlider AriaLabel=""Fixed-width window"" Ranged DraggableTrack MinRange=""20"" MaxRange=""20"" Max=""100"" Step=""5""
            DefaultLowerValue=""30""
            DefaultUpperValue=""50"" />
 
-<BitSlider Ranged DraggableTrack RestrictToMarks ShowMarks ShowMarkLabels
+<BitSlider AriaLabel=""Hours"" Ranged DraggableTrack RestrictToMarks ShowMarks ShowMarkLabels
            Min=""0"" Max=""24"" Step=""1"" MarkStep=""3""
            ValueFormat=""0'h'""
            DefaultLowerValue=""9""
@@ -339,7 +339,7 @@ else
            ErrorMessageAriaLabel=""No product is priced in this bracket."">
     <ErrorMessageTemplate>
         No product is priced in this bracket.
-        <BitLink Href=""https://bitplatform.dev"" Target=""_blank"">See the catalog</BitLink>
+        <BitLink Underlined Href=""https://bitplatform.dev"" Target=""_blank"">See the catalog</BitLink>
     </ErrorMessageTemplate>
 </BitSlider>";
     private readonly string example12CsharpCode = @"
@@ -501,15 +501,15 @@ private readonly BitSliderParams[] sliderParams =
 <BitSlider Color=""BitColor.TertiaryBorder"" Label=""TertiaryBorder"" DefaultValue=""6"" />";
 
     private readonly string example16RazorCode = @"
-<BitSlider Size=""BitSize.Small"" ShowMarks DefaultValue=""6"" />
+<BitSlider AriaLabel=""Small"" Size=""BitSize.Small"" ShowMarks DefaultValue=""6"" />
 
-<BitSlider Size=""BitSize.Medium"" ShowMarks DefaultValue=""6"" />
+<BitSlider AriaLabel=""Medium"" Size=""BitSize.Medium"" ShowMarks DefaultValue=""6"" />
 
-<BitSlider Size=""BitSize.Large"" ShowMarks DefaultValue=""6"" />
+<BitSlider AriaLabel=""Large"" Size=""BitSize.Large"" ShowMarks DefaultValue=""6"" />
 
-<BitSlider Size=""BitSize.Small"" Vertical DefaultValue=""6"" />
-<BitSlider Size=""BitSize.Medium"" Vertical DefaultValue=""6"" />
-<BitSlider Size=""BitSize.Large"" Vertical DefaultValue=""6"" />";
+<BitSlider AriaLabel=""Small vertical"" Size=""BitSize.Small"" Vertical DefaultValue=""6"" />
+<BitSlider AriaLabel=""Medium vertical"" Size=""BitSize.Medium"" Vertical DefaultValue=""6"" />
+<BitSlider AriaLabel=""Large vertical"" Size=""BitSize.Large"" Vertical DefaultValue=""6"" />";
 
     private readonly string example17RazorCode = @"
 <style>

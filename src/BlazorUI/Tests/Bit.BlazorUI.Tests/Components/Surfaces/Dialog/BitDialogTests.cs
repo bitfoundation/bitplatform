@@ -878,6 +878,28 @@ public class BitDialogTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitDialogEscapeShouldBeTornDownUnderTheIdItWasSetUpWith()
+    {
+        // The script finds the root by the id it is set up with and keeps it under that id, so the teardown goes to the
+        // same one even where the Id changed while the Dialog was open.
+        var isOpen = true;
+
+        var component = RenderComponent<BitDialog>(parameters =>
+        {
+            parameters.Bind(p => p.IsOpen, isOpen, v => isOpen = v);
+            parameters.Add(p => p.KeepMounted, true);
+            parameters.Add(p => p.Id, "first-id");
+        });
+
+        Assert.AreEqual("first-id", Context.JSInterop.Invocations["BitBlazorUI.Utils.setupSurfaceEscape"].Single().Arguments[0]);
+
+        component.Render(parameters => parameters.Add(p => p.Id, "second-id"));
+        component.Render(parameters => parameters.Add(p => p.IsOpen, false));
+
+        Assert.AreEqual("first-id", Context.JSInterop.Invocations["BitBlazorUI.Utils.disposeSurfaceEscape"].Single().Arguments[0]);
+    }
+
+    [TestMethod]
     public void BitDialogEscapeShouldBeIgnoredWhenDisabled()
     {
         var isOpen = true;

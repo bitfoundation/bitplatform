@@ -13,7 +13,7 @@ namespace Bit.Belemetry;
 /// or Hybrid app, use <see cref="BelemetryInitializer"/>, optionally with a manual
 /// <c>&lt;script type="module" src="_content/Bit.Belemetry/bit-belemetry.js"&gt;</c> in <c>index.html</c>.
 /// </remarks>
-public sealed class BelemetryScript : ComponentBase
+public sealed partial class BelemetryScript : ComponentBase
 {
     [Inject] private BelemetrySettings Settings { get; set; } = default!;
 

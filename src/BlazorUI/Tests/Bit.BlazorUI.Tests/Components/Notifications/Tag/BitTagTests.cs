@@ -1383,8 +1383,8 @@ public class BitTagTests : BunitTestContext
 
         // a description belongs to whatever carries the name, which is the control once there is one
         Assert.IsNull(root.GetAttribute("aria-describedby"));
-        Assert.AreEqual($"{root.Id}-dsc", button.GetAttribute("aria-describedby"));
-        Assert.AreEqual("Shows only the items you own", component.Find($"[id='{root.Id}-dsc']").TextContent);
+        Assert.AreEqual($"{component.Instance.UniqueId}-dsc", button.GetAttribute("aria-describedby"));
+        Assert.AreEqual("Shows only the items you own", component.Find($"[id='{component.Instance.UniqueId}-dsc']").TextContent);
     }
 
     [TestMethod]
@@ -1400,7 +1400,7 @@ public class BitTagTests : BunitTestContext
         var root = component.Find(".bit-tag");
 
         Assert.IsNull(root.GetAttribute("aria-describedby"));
-        Assert.AreEqual($"{root.Id}-dsc", component.Find("a.bit-tag-cnt").GetAttribute("aria-describedby"));
+        Assert.AreEqual($"{component.Instance.UniqueId}-dsc", component.Find("a.bit-tag-cnt").GetAttribute("aria-describedby"));
     }
 
     [TestMethod]
@@ -1416,8 +1416,8 @@ public class BitTagTests : BunitTestContext
         var root = component.Find(".bit-tag");
 
         // the dismiss button is the only thing such a tag offers the keyboard, so it is where the description is heard
-        Assert.AreEqual($"{root.Id}-dsc", root.GetAttribute("aria-describedby"));
-        Assert.AreEqual($"{root.Id}-dsc", component.Find(".bit-tag-cls").GetAttribute("aria-describedby"));
+        Assert.AreEqual($"{component.Instance.UniqueId}-dsc", root.GetAttribute("aria-describedby"));
+        Assert.AreEqual($"{component.Instance.UniqueId}-dsc", component.Find(".bit-tag-cls").GetAttribute("aria-describedby"));
     }
 
     [TestMethod]
@@ -1433,7 +1433,7 @@ public class BitTagTests : BunitTestContext
 
         var root = component.Find(".bit-tag");
 
-        Assert.AreEqual($"{root.Id}-dsc", component.Find("button.bit-tag-cnt").GetAttribute("aria-describedby"));
+        Assert.AreEqual($"{component.Instance.UniqueId}-dsc", component.Find("button.bit-tag-cnt").GetAttribute("aria-describedby"));
         Assert.IsNull(component.Find(".bit-tag-cls").GetAttribute("aria-describedby"));
     }
 
@@ -1883,7 +1883,7 @@ public class BitTagTests : BunitTestContext
         var root = component.Find(".bit-tag");
 
         // both descriptions are announced, in the order they are pointed at
-        Assert.AreEqual($"{root.Id}-dsc hint-1", root.GetAttribute("aria-describedby"));
+        Assert.AreEqual($"{component.FindComponent<BitTag>().Instance.UniqueId}-dsc hint-1", root.GetAttribute("aria-describedby"));
     }
 
     [TestMethod]

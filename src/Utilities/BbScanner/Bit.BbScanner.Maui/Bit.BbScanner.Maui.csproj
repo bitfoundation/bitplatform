@@ -1,6 +1,11 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
     <Import Project="../../../Bit.Build.props" />
+    <Import Project="../../../Toolings/SourceGenerators/Bit.SourceGenerators/buildTransitive/Bit.SourceGenerators.props" />
+
+    <ItemGroup>
+        <ProjectReference Include="../../../Toolings/SourceGenerators/Bit.SourceGenerators/Bit.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    </ItemGroup>
 
     <PropertyGroup>
         <!-- .NET 11 and 10, as Bit.BbScanner: an app on either gets the build of both libraries for its own TFM. Built
@@ -28,17 +33,17 @@
 
     <ItemGroup>
         <PackageReference Condition="$(TargetFramework.StartsWith('net10.0'))" Include="Microsoft.Maui.Controls" Version="10.0.130" />
-        <PackageReference Condition="$(TargetFramework.StartsWith('net11.0'))" Include="Microsoft.Maui.Controls" Version="11.0.10" />
+        <PackageReference Condition="$(TargetFramework.StartsWith('net11.0'))" Include="Microsoft.Maui.Controls" Version="11.0.20" />
         <!-- For BlazorWebView's type only: the app references it in full, and its build assets - blazor.webview.js
              among them - would otherwise be the library's static web assets too, and clash with the app's. -->
         <PackageReference Condition="$(TargetFramework.StartsWith('net10.0'))" Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="10.0.130" ExcludeAssets="build;buildTransitive" />
-        <PackageReference Condition="$(TargetFramework.StartsWith('net11.0'))" Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="11.0.10" ExcludeAssets="build;buildTransitive" />
+        <PackageReference Condition="$(TargetFramework.StartsWith('net11.0'))" Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="11.0.20" ExcludeAssets="build;buildTransitive" />
     </ItemGroup>
 
     <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
-        <PackageReference Include="Xamarin.AndroidX.Camera.Camera2" Version="1.5.3.1" />
-        <PackageReference Include="Xamarin.AndroidX.Camera.Lifecycle" Version="1.5.3.1" />
-        <PackageReference Include="Xamarin.AndroidX.Camera.View" Version="1.5.3.1" />
+        <PackageReference Include="Xamarin.AndroidX.Camera.Camera2" Version="1.6.1.1" />
+        <PackageReference Include="Xamarin.AndroidX.Camera.Lifecycle" Version="1.6.1.1" />
+        <PackageReference Include="Xamarin.AndroidX.Camera.View" Version="1.6.1.1" />
     </ItemGroup>
 
     <!-- iOS and Mac Catalyst share AVFoundation: their code lives in Platforms/Apple, which the single project

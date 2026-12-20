@@ -555,6 +555,13 @@ public partial class DemoPage
         },
         new()
         {
+            Name = "AutoId",
+            Type = "bool?",
+            DefaultValue = "null",
+            Description = "Gets or sets whether the root element renders the UniqueId as its HTML id when no Id is given. Left unset, BitComponentBase.DefaultAutoId decides (false unless the app turns it on, e.g. through the AutoId option of AddBitBlazorUIServices). A component that needs an id of its own renders one whatever this says.",
+        },
+        new()
+        {
             Name = "Class",
             Type = "string?",
             DefaultValue = "null",
@@ -595,7 +602,7 @@ public partial class DemoPage
             Name = "Id",
             Type = "string?",
             DefaultValue = "null",
-            Description = "Gets or sets the unique identifier for the component's root element.",
+            Description = "Gets or sets the unique identifier for the component's root element. Left unset, the root renders no id unless AutoId asks for the UniqueId or the component needs an id of its own.",
         },
         new()
         {

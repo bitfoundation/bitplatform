@@ -78,7 +78,7 @@ public class BitSwipeTrapParamsTests : BunitTestContext
         Assert.AreEqual(0m, setup.Arguments[3]);
         Assert.AreEqual(0m, setup.Arguments[4]);
         Assert.AreEqual(0, setup.Arguments[5]);
-        Assert.AreEqual(BitSwipeOrientation.None, setup.Arguments[6]);
+        Assert.AreEqual((int)BitSwipeOrientation.None, setup.Arguments[6]);
         Assert.AreEqual(false, setup.Arguments[7]);
         Assert.IsNull(setup.Arguments[8]);
         Assert.AreEqual(false, setup.Arguments[9]);
@@ -141,7 +141,7 @@ public class BitSwipeTrapParamsTests : BunitTestContext
         Assert.AreEqual(0.5m, cascaded[3]);
         Assert.AreEqual(10m, cascaded[4]);
         Assert.AreEqual(20, cascaded[5]);
-        Assert.AreEqual(BitSwipeOrientation.Horizontal, cascaded[6]);
+        Assert.AreEqual((int)BitSwipeOrientation.Horizontal, cascaded[6]);
         Assert.AreEqual(true, cascaded[7]);
         Assert.AreEqual(".no-swipe", cascaded[8]);
         Assert.AreEqual(true, cascaded[9]);
@@ -150,7 +150,7 @@ public class BitSwipeTrapParamsTests : BunitTestContext
         Assert.AreEqual(0.5m, own[2]);
         Assert.AreEqual(0.5m, own[3]);
         Assert.AreEqual(10m, own[4]);
-        Assert.AreEqual(BitSwipeOrientation.Vertical, own[6]);
+        Assert.AreEqual((int)BitSwipeOrientation.Vertical, own[6]);
         Assert.AreEqual(false, own[7]);
         Assert.AreEqual(false, own[9]);
     }

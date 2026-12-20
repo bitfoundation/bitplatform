@@ -107,7 +107,15 @@
                         from the edge of the timeline, never leaving the bar: scroll along the two-day maintenance of Gate A5.
                     </div>
                     <br />
+                    <div>
+                        <b>AlwaysShowBarTexts</b> keeps every bar text visible at any zoom level. Zoom out to see
+                        crowded texts move into nearby gaps as the icons disappear - the Start and End texts too,
+                        which can move above or below their bar. Texts can still overlap when the row runs out of
+                        space.
+                    </div>
+                    <br />
                     <BitToggle @bind-Value="StickyBarLabels" Label="StickyBarLabels" Inline />
+                    <BitToggle @bind-Value="AlwaysShowBarTexts" Label="AlwaysShowBarTexts" Inline />
                     <br />
                     <div class="timeline">
                         <BitResourceTimeline Config="appearanceConfig" Options="appearanceOptions" />
@@ -557,9 +565,9 @@
                         Root, Viewport, Corner, ResourceOverlay, ResourceRow, ResourceContent, GroupToggle, TooltipOverlay,
                         Loading, Spinner and LoadingText. The colors and the font the engine draws with follow the bit theme,
                         light or dark, through the public <b>--bit-ResourceTimeline-*</b> custom properties (see the
-                        <BitLink Href="/components/resourcetimeline/api#css-variables-section">CSS variables</BitLink> table): set them in a Style, on an
+                        <BitLink Underlined Href="/components/resourcetimeline/api#css-variables-section">CSS variables</BitLink> table): set them in a Style, on an
                         ancestor or on <code>:root</code>. The <b>Colors</b> of the Options win over them, for a palette set in
-                        code.
+                        code - <b>LocalHourLabel</b> and <b>UtcHourLabel</b> color the two hour rows of the time axis apart.
                     </div>
                     <br />
                     <div>Style & Class (with CSS variables):</div><br />

@@ -415,7 +415,7 @@ private readonly BitAiArtifact jsonArtifact = Completed(BitAiArtifactKind.Json, 
 
 private readonly BitAiArtifactViewParams[] artifactViewParams =
 [
-    new() { Styles = new() { Panel = "border-radius: 1rem", Header = "background-color: var(--bit-clr-pri-light)", Title = "color: var(--bit-clr-pri)" } },
+    new() { Styles = new() { Panel = "border-radius: 1rem", Header = "background-color: var(--bit-clr-pri-light)", Title = "color: var(--bit-clr-pri-fg)" } },
 ];
 """";
 

@@ -126,7 +126,7 @@ public class BitPullToRefreshParamsTests : BunitTestContext
         Assert.AreEqual(5, setup.Arguments[8]);
         Assert.AreEqual(160, setup.Arguments[9]);
         Assert.AreEqual(true, setup.Arguments[11]);
-        Assert.AreEqual(BitPullToRefreshDirection.Up, setup.Arguments[12]);
+        Assert.AreEqual((int)BitPullToRefreshDirection.Up, setup.Arguments[12]);
 
         // The cascaded direction also turns the strip, which the stylesheet reads off the root's class.
         Assert.IsTrue(component.Find(".bit-ptr").ClassList.Contains("bit-ptr-up"));
@@ -223,7 +223,7 @@ public class BitPullToRefreshParamsTests : BunitTestContext
 
         var setup = Context.JSInterop.VerifyInvoke("BitBlazorUI.PullToRefresh.setup");
         Assert.AreEqual(60, setup.Arguments[5]);
-        Assert.AreEqual(BitPullToRefreshDirection.Down, setup.Arguments[12]);
+        Assert.AreEqual((int)BitPullToRefreshDirection.Down, setup.Arguments[12]);
 
         var ptr = component.FindComponent<BitPullToRefresh>();
         ptr.InvokeAsync(() => ptr.Instance._OnMove(60m)).GetAwaiter().GetResult();

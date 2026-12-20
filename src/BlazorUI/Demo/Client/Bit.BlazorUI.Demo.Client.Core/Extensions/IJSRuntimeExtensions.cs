@@ -42,11 +42,6 @@ public static class IJSRuntimeExtensions
         await jsRuntime.InvokeVoid("applyBodyElementClasses", cssClasses, cssVariables);
     }
 
-    public static async Task<string> GetInnerText(this IJSRuntime jsRuntime, ElementReference element)
-    {
-        return await jsRuntime.Invoke<string>("getInnerText", element);
-    }
-
     public static async Task RegisterWindowResizeListener<T>(this IJSRuntime jsRuntime, string id, DotNetObjectReference<T> dotnetObj, string methodName) where T : class
     {
         await jsRuntime.InvokeVoid("registerWindowResizeListener", id, dotnetObj, methodName);

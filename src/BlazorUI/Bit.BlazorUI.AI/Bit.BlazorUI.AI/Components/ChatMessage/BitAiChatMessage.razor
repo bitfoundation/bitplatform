@@ -16,10 +16,10 @@
    role are written as data, so an app can find one message, or style the messages of a role of its own. *@
 <article @ref="RootElement"
          @attributes="HtmlAttributes"
-         id="@_Id"
+         id="@_RootId"
          style="@StyleBuilder.Value"
          class="@ClassBuilder.Value"
-         dir="@Dir?.ToString().ToLower()"
+         dir="@Dir.ToHtmlDir()"
          data-message-id="@Message.MessageId"
          data-role="@Message.Role.Value"
          aria-busy="@(busy ? "true" : "false")">

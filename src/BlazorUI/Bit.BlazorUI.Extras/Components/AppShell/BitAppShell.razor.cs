@@ -1,5 +1,4 @@
-﻿using System.Diagnostics.CodeAnalysis;
-using Microsoft.AspNetCore.Components.Routing;
+﻿using Microsoft.AspNetCore.Components.Routing;
 
 namespace Bit.BlazorUI;
 
@@ -38,7 +37,6 @@ namespace Bit.BlazorUI;
 /// the space bar - scroll the main container of the one app shell of the page, since its document no longer
 /// scrolls for the browser to aim them at.
 /// </remarks>
-[SuppressMessage("Trimming", "IL2110:Field with 'DynamicallyAccessedMembersAttribute' is accessed via reflection. Trimmer can't guarantee availability of the requirements of the field.", Justification = "<Pending>")]
 public partial class BitAppShell : BitComponentBase
 {
     /// <summary>
@@ -665,36 +663,40 @@ public partial class BitAppShell : BitComponentBase
 
     protected override string RootElementClass => "bit-ash";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
         // The insets are the four bars around the main container, so the flag that removes them belongs
         // on the root all four of them are sized from.
-        ClassBuilder.Register(() => NoInsets ? "bit-ash-nin" : string.Empty);
+        parts.Add(NoInsets, "bit-ash-nin");
 
         // The shell is taken out of the flow of the host page and positioned against the viewport itself,
         // so it has a height of its own without the page having given html and body one.
-        ClassBuilder.Register(() => FullScreen ? "bit-ash-fsc" : string.Empty);
+        parts.Add(FullScreen, "bit-ash-fsc");
 
         // Written before the flags that take an inset away, and the stylesheet keeps them in that order,
         // so a shell asking for both is left with the edge removed rather than with the largest inset the
         // device can ask for.
-        ClassBuilder.Register(() => StableInsets ? "bit-ash-sin" : string.Empty);
+        parts.Add(StableInsets, "bit-ash-sin");
 
         // And each of the four can be taken back to zero on its own, for the application that insets that
         // one edge itself: a header painting behind the status bar over a shell that still keeps the home
         // indicator clear is an edge-to-edge layout of the top edge alone. The two side ones are the
         // LOGICAL edges, so each of them stays with the reading direction the bars are laid out in.
-        ClassBuilder.Register(() => NoTopInset ? "bit-ash-nit" : string.Empty);
-        ClassBuilder.Register(() => NoBottomInset ? "bit-ash-nib" : string.Empty);
-        ClassBuilder.Register(() => NoStartInset ? "bit-ash-nis" : string.Empty);
-        ClassBuilder.Register(() => NoEndInset ? "bit-ash-nie" : string.Empty);
+        parts.Add(NoTopInset, "bit-ash-nit");
+        parts.Add(NoBottomInset, "bit-ash-nib");
+        parts.Add(NoStartInset, "bit-ash-nis");
+        parts.Add(NoEndInset, "bit-ash-nie");
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     // A name on an element of no role of its own is one assistive technology is not allowed to announce

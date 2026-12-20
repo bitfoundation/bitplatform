@@ -68,8 +68,9 @@
     }
 }
 
+// Full strength, not faded: a count is read as text, and the chip's own colors are what meet 4.5:1
+// (an opacity of 0.7 took the fg-secondary count under 4:1 on the page and on the active fill).
 .gallery-chip-count {
-    opacity: 0.7;
     font-size: $bit-typography-fs-2xs;
     font-variant-numeric: tabular-nums;
 }
@@ -250,11 +251,13 @@
     border: rem2(1px) solid $bit-color-border-secondary;
 
     // Legacy is a warning, not a label: these are the previous implementations, kept working but
-    // not the one to reach for. It takes the theme's own warning color rather than a chosen amber.
+    // not the one to reach for. It takes the theme's own warning role rather than a chosen amber: the
+    // role's foreground and tint, the pair made to be read over the page (the warning main itself is
+    // under 2:1 on white, a fill color rather than a text color).
     &.legacy {
-        color: $bit-color-warning;
+        color: var(--bit-clr-wrn-fg);
         border-color: color-mix(in srgb, #{$bit-color-warning} 40%, transparent);
-        background-color: color-mix(in srgb, #{$bit-color-warning} 12%, transparent);
+        background-color: var(--bit-clr-wrn-tint);
     }
 }
 

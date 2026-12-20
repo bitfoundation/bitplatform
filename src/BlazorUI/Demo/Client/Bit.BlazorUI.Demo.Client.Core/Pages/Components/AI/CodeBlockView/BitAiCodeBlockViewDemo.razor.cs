@@ -133,17 +133,18 @@ public partial class BitAiCodeBlockViewDemo
         {
             Id = "built-in-languages",
             Title = "BitAiBuiltInLanguages",
-            Description = "The languages registered by default, chosen by what models write in chat: application languages, the data formats around them and the shell. Each is a static BitAiLanguageDefinition property, registered under its id and every alias; anything else falls back to plain text.",
+            Description = "The languages registered by default, chosen by what models write in chat: application languages, the data formats around them and the shell. Each is a static BitAiLanguageDefinition property, registered under its id and every alias; anything else falls back to plain text. They are read off the languages the core's BitCodeBlock highlights, and a definition made from one with a with expression keeps the rules of its built-in that it has no property for (a shell's commands, the C# of a Razor file).",
             Parameters =
             [
                 new() { Name = "CSharp", Type = "BitAiLanguageDefinition", DefaultValue = "", Description = "csharp - aliases cs, c#, dotnet." },
                 new() { Name = "JavaScript", Type = "BitAiLanguageDefinition", DefaultValue = "", Description = "javascript, TypeScript included - aliases js, jsx, typescript, ts, tsx, mjs, cjs." },
                 new() { Name = "Python", Type = "BitAiLanguageDefinition", DefaultValue = "", Description = "python - aliases py, python3." },
                 new() { Name = "Json", Type = "BitAiLanguageDefinition", DefaultValue = "", Description = "json, keys highlighted as properties - aliases jsonc, json5." },
-                new() { Name = "Html", Type = "BitAiLanguageDefinition", DefaultValue = "", Description = "html, with the tag-aware scanner - aliases xml, svg, xhtml, razor, cshtml, vue." },
+                new() { Name = "Html", Type = "BitAiLanguageDefinition", DefaultValue = "", Description = "html, with the tag-aware scanner - aliases xml, svg, xhtml, vue, xaml, csproj, props, targets." },
+                new() { Name = "Razor", Type = "BitAiLanguageDefinition", DefaultValue = "", Description = "razor, HTML whose at signs bring in C# (@code blocks, @(...), directives) - aliases cshtml, blazor." },
                 new() { Name = "Css", Type = "BitAiLanguageDefinition", DefaultValue = "", Description = "css - aliases scss, sass, less." },
                 new() { Name = "Sql", Type = "BitAiLanguageDefinition", DefaultValue = "", Description = "sql, matched without regard to case - aliases postgresql, mysql, tsql, sqlite, plsql." },
-                new() { Name = "Shell", Type = "BitAiLanguageDefinition", DefaultValue = "", Description = "bash - aliases sh, shell, zsh, console." },
+                new() { Name = "Shell", Type = "BitAiLanguageDefinition", DefaultValue = "", Description = "bash, a command's first word a function and its options attributes - aliases sh, shell, zsh, console, terminal, cli." },
                 new() { Name = "PowerShell", Type = "BitAiLanguageDefinition", DefaultValue = "", Description = "powershell, with $variables and hyphenated commands - aliases ps1, pwsh, ps, posh." },
                 new() { Name = "Go", Type = "BitAiLanguageDefinition", DefaultValue = "", Description = "go - alias golang." },
                 new() { Name = "Rust", Type = "BitAiLanguageDefinition", DefaultValue = "", Description = "rust, with lifetimes and labels - alias rs." },
@@ -423,6 +424,18 @@ public partial class BitAiCodeBlockViewDemo
               <input id="email" type="email" required>
               <button type="submit">Subscribe</button>
             </form>
+            """,
+        ["razor"] = """
+            @page "/counter"
+
+            <h1>Count: @count</h1>
+            <button class="btn" @onclick="Increment">Add one</button>
+
+            @code {
+                private int count;
+
+                private void Increment() => count++;
+            }
             """,
         ["css"] = """
             .card:hover {

@@ -1,4 +1,5 @@
-﻿using Bit.BlazorUI.Tests.Trimming.Infrastructure;
+﻿using System.Text.RegularExpressions;
+using Bit.BlazorUI.Tests.Trimming.Infrastructure;
 using Microsoft.Playwright;
 
 namespace Bit.BlazorUI.Tests.Trimming;
@@ -45,6 +46,14 @@ public sealed class WebAssemblyTrimmingTests
             Published.AssertScriptsAreThePiecesInOrder(package);
             Published.AssertStylesAreThePiecesInOrder(package);
         }
+
+        // The app references Bit.BlazorUI.Icons for BitIconName and links none of its stylesheets: none of the six, nor the
+        // font any of them loads, is published, the compressed copies included.
+        var icons = Published.GetAssetPath("Bit.BlazorUI.Icons", "");
+        var iconFiles = Directory.Exists(icons) ? Directory.EnumerateFiles(icons, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(icons, f)).ToList() : [];
+        Assert.AreEqual(0, iconFiles.Count, $"The app links no icon stylesheet, and the publish serves {string.Join(", ", iconFiles)}");
+        Assert.AreEqual(6, Regex.Count(Published.Output, @"Bit\.BlazorUI: Bit\.BlazorUI\.Icons/styles/bit\.blazorui\.icons(\.\w+)?\.css -> left out with fonts/"),
+                        "The publish does not say it left out each of the six icon stylesheets with its font.");
     }
 
     [TestMethod]
@@ -71,6 +80,21 @@ public sealed class WebAssemblyTrimmingTests
     }
 
     [TestMethod]
+    public void ADeferredParamsObjectShouldReadItsNameOffItsTypeInATrimmedApp()
+    {
+        Published.AssertSucceeded();
+
+        // The app lists its toggle's params in a BitDeferredParams<BitToggleParams>, which reads the name off the type's
+        // ParamName rather than make the object as the BitParams renders: the constant is kept for the type argument.
+        var toggleParams = Published.ReadTrimmedAssembly(Core).FindType("Bit.BlazorUI.BitToggleParams");
+        Assert.IsNotNull(toggleParams, "BitToggleParams, which the app creates in a BitDeferredParams, was trimmed away.");
+        CollectionAssert.Contains(toggleParams.Fields, "ParamName",
+                                  "BitToggleParams lost the ParamName a BitDeferredParams<BitToggleParams> reads its name off, so it is made as the BitParams renders.");
+        CollectionAssert.AreEquivalent(PublishResult.ReadUntrimmedAssembly(Core).FindType("Bit.BlazorUI.BitToggleParams")!.Properties, toggleParams.Properties,
+                                       "BitToggleParams, which the app creates in a BitDeferredParams, lost properties BitParams reads by reflection.");
+    }
+
+    [TestMethod]
     [DynamicData(nameof(BrowserSession.Engines), typeof(BrowserSession))]
     public async Task ATrimmedAppShouldRunWithEveryComponentStyledAndNoScriptMissing(string engine)
     {
@@ -91,6 +115,10 @@ public sealed class WebAssemblyTrimmingTests
         // kept everything BitParams reads of it by reflection.
         await session.WaitForAsync("() => [...document.querySelectorAll('.bit-btn')].some(b => b.textContent.trim() === 'Open' && b.classList.contains('bit-btn-otl'))",
                                    "The Outline variant the app cascades through BitParams did not reach its Open button");
+
+        // So does the class of the toggle's params object, which a BitDeferredParams<BitToggleParams> makes once it asks.
+        await session.WaitForAsync("() => !!document.querySelector('.bit-tgl.deferred-toggle')",
+                                   "The class the app's BitDeferredParams makes for its toggle did not reach it");
 
         await session.AssertEveryComponentIsStyledAsync(Published, Core, Extras, AI);
 

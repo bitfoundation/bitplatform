@@ -1,0 +1,22 @@
+﻿// The headers and contents the templates render are plain elements of the page, which carry its scope attribute; the
+// classes handed to the layout through Classes are reached from the example's own frame.
+.header {
+    gap: 0.5rem;
+    display: flex;
+    align-items: center;
+}
+
+.content {
+    gap: 0.5rem;
+    display: flex;
+    align-items: flex-start;
+    flex-direction: column;
+}
+
+.example-content ::deep .custom-tile {
+    border: 1px dashed var(--bit-clr-brd-pri);
+}
+
+.example-content ::deep .custom-header {
+    background-color: var(--bit-clr-bg-sec);
+}

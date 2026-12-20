@@ -1,0 +1,27 @@
+﻿@namespace Bit.BlazorUI
+@inherits BitComponentBase
+
+@*  The element the observer watches. It is there from the first render on, so the placeholder inside it holds the room
+    the content will take, and stays there once the content has replaced the placeholder, which is never removed again.
+    Busy while it holds the placeholder, so assistive technology knows the content is still to come; an aria-busy the
+    app sets itself is kept as it is, before and after. *@
+<div @ref="RootElement"
+     @attributes="HtmlAttributes"
+     aria-busy="@_AriaBusy"
+     id="@_RootId"
+     style="@StyleBuilder.Value"
+     class="@ClassBuilder.Value"
+     dir="@Dir.ToHtmlDir()">
+    @if (_ShowsContent)
+    {
+        @ChildContent
+    }
+    else
+    {
+        @*  Always an element, template or not, so Styles.Placeholder / Classes.Placeholder can reserve the room the
+            content will take even where there is nothing to show in the meantime. *@
+        <div style="@Styles?.Placeholder" class="bit-lzy-plh @Classes?.Placeholder">
+            @PlaceholderTemplate
+        </div>
+    }
+</div>

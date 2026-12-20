@@ -4,10 +4,10 @@
 @if (_sources.Count > 0)
 {
     <div @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
-         id="@_Id"
+         id="@_RootId"
          style="@StyleBuilder.Value"
          class="@ClassBuilder.Value"
-         dir="@Dir?.ToString().ToLower()">
+         dir="@Dir.ToHtmlDir()">
         @if (ShowHeading)
         {
             <div id="@HeaderId" style="@Styles?.Header" class="bit-aisrl-hdr @Classes?.Header">@Strings.Sources</div>

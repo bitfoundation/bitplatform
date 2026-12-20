@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Linq;
 using System.Reflection;
 using System.Text.Json;
 using Bunit;
@@ -8,9 +7,8 @@ namespace Bit.BlazorUI.Tests.Components.Extras.ResourceTimeline;
 
 /// <summary>
 /// What the BitResourceTimeline tests stand the browser side in with. The engine answers <c>setup</c> and
-/// <c>setOptions</c> with the layout it works with, an internal record struct of the Extras assembly, so the results of
-/// those two calls are built and handed to bUnit by reflection: a planned result of any other type would not match the
-/// <c>InvokeAsync&lt;BitResourceTimelineLayout?&gt;</c> the component makes.
+/// <c>setOptions</c> with the layout it works with, an internal record struct of the Extras assembly the component reads
+/// from a <see cref="JsonElement"/>, so the tests build it by reflection and hand bUnit its JSON.
 /// </summary>
 internal static class BitResourceTimelineTestInterop
 {
@@ -57,12 +55,7 @@ internal static class BitResourceTimelineTestInterop
 
     public static readonly Type LayoutType = Library.GetType("Bit.BlazorUI.BitResourceTimelineLayout", throwOnError: true)!;
 
-    private static readonly MethodInfo SetupLayoutResult = typeof(BunitJSInteropSetupExtensions)
-        .GetMethods(BindingFlags.Public | BindingFlags.Static)
-        .Single(m => m.Name == nameof(BunitJSInteropSetupExtensions.Setup)
-                     && m.IsGenericMethodDefinition
-                     && m.GetParameters().Select(p => p.ParameterType).SequenceEqual([typeof(BunitJSInterop), typeof(string), typeof(InvocationMatcher)]))
-        .MakeGenericMethod(typeof(Nullable<>).MakeGenericType(LayoutType));
+    private static readonly Type NullableLayoutType = typeof(Nullable<>).MakeGenericType(LayoutType);
 
     /// <summary>A layout as the engine reports it: the width of the resource column, the height of the time axis, the
     /// minimum height of a row and the indent of a nesting level, in pixels.</summary>
@@ -77,7 +70,7 @@ internal static class BitResourceTimelineTestInterop
     /// </summary>
     public static LayoutCall PlanLayout(this BunitJSInterop interop, string identifier)
     {
-        return new(SetupLayoutResult.Invoke(null, [interop, identifier, (InvocationMatcher)(_ => true)])!);
+        return new(interop.Setup<JsonElement>(identifier, _ => true));
     }
 
     /// <summary>A resource and a one-hour range holding a single one-minute bar of it.</summary>
@@ -110,15 +103,10 @@ internal static class BitResourceTimelineTestInterop
     /// A planned setup or setOptions call, completed with a layout (or with null, as a prerender answers), or failed with
     /// an exception.
     /// </summary>
-    public sealed class LayoutCall(object handler)
+    public sealed class LayoutCall(JSRuntimeInvocationHandler<JsonElement> handler)
     {
-        private readonly MethodInfo _setResult = handler.GetType().GetMethod("SetResult")!;
-        private readonly MethodInfo _setException = handler.GetType().GetMethod("SetException")!;
+        public void Return(object? layout) => handler.SetResult(JsonSerializer.SerializeToElement(layout, NullableLayoutType, Web));
 
-        public void Return(object? layout) => _setResult.Invoke(handler, [layout]);
-
-        public void Fail(Exception exception) =>
-            (_setException.IsGenericMethodDefinition ? _setException.MakeGenericMethod(exception.GetType()) : _setException)
-                .Invoke(handler, [exception]);
+        public void Fail(Exception exception) => handler.SetException(exception);
     }
 }

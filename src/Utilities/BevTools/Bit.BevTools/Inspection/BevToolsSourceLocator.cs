@@ -1,4 +1,5 @@
 ﻿using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
@@ -140,6 +141,7 @@ internal static partial class BevToolsSourceLocator
     /// The files a component type is written in, its markup first: the <c>.razor</c> file of <c>BuildRenderTree</c>, then
     /// a code-behind <c>.cs</c> when its methods are written elsewhere; each with the first line written there.
     /// </summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Lists the methods the type still has: trimming keeps the ones that run, the only ones the symbols place.")]
     public static IReadOnlyList<BevToolsSourceLocation> Of(Type type, string? editorUrlTemplate)
     {
         if (SymbolsOf(type.Assembly) is not { } symbols)
@@ -199,6 +201,7 @@ internal static partial class BevToolsSourceLocator
     private static BevToolsSourceLocation Location((string Path, int Line, int Column) point, string? template) =>
         new(point.Path, point.Line, point.Column, EditorUrl(template, point.Path, point.Line, point.Column));
 
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "A state machine's MoveNext runs, so trimming keeps it.")]
     private static MethodBase? StateMachineBody(MethodBase method)
     {
         var stateMachine = method.GetCustomAttribute<StateMachineAttribute>(inherit: false)?.StateMachineType;
@@ -229,6 +232,7 @@ internal static partial class BevToolsSourceLocator
         return null;
     }
 
+    [UnconditionalSuppressMessage("SingleFile", "IL3000", Justification = "An assembly without a file is one without symbols to read, and is reported so.")]
     private static string SafeLocation(Assembly assembly)
     {
         try
@@ -255,7 +259,9 @@ internal static partial class BevToolsSourceLocator
             // the assembly was loaded without a file, and there is nothing to read.
             if (!OperatingSystem.IsBrowser() && !assembly.IsDynamic)
             {
-                Unavailable.TryAdd(assembly.FullName ?? "", assembly.GetName().Name + " has no file on disk (a single-file publish, or loaded from memory), so its symbols cannot be read.");
+                Unavailable.TryAdd(assembly.FullName ?? "", BevToolsNativeAot.IsRunning
+                    ? "The app is compiled with Native AOT, which keeps no IL for symbols to describe."
+                    : assembly.GetName().Name + " has no file on disk (a single-file publish, or loaded from memory), so its symbols cannot be read.");
             }
 
             return null;

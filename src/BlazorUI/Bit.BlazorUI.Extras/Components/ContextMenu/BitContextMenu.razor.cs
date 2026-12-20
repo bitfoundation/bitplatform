@@ -27,7 +27,7 @@ public partial class BitContextMenu<[DynamicallyAccessedMembers(DynamicallyAcces
     [Inject] private IJSRuntime _js { get; set; } = default!;
 
     private BitMenuButton<TItem> _menuButton = default!;
-    private string _menuButtonId = default!;
+    private string _MenuButtonId => field ??= $"{_Id}-mnb";
 
     // Set by the Shift+F10 or Menu key that opened the menu, for the contextmenu event the browser dispatches for the
     // same key - Chromium does, at the middle of the focused element - which must not open the menu a second time. Every
@@ -118,8 +118,6 @@ public partial class BitContextMenu<[DynamicallyAccessedMembers(DynamicallyAcces
 
     protected override void OnInitialized()
     {
-        _menuButtonId = $"{_Id}-mnb";
-
         base.OnInitialized();
     }
 

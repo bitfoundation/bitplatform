@@ -18,7 +18,7 @@ internal static class SwipesJsRuntimeExtensions
         // so the fallback is only ever the default edge that resolution would have produced anyway.
         var edge = position.ToEdgeName(fallback: "end");
 
-        return js.InvokeVoid("BitBlazorUI.Swipes.setup", id, trigger, edge, isRtl, orientationLock, dotnetObj, isResponsive, scrollContainerId);
+        return js.InvokeVoid("BitBlazorUI.Swipes.setup", id, trigger, edge, isRtl, (int)orientationLock, dotnetObj, isResponsive, scrollContainerId);
     }
 
     internal static ValueTask BitSwipesDispose(this IJSRuntime jsRuntime, string id)

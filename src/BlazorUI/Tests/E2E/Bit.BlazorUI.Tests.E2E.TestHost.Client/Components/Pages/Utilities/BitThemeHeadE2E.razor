@@ -1,0 +1,101 @@
+﻿@page "/e2e/theme-head"
+@page "/e2e/theme-head/dark"
+@page "/e2e/theme-head/custom"
+@page "/e2e/theme-head/no-color"
+@inject NavigationManager Navigation
+
+<PageTitle>BitThemeHead E2E</PageTitle>
+
+@* The head half of the theme setup, as a host page carries it: the inline script that resolves bit-theme on <html>
+   before anything is painted, and the theme-color tag the browser paints its chrome from, with the script that corrects
+   it. It is prerendered into <head>, so both scripts run while the document is still being parsed. The host's <html>
+   is shared by every page and carries no theme attribute of its own, so a test that needs the ones a host page writes
+   with BitThemeSsr.BuildRootThemeAttributeMap (bit-theme-persist, bit-theme-system, the pair) puts them there itself
+   before the head is parsed. Each route is one configuration:
+   - /e2e/theme-head: the defaults - no stored preference, so the tag is painted for the OS guess (dark);
+   - /dark: a stored "dark" preference, with a CSP nonce;
+   - /custom: a palette of the app's own, over a pair (paper / midnight) whose dark name does not end in "dark";
+   - /no-color: EmitThemeColor off, the script alone. *@
+<HeadContent>
+    <BitThemeHead DarkTheme="@_darkTheme"
+                  EmitThemeColor="@_emitThemeColor"
+                  LightTheme="@_lightTheme"
+                  Nonce="@_nonce"
+                  PersistedPreference="@_persistedPreference"
+                  ThemeColors="@_themeColors" />
+</HeadContent>
+
+@* The page is painted from the theme's tokens, as a host page paints itself: the dark theme gives the page its
+   color-scheme and leaves the background to the app, and axe reads an unpainted page as white under the light text. *@
+<style>
+    body {
+        background-color: var(--bit-clr-bg-pri);
+        color: var(--bit-clr-fg-pri);
+    }
+</style>
+
+<h1>BitThemeHead - @_mode</h1>
+
+<E2ESection Id="surface" Title="The surfaces of the theme the head resolved">
+    @* Painted from the theme tokens, so the theme bit-theme names on <html> is what they show. *@
+    <div id="probe-surface" style="background-color: var(--bit-clr-bg-pri); color: var(--bit-clr-fg-pri); padding: 8px;">
+        The page background and text of the resolved theme
+    </div>
+</E2ESection>
+
+<E2ESection Id="setup" Title="The configuration of this route, and a runtime change of it">
+    <dl>
+        <dt>Route</dt>
+        <dd id="setup-mode">@_mode</dd>
+        <dt>EmitThemeColor</dt>
+        <dd id="setup-emit">@_emitThemeColor</dd>
+    </dl>
+    @* Painted from the theme tokens too: under a dark color-scheme WebKit paints its own button white on light gray. *@
+    <button id="btn-emit" style="background-color: var(--bit-clr-bg-sec); color: var(--bit-clr-fg-pri); border: 1px solid var(--bit-clr-brd-pri);"
+            @onclick="() => _emitThemeColor = !_emitThemeColor">Toggle EmitThemeColor</button>
+</E2ESection>
+
+<E2EStatus />
+
+@code {
+    private string _mode = "default";
+    private bool _emitThemeColor = true;
+    private string? _persistedPreference;
+    private string? _nonce;
+    private string? _lightTheme;
+    private string? _darkTheme;
+    private IReadOnlyDictionary<string, string>? _themeColors;
+
+    protected override void OnInitialized()
+    {
+        var path = new Uri(Navigation.Uri).AbsolutePath;
+
+        _mode = path.EndsWith("/dark", StringComparison.Ordinal) ? "dark"
+              : path.EndsWith("/custom", StringComparison.Ordinal) ? "custom"
+              : path.EndsWith("/no-color", StringComparison.Ordinal) ? "no-color"
+              : "default";
+
+        switch (_mode)
+        {
+            case "dark":
+                _persistedPreference = "dark";
+                _nonce = "e2e-nonce";
+                break;
+            case "custom":
+                _lightTheme = "paper";
+                _darkTheme = "midnight";
+                _themeColors = new Dictionary<string, string>
+                {
+                    ["paper"] = "#fdf6e3",
+                    ["midnight"] = "#001b26",
+                    ["sepia"] = "#f4ecd8",
+                    ["light"] = "#fafafa",
+                    ["dark"] = "#101010",
+                };
+                break;
+            case "no-color":
+                _emitThemeColor = false;
+                break;
+        }
+    }
+}

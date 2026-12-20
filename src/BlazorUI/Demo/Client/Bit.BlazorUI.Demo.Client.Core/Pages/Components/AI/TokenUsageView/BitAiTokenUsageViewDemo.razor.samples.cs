@@ -164,7 +164,7 @@ private readonly BitAiGenerationMetadata metadata = new()
                      ShowLatency
                      Class="custom-class"
                      Classes="@(new() { Cost = "custom-cost" })"
-                     Styles="@(new() { Speed = "color: #16a34a", Latency = "color: #d97706" })" />
+                     Styles="@(new() { Speed = "color: #22c55e", Latency = "color: #d97706" })" />
 <BitAiTokenUsageView Usage="metadata.Usage"
                      Metadata="metadata"
                      Style="--bit-AiTokenUsageView-color: #7c3aed; --bit-AiTokenUsageView-font-size: 0.875rem; --bit-AiTokenUsageView-gap: 0.25rem" />

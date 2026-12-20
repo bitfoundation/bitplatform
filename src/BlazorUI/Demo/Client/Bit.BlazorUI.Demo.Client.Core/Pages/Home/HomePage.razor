@@ -58,13 +58,13 @@
                 </BitStack>
             </div>
             <div class="split-aside">
-                <CodeBox Language="csharp">await themeManager.ApplyTheme(
-    BitThemeFactory.CreateFromColor("#8b5cf6"));</CodeBox>
-                <CodeBox Language="css">:root[bit-theme="my-brand"] {
+                <BitCodeBlock Language="csharp" ShowLanguage="false">await themeManager.ApplyTheme(
+    BitThemeFactory.CreateFromColor("#8b5cf6"));</BitCodeBlock>
+                <BitCodeBlock Language="css" ShowLanguage="false">:root[bit-theme="my-brand"] {
     --bit-clr-pri: #8b5cf6;
     --bit-shp-radius-surface: 12px;
     --bit-tpg-font-family: "Inter", sans-serif;
-}</CodeBox>
+}</BitCodeBlock>
             </div>
         </div>
     </section>
@@ -87,14 +87,14 @@
                 </BitStack>
             </div>
             <div class="split-aside">
-                <CodeBox Language="json">{
+                <BitCodeBlock Language="json" ShowLanguage="false">{
   "mcpServers": {
     "bitBlazorUI": {
       "type": "http",
       "url": "https://blazorui.bitplatform.dev/mcp"
     }
   }
-}</CodeBox>
+}</BitCodeBlock>
             </div>
         </div>
     </section>

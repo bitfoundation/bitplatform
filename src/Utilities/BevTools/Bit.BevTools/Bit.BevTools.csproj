@@ -1,6 +1,11 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk.Razor">
 
     <Import Project="../../../Bit.Build.props" />
+    <Import Project="../../../Toolings/SourceGenerators/Bit.SourceGenerators/buildTransitive/Bit.SourceGenerators.props" />
+
+    <ItemGroup>
+        <ProjectReference Include="../../../Toolings/SourceGenerators/Bit.SourceGenerators/Bit.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    </ItemGroup>
 
     <PropertyGroup>
         <TargetFrameworks>net11.0;net10.0</TargetFrameworks>
@@ -8,12 +13,12 @@
         <ImplicitUsings>enable</ImplicitUsings>
         <PackageDescription>Runtime instrumentation and in-app developer tools for Blazor: component tree, render profiler, event timeline, state, network, JS interop, errors, DI inspector and diagnostics, plus the extension API (panels, state providers, diagnostic rules, commands, timeline events) libraries use to integrate with it.</PackageDescription>
         <PackageTags>$(PackageTags);Blazor;devtools;diagnostics;profiler;debugging</PackageTags>
-        <!-- BevTools reads Blazor internals (ComponentBase._renderFragment, the renderer's component state map) through
-             cached reflection accessors, each of which degrades to a reported capability gap when the member is missing.
-             That is deliberate and development-time only, so the assembly is not trim- or AOT-safe and says so rather
-             than carrying suppressions that would hide the fact from a consumer's publish. -->
-        <IsTrimmable>false</IsTrimmable>
-        <IsAotCompatible>false</IsAotCompatible>
+        <!-- The Blazor internals BevTools reads through reflection (ComponentBase._renderFragment, the renderer's
+             component state map) are kept by DynamicDependency attributes, and each degrades to a reported capability gap
+             when the member is missing. What a Native AOT app has none of (IL, stack frames' methods, assembly files)
+             is reported as a gap too. -->
+        <IsTrimmable>true</IsTrimmable>
+        <IsAotCompatible>true</IsAotCompatible>
         <!-- BL0006: RenderTree types are read on purpose, to measure render batches. -->
         <NoWarn>$(NoWarn);BL0006</NoWarn>
     </PropertyGroup>
@@ -27,7 +32,7 @@
              their TFM. Pinning to an exact version (e.g. "8.0.0") forced applications onto that
              specific patch even when they wanted a newer servicing release. The upper bound
              prevents accidentally pulling a major-version package that targets a newer TFM. -->
-        <PackageReference Condition="'$(TargetFramework)' == 'net10.0'" Include="Microsoft.AspNetCore.Components.Web" Version="[10.0.0,11.0.0)" />
+        <PackageReference Condition="'$(TargetFramework)' == 'net10.0'" Include="Microsoft.AspNetCore.Components.Web" Version="[10.0.16,11.0.0)" />
         <PackageReference Condition="'$(TargetFramework)' == 'net11.0'" Include="Microsoft.AspNetCore.Components.Web" Version="[11.0.0,12.0.0)" />
         <PackageReference Condition="'$(TargetFramework)' == 'net10.0'" Include="Microsoft.Extensions.Http" Version="[10.0.0,11.0.0)" />
         <PackageReference Condition="'$(TargetFramework)' == 'net11.0'" Include="Microsoft.Extensions.Http" Version="[11.0.0,12.0.0)" />

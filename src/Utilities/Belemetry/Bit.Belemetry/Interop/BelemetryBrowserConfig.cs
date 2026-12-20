@@ -1,4 +1,6 @@
-﻿namespace Bit.Belemetry;
+﻿using System.Text.Json.Serialization;
+
+namespace Bit.Belemetry;
 
 /// <summary>
 /// The configuration handed to the browser script, serialized camelCase (the "Browser config" contract in CLAUDE.md).
@@ -84,7 +86,8 @@ internal sealed class BelemetryBrowserConfig
         public bool TrackHashChanges { get; set; }
         public bool TrackVisitTime { get; set; }
 
-        /// <summary>The route templates page paths are matched against; null (left out) when there are none.</summary>
+        /// <summary>The route templates page paths are matched against, each written as its segments; null (left out) when there are none.</summary>
+        [JsonConverter(typeof(BelemetryRouteSegmentsJsonConverter))]
         public IReadOnlyList<string>? Routes { get; set; }
     }
 

@@ -21,7 +21,7 @@ public partial class _BitFcTimelineDayView
     private const int _laneHeight = 44;
     private const int _laneGap = 4;
     private const int _rowPadding = 4;
-    private readonly string _scrollContainerId = "bit-bfc-tl-day-scroll-" + Guid.NewGuid().ToString("N");
+    private readonly string _scrollContainerId = "bit-bfc-tl-day-scroll-" + BitShortId.NewId();
 
     private string? _scrollSignature;
 

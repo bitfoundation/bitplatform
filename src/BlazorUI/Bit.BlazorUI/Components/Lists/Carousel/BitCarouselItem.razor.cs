@@ -161,30 +161,38 @@ public partial class BitCarouselItem : BitComponentBase
 
     protected override string RootElementClass => "bit-crsi";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Carousel?.Classes?.Item);
+        parts.Add(Carousel?.Classes?.Item);
 
         // The stylesheet keeps the first slide on screen until the carousel has laid the slides out, so
         // a prerendered carousel is not a blank box. It is marked here rather than picked out with a
         // positional selector, which would fall over the moment anything else sits before the slides.
-        ClassBuilder.Register(() => Index == 0 ? "bit-crsi-fst" : string.Empty);
+        parts.Add(Index == 0, "bit-crsi-fst");
 
-        ClassBuilder.Register(() => InternalIsCurrent
-                                    ? $"bit-crsi-cur {Carousel?.Classes?.CurrentItem}".Trim()
-                                    : string.Empty);
+        if (InternalIsCurrent)
+        {
+            parts.Add($"bit-crsi-cur {Carousel?.Classes?.CurrentItem}".Trim());
+        }
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
         // These are registered before the Style parameter of the base class, so an explicit style
         // assigned to a slide still wins over the layout the carousel computes for it.
-        StyleBuilder.Register(() => InternalStyle);
-        StyleBuilder.Register(() => InternalTransformStyle);
-        StyleBuilder.Register(() => InternalTransitionStyle);
-        StyleBuilder.Register(() => InternalFadeStyle);
-        StyleBuilder.Register(() => Carousel?.Styles?.Item);
-        StyleBuilder.Register(() => InternalIsCurrent ? Carousel?.Styles?.CurrentItem : null);
+        parts.Add(InternalStyle);
+        parts.Add(InternalTransformStyle);
+        parts.Add(InternalTransitionStyle);
+        parts.Add(InternalFadeStyle);
+        parts.Add(Carousel?.Styles?.Item);
+        if (InternalIsCurrent)
+        {
+            parts.Add(Carousel?.Styles?.CurrentItem);
+        }
     }
 
     protected override Task OnInitializedAsync()
@@ -208,7 +216,16 @@ public partial class BitCarouselItem : BitComponentBase
 
         var format = Carousel?.ItemAriaLabelFormat;
 
-        return string.Format(CultureInfo.CurrentCulture, format.HasValue() ? format! : "{0} of {1}", Index + 1, count);
+        if (format.HasValue())
+        {
+            try
+            {
+                return string.Format(CultureInfo.CurrentCulture, format!, Index + 1, count);
+            }
+            catch (FormatException) { } // a format that cannot be filled in falls back to the default one
+        }
+
+        return string.Format(CultureInfo.CurrentCulture, "{0} of {1}", Index + 1, count);
     }
 
 
@@ -221,4 +238,9 @@ public partial class BitCarouselItem : BitComponentBase
 
         return base.DisposeAsync(disposing);
     }
+
+
+
+    // The carousel tells the item a focus came from by the id the browser reports for it.
+    internal override bool _NeedsRootId => true;
 }

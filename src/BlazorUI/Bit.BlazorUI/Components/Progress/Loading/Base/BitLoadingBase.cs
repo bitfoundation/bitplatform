@@ -51,6 +51,11 @@ public abstract class BitLoadingBase : BitComponentBase
     [CascadingParameter(Name = BitLoadingParams.ParamName)]
     public BitLoadingParams? CascadingParameters { get; set; }
 
+    // Whatever is cascaded under the name the params object is read by: the scope of the nearest BitParams listing it,
+    // or a params object of the app's own - whichever of the two is nearer (see BitComponentBase.TakeParams).
+    [CascadingParameter(Name = BitLoadingParams.ParamName)]
+    private object? CascadingParametersCascade { get; set; }
+
 
 
     /// <summary>
@@ -264,128 +269,143 @@ public abstract class BitLoadingBase : BitComponentBase
 
         // A cascade that no longer reaches the loader is absent from the ParameterView rather than passed as null.
         CascadingParameters = null;
+        CascadingParametersCascade = null;
 
         var parametersDictionary = TakeParametersDictionary(parameters);
 
-        foreach (var parameter in parametersDictionary)
+        try
         {
-            switch (parameter.Key)
+            foreach (var parameter in parametersDictionary)
             {
-                case nameof(CascadingParameters):
-                    CascadingParameters = (BitLoadingParams?)parameter.Value;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
-                case nameof(AriaLive):
-                    _assignedLoadingParameters.Add(nameof(AriaLive));
-                    AriaLive = (string?)parameter.Value;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
-                case nameof(Classes):
-                    _assignedLoadingParameters.Add(nameof(Classes));
-                    var classes = (BitLoadingClassStyles?)parameter.Value;
-                    if (Classes != classes) ClassBuilder.Reset();
-                    Classes = classes;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
-                case nameof(Color):
-                    _assignedLoadingParameters.Add(nameof(Color));
-                    var color = (BitColor?)parameter.Value;
-                    if (Color != color) StyleBuilder.Reset();
-                    Color = color;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
-                case nameof(CustomColor):
-                    _assignedLoadingParameters.Add(nameof(CustomColor));
-                    var customColor = (string?)parameter.Value;
-                    if (CustomColor != customColor) StyleBuilder.Reset();
-                    CustomColor = customColor;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
-                case nameof(CustomSize):
-                    _assignedLoadingParameters.Add(nameof(CustomSize));
-                    var customSize = (int?)parameter.Value;
-                    if (CustomSize != customSize)
-                    {
-                        ClassBuilder.Reset();
-                        StyleBuilder.Reset();
-                    }
-                    CustomSize = customSize;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
-                case nameof(Delay):
-                    _assignedLoadingParameters.Add(nameof(Delay));
-                    Delay = (int)parameter.Value!;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
-                case nameof(Inline):
-                    _assignedLoadingParameters.Add(nameof(Inline));
-                    var inline = (bool)parameter.Value!;
-                    if (Inline != inline) ClassBuilder.Reset();
-                    Inline = inline;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
-                case nameof(Label):
-                    _assignedLoadingParameters.Add(nameof(Label));
-                    Label = (string?)parameter.Value;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
-                case nameof(LabelPlacement):
-                    _assignedLoadingParameters.Add(nameof(LabelPlacement));
-                    var labelPlacement = (BitPlacement?)parameter.Value;
-                    if (LabelPlacement != labelPlacement) ClassBuilder.Reset();
-                    LabelPlacement = labelPlacement;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
-                case nameof(LabelTemplate):
-                    _assignedLoadingParameters.Add(nameof(LabelTemplate));
-                    LabelTemplate = (RenderFragment?)parameter.Value;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
-                case nameof(Paused):
-                    _assignedLoadingParameters.Add(nameof(Paused));
-                    var paused = (bool)parameter.Value!;
-                    if (Paused != paused) ClassBuilder.Reset();
-                    Paused = paused;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
-                case nameof(Role):
-                    _assignedLoadingParameters.Add(nameof(Role));
-                    Role = (string?)parameter.Value;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
-                case nameof(Size):
-                    _assignedLoadingParameters.Add(nameof(Size));
-                    var size = (BitSize?)parameter.Value;
-                    if (Size != size)
-                    {
-                        ClassBuilder.Reset();
-                        StyleBuilder.Reset();
-                    }
-                    Size = size;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
-                case nameof(Speed):
-                    _assignedLoadingParameters.Add(nameof(Speed));
-                    var speed = (double?)parameter.Value;
-                    if (Speed != speed) StyleBuilder.Reset();
-                    Speed = speed;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
-                case nameof(Styles):
-                    _assignedLoadingParameters.Add(nameof(Styles));
-                    var styles = (BitLoadingClassStyles?)parameter.Value;
-                    if (Styles != styles) StyleBuilder.Reset();
-                    Styles = styles;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
-                case nameof(Thickness):
-                    _assignedLoadingParameters.Add(nameof(Thickness));
-                    var thickness = (int?)parameter.Value;
-                    if (Thickness != thickness) StyleBuilder.Reset();
-                    Thickness = thickness;
-                    parametersDictionary.Remove(parameter.Key);
-                    break;
+                switch (parameter.Key)
+                {
+                    case nameof(CascadingParameters):
+                        CascadingParameters = (BitLoadingParams?)parameter.Value;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
+                    case nameof(CascadingParametersCascade):
+                        CascadingParametersCascade = parameter.Value;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
+                    case nameof(AriaLive):
+                        _assignedLoadingParameters.Add(nameof(AriaLive));
+                        AriaLive = (string?)parameter.Value;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
+                    case nameof(Classes):
+                        _assignedLoadingParameters.Add(nameof(Classes));
+                        var classes = (BitLoadingClassStyles?)parameter.Value;
+                        if (Classes != classes) ClassBuilder.Reset();
+                        Classes = classes;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
+                    case nameof(Color):
+                        _assignedLoadingParameters.Add(nameof(Color));
+                        var color = (BitColor?)parameter.Value;
+                        if (Color != color) StyleBuilder.Reset();
+                        Color = color;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
+                    case nameof(CustomColor):
+                        _assignedLoadingParameters.Add(nameof(CustomColor));
+                        var customColor = (string?)parameter.Value;
+                        if (CustomColor != customColor) StyleBuilder.Reset();
+                        CustomColor = customColor;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
+                    case nameof(CustomSize):
+                        _assignedLoadingParameters.Add(nameof(CustomSize));
+                        var customSize = (int?)parameter.Value;
+                        if (CustomSize != customSize)
+                        {
+                            ClassBuilder.Reset();
+                            StyleBuilder.Reset();
+                        }
+                        CustomSize = customSize;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
+                    case nameof(Delay):
+                        _assignedLoadingParameters.Add(nameof(Delay));
+                        Delay = (int)parameter.Value!;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
+                    case nameof(Inline):
+                        _assignedLoadingParameters.Add(nameof(Inline));
+                        var inline = (bool)parameter.Value!;
+                        if (Inline != inline) ClassBuilder.Reset();
+                        Inline = inline;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
+                    case nameof(Label):
+                        _assignedLoadingParameters.Add(nameof(Label));
+                        Label = (string?)parameter.Value;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
+                    case nameof(LabelPlacement):
+                        _assignedLoadingParameters.Add(nameof(LabelPlacement));
+                        var labelPlacement = (BitPlacement?)parameter.Value;
+                        if (LabelPlacement != labelPlacement) ClassBuilder.Reset();
+                        LabelPlacement = labelPlacement;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
+                    case nameof(LabelTemplate):
+                        _assignedLoadingParameters.Add(nameof(LabelTemplate));
+                        LabelTemplate = (RenderFragment?)parameter.Value;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
+                    case nameof(Paused):
+                        _assignedLoadingParameters.Add(nameof(Paused));
+                        var paused = (bool)parameter.Value!;
+                        if (Paused != paused) ClassBuilder.Reset();
+                        Paused = paused;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
+                    case nameof(Role):
+                        _assignedLoadingParameters.Add(nameof(Role));
+                        Role = (string?)parameter.Value;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
+                    case nameof(Size):
+                        _assignedLoadingParameters.Add(nameof(Size));
+                        var size = (BitSize?)parameter.Value;
+                        if (Size != size)
+                        {
+                            ClassBuilder.Reset();
+                            StyleBuilder.Reset();
+                        }
+                        Size = size;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
+                    case nameof(Speed):
+                        _assignedLoadingParameters.Add(nameof(Speed));
+                        var speed = (double?)parameter.Value;
+                        if (Speed != speed) StyleBuilder.Reset();
+                        Speed = speed;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
+                    case nameof(Styles):
+                        _assignedLoadingParameters.Add(nameof(Styles));
+                        var styles = (BitLoadingClassStyles?)parameter.Value;
+                        if (Styles != styles) StyleBuilder.Reset();
+                        Styles = styles;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
+                    case nameof(Thickness):
+                        _assignedLoadingParameters.Add(nameof(Thickness));
+                        var thickness = (int?)parameter.Value;
+                        if (Thickness != thickness) StyleBuilder.Reset();
+                        Thickness = thickness;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
+                }
             }
+        }
+        catch
+        {
+            // A pass that throws before handing the dictionary on gives it back, emptied, rather than keep its values
+            // for the rest of the component's life.
+            ReleaseParametersDictionary(parametersDictionary);
+            throw;
         }
 
         // For derived components, retain the usual lifecycle with OnInit/OnParametersSet/etc. What is left reaches the
@@ -405,6 +425,11 @@ public abstract class BitLoadingBase : BitComponentBase
 
     // Read straight off the property rather than through reflection, as the generated code of a component does.
     private protected override IBitComponentParams? CascadedParams => CascadingParameters;
+
+    private protected override void TakeParamsFromScope()
+    {
+        CascadingParameters = (BitLoadingParams?)TakeParams(CascadingParametersCascade, CascadingParameters, BitLoadingParams.ParamName, static p => p is BitLoadingParams);
+    }
 
     /// <summary>
     /// The role the root element ends up with: the parameter where it was given one, then a plain 'role'
@@ -434,7 +459,7 @@ public abstract class BitLoadingBase : BitComponentBase
     internal string? _AriaLive => _IsDecorative ? null : (AriaLive ?? PassedThrough("aria-live") ?? (_Role is "status" ? "polite" : null));
 
     /// <summary>The writing direction of the root element, resolved the same way as <see cref="_Role"/>.</summary>
-    internal string? _Dir => Dir?.ToString().ToLower() ?? PassedThrough("dir");
+    internal string? _Dir => Dir.ToHtmlDir() ?? PassedThrough("dir");
 
     /// <summary>Whether the component shows a label of its own, which is then what is announced.</summary>
     internal bool _HasVisibleLabel => LabelTemplate is not null || Label is not null;
@@ -512,20 +537,22 @@ public abstract class BitLoadingBase : BitComponentBase
         }
     }
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => "bit-ldn");
+        parts.Add("bit-ldn");
 
-        ClassBuilder.Register(() => Inline ? "bit-ldn-inl" : string.Empty);
+        parts.Add(Inline, "bit-ldn-inl");
 
-        ClassBuilder.Register(() => Paused ? "bit-ldn-pau" : string.Empty);
+        parts.Add(Paused, "bit-ldn-pau");
 
         // An unset Size publishes nothing, which is what lets the stylesheet tell a default from a choice: the public
         // --bit-Loading-* variables restyle the default and never an explicit value. A custom size takes a class of
         // its own that only scales the label from the inline variable sizing the drawing. An unsized inline loader is
         // drawn at the size of the text around it rather than the medium default - a default as well, which the
         // stylesheet still reads after the variables.
-        ClassBuilder.Register(() => Size switch
+        parts.Add(Size switch
         {
             BitSize.Small => "bit-ldn-sm",
             BitSize.Medium => "bit-ldn-md",
@@ -533,7 +560,7 @@ public abstract class BitLoadingBase : BitComponentBase
             _ => CustomSize > 0 ? "bit-ldn-csz" : Inline ? "bit-ldn-em" : string.Empty
         });
 
-        ClassBuilder.Register(() => LabelPlacement switch
+        parts.Add(LabelPlacement switch
         {
             BitPlacement.Top => "bit-ldn-ltp",
             BitPlacement.Bottom => "bit-ldn-lbm",
@@ -543,54 +570,65 @@ public abstract class BitLoadingBase : BitComponentBase
             _ => Inline ? "bit-ldn-led" : "bit-ldn-ltp"
         });
 
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
         // Each of these is written only when its parameter asks for something, and under a name of its own that
         // the stylesheet resolves ahead of the matching --bit-Loading-* variable: an explicit value wins over the
         // variable, while one left unset leaves the variable in charge of the default.
-        StyleBuilder.Register(() =>
+        var color = Color switch
         {
-            var color = Color switch
-            {
-                BitColor.Primary => "var(--bit-clr-pri)",
-                BitColor.Secondary => "var(--bit-clr-sec)",
-                BitColor.Tertiary => "var(--bit-clr-ter)",
-                BitColor.Info => "var(--bit-clr-inf)",
-                BitColor.Success => "var(--bit-clr-suc)",
-                BitColor.Warning => "var(--bit-clr-wrn)",
-                BitColor.SevereWarning => "var(--bit-clr-swr)",
-                BitColor.Error => "var(--bit-clr-err)",
-                BitColor.PrimaryBackground => "var(--bit-clr-bg-pri)",
-                BitColor.SecondaryBackground => "var(--bit-clr-bg-sec)",
-                BitColor.TertiaryBackground => "var(--bit-clr-bg-ter)",
-                BitColor.PrimaryForeground => "var(--bit-clr-fg-pri)",
-                BitColor.SecondaryForeground => "var(--bit-clr-fg-sec)",
-                BitColor.TertiaryForeground => "var(--bit-clr-fg-ter)",
-                BitColor.PrimaryBorder => "var(--bit-clr-brd-pri)",
-                BitColor.SecondaryBorder => "var(--bit-clr-brd-sec)",
-                BitColor.TertiaryBorder => "var(--bit-clr-brd-ter)",
-                // Color is nullable, so this also covers the unset case, where CustomColor applies.
-                _ => CustomColor.HasValue() ? CustomColor : null
-            };
+            BitColor.Primary => "var(--bit-clr-pri)",
+            BitColor.Secondary => "var(--bit-clr-sec)",
+            BitColor.Tertiary => "var(--bit-clr-ter)",
+            BitColor.Info => "var(--bit-clr-inf)",
+            BitColor.Success => "var(--bit-clr-suc)",
+            BitColor.Warning => "var(--bit-clr-wrn)",
+            BitColor.SevereWarning => "var(--bit-clr-swr)",
+            BitColor.Error => "var(--bit-clr-err)",
+            BitColor.PrimaryBackground => "var(--bit-clr-bg-pri)",
+            BitColor.SecondaryBackground => "var(--bit-clr-bg-sec)",
+            BitColor.TertiaryBackground => "var(--bit-clr-bg-ter)",
+            BitColor.PrimaryForeground => "var(--bit-clr-fg-pri)",
+            BitColor.SecondaryForeground => "var(--bit-clr-fg-sec)",
+            BitColor.TertiaryForeground => "var(--bit-clr-fg-ter)",
+            BitColor.PrimaryBorder => "var(--bit-clr-brd-pri)",
+            BitColor.SecondaryBorder => "var(--bit-clr-brd-sec)",
+            BitColor.TertiaryBorder => "var(--bit-clr-brd-ter)",
+            // Color is nullable, so this also covers the unset case, where CustomColor applies.
+            _ => CustomColor.HasValue() ? CustomColor : null
+        };
 
-            return color is null ? null : $"--bit-ldn-clr:{color}";
-        });
+        if (color is not null)
+        {
+            parts.Add($"--bit-ldn-clr:{color}");
+        }
 
-        StyleBuilder.Register(() => Size is null && CustomSize > 0 ? $"--bit-ldn-sz:{CustomSize}px" : null);
+        if (Size is null && CustomSize > 0)
+        {
+            parts.Add($"--bit-ldn-sz:{CustomSize}px");
+        }
 
         // Left unset rather than given the authored value, so that every stroke keeps reading its own
         // fallback - the one the drawing was measured at, which is not shared between the loaders.
-        StyleBuilder.Register(() => Thickness > 0 ? $"--bit-ldn-stroke:{Thickness}px" : null);
+        if (Thickness > 0)
+        {
+            parts.Add($"--bit-ldn-stroke:{Thickness}px");
+        }
 
         // A multiplier the stylesheet divides the theme's loop factor by, rather than a factor of its own, so
         // the calmer speed a reduced-motion environment asks for - and the full speed ForceAnimation puts back -
         // both survive it.
-        StyleBuilder.Register(() => Speed > 0 ? $"--bit-ldn-spd:{Speed.Value.ToString(CultureInfo.InvariantCulture)}" : null);
+        if (Speed > 0)
+        {
+            parts.Add($"--bit-ldn-spd:{Speed.Value.ToString(CultureInfo.InvariantCulture)}");
+        }
 
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     protected override async ValueTask DisposeAsync(bool disposing)

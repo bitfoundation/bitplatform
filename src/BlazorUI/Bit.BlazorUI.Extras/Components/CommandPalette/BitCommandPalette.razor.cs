@@ -367,16 +367,20 @@ public partial class BitCommandPalette : BitComponentBase
 
     protected override string RootElementClass => "bit-cpl";
 
-    protected override void RegisterCssClasses()
-    {
-        ClassBuilder.Register(() => Classes?.Root);
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
 
-        ClassBuilder.Register(() => Inline ? "bit-cpl-inl" : string.Empty);
+    private void BuildCssClasses(BitCssParts parts)
+    {
+        parts.Add(Classes?.Root);
+
+        parts.Add(Inline, "bit-cpl-inl");
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     protected override void OnInitialized()
@@ -3514,7 +3518,7 @@ public partial class BitCommandPalette : BitComponentBase
         if (_scrollLocked || Inline) return;
 
         _scrollLocked = true;
-        _scrollLockKey = _Id;
+        _scrollLockKey = UniqueId;
         try
         {
             await _js.BitUtilsLockScroll(_scrollLockKey);
@@ -3529,7 +3533,7 @@ public partial class BitCommandPalette : BitComponentBase
         if (_scrollLocked is false) return;
 
         _scrollLocked = false;
-        var key = _scrollLockKey ?? _Id;
+        var key = _scrollLockKey ?? UniqueId;
         _scrollLockKey = null;
         try
         {

@@ -231,7 +231,7 @@ public class BitMapParamsTests : BunitTestContext
         Assert.IsTrue(second.ClassList.Contains("second"));
         Assert.IsTrue(second.ClassList.Contains("own-root"));
         Assert.IsFalse(second.ClassList.Contains("cascaded"));
-        Assert.IsFalse(second.ClassList.Contains("cascaded-root"));
+        StringAssert.Contains(second.GetAttribute("class"), "cascaded-root own-root");
         Assert.IsNull(second.QuerySelector(".bit-map-gesture-hint"), "its own CooperativeGestures=false wins");
         Assert.AreEqual("Own keys", second.QuerySelector(".bit-map-help")!.TextContent.Trim());
 

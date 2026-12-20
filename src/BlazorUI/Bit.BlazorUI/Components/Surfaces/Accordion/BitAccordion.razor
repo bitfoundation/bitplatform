@@ -11,10 +11,10 @@
 <div @ref="RootElement"
      role="@(ariaLabel.HasValue() || GetSplattedAttribute("aria-labelledby").HasValue() ? "group" : null)"
      @attributes="HtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()"
+     dir="@Dir.ToHtmlDir()"
      aria-label="@ariaLabel">
     <div style="@Styles?.HeaderWrapper" class="bit-acd-hwr @Classes?.HeaderWrapper">
         @* The APG asks for the toggle to be the only thing inside a heading, so anything else the header

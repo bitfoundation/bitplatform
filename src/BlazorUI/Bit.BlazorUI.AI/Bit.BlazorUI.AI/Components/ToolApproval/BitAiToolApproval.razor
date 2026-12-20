@@ -6,10 +6,10 @@
 <div @ref="RootElement"
      role="group"
      @attributes="DisabledAwareHtmlAttributes"
-     id="@_Id"
+     id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
-     dir="@Dir?.ToString().ToLower()"
+     dir="@Dir.ToHtmlDir()"
      aria-label="@(ResolveAriaLabel() ?? Strings.ApproveTool(_DisplayName))">
     <div style="@Styles?.Text" class="bit-aitap-txt @Classes?.Text">
         @if (Call.ApprovalReason is { Length: > 0 } reason)

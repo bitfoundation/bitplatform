@@ -1,6 +1,11 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk.Razor">
 
     <Import Project="../../../Bit.Build.props" />
+    <Import Project="../../../Toolings/SourceGenerators/Bit.SourceGenerators/buildTransitive/Bit.SourceGenerators.props" />
+
+    <ItemGroup>
+        <ProjectReference Include="../../../Toolings/SourceGenerators/Bit.SourceGenerators/Bit.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    </ItemGroup>
 
     <PropertyGroup>
         <TargetFrameworks>net11.0;net10.0</TargetFrameworks>
@@ -21,7 +26,7 @@
         <!-- Use floating low-bound version ranges so consumers can pin to any patch release on
              their TFM. The upper bound prevents accidentally pulling a major-version package that
              targets a newer TFM. -->
-        <PackageReference Condition="'$(TargetFramework)' == 'net10.0'" Include="Microsoft.AspNetCore.Components.Web" Version="[10.0.0,11.0.0)" />
+        <PackageReference Condition="'$(TargetFramework)' == 'net10.0'" Include="Microsoft.AspNetCore.Components.Web" Version="[10.0.16,11.0.0)" />
         <PackageReference Condition="'$(TargetFramework)' == 'net11.0'" Include="Microsoft.AspNetCore.Components.Web" Version="[11.0.0,12.0.0)" />
     </ItemGroup>
 

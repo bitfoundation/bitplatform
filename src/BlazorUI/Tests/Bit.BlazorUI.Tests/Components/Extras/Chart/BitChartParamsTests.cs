@@ -39,7 +39,7 @@ public class BitChartParamsTests : BunitTestContext
         Assert.IsTrue(second.ClassList.Contains("second"));
         Assert.IsTrue(second.ClassList.Contains("own-root"));
         Assert.IsFalse(second.ClassList.Contains("cascaded"));
-        Assert.IsFalse(second.ClassList.Contains("cascaded-root"));
+        StringAssert.Contains(second.GetAttribute("class"), "cascaded-root own-root");
         StringAssert.Contains(second.GetAttribute("style"), "height:120px");
         Assert.AreEqual("Own legend", second.QuerySelector(".bit-cht-lgd")!.GetAttribute("aria-label"));
         Assert.IsNotNull(second.QuerySelector("table"));

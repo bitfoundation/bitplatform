@@ -1,6 +1,6 @@
 ﻿namespace Bit.BlazorUI;
 
-public abstract partial class BitComponentBase : IBitCascadeTarget
+public abstract partial class BitComponentBase : IBitCascadeTarget, IBitParamsHostReader
 {
     // The map of this component's type, looked up once rather than on every render.
     private BitCascadeMap? _cascadeMap;
@@ -8,6 +8,10 @@ public abstract partial class BitComponentBase : IBitCascadeTarget
 
     // What this component remembers of the params object it takes its defaults from, created with the first one.
     private BitCascadeTracker? _cascadeTracker;
+
+    // What this component remembers of the host of the nearest BitParams, made the first time it reads a name from it
+    // that no CascadingValue of that BitParams carries.
+    private BitParamsHostReader? _paramsHostReader;
 
     // Whether the params object cascaded on the last render is another one than the one before it.
     private bool _isCascadeRenewed;
@@ -24,16 +28,87 @@ public abstract partial class BitComponentBase : IBitCascadeTarget
 
 
     /// <summary>
+    /// The host of the nearest <see cref="BitParams"/>, cascaded fixed, which a component reading a name that
+    /// <see cref="BitParams"/> cascades no scope under takes its params object from (see <see cref="BitParamsHost"/>).
+    /// </summary>
+    [CascadingParameter] private protected BitParamsHost? CascadingParamsHost { get; set; }
+
+
+
+    /// <summary>
     /// Whether the markup set the named parameter on this render. Each class that tracks its own parameters adds
     /// them, so the answer covers the whole hierarchy; <see cref="HasNotBeenSet"/> is its public negation.
     /// </summary>
-    private protected virtual bool IsSetByMarkup(string name) => _assignedParameters.Contains(name);
+    private protected virtual bool IsSetByMarkup(string name)
+    {
+        var parameter = AssignedParameterOf(name);
+
+        return parameter is not BitComponentBaseParameter.None && (_assignedParameters & parameter) == parameter;
+    }
 
     /// <summary>
     /// The params object cascaded to this component, if it reads one. The generated code of a component reads its
     /// cascading parameter directly; any other one is read through reflection.
     /// </summary>
     private protected virtual IBitComponentParams? CascadedParams => GetCascadeMap()?.GetParams(this);
+
+    /// <summary>
+    /// Takes the component's params object from the scope of the nearest <see cref="BitParams"/> that lists its name,
+    /// when that is nearer than any CascadingValue of the app's own of that name. The source generator writes it for
+    /// each component of the packages, which reads that name through a cascading parameter of its own that any value of
+    /// the name reaches - the scope a <see cref="BitParams"/> cascades under it, or the app's own params object - so
+    /// whichever of the two is nearer is the one it gets. A component of an app's own takes a params object of its own
+    /// type through its cascading parameter, which a <see cref="BitParams"/> cascades that type under, and has nothing
+    /// to take here.
+    /// </summary>
+    private protected virtual void TakeParamsFromScope() { }
+
+    /// <summary>
+    /// The params object a component reading one by its name takes, which its <see cref="TakeParamsFromScope"/> assigns
+    /// to its cascading parameter: of what is cascaded under the name, the scope of the nearest <see cref="BitParams"/>
+    /// listing it, or a CascadingValue of the app's own when that is nearer - and, for a name the nearest
+    /// <see cref="BitParams"/> cascades no scope under, the params object in effect under it, which its host tells the
+    /// component of whenever it changes.
+    /// </summary>
+    /// <param name="cascade">What the component got under the name: a scope, a params object of the app's own, or nothing.</param>
+    /// <param name="current">What the component's cascading parameter holds.</param>
+    /// <param name="name">The name the component reads its params object by.</param>
+    /// <param name="canRead">Which params objects the component can read: a static lambda, the same one every time.</param>
+    private protected object? TakeParams(object? cascade, object? current, string name, Func<object, bool> canRead)
+    {
+        // Where every component outside a BitParams stays.
+        if (cascade is null && CascadingParamsHost is null && _paramsHostReader is null) return current;
+
+        return BitParamsHostReader.Take(ref _paramsHostReader, this, CascadingParamsHost, cascade, current, name, canRead);
+    }
+
+    void IBitParamsHostReader.RefreshParamsFromHost()
+    {
+        if (_isInitialized is false || IsDisposing || IsDisposed) return;
+
+        TakeParamsFromScope();
+
+        var restore = RestoreDroppedCascadeParameters();
+        var task = restore.IsCompletedSuccessfully ? RunLifecycleAsync() : SetParametersAfterAsync(restore);
+
+        if (task.IsCompletedSuccessfully) return;
+
+        _ = DispatchRefreshExceptionAsync(task);
+    }
+
+    // A refresh is no pass of the renderer's, which would hand what it throws to the nearest error boundary, so it is
+    // handed there from here.
+    private async Task DispatchRefreshExceptionAsync(Task task)
+    {
+        try
+        {
+            await task;
+        }
+        catch (Exception exception)
+        {
+            await DispatchExceptionAsync(exception);
+        }
+    }
 
     // Asked through HasNotBeenSet, not IsSetByMarkup: a class outside the assemblies that see IsSetByMarkup adds its
     // own parameters by overriding HasNotBeenSet, so only that answer covers them too.
@@ -88,6 +163,24 @@ public abstract partial class BitComponentBase : IBitCascadeTarget
         ReleaseCascadeParameter(parameter);
 
         return false;
+    }
+
+    /// <summary>
+    /// The class-style object (a Classes, a Styles) to write for a parameter the markup set while the params object
+    /// supplies it too: the two merged part by part, the params' class or style first and the component's own after,
+    /// so a component that adds a class or a style of its own keeps the ones the params object gives every component
+    /// of its kind. Null when there is nothing to write - the markup left the parameter unset, or it is of any other
+    /// kind, which the markup's own value outranks as a whole.
+    /// </summary>
+    internal object? MergeWithCascade(string name, object cascaded, object? current)
+    {
+        if (HasNotBeenSet(name)) return null;
+
+        var parameters = CascadedParams;
+
+        if (parameters is null) return null;
+
+        return (_cascadeTracker ??= new()).MergeWithOwn(name, parameters, cascaded, current);
     }
 
     /// <summary>

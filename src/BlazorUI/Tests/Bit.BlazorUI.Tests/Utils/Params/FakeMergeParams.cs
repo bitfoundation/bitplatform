@@ -29,9 +29,11 @@ public sealed class FakeMergeNested
 /// </summary>
 public sealed class MergeConsumer : ComponentBase
 {
-    [CascadingParameter(Name = "M")] public FakeMergeParams? M { get; set; }
+    [CascadingParameter] public BitParamsScope? ParamsScope { get; set; }
 
-    [CascadingParameter(Name = "B")] public FakeParamsB? B { get; set; }
+    public FakeMergeParams? M => ParamsScope?.Get<FakeMergeParams>("M");
+
+    public FakeParamsB? B => ParamsScope?.Get<FakeParamsB>("B");
 
     public int RenderCount { get; private set; }
 

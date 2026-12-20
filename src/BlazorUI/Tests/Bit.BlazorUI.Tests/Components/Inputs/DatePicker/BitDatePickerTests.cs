@@ -5534,8 +5534,8 @@ public class BitDatePickerTests : BunitTestContext
 
         var toggle = Context.JSInterop.Invocations.Last(i => i.Identifier == "BitBlazorUI.Callouts.toggle");
 
-        Assert.AreEqual(BitResponsiveMode.Top, toggle.Arguments[7]); // responsiveMode
-        Assert.AreEqual(BitDropDirection.All, toggle.Arguments[8]); // dropDirection
+        Assert.AreEqual((int)BitResponsiveMode.Top, toggle.Arguments[7]); // responsiveMode
+        Assert.AreEqual((int)BitDropDirection.All, toggle.Arguments[8]); // dropDirection
     }
 
     [TestMethod]

@@ -102,7 +102,8 @@ public class BitAiSyntaxHighlighterTests
         CollectionAssert.AreEqual(new[] { "name", "count" }, Texts(yaml, BitAiSyntaxHighlighter.Highlight(yaml, "yaml"), BitAiTokenKind.Property));
 
         const string css = ".a { color: red; margin-top: 0 }";
-        CollectionAssert.IsSubsetOf(new[] { "color", "top" }, Texts(css, BitAiSyntaxHighlighter.Highlight(css, "css"), BitAiTokenKind.Property));
+        // A hyphenated property is one name.
+        CollectionAssert.IsSubsetOf(new[] { "color", "margin-top" }, Texts(css, BitAiSyntaxHighlighter.Highlight(css, "css"), BitAiTokenKind.Property));
     }
 
     private static string[] Texts(string code, IReadOnlyList<BitAiCodeToken> tokens, BitAiTokenKind kind) =>
@@ -135,6 +136,58 @@ public class BitAiSyntaxHighlighterTests
     {
         var tokens = BitAiSyntaxHighlighter.Highlight("var s = \"still typing", "csharp");
         Assert.Contains(t => t.Kind is BitAiTokenKind.String, tokens);
+    }
+
+    // The built-ins are the languages the core's BitCodeBlock highlights, Razor among them, with the C# of its code read
+    // as C#.
+    [TestMethod]
+    public void RazorIsABuiltInLanguageWhoseCodeIsCSharp()
+    {
+        const string code = "<p>@count</p>\n@code { private int count = 1; }";
+        var tokens = BitAiSyntaxHighlighter.Highlight(code, "razor");
+
+        Assert.AreEqual("razor", BitAiLanguageRegistry.Find("cshtml")?.Id);
+        CollectionAssert.Contains(Texts(code, tokens, BitAiTokenKind.Tag), "p");
+        CollectionAssert.Contains(Texts(code, tokens, BitAiTokenKind.Keyword), "private");
+        CollectionAssert.Contains(Texts(code, tokens, BitAiTokenKind.Type), "int");
+    }
+
+    // A definition made from a built-in with "with" takes the properties it sets and keeps the built-in's rules it has no
+    // property for: here the shell's, under which a command's first word is a function. (It replaces the built-in under
+    // its id with one that reads alike, so a test highlighting bash meanwhile sees no difference.)
+    [TestMethod]
+    public void ADefinitionMadeFromABuiltInKeepsItsRules()
+    {
+        var shell = BitAiBuiltInLanguages.Shell with { Aliases = [.. BitAiBuiltInLanguages.Shell.Aliases, "bit-shell-test"] };
+        BitAiLanguageRegistry.Register(shell);
+
+        try
+        {
+            const string code = "dotnet build --configuration Release";
+            var tokens = BitAiSyntaxHighlighter.Highlight(code, "bit-shell-test");
+
+            CollectionAssert.AreEqual(new[] { "dotnet" }, Texts(code, tokens, BitAiTokenKind.Function));
+            CollectionAssert.AreEqual(new[] { "--configuration" }, Texts(code, tokens, BitAiTokenKind.Attribute));
+        }
+        finally
+        {
+            BitAiLanguageRegistry.Register(BitAiBuiltInLanguages.Shell);
+        }
+    }
+
+    // One written from scratch has the rules of its properties alone.
+    [TestMethod]
+    public void ADefinitionWrittenFromScratchHasItsOwnRulesAlone()
+    {
+        var log = new BitAiLanguageDefinition("bit-log-test") { Keywords = new HashSet<string> { "WARN" }, LineComments = ["#"] };
+        BitAiLanguageRegistry.Register(log);
+
+        const string code = "WARN disk low # note";
+        var tokens = BitAiSyntaxHighlighter.Highlight(code, "bit-log-test");
+
+        CollectionAssert.AreEqual(new[] { "WARN" }, Texts(code, tokens, BitAiTokenKind.Keyword));
+        CollectionAssert.AreEqual(new[] { "# note" }, Texts(code, tokens, BitAiTokenKind.Comment));
+        Assert.IsEmpty(Texts(code, tokens, BitAiTokenKind.Function));
     }
 
     [TestMethod]

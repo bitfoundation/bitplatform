@@ -71,4 +71,32 @@ private readonly List<IBitComponentParams> dangerParams =
 [
     new BitButtonParams { Color = BitColor.Error },
 ];";
+
+    private readonly string example4RazorCode = @"
+<BitToggle @bind-Value=""showDeferred"" Label=""Show the section"" Inline />
+
+<BitParams Parameters=""deferredParams"">
+    @if (showDeferred)
+    {
+        <BitStack Gap=""1rem"">
+            <BitStack Horizontal Wrap VerticalAlign=""BitAlignment.Center"">
+                <BitButton>Publish</BitButton>
+                <BitButton>Schedule</BitButton>
+            </BitStack>
+            <BitMarkdownViewer Markdown=""@(""**Release notes** take their look from a params object made only now."")"" />
+        </BitStack>
+    }
+</BitParams>";
+    private readonly string example4CsharpCode = @"
+private bool showDeferred;
+
+private readonly List<IBitComponentParams> deferredParams =
+[
+    new BitDeferredParams<BitButtonParams>(() => new() { Variant = BitVariant.Outline, Color = BitColor.Secondary }),
+    // Named by its ParamName alone: the assembly of BitMarkdownViewerParams is needed only once a viewer renders.
+    new BitDeferredParams(BitMarkdownViewerParams.ParamName, () => new BitMarkdownViewerParams
+    {
+        Style = ""border-inline-start: 3px solid var(--bit-clr-pri); padding-inline-start: 0.5rem""
+    }),
+];";
 }

@@ -5,10 +5,10 @@
    without being interrupted - the tag inside it is replaced along with the word. A role or a politeness the page
    splatted on is honored rather than written over. *@
 <span @ref="RootElement" @attributes="HtmlAttributes"
-      id="@_Id"
+      id="@_RootId"
       style="@StyleBuilder.Value"
       class="@ClassBuilder.Value"
-      dir="@Dir?.ToString().ToLower()"
+      dir="@Dir.ToHtmlDir()"
       role="@(GetSplattedAttribute("role") ?? "status")"
       aria-live="@(GetSplattedAttribute("aria-live") ?? "polite")">
     <BitTag Text="@_Label"

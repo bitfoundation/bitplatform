@@ -1,4 +1,6 @@
-﻿namespace Bit.BlazorUI;
+﻿using System.Diagnostics.CodeAnalysis;
+
+namespace Bit.BlazorUI;
 
 public class _BitBasicListVirtualize<TItem> : ComponentBase
 {
@@ -36,6 +38,7 @@ public class _BitBasicListVirtualize<TItem> : ComponentBase
 
 
 
+    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = BitVirtualizeTrimming.Justification)]
     protected override void BuildRenderTree(RenderTreeBuilder builder)
     {
         // The sequence numbers are literal constants on purpose: they identify a position in the render

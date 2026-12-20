@@ -11,7 +11,7 @@ public partial class BitNavBar<[DynamicallyAccessedMembers(DynamicallyAccessedMe
 {
     internal List<TItem> _items = [];
 
-    private string? _containerId;
+    private string _ContainerId => field ??= $"BitNavBar-{UniqueId}-container";
     private bool _selectionDirty;
     private bool _scrollToSelectedItem;
     private bool _wheelIsSetUp;
@@ -220,36 +220,38 @@ public partial class BitNavBar<[DynamicallyAccessedMembers(DynamicallyAccessedMe
 
     protected override string RootElementClass => "bit-nbr";
 
-    protected override void RegisterCssClasses()
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
     {
-        ClassBuilder.Register(() => Classes?.Root);
+        parts.Add(Classes?.Root);
 
-        ClassBuilder.Register(() => FitWidth ? "bit-nbr-ftw" : string.Empty);
-        ClassBuilder.Register(() => FullWidth ? "bit-nbr-flw" : string.Empty);
+        parts.Add(FitWidth, "bit-nbr-ftw");
+        parts.Add(FullWidth, "bit-nbr-flw");
 
-        ClassBuilder.Register(() => IconOnly ? "bit-nbr-ion" : string.Empty);
-        ClassBuilder.Register(() => (IconOnly is false && HideUnselectedText) ? "bit-nbr-hut" : string.Empty);
-        ClassBuilder.Register(() => InlineText ? "bit-nbr-inl" : string.Empty);
-        ClassBuilder.Register(() => Justified ? "bit-nbr-jst" : string.Empty);
-        ClassBuilder.Register(() => Vertical ? "bit-nbr-vrt" : string.Empty);
-        ClassBuilder.Register(() => SafeArea ? "bit-nbr-sfa" : string.Empty);
+        parts.Add(IconOnly, "bit-nbr-ion");
+        parts.Add(IconOnly is false && HideUnselectedText, "bit-nbr-hut");
+        parts.Add(InlineText, "bit-nbr-inl");
+        parts.Add(Justified, "bit-nbr-jst");
+        parts.Add(Vertical, "bit-nbr-vrt");
+        parts.Add(SafeArea, "bit-nbr-sfa");
 
-        ClassBuilder.Register(() => Scrollable ? "bit-nbr-scr" : string.Empty);
+        parts.Add(Scrollable, "bit-nbr-scr");
 
         // The indicator is what marks the selected item beyond its color: a line along the edge of the item,
         // or the pill a Material navigation bar draws behind the icon of its current destination.
-        ClassBuilder.Register(() => Indicator switch
+        parts.Add(Indicator switch
         {
             BitNavBarIndicator.Line => "bit-nbr-lin",
             BitNavBarIndicator.Pill => "bit-nbr-pil",
             _ => string.Empty
         });
 
-        ClassBuilder.Register(() => FlipIndicator ? "bit-nbr-fli" : string.Empty);
+        parts.Add(FlipIndicator, "bit-nbr-fli");
 
         // Baseline and Stretch describe how an item sits across the bar rather than how the items are
         // distributed along it, so neither one carries a distribution of its own here.
-        ClassBuilder.Register(() => Alignment switch
+        parts.Add(Alignment switch
         {
             BitAlignment.Start => "bit-nbr-str",
             BitAlignment.End => "bit-nbr-end",
@@ -262,9 +264,9 @@ public partial class BitNavBar<[DynamicallyAccessedMembers(DynamicallyAccessedMe
 
         // Size and Color publish nothing while they are unset, which is what lets the stylesheet tell a default
         // from a choice: the public --bit-NavBar-* variables restyle the default and never an explicit value.
-        ClassBuilder.Register(() => BitCssClasses.Size(Size, "bit-nbr"));
+        parts.Add(BitCssClasses.Size(Size, "bit-nbr"));
 
-        ClassBuilder.Register(() => Color switch
+        parts.Add(Color switch
         {
             BitColor.Primary => "bit-nbr-pri",
             BitColor.Secondary => "bit-nbr-sec",
@@ -286,16 +288,18 @@ public partial class BitNavBar<[DynamicallyAccessedMembers(DynamicallyAccessedMe
             _ => string.Empty,
         });
 
-        ClassBuilder.Register(() => Filled ? "bit-nbr-fil" : string.Empty);
+        parts.Add(Filled, "bit-nbr-fil");
 
         // The shape of a navbar with a DrawerBreakpoint (see _DrawerShapeClass), and whether its drawer is open.
-        ClassBuilder.Register(() => _DrawerShapeClass);
-        ClassBuilder.Register(() => DrawerBreakpoint is not null && _DrawerShown ? "bit-nbr-dop" : string.Empty);
+        parts.Add(_DrawerShapeClass);
+        parts.Add(DrawerBreakpoint is not null && _DrawerShown, "bit-nbr-dop");
     }
 
-    protected override void RegisterCssStyles()
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
     {
-        StyleBuilder.Register(() => Styles?.Root);
+        parts.Add(Styles?.Root);
     }
 
     protected override async Task OnInitializedAsync()
@@ -304,7 +308,6 @@ public partial class BitNavBar<[DynamicallyAccessedMembers(DynamicallyAccessedMe
         // Mode it would otherwise only get after the first render.
         CascadingParameters?.UpdateParameters(this);
 
-        _containerId = $"BitNavBar-{UniqueId}-container";
 
         InitDrawer();
 
@@ -591,7 +594,7 @@ public partial class BitNavBar<[DynamicallyAccessedMembers(DynamicallyAccessedMe
 
         try
         {
-            var orderedOptionIds = await _js.BitUtilsGetChildrenAttributes(_containerId!, BitNavBarOption._OPTION_ID_ATTRIBUTE);
+            var orderedOptionIds = await _js.BitUtilsGetChildrenAttributes(_ContainerId!, BitNavBarOption._OPTION_ID_ATTRIBUTE);
 
             if (IsDisposed) return;
 
@@ -617,7 +620,7 @@ public partial class BitNavBar<[DynamicallyAccessedMembers(DynamicallyAccessedMe
 
         try
         {
-            await _js.BitNavBarScrollItemIntoView(_containerId!, element);
+            await _js.BitNavBarScrollItemIntoView(_ContainerId!, element);
         }
         catch (JSDisconnectedException) { } // the circuit is gone (the reader navigated away), nothing to scroll
         catch (JSException) { } // a failure on the JS side leaves the scroll position as it is, which is not fatal
@@ -662,7 +665,7 @@ public partial class BitNavBar<[DynamicallyAccessedMembers(DynamicallyAccessedMe
 
         try
         {
-            await _js.BitNavBarSetupWheel(_containerId!);
+            await _js.BitNavBarSetupWheel(_ContainerId!);
         }
         catch (JSDisconnectedException) { } // the circuit is gone (the reader navigated away), nothing to set up
         catch (JSException) { } // without the wheel the bar still scrolls by touch, keyboard and selection
@@ -683,7 +686,7 @@ public partial class BitNavBar<[DynamicallyAccessedMembers(DynamicallyAccessedMe
             // Which element is the selected one is read off the DOM rather than out of the elements the
             // items have handed over, since a selection made on the very first render lands before they
             // have handed anything over.
-            await _js.BitNavBarScrollSelectedItemIntoView(_containerId!);
+            await _js.BitNavBarScrollSelectedItemIntoView(_ContainerId!);
         }
         catch (JSDisconnectedException) { } // the circuit is gone (the reader navigated away), nothing to scroll
         catch (JSException) { } // a failure on the JS side leaves the scroll position as it is, which is not fatal
