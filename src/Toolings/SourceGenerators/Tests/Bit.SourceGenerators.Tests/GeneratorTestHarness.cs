@@ -34,12 +34,13 @@ internal static class GeneratorTestHarness
     /// Runs several generators over one compilation, as a project referencing the package runs them all, with
     /// <paramref name="additionalTexts"/> standing for the .razor files the Razor SDK hands the compiler.
     /// </summary>
-    public static GeneratorRun Run(IEnumerable<IIncrementalGenerator> generators, IEnumerable<string> sources, IEnumerable<AdditionalText>? additionalTexts = null, CSharpParseOptions? parseOptions = null, bool aspNetCore = true)
+    public static GeneratorRun Run(IEnumerable<IIncrementalGenerator> generators, IEnumerable<string> sources, IEnumerable<AdditionalText>? additionalTexts = null, CSharpParseOptions? parseOptions = null, bool aspNetCore = true, IReadOnlyDictionary<string, string>? globalOptions = null)
     {
-        return RunFiles(generators, sources.Select((source, index) => ($"Source{index}.cs", source)), additionalTexts, parseOptions, aspNetCore);
+        return RunFiles(generators, sources.Select((source, index) => ($"Source{index}.cs", source)), additionalTexts, parseOptions, aspNetCore, globalOptions);
     }
 
-    public static GeneratorRun RunFiles(IEnumerable<IIncrementalGenerator> generators, IEnumerable<(string Path, string Source)> files, IEnumerable<AdditionalText>? additionalTexts = null, CSharpParseOptions? parseOptions = null, bool aspNetCore = true)
+    /// <param name="fileOptions">What the build gives an additional file, by its path, on top of the global options.</param>
+    public static GeneratorRun RunFiles(IEnumerable<IIncrementalGenerator> generators, IEnumerable<(string Path, string Source)> files, IEnumerable<AdditionalText>? additionalTexts = null, CSharpParseOptions? parseOptions = null, bool aspNetCore = true, IReadOnlyDictionary<string, string>? globalOptions = null, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>? fileOptions = null)
     {
         parseOptions ??= ParseOptions;
 
@@ -47,7 +48,7 @@ internal static class GeneratorTestHarness
             [.. generators.Select(g => g.AsSourceGenerator())],
             additionalTexts: additionalTexts,
             parseOptions: parseOptions,
-            optionsProvider: new TestOptionsProvider(ImmutableDictionary<string, string>.Empty),
+            optionsProvider: new TestOptionsProvider(globalOptions ?? ImmutableDictionary<string, string>.Empty, fileOptions),
             driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true));
 
         return GeneratorRun.Create(driver, CreateCompilation(files.Select(f => ParseSource(f.Source, f.Path, parseOptions)), aspNetCore));
@@ -100,13 +101,18 @@ internal static class GeneratorTestHarness
             .Select(path => MetadataReference.CreateFromFile(path))];
     }
 
-    private sealed class TestOptionsProvider(IReadOnlyDictionary<string, string> globalOptions) : AnalyzerConfigOptionsProvider
+    private sealed class TestOptionsProvider(IReadOnlyDictionary<string, string> globalOptions, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>? fileOptions = null) : AnalyzerConfigOptionsProvider
     {
         public override AnalyzerConfigOptions GlobalOptions { get; } = new TestOptions(globalOptions);
 
         public override AnalyzerConfigOptions GetOptions(SyntaxTree tree) => GlobalOptions;
 
-        public override AnalyzerConfigOptions GetOptions(AdditionalText textFile) => GlobalOptions;
+        public override AnalyzerConfigOptions GetOptions(AdditionalText textFile)
+        {
+            return fileOptions is not null && fileOptions.TryGetValue(textFile.Path, out var options)
+                ? new TestOptions(globalOptions.Concat(options).GroupBy(o => o.Key).ToDictionary(g => g.Key, g => g.Last().Value))
+                : GlobalOptions;
+        }
 
         private sealed class TestOptions(IReadOnlyDictionary<string, string> values) : AnalyzerConfigOptions
         {

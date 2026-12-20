@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Globalization;
@@ -8,20 +8,26 @@ using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Text;
 
 namespace Bit.SourceGenerators;
 
 /// <summary>
 /// Intercepts the project's own AddSingleton/AddScoped/AddTransient&lt;TService(, TImplementation)&gt;() calls and their TryAdd
-/// forms, and registers the same service with a factory that calls its constructor, so Microsoft.Extensions.DependencyInjection
-/// doesn't build it through reflection. A factory resolves each constructor parameter the way the container would; a call
-/// whose result the container could build differently is left alone.
+/// forms. Where Microsoft.Extensions.DependencyInjection would build the service through reflection (Blazor WebAssembly,
+/// iOS, Native AOT: wherever dynamic code isn't compiled), the call registers the same service with a factory that calls its
+/// constructor; elsewhere it registers it by type as written. A factory resolves each constructor parameter the way the
+/// container would, and throws on a circular dependency as it does; a call whose result the container could build
+/// differently is left alone.
 /// </summary>
 [Generator]
 public class ServiceFactorySourceGenerator : IIncrementalGenerator
 {
     internal const string InterceptorsNamespace = "Bit.SourceGenerators.Generated";
+
+    // The MSBuild property that turns the generator off: <BitServiceFactories>false</BitServiceFactories>.
+    internal const string OptOutProperty = "build_property.BitServiceFactories";
 
     private const string DependencyInjectionNamespace = "global::Microsoft.Extensions.DependencyInjection";
     private const string AbstractionsAssemblyName = "Microsoft.Extensions.DependencyInjection.Abstractions";
@@ -33,7 +39,10 @@ public class ServiceFactorySourceGenerator : IIncrementalGenerator
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        var interceptorsEnabled = context.ParseOptionsProvider.Select(static (options, _) => AreInterceptorsEnabled(options));
+        var isEnabled = context.ParseOptionsProvider
+            .Combine(context.AnalyzerConfigOptionsProvider)
+            .Combine(context.CompilationProvider.Select(static (compilation, _) => HasRuntimeSupport(compilation)))
+            .Select(static (input, _) => input.Right && IsOptedIn(input.Left.Right) && AreInterceptorsEnabled(input.Left.Left));
 
         var registrations = context.SyntaxProvider
             .CreateSyntaxProvider(
@@ -42,7 +51,24 @@ public class ServiceFactorySourceGenerator : IIncrementalGenerator
             .Where(static r => r is not null)
             .Select(static (r, _) => r!.Value);
 
-        context.RegisterSourceOutput(registrations.Collect().Combine(interceptorsEnabled), static (spc, input) => Execute(spc, input.Left, input.Right));
+        context.RegisterSourceOutput(registrations.Collect().Combine(isEnabled), static (spc, input) => Execute(spc, input.Left, input.Right));
+    }
+
+    private static bool IsOptedIn(AnalyzerConfigOptionsProvider options)
+    {
+        return options.GlobalOptions.TryGetValue(OptOutProperty, out var value) is false ||
+               string.Equals(value.Trim(), "false", StringComparison.OrdinalIgnoreCase) is false;
+    }
+
+    /// <summary>
+    /// The generated code asks the runtime whether the container compiles its services
+    /// (RuntimeFeature.IsDynamicCodeCompiled), and whether a service a factory returned null for is registered
+    /// (IServiceProviderIsService): a project that targets a framework without them gets nothing.
+    /// </summary>
+    private static bool HasRuntimeSupport(Compilation compilation)
+    {
+        return compilation.GetTypeByMetadataName("System.Runtime.CompilerServices.RuntimeFeature")?.GetMembers("IsDynamicCodeCompiled").IsEmpty is false &&
+               compilation.GetTypeByMetadataName("Microsoft.Extensions.DependencyInjection.IServiceProviderIsService") is not null;
     }
 
     /// <summary>
@@ -111,14 +137,17 @@ public class ServiceFactorySourceGenerator : IIncrementalGenerator
         var parameters = GetConstructorParameters(implementationType, compilation);
         if (parameters is null) return null;
 
+        var implementationTypeName = implementationType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
         var arguments = new List<string>();
-        var usesValueTypeDefault = false;
+        var argumentTypes = new List<string>();
+        var usesKeys = false;
 
         foreach (var parameter in parameters)
         {
-            var argument = DescribeArgument(parameter, compilation, ref usesValueTypeDefault);
+            var argument = DescribeArgument(parameter, implementationTypeName, compilation, ref usesKeys);
             if (argument is null) return null;
             arguments.Add(argument);
+            argumentTypes.Add(parameter.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat));
         }
 
         var location = model.GetInterceptableLocation(invocation, ct);
@@ -130,9 +159,10 @@ public class ServiceFactorySourceGenerator : IIncrementalGenerator
             IsTryAdd: isTryAdd,
             IsSelf: method.TypeArguments.Length == 1,
             ServiceType: serviceType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
-            ImplementationType: implementationType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+            ImplementationType: implementationTypeName,
             Arguments: new EquatableArray<string>(arguments),
-            UsesValueTypeDefault: usesValueTypeDefault,
+            ArgumentTypes: new EquatableArray<string>(argumentTypes),
+            UsesKeys: usesKeys,
             LocationVersion: location.Version,
             LocationData: location.Data,
             // the file name alone, so the generated source doesn't depend on where the project sits
@@ -182,9 +212,10 @@ public class ServiceFactorySourceGenerator : IIncrementalGenerator
     /// <summary>
     /// The expression that resolves a constructor parameter the way the container does: a keyed service for
     /// [FromKeyedServices] with a key, the parameter's default value when nothing is registered and it has one, and a
-    /// required service otherwise. Null when the parameter can't be resolved exactly that way here.
+    /// required service otherwise - with a registered service whose factory returned null passed on as null, as the container
+    /// passes it. Null when the parameter can't be resolved exactly that way here.
     /// </summary>
-    private static string? DescribeArgument(ConstructorParameter parameter, Compilation compilation, ref bool usesValueTypeDefault)
+    private static string? DescribeArgument(ConstructorParameter parameter, string implementationTypeName, Compilation compilation, ref bool usesKeys)
     {
         var type = parameter.Type;
 
@@ -195,6 +226,11 @@ public class ServiceFactorySourceGenerator : IIncrementalGenerator
         foreach (var attribute in parameter.Attributes)
         {
             var attributeName = attribute.AttributeClass?.ToDisplayString();
+
+            // A default value C# doesn't count without [Optional], which reflection, and so the container, reads all the same
+            if (parameter.IsOptional is false && attribute.AttributeClass is not null &&
+                (attributeName is "System.Runtime.InteropServices.DefaultParameterValueAttribute" or "System.Runtime.CompilerServices.DecimalConstantAttribute" ||
+                 InheritsFrom(attribute.AttributeClass, "System.Runtime.CompilerServices.CustomConstantAttribute"))) return null;
 
             // the service key of a keyed registration, which this generator never intercepts
             if (attributeName == "Microsoft.Extensions.DependencyInjection.ServiceKeyAttribute") return null;
@@ -215,36 +251,44 @@ public class ServiceFactorySourceGenerator : IIncrementalGenerator
             }
         }
 
+        if (key is not null)
+        {
+            if (compilation.GetTypeByMetadataName("Microsoft.Extensions.DependencyInjection.IKeyedServiceProvider") is null ||
+                compilation.GetTypeByMetadataName("Microsoft.Extensions.DependencyInjection.IServiceProviderIsKeyedService") is null) return null;
+
+            usesKeys = true;
+        }
+
         // an [Optional] parameter without a default value has none for the container either, which then refuses it
         if (parameter.IsOptional && parameter.HasDefaultValue is false) return null;
 
+        // nor can it turn a default value into a native int (nint n = 5)
+        var underlyingType = type.OriginalDefinition.SpecialType is SpecialType.System_Nullable_T ? ((INamedTypeSymbol)type).TypeArguments[0] : type;
+        if (parameter.HasDefaultValue && underlyingType.SpecialType is SpecialType.System_IntPtr or SpecialType.System_UIntPtr) return null;
+
         var typeName = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-        var isNullable = type.IsReferenceType || type.OriginalDefinition.SpecialType is SpecialType.System_Nullable_T;
 
         if (parameter.HasDefaultValue is false)
         {
             return key is null
-                ? $"{DependencyInjectionNamespace}.ServiceProviderServiceExtensions.GetRequiredService<{typeName}>(sp)"
-                : $"{DependencyInjectionNamespace}.ServiceProviderKeyedServiceExtensions.GetRequiredKeyedService<{typeName}>(sp, {key})";
+                ? $"Required<{typeName}>(sp, typeof({implementationTypeName}))"
+                : $"RequiredKeyed<{typeName}>(sp, {key}, typeof({implementationTypeName}))";
+        }
+
+        // a default of default (null, 0, default(TStruct)) is what a registered null gives too: nothing to tell apart
+        if (parameter.DefaultValue is null)
+        {
+            return key is null
+                ? $"OptionalOrDefault<{typeName}>(sp)"
+                : $"OptionalKeyedOrDefault<{typeName}>(sp, {key})";
         }
 
         var defaultValue = FormatDefaultValue(type, parameter.DefaultValue);
         if (defaultValue is null) return null;
 
-        if (isNullable)
-        {
-            var service = key is null
-                ? $"{DependencyInjectionNamespace}.ServiceProviderServiceExtensions.GetService<{typeName}>(sp)"
-                : $"{DependencyInjectionNamespace}.ServiceProviderKeyedServiceExtensions.GetKeyedService<{typeName}>(sp, {key})";
-
-            return parameter.DefaultValue is null ? service : $"({service} ?? {defaultValue})";
-        }
-
-        // GetService<T>() unboxes null for a struct, so a struct's default goes through a helper
-        if (key is not null) return null;
-
-        usesValueTypeDefault = true;
-        return $"GetServiceOrDefault<{typeName}>(sp, {defaultValue})";
+        return key is null
+            ? $"Optional<{typeName}>(sp, {defaultValue})"
+            : $"OptionalKeyed<{typeName}>(sp, {key}, {defaultValue})";
     }
 
     private static string? FormatDefaultValue(ITypeSymbol type, object? value)
@@ -332,43 +376,29 @@ public class ServiceFactorySourceGenerator : IIncrementalGenerator
                 return IsUsableType(array.ElementType, compilation);
             case INamedTypeSymbol named:
                 if (named.TypeKind is TypeKind.Error || named.IsRefLikeType || named.IsAnonymousType || named.IsUnboundGenericType ||
-                    HasBlockingAttribute(named) || compilation.IsSymbolAccessibleWithin(named, compilation.Assembly) is false) return false;
+                    HasBlockingAttribute(named) || compilation.IsSymbolAccessibleWithin(named, compilation.Assembly) is false ||
+                    HasStaticAbstractMembers(named)) return false;
 
+                // a type nested in a generic one carries the outer type's arguments too: Owner<T>.Service names T
                 for (var current = named; current is not null; current = current.ContainingType)
                 {
-                    if (current.IsFileLocal) return false;
+                    if (current.IsFileLocal || current.TypeArguments.All(t => IsUsableType(t, compilation)) is false) return false;
                 }
 
-                return named.TypeArguments.All(t => IsUsableType(t, compilation));
+                return true;
             default:
                 // type parameters, pointers, function pointers, dynamic
                 return false;
         }
     }
 
-    /// <summary>
-    /// What makes a call from the generated code fail or warn where the container's reflection doesn't: an obsolete error,
-    /// an experimental API, or an API that warns under trimming or AOT.
-    /// </summary>
-    private static bool HasBlockingAttribute(ISymbol symbol)
-    {
-        for (var current = symbol; current is not null and not INamespaceSymbol; current = current.ContainingSymbol)
-        {
-            foreach (var attribute in current.GetAttributes())
-            {
-                switch (attribute.AttributeClass?.ToDisplayString())
-                {
-                    case "System.ObsoleteAttribute" when attribute.ConstructorArguments.Length > 1 && attribute.ConstructorArguments[1].Value is true:
-                    case "System.Diagnostics.CodeAnalysis.ExperimentalAttribute":
-                    case "System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute":
-                    case "System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute":
-                    case "System.Diagnostics.CodeAnalysis.RequiresAssemblyFilesAttribute":
-                        return true;
-                }
-            }
-        }
+    private static bool HasBlockingAttribute(ISymbol symbol) => BitSourceGeneratorUtil.HasBlockingAttribute(symbol);
 
-        return symbol.ContainingAssembly?.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "System.Diagnostics.CodeAnalysis.ExperimentalAttribute") is true;
+    // an interface with a static abstract member (INamed, IParsable<int>) can't be a type argument of the helpers here (CS8920)
+    private static bool HasStaticAbstractMembers(INamedTypeSymbol type)
+    {
+        return type.TypeKind is TypeKind.Interface &&
+               new[] { type }.Concat(type.AllInterfaces).Any(i => i.GetMembers().Any(m => m.IsStatic && m.IsAbstract));
     }
 
     private static bool HasRequiredMembers(INamedTypeSymbol type)
@@ -404,66 +434,42 @@ public class ServiceFactorySourceGenerator : IIncrementalGenerator
         return false;
     }
 
-    private static void Execute(SourceProductionContext spc, ImmutableArray<ServiceRegistration> registrations, bool interceptorsEnabled)
+    private static void Execute(SourceProductionContext spc, ImmutableArray<ServiceRegistration> registrations, bool isEnabled)
     {
-        if (interceptorsEnabled is false || registrations.IsEmpty) return;
+        if (isEnabled is false || registrations.IsEmpty) return;
 
-        var interceptors = new StringBuilder();
-        var usesValueTypeDefault = false;
-        var index = 0;
+        var members = new StringBuilder();
+        var usedNames = new HashSet<string>(StringComparer.Ordinal);
+        var factoryNames = new Dictionary<(string ServiceType, string ImplementationType, string Lifetime), string>();
+        var usesKeys = false;
 
         foreach (var group in registrations
                      .GroupBy(r => (r.MethodName, r.IsSelf, r.ServiceType, r.ImplementationType))
                      .OrderBy(g => g.Key.MethodName, StringComparer.Ordinal)
+                     .ThenBy(g => g.Key.IsSelf)
                      .ThenBy(g => g.Key.ServiceType, StringComparer.Ordinal)
                      .ThenBy(g => g.Key.ImplementationType, StringComparer.Ordinal))
         {
             var registration = group.First();
-            usesValueTypeDefault |= registration.UsesValueTypeDefault;
+            usesKeys |= registration.UsesKeys;
 
-            foreach (var call in group.OrderBy(r => r.LocationDisplay, StringComparer.Ordinal))
+            if (factoryNames.TryGetValue((registration.ServiceType, registration.ImplementationType, registration.Lifetime), out var factory) is false)
             {
-                interceptors.AppendLine($"        [global::System.Runtime.CompilerServices.InterceptsLocation({call.LocationVersion}, {SymbolDisplay.FormatLiteral(call.LocationData, quote: true)})] // {call.LocationDisplay}");
+                factory = UniqueName("Create", $"{registration.ServiceType}|{registration.ImplementationType}|{registration.Lifetime}", usedNames);
+                factoryNames.Add((registration.ServiceType, registration.ImplementationType, registration.Lifetime), factory);
+                AppendFactory(members, factory, registration);
             }
 
-            var factory = registration.Arguments.Length == 0
-                ? $"static sp => new {registration.ImplementationType}()"
-                : $"static sp => new {registration.ImplementationType}({string.Join(",", registration.Arguments.Select(a => $"\n                {a}"))})";
-
-            var serviceCollection = $"{DependencyInjectionNamespace}.IServiceCollection";
-
-            if (registration.IsTryAdd)
+            foreach (var call in group.OrderBy(r => r.LocationDisplay, StringComparer.Ordinal).ThenBy(r => r.LocationData, StringComparer.Ordinal))
             {
-                var registrationCall = registration.IsSelf
-                    ? $"{DependencyInjectionNamespace}.Extensions.ServiceCollectionDescriptorExtensions.{registration.MethodName}<{registration.ServiceType}>(services, {factory})"
-                    // the descriptor's factory returns the implementation type, as ServiceDescriptor.Describe(..., implementationType) names it
-                    : $"{DependencyInjectionNamespace}.Extensions.ServiceCollectionDescriptorExtensions.TryAdd(services, {DependencyInjectionNamespace}.ServiceDescriptor.{registration.Lifetime}<{registration.ServiceType}, {registration.ImplementationType}>({factory}))";
-
-                interceptors.AppendLine($"        public static void {registration.MethodName}{index}(this {serviceCollection} services)");
-                interceptors.AppendLine("        {");
-                interceptors.AppendLine($"            {registrationCall};");
-                interceptors.AppendLine("        }");
-            }
-            else
-            {
-                var typeArguments = registration.IsSelf ? registration.ServiceType : $"{registration.ServiceType}, {registration.ImplementationType}";
-
-                interceptors.AppendLine($"        public static {serviceCollection} {registration.MethodName}{index}(this {serviceCollection} services)");
-                interceptors.AppendLine("        {");
-                interceptors.AppendLine($"            return {DependencyInjectionNamespace}.ServiceCollectionServiceExtensions.{registration.MethodName}<{typeArguments}>(services, {factory});");
-                interceptors.AppendLine("        }");
+                members.AppendLine($"        [global::System.Runtime.CompilerServices.InterceptsLocation({call.LocationVersion}, {SymbolDisplay.FormatLiteral(call.LocationData, quote: true)})] // {call.LocationDisplay}");
             }
 
-            interceptors.AppendLine();
-            index++;
-        }
-
-        if (usesValueTypeDefault)
-        {
-            interceptors.AppendLine("        private static T GetServiceOrDefault<T>(global::System.IServiceProvider sp, T defaultValue) where T : struct");
-            interceptors.AppendLine("        {");
-            interceptors.AppendLine("            return sp.GetService(typeof(T)) is T service ? service : defaultValue;");
-            interceptors.AppendLine("        }");
+            // named after what it registers rather than numbered, so a registration added to the project leaves the names
+            // of the others, and hot reload's view of them, as they were
+            var name = UniqueName(registration.MethodName, $"{registration.MethodName}|{registration.IsSelf}|{registration.ServiceType}|{registration.ImplementationType}", usedNames);
+            AppendInterceptor(members, name, factory, registration);
+            members.AppendLine();
         }
 
         var source = $@"// <auto-generated/>
@@ -488,11 +494,385 @@ namespace {InterceptorsNamespace}
     [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
     file static class ServiceFactoryInterceptors
     {{
-{interceptors.ToString().TrimEnd()}
+{members.ToString().TrimEnd()}
+
+{Helpers}{(usesKeys ? KeyedHelpers : string.Empty)}
     }}
 }}
 ";
 
         spc.AddSource("ServiceFactories.g.cs", SourceText.From(source, Encoding.UTF8));
     }
+
+    private static void AppendFactory(StringBuilder members, string name, ServiceRegistration registration)
+    {
+        members.AppendLine($"        private static {registration.ImplementationType} {name}(global::System.IServiceProvider sp)");
+        members.AppendLine("        {");
+
+        if (registration.Arguments.Length == 0)
+        {
+            members.AppendLine($"            return new {registration.ImplementationType}();");
+            members.AppendLine("        }");
+            members.AppendLine();
+            return;
+        }
+
+        // The container sees no further than a factory, so a constructor cycle through factories would recurse until the
+        // stack runs out; the guard throws the container's own exception instead. It goes by registration, not by service
+        // (a decorator that takes another registration of its own service type is no cycle), and it covers resolving the
+        // constructor's parameters only: what the constructor's body resolves is the constructor's business, as it is
+        // when the container calls it.
+        for (var i = 0; i < registration.ArgumentTypes.Length; i++)
+        {
+            members.AppendLine($"            {registration.ArgumentTypes[i]} argument{i};");
+        }
+
+        // the parameter being resolved, so only the root provider's refusal of that very service is put the container's way,
+        // and not one a constructor's body further down met
+        var tracksArgument = registration.Lifetime is "Singleton" or "Transient";
+        if (tracksArgument) members.AppendLine("            global::System.Type argumentType = null;");
+
+        members.AppendLine();
+        members.AppendLine($"            var depth = Enter(typeof({registration.ServiceType}), typeof({registration.ImplementationType}), sp);");
+        members.AppendLine("            try");
+        members.AppendLine("            {");
+
+        for (var i = 0; i < registration.Arguments.Length; i++)
+        {
+            if (tracksArgument) members.AppendLine($"                argumentType = typeof({registration.ArgumentTypes[i]});");
+            members.AppendLine($"                argument{i} = {registration.Arguments[i]};");
+        }
+
+        members.AppendLine("            }");
+
+        // ValidateScopes reads a registration by type up front and names what it finds; a factory meets the scoped service
+        // only as the root provider refuses it, and says it the way the container would have
+        switch (registration.Lifetime)
+        {
+            case "Singleton":
+                members.AppendLine("            catch (global::System.InvalidOperationException exception) when (ScopedFromRoot(exception, argumentType) is { } scoped)");
+                members.AppendLine("            {");
+                members.AppendLine($"                throw new global::System.InvalidOperationException($\"Cannot consume scoped service '{{ScopedItem(scoped, sp)}}' from singleton '{{typeof({registration.ServiceType})}}'.\", exception);");
+                members.AppendLine("            }");
+                break;
+            case "Transient":
+                members.AppendLine("            catch (global::System.InvalidOperationException exception) when (ScopedFromRoot(exception, argumentType) is { } scoped)");
+                members.AppendLine("            {");
+                members.AppendLine($"                throw new global::System.InvalidOperationException($\"Cannot resolve '{{typeof({registration.ServiceType})}}' from root provider because it requires scoped service '{{scoped}}'.\", exception);");
+                members.AppendLine("            }");
+                break;
+        }
+
+        members.AppendLine("            finally");
+        members.AppendLine("            {");
+        members.AppendLine("                Exit(depth);");
+        members.AppendLine("            }");
+        members.AppendLine();
+        members.AppendLine($"            return new {registration.ImplementationType}({string.Join(", ", Enumerable.Range(0, registration.Arguments.Length).Select(i => $"argument{i}"))});");
+        members.AppendLine("        }");
+        members.AppendLine();
+    }
+
+    private static void AppendInterceptor(StringBuilder members, string name, string factory, ServiceRegistration registration)
+    {
+        var serviceCollection = $"{DependencyInjectionNamespace}.IServiceCollection";
+        var typeArguments = registration.IsSelf ? registration.ServiceType : $"{registration.ServiceType}, {registration.ImplementationType}";
+        var original = registration.IsTryAdd
+            ? $"{DependencyInjectionNamespace}.Extensions.ServiceCollectionDescriptorExtensions.{registration.MethodName}<{typeArguments}>(services)"
+            : $"{DependencyInjectionNamespace}.ServiceCollectionServiceExtensions.{registration.MethodName}<{typeArguments}>(services)";
+
+        if (registration.IsTryAdd)
+        {
+            var withFactory = registration.IsSelf
+                ? $"{DependencyInjectionNamespace}.Extensions.ServiceCollectionDescriptorExtensions.{registration.MethodName}<{registration.ServiceType}>(services, {factory})"
+                // the descriptor's factory returns the implementation type, as ServiceDescriptor.Describe(..., implementationType) names it
+                : $"{DependencyInjectionNamespace}.Extensions.ServiceCollectionDescriptorExtensions.TryAdd(services, {DependencyInjectionNamespace}.ServiceDescriptor.{registration.Lifetime}<{registration.ServiceType}, {registration.ImplementationType}>({factory}))";
+
+            members.AppendLine($"        public static void {name}(this {serviceCollection} services)");
+            members.AppendLine("        {");
+            members.AppendLine("            if (UsesFactories())");
+            members.AppendLine("            {");
+            members.AppendLine($"                {withFactory};");
+            members.AppendLine("            }");
+            members.AppendLine("            else");
+            members.AppendLine("            {");
+            members.AppendLine($"                {original};");
+            members.AppendLine("            }");
+            members.AppendLine("        }");
+        }
+        else
+        {
+            members.AppendLine($"        public static {serviceCollection} {name}(this {serviceCollection} services)");
+            members.AppendLine("        {");
+            members.AppendLine("            return UsesFactories()");
+            members.AppendLine($"                ? {DependencyInjectionNamespace}.ServiceCollectionServiceExtensions.{registration.MethodName}<{typeArguments}>(services, {factory})");
+            members.AppendLine($"                : {original};");
+            members.AppendLine("        }");
+        }
+    }
+
+    /// <summary>
+    /// A name made of a prefix and a hash of what it stands for, which stays the same from one build to the next.
+    /// </summary>
+    private static string UniqueName(string prefix, string identity, HashSet<string> usedNames)
+    {
+        // FNV-1a: string.GetHashCode differs from one process to the next
+        var hash = 2166136261u;
+        foreach (var c in identity)
+        {
+            hash = unchecked((hash ^ c) * 16777619u);
+        }
+
+        var name = $"{prefix}_{hash.ToString("x8", CultureInfo.InvariantCulture)}";
+        for (var suffix = 2; usedNames.Add(name) is false; suffix++)
+        {
+            name = $"{prefix}_{hash.ToString("x8", CultureInfo.InvariantCulture)}_{suffix}";
+        }
+
+        return name;
+    }
+
+    private const string Helpers = @"        // Microsoft.Extensions.DependencyInjection builds services through reflection exactly when this holds, and compiles
+        // them otherwise: there the registration by type is kept, with what ValidateOnBuild and ImplementationType give.
+        private static bool UsesFactories()
+        {
+            return global::System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeCompiled is false ||
+                   (global::System.AppContext.TryGetSwitch(""Microsoft.Extensions.DependencyInjection.DisableDynamicEngine"", out var disabled) && disabled);
+        }
+
+        private static T Required<T>(global::System.IServiceProvider sp, global::System.Type implementationType)
+        {
+            var service = sp.GetService(typeof(T));
+            if (service is not null) return (T)service;
+
+            // registered, by a factory that returned null: the container hands the constructor that null
+            if (IsService(sp, typeof(T))) return default;
+
+            throw new global::System.InvalidOperationException($""Unable to resolve service for type '{typeof(T)}' while attempting to activate '{implementationType}'."");
+        }
+
+        private static T Optional<T>(global::System.IServiceProvider sp, T defaultValue)
+        {
+            var service = sp.GetService(typeof(T));
+            if (service is not null) return (T)service;
+
+            return IsService(sp, typeof(T)) ? default : defaultValue;
+        }
+
+        private static T OptionalOrDefault<T>(global::System.IServiceProvider sp)
+        {
+            return sp.GetService(typeof(T)) is { } service ? (T)service : default;
+        }
+
+        // The scoped service the root provider refused as it was asked for the argument, as its message names it, or as a
+        // factory under it said so; null for anything else, such as what a constructor's body resolved from the root.
+        private static string ScopedFromRoot(global::System.InvalidOperationException exception, global::System.Type argumentType)
+        {
+            const string resolve = ""Cannot resolve scoped service '"";
+            const string fromRoot = ""' from root provider."";
+            const string resolveService = ""Cannot resolve '"";
+            const string requires = ""' from root provider because it requires scoped service '"";
+
+            var message = exception.Message;
+            var argument = argumentType?.ToString();
+
+            if (message.StartsWith(resolve, global::System.StringComparison.Ordinal) && message.EndsWith(fromRoot, global::System.StringComparison.Ordinal))
+            {
+                var scoped = message.Substring(resolve.Length, message.Length - resolve.Length - fromRoot.Length);
+                return scoped == argument ? scoped : null;
+            }
+
+            var index = message.IndexOf(requires, global::System.StringComparison.Ordinal);
+
+            return message.StartsWith(resolveService, global::System.StringComparison.Ordinal) && index > resolveService.Length && message.EndsWith(""'."", global::System.StringComparison.Ordinal) &&
+                   message.Substring(resolveService.Length, index - resolveService.Length) == argument
+                ? message.Substring(index + requires.Length, message.Length - index - requires.Length - 2)
+                : null;
+        }
+
+        // A singleton's message names the service of an IEnumerable<T> that is scoped, as the container's scope validation
+        // reaches it from version 9 on; the root provider, and earlier versions, name the IEnumerable<T>.
+        private static string ScopedItem(string scoped, global::System.IServiceProvider sp)
+        {
+            const string enumerable = ""System.Collections.Generic.IEnumerable`1["";
+
+            var container = sp.GetType().Assembly.GetName();
+            if (container.Name != ""Microsoft.Extensions.DependencyInjection"" || container.Version is null || container.Version.Major < 9) return scoped;
+
+            return scoped.StartsWith(enumerable, global::System.StringComparison.Ordinal) && scoped.EndsWith(""]"", global::System.StringComparison.Ordinal)
+                ? scoped.Substring(enumerable.Length, scoped.Length - enumerable.Length - 1)
+                : scoped;
+        }
+
+        private static bool IsService(global::System.IServiceProvider sp, global::System.Type serviceType)
+        {
+            return sp.GetService(typeof(global::Microsoft.Extensions.DependencyInjection.IServiceProviderIsService)) is global::Microsoft.Extensions.DependencyInjection.IServiceProviderIsService isService &&
+                   isService.IsService(serviceType);
+        }
+
+        // the registrations whose factories are building on this thread, outermost first, with the provider each was built by
+        [global::System.ThreadStatic]
+        private static global::System.Collections.Generic.List<(global::System.Type Service, global::System.Type Implementation, global::System.IServiceProvider Provider)> resolving;
+
+        private static int Enter(global::System.Type serviceType, global::System.Type implementationType, global::System.IServiceProvider sp)
+        {
+            var chain = resolving ??= new global::System.Collections.Generic.List<(global::System.Type Service, global::System.Type Implementation, global::System.IServiceProvider Provider)>();
+
+            for (var index = 0; index < chain.Count; index++)
+            {
+                // a registration of another container, one a factory here builds and resolves from, is another chain
+                if (chain[index].Service != serviceType || chain[index].Implementation != implementationType || IsSameContainer(chain[index].Provider, sp) is false) continue;
+
+                // the container's message: the service, then the path from the outermost one, each service with its
+                // implementation when it differs
+                var path = new global::System.Text.StringBuilder();
+                for (var i = 0; i < chain.Count; i++)
+                {
+                    if (IsSameContainer(chain[i].Provider, sp) is false) continue;
+
+                    path.Append(Display(chain[i].Service));
+                    if (chain[i].Implementation != chain[i].Service) path.Append('(').Append(Display(chain[i].Implementation)).Append(')');
+                    path.Append("" -> "");
+                }
+
+                path.Append(Display(serviceType));
+
+                throw new global::System.InvalidOperationException($""A circular dependency was detected for the service of type '{Display(serviceType)}'.{(global::System.Environment.NewLine)}{path}"");
+            }
+
+            chain.Add((serviceType, implementationType, sp));
+            return chain.Count - 1;
+        }
+
+        // a scope and the root of one container share their IServiceScopeFactory, which is the root
+        private static bool IsSameContainer(global::System.IServiceProvider left, global::System.IServiceProvider right)
+        {
+            if (ReferenceEquals(left, right)) return true;
+
+            var scopeFactory = typeof(global::Microsoft.Extensions.DependencyInjection.IServiceScopeFactory);
+            return left.GetService(scopeFactory) is { } leftRoot && ReferenceEquals(leftRoot, right.GetService(scopeFactory));
+        }
+
+        private static void Exit(int depth)
+        {
+            resolving.RemoveRange(depth, resolving.Count - depth);
+        }
+
+        // as the container names a type (TypeNameHelper.GetTypeDisplayName): C# keywords for the built-in ones, + between a
+        // nested type and its container, generic arguments in angle brackets, an array's rank in commas
+        private static string Display(global::System.Type type)
+        {
+            var builder = new global::System.Text.StringBuilder();
+            AppendDisplay(builder, type);
+            return builder.ToString();
+        }
+
+        private static void AppendDisplay(global::System.Text.StringBuilder builder, global::System.Type type)
+        {
+            if (type.IsGenericType)
+            {
+                var arguments = type.GetGenericArguments();
+                AppendGenericDisplay(builder, type, arguments, arguments.Length);
+            }
+            else if (type.IsArray)
+            {
+                var element = type;
+                while (element.IsArray) element = element.GetElementType();
+                AppendDisplay(builder, element);
+
+                for (var array = type; array.IsArray; array = array.GetElementType())
+                {
+                    builder.Append('[').Append(',', array.GetArrayRank() - 1).Append(']');
+                }
+            }
+            else if (type == typeof(void)) builder.Append(""void"");
+            else if (type == typeof(bool)) builder.Append(""bool"");
+            else if (type == typeof(byte)) builder.Append(""byte"");
+            else if (type == typeof(char)) builder.Append(""char"");
+            else if (type == typeof(decimal)) builder.Append(""decimal"");
+            else if (type == typeof(double)) builder.Append(""double"");
+            else if (type == typeof(float)) builder.Append(""float"");
+            else if (type == typeof(int)) builder.Append(""int"");
+            else if (type == typeof(long)) builder.Append(""long"");
+            else if (type == typeof(object)) builder.Append(""object"");
+            else if (type == typeof(sbyte)) builder.Append(""sbyte"");
+            else if (type == typeof(short)) builder.Append(""short"");
+            else if (type == typeof(string)) builder.Append(""string"");
+            else if (type == typeof(uint)) builder.Append(""uint"");
+            else if (type == typeof(ulong)) builder.Append(""ulong"");
+            else if (type == typeof(ushort)) builder.Append(""ushort"");
+            else if (type.IsGenericParameter is false) builder.Append(type.FullName);
+        }
+
+        private static void AppendGenericDisplay(global::System.Text.StringBuilder builder, global::System.Type type, global::System.Type[] arguments, int length)
+        {
+            var offset = 0;
+
+            if (type.IsNested)
+            {
+                offset = type.DeclaringType.GetGenericArguments().Length;
+                AppendGenericDisplay(builder, type.DeclaringType, arguments, offset);
+                builder.Append('+');
+            }
+            else if (string.IsNullOrEmpty(type.Namespace) is false)
+            {
+                builder.Append(type.Namespace).Append('.');
+            }
+
+            var tick = type.Name.IndexOf('`');
+            if (tick <= 0)
+            {
+                builder.Append(type.Name);
+                return;
+            }
+
+            builder.Append(type.Name, 0, tick).Append('<');
+            for (var i = offset; i < length; i++)
+            {
+                AppendDisplay(builder, arguments[i]);
+                if (i + 1 == length) continue;
+
+                builder.Append(',');
+                if (arguments[i + 1].IsGenericParameter is false) builder.Append(' ');
+            }
+
+            builder.Append('>');
+        }";
+
+    private const string KeyedHelpers = @"
+
+        private static T RequiredKeyed<T>(global::System.IServiceProvider sp, object key, global::System.Type implementationType)
+        {
+            var service = Keyed(sp).GetKeyedService(typeof(T), key);
+            if (service is not null) return (T)service;
+
+            if (IsKeyedService(sp, typeof(T), key)) return default;
+
+            throw new global::System.InvalidOperationException($""Unable to resolve service for type '{typeof(T)}' while attempting to activate '{implementationType}'."");
+        }
+
+        private static T OptionalKeyed<T>(global::System.IServiceProvider sp, object key, T defaultValue)
+        {
+            var service = Keyed(sp).GetKeyedService(typeof(T), key);
+            if (service is not null) return (T)service;
+
+            return IsKeyedService(sp, typeof(T), key) ? default : defaultValue;
+        }
+
+        private static T OptionalKeyedOrDefault<T>(global::System.IServiceProvider sp, object key)
+        {
+            return Keyed(sp).GetKeyedService(typeof(T), key) is { } service ? (T)service : default;
+        }
+
+        private static global::Microsoft.Extensions.DependencyInjection.IKeyedServiceProvider Keyed(global::System.IServiceProvider sp)
+        {
+            return sp as global::Microsoft.Extensions.DependencyInjection.IKeyedServiceProvider ??
+                   throw new global::System.InvalidOperationException(""This service provider doesn't support keyed services."");
+        }
+
+        private static bool IsKeyedService(global::System.IServiceProvider sp, global::System.Type serviceType, object key)
+        {
+            return sp.GetService(typeof(global::Microsoft.Extensions.DependencyInjection.IServiceProviderIsKeyedService)) is global::Microsoft.Extensions.DependencyInjection.IServiceProviderIsKeyedService isKeyedService &&
+                   isKeyedService.IsKeyedService(serviceType, key);
+        }";
 }

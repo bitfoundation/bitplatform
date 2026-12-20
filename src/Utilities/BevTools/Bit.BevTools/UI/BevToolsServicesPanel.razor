@@ -45,9 +45,13 @@
                         <dt>Lifetime</dt><dd><span class="bev-chip bev-@BevToolsFmt.Lifetime(s.Lifetime)">@BevToolsFmt.Lifetime(s.Lifetime)</span></dd>
                         <dt>Implementation</dt><dd class="bev-mono">@(s.ImplementationType?.FullName ?? s.ImplementationName)</dd>
                         <dt>Registration</dt><dd>@s.RegistrationKind @(s.IsKeyed ? "(keyed)" : "") @(s.IsShadowed ? "— overridden by a later registration of the same type" : "") · #@s.Index in the collection</dd>
-                        <dt>Transitive deps</dt><dd>@s.SubtreeSize</dd>
+                        <dt>Transitive deps</dt><dd>@(s.HasInspectableConstructor ? s.SubtreeSize.ToString(System.Globalization.CultureInfo.InvariantCulture) : "not inspected")</dd>
                     </dl>
-                    @if (s.RegistrationKind != "Type")
+                    @if (s.IsGeneratedFactory)
+                    {
+                        <div class="bev-muted">Built by a factory Bit.SourceGenerators wrote for a registration by type: its dependencies are those of the constructor it calls.</div>
+                    }
+                    else if (s.HasInspectableConstructor is false)
                     {
                         <div class="bev-muted">Dependencies of factory/instance registrations cannot be inspected without executing them.</div>
                     }
@@ -56,7 +60,11 @@
             <div class="bev-section">
                 <div class="bev-section-title">Dependency tree</div>
                 <div class="bev-section-body">
-                    @if (s.Dependencies.Count == 0 && s.UnresolvedDependencies.Count == 0)
+                    @if (s.HasInspectableConstructor is false)
+                    {
+                        <div class="bev-muted">Unknown: a factory or an instance is not looked into.</div>
+                    }
+                    else if (s.Dependencies.Count == 0 && s.UnresolvedDependencies.Count == 0)
                     {
                         <div class="bev-muted">No constructor dependencies.</div>
                     }

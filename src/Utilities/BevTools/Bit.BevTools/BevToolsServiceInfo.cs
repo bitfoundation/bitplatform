@@ -19,13 +19,22 @@ public sealed class BevToolsServiceInfo
     /// <summary>"Type", "Factory" or "Instance".</summary>
     public required string RegistrationKind { get; init; }
 
+    /// <summary>
+    /// A factory Bit.SourceGenerators wrote for a registration by type, which calls the one public constructor of
+    /// <see cref="ImplementationType"/>: its dependencies are read from that constructor, as for a "Type" registration.
+    /// </summary>
+    public bool IsGeneratedFactory { get; init; }
+
+    /// <summary>Whether <see cref="Dependencies"/> come from the constructor the container calls, rather than being unknown.</summary>
+    public bool HasInspectableConstructor => RegistrationKind == "Type" || IsGeneratedFactory;
+
     public bool IsKeyed { get; init; }
 
     public string? Namespace { get; init; }
 
     public bool IsFramework { get; init; }
 
-    /// <summary>Constructor dependencies of the implementation type (only resolvable for type registrations).</summary>
+    /// <summary>Constructor dependencies of the implementation type (only resolvable when <see cref="HasInspectableConstructor"/>).</summary>
     public List<BevToolsServiceInfo> Dependencies { get; } = [];
 
     public List<string> UnresolvedDependencies { get; } = [];

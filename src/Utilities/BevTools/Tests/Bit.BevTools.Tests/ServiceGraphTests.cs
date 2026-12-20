@@ -29,6 +29,37 @@ public class ServiceGraphTests
         public A A { get; } = a;
     }
 
+    private static class LookalikeServiceFactoryInterceptors
+    {
+        public static Repo Create_0(IServiceProvider sp) => new();
+    }
+
+    [TestMethod]
+    public void A_generated_factory_is_read_from_the_constructor_it_calls_and_any_other_factory_stays_unknown()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<IRepo, Repo>();
+        services.AddScoped<ScopedThing>(Bit.SourceGenerators.Generated.FakeServiceFactoryInterceptors.Create_0);
+        services.AddScoped<Repo>(LookalikeServiceFactoryInterceptors.Create_0);
+        services.AddSingleton<Captor>(sp => new Captor(sp.GetRequiredService<ScopedThing>()));
+        var graph = BevToolsServiceGraph.Build(services);
+
+        var thing = graph.Services.Single(s => s.ServiceType == typeof(ScopedThing));
+        Assert.IsTrue(thing.IsGeneratedFactory);
+        Assert.IsTrue(thing.HasInspectableConstructor);
+        Assert.AreEqual(typeof(ScopedThing), thing.ImplementationType);
+        Assert.AreEqual("ScopedThing (generated factory)", thing.ImplementationName);
+        Assert.ContainsSingle(d => d.ServiceType == typeof(IRepo), thing.Dependencies);
+
+        // the same shape in an application's own namespace is the application's factory, not looked into
+        Assert.IsFalse(graph.Services.Single(s => s.ServiceType == typeof(Repo)).IsGeneratedFactory);
+
+        var captor = graph.Services.Single(s => s.ServiceType == typeof(Captor));
+        Assert.IsFalse(captor.IsGeneratedFactory);
+        Assert.IsFalse(captor.HasInspectableConstructor);
+        Assert.IsEmpty(captor.Dependencies);
+    }
+
     [TestMethod]
     public void Builds_dependencies_and_consumers_from_constructors()
     {

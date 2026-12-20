@@ -34,6 +34,7 @@ public sealed class BevToolsServiceGraph
         {
             Type? implementationType = null;
             string kind;
+            var isGeneratedFactory = false;
             if (descriptor.IsKeyedService)
             {
                 implementationType = descriptor.KeyedImplementationType;
@@ -43,6 +44,12 @@ public sealed class BevToolsServiceGraph
             {
                 implementationType = descriptor.ImplementationType;
                 kind = descriptor.ImplementationInstance is not null ? "Instance" : descriptor.ImplementationFactory is not null ? "Factory" : "Type";
+
+                if (kind == "Factory" && BevToolsGeneratedServiceFactory.ImplementationOf(descriptor.ImplementationFactory) is { } generated)
+                {
+                    implementationType = generated;
+                    isGeneratedFactory = true;
+                }
             }
 
             if (kind == "Instance")
@@ -59,8 +66,9 @@ public sealed class BevToolsServiceGraph
                 ServiceTypeName = BevToolsTypeNames.Short(serviceType),
                 Lifetime = descriptor.Lifetime,
                 ImplementationType = implementationType,
-                ImplementationName = implementationType is null ? kind.ToLowerInvariant() : BevToolsTypeNames.Short(implementationType) + (kind == "Type" ? "" : " (" + kind.ToLowerInvariant() + ")"),
+                ImplementationName = implementationType is null ? kind.ToLowerInvariant() : BevToolsTypeNames.Short(implementationType) + (kind == "Type" ? "" : isGeneratedFactory ? " (generated factory)" : " (" + kind.ToLowerInvariant() + ")"),
                 RegistrationKind = kind,
+                IsGeneratedFactory = isGeneratedFactory,
                 IsKeyed = descriptor.IsKeyedService,
                 Namespace = ns,
                 IsFramework = ns.StartsWith("Microsoft.", StringComparison.Ordinal) || ns.StartsWith("System.", StringComparison.Ordinal),
@@ -85,7 +93,7 @@ public sealed class BevToolsServiceGraph
 
         foreach (var service in services)
         {
-            if (service.RegistrationKind != "Type" || service.ImplementationType is null || service.IsKeyed)
+            if (service.HasInspectableConstructor is false || service.ImplementationType is null || service.IsKeyed)
             {
                 continue;
             }
@@ -127,7 +135,7 @@ public sealed class BevToolsServiceGraph
     /// Choosing the greediest constructor outright produced dependency edges that never exist at runtime, and those
     /// edges fed an <c>Error</c>-severity captive-dependency finding — a false alarm is worse than a missing one.
     /// </summary>
-    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "The type is a ServiceDescriptor's ImplementationType, whose public constructors trimming keeps.")]
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "The type is a ServiceDescriptor's ImplementationType, whose public constructors trimming keeps, or the type a generated factory constructs, whose one public constructor that factory calls.")]
     private static ConstructorInfo? PickConstructor(Type type, Dictionary<Type, BevToolsServiceInfo> byType)
     {
         if (type.IsAbstract || type.IsInterface || type.IsGenericTypeDefinition)

@@ -166,7 +166,7 @@ BevTools ships for .NET 10 and 11.
 | Information | Status | How / why |
 |---|---|---|
 | Registrations, lifetimes, implementation, keyed | Available | `IServiceCollection` captured at `AddBitBevToolsServices` time (enumerated lazily, so later registrations appear). |
-| Constructor dependencies, consumers, cycles, captive dependencies, large graphs | Available | Static analysis of implementation constructors. Factory/instance registrations have no visible dependencies. |
+| Constructor dependencies, consumers, cycles, captive dependencies, large graphs | Available | Static analysis of implementation constructors. Factory/instance registrations have no visible dependencies, and say so (their dependencies and transitive count read *unknown*), except a factory Bit.SourceGenerators wrote for a registration by type (`IsGeneratedFactory`), which calls the implementation's one public constructor and is read from it. |
 | Runtime resolutions | N/A | The container has no resolution events. |
 | Instance values | N/A | Never read (configuration/secrets). |
 
