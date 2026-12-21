@@ -1318,22 +1318,57 @@ describe('a request naming another version of a cached asset', () => {
     });
 
     // dotnet.js imports dotnet.native.js and dotnet.runtime.js with the query of the URL it was
-    // loaded from: when the worker answered it, that is the worker's own `?v=` of dotnet.js.
-    it("serves the cache for a v that is another asset's hash, and still not for another version", async () => {
-        const dotnet = { url: '_framework/dotnet.js', hash: `sha256-${sha256('dotnet.js')}` };
-        const runtime = { url: '_framework/dotnet.runtime.er77secmon.js', hash: `sha256-${OLD}` };
-        const sw = await bootCached({ assets: [dotnet, runtime], cacheKey: `${ORIGIN}/${runtime.url}.${runtime.hash}` });
-        const dotnetQuery = new URL(sw.fn('createNewAssetRequest')({ reqUrl: `${ORIGIN}/${dotnet.url}`, hash: dotnet.hash }).url).search;
+    // loaded from: when the worker answered it, that is the worker's own `?v=` of dotnet.js, and
+    // the import's referrer is that dotnet.js URL.
+    const DOTNET = { url: '_framework/dotnet.js', hash: `sha256-${sha256('dotnet.js')}` };
+    const RUNTIME = { url: '_framework/dotnet.runtime.er77secmon.js', hash: `sha256-${OLD}` };
+    const RUNTIME_KEY = `${ORIGIN}/${RUNTIME.url}.${RUNTIME.hash}`;
+    const fromLoader = (module, query, loader = DOTNET) => ({ url: `${ORIGIN}/${module.url}${query}`, referrer: `${ORIGIN}/${loader.url}${query}` });
 
-        for (const url of [`${ORIGIN}/${runtime.url}${dotnetQuery}`, `${ORIGIN}/${runtime.url}?v=sha256-${sha256('dotnet.js')}`]) {
-            const { response } = await sw.fetchEvent({ url });
+    it("serves the cache for a JS module dotnet.js imports with its own v, and still not for another version", async () => {
+        const sw = await bootCached({ assets: [DOTNET, RUNTIME], cacheKey: RUNTIME_KEY });
+        const dotnetQuery = new URL(sw.fn('createNewAssetRequest')({ reqUrl: `${ORIGIN}/${DOTNET.url}`, hash: DOTNET.hash }).url).search;
+
+        for (const query of [dotnetQuery, `?v=sha256-${sha256('dotnet.js')}`]) {
+            const { response } = await sw.fetchEvent(fromLoader(RUNTIME, query));
             expect(decodeBody(response)).toBe('cached bytes');
         }
         expect(sw.fetchLog.length).toBe(0);
 
-        const other = await sw.fetchEvent({ url: `${ORIGIN}/${runtime.url}?v=sha256-${base64Url(NEW)}` });
+        const other = await sw.fetchEvent(fromLoader(RUNTIME, `?v=sha256-${base64Url(NEW)}`));
         expect(decodeBody(other.response)).toBe('network bytes');
         expect(sw.fetchLog.length).toBe(1);
+    });
+
+    // Server markup can write the same `v` for a newer deployment's file whose bytes are those of
+    // the dotnet.js the worker holds: without dotnet.js as the referrer, nothing says dotnet.js
+    // passed the query on, so the request keeps naming a version.
+    it("goes to the network for dotnet.js's v when dotnet.js did not pass it on", async () => {
+        const sw = await bootCached({ assets: [DOTNET, RUNTIME], cacheKey: RUNTIME_KEY });
+        const query = `?v=sha256-${base64Url(sha256('dotnet.js'))}`;
+        const requests = [
+            { url: `${ORIGIN}/${RUNTIME.url}${query}` },                                          // no referrer
+            { url: `${ORIGIN}/${RUNTIME.url}${query}`, referrer: `${ORIGIN}/index.html` },         // the page
+            { url: `${ORIGIN}/${RUNTIME.url}${query}`, referrer: `${ORIGIN}/${DOTNET.url}` },       // dotnet.js without that query
+            { url: `${ORIGIN}/${RUNTIME.url}${query}`, referrer: `${ORIGIN}/app.js${query}` },      // another module
+        ];
+
+        for (const request of requests) {
+            const { response } = await sw.fetchEvent(request);
+            expect(decodeBody(response)).toBe('network bytes');
+        }
+        expect(sw.fetchLog.length).toBe(requests.length);
+    });
+
+    // The request names no version of the module, so a response fetched for it is not written under
+    // the version the cache key names: during a deployment overlap it can be another version's bytes.
+    it("does not cache the answer to a request with dotnet.js's v that missed the cache (active)", async () => {
+        const sw = boot({ assets: [DOTNET, RUNTIME], fetchHandler: async () => new FakeResponse('newer bytes', { status: 200 }) });
+
+        const { response } = await sw.fetchEvent(fromLoader(RUNTIME, `?v=sha256-${base64Url(sha256('dotnet.js'))}`));
+        expect(decodeBody(response)).toBe('newer bytes');
+        expect(sw.fetchLog.length).toBe(1);
+        expect(sw.caches.snapshot()[ASSET_CACHE] || []).not.toContain(RUNTIME_KEY);
     });
 
     // A new deployment can give a file the content, and so the hash, of another asset: that `v`
@@ -1349,11 +1384,10 @@ describe('a request naming another version of a cached asset', () => {
     });
 
     it("goes to the network for an asset other than a JS module whose v is dotnet.js's hash", async () => {
-        const dotnet = { url: '_framework/dotnet.js', hash: `sha256-${sha256('dotnet.js')}` };
         const favicon = { url: 'favicon.png', hash: `sha256-${OLD}` };
-        const sw = await bootCached({ assets: [dotnet, favicon], cacheKey: `${ORIGIN}/${favicon.url}.${favicon.hash}` });
+        const sw = await bootCached({ assets: [DOTNET, favicon], cacheKey: `${ORIGIN}/${favicon.url}.${favicon.hash}` });
 
-        const { response } = await sw.fetchEvent({ url: `${ORIGIN}/${favicon.url}?v=sha256-${base64Url(sha256('dotnet.js'))}` });
+        const { response } = await sw.fetchEvent(fromLoader(favicon, `?v=sha256-${base64Url(sha256('dotnet.js'))}`));
         expect(decodeBody(response)).toBe('network bytes');
         expect(sw.fetchLog.length).toBe(1);
     });
@@ -1363,17 +1397,17 @@ describe('a request naming another version of a cached asset', () => {
         const native = { url: '_framework/dotnet.native.js', hash: `sha256-${OLD}` };
         const sw = await bootCached({ assets: [runtime, native], cacheKey: `${ORIGIN}/${native.url}.${native.hash}` });
 
-        const { response } = await sw.fetchEvent({ url: `${ORIGIN}/${native.url}?v=sha256-${base64Url(sha256('dotnet.runtime.js'))}` });
+        const { response } = await sw.fetchEvent(fromLoader(native, `?v=sha256-${base64Url(sha256('dotnet.runtime.js'))}`, runtime));
         expect(decodeBody(response)).toBe('network bytes');
         expect(sw.fetchLog.length).toBe(1);
     });
 
-    it("serves the cache for a JS module whose v is a fingerprinted dotnet.js's hash", async () => {
+    it("serves the cache for a JS module a fingerprinted dotnet.js imports with its v", async () => {
         const dotnet = { url: '_framework/dotnet.k3x9q2mzpl.js', hash: `sha256-${sha256('dotnet.js')}` };
         const native = { url: '_framework/dotnet.native.8f2bd1c7xq.js', hash: `sha256-${OLD}` };
         const sw = await bootCached({ assets: [dotnet, native], cacheKey: `${ORIGIN}/${native.url}.${native.hash}` });
 
-        const { response } = await sw.fetchEvent({ url: `${ORIGIN}/${native.url}?v=sha256-${base64Url(sha256('dotnet.js'))}` });
+        const { response } = await sw.fetchEvent(fromLoader(native, `?v=sha256-${base64Url(sha256('dotnet.js'))}`, dotnet));
         expect(decodeBody(response)).toBe('cached bytes');
         expect(sw.fetchLog.length).toBe(0);
     });
