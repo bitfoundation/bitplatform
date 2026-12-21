@@ -5,7 +5,7 @@ namespace Bit.Borm;
 public partial class BormReview
 {
     /// <summary>The form whose answers are shown.</summary>
-    [Parameter, EditorRequired] public BormState State { get; set; } = default!;
+    [Parameter] public BormState State { get; set; } = default!;
 
     /// <summary>A step to leave out — the one the review itself sits on.</summary>
     [Parameter] public BormStep? ExcludeStep { get; set; }

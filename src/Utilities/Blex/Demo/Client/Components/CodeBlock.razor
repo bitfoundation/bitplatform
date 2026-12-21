@@ -20,7 +20,7 @@
 
 @code {
     /// <summary>The snippet to render. Trailing whitespace is trimmed.</summary>
-    [Parameter, EditorRequired] public string Code { get; set; } = "";
+    [Parameter] public string Code { get; set; } = "";
 
     /// <summary>Language token understood by <see cref="CodeHighlighter"/>.</summary>
     [Parameter] public string Language { get; set; } = "csharp";

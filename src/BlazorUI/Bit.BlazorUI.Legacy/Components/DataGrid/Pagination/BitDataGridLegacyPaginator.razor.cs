@@ -50,7 +50,7 @@ public partial class BitDataGridLegacyPaginator : IDisposable
     /// <summary>
     /// Specifies the associated <see cref="BitDataGridLegacyPaginationState"/>. This parameter is required.
     /// </summary>
-    [Parameter, EditorRequired] public BitDataGridLegacyPaginationState Value { get; set; } = default!;
+    [Parameter] public BitDataGridLegacyPaginationState Value { get; set; } = default!;
 
     /// <summary>
     /// Constructs an instance of <see cref="BitDataGridLegacyPaginator" />.

@@ -22,6 +22,7 @@ internal enum BitDataGridTreeStep { Over, Into, Stop }
 public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TItem> : BitComponentBase
 {
     [Inject] private IJSRuntime JS { get; set; } = default!;
+    [Inject] private IServiceProvider _serviceProvider { get; set; } = default!;
 
     /// <summary>
     /// The params object a <see cref="BitParams"/> ancestor shares with every BitDataGrid below it, whose values apply
@@ -938,8 +939,10 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         _columnSlotsCache = null;
     }
     internal IReadOnlyList<BitDataGridSortDescriptor> Sorts => _sorts;
+    // One data mode at a time, whatever the parameters name: OnRead wins over OnLoadMore, and either remote callback
+    // over a tree (tree data comes through Items) - the misuse is reported once, never thrown.
     internal bool IsServerMode => OnRead is not null;
-    internal bool IsInfiniteMode => OnLoadMore is not null;
+    internal bool IsInfiniteMode => OnLoadMore is not null && OnRead is null;
     /// <summary>Items is an <see cref="IQueryable{T}"/> the grid works the view out of. It decides what the grid offers
     /// (which columns sort, whether rows group or reorder), the same on every runtime, so a Native AOT app offers what
     /// the JIT build it was developed with does; <see cref="IsQueryableMode"/> decides how the view is worked out.</summary>
@@ -948,8 +951,9 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// provider (e.g. EF Core → SQL) instead of in memory. Where code cannot be generated at run time (Native AOT) the
     /// queryable is enumerated and processed in memory instead.</summary>
     internal bool IsQueryableMode => RuntimeFeature.IsDynamicCodeSupported && IsQueryableSource;
-    internal bool IsTreeMode => ChildrenSelector is not null || IsLazyTreeMode;
-    private bool IsLazyTreeMode => ChildrenProvider is not null || OnLoadChildren is not null;
+    internal bool IsTreeMode => OnRead is null && OnLoadMore is null && (ChildrenSelector is not null || IsLazyTreeMode);
+    // ChildrenSelector wins over the lazy sources when more than one children source is given.
+    private bool IsLazyTreeMode => ChildrenSelector is null && (ChildrenProvider is not null || OnLoadChildren is not null);
     internal bool IsEditing(TItem item) => _editItem is not null && KeyEquals(_editItem, item);
     internal bool IsRowSelected(TItem item) => _selected.Contains(item);
     /// <summary>Total number of rows in the current (filtered) view; the provider-reported total in
@@ -1123,24 +1127,32 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// Without this the registry keeps the stale key and sort/filter/group lookups - which resolve
     /// columns by id - would no longer find the column. Active descriptors are migrated to the new id.
     /// </summary>
-    internal void UpdateColumnRegistration(BitDataGridColumn<TItem> column, string oldId)
+    /// <returns>
+    /// <c>false</c> when the new id already belongs to another column: the column is then unregistered, the way
+    /// <see cref="AddColumn"/> never registers a duplicate, and joins the grid again once its id is unique.
+    /// </returns>
+    internal bool UpdateColumnRegistration(BitDataGridColumn<TItem> column, string oldId)
     {
-        if (oldId == column.Id) return;
+        if (oldId == column.Id) return true;
 
         // Only re-key a column that is actually registered. AddColumn skips a duplicate-id registration
         // without adding the column to _columns; if such a skipped column later changes its id, re-keying
         // here would insert an unregistered column into _columnsById and desync it from _columns.
-        if (!_columns.Contains(column)) return;
+        if (!_columns.Contains(column)) return true;
 
         // Reject the rename if the new id already belongs to a different live column. Overwriting the
-        // registry entry would shadow that column and desync _columnsById from _columns. Unlike AddColumn
-        // (where a duplicate column is simply never registered), the column here is already registered and
-        // its Id has already changed, so silently returning would leave it partially updated (registered
-        // under its old key while reporting the new id). Surface the collision as an error instead.
+        // registry entry would shadow that column and desync _columnsById from _columns, and keeping it under
+        // its old key would leave it partially updated (registered under one id while reporting another). The
+        // column leaves the grid instead - as a duplicate column is never registered by AddColumn - and the
+        // developer is told; a grid never throws over its columns.
         if (_columnsById.TryGetValue(column.Id, out var clash) && !ReferenceEquals(clash, column))
-            throw new InvalidOperationException(
-                $"Cannot change a {nameof(BitDataGridColumn<TItem>)}'s id to '{column.Id}' because another " +
-                $"column is already registered under that id. Column ids (ColumnId/Field) must be unique.");
+        {
+            BitDiagnostics.ReportMisuse(_serviceProvider, GetType(),
+                $"A column's id changed to '{column.Id}', which another column already has; the column is left out " +
+                $"until its id is unique. Column ids (ColumnId/Field) must be unique.");
+            RemoveColumn(column);
+            return false;
+        }
 
         if (_columnsById.TryGetValue(oldId, out var existing) && ReferenceEquals(existing, column))
             _columnsById.Remove(oldId);
@@ -1169,6 +1181,44 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         // orders by: its sort goes rather than travel under that id.
         if (DropSortWithoutKey(column)) InvokeAsync(RefreshWithoutDroppedSortAsync);
         else InvokeAsync(RefreshAsync);
+
+        return true;
+    }
+
+    // The conflicting data sources reported so far, so each is reported once rather than on every parameter set.
+    private bool _reportedRemoteModes;
+    private bool _reportedTreeWithRemote;
+    private bool _reportedChildrenSources;
+    private bool _reportedShortTotal;
+
+    private void ReportConflictingDataModes()
+    {
+        if (OnRead is not null && OnLoadMore is not null && !_reportedRemoteModes)
+        {
+            _reportedRemoteModes = true;
+            BitDiagnostics.ReportMisuse(_serviceProvider, GetType(),
+                $"{nameof(OnRead)} (server mode) and {nameof(OnLoadMore)} (infinite-scrolling mode) are both set; " +
+                $"the grid reads through {nameof(OnRead)} and ignores {nameof(OnLoadMore)}. Provide only one data callback.");
+        }
+
+        var childrenSources = (ChildrenSelector is null ? 0 : 1) + (ChildrenProvider is null ? 0 : 1) + (OnLoadChildren is null ? 0 : 1);
+
+        if (childrenSources > 0 && (OnRead is not null || OnLoadMore is not null) && !_reportedTreeWithRemote)
+        {
+            _reportedTreeWithRemote = true;
+            BitDiagnostics.ReportMisuse(_serviceProvider, GetType(),
+                $"Tree mode ({nameof(ChildrenSelector)}/{nameof(ChildrenProvider)}/{nameof(OnLoadChildren)}) cannot be combined with " +
+                $"{nameof(OnRead)} or {nameof(OnLoadMore)}; the grid reads through the remote callback and shows no tree. " +
+                $"Tree data must be provided through {nameof(Items)}.");
+        }
+
+        if (childrenSources > 1 && !_reportedChildrenSources)
+        {
+            _reportedChildrenSources = true;
+            BitDiagnostics.ReportMisuse(_serviceProvider, GetType(),
+                $"Only one of {nameof(ChildrenSelector)}, {nameof(ChildrenProvider)} and {nameof(OnLoadChildren)} can be used at a time; " +
+                $"the grid uses {(ChildrenSelector is not null ? nameof(ChildrenSelector) : nameof(OnLoadChildren))} and ignores the rest.");
+        }
     }
 
     // ------------------------------------------------------- Lifecycle
@@ -1187,36 +1237,13 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         if (!OnViewChange.HasDelegate) _lastViewItems = null;
         else if (_lastViewItems is null) _viewMayHaveChanged = true;
 
-        // Server mode (OnRead) and infinite-scrolling mode (OnLoadMore) drive paging, total count and
-        // ARIA state in mutually exclusive ways. Allowing both would let RefreshAsync behave like
-        // infinite loading while TotalCount/TotalPages still report server paging, so reject the
-        // ambiguous configuration up-front and force callers to pick a single data mode.
-        if (OnRead is not null && OnLoadMore is not null)
-        {
-            throw new InvalidOperationException(
-                $"{nameof(BitDataGrid<TItem>)} cannot use both {nameof(OnRead)} (server mode) and " +
-                $"{nameof(OnLoadMore)} (infinite-scrolling mode) at the same time. Provide only one data callback.");
-        }
-
-        // Tree mode flattens the bound Items via ProcessTreeData and never calls the remote data
-        // callbacks, so combining it with OnRead/OnLoadMore would let RefreshAsync bypass tree
-        // processing and present a flat remote list under a tree UI. Reject the ambiguous config.
-        if (IsTreeMode && (OnRead is not null || OnLoadMore is not null))
-        {
-            throw new InvalidOperationException(
-                $"{nameof(BitDataGrid<TItem>)} cannot combine tree mode ({nameof(ChildrenSelector)}/{nameof(ChildrenProvider)}/{nameof(OnLoadChildren)}) with " +
-                $"{nameof(OnRead)} (server mode) or {nameof(OnLoadMore)} (infinite-scrolling mode). " +
-                $"Tree data must be provided through {nameof(Items)}.");
-        }
-
-        // Two children sources would be ambiguous: the synchronous selector and the async lazy
-        // providers resolve children in incompatible ways, so exactly one may drive tree mode.
-        if ((ChildrenSelector is null ? 0 : 1) + (ChildrenProvider is null ? 0 : 1) + (OnLoadChildren is null ? 0 : 1) > 1)
-        {
-            throw new InvalidOperationException(
-                $"{nameof(BitDataGrid<TItem>)} can use only one of {nameof(ChildrenSelector)}, {nameof(ChildrenProvider)} and " +
-                $"{nameof(OnLoadChildren)} at a time. Provide only one children source.");
-        }
+        // Server mode (OnRead) and infinite-scrolling mode (OnLoadMore) drive paging, total count and ARIA state in
+        // mutually exclusive ways, tree mode flattens the bound Items and never calls the remote callbacks, and the
+        // synchronous selector and the async lazy providers resolve children in incompatible ways. A grid given more
+        // than one of them does not throw: IsServerMode/IsInfiniteMode/IsTreeMode/IsLazyTreeMode pick one (OnRead,
+        // then OnLoadMore, then the tree; ChildrenSelector, then OnLoadChildren, then ChildrenProvider), and the
+        // developer is told once.
+        ReportConflictingDataModes();
 
         // The parent owns the quick-search term while it binds SearchText, so an actual parameter
         // change is applied like a user edit. _lastSearchParameter shadows the parameter (not the
@@ -2242,7 +2269,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// </summary>
     private async Task<bool> LoadNextBatchAsync()
     {
-        if (OnLoadMore is null || _infiniteLoading || !_infiniteHasMore) return false;
+        if (!IsInfiniteMode || _infiniteLoading || !_infiniteHasMore) return false;
 
         _infiniteLoading = true;
         StateHasChanged();
@@ -2263,7 +2290,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         try
         {
-            var result = await OnLoadMore(read);
+            var result = await OnLoadMore!(read);
             // A newer request superseded this one (e.g. sort/filter changed mid-flight); drop the stale response.
             if (version != _loadVersion) return false;
 
@@ -2749,15 +2776,24 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         // than in the shared BitDataGridReadResult constructor: a single page can never legitimately
         // hold more rows than the reported grand total, and accepting that would feed paging math an
         // inconsistent _pageItems/_totalCount pair. The constructor stays lenient so the infinite-
-        // scrolling (OnLoadMore) path can keep returning batches with an unknown (0) total.
-        if (result.Items.Count > result.TotalCount)
-            throw new InvalidOperationException(
-                $"{nameof(OnRead)} returned a page with more items ({result.Items.Count}) than the reported " +
-                $"{nameof(BitDataGridReadResult<TItem>.TotalCount)} ({result.TotalCount}).");
+        // scrolling (OnLoadMore) path can keep returning batches with an unknown (0) total. A page that
+        // breaks it is shown with the total raised to the rows it holds - and reported - never thrown.
+        var totalCount = result.TotalCount;
+        if (result.Items.Count > totalCount)
+        {
+            totalCount = result.Items.Count;
+            if (!_reportedShortTotal)
+            {
+                _reportedShortTotal = true;
+                BitDiagnostics.ReportMisuse(_serviceProvider, GetType(),
+                    $"{nameof(OnRead)} returned a page with more items ({result.Items.Count}) than the reported " +
+                    $"{nameof(BitDataGridReadResult<TItem>.TotalCount)} ({result.TotalCount}); the grid counts the items it was given.");
+            }
+        }
 
         _pageItems = result.Items;
         _view = result.Items;
-        _totalCount = result.TotalCount;
+        _totalCount = totalCount;
         // Prefer aggregates the data source computed over the whole filtered dataset; falling back to a
         // local computation covers only the current page (a per-page number shown as if it were a total).
         _serverAggregates = result.Aggregates is not null;
@@ -5297,7 +5333,8 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// </summary>
     public async Task ApplyStateAsync(BitDataGridState state)
     {
-        ArgumentNullException.ThrowIfNull(state);
+        // A null snapshot has nothing to restore: a no-op, as a public method of a component is on input it cannot use.
+        if (state is null) return;
 
         if (state.Columns.Count > 0)
         {

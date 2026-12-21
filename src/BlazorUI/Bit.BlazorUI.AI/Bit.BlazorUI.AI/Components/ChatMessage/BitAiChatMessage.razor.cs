@@ -74,7 +74,7 @@ public partial class BitAiChatMessage : BitAiComponentBase
     /// <summary>
     /// The message to render.
     /// </summary>
-    [Parameter, EditorRequired, ResetClassBuilder] public BitAiMessage Message { get; set; } = default!;
+    [Parameter, ResetClassBuilder] public BitAiMessage Message { get; set; } = default!;
 
     /// <summary>
     /// The buttons of the app appended to the actions of the message, given the message: after copy, regenerate and
@@ -150,7 +150,7 @@ public partial class BitAiChatMessage : BitAiComponentBase
 
         // A user message offers its edit, and the newest reply its follow-ups, only while the session is free, so they hear
         // the session start and end its turns.
-        var session = Message.Role.IsUser || (Message.Role.IsAssistant && Latest) ? Session : null;
+        var session = Message is not null && (Message.Role.IsUser || (Message.Role.IsAssistant && Latest)) ? Session : null;
 
         if (ReferenceEquals(_subscribedSession, session) is false)
         {
@@ -167,6 +167,9 @@ public partial class BitAiChatMessage : BitAiComponentBase
 
         _toolCallStatuses.Clear();
         _subscribed = Message;
+
+        if (_subscribed is null) return;
+
         _subscribed.Changed += OnMessageChanged;
         _subscribed.PartChanged += OnPartChanged;
     }
@@ -312,11 +315,11 @@ public partial class BitAiChatMessage : BitAiComponentBase
     }
 
     private Task OnFeedbackRecorded(BitAiFeedbackKind feedback) =>
-        OnFeedback.HasDelegate ? OnFeedback.InvokeAsync(new BitAiMessageFeedback(Message, feedback)) : Task.CompletedTask;
+        OnFeedback.HasDelegate && Message is not null ? OnFeedback.InvokeAsync(new BitAiMessageFeedback(Message, feedback)) : Task.CompletedTask;
 
     private void StartEdit()
     {
-        if (Disabled || Session is { IsGenerating: true }) return;
+        if (Disabled || Message is null || Session is { IsGenerating: true }) return;
 
         _draft = Message.GetText();
         _editing = true;
@@ -342,7 +345,7 @@ public partial class BitAiChatMessage : BitAiComponentBase
     {
         var text = _draft?.Trim() ?? string.Empty;
 
-        if (Disabled || Session is not { IsGenerating: false } session) return;
+        if (Disabled || Message is null || Session is not { IsGenerating: false } session) return;
         if (text.Length == 0 && Message.Attachments.Count == 0) return;
 
         _editing = false;

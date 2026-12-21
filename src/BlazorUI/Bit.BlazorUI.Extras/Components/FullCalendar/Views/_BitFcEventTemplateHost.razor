@@ -1,5 +1,9 @@
 ﻿@namespace Bit.BlazorUI
 
 @* The template draws the content of the surface as it would on its own, with no box around it. The hidden details the
-   name ends with are the surface's sibling, never in here (see the remarks of the class). *@
-@Template(Event)
+   name ends with are the surface's sibling, never in here (see the remarks of the class). Only a calendar renders the
+   host, always with both; one written without them draws nothing rather than throwing. *@
+@if (Template is not null && Event is not null)
+{
+    @Template(Event)
+}

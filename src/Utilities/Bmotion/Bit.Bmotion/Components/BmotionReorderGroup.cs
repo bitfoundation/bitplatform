@@ -43,7 +43,7 @@ public sealed partial class BmotionReorderGroup<TItem> : ComponentBase, IDisposa
     private IBmotionInterop Interop { get; set; } = null!;
 
     /// <summary>The list being reordered. Supports <c>@bind-Items</c>.</summary>
-    [Parameter, EditorRequired] public List<TItem> Items { get; set; } = null!;
+    [Parameter] public List<TItem> Items { get; set; } = null!;
 
     /// <summary>Raised with the reordered list when a drag commits. Enables <c>@bind-Items</c>.</summary>
     [Parameter] public EventCallback<List<TItem>> ItemsChanged { get; set; }

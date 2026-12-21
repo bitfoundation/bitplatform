@@ -75,7 +75,7 @@ public partial class BitAiAgentRunView : BitAiComponentBase
     /// <summary>
     /// The run to render.
     /// </summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public BitAiAgentRun Run { get; set; } = default!;
 
     /// <summary>
@@ -123,7 +123,7 @@ public partial class BitAiAgentRunView : BitAiComponentBase
         {
             if (_subscribed is not null) _subscribed.Changed -= OnRunChanged;
             _subscribed = Run;
-            _subscribed.Changed += OnRunChanged;
+            if (_subscribed is not null) _subscribed.Changed += OnRunChanged;
             _draft = string.Empty;
         }
 
@@ -183,13 +183,13 @@ public partial class BitAiAgentRunView : BitAiComponentBase
         {
             if (active && _clock is null && IsDisposing is false)
             {
-                _clockInterval = ClockInterval;
+                _clockInterval = _ClockPace;
                 _clock = new System.Threading.Timer(_ => RequestRender(), null, _clockInterval, _clockInterval);
             }
-            else if (active && _clock is not null && _clockInterval != ClockInterval)
+            else if (active && _clock is not null && _clockInterval != _ClockPace)
             {
                 // A pace changed while the run is under way takes effect at once, not with the next run.
-                _clockInterval = ClockInterval;
+                _clockInterval = _ClockPace;
                 _clock.Change(_clockInterval, _clockInterval);
             }
             else if (active is false && _clock is not null)
@@ -199,6 +199,12 @@ public partial class BitAiAgentRunView : BitAiComponentBase
             }
         }
     }
+
+    // The pace the clock keeps: the ClockInterval, unless it is one no timer can keep (zero, negative, or longer than a
+    // timer waits), which falls back to the default of a second.
+    private TimeSpan _ClockPace => ClockInterval > TimeSpan.Zero && ClockInterval.TotalMilliseconds <= uint.MaxValue - 1
+                                   ? ClockInterval
+                                   : TimeSpan.FromSeconds(1);
 
     private async Task FocusStepsAsync()
     {
@@ -219,7 +225,7 @@ public partial class BitAiAgentRunView : BitAiComponentBase
 
     private async Task RespondAsync(string? answer)
     {
-        if (Disabled || _answering || string.IsNullOrWhiteSpace(answer)) return;
+        if (Disabled || _answering || Run is null || string.IsNullOrWhiteSpace(answer)) return;
 
         _answering = true;
 

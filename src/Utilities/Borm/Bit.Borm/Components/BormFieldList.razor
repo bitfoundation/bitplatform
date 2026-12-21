@@ -29,14 +29,14 @@
 
 @code {
     /// <summary>The form these fields belong to.</summary>
-    [Parameter, EditorRequired] public BormState State { get; set; } = default!;
+    [Parameter] public BormState State { get; set; } = default!;
 
     /// <summary>
     /// The fields to render, each paired with the absolute data path it binds to. Paths are supplied
     /// rather than derived because a wizard step names its fields by path and a nested field's name is
     /// only its last segment.
     /// </summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public IEnumerable<(BormFieldDefinition Field, string Path)> Items { get; set; } = [];
 
     private IReadOnlyList<FieldRun> _runs = [];

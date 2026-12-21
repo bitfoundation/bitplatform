@@ -15,7 +15,7 @@ namespace Bit.Bmotion;
 public sealed partial class BmotionLayoutGroup : ComponentBase
 {
     /// <summary>The namespace prefix for descendant LayoutIds.</summary>
-    [Parameter, EditorRequired] public string Name { get; set; } = default!;
+    [Parameter] public string Name { get; set; } = default!;
 
     [Parameter] public RenderFragment? ChildContent { get; set; }
 

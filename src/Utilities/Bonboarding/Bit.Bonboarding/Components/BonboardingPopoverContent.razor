@@ -109,7 +109,7 @@
 
 @code {
     /// <summary>The step being rendered, together with the commands that drive the tour.</summary>
-    [Parameter, EditorRequired] public required BonboardingStepRenderContext Model { get; set; }
+    [Parameter] public required BonboardingStepRenderContext Model { get; set; }
 
     /// <summary>Id the dialog points at with <c>aria-labelledby</c>.</summary>
     [Parameter] public string? TitleId { get; set; }

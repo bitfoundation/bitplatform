@@ -290,12 +290,10 @@ public abstract class BitInputBase<TValue> : BitComponentBase
                 }
                 else if (CascadedEditContext != EditContext)
                 {
-                    // Not the first run
-
-                    // We don't support changing EditContext because it's messy to be clearing up state and event
-                    // handlers for the previous one, and there's no strong use case. If a strong use case
-                    // emerges, we can consider changing this.
-                    throw new InvalidOperationException($"{GetType()} does not support changing the {nameof(EditContext)} dynamically.");
+                    // Not the first run: the input was moved under another EditForm, out of one or into one. It takes
+                    // its validation along to the EditContext it is under now, the way an input element moved to another
+                    // form submits with that one, rather than throw (a component never throws).
+                    SwitchEditContext(CascadedEditContext);
                 }
 
                 UpdateValidationAttributes();
@@ -461,6 +459,35 @@ public abstract class BitInputBase<TValue> : BitComponentBase
         }
 
         _isUnderlyingTypeNullable = Nullable.GetUnderlyingType(valueType) is not null || default(TValue) is null;
+    }
+
+    /// <summary>
+    /// Leaves the EditContext the input validated against for the given one (or none): the handler and the parsing
+    /// message it put into the old one are taken out of it, and the new one is listened to from here on.
+    /// </summary>
+    private void SwitchEditContext(EditContext? editContext)
+    {
+        if (EditContext is not null)
+        {
+            EditContext.OnValidationStateChanged -= _validationStateChangedHandler;
+
+            // The message store belongs to the EditContext it was made for, so a parsing error the old form still
+            // shows is cleared there and a new store is made for the new one the next time a parse fails.
+            if (_parsingValidationMessages is not null)
+            {
+                _parsingValidationMessages.Clear();
+                EditContext.NotifyValidationStateChanged();
+            }
+        }
+
+        _parsingValidationMessages = null;
+
+        EditContext = editContext!;
+
+        if (editContext is not null)
+        {
+            editContext.OnValidationStateChanged += _validationStateChangedHandler;
+        }
     }
 
     protected virtual string? FormatValueAsString(TValue? value) => value?.ToString();

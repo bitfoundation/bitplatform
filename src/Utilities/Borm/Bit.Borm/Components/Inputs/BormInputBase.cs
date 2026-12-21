@@ -18,7 +18,7 @@ public abstract class BormInputBase : ComponentBase, IDisposable
     private BormFieldContext? _typedInto;
 
     /// <summary>The render context for the field being displayed.</summary>
-    [Parameter, EditorRequired] public BormFieldContext Context { get; set; } = default!;
+    [Parameter] public BormFieldContext Context { get; set; } = default!;
 
     protected BormFieldDefinition Field => Context.Field;
 

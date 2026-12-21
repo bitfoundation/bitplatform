@@ -2371,6 +2371,30 @@ public class BitFileUploadTests : BunitTestContext
     }
 
     [TestMethod]
+    public async Task BitFileUploadShouldFailAFileWhoseRequestTheBrowserCouldNotSend()
+    {
+        SetupFiles([new() { Name = "a.txt", Size = 100, FileId = "1", Index = 0 }]);
+
+        Context.JSInterop.SetupVoid("BitBlazorUI.FileUpload.upload", _ => true).SetException(new JSException("No such file."));
+
+        BitFileInfo? failed = null;
+
+        var com = RenderComponent<BitFileUpload>(parameters =>
+        {
+            parameters.Add(p => p.OnUploadFailed, (BitFileInfo file) => failed = file);
+        });
+
+        SelectFiles(com);
+
+        // A request that never made it out of the browser fails the file, as a request the server turned down does,
+        // rather than throw out of Upload (a component never throws).
+        await com.InvokeAsync(() => com.Instance.Upload());
+
+        Assert.AreEqual(BitFileUploadStatus.Failed, com.Instance.Files[0].Status);
+        Assert.IsNotNull(failed);
+    }
+
+    [TestMethod]
     public async Task BitFileUploadShouldStartAPausedFileAgainAfterItsRequestWasAborted()
     {
         SetupFiles([new() { Name = "a.txt", Size = 100, FileId = "1", Index = 0 }]);

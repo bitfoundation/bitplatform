@@ -27,7 +27,7 @@ else if (LoadingContent is not null)
     private bool _isDisposed;
 
     /// <summary>The document to open. Changing it closes the current document and opens the new one.</summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public string DocumentId { get; set; } = default!;
 
     /// <summary>Who the local participant is, published as soon as the document opens.</summary>
@@ -35,7 +35,7 @@ else if (LoadingContent is not null)
     public BcrdtCollaboratorInfo? User { get; set; }
 
     /// <summary>Rendered once the document is open, with the document as context.</summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public RenderFragment<BcrdtCollaborativeDocument> ChildContent { get; set; } = default!;
 
     /// <summary>

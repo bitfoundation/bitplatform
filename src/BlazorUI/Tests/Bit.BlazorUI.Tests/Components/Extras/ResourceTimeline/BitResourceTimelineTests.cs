@@ -1311,10 +1311,10 @@ public class BitResourceTimelineTests : BunitTestContext
 
         Context.JSInterop.SetupVoid(ApplyAllocationWindowFn, i => (long)i.Arguments[1]! == 1).SetException(new JSException("apply failed"));
 
-        // The engine may have taken a part of the window while the component took all of it: the caller is told it
-        // failed, and the data is loaded again from a new initial window, which drops what the component took.
-        await Assert.ThrowsExactlyAsync<JSException>(() =>
-            component.InvokeAsync(() => component.Instance._RequestAllocationWindow(1, 0, 3_600_000, WindowSession())));
+        // The engine may have taken a part of the window while the component took all of it: the data is loaded again
+        // from a new initial window, which drops what the component took - and the failure is not thrown back into the
+        // engine's callback.
+        await component.InvokeAsync(() => component.Instance._RequestAllocationWindow(1, 0, 3_600_000, WindowSession()));
 
         WaitForLoads(component, 2);
         Assert.AreEqual(2, Calls(BeginWindowedFn).Count);
@@ -1544,17 +1544,15 @@ public class BitResourceTimelineTests : BunitTestContext
         Context.JSInterop.SetupVoid(UpsertAllocationsFn, _ => true).SetException(new JSException("upsert failed"));
         Context.JSInterop.SetupVoid(RemoveAllocationsFn, _ => true).SetException(new JSException("remove failed"));
 
-        // The engine may have taken a part of the batch: the caller is told it failed, and the data is loaded again from
-        // the Config, which also drops what the component took of the batch.
-        await Assert.ThrowsExactlyAsync<JSException>(() =>
-            component.InvokeAsync(() => component.Instance.UpsertAllocationsAsync([Allocation("a2", "r1", 0, 1)])));
+        // The engine may have taken a part of the batch: the data is loaded again from the Config, which also drops what
+        // the component took of the batch - and the failure is reported, not thrown at the caller.
+        await component.InvokeAsync(() => component.Instance.UpsertAllocationsAsync([Allocation("a2", "r1", 0, 1)]));
 
         WaitForLoads(component, 2);
         Assert.AreSame(config.Allocations, Calls(SetDataFn)[1].Arguments[4]);
         Assert.AreEqual(0, (await ResolveAsync(component, "a2")).Count);
 
-        await Assert.ThrowsExactlyAsync<JSException>(() =>
-            component.InvokeAsync(() => component.Instance.RemoveAllocationsAsync(["a1"])));
+        await component.InvokeAsync(() => component.Instance.RemoveAllocationsAsync(["a1"]));
 
         WaitForLoads(component, 3);
         Assert.AreEqual(3, Calls(SetDataFn).Count);

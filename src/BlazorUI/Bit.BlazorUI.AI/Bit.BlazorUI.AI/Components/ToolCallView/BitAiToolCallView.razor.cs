@@ -79,7 +79,7 @@ public partial class BitAiToolCallView : BitAiComponentBase
     /// <summary>
     /// The call to render.
     /// </summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public BitAiToolCallPart Call { get; set; } = default!;
 
     /// <summary>
@@ -138,11 +138,14 @@ public partial class BitAiToolCallView : BitAiComponentBase
             }
 
             _subscribed = Call;
-            _subscribed.Changed += OnCallChanged;
+
+            if (_subscribed is not null) _subscribed.Changed += OnCallChanged;
         }
 
-        _custom = Renderers.FindTool(Call.ToolName)
-                           ?.Invoke(new BitAiToolCallContext(Call, Message ?? (_fallbackMessage ??= new(BitAiRole.Assistant)), Session));
+        _custom = Call is null
+            ? null
+            : Renderers.FindTool(Call.ToolName)
+                       ?.Invoke(new BitAiToolCallContext(Call, Message ?? (_fallbackMessage ??= new(BitAiRole.Assistant)), Session));
 
         if (_initialized is false)
         {
@@ -165,7 +168,7 @@ public partial class BitAiToolCallView : BitAiComponentBase
         {
             _focusHeader = false;
 
-            if (_custom is null && Call.Status is not BitAiToolCallStatus.AwaitingApproval)
+            if (_custom is null && Call is not null && Call.Status is not BitAiToolCallStatus.AwaitingApproval)
             {
                 if (_display is BitAiToolCallDisplay.Card)
                 {

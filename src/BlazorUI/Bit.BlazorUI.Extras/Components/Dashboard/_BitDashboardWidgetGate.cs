@@ -76,7 +76,9 @@ internal sealed class _BitDashboardWidgetGate : IComponent
                 case nameof(RenderKey): RenderKey = (long)parameter.Value; break;
                 case nameof(Title): Title = (string?)parameter.Value; break;
                 case nameof(Widget): Widget = (BitDashboardWidget?)parameter.Value; break;
-                default: throw new ArgumentException($"{nameof(_BitDashboardWidgetGate)} has no parameter named '{parameter.Name}'.");
+                // Only the dashboard renders the gate, with the parameters above; anything else is ignored rather than thrown
+                // on (see "A component never throws" in src/BlazorUI/CLAUDE.md).
+                default: break;
             }
         }
 

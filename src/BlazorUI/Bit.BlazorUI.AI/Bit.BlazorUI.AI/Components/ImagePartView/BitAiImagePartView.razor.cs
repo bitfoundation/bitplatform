@@ -46,7 +46,7 @@ public partial class BitAiImagePartView : BitAiComponentBase
     /// <summary>
     /// The image to render.
     /// </summary>
-    [Parameter, EditorRequired] public BitAiImagePart Part { get; set; } = default!;
+    [Parameter] public BitAiImagePart Part { get; set; } = default!;
 
     /// <summary>
     /// Custom CSS styles for different parts of the image part view.

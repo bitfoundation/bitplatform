@@ -556,7 +556,14 @@ public partial class BitFileInput : BitInputBase<string?>
 
         if (fileInfo.IsValid is false) return;
 
-        fileInfo.Content = await _js.BitFileInputReadContent(UniqueId, fileInfo.FileId, cancellationToken);
+        try
+        {
+            fileInfo.Content = await _js.BitFileInputReadContent(UniqueId, fileInfo.FileId, cancellationToken);
+        }
+        // A browser that cannot hand the file over (the circuit gone, the file no longer in the selection) leaves its
+        // content unread rather than throw (a component never throws); a canceled token still ends the call.
+        catch (JSDisconnectedException) { }
+        catch (JSException) { }
     }
 
     /// <summary>
@@ -576,15 +583,31 @@ public partial class BitFileInput : BitInputBase<string?>
     /// underneath the page after it was picked. It defaults to the size the browser reported for the file.
     /// </param>
     /// <param name="cancellationToken">A token that cancels the read.</param>
+    /// <returns>
+    /// The stream of the file's content, or an empty stream (<see cref="Stream.Null"/>) when there is nothing to read:
+    /// no file given, a component already disposed, or a browser that could not hand the file over (the JavaScript
+    /// runtime gone, the file no longer in the selection). Only a canceled <paramref name="cancellationToken"/> ends the
+    /// call with an exception, the <see cref="OperationCanceledException"/> it always ends a call with.
+    /// </returns>
     public async Task<Stream> OpenReadStreamAsync(BitFileInputInfo fileInfo,
                                                   long? maxAllowedSize = null,
                                                   CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(fileInfo);
-        ObjectDisposedException.ThrowIf(IsDisposed, this);
+        // A public method of a component is a no-op on what it cannot use, never an exception (a component never throws),
+        // so a missing file or a component already gone gives a stream with nothing in it.
+        if (fileInfo is null || IsDisposed) return Stream.Null;
 
-        var streamRef = await _js.BitFileInputOpenReadStream(UniqueId, fileInfo.FileId)
-                        ?? throw new InvalidOperationException("The JavaScript runtime is no longer available, so the file cannot be read.");
+        IJSStreamReference? streamRef;
+
+        try
+        {
+            streamRef = await _js.BitFileInputOpenReadStream(UniqueId, fileInfo.FileId);
+        }
+        catch (JSDisconnectedException) { return Stream.Null; }
+        catch (JSException) { return Stream.Null; }
+
+        // The JavaScript runtime is no longer available, so the file cannot be read.
+        if (streamRef is null) return Stream.Null;
 
         try
         {
@@ -593,11 +616,27 @@ public partial class BitFileInput : BitInputBase<string?>
             // the stream reads through the reference, so the reference is handed to the stream to be released with it.
             return new BitFileInputContentStream(stream, streamRef);
         }
-        catch
+        catch (OperationCanceledException)
         {
-            await streamRef.DisposeAsync();
+            await ReleaseStreamReferenceAsync(streamRef);
 
             throw;
+        }
+        catch
+        {
+            await ReleaseStreamReferenceAsync(streamRef);
+
+            return Stream.Null;
+        }
+
+        static async Task ReleaseStreamReferenceAsync(IJSStreamReference streamRef)
+        {
+            try
+            {
+                await streamRef.DisposeAsync();
+            }
+            catch (JSDisconnectedException) { } // the circuit is gone, and the reference with it
+            catch (JSException) { }
         }
     }
 

@@ -15,7 +15,7 @@ else
 }
 
 @code {
-    [Parameter, EditorRequired] public BevToolsSourceLocation Location { get; set; } = default!;
+    [Parameter] public BevToolsSourceLocation Location { get; set; } = default!;
 
     private string Moved => Location.MayHaveMoved ? " (as built: edited with hot reload since, so the line may have moved)" : "";
 }

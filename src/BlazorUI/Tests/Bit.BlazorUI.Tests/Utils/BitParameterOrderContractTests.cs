@@ -184,7 +184,7 @@ public partial class BitParameterOrderContractTests
     [GeneratedRegex(@"^\s*(?:\[[^\]]*\]\s*)*(?:(?:public|internal|private|protected|sealed|abstract|static|partial|file|readonly)\s+)*(?:class|record|struct|interface)\s+\w+")]
     private static partial Regex TypeDeclaration();
 
-    // [Parameter], [Parameter(...)] or Parameter in a list ([Parameter, ResetClassBuilder], [EditorRequired, Parameter]).
+    // [Parameter], [Parameter(...)] or Parameter in a list ([Parameter, ResetClassBuilder], [CascadingParameter, Parameter]).
     [GeneratedRegex(@"^\s*\[(?:[^\]]*?,\s*)?Parameter(?:Attribute)?\s*(?:\(|,|\])")]
     private static partial Regex ParameterAttribute();
 

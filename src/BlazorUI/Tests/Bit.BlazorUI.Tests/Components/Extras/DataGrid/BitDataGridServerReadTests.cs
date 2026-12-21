@@ -125,6 +125,46 @@ public class BitDataGridServerReadTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitDataGridShouldReadThroughOnReadWhenOnLoadMoreIsGivenAsWell()
+    {
+        // Two data callbacks are the app's mistake, not a reason to take the page down: OnRead wins and OnLoadMore is
+        // never called.
+        var requests = new List<BitDataGridReadRequest>();
+        var loadMores = 0;
+        var component = RenderComponent<BitDataGrid<TestRow>>(parameters =>
+        {
+            parameters.Add(p => p.OnRead, Reader(CreateRows(3), requests, _ => false));
+            parameters.Add(p => p.OnLoadMore, (Func<BitDataGridReadRequest, Task<BitDataGridReadResult<TestRow>>>)(_ =>
+            {
+                loadMores++;
+                return Task.FromResult(new BitDataGridReadResult<TestRow>([], 0));
+            }));
+            parameters.Add(p => p.ChildContent, Columns());
+        });
+
+        component.WaitForAssertion(() => Assert.HasCount(3, DataRows(component)));
+        Assert.IsNotEmpty(requests);
+        Assert.AreEqual(0, loadMores);
+        Assert.AreEqual(3, component.Instance.TotalCount);
+    }
+
+    [TestMethod]
+    public void BitDataGridShouldCountTheRowsOfAPageWhoseTotalIsSmallerThanThePage()
+    {
+        // A page of three rows reported with a total of 0 breaks the OnRead contract: the grid shows the rows and
+        // counts them rather than throwing.
+        var component = RenderComponent<BitDataGrid<TestRow>>(parameters =>
+        {
+            parameters.Add(p => p.OnRead, (Func<BitDataGridReadRequest, Task<BitDataGridReadResult<TestRow>>>)(_ =>
+                Task.FromResult(new BitDataGridReadResult<TestRow>(CreateRows(3), 0))));
+            parameters.Add(p => p.ChildContent, Columns());
+        });
+
+        component.WaitForAssertion(() => Assert.HasCount(3, DataRows(component)));
+        Assert.AreEqual(3, component.Instance.TotalCount);
+    }
+
+    [TestMethod]
     public void BitDataGridShouldLetAFailedReadThrowWhenTheAppDoesNotHandleIt()
     {
         var requests = new List<BitDataGridReadRequest>();

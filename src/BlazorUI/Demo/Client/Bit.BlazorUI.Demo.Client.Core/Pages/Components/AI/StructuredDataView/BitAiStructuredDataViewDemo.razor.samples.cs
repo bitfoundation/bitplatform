@@ -167,7 +167,7 @@ builder.Services.AddBitBlazorUIAIServices(ai =>
     private BitAiFormDefinition definition = new();
     private bool submitted;
 
-    [Parameter, EditorRequired] public BitAiStructuredDataPart Part { get; set; } = default!;
+    [Parameter] public BitAiStructuredDataPart Part { get; set; } = default!;
 
     [CascadingParameter(Name = "BookingSubmitted")]
     public EventCallback<IReadOnlyDictionary<string, string?>> Submitted { get; set; }

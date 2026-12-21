@@ -33,6 +33,22 @@ public class BitVirtualKeyboardTests : BunitTestContext
     }
 
     [TestMethod]
+    public void ALayoutThatDoesNotCompileShouldFallBackToTheBuiltInOneInsteadOfThrowing()
+    {
+        // The compiler refuses a layout naming a key it does not know; the keyboard says why, once, and shows the
+        // built-in layout rather than throwing out of its lifecycle.
+        var log = TestMisuseLog.AddTo(Services);
+        var broken = Small() with { Layers = [new() { Id = "base", Rows = ["q {nope}"] }] };
+
+        var component = RenderComponent<BitVirtualKeyboard>(p => p.Add(c => c.Layout, broken));
+        component.Render(p => p.Add(c => c.Layout, broken));
+
+        Assert.IsNotEmpty(component.FindAll("button.bit-vkb-key"));
+        Assert.AreEqual("English (US)", component.Find(".bit-vkb").GetAttribute("aria-label"));
+        Assert.AreEqual(1, log.Warnings.Count(w => w.Contains("{nope}", System.StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
     public void EveryLayerShouldBeRenderedWithTheFirstMarkedAsShownBeforeTheScript()
     {
         var component = RenderComponent<BitVirtualKeyboard>(p => p.Add(c => c.Layout, Small()));

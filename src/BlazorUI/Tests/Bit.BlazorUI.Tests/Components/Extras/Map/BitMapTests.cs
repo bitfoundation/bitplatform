@@ -353,14 +353,55 @@ public class BitMapTests : BunitTestContext
     public void BitMapShouldRejectInvalidJsObjectName()
     {
         // A provider whose JsObjectName breaks out of the JS identifier shape would be a
-        // potential injection vector. Validation must throw before any interop call.
+        // potential injection vector. The map is never built from it - it shows its error state
+        // before any interop call, rather than throwing.
         Context.JSInterop.SetupVoid(INIT_STYLESHEETS);
         Context.JSInterop.SetupVoid(INIT_SCRIPTS);
 
-        Assert.Throws<InvalidOperationException>(() =>
+        var component = RenderComponent<BitMap<MaliciousJsObjectNameProvider>>();
+
+        Assert.AreEqual(BitMapLoadState.Failed, component.Instance.LoadState);
+        Assert.IsInstanceOfType<InvalidOperationException>(component.Instance.LoadError);
+        Assert.IsFalse(Context.JSInterop.Invocations.Any(i => i.Identifier.EndsWith(".init", StringComparison.Ordinal)
+                                                              && i.Identifier.Contains("malicious", StringComparison.Ordinal)));
+        Assert.IsFalse(component.Instance.IsReady);
+    }
+
+    [TestMethod]
+    public void BitMapShouldShowItsErrorStateForAProviderWhoseOptionsDoNotValidate()
+    {
+        // A provider is a plain C# type and rejects a bad option the .NET way; the map that builds
+        // from it catches that and fails to load, rather than letting it escape its first render.
+        SetupSuccessfulMount();
+
+        var component = RenderComponent<BitMap<BitLeafletMapProvider>>(parameters =>
         {
-            RenderComponent<BitMap<MaliciousJsObjectNameProvider>>();
+            parameters.Add(p => p.Provider, new BitLeafletMapProvider { TileUrl = "https://example.com/no-placeholders.png" });
         });
+
+        Assert.AreEqual(BitMapLoadState.Failed, component.Instance.LoadState);
+        Assert.IsInstanceOfType<ArgumentException>(component.Instance.LoadError);
+        Assert.AreEqual(0, Context.JSInterop.Invocations.Count(i => i.Identifier == INIT));
+    }
+
+    [TestMethod]
+    public void BitMapShouldLeaveOutADeclarativeMarkerItCannotDraw()
+    {
+        // A null marker, or one with a blank id, is skipped; the rest of the set still lands.
+        SetupSuccessfulMount();
+
+        var component = RenderComponent<BitMap<BitLeafletMapProvider>>(parameters =>
+        {
+            parameters.Add(p => p.Markers,
+            [
+                new BitMapMarker { Id = "a", Position = new(0, 0) },
+                null!,
+                new BitMapMarker { Id = "  ", Position = new(2, 2) },
+                new BitMapMarker { Id = "b", Position = new(1, 1) },
+            ]);
+        });
+
+        CollectionAssert.AreEquivalent(new[] { "a", "b" }, component.Instance.MarkerIds.ToArray());
     }
 
     [TestMethod]
@@ -569,10 +610,11 @@ public class BitMapTests : BunitTestContext
         Assert.AreEqual(invocations, Context.JSInterop.Invocations.Count, "Nothing reaches the browser before the map is ready");
         Assert.IsEmpty(map.MarkerIds);
 
-        // Only the read with no answer throws, and a call that is wrong whenever it is made still says so.
-        await Assert.ThrowsAsync<InvalidOperationException>(async () => await map.GetView());
-        await Assert.ThrowsAsync<ArgumentNullException>(async () => await map.AddMarker(null!));
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () => await map.SetZoom(double.NaN));
+        // The read with no answer returns none, and a call that is wrong whenever it is made does nothing either.
+        Assert.IsNull(await map.GetView());
+        await map.AddMarker(null!);
+        await map.SetZoom(double.NaN);
+        Assert.AreEqual(invocations, Context.JSInterop.Invocations.Count);
     }
 
     [TestMethod]
@@ -1229,8 +1271,10 @@ public class BitMapTests : BunitTestContext
 
         var component = RenderComponent<BitMap<BitLeafletMapProvider>>();
 
-        await Assert.ThrowsAsync<ArgumentException>(async () =>
-            await component.Instance.AddMarker(new BitMapMarker { Id = "  ", Position = new(0, 0) }));
+        await component.Instance.AddMarker(new BitMapMarker { Id = "  ", Position = new(0, 0) });
+
+        Assert.AreEqual(0, Context.JSInterop.Invocations.Count(i => i.Identifier == ADD_MARKER));
+        Assert.IsEmpty(component.Instance.MarkerIds);
     }
 
     [TestMethod]
@@ -1240,10 +1284,11 @@ public class BitMapTests : BunitTestContext
 
         var component = RenderComponent<BitMap<BitLeafletMapProvider>>();
 
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
-            await component.Instance.AddCircle("c", new(0, 0), double.NaN));
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
-            await component.Instance.AddCircle("c", new(0, 0), -1));
+        await component.Instance.AddCircle("c", new(0, 0), double.NaN);
+        await component.Instance.AddCircle("c", new(0, 0), -1);
+
+        Assert.IsFalse(Context.JSInterop.Invocations.Any(i => i.Identifier.EndsWith(".addCircle", StringComparison.Ordinal)));
+        Assert.IsEmpty(component.Instance.LayerIds);
     }
 
     [TestMethod]
@@ -1253,10 +1298,12 @@ public class BitMapTests : BunitTestContext
 
         var component = RenderComponent<BitMap<BitLeafletMapProvider>>();
 
-        await Assert.ThrowsAsync<ArgumentException>(async () =>
-            await component.Instance.AddPolyline("l", [new(0, 0)]));
-        await Assert.ThrowsAsync<ArgumentException>(async () =>
-            await component.Instance.AddPolygon("p", [new(0, 0), new(1, 1)]));
+        await component.Instance.AddPolyline("l", [new(0, 0)]);
+        await component.Instance.AddPolygon("p", [new(0, 0), new(1, 1)]);
+
+        Assert.AreEqual(0, Context.JSInterop.Invocations.Count(i => i.Identifier == ADD_POLYLINE));
+        Assert.IsFalse(Context.JSInterop.Invocations.Any(i => i.Identifier.EndsWith(".addPolygon", StringComparison.Ordinal)));
+        Assert.IsEmpty(component.Instance.LayerIds);
     }
 
     [TestMethod]
@@ -1266,10 +1313,10 @@ public class BitMapTests : BunitTestContext
 
         var component = RenderComponent<BitMap<BitLeafletMapProvider>>();
 
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
-            await component.Instance.SetView(new(0, 0), double.NaN));
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
-            await component.Instance.SetView(new(0, 0), 99));
+        await component.Instance.SetView(new(0, 0), double.NaN);
+        await component.Instance.SetView(new(0, 0), 99);
+
+        Assert.AreEqual(0, Context.JSInterop.Invocations.Count(i => i.Identifier == SET_VIEW));
     }
 
     [TestMethod]
@@ -1279,8 +1326,9 @@ public class BitMapTests : BunitTestContext
 
         var component = RenderComponent<BitMap<BitLeafletMapProvider>>();
 
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
-            await component.Instance.FitBoundsToMarkers(-1));
+        await component.Instance.FitBoundsToMarkers(-1);
+
+        Assert.AreEqual(0, Context.JSInterop.Invocations.Count(i => i.Identifier == FIT_BOUNDS_TO_MARKERS));
     }
 
     [TestMethod]
@@ -2138,10 +2186,14 @@ public class BitMapTests : BunitTestContext
 
         var component = RenderComponent<BitMap<BitLeafletMapProvider>>();
 
-        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await component.Instance.SetLayerVisible("nope", false));
-        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await component.Instance.SetLayerStyle("nope", null));
+        var invocations = Context.JSInterop.Invocations.Count;
+
+        await component.Instance.SetLayerVisible("nope", false);
+        await component.Instance.SetLayerStyle("nope", null);
+
+        Assert.AreEqual(invocations, Context.JSInterop.Invocations.Count);
+        Assert.IsFalse(component.Instance.IsLayerVisible("nope"));
+        Assert.IsEmpty(component.Instance.LayerIds);
     }
 
     [TestMethod]
@@ -3323,8 +3375,9 @@ public class BitMapTests : BunitTestContext
         SetupSuccessfulMount();
         var component = RenderComponent<BitMap<BitLeafletMapProvider>>();
 
-        await Assert.ThrowsExactlyAsync<ArgumentOutOfRangeException>(
-            async () => await component.Instance.FitBounds(BitMapLatLngBounds.World, 0, 99));
+        await component.Instance.FitBounds(BitMapLatLngBounds.World, 0, 99);
+
+        Assert.AreEqual(0, Context.JSInterop.Invocations.Count(i => i.Identifier == FIT_BOUNDS));
     }
 
     [TestMethod]

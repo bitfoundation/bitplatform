@@ -489,7 +489,7 @@
     private BmageMetadataPolicy _metadataPolicy = BmageMetadataPolicy.Remove;
 
     /// <summary>The editor context supplying state and actions.</summary>
-    [Parameter, EditorRequired] public BmageEditorContext Context { get; set; } = default!;
+    [Parameter] public BmageEditorContext Context { get; set; } = default!;
 
     /// <summary>File name used by the download button.</summary>
     [Parameter] public string DownloadFileName { get; set; } = "image";

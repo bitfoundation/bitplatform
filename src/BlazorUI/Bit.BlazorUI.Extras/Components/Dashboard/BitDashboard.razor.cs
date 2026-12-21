@@ -63,6 +63,7 @@ public partial class BitDashboard : BitComponentBase
     private DotNetObjectReference<BitDashboard>? _dotnetObj;
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
+    [Inject] private IServiceProvider _serviceProvider { get; set; } = default!;
 
 
 
@@ -220,16 +221,23 @@ public partial class BitDashboard : BitComponentBase
     /// <see cref="UnknownTemplate"/> draws such widgets, as are a widget without an id and every one after the first of
     /// an id. Restoring is silent: <see cref="WidgetsChanged"/> and the widget callbacks report what a person changes,
     /// and echoing a restore through them would hand a page that saves its layout the layout it just supplied.
+    /// <br />
+    /// A layout it cannot restore leaves the widgets as they are, and is reported through the app's logging: a null one,
+    /// one of a version newer than <see cref="BitDashboardLayout.CurrentVersion"/>, and any while the dashboard has no
+    /// <see cref="Widgets"/> or a read-only list of them.
     /// </summary>
-    /// <exception cref="NotSupportedException">The layout's version is newer than <see cref="BitDashboardLayout.CurrentVersion"/>.</exception>
-    /// <exception cref="InvalidOperationException">The dashboard has no <see cref="Widgets"/>, or a read-only list of them.</exception>
     public async Task ApplyLayoutAsync(BitDashboardLayout layout)
     {
-        ArgumentNullException.ThrowIfNull(layout);
+        if (layout is null)
+        {
+            BitDiagnostics.ReportMisuse(_serviceProvider, typeof(BitDashboard), $"{nameof(ApplyLayoutAsync)} was given no layout; the widgets are left as they are.");
+            return;
+        }
         if (layout.Version > BitDashboardLayout.CurrentVersion)
         {
-            throw new NotSupportedException(FormattableString.Invariant(
-                $"The dashboard layout is of version {layout.Version}, newer than the version {BitDashboardLayout.CurrentVersion} this release reads."));
+            BitDiagnostics.ReportMisuse(_serviceProvider, typeof(BitDashboard), FormattableString.Invariant(
+                $"The dashboard layout is of version {layout.Version}, newer than the version {BitDashboardLayout.CurrentVersion} this release reads; the widgets are left as they are."));
+            return;
         }
         // On the renderer's dispatcher as a whole, so a restore an app starts elsewhere (a timer, a load) never changes
         // the widgets under a render that is reading them - and reads Widgets there too, so a render that hands the
@@ -238,7 +246,9 @@ public partial class BitDashboard : BitComponentBase
         {
             if (Widgets is not { IsReadOnly: false } widgets)
             {
-                throw new InvalidOperationException("A layout is applied to the dashboard's Widgets, which must be a list that is not read-only.");
+                BitDiagnostics.ReportMisuse(_serviceProvider, typeof(BitDashboard),
+                    "A layout is applied to the dashboard's Widgets, which must be a list that is not read-only; the layout is not applied.");
+                return;
             }
 
             var existing = new Dictionary<string, BitDashboardWidget>(StringComparer.Ordinal);
@@ -286,12 +296,26 @@ public partial class BitDashboard : BitComponentBase
 
     /// <summary>
     /// Restores a layout <see cref="ExportLayout"/> wrote (see <see cref="BitDashboardLayout.FromJson"/> and
-    /// <see cref="ApplyLayoutAsync"/>).
+    /// <see cref="ApplyLayoutAsync"/>). A string that is not JSON of a dashboard layout, or one it cannot restore (see
+    /// <see cref="ApplyLayoutAsync"/>), leaves the widgets as they are, and is reported through the app's logging.
     /// </summary>
-    /// <exception cref="System.Text.Json.JsonException">The string is not JSON of a dashboard layout.</exception>
-    /// <exception cref="NotSupportedException">The layout's version is newer than <see cref="BitDashboardLayout.CurrentVersion"/>.</exception>
-    /// <exception cref="InvalidOperationException">The dashboard has no <see cref="Widgets"/>, or a read-only list of them.</exception>
-    public Task ImportLayoutAsync(string json) => ApplyLayoutAsync(BitDashboardLayout.FromJson(json));
+    public Task ImportLayoutAsync(string json)
+    {
+        BitDashboardLayout layout;
+        try
+        {
+            // The reader is a plain C# API and refuses what it cannot read the .NET way; the dashboard never throws, so it
+            // reports the refusal instead.
+            layout = BitDashboardLayout.FromJson(json);
+        }
+        catch (Exception ex)
+        {
+            BitDiagnostics.ReportMisuse(_serviceProvider, typeof(BitDashboard), $"{nameof(ImportLayoutAsync)}: {ex.Message} The widgets are left as they are.");
+            return Task.CompletedTask;
+        }
+
+        return ApplyLayoutAsync(layout);
+    }
 
     /// <summary>The script reports the band of the dashboard's width: how many of the breakpoints' widths it has reached.</summary>
     [JSInvokable("OnColumnBand")]

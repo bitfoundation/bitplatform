@@ -14,7 +14,7 @@ public partial class Broute : ComponentBase, IDisposable
     /// E.g. <c>"/users/{id:int}"</c>, <c>"/files/{**path}"</c>, <c>"/posts/{slug?}"</c>.
     /// For nested (child) routes, an empty string matches the parent path exactly (index route).
     /// </summary>
-    [Parameter, EditorRequired] public string Path { get; set; } = string.Empty;
+    [Parameter] public string Path { get; set; } = string.Empty;
 
     /// <summary>
     /// Marks this as a pathless <em>grouping</em> route: it contributes no URL segments and never

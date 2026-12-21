@@ -33,7 +33,7 @@ else
 }
 
 @code {
-    [Parameter, EditorRequired] public BlowNode Node { get; set; } = default!;
+    [Parameter] public BlowNode Node { get; set; } = default!;
 
     private BlowPosition SideOf(BlowPort port)
         => port.Position ?? (port.Type == BlowHandleType.Source ? Node.SourcePosition : Node.TargetPosition);

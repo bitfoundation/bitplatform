@@ -1,6 +1,13 @@
 ﻿@namespace Bit.BlazorUI
 @inherits BitAiComponentBase
 
+@* Without a message there is nothing to show: the component renders nothing rather than throw (see "A component
+   never throws" in src/BlazorUI/CLAUDE.md). *@
+@if (Message is null)
+{
+    return;
+}
+
 <div @ref="RootElement"
      @attributes="HtmlAttributes"
      id="@_RootId"

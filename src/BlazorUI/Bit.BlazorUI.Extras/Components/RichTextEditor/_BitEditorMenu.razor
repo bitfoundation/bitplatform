@@ -8,7 +8,7 @@
        The filter is bound rather than written as a value with an oninput handler: only a binding tells the renderer what
        the box held when each key's event was sent, so on Blazor Server a render answering an earlier key never writes
        its older text over the keys typed since ("imag" turned back into "ima", then "imae"). *@
-    <input type="text" class="@Classes.Input" aria-label="@Label"
+    <input type="text" class="@Classes?.Input" aria-label="@Label"
            placeholder="@Placeholder"
            @ref="_inputRef"
            role="combobox"
@@ -19,7 +19,7 @@
            @bind:get="Filter" @bind:set="HandleOnInput" @bind:event="oninput"
            @onkeydown="HandleOnKeyDownAsync"
            data-bit-esc="claim" />
-    <div class="@Classes.List" role="listbox" id="@($"{Id}-list")" aria-label="@Label">
+    <div class="@Classes?.List" role="listbox" id="@($"{Id}-list")" aria-label="@Label">
         @for (var i = 0; i < Items.Count; i++)
         {
             var index = i;
@@ -28,12 +28,12 @@
                     role="option"
                     tabindex="-1"
                     aria-selected="@(index == _index ? "true" : "false")"
-                    class="@(index == _index ? $"{Classes.Item} {Classes.SelectedItem}" : Classes.Item)"
+                    class="@(index == _index ? $"{Classes?.Item} {Classes?.SelectedItem}" : Classes?.Item)"
                     @onmousedown:preventDefault="true" @onclick="() => OnPick.InvokeAsync(item)">@ItemTemplate(item)</button>
         }
     </div>
     @if (Items.Count == 0)
     {
-        <div class="@Classes.Empty" role="status">@EmptyText</div>
+        <div class="@Classes?.Empty" role="status">@EmptyText</div>
     }
 </div>

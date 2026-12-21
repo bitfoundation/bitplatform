@@ -598,8 +598,14 @@ public partial class BitCheckbox : BitInputBase<bool>
     // so it is pinned to the invariant "true"/"false" instead of the "True"/"False" ToString would give it.
     protected override string? FormatValueAsString(bool value) => value ? "true" : "false";
 
+    // The component never reads its value off a string, so a string handed to it is turned down as one that does not
+    // parse - with the message saying what to bind to - rather than with an exception: a component never throws.
     protected override bool TryParseValueFromString(string? value, [MaybeNullWhen(false)] out bool result, [NotNullWhen(false)] out string? parsingErrorMessage)
-        => throw new NotSupportedException($"This component does not parse string inputs. Bind to the '{nameof(CurrentValue)}' property, not '{nameof(CurrentValueAsString)}'.");
+    {
+        result = default;
+        parsingErrorMessage = $"This component does not parse string inputs. Bind to the '{nameof(CurrentValue)}' property, not '{nameof(CurrentValueAsString)}'.";
+        return false;
+    }
 
 
 

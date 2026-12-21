@@ -154,9 +154,9 @@
 </fieldset>
 
 @code {
-    [Parameter, EditorRequired] public BormState State { get; set; } = default!;
-    [Parameter, EditorRequired] public BormFieldDefinition Field { get; set; } = default!;
-    [Parameter, EditorRequired] public string Path { get; set; } = default!;
+    [Parameter] public BormState State { get; set; } = default!;
+    [Parameter] public BormFieldDefinition Field { get; set; } = default!;
+    [Parameter] public string Path { get; set; } = default!;
 
     private BormFieldDefinition Template => Field.ItemTemplate
         ?? throw new InvalidOperationException(

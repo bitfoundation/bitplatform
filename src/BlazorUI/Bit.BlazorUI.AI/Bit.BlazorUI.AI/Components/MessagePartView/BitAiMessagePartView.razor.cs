@@ -56,7 +56,7 @@ public partial class BitAiMessagePartView : BitAiComponentBase
     /// <summary>
     /// The message the part belongs to.
     /// </summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public BitAiMessage Message { get; set; } = default!;
 
     /// <summary>
@@ -71,7 +71,7 @@ public partial class BitAiMessagePartView : BitAiComponentBase
     /// <summary>
     /// The part to render.
     /// </summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public BitAiMessagePart Part { get; set; } = default!;
 
     /// <summary>
@@ -115,10 +115,14 @@ public partial class BitAiMessagePartView : BitAiComponentBase
             }
 
             _subscribed = Part;
-            _subscribed.Changed += OnPartChanged;
+
+            if (_subscribed is not null) _subscribed.Changed += OnPartChanged;
         }
 
-        _custom = Renderers.FindPart(Part.Kind)?.Invoke(new BitAiMessagePartContext(Part, Message, Conversation, Session));
+        // A part is drawn as a part of its message, so without either there is nothing to draw (see the razor file).
+        _custom = Part is null || Message is null
+            ? null
+            : Renderers.FindPart(Part.Kind)?.Invoke(new BitAiMessagePartContext(Part, Message, Conversation, Session));
 
         base.OnParametersSet();
     }

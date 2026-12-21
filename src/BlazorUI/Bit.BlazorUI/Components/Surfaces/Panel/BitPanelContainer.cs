@@ -23,11 +23,9 @@ public class BitPanelContainer : BitModalContainerBase<BitPanelReference, BitPan
 
 
 
-    protected override BitModalServiceBase<BitPanelReference, BitPanelParameters> ModalService =>
-        Service ??
-        (_services.GetService(typeof(BitPanelService)) as BitPanelService) ??
-        throw new InvalidOperationException(
-            $"No {nameof(BitPanelService)} is registered: call AddBitBlazorUIServices, or hand the container a {nameof(Service)} of its own.");
+    // Null when no service is registered and none is handed in, which the base reports and renders nothing for.
+    protected override BitModalServiceBase<BitPanelReference, BitPanelParameters>? ModalService =>
+        Service ?? _services.GetService(typeof(BitPanelService)) as BitPanelService;
 
     protected override BitPanelParameters? MergeParameters(BitPanelParameters? panelParameters, BitPanelParameters? containerParameters)
     {

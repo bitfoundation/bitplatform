@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -1449,11 +1450,27 @@ public class BitFileInputTests : BunitTestContext
     }
 
     [TestMethod]
-    public async Task BitFileInputOpenReadStreamShouldRejectANullFile()
+    public async Task BitFileInputOpenReadStreamShouldGiveAnEmptyStreamForANullFile()
     {
         var component = RenderComponent<BitFileInput>();
 
-        await Assert.ThrowsExactlyAsync<ArgumentNullException>(() => component.Instance.OpenReadStreamAsync(null!));
+        // A public method of a component is a no-op on what it cannot use: no file is an empty stream, not an exception.
+        var stream = await component.Instance.OpenReadStreamAsync(null!);
+
+        Assert.AreSame(Stream.Null, stream);
+    }
+
+    [TestMethod]
+    public async Task BitFileInputOpenReadStreamShouldGiveAnEmptyStreamOnceDisposed()
+    {
+        var component = RenderComponent<BitFileInput>();
+        var file = new BitFileInputInfo { FileId = "1", Name = "file.txt", Size = 3 };
+
+        await component.Instance.DisposeAsync();
+
+        var stream = await component.Instance.OpenReadStreamAsync(file);
+
+        Assert.AreSame(Stream.Null, stream);
     }
 
     [TestMethod]

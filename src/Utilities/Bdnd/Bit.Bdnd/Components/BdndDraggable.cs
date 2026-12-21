@@ -25,7 +25,7 @@ public sealed partial class BdndDraggable<TItem> : ComponentBase, IHandleEvent, 
     private BdndInterop Interop => field ??= Services.GetBdndInterop();
 
     /// <summary>Required. The item type used to match against drop-target <c>Accept</c> lists.</summary>
-    [Parameter, EditorRequired] public string Type { get; set; } = default!;
+    [Parameter] public string Type { get; set; } = default!;
 
     /// <summary>The item payload. Ignored when <see cref="ItemFactory"/> is supplied.</summary>
     [Parameter] public TItem? Item { get; set; }

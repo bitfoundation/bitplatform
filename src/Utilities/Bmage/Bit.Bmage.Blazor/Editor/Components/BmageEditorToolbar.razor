@@ -115,7 +115,7 @@
 
 @code {
     /// <summary>The editor context supplying state and actions.</summary>
-    [Parameter, EditorRequired] public BmageEditorContext Context { get; set; } = default!;
+    [Parameter] public BmageEditorContext Context { get; set; } = default!;
 
     /// <summary>Show the download button.</summary>
     [Parameter] public bool ShowExport { get; set; } = true;

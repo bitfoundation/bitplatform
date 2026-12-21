@@ -235,8 +235,7 @@ public static class BmageApiCatalog
                 Kind = isParameter ? "Parameter" : "Property",
                 Type = FriendlyName(property.PropertyType),
                 Default = DefaultValueOf(property, instance),
-                Required = property.IsDefined(typeof(EditorRequiredAttribute), inherit: true)
-                        || property.IsDefined(typeof(System.Runtime.CompilerServices.RequiredMemberAttribute), inherit: true),
+                Required = property.IsDefined(typeof(System.Runtime.CompilerServices.RequiredMemberAttribute), inherit: true),
                 Summary = BmageXmlDocs.GetSummary(DocumentationId(property)),
                 Remarks = BmageXmlDocs.GetRemarks(DocumentationId(property))
             };

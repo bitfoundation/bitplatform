@@ -621,7 +621,7 @@ public partial class BitPdfViewerDemo
         {
             Name = "ExtractPageText",
             Type = "string ExtractPageText(int pageNumber)",
-            Description = "Extracts the visible text of a single page (1-based) for search or copy, or an empty string when unavailable. Throws InvalidOperationException for an active stream or Range source; use ExtractPageTextAsync.",
+            Description = "Extracts the visible text of a single page (1-based) for search or copy, or an empty string when unavailable. Returns an empty string for an active stream or Range source; use ExtractPageTextAsync.",
         },
         new()
         {
@@ -633,7 +633,7 @@ public partial class BitPdfViewerDemo
         {
             Name = "ExtractText",
             Type = "string ExtractText(string pageSeparator = \"\\n\\n\")",
-            Description = "Extracts the visible text of the whole document, one page per entry joined by the separator. Reuses the index the find box builds. Throws InvalidOperationException for an active stream or Range source; use ExtractTextAsync.",
+            Description = "Extracts the visible text of the whole document, one page per entry joined by the separator. Reuses the index the find box builds. Returns an empty string for an active stream or Range source; use ExtractTextAsync.",
         },
         new()
         {
@@ -749,7 +749,7 @@ public partial class BitPdfViewerDemo
         {
             Name = "RenderPageHtml",
             Type = "string RenderPageHtml(int pageNumber)",
-            Description = "Renders a single page (1-based) to self-contained HTML, or an empty string when no document is loaded or the number is out of range. Throws InvalidOperationException for an active stream or Range source; use RenderPageHtmlAsync.",
+            Description = "Renders a single page (1-based) to self-contained HTML, or an empty string when no document is loaded or the number is out of range. Returns an empty string for an active stream or Range source; use RenderPageHtmlAsync.",
         },
         new()
         {

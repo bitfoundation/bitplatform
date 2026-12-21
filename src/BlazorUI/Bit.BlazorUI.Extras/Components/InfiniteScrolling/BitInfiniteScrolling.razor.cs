@@ -467,7 +467,11 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
     /// </remarks>
     public async Task AppendItemsAsync(IEnumerable<TItem> items)
     {
-        ArgumentNullException.ThrowIfNull(items);
+        if (items is null)
+        {
+            BitDiagnostics.ReportMisuse(_services, GetType(), $"{nameof(AppendItemsAsync)} was given no items; the list is left as it is.");
+            return;
+        }
 
         _items.AddRange(items);
 
@@ -501,7 +505,11 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
     /// </remarks>
     public async Task PrependItemsAsync(IEnumerable<TItem> items)
     {
-        ArgumentNullException.ThrowIfNull(items);
+        if (items is null)
+        {
+            BitDiagnostics.ReportMisuse(_services, GetType(), $"{nameof(PrependItemsAsync)} was given no items; the list is left as it is.");
+            return;
+        }
 
         await PrepareScrollAsync();
 
@@ -535,7 +543,11 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
     /// </remarks>
     public async Task SetItemsAsync(IEnumerable<TItem> items)
     {
-        ArgumentNullException.ThrowIfNull(items);
+        if (items is null)
+        {
+            BitDiagnostics.ReportMisuse(_services, GetType(), $"{nameof(SetItemsAsync)} was given no items; the list is left as it is.");
+            return;
+        }
 
         // Everything the list held is being replaced, so a page that is still on its way would land on top of
         // a set it knows nothing about.

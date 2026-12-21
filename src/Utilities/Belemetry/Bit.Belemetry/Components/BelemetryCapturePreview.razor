@@ -143,7 +143,7 @@
     [Inject] private IBelemetryDiagnostics Diagnostics { get; set; } = default!;
 
     /// <summary>The capture to preview.</summary>
-    [Parameter, EditorRequired] public BelemetryDiagnosticCapture Capture { get; set; } = default!;
+    [Parameter] public BelemetryDiagnosticCapture Capture { get; set; } = default!;
 
     /// <summary>
     /// Whether confirming downloads the bundle in the browser (<see cref="IBelemetryDiagnostics.DownloadAsync"/>).

@@ -25,7 +25,7 @@ public class BitDataGridLegacyPropertyColumn<TGridItem, TProp> : BitDataGridLega
     /// <summary>
     /// Defines the value to be displayed in this column's cells.
     /// </summary>
-    [Parameter, EditorRequired] public Expression<Func<TGridItem, TProp>> Property { get; set; } = default!;
+    [Parameter] public Expression<Func<TGridItem, TProp>> Property { get; set; } = default!;
 
     BitDataGridLegacySort<TGridItem>? IBitDataGridLegacySortBuilderColumn<TGridItem>.SortBuilder => _sortBuilder;
 

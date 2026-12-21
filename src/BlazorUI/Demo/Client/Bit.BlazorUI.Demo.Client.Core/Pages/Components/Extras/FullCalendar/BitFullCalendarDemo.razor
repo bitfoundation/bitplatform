@@ -391,8 +391,8 @@
                     <BitLink Underlined Href="/components/fullcalendar/rules#example16">Binding</BitLink>), and emptying <b>Resources</b>
                     while it is shown returns the calendar to Event mode.
                     <ul>
-                        <li>A <b>BitFullCalendarResource</b> has a required <b>Id</b> - a blank one throws when it is assigned and
-                            two resources with the same id throw when the list is applied - a <b>Title</b>, an optional
+                        <li>A <b>BitFullCalendarResource</b> has a required <b>Id</b> - a blank one throws when it is assigned, and
+                            of two resources with the same id only the first is shown - a <b>Title</b>, an optional
                             <b>Subtitle</b> and a <b>Data</b> payload for the template.</li>
                         <li>An event's <b>Resource</b> is compared with the ids exactly (case-sensitive); a blank one is
                             stored as <code>null</code>. The "Unassigned" row (<b>Strings.NoResourceLabel</b>) only appears when an

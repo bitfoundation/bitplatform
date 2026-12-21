@@ -49,7 +49,14 @@ public class BitTimeZonePickerTests : BunitTestContext
     [TestMethod]
     public void BitTimeZonePickerShouldRefuseAValueTypeItCannotHold()
     {
-        Assert.ThrowsExactly<InvalidOperationException>(() => RenderComponent<BitTimeZonePicker<int>>());
+        // Refused by rendering nothing, and saying so once, rather than by throwing out of the lifecycle.
+        var log = TestMisuseLog.AddTo(Services);
+
+        var component = RenderComponent<BitTimeZonePicker<int>>();
+        component.Render();
+
+        Assert.AreEqual("", component.Markup.Trim());
+        Assert.AreEqual(1, log.Warnings.Count(w => w.Contains(nameof(BitTimeZonePicker<int>), StringComparison.Ordinal)));
     }
 
     [TestMethod]

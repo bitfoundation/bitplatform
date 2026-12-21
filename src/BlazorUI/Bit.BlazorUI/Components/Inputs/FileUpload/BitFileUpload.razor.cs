@@ -2191,10 +2191,25 @@ public partial class BitFileUpload : BitInputBase<string?>
             await _js.BitFileUploadUpload(UniqueId, from, to, fileInfo.Index, requestUrl, requestHeaders,
                                           GetUploadFormFields(fileInfo));
         }
+        // a request that never made it out of the interop call has no response coming back to declare
+        // the file free again, and a file left marked as busy would turn down every later retry.
+        catch (JSDisconnectedException)
+        {
+            // the circuit is gone, and the page with it: there is nobody left to tell about the upload.
+            fileInfo.IsRequestInFlight = false;
+        }
+        catch (JSException)
+        {
+            // a request the browser could not send fails the file the way a request the server turned down
+            // does, rather than throw out of Upload or the callback that sent it (a component never throws).
+            fileInfo.IsRequestInFlight = false;
+
+            await UpdateStatus(BitFileUploadStatus.Failed, fileInfo);
+            await SettleFile();
+        }
         catch
         {
-            // a request that never made it out of the interop call has no response coming back to declare
-            // the file free again, and a file left marked as busy would turn down every later retry.
+            // what is left is the cancellation of the interop call (its timeout), which goes on as it came.
             fileInfo.IsRequestInFlight = false;
             throw;
         }

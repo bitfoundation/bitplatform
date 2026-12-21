@@ -11,7 +11,7 @@ public partial class BitFocusOnInvalidSubmitDemo
             Name = "EditContext",
             Type = "EditContext?",
             DefaultValue = "null",
-            Description = "The EditContext of the form the component sits in, cascaded by the EditForm. The component requires one: it throws an InvalidOperationException when rendered outside a form.",
+            Description = "The EditContext of the form the component sits in, cascaded by the EditForm. The component needs one: rendered outside a form it does nothing and logs a warning.",
         },
     ];
 

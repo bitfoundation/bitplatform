@@ -46,6 +46,10 @@ public abstract class BitModalContainerBase<TReference, TParameters> : Component
     // didn't ask to outlive it.
     private string? _currentPath;
 
+    // Whether the container has told the developer that its service was changed after it initialized, which it
+    // reports once rather than on every render that still hands it the other one.
+    private bool _hasReportedServiceChange;
+
 
 
     // Resolved through the provider rather than injected, for the same reason the snack bar does it: a
@@ -70,9 +74,10 @@ public abstract class BitModalContainerBase<TReference, TParameters> : Component
 
 
     /// <summary>
-    /// The modal service this container renders modals for.
+    /// The modal service this container renders modals for, or null when there is none: a container without a
+    /// service renders nothing, and reports the misuse through the app's logging instead of throwing.
     /// </summary>
-    protected abstract BitModalServiceBase<TReference, TParameters> ModalService { get; }
+    protected abstract BitModalServiceBase<TReference, TParameters>? ModalService { get; }
 
     /// <summary>
     /// Merges the per-modal parameters (taking precedence) with the container-level <see cref="ModalParameters"/>.
@@ -222,7 +227,9 @@ public abstract class BitModalContainerBase<TReference, TParameters> : Component
     /// </remarks>
     protected RenderFragment RenderModals(RenderFragment<BitModalContainerItem<TReference>> template)
     {
-        ArgumentNullException.ThrowIfNull(template);
+        // A container that has no template to frame its modals in renders them as they are, rather than throw out of
+        // its render (a component never throws).
+        if (template is null) return RenderModals();
 
         return builder =>
         {
@@ -286,6 +293,17 @@ public abstract class BitModalContainerBase<TReference, TParameters> : Component
 
         _service = ModalService;
 
+        if (_service is null)
+        {
+            // No service to render the modals of: the container renders nothing, the way an empty element does, and
+            // tells the developer what is missing instead of throwing (a component never throws).
+            BitDiagnostics.ReportMisuse(_serviceProvider, GetType(),
+                "The container has no service to render the modals of - none is registered and none is handed to it - so it " +
+                "renders nothing: call AddBitBlazorUIServices, or hand the container a Service of its own.");
+
+            return;
+        }
+
         _service.InitContainer(this);
 
         _service.OnAddModal += OnModalAdd;
@@ -307,12 +325,15 @@ public abstract class BitModalContainerBase<TReference, TParameters> : Component
         base.OnParametersSet();
 
         // The modals rendered here belong to the service they were shown through, and moving them to another one
-        // halfway through their lives is not something either service could make sense of.
-        if (_service is not null && ReferenceEquals(_service, ModalService) is false)
+        // halfway through their lives is not something either service could make sense of. So the container stays
+        // with the service it initialized with, and tells the developer once, rather than throw.
+        if (_service is not null && _hasReportedServiceChange is false && ReferenceEquals(_service, ModalService) is false)
         {
-            throw new InvalidOperationException(
-                "The modal service of a modal container cannot change after the container has initialized. " +
-                "Give the container a @key of the service to mount a new one for it instead.");
+            _hasReportedServiceChange = true;
+
+            BitDiagnostics.ReportMisuse(_serviceProvider, GetType(),
+                "The modal service of a modal container cannot change after the container has initialized, so it keeps " +
+                "rendering the modals of the one it started with. Give the container a @key of the service to mount a new one for it instead.");
         }
     }
 

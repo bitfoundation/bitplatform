@@ -394,10 +394,15 @@ public class BitDashboardTests : BitSortableTestContext
         await dashboard.InvokeAsync(() => dashboard.Instance.ApplyLayoutAsync(layout));
         Assert.AreSequenceEqual(["w3", "w1", "w9", "w6"], widgets.Select(w => w.Id).ToList());
 
-        // A newer version, and a list the dashboard cannot change, are refused.
-        await Assert.ThrowsExactlyAsync<NotSupportedException>(() => dashboard.InvokeAsync(() => dashboard.Instance.ApplyLayoutAsync(new() { Version = 2 })));
-        var fixedOne = RenderDashboard(Widgets().ToArray());
-        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => fixedOne.InvokeAsync(() => fixedOne.Instance.ApplyLayoutAsync(layout)));
+        // A newer version, a missing layout, and a list the dashboard cannot change, are refused - without a throw, and
+        // with the widgets left as they are.
+        await dashboard.InvokeAsync(() => dashboard.Instance.ApplyLayoutAsync(new() { Version = 2 }));
+        await dashboard.InvokeAsync(() => dashboard.Instance.ApplyLayoutAsync(null!));
+        Assert.AreSequenceEqual(["w3", "w1", "w9", "w6"], widgets.Select(w => w.Id).ToList());
+        var fixedWidgets = Widgets().ToArray();
+        var fixedOne = RenderDashboard(fixedWidgets);
+        await fixedOne.InvokeAsync(() => fixedOne.Instance.ApplyLayoutAsync(layout));
+        Assert.AreSequenceEqual(Widgets().Select(w => w.Id).ToList(), fixedWidgets.Select(w => w.Id).ToList());
     }
 
     [TestMethod]
@@ -431,7 +436,9 @@ public class BitDashboardTests : BitSortableTestContext
         Assert.ThrowsExactly<System.Text.Json.JsonException>(() => BitDashboardLayout.FromJson("{}"));
         Assert.ThrowsExactly<System.Text.Json.JsonException>(() => BitDashboardLayout.FromJson("""{"v":1}"""));
         Assert.ThrowsExactly<System.Text.Json.JsonException>(() => BitDashboardLayout.FromJson("""{"widgets":null}"""));
-        await Assert.ThrowsExactlyAsync<System.Text.Json.JsonException>(() => dashboard.InvokeAsync(() => dashboard.Instance.ImportLayoutAsync("""{"theme":"dark"}""")));
+        await dashboard.InvokeAsync(() => dashboard.Instance.ImportLayoutAsync("""{"theme":"dark"}"""));
+        await dashboard.InvokeAsync(() => dashboard.Instance.ImportLayoutAsync("{ not json"));
+        await dashboard.InvokeAsync(() => dashboard.Instance.ImportLayoutAsync("""{"v":2,"widgets":[]}"""));
         Assert.AreSequenceEqual(["w1", "w2", "w3", "w4", "w5"], widgets.Select(w => w.Id).ToList());
         Assert.AreSequenceEqual(["Revenue", "Orders", "Visitors", "Tasks", "Returns"], Titles(dashboard));
     }

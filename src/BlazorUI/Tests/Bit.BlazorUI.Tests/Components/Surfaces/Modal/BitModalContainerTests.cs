@@ -22,12 +22,21 @@ public class BitModalContainerTests : BunitTestContext
     private BitModalService ModalService => Services.GetRequiredService<BitModalService>();
 
     [TestMethod]
-    public void BitModalContainerShouldSayWhatIsMissingWhenItHasNoServiceToRenderFor()
+    public void BitModalContainerShouldRenderNothingAndSayWhatIsMissingWhenItHasNoServiceToRenderFor()
     {
-        var exception = Assert.ThrowsExactly<InvalidOperationException>(() => RenderComponent<BitModalContainer>());
+        var log = TestMisuseLog.AddTo(Services);
 
-        StringAssert.Contains(exception.Message, nameof(BitModalService));
-        StringAssert.Contains(exception.Message, "AddBitBlazorUIServices");
+        // A container with no service renders nothing, the way an empty element does, and tells the developer what
+        // is missing rather than throw.
+        var container = RenderComponent<BitModalContainer>();
+
+        Assert.AreEqual(string.Empty, container.Markup.Trim());
+        Assert.HasCount(1, log.Warnings);
+        StringAssert.Contains(log.Warnings[0], "AddBitBlazorUIServices");
+
+        container.Render();
+
+        Assert.HasCount(1, log.Warnings);
     }
 
     [TestMethod]

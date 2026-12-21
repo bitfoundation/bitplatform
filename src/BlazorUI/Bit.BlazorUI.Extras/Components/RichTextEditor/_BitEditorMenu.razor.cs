@@ -18,8 +18,8 @@ public partial class _BitEditorMenu<TItem> : ComponentBase
     /// <summary>The root's classes: the editor's own and the app's.</summary>
     [Parameter] public string? Class { get; set; }
 
-    /// <summary>The classes of the menu's parts.</summary>
-    [Parameter, EditorRequired] public _BitEditorMenuClasses Classes { get; set; } = default!;
+    /// <summary>The classes of the menu's parts. Without them the parts are drawn unclassed.</summary>
+    [Parameter] public _BitEditorMenuClasses? Classes { get; set; }
 
     /// <summary>What the list says when nothing matches.</summary>
     [Parameter] public string? EmptyText { get; set; }
@@ -28,13 +28,13 @@ public partial class _BitEditorMenu<TItem> : ComponentBase
     [Parameter] public string? Filter { get; set; }
 
     /// <summary>The prefix of the ids of the list (<c>{Id}-list</c>) and its items (<c>{Id}-item-{n}</c>).</summary>
-    [Parameter, EditorRequired] public string Id { get; set; } = default!;
+    [Parameter] public string Id { get; set; } = default!;
 
     /// <summary>What matches the filter. A new list moves the highlight back to its first item.</summary>
     [Parameter] public IReadOnlyList<TItem> Items { get; set; } = [];
 
     /// <summary>What an item shows.</summary>
-    [Parameter, EditorRequired] public RenderFragment<TItem> ItemTemplate { get; set; } = default!;
+    [Parameter] public RenderFragment<TItem> ItemTemplate { get; set; } = default!;
 
     /// <summary>The accessible name of the filter box and the list.</summary>
     [Parameter] public string? Label { get; set; }

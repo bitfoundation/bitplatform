@@ -18,6 +18,11 @@ public partial class BitVirtualKeyboard : BitComponentBase
 
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
+    [Inject] private IServiceProvider _serviceProvider { get; set; } = default!;
+
+    // What has been reported about a layout the page gave that does not compile, so a page that keeps giving it does not
+    // log it again on every parameter pass.
+    private string? _reportedLayoutError;
 
     private BitVirtualKeyboardCompiledLayout _compiled = default!;
     private BitVirtualKeyboardPurpose _purpose;
@@ -439,7 +444,26 @@ public partial class BitVirtualKeyboard : BitComponentBase
             return;
         }
 
-        _compiled = BitVirtualKeyboardLayoutCompiler.Compile(layout, options);
+        try
+        {
+            _compiled = BitVirtualKeyboardLayoutCompiler.Compile(layout, options);
+        }
+        catch (Exception ex) when (customLayout is not null)
+        {
+            // The compiler refuses a layout it cannot lay out the .NET way; the keyboard never throws (see "A component
+            // never throws" in src/BlazorUI/CLAUDE.md), so it says why, once, and shows the built-in layout instead.
+            if (ex.Message != _reportedLayoutError)
+            {
+                _reportedLayoutError = ex.Message;
+                BitDiagnostics.ReportMisuse(_serviceProvider, typeof(BitVirtualKeyboard), $"{ex.Message} The built-in layout is shown instead.");
+            }
+
+            builtInKey = ResolveBuiltInLayoutKey(form);
+            layout = BuildBuiltInLayout(builtInKey.Value);
+            _builtInKey = builtInKey;
+            _builtInOptions = options;
+            _compiled = BitVirtualKeyboardLayoutCompiler.Compile(layout, options);
+        }
         _compiledSeparators = separators;
 
         if (options.ScrambleSeed.HasValue)

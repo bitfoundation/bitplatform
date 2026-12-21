@@ -67,6 +67,12 @@ public partial class BitTimeZonePicker<TValue> : BitInputBase<TValue>
 
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
+    [Inject] private IServiceProvider _serviceProvider { get; set; } = default!;
+
+    // A value is read and written as one of the types the time zone of the list converts to; a picker of any other
+    // type could never hold one.
+    private static readonly bool _isUnsupportedValueType =
+        typeof(TValue) != typeof(string) && typeof(TValue) != typeof(TimeZoneInfo) && typeof(TValue) != typeof(BitTimeZone);
 
 
 
@@ -544,11 +550,15 @@ public partial class BitTimeZonePicker<TValue> : BitInputBase<TValue>
 
     protected override void OnInitialized()
     {
-        // A value is read and written as one of the types the time zone of the list converts to, and a picker of any
-        // other type could never hold one, so it is refused before anything is rendered rather than left blank.
-        if (typeof(TValue) != typeof(string) && typeof(TValue) != typeof(TimeZoneInfo) && typeof(TValue) != typeof(BitTimeZone))
+        // A picker of a TValue it cannot hold a time zone in renders nothing, the way an unknown element renders no
+        // control, and tells the developer once which types it takes; none of its own work below can run on such a value.
+        if (_isUnsupportedValueType)
         {
-            throw new InvalidOperationException($"{nameof(BitTimeZonePicker<TValue>)} only supports {nameof(String)}, {nameof(System.TimeZoneInfo)} and {nameof(BitTimeZone)} as its TValue, not {typeof(TValue).Name}.");
+            BitDiagnostics.ReportMisuse(_serviceProvider, GetType(), $"{nameof(BitTimeZonePicker<TValue>)} only supports {nameof(String)}, {nameof(System.TimeZoneInfo)} and {nameof(BitTimeZone)} as its TValue, not {typeof(TValue).Name}, so it renders nothing.");
+
+            base.OnInitialized();
+
+            return;
         }
 
         CascadingParameters?.UpdateParameters(this);
@@ -608,6 +618,13 @@ public partial class BitTimeZonePicker<TValue> : BitInputBase<TValue>
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        // Nothing was rendered for an unsupported TValue, so there is nothing to wire up or detect a value for.
+        if (_isUnsupportedValueType)
+        {
+            await base.OnAfterRenderAsync(firstRender);
+            return;
+        }
+
         if (firstRender)
         {
             _dotnetObj = DotNetObjectReference.Create(this);

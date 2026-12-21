@@ -156,15 +156,19 @@ public sealed class BitCommandPaletteLazyLoadingTests : BunitTestContext
     }
 
     [TestMethod]
-    public async Task A_palette_that_failed_to_start_does_not_fail_again_when_disposed()
+    public async Task Half_a_registration_is_taken_as_none_and_the_palette_still_starts()
     {
-        // Half a registration: the BitCommandPaletteService is there, the rest is not, so resolving the services throws.
+        // Half a registration: the BitCommandPaletteService is there, the rest is not. The palette and its trigger do not
+        // throw over it: they work with the services they create themselves, as without any registration.
         Services.AddSingleton(new BitCommandPaletteService(new BitCommandPaletteOptions()));
 
-        Assert.ThrowsExactly<InvalidOperationException>(() => Context.Render<BitCommandPalette>());
-        Assert.ThrowsExactly<InvalidOperationException>(() => Context.Render<BitCommandPaletteTrigger>());
+        var palette = Context.Render<BitCommandPalette>();
+        var trigger = Context.Render<BitCommandPaletteTrigger>();
 
-        // Disposing them must not resolve the services again, and throw a second time.
+        Assert.AreEqual("Control+K", trigger.Find("button").GetAttribute("aria-keyshortcuts"));
+        await trigger.InvokeAsync(() => trigger.Find("button").Click());
+        palette.WaitForAssertion(() => Assert.AreEqual("true", palette.Find("dialog").GetAttribute("data-open")));
+
         await Context.DisposeComponentsAsync();
         Assert.IsNull(Renderer.UnhandledException.IsCompleted ? await Renderer.UnhandledException : null);
     }

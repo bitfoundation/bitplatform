@@ -19,10 +19,10 @@
     /// where it lives.
     /// </para>
     /// </remarks>
-    [Parameter, EditorRequired] public BormState State { get; set; } = default!;
+    [Parameter] public BormState State { get; set; } = default!;
 
     /// <summary>Receives the draft to keep. A failure is reported the way any failing event handler is.</summary>
-    [Parameter, EditorRequired] public EventCallback<string> OnSave { get; set; }
+    [Parameter] public EventCallback<string> OnSave { get; set; }
 
     /// <summary>How long the form has to stay unchanged before it is saved, in milliseconds (default 1000).</summary>
     [Parameter] public int DelayMilliseconds { get; set; } = 1000;

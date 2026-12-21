@@ -78,7 +78,7 @@ else
     private BitAiRenderScheduler? renders;
     private BitAiChatSession? subscribed;
 
-    [Parameter, EditorRequired] public BitAiChatSession Session { get; set; } = default!;
+    [Parameter] public BitAiChatSession Session { get; set; } = default!;
 
     // EventApplied is raised on the thread that applied the event, for every token: the log is drawn through a
     // scheduler, at most once every 100 ms, and only this component renders for it.

@@ -48,10 +48,10 @@
 }
 
 @code {
-    [Parameter, EditorRequired] public BlowNode Node { get; set; } = default!;
+    [Parameter] public BlowNode Node { get; set; } = default!;
 
     /// <summary>What the canvas tells every node alike: the template, its graph version, focus and stacking.</summary>
-    [Parameter, EditorRequired] public BlowNodeRenderSettings Settings { get; set; } = new();
+    [Parameter] public BlowNodeRenderSettings Settings { get; set; } = new();
 
     /// <summary>The callbacks this node raises into its canvas.</summary>
     [Parameter] public BlowNodeCallbacks Callbacks { get; set; } = BlowNodeCallbacks.None;

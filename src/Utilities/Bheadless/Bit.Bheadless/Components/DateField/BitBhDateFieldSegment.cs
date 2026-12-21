@@ -21,7 +21,7 @@ public class BitBhDateFieldSegment : BitBhComponentBase
     private BitBhDateFieldContext? Context { get; set; }
 
     /// <summary>The segment to render: the context of <see cref="BitBhDateFieldSegments"/>' content (<c>Segment="context"</c>).</summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public BitBhDateSegment Segment { get; set; } = default!;
 
     /// <summary>Replaces the segment's text: <c>&lt;Template Context="segment"&gt;…&lt;/Template&gt;</c>.</summary>

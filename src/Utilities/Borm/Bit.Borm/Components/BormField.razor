@@ -20,13 +20,13 @@
     /// </remarks>
 
     /// <summary>The form the field belongs to.</summary>
-    [Parameter, EditorRequired] public BormState State { get; set; } = default!;
+    [Parameter] public BormState State { get; set; } = default!;
 
     /// <summary>
     /// The field's path — a top-level name (<c>Email</c>), a nested one (<c>Address.City</c>) or an
     /// element of a repeater (<c>Lines[0].Product</c>).
     /// </summary>
-    [Parameter, EditorRequired] public string Name { get; set; } = default!;
+    [Parameter] public string Name { get; set; } = default!;
 
     /// <summary>
     /// Whether an unknown path throws. Off by default, so a page that renders a field the current

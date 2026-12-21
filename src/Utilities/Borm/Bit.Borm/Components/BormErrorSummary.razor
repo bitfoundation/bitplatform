@@ -48,7 +48,7 @@
 
 @code {
     /// <summary>The form whose messages are summarised.</summary>
-    [Parameter, EditorRequired] public BormState State { get; set; } = default!;
+    [Parameter] public BormState State { get; set; } = default!;
 
     /// <summary>Heading text. Defaults to a count-aware English sentence.</summary>
     [Parameter] public string? Title { get; set; }

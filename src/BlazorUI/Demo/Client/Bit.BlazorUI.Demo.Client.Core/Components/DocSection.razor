@@ -43,9 +43,9 @@
     private bool _isSub => Level > 2;
 
     /// <summary>The anchor. Also the id the rail scrolls to, so it has to be unique on the page.</summary>
-    [Parameter, EditorRequired] public string Id { get; set; } = default!;
+    [Parameter] public string Id { get; set; } = default!;
 
-    [Parameter, EditorRequired] public string Title { get; set; } = default!;
+    [Parameter] public string Title { get; set; } = default!;
 
     /// <summary>One line under the heading saying what the section is for.</summary>
     [Parameter] public string? Description { get; set; }

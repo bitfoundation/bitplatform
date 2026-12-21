@@ -31,7 +31,7 @@ public sealed partial class BrouterView : ComponentBase, IDisposable
     [CascadingParameter(Name = "ParentRoute")] internal Broute? Route { get; set; }
 
     /// <summary>The outlet name this view targets. Must be non-empty (the primary outlet renders the route's <c>Content</c>).</summary>
-    [Parameter, EditorRequired] public string Name { get; set; } = string.Empty;
+    [Parameter] public string Name { get; set; } = string.Empty;
 
     /// <summary>The fragment to render in the same-named parent outlet; receives the route's parameters.</summary>
     [Parameter] public RenderFragment<BrouterRouteParameters>? ChildContent { get; set; }

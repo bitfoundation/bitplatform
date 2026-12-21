@@ -365,9 +365,8 @@ public partial class BitAiPromptInput : BitAiComponentBase
     [JSInvokable("OnPastedFile")]
     public async Task _OnPastedFile(BitAiComposerFile file)
     {
-        ArgumentNullException.ThrowIfNull(file);
-
-        if (IsDisposing) return;
+        // A call with no file (a script of the page's own calling in) has nothing to stage.
+        if (file is null || IsDisposing) return;
 
         // A disabled composer takes no file, and says nothing about one it was handed anyway: the script refuses the
         // paste and the drop itself, but one already on its way when the composer was disabled still arrives here.

@@ -667,6 +667,26 @@ public class BitInfiniteScrollingTests : BunitTestContext
     }
 
     [TestMethod]
+    public async Task BitInfiniteScrollingItemEditsShouldLeaveTheListAloneWhenGivenNoItems()
+    {
+        // A public method of a component is a no-op on input it cannot use, never an ArgumentNullException.
+        var component = RenderComponent<BitInfiniteScrolling<int>>(parameters =>
+        {
+            parameters.Add(p => p.ItemsProvider, request => ValueTask.FromResult<IEnumerable<int>>(new List<int> { 1, 2 }));
+            parameters.Add(p => p.ItemTemplate, ItemTemplate());
+            parameters.Add(p => p.Preload, true);
+        });
+
+        component.WaitForAssertion(() => Assert.AreEqual(2, component.Instance.Items.Count));
+
+        await component.InvokeAsync(() => component.Instance.AppendItemsAsync(null!));
+        await component.InvokeAsync(() => component.Instance.PrependItemsAsync(null!));
+        await component.InvokeAsync(() => component.Instance.SetItemsAsync(null!));
+
+        CollectionAssert.AreEqual(new[] { 1, 2 }, component.Instance.Items.ToArray());
+    }
+
+    [TestMethod]
     public async Task BitInfiniteScrollingPrependItemsAsyncShouldPrependWithoutTheProvider()
     {
         var component = RenderComponent<BitInfiniteScrolling<int>>(parameters =>

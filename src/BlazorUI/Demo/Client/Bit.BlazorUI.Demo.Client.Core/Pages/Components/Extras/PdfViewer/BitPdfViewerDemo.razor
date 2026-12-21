@@ -423,7 +423,7 @@
                         stream buffers are outside the raw-byte cache budget.
                         <b>GetBytes()</b> returns null. <b>GetBytesAsync</b> explicitly returns a complete caller-owned copy
                         without retaining it. Use <b>RenderPageHtmlAsync</b>, <b>ExtractPageTextAsync</b> and
-                        <b>ExtractTextAsync</b>; their synchronous counterparts throw for an active stream source. The
+                        <b>ExtractTextAsync</b>; their synchronous counterparts return an empty string for an active stream source. The
                         document model, XRef and raw-file streams are valid only during that load; released access throws
                         <b>ObjectDisposedException</b>.
                         <br /><br />

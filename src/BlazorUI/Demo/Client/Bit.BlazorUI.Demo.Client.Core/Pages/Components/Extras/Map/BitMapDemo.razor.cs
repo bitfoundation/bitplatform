@@ -300,7 +300,7 @@ public partial class BitMapDemo
             Name = "OnReady",
             Type = "EventCallback",
             DefaultValue = "",
-            Description = "Fires once the map can take imperative calls, and again after a swap to a provider with another backend. A call made before it does nothing; only GetView throws.",
+            Description = "Fires once the map can take imperative calls, and again after a swap to a provider with another backend. A call made before it does nothing, and GetView returns null.",
         },
         new()
         {
@@ -1154,9 +1154,9 @@ public partial class BitMapDemo
          new()
          {
             Name = "GetView",
-            Type = "Func<ValueTask<BitMapViewState>>",
+            Type = "Func<ValueTask<BitMapViewState?>>",
             DefaultValue = "",
-            Description = "Returns a snapshot of the current viewport. Throws an InvalidOperationException before the map is ready.",
+            Description = "Returns a snapshot of the current viewport, or null before the map is ready or when the provider cannot read it.",
          },
          new()
          {
@@ -1463,6 +1463,7 @@ public partial class BitMapDemo
     {
         // Somewhere inside the current view, so the new marker is always visible.
         var view = await markersMapRef.GetView();
+        if (view is null) return; // the map is not ready yet
         var bounds = view.Bounds;
         var lat = bounds.SouthWest.Latitude + (0.1 + Random.Shared.NextDouble() * 0.8) * bounds.LatitudeSpan;
         var lng = bounds.SouthWest.Longitude + (0.1 + Random.Shared.NextDouble() * 0.8) * bounds.LongitudeSpan;
@@ -1807,6 +1808,7 @@ public partial class BitMapDemo
     private async Task ReadView()
     {
         var v = await eventsMapRef.GetView();
+        if (v is null) return; // the map is not ready yet
         eventsLog = $"Zoom {v.Zoom:F2}, centre {v.Center.Latitude:F4}, {v.Center.Longitude:F4}, " +
                     $"bounds {v.Bounds.SouthWest.Latitude:F2}, {v.Bounds.SouthWest.Longitude:F2} - {v.Bounds.NorthEast.Latitude:F2}, {v.Bounds.NorthEast.Longitude:F2}";
     }

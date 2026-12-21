@@ -20,7 +20,7 @@ namespace Bit.BlazorUI.Tests.Utils.BreakingChanges;
 [TestClass]
 public sealed class BitBreakingChangesDataTests
 {
-    private static readonly string[] Versions = ["10.6.0", "10.6.1", "10.6.2", "10.7.0", "11.0.0"];
+    private static readonly string[] Versions = ["10.6.0", "10.6.1", "10.6.2", "10.7.0", "11.0.0", "11.3.0"];
 
     // Names that are gone in the sense the entry means while a member of that name exists again: BitMediaQuery's
     // Matched was the content shown while the query matches, a template written as <Matched>, and is now the bool state.

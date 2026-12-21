@@ -21,7 +21,7 @@ public abstract class BitBhOptionBase<TValue> : BitBhComponentBase, IBitBhCollec
     private BitBhListState<TValue>? ListState { get; set; }
 
     /// <summary>The option's value.</summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public TValue Value { get; set; } = default!;
 
     /// <summary>Disables this option. Disabled options are skipped by keyboard navigation and typeahead.</summary>

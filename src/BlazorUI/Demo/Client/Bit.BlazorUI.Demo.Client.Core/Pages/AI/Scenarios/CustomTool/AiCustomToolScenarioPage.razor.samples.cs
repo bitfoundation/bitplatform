@@ -171,7 +171,7 @@ public static IBitAiTransport CallsTool(string toolName, string arguments, strin
 
 @code {
     // Handed over by the registry, which renders the component with the call as its Call parameter.
-    [Parameter, EditorRequired] public BitAiToolCallPart Call { get; set; } = default!;
+    [Parameter] public BitAiToolCallPart Call { get; set; } = default!;
 
     // Checked rather than assumed: a custom renderer is handed data a model produced.
     private JsonElement? Hits => Call.Result?.Value is { } value

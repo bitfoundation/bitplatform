@@ -17,6 +17,8 @@ public partial class _BitChoiceGroupItem<[DynamicallyAccessedMembers(Dynamically
     {
         await base.OnAfterRenderAsync(firstRender);
 
+        if (ChoiceGroup is null || Item is null) return;
+
         await ChoiceGroup.SetInputElement(Item, _inputElement);
     }
 }

@@ -31,7 +31,7 @@ public partial class BitAiAttachmentChip : BitAiComponentBase
     /// <summary>
     /// The attachment to render.
     /// </summary>
-    [Parameter, EditorRequired] public BitAiAttachment Attachment { get; set; } = default!;
+    [Parameter] public BitAiAttachment Attachment { get; set; } = default!;
 
     /// <summary>
     /// Custom CSS classes for different parts of the attachment chip.

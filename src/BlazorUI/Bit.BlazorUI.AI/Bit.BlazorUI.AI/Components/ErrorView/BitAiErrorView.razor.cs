@@ -55,7 +55,7 @@ public partial class BitAiErrorView : BitAiComponentBase
     /// <summary>
     /// The failure to show.
     /// </summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public BitAiError Error { get; set; } = default!;
 
     /// <summary>

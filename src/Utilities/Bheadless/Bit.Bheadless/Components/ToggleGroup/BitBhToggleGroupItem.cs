@@ -15,7 +15,7 @@ public class BitBhToggleGroupItem : BitBhRovingItemBase
     private BitBhToggleGroupContext? Group { get; set; }
 
     /// <summary>The value this item represents.</summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public string Value { get; set; } = string.Empty;
 
     /// <summary>Disables this item.</summary>

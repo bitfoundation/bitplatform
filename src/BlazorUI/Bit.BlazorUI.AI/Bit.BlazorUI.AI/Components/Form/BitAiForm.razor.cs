@@ -60,7 +60,7 @@ public partial class BitAiForm : BitAiComponentBase
     /// <summary>
     /// The form to render.
     /// </summary>
-    [Parameter, EditorRequired] public BitAiFormDefinition Definition { get; set; } = default!;
+    [Parameter] public BitAiFormDefinition Definition { get; set; } = default!;
 
     /// <summary>
     /// The callback raised when the user cancels. The cancel button is shown only while it is set (and the
@@ -457,7 +457,7 @@ public partial class BitAiForm : BitAiComponentBase
     private async Task HandleOnSubmitClick()
     {
         // A press that reaches a button while it is unavailable - a screen reader's click, a script - submits nothing.
-        if (Disabled || Busy || Submitted) return;
+        if (Disabled || Busy || Submitted || Definition is null) return;
 
         if (Validate() is false) return;
 

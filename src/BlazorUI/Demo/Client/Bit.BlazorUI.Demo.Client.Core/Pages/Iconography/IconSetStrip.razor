@@ -17,8 +17,8 @@
 
 @code {
     /// <summary>The BitIconName names to draw.</summary>
-    [Parameter, EditorRequired] public IReadOnlyList<string> Names { get; set; } = [];
+    [Parameter] public IReadOnlyList<string> Names { get; set; } = [];
 
     /// <summary>The set's bit-icons value (fluent, material, ...).</summary>
-    [Parameter, EditorRequired] public string Set { get; set; } = default!;
+    [Parameter] public string Set { get; set; } = default!;
 }

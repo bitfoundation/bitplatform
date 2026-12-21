@@ -367,7 +367,7 @@ public partial class BitPullToRefresh : BitComponentBase
         // the idle one drawn at full size until this call has made it back to the script.
         if (IsDisposing is false)
         {
-            error = await RunStep(() => _js.BitPullToRefreshRelease(UniqueId).AsTask(), error);
+            error = await RunStep(ReleaseAsync, error);
         }
 
         _diff = 0;
@@ -376,7 +376,19 @@ public partial class BitPullToRefresh : BitComponentBase
         error = await RunStep(() => InvokeAsync(StateHasChanged), error);
         NotifyStateChange();
 
+        // What is rethrown is only ever the app's own: its OnRefresh, or its OnStateChange through a render. The script
+        // failing to let go of the indicator is the component's, and no reason to fail the refresh (a component never throws).
         error?.Throw();
+
+        async Task ReleaseAsync()
+        {
+            try
+            {
+                await _js.BitPullToRefreshRelease(UniqueId);
+            }
+            catch (JSDisconnectedException) { } // the circuit is gone, and the indicator with it
+            catch (JSException) { } // the element was taken out of the page meanwhile, which leaves nothing to release
+        }
     }
 
     [JSInvokable("OnStart")]

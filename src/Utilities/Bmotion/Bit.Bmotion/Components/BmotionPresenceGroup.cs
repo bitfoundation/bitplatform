@@ -24,7 +24,7 @@ namespace Bit.Bmotion;
 public sealed partial class BmotionPresenceGroup<TItem> : ComponentBase
 {
     /// <summary>The current items, in render order.</summary>
-    [Parameter, EditorRequired] public IEnumerable<TItem>? Items { get; set; }
+    [Parameter] public IEnumerable<TItem>? Items { get; set; }
 
     /// <summary>
     /// Stable identity for an item, used to match items across renders. Defaults to the item

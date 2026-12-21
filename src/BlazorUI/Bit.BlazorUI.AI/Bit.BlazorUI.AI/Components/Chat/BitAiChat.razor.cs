@@ -7,7 +7,8 @@
 /// <remarks>
 /// Supply a <see cref="Session"/> and it drives that one. Supply nothing and it creates one from the registered transport
 /// (<c>services.AddBitBlazorUIAIServices(ai => ai.UseTransport&lt;T&gt;())</c>), which is what makes a working AI chat
-/// three lines of markup. Every piece it composes - <see cref="BitAiMessageList"/>, <see cref="BitAiPromptInput"/>,
+/// three lines of markup. With no transport to create one from it still renders, logs a warning once and answers every
+/// prompt with an error. Every piece it composes - <see cref="BitAiMessageList"/>, <see cref="BitAiPromptInput"/>,
 /// <see cref="BitAiEmptyState"/>, <see cref="BitAiScrollToLatest"/> - is public, so anything this component does can
 /// also be assembled by hand.
 /// </remarks>
@@ -25,6 +26,7 @@ public partial class BitAiChat : BitAiComponentBase
     private bool _renderedGenerating;
     private BitAiReadAloud? _readAloud;
     private IBitAiTextToSpeech? _textToSpeech;
+    private bool _noTransportReported;
 
 
 
@@ -440,9 +442,20 @@ public partial class BitAiChat : BitAiComponentBase
             return new BitAiChatSession(transport, Conversation, WithUiOptions(SessionOptions ?? new BitAiChatSessionOptions()));
         }
 
-        throw new InvalidOperationException(
-            "BitAiChat needs a session or a transport. Call services.AddBitBlazorUIAIServices(ai => ai.UseTransport<T>()) " +
-            "during startup, pass a Session parameter, or pass Services with a Transport.");
+        // With nothing to talk to the chat still renders, the way an input with no form still does: it is told once, and
+        // its session answers every prompt with an error in the transcript rather than taking the page down.
+        if (_noTransportReported is false)
+        {
+            _noTransportReported = true;
+            BitDiagnostics.ReportMisuse(_services, GetType(),
+                "BitAiChat needs a session or a transport. Call services.AddBitBlazorUIAIServices(ai => ai.UseTransport<T>()) " +
+                "during startup, pass a Session parameter, or pass Services with a Transport.");
+        }
+
+        var options = WithUiOptions(SessionOptions ?? new BitAiChatSessionOptions());
+        var error = new BitAiError((options.Strings ?? Strings).SomethingWentWrong) { Code = "no_transport" };
+
+        return new BitAiChatSession(new NoTransport(error), Conversation, options);
     }
 
     // A session of this chat's own follows the UI options in force here: the errors it writes read in their words, which
@@ -632,5 +645,21 @@ public partial class BitAiChat : BitAiComponentBase
         if (owned is not null) await owned.DisposeAsync();
 
         await base.DisposeAsync(disposing);
+    }
+
+
+
+    // What a chat with neither a session nor a transport talks to: every request ends at once with the error it is given,
+    // which the transcript shows under the prompt.
+    private sealed class NoTransport(BitAiError error) : IBitAiTransport
+    {
+        public IAsyncEnumerable<BitAiEvent> StreamAsync(BitAiRequest request, CancellationToken cancellationToken = default) => FailAsync();
+
+        private async IAsyncEnumerable<BitAiEvent> FailAsync()
+        {
+            await Task.Yield();
+
+            yield return new BitAiErrorEvent(error);
+        }
     }
 }

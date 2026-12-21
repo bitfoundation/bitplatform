@@ -19,7 +19,7 @@
     private int _renders;
     private object? _watched;
 
-    [Parameter, EditorRequired] public string Id { get; set; } = default!;
+    [Parameter] public string Id { get; set; } = default!;
 
     /// <summary>
     /// What the page shows of the component under test; a change of it is what the page re-renders for.

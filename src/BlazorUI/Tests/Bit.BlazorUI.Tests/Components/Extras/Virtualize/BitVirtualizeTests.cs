@@ -2922,17 +2922,28 @@ public class BitVirtualizeTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitVirtualizeShouldThrowWhenBothItemsAndItemsProviderAreSet()
+    public void BitVirtualizeShouldShowItsItemsWhenBothItemsAndItemsProviderAreSet()
     {
-        Assert.ThrowsExactly<InvalidOperationException>(() =>
+        // Given both sources, the list shows the items in hand and never asks the provider - rather than throwing out of
+        // its lifecycle - and says so once.
+        SetupViewport(300);
+        var log = TestMisuseLog.AddTo(Services);
+        var calls = 0;
+
+        var component = RenderComponent<BitVirtualize<int>>(parameters =>
         {
-            RenderComponent<BitVirtualize<int>>(parameters =>
+            parameters.Add(p => p.Items, new List<int> { 1, 2, 3 });
+            parameters.Add(p => p.ItemsProvider, _ =>
             {
-                parameters.Add(p => p.Items, new List<int> { 1, 2, 3 });
-                parameters.Add(p => p.ItemsProvider, _ => ValueTask.FromResult(new BitVirtualizeItemsProviderResult<int>([], 0)));
-                parameters.Add(p => p.ItemTemplate, itemTemplate);
+                calls++;
+                return ValueTask.FromResult(new BitVirtualizeItemsProviderResult<int>([], 0));
             });
+            parameters.Add(p => p.ItemTemplate, itemTemplate);
         });
+        component.Render();
+
+        Assert.AreEqual(0, calls);
+        Assert.AreEqual(1, log.Warnings.Count(w => w.Contains(nameof(BitVirtualize<int>.ItemsProvider), StringComparison.Ordinal)));
     }
 
 

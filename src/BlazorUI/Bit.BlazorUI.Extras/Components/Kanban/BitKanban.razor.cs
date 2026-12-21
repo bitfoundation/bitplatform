@@ -64,6 +64,7 @@ public partial class BitKanban<TItem> : BitComponentBase
     private (string ListId, int Index)? _focusAfterRender;
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
+    [Inject] private IServiceProvider _serviceProvider { get; set; } = default!;
 
 
 
@@ -299,7 +300,11 @@ public partial class BitKanban<TItem> : BitComponentBase
     /// </summary>
     public async Task ApplyStateAsync(BitKanbanState state)
     {
-        ArgumentNullException.ThrowIfNull(state);
+        if (state is null)
+        {
+            BitDiagnostics.ReportMisuse(_serviceProvider, GetType(), $"{nameof(ApplyStateAsync)} was given no state; the board is left as it is.");
+            return;
+        }
 
         var order = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var key in state.ColumnOrder ?? [])

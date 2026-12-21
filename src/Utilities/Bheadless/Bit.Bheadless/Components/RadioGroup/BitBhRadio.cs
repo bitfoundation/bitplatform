@@ -16,7 +16,7 @@ public class BitBhRadio : BitBhComponentBase, IBitBhCollectionItem, IDisposable
     private BitBhRadioGroupContext? GroupContext { get; set; }
 
     /// <summary>The value this radio represents.</summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public string Value { get; set; } = string.Empty;
 
     /// <summary>Disables this radio.</summary>

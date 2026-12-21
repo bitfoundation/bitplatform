@@ -79,7 +79,7 @@
 
 @code {
     /// <summary>The form whose steps are shown.</summary>
-    [Parameter, EditorRequired] public BormState State { get; set; } = default!;
+    [Parameter] public BormState State { get; set; } = default!;
 
     /// <summary>How they are shown. <see cref="BormStepLayout.Wizard"/> is <see cref="BormView"/>'s own and renders as sections here.</summary>
     [Parameter] public BormStepLayout Layout { get; set; } = BormStepLayout.Tabs;

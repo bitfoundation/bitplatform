@@ -26,7 +26,7 @@
     /// interactive render mode; a statically rendered page has no navigation to intercept.
     /// </para>
     /// </remarks>
-    [Parameter, EditorRequired] public BormState State { get; set; } = default!;
+    [Parameter] public BormState State { get; set; } = default!;
 
     /// <summary>The question put to the user before an in-app navigation. Defaults to the message provider's text.</summary>
     [Parameter] public string? Message { get; set; }

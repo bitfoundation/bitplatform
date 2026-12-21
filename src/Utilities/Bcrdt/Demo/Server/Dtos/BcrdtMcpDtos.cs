@@ -59,7 +59,7 @@ public record BcrdtApiMemberDto
     /// <summary>The value the member has on a freshly created instance, when it could be determined.</summary>
     public string? Default { get; init; }
 
-    /// <summary>True for [EditorRequired] Blazor parameters and C# required members.</summary>
+    /// <summary>True for C# required members.</summary>
     public bool Required { get; init; }
 
     /// <summary>

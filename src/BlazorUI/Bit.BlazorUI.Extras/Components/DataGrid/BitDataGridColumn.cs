@@ -16,6 +16,8 @@ public class BitDataGridColumn<[DynamicallyAccessedMembers(DynamicallyAccessedMe
 {
     [CascadingParameter] internal BitDataGrid<TItem>? Grid { get; set; }
 
+    [Inject] private IServiceProvider _serviceProvider { get; set; } = default!;
+
     /// <summary>The built-in aggregate shown for the column in the footer and in each group header.</summary>
     [Parameter] public BitDataGridAggregateType Aggregate { get; set; } = BitDataGridAggregateType.None;
 
@@ -384,7 +386,13 @@ public class BitDataGridColumn<[DynamicallyAccessedMembers(DynamicallyAccessedMe
 
     internal string DisplayTitle => Title ?? Humanize(EffectiveField) ?? Id;
 
-    internal bool HasField => !string.IsNullOrWhiteSpace(EffectiveField);
+    internal bool HasField => !string.IsNullOrWhiteSpace(EffectiveField) && _fieldUnresolved is false;
+
+    // Whether EffectiveField names no property of TItem: the column then has no field (its cells render empty)
+    // rather than throwing, and the selector or path is reported once (_reportedProperty, _reportedField).
+    private bool _fieldUnresolved;
+    private string? _reportedProperty;
+    private string? _reportedField;
 
     /// <summary>The effective sort key selector: <see cref="SortBy"/> when provided, otherwise the
     /// field accessor's value. Null when the column has neither (such a column cannot sort).</summary>
@@ -415,15 +423,19 @@ public class BitDataGridColumn<[DynamicallyAccessedMembers(DynamicallyAccessedMe
 
     protected override void OnInitialized()
     {
+        // A column is a declaration the grid it sits in reads; outside of one there is nothing to declare it to, so it
+        // does nothing (it renders no markup of its own either way) and says so once.
         if (Grid is null)
-            throw new InvalidOperationException($"{nameof(BitDataGridColumn<TItem>)} must be used inside a {nameof(BitDataGrid<TItem>)}.");
+        {
+            BitDiagnostics.ReportMisuse(_serviceProvider, GetType(),
+                $"{nameof(BitDataGridColumn<TItem>)} must be used inside a {nameof(BitDataGrid<TItem>)}; outside of one it does nothing.");
+            return;
+        }
 
         // Resolve the accessor before registering with the grid. AddColumn recomputes footer/aggregate
         // values immediately, so a field-bound aggregate column whose Accessor was still null at that
         // point would be skipped on first registration.
-        _propertyPath = Property is null ? null : BitDataGridPropertyAccessor<TItem>.ResolvePath(Property);
-        if (HasField)
-            Accessor = BitDataGridPropertyAccessor<TItem>.For(EffectiveField!);
+        ResolveField();
 
         // Only record a registered id when the grid actually accepted this column. A duplicate-id
         // column is skipped by AddColumn (returns false); treating it as registered would let
@@ -440,11 +452,9 @@ public class BitDataGridColumn<[DynamicallyAccessedMembers(DynamicallyAccessedMe
 
     protected override void OnParametersSet()
     {
-        _propertyPath = Property is null ? null : BitDataGridPropertyAccessor<TItem>.ResolvePath(Property);
-        if (HasField)
-            Accessor = BitDataGridPropertyAccessor<TItem>.For(EffectiveField!);
-        else
-            Accessor = null;
+        if (Grid is null) return;
+
+        ResolveField();
 
         // The grid caches its visible-column list, so a Visible change arriving as a parameter (not via
         // the grid's own column chooser) must invalidate that cache or the layout goes stale.
@@ -496,8 +506,9 @@ public class BitDataGridColumn<[DynamicallyAccessedMembers(DynamicallyAccessedMe
         // lookups by id keep finding this column.
         if (_registeredId is not null && _registeredId != Id)
         {
-            Grid?.UpdateColumnRegistration(this, _registeredId);
-            _registeredId = Id;
+            // A new id another column already has takes this one out of the grid until it is unique again
+            // (_registeredId null retries the registration above on a later parameter set).
+            _registeredId = Grid?.UpdateColumnRegistration(this, _registeredId) is false ? null : Id;
             // UpdateColumnRegistration already refreshes the grid; resync the snapshot so the change
             // detection below doesn't trigger a second redundant refresh in the same parameter set.
             SnapshotSemanticParameters();
@@ -509,6 +520,42 @@ public class BitDataGridColumn<[DynamicallyAccessedMembers(DynamicallyAccessedMe
             // so ask it to recompute its view so the active state doesn't go stale.
             Grid?.NotifyColumnChanged();
             SnapshotSemanticParameters();
+        }
+    }
+
+    // Resolves Property/Field into the accessor the cells are read with. A selector that is not a property-access chain,
+    // or a path that names no property of TItem, leaves the column without a field - its cells render empty, it does not
+    // sort, filter or edit - and is reported once, never thrown.
+    private void ResolveField()
+    {
+        _propertyPath = null;
+        if (Property is not null)
+        {
+            if (BitDataGridPropertyAccessor<TItem>.TryResolvePath(Property, out var path)) _propertyPath = path;
+            else if (_reportedProperty != (_reportedProperty = Property.ToString()))
+            {
+                BitDiagnostics.ReportMisuse(_serviceProvider, GetType(),
+                    $"The {nameof(Property)} selector '{Property}' is not a property-access chain like 'x => x.Property' or 'x => x.Nested.Property'; it is ignored.");
+            }
+        }
+
+        _fieldUnresolved = false;
+        Accessor = null;
+
+        var field = EffectiveField;
+        if (string.IsNullOrWhiteSpace(field)) return;
+
+        if (BitDataGridPropertyAccessor<TItem>.TryFor(field, out var accessor))
+        {
+            Accessor = accessor;
+            return;
+        }
+
+        _fieldUnresolved = true;
+        if (_reportedField != (_reportedField = field))
+        {
+            BitDiagnostics.ReportMisuse(_serviceProvider, GetType(),
+                $"'{field}' names no property of {typeof(TItem).Name}; the column renders without a field.");
         }
     }
 

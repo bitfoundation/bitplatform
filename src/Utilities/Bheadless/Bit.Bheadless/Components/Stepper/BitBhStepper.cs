@@ -60,7 +60,7 @@ public class BitBhStepper : BitBhComponentBase
     public EventCallback OnComplete { get; set; }
 
     /// <summary>The number of steps.</summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public int Count { get; set; }
 
     /// <summary>Steps can only be reached in order: a later step's trigger is disabled until the steps before it are complete.</summary>

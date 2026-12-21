@@ -69,7 +69,7 @@ public partial class BitAiMessageActions : BitAiComponentBase
     /// <summary>
     /// The message these actions belong to.
     /// </summary>
-    [Parameter, EditorRequired] public BitAiMessage Message { get; set; } = default!;
+    [Parameter] public BitAiMessage Message { get; set; } = default!;
 
     /// <summary>
     /// The callback for when the user records feedback, so a host can persist it.
@@ -241,7 +241,7 @@ public partial class BitAiMessageActions : BitAiComponentBase
 
     private async Task RegenerateAsync()
     {
-        if (Disabled || Session is null) return;
+        if (Disabled || Session is null || Message is null) return;
 
         await Session.RegenerateAsync(Message.MessageId);
     }
@@ -249,7 +249,7 @@ public partial class BitAiMessageActions : BitAiComponentBase
     // Pressing the button of the feedback already recorded withdraws it.
     private async Task SetFeedbackAsync(BitAiFeedbackKind feedback)
     {
-        if (Disabled) return;
+        if (Disabled || Message is null) return;
 
         var next = Message.Feedback == feedback ? BitAiFeedbackKind.None : feedback;
 

@@ -27,7 +27,7 @@ public partial class BitAiCitationMarker : BitAiComponentBase
     /// <summary>
     /// The citation this marker points at.
     /// </summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public BitAiCitation Citation { get; set; } = default!;
 
     /// <summary>

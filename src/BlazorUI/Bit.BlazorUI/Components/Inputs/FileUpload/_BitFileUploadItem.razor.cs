@@ -30,6 +30,8 @@ public partial class _BitFileUploadItem : ComponentBase, IDisposable
 
     protected override void OnParametersSet()
     {
+        if (FileUpload is null || Item is null) return;
+
         // the item is keyed by the file it renders, so a file id it has not registered under yet is a
         // registration of its own rather than a second one of the same item.
         if (_registeredFileId == Item.FileId) return;
@@ -48,7 +50,7 @@ public partial class _BitFileUploadItem : ComponentBase, IDisposable
     {
         if (_registeredFileId is not null)
         {
-            FileUpload.UnregisterItem(_registeredFileId, this);
+            FileUpload?.UnregisterItem(_registeredFileId, this);
             _registeredFileId = null;
         }
     }

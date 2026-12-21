@@ -42,7 +42,7 @@ public partial class BitAiReasoningPartView : BitAiComponentBase
     /// <summary>
     /// The reasoning to render.
     /// </summary>
-    [Parameter, EditorRequired] public BitAiReasoningPart Part { get; set; } = default!;
+    [Parameter] public BitAiReasoningPart Part { get; set; } = default!;
 
     /// <summary>
     /// Custom CSS styles for different parts of the reasoning panel.
@@ -86,10 +86,14 @@ public partial class BitAiReasoningPartView : BitAiComponentBase
             }
 
             _subscribed = Part;
-            _subscribed.Changed += OnPartChanged;
             _userDecided = false;
-            _wasStreaming = Part.IsStreaming;
-            _open = Part.IsStreaming || Options.CollapseReasoning is false;
+
+            if (_subscribed is not null)
+            {
+                _subscribed.Changed += OnPartChanged;
+                _wasStreaming = Part.IsStreaming;
+                _open = Part.IsStreaming || Options.CollapseReasoning is false;
+            }
         }
 
         ApplyAutoState();
@@ -120,7 +124,7 @@ public partial class BitAiReasoningPartView : BitAiComponentBase
 
     private void ApplyAutoState()
     {
-        if (_wasStreaming == Part.IsStreaming) return;
+        if (Part is null || _wasStreaming == Part.IsStreaming) return;
 
         _wasStreaming = Part.IsStreaming;
 

@@ -28,7 +28,7 @@ public partial class _BitTimelineItem<[DynamicallyAccessedMembers(DynamicallyAcc
     {
         await base.OnAfterRenderAsync(firstRender);
 
-        if (Timeline.IsItemInteractive(Item) is false)
+        if (Timeline is null || Item is null || Timeline.IsItemInteractive(Item) is false)
         {
             _buttonKeysElementId = null;
             return;

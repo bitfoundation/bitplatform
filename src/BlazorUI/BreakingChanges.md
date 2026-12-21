@@ -16,6 +16,20 @@ to the bit BlazorUI MCP server gets the same list from `GetBitBlazorUIBreakingCh
 prompt walks it through an upgrade. What changed without a name changing - markup, CSS classes, defaults, behaviour - is
 only in this file.
 
+## 11.3.0
+
+### `BitLoading` is `_BitLoading` ([#15739](https://github.com/bitfoundation/bitplatform/issues/15739))
+
+`BitLoading` is the shell every loader (`BitRingLoading`, `BitCircleLoading`, `BitSpinnerLoading`, ...) renders its
+drawing into. It takes the loader itself as a parameter and has nothing to draw without it, so it cannot be used on its
+own, and it was public only because a Razor component cannot be anything else: written on its own it failed with a
+`NullReferenceException`. It now carries the leading underscore of the library's other parts (`_BitDataGridRow`,
+`_BitDropdownItem`), is hidden from IntelliSense, and renders nothing when it is not given a loader.
+
+An app that only uses the loaders has nothing to change, and what they render is unchanged. `BitLoadingBase`,
+`BitLoadingParams` and `BitLoadingClassStyles`, the family's base, params and class-styles, keep their names. A
+`<BitLoading>` written on its own never worked; remove it, or use one of the loaders instead.
+
 ## 11.2.0
 
 ### `BitParams` cascades the params objects of the packages through its scope ([#15895](https://github.com/bitfoundation/bitplatform/issues/15895))

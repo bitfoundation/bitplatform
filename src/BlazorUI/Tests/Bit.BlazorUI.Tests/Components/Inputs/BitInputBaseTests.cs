@@ -17,7 +17,7 @@ namespace Bit.BlazorUI.Tests.Components.Inputs;
 /// Pins the members every input inherits from BitInputBase, through the two inputs that exercise them: BitTextField
 /// (a string, which never fails to parse) and BitTimePicker (a time typed as text, which does). The value and the
 /// default value, the binding that refuses a change, the change callbacks and their order, the EditContext the input
-/// reports to and the one it must never swap, the message a failed parse adds, and what the input leaves behind on
+/// reports to and the one it moves to, the message a failed parse adds, and what the input leaves behind on
 /// dispose.
 /// </summary>
 [TestClass]
@@ -231,37 +231,34 @@ public class BitInputBaseTests : BunitTestContext
     }
 
     [TestMethod]
-    public void ChangingTheEditContextShouldThrow()
+    public void ChangingTheEditContextShouldMoveTheInputToTheNewOne()
     {
-        var model = new BitTextFieldTestModel();
+        var model = new BitTimePickerTestModel();
+        var first = new EditContext(model);
+        var second = new EditContext(model);
 
-        var component = RenderInContext(new EditContext(model), builder => AddBoundTextField(builder, model));
+        var component = RenderInContext(first, builder => AddBoundTimePicker(builder, model));
 
-        Exception? thrown = null;
+        component.Find(".bit-tpc-inp").Input("nonsense");
 
-        try
+        Assert.IsTrue(first.GetValidationMessages().Any());
+
+        // An input moved under another form takes its validation along to that form's EditContext, the way an input
+        // element moved to another form submits with that one, rather than throw: the message of its failed parse is
+        // taken out of the form it left...
+        component.Render(parameters =>
         {
-            component.Render(parameters => parameters.Add(p => p.Value, new EditContext(model)));
-        }
-        catch (Exception exception)
-        {
-            thrown = exception;
-        }
+            parameters.Add(p => p.Value, second);
+            parameters.Add(p => p.ChildContent, (RenderFragment)(builder => AddBoundTimePicker(builder, model)));
+        });
 
-        // Clearing up the state and the handlers of the previous context is messy and has no strong use case, so a
-        // swapped context is refused outright rather than half honored.
-        Assert.IsNotNull(thrown, "A swapped EditContext was accepted.");
+        Assert.IsFalse(first.GetValidationMessages().Any());
 
-        // The renderer may hand the exception over wrapped, so the one the input threw is looked for down the chain.
-        InvalidOperationException? invalidOperation = null;
+        // ...and the next failed parse is reported to the form it is in now.
+        component.Find(".bit-tpc-inp").Input("still nonsense");
 
-        for (var exception = thrown; exception is not null && invalidOperation is null; exception = exception.InnerException)
-        {
-            invalidOperation = exception as InvalidOperationException;
-        }
-
-        Assert.IsNotNull(invalidOperation, $"Expected an InvalidOperationException, got {thrown.GetType().Name}: {thrown.Message}");
-        StringAssert.Contains(invalidOperation.Message, "does not support changing the EditContext dynamically.");
+        Assert.IsFalse(first.GetValidationMessages().Any());
+        CollectionAssert.AreEqual(new[] { "The Time field is not valid." }, second.GetValidationMessages().ToArray());
     }
 
     [TestMethod]

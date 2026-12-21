@@ -41,7 +41,7 @@ public partial class BitAiToolResultView : BitAiComponentBase
     /// <summary>
     /// The result to render.
     /// </summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public BitAiToolResultPart Part { get; set; } = default!;
 
     /// <summary>

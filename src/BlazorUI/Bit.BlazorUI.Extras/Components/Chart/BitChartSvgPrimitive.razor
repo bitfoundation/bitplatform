@@ -62,7 +62,7 @@
 }
 
 @code {
-    [Parameter, EditorRequired] public BitChartSvgNode Node { get; set; } = default!;
+    [Parameter] public BitChartSvgNode Node { get; set; } = default!;
 
     // An animation class is added to the path's own class rather than replacing it, so a path that
     // both animates in and carries a class of its own keeps both.

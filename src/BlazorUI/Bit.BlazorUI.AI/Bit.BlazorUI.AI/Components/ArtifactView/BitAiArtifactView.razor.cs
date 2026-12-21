@@ -72,7 +72,7 @@ public partial class BitAiArtifactView : BitAiComponentBase
     /// <summary>
     /// The artifact to show.
     /// </summary>
-    [Parameter, EditorRequired] public BitAiArtifact Artifact { get; set; } = default!;
+    [Parameter] public BitAiArtifact Artifact { get; set; } = default!;
 
     /// <summary>
     /// Custom CSS classes for different parts of the artifact view.
@@ -153,9 +153,17 @@ public partial class BitAiArtifactView : BitAiComponentBase
             if (_subscribed is not null) _subscribed.Changed -= HandleOnArtifactChanged;
 
             _subscribed = Artifact;
-            _subscribed.Changed += HandleOnArtifactChanged;
+            if (_subscribed is not null) _subscribed.Changed += HandleOnArtifactChanged;
             _selectedVersion = null;
             _versionsKey = null;
+        }
+
+        // Without an artifact nothing is rendered, the full-screen panel included: it lets the keyboard go (see
+        // OnAfterRenderAsync) rather than hold it for a panel no longer on the page.
+        if (Artifact is null && _expanded)
+        {
+            _expanded = false;
+            ClassBuilder.Reset();
         }
 
         base.OnParametersSet();
@@ -300,7 +308,7 @@ public partial class BitAiArtifactView : BitAiComponentBase
 
     // The glyph beside the title, by the kind of the artifact, from this package's own icon font (none of them is in the
     // core's). Whole class names, which are what keeps each glyph in a trimmed icon stylesheet.
-    private string _KindIcon => Artifact.Kind.Value.ToLowerInvariant() switch
+    private string _KindIcon => Artifact.Kind.ToString().ToLowerInvariant() switch
     {
         "code" or "html" or "json" => "bit-icon-ai bit-icon-ai--Code",
         "image" or "svg" or "chart" or "diagram" => "bit-icon-ai bit-icon-ai--Photo2",
@@ -434,7 +442,7 @@ public partial class BitAiArtifactView : BitAiComponentBase
 
     private async Task DownloadAsync()
     {
-        if (Disabled || _SavableContent is not { } content) return;
+        if (Disabled || Artifact is null || _SavableContent is not { } content) return;
 
         var (fileName, mimeType) = DownloadInfo(Artifact, content, IsLive ? null : ViewedVersion);
 

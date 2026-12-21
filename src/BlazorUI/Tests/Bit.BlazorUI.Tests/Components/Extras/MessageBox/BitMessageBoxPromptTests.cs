@@ -18,6 +18,15 @@ namespace Bit.BlazorUI.Tests.Components.Extras.MessageBox;
 [TestClass]
 public class BitMessageBoxPromptTests : BunitTestContext
 {
+    [TestMethod]
+    public void BitMessageBoxPromptShouldRenderNothingWithoutAState()
+    {
+        // Only the service renders the prompt, always with a state; one rendered without renders nothing rather than throw.
+        var component = RenderComponent<BitMessageBoxPrompt>();
+
+        Assert.AreEqual("", component.Markup.Trim());
+    }
+
     private BitMessageBoxService MessageBoxService => Services.GetRequiredService<BitMessageBoxService>();
 
     [TestInitialize]

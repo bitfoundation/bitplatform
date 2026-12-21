@@ -180,9 +180,22 @@ public partial class BitPdfViewer
     /// origin, or through validated HTTP ranges). That array belongs to the caller: the viewer does not retain it, and GetBytes
     /// continues returning null. Buffered sources return their existing buffer.
     /// </summary>
+    /// <remarks>A source that cannot be read returns null and is reported through <see cref="OnError"/>; a load
+    /// superseded meanwhile returns null. Only the cancellation of <paramref name="cancellationToken"/> is thrown.</remarks>
     public async Task<byte[]?> GetBytesAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        int version = _loadVersion;
+        try { return await GetBytesCoreAsync(cancellationToken); }
+        catch (Exception ex) when (IsHelperFailure(ex, cancellationToken))
+        {
+            await ReportHelperFailureAsync(ex, version);
+            return null;
+        }
+    }
+
+    private async Task<byte[]?> GetBytesCoreAsync(CancellationToken cancellationToken)
+    {
         if (_rangeSource is not null) return await GetRangeBytesAsync(cancellationToken);
         var source = _document is null ? null : _streamSource;
         if (source is null) return _bytes;
@@ -210,10 +223,37 @@ public partial class BitPdfViewer
         finally { _renderGate.Release(); }
     }
 
-    private void RequireBufferedHelper(string asyncMethod)
+    // Whether a synchronous helper was already reported as called on a non-buffered document (once per viewer).
+    private bool _bufferedHelperMisuseReported;
+
+    /// <summary>Whether a synchronous helper cannot serve the loaded document: a stream-backed or Range-backed one
+    /// is read asynchronously, so the helper returns its empty value and the misuse is reported once.</summary>
+    private bool IsBufferedHelperUnavailable(string method, string asyncMethod)
     {
-        if (_document is not null && IsNonBuffered)
-            throw new InvalidOperationException($"A stream-backed or Range-backed PDF requires {asyncMethod} so reading does not block the circuit.");
+        if (_document is null || IsNonBuffered is false) return false;
+
+        if (_bufferedHelperMisuseReported is false)
+        {
+            _bufferedHelperMisuseReported = true;
+            BitDiagnostics.ReportMisuse(_services, typeof(BitPdfViewer),
+                $"{method} returns an empty result for a stream-backed or Range-backed PDF; call {asyncMethod} so reading does not block the circuit.");
+        }
+        return true;
+    }
+
+    /// <summary>Whether a public helper's exception is a failure to report rather than the caller's own
+    /// cancellation, which is the one exception a helper lets through.</summary>
+    private static bool IsHelperFailure(Exception exception, CancellationToken cancellationToken)
+        => exception is not OperationCanceledException || cancellationToken.IsCancellationRequested is false;
+
+    /// <summary>Reports the failure of a public helper through <see cref="OnError"/> instead of throwing it at the
+    /// caller (a component never throws, see "A component never throws" in src/BlazorUI/CLAUDE.md). A load superseded
+    /// or disposed meanwhile is no failure, and a Range source whose validator changed was already reported as the
+    /// load's own failure (which retired that load).</summary>
+    private async Task ReportHelperFailureAsync(Exception exception, int version)
+    {
+        if (exception is OperationCanceledException || IsDisposed || version != _loadVersion) return;
+        await OnError.InvokeAsync(exception.Message);
     }
 
     private async Task<T> RunDocumentWorkAsync<T>(Func<BitPdfDocument, T> build, CancellationToken cancellationToken, int? pageIndex = null)
@@ -251,9 +291,22 @@ public partial class BitPdfViewer
     }
 
     /// <summary>Renders one page to HTML without blocking server stream reads on the circuit.</summary>
-    public Task<string> RenderPageHtmlAsync(int pageNumber, CancellationToken cancellationToken = default)
+    /// <remarks>Returns an empty string when the page cannot be rendered (reported through <see cref="OnError"/>)
+    /// or the load was superseded meanwhile. Only the cancellation of <paramref name="cancellationToken"/> is thrown.</remarks>
+    public async Task<string> RenderPageHtmlAsync(int pageNumber, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        int version = _loadVersion;
+        try { return await RenderPageHtmlCoreAsync(pageNumber, cancellationToken); }
+        catch (Exception ex) when (IsHelperFailure(ex, cancellationToken))
+        {
+            await ReportHelperFailureAsync(ex, version);
+            return string.Empty;
+        }
+    }
+
+    private Task<string> RenderPageHtmlCoreAsync(int pageNumber, CancellationToken cancellationToken)
+    {
         if (_document is null || pageNumber < 1 || pageNumber > _pages.Count) return Task.FromResult(string.Empty);
         int rotation = Rotation;
         var coalescing = TextCoalescing;
@@ -266,7 +319,22 @@ public partial class BitPdfViewer
     }
 
     /// <summary>Extracts one page's text asynchronously; empty when unavailable.</summary>
-    public Task<string> ExtractPageTextAsync(int pageNumber, CancellationToken cancellationToken = default)
+    /// <remarks>A source that cannot be read returns an empty string and is reported through <see cref="OnError"/>.
+    /// Only the cancellation of <paramref name="cancellationToken"/> is thrown.</remarks>
+    public async Task<string> ExtractPageTextAsync(int pageNumber, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        int version = _loadVersion;
+        try { return await ExtractPageTextCoreAsync(pageNumber, cancellationToken); }
+        catch (Exception ex) when (IsHelperFailure(ex, cancellationToken))
+        {
+            await ReportHelperFailureAsync(ex, version);
+            return string.Empty;
+        }
+    }
+
+    // The throwing core of ExtractPageTextAsync, for the viewer's own search, which tells a source failure apart.
+    private Task<string> ExtractPageTextCoreAsync(int pageNumber, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (_document is null || pageNumber < 1 || pageNumber > _pages.Count) return Task.FromResult(string.Empty);
@@ -274,9 +342,22 @@ public partial class BitPdfViewer
     }
 
     /// <summary>Extracts all page text asynchronously, preserving the viewer's text index.</summary>
+    /// <remarks>A source that cannot be read returns an empty string and is reported through <see cref="OnError"/>.
+    /// Only the cancellation of <paramref name="cancellationToken"/> is thrown.</remarks>
     public async Task<string> ExtractTextAsync(string pageSeparator = "\n\n", CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        int version = _loadVersion;
+        try { return await ExtractTextCoreAsync(pageSeparator, cancellationToken); }
+        catch (Exception ex) when (IsHelperFailure(ex, cancellationToken))
+        {
+            await ReportHelperFailureAsync(ex, version);
+            return string.Empty;
+        }
+    }
+
+    private async Task<string> ExtractTextCoreAsync(string pageSeparator, CancellationToken cancellationToken)
+    {
         if (_document is null) return string.Empty;
         var cached = _pageText?.ToArray();
         if (_rangeSource is not null)
@@ -285,7 +366,7 @@ public partial class BitPdfViewer
             var result = new string[_pages.Count];
             for (int i = 0; i < result.Length; i++)
             {
-                result[i] = cached?[i] ?? await ExtractPageTextAsync(i + 1, cancellationToken);
+                result[i] = cached?[i] ?? await ExtractPageTextCoreAsync(i + 1, cancellationToken);
                 if (IsDisposed || version != _loadVersion) throw new OperationCanceledException(cancellationToken);
             }
             _pageText = result;

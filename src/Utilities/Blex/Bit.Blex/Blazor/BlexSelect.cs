@@ -32,10 +32,10 @@ public sealed partial class BlexSelect<TValue> : ComponentBase, IDisposable
     private bool _disposed;
 
     /// <summary>The store whose changes re-evaluate <see cref="Selector"/>.</summary>
-    [Parameter, EditorRequired] public IBlexStore Store { get; set; } = default!;
+    [Parameter] public IBlexStore Store { get; set; } = default!;
 
     /// <summary>Projects the rendered value from the store.</summary>
-    [Parameter, EditorRequired] public Func<TValue> Selector { get; set; } = default!;
+    [Parameter] public Func<TValue> Selector { get; set; } = default!;
 
     /// <summary>
     /// Decides what counts as a change; defaults to <see cref="EqualityComparer{T}.Default"/>. Use

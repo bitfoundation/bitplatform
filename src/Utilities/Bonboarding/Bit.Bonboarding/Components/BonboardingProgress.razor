@@ -38,7 +38,7 @@
     private string _progressTextId = string.Empty;
 
     /// <summary>The step being rendered.</summary>
-    [Parameter, EditorRequired] public required BonboardingStepRenderContext Model { get; set; }
+    [Parameter] public required BonboardingStepRenderContext Model { get; set; }
 
     protected override void OnParametersSet()
         => _progressTextId = $"bit-bonboarding-progress-{Model.Session.Id}";

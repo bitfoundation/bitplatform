@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Threading.Tasks;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -486,9 +487,30 @@ public class BitNumberFieldNumericTypesTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitNumberFieldShouldThrowForUnsupportedValueType()
+    public async Task BitNumberFieldShouldRenderNothingAndReportAnUnsupportedValueType()
     {
-        Assert.Throws<InvalidOperationException>(() => RenderComponent<BitNumberField<System.DateTime>>());
+        var log = TestMisuseLog.AddTo(Services);
+
+        // A TValue the field cannot count with renders nothing rather than throw, and its public methods do nothing.
+        var component = RenderComponent<BitNumberField<System.DateTime>>(parameters =>
+        {
+            parameters.Add(p => p.Label, "The label");
+        });
+
+        Assert.AreEqual(string.Empty, component.Markup.Trim());
+        Assert.HasCount(1, log.Warnings);
+        StringAssert.Contains(log.Warnings[0], "DateTime");
+
+        await component.InvokeAsync(() => component.Instance.IncrementAsync());
+        await component.InvokeAsync(() => component.Instance.DecrementAsync());
+        await component.InvokeAsync(() => component.Instance.ClearAsync());
+        await component.InvokeAsync(() => component.Instance.FocusAsync().AsTask());
+
+        // The misuse is reported once, not on every render.
+        component.Render();
+
+        Assert.AreEqual(string.Empty, component.Markup.Trim());
+        Assert.HasCount(1, log.Warnings);
     }
 
     [TestMethod]

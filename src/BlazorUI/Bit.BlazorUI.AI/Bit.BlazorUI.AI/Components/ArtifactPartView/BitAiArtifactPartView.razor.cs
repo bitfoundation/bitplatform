@@ -43,7 +43,7 @@ public partial class BitAiArtifactPartView : BitAiComponentBase
     /// <summary>
     /// The part that references the artifact.
     /// </summary>
-    [Parameter, EditorRequired] public BitAiArtifactPart Part { get; set; } = default!;
+    [Parameter] public BitAiArtifactPart Part { get; set; } = default!;
 
     /// <summary>
     /// Custom CSS styles for different parts of the artifact part view.
@@ -72,7 +72,7 @@ public partial class BitAiArtifactPartView : BitAiComponentBase
     {
         CascadingParameters?.UpdateParameters(this);
 
-        _artifact = Conversation?.FindArtifact(Part.ArtifactId);
+        _artifact = Part is null ? null : Conversation?.FindArtifact(Part.ArtifactId);
 
         base.OnParametersSet();
     }

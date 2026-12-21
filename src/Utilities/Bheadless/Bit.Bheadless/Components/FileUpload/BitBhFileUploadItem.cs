@@ -8,7 +8,7 @@ namespace Bit.Bheadless;
 public class BitBhFileUploadItem : BitBhComponentBase
 {
     /// <summary>The file.</summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public IBrowserFile File { get; set; } = default!;
 
     /// <summary>The content.</summary>

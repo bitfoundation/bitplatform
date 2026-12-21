@@ -878,6 +878,10 @@ public class BitKanbanTests : BitSortableTestContext
         Assert.AreSequenceEqual(["b"], again.CollapsedSwimlanes);
         Assert.AreEqual("a", again.SearchText);
 
+        // No state at all leaves the board as it is, rather than throwing.
+        await board.InvokeAsync(() => board.Instance.ApplyStateAsync(null!));
+        Assert.AreSequenceEqual(["done", "todo", "doing"], board.Instance.GetState().ColumnOrder);
+
         // A page that hands the same columns again keeps the restored order.
         board.Render(p => p.Add(c => c.Strings, new BitKanbanStrings()));
         Assert.AreSequenceEqual(["done", "todo", "doing"], board.Instance.GetState().ColumnOrder);

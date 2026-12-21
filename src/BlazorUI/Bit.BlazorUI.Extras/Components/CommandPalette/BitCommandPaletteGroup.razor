@@ -9,7 +9,7 @@
     [Parameter] public RenderFragment? ChildContent { get; set; }
 
     /// <summary>Group heading applied to all <see cref="BitCommandPaletteOption"/> children.</summary>
-    [Parameter, EditorRequired] public string Heading { get; set; } = string.Empty;
+    [Parameter] public string Heading { get; set; } = string.Empty;
 
     /// <summary>Priority applied to children that don't set their own.</summary>
     [Parameter] public int? Priority { get; set; }

@@ -1,6 +1,13 @@
 ﻿@typeparam TItem
 @namespace Bit.BlazorUI
 
+@* Rendered by the grid alone, which always hands it its grid, column and item; without them there is no cell to
+   render, so it renders nothing rather than throw. *@
+@if (Grid is null || Column is null || Item is null)
+{
+    return;
+}
+
 @* A single data cell. Each cell owns one stable element with an unconditional @@ref so
    keyboard navigation can move DOM focus via Blazor's FocusAsync without conditional
    reference-capture frames (which break render-tree diffing).
@@ -36,14 +43,14 @@
     /// remaining cells of the row to the right columns - the visual <c>grid-column: span</c> alone is
     /// invisible to it.</summary>
     [Parameter] public int ColSpan { get; set; } = 1;
-    [Parameter, EditorRequired] public BitDataGridColumn<TItem> Column { get; set; } = default!;
+    [Parameter] public BitDataGridColumn<TItem> Column { get; set; } = default!;
     [Parameter] public string? CssClass { get; set; }
 
     /// <summary>The detail's state, <c>"true"</c> or <c>"false"</c>, when Enter on this cell toggles the row's detail and
     /// nothing else in the row can say so (see <c>_BitDataGridRow.CellExpandedState</c>); otherwise null.</summary>
     [Parameter] public string? Expanded { get; set; }
-    [Parameter, EditorRequired] public BitDataGrid<TItem> Grid { get; set; } = default!;
-    [Parameter, EditorRequired] public TItem Item { get; set; } = default!;
+    [Parameter] public BitDataGrid<TItem> Grid { get; set; } = default!;
+    [Parameter] public TItem Item { get; set; } = default!;
     [Parameter] public string? Style { get; set; }
 
     /// <summary>Native tooltip text for the cell (its full value when the column opts into tooltips).</summary>
@@ -67,6 +74,8 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (Grid is null || Column is null || Item is null) return;
+
         if (Grid.CellNavigationActive && Grid.ShouldFocusCell(Item, ColIndex))
         {
             var focusVersion = Grid.FocusVersion;

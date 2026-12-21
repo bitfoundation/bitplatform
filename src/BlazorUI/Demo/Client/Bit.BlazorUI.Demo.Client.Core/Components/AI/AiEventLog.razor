@@ -28,7 +28,7 @@ else
     private BitAiChatSession? _subscribed;
 
     /// <summary>The session whose events are listed.</summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public BitAiChatSession Session { get; set; } = default!;
 
     protected override void OnInitialized() =>

@@ -10,6 +10,8 @@ public partial class BitAccordionListOption : ComponentBase, IAsyncDisposable
 
     [CascadingParameter] protected BitAccordionList<BitAccordionListOption>? Parent { get; set; }
 
+    [Inject] private IServiceProvider _serviceProvider { get; set; } = default!;
+
 
     /// <summary>
     /// The content rendered beside the header of the option, outside of the toggle button and of the heading
@@ -150,11 +152,15 @@ public partial class BitAccordionListOption : ComponentBase, IAsyncDisposable
     protected override async Task OnInitializedAsync()
     {
         // An option outside of an accordion list, or inside one closed over another item type, receives no
-        // cascading parent and would otherwise render nothing at all without saying why.
+        // cascading parent and renders nothing at all - so it says why, once, rather than throwing.
         if (Parent is null)
         {
-            throw new InvalidOperationException(
-                $"{nameof(BitAccordionListOption)} must be placed inside a BitAccordionList whose TItem is {nameof(BitAccordionListOption)}.");
+            BitDiagnostics.ReportMisuse(_serviceProvider, typeof(BitAccordionListOption),
+                $"{nameof(BitAccordionListOption)} must be placed inside a BitAccordionList whose TItem is {nameof(BitAccordionListOption)}; it renders nothing.");
+
+            await base.OnInitializedAsync();
+
+            return;
         }
 
         Parent.RegisterOption(this);

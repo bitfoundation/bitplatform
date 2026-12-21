@@ -565,12 +565,22 @@ public partial class BitPdfViewer
     /// <summary>Loads all still-deferred document information: metadata/XMP,
     /// bookmarks, layers, page labels, attachments, forms and tagged structure.
     /// Completes immediately when nothing is deferred. Range acquisition is
-    /// asynchronous; stream work runs off the Server circuit. Cancellation and
-    /// source failures propagate to an awaiting caller. UI-triggered loads report
-    /// active failures through OnError.</summary>
+    /// asynchronous; stream work runs off the Server circuit. Source failures are
+    /// reported through OnError, as UI-triggered loads report theirs, and never thrown;
+    /// only the cancellation of <paramref name="cancellationToken"/> propagates.</summary>
     public async Task LoadDocumentDetailsAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        int version = _loadVersion;
+        try { await LoadDocumentDetailsCoreAsync(cancellationToken); }
+        catch (Exception ex) when (IsHelperFailure(ex, cancellationToken))
+        {
+            await ReportHelperFailureAsync(ex, version);
+        }
+    }
+
+    private async Task LoadDocumentDetailsCoreAsync(CancellationToken cancellationToken)
+    {
         if (_document is null || _rangeDetailsLoaded || !IsNonBuffered) return;
         int version = _loadVersion;
         var source = _rangeSource;

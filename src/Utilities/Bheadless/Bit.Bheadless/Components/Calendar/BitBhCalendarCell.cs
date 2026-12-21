@@ -25,7 +25,7 @@ public class BitBhCalendarCell : BitBhComponentBase
     private BitBhCalendarContext? Context { get; set; }
 
     /// <summary>The date to render: the context of the grid's content (<c>Day="context"</c>).</summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public BitBhCalendarDay Day { get; set; } = default!;
 
     /// <summary>Replaces the day number.</summary>

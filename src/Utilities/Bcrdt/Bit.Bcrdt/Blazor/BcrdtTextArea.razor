@@ -72,7 +72,7 @@
     /// May change: the control then rebinds to the new field and shows its content. Edits are made
     /// with an untagged origin, so a default <c>BcrdtUndoManager</c> scoped to the field captures them.
     /// </remarks>
-    [Parameter, EditorRequired]
+    [Parameter]
     public BcrdtText Text { get; set; } = default!;
 
     /// <summary>Presence to publish the local caret and selection to, so collaborators can see it.</summary>

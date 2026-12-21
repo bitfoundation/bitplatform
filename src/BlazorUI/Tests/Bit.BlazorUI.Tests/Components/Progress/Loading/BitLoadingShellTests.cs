@@ -1,33 +1,31 @@
-﻿using System;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
+﻿using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Bit.BlazorUI.Tests.Components.Progress.Loading;
 
 /// <summary>
-/// Covers <see cref="BitLoading"/> itself: the shell every loader renders into, which is public only because the
-/// loaders write it in their markup, and is never a loader of its own.
+/// Covers <see cref="_BitLoading"/> itself: the internal shell every loader renders into, which is never a loader of
+/// its own.
 /// </summary>
 [TestClass]
 public class BitLoadingShellTests : BunitTestContext
 {
     [TestMethod]
-    public void BitLoadingShouldRefuseToRenderWithoutALoader()
+    public void BitLoadingShellShouldRenderNothingWithoutALoader()
     {
-        // Written on its own it has no loader to draw, so it names the components to use instead of failing on the
-        // missing one mid-render with a NullReferenceException.
-        var error = Assert.ThrowsExactly<InvalidOperationException>(() => RenderComponent<BitLoading>());
+        // Written on its own it has no loader to draw, so it renders nothing instead of failing mid-render.
+        var component = RenderComponent<_BitLoading>();
 
-        StringAssert.Contains(error.Message, nameof(BitRingLoading));
+        Assert.AreEqual(string.Empty, component.Markup.Trim());
     }
 
     [TestMethod]
-    public void BitLoadingShouldRefuseToRenderWithoutALoaderEvenWithContent()
+    public void BitLoadingShellShouldRenderNothingWithoutALoaderEvenWithContent()
     {
-        var error = Assert.ThrowsExactly<InvalidOperationException>(() => RenderComponent<BitLoading>(parameters =>
+        var component = RenderComponent<_BitLoading>(parameters =>
         {
             parameters.AddChildContent("<span>content</span>");
-        }));
+        });
 
-        StringAssert.Contains(error.Message, nameof(BitLoading));
+        Assert.AreEqual(string.Empty, component.Markup.Trim());
     }
 }

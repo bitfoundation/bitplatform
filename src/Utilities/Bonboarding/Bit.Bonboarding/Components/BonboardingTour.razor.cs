@@ -29,7 +29,7 @@ public sealed partial class BonboardingTour : ComponentBase, IAsyncDisposable
     private IBonboardingService BonboardingService => Runtime.Service;
 
     /// <summary>Stable identifier, also used as the persistence key.</summary>
-    [Parameter, EditorRequired] public required string Id { get; set; }
+    [Parameter] public required string Id { get; set; }
 
     /// <summary>Human-readable name, used as the dialog label when a step has no title.</summary>
     [Parameter] public string? Title { get; set; }

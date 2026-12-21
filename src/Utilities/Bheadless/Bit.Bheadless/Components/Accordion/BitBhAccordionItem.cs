@@ -14,7 +14,7 @@ public class BitBhAccordionItem : BitBhComponentBase
     private BitBhAccordionContext? AccordionContext { get; set; }
 
     /// <summary>The item's unique value.</summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public string Value { get; set; } = string.Empty;
 
     /// <summary>Disables this item.</summary>

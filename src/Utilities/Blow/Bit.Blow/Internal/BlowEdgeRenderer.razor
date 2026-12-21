@@ -67,11 +67,11 @@
 </g>
 
 @code {
-    [Parameter, EditorRequired] public BlowEdge Edge { get; set; } = default!;
-    [Parameter, EditorRequired] public BlowEdgeContext Context { get; set; } = default!;
+    [Parameter] public BlowEdge Edge { get; set; } = default!;
+    [Parameter] public BlowEdgeContext Context { get; set; } = default!;
 
     /// <summary>What the canvas tells every edge alike: the template, its graph version, focus and labels.</summary>
-    [Parameter, EditorRequired] public BlowEdgeRenderSettings Settings { get; set; } = new();
+    [Parameter] public BlowEdgeRenderSettings Settings { get; set; } = new();
 
     /// <summary>The callbacks this edge raises into its canvas.</summary>
     [Parameter] public BlowEdgeCallbacks Callbacks { get; set; } = BlowEdgeCallbacks.None;

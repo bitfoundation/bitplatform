@@ -1245,17 +1245,22 @@ public class BitFullCalendarState
     /// Replaces the resource list shown by the resource timeline view. Safe to call from
     /// <c>OnParametersSet</c> - it short-circuits when the supplied list matches the current one.
     /// </summary>
-    internal void SyncResources(IReadOnlyList<BitFullCalendarResource>? resources)
+    /// <returns>
+    /// <c>true</c> when the list held a resource that was left out - a null one, or one whose id an earlier one
+    /// already has - for the calendar to report; it never throws on them (see "A component never throws" in
+    /// src/BlazorUI/CLAUDE.md).
+    /// </returns>
+    internal bool SyncResources(IReadOnlyList<BitFullCalendarResource>? resources)
     {
-        var next = resources is null ? new List<BitFullCalendarResource>() : [.. resources];
-        if (ResourcesMatch(next))
-            return;
-
         // Resource ids key the timeline row grouping and rendering, so two resources sharing an id
-        // would collapse or mis-render rows. The Id setter already rejects blank ids; enforce
-        // uniqueness here (the resource-building path that populates State.Resources) before the
-        // resources reach the FullCalendar models.
-        EnsureUniqueResourceIds(next);
+        // would collapse or mis-render rows. The Id setter already rejects blank ids; keep the first
+        // of an id here (the resource-building path that populates State.Resources) before the
+        // resources reach the FullCalendar models. Done before the comparison, so a list that keeps
+        // its duplicate still matches what it was reduced to last time.
+        var next = resources is null ? new List<BitFullCalendarResource>() : [.. resources];
+        var dropped = DropUnusableResources(next);
+        if (ResourcesMatch(next))
+            return dropped;
 
         _resources = next;
 
@@ -1266,25 +1271,18 @@ public class BitFullCalendarState
         if (Mode == BitFullCalendarMode.Timeline && !IsTimelineModeAvailable)
         {
             SetMode(BitFullCalendarMode.Event);
-            return;
+            return dropped;
         }
 
         NotifyStateChanged();
+        return dropped;
     }
 
-    private static void EnsureUniqueResourceIds(List<BitFullCalendarResource> resources)
+    /// <summary>Removes the null resources and every one after the first of an id; true when there were any.</summary>
+    private static bool DropUnusableResources(List<BitFullCalendarResource> resources)
     {
-        if (resources.Count < 2)
-            return;
-
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var resource in resources)
-        {
-            if (!seen.Add(resource.Id))
-                throw new ArgumentException(
-                    $"Duplicate resource Id '{resource.Id}'. Resource ids must be unique.",
-                    nameof(resources));
-        }
+        return resources.RemoveAll(resource => resource is null || seen.Add(resource.Id) is false) > 0;
     }
 
     private bool ResourcesMatch(List<BitFullCalendarResource> resources)    {

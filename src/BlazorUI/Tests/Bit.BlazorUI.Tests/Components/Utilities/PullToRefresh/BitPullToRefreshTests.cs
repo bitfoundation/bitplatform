@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Bunit;
 using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Bit.BlazorUI.Tests.Components.Utilities.PullToRefresh;
@@ -98,6 +99,25 @@ public class BitPullToRefreshTests : BunitTestContext
 
         spinnerWrapper = component.Find(".bit-ptr-spw");
         Assert.IsFalse(spinnerWrapper.ClassList.Contains("bit-ptr-swr"));
+        Assert.AreEqual(BitPullToRefreshState.Idle, component.Instance.State);
+    }
+
+    [TestMethod]
+    public async Task BitPullToRefreshShouldNotThrowWhenTheScriptFailsToReleaseTheIndicator()
+    {
+        Context.JSInterop.SetupVoid("BitBlazorUI.PullToRefresh.setup");
+        Context.JSInterop.SetupVoid("BitBlazorUI.PullToRefresh.release").SetException(new JSException("The element is gone."));
+
+        var refreshed = false;
+        var component = RenderComponent<BitPullToRefresh>(parameters =>
+        {
+            parameters.Add(p => p.OnRefresh, () => refreshed = true);
+        });
+
+        // The script's failure is the component's, not the app's: the refresh still ends, and nothing is thrown.
+        await component.InvokeAsync(() => component.Instance._Refresh());
+
+        Assert.IsTrue(refreshed);
         Assert.AreEqual(BitPullToRefreshState.Idle, component.Instance.State);
     }
 

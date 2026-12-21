@@ -8,7 +8,7 @@ namespace Bit.BlazorUI;
 // another T the way the NameSelectors read a property of another type (TryConvert), so the BitDropdownItem<Guid> of a
 // dropdown of Guid? works as the BitDropdownItem<Guid?> it stands for. An option of another TValue is another story: it
 // finds its parent through a cascade typed by its own TValue, so it never reaches the component at all, and a component
-// of such options is refused instead of rendering without a single one of them (GetOptionMismatch).
+// of such options renders without a single one of them and reports why to the developer (GetOptionMismatch).
 internal static class BitItemValueType
 {
     // Why the options of the given TItem never reach a component of the given TValue, or null when they do.

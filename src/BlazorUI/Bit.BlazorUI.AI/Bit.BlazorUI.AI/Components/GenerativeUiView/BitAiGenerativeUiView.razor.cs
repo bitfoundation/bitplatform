@@ -54,7 +54,7 @@ public partial class BitAiGenerativeUiView : BitAiComponentBase
     /// <summary>
     /// The generative UI part to render.
     /// </summary>
-    [Parameter, EditorRequired] public BitAiGenerativeUiPart Part { get; set; } = default!;
+    [Parameter] public BitAiGenerativeUiPart Part { get; set; } = default!;
 
     /// <summary>
     /// Lists, under the component, the properties that failed to bind and the ones ignored because the component does
@@ -94,7 +94,7 @@ public partial class BitAiGenerativeUiView : BitAiComponentBase
 
         // The cascaded registry (BitAiServices.GenerativeUi), else the registered one, else none: a name nothing
         // registers renders the placeholder.
-        _component = GetAiService<IBitAiGenerativeUiRegistry>()?.Find(Part.ComponentName);
+        _component = Part is null ? null : GetAiService<IBitAiGenerativeUiRegistry>()?.Find(Part.ComponentName);
 
         // The props are bound again only when there is something new to bind: another part, another registration, or
         // a change of this part since the last binding - a re-render of the message around it changes none of them.

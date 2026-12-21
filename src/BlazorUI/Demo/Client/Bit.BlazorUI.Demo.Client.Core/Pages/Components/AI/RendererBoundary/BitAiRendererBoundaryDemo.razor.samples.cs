@@ -30,7 +30,7 @@ private readonly string unexpectedForecast = """{"city":"Lisbon","temperature":{
 
 @code {
     /// <summary>The forecast a model produced, as JSON.</summary>
-    [Parameter, EditorRequired] public string Json { get; set; } = default!;
+    [Parameter] public string Json { get; set; } = default!;
 
     private string? city;
     private int degrees;

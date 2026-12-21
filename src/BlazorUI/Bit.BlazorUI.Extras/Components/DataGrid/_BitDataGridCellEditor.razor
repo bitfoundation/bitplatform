@@ -1,6 +1,13 @@
 ﻿@typeparam TItem
 @namespace Bit.BlazorUI
 
+@* Rendered by the grid alone, which always hands it its grid, column and item; without them there is nothing to
+   edit, so it renders nothing rather than throw. *@
+@if (Grid is null || Column is null || Item is null)
+{
+    return;
+}
+
 @switch (Column.EffectiveDataType)
 {
     case BitDataGridColumnDataType.Boolean when IsNullableValue:
@@ -100,9 +107,9 @@
 }
 
 @code {
-    [Parameter, EditorRequired] public BitDataGridColumn<TItem> Column { get; set; } = default!;
-    [Parameter, EditorRequired] public BitDataGrid<TItem> Grid { get; set; } = default!;
-    [Parameter, EditorRequired] public TItem Item { get; set; } = default!;
+    [Parameter] public BitDataGridColumn<TItem> Column { get; set; } = default!;
+    [Parameter] public BitDataGrid<TItem> Grid { get; set; } = default!;
+    [Parameter] public TItem Item { get; set; } = default!;
 
     // The pending buffered edit when one exists, else the row's current value. Editors must render
     // the buffer, not the item: the item stays untouched until the edit is committed.
@@ -129,6 +136,8 @@
 
     protected override void OnParametersSet()
     {
+        if (Grid is null || Column is null || Item is null) return;
+
         var value = Value;
         if (ReferenceEquals(_shownColumn, Column) && Equals(_shownItem, Item) && Equals(_shownValue, value)) return;
 

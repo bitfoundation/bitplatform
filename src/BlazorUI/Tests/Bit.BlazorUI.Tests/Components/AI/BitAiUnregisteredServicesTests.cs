@@ -1,5 +1,4 @@
-﻿using System;
-using System.Linq;
+﻿using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Bit.BlazorUI.Tests.Components.AI.Core;
@@ -108,12 +107,26 @@ public class BitAiUnregisteredServicesTests : BunitTestContext
         Assert.IsTrue(transport.Requests[0].Tools.Any(t => t.Name == "get_weather"), "The page's tools were not offered to the model.");
     }
 
+    // A chat with nothing to talk to still renders, as an input with no form does: it tells the developer once, through
+    // the logger, and answers a prompt with an error in the transcript rather than an exception out of the page.
     [TestMethod]
-    public void AChatHandedNeitherASessionNorATransportShouldSaySo()
+    public async Task AChatHandedNeitherASessionNorATransportShouldSaySoWithoutThrowing()
     {
-        var exception = Assert.Throws<InvalidOperationException>(() => RenderComponent<BitAiChat>());
+        var log = TestMisuseLog.AddTo(Services);
 
-        StringAssert.Contains(exception.Message, "Services with a Transport");
+        var chat = RenderComponent<BitAiChat>();
+
+        Assert.HasCount(1, chat.FindComponents<BitAiPromptInput>());
+        Assert.HasCount(1, log.Warnings.Where(w => w.Contains("Services with a Transport")));
+
+        var session = chat.Instance.ActiveSession;
+        await chat.InvokeAsync(() => session.SubmitAsync("hello"));
+
+        chat.WaitForAssertion(() => Assert.HasCount(1, chat.FindAll(".bit-aimsl .bit-aierv")));
+        Assert.AreEqual("no_transport", session.LastError?.Code);
+
+        chat.Render();
+        Assert.HasCount(1, log.Warnings.Where(w => w.Contains("Services with a Transport")));
     }
 
     [TestMethod]

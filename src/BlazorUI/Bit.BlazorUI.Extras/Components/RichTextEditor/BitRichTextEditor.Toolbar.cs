@@ -6,6 +6,14 @@ public partial class BitRichTextEditor
 {
     private ElementReference _toolbarRef = default!;
 
+    // The custom toolbar items that can be drawn, as ValidateCustomItems last found them: the ones of ToolbarConfig that
+    // are left out are reported rather than thrown on, and the rest of the toolbar renders.
+    private IReadOnlyList<BitRichTextEditorToolbarItem> _customItems = [];
+
+    // What has been reported about the custom toolbar items, so a parameter set that keeps a bad item does not log it
+    // again every time.
+    private readonly HashSet<string> _reportedToolbarMisuses = new(StringComparer.Ordinal);
+
     /// <summary>Custom toolbar items and ordering. Null uses the default group order.</summary>
     [Parameter] public BitRichTextEditorToolbarConfig? ToolbarConfig { get; set; }
 
@@ -44,7 +52,7 @@ public partial class BitRichTextEditor
     private IEnumerable<string> OrderedToolbarIds()
     {
         var enabledGroups = DefaultGroupOrder.Where(g => Has(g.Flag)).Select(g => g.Id).ToList();
-        var customIds = ToolbarConfig?.CustomItems?.Take(50).Select(i => i.Id).ToList() ?? [];
+        var customIds = _customItems.Take(50).Select(i => i.Id).ToList();
 
         if (ToolbarConfig?.Order is { Count: > 0 } order)
         {
@@ -68,47 +76,78 @@ public partial class BitRichTextEditor
     /// <summary>
     /// Validates custom toolbar items before they are used for ordering, lookup, title, or
     /// aria-label. <c>required</c> only guarantees the members are assigned, not that they are
-    /// meaningful, so reject null/empty/whitespace ids and aria-labels fast with a clear message.
+    /// meaningful, so an item with a null/empty/whitespace id or no accessible name is left off
+    /// the toolbar - and reported once with a clear message, since a component never throws (see
+    /// "A component never throws" in src/BlazorUI/CLAUDE.md) - while the rest of it renders.
     /// </summary>
     private void ValidateCustomItems()
     {
-        if (ToolbarConfig?.CustomItems is not { } items) return;
+        if (ToolbarConfig?.CustomItems is not { } items)
+        {
+            _customItems = [];
+            return;
+        }
 
         // Track ids case-insensitively: OrderedToolbarIds() de-duplicates ids the same way and
         // RenderCustomItem() resolves by the first case-insensitive match, so a duplicate id
         // would silently hide every later item that shares it.
         var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var valid = new List<BitRichTextEditorToolbarItem>(items.Count);
 
         foreach (var item in items)
         {
+            if (Rejected(item)) continue;
+
+            valid.Add(item);
+        }
+
+        _customItems = valid;
+
+        bool Rejected(BitRichTextEditorToolbarItem? item)
+        {
+            if (item is null)
+                return Report("A BitRichTextEditor custom toolbar item is null.");
+
             if (string.IsNullOrWhiteSpace(item.Id))
-                throw new ArgumentException("A BitRichTextEditor custom toolbar item has a blank Id.", nameof(ToolbarConfig));
+                return Report("A BitRichTextEditor custom toolbar item has a blank Id.");
 
             if (seenIds.Add(item.Id) is false)
-                throw new ArgumentException($"BitRichTextEditor has duplicate custom toolbar item Id '{item.Id}'.", nameof(ToolbarConfig));
+                return Report($"BitRichTextEditor has duplicate custom toolbar item Id '{item.Id}'.");
 
             // Custom ids share the namespace used by OrderedToolbarIds()/RenderGroup() to resolve
             // built-in groups; a collision with a reserved id (e.g. history, image) would shadow
-            // or be shadowed by a built-in group, so reject it outright.
+            // or be shadowed by a built-in group, so it is left out.
             if (DefaultGroupOrder.Any(g => string.Equals(g.Id, item.Id, StringComparison.OrdinalIgnoreCase)))
-                throw new ArgumentException($"BitRichTextEditor custom toolbar item Id '{item.Id}' collides with a built-in toolbar group id.", nameof(ToolbarConfig));
+                return Report($"BitRichTextEditor custom toolbar item Id '{item.Id}' collides with a built-in toolbar group id.");
 
             // RenderCustomItem() resolves the accessible name as AriaLabel ?? Label ?? Id, so a
-            // label-only item is fine; only reject when neither AriaLabel nor Label provides a
+            // label-only item is fine; only leave it out when neither AriaLabel nor Label provides a
             // meaningful name (the raw Id fallback is not a usable accessible name).
             if (string.IsNullOrWhiteSpace(item.AriaLabel) && string.IsNullOrWhiteSpace(item.Label))
-                throw new ArgumentException($"BitRichTextEditor custom toolbar item '{item.Id}' must specify an AriaLabel or a Label.", nameof(ToolbarConfig));
+                return Report($"BitRichTextEditor custom toolbar item '{item.Id}' must specify an AriaLabel or a Label.");
 
             // A custom item must render something visible: require either a Label or an Icon so a
-            // bare item (which would otherwise fall back to showing its raw Id) is rejected fast.
+            // bare item (which would otherwise fall back to showing its raw Id) is left out.
             if (item.Icon is null && string.IsNullOrWhiteSpace(item.Label))
-                throw new ArgumentException($"BitRichTextEditor custom toolbar item '{item.Id}' must specify a Label or an Icon.", nameof(ToolbarConfig));
+                return Report($"BitRichTextEditor custom toolbar item '{item.Id}' must specify a Label or an Icon.");
+
+            return false;
+        }
+
+        bool Report(string message)
+        {
+            if (_reportedToolbarMisuses.Add(message))
+            {
+                BitDiagnostics.ReportMisuse(_serviceProvider, typeof(BitRichTextEditor), $"{message} The item is left off the toolbar.");
+            }
+
+            return true;
         }
     }
 
     private void RenderCustomItem(RenderTreeBuilder builder, string id)
     {
-        var item = ToolbarConfig?.CustomItems?.FirstOrDefault(i =>
+        var item = _customItems.FirstOrDefault(i =>
             string.Equals(i.Id, id, StringComparison.OrdinalIgnoreCase));
         if (item is null) return;
 

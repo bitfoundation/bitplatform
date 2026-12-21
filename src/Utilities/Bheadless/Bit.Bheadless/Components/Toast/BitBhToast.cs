@@ -38,7 +38,7 @@ public class BitBhToast : BitBhComponentBase, IDisposable
     private BitBhToastViewport? Viewport { get; set; }
 
     /// <summary>The toast to render (the viewport template's context).</summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public BitBhToastItem Item { get; set; } = default!;
 
     /// <summary>Title, description, action and close parts.</summary>

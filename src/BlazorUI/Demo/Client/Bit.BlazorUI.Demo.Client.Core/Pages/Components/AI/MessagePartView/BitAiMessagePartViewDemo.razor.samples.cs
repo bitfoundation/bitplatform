@@ -322,7 +322,7 @@ builder.Services.AddBitBlazorUIAIServices(ai =>
 
 @code {
     // Handed over by the registry, which renders the component with the part as its Part parameter.
-    [Parameter, EditorRequired] public BitAiCustomJsonPart Part { get; set; } = default!;
+    [Parameter] public BitAiCustomJsonPart Part { get; set; } = default!;
 
     private string? number;
     private string? currency;

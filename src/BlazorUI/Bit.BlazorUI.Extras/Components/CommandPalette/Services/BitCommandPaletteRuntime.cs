@@ -49,12 +49,15 @@ internal sealed class BitCommandPaletteRuntime
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        if (services.GetService<BitCommandPaletteService>() is { } service)
+        // Half a registration (the service without the rest) is taken as none, rather than failing the palette and its
+        // trigger as they start: they work with the services they create themselves, and the warning below names the
+        // registration.
+        if (services.GetService<BitCommandPaletteService>() is { } service
+            && services.GetService<BitCommandPaletteOptions>() is { } registeredOptions
+            && services.GetService<BitCommandPaletteRanker>() is { } ranker
+            && services.GetService<BitCommandPaletteHistory>() is { } registeredHistory)
         {
-            return new(service,
-                       services.GetRequiredService<BitCommandPaletteOptions>(),
-                       services.GetRequiredService<BitCommandPaletteRanker>(),
-                       services.GetRequiredService<BitCommandPaletteHistory>());
+            return new(service, registeredOptions, ranker, registeredHistory);
         }
 
         var js = services.GetService<IJSRuntime>() ?? throw new InvalidOperationException(

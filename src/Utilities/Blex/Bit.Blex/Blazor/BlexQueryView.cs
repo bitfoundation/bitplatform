@@ -34,10 +34,10 @@ public sealed partial class BlexQueryView<TData> : ComponentBase, IDisposable
     [Inject] private BlexQueryClient Client { get; set; } = default!;
 
     /// <summary>Which query to render.</summary>
-    [Parameter, EditorRequired] public BlexQueryKey Key { get; set; } = default!;
+    [Parameter] public BlexQueryKey Key { get; set; } = default!;
 
     /// <summary>Fetches the data; the closure from the latest render is the one used.</summary>
-    [Parameter, EditorRequired] public Func<CancellationToken, Task<TData>> Fetch { get; set; } = default!;
+    [Parameter] public Func<CancellationToken, Task<TData>> Fetch { get; set; } = default!;
 
     /// <summary>How to fetch it.</summary>
     [Parameter] public BlexQueryOptions? Options { get; set; }

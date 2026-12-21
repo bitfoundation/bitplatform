@@ -16,7 +16,7 @@ public class BitBhTagsInputTag : BitBhComponentBase
     private BitBhTagsInputContext? Context { get; set; }
 
     /// <summary>The tag's position in the tags.</summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public int Index { get; set; }
 
     /// <summary>The content: the tag's text, a <see cref="BitBhTagsInputTagRemove"/>.</summary>

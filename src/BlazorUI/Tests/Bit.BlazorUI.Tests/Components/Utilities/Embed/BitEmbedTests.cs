@@ -397,12 +397,4 @@ public class BitEmbedTests : BunitTestContext
         Assert.AreEqual("rtl", root.GetAttribute("dir"));
         Assert.IsTrue(root.ClassList.Contains("bit-rtl"));
     }
-
-    [TestMethod]
-    public void BitEmbedTitleShouldBeEditorRequired()
-    {
-        var title = typeof(BitEmbed).GetProperty(nameof(BitEmbed.Title))!;
-
-        Assert.IsTrue(title.GetCustomAttributes(typeof(EditorRequiredAttribute), false).Any());
-    }
 }

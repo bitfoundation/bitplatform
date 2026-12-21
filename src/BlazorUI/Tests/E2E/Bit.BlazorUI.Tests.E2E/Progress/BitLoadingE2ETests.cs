@@ -9,7 +9,7 @@ namespace Bit.BlazorUI.Tests.E2E.Progress;
 /// BouncingDots, Circle, DotsRing, DualRing, Ellipsis, Grid, Heart, Hourglass, OrbitingDots, Ring, Ripple, Roller,
 /// RollingDashes, RollingSquare, SlickBars, Spinner, Xbox): its animation actually running, its live-region status
 /// with the hidden drawing, every Size and CustomSize, Color and CustomColor painting the drawing, Label, Speed,
-/// Paused, Thickness on the stroked ones, reduced motion and ForceAnimation. The shared BitLoading shell is driven
+/// Paused, Thickness on the stroked ones, reduced motion and ForceAnimation. The shared _BitLoading shell is driven
 /// through Ring and Spinner: every LabelPlacement (left to right and right to left), LabelTemplate, Delay, Inline,
 /// Role / AriaLive / AriaLabel and the splatted attributes, the BitParams cascade, Style / Class / Styles / Classes,
 /// the public --bit-Loading-* variables and the parameters winning over them, Visibility, Disabled, the prerender,

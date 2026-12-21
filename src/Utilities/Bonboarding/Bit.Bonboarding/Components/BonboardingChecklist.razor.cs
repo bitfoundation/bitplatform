@@ -41,7 +41,7 @@ public sealed partial class BonboardingChecklist : ComponentBase, IAsyncDisposab
     private IBonboardingLocalizer Localizer => Runtime.Localizer;
 
     /// <summary>The checklist to render.</summary>
-    [Parameter, EditorRequired] public required BonboardingChecklistDefinition Checklist { get; set; }
+    [Parameter] public required BonboardingChecklistDefinition Checklist { get; set; }
 
     /// <summary>Shows a button that hides the checklist for good. Default <see langword="false"/>.</summary>
     [Parameter] public bool Dismissible { get; set; }

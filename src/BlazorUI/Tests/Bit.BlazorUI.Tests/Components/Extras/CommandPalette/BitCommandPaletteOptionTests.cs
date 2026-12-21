@@ -33,12 +33,28 @@ public class BitCommandPaletteOptionTests : BunitTestContext
     }
 
     [TestMethod]
-    public void An_option_outside_of_a_palette_says_where_it_belongs()
+    public async Task An_option_outside_of_a_palette_renders_nothing()
     {
-        var error = Assert.ThrowsExactly<InvalidOperationException>(() =>
-            Context.Render<BitCommandPaletteOption>(p => p.Add(x => x.Title, "Lonely")));
+        // There is no palette to list it in: the option, and the options nested in it, render nothing rather than throw.
+        var cut = Context.Render<BitCommandPaletteOption>(p => p
+            .Add(x => x.Title, "Lonely")
+            .AddChildContent<BitCommandPaletteOption>(o => o.Add(x => x.Title, "Nested")));
 
-        StringAssert.Contains(error.Message, nameof(BitCommandPalette));
+        Assert.AreEqual(string.Empty, cut.Markup.Trim());
+        Assert.IsEmpty(cut.FindComponents<BitCommandPaletteOption>());
+
+        cut.Render(p => p.Add(x => x.Title, "Still lonely"));
+        await Context.DisposeComponentsAsync();
+    }
+
+    [TestMethod]
+    public void An_option_without_a_title_is_not_listed()
+    {
+        var cut = RenderInline(p => p
+            .AddChildContent<BitCommandPaletteOption>(o => o.Add(x => x.Id, "untitled"))
+            .AddChildContent<BitCommandPaletteOption>(o => o.Add(x => x.Title, "Open")));
+
+        cut.WaitForAssertion(() => AssertSequence.AreEqual(["open"], Rows(cut).Select(r => r.GetAttribute("data-value"))));
     }
 
     [TestMethod]
@@ -277,6 +293,22 @@ public class BitCommandPaletteOptionTests : BunitTestContext
             var rows = Rows(cut);
             AssertSequence.AreEqual(["Ctrl", "S"], rows[0].QuerySelectorAll(".bit-cpl-kbd").Select(k => k.TextContent));
             Assert.IsNull(rows[1].QuerySelector("[data-bit-cpl=shortcut]"));
+        });
+    }
+
+    [TestMethod]
+    public void An_option_whose_shortcut_does_not_parse_is_listed_without_one()
+    {
+        // "Ctrl+A+B" names two keys in one chord: the option is listed as it is, with no shortcut, rather than throw.
+        var cut = RenderInline(p => p
+            .AddChildContent<BitCommandPaletteOption>(o => o.Add(x => x.Title, "Save").Add(x => x.Shortcut, "Ctrl+A+B"))
+            .AddChildContent<BitCommandPaletteOption>(o => o.Add(x => x.Title, "Plain")));
+
+        cut.WaitForAssertion(() =>
+        {
+            var rows = Rows(cut);
+            Assert.HasCount(2, rows);
+            Assert.IsNull(rows[0].QuerySelector("[data-bit-cpl=shortcut]"));
         });
     }
 

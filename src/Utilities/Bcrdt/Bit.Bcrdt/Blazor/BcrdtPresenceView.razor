@@ -26,7 +26,7 @@ else
     private IDisposable? _subscription;
 
     /// <summary>The presence source to render.</summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public BcrdtPresenceService Presence { get; set; } = default!;
 
     /// <summary>Whether the local participant appears in the list.</summary>

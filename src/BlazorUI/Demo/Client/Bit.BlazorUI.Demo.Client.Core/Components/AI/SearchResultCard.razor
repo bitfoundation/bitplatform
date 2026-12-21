@@ -45,7 +45,7 @@
 
 @code {
     /// <summary>The call being rendered.</summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public BitAiToolCallPart Call { get; set; } = default!;
 
     // The result rows, when the payload has the shape this card expects. Checked rather than assumed: a custom
