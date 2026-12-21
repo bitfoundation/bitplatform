@@ -172,6 +172,27 @@ public static partial class BsqliteSourceCatalog
     }
 
     /// <summary>
+    /// The text under a heading of one document up to its first sub-section: what the section says itself,
+    /// as opposed to <see cref="GetDocumentSection"/>, which reads its sub-sections too. Null when the
+    /// document or the heading does not exist.
+    /// </summary>
+    public static string? GetDocumentSectionOwnText(string? name, string? heading)
+    {
+        var document = FindDocument(name);
+        if (document is null) return null;
+
+        var section = FindSection(document, heading);
+        if (section is null) return null;
+
+        // The sections are in the order of their headings, so the next one is either the first sub-section
+        // or the section that follows this one.
+        var next = Array.IndexOf(document.Sections, section) + 1;
+        var end = next < document.Sections.Length ? Math.Min(section.End, document.Sections[next].Start) : section.End;
+
+        return string.Join('\n', document.Lines[section.Start..end]).TrimEnd();
+    }
+
+    /// <summary>
     /// The text of a document above its first section - its title, its opening prose, the code it leads
     /// with - or all of it when it has no sections. Null when the document does not exist.
     /// </summary>

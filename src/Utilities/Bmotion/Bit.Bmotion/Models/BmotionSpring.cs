@@ -36,7 +36,7 @@ public sealed class BmotionSpring : BmotionTransition
     public double? Duration { get; set; }
 
     /// <summary>
-    /// Measures how this spring moves from <paramref name="from"/> to <paramref name="to"/> - settling time,
+    /// Measures how this spring moves between two values, <paramref name="from"/> and <paramref name="to"/> - settling time,
     /// overshoot, peak velocity, damping ratio, oscillation period and a 60 Hz trace - by running the engine's own
     /// spring driver on a virtual clock, so the numbers are what the animation does on screen. Its
     /// <see cref="Velocity"/> is the initial velocity; delays and repeats are left out.

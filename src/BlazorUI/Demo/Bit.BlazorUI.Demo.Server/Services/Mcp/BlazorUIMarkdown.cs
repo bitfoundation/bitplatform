@@ -687,7 +687,7 @@ public static class BlazorUIMarkdown
     /// Whether a page's tabs are views of one feature set - a multi-API component, whose every tab carries the same
     /// sections - rather than a page split into a tab per feature, whose tabs each hold something the others do not.
     /// </summary>
-    private static bool IsMultiApi(IReadOnlyList<DemoExampleSource> examples)
+    internal static bool IsMultiApi(IReadOnlyList<DemoExampleSource> examples)
     {
         var tabs = examples.GroupBy(e => e.Tab).ToArray();
 
