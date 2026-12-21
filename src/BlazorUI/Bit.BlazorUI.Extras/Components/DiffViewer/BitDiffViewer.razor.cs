@@ -75,10 +75,11 @@ public partial class BitDiffViewer : BitComponentBase
     private int _highlightedMax;
 
     // The work done away from the render for long texts - a comparison and the highlighting of its sides, or the
-    // highlighting alone - which newer work cancels, the task doing it, and whether it compares; none while null.
+    // highlighting alone - which newer work cancels, whether it compares, and the signal that its comparison is drawn
+    // (or that it ended before), which the highlighting after it doesn't hold up; none while null.
     private CancellationTokenSource? _away;
-    private Task? _awayTask;
     private bool _awayCompares;
+    private TaskCompletionSource? _awayDrawn;
 
     // When the user last stepped to a change, opened a fold or focused a row (a Stopwatch timestamp).
     private long _lastAction;
@@ -664,19 +665,23 @@ public partial class BitDiffViewer : BitComponentBase
     private void StartAway(bool compare, string? original, string? modified, BitDiffOptions? options)
     {
         var cts = new CancellationTokenSource();
+        var drawn = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _away = cts;
         _awayCompares = compare;
-        _awayTask = WorkAwayAsync(compare ? null : _result, original, modified, options, Language, MaxHighlightLength, cts);
+        _awayDrawn = drawn;
+        _ = WorkAwayAsync(compare ? null : _result, original, modified, options, Language, MaxHighlightLength, cts, drawn);
     }
 
     private void CancelAway()
     {
         if (_away is not { } cts) return;
 
+        var drawn = _awayDrawn;
         _away = null;
-        _awayTask = null;
+        _awayDrawn = null;
         cts.Cancel();
         cts.Dispose();
+        drawn?.TrySetResult();
     }
 
     // Compares long texts (unless the comparison is given) and highlights their sides away from the render: on a thread of
@@ -687,7 +692,7 @@ public partial class BitDiffViewer : BitComponentBase
     // MaxCost bounds it. Only the latest work is drawn: newer work cancels this, and what it finds after being canceled is
     // dropped.
     private async Task WorkAwayAsync(BitDiffResult? given, string? original, string? modified, BitDiffOptions? options,
-                                     string? language, int max, CancellationTokenSource cts)
+                                     string? language, int max, CancellationTokenSource cts, TaskCompletionSource drawn)
     {
         var token = cts.Token;
 
@@ -746,6 +751,7 @@ public partial class BitDiffViewer : BitComponentBase
 
                 LayOutRows();
                 StateHasChanged();
+                drawn.TrySetResult();
             });
 
             while (current && (originalSide.Pending || modifiedSide.Pending))
@@ -806,11 +812,15 @@ public partial class BitDiffViewer : BitComponentBase
                 if (ReferenceEquals(_away, cts) is false) return;
 
                 _away = null;
-                _awayTask = null;
+                _awayDrawn = null;
                 cts.Dispose();
             });
 
             await DispatchExceptionAsync(ex);
+        }
+        finally
+        {
+            drawn.TrySetResult();
         }
     }
 
@@ -819,7 +829,7 @@ public partial class BitDiffViewer : BitComponentBase
     private void FinishAway(CancellationTokenSource cts)
     {
         _away = null;
-        _awayTask = null;
+        _awayDrawn = null;
         cts.Dispose();
 
         Highlight();
@@ -1158,10 +1168,10 @@ public partial class BitDiffViewer : BitComponentBase
 
             // Long texts are compared away from the render: the action is done once the comparison that is drawn is -
             // its own, which keeps what was shown of the folds too, or that of newer texts the app handed in meanwhile,
-            // which canceled it.
-            while (_awayTask is { } away)
+            // which canceled it - while its highlighting may go on.
+            while (_awayDrawn?.Task is { IsCompleted: false } drawn)
             {
-                await away;
+                await drawn;
                 if (IsDisposed) return true;
             }
 

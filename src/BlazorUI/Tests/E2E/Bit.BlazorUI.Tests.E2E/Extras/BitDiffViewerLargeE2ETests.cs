@@ -82,6 +82,30 @@ public class BitDiffViewerLargeE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task AChangeTakenRightAfterAnother_IsTaken_WhileTheirLinesAreStillHighlighted()
+    {
+        await OpenAsync(Route);
+        await LoadAsync("dfv-bigact", "10000");
+        var count = Page.Locator("#dfv-bigact .bit-dfv-scn");
+        await Expect(count).ToHaveTextAsync("50 changes");
+
+        await GridRow("dfv-bigact", 1).FocusAsync();
+        await Page.Keyboard.PressAsync("F7");
+        await Expect(GridRow("dfv-bigact", 100)).ToBeFocusedAsync();
+        await Page.Keyboard.PressAsync("Tab");
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(count).ToHaveTextAsync("49 changes");
+
+        // On WebAssembly the new comparison's lines past the first screen are highlighted after it is drawn, and a step
+        // pauses that: the next change is taken meanwhile all the same.
+        await Page.Keyboard.PressAsync("F7");
+        await Expect(GridRow("dfv-bigact", 300)).ToBeFocusedAsync();
+        await Page.Keyboard.PressAsync("Tab");
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(count).ToHaveTextAsync("48 changes");
+    }
+
+    [TestMethod]
     public async Task AStepToTheNextChange_TakesUnder100Ms()
     {
         await OpenAsync(Route);
