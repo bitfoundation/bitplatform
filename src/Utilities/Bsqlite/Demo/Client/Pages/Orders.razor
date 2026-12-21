@@ -223,7 +223,7 @@
             }
 
             _context = context;
-            await RefreshAsync();
+            await RefreshAsync(cancellationToken: cancellationToken);
         }
         catch (Exception) when (cancellationToken.IsCancellationRequested)
         {
@@ -247,22 +247,22 @@
         }
     }
 
-    private async Task RefreshAsync(int? keepId = null)
+    private async Task RefreshAsync(int? keepId = null, CancellationToken cancellationToken = default)
     {
         if (_context is null)
         {
             return;
         }
 
-        _customers = await _context.Customers.AsNoTracking().OrderBy(c => c.DisplayName).ToListAsync();
-        _products = await _context.Products.AsNoTracking().OrderBy(p => p.Sku).ToListAsync();
+        _customers = await _context.Customers.AsNoTracking().OrderBy(c => c.DisplayName).ToListAsync(cancellationToken);
+        _products = await _context.Products.AsNoTracking().OrderBy(p => p.Sku).ToListAsync(cancellationToken);
         _orders = await _context.Orders
             .AsNoTracking()
             .Include(o => o.Customer)
             .Include(o => o.Lines)
             .ThenInclude(l => l.Product)
             .OrderByDescending(o => o.Id)
-            .ToListAsync();
+            .ToListAsync(cancellationToken);
         _newProductId = _products.FirstOrDefault()?.Id ?? 0;
         var id = keepId ?? _selected?.Id;
         _selected = null;

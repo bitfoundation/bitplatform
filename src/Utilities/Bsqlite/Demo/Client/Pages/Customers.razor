@@ -167,7 +167,7 @@
             }
 
             _context = context;
-            await RefreshAsync();
+            await RefreshAsync(cancellationToken);
         }
         catch (Exception) when (cancellationToken.IsCancellationRequested)
         {
@@ -191,14 +191,14 @@
         }
     }
 
-    private async Task RefreshAsync()
+    private async Task RefreshAsync(CancellationToken cancellationToken = default)
     {
         if (_context is null)
         {
             return;
         }
 
-        _rows = await _context.Customers.AsNoTracking().OrderBy(c => c.DisplayName).ToListAsync();
+        _rows = await _context.Customers.AsNoTracking().OrderBy(c => c.DisplayName).ToListAsync(cancellationToken);
     }
 
     private void NewCustomer()
