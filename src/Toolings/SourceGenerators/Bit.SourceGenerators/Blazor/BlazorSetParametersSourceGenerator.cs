@@ -729,11 +729,18 @@ public override global::System.Threading.Tasks.Task SetParametersAsync(global::M
     /// <summary>
     /// A setter the trimmer hands only a value that carries the annotation of the property or of its value parameter, which
     /// one cast from the view doesn't (IL2072). The class's own annotation is about its instances' members and doesn't count.
+    /// An override's setter is called as the one it overrides first declares, so that one's annotation counts too, even
+    /// where the override leaves it off.
     /// </summary>
     private static bool TakesDynamicallyAccessedMembers(IPropertySymbol prop)
     {
-        return prop.GetAttributes().Concat(prop.SetMethod!.Parameters.SelectMany(p => p.GetAttributes()))
-            .Any(a => a.AttributeClass?.ToDisplayString() == "System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembersAttribute");
+        for (var current = prop; current is not null; current = current.OverriddenProperty)
+        {
+            if (current.GetAttributes().Concat(current.SetMethod?.Parameters.SelectMany(p => p.GetAttributes()) ?? [])
+                .Any(a => a.AttributeClass?.ToDisplayString() == "System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembersAttribute")) return true;
+        }
+
+        return false;
     }
 
     private static bool AcceptsUnmatchedValues(Compilation compilation, ITypeSymbol type)
