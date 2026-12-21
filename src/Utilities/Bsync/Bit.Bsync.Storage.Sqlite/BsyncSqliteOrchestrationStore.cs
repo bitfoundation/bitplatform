@@ -4,7 +4,7 @@ namespace Bit.Bsync;
 
 /// <summary>
 /// Transactional account-scoped orchestration metadata. Uses independent versioned tables (schema 1), so it may
-/// share a document database without changing its user_version. WAL and synchronous=FULL protect acknowledged writes
+/// share a document database without changing its schema version. WAL and synchronous=FULL protect acknowledged writes
 /// from process termination within SQLite's guarantees. Network calls never run in these transactions.
 /// </summary>
 public sealed class BsyncSqliteOrchestrationStore : IBsyncOrchestrationFeatureStore

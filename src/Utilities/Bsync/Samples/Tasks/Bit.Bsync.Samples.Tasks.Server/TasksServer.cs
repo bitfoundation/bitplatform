@@ -1,4 +1,5 @@
 ﻿using System.Security.Claims;
+using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -10,16 +11,29 @@ namespace Bit.Bsync.Samples.Tasks.Server;
 /// <summary>Builds the sample server (also used by its automated test).</summary>
 public static class TasksServer
 {
-    // Development only. A real application validates tokens from its identity provider instead.
-    private const string DevelopmentSigningKey = "bsync-sample-development-signing-key-not-a-secret";
-
     public static async Task<WebApplication> BuildAsync(string[] args, Action<WebApplicationBuilder>? configure = null)
     {
         var builder = WebApplication.CreateBuilder(args);
         configure?.Invoke(builder);
         var connectionString = builder.Configuration.GetConnectionString("Tasks")
             ?? throw new InvalidOperationException("Set ConnectionStrings:Tasks to the application's SQL Server database.");
-        var signingKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(builder.Configuration["Tasks:SigningKey"] ?? DevelopmentSigningKey));
+
+        // Development sign-in (POST /api/token below) issues a token for any user and tenant: whoever reaches the server
+        // can act as anyone. It is on only in the Development environment, or when Tasks:DevelopmentTokens is set to true
+        // explicitly (the automated tests do); never turn it on in production. Replace it, and the key below, with your
+        // identity provider: AddJwtBearer(options => options.Authority = "https://login.example.com/") validates its tokens.
+        var developmentTokens = builder.Configuration.GetValue<bool?>("Tasks:DevelopmentTokens") ?? builder.Environment.IsDevelopment();
+
+        // The key that signs and validates the tokens: Tasks:SigningKey (at least 32 bytes, kept in a secret store or user
+        // secrets, never in source control) or, for development tokens only, a random key of this process, so tokens end
+        // with it and no key is shared by every copy of this sample.
+        var signingKey = new SymmetricSecurityKey(builder.Configuration["Tasks:SigningKey"] is { Length: > 0 } configured
+            ? Encoding.UTF8.GetByteCount(configured) >= 32
+                ? Encoding.UTF8.GetBytes(configured)
+                : throw new InvalidOperationException("Tasks:SigningKey must be at least 32 bytes long.")
+            : developmentTokens
+                ? RandomNumberGenerator.GetBytes(32)
+                : throw new InvalidOperationException("Set Tasks:SigningKey, or validate the tokens of your identity provider instead."));
 
         builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
         {
@@ -76,8 +90,8 @@ public static class TasksServer
         app.UseAuthentication();
         app.UseAuthorization();
 
-        // Development sign-in: a bearer token for any user and tenant. Replace with your identity provider.
-        if (app.Configuration.GetValue("Tasks:DevelopmentTokens", true))
+        // Development sign-in: a bearer token for any user and tenant (see developmentTokens above).
+        if (developmentTokens)
         {
             var tokens = new JsonWebTokenHandler();
             app.MapPost("/api/token", (TokenRequest request) =>

@@ -101,8 +101,20 @@ public sealed class BsyncInMemorySyncServer<TDocument> : IBsyncAuthority<TDocume
         _fingerprint = options.Fingerprint;
         _physical = options.PhysicalClock ?? BsyncSystemPhysicalClock.Instance;
         _publisherClock = new BsyncHybridLogicalClock("server", _physical);
-        ArgumentOutOfRangeException.ThrowIfNegative(options.VersionFloor, nameof(options.VersionFloor));
-        _sequence = options.VersionFloor;
+        if (options.VersionFloor is { } floor)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(floor, nameof(options.VersionFloor));
+            _sequence = floor;
+        }
+        else if (options.RestoreFrom is not null)
+        {
+            // Protocol 6.1: a new epoch does not make a reissued version harmless, since a replica's pending change keeps
+            // its base version across the reset and would be taken as based on whatever state now has that version.
+            throw new ArgumentException(
+                "A restore needs VersionFloor at or above every version the lost history may have issued, so no version is reused for a different state.",
+                nameof(options));
+        }
+
         if (options.RestoreFrom is { } backup)
         {
             foreach (var (id, entry) in backup.Documents)
@@ -323,17 +335,17 @@ public sealed class BsyncInMemorySyncServer<TDocument> : IBsyncAuthority<TDocume
                     removals.Add(id);
                 }
             }
-            else if (access.Granted)
+            else if (access.Granted && _documents[id] is var entry && (_options.CanRead?.Invoke(context, entry.Document) ?? true))
             {
-                var entry = _documents[id];
-                if (_options.CanRead?.Invoke(context, entry.Document) ?? true)
-                {
-                    changes.Add(new BsyncRemoteChange<TDocument>(_clone(entry.Document), entry.Version));
-                }
+                changes.Add(new BsyncRemoteChange<TDocument>(_clone(entry.Document), entry.Version));
             }
-            else if (from.MayHold(access.Version))
+            else if (!access.Granted && from.MayHold(access.Version))
             {
-                // A snapshot never needs a removal for a row revoked before it began: the replica never got that document.
+                // Revoked: the document left the caller's view, and a replica that holds it must drop it, unless another
+                // subscription still holds it. A snapshot never needs a removal for a row revoked before it began: the replica
+                // never got that document. A row that still grants the document but that CanRead refuses is skipped
+                // without a word: the authority cannot tell whether the caller ever held it, so a removal could reveal the id
+                // of a document it never saw. With membership, CanRead must not depend on content that changes (ADR-015).
                 if (HeldElsewhere(id))
                 {
                     continue;
@@ -436,6 +448,12 @@ public sealed class BsyncInMemorySyncServer<TDocument> : IBsyncAuthority<TDocume
 
     /// <inheritdoc />
     public string? HintPrincipal(BsyncCallContext caller) => _principalKey?.Invoke(caller);
+
+    /// <inheritdoc />
+    public IReadOnlyCollection<string>? HintPrincipals(BsyncCallContext caller, IReadOnlyCollection<BsyncSubscription> subscriptions) => _options.Rules?.ResolveHints(caller, subscriptions);
+
+    /// <inheritdoc />
+    public bool HintsBypassReadFilter => _options.CanRead is not null && _options.PrincipalKey is null && _options.Rules is null;
 
     // Principals whose access rows the current push changed (P3); set only while a push holds the lock.
     private HashSet<string>? _touched;
@@ -871,7 +889,7 @@ public sealed class BsyncInMemorySyncServer<TDocument> : IBsyncAuthority<TDocume
 
         if (invalid is { } error)
         {
-            return BsyncPushOutcome<TDocument>.Rejected(opId, error);
+            return BsyncOperationFailures.Checked(BsyncPushOutcome<TDocument>.Rejected(opId, error));
         }
 
         // Accept only if the base names the current version. A missing current state accepts any base:
@@ -916,9 +934,9 @@ public sealed class BsyncInMemorySyncServer<TDocument> : IBsyncAuthority<TDocume
                         ? throw new InvalidOperationException("The write handler answered a conflict for a document that does not exist.")
                         : BsyncPushOutcome<TDocument>.Conflict(opId, current.Version, _clone(current.Document));
                 case BsyncWriteDecisionKind.Reject:
-                    return BsyncPushOutcome<TDocument>.Rejected(opId, decision.ErrorCode!, decision.Message) with { Arguments = decision.Arguments };
+                    return BsyncOperationFailures.Checked(BsyncPushOutcome<TDocument>.Rejected(opId, decision.ErrorCode!, decision.Message) with { Arguments = decision.Arguments });
                 default:
-                    return BsyncPushOutcome<TDocument>.RetryLater(opId, decision.ErrorCode!, decision.Message);
+                    return BsyncOperationFailures.Checked(BsyncPushOutcome<TDocument>.RetryLater(opId, decision.ErrorCode!, decision.Message));
             }
         }
 
@@ -1006,7 +1024,8 @@ public sealed class BsyncInMemorySyncServer<TDocument> : IBsyncAuthority<TDocume
     /// <remarks>
     /// Keep receipts longer than any replica may stay offline. A replay after its receipt is gone can never be applied
     /// twice (the accepted write changed the version, so the replay's base no longer matches), but it is answered as a
-    /// conflict, so the replica's conflict handler runs for a write that had in fact succeeded.
+    /// conflict. The replica takes a conflict that still carries its own write as the acceptance, but once another write
+    /// followed, its conflict handler runs for a write that had in fact succeeded.
     /// </remarks>
     /// <returns>The number of receipts removed.</returns>
     public int PurgeReceipts(long throughVersion)

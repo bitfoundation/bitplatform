@@ -57,6 +57,39 @@ public static class BsyncAuthorityConformance
             BsyncCheck.Equal("A", Single(await PullAll(client)).Document.Title);
         }),
 
+        new("Authority I05: document ids are compared ordinally; ids that differ only by case or a trailing space are distinct documents", BsyncAuthorityCapabilities.None, async driver =>
+        {
+            await using var authority = await CreateAsync(driver);
+            var client = authority.Connect(BsyncCallContext.Anonymous);
+
+            var created = await Push(client, Op("o1", "Readme", null, "mixed"), Op("o2", "README", null, "upper"));
+            var spaced = (await Push(client, Op("o3", "Readme ", null, "spaced")))[0];
+            var edit = (await Push(client, Op("o4", "README", created[1].Version, "upper v2")))[0];
+            var stale = (await Push(client, Op("o5", "Readme", created[1].Version, "stale")))[0];
+
+            BsyncCheck.True(created.Concat([spaced, edit]).All(o => o.Kind == BsyncPushOutcomeKind.Accepted && !o.IsDuplicate));
+            BsyncCheck.Equal(BsyncPushOutcomeKind.Conflict, stale.Kind);
+            BsyncCheck.Equal("mixed", stale.Document!.Title);
+            BsyncCheck.Sequence(
+                ["README=upper v2", "Readme =spaced", "Readme=mixed"],
+                (await PullAll(client)).Select(c => $"{c.Document.Id}={c.Document.Title}").Order(StringComparer.Ordinal));
+        }),
+
+        new("Authority I04: operation ids are compared ordinally; ids that differ only by case or a trailing space are distinct operations", BsyncAuthorityCapabilities.None, async driver =>
+        {
+            // A case-insensitive or space-padding database collation must not answer one operation with another's receipt.
+            await using var authority = await CreateAsync(driver);
+            var client = authority.Connect(BsyncCallContext.Anonymous);
+
+            var outcomes = await Push(client, Op("op", "a", null, "a"), Op("OP", "b", null, "b"), Op("op ", "c", null, "c"));
+            var replay = (await Push(client, Op("OP", "b", null, "b")))[0];
+
+            BsyncCheck.True(outcomes.All(o => o.Kind == BsyncPushOutcomeKind.Accepted && !o.IsDuplicate));
+            BsyncCheck.True(replay.IsDuplicate);
+            BsyncCheck.Equal(outcomes[1].Version, replay.Version);
+            BsyncCheck.Sequence(["a=a", "b=b", "c=c"], (await PullAll(client)).Select(c => $"{c.Document.Id}={c.Document.Title}").Order(StringComparer.Ordinal));
+        }),
+
         new("Authority I04: a duplicate delivery replays the original outcome without a second effect", BsyncAuthorityCapabilities.None, async driver =>
         {
             await using var authority = await CreateAsync(driver);
@@ -220,6 +253,22 @@ public static class BsyncAuthorityConformance
             BsyncCheck.Equal(BsyncPushErrorCodes.ServerError, outcomes[1].ErrorCode);
             BsyncCheck.Equal((BsyncPushOutcomeKind.Rejected, BsyncPushErrorCodes.ServerError), (replay.Kind, replay.ErrorCode));
             BsyncCheck.Sequence(["a", "c"], (await PullAll(client)).Select(c => c.Document.Id).Order(StringComparer.Ordinal));
+        }),
+
+        new("Authority A3: an application error code longer than 256 characters rejects its operation with server-error, also on replay; the rest of the batch commits", BsyncAuthorityCapabilities.None, async driver =>
+        {
+            var code = new string('x', 257);
+            await using var authority = await CreateAsync(driver, validator: (_, op, _) => op.Document.Title switch { "long" => code, "longest" => code[..256], _ => null });
+            var client = authority.Connect(BsyncCallContext.Anonymous);
+
+            var outcomes = await Push(client, Op("o1", "a", null), Op("o2", "b", null, "long"), Op("o3", "c", null, "longest"));
+            var replay = (await Push(client, Op("o2", "b", null, "long")))[0];
+
+            BsyncCheck.Sequence([BsyncPushOutcomeKind.Accepted, BsyncPushOutcomeKind.Rejected, BsyncPushOutcomeKind.Rejected], outcomes.Select(o => o.Kind));
+            BsyncCheck.Equal(BsyncPushErrorCodes.ServerError, outcomes[1].ErrorCode);
+            BsyncCheck.Equal(code[..256], outcomes[2].ErrorCode);
+            BsyncCheck.Equal((BsyncPushOutcomeKind.Rejected, BsyncPushErrorCodes.ServerError, true), (replay.Kind, replay.ErrorCode, replay.IsDuplicate));
+            BsyncCheck.Sequence(["a"], (await PullAll(client)).Select(c => c.Document.Id));
         }),
 
         new("Authority A4: a write that removes the caller's own read access is accepted without the document when the replica understands removals", BsyncAuthorityCapabilities.Membership, async driver =>
@@ -485,6 +534,31 @@ public static class BsyncAuthorityConformance
             BsyncCheck.Sequence(["only-b", "shared-id"], pageB.Changes.Select(c => c.Document.Id).Order(StringComparer.Ordinal));
             BsyncCheck.Equal("b's", pageB.Changes.Single(c => c.Document.Id == "shared-id").Document.Title);
             await BsyncCheck.Throws<BsyncResetRequiredException>(() => b.PullAsync(new BsyncPullRequest(pageA.Checkpoint, 10)));
+        }),
+
+        new("Authority I07: scopes are compared ordinally; scopes that differ only by case or a trailing space are isolated", BsyncAuthorityCapabilities.ScopeIsolation, async driver =>
+        {
+            // A case-insensitive or space-padding database collation must not put two tenants in one feed (§2.2).
+            await using var authority = await CreateAsync(driver);
+            var scopes = new[] { "acme", "ACME", "acme " };
+            var outcomes = new List<BsyncPushOutcome<BsyncConformanceDocument>>();
+            foreach (var scope in scopes)
+            {
+                outcomes.Add((await Push(authority.Connect(Caller(scope)), Op("o1", "doc", null, $"{scope}'s")))[0]);
+            }
+
+            var pages = new List<BsyncPullResult<BsyncConformanceDocument>>();
+            foreach (var scope in scopes)
+            {
+                pages.Add(await authority.Connect(Caller(scope)).PullAsync(new BsyncPullRequest(BsyncCheckpoint.Start, 10)));
+            }
+
+            // Each scope's first write is its own (no replay of another scope's receipt, no conflict with its document).
+            BsyncCheck.True(outcomes.All(o => o.Kind == BsyncPushOutcomeKind.Accepted && !o.IsDuplicate));
+            BsyncCheck.Equal("acme's", Single(pages[0].Changes).Document.Title);
+            BsyncCheck.Equal("ACME's", Single(pages[1].Changes).Document.Title);
+            BsyncCheck.Equal("acme 's", Single(pages[2].Changes).Document.Title);
+            await BsyncCheck.Throws<BsyncResetRequiredException>(() => authority.Connect(Caller("ACME")).PullAsync(new BsyncPullRequest(pages[0].Checkpoint, 10)));
         }),
 
         new("Authority I04 I05 I19: a dependency group is applied all-or-nothing; aborted members get no receipt; incomplete groups are refused", BsyncAuthorityCapabilities.Groups, async driver =>
@@ -777,6 +851,59 @@ public static class BsyncAuthorityConformance
             BsyncCheck.Equal(0, fresh.Changes.Count + (fresh.Removals?.Count ?? 0)); // a snapshot never mentions what bob cannot see
         }),
 
+        new("Authority C1 I07: with read membership CanRead only filters; a member it refuses learns nothing about a document it never held", BsyncAuthorityCapabilities.Membership, async driver =>
+        {
+            // Staff notes are for alice only, whatever bob's membership says: bob is a reader but CanRead refuses him.
+            await using var authority = await CreateAsync(driver, membership: true, canRead: static (caller, document) =>
+                !document.Title.StartsWith("staff", StringComparison.Ordinal) || caller.Principal.FindFirst(ClaimTypes.Name)?.Value == "alice");
+            var alice = authority.Connect(User("alice"));
+            var bob = authority.Connect(User("bob"));
+            await Push(alice, Op("o0", "open", null, "x|alice,bob"));
+            var snapshot = await bob.PullAsync(WithRemovals(BsyncCheckpoint.Start, 10));
+
+            var v1 = (await Push(alice, Op("o1", "staff-note", null, "staff 1|alice,bob")))[0].Version;
+            var v2 = (await Push(alice, Op("o2", "staff-note", v1, "staff 2|alice,bob")))[0].Version;
+            var incremental = await bob.PullAsync(WithRemovals(snapshot.Checkpoint, 10));
+            var legacy = await bob.PullAsync(new BsyncPullRequest(snapshot.Checkpoint, 10));
+            await Push(alice, Op("o3", "staff-note", v2, "staff 3|alice,bob"));
+            var later = await bob.PullAsync(WithRemovals(incremental.Checkpoint, 10));
+            var fresh = await bob.PullAsync(WithRemovals(BsyncCheckpoint.Start, 10));
+
+            BsyncCheck.Equal("open", Single(snapshot.Changes).Document.Id);
+            foreach (var page in new[] { incremental, legacy, later })
+            {
+                // No change, no removal and no scope-changed: nothing names the document or its writes.
+                BsyncCheck.Equal(0, page.Changes.Count + (page.Removals?.Count ?? 0));
+            }
+
+            BsyncCheck.Sequence(["open"], fresh.Changes.Select(c => c.Document.Id));
+            BsyncCheck.Equal(0, fresh.Removals?.Count ?? 0);
+        }),
+
+        new("Authority C1 I07 I10: a read rule on content belongs in the readers: a write that makes a document its author's only is a removal for the others, and sharing it again brings it back", BsyncAuthorityCapabilities.Membership, async driver =>
+        {
+            // Drafts are for their author only: the readers say so, so the authority knows who loses the document.
+            await using var authority = await CreateAsync(driver, membership: true);
+            var alice = authority.Connect(User("alice"));
+            var bob = authority.Connect(User("bob"));
+            var v1 = (await Push(alice, Op("o1", "shared", null, "x|alice,bob")))[0].Version;
+            var bobs = (await bob.PullAsync(WithRemovals(BsyncCheckpoint.Start, 10))).Checkpoint;
+
+            var v2 = (await Push(alice, Op("o2", "shared", v1, "draft|alice")))[0].Version;
+            var removal = await bob.PullAsync(WithRemovals(bobs, 10));
+            var legacy = await Catch<BsyncResetRequiredException>(() => bob.PullAsync(new BsyncPullRequest(bobs, 10)));
+            var fresh = await bob.PullAsync(WithRemovals(BsyncCheckpoint.Start, 10));
+
+            await Push(alice, Op("o3", "shared", v2, "y|alice,bob"));
+            var back = await bob.PullAsync(WithRemovals(removal.Checkpoint, 10));
+
+            BsyncCheck.Equal(0, removal.Changes.Count);
+            BsyncCheck.Sequence(["shared"], removal.Removals ?? []);
+            BsyncCheck.Equal(BsyncResetReasons.ScopeChanged, legacy.Reason);
+            BsyncCheck.Equal(0, fresh.Changes.Count + (fresh.Removals?.Count ?? 0)); // a snapshot never mentions what bob cannot see
+            BsyncCheck.Equal("y|alice,bob", Single(back.Changes).Document.Title);
+        }),
+
         new("Authority C1 I10 I14: a snapshot read in several pages skips rows revoked before it began, and still removes what it sent before a revocation", BsyncAuthorityCapabilities.Membership, async driver =>
         {
             await using var authority = await CreateAsync(driver, membership: true);
@@ -860,6 +987,29 @@ public static class BsyncAuthorityConformance
             await BsyncCheck.Throws<BsyncResetRequiredException>(() => authority.Connect(User("bob")).PullAsync(WithRemovals(alices, 10)));
         }),
 
+        new("Authority C1 I07: principal keys are compared ordinally; principals that differ only by case or a trailing space are distinct readers", BsyncAuthorityCapabilities.Membership, async driver =>
+        {
+            await using var authority = await CreateAsync(driver, membership: true);
+            var alice = authority.Connect(User("alice"));
+            var upper = authority.Connect(User("Alice"));
+            var spaced = authority.Connect(User("alice "));
+            var v1 = (await Push(alice, Op("o1", "doc", null, "x|alice")))[0].Version;
+            var own = (await Push(upper, Op("u1", "own", null, "y|Alice")))[0];
+
+            var refused = (await Push(upper, Op("u2", "doc", v1, "hijack|Alice")))[0];
+            var refusedSpaced = (await Push(spaced, Op("s1", "doc", v1, "hijack|alice ")))[0];
+            var alices = await alice.PullAsync(WithRemovals(BsyncCheckpoint.Start, 10));
+            var uppers = await upper.PullAsync(WithRemovals(BsyncCheckpoint.Start, 10));
+            var spaceds = await spaced.PullAsync(WithRemovals(BsyncCheckpoint.Start, 10));
+
+            BsyncCheck.Equal(BsyncPushOutcomeKind.Accepted, own.Kind);
+            BsyncCheck.Equal(BsyncPushErrorCodes.Forbidden, refused.ErrorCode);
+            BsyncCheck.Equal(BsyncPushErrorCodes.Forbidden, refusedSpaced.ErrorCode);
+            BsyncCheck.Equal("x|alice", Single(alices.Changes).Document.Title);
+            BsyncCheck.Equal("y|Alice", Single(uppers.Changes).Document.Title);
+            BsyncCheck.Equal(0, spaceds.Changes.Count);
+        }),
+
         new("Authority C1 I07: the scope and the principal are bound into a checkpoint as separate parts", BsyncAuthorityCapabilities.Membership, async driver =>
         {
             await using var authority = await CreateAsync(driver, membership: true);
@@ -920,6 +1070,31 @@ public static class BsyncAuthorityConformance
             BsyncCheck.Equal(0, unseen.Changes.Count);
         }),
 
+        new("Authority C1 I07: with sync rules CanRead only filters; a caller it refuses learns nothing about a document of its subscriptions it never held", BsyncAuthorityCapabilities.Rules, async driver =>
+        {
+            // Staff notes are for carol only, whatever buckets they are in.
+            await using var authority = await CreateAsync(driver, rules: true, canRead: static (caller, document) =>
+                !document.Title.StartsWith("staff", StringComparison.Ordinal) || caller.Principal.FindFirst(ClaimTypes.Name)?.Value == "carol");
+            var alice = authority.Connect(User("alice", projects: ["p1"]));
+            var carol = authority.Connect(User("carol", projects: ["p1"]));
+            var p1 = new BsyncSubscription("project", "p1");
+            var mine = new BsyncSubscription("mine");
+            await Push(alice, Op("o0", "open", null, "x|p1|alice"));
+            var project = await alice.PullAsync(Subscribed(BsyncCheckpoint.Start, p1, mine));
+            var own = await alice.PullAsync(Subscribed(BsyncCheckpoint.Start, mine, p1));
+
+            // In both of alice's subscriptions (project p1, owner alice), never readable by her.
+            var v1 = (await Push(carol, Op("o1", "staff-note", null, "staff 1|p1|alice")))[0].Version;
+            await Push(carol, Op("o2", "staff-note", v1, "staff 2|p1|alice"));
+            var projectAfter = await alice.PullAsync(Subscribed(project.Checkpoint, p1, mine));
+            var ownAfter = await alice.PullAsync(Subscribed(own.Checkpoint, mine, p1));
+
+            BsyncCheck.Equal("open", Single(project.Changes).Document.Id);
+            BsyncCheck.Equal("open", Single(own.Changes).Document.Id);
+            BsyncCheck.Equal(0, projectAfter.Changes.Count + (projectAfter.Removals?.Count ?? 0));
+            BsyncCheck.Equal(0, ownAfter.Changes.Count + (ownAfter.Removals?.Count ?? 0));
+        }),
+
         new("Authority C1: writes need a bucket the caller may hold, before and after the write", BsyncAuthorityCapabilities.Rules, async driver =>
         {
             await using var authority = await CreateAsync(driver, rules: true);
@@ -937,6 +1112,54 @@ public static class BsyncAuthorityConformance
             BsyncCheck.Equal((BsyncPushOutcomeKind.Rejected, BsyncPushErrorCodes.Forbidden), (foreign.Kind, foreign.ErrorCode));
             BsyncCheck.Equal(BsyncPushOutcomeKind.Accepted, own.Kind);
             BsyncCheck.Equal((BsyncPushOutcomeKind.Rejected, BsyncPushErrorCodes.Forbidden), (moved.Kind, moved.ErrorCode));
+        }),
+
+        new("Authority C1 P3: a rules commit names the buckets it touched, which hint streams resolve from the subscriptions they name; subscriptions the caller may not hold are ignored", BsyncAuthorityCapabilities.Rules, async driver =>
+        {
+            await using var authority = await CreateAsync(driver, rules: true);
+            if (authority.Authority is not IBsyncCommitNotifier notifier)
+            {
+                return; // an authority that announces no commits has no hint streams
+            }
+
+            var commits = new List<IReadOnlyCollection<string>>();
+            notifier.Committed += commit =>
+            {
+                // Commits announced without principals (another instance, a publisher) wake every stream; not asserted here.
+                if (commit.Principals is { } principals)
+                {
+                    lock (commits)
+                    {
+                        commits.Add([.. principals]);
+                    }
+                }
+            };
+            var aliceCaller = User("alice", projects: ["p1"]);
+            var alice = authority.Connect(aliceCaller);
+            var carol = authority.Connect(User("carol", projects: ["p2"]));
+
+            var p1 = notifier.HintPrincipals(aliceCaller, [new BsyncSubscription("project", "p1")]);
+            var mine = notifier.HintPrincipals(aliceCaller, [new BsyncSubscription("mine")]);
+            var refused = notifier.HintPrincipals(aliceCaller, [new BsyncSubscription("project", "p2"), new BsyncSubscription("mine", "carol")]);
+            var none = notifier.HintPrincipals(aliceCaller, []);
+            var v1 = (await Push(alice, Op("o1", "a", null, "x|p1|carol")))[0].Version;
+            await Push(carol, Op("o2", "b", null, "x|p2|carol"));
+            await Push(alice, Op("o3", "a", v1, "y|p1|alice"));
+
+            BsyncCheck.Null(notifier.HintPrincipal(aliceCaller)); // a stream that names no subscriptions hears every commit
+            BsyncCheck.Equal(1, p1?.Count);
+            BsyncCheck.Equal(1, mine?.Count);
+            BsyncCheck.Equal(0, refused?.Count);
+            BsyncCheck.Equal(0, none?.Count);
+            List<IReadOnlyCollection<string>> heard;
+            lock (commits)
+            {
+                heard = [.. commits];
+            }
+
+            BsyncCheck.Equal(3, heard.Count);
+            BsyncCheck.Sequence([true, false, true], heard.Select(principals => principals.Intersect(p1!, StringComparer.Ordinal).Any()));
+            BsyncCheck.Sequence([false, false, true], heard.Select(principals => principals.Intersect(mine!, StringComparer.Ordinal).Any()));
         }),
 
         new("Authority C1: a checkpoint of one subscription is not resumed for another", BsyncAuthorityCapabilities.Rules, async driver =>

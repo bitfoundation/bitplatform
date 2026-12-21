@@ -83,7 +83,8 @@ public sealed class BsqliteOrchestrationStoreTests : IDisposable
         Assert.IsTrue(await other.TryWriteAsync([new("work", null, "bob")]));
         await reopened.DeleteAllAsync();
         Assert.AreEqual("bob", (await other.ReadAsync("work"))!.Payload);
-        Assert.AreEqual(5L, await BsqliteTestDatabase.ScalarAsync(await _database.SharedAsync(), "PRAGMA user_version"), "The orchestration tables leave the replicas' schema version alone.");
+        Assert.AreEqual(BsyncBsqliteLocalStore<BsyncConformanceDocument>.SchemaVersion.ToString(System.Globalization.CultureInfo.InvariantCulture), await BsqliteTestDatabase.ScalarAsync(await _database.SharedAsync(), "SELECT value FROM bs_meta WHERE collection = '' AND key = 'schema_version'"), "The orchestration tables leave the replicas' schema version alone.");
+        Assert.AreEqual(0L, await BsqliteTestDatabase.ScalarAsync(await _database.SharedAsync(), "PRAGMA user_version"), "Neither store sets the application's user_version.");
         Assert.AreEqual(0, await replica.CountLiveAsync());
     }
 

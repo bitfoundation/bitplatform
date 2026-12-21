@@ -8,13 +8,22 @@
 public sealed class BsyncDocumentAccessRow
 {
     /// <summary>The feed (<c>feed_id</c>).</summary>
-    public int FeedId { get; set; }
+    public long FeedId { get; set; }
 
-    /// <summary>The principal key (<c>principal_key</c>).</summary>
+    /// <summary>
+    /// The principal key's UTF-16 code units in big-endian order, as hexadecimal (<c>principal_key</c>). The column stores
+    /// the bytes, so principals are matched ordinally whatever the database's collation.
+    /// </summary>
     public string PrincipalKey { get; set; } = string.Empty;
+
+    /// <summary>The principal key (<c>principal</c>).</summary>
+    public string Principal { get; set; } = string.Empty;
 
     /// <summary>The version of the document's last change (<c>version</c>).</summary>
     public long Version { get; set; }
+
+    /// <summary>The document id's UTF-16 code units in big-endian order, as hexadecimal (<c>id_key</c>), as in <see cref="BsyncDocumentRow.IdKey"/>.</summary>
+    public string IdKey { get; set; } = string.Empty;
 
     /// <summary>The document id (<c>id</c>).</summary>
     public string Id { get; set; } = string.Empty;

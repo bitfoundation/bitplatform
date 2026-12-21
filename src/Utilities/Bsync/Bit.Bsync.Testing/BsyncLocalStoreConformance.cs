@@ -263,6 +263,78 @@ public static class BsyncLocalStoreConformance
             BsyncCheck.Equal("mine", (await store.GetAsync("conflict-old"))!.Conflict!.Local.Title);
         }),
 
+        new("Store D4: tombstone purge removes only clean tombstones of the generation at or below the horizon", async create =>
+        {
+            var store = await create();
+            BsyncRecord<BsyncConformanceDocument> Tombstone(string id, long? version, long generation = 1) =>
+                new(new BsyncConformanceDocument { Id = id, Deleted = true, UpdatedAt = new BsyncHlcTimestamp(1, 0, "n") }, null, IsDirty: false) { BaseVersion = version, Generation = generation };
+
+            await store.UpdateAsync(
+            [
+                Put(Tombstone("below", 5)),
+                Put(Tombstone("at", 10)),
+                Put(Tombstone("newer", 11)),
+                Put(Tombstone("unconfirmed", null)),
+                Put(Tombstone("other-generation", 5, generation: 0)),
+                Put(Tombstone("dirty", 5) with { IsDirty = true, LocalRevision = 1 }),
+                Put(Tombstone("pending", 5) with
+                {
+                    IsDirty = true,
+                    LocalRevision = 1,
+                    Pending = new BsyncPendingOperation<BsyncConformanceDocument>("op", 1, 5, new BsyncConformanceDocument { Id = "pending", Deleted = true }),
+                }),
+                Put(Conflicted("conflict") with { Current = new BsyncConformanceDocument { Id = "conflict", Deleted = true }, BaseVersion = 5, Generation = 1 }),
+                Put(Dirty("live", 1) with { IsDirty = false, BaseVersion = 5, Generation = 1 }),
+            ]);
+
+            BsyncCheck.Equal(2, await store.PurgeTombstonesAsync(throughVersion: 10, generation: 1));
+
+            BsyncCheck.Null(await store.GetAsync("below"));
+            BsyncCheck.Null(await store.GetAsync("at"));
+            foreach (var kept in new[] { "newer", "unconfirmed", "other-generation", "dirty", "pending", "conflict", "live" })
+            {
+                BsyncCheck.True(await store.GetAsync(kept) is not null);
+            }
+
+            BsyncCheck.Equal("conflict,dirty,live,newer,other-generation,pending,unconfirmed",
+                string.Join(",", (await store.QueryAsync(includeDeleted: true)).Select(d => d.Id).Order(StringComparer.Ordinal)));
+            BsyncCheck.Equal(0, await store.PurgeTombstonesAsync(throughVersion: 10, generation: 1));
+
+            // A tombstone re-created since it was listed (by another tab or a pull) is live, and newer: kept.
+            await store.UpdateAsync([Put(Dirty("newer", 2) with { IsDirty = false, BaseVersion = 12, Generation = 1 })]);
+            BsyncCheck.Equal(0, await store.PurgeTombstonesAsync(throughVersion: 12, generation: 1));
+            BsyncCheck.True(await store.GetAsync("newer") is { Current.Deleted: false });
+        }),
+
+        new("Store C5: issue counts are the kept conflicts and the dirty rejected records, of them the blocked group members", async create =>
+        {
+            var store = await create();
+            BsyncCheck.Equal(BsyncIssueCounts.None, await store.CountIssuesAsync());
+
+            await store.UpdateAsync(
+            [
+                Put(Conflicted("conflict")),
+                Put(Conflicted("conflict-dirty") with { IsDirty = true }),
+                Put(Dirty("rejected", 1) with { Rejection = new BsyncRejection(1, "forbidden", null) }),
+                Put(Dirty("blocked-1", 1) with { Rejection = new BsyncRejection(1, BsyncPushErrorCodes.GroupFailed, null) }),
+                Put(Dirty("blocked-2", 1) with { Rejection = new BsyncRejection(1, BsyncPushErrorCodes.GroupFailed, null) }),
+                Put(Dirty("pending", 1)),
+                Put(Dirty("clean", 1) with { IsDirty = false }),
+            ]);
+
+            var counts = await store.CountIssuesAsync();
+            BsyncCheck.Equal(new BsyncIssueCounts(2, 3, 2), counts);
+            BsyncCheck.Equal((await store.GetConflictsAsync(100)).Count, counts.Conflicts);
+            BsyncCheck.Equal((await store.GetRejectedAsync(100)).Count, counts.Rejected);
+
+            await store.UpdateAsync(
+            [
+                new("conflict", r => r! with { Conflict = null }),
+                new("blocked-1", r => r! with { Rejection = null, LocalRevision = 2 }),
+            ]);
+            BsyncCheck.Equal(new BsyncIssueCounts(1, 2, 1), await store.CountIssuesAsync());
+        }),
+
         new("Store I11: a kept conflict round-trips and is listed in id order until cleared", async create =>
         {
             var store = await create();
@@ -283,6 +355,28 @@ public static class BsyncLocalStoreConformance
             var noBase = (await store.GetAsync("b"))! with { Conflict = read with { Base = null } };
             await store.UpdateAsync([Put(noBase)]);
             BsyncCheck.Null((await store.GetAsync("b"))!.Conflict!.Base);
+            BsyncCheck.Equal(0, (await store.GetAsync("b"))!.Conflict!.Earlier.Count);
+        }),
+
+        new("Store I11: the undecided local changes of earlier conflicts round-trip in order with the kept conflict", async create =>
+        {
+            var store = await create();
+            var conflicted = Conflicted("c");
+            BsyncConformanceDocument Earlier(string title, long wall, bool deleted = false) => new() { Id = "c", Title = title, Deleted = deleted, UpdatedAt = new BsyncHlcTimestamp(wall, 0, "c") };
+            await store.UpdateAsync([Put(conflicted with { Conflict = conflicted.Conflict! with { Earlier = [Earlier("first", 3), Earlier("second ✓", 4, deleted: true)] } })]);
+
+            var read = (await store.GetAsync("c"))!.Conflict!;
+            BsyncCheck.Equal("first,second ✓", string.Join(",", read.Earlier.Select(d => d.Title)));
+            BsyncCheck.Equal(new BsyncHlcTimestamp(3, 0, "c"), read.Earlier[0].UpdatedAt);
+            BsyncCheck.True(read.Earlier[1].Deleted);
+            BsyncCheck.Equal("mine", read.Local.Title);
+            BsyncCheck.Equal("c", string.Join(",", (await store.GetConflictsAsync(10)).Select(r => r.Current.Id)));
+
+            await store.UpdateAsync([new("c", r => r! with { Conflict = r.Conflict! with { Earlier = [] } })]);
+            BsyncCheck.Equal(0, (await store.GetAsync("c"))!.Conflict!.Earlier.Count);
+
+            await store.UpdateAsync([new("c", r => r! with { Conflict = null })]);
+            BsyncCheck.Null((await store.GetAsync("c"))!.Conflict);
         }),
 
         new("Store I19: a dependency group and a grouped pending operation round-trip", async create =>

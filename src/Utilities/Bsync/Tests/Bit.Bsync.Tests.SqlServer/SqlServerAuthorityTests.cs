@@ -41,6 +41,51 @@ public sealed class SqlServerAuthorityTests
             [("notes", "cp:1", (string?)"alice", at), ("tasks", "cp:1", null, at.AddMinutes(2)), ("notes", "cp:9", "alice", at.AddMinutes(3))],
             tablet.Select(a => (a.Collection, a.Checkpoint, a.Account, a.At)));
         Assert.ContainsSingle(await audit.GetAsync("phone-2"));
+
+        // Replica ids come from clients: acknowledgements older than a horizon are purged.
+        Assert.AreEqual(2, await audit.PurgeAsync(at.AddMinutes(3)));
+        Assert.AreSequenceEqual(["cp:9"], (await audit.GetAsync("tablet-7")).Select(a => a.Checkpoint));
+        Assert.ContainsSingle(await audit.GetAsync("phone-2"));
+    }
+
+    [TestMethod(DisplayName = "H: the replica audit purges by an age index in statements of at most 1,000 rows, one purge at a time; a table created without the index gets it")]
+    public async Task ReplicaAuditPurgesInBatches()
+    {
+        // The table as an earlier version created it: no index on acknowledged_at.
+        await _database.ExecuteAsync(
+            """
+            CREATE SCHEMA audit;
+            """);
+        await _database.ExecuteAsync(
+            """
+            CREATE TABLE audit.replica_acknowledgements (
+                id bigint IDENTITY(1, 1) NOT NULL CONSTRAINT [PK_replica_acknowledgements] PRIMARY KEY,
+                replica nvarchar(256) NOT NULL, account nvarchar(256) NULL, collection nvarchar(256) NOT NULL, scope nvarchar(256) NOT NULL,
+                [checkpoint] nvarchar(1024) NOT NULL, acknowledged_at datetimeoffset NOT NULL);
+            CREATE INDEX [IX_replica_acknowledgements_replica] ON audit.replica_acknowledgements (replica, collection, scope, id);
+            INSERT INTO audit.replica_acknowledgements (replica, collection, scope, [checkpoint], acknowledged_at)
+            SELECT TOP (2600) CONCAT('r', ROW_NUMBER() OVER (ORDER BY (SELECT NULL))), 'notes', 'default', 'cp',
+                CASE WHEN ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) <= 2500 THEN '2026-01-01T00:00:00+00:00' ELSE '2026-06-01T00:00:00+00:00' END
+            FROM sys.all_columns a CROSS JOIN sys.all_columns b;
+            CREATE TABLE dbo.audit_delete_log ([rows] int NOT NULL);
+            """);
+        await _database.ExecuteAsync("CREATE TRIGGER audit.log_purge ON audit.replica_acknowledgements AFTER DELETE AS SET NOCOUNT ON; INSERT INTO dbo.audit_delete_log SELECT count(*) FROM deleted");
+        var audit = new BsyncSqlServerReplicaAudit(_database.ConnectionString, "audit");
+        var cutoff = new DateTimeOffset(2026, 3, 1, 0, 0, 0, TimeSpan.Zero);
+
+        // Another instance's purge holds the lock: this one leaves the rows to it.
+        await using (var other = await _database.OpenAsync())
+        {
+            await using var hold = new Microsoft.Data.SqlClient.SqlCommand("EXEC sp_getapplock @Resource = N'bsync-replica-audit-purge-audit', @LockMode = 'Exclusive', @LockOwner = 'Session'", other);
+            await hold.ExecuteNonQueryAsync();
+            Assert.AreEqual(0, await audit.PurgeAsync(cutoff));
+        }
+
+        Assert.AreEqual(2500, await audit.PurgeAsync(cutoff));
+        Assert.AreEqual(1, await _database.ScalarAsync("SELECT COUNT(*) FROM sys.indexes WHERE object_id = OBJECT_ID('audit.replica_acknowledgements') AND name = 'IX_replica_acknowledgements_acknowledged_at'"));
+        Assert.AreEqual(2500, await _database.ScalarAsync("SELECT ISNULL(SUM([rows]), 0) FROM dbo.audit_delete_log"));
+        Assert.IsLessThanOrEqualTo(1000L, await _database.ScalarAsync("SELECT MAX([rows]) FROM dbo.audit_delete_log"));
+        Assert.AreEqual(100, await _database.ScalarAsync("SELECT COUNT(*) FROM audit.replica_acknowledgements"));
     }
 
     [TestMethod(DisplayName = "D5 F18: the retention service reads every feed's head and purges each scope by age")]
@@ -426,6 +471,64 @@ public sealed class SqlServerAuthorityTests
 
         Assert.AreEqual((1, 2), await Service().RunOnceAsync()); // a new service (a restart) still knows the old head
         Assert.AreEqual(2, (await authority.PullAsync(BsyncCallContext.Anonymous, new BsyncPullRequest(BsyncCheckpoint.Start, 10))).RetentionHorizon);
+    }
+
+    [TestMethod(DisplayName = "P4 P5: retention deletes in statements of at most 1,000 rows, so a large purge never escalates to a table lock, and still removes everything")]
+    public async Task RetentionDeletesInBatches()
+    {
+        await using var authority = await _database.AuthorityAsync(configure: o => new()
+        {
+            ConnectionString = o.ConnectionString,
+            DocumentType = o.DocumentType,
+            Collection = o.Collection,
+            PhysicalClock = o.PhysicalClock,
+            Readers = note => note.Body.Split(',', StringSplitOptions.RemoveEmptyEntries),
+            PrincipalKey = caller => caller.Principal.FindFirst(ClaimTypes.Name)?.Value,
+        });
+        var alice = new BsyncCallContext(new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, "alice")], "test")), BsyncCallContext.Anonymous.Scope);
+        const int count = 2_500;
+        foreach (var deleted in new[] { false, true })
+        {
+            for (var start = 0; start < count; start += 1000)
+            {
+                var operations = Enumerable.Range(start, Math.Min(1000, count - start))
+                    .Select(i => new BsyncPushOperation<Note>($"{(deleted ? "d" : "c")}{i}", $"n{i}", deleted ? i + 1 : null, new Note { Id = $"n{i}", Body = "alice,bob", Deleted = deleted, UpdatedAt = new BsyncHlcTimestamp(BsyncSystemPhysicalClock.Instance.NowMilliseconds(), 0, "n") }))
+                    .ToList();
+                AssertEx.All((await authority.PushAsync(alice, new BsyncPushRequest<Note>(operations))).Outcomes, o => Assert.AreEqual(BsyncPushOutcomeKind.Accepted, o.Kind));
+            }
+        }
+
+        // Each delete statement on a Bsync table logs how many rows it removed.
+        await _database.ExecuteAsync("CREATE TABLE dbo.delete_log ([id] int IDENTITY, [table] sysname NOT NULL, [rows] int NOT NULL)");
+        foreach (var table in new[] { "documents", "document_access", "receipts", "head_samples" })
+        {
+            await _database.ExecuteAsync($"CREATE TRIGGER bsync.log_{table} ON bsync.{table} AFTER DELETE AS SET NOCOUNT ON; INSERT INTO dbo.delete_log ([table], [rows]) SELECT '{table}', count(*) FROM deleted");
+        }
+
+        await _database.ExecuteAsync(
+            """
+            INSERT INTO bsync.head_samples (feed_id, recorded_at, version)
+            SELECT f.feed_id, DATEADD(second, n.n, '2026-01-01'), n.n FROM bsync.feeds f
+            CROSS JOIN (SELECT TOP (2500) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS n FROM sys.all_columns a CROSS JOIN sys.all_columns b) n
+            """);
+
+        Assert.AreEqual(count, await authority.PurgeTombstonesAsync(alice.Scope, 2 * count));
+        Assert.AreEqual(count, await authority.PurgeReceiptsAsync(alice.Scope, count));
+        Assert.AreEqual(count, await authority.PurgeReceiptsOlderThanAsync(DateTimeOffset.UtcNow.AddMinutes(5)));
+        await authority.PruneHeadSamplesAsync(new DateTimeOffset(2026, 1, 2, 0, 0, 0, TimeSpan.Zero));
+
+        foreach (var (table, removed) in new[] { ("documents", count), ("document_access", 2 * count), ("receipts", 2 * count), ("head_samples", count - 1) })
+        {
+            Assert.AreEqual(removed, await _database.ScalarAsync($"SELECT ISNULL(SUM([rows]), 0) FROM dbo.delete_log WHERE [table] = '{table}'"), table);
+            Assert.IsLessThanOrEqualTo(1000L, await _database.ScalarAsync($"SELECT ISNULL(MAX([rows]), 0) FROM dbo.delete_log WHERE [table] = '{table}'"), table);
+        }
+
+        // The access rows are compacted once, after every tombstone batch, not again with each of them.
+        Assert.IsLessThan(
+            await _database.ScalarAsync("SELECT MIN([id]) FROM dbo.delete_log WHERE [table] = 'document_access'"),
+            await _database.ScalarAsync("SELECT MAX([id]) FROM dbo.delete_log WHERE [table] = 'documents'"));
+        Assert.AreEqual(0, await _database.ScalarAsync("SELECT count(*) FROM bsync.documents") + await _database.ScalarAsync("SELECT count(*) FROM bsync.document_access") + await _database.ScalarAsync("SELECT count(*) FROM bsync.receipts"));
+        Assert.AreEqual(2 * count, (await authority.PullAsync(alice, new BsyncPullRequest(BsyncCheckpoint.Start, 10))).RetentionHorizon);
     }
 
     [TestMethod(DisplayName = "P5: an accepted receipt keeps no copy of a document stored as submitted; the replay still returns it")]

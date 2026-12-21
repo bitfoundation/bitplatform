@@ -133,6 +133,51 @@ public sealed class BlobCacheAccountingTests : IDisposable
         Assert.AreEqual(10, (await Summary()).Unaccounted);
     }
 
+    [TestMethod(DisplayName = "B2: measuring the file cache tolerates files deleted while it runs")]
+    public async Task MeasureToleratesVanishedFiles()
+    {
+        var cache = new BsyncFileBlobCache(Path.Combine(_root, "churn"));
+        var folders = new[] { Path.Combine(cache.Directory, "partial"), Path.Combine(cache.Directory, "objects", "ab") };
+        Directory.CreateDirectory(folders[1]);
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+
+        // Imports, completed partials and evictions add and remove files while the cache is measured.
+        var churn = Task.Run(() =>
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                var names = Enumerable.Range(0, 64).Select(i => Path.Combine(folders[i % 2], "ab" + Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N"))).ToList();
+                foreach (var name in names)
+                {
+                    File.WriteAllBytes(name, [1, 2, 3]);
+                }
+
+                foreach (var name in names)
+                {
+                    File.Delete(name);
+                }
+            }
+        });
+
+        var measures = 0;
+        try
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                Assert.IsGreaterThanOrEqualTo(0L, await cache.GetStoredBytesAsync());
+                Assert.AreEqual(0L, cache.Evict(long.MaxValue, new HashSet<string>()));
+                measures++;
+            }
+        }
+        finally
+        {
+            await stop.CancelAsync();
+            await churn;
+        }
+
+        Assert.IsGreaterThan(0, measures);
+    }
+
     [TestMethod(DisplayName = "B2: reconciliation rebuilds a lost index and total")]
     public async Task ReconcileRebuildsIndexAndTotal()
     {

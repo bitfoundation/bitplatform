@@ -121,8 +121,8 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
                     _options.EngineOptions);
                 var subscription = engine.Observe(change =>
                 {
-                    Changed?.Invoke();
-                    DocumentsChanged?.Invoke(change);
+                    RaiseChanged();
+                    RaiseDocumentsChanged(change);
                     peers?.Post(new BsyncPeerMessage(BsyncPeerSignal.Changed, change.Ids));
                 });
                 var started = new Active(account, replica, engine, transport, stopping, subscription) { Peers = peers };
@@ -185,7 +185,48 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
         RequestSync();
     }
 
+    /// <summary>
+    /// <see cref="NotifyLocalWriteAsync"/> after a write that already committed: the write is durable, so a failure to
+    /// record it (a store error, a cancelled caller) is logged, never reported as a failed write; the loop recounts.
+    /// </summary>
+    internal async Task NotifyCommittedWriteAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await NotifyLocalWriteAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            RequestSync();
+        }
+        catch (Exception error)
+        {
+            BsyncSessionLog.NotifyFailed(_logger, _options.Host, error);
+            RequestSync();
+        }
+    }
+
     private bool IsFollower(Active active) => _options.AcquireLease is not null && active.Lease is null;
+
+    /// <summary>The most followers' wait tokens the lease holder keeps, requested and answered each (E1).</summary>
+    internal const int MaxPeerTokens = 1024;
+
+    /// <summary>How many followers' wait tokens the lease holder keeps for the open replica (tests).</summary>
+    internal int PeerTokenCount
+    {
+        get
+        {
+            if (_active is not { } active)
+            {
+                return 0;
+            }
+
+            lock (active.PeerRequests)
+            {
+                return active.PeerRequests.Count + active.PeerAnswers.Count;
+            }
+        }
+    }
 
     /// <summary>Another session sharing the replica changed it, or asks the lease holder to sync (E1).</summary>
     private void OnPeerMessage(Active active, BsyncPeerMessage message)
@@ -198,20 +239,37 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
         switch (message.Signal)
         {
             case BsyncPeerSignal.Changed:
-                Changed?.Invoke();
-                DocumentsChanged?.Invoke(message.Ids.Count == 0 ? BsyncChange.Unknown : new BsyncChange(BsyncChangeKind.Remote, message.Ids));
+                RaiseChanged();
+                RaiseDocumentsChanged(message.Ids.Count == 0 ? BsyncChange.Unknown : new BsyncChange(BsyncChangeKind.Remote, message.Ids));
+                // Another session's commit (an upload acknowledged, a page applied) may reach a goal waited for here.
+                WakeWaiters(active, caughtUp: null);
                 break;
             case BsyncPeerSignal.SyncRequested when !IsFollower(active):
+                if (message.Ids.Count > 0)
+                {
+                    // A follower's goal waits: answered with Synced after a run that started after this request. Bounded:
+                    // tokens of waits that ended are never asked for again, and a follower asks again on each tick for
+                    // the waits still open, so dropping the older tokens only delays their answer by one tick.
+                    lock (active.PeerRequests)
+                    {
+                        if (active.PeerRequests.Count + message.Ids.Count > MaxPeerTokens) active.PeerRequests.Clear();
+                        active.PeerRequests.UnionWith(message.Ids.Take(MaxPeerTokens));
+                    }
+                }
+
                 RequestSync();
+                break;
+            case BsyncPeerSignal.Synced:
+                WakeWaiters(active, caughtUp: message.Ids);
                 break;
             case BsyncPeerSignal.Visible when !IsFollower(active) && !_visible:
                 // E1: a hidden lease holder is throttled by the browser; let the visible session sync instead.
-                _visibleSeenAt = _options.TimeProvider.GetUtcNow();
+                _visibleSeenAt = _options.TimeProvider.GetTimestamp();
                 active.HandOff = true;
                 RequestSync();
                 break;
             case BsyncPeerSignal.Visible:
-                _visibleSeenAt = _options.TimeProvider.GetUtcNow();
+                _visibleSeenAt = _options.TimeProvider.GetTimestamp();
                 break;
             case BsyncPeerSignal.Released when IsFollower(active) && _visible:
                 RequestSync();
@@ -220,7 +278,8 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
     }
 
     private volatile bool _visible = true;
-    private DateTimeOffset? _visibleSeenAt;
+    // A TimeProvider timestamp (monotonic): a wall clock change must not move the hand-off window.
+    private long? _visibleSeenAt;
 
     /// <summary>
     /// Tells the session whether its tab or window is shown (E1). A shown follower asks a hidden lease holder to hand
@@ -240,7 +299,7 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
 
     // A hidden session leaves the lease to a session that was shown recently (E1).
     private bool YieldsLease() =>
-        !_visible && _visibleSeenAt is { } seen && _options.TimeProvider.GetUtcNow() - seen < _options.FollowerRefresh * 10;
+        !_visible && _visibleSeenAt is { } seen && _options.TimeProvider.GetElapsedTime(seen) < _options.FollowerRefresh * 10;
 
     /// <inheritdoc />
     async Task IBsyncCoordinatedSession.SyncNowAsync(CancellationToken cancellationToken)
@@ -405,8 +464,10 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
             }
             else
             {
-                await StopReplicationAsync(active).ConfigureAwait(false);
-                await PublishAsync(active, BsyncState.Paused, "Network replication is suspended; local work is preserved.").ConfigureAwait(false);
+                var errors = new List<Exception>();
+                await StopReplicationAsync(active, errors).ConfigureAwait(false);
+                await PublishSafelyAsync(active, BsyncState.Paused, "Network replication is suspended; local work is preserved.").ConfigureAwait(false);
+                ThrowIfFailed(errors);
             }
         }
         finally { _lifecycle.Release(); }
@@ -423,19 +484,26 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
         _options.Coordination?.Coordinator.OnActive(active.Account);
     }
 
-    private static async Task StopReplicationAsync(Active active)
+    // Every step runs whatever an earlier one threw: a faulted task must never leave the lease held (every other tab
+    // would stay a follower) or the replica open. Failures are collected in errors for the caller to rethrow.
+    private async Task StopReplicationAsync(Active active, List<Exception> errors)
     {
-        if (active.NetworkStopping is { } network) await network.CancelAsync().ConfigureAwait(false);
-        await ((BsyncSessionTransport<TDocument>)active.Transport).SuspendAsync().ConfigureAwait(false);
+        if (active.NetworkStopping is { } network) await AttemptAsync(errors, network.CancelAsync).ConfigureAwait(false);
+        await AttemptAsync(errors, ((BsyncSessionTransport<TDocument>)active.Transport).SuspendAsync).ConfigureAwait(false);
         foreach (var task in new[] { active.Loop, active.Hints })
         {
             if (task is null) continue;
             try { await task.ConfigureAwait(false); }
             catch (OperationCanceledException) { }
+            catch (Exception error)
+            {
+                // The loop guards itself, so this is a bug: report it, but finish stopping.
+                BsyncSessionLog.LoopFaulted(_logger, _options.Host, error);
+            }
         }
         active.Loop = null;
         active.Hints = null;
-        await ReleaseLeaseAsync(active).ConfigureAwait(false);
+        await AttemptAsync(errors, () => ReleaseLeaseAsync(active)).ConfigureAwait(false);
         active.NetworkStopping?.Dispose();
         active.NetworkStopping = null;
     }
@@ -443,19 +511,60 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
     private static async Task ReleaseLeaseAsync(Active active)
     {
         // Ordinary lease disposal also cancels Lost. Detach and join the observer before initiating that disposal.
-        await active.LeaseObservation.DisposeAsync().ConfigureAwait(false);
-        active.LeaseObservation = default;
-        if (active.Lease is { } lease) await lease.DisposeAsync().ConfigureAwait(false);
-        active.Lease = null;
+        try
+        {
+            await active.LeaseObservation.DisposeAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            active.LeaseObservation = default;
+            var lease = active.Lease;
+            active.Lease = null;
+            if (lease is not null) await lease.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    private static async Task AttemptAsync(List<Exception> errors, Func<Task> step)
+    {
+        try
+        {
+            await step().ConfigureAwait(false);
+        }
+        catch (Exception error)
+        {
+            errors.Add(error);
+        }
+    }
+
+    private static void ThrowIfFailed(List<Exception> errors)
+    {
+        if (errors.Count == 1) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(errors[0]);
+        if (errors.Count > 1) throw new AggregateException(errors);
     }
 
     async Task IBsyncCoordinatedSession.OpenAsync(string account, CancellationToken token) => _ = await GetEngineAsync(account, token).ConfigureAwait(false);
 
-    async Task<BsyncAccountPendingWork> IBsyncCoordinatedSession.PendingWorkAsync(CancellationToken token)
+    async Task<BsyncAccountPendingWork> IBsyncCoordinatedSession.PendingWorkAsync(string? account, CancellationToken token)
     {
-        if (_active is not { } active) return new(0, 0, 0);
-        var pending = await active.Engine.CountDirtyAsync(token).ConfigureAwait(false);
-        var issues = await active.Replica.Store.CountIssuesAsync(token).ConfigureAwait(false);
+        BsyncEngine<TDocument> engine;
+        if (account is null)
+        {
+            if (_active is not { } open) return new(0, 0, 0);
+            engine = open.Engine;
+        }
+        else if (_active is { } other && other.Account != account)
+        {
+            // Never report another account's counts as this one's: deletion would trust them (I24).
+            throw new InvalidOperationException($"The '{_options.Host}' session has another account's replica open; open the account through the coordinator first.");
+        }
+        else
+        {
+            // The open replica, or the account's replica opened now: its pending work is on storage, not in a status.
+            engine = await GetEngineAsync(account, token).ConfigureAwait(false);
+        }
+
+        var pending = await engine.CountDirtyAsync(token).ConfigureAwait(false);
+        var issues = await engine.CountIssuesAsync(token).ConfigureAwait(false);
         return new(pending, issues.Conflicts, issues.Rejected);
     }
 
@@ -504,6 +613,22 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
             _lifecycle.Release();
         }
     }
+
+    /// <summary>
+    /// Closes <paramref name="account"/>'s replica in the background if it is still the open one: another account was
+    /// signed in (I24). Runs outside the caller, which may be the replication loop the close waits for.
+    /// </summary>
+    internal void CloseInBackground(string account) => _ = Task.Run(async () =>
+    {
+        try
+        {
+            await ((IBsyncCoordinatedSession)this).CloseAsync(account).ConfigureAwait(false);
+        }
+        catch (Exception error)
+        {
+            BsyncSessionLog.UnexpectedError(_logger, _options.Host, error);
+        }
+    }, CancellationToken.None);
 
     /// <inheritdoc />
     bool IBsyncCoordinatedSession.CanDeleteReplica => _options.DeleteReplica is not null;
@@ -559,29 +684,41 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
             abandoned = [.. _waiters.Where(w => w.Active == active)];
         }
 
-        await active.Stopping.CancelAsync().ConfigureAwait(false);
-        await StopReplicationAsync(active).ConfigureAwait(false);
+        // _active is already cleared, so nothing retries this cleanup: every step runs whatever an earlier one threw, and
+        // the failures are rethrown at the end.
+        var errors = new List<Exception>();
+        await AttemptAsync(errors, active.Stopping.CancelAsync).ConfigureAwait(false);
+        await StopReplicationAsync(active, errors).ConfigureAwait(false);
         // Goal observations may be inside a provider callback that ignores cancellation. Join them before closing storage.
         await Task.WhenAll(abandoned.Select(w => w.Finished.Task)).ConfigureAwait(false);
 
         if (active.Lifecycle is { } lifecycle)
         {
-            await lifecycle.DisposeAsync().ConfigureAwait(false);
+            await AttemptAsync(errors, () => lifecycle.DisposeAsync().AsTask()).ConfigureAwait(false);
         }
 
-        active.Subscription.Dispose();
+        try
+        {
+            active.Subscription.Dispose();
+        }
+        catch (Exception error)
+        {
+            errors.Add(error);
+        }
+
         if (active.Peers is { } peers)
         {
-            await peers.DisposeAsync().ConfigureAwait(false);
+            await AttemptAsync(errors, () => peers.DisposeAsync().AsTask()).ConfigureAwait(false);
         }
 
         if (active.Replica.Store is IAsyncDisposable disposable)
         {
-            await disposable.DisposeAsync().ConfigureAwait(false);
+            await AttemptAsync(errors, () => disposable.DisposeAsync().AsTask()).ConfigureAwait(false);
         }
 
         active.Stopping.Dispose();
         SetStatus(_status with { State = BsyncState.Stopped, Pending = 0, Detail = null });
+        ThrowIfFailed(errors);
     }
 
     private static TimeSpan Min(TimeSpan a, TimeSpan b) => a < b ? a : b;
@@ -600,6 +737,39 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
                 if (waiter.Wake.CurrentCount == 0) waiter.Wake.Release();
             }
         }
+    }
+
+    /// <summary>
+    /// Makes the waits on <paramref name="active"/> evaluate again: after another session's commit, or in a follower,
+    /// where no run of this session settles them (E1). The waits named in <paramref name="caughtUp"/> are caught up: the
+    /// lease holder completed a run that started after they asked.
+    /// </summary>
+    private void WakeWaiters(Active active, IReadOnlyList<string>? caughtUp)
+    {
+        lock (_waiters)
+        {
+            foreach (var waiter in _waiters.Where(w => w.Active == active))
+            {
+                if (caughtUp?.Contains(waiter.Token, StringComparer.Ordinal) == true) waiter.CaughtUp = true;
+                if (waiter.Wake.CurrentCount == 0) waiter.Wake.Release();
+            }
+        }
+    }
+
+    /// <summary>
+    /// In a follower, asks the lease holder to sync for the waits that are not caught up yet, and lets every wait evaluate
+    /// the shared replica again (E1). Asked again on each follower tick, since a peer message may be lost.
+    /// </summary>
+    private void AskHolderForWaiters(Active active)
+    {
+        string[] waiting;
+        lock (_waiters)
+        {
+            waiting = [.. _waiters.Where(w => w.Active == active && !w.CaughtUp).Select(w => w.Token)];
+        }
+
+        if (waiting.Length > 0) active.Peers?.Post(new BsyncPeerMessage(BsyncPeerSignal.SyncRequested, waiting));
+        WakeWaiters(active, caughtUp: null);
     }
 
     private static async Task<BsyncGoalResult> EvaluateAsync(Waiter waiter, bool caughtUp, BsyncResult work, CancellationToken token)
@@ -633,6 +803,9 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
     {
         public BsyncGoal Goal { get; } = goal;
 
+        /// <summary>Names this wait in a follower's sync request; the lease holder answers with it in Synced (E1).</summary>
+        public string Token { get; } = Guid.NewGuid().ToString("N");
+
         public Active Active { get; } = active;
 
         public int FirstRun { get; } = firstRun;
@@ -656,7 +829,7 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
         {
             if (_paused)
             {
-                await PublishAsync(active, BsyncState.Paused, null).ConfigureAwait(false);
+                await PublishSafelyAsync(active, BsyncState.Paused, null).ConfigureAwait(false);
                 try
                 {
                     await WaitAsync(Timeout.InfiniteTimeSpan, honourTriggers: true, stopping).ConfigureAwait(false);
@@ -671,7 +844,7 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
 
             TimeSpan wait;
             var honourTriggers = true;
-            DateTimeOffset? waitFrom = null;
+            long? waitFrom = null;
             try
             {
                 if (active.Lease is IBsyncExecutionLease { Lost.IsCancellationRequested: true })
@@ -720,6 +893,7 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
                 if (_options.AcquireLease is not null && active.Lease is null)
                 {
                     await PublishAsync(active, BsyncState.Follower, "Another instance syncs this replica.").ConfigureAwait(false);
+                    AskHolderForWaiters(active);
                     wait = _options.FollowerRefresh;
                 }
                 else
@@ -732,6 +906,15 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
                     }
 
                     var run = Interlocked.Increment(ref _runsStarted) - 1;
+                    lock (active.PeerRequests)
+                    {
+                        // Followers' waits that asked before this run started: it proves they caught up once it completes.
+                        // Answers wait for a run that leaves no work; bounded as the requests are (waits still open ask again).
+                        if (active.PeerAnswers.Count + active.PeerRequests.Count > MaxPeerTokens) active.PeerAnswers.Clear();
+                        active.PeerAnswers.UnionWith(active.PeerRequests);
+                        active.PeerRequests.Clear();
+                    }
+
                     var result = await ExecuteSyncAsync(active, stopping, token => _options.Coordination is { } coordination
                         ? coordination.Coordinator.RunAsync(coordination.Name, active.Engine.SyncAsync, token)
                         : active.Engine.SyncAsync(token)).ConfigureAwait(false);
@@ -739,6 +922,12 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
                     _status = _status with { LastPulled = now, LastPushed = now };
                     var issues = await IssuesAsync(active).ConfigureAwait(false);
                     SettleWaiters(active, run, result);
+                    if (!result.HasRemainingWork && active.PeerAnswers.Count > 0)
+                    {
+                        active.Peers?.Post(new BsyncPeerMessage(BsyncPeerSignal.Synced, [.. active.PeerAnswers]));
+                        active.PeerAnswers.Clear();
+                    }
+
                     failures = 0;
                     renewed = false;
                     if (result.Rejected > 0 || issues.Total > 0)
@@ -772,15 +961,15 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
             catch (OperationCanceledException) when (active.Lease is IBsyncExecutionLease { Lost.IsCancellationRequested: true })
             {
                 wait = _options.FollowerRefresh;
-                await PublishAsync(active, BsyncState.Follower, "Execution ownership was lost; pending work is preserved.").ConfigureAwait(false);
+                await PublishSafelyAsync(active, BsyncState.Follower, "Execution ownership was lost; pending work is preserved.").ConfigureAwait(false);
             }
             catch (BsyncTransportException error) when (error.IsTransient)
             {
                 failures++;
                 wait = Backoff(failures, error.RetryAfter);
                 honourTriggers = error.RetryAfter is null; // the server asked us to wait
-                waitFrom = _options.TimeProvider.GetUtcNow(); // Retry-After counts from the answer, not from the status update below
-                await PublishAsync(active, BsyncState.Offline, "The server is unreachable; changes are kept on this device.").ConfigureAwait(false);
+                waitFrom = _options.TimeProvider.GetTimestamp(); // Retry-After counts from the answer, not from the status update below
+                await PublishSafelyAsync(active, BsyncState.Offline, "The server is unreachable; changes are kept on this device.").ConfigureAwait(false);
             }
             catch (BsyncTransportException error) when (
                 error.ErrorCode == BsyncErrorCodes.Unauthorized && !renewed && _options.RenewCredentials is { } renew)
@@ -807,29 +996,29 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
                         renewed = false;
                         failures++;
                         wait = Backoff(failures, null);
-                        await PublishAsync(active, BsyncState.Offline, "Credentials could not be renewed now; changes are kept on this device.").ConfigureAwait(false);
+                        await PublishSafelyAsync(active, BsyncState.Offline, "Credentials could not be renewed now; changes are kept on this device.").ConfigureAwait(false);
                         break;
                     default:
                         wait = _options.MaxBackoff;
-                        await PublishAsync(active, BsyncState.AttentionRequired, "Sign in again to continue syncing.").ConfigureAwait(false);
+                        await PublishSafelyAsync(active, BsyncState.AttentionRequired, "Sign in again to continue syncing.").ConfigureAwait(false);
                         break;
                 }
             }
             catch (BsyncTransportException error)
             {
                 wait = _options.MaxBackoff;
-                await PublishAsync(active, BsyncState.AttentionRequired, $"Sync stopped: {error.ErrorCode}.").ConfigureAwait(false);
+                await PublishSafelyAsync(active, BsyncState.AttentionRequired, $"Sync stopped: {error.ErrorCode}.").ConfigureAwait(false);
             }
             catch (BsyncLocalStoreUnavailableException error)
             {
                 wait = _options.MaxBackoff;
-                await PublishAsync(active, BsyncState.AttentionRequired, $"Local storage problem: {error.Reason}.").ConfigureAwait(false);
+                await PublishSafelyAsync(active, BsyncState.AttentionRequired, $"Local storage problem: {error.Reason}.").ConfigureAwait(false);
             }
             catch (BsyncProtocolException error)
             {
                 BsyncSessionLog.ProtocolError(_logger, _options.Host, error);
                 wait = _options.MaxBackoff;
-                await PublishAsync(active, BsyncState.AttentionRequired, "The server sent an invalid response.").ConfigureAwait(false);
+                await PublishSafelyAsync(active, BsyncState.AttentionRequired, "The server sent an invalid response.").ConfigureAwait(false);
             }
             catch (Exception error)
             {
@@ -837,7 +1026,7 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
                 // local work, and try again later or when asked.
                 BsyncSessionLog.UnexpectedError(_logger, _options.Host, error);
                 wait = _options.MaxBackoff;
-                await PublishAsync(active, BsyncState.AttentionRequired, $"Sync stopped by an unexpected error ({error.GetType().Name}).").ConfigureAwait(false);
+                await PublishSafelyAsync(active, BsyncState.AttentionRequired, $"Sync stopped by an unexpected error ({error.GetType().Name}).").ConfigureAwait(false);
             }
 
             try
@@ -920,12 +1109,13 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
         }
     }
 
-    private async Task WaitAsync(TimeSpan wait, bool honourTriggers, CancellationToken stopping, DateTimeOffset? from = null)
+    private async Task WaitAsync(TimeSpan wait, bool honourTriggers, CancellationToken stopping, long? from = null)
     {
         if (from is { } start && wait != Timeout.InfiniteTimeSpan)
         {
-            // The time spent since the wait began (publishing the status reads the local store) is already waited.
-            wait -= _options.TimeProvider.GetUtcNow() - start;
+            // The time spent since the wait began (publishing the status reads the local store) is already waited. Measured
+            // on the monotonic timestamp: a wall clock set back or forward must neither stall nor skip the retry.
+            wait -= _options.TimeProvider.GetElapsedTime(start);
         }
 
         if (wait <= TimeSpan.Zero && wait != Timeout.InfiniteTimeSpan)
@@ -946,6 +1136,20 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
         await Task.WhenAny(delay, triggered).ConfigureAwait(false);
         await round.CancelAsync().ConfigureAwait(false);
         stopping.ThrowIfCancellationRequested();
+    }
+
+    // Outside the loop's own try: a status update that fails (a store error, say) is logged and must never end the loop;
+    // the next turn publishes again.
+    private async Task PublishSafelyAsync(Active active, BsyncState state, string? detail)
+    {
+        try
+        {
+            await PublishAsync(active, state, detail).ConfigureAwait(false);
+        }
+        catch (Exception error)
+        {
+            BsyncSessionLog.StatusFailed(_logger, _options.Host, error);
+        }
     }
 
     private async Task PublishAsync(Active active, BsyncState state, string? detail)
@@ -980,8 +1184,9 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
     /// <summary>E3: refreshes the storage estimate, and asks again for persistent storage after a refusal, on their intervals.</summary>
     private async Task RefreshStorageAsync(Active active)
     {
-        var now = _options.TimeProvider.GetUtcNow();
-        if (active.Replica.EstimateStorage is { } estimate && (active.StorageCheckedAt is not { } checkedAt || now - checkedAt >= _options.StorageCheckInterval))
+        // Monotonic timestamps: a wall clock change must not stop or hurry these retries.
+        var now = _options.TimeProvider.GetTimestamp();
+        if (active.Replica.EstimateStorage is { } estimate && (active.StorageCheckedAt is not { } checkedAt || _options.TimeProvider.GetElapsedTime(checkedAt, now) >= _options.StorageCheckInterval))
         {
             active.StorageCheckedAt = now;
             try
@@ -997,7 +1202,7 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
         // Opening the replica asked once already: the first retry waits a full interval.
         active.PersistenceAskedAt ??= now;
         if (active.PersistentStorage == false && active.Replica.RequestPersistence is { } request
-            && now - active.PersistenceAskedAt.Value >= _options.PersistenceRetryInterval)
+            && _options.TimeProvider.GetElapsedTime(active.PersistenceAskedAt.Value, now) >= _options.PersistenceRetryInterval)
         {
             active.PersistenceAskedAt = now;
             try
@@ -1053,14 +1258,20 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
             BsyncSessionLog.StateChanged(_logger, level, _options.Host, previous.State, status.State, status.Pending, status.Detail);
         }
 
-        Changed?.Invoke();
+        RaiseChanged();
 
         // Without a peer channel, a follower's tick may hide another tab's writes: readers re-read everything.
         if (status.State == BsyncState.Follower && _active?.Peers is null)
         {
-            DocumentsChanged?.Invoke(BsyncChange.Unknown);
+            RaiseDocumentsChanged(BsyncChange.Unknown);
         }
     }
+
+    // Application handlers run on the sync path: one that throws must neither skip the others nor end the loop.
+    private void RaiseChanged() => BsyncHandlers.Raise(Changed, _logger, _options.Host, nameof(Changed));
+
+    private void RaiseDocumentsChanged(BsyncChange change) =>
+        BsyncHandlers.Raise(DocumentsChanged, change, _logger, _options.Host, nameof(DocumentsChanged));
 
     private sealed class Active(string account, BsyncLocalReplica<TDocument> replica, BsyncEngine<TDocument> engine, IBsyncTransport<TDocument> transport, CancellationTokenSource stopping, IDisposable subscription)
     {
@@ -1090,10 +1301,15 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
         // E1: a visible session asked for the lease; released at the top of the next loop turn.
         public volatile bool HandOff;
 
+        // E1: tokens of followers' goal waits (a follower asks again on each tick, so sets). Requests arrive from peers
+        // (locked); answers are the loop's own: a run that started after them answers with Synced once it leaves no work.
+        public HashSet<string> PeerRequests { get; } = new(StringComparer.Ordinal);
+        public HashSet<string> PeerAnswers { get; } = new(StringComparer.Ordinal);
+
         // E3: the replica's current persistence (asked again after a refusal) and storage estimate.
         public bool? PersistentStorage { get; set; } = replica.PersistentStorage;
         public BsyncStorageEstimate? Storage { get; set; }
-        public DateTimeOffset? StorageCheckedAt { get; set; }
-        public DateTimeOffset? PersistenceAskedAt { get; set; }
+        public long? StorageCheckedAt { get; set; }
+        public long? PersistenceAskedAt { get; set; }
     }
 }

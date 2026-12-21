@@ -7,10 +7,17 @@
 public sealed class BsyncReceiptRow
 {
     /// <summary>The feed (<c>feed_id</c>).</summary>
-    public int FeedId { get; set; }
+    public long FeedId { get; set; }
 
     /// <summary>The operation id (<c>operation_id</c>).</summary>
     public string OperationId { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The operation id's UTF-16 code units in big-endian order, as hexadecimal (<c>operation_key</c>), and with
+    /// <see cref="FeedId"/> the row's key. The column stores the bytes, so operations are found and kept unique by ordinal
+    /// id whatever the database's collation.
+    /// </summary>
+    public string OperationKey { get; set; } = string.Empty;
 
     /// <summary>A hash of the operation, to tell a resend from a reused operation id (<c>fingerprint</c>).</summary>
     public string Fingerprint { get; set; } = string.Empty;

@@ -108,6 +108,67 @@ public sealed class S3CompletionTests
         }
     }
 
+    [TestMethod(DisplayName = "F1: a presigned upload URL signs the authorized length, so the bucket refuses a body of any other size")]
+    public async Task PresignedUploadSignsItsLength()
+    {
+        var root = Directory.CreateTempSubdirectory("bsync-s3-presign-").FullName;
+        using var s3 = new AmazonS3Client(
+            new Amazon.Runtime.BasicAWSCredentials("test", "test"),
+            new AmazonS3Config { ServiceURL = "http://127.0.0.1:9", ForcePathStyle = true, AuthenticationRegion = "us-east-1" });
+        try
+        {
+            var store = new S3BlobStore(s3, "bucket", new BsyncFileSystemBlobStore(root)) { PresignUploads = true, PresignHttp = true };
+            var url = (await store.PresignWriteAsync(BsyncFileSystemBlobStore.UploadKey("team-1", new string('a', 64)), 1234, TimeSpan.FromMinutes(5)))!;
+
+            var signed = System.Web.HttpUtility.ParseQueryString(url.Query)["X-Amz-SignedHeaders"]!.Split(';');
+            CollectionAssert.Contains(signed, "content-length");
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [TestMethod(DisplayName = "B9: on S3, a scope's partial uploads count those stored by presigned URL, and discarding an upload removes it from the bucket")]
+    [S3Condition]
+    public async Task PresignedPartialsAreCountedAndDiscarded()
+    {
+        var root = Directory.CreateTempSubdirectory("bsync-s3-partials-").FullName;
+        var bucket = $"bsync-{Guid.NewGuid():N}";
+        using var s3 = new AmazonS3Client(
+            new Amazon.Runtime.BasicAWSCredentials("test", "test"),
+            new AmazonS3Config { ServiceURL = Environment.GetEnvironmentVariable("BSYNC_S3")!, ForcePathStyle = true, AuthenticationRegion = "us-east-1" });
+        try
+        {
+            await s3.PutBucketAsync(bucket);
+            var store = new S3BlobStore(s3, bucket, new BsyncFileSystemBlobStore(root)) { PresignUploads = true, PresignHttp = true };
+            var content = new byte[3000];
+            new Random(9).NextBytes(content);
+            var upload = BsyncFileSystemBlobStore.UploadKey("team-1", Convert.ToHexStringLower(SHA256.HashData(content)));
+            var chunked = BsyncFileSystemBlobStore.UploadKey("team-1", new string('b', 64));
+            Assert.AreEqual(100L, await store.AppendAsync(chunked, 0, new MemoryStream(new byte[100]), 100));
+
+            // The client's PUT carries exactly the length the URL signs.
+            var url = (await store.PresignWriteAsync(upload, content.Length, TimeSpan.FromMinutes(5)))!;
+            using (var http = new HttpClient())
+            using (var put = await http.PutAsync(url, new ByteArrayContent(content)))
+            {
+                put.EnsureSuccessStatusCode();
+            }
+
+            var held = await store.GetPartialUsageAsync("team-1");
+            var other = await store.GetPartialUsageAsync("team-2");
+            await store.DiscardPartialAsync(upload);
+            await store.DiscardPartialAsync(chunked);
+
+            Assert.AreEqual<(int, long)?>((2, 3100L), held);
+            Assert.AreEqual<(int, long)?>((0, 0L), other);
+            Assert.AreEqual<(int, long)?>((0, 0L), await store.GetPartialUsageAsync("team-1"));
+            Assert.AreEqual(0L, await store.GetReceivedAsync(upload));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
     public class MutableS3 : DispatchProxy
     {
         public byte[] Staged = [1, 2, 3, 4];

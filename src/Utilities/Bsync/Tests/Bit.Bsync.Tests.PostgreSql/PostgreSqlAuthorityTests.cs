@@ -461,6 +461,178 @@ public sealed class PostgreSqlAuthorityTests
         Assert.AreEqual((1L, 0L), (states["team-2"].Head, states["team-2"].PurgedThrough));
     }
 
+    [TestMethod(DisplayName = "P4 P5: retention deletes in statements of at most 1,000 rows, each committed on its own, and still removes everything")]
+    public async Task RetentionDeletesInBatches()
+    {
+        await using var authority = await _database.AuthorityAsync(configure: o => new()
+        {
+            DataSource = o.DataSource,
+            DocumentType = o.DocumentType,
+            Collection = o.Collection,
+            PhysicalClock = o.PhysicalClock,
+            Readers = note => note.Body.Split(',', StringSplitOptions.RemoveEmptyEntries),
+            PrincipalKey = caller => caller.Principal.FindFirst(ClaimTypes.Name)?.Value,
+        });
+        var alice = As(BsyncCallContext.Anonymous.Scope, "alice");
+        const int count = 2_500;
+        foreach (var deleted in new[] { false, true })
+        {
+            for (var start = 0; start < count; start += 1000)
+            {
+                var operations = Enumerable.Range(start, Math.Min(1000, count - start))
+                    .Select(i => new BsyncPushOperation<Note>($"{(deleted ? "d" : "c")}{i}", $"n{i}", deleted ? i + 1 : null, new Note { Id = $"n{i}", Body = "alice,bob", Deleted = deleted, UpdatedAt = new BsyncHlcTimestamp(BsyncSystemPhysicalClock.Instance.NowMilliseconds(), 0, "n") }))
+                    .ToList();
+                AssertEx.All((await authority.PushAsync(alice, new BsyncPushRequest<Note>(operations))).Outcomes, o => Assert.AreEqual(BsyncPushOutcomeKind.Accepted, o.Kind));
+            }
+        }
+
+        // Each delete statement on a Bsync table logs how many rows it removed.
+        await ExecuteAsync(
+            """
+            CREATE TABLE delete_log (id serial, tbl text NOT NULL, n int NOT NULL);
+            CREATE FUNCTION log_delete() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO delete_log (tbl, n) SELECT TG_TABLE_NAME, count(*) FROM old_rows; RETURN NULL; END $$;
+            CREATE TRIGGER log_documents AFTER DELETE ON bs_documents REFERENCING OLD TABLE AS old_rows FOR EACH STATEMENT EXECUTE FUNCTION log_delete();
+            CREATE TRIGGER log_access AFTER DELETE ON bs_document_access REFERENCING OLD TABLE AS old_rows FOR EACH STATEMENT EXECUTE FUNCTION log_delete();
+            CREATE TRIGGER log_receipts AFTER DELETE ON bs_receipts REFERENCING OLD TABLE AS old_rows FOR EACH STATEMENT EXECUTE FUNCTION log_delete();
+            CREATE TRIGGER log_samples AFTER DELETE ON bs_head_samples REFERENCING OLD TABLE AS old_rows FOR EACH STATEMENT EXECUTE FUNCTION log_delete();
+            INSERT INTO bs_head_samples (feed_id, recorded_at, version)
+            SELECT f.feed_id, timestamptz '2026-01-01 00:00:00+00' + n * interval '1 second', n FROM bs_feeds f CROSS JOIN generate_series(1, 2500) n;
+            """);
+
+        Assert.AreEqual(count, await authority.PurgeTombstonesAsync(alice.Scope, 2 * count));
+        Assert.AreEqual(count, await authority.PurgeReceiptsAsync(alice.Scope, count));
+        Assert.AreEqual(count, await authority.PurgeReceiptsOlderThanAsync(DateTimeOffset.UtcNow.AddMinutes(5)));
+        await authority.PruneHeadSamplesAsync(new DateTimeOffset(2026, 1, 2, 0, 0, 0, TimeSpan.Zero));
+
+        foreach (var (table, removed) in new[] { ("bs_documents", count), ("bs_document_access", 2 * count), ("bs_receipts", 2 * count), ("bs_head_samples", count - 1) })
+        {
+            Assert.AreEqual(removed, await ScalarAsync($"SELECT coalesce(sum(n), 0) FROM delete_log WHERE tbl = '{table}'"), table);
+            Assert.IsLessThanOrEqualTo(1000L, await ScalarAsync($"SELECT coalesce(max(n), 0)::bigint FROM delete_log WHERE tbl = '{table}'"), table);
+        }
+
+        // The access rows are compacted once, after every tombstone batch, not again with each of them.
+        Assert.IsLessThan(
+            await ScalarAsync("SELECT min(id)::bigint FROM delete_log WHERE tbl = 'bs_document_access'"),
+            await ScalarAsync("SELECT max(id)::bigint FROM delete_log WHERE tbl = 'bs_documents'"));
+        Assert.AreEqual(0L, await ScalarAsync("SELECT (SELECT count(*) FROM bs_documents) + (SELECT count(*) FROM bs_document_access) + (SELECT count(*) FROM bs_receipts)"));
+        Assert.AreEqual(2 * count, (await authority.PullAsync(alice, new BsyncPullRequest(BsyncCheckpoint.Start, 10))).RetentionHorizon);
+    }
+
+    [TestMethod(DisplayName = "P4: writes to an existing feed take no feed_id identity value, so the int4 sequence is never used up")]
+    public async Task WritesToAnExistingFeedKeepTheFeedIdentity()
+    {
+        await using var authority = await _database.AuthorityAsync();
+        var stamp = new BsyncHlcTimestamp(BsyncSystemPhysicalClock.Instance.NowMilliseconds(), 0, "n");
+        const string FeedIdentity = "SELECT pg_sequence_last_value(pg_get_serial_sequence('bs_feeds', 'feed_id'))";
+        await authority.PushAsync(BsyncCallContext.Anonymous, new BsyncPushRequest<Note>([new BsyncPushOperation<Note>("op-0", "n0", null, new Note { Id = "n0", UpdatedAt = stamp })]));
+        var created = await ScalarAsync(FeedIdentity);
+
+        for (var i = 1; i <= 5; i++)
+        {
+            await authority.PushAsync(BsyncCallContext.Anonymous, new BsyncPushRequest<Note>([new BsyncPushOperation<Note>($"op-{i}", $"n{i}", null, new Note { Id = $"n{i}", UpdatedAt = stamp })]));
+            await authority.UpsertAsync("default", new Note { Id = $"p{i}", Title = "published" });
+        }
+
+        var afterWrites = await ScalarAsync(FeedIdentity);
+        await authority.UpsertAsync("other", new Note { Id = "p", Title = "published" });
+
+        Assert.AreEqual(created, afterWrites);
+        Assert.AreEqual(created + 1, await ScalarAsync(FeedIdentity)); // a new scope still takes the next value
+        Assert.AreEqual(2L, await ScalarAsync("SELECT count(*) FROM bs_feeds"));
+    }
+
+    [TestMethod(DisplayName = "Feed ids are bigint: a new database serves a feed whose id is above 2^31")]
+    public async Task FeedIdsAboveIntRange()
+    {
+        await using var authority = await _database.AuthorityAsync();
+        var stamp = new BsyncHlcTimestamp(BsyncSystemPhysicalClock.Instance.NowMilliseconds(), 0, "n");
+        await ExecuteAsync("ALTER TABLE bs_feeds ALTER COLUMN feed_id RESTART WITH 3000000000");
+
+        var pushed = await authority.PushAsync(BsyncCallContext.Anonymous, new BsyncPushRequest<Note>([new BsyncPushOperation<Note>("op-1", "n1", null, new Note { Id = "n1", Title = "big", UpdatedAt = stamp })]));
+        var replay = await authority.PushAsync(BsyncCallContext.Anonymous, new BsyncPushRequest<Note>([new BsyncPushOperation<Note>("op-1", "n1", null, new Note { Id = "n1", Title = "big", UpdatedAt = stamp })]));
+        await authority.UpsertAsync("default", new Note { Id = "p1", Title = "published" });
+        var pulled = await authority.PullAsync(BsyncCallContext.Anonymous, new BsyncPullRequest(BsyncCheckpoint.Start, 10));
+
+        Assert.AreEqual(3_000_000_000L, await ScalarAsync("SELECT feed_id FROM bs_feeds"));
+        Assert.AreEqual(BsyncPushOutcomeKind.Accepted, pushed.Outcomes.Single().Kind);
+        Assert.IsTrue(replay.Outcomes.Single().IsDuplicate);
+        Assert.AreSequenceEqual(["n1", "p1"], pulled.Changes.Select(c => c.Document.Id));
+        Assert.AreEqual(2L, await authority.GetHighestVersionAsync("default"));
+    }
+
+    [TestMethod(DisplayName = "Feed ids are bigint: a schema 3 database (integer feed ids) upgrades in place and keeps its rows")]
+    public async Task SchemaThreeUpgradesFeedIds()
+    {
+        var stamp = new BsyncHlcTimestamp(BsyncSystemPhysicalClock.Instance.NowMilliseconds(), 0, "n");
+        var operation = new BsyncPushOperation<Note>("op-1", "n1", null, new Note { Id = "n1", Title = "kept", UpdatedAt = stamp });
+        await using (var first = await _database.AuthorityAsync())
+        {
+            await first.PushAsync(BsyncCallContext.Anonymous, new BsyncPushRequest<Note>([operation]));
+            await first.RecordHeadsAsync(DateTimeOffset.UtcNow);
+        }
+
+        // Turn the tables back into schema 3, as 0.6.0 previews created them.
+        await ExecuteAsync(
+            """
+            ALTER TABLE bs_feeds ALTER COLUMN feed_id TYPE integer;
+            ALTER TABLE bs_documents ALTER COLUMN feed_id TYPE integer;
+            ALTER TABLE bs_receipts ALTER COLUMN feed_id TYPE integer;
+            ALTER TABLE bs_document_access ALTER COLUMN feed_id TYPE integer;
+            ALTER TABLE bs_head_samples ALTER COLUMN feed_id TYPE integer;
+            UPDATE bs_meta SET value = '3' WHERE key = 'schema_version';
+            """);
+        Assert.AreEqual(0L, await ScalarAsync("SELECT count(*) FROM information_schema.columns WHERE column_name = 'feed_id' AND data_type = 'bigint'"));
+
+        await using var upgraded = await _database.AuthorityAsync();
+        var replay = await upgraded.PushAsync(BsyncCallContext.Anonymous, new BsyncPushRequest<Note>([operation]));
+
+        Assert.AreEqual(4L, await ScalarAsync("SELECT CAST(value AS bigint) FROM bs_meta WHERE key = 'schema_version'"));
+        Assert.AreEqual(5L, await ScalarAsync("SELECT count(*) FROM information_schema.columns WHERE column_name = 'feed_id' AND data_type = 'bigint'"));
+        Assert.AreEqual(1L, await ScalarAsync("SELECT count(*) FROM pg_sequence WHERE seqrelid = pg_get_serial_sequence('bs_feeds', 'feed_id')::regclass AND seqtypid = 'bigint'::regtype"));
+        Assert.AreEqual(1L, await ScalarAsync("SELECT count(*) FROM bs_head_samples"));
+        Assert.IsTrue(replay.Outcomes.Single().IsDuplicate); // the receipt survived the upgrade
+        Assert.AreEqual("kept", (await upgraded.GetAsync(BsyncCallContext.Anonymous, "n1"))!.Document.Title);
+    }
+
+    [TestMethod(DisplayName = "Feed ids are bigint: a schema upgrade waits as long as it must instead of timing out with the connection's command timeout")]
+    public async Task SchemaUpgradeHasNoCommandTimeout()
+    {
+        await using (await _database.AuthorityAsync())
+        {
+        }
+
+        await ExecuteAsync(
+            """
+            ALTER TABLE bs_feeds ALTER COLUMN feed_id TYPE integer;
+            ALTER TABLE bs_documents ALTER COLUMN feed_id TYPE integer;
+            ALTER TABLE bs_receipts ALTER COLUMN feed_id TYPE integer;
+            ALTER TABLE bs_document_access ALTER COLUMN feed_id TYPE integer;
+            ALTER TABLE bs_head_samples ALTER COLUMN feed_id TYPE integer;
+            UPDATE bs_meta SET value = '3' WHERE key = 'schema_version';
+            """);
+
+        // Commands of this pool time out after one second; a reader keeps the last table busy for three, as a large
+        // rewrite would take longer than any timeout.
+        await using var impatient = NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(_database.ConnectionString) { CommandTimeout = 1 }.ToString());
+        await using var blocker = await _database.DataSource.OpenConnectionAsync();
+        await using (var hold = new NpgsqlCommand("BEGIN; LOCK TABLE bs_head_samples IN ACCESS SHARE MODE", blocker))
+        {
+            await hold.ExecuteNonQueryAsync();
+        }
+
+        var starting = _database.AuthorityAsync(source: impatient);
+        await Task.Delay(TimeSpan.FromSeconds(3));
+        Assert.IsFalse(starting.IsCompleted, starting.Exception?.ToString());
+        await using (var release = new NpgsqlCommand("ROLLBACK", blocker))
+        {
+            await release.ExecuteNonQueryAsync();
+        }
+
+        await using var upgraded = await starting;
+        Assert.AreEqual(4L, await ScalarAsync("SELECT CAST(value AS bigint) FROM bs_meta WHERE key = 'schema_version'"));
+        Assert.AreEqual(5L, await ScalarAsync("SELECT count(*) FROM information_schema.columns WHERE column_name = 'feed_id' AND data_type = 'bigint'"));
+    }
+
     [TestMethod(DisplayName = "I17: a database with a newer schema is refused and left untouched")]
     public async Task NewerSchemaRefused()
     {

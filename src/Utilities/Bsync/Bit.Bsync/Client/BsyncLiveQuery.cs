@@ -1,4 +1,6 @@
-﻿namespace Bit.Bsync;
+﻿using Microsoft.Extensions.Logging.Abstractions;
+
+namespace Bit.Bsync;
 
 /// <summary>
 /// A query that keeps its results current (D5). It re-runs only when a change can affect it: a changed document it
@@ -29,7 +31,7 @@ public sealed class BsyncLiveQuery<TDocument> : IAsyncDisposable
     private HashSet<string> _shown = new(StringComparer.Ordinal);
     private int _dirty;
     private int _running;
-    private bool _disposed;
+    private volatile bool _disposed;
 
     /// <summary>Creates the query; call <see cref="StartAsync"/> to run it and start listening.</summary>
     public BsyncLiveQuery(IBsyncCollection<TDocument> collection, BsyncQuery<TDocument>? query = null)
@@ -47,14 +49,30 @@ public sealed class BsyncLiveQuery<TDocument> : IAsyncDisposable
     /// <summary>The last failure of a background re-run, if any; the previous results stay.</summary>
     public Exception? Error { get; private set; }
 
-    /// <summary>Raised after <see cref="Results"/> changed (or a re-run failed). May run on any thread.</summary>
+    /// <summary>
+    /// Raised after <see cref="Results"/> changed (or a re-run failed). May run on any thread. A handler that throws does
+    /// not stop the other handlers or later re-runs. Not raised after <see cref="DisposeAsync"/>.
+    /// </summary>
     public event Action? Changed;
 
     /// <summary>Runs the query and starts following changes.</summary>
     public async Task StartAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        _subscription ??= _collection.Subscribe(OnChanged);
+        if (Volatile.Read(ref _subscription) is null)
+        {
+            var subscription = _collection.Subscribe(OnChanged);
+            // Two concurrent starts keep one subscription, and a dispose that raced this start still releases it.
+            if (Interlocked.CompareExchange(ref _subscription, subscription, null) is not null)
+            {
+                subscription.Dispose();
+            }
+            else if (_disposed)
+            {
+                Interlocked.Exchange(ref _subscription, null)?.Dispose();
+            }
+        }
+
         await RefreshAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -75,7 +93,15 @@ public sealed class BsyncLiveQuery<TDocument> : IAsyncDisposable
             _gate.Release();
         }
 
-        Changed?.Invoke();
+        RaiseChanged();
+    }
+
+    private void RaiseChanged()
+    {
+        if (!_disposed)
+        {
+            BsyncHandlers.Raise(Changed, NullLogger.Instance, "live query", nameof(Changed));
+        }
     }
 
     private void OnChanged(BsyncChange change)
@@ -103,27 +129,34 @@ public sealed class BsyncLiveQuery<TDocument> : IAsyncDisposable
         var batch = new List<BsyncChange>();
         while (true)
         {
-            Interlocked.Exchange(ref _dirty, 0);
-            while (Pending.TryDequeue(out var more))
-            {
-                batch.Add(more);
-            }
-
             try
             {
-                if (!_disposed && batch.Count > 0 && await AffectsAsync(batch).ConfigureAwait(false))
+                Interlocked.Exchange(ref _dirty, 0);
+                while (Pending.TryDequeue(out var more))
                 {
-                    await RefreshAsync().ConfigureAwait(false);
+                    batch.Add(more);
+                }
+
+                try
+                {
+                    if (!_disposed && batch.Count > 0 && await AffectsAsync(batch).ConfigureAwait(false))
+                    {
+                        await RefreshAsync().ConfigureAwait(false);
+                    }
+                }
+                catch (Exception error) when (error is not OutOfMemoryException)
+                {
+                    Error = error;
+                    RaiseChanged();
                 }
             }
-            catch (Exception error) when (error is not OutOfMemoryException)
+            finally
             {
-                Error = error;
-                Changed?.Invoke();
+                // Whatever happened, a later change must be able to start the next drain.
+                batch.Clear();
+                Interlocked.Exchange(ref _running, 0);
             }
 
-            batch.Clear();
-            Interlocked.Exchange(ref _running, 0);
             if (Volatile.Read(ref _dirty) == 0 || Interlocked.CompareExchange(ref _running, 1, 0) != 0)
             {
                 return;
@@ -174,8 +207,7 @@ public sealed class BsyncLiveQuery<TDocument> : IAsyncDisposable
     public ValueTask DisposeAsync()
     {
         _disposed = true;
-        _subscription?.Dispose();
-        _subscription = null;
+        Interlocked.Exchange(ref _subscription, null)?.Dispose();
         return ValueTask.CompletedTask;
     }
 }

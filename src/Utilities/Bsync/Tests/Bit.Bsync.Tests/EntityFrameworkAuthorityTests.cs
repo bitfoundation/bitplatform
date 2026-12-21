@@ -109,6 +109,32 @@ public sealed class EntityFrameworkAuthorityTests
         Assert.AreEqual(40L, await authority.GetHighestVersionAsync("team"));
     }
 
+    [TestMethod(DisplayName = "Feed ids are 64-bit: a feed whose id is above 2^31 is created, written, read and listed")]
+    public async Task FeedIdsAboveIntRange()
+    {
+        using var file = new EntityFrameworkSqliteFile();
+        await file.CreateTablesAsync();
+        await using (var db = file.Create())
+        {
+            // SQLite gives the next feed the highest id plus one.
+            await db.Database.ExecuteSqlRawAsync("INSERT INTO bs_feeds (feed_id, collection, collection_key, scope, scope_key, sequence, purged_through) VALUES (3000000000, 'other', X'006F0074006800650072', 'x', X'0078', 0, 0)");
+        }
+
+        await using var authority = await CreateAsync(file);
+        var write = Write("o1", "n1");
+        var pushed = (await authority.PushAsync(Team, write)).Outcomes.Single();
+        var replay = (await authority.PushAsync(Team, write)).Outcomes.Single();
+        await authority.UpsertAsync("team", NoteOf("p1"));
+        var pulled = await authority.PullAsync(Team, new BsyncPullRequest(BsyncCheckpoint.Start, 10));
+        await using var check = file.Create();
+
+        Assert.AreEqual(BsyncPushOutcomeKind.Accepted, pushed.Kind);
+        Assert.IsTrue(replay.IsDuplicate);
+        Assert.AreSequenceEqual(["n1", "p1"], pulled.Changes.Select(c => c.Document.Id));
+        Assert.AreEqual(3_000_000_001L, (await check.Set<BsyncFeedRow>().SingleAsync(f => f.Collection == "notes")).FeedId);
+        Assert.AreEqual(3_000_000_001L, (await check.Set<BsyncDocumentRow>().FirstAsync()).FeedId);
+    }
+
     [TestMethod(DisplayName = "O1: direct reads page in ordinal id order whatever the collation")]
     public async Task ListPagesInOrdinalOrder()
     {
@@ -205,6 +231,14 @@ public sealed class EntityFrameworkAuthorityTests
 
             return ValueTask.FromResult(result);
         }
+    }
+
+    [TestMethod(DisplayName = "P4 P5: retention deletes in statements of at most 1,000 rows and still removes everything")]
+    public async Task RetentionDeletesInBatches()
+    {
+        using var file = new EntityFrameworkSqliteFile();
+        await file.CreateTablesAsync();
+        await EntityFrameworkRetentionBatches.VerifyAsync(interceptors => new BsyncTablesDb(new DbContextOptionsBuilder<BsyncTablesDb>(file.Options).AddInterceptors(interceptors).Options));
     }
 
     [TestMethod(DisplayName = "O1: head samples, age-based receipt purging, feed states and the retention lease work on the EF tables")]

@@ -95,6 +95,30 @@ public sealed partial class ChunkedEncryptedBlobCacheTests : IDisposable
         Assert.AreSequenceEqual(["app/draft"], (await managed.GetEntryAsync(imported.Sha256)).Owners);
     }
 
+    [TestMethod(DisplayName = "A chunked reader disposed synchronously through the managed cache releases its pin and its generation")]
+    public async Task SynchronouslyDisposedManagedReaderReleasesPinAndGeneration()
+    {
+        var bytes = RandomNumberGenerator.GetBytes(1048700);
+        var imported = await Cache().ImportAsync(new MemoryStream(bytes));
+        var originalBytes = await Cache().GetStoredBytesAsync();
+        var managed = new BsyncManagedBlobCache(Cache(), _metadata, new BsyncFileBlobCacheLock(Path.Combine(_root, "managed-locks")), 16_000_000, 16_000_000);
+        var reader = (await managed.OpenReadAsync(imported.Sha256))!;
+        await Cache(2).RotateAsync(imported.Sha256);
+        Assert.IsNotEmpty((await managed.GetEntryAsync(imported.Sha256)).Owners);
+
+        reader.Dispose(); // as StreamContent or a plain using does
+
+        // Released in the background: the reader's pin goes and the old generation can be collected.
+        for (var attempt = 0; ; attempt++)
+        {
+            await Cache(2).CollectAsync();
+            if ((await managed.GetEntryAsync(imported.Sha256)).Owners.Length == 0 && await Cache(2).GetStoredBytesAsync() == originalBytes) break;
+            if (attempt == 200) Assert.Fail("The synchronously disposed reader kept its pin or its generation.");
+            await Task.Delay(25);
+        }
+        await AssertBytes(Cache(2), imported.Sha256, bytes);
+    }
+
     [TestMethod]
     [DataRow(0, 2097152)]
     [DataRow(123, 2097152)]

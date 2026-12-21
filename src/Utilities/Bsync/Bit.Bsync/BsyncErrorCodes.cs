@@ -26,4 +26,11 @@ public static class BsyncErrorCodes
 
     /// <summary>The authority is temporarily unavailable.</summary>
     public const string Unavailable = "unavailable";
+
+    /// <summary>
+    /// Client-side only, never sent by a server: a request of an account that is no longer the signed-in one was not sent,
+    /// and that account's replica is closing (I24). It is no refusal by the server: nothing the replica holds is dropped,
+    /// and its subscriptions are kept for the account's next sign-in.
+    /// </summary>
+    public const string AccountSwitched = "account-switched";
 }

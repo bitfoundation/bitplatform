@@ -11,10 +11,11 @@ namespace Bit.Bsync;
 /// by reconciliation. Reader/snapshot lifetime pins are reclaimed only after their physical locks can be acquired;
 /// custom/legacy pins remain conservative and require host reconciliation.
 /// </summary>
-public sealed partial class BsyncManagedBlobCache : IBsyncBlobCacheReplacement
+public sealed partial class BsyncManagedBlobCache : IBsyncBlobCacheReplacement, IBsyncBlobSizeLimit
 {
     /// <inheritdoc />
     public bool SupportsVerifiedReplacement => _inner is IBsyncBlobCacheReplacement { SupportsVerifiedReplacement: true };
+    long IBsyncBlobSizeLimit.MaximumBlobBytes => _inner is IBsyncBlobSizeLimit limit ? limit.MaximumBlobBytes : long.MaxValue;
     private readonly IBsyncBlobCache _inner;
     private readonly IBsyncBlobCacheInventory _inventory;
     private readonly IBsyncOrchestrationStore _store;
@@ -436,7 +437,8 @@ public sealed partial class BsyncManagedBlobCache : IBsyncBlobCacheReplacement
     {
         if (!content.CanSeek) throw new NotSupportedException("Managed import requires a seekable stream to reserve capacity before writing.");
         var start = content.Position; var size = checked(content.Length - start);
-        if (size > _hard) throw CapacityExceeded();
+        // Refused before anything is reserved (reserving evicts): content the budget or the inner cache cannot hold.
+        if (size > _hard || _inner is IBsyncBlobSizeLimit limit && size > limit.MaximumBlobBytes) throw CapacityExceeded();
         var hash = Convert.ToHexStringLower(await BsyncStreamingSha256.HashDataAsync(content, ct).ConfigureAwait(false));
         content.Position = start;
         await using var transfer = await AcquireTransferAsync(hash, ct).ConfigureAwait(false);
@@ -548,8 +550,9 @@ public sealed partial class BsyncManagedBlobCache : IBsyncBlobCacheReplacement
             if (disposing && !_disposed)
             {
                 _disposed = true;
-                inner.Dispose();
-                _ = ReleaseInBackgroundAsync();
+                // Released even when the inner stream throws: a later DisposeAsync returns early and would never release.
+                try { inner.Dispose(); }
+                finally { _ = ReleaseInBackgroundAsync(); }
             }
 
             base.Dispose(disposing);

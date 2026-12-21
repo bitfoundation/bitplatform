@@ -40,8 +40,25 @@ public sealed class BsyncFileBlobCache : IBsyncBlobCacheReplacement, IBsyncBlobC
     public Task<long> GetStoredBytesAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(System.IO.Directory.EnumerateFiles(_objects, "*", SearchOption.AllDirectories)
-            .Concat(System.IO.Directory.EnumerateFiles(_partial)).Concat(System.IO.Directory.EnumerateFiles(_retired)).Sum(path => new FileInfo(path).Length));
+        return Task.FromResult(new DirectoryInfo(_objects).EnumerateFiles("*", SearchOption.AllDirectories)
+            .Concat(new DirectoryInfo(_partial).EnumerateFiles()).Concat(new DirectoryInfo(_retired).EnumerateFiles()).Sum(LengthOf));
+    }
+
+    /// <summary>
+    /// A listed file's length, or 0 once it is gone: files come and go while a measure runs (an import's staging file, a
+    /// completed or discarded partial, an eviction, a reclaimed retired file), and a file deleted since it was listed holds
+    /// no bytes, so the measure never fails the operation that asked for it.
+    /// </summary>
+    private static long LengthOf(FileInfo file)
+    {
+        try
+        {
+            return file.Length;
+        }
+        catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return 0;
+        }
     }
 
     /// <summary>
@@ -274,17 +291,17 @@ public sealed class BsyncFileBlobCache : IBsyncBlobCacheReplacement, IBsyncBlobC
     public long Evict(long maxBytes, IReadOnlySet<string> keep)
     {
         ArgumentNullException.ThrowIfNull(keep);
-        var files = System.IO.Directory.EnumerateFiles(_objects, "*", SearchOption.AllDirectories).Select(path => new FileInfo(path)).ToList();
+        var files = new DirectoryInfo(_objects).EnumerateFiles("*", SearchOption.AllDirectories).Select(f => (File: f, Length: LengthOf(f))).ToList();
         var total = files.Sum(f => f.Length);
         var removed = 0L;
-        foreach (var file in files.Where(f => !keep.Contains(f.Name)).OrderBy(f => f.LastAccessTimeUtc))
+        foreach (var (file, length) in files.Where(f => !keep.Contains(f.File.Name)).OrderBy(f => f.File.LastAccessTimeUtc))
         {
             if (total - removed <= maxBytes)
             {
                 break;
             }
 
-            removed += file.Length;
+            removed += length;
             file.Delete();
         }
 

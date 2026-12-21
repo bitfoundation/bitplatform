@@ -15,8 +15,10 @@ var authority = new BsyncInMemorySyncServer<Note>(new BsyncInMemorySyncServerOpt
     Fingerprint = BsyncDocumentCloner.JsonFingerprint(NotesJson.Default.Note),
 });
 
-// Server-side IBsyncCollection<Note> for Interactive Server circuits, prerendering and static SSR.
-builder.Services.AddServerSyncCollection<Note>(_ => authority, BsyncDocumentCloner.Json(NotesJson.Default.Note));
+// Server-side IBsyncCollection<Note> for Interactive Server circuits, prerendering and static SSR. The same shared scope
+// and anonymous access as the sync route below, so server-rendered and WebAssembly components see the same notes.
+builder.Services.AddServerSyncCollection<Note>(_ => authority, BsyncDocumentCloner.Json(NotesJson.Default.Note),
+    resolveScope: BitBsyncBlazor.SharedScope(), allowAnonymous: true);
 
 var app = builder.Build();
 app.UseAntiforgery();

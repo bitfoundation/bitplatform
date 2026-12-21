@@ -96,4 +96,107 @@ public sealed class AdminEndpointTests
         Assert.Contains("RequireAuthorization", await collections.Content.ReadAsStringAsync(), StringComparison.Ordinal);
         Assert.AreEqual(HttpStatusCode.Forbidden, epoch.StatusCode);
     }
+
+    [TestMethod(DisplayName = "O2: the admin API mapped in a group that allows anonymous callers refuses every caller, though it names an operator policy")]
+    [DataRow("alice", "team-1")]
+    [DataRow("operator", "ops")]
+    public async Task AdminApiUnderAllowAnonymousFailsClosed(string user, string tenant)
+    {
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Logging.ClearProviders();
+        builder.Services.AddAuthentication(TestAuthHandler.SchemeName).AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, null);
+        builder.Services.AddAuthorization(options => options.AddPolicy("operators", policy => policy.RequireClaim("tenant", "ops")));
+        builder.Services.AddBitBsyncServerServices(bsync => bsync.UseInMemory().AddCollection<Note>("notes", NoteJsonContext.Default));
+        await using var app = builder.Build();
+        app.UseAuthentication();
+        app.UseAuthorization();
+        var open = app.MapGroup("").AllowAnonymous(); // e.g. a public area the operator API was put in by mistake
+        open.MapBitBsyncAdmin().RequireAuthorization("operators");
+        await app.StartAsync();
+        var client = app.GetTestServer().CreateClient();
+        client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, user);
+        client.DefaultRequestHeaders.Add(TestAuthHandler.TenantHeader, tenant);
+
+        using var collections = await client.GetAsync("sync/admin/collections");
+        using var epoch = await client.PostAsync("sync/admin/epoch", new StringContent("{\"versionFloor\":5}", System.Text.Encoding.UTF8, "application/json"));
+
+        Assert.AreEqual(HttpStatusCode.Forbidden, collections.StatusCode);
+        Assert.Contains("AllowAnonymous", await collections.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.AreEqual(HttpStatusCode.Forbidden, epoch.StatusCode);
+    }
+
+    [TestMethod(DisplayName = "O2: a policy that requires only a signed-in user is not an operator policy")]
+    [DataRow("named")]
+    [DataRow("object")]
+    [DataRow("builder")]
+    [DataRow("default-named")]
+    public async Task SignedInPolicyIsNotAnOperatorPolicy(string guard)
+    {
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Logging.ClearProviders();
+        builder.Services.AddAuthentication(TestAuthHandler.SchemeName).AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, null);
+        builder.Services.AddAuthorization(options =>
+        {
+            options.AddPolicy("signed-in", policy => policy.RequireAuthenticatedUser());
+            options.AddPolicy("default-named", options.DefaultPolicy);
+            options.AddPolicy("operators", policy => policy.RequireAuthenticatedUser().RequireClaim("tenant", "ops"));
+        });
+        builder.Services.AddBitBsyncServerServices(bsync => bsync.UseInMemory().AddCollection<Note>("notes", NoteJsonContext.Default));
+        await using var app = builder.Build();
+        app.UseAuthentication();
+        app.UseAuthorization();
+        var admin = app.MapBitBsyncAdmin(prefix: "sync/admin");
+        _ = guard switch
+        {
+            "named" => admin.RequireAuthorization("signed-in"),
+            "object" => admin.RequireAuthorization(new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build()),
+            "builder" => admin.RequireAuthorization(policy => policy.RequireAuthenticatedUser()),
+            _ => admin.RequireAuthorization("default-named"),
+        };
+        var operators = app.MapBitBsyncAdmin(prefix: "sync/operators").RequireAuthorization("signed-in", "operators");
+        await app.StartAsync();
+
+        var user = app.GetTestServer().CreateClient();
+        user.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, "alice");
+        user.DefaultRequestHeaders.Add(TestAuthHandler.TenantHeader, "team-1");
+        var operator_ = app.GetTestServer().CreateClient();
+        operator_.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, "operator");
+        operator_.DefaultRequestHeaders.Add(TestAuthHandler.TenantHeader, "ops");
+
+        using var signedIn = await user.GetAsync("sync/admin/collections");
+        using var guarded = await operator_.GetAsync("sync/operators/collections");
+
+        Assert.AreEqual(HttpStatusCode.Forbidden, signedIn.StatusCode);
+        Assert.Contains("RequireAuthorization", await signedIn.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.AreEqual(HttpStatusCode.OK, guarded.StatusCode); // the same "signed-in" policy combined with a claim requirement
+    }
+
+    [TestMethod(DisplayName = "O2 protocol 6.1: starting a new epoch needs an explicit version floor; a body without one is refused")]
+    [DataRow("{}")]
+    [DataRow("{\"versionFloor\":null}")]
+    [DataRow("{\"versionFloor\":-1}")]
+    public async Task EpochNeedsAnExplicitFloor(string body)
+    {
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Logging.ClearProviders();
+        builder.Services.AddAuthentication(TestAuthHandler.SchemeName).AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, null);
+        builder.Services.AddAuthorization(options => options.AddPolicy("operators", policy => policy.RequireClaim("tenant", "ops")));
+        builder.Services.AddBitBsyncServerServices(bsync => bsync.UseInMemory().AddCollection<Note>("notes", NoteJsonContext.Default));
+        await using var app = builder.Build();
+        app.UseAuthentication();
+        app.UseAuthorization();
+        app.MapBitBsyncAdmin().RequireAuthorization("operators");
+        await app.StartAsync();
+        var client = app.GetTestServer().CreateClient();
+        client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, "operator");
+        client.DefaultRequestHeaders.Add(TestAuthHandler.TenantHeader, "ops");
+
+        using var epoch = await client.PostAsync("sync/admin/epoch", new StringContent(body, System.Text.Encoding.UTF8, "application/json"));
+
+        Assert.AreEqual(HttpStatusCode.BadRequest, epoch.StatusCode);
+        Assert.AreEqual(0L, JsonSerializer.Deserialize("{\"versionFloor\":0}", BsyncAdminJson.Default.BsyncAdminEpochRequest)!.VersionFloor); // an explicit 0 is a choice
+    }
 }

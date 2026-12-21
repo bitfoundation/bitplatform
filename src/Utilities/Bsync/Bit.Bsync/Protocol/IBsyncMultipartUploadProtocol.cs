@@ -1,7 +1,11 @@
 ﻿
 namespace Bit.Bsync;
 
-/// <summary>Authenticated multipart protocol. Providers bind every operation to authenticated scope and immutable content.</summary>
+/// <summary>
+/// Authenticated multipart protocol. Providers bind every operation to authenticated scope and immutable content. A provider
+/// throws <see cref="KeyNotFoundException"/> for an operation or session it no longer holds (aborted, or swept after
+/// inactivity); the routes answer 410 Gone, and the client drops its resume state and starts a new operation.
+/// </summary>
 public interface IBsyncMultipartUploadProtocol
 {
     /// <summary>Stable authority identity, without credentials or signed query parameters; partitions durable resume state.</summary>

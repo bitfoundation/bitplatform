@@ -110,7 +110,8 @@ public static partial class BsyncSetupGuide
                    Exactly one `IBsyncCollection<T>` per container.
                 5. The scope the server-connected collection resolves for a user is the scope `MapBitBsync` resolves for
                    that user's requests, or the prerendered page shows other data than the replica.
-                6. Anonymous callers get 401 from the sync routes unless `allowAnonymous: true` - only for public data.
+                6. Anonymous callers get 401 from the sync routes, and `unauthorized` from the server-connected collection,
+                   unless `allowAnonymous: true` on each - only for public data.
                 """,
                 [("getting-started", "The document and its JSON"), ("getting-started", "Blazor WebAssembly"),
                  ("getting-started", "Blazor Server and the Auto render mode"), ("getting-started", "Blazor: one component, every render mode")],
@@ -169,7 +170,9 @@ public static partial class BsyncSetupGuide
                    collection's authority is also registered as `IBsyncAuthority<T>`.
                 2. Register `AddServerSyncCollection<T>(sp => sp.GetRequiredService<IBsyncAuthority<T>>(), cloner, resolveScope)`.
                    The cloner can be `BsyncDocumentCloner.Json(json.Document)` or a hand-written copy.
-                3. `resolveScope` derives the scope from the authenticated user; return null to deny.
+                3. `resolveScope` (required) derives the scope from the authenticated user; return null to deny. A user who
+                   is not signed in is refused with `unauthorized` unless `allowAnonymous: true`; `BitBsyncBlazor.SharedScope()`
+                   puts every user in one scope and logs a warning - only for public data.
                 4. If other devices replicate the same data, map it with `MapBitBsync` too.
                 """,
                 [("getting-started", "Blazor Server and the Auto render mode"), ("getting-started", "Blazor: one component, every render mode")],

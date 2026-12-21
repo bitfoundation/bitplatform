@@ -3,7 +3,7 @@ namespace Bit.Bsync;
 
 /// <summary>
 /// A base class with the <see cref="IBsyncEntity"/> members (D4), so a document declares only its own data:
-/// <c>[BsyncDocument] public partial class Note : BsyncEntity { public string Text { get; set; } = ""; }</c>.
+/// <c>[BsyncDocument("notes")] public partial class Note : BsyncEntity { public string Text { get; set; } = ""; }</c>.
 /// </summary>
 public abstract class BsyncEntity : IBsyncEntity
 {

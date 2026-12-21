@@ -44,8 +44,9 @@ public sealed class HttpAuthorityConformanceTests : AuthorityConformanceTests
         public override HttpClient CreateClient(BsyncCallContext caller)
         {
             var client = app.GetTestServer().CreateClient();
-            client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, caller.Principal.FindFirst(ClaimTypes.Name)?.Value ?? "anonymous");
-            client.DefaultRequestHeaders.Add(TestAuthHandler.TenantHeader, caller.Scope);
+            // Escaped, so the ordinal identifier cases keep their trailing spaces.
+            client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, Uri.EscapeDataString(caller.Principal.FindFirst(ClaimTypes.Name)?.Value ?? "anonymous"));
+            client.DefaultRequestHeaders.Add(TestAuthHandler.TenantHeader, Uri.EscapeDataString(caller.Scope));
             client.DefaultRequestHeaders.Add(TestAuthHandler.ProjectsHeader, string.Join(',', caller.Principal.FindAll("project").Select(c => c.Value)));
             return client;
         }

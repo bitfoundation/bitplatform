@@ -50,9 +50,11 @@ public sealed class BsyncBlazeDbOptions
     /// writer changes it, and sends its writes to the writer, which applies one only if the rows it read are unchanged (a
     /// write that lost such a race runs again), so writes stay atomic and isolated across tabs. When the writer tab closes,
     /// another tab takes the lock over within <c>FollowerRefresh</c>. Writes are always flushed before they are acknowledged.
-    /// A follower's write copies the replica in memory first, and every tab holds its own copy of the replica, so this suits
-    /// the replicas of one user's application. Off by default: one tab holds the replica at a time and another gets
-    /// <c>blocked</c>.
+    /// A follower runs its write on its own replica in a speculative BlazeDb transaction that is always rolled back, and
+    /// catches up by replaying only the log records the writer appended (the whole replica is read again only after the
+    /// writer checkpoints), so neither costs a copy of the database; every tab does hold its own copy of the replica in
+    /// memory, so this suits the replicas of one user's application. Off by default: one tab holds the replica at a time and
+    /// another gets <c>blocked</c>.
     /// </summary>
     public bool MultiTab { get; set; }
 

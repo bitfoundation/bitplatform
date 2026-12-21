@@ -33,7 +33,8 @@ namespace Bit.Bsync;
 /// execution strategy, so retrying strategies work. The write APIs that take a <see cref="DbTransaction"/> enlist in the
 /// caller's transaction (<c>Database.UseTransactionAsync</c> on the transaction's connection) and never commit it; use
 /// READ COMMITTED for it too (MySQL defaults to REPEATABLE READ, under which reads made before the feed lock see an older
-/// snapshot).
+/// snapshot). A transaction that reads a snapshot is refused with an <see cref="ArgumentException"/>: SNAPSHOT, REPEATABLE
+/// READ and SERIALIZABLE on PostgreSQL, and an explicit REPEATABLE READ on MySQL.
 /// </para>
 /// <para>
 /// <b>Hints.</b> Commits by this instance are announced to <see cref="Committed"/> at once; commits by other processes are
@@ -57,6 +58,11 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
     private const string GroupSavepoint = "bs_group";
     private const string FeedSavepoint = "bs_feed";
 
+    // The most rows a retention statement deletes from one table. SQL Server escalates a statement holding about 5,000
+    // locks on one table to a table lock, which would block every feed's pushes and pulls until the purge ends; each batch
+    // commits on its own.
+    private const int PurgeBatchSize = 1000;
+
     // The db.system label of the shared authority metrics (O1).
     private const string MetricsSystem = "entityframeworkcore";
 
@@ -64,6 +70,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
 
     private readonly BsyncEntityFrameworkSyncAuthorityOptions<TDocument, TContext> _options;
     private readonly string _collection;
+    private readonly string _collectionKey;
     private readonly Func<TDocument, IEnumerable<string>>? _readers;
     private readonly Func<BsyncCallContext, string?>? _principalKey;
     private readonly IBsyncPhysicalClock _physical;
@@ -79,6 +86,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
     {
         _options = options;
         _collection = options.Collection;
+        _collectionKey = OrdinalKey(options.Collection);
         _readers = options.Readers ?? (options.Rules is { } rules ? rules.BucketsOf : null);
         _principalKey = options.PrincipalKey ?? (options.Rules is not null ? static caller => caller.Bucket : null);
         _physical = options.PhysicalClock ?? BsyncSystemPhysicalClock.Instance;
@@ -149,10 +157,11 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
             await db.Set<BsyncHeadSampleRow>().AsNoTracking().Take(1).ToListAsync(cancellationToken).ConfigureAwait(false);
             await db.Set<BsyncMetaRow>().AsNoTracking().Take(1).ToListAsync(cancellationToken).ConfigureAwait(false);
         }
-        catch (DbException error)
+        catch (Exception error) when (error is DbException or InvalidCastException)
         {
+            // A column of an older model (an int feed_id before 0.6.0) fails to read as the type the model now maps.
             throw new BsyncEntityFrameworkSchemaException(
-                $"The database of {typeof(TContext).Name} lacks the Bsync tables or columns (bs_feeds, bs_documents, bs_receipts, bs_document_access, bs_head_samples, bs_meta). Add a migration after modelBuilder.AddBitBsync() and apply it (Database.MigrateAsync); the authority never creates tables.",
+                $"The database of {typeof(TContext).Name} lacks the Bsync tables or columns (bs_feeds, bs_documents, bs_receipts, bs_document_access, bs_head_samples, bs_meta), or has the column types of an older version. Add a migration after modelBuilder.AddBitBsync() and apply it (Database.MigrateAsync); the authority never creates tables.",
                 error);
         }
 
@@ -325,8 +334,9 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
         long purgedThrough = head?.PurgedThrough ?? 0;
         if (head is { } feed && key is not null && BsyncIds.IsValid(key))
         {
+            var principal = OrdinalKey(key);
             var rows = await db.Set<BsyncDocumentAccessRow>().AsNoTracking()
-                .Where(a => a.FeedId == feed.Id && a.PrincipalKey == key && a.Version > since)
+                .Where(a => a.FeedId == feed.Id && a.PrincipalKey == principal && a.Version > since)
                 .OrderBy(a => a.Version)
                 .Take(limit + 1)
                 .Select(a => new { a.Version, a.Granted, a.Id })
@@ -337,23 +347,23 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
                 rows.RemoveAt(limit);
             }
 
-            var ids = rows.Select(r => r.Id).Distinct(StringComparer.Ordinal).ToList();
+            var ids = rows.Select(r => r.Id).Distinct(StringComparer.Ordinal).Select(OrdinalKey).ToList();
             var elsewhere = new HashSet<string>(StringComparer.Ordinal);
             if (others is { Count: > 0 } && ids.Count > 0)
             {
-                var held = others.ToList();
+                var held = others.Select(OrdinalKey).ToList();
                 elsewhere.UnionWith(await db.Set<BsyncDocumentAccessRow>().AsNoTracking()
-                    .Where(o => o.FeedId == feed.Id && ids.Contains(o.Id) && o.Granted && held.Contains(o.PrincipalKey))
+                    .Where(o => o.FeedId == feed.Id && ids.Contains(o.IdKey) && o.Granted && held.Contains(o.PrincipalKey))
                     .Select(o => o.Id)
                     .ToListAsync(cancellationToken).ConfigureAwait(false));
             }
 
             var documents = new Dictionary<string, (long Version, string Json)>(StringComparer.Ordinal);
-            var wanted = leaving ? [] : rows.Where(r => r.Granted).Select(r => r.Id).Distinct(StringComparer.Ordinal).ToList();
+            var wanted = leaving ? [] : rows.Where(r => r.Granted).Select(r => r.Id).Distinct(StringComparer.Ordinal).Select(OrdinalKey).ToList();
             if (wanted.Count > 0)
             {
                 foreach (var document in await db.Set<BsyncDocumentRow>().AsNoTracking()
-                    .Where(d => d.FeedId == feed.Id && wanted.Contains(d.Id))
+                    .Where(d => d.FeedId == feed.Id && wanted.Contains(d.IdKey))
                     .Select(d => new { d.Id, d.Version, d.Document })
                     .ToListAsync(cancellationToken).ConfigureAwait(false))
                 {
@@ -396,17 +406,17 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
                         removals.Add(row.Id);
                     }
                 }
-                else if (row.Granted && stored is { } kept)
+                else if (row.Granted && stored is { } kept && Deserialize(kept.Json) is var document && (_options.CanRead?.Invoke(context, document) ?? true))
                 {
-                    var document = Deserialize(kept.Json);
-                    if (_options.CanRead?.Invoke(context, document) ?? true)
-                    {
-                        changes.Add(new BsyncRemoteChange<TDocument>(document, kept.Version));
-                    }
+                    changes.Add(new BsyncRemoteChange<TDocument>(document, kept.Version));
                 }
                 else if (!row.Granted && from.MayHold(row.Version) && !elsewhere.Contains(row.Id))
                 {
-                    // A snapshot never needs a removal for a row revoked before it began: the replica never got that document.
+                    // Revoked: the document left the caller's view, and a replica that holds it must drop it, unless another
+                    // subscription still holds it. A snapshot never needs a removal for a row revoked before it began: the replica
+                    // never got that document. A row that still grants the document but that CanRead refuses is skipped
+                    // without a word: the authority cannot tell whether the caller ever held it, so a removal could reveal the id
+                    // of a document it never saw. With membership, CanRead must not depend on content that changes (ADR-015).
                     if (!acceptsRemovals)
                     {
                         throw new BsyncResetRequiredException("A document left this caller's view.", BsyncResetReasons.ScopeChanged);
@@ -433,7 +443,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
 
     // A purge that commits while a page is read may have removed tombstones the page needed: the horizon is read again
     // after the page, so such a checkpoint resets instead of skipping deletes.
-    private static async Task<long> RecheckHorizonAsync(TContext db, int feed, BsyncFeedPosition requested, CancellationToken cancellationToken)
+    private static async Task<long> RecheckHorizonAsync(TContext db, long feed, BsyncFeedPosition requested, CancellationToken cancellationToken)
     {
         var purgedThrough = await db.Set<BsyncFeedRow>().AsNoTracking().Where(f => f.FeedId == feed).Select(f => f.PurgedThrough).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
         requested.CheckHorizon(purgedThrough);
@@ -675,17 +685,18 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
             return state;
         }
 
-        var operationIds = slots.Select(s => s.Operation.OperationId).ToList();
+        var operationKeys = slots.Select(s => OrdinalKey(s.Operation.OperationId)).ToList();
         var documentIds = slots.Select(s => s.Operation.DocumentId).ToList();
+        var documentKeys = documentIds.Select(OrdinalKey).ToList();
         foreach (var receipt in await db.Set<BsyncReceiptRow>().AsNoTracking()
-            .Where(r => r.FeedId == head.Id && operationIds.Contains(r.OperationId))
+            .Where(r => r.FeedId == head.Id && operationKeys.Contains(r.OperationKey))
             .ToListAsync(cancellationToken).ConfigureAwait(false))
         {
             state.Receipts[receipt.OperationId] = receipt;
         }
 
         foreach (var document in await db.Set<BsyncDocumentRow>()
-            .Where(d => d.FeedId == head.Id && documentIds.Contains(d.Id))
+            .Where(d => d.FeedId == head.Id && documentKeys.Contains(d.IdKey))
             .ToListAsync(cancellationToken).ConfigureAwait(false))
         {
             state.Documents[document.Id] = document;
@@ -700,19 +711,20 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
         return state;
     }
 
-    private static async Task LoadAccessAsync(TContext db, int feed, List<string> documentIds, Dictionary<string, Dictionary<string, BsyncDocumentAccessRow>> into, CancellationToken cancellationToken)
+    private static async Task LoadAccessAsync(TContext db, long feed, List<string> documentIds, Dictionary<string, Dictionary<string, BsyncDocumentAccessRow>> into, CancellationToken cancellationToken)
     {
+        var documentKeys = documentIds.Select(OrdinalKey).ToList();
         foreach (var access in await db.Set<BsyncDocumentAccessRow>()
-            .Where(a => a.FeedId == feed && documentIds.Contains(a.Id))
+            .Where(a => a.FeedId == feed && documentKeys.Contains(a.IdKey))
             .ToListAsync(cancellationToken).ConfigureAwait(false))
         {
-            (into.TryGetValue(access.Id, out var rows) ? rows : into[access.Id] = new(StringComparer.Ordinal))[access.PrincipalKey] = access;
+            (into.TryGetValue(access.Id, out var rows) ? rows : into[access.Id] = new(StringComparer.Ordinal))[access.Principal] = access;
         }
     }
 
     private static HashSet<string> GrantedOf(Dictionary<string, Dictionary<string, BsyncDocumentAccessRow>> access, string id) =>
         access.TryGetValue(id, out var rows)
-            ? rows.Values.Where(a => a.Granted).Select(a => a.PrincipalKey).ToHashSet(StringComparer.Ordinal)
+            ? rows.Values.Where(a => a.Granted).Select(a => a.Principal).ToHashSet(StringComparer.Ordinal)
             : new HashSet<string>(StringComparer.Ordinal);
 
     private async Task<BsyncPushOutcome<TDocument>> ApplyAsync(TContext db, BsyncCallContext context, Slot slot, FeedState state, WriteBatch batch, CancellationToken cancellationToken)
@@ -827,7 +839,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
 
         if (invalid is { } error)
         {
-            return BsyncPushOutcome<TDocument>.Rejected(opId, error);
+            return BsyncOperationFailures.Checked(BsyncPushOutcome<TDocument>.Rejected(opId, error));
         }
 
         if (current is not null && operation.BaseVersion != current.Version)
@@ -881,11 +893,11 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
 
                 case BsyncWriteDecisionKind.Reject:
                     await transaction.RollbackToSavepointAsync(OperationSavepoint, cancellationToken).ConfigureAwait(false);
-                    return BsyncPushOutcome<TDocument>.Rejected(opId, decision.ErrorCode!, decision.Message) with { Arguments = decision.Arguments };
+                    return BsyncOperationFailures.Checked(BsyncPushOutcome<TDocument>.Rejected(opId, decision.ErrorCode!, decision.Message) with { Arguments = decision.Arguments });
 
                 default:
                     await transaction.RollbackToSavepointAsync(OperationSavepoint, cancellationToken).ConfigureAwait(false);
-                    return BsyncPushOutcome<TDocument>.RetryLater(opId, decision.ErrorCode!, decision.Message);
+                    return BsyncOperationFailures.Checked(BsyncPushOutcome<TDocument>.RetryLater(opId, decision.ErrorCode!, decision.Message));
             }
         }
 
@@ -922,6 +934,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
         new()
         {
             OperationId = slot.Operation.OperationId,
+            OperationKey = OrdinalKey(slot.Operation.OperationId),
             Fingerprint = slot.Fingerprint,
             Kind = (short)outcome.Kind,
             Version = outcome.Version,
@@ -981,11 +994,11 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
         await SaveAsync(db, cancellationToken).ConfigureAwait(false);
     }
 
-    private static void Stage(TContext db, int feed, BsyncDocumentRow? existing, PendingDocument document)
+    private static void Stage(TContext db, long feed, BsyncDocumentRow? existing, PendingDocument document)
     {
         if (existing is null)
         {
-            db.Add(new BsyncDocumentRow { FeedId = feed, Id = document.Id, IdKey = IdKey(document.Id), Version = document.Version, Deleted = document.Deleted, Document = document.Json });
+            db.Add(new BsyncDocumentRow { FeedId = feed, Id = document.Id, IdKey = OrdinalKey(document.Id), Version = document.Version, Deleted = document.Deleted, Document = document.Json });
         }
         else
         {
@@ -997,7 +1010,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
 
     // The access row's key includes its version, so a row that moves to a new version is replaced (EF deletes the old row
     // before inserting the new one, which shares its unique (feed, id, principal)).
-    private static void Stage(TContext db, int feed, Dictionary<string, Dictionary<string, BsyncDocumentAccessRow>> existing, List<PendingAccess> access)
+    private static void Stage(TContext db, long feed, Dictionary<string, Dictionary<string, BsyncDocumentAccessRow>> existing, List<PendingAccess> access)
     {
         foreach (var row in access)
         {
@@ -1007,7 +1020,16 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
                 db.Remove(previous);
             }
 
-            var replacement = new BsyncDocumentAccessRow { FeedId = feed, PrincipalKey = row.Principal, Version = row.Version, Id = row.Id, Granted = row.Granted };
+            var replacement = new BsyncDocumentAccessRow
+            {
+                FeedId = feed,
+                PrincipalKey = OrdinalKey(row.Principal),
+                Principal = row.Principal,
+                Version = row.Version,
+                IdKey = OrdinalKey(row.Id),
+                Id = row.Id,
+                Granted = row.Granted,
+            };
             db.Add(replacement);
             rows[row.Principal] = replacement;
         }
@@ -1160,7 +1182,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
         {
             stored.UpdatedAt = Deserialize(current.Document).UpdatedAt;
             if (Serialize(stored) == current.Document
-                && (_readers is not { } readers || (await ReadAccessAsync(write, document.Id, cancellationToken).ConfigureAwait(false)).Values.Where(a => a.Granted).Select(a => a.PrincipalKey).ToHashSet(StringComparer.Ordinal).SetEquals(readers(stored).Where(BsyncIds.IsValid))))
+                && (_readers is not { } readers || (await ReadAccessAsync(write, document.Id, cancellationToken).ConfigureAwait(false)).Values.Where(a => a.Granted).Select(a => a.Principal).ToHashSet(StringComparer.Ordinal).SetEquals(readers(stored).Where(BsyncIds.IsValid))))
             {
                 return new BsyncPublishResult(0, 1, 0);
             }
@@ -1201,7 +1223,8 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
     {
         if (!write.Documents.TryGetValue(id, out var row))
         {
-            row = await write.Db.Set<BsyncDocumentRow>().FirstOrDefaultAsync(d => d.FeedId == write.Feed && d.Id == id, cancellationToken).ConfigureAwait(false);
+            var key = OrdinalKey(id);
+            row = await write.Db.Set<BsyncDocumentRow>().FirstOrDefaultAsync(d => d.FeedId == write.Feed && d.IdKey == key, cancellationToken).ConfigureAwait(false);
             write.Documents[id] = row;
         }
 
@@ -1225,7 +1248,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
         var json = Serialize(document);
         if (current is null)
         {
-            write.Documents[id] = current = new BsyncDocumentRow { FeedId = write.Feed, Id = id, IdKey = IdKey(id), Version = version, Deleted = document.Deleted, Document = json };
+            write.Documents[id] = current = new BsyncDocumentRow { FeedId = write.Feed, Id = id, IdKey = OrdinalKey(id), Version = version, Deleted = document.Deleted, Document = json };
             write.Db.Add(current);
         }
         else
@@ -1237,7 +1260,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
 
         if (_readers is { } readers)
         {
-            var before = (await ReadAccessAsync(write, id, cancellationToken).ConfigureAwait(false)).Values.Where(a => a.Granted).Select(a => a.PrincipalKey).ToHashSet(StringComparer.Ordinal);
+            var before = (await ReadAccessAsync(write, id, cancellationToken).ConfigureAwait(false)).Values.Where(a => a.Granted).Select(a => a.Principal).ToHashSet(StringComparer.Ordinal);
             var access = new List<PendingAccess>();
             AddAccess(access, id, before, document.Deleted ? null : readers(document), version);
             Stage(write.Db, write.Feed, write.Access, access);
@@ -1265,10 +1288,12 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
             return null;
         }
 
-        var query = db.Set<BsyncDocumentRow>().AsNoTracking().Where(d => d.FeedId == feed.Id && d.Id == id);
+        var key = OrdinalKey(id);
+        var query = db.Set<BsyncDocumentRow>().AsNoTracking().Where(d => d.FeedId == feed.Id && d.IdKey == key);
         if (rules is null && _principalKey is not null)
         {
-            query = query.Where(d => db.Set<BsyncDocumentAccessRow>().Any(a => a.FeedId == d.FeedId && a.Id == d.Id && a.PrincipalKey == principal && a.Granted));
+            var principalKey = OrdinalKey(principal!);
+            query = query.Where(d => db.Set<BsyncDocumentAccessRow>().Any(a => a.FeedId == d.FeedId && a.IdKey == d.IdKey && a.PrincipalKey == principalKey && a.Granted));
         }
 
         var row = await query.Select(d => new { d.Version, d.Document }).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
@@ -1280,8 +1305,8 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
         if (rules is not null)
         {
             var buckets = await db.Set<BsyncDocumentAccessRow>().AsNoTracking()
-                .Where(a => a.FeedId == feed.Id && a.Id == id && a.Granted)
-                .Select(a => a.PrincipalKey)
+                .Where(a => a.FeedId == feed.Id && a.IdKey == key && a.Granted)
+                .Select(a => a.Principal)
                 .ToListAsync(cancellationToken).ConfigureAwait(false);
             if (!rules.Admits(context, buckets))
             {
@@ -1316,7 +1341,8 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
         // a read whose rows were all filtered out reads on from the last row it saw.
         var take = Math.Min(limit, _options.MaxPageSize);
         // id_key holds the id's UTF-16BE bytes, so binary order is ordinal order whatever the collation.
-        var after = afterId is null ? null : IdKey(afterId);
+        var after = afterId is null ? null : OrdinalKey(afterId);
+        var principalKey = rules is null && _principalKey is not null ? OrdinalKey(principal!) : null;
         var page = new List<BsyncStoredDocument<TDocument>>();
         while (true)
         {
@@ -1327,22 +1353,22 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
                 query = query.Where(d => d.IdKey.CompareTo(key) > 0);
             }
 
-            if (rules is null && _principalKey is not null)
+            if (principalKey is not null)
             {
-                query = query.Where(d => db.Set<BsyncDocumentAccessRow>().Any(a => a.FeedId == d.FeedId && a.Id == d.Id && a.PrincipalKey == principal && a.Granted));
+                query = query.Where(d => db.Set<BsyncDocumentAccessRow>().Any(a => a.FeedId == d.FeedId && a.IdKey == d.IdKey && a.PrincipalKey == principalKey && a.Granted));
             }
 
             var rows = await query.OrderBy(d => d.IdKey).Take(take).Select(d => new { d.Id, d.IdKey, d.Version, d.Document }).ToListAsync(cancellationToken).ConfigureAwait(false);
             Dictionary<string, List<string>>? buckets = null;
             if (rules is not null && rows.Count > 0)
             {
-                var ids = rows.Select(r => r.Id).ToList();
+                var keys = rows.Select(r => r.IdKey).ToList();
                 buckets = (await db.Set<BsyncDocumentAccessRow>().AsNoTracking()
-                        .Where(a => a.FeedId == feed.Id && ids.Contains(a.Id) && a.Granted)
-                        .Select(a => new { a.Id, a.PrincipalKey })
+                        .Where(a => a.FeedId == feed.Id && keys.Contains(a.IdKey) && a.Granted)
+                        .Select(a => new { a.Id, a.Principal })
                         .ToListAsync(cancellationToken).ConfigureAwait(false))
                     .GroupBy(a => a.Id, StringComparer.Ordinal)
-                    .ToDictionary(g => g.Key, g => g.Select(a => a.PrincipalKey).ToList(), StringComparer.Ordinal);
+                    .ToDictionary(g => g.Key, g => g.Select(a => a.Principal).ToList(), StringComparer.Ordinal);
             }
 
             foreach (var row in rows)
@@ -1376,26 +1402,97 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
     /// <c>base-expired</c> for edits based on purged documents).
     /// </summary>
     /// <returns>The number of tombstones removed.</returns>
-    public Task<int> PurgeTombstonesAsync(string scope, long throughVersion, CancellationToken cancellationToken = default) =>
-        InTransactionAsync(null, async db =>
+    /// <remarks>
+    /// Purges in batches of at most 1,000 rows per table, each in a transaction of its own that holds the feed's lock and
+    /// raises the horizon over what it removed, so a large purge delays the feed's pushes by one batch at a time and never
+    /// makes a database such as SQL Server lock a whole table.
+    /// </remarks>
+    public async Task<int> PurgeTombstonesAsync(string scope, long throughVersion, CancellationToken cancellationToken = default)
+    {
+        // Tombstones first, in version order: each batch continues after the last version the previous one removed, so
+        // the documents kept below it are read once, not once per batch.
+        var total = 0;
+        long after = 0;
+        long through = 0;
+        while (true)
         {
-            if (await ReadFeedAsync(db, scope, cancellationToken).ConfigureAwait(false) is null)
+            var batch = await InTransactionAsync(null, async db =>
             {
-                return 0;
+                if (await ReadFeedAsync(db, scope, cancellationToken).ConfigureAwait(false) is null)
+                {
+                    return ((int Removed, long Last, long Through)?)null;
+                }
+
+                var head = await LockFeedAsync(db, scope, cancellationToken).ConfigureAwait(false);
+                var upTo = Math.Min(throughVersion, head.Sequence);
+                var feed = head.Id;
+                var versions = await db.Set<BsyncDocumentRow>().AsNoTracking()
+                    .Where(d => d.FeedId == feed && d.Deleted && d.Version > after && d.Version <= upTo)
+                    .OrderBy(d => d.Version)
+                    .Take(PurgeBatchSize)
+                    .Select(d => d.Version)
+                    .ToListAsync(cancellationToken).ConfigureAwait(false);
+                var last = versions.Count > 0 ? versions[^1] : after;
+                var removed = versions.Count == 0 ? 0 : await db.Set<BsyncDocumentRow>()
+                    .Where(d => d.FeedId == feed && d.Deleted && d.Version > after && d.Version <= last)
+                    .ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+                await db.Set<BsyncFeedRow>().Where(f => f.FeedId == feed && f.PurgedThrough < upTo).ExecuteUpdateAsync(s => s.SetProperty(f => f.PurgedThrough, upTo), cancellationToken).ConfigureAwait(false);
+                return (removed, last, upTo);
+            }, cancellationToken).ConfigureAwait(false);
+            if (batch is not { } done)
+            {
+                return total;
             }
 
-            var head = await LockFeedAsync(db, scope, cancellationToken).ConfigureAwait(false);
-            var through = Math.Min(throughVersion, head.Sequence);
-            var feed = head.Id;
-            var removed = await db.Set<BsyncDocumentRow>().Where(d => d.FeedId == feed && d.Deleted && d.Version <= through).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+            total += done.Removed;
+            (after, through) = (done.Last, done.Through);
+            if (done.Removed < PurgeBatchSize)
+            {
+                break;
+            }
+        }
 
-            // Rows of purged documents, and revocations no checkpoint at or above the new horizon can still need.
-            await db.Set<BsyncDocumentAccessRow>()
-                .Where(a => a.FeedId == feed && ((!a.Granted && a.Version <= through) || !db.Set<BsyncDocumentRow>().Any(d => d.FeedId == a.FeedId && d.Id == a.Id)))
-                .ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
-            await db.Set<BsyncFeedRow>().Where(f => f.FeedId == feed && f.PurgedThrough < through).ExecuteUpdateAsync(s => s.SetProperty(f => f.PurgedThrough, through), cancellationToken).ConfigureAwait(false);
-            return removed;
-        }, cancellationToken);
+        // Then, once, rows of purged documents and revocations no checkpoint at or above the new horizon can still need
+        // (P5), in key order, each batch continuing after the last row the previous one removed.
+        var principal = string.Empty;
+        long version = -1;
+        while (true)
+        {
+            var batch = await InTransactionAsync(null, async db =>
+            {
+                if (await ReadFeedAsync(db, scope, cancellationToken).ConfigureAwait(false) is null)
+                {
+                    return ((int Removed, string Principal, long Version)?)null;
+                }
+
+                var feed = (await LockFeedAsync(db, scope, cancellationToken).ConfigureAwait(false)).Id;
+                var compactable = db.Set<BsyncDocumentAccessRow>()
+                    .Where(a => a.FeedId == feed && (string.Compare(a.PrincipalKey, principal) > 0 || (a.PrincipalKey == principal && a.Version > version)))
+                    .Where(a => (!a.Granted && a.Version <= through) || !db.Set<BsyncDocumentRow>().Any(d => d.FeedId == a.FeedId && d.IdKey == a.IdKey));
+                var keys = await compactable.AsNoTracking()
+                    .OrderBy(a => a.PrincipalKey).ThenBy(a => a.Version)
+                    .Take(PurgeBatchSize)
+                    .Select(a => new { a.PrincipalKey, a.Version })
+                    .ToListAsync(cancellationToken).ConfigureAwait(false);
+                if (keys.Count == 0)
+                {
+                    return (0, principal, version);
+                }
+
+                var (lastPrincipal, lastVersion) = (keys[^1].PrincipalKey, keys[^1].Version);
+                var removed = await compactable
+                    .Where(a => string.Compare(a.PrincipalKey, lastPrincipal) < 0 || (a.PrincipalKey == lastPrincipal && a.Version <= lastVersion))
+                    .ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+                return (removed, lastPrincipal, lastVersion);
+            }, cancellationToken).ConfigureAwait(false);
+            if (batch is not { Removed: PurgeBatchSize } done)
+            {
+                return total;
+            }
+
+            (principal, version) = (done.Principal, done.Version);
+        }
+    }
 
     /// <summary>Removes receipts of operations of <paramref name="scope"/> accepted at or below <paramref name="throughVersion"/>.</summary>
     /// <remarks>Keep receipts longer than any replica may stay offline; see docs/guide.md#disaster-recovery-and-stuck-replicas.</remarks>
@@ -1408,9 +1505,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
         }
 
         const short accepted = (short)BsyncPushOutcomeKind.Accepted;
-        return await db.Set<BsyncReceiptRow>()
-            .Where(r => r.FeedId == feed.Id && r.Kind == accepted && r.Version <= throughVersion)
-            .ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+        return await DeleteInBatchesAsync(db.Set<BsyncReceiptRow>().Where(r => r.FeedId == feed.Id && r.Kind == accepted && r.Version <= throughVersion).OrderBy(r => r.OperationKey), cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -1422,10 +1517,29 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
         var removed = 0;
         foreach (var feed in feeds)
         {
-            removed += await db.Set<BsyncReceiptRow>().Where(r => r.FeedId == feed && r.CreatedAt < before).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+            removed += await DeleteInBatchesAsync(db.Set<BsyncReceiptRow>().Where(r => r.FeedId == feed && r.CreatedAt < before).OrderBy(r => r.OperationKey), cancellationToken).ConfigureAwait(false);
         }
 
         return removed;
+    }
+
+    /// <summary>
+    /// Deletes <paramref name="rows"/> in statements of at most <see cref="PurgeBatchSize"/> rows, each committing on its
+    /// own, until one removes fewer.
+    /// </summary>
+    /// <returns>The number of rows removed.</returns>
+    private static async Task<int> DeleteInBatchesAsync<TRow>(IOrderedQueryable<TRow> rows, CancellationToken cancellationToken)
+    {
+        var total = 0;
+        while (true)
+        {
+            var removed = await rows.Take(PurgeBatchSize).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+            total += removed;
+            if (removed < PurgeBatchSize)
+            {
+                return total;
+            }
+        }
     }
 
     /// <inheritdoc />
@@ -1433,7 +1547,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
     {
         await using var db = NewContext();
         var recordedAt = at.ToUnixTimeMilliseconds();
-        var heads = await db.Set<BsyncFeedRow>().AsNoTracking().Where(f => f.Collection == _collection).Select(f => new { f.FeedId, f.Sequence }).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var heads = await db.Set<BsyncFeedRow>().AsNoTracking().Where(f => f.CollectionKey == _collectionKey).Select(f => new { f.FeedId, f.Sequence }).ToListAsync(cancellationToken).ConfigureAwait(false);
         var ids = heads.Select(h => h.FeedId).ToList();
         var known = (await db.Set<BsyncHeadSampleRow>().AsNoTracking().Where(h => ids.Contains(h.FeedId) && h.RecordedAt == recordedAt).Select(h => h.FeedId).ToListAsync(cancellationToken).ConfigureAwait(false)).ToHashSet();
         foreach (var head in heads.Where(h => !known.Contains(h.FeedId)))
@@ -1458,7 +1572,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
         var at = cutoff.ToUnixTimeMilliseconds();
         var samples = db.Set<BsyncHeadSampleRow>();
         var rows = await db.Set<BsyncFeedRow>().AsNoTracking()
-            .Where(f => f.Collection == _collection)
+            .Where(f => f.CollectionKey == _collectionKey)
             .Select(f => new
             {
                 f.Scope,
@@ -1493,7 +1607,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
         foreach (var feed in newest)
         {
             var keep = Math.Min(feed.Newest, at);
-            await db.Set<BsyncHeadSampleRow>().Where(h => h.FeedId == feed.FeedId && h.RecordedAt < keep).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+            await DeleteInBatchesAsync(db.Set<BsyncHeadSampleRow>().Where(h => h.FeedId == feed.FeedId && h.RecordedAt < keep).OrderBy(h => h.RecordedAt), cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -1580,14 +1694,14 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
     public async Task<IReadOnlyList<BsyncFeedState>> GetFeedStatesAsync(CancellationToken cancellationToken = default)
     {
         await using var db = NewContext();
-        var feeds = await db.Set<BsyncFeedRow>().AsNoTracking().Where(f => f.Collection == _collection).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var feeds = await db.Set<BsyncFeedRow>().AsNoTracking().Where(f => f.CollectionKey == _collectionKey).ToListAsync(cancellationToken).ConfigureAwait(false);
         var ids = feeds.Select(f => f.FeedId).ToList();
         var counts = await db.Set<BsyncReceiptRow>().AsNoTracking()
             .Where(r => ids.Contains(r.FeedId))
             .GroupBy(r => new { r.FeedId, r.Kind })
             .Select(g => new { g.Key.FeedId, g.Key.Kind, Count = g.LongCount() })
             .ToListAsync(cancellationToken).ConfigureAwait(false);
-        long Count(int feed, BsyncPushOutcomeKind kind) => counts.Where(c => c.FeedId == feed && c.Kind == (short)kind).Sum(c => c.Count);
+        long Count(long feed, BsyncPushOutcomeKind kind) => counts.Where(c => c.FeedId == feed && c.Kind == (short)kind).Sum(c => c.Count);
         return [.. feeds
             .OrderBy(f => f.Scope, StringComparer.Ordinal)
             .Select(f => new BsyncFeedState(f.Scope, f.Sequence, f.PurgedThrough, Count(f.FeedId, BsyncPushOutcomeKind.Accepted), Count(f.FeedId, BsyncPushOutcomeKind.Conflict), Count(f.FeedId, BsyncPushOutcomeKind.Rejected)))];
@@ -1645,6 +1759,12 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
 
     /// <inheritdoc />
     public string? HintPrincipal(BsyncCallContext caller) => _principalKey?.Invoke(caller);
+
+    /// <inheritdoc />
+    public IReadOnlyCollection<string>? HintPrincipals(BsyncCallContext caller, IReadOnlyCollection<BsyncSubscription> subscriptions) => _options.Rules?.ResolveHints(caller, subscriptions);
+
+    /// <inheritdoc />
+    public bool HintsBypassReadFilter => _options.CanRead is not null && _options.PrincipalKey is null && _options.Rules is null;
 
     /// <summary>Stops polling for commits by other processes.</summary>
     public async ValueTask DisposeAsync()
@@ -1754,6 +1874,11 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
         if (caller is not null)
         {
             var connection = caller.Connection ?? throw new ArgumentException("The transaction has already completed.", nameof(caller));
+            if (ReadsSnapshot(caller))
+            {
+                throw new ArgumentException($"{caller.IsolationLevel} transactions of this database read a snapshot and are not supported; use READ COMMITTED.", nameof(caller));
+            }
+
             var db = _options.CreateContext() ?? throw new InvalidOperationException("CreateContext returned no context.");
             await using (db.ConfigureAwait(false))
             {
@@ -1819,6 +1944,25 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
         }
     }
 
+    /// <summary>
+    /// Whether <paramref name="transaction"/> reads a snapshot taken before the feed lock instead of the latest commits, as
+    /// the authority's reads after the lock need (READ COMMITTED does): SNAPSHOT anywhere, REPEATABLE READ and SERIALIZABLE
+    /// on PostgreSQL, REPEATABLE READ on MySQL. On PostgreSQL the feed lock would then fail once another write committed;
+    /// on MySQL the reads would silently miss that write. The provider is told by the transaction's type, as the package
+    /// references none.
+    /// </summary>
+    private static bool ReadsSnapshot(DbTransaction transaction)
+    {
+        var provider = transaction.GetType().FullName ?? string.Empty;
+        return transaction.IsolationLevel switch
+        {
+            IsolationLevel.Snapshot => true,
+            IsolationLevel.RepeatableRead => provider.StartsWith("Npgsql.", StringComparison.Ordinal) || provider.StartsWith("MySql", StringComparison.Ordinal),
+            IsolationLevel.Serializable => provider.StartsWith("Npgsql.", StringComparison.Ordinal),
+            _ => false,
+        };
+    }
+
     private static bool IsTransient(Exception error) => error switch
     {
         DbUpdateException { InnerException: { } inner } => IsTransient(inner),
@@ -1841,11 +1985,12 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
     /// </summary>
     private async Task<FeedHead> LockFeedAsync(TContext db, string scope, CancellationToken cancellationToken)
     {
-        var collection = _collection;
+        var collectionKey = _collectionKey;
+        var scopeKey = OrdinalKey(scope);
         for (var attempt = 0; ; attempt++)
         {
             var locked = await db.Set<BsyncFeedRow>()
-                .Where(f => f.Collection == collection && f.Scope == scope)
+                .Where(f => f.CollectionKey == collectionKey && f.ScopeKey == scopeKey)
                 .ExecuteUpdateAsync(s => s.SetProperty(f => f.Sequence, f => f.Sequence), cancellationToken).ConfigureAwait(false);
             if (locked > 0)
             {
@@ -1865,7 +2010,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
     /// <summary>
     /// Creates a scope's feed on first write. A new feed starts at the version floor of the last new epoch (A2), so a feed
     /// that did not exist in a restored backup never reissues versions the lost history may have issued. A concurrent
-    /// creation fails on the unique (collection, scope) index; a savepoint keeps the transaction usable and the lock is
+    /// creation fails on the unique (collection, scope_key) index; a savepoint keeps the transaction usable and the lock is
     /// then taken on the other writer's row.
     /// </summary>
     private async Task CreateFeedAsync(TContext db, string scope, CancellationToken cancellationToken)
@@ -1878,7 +2023,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
             await transaction.CreateSavepointAsync(FeedSavepoint, cancellationToken).ConfigureAwait(false);
         }
 
-        var row = new BsyncFeedRow { Collection = _collection, Scope = scope, Sequence = floor, PurgedThrough = 0 };
+        var row = new BsyncFeedRow { Collection = _collection, CollectionKey = _collectionKey, Scope = scope, ScopeKey = OrdinalKey(scope), Sequence = floor, PurgedThrough = 0 };
         db.Add(row);
         try
         {
@@ -1903,24 +2048,25 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
 
     private async Task<FeedHead?> ReadFeedAsync(TContext db, string scope, CancellationToken cancellationToken)
     {
-        var collection = _collection;
+        var collectionKey = _collectionKey;
+        var scopeKey = OrdinalKey(scope);
         var row = await db.Set<BsyncFeedRow>().AsNoTracking()
-            .Where(f => f.Collection == collection && f.Scope == scope)
+            .Where(f => f.CollectionKey == collectionKey && f.ScopeKey == scopeKey)
             .Select(f => new { f.FeedId, f.Sequence, f.PurgedThrough })
             .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
         return row is null ? null : new FeedHead(row.FeedId, row.Sequence, row.PurgedThrough);
     }
 
-    private Task<List<int>> FeedIdsAsync(TContext db, CancellationToken cancellationToken)
+    private Task<List<long>> FeedIdsAsync(TContext db, CancellationToken cancellationToken)
     {
-        var collection = _collection;
-        return db.Set<BsyncFeedRow>().AsNoTracking().Where(f => f.Collection == collection).Select(f => f.FeedId).ToListAsync(cancellationToken);
+        var collectionKey = _collectionKey;
+        return db.Set<BsyncFeedRow>().AsNoTracking().Where(f => f.CollectionKey == collectionKey).Select(f => f.FeedId).ToListAsync(cancellationToken);
     }
 
     private async Task<IReadOnlyDictionary<string, long>> HeadsAsync(TContext db, CancellationToken cancellationToken)
     {
-        var collection = _collection;
-        var rows = await db.Set<BsyncFeedRow>().AsNoTracking().Where(f => f.Collection == collection).Select(f => new { f.Scope, f.Sequence }).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var collectionKey = _collectionKey;
+        var rows = await db.Set<BsyncFeedRow>().AsNoTracking().Where(f => f.CollectionKey == collectionKey).Select(f => new { f.Scope, f.Sequence }).ToListAsync(cancellationToken).ConfigureAwait(false);
         return rows.ToDictionary(r => r.Scope, r => r.Sequence, StringComparer.Ordinal);
     }
 
@@ -1936,7 +2082,9 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
         }
     }
 
-    private static string IdKey(string id) => Convert.ToHexString(Encoding.BigEndianUnicode.GetBytes(id));
+    // The scope_key, id_key and principal_key value of an identifier: its UTF-16BE bytes, compared ordinally whatever the
+    // database's collation (see BitBsyncServerEntityFrameworkCore).
+    private static string OrdinalKey(string id) => Convert.ToHexString(Encoding.BigEndianUnicode.GetBytes(id));
 
     private static void Scope(BsyncCallContext context)
     {
@@ -2018,7 +2166,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
         return position;
     }
 
-    private sealed record FeedHead(int Id, long Sequence, long PurgedThrough);
+    private sealed record FeedHead(long Id, long Sequence, long PurgedThrough);
 
     private sealed class Slot(BsyncPushOperation<TDocument> operation, string json, string fingerprint)
     {
@@ -2076,11 +2224,11 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
     }
 
     /// <summary>One scope of a publisher call: its tracked rows and the versions it issues.</summary>
-    private sealed class PublishScope(TContext db, int feed, long sequence)
+    private sealed class PublishScope(TContext db, long feed, long sequence)
     {
         public TContext Db { get; } = db;
 
-        public int Feed { get; } = feed;
+        public long Feed { get; } = feed;
 
         public long Sequence { get; set; } = sequence;
 

@@ -1,4 +1,5 @@
-﻿using System.Diagnostics.Metrics;
+﻿using System.Collections.Concurrent;
+using System.Diagnostics.Metrics;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -47,6 +48,7 @@ internal static class BsyncBlobEndpoints
             endpoints.ServiceProvider.GetService<ILoggerFactory>()?.CreateLogger("Bsync.Server") ?? NullLogger.Instance,
             prefix.Trim('/'));
         var group = endpoints.MapGroup($"{prefix.Trim('/')}/{{sha256}}");
+        var touches = new Touches(store, blobOptions.TouchInterval, options.TimeProvider);
 
         // Starts or resumes an upload: how much the server already holds, and a presigned upload URL when the store offers
         // one and nothing is held yet.
@@ -65,7 +67,7 @@ internal static class BsyncBlobEndpoints
             }
 
             var sha256 = Sha(http);
-            if (await HoldsAsync(access, store, caller, sha256, http.RequestAborted))
+            if (await HoldsAsync(access, touches, caller, sha256, http.RequestAborted))
             {
                 Requests.Add(1, Tag("start"), Ok);
                 await StatusAsync(http, StatusCodes.Status200OK, size, complete: true);
@@ -76,9 +78,15 @@ internal static class BsyncBlobEndpoints
             }
             else
             {
-                Requests.Add(1, Tag("start"), Ok);
                 var upload = BsyncFileSystemBlobStore.UploadKey(caller.Scope, sha256);
                 var received = await store.GetReceivedAsync(upload, http.RequestAborted);
+                if (await PartialsExceededAsync(store, blobOptions, caller.Scope, received, size, http.RequestAborted))
+                {
+                    await RefuseAsync(http, "start", StatusCodes.Status429TooManyRequests, UploadsExceeded, PartialsRetryAfter);
+                    return;
+                }
+
+                Requests.Add(1, Tag("start"), Ok);
                 var direct = received == 0 ? await store.PresignWriteAsync(upload, size, blobOptions.PresignedWriteValidity, http.RequestAborted) : null;
                 await StatusAsync(http, StatusCodes.Status200OK, received, complete: false, direct);
             }
@@ -93,20 +101,36 @@ internal static class BsyncBlobEndpoints
                 return;
             }
 
+            // The size the upload reaches with this chunk; a body of unknown length may grow it to the limit.
+            var length = http.Request.ContentLength;
+            if (length > blobOptions.MaxSize - offset)
+            {
+                await RefuseAsync(http, "append", StatusCodes.Status413PayloadTooLarge, BsyncBlobCodes.TooLarge);
+                return;
+            }
+
+            var total = length is { } known ? offset + known : blobOptions.MaxSize;
             var sha256 = Sha(http);
             var upload = BsyncFileSystemBlobStore.UploadKey(caller.Scope, sha256);
-            if (offset == 0
-                && blobOptions.AuthorizeUploadAsync is { } quota
-                && !await quota(caller, sha256, http.Request.ContentLength ?? blobOptions.MaxSize, http.RequestAborted))
+            if (blobOptions.AuthorizeUploadAsync is { } quota && !await quota(caller, sha256, total, http.RequestAborted))
             {
-                // B9: the first bytes are stored only within the quota, also when the client appends without starting.
+                // B9: every chunk is stored only within the quota, also when the client appends without starting: asking
+                // only at the first chunk would let later ones grow the upload to MaxSize.
                 await RefuseAsync(http, "append", StatusCodes.Status413PayloadTooLarge, QuotaExceeded);
+                return;
+            }
+
+            // Asked at every chunk too, as the quota: a client may append without starting.
+            if (await PartialsExceededAsync(store, blobOptions, caller.Scope, offset, total, http.RequestAborted))
+            {
+                await RefuseAsync(http, "append", StatusCodes.Status429TooManyRequests, UploadsExceeded, PartialsRetryAfter);
                 return;
             }
 
             try
             {
-                if (await store.AppendAsync(upload, offset, http.Request.Body, blobOptions.MaxSize, http.RequestAborted) is { } received)
+                // Limited to the authorized size, so a body longer than its Content-Length stores no more.
+                if (await store.AppendAsync(upload, offset, http.Request.Body, total, http.RequestAborted) is { } received)
                 {
                     Bytes.Add(received - offset, new KeyValuePair<string, object?>("bsync.direction", "upload"));
                     Requests.Add(1, Tag("append"), Ok);
@@ -134,7 +158,7 @@ internal static class BsyncBlobEndpoints
             }
 
             var sha256 = Sha(http);
-            if (await HoldsAsync(access, store, caller, sha256, http.RequestAborted))
+            if (await HoldsAsync(access, touches, caller, sha256, http.RequestAborted))
             {
                 Requests.Add(1, Tag("finish"), Ok);
                 await StatusAsync(http, StatusCodes.Status200OK, 0, complete: true);
@@ -143,7 +167,7 @@ internal static class BsyncBlobEndpoints
 
             var upload = BsyncFileSystemBlobStore.UploadKey(caller.Scope, sha256);
             if (await store.GetCompletedSizeAsync(upload, sha256, http.RequestAborted) is { } completed
-                && await store.TouchAsync(sha256, http.RequestAborted))
+                && await touches.TouchAsync(sha256, http.RequestAborted))
             {
                 // A13: verified earlier, but recording access failed or its answer was lost. The content is still stored
                 // (the collector may have removed it since) and counts as stored now, like the upload being finished again.
@@ -166,13 +190,16 @@ internal static class BsyncBlobEndpoints
 
             if (size > blobOptions.MaxSize)
             {
-                // Only possible through a presigned upload, which the store cannot limit; the collector removes it.
+                // Only possible through a presigned upload, which the store cannot limit.
+                await store.DiscardPartialAsync(upload, http.RequestAborted);
                 await RefuseAsync(http, "finish", StatusCodes.Status413PayloadTooLarge, BsyncBlobCodes.TooLarge);
                 return;
             }
 
             if (blobOptions.AuthorizeUploadAsync is { } quota && !await quota(caller, sha256, size, http.RequestAborted))
             {
+                // The refused bytes are not kept (a mismatch is discarded by CompleteAsync).
+                await store.DiscardPartialAsync(upload, http.RequestAborted);
                 await RefuseAsync(http, "finish", StatusCodes.Status413PayloadTooLarge, QuotaExceeded);
                 return;
             }
@@ -195,7 +222,7 @@ internal static class BsyncBlobEndpoints
                     return;
                 }
 
-                if (await HoldsAsync(access, store, caller, sha256, http.RequestAborted))
+                if (await HoldsAsync(access, touches, caller, sha256, http.RequestAborted))
                 {
                     Requests.Add(1, Tag("finish"), Ok);
                     await StatusAsync(http, StatusCodes.Status200OK, size, complete: true);
@@ -274,6 +301,35 @@ internal static class BsyncBlobEndpoints
     /// <summary>The problem code of an upload the application's quota refused (B9).</summary>
     private const string QuotaExceeded = "blob-quota-exceeded";
 
+    /// <summary>The problem code of an upload refused because its scope holds too many partial uploads, or too many bytes in them.</summary>
+    private const string UploadsExceeded = "blob-uploads-exceeded";
+
+    /// <summary>How long a scope refused for its partial uploads waits before it tries again.</summary>
+    private static readonly TimeSpan PartialsRetryAfter = TimeSpan.FromMinutes(1);
+
+    /// <summary>
+    /// Whether an upload of the caller's scope that holds <paramref name="held"/> bytes may not grow to <paramref name="total"/>:
+    /// a new upload (nothing held) when the scope already holds <see cref="BsyncBlobEndpointOptions.MaxPartialUploadsPerScope"/>
+    /// partial uploads, or any upload that would take the bytes of the scope's partial uploads beyond
+    /// <see cref="BsyncBlobEndpointOptions.MaxPartialBytesPerScope"/> while others hold some. False when the store does not
+    /// report them.
+    /// </summary>
+    private static async Task<bool> PartialsExceededAsync(IBsyncBlobStore store, BsyncBlobEndpointOptions options, string scope, long held, long total, CancellationToken cancellationToken)
+    {
+        if (await store.GetPartialUsageAsync(scope, cancellationToken) is not { } usage)
+        {
+            return false;
+        }
+
+        if (held == 0 && usage.Count >= options.MaxPartialUploadsPerScope)
+        {
+            return true;
+        }
+
+        var others = Math.Max(0, usage.Bytes - held);
+        return others > 0 && others + total > options.MaxPartialBytesPerScope;
+    }
+
     /// <summary>The SHA-256 of empty content.</summary>
     private const string EmptySha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
@@ -316,10 +372,67 @@ internal static class BsyncBlobEndpoints
     /// client sure of an upload the server cannot serve, so it uploads again. And the answer "complete" stands for an
     /// upload: the content is being attached again, possibly long after it was stored and after its last document was
     /// deleted, so the collector's grace period must start again or it could remove the content before that document is
-    /// written.
+    /// written. Touches are bounded per object (<see cref="Touches"/>).
     /// </summary>
-    private static async Task<bool> HoldsAsync(IBsyncBlobAccess access, IBsyncBlobStore store, BsyncCallContext caller, string sha256, CancellationToken cancellationToken) =>
-        await access.HoldsAsync(caller, sha256, cancellationToken) && await store.TouchAsync(sha256, cancellationToken);
+    private static async Task<bool> HoldsAsync(IBsyncBlobAccess access, Touches touches, BsyncCallContext caller, string sha256, CancellationToken cancellationToken) =>
+        await access.HoldsAsync(caller, sha256, cancellationToken) && await touches.TouchAsync(sha256, cancellationToken);
+
+    /// <summary>
+    /// <see cref="IBsyncBlobStore.TouchAsync"/> at most once per <see cref="BsyncBlobEndpointOptions.TouchInterval"/> and
+    /// object in this process; in between only <see cref="IBsyncBlobStore.ExistsAsync"/>. The objects touched recently are
+    /// remembered up to a fixed number: forgetting one only costs one more touch, never a missed one.
+    /// </summary>
+    private sealed class Touches(IBsyncBlobStore store, TimeSpan interval, TimeProvider time)
+    {
+        private const int Capacity = 10_000;
+
+        private readonly ConcurrentDictionary<string, DateTimeOffset> _recent = new(StringComparer.Ordinal);
+
+        /// <summary>Marks the object stored now, or checks that it exists when it was marked recently; false when it is gone.</summary>
+        public async Task<bool> TouchAsync(string sha256, CancellationToken cancellationToken)
+        {
+            var now = time.GetUtcNow();
+            if (interval > TimeSpan.Zero && _recent.TryGetValue(sha256, out var touched) && now - touched < interval && now >= touched)
+            {
+                if (await store.ExistsAsync(sha256, cancellationToken).ConfigureAwait(false))
+                {
+                    return true;
+                }
+
+                _recent.TryRemove(new KeyValuePair<string, DateTimeOffset>(sha256, touched));
+                return false;
+            }
+
+            if (!await store.TouchAsync(sha256, cancellationToken).ConfigureAwait(false))
+            {
+                return false;
+            }
+
+            if (interval > TimeSpan.Zero)
+            {
+                if (_recent.Count >= Capacity)
+                {
+                    foreach (var entry in _recent)
+                    {
+                        if (now - entry.Value >= interval || now < entry.Value)
+                        {
+                            _recent.TryRemove(entry);
+                        }
+                    }
+
+                    if (_recent.Count >= Capacity)
+                    {
+                        _recent.Clear();
+                    }
+                }
+
+                // The time before the touch began: the object's stored time is at least this.
+                _recent[sha256] = now;
+            }
+
+            return true;
+        }
+    }
 
     /// <summary>The route's content hash, which <see cref="Caller"/> has checked is 64 lowercase hexadecimal digits.</summary>
     private static string Sha(HttpContext http) =>
@@ -330,10 +443,15 @@ internal static class BsyncBlobEndpoints
     /// <summary>A lowercase hexadecimal SHA-256: the only form a hash from the URL may take before it names a file or key.</summary>
     private static bool IsSha256(string value) => value.Length == 64 && value.All(char.IsAsciiHexDigitLower);
 
-    private static Task RefuseAsync(HttpContext http, string endpoint, int status, string? code = null)
+    private static Task RefuseAsync(HttpContext http, string endpoint, int status, string? code = null, TimeSpan? retryAfter = null)
     {
         Requests.Add(1, Tag(endpoint), Result(code ?? status.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         http.Response.StatusCode = status;
+        if (retryAfter is { } delay)
+        {
+            http.Response.Headers.RetryAfter = ((int)Math.Ceiling(delay.TotalSeconds)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
         if (code is null)
         {
             return Task.CompletedTask;

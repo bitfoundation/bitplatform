@@ -111,6 +111,59 @@ public sealed class MembershipTests
         Assert.AreEqual("bob's unsent edit", (await bob.Engine.QueryAsync()).Single(n => n.Id == "draft").Title);
     }
 
+    [TestMethod(DisplayName = "C1 I10 I14: reverting an edit made after a revocation hid the draft keeps it hidden: no state of the revoked document is shown again")]
+    public async Task RevertAfterRevocationStaysHidden()
+    {
+        var server = Server();
+        var alice = Replica(server, "alice");
+        var bob = Replica(server, "bob");
+        await alice.Engine.WriteAsync(new Note { Id = "draft", Title = "x", Body = "alice,bob" });
+        await alice.Engine.SyncAsync();
+        await bob.Engine.SyncAsync();
+        await bob.Engine.WriteAsync(new Note { Id = "draft", Title = "bob's edit", Body = "alice,bob" });
+        await alice.Engine.WriteAsync(new Note { Id = "draft", Title = "y", Body = "alice,bob" });
+        await alice.Engine.SyncAsync();
+        await bob.Engine.PullAsync(); // observed while bob's edit waits
+        await alice.Engine.WriteAsync(new Note { Id = "draft", Title = "z", Body = "alice" });
+        await alice.Engine.SyncAsync();
+        await bob.Engine.PullAsync(); // the removal hides bob's draft
+        Assert.IsTrue((await bob.RecordAsync("draft")).MissingAfterReset);
+
+        await bob.Engine.WriteAsync(new Note { Id = "draft", Title = "bob's second edit", Body = "alice,bob" }); // his own change shows
+        Assert.AreSequenceEqual(["bob's second edit"], (await bob.Engine.QueryAsync()).Select(n => n.Title));
+        Assert.IsTrue(await bob.Engine.RevertAsync("draft"));
+
+        var draft = await bob.RecordAsync("draft");
+        Assert.AreEqual((false, true), (draft.IsDirty, draft.MissingAfterReset));
+        Assert.IsEmpty(await bob.Engine.QueryAsync(includeDeleted: true));
+    }
+
+    [TestMethod(DisplayName = "A4 I14: reverting an edit of a document handed away keeps it hidden: the state from before the handover is not shown again")]
+    public async Task RevertAfterHandingAwayStaysHidden()
+    {
+        var server = Server();
+        var alice = Replica(server, "alice");
+        await alice.Engine.WriteAsync(new Note { Id = "task", Title = "report", Body = "alice,bob" });
+        await alice.Engine.SyncAsync();
+
+        await alice.Engine.WriteAsync(new Note { Id = "task", Title = "report", Body = "bob" });
+        alice.Transport.AfterPush = async result =>
+        {
+            alice.Transport.AfterPush = null;
+            await alice.Engine.WriteAsync(new Note { Id = "task", Title = "edited meanwhile", Body = "bob" });
+            return result;
+        };
+        await alice.Engine.SyncAsync();
+        Assert.IsTrue((await alice.RecordAsync("task")).MissingAfterReset); // the later edit is hidden (and parked)
+
+        await alice.Engine.WriteAsync(new Note { Id = "task", Title = "edited again", Body = "alice,bob" });
+        Assert.IsTrue(await alice.Engine.RevertAsync("task"));
+
+        var task = await alice.RecordAsync("task");
+        Assert.AreEqual((false, true), (task.IsDirty, task.MissingAfterReset));
+        Assert.IsEmpty(await alice.Engine.QueryAsync(includeDeleted: true));
+    }
+
     [TestMethod(DisplayName = "C1 I14: a moving time window based on membership never emits scope-changed")]
     public async Task MovingWindowDoesNotReset()
     {

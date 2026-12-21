@@ -46,6 +46,12 @@ public sealed class BsyncDocumentGenerator : IIncrementalGenerator
         "The JSON name of '{0}' depends on a naming policy the generator does not apply; give it [JsonPropertyName]",
         "Bsync", DiagnosticSeverity.Warning, isEnabledByDefault: true);
 
+    internal static readonly DiagnosticDescriptor ImplicitCollection = new(
+        "BSYNC006", "Give the document its collection name",
+        "'{0}' takes its collection name '{1}' from the class name, so renaming the class would orphan its pending writes and server data; pin the name with [BsyncDocument(\"{1}\")]",
+        "Bsync", DiagnosticSeverity.Warning, isEnabledByDefault: true,
+        description: "The collection name keys a document's local replicas, pending operations and server feeds. Derived from the class name, it changes when the class is renamed, and data stored under the old name is no longer found. Name the collection in the attribute.");
+
     /// <inheritdoc />
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -73,6 +79,11 @@ public sealed class BsyncDocumentGenerator : IIncrementalGenerator
         {
             output.ReportDiagnostic(Diagnostic.Create(NoEntityMembers, document.Location.ToLocation(), document.Name));
             return;
+        }
+
+        if (!document.CollectionExplicit)
+        {
+            output.ReportDiagnostic(Diagnostic.Create(ImplicitCollection, document.Location.ToLocation(), document.Name, document.Collection));
         }
 
         var json = contexts.Where(c => c.Types.Contains(document.FullName)).OrderBy(c => c.FullName, StringComparer.Ordinal).FirstOrDefault();
@@ -263,6 +274,7 @@ public sealed class BsyncDocumentGenerator : IIncrementalGenerator
         string Namespace,
         string Accessibility,
         string Collection,
+        bool CollectionExplicit,
         bool IsRecord,
         bool ImplementsEntity,
         bool HasId,
@@ -278,9 +290,10 @@ public sealed class BsyncDocumentGenerator : IIncrementalGenerator
             var location = LocationModel.From(((TypeDeclarationSyntax)ctx.TargetNode).Identifier.GetLocation());
             var partial = symbol.DeclaringSyntaxReferences.All(r => r.GetSyntax() is TypeDeclarationSyntax c && c.Modifiers.Any(SyntaxKind.PartialKeyword));
             var supported = partial && symbol.TypeKind == TypeKind.Class && symbol.ContainingType is null && !symbol.IsGenericType && !symbol.IsStatic;
-            var collection = ctx.Attributes[0].ConstructorArguments.Length == 1 && ctx.Attributes[0].ConstructorArguments[0].Value is string named && named.Length > 0
+            var explicitCollection = ctx.Attributes[0].ConstructorArguments.Length == 1 && ctx.Attributes[0].ConstructorArguments[0].Value is string named && named.Length > 0
                 ? named
-                : Camel(symbol.Name);
+                : null;
+            var collection = explicitCollection ?? Camel(symbol.Name);
 
             var all = new List<IPropertySymbol>();
             var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -416,6 +429,7 @@ public sealed class BsyncDocumentGenerator : IIncrementalGenerator
                 ns,
                 symbol.DeclaredAccessibility == Microsoft.CodeAnalysis.Accessibility.Public ? "public" : "internal",
                 collection,
+                explicitCollection is not null,
                 symbol.IsRecord,
                 entity,
                 seen.Contains("Id"),

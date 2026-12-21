@@ -138,17 +138,28 @@ public sealed class S3BlobStore(IAmazonS3 s3, string bucket, BsyncFileSystemBlob
     }
 
     /// <inheritdoc />
-    public async Task<Uri?> PresignWriteAsync(string upload, long size, TimeSpan validity, CancellationToken cancellationToken = default) =>
-        PresignUploads
-            ? new(await s3.GetPreSignedURLAsync(new GetPreSignedUrlRequest
-            {
-                BucketName = bucket,
-                Key = UploadKey(upload),
-                Verb = HttpVerb.PUT,
-                Expires = DateTime.UtcNow.Add(validity),
-                Protocol = PresignHttp ? Amazon.S3.Protocol.HTTP : Amazon.S3.Protocol.HTTPS,
-            }).ConfigureAwait(false))
-            : null;
+    /// <remarks>
+    /// The URL signs <c>Content-Length</c> as the size the routes authorized (within the blob size limit and the quota), so
+    /// the bucket refuses a body of any other length instead of storing it until the finish rejects it.
+    /// </remarks>
+    public async Task<Uri?> PresignWriteAsync(string upload, long size, TimeSpan validity, CancellationToken cancellationToken = default)
+    {
+        if (!PresignUploads)
+        {
+            return null;
+        }
+
+        var request = new GetPreSignedUrlRequest
+        {
+            BucketName = bucket,
+            Key = UploadKey(upload),
+            Verb = HttpVerb.PUT,
+            Expires = DateTime.UtcNow.Add(validity),
+            Protocol = PresignHttp ? Amazon.S3.Protocol.HTTP : Amazon.S3.Protocol.HTTPS,
+        };
+        request.Headers.ContentLength = size;
+        return new(await s3.GetPreSignedURLAsync(request).ConfigureAwait(false));
+    }
 
     /// <inheritdoc />
     public async Task<Uri?> PresignReadAsync(string sha256, TimeSpan validity, CancellationToken cancellationToken = default) =>
@@ -206,6 +217,45 @@ public sealed class S3BlobStore(IAmazonS3 s3, string bucket, BsyncFileSystemBlob
         while (response.IsTruncated == true);
 
         return removed;
+    }
+
+    /// <inheritdoc />
+    /// <remarks>Deletes both the partial file on disk and the presigned upload in the bucket, under the partial upload's lock.</remarks>
+    public async Task DiscardPartialAsync(string upload, CancellationToken cancellationToken = default)
+    {
+        await partials.DiscardPartialAsync(upload, cancellationToken).ConfigureAwait(false);
+        if (PresignUploads)
+        {
+            await s3.DeleteObjectAsync(bucket, UploadKey(upload), cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <inheritdoc />
+    /// <remarks>The scope's partial files on disk and, with <see cref="PresignUploads"/>, its presigned uploads in the bucket.</remarks>
+    public async Task<(int Count, long Bytes)?> GetPartialUsageAsync(string scope, CancellationToken cancellationToken = default)
+    {
+        var (count, bytes) = await partials.GetPartialUsageAsync(scope, cancellationToken).ConfigureAwait(false) ?? (0, 0);
+        if (!PresignUploads)
+        {
+            return (count, bytes);
+        }
+
+        var request = new ListObjectsV2Request { BucketName = bucket, Prefix = UploadKey(BsyncFileSystemBlobStore.UploadKeyPrefix(scope)) };
+        ListObjectsV2Response response;
+        do
+        {
+            response = await s3.ListObjectsV2Async(request, cancellationToken).ConfigureAwait(false);
+            foreach (var item in response.S3Objects ?? [])
+            {
+                count++;
+                bytes += item.Size ?? 0;
+            }
+
+            request.ContinuationToken = response.NextContinuationToken;
+        }
+        while (response.IsTruncated == true);
+
+        return (count, bytes);
     }
 
     /// <summary>The length of a presigned upload stored in the bucket, or <see langword="null"/>.</summary>

@@ -1064,6 +1064,53 @@ public sealed class BlazorIntegrationTests
         Assert.IsEmpty(await authority.ListAsync(new BsyncCallContext(new ClaimsPrincipal(), "other"), 10));
     }
 
+    [TestMethod(DisplayName = "A1: the server recipe refuses a user who is not signed in unless anonymous users are allowed")]
+    public async Task ServerRecipeRefusesAnonymousUsersByDefault()
+    {
+        var authority = new BsyncScopedAuthority<Note>(_ => new BsyncInMemorySyncServer<Note>(NoteJson.ServerOptions(BsyncSystemPhysicalClock.Instance)), new BsyncAuthorityLimits(100, 100));
+        var services = new ServiceCollection(); // no AuthenticationStateProvider: every user is anonymous
+        services.AddServerSyncCollection<Note>(_ => authority, NoteJson.Clone, _ => "t1");
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var collection = scope.ServiceProvider.GetRequiredService<IBsyncCollection<Note>>();
+
+        var write = await Assert.ThrowsExactlyAsync<BsyncTransportException>(() => collection.SaveAsync(new Note { Id = "n1" }));
+        Assert.AreEqual(BsyncErrorCodes.Unauthorized, write.ErrorCode);
+        var read = await Assert.ThrowsExactlyAsync<BsyncTransportException>(() => collection.QueryAsync());
+        Assert.AreEqual(BsyncErrorCodes.Unauthorized, read.ErrorCode);
+        Assert.IsEmpty(await authority.ListAsync(new BsyncCallContext(new ClaimsPrincipal(), "t1"), 10));
+    }
+
+    [TestMethod(DisplayName = "A1: a shared scope for anonymous users is an explicit opt-in, and is logged as a warning once")]
+    public async Task ServerRecipeSharedScopeIsExplicitAndWarns()
+    {
+        var authority = new BsyncScopedAuthority<Note>(_ => new BsyncInMemorySyncServer<Note>(NoteJson.ServerOptions(BsyncSystemPhysicalClock.Instance)), new BsyncAuthorityLimits(100, 100));
+        var logger = new CapturingLogger();
+        var services = new ServiceCollection();
+        services.AddSingleton<ILoggerFactory>(new CapturingLoggerFactory(logger));
+        services.AddServerSyncCollection<Note>(_ => authority, NoteJson.Clone, BitBsyncBlazor.SharedScope(), allowAnonymous: true);
+        await using var provider = services.BuildServiceProvider();
+        await using var first = provider.CreateAsyncScope();
+        await using var second = provider.CreateAsyncScope();
+
+        await first.ServiceProvider.GetRequiredService<IBsyncCollection<Note>>().SaveAsync(new Note { Id = "n1" });
+        Assert.ContainsSingle(await second.ServiceProvider.GetRequiredService<IBsyncCollection<Note>>().QueryAsync());
+        Assert.ContainsSingle(await authority.ListAsync(new BsyncCallContext(new ClaimsPrincipal(), "default"), 10));
+        var warning = Assert.ContainsSingle(logger.Entries);
+        Assert.AreEqual(LogLevel.Warning, warning.Level);
+        Assert.Contains("'default'", warning.Message);
+        Assert.ThrowsExactly<ArgumentException>(() => BitBsyncBlazor.SharedScope(""));
+    }
+
+    private sealed class CapturingLoggerFactory(CapturingLogger logger) : ILoggerFactory
+    {
+        public ILogger CreateLogger(string categoryName) => logger;
+
+        public void AddProvider(ILoggerProvider provider) { }
+
+        public void Dispose() { }
+    }
+
     private sealed class FixedUser : AuthenticationStateProvider
     {
         public override Task<AuthenticationState> GetAuthenticationStateAsync() =>

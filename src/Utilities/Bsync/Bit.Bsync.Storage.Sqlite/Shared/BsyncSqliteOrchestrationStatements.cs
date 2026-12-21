@@ -3,7 +3,7 @@
 namespace Bit.Bsync;
 
 /// <summary>
-/// The orchestration store's tables (schema 1, independent of the document store's <c>PRAGMA user_version</c>) and
+/// The orchestration store's tables (schema 1, independent of the document store's schema version) and
 /// statements. Compiled into <c>Bit.Bsync.Storage.Sqlite</c> and, as a linked source file, into
 /// <c>Bit.Bsync.Storage.Bsqlite</c>. Parameters: <c>$account</c>, <c>$key</c>, <c>$revision</c>, <c>$payload</c>,
 /// <c>$expires</c>; pages <c>$prefix</c>, <c>$end</c>, <c>$after</c>, <c>$limit</c>.

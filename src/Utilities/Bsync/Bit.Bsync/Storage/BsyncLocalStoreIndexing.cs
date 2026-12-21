@@ -41,12 +41,19 @@ public static class BsyncLocalStoreIndexing
         return new BsyncIndexCursor(query.Index.KeyOf(document), document.Id);
     }
 
-    /// <summary>A stable signature of a set of indexes (names and versions), for detecting when stored keys must be rebuilt.</summary>
+    /// <summary>
+    /// A stable signature of a set of indexes (names and versions) and of the key encoding (<see cref="BsyncIndexKey"/>),
+    /// for detecting when stored keys must be rebuilt. Empty for no indexes.
+    /// </summary>
     public static string Signature<TDocument>(IEnumerable<BsyncIndex<TDocument>> indexes)
         where TDocument : class, IBsyncEntity
     {
         ArgumentNullException.ThrowIfNull(indexes);
-        return string.Join(";", indexes.Select(i => $"{i.Name}@{i.Version}").Order(StringComparer.Ordinal));
+        var set = string.Join(";", indexes.Select(i => $"{i.Name}@{i.Version}").Order(StringComparer.Ordinal));
+
+        // Keys of encoding 1 were stored without a marker, so any marker rebuilds them; '#' never occurs in an index name.
+        // No indexes, no keys: the signature stays empty.
+        return set.Length == 0 ? set : $"{set}#{BsyncIndexKey.Version}";
     }
 
     /// <summary>Throws when two indexes share a name.</summary>

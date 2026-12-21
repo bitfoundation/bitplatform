@@ -102,6 +102,47 @@ public sealed class BlobRouteTests : IDisposable
             inner.DeleteStaleAsync(sha256, storedBefore, cancellationToken);
 
         public Task<int> PurgePartialsAsync(DateTimeOffset before, CancellationToken cancellationToken = default) => inner.PurgePartialsAsync(before, cancellationToken);
+
+        public Task DiscardPartialAsync(string upload, CancellationToken cancellationToken = default) => inner.DiscardPartialAsync(upload, cancellationToken);
+    }
+
+    /// <summary>Counts the touches and existence checks the routes ask of the file store.</summary>
+    private sealed class CountingStore(BsyncFileSystemBlobStore inner) : IBsyncBlobStore
+    {
+        public int Touches;
+
+        public int Exists;
+
+        public Task<bool> ExistsAsync(string sha256, CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref Exists);
+            return inner.ExistsAsync(sha256, cancellationToken);
+        }
+
+        public Task<Stream?> OpenReadAsync(string sha256, CancellationToken cancellationToken = default) => inner.OpenReadAsync(sha256, cancellationToken);
+
+        public Task<long> GetReceivedAsync(string upload, CancellationToken cancellationToken = default) => inner.GetReceivedAsync(upload, cancellationToken);
+
+        public Task<long?> AppendAsync(string upload, long offset, Stream content, long limit, CancellationToken cancellationToken = default) =>
+            inner.AppendAsync(upload, offset, content, limit, cancellationToken);
+
+        public Task<bool> CompleteAsync(string upload, string sha256, CancellationToken cancellationToken = default) => inner.CompleteAsync(upload, sha256, cancellationToken);
+
+        public Task<long?> GetCompletedSizeAsync(string upload, string sha256, CancellationToken cancellationToken = default) => inner.GetCompletedSizeAsync(upload, sha256, cancellationToken);
+
+        public Task ForgetCompletedAsync(string upload, CancellationToken cancellationToken = default) => inner.ForgetCompletedAsync(upload, cancellationToken);
+
+        public IAsyncEnumerable<(string Sha256, DateTimeOffset Stored)> ListAsync(CancellationToken cancellationToken = default) => inner.ListAsync(cancellationToken);
+
+        public Task<bool> TouchAsync(string sha256, CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref Touches);
+            return inner.TouchAsync(sha256, cancellationToken);
+        }
+
+        public Task DeleteAsync(string sha256, CancellationToken cancellationToken = default) => inner.DeleteAsync(sha256, cancellationToken);
+
+        public Task<int> PurgePartialsAsync(DateTimeOffset before, CancellationToken cancellationToken = default) => inner.PurgePartialsAsync(before, cancellationToken);
     }
 
     private sealed class Host(WebApplication app, BsyncFileSystemBlobStore files, Access access) : IAsyncDisposable
@@ -126,7 +167,8 @@ public sealed class BlobRouteTests : IDisposable
     }
 
     private async Task<Host> StartAsync(bool presign = false, long maxSize = 200L * 1024 * 1024, bool requireProtocolHeader = false,
-        Func<BsyncCallContext, string, long, CancellationToken, ValueTask<bool>>? quota = null)
+        Func<BsyncCallContext, string, long, CancellationToken, ValueTask<bool>>? quota = null,
+        Func<BsyncFileSystemBlobStore, IBsyncBlobStore>? wrap = null, TimeProvider? time = null, int maxPartials = 64, long maxPartialBytes = 2L * 1024 * 1024 * 1024)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseTestServer();
@@ -139,12 +181,12 @@ public sealed class BlobRouteTests : IDisposable
         var files = new BsyncFileSystemBlobStore(Path.Combine(_root, "server"));
         var access = new Access();
         Host? host = null;
-        IBsyncBlobStore store = presign ? new PresigningStore(files) : files;
+        IBsyncBlobStore store = wrap?.Invoke(files) ?? (presign ? new PresigningStore(files) : files);
         app.MapBitBsyncBlobs(
                 store,
                 access,
-                new BsyncEndpointOptions { SupportedSchemas = new HashSet<string>(["blobs-v1"]), ResolveScope = http => http.User.FindFirst("tenant")?.Value },
-                new BsyncBlobEndpointOptions { MaxSize = maxSize, RequireProtocolHeader = requireProtocolHeader, AuthorizeUploadAsync = quota })
+                new BsyncEndpointOptions { SupportedSchemas = new HashSet<string>(["blobs-v1"]), ResolveScope = http => http.User.FindFirst("tenant")?.Value, TimeProvider = time ?? TimeProvider.System },
+                new BsyncBlobEndpointOptions { MaxSize = maxSize, RequireProtocolHeader = requireProtocolHeader, AuthorizeUploadAsync = quota, MaxPartialUploadsPerScope = maxPartials, MaxPartialBytesPerScope = maxPartialBytes })
             .RequireAuthorization();
         app.MapPut("/direct/{upload}", (RequestDelegate)(async http =>
         {
@@ -301,6 +343,162 @@ public sealed class BlobRouteTests : IDisposable
         Assert.Contains("blob-quota-exceeded", await append.Content.ReadAsStringAsync(), StringComparison.Ordinal);
         Assert.AreSequenceEqual([(long)content.Length], asked);
         Assert.IsEmpty(Directory.EnumerateFiles(Path.Combine(_root, "server", "uploads"), "*.part"));
+    }
+
+    [TestMethod(DisplayName = "B9: every chunk is asked about with the size the upload reaches, so later chunks cannot grow it past the quota")]
+    public async Task QuotaRefusesLaterAppendBeyondQuota()
+    {
+        var asked = new List<long>();
+        await using var host = await StartAsync(quota: (_, _, size, _) =>
+        {
+            lock (asked) asked.Add(size);
+            return ValueTask.FromResult(size <= 1000);
+        });
+        using var client = host.Client("team-1");
+        var sha256 = Sha(Content(100, 45));
+
+        using var first = await client.PutAsync($"sync/blobs/{sha256}/uploads/0", new ByteArrayContent(Content(1, 45)));
+        using var later = await client.PutAsync($"sync/blobs/{sha256}/uploads/1", new ByteArrayContent(Content(64 * 1024, 46)));
+
+        Assert.AreEqual(HttpStatusCode.OK, first.StatusCode);
+        Assert.AreEqual(HttpStatusCode.RequestEntityTooLarge, later.StatusCode);
+        Assert.Contains("blob-quota-exceeded", await later.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.AreSequenceEqual([1L, 1L + (64 * 1024)], asked);
+        Assert.AreEqual(1L, await host.Files.GetReceivedAsync(BsyncFileSystemBlobStore.UploadKey("team-1", sha256)));
+    }
+
+    /// <summary>An object store in memory over staged uploads (<see cref="BsyncStagedBlobStore"/>).</summary>
+    private sealed class MemoryStagedStore(BsyncFileSystemBlobStore staging) : BsyncStagedBlobStore(staging)
+    {
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte[]> _objects = new();
+
+        protected override async Task WriteAsync(string sha256, Stream content, CancellationToken cancellationToken)
+        {
+            using var copy = new MemoryStream();
+            await content.CopyToAsync(copy, cancellationToken);
+            _objects[sha256] = copy.ToArray();
+        }
+
+        public override Task<bool> ExistsAsync(string sha256, CancellationToken cancellationToken = default) => Task.FromResult(_objects.ContainsKey(sha256));
+
+        public override Task<Stream?> OpenReadAsync(string sha256, CancellationToken cancellationToken = default) =>
+            Task.FromResult<Stream?>(_objects.TryGetValue(sha256, out var bytes) ? new MemoryStream(bytes, writable: false) : null);
+
+        public override async IAsyncEnumerable<(string Sha256, DateTimeOffset Stored)> ListAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            await Task.CompletedTask;
+            foreach (var key in _objects.Keys)
+            {
+                yield return (key, DateTimeOffset.UtcNow);
+            }
+        }
+
+        public override Task DeleteAsync(string sha256, CancellationToken cancellationToken = default)
+        {
+            _objects.TryRemove(sha256, out _);
+            return Task.CompletedTask;
+        }
+    }
+
+    [TestMethod(DisplayName = "B9: a scope holds a bounded number of partial uploads and bytes in them; one more is refused with 429 blob-uploads-exceeded, other scopes and resumed uploads go on")]
+    [DataRow("files")]
+    [DataRow("staged")]
+    public async Task PartialUploadsAreBoundedPerScope(string kind)
+    {
+        await using var host = await StartAsync(wrap: kind == "staged" ? files => new MemoryStagedStore(files) : null, maxPartials: 2, maxPartialBytes: 1000);
+        using var client = host.Client("team-1");
+        var shas = Enumerable.Range(0, 4).Select(i => Sha(Content(10_000, 70 + i))).ToList();
+
+        // Two uploads left unfinished, by appending without starting and by starting.
+        using var first = await client.PutAsync($"sync/blobs/{shas[0]}/uploads/0", new ByteArrayContent(Content(300, 1)));
+        using var second = await client.PutAsync($"sync/blobs/{shas[1]}/uploads/0", new ByteArrayContent(Content(300, 2)));
+        using var thirdStart = await client.PostAsync($"sync/blobs/{shas[2]}/uploads?size=10", null);
+        using var thirdAppend = await client.PutAsync($"sync/blobs/{shas[2]}/uploads/0", new ByteArrayContent(Content(10, 3)));
+        using var resumedWithin = await client.PutAsync($"sync/blobs/{shas[0]}/uploads/300", new ByteArrayContent(Content(300, 4)));
+        using var resumedBeyond = await client.PutAsync($"sync/blobs/{shas[1]}/uploads/300", new ByteArrayContent(Content(200, 5)));
+        using var otherScope = await host.Client("team-2").PutAsync($"sync/blobs/{shas[3]}/uploads/0", new ByteArrayContent(Content(900, 6)));
+
+        Assert.AreEqual((HttpStatusCode.OK, HttpStatusCode.OK), (first.StatusCode, second.StatusCode));
+        foreach (var refused in new[] { thirdStart, thirdAppend, resumedBeyond })
+        {
+            Assert.AreEqual(HttpStatusCode.TooManyRequests, refused.StatusCode);
+            Assert.Contains("blob-uploads-exceeded", await refused.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+            Assert.IsNotNull(refused.Headers.RetryAfter);
+        }
+
+        Assert.AreEqual(HttpStatusCode.OK, resumedWithin.StatusCode); // 600 + 300 held of 1000
+        Assert.AreEqual(HttpStatusCode.OK, otherScope.StatusCode);
+        Assert.AreEqual(0L, await host.Files.GetReceivedAsync(BsyncFileSystemBlobStore.UploadKey("team-1", shas[2])));
+        Assert.AreEqual<(int, long)?>((2, 900L), await host.Files.GetPartialUsageAsync("team-1"));
+
+        // A finished upload frees its place.
+        await host.Files.DiscardPartialAsync(BsyncFileSystemBlobStore.UploadKey("team-1", shas[1]));
+        var cache = new BsyncFileBlobCache(Path.Combine(_root, "partials-cache"));
+        var blob = await cache.ImportAsync(new MemoryStream(Content(300, 7)));
+        await new BsyncHttpBlobTransfer(client, new() { DirectUploads = false }).UploadAsync(cache, blob.Sha256);
+        Assert.AreEqual<(int, long)?>((1, 600L), await host.Files.GetPartialUsageAsync("team-1"));
+    }
+
+    [TestMethod(DisplayName = "B9: a finish refused by the quota or the size limit discards the upload")]
+    [DataRow(false, false)]
+    [DataRow(true, false)]
+    [DataRow(true, true)]
+    public async Task RefusedFinishKeepsNoPartial(bool presign, bool tooLarge)
+    {
+        var finishing = false;
+        await using var host = await StartAsync(presign, maxSize: 1000, quota: (_, _, _, _) => ValueTask.FromResult(!finishing || tooLarge));
+        using var client = host.Client("team-1");
+        var content = Content(tooLarge ? 1500 : 900, 47);
+        var sha256 = Sha(content);
+        var upload = BsyncFileSystemBlobStore.UploadKey("team-1", sha256);
+        if (presign)
+        {
+            // A presigned upload's size is known only at finish: the store cannot limit it.
+            (await client.PostAsync($"sync/blobs/{sha256}/uploads?size=900", null)).EnsureSuccessStatusCode();
+            (await host.Anonymous().PutAsync($"direct/{upload}", new ByteArrayContent(content))).EnsureSuccessStatusCode();
+        }
+        else
+        {
+            (await client.PutAsync($"sync/blobs/{sha256}/uploads/0", new ByteArrayContent(content))).EnsureSuccessStatusCode();
+        }
+
+        Assert.AreEqual((long)content.Length, await host.Files.GetReceivedAsync(upload));
+        finishing = true;
+        using var finish = await client.PostAsync($"sync/blobs/{sha256}/uploads/finish", null);
+
+        Assert.AreEqual(HttpStatusCode.RequestEntityTooLarge, finish.StatusCode);
+        Assert.Contains(tooLarge ? "blob-too-large" : "blob-quota-exceeded", await finish.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.IsEmpty(Directory.EnumerateFiles(Path.Combine(_root, "server", "uploads"), "*.part"));
+        Assert.AreEqual(0, ObjectCount(_root));
+        Assert.AreEqual(0, host.Access.Recorded);
+    }
+
+    /// <summary>A fixed device key, for the chunked encrypted cache.</summary>
+    private sealed class FixedKeys : IBsyncLocalKeyProvider
+    {
+        public ValueTask<BsyncLocalKeyAccess> AcquireAsync(BsyncLocalKeyReference reference, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult(BsyncLocalKeyAccess.Available(reference, Enumerable.Repeat((byte)7, 32).ToArray()));
+    }
+
+    [TestMethod(DisplayName = "F1: a direct upload of chunked encrypted (v2) content succeeds and releases its reader")]
+    public async Task DirectUploadOfChunkedEncryptedContent()
+    {
+        await using var host = await StartAsync(presign: true);
+        var root = Path.Combine(_root, "chunked");
+        var metadata = new BsyncInMemoryOrchestrationStore();
+        var cache = new BsyncManagedBlobCache(
+            new BsyncChunkedEncryptedBlobCache(new BsyncBlobCacheChunkStore(new BsyncFileBlobCache(Path.Combine(root, "chunks"))), metadata,
+                new BsyncFileBlobCacheLock(Path.Combine(root, "operations")), new BsyncFileAccountResourceLock(Path.Combine(root, "lifetimes")), new FixedKeys(),
+                new(new BsyncAccountScope("tests", "local", "chunks"), "files", 1), new BsyncPlatformBlobEncryption()),
+            metadata, new BsyncFileBlobCacheLock(Path.Combine(root, "managed-locks")), 16_000_000, 16_000_000);
+        var content = Content(300_000, 48);
+        var blob = await cache.ImportAsync(new MemoryStream(content));
+
+        Assert.AreEqual((long)content.Length, await new BsyncHttpBlobTransfer(host.Client("team-1"), new() { DirectClient = host.Anonymous() }).UploadAsync(cache, blob.Sha256));
+
+        Assert.AreEqual(1, host.DirectPuts);
+        Assert.AreSequenceEqual(content, await (await host.Client("team-1").GetAsync($"sync/blobs/{blob.Sha256}?proxy=1")).Content.ReadAsByteArrayAsync());
+        Assert.IsEmpty((await cache.GetEntryAsync(blob.Sha256)).Owners, "The transfer disposes its reader asynchronously, releasing the pin.");
     }
 
     [TestMethod(DisplayName = "F1: empty content uploads, verifies and downloads like any other")]
@@ -736,6 +934,48 @@ public sealed class BlobRouteTests : IDisposable
 
         Assert.AreEqual((0, 0), collected);
         Assert.IsTrue(await host.Files.ExistsAsync(sha256));
+    }
+
+    [TestMethod(DisplayName = "F1: attaching held content again touches the object at most once per TouchInterval, so cheap requests cannot make the server copy it over and over")]
+    public async Task AttachingAgainTouchesAtMostOncePerInterval()
+    {
+        CountingStore? counting = null;
+        var time = new FakeTimeProvider(DateTimeOffset.UtcNow);
+        await using var host = await StartAsync(wrap: files => counting = new CountingStore(files), time: time);
+        using var client = host.Client("team-1");
+        var content = Content(3000, 86);
+        var (cache, sha256) = await CachedAsync("touch-bound", content);
+        await new BsyncHttpBlobTransfer(client, new() { DirectUploads = false }).UploadAsync(cache, sha256);
+
+        async Task<bool> StartAgainAsync()
+        {
+            using var start = await client.PostAsync($"sync/blobs/{sha256}/uploads?size={content.Length}", null);
+            using var status = System.Text.Json.JsonDocument.Parse(await start.Content.ReadAsStringAsync());
+            return status.RootElement.GetProperty("complete").GetBoolean();
+        }
+
+        // The scope holds the content: every start answers "complete", but only the first touches the object.
+        var first = counting!.Touches;
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.IsTrue(await StartAgainAsync());
+        }
+
+        using (var finish = await client.PostAsync($"sync/blobs/{sha256}/uploads/finish", null))
+        {
+            finish.EnsureSuccessStatusCode();
+        }
+
+        Assert.AreEqual(first + 1, counting.Touches);
+
+        // After the interval the next attachment touches it again, so the collector's grace period starts again.
+        time.Advance(new BsyncBlobEndpointOptions().TouchInterval);
+        Assert.IsTrue(await StartAgainAsync());
+        Assert.AreEqual(first + 2, counting.Touches);
+
+        // Within the interval the routes still notice that the content is gone, and ask for an upload.
+        await host.Files.DeleteAsync(sha256);
+        Assert.IsFalse(await StartAgainAsync());
     }
 
     [TestMethod(DisplayName = "F1: the file store deletes for the collector only content not stored again since the cutoff, also after the collector's last listing")]

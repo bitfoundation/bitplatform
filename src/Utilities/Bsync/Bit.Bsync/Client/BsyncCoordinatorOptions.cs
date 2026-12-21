@@ -31,7 +31,7 @@ public sealed class BsyncCoordinatorOptions
 
     /// <summary>
     /// Opens one hint stream for an account and the given collections, yielding the name of a collection whenever it
-    /// changed (for example <see cref="Bit.Bsync.BsyncHttpSyncHints.Multiplexed"/>). Throw <see cref="NotSupportedException"/>
+    /// changed (for example <see cref="Bit.Bsync.BsyncHttpSyncHints.Multiplexed(Func{string, HttpClient}, string, string)"/>). Throw <see cref="NotSupportedException"/>
     /// when the server has no such stream: sessions then listen on their own. <see langword="null"/>: no shared stream.
     /// </summary>
     public Func<string, IReadOnlyList<string>, CancellationToken, IAsyncEnumerable<string>>? Hints { get; init; }

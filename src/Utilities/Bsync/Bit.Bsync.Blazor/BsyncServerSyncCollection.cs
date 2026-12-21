@@ -30,10 +30,6 @@ namespace Bit.Bsync;
 public sealed class BsyncServerSyncCollection<TDocument> : IBsyncCollection<TDocument>, IDisposable
     where TDocument : class, IBsyncEntity
 {
-    /// <summary>The largest collection a query used to scan; no longer enforced (P15).</summary>
-    [Obsolete("No longer enforced: ordered and indexed queries keep only Skip + Limit documents in memory (P15).")]
-    public const int ScanLimit = 10_000;
-
     private readonly IBsyncAuthority<TDocument> _authority;
     private readonly IBsyncDocumentReader<TDocument> _reader;
     private readonly Func<CancellationToken, Task<BsyncCallContext>> _context;
@@ -148,7 +144,7 @@ public sealed class BsyncServerSyncCollection<TDocument> : IBsyncCollection<TDoc
     }
 
     /// <inheritdoc />
-    /// <remarks>Streams through the scope once without keeping it (P12, P15), so it has no <see cref="ScanLimit"/>.</remarks>
+    /// <remarks>Streams through the scope once without keeping it (P12, P15), so it has no scan limit.</remarks>
     public async Task<int> CountAsync(BsyncQuery<TDocument>? query = null, CancellationToken cancellationToken = default)
     {
         query ??= new BsyncQuery<TDocument>();

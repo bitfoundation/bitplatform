@@ -204,9 +204,9 @@ public sealed class EncryptedBlobCacheTests
     public async Task BoundsAndHashMismatchLeavePriorCompleteUsable()
     {
         var cache = Cache(maximum: 64); var blob = await cache.ImportAsync(new MemoryStream(Content));
-        await Assert.ThrowsExactlyAsync<IOException>(() => cache.ImportAsync(new MemoryStream(new byte[65])));
+        await Assert.ThrowsExactlyAsync<BsyncBlobCapacityException>(() => cache.ImportAsync(new MemoryStream(new byte[65])));
         await cache.AppendPartialAsync(blob.Sha256, new byte[64]);
-        await Assert.ThrowsExactlyAsync<IOException>(() => cache.AppendPartialAsync(blob.Sha256, new byte[1]));
+        await Assert.ThrowsExactlyAsync<BsyncBlobCapacityException>(() => cache.AppendPartialAsync(blob.Sha256, new byte[1]));
         Assert.AreEqual(64, await cache.PartialLengthAsync(blob.Sha256));
         Assert.IsFalse(await cache.CompletePartialAsync(blob.Sha256));
         Assert.AreEqual(0, await cache.PartialLengthAsync(blob.Sha256));
@@ -230,6 +230,34 @@ public sealed class EncryptedBlobCacheTests
         _keys.MinimumVersion = 2;
         Assert.AreEqual(4, await roomy.SizeAsync(blob.Sha256));
         Assert.AreEqual(32, await encrypted.GetStoredBytesAsync());
+    }
+
+    [TestMethod(DisplayName = "Content over the encrypted cache's size limit is refused as capacity before the managed cache reserves (and evicts) anything")]
+    public async Task OversizedImportIsRefusedBeforeEviction()
+    {
+        var encrypted = Cache(maximum: 100);
+        var managed = new BsyncManagedBlobCache(encrypted, _metadata, new BsyncFileBlobCacheLock(Path.Combine(_root, "managed-locks")), 200, 200);
+        var kept = await managed.ImportAsync(new MemoryStream(new byte[50])); // unpinned: evictable
+        Assert.AreEqual(78, await encrypted.GetStoredBytesAsync());
+
+        await Assert.ThrowsExactlyAsync<BsyncBlobCapacityException>(() => managed.ImportAsync(new MemoryStream(new byte[150])));
+
+        Assert.AreEqual(50, await managed.SizeAsync(kept.Sha256), "Nothing was evicted for content that can never fit.");
+        Assert.AreEqual(78, await encrypted.GetStoredBytesAsync());
+    }
+
+    [TestMethod(DisplayName = "The encrypted cache refuses content over its size limit as capacity, seekable or not")]
+    public async Task OversizedEncryptedImportIsCapacity()
+    {
+        var encrypted = Cache(maximum: 100);
+        await Assert.ThrowsExactlyAsync<BsyncBlobCapacityException>(() => encrypted.ImportAsync(new MemoryStream(new byte[101])));
+        await Assert.ThrowsExactlyAsync<BsyncBlobCapacityException>(() => encrypted.ImportAsync(new UnseekableStream(new byte[101])));
+        Assert.AreEqual(100, (await encrypted.ImportAsync(new UnseekableStream(new byte[100]))).Size);
+    }
+
+    private sealed class UnseekableStream(byte[] bytes) : MemoryStream(bytes, writable: false)
+    {
+        public override bool CanSeek => false;
     }
 
     [TestMethod]
@@ -278,6 +306,43 @@ public sealed class EncryptedBlobCacheTests
         (one[13], one[48]) = (one[48], one[13]);
         await Assert.ThrowsAsync<CryptographicException>(() => encryption.OpenAsync(key, one, new byte[] { 1 }).AsTask());
         await Assert.ThrowsAsync<CryptographicException>(() => encryption.OpenAsync(key, two, new byte[] { 2 }).AsTask());
+    }
+
+    [TestMethod(DisplayName = "A download over the memory limit ends its job as capacity-required before fetching a byte, and is not retried")]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task DownloadOverMemoryLimitFailsWithoutRetrying(bool managed)
+    {
+        var content = RandomNumberGenerator.GetBytes(100);
+        IBsyncBlobCache cache = managed
+            ? new BsyncManagedBlobCache(Cache(maximum: 64), _metadata, new BsyncFileBlobCacheLock(Path.Combine(_root, "managed-locks")), 10000, 10000)
+            : Cache(maximum: 64);
+        var handler = new ServingHandler(content);
+        using var http = new HttpClient(handler) { BaseAddress = new("https://blobs.test/") };
+        var time = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
+        var transfers = new BsyncBlobTransferManager(new BsyncInMemoryOrchestrationStore(time), cache, new BsyncHttpBlobTransfer(http), new() { TimeProvider = time });
+        await transfers.EnqueueAsync(Hash(content), content.Length, BsyncBlobTransferDirection.Download);
+
+        await transfers.DrainAsync(TimeSpan.FromSeconds(10));
+        time.Advance(TimeSpan.FromHours(1)); // past any retry delay
+        await transfers.DrainAsync(TimeSpan.FromSeconds(10));
+
+        var job = (await transfers.GetAsync(Hash(content), BsyncBlobTransferDirection.Download))!;
+        Assert.AreEqual(BsyncBlobTransferState.Failed, job.State);
+        Assert.AreEqual("capacity-required", job.ErrorCode);
+        Assert.AreEqual(1, job.Attempts);
+        Assert.AreEqual(0, handler.Requests);
+        Assert.AreEqual(0, await cache.PartialLengthAsync(Hash(content)));
+    }
+
+    private sealed class ServingHandler(byte[] content) : HttpMessageHandler
+    {
+        public int Requests;
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref Requests);
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new ByteArrayContent(content) });
+        }
     }
 
     private static async Task<byte[]> ReadAll(Stream stream) { using var output = new MemoryStream(); await stream.CopyToAsync(output); return output.ToArray(); }

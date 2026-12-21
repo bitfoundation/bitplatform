@@ -25,9 +25,11 @@ public sealed class BsyncClientBuilder
     // How many collections share each route prefix: collections under one prefix share a pull batch per account.
     private readonly Dictionary<string, int> _collectionsPerPrefix = new(StringComparer.Ordinal);
 
-    // C3: one batcher per account, shared by its collections, so their pulls and pushes go out together.
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, BsyncHttpPullBatch> _batches = new(StringComparer.Ordinal);
-    private Func<IServiceProvider, HttpClient>? _http;
+    // C3: one batcher per account and prefix, shared by its collections, so their pulls and pushes go out together. Held
+    // weakly: the transports that use a batcher keep it alive, and once every replica of an account closed (each user who
+    // ever signed in on a shared device would add one), its batcher is collected and its entry dropped. Guarded by itself.
+    private readonly Dictionary<string, WeakReference<BsyncHttpPullBatch>> _batches = new(StringComparer.Ordinal);
+    private Func<IServiceProvider, string, HttpClient>? _http;
     private IBsyncClientTransport? _transport;
     private Func<IServiceProvider, CancellationToken, Task<string>>? _account;
     private readonly List<IBsyncSessionFeature> _features = [];
@@ -38,7 +40,7 @@ public sealed class BsyncClientBuilder
     /// <summary>The container the collections are registered in.</summary>
     public IServiceCollection Services { get; }
 
-    /// <summary>The server's base address, set by <see cref="UseHttp"/> (<see langword="null"/> after <see cref="UseTransport"/>).</summary>
+    /// <summary>The server's base address, set by <see cref="UseHttp(Uri, Func{IServiceProvider, HttpClient}?)"/> (<see langword="null"/> after <see cref="UseTransport"/>).</summary>
     public Uri? Server { get; private set; }
 
     /// <summary>The replica storage, set by <see cref="UseStorage"/> or an extension such as <c>UseIndexedDb</c>.</summary>
@@ -52,12 +54,36 @@ public sealed class BsyncClientBuilder
     /// <c>MapBitBsyncCollections</c> under <c>sync/</c>). <paramref name="client"/> supplies the HTTP client, for example one
     /// that attaches credentials; by default one client with that base address is shared by every collection.
     /// </summary>
+    /// <remarks>
+    /// Every request names the account it replicates for in <see cref="HttpRequestMessage.Options"/>
+    /// (<see cref="BsyncHttpSyncTransportOptions.AccountOption"/>), so a handler shared by every account can attach that
+    /// account's credentials instead of the signed-in user's. With <see cref="UseAccount"/>, a request of an account that
+    /// is no longer signed in is refused before it is sent, and that account's replica is closed (I24).
+    /// </remarks>
     public BsyncClientBuilder UseHttp(Uri server, Func<IServiceProvider, HttpClient>? client = null)
     {
         ArgumentNullException.ThrowIfNull(server);
-        Server = server;
         HttpClient? shared = null;
-        _http = client ?? (_ => shared ??= new HttpClient { BaseAddress = server });
+        return UseHttpCore(server, client is null ? (_, _) => shared ??= new HttpClient { BaseAddress = server } : (services, _) => client(services));
+    }
+
+    /// <summary>
+    /// <see cref="UseHttp(Uri, Func{IServiceProvider, HttpClient}?)"/> with an HTTP client per account: <paramref name="client"/>
+    /// receives the account a collection replicates for (as <see cref="UseAccount"/> resolved it) and returns a client whose
+    /// credentials are that account's, so the previous account's work is never sent with the next account's credentials
+    /// (I24). It is asked again whenever a replica opens; it may return the same client for the same account.
+    /// </summary>
+    public BsyncClientBuilder UseHttp(Uri server, Func<IServiceProvider, string, HttpClient> client)
+    {
+        ArgumentNullException.ThrowIfNull(server);
+        ArgumentNullException.ThrowIfNull(client);
+        return UseHttpCore(server, client);
+    }
+
+    private BsyncClientBuilder UseHttpCore(Uri server, Func<IServiceProvider, string, HttpClient> client)
+    {
+        Server = server;
+        _http = client;
         _transport = null;
         return this;
     }
@@ -65,7 +91,7 @@ public sealed class BsyncClientBuilder
     /// <summary>
     /// Replicates through <paramref name="transport"/> instead of HTTP: an authority in the same process
     /// (<see cref="BsyncInProcessTransport{TDocument}"/>, for a desktop app with an embedded server or for tests) or a
-    /// protocol of your own. Replaces <see cref="UseHttp"/>; the collections' route prefixes do not apply.
+    /// protocol of your own. Replaces <see cref="UseHttp(Uri, Func{IServiceProvider, HttpClient}?)"/>; the collections' route prefixes do not apply.
     /// </summary>
     public BsyncClientBuilder UseTransport(IBsyncClientTransport transport)
     {
@@ -140,6 +166,11 @@ public sealed class BsyncClientBuilder
 
     /// <summary>
     /// Resolves the signed-in account; each account has its own replicas. Default: <c>"default"</c> (single-user apps).
+    /// It is also asked before every network request: a session still replicating an account that is no longer signed in
+    /// sends nothing more and closes its replica, whose pending work and sync-rule subscriptions wait for that account's next
+    /// sign-in (I24); its requests fail with <see cref="BsyncErrorCodes.AccountSwitched"/>. A resolver that throws fails the
+    /// request as transient (<see cref="BsyncErrorCodes.Unavailable"/>): nothing is sent, and the session retries. Finish a
+    /// signing-out account's upload before the resolver answers another account.
     /// </summary>
     public BsyncClientBuilder UseAccount(Func<IServiceProvider, CancellationToken, Task<string>> resolveAccount)
     {
@@ -227,25 +258,35 @@ public sealed class BsyncClientBuilder
                 var storage = Storage ?? throw new InvalidOperationException("Choose where replicas live (UseIndexedDb, UseSqlite or UseStorage).");
                 // C1: the transport pulls per sync-rule subscription when the app subscribes; otherwise it passes through.
                 var subscriptions = sp.GetRequiredService<BsyncSubscriptions<TDocument>>();
+                var resolveAccount = _account;
                 var options = new BsyncSessionOptions<TDocument>
                 {
                     Cloner = BsyncDocumentCloner.Json(documentType),
-                    CreateTransport = account => new BsyncSubscriptionTransport<TDocument>(
-                        custom is not null
+                    CreateTransport = account =>
+                    {
+                        var network = custom is not null
                             ? custom.Create(sp, collection, account, schema) ?? throw new InvalidOperationException($"{custom.GetType().Name}.Create returned null.")
                             : new BsyncHttpSyncTransport<TDocument>(
-                                http!(sp),
+                                http!(sp, account),
                                 new BsyncHttpSyncTransportOptions
                                 {
                                     Collection = name,
                                     SchemaId = schema,
                                     BasePath = prefix,
-                                    PullBatch = _collectionsPerPrefix[prefix] > 1 ? _batches.GetOrAdd(account + "\n" + prefix, _ => new BsyncHttpPullBatch(http!(sp), schema, prefix)) : null,
+                                    Account = account,
+                                    PullBatch = _collectionsPerPrefix[prefix] > 1 ? Batch(account + "\n" + prefix, () => new BsyncHttpPullBatch(http!(sp, account), schema, prefix) { Account = account }) : null,
                                 },
-                                types),
-                        subscriptions)
-                    {
-                        Account = account,
+                                types);
+                        IBsyncTransport<TDocument> transport = new BsyncSubscriptionTransport<TDocument>(network, subscriptions) { Account = account };
+                        if (resolveAccount is not null)
+                        {
+                            // I24: sessions switch account lazily; a stale one must never send with the next account's credentials.
+                            // The guard wraps the subscriptions too: its refusal is no server refusal of a subscription.
+                            transport = new BsyncAccountGuardTransport<TDocument>(transport, account, token => resolveAccount(sp, token),
+                                stale => sp.GetService<BsyncSession<TDocument>>()?.CloseInBackground(stale));
+                        }
+
+                        return transport;
                     },
                     OpenReplica = static (_, _) => throw new InvalidOperationException("The storage did not set OpenReplica."),
                     LiveHints = true,
@@ -262,6 +303,40 @@ public sealed class BsyncClientBuilder
             _account,
             _allowInWebHost));
         return this;
+    }
+
+    /// <summary>The batcher of <paramref name="key"/> (an account and a route prefix), created when no transport holds one.</summary>
+    internal BsyncHttpPullBatch Batch(string key, Func<BsyncHttpPullBatch> create)
+    {
+        lock (_batches)
+        {
+            if (_batches.TryGetValue(key, out var held) && held.TryGetTarget(out var batch))
+            {
+                return batch;
+            }
+
+            // Entries whose batcher was collected belong to accounts none of whose replicas is open any more.
+            foreach (var collected in _batches.Where(e => !e.Value.TryGetTarget(out _)).Select(e => e.Key).ToList())
+            {
+                _batches.Remove(collected);
+            }
+
+            batch = create();
+            _batches[key] = new WeakReference<BsyncHttpPullBatch>(batch);
+            return batch;
+        }
+    }
+
+    /// <summary>How many batchers the builder tracks (tests).</summary>
+    internal int BatchCount
+    {
+        get
+        {
+            lock (_batches)
+            {
+                return _batches.Count;
+            }
+        }
     }
 
     /// <summary>The schema id <c>AddCollection</c> uses when none is given: <c>"{name}-v1"</c>.</summary>

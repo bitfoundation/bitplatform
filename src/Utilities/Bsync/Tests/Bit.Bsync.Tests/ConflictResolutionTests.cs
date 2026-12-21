@@ -13,6 +13,41 @@ public sealed class ConflictResolutionTests : IDisposable
 
     public void Dispose() => _database.Dispose();
 
+    [TestMethod(DisplayName = "I04 I11: a conflict with the replica's own write is its acknowledgement; a counter is not incremented twice")]
+    public async Task ConflictWithOwnWriteIsAcknowledgement()
+    {
+        // The receipt of an applied write expired before its lost answer was retried: the resend conflicts with the very
+        // state it wrote. A three-way merge of that "conflict" would add the write's increment to itself.
+        var clone = BsyncDocumentCloner.Json(CardJsonContext.Default.Card);
+        var server = new BsyncInMemorySyncServer<Card>(new BsyncInMemorySyncServerOptions<Card>
+        {
+            Cloner = clone,
+            Fingerprint = BsyncDocumentCloner.JsonFingerprint(CardJsonContext.Default.Card),
+            PhysicalClock = new ManualClock(1_000),
+        });
+        var transport = new FaultyTransport<Card>(new BsyncInProcessTransport<Card>(server));
+        var counters = new BsyncThreeWayMergeOptions { Counters = new HashSet<string>(StringComparer.Ordinal) { "/Views" } };
+        var engine = new BsyncEngine<Card>(new BsyncInMemoryLocalStore<Card>(clone), transport, new BsyncHybridLogicalClock("client", new ManualClock(1_000)), clone,
+            new BsyncThreeWayMergeConflictHandler<Card>(CardJsonContext.Default.Card, options: counters));
+        await engine.WriteAsync(new Card { Id = "c1", Views = 10 });
+        await engine.SyncAsync();
+
+        await engine.WriteAsync(new Card { Id = "c1", Views = 11 });
+        transport.LoseResponses = 1;
+        await Assert.ThrowsExactlyAsync<InjectedFaultException>(() => engine.PushAsync());
+        var applied = server.GetVersion("c1");
+        Assert.AreEqual(2, server.PurgeReceipts(server.HighestVersion));
+
+        var retry = await engine.SyncAsync();
+
+        Assert.AreEqual((1, 0), (retry.Pushed, retry.Conflicts));
+        Assert.AreEqual(applied, server.GetVersion("c1")); // nothing written again
+        Assert.AreEqual(11, server.Snapshot().Single().Views);
+        var record = (await engine.GetAsync("c1"))!;
+        Assert.AreEqual((false, 11, applied), (record.IsDirty, record.Current.Views, record.BaseVersion));
+        Assert.IsNull(record.Conflict);
+    }
+
     [TestMethod(DisplayName = "I11: by default a conflict is kept: the replica shows the server state and keeps the local change")]
     public async Task DefaultKeepsConflict()
     {
@@ -38,6 +73,37 @@ public sealed class ConflictResolutionTests : IDisposable
         Assert.AreEqual("base", record.Conflict.Base!.Title);
         Assert.AreEqual("theirs", server.Get("n1").Title);
         Assert.ContainsSingle(await client.Engine.GetConflictsAsync());
+    }
+
+    [TestMethod(DisplayName = "I11: an edit of the server view that conflicts again while a conflict is kept keeps both local changes until a decision")]
+    public async Task RepeatedConflictKeepsEarlierLocalChange()
+    {
+        var server = InMemorySyncServerRef.Create();
+        var other = new TestReplica(server, "other");
+        var client = new TestReplica(server, "client"); // default policy and view: keep, show the server state
+        await other.Engine.WriteAsync(new Note { Id = "n1", Title = "base" });
+        await other.Engine.SyncAsync();
+        await client.Engine.SyncAsync();
+        await other.Engine.WriteAsync(new Note { Id = "n1", Title = "theirs" });
+        await other.Engine.SyncAsync();
+        await client.Engine.WriteAsync(new Note { Id = "n1", Title = "mine" });
+        await client.Engine.SyncAsync();
+        Assert.AreEqual("mine", (await client.RecordAsync("n1")).Conflict!.Local.Title);
+
+        // The user edits what the server view shows; someone else wins the race again.
+        await client.Engine.WriteAsync(new Note { Id = "n1", Title = "mine again" });
+        await other.Engine.WriteAsync(new Note { Id = "n1", Title = "theirs again" });
+        await other.Engine.SyncAsync();
+        Assert.AreEqual(1, (await client.Engine.PushAsync()).Conflicts);
+
+        var conflict = (await client.RecordAsync("n1")).Conflict!;
+        Assert.AreEqual("mine again", conflict.Local.Title);
+        Assert.AreEqual("theirs again", conflict.Server.Title);
+        Assert.AreEqual("mine", conflict.Earlier.Single().Title, "the undecided first change is not lost");
+        Assert.AreEqual("theirs again", server.Get("n1").Title);
+
+        Assert.IsTrue(await client.Engine.DiscardConflictAsync("n1"));
+        Assert.IsNull((await client.RecordAsync("n1")).Conflict);
     }
 
     [TestMethod(DisplayName = "I11 I19: resolving a kept conflict pushes the resolution against the latest server version; unrelated work never waits")]

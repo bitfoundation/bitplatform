@@ -40,11 +40,17 @@ public sealed class TasksSampleTests
         return new Uri($"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/");
     }
 
+    private readonly string _signingKey = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+
     private Task<WebApplication> StartServerAsync(Uri address, IReadOnlyDictionary<string, string>? settings = null) => TasksServer.BuildAsync([], builder =>
     {
         builder.WebHost.UseUrls(address.ToString());
         builder.Configuration["ConnectionStrings:Tasks"] = _database.ConnectionString;
         builder.Configuration["Tasks:BlobDirectory"] = Path.Combine(_data, "server-blobs");
+
+        // The sample issues development tokens only when asked to outside Development; one key for every restart of a test.
+        builder.Configuration["Tasks:DevelopmentTokens"] = "true";
+        builder.Configuration["Tasks:SigningKey"] = _signingKey;
         foreach (var (key, value) in settings ?? new Dictionary<string, string>())
         {
             builder.Configuration[key] = value;
@@ -724,5 +730,36 @@ public sealed class TasksSampleTests
 
         Assert.AreEqual(HttpStatusCode.Unauthorized, pull.StatusCode);
         Assert.AreEqual(HttpStatusCode.Unauthorized, api.StatusCode);
+    }
+
+    [TestMethod(DisplayName = "B5 A1: outside Development the sample issues no development tokens and needs a configured signing key")]
+    public async Task DevelopmentTokensOnlyInDevelopment()
+    {
+        void Production(WebApplicationBuilder builder, Uri? address, string? signingKey)
+        {
+            if (address is not null)
+            {
+                builder.WebHost.UseUrls(address.ToString());
+            }
+
+            builder.Environment.EnvironmentName = "Production";
+            builder.Configuration["ConnectionStrings:Tasks"] = _database.ConnectionString;
+            builder.Configuration["Tasks:BlobDirectory"] = Path.Combine(_data, "server-blobs");
+            builder.Configuration["Tasks:SigningKey"] = signingKey;
+            builder.Logging.ClearProviders();
+        }
+
+        // No key of its own: there is nothing to validate tokens with, so it does not start (no key shared by every copy).
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => TasksServer.BuildAsync([], builder => Production(builder, null, null)));
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => TasksServer.BuildAsync([], builder => Production(builder, null, "too-short")));
+
+        var address = FreeAddress();
+        await using var server = await TasksServer.BuildAsync([], builder => Production(builder, address, _signingKey));
+        await server.StartAsync();
+        using var http = new HttpClient { BaseAddress = address };
+        var token = await http.PostAsJsonAsync("api/token", new TokenRequest("mallory", "team-1"), TasksJson.Default.TokenRequest);
+
+        // The route is not mapped: the request reaches the client app's fallback page, not a token.
+        Assert.IsFalse(token.IsSuccessStatusCode && token.Content.Headers.ContentType?.MediaType == "application/json", $"{token.StatusCode} {token.Content.Headers.ContentType}");
     }
 }

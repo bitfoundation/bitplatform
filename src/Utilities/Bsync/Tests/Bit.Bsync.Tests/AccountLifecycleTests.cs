@@ -292,6 +292,62 @@ public sealed class AccountLifecycleTests
         Assert.IsEmpty(_stores);
     }
 
+    [TestMethod]
+    public async Task PendingWorkIsCountedInTheDeletedAccountsReplicaOnly()
+    {
+        await using var catalog = new BsyncInMemoryOrchestrationStore();
+        await using var coordinator = new BsyncCoordinator(new() { AccountCatalog = catalog });
+        await using var session = Session(coordinator, new ControlledTransport());
+        await coordinator.OpenAccountAsync(_alice);
+        await (await session.GetEngineAsync(_alice.StorageKey)).WriteAsync(new Note { Id = "unsynced" });
+
+        // The session switched to another account outside the coordinator: its counts are not Alice's.
+        await session.GetEngineAsync(_bob.StorageKey);
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => coordinator.GetPendingWorkAsync());
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => coordinator.DeleteAccountAsync(_alice));
+        Assert.IsNull(await catalog.ReadAsync("deleting/" + _alice.StorageKey));
+        Assert.HasCount(1, await _stores[_alice.StorageKey].QueryAsync());
+
+        // No replica open: Alice's own replica is read, so her unsynced write still refuses the deletion.
+        await session.StopAsync();
+        Assert.AreEqual(1, (await coordinator.GetPendingWorkAsync()).Pending);
+        Assert.IsFalse(await coordinator.DeleteAccountAsync(_alice));
+        Assert.HasCount(1, await _stores[_alice.StorageKey].QueryAsync());
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task RetriedDeletionLeavesAnotherOpenAccountOpen(bool resourceLock)
+    {
+        var directory = Directory.CreateTempSubdirectory("bsync-account-retry-").FullName;
+        try
+        {
+            await using var catalog = new BsyncInMemoryOrchestrationStore();
+            var fails = true;
+            await using var coordinator = new BsyncCoordinator(new()
+            {
+                AccountCatalog = catalog,
+                AccountResourceLock = resourceLock ? new BsyncFileAccountResourceLock(directory) : null,
+                AccountResources = [new("blobs", (_, _) => Task.CompletedTask, (_, _) => fails ? throw new IOException("simulated interruption") : Task.CompletedTask)],
+            });
+            await using var session = Session(coordinator, new ControlledTransport());
+            await coordinator.OpenAccountAsync(_alice);
+            await Assert.ThrowsExactlyAsync<IOException>(() => coordinator.DeleteAccountAsync(_alice, BsyncAccountDeletionPolicy.DiscardPending));
+            Assert.AreEqual(BsyncAccountOpenState.Opened, (await coordinator.OpenAccountAsync(_bob)).State);
+            await (await session.GetEngineAsync(_bob.StorageKey)).WriteAsync(new Note { Id = "bob" });
+
+            fails = false;
+            Assert.IsTrue(await coordinator.DeleteAccountAsync(_alice));
+
+            Assert.AreEqual(_bob, coordinator.Account);
+            Assert.AreEqual(_bob.StorageKey, session.Account);
+            Assert.AreEqual(1, (await coordinator.GetPendingWorkAsync()).Pending);
+            Assert.IsFalse(_stores.ContainsKey(_alice.StorageKey));
+        }
+        finally { Directory.Delete(directory, true); }
+    }
+
     private sealed class ControlledTransport : IBsyncTransport<Note>
     {
         public int Calls;

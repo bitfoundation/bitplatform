@@ -605,6 +605,84 @@ public sealed class IndexedDbBrowserTests
         Assert.AreEqual("0;300;250;0|250|100", result);
     }
 
+    [TestMethod(DisplayName = "D4 C5: IndexedDB purges tombstones and counts issues in the database, without reading a document")]
+    [DynamicData(nameof(Browsers))]
+    public async Task TombstonePurgeAndIssueCountReadNoDocument(string browser)
+    {
+        var (context, page) = await NewDeviceAsync(browser);
+        await using var _ = context;
+        var database = Unique("purge");
+
+        Assert.AreEqual("seeded", await page.CallAsync("TombstonePurgeChecks", database, true));
+
+        // Every stored document becomes unreadable: a purge or count that read the documents into .NET would fail.
+        var damaged = await page.Page.EvaluateAsync<int>(
+            """
+            async name => {
+              const done = r => new Promise((ok, fail) => { r.onsuccess = () => ok(r.result); r.onerror = () => fail(r.error); });
+              const db = await done(indexedDB.open(name));
+              const records = db.transaction("records", "readwrite").objectStore("records");
+              let count = 0;
+              for (const record of await done(records.getAll())) {
+                for (const field of ["current", "base", "pendingPayload", "observed", "conflictServer", "conflictLocal", "conflictBase"]) {
+                  if (typeof record[field] === "string") record[field] = "{damaged";
+                }
+                await done(records.put(record));
+                count++;
+              }
+              db.close();
+              return count;
+            }
+            """,
+            database);
+        Assert.AreEqual(4, damaged);
+
+        try
+        {
+            // The tombstone goes; one conflict and one rejection are counted; three live records remain.
+            Assert.AreEqual("1|1,1,0|3", await page.CallAsync("TombstonePurgeChecks", database, false));
+        }
+        finally
+        {
+            await page.Page.EvaluateAsync("name => new Promise(ok => { const r = indexedDB.deleteDatabase(name); r.onsuccess = r.onerror = r.onblocked = () => ok(); })", database);
+        }
+    }
+
+    [TestMethod(DisplayName = "D4: IndexedDB purges tombstones in bounded readwrite transactions, never one over the whole collection")]
+    [DynamicData(nameof(Browsers))]
+    public async Task TombstonePurgeRunsInPages(string browser)
+    {
+        var (context, page) = await NewDeviceAsync(browser);
+        await using var _ = context;
+        var database = Unique("purge-pages");
+
+        Assert.AreEqual("seeded", await page.CallAsync("TombstonePurgePages", database, 1200, true));
+
+        // Count the readwrite transactions over the records store that the purge opens.
+        await page.Page.EvaluateAsync(
+            """
+            () => {
+              const original = IDBDatabase.prototype.transaction;
+              window.__bsyncRecordWrites = 0;
+              IDBDatabase.prototype.transaction = function (stores, mode, options) {
+                const names = Array.isArray(stores) ? stores : [stores];
+                if (mode === "readwrite" && names.includes("records")) window.__bsyncRecordWrites++;
+                return original.call(this, stores, mode, options);
+              };
+            }
+            """);
+        try
+        {
+            // 1,203 records in pages of 500: three transactions. Dirty and newer tombstones and the live record stay.
+            Assert.AreEqual("1200|1|t-dirty,t-newer", await page.CallAsync("TombstonePurgePages", database, 0, false));
+            Assert.AreEqual(3, await page.Page.EvaluateAsync<int>("() => window.__bsyncRecordWrites"));
+        }
+        finally
+        {
+            await page.Page.EvaluateAsync("name => new Promise(ok => { const r = indexedDB.deleteDatabase(name); r.onsuccess = r.onerror = r.onblocked = () => ok(); })", database);
+        }
+    }
+
     [TestMethod(DisplayName = "ADR-018: IndexedDB keeps and uses index keys, falls back when another writer makes them unusable, and rebuilds on the next open")]
     [DynamicData(nameof(Browsers))]
     public async Task IndexLifecycle(string browser)

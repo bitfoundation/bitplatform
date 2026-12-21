@@ -1,7 +1,10 @@
 ﻿using System.Diagnostics;
 using System.Diagnostics.Metrics;
+using System.Globalization;
+using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
@@ -158,11 +161,20 @@ public static class BsyncEndpoints
             options.WarnIfShared(logger, $"{prefix.Trim('/')}/collections/{collection}");
         }
 
-        Func<BsyncCallContext, BsyncPullRequest, CancellationToken, Task<BsyncPullResult<TDocument>>> pull = multiplexedHints
+        // C1: hint streams of a collection with sync rules listen for the subscriptions they name. A pull that advertises
+        // rules advertises that too when the authority resolves subscriptions for hints (an authority without rules answers
+        // null; asking with no subscriptions calls no application code).
+        var rulesNotifier = options.Hints ? authority as IBsyncCommitNotifier : null;
+        string[] grouped = [.. multiplexedHints ? GroupFeatures(options) : []];
+        Func<BsyncCallContext, BsyncPullRequest, CancellationToken, Task<BsyncPullResult<TDocument>>> pull = grouped.Length > 0 || rulesNotifier is not null
             ? async (context, request, cancellationToken) =>
             {
                 var result = await authority.PullAsync(context, request, cancellationToken).ConfigureAwait(false);
-                return result with { Features = [.. result.Features ?? [], .. GroupFeatures(options)] };
+                var hintSubscriptions = rulesNotifier is not null && result.Features?.Contains(BsyncFeatures.Rules, StringComparer.Ordinal) == true
+                    && rulesNotifier.HintPrincipals(context, []) is not null;
+                return grouped.Length == 0 && !hintSubscriptions
+                    ? result
+                    : result with { Features = [.. result.Features ?? [], .. grouped, .. hintSubscriptions ? [BsyncFeatures.HintSubscriptions] : Array.Empty<string>()] };
             }
         : authority.PullAsync;
         if (options.ReplicaAudit is { } audit)
@@ -353,6 +365,9 @@ public static class BsyncEndpoints
 
         if (options.Hints && authority is IBsyncCommitNotifier notifier)
         {
+            // P3: CanRead cannot be applied per stream, so hints reveal write timing to the whole scope.
+            BsyncHintSubscriptions.Warn(notifier, caller: null, options, logger, collection);
+
             var hintsSite = new Site(collection, "hints", logger);
             group.MapGet("hints", (RequestDelegate)(context => HintsAsync(context, hintsSite, options, notifier)));
         }
@@ -434,9 +449,6 @@ public static class BsyncEndpoints
         }
     }
 
-    /// <summary>How often an idle hint stream sends a keep-alive comment.</summary>
-    public static TimeSpan HintKeepAlive { get; set; } = TimeSpan.FromSeconds(15);
-
     /// <summary>Where a request arrived, for logs and metrics.</summary>
     internal sealed record Site(string Collection, string Endpoint, ILogger Logger)
     {
@@ -461,7 +473,9 @@ public static class BsyncEndpoints
 
     /// <summary>
     /// Server-Sent Events: <c>event: resync</c> once on connect (so nothing committed between the client's last pull
-    /// and the subscription is missed) and after every commit in the caller's scope. Carries no document ids.
+    /// and the subscription is missed) and after every commit in the caller's scope. Carries no document ids. With sync
+    /// rules, <c>?subscriptions=[...]</c> names the replica's subscriptions (feature <c>hint-subscriptions</c>): only commits
+    /// that touched a bucket the caller may hold of those wake the stream.
     /// </summary>
     private static async Task HintsAsync(HttpContext http, Site site, BsyncEndpointOptions options, IBsyncCommitNotifier notifier)
     {
@@ -471,16 +485,47 @@ public static class BsyncEndpoints
             return;
         }
 
-        site.Count(Ok);
-        var signal = System.Threading.Channels.Channel.CreateBounded<bool>(
-            new System.Threading.Channels.BoundedChannelOptions(1) { FullMode = System.Threading.Channels.BoundedChannelFullMode.DropWrite });
+        var named = BsyncHintSubscriptions.FromQuery(QueryValue(http, BsyncHintSubscriptions.Parameter), out var problem);
+        if (problem is not null)
+        {
+            await ProblemAsync(http, site, StatusCodes.Status400BadRequest, BsyncErrorCodes.InvalidRequest, problem);
+            return;
+        }
 
-        // P3: only commits of this caller's scope reach this stream.
-        var subscription = BsyncHintHub.For(notifier).Subscribe(scope, notifier.HintPrincipal(new BsyncCallContext(http.User, scope)), () => signal.Writer.TryWrite(true));
-        HintSubscribers.Add(1, new KeyValuePair<string, object?>("bsync.collection", site.Collection));
-        using var lifetime = StreamLifetime(http, options);
+        if (await OpenStreamAsync(http, site, options, scope) is not { } caller)
+        {
+            return;
+        }
+
+        // From here on the slot is given back however the stream ends, also when the application's code (the
+        // authority's principals or subscriptions) throws while the stream is set up.
+        IDisposable? subscription = null;
+        var counted = false;
+        var recheck = new BsyncStreamRecheck(options.TimeProvider);
         try
         {
+            var signal = System.Threading.Channels.Channel.CreateBounded<bool>(
+                new System.Threading.Channels.BoundedChannelOptions(1) { FullMode = System.Threading.Channels.BoundedChannelFullMode.DropWrite });
+
+            // P3: only commits of this caller's scope reach this stream, and with read membership or sync rules only those
+            // that touched the caller's principal or the buckets of its subscriptions.
+            var context = new BsyncCallContext(http.User, scope);
+            IReadOnlyCollection<string>? listening;
+            try
+            {
+                listening = BsyncHintSubscriptions.Listen(notifier, context, named, options, site.Logger, site.Collection);
+                subscription = BsyncHintHub.For(notifier).Subscribe(scope, listening, () => signal.Writer.TryWrite(true));
+            }
+            catch (Exception error) when (!http.RequestAborted.IsCancellationRequested)
+            {
+                await StreamSetupFailedAsync(http, site, error);
+                return;
+            }
+
+            site.Count(Ok);
+            HintSubscribers.Add(1, new KeyValuePair<string, object?>("bsync.collection", site.Collection));
+            counted = true;
+            using var lifetime = StreamLifetime(http, options);
             http.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering();
             http.Response.StatusCode = StatusCodes.Status200OK;
             http.Response.ContentType = "text/event-stream";
@@ -491,11 +536,16 @@ public static class BsyncEndpoints
             while (!aborted.IsCancellationRequested)
             {
                 using var keepAlive = CancellationTokenSource.CreateLinkedTokenSource(aborted);
-                keepAlive.CancelAfter(HintKeepAlive);
+                keepAlive.CancelAfter(options.HintKeepAlive);
                 string message;
                 try
                 {
                     await signal.Reader.ReadAsync(keepAlive.Token);
+                    if (!await recheck.StillListensAsync(() => StillAuthorized(http, options, scope) && BsyncHintSubscriptions.Unchanged(notifier, context, named, listening), aborted))
+                    {
+                        break;
+                    }
+
                     message = "event: resync\ndata: {}\n\n";
                 }
                 catch (OperationCanceledException) when (!aborted.IsCancellationRequested)
@@ -513,21 +563,132 @@ public static class BsyncEndpoints
         }
         finally
         {
-            subscription.Dispose();
-            HintSubscribers.Add(-1, new KeyValuePair<string, object?>("bsync.collection", site.Collection));
+            subscription?.Dispose();
+            options.CloseStream(caller);
+            if (counted)
+            {
+                HintSubscribers.Add(-1, new KeyValuePair<string, object?>("bsync.collection", site.Collection));
+            }
         }
     }
 
-    /// <summary>Ends with the request, or when the stream reached <see cref="BsyncEndpointOptions.MaxHintStreamLifetime"/> (P3).</summary>
+    /// <summary>
+    /// Answers a stream whose setup failed in the application's code (the authority's principals or subscriptions, its
+    /// commit event) as the authority's own failures are answered: logged, and a retryable <c>503 unavailable</c>.
+    /// </summary>
+    private static Task StreamSetupFailedAsync(HttpContext http, Site site, Exception error)
+    {
+        BsyncServerLog.AuthorityFailed(site.Logger, site.Collection, site.Endpoint, error);
+        return ProblemAsync(http, site, StatusCodes.Status503ServiceUnavailable, BsyncErrorCodes.Unavailable, "The server could not open the stream; try again later.");
+    }
+
+    /// <summary>The single value of query parameter <paramref name="name"/>, or null when absent; several values read as malformed.</summary>
+    private static string? QueryValue(HttpContext http, string name) =>
+        http.Request.Query.TryGetValue(name, out var values) ? (values.Count == 1 ? values[0] : string.Empty) : null;
+
+    /// <summary>
+    /// Ends with the request, when the stream reached <see cref="BsyncEndpointOptions.MaxHintStreamLifetime"/> (P3), or when
+    /// the caller's authentication ticket expires, so no stream outlives the credentials it was opened with.
+    /// </summary>
     private static CancellationTokenSource StreamLifetime(HttpContext http, BsyncEndpointOptions options)
     {
         var lifetime = CancellationTokenSource.CreateLinkedTokenSource(http.RequestAborted);
-        if (options.MaxHintStreamLifetime != Timeout.InfiniteTimeSpan)
+        var limit = options.MaxHintStreamLifetime;
+        if (TicketExpiry(http) is { } expires)
         {
-            lifetime.CancelAfter(options.MaxHintStreamLifetime);
+            var left = expires - options.TimeProvider.GetUtcNow();
+            left = left < TimeSpan.Zero ? TimeSpan.Zero : left;
+            limit = limit == Timeout.InfiniteTimeSpan || left < limit ? left : limit;
+        }
+
+        // A timer cannot wait longer than about 49 days; a stream that may live longer is ended by its client or host.
+        if (limit != Timeout.InfiniteTimeSpan && limit.TotalMilliseconds <= MaxTimer)
+        {
+            lifetime.CancelAfter(limit);
         }
 
         return lifetime;
+    }
+
+    /// <summary>The longest delay <see cref="CancellationTokenSource.CancelAfter(TimeSpan)"/> accepts, in milliseconds.</summary>
+    private const double MaxTimer = uint.MaxValue - 1d;
+
+    /// <summary>
+    /// When the caller's credentials expire: the authentication ticket's <c>ExpiresUtc</c> (cookie and JWT bearer
+    /// authentication set it), else a numeric <c>exp</c> claim (seconds since 1970), else unknown.
+    /// </summary>
+    private static DateTimeOffset? TicketExpiry(HttpContext http)
+    {
+        if (http.Features.Get<IAuthenticateResultFeature>()?.AuthenticateResult?.Properties?.ExpiresUtc is { } expires)
+        {
+            return expires;
+        }
+
+        return http.User.FindFirst("exp")?.Value is { } exp
+            && long.TryParse(exp, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds)
+            && seconds <= DateTimeOffset.MaxValue.ToUnixTimeSeconds()
+                ? DateTimeOffset.FromUnixTimeSeconds(seconds)
+                : null;
+    }
+
+    /// <summary>
+    /// Whether the caller still resolves to the scope its stream was opened in. Asked at each commit before anything is
+    /// sent, so a resolver that reads current state (a membership table, a revocation list) ends the stream of a caller it
+    /// no longer admits; a resolver that fails ends it too.
+    /// </summary>
+    private static bool StillAuthorized(HttpContext http, BsyncEndpointOptions options, string scope)
+    {
+        try
+        {
+            return options.Admits(http) && string.Equals(options.ResolveScope(http), scope, StringComparison.Ordinal);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>How long a caller refused for holding too many streams waits before it tries again.</summary>
+    private static readonly TimeSpan StreamRetryAfter = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Takes one of the caller's <see cref="BsyncEndpointOptions.MaxStreamsPerCaller"/> stream slots and returns its key, or
+    /// answers <c>429 rate-limited</c> and returns null. The caller is the scope and the user (see <see cref="CallerKey"/>).
+    /// </summary>
+    private static async Task<string?> OpenStreamAsync(HttpContext http, Site site, BsyncEndpointOptions options, string scope)
+    {
+        var caller = scope + "\n" + CallerKey(http);
+        if (options.TryOpenStream(caller))
+        {
+            return caller;
+        }
+
+        await ProblemAsync(http, site, StatusCodes.Status429TooManyRequests, BsyncErrorCodes.RateLimited, "Too many open streams for this caller; close one or try again later.", StreamRetryAfter);
+        return null;
+    }
+
+    /// <summary>
+    /// Who holds a stream, within its scope: the user's name identifier or <c>sub</c> claim, else its name; for a caller
+    /// without any of them (anonymous, or a principal that names no user) its remote address; and for a caller without
+    /// that either (a test host, a Unix socket) its connection, so callers that cannot be told apart never share one
+    /// budget of streams. Behind a reverse proxy the remote address is the proxy's unless the forwarded headers middleware
+    /// (<c>UseForwardedHeaders</c>) restores the client's, which anonymous streams need to be counted per client.
+    /// </summary>
+    private static string CallerKey(HttpContext http)
+    {
+        var user = http.User;
+        if (user.Identity?.IsAuthenticated == true
+            && (user.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? user.FindFirst("sub")?.Value ?? user.Identity.Name) is { Length: > 0 } id)
+        {
+            return "user:" + id;
+        }
+
+        if (http.Connection.RemoteIpAddress is { } address)
+        {
+            return "address:" + address;
+        }
+
+        return "connection:" + (string.IsNullOrEmpty(http.Connection.Id) ? Guid.NewGuid().ToString("N") : http.Connection.Id);
     }
 
     /// <summary>
@@ -549,30 +710,62 @@ public static class BsyncEndpoints
             .Where(notifiers.ContainsKey)
             .Distinct(StringComparer.Ordinal)
             .ToList();
-        site.Count(Ok);
-
-        // P3: a bounded wake-up plus the set of collections due, so a burst of commits never queues without limit; each
-        // collection subscribes once for this caller's scope.
-        var wake = System.Threading.Channels.Channel.CreateBounded<bool>(
-            new System.Threading.Channels.BoundedChannelOptions(1) { FullMode = System.Threading.Channels.BoundedChannelFullMode.DropWrite });
-        var due = new HashSet<string>(StringComparer.Ordinal);
-        void Signal(string collection)
+        var named = BsyncHintSubscriptions.PerCollectionFromQuery(QueryValue(http, BsyncHintSubscriptions.Parameter), out var problem);
+        if (problem is not null)
         {
-            lock (due)
-            {
-                due.Add(collection);
-            }
-
-            wake.Writer.TryWrite(true);
+            await ProblemAsync(http, site, StatusCodes.Status400BadRequest, BsyncErrorCodes.InvalidRequest, problem);
+            return;
         }
 
-        var subscriptions = requested
-            .Select(collection => BsyncHintHub.For(notifiers[collection]).Subscribe(scope, notifiers[collection].HintPrincipal(new BsyncCallContext(http.User, scope)), () => Signal(collection)))
-            .ToList();
-        HintSubscribers.Add(1, new KeyValuePair<string, object?>("bsync.collection", site.Collection));
-        using var lifetime = StreamLifetime(http, options);
+        if (await OpenStreamAsync(http, site, options, scope) is not { } caller)
+        {
+            return;
+        }
+
+        // From here on the slot is given back however the stream ends (see HintsAsync).
+        var subscriptions = new List<IDisposable>();
+        var counted = false;
         try
         {
+            // P3: a bounded wake-up plus the set of collections due, so a burst of commits never queues without limit; each
+            // collection subscribes once for this caller's scope.
+            var wake = System.Threading.Channels.Channel.CreateBounded<bool>(
+                new System.Threading.Channels.BoundedChannelOptions(1) { FullMode = System.Threading.Channels.BoundedChannelFullMode.DropWrite });
+            var due = new HashSet<string>(StringComparer.Ordinal);
+            void Signal(string collection)
+            {
+                lock (due)
+                {
+                    due.Add(collection);
+                }
+
+                wake.Writer.TryWrite(true);
+            }
+
+            var context = new BsyncCallContext(http.User, scope);
+            List<(string Collection, IReadOnlyCollection<BsyncSubscription>? Named, IReadOnlyCollection<string>? Principals)> listening;
+            try
+            {
+                listening = requested
+                    .Select(collection => (Collection: collection, Named: (IReadOnlyCollection<BsyncSubscription>?)named?.GetValueOrDefault(collection)))
+                    .Select(c => (c.Collection, c.Named, Principals: BsyncHintSubscriptions.Listen(notifiers[c.Collection], context, c.Named, options, site.Logger, c.Collection)))
+                    .ToList();
+                foreach (var c in listening)
+                {
+                    subscriptions.Add(BsyncHintHub.For(notifiers[c.Collection]).Subscribe(scope, c.Principals, () => Signal(c.Collection)));
+                }
+            }
+            catch (Exception error) when (!http.RequestAborted.IsCancellationRequested)
+            {
+                await StreamSetupFailedAsync(http, site, error);
+                return;
+            }
+
+            var recheck = new BsyncStreamRecheck(options.TimeProvider);
+            site.Count(Ok);
+            HintSubscribers.Add(1, new KeyValuePair<string, object?>("bsync.collection", site.Collection));
+            counted = true;
+            using var lifetime = StreamLifetime(http, options);
             http.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering();
             http.Response.StatusCode = StatusCodes.Status200OK;
             http.Response.ContentType = "text/event-stream";
@@ -586,12 +779,18 @@ public static class BsyncEndpoints
             while (!aborted.IsCancellationRequested)
             {
                 using var keepAlive = CancellationTokenSource.CreateLinkedTokenSource(aborted);
-                keepAlive.CancelAfter(HintKeepAlive);
+                keepAlive.CancelAfter(options.HintKeepAlive);
                 var message = new System.Text.StringBuilder();
                 try
                 {
                     // Coalesce: one event per collection however many commits arrived meanwhile.
                     await wake.Reader.ReadAsync(keepAlive.Token);
+                    if (!await recheck.StillListensAsync(() => StillAuthorized(http, options, scope)
+                        && listening.TrueForAll(c => BsyncHintSubscriptions.Unchanged(notifiers[c.Collection], context, c.Named, c.Principals)), aborted))
+                    {
+                        break;
+                    }
+
                     lock (due)
                     {
                         foreach (var collection in due)
@@ -622,7 +821,11 @@ public static class BsyncEndpoints
                 subscription.Dispose();
             }
 
-            HintSubscribers.Add(-1, new KeyValuePair<string, object?>("bsync.collection", site.Collection));
+            options.CloseStream(caller);
+            if (counted)
+            {
+                HintSubscribers.Add(-1, new KeyValuePair<string, object?>("bsync.collection", site.Collection));
+            }
         }
     }
 
@@ -1027,31 +1230,39 @@ public static class BsyncEndpoints
             return;
         }
 
-        // Each collection's next request (null: hints only), in request order.
-        var requests = new List<(string Name, System.Text.Json.Nodes.JsonObject? Request)>();
+        // Each collection's next request (null: hints only), in request order: kept for the stream's lifetime as its compact
+        // UTF-8 form, which is passed to the collection's pull as it is.
+        var requests = new List<(string Name, JsonElement? Request)>();
         try
         {
             await using var body = new BsyncLimitedReadStream(http.Request.Body, options.MaxRequestBodyBytes);
-            var root = await System.Text.Json.Nodes.JsonNode.ParseAsync(body, cancellationToken: http.RequestAborted);
-            if (root?["collections"] is not System.Text.Json.Nodes.JsonObject requested)
+            using var document = await JsonDocument.ParseAsync(body, cancellationToken: http.RequestAborted);
+            if (document.RootElement.ValueKind != JsonValueKind.Object
+                || !document.RootElement.TryGetProperty("collections", out var requested) || requested.ValueKind != JsonValueKind.Object)
             {
                 await ProblemAsync(http, site, StatusCodes.Status400BadRequest, BsyncErrorCodes.InvalidRequest, "The stream request names no collections.");
                 return;
             }
 
-            // A6: names are known and no more than the group maps (JsonObject already refuses duplicates).
-            foreach (var (name, request) in requested)
+            // A6: names are unique, known and no more than the group maps.
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var entry in requested.EnumerateObject())
             {
-                if (!pulls.ContainsKey(name) || requests.Count == pulls.Count || request is not (null or System.Text.Json.Nodes.JsonObject))
+                if (!seen.Add(entry.Name) || !pulls.ContainsKey(entry.Name) || requests.Count == pulls.Count
+                    || entry.Value.ValueKind is not (JsonValueKind.Null or JsonValueKind.Object))
                 {
-                    await ProblemAsync(http, site, StatusCodes.Status400BadRequest, BsyncErrorCodes.InvalidRequest, $"The stream request names '{name}' badly.");
+                    await ProblemAsync(http, site, StatusCodes.Status400BadRequest, BsyncErrorCodes.InvalidRequest, $"The stream request names '{entry.Name}' badly.");
                     return;
                 }
 
-                requests.Add((name, (System.Text.Json.Nodes.JsonObject?)request?.DeepClone()));
+                // A request above MaxStreamRequestBytes is not kept for the stream: that collection gets hints, and its
+                // client pulls it as usual.
+                requests.Add((entry.Name, entry.Value.ValueKind == JsonValueKind.Null || System.Runtime.InteropServices.JsonMarshal.GetRawUtf8Value(entry.Value).Length > MaxStreamRequestBytes
+                    ? null
+                    : entry.Value.Clone()));
             }
         }
-        catch (Exception error) when (error is JsonException or ArgumentException or InvalidOperationException)
+        catch (JsonException)
         {
             await ProblemAsync(http, site, StatusCodes.Status400BadRequest, BsyncErrorCodes.InvalidRequest, "The request body is not a valid stream request.");
             return;
@@ -1062,31 +1273,57 @@ public static class BsyncEndpoints
             return;
         }
 
-        site.Count(Ok);
-
-        // P3: a bounded wake-up plus the set of collections due, as the multiplexed hint stream.
-        var wake = System.Threading.Channels.Channel.CreateBounded<bool>(
-            new System.Threading.Channels.BoundedChannelOptions(1) { FullMode = System.Threading.Channels.BoundedChannelFullMode.DropWrite });
-        var due = new HashSet<string>(StringComparer.Ordinal);
-        void Signal(string collection)
+        if (await OpenStreamAsync(http, site, options, scope) is not { } caller)
         {
-            lock (due)
-            {
-                due.Add(collection);
-            }
-
-            wake.Writer.TryWrite(true);
+            return;
         }
 
-        var context = new BsyncCallContext(http.User, scope);
-        var subscriptions = requests
-            .Where(r => notifiers.ContainsKey(r.Name))
-            .Select(r => BsyncHintHub.For(notifiers[r.Name]).Subscribe(scope, notifiers[r.Name].HintPrincipal(context), () => Signal(r.Name)))
-            .ToList();
-        HintSubscribers.Add(1, new KeyValuePair<string, object?>("bsync.collection", site.Collection));
-        using var lifetime = StreamLifetime(http, options);
+        // From here on the slot is given back however the stream ends (see HintsAsync).
+        var subscriptions = new List<IDisposable>();
+        var counted = false;
         try
         {
+            // P3: a bounded wake-up plus the set of collections due, as the multiplexed hint stream.
+            var wake = System.Threading.Channels.Channel.CreateBounded<bool>(
+                new System.Threading.Channels.BoundedChannelOptions(1) { FullMode = System.Threading.Channels.BoundedChannelFullMode.DropWrite });
+            var due = new HashSet<string>(StringComparer.Ordinal);
+            void Signal(string collection)
+            {
+                lock (due)
+                {
+                    due.Add(collection);
+                }
+
+                wake.Writer.TryWrite(true);
+            }
+
+            // C1: a collection's pull request names the subscriptions its replica holds; with sync rules the stream listens for
+            // their buckets only. A collection named with null names none.
+            var context = new BsyncCallContext(http.User, scope);
+            List<(string Collection, IReadOnlyCollection<BsyncSubscription>? Named, IReadOnlyCollection<string>? Principals)> listening;
+            try
+            {
+                listening = requests
+                    .Where(r => notifiers.ContainsKey(r.Name))
+                    .Select(r => (Collection: r.Name, Named: r.Request is not { } request ? null : (IReadOnlyCollection<BsyncSubscription>?)BsyncHintSubscriptions.FromPullRequest(System.Text.Json.Nodes.JsonObject.Create(request)!)))
+                    .Select(c => (c.Collection, c.Named, Principals: BsyncHintSubscriptions.Listen(notifiers[c.Collection], context, c.Named, options, site.Logger, c.Collection)))
+                    .ToList();
+                foreach (var c in listening)
+                {
+                    subscriptions.Add(BsyncHintHub.For(notifiers[c.Collection]).Subscribe(scope, c.Principals, () => Signal(c.Collection)));
+                }
+            }
+            catch (Exception error) when (!http.RequestAborted.IsCancellationRequested)
+            {
+                await StreamSetupFailedAsync(http, site, error);
+                return;
+            }
+
+            var recheck = new BsyncStreamRecheck(options.TimeProvider);
+            site.Count(Ok);
+            HintSubscribers.Add(1, new KeyValuePair<string, object?>("bsync.collection", site.Collection));
+            counted = true;
+            using var lifetime = StreamLifetime(http, options);
             http.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering();
             http.Response.StatusCode = StatusCodes.Status200OK;
             http.Response.ContentType = "text/event-stream";
@@ -1101,11 +1338,19 @@ public static class BsyncEndpoints
             while (!aborted.IsCancellationRequested)
             {
                 using var keepAlive = CancellationTokenSource.CreateLinkedTokenSource(aborted);
-                keepAlive.CancelAfter(HintKeepAlive);
+                keepAlive.CancelAfter(options.HintKeepAlive);
                 List<string> ready;
                 try
                 {
                     await wake.Reader.ReadAsync(keepAlive.Token);
+                    if (!await recheck.StillListensAsync(() => StillAuthorized(http, options, scope)
+                        && listening.TrueForAll(c => BsyncHintSubscriptions.Unchanged(notifiers[c.Collection], context, c.Named, c.Principals)), aborted))
+                    {
+                        // Revoked since the stream opened (or a subscription's bucket was lost or gained): no page goes out
+                        // with credentials the caller no longer has, and the client reconnects with what it holds now.
+                        break;
+                    }
+
                     lock (due)
                     {
                         ready = [.. due];
@@ -1127,7 +1372,7 @@ public static class BsyncEndpoints
                         continue;
                     }
 
-                    if (request is null)
+                    if (request is not { } current)
                     {
                         await http.Response.WriteAsync($"event: hint\ndata: {name}\n\n", aborted);
                         continue;
@@ -1135,13 +1380,8 @@ public static class BsyncEndpoints
 
                     for (var pages = 0; pages < MaxStreamPagesInARow; pages++)
                     {
-                        var since = request["checkpoint"]?.DeepClone();
-                        BatchPart part;
-                        using (var pullRequest = JsonDocument.Parse(request.ToJsonString()))
-                        {
-                            part = await pulls[name](context, pullRequest.RootElement, aborted);
-                        }
-
+                        JsonElement? since = current.TryGetProperty("checkpoint", out var checkpoint) ? checkpoint : null;
+                        var part = await pulls[name](context, current, aborted);
                         buffer.ResetWrittenCount();
                         await using (var writer = new Utf8JsonWriter(buffer))
                         {
@@ -1150,13 +1390,13 @@ public static class BsyncEndpoints
                             if (part.Status == StatusCodes.Status200OK)
                             {
                                 writer.WritePropertyName("since");
-                                if (since is null)
+                                if (since is { } from)
                                 {
-                                    writer.WriteNullValue();
+                                    from.WriteTo(writer);
                                 }
                                 else
                                 {
-                                    since.WriteTo(writer);
+                                    writer.WriteNullValue();
                                 }
 
                                 writer.WritePropertyName("result");
@@ -1185,7 +1425,8 @@ public static class BsyncEndpoints
                         var reader = new Utf8JsonReader(buffer.WrittenSpan);
                         using var page = JsonDocument.ParseValue(ref reader);
                         var result = page.RootElement.GetProperty("result");
-                        request["checkpoint"] = System.Text.Json.Nodes.JsonNode.Parse(result.GetProperty("checkpoint").GetRawText());
+                        current = WithCheckpoint(current, result.GetProperty("checkpoint"));
+                        requests[i] = (name, current);
                         if (!result.GetProperty("hasMore").GetBoolean())
                         {
                             break;
@@ -1213,8 +1454,58 @@ public static class BsyncEndpoints
                 subscription.Dispose();
             }
 
-            HintSubscribers.Add(-1, new KeyValuePair<string, object?>("bsync.collection", site.Collection));
+            options.CloseStream(caller);
+            if (counted)
+            {
+                HintSubscribers.Add(-1, new KeyValuePair<string, object?>("bsync.collection", site.Collection));
+            }
         }
+    }
+
+    /// <summary>
+    /// The largest pull request, in bytes of JSON, a page stream keeps for one collection (C2). A larger one is not kept for
+    /// the stream's lifetime: that collection gets hints, and its client pulls it with its own requests.
+    /// </summary>
+    internal const int MaxStreamRequestBytes = 64 * 1024;
+
+    /// <summary>A page stream's next request for a collection: <paramref name="request"/> continued from <paramref name="checkpoint"/>.</summary>
+    private static JsonElement WithCheckpoint(JsonElement request, JsonElement checkpoint)
+    {
+        var buffer = new System.Buffers.ArrayBufferWriter<byte>();
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartObject();
+            var written = false;
+            foreach (var member in request.EnumerateObject())
+            {
+                if (member.NameEquals("checkpoint"))
+                {
+                    if (written)
+                    {
+                        continue;
+                    }
+
+                    writer.WritePropertyName(member.Name);
+                    checkpoint.WriteTo(writer);
+                    written = true;
+                }
+                else
+                {
+                    member.WriteTo(writer);
+                }
+            }
+
+            if (!written)
+            {
+                writer.WritePropertyName("checkpoint");
+                checkpoint.WriteTo(writer);
+            }
+
+            writer.WriteEndObject();
+        }
+
+        using var document = JsonDocument.Parse(buffer.WrittenMemory);
+        return document.RootElement.Clone();
     }
 
     /// <summary>One collection's pull within a batch.</summary>

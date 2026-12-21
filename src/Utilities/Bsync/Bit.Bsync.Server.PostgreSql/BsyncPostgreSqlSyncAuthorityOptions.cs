@@ -40,6 +40,14 @@ public sealed class BsyncPostgreSqlSyncAuthorityOptions<TDocument>
     public Func<BsyncCallContext, string>? ScopeFingerprint { get; init; }
 
     /// <summary>Optional read authorization (pages skip unreadable documents; outcomes never reveal them).</summary>
+    /// <remarks>
+    /// This rule only filters, with or without read membership (<see cref="Readers"/> or <see cref="Rules"/>): the authority
+    /// cannot tell whether a caller it refuses ever held a document, so a document a write makes unreadable is never
+    /// removed from the replicas that pulled it before (a removal could name a document the caller never saw). Keep the
+    /// rule independent of content that can change; express readability that follows the content as <see cref="Readers"/>
+    /// or <see cref="Rules"/>, whose revocations are removals, and readability that follows the caller with
+    /// <see cref="ScopeFingerprint"/>.
+    /// </remarks>
     public Func<BsyncCallContext, TDocument, bool>? CanRead { get; init; }
 
     /// <summary>

@@ -156,7 +156,8 @@ builder.Services.AddBitBsyncServerServices(bsync =&gt; bsync
     .AddCollection&lt;LiveNote&gt;(<span class="s">"notes"</span>, LiveNotesJson.Default));
 
 <span class="c">// The same interface while a page is prerendered: the authority, called in-process.</span>
-builder.Services.AddServerSyncCollection&lt;LiveNote&gt;(sp =&gt; sp.GetRequiredService&lt;IBsyncAuthority&lt;LiveNote&gt;&gt;(), n =&gt; n.Clone());
+builder.Services.AddServerSyncCollection&lt;LiveNote&gt;(sp =&gt; sp.GetRequiredService&lt;IBsyncAuthority&lt;LiveNote&gt;&gt;(), n =&gt; n.Clone(),
+    BitBsyncBlazor.SharedScope(), allowAnonymous: <span class="k">true</span>);
 
 <span class="c">// ...</span>
 app.MapBitBsync(BsyncEndpointOptions.SharedScope(), allowAnonymous: <span class="k">true</span>);   <span class="c">// a public demo: one scope for everyone</span></pre>

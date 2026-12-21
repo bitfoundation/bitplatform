@@ -25,7 +25,8 @@ public sealed class SyncTestHost : IAsyncDisposable
         long maxRequestBodyBytes = 4 * 1024 * 1024,
         IReadOnlyCollection<string>? supportedSchemas = null,
         ILoggerProvider? logs = null,
-        IBsyncReplicaAudit? replicaAudit = null)
+        IBsyncReplicaAudit? replicaAudit = null,
+        TimeProvider? time = null)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseTestServer();
@@ -47,6 +48,7 @@ public sealed class SyncTestHost : IAsyncDisposable
             AllowAnonymous = !requireAuthentication,
             MaxRequestBodyBytes = maxRequestBodyBytes,
             ReplicaAudit = replicaAudit,
+            TimeProvider = time ?? TimeProvider.System,
         });
         if (requireAuthentication)
         {
@@ -73,6 +75,12 @@ public sealed class SyncTestHost : IAsyncDisposable
 
         return client;
     }
+
+    /// <summary>The server's base address, for a client built over <see cref="Handler"/>.</summary>
+    public Uri BaseAddress => _app.GetTestServer().BaseAddress;
+
+    /// <summary>A handler that reaches the server, to put under an application's own handlers.</summary>
+    public HttpMessageHandler Handler() => _app.GetTestServer().CreateHandler();
 
     public BsyncHttpSyncTransport<Note> Transport(string? user = null, string? tenant = null, TimeSpan? timeout = null, string schemaId = SchemaId) =>
         new(Client(user, tenant), new BsyncHttpSyncTransportOptions { Collection = "notes", SchemaId = schemaId, RequestTimeout = timeout ?? TimeSpan.FromSeconds(30) }, Json);

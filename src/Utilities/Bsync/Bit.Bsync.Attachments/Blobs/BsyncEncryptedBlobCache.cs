@@ -10,7 +10,7 @@ namespace Bit.Bsync;
 /// Uses a dedicated backing cache, account metadata and a shared physical lock namespace. Never access backing bytes directly.
 /// Plaintext exists in memory only; a read authenticates the entire object before exposing a seekable memory stream.
 /// </summary>
-public sealed class BsyncEncryptedBlobCache : IBsyncBlobCache, IBsyncBlobCacheInventory, IBsyncBlobCacheRotation, IBsyncBlobStorageOverhead
+public sealed class BsyncEncryptedBlobCache : IBsyncBlobCache, IBsyncBlobCacheInventory, IBsyncBlobCacheRotation, IBsyncBlobStorageOverhead, IBsyncBlobSizeLimit
 {
     private const string Prefix = "encrypted-blob/v1/";
     private const string GarbagePrefix = "encrypted-blob-gc/v1/";
@@ -38,6 +38,8 @@ public sealed class BsyncEncryptedBlobCache : IBsyncBlobCache, IBsyncBlobCacheIn
         if (backing is not IBsyncBlobCacheInventory) throw new ArgumentException("Backing cache must expose physical inventory.", nameof(backing));
         _backing = backing; _metadata = metadata; _locks = locks; _keys = keys; _writeKey = writeKey; _encryption = encryption; _maximum = maximumBlobBytes;
     }
+
+    long IBsyncBlobSizeLimit.MaximumBlobBytes => _maximum;
 
     /// <inheritdoc />
     public Task<long> GetStoredBytesAsync(CancellationToken cancellationToken = default) => ((IBsyncBlobCacheInventory)_backing).GetStoredBytesAsync(cancellationToken);
@@ -83,7 +85,8 @@ public sealed class BsyncEncryptedBlobCache : IBsyncBlobCache, IBsyncBlobCacheIn
         byte[]? next = null;
         try
         {
-            if ((long)previous.Length + bytes.Length > _maximum) throw new IOException("Encrypted blob exceeds its configured memory limit.");
+            // A capacity failure, not a transient IOException: transfers would otherwise retry, downloading again, forever.
+            if ((long)previous.Length + bytes.Length > _maximum) throw new BsyncBlobCapacityException();
             next = new byte[previous.Length + bytes.Length]; previous.CopyTo(next, 0); bytes.CopyTo(next.AsMemory(previous.Length));
             var part = await EncryptAsync(sha256, next, false, cancellationToken).ConfigureAwait(false);
             await CommitAsync(sha256, record, state with { Partial = part }, cancellationToken).ConfigureAwait(false);
@@ -136,7 +139,9 @@ public sealed class BsyncEncryptedBlobCache : IBsyncBlobCache, IBsyncBlobCacheIn
     internal async Task<(string Sha256, long Size)> ImportVerifiedAsync(Stream content, string? expectedHash, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(content);
-        var bytes = await ReadBoundedAsync(content, _maximum, cancellationToken).ConfigureAwait(false);
+        // A known length over the limit is refused before a byte is read.
+        if (content.CanSeek && content.Length - content.Position > _maximum) throw new BsyncBlobCapacityException();
+        var bytes = await ReadBoundedAsync(content, _maximum, plaintext: true, cancellationToken).ConfigureAwait(false);
         try
         {
             var hash = Hash(bytes);
@@ -210,7 +215,7 @@ public sealed class BsyncEncryptedBlobCache : IBsyncBlobCache, IBsyncBlobCacheIn
         await using var stream = await source.OpenReadAsync(sha256, cancellationToken).ConfigureAwait(false)
             ?? throw new FileNotFoundException("Migration source blob is missing.");
         // Check the announced identity before importing so a corrupt source cannot create an unrelated successful migration.
-        var bytes = await ReadBoundedAsync(stream, _maximum, cancellationToken).ConfigureAwait(false);
+        var bytes = await ReadBoundedAsync(stream, _maximum, plaintext: true, cancellationToken).ConfigureAwait(false);
         try
         {
             if (Hash(bytes) != sha256) throw new BsyncBlobCorruptedException("Migration source hash mismatch.");
@@ -281,7 +286,7 @@ public sealed class BsyncEncryptedBlobCache : IBsyncBlobCache, IBsyncBlobCacheIn
         var key = access.Key;
         await using var stream = await _backing.OpenReadAsync(part.CipherHash, ct).ConfigureAwait(false)
             ?? throw new BsyncBlobCorruptedException("Encrypted content is missing; preserve metadata for explicit recovery.");
-        var envelope = await ReadBoundedAsync(stream, checked(_maximum + 28), ct).ConfigureAwait(false);
+        var envelope = await ReadBoundedAsync(stream, checked(_maximum + 28), plaintext: false, ct).ConfigureAwait(false);
         if (envelope.Length != part.Length + 28 || Hash(envelope) != part.CipherHash) throw new CryptographicException("Encrypted blob length or digest mismatch.");
         var bytes = await _encryption.OpenAsync(key, envelope, Aad(hash, part, complete), ct).ConfigureAwait(false);
         if (bytes.Length != part.Length || (complete && Hash(bytes) != hash))
@@ -358,7 +363,12 @@ public sealed class BsyncEncryptedBlobCache : IBsyncBlobCache, IBsyncBlobCacheIn
             throw new ArgumentException("Expected lowercase SHA-256.", nameof(hash));
     }
 
-    private static async Task<byte[]> ReadBoundedAsync(Stream input, int maximum, CancellationToken ct)
+    /// <summary>
+    /// Reads at most <paramref name="maximum"/> bytes. More content than that is <see cref="BsyncBlobCapacityException"/> for
+    /// <paramref name="plaintext"/> (content larger than the cache holds, as a download of it is refused) and
+    /// <see cref="IOException"/> for stored ciphertext (which metadata bounds, so it is damaged).
+    /// </summary>
+    private static async Task<byte[]> ReadBoundedAsync(Stream input, int maximum, bool plaintext, CancellationToken ct)
     {
         using var buffer = new MemoryStream();
         var chunk = new byte[Math.Min(81920, maximum + 1)];
@@ -367,7 +377,7 @@ public sealed class BsyncEncryptedBlobCache : IBsyncBlobCache, IBsyncBlobCacheIn
             int count;
             while ((count = await input.ReadAsync(chunk.AsMemory(0, Math.Min(chunk.Length, maximum - checked((int)buffer.Length) + 1)), ct).ConfigureAwait(false)) != 0)
             {
-                if (buffer.Length + count > maximum) throw new IOException("Encrypted blob exceeds its configured memory limit.");
+                if (buffer.Length + count > maximum) throw plaintext ? new BsyncBlobCapacityException() : new IOException("Encrypted blob exceeds its configured memory limit.");
                 await buffer.WriteAsync(chunk.AsMemory(0, count), ct).ConfigureAwait(false);
             }
             return buffer.ToArray();

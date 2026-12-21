@@ -34,6 +34,10 @@ public sealed class BsyncInMemoryServerStorage : IBsyncServerStorage
 
         public string? HintPrincipal(BsyncCallContext caller) => collection.PrincipalKey?.Invoke(caller);
 
+        public IReadOnlyCollection<string>? HintPrincipals(BsyncCallContext caller, IReadOnlyCollection<BsyncSubscription> subscriptions) => collection.Rules?.ResolveHints(caller, subscriptions);
+
+        public bool HintsBypassReadFilter => collection.CanRead is not null && collection.PrincipalKey is null && collection.Rules is null;
+
         public string Epoch { get; } = "memory-" + Guid.NewGuid().ToString("N");
 
         public Task<IReadOnlyList<BsyncFeedState>> GetFeedStatesAsync(CancellationToken cancellationToken = default) =>

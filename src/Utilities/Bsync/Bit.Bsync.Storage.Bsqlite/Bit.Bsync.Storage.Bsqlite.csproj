@@ -19,7 +19,7 @@
 
   <ItemGroup>
     <!-- The SQLite store's schema, statements and record reader, compiled here too so both stores keep the same tables,
-         the same PRAGMA user_version and the same SQL. -->
+         the same schema version and the same SQL. -->
     <Compile Include="..\Bit.Bsync.Storage.Sqlite\Shared\*.cs" LinkBase="Shared" />
   </ItemGroup>
 

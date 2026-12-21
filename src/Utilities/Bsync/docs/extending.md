@@ -72,7 +72,9 @@ instance owns each replica and always replicates.
 The cheapest way to write the store is to start from the in-memory reference store (`BsyncInMemoryLocalStore<T>`) and the
 interface's default implementations: `QueryIndexAsync`, `CountIndexAsync`, `PrepareIndexAsync`, `CountLiveAsync`,
 `PurgeTombstonesAsync`, `CountIssuesAsync` and the paged `GetStaleAsync` all have correct defaults that read the
-collection; override them when your database can answer them directly.
+collection; override them when your database can answer them directly. Override `PurgeTombstonesAsync` too when several
+instances (tabs, processes) share the replica: the default lists tombstones and removes them in separate steps, so it can
+remove a record another instance re-created in between; check and remove in one transaction instead.
 
 **What to run.** Every case of `BsyncLocalStoreConformance` and, opened with `BsyncLocalStoreIndexConformance.Indexes`,
 every case of `BsyncLocalStoreIndexConformance`, against an empty store, in every runtime and backend the store runs in
@@ -102,6 +104,9 @@ the database with another one and check the neighbour is untouched (`BsqliteAcco
   transform that throws commits nothing. Transforms may run more than once (an optimistic store retries) and must not be
   handed the store's own objects.
 - **Independent copies.** Never hand out a document or record the store keeps; deserialize from your stored form, or clone.
+- **Keep every part of a record.** Persist all of it, including a kept conflict's `Earlier` (`BsyncConflict.Earlier`,
+  the undecided local changes of earlier conflicts, oldest first): a store that drops it loses changes the user never
+  decided on. Add a field for each new member when you upgrade Bsync; the local store suite checks the round trip.
 - **No reflection.** Serialize documents with `BsyncCollection<T>.DocumentType` (a source-generated `JsonTypeInfo<T>`),
   so the store is trim and AOT safe.
 - **Identity.** Each account's replica has its own identity; it is created with the replica and deleted with it. A replica
@@ -256,7 +261,8 @@ download, a finish repeated after a failure, a hash mismatch, the collector.
 objects with `ObjectKey` only (lowercase hexadecimal SHA-256), never with anything a client sent. A write that fails must
 leave the upload staged so the next finish writes it once. `TouchAsync` (a scope attaching content it already holds) reads the
 object and writes it again by default: override `RefreshAsync`, or `TouchAsync` itself, when the store can refresh an
-object's time without the bytes. Override `DeleteStaleAsync` when the store can check an object's time and delete it in one
+object's time without the bytes. The routes call it at most once per `BsyncBlobEndpointOptions.TouchInterval` for one
+object, so a caller cannot turn cheap requests into repeated copies. Override `DeleteStaleAsync` when the store can check an object's time and delete it in one
 step (a conditional delete): the default deletes after the collector's last listing without checking again.
 
 ## Conflict handlers
@@ -380,7 +386,7 @@ var files = await BsyncFileAttachments.OpenAsync(folder, metadata, new MyBlobTra
 breaks part way and resumes from the partial, a credential wait, a missing object and a repair of corrupt content.
 
 **Pitfalls.** Throw `BsyncTransportException` with a `StatusCode`: 401 or 403 (or the error code `unauthorized` /
-`forbidden` without a status) waits for credentials until `ResumeCredentialWaitsAsync`, 404 fails the job as `not-found`,
+`forbidden` without a status) waits for credentials until `ResumeCredentialWaitsAsync`, 404 or 410 fails the job as `not-found`,
 413 (or `payload-too-large`) as `too-large`, anything else is retried with backoff, as are `IOException` and
 `HttpRequestException`. Throw `BsyncBlobCorruptedException` when the authority discarded an upload whose bytes did not
 match the hash. Never return more or fewer bytes than `size - offset`: the manager discards an overlong download and

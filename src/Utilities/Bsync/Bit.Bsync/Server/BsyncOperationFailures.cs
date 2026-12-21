@@ -19,6 +19,24 @@ internal static class BsyncOperationFailures
         or TimeoutException or IOException or OutOfMemoryException or BsyncTransportException);
 
     /// <summary>
+    /// The longest error code application code may answer, in UTF-16 code units (protocol section 7). The database
+    /// authorities store a rejection's code in a column of this length.
+    /// </summary>
+    public const int MaxErrorCodeLength = 256;
+
+    /// <summary>
+    /// Returns <paramref name="outcome"/>, the answer of application code (a validator's code, a write handler's rejection
+    /// or retry), unless its code is longer than <see cref="MaxErrorCodeLength"/>. Such a code is a deterministic failure of
+    /// that code (A3): the operation is rejected with <see cref="BsyncPushErrorCodes.ServerError"/>, instead of a receipt
+    /// no database authority can store failing the whole push on every retry.
+    /// </summary>
+    public static BsyncPushOutcome<TDocument> Checked<TDocument>(BsyncPushOutcome<TDocument> outcome)
+        where TDocument : class, IBsyncEntity =>
+        outcome.ErrorCode is { Length: > MaxErrorCodeLength }
+            ? Reject<TDocument>(outcome.OperationId, BsyncPushErrorCodes.ServerError, new InvalidOperationException($"The application answered an error code longer than {MaxErrorCodeLength} characters."))
+            : outcome;
+
+    /// <summary>
     /// Rejects one operation with <paramref name="code"/> (<see cref="BsyncPushErrorCodes.ServerError"/> or
     /// <see cref="BsyncPushErrorCodes.InvalidDocument"/>), counting it and recording the exception on the current activity. The
     /// message never carries the exception's text, which may describe server internals.

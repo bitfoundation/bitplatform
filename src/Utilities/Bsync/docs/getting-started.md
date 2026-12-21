@@ -45,6 +45,11 @@ The generator adds `Note.SyncClone` (a copy without reflection or JSON), `Note.S
 System.Text.Json's generator would not see it. It warns (`BSYNC001`) when no context serializes the class, and
 explains why it skipped the cloner (`BSYNC003`) when a member has a type it does not know how to copy.
 
+Always name the collection, as `[BsyncDocument("notes")]` does. Without a name the collection is the class name in camel
+case (`note`), and the replicas, pending writes and server feeds are kept under that name, so renaming the class would
+leave them behind. The generator warns about it (`BSYNC006`); keep the name it reports when you pin it, so data already
+stored under it stays found.
+
 ## Server (ASP.NET Core)
 
 ```csharp
@@ -111,6 +116,10 @@ builder.Services.AddServerSyncCollection<Note>(
     BsyncDocumentCloner.Json(NotesJson.Default.Note),
     user => user.FindFirst("tenant")?.Value);
 ```
+
+Like the sync routes, it fails closed: a user who is not signed in is refused (`BsyncErrorCodes.Unauthorized`) unless you
+pass `allowAnonymous: true`, and there is no default scope. For public data every user may write, pass
+`BitBsyncBlazor.SharedScope()` (it logs a warning) with `allowAnonymous: true`, as the samples do.
 
 ## Next steps
 
@@ -327,12 +336,12 @@ builder.Services.AddBitBsyncServices(bsync => bsync
 - **Which database.** The one `AddDatabase` adds, on whichever backend Bsqlite chose for it (OPFS, IndexedDB, Cache
   Storage, memory), or its file in Blazor Hybrid. With several databases, name one: `UseBsqlite("app.db")`.
 - **Tables.** Bsync keeps the SQLite store's tables (`bs_meta`, `bs_records`, `bs_index`; `bs_orchestration_*` for
-  `BsyncBsqliteOrchestrationStore`) and its schema version in `PRAGMA user_version`. The app's own tables must not be named
-  `bs_*`, and nothing else may set `user_version` in that database; EF Core's migrations do neither (they keep their
-  history in `__EFMigrationsHistory`). EF Core's `EnsureCreatedAsync` creates nothing in a database that already has tables,
-  so use migrations (Bsqlite's default, `BsqliteSchemaStrategy.Migrate`), or let EF create its tables before Bsync opens a
-  replica. A database whose `user_version` something else set is refused (`BsyncLocalStoreUnavailableException`,
-  `outdated`), not taken over.
+  `BsyncBsqliteOrchestrationStore`) and its schema version in a row of `bs_meta`. The app's own tables must not be named
+  `bs_*`; `PRAGMA user_version` stays the app's (EF Core's migrations keep their history in `__EFMigrationsHistory`).
+  Bsync reads it only once, from a database an earlier Bsync wrote, which kept its version there: it moves the version
+  into `bs_meta` the first time it opens and sets `user_version` back to 0, and otherwise never touches it. EF Core's
+  `EnsureCreatedAsync` creates nothing in a database that already has tables, so use migrations (Bsqlite's default,
+  `BsqliteSchemaStrategy.Migrate`), or let EF create its tables before Bsync opens a replica.
 - **Accounts.** Each account's replica of each collection is kept apart in the same tables, with its own replica identity.
   `session.DeleteReplicaAsync(account)` deletes that account's rows of the collection, not the database.
 - **Sessions.** Bsync opens the database in a service scope of its own, so it has a session of its own on it (in the browser
@@ -404,10 +413,14 @@ builder.Services.AddBitBsyncServices(bsync => bsync
   lock replicates and writes the database; the others read a read-only replica of it, reloaded when the writer changes
   it, and send their writes to the writer, which applies one only if the rows it read are unchanged (a write that lost
   such a race runs again), so writes stay atomic and isolated across tabs. When the writer tab closes, another takes the
-  lock over within `FollowerRefresh`; a write that finds no writer takes it over first. Every tab holds its own copy of
-  the replica in memory and a follower's write copies it once more, so it suits one user's replicas; for very large ones
-  prefer `UseIndexedDb`. Deleting a replica needs the writer: a follower takes it over, or gets `blocked` while another
-  tab holds it.
+  lock over within `FollowerRefresh`; a write that finds no writer takes it over first. A follower runs its write on its
+  replica in a speculative BlazeDb transaction that is always rolled back, and catches up by replaying only the log
+  records the writer appended (it reads the whole database again only after the writer checkpoints), so neither costs a
+  copy of the database. Every tab still holds its own copy of the replica in memory, so it suits one user's replicas;
+  for very large ones prefer `UseIndexedDb`. Deleting a replica needs the writer: a follower takes it over, or gets `blocked` while another
+  tab holds it. While a deployment rolls out, tabs of two app versions can share the database: the writer compares rows
+  by what it reads from them, so a field one version lacks and the other leaves null is the same row; a write carrying a
+  value in a field the writer does not know fails at once with `blocked` and says why (reload every tab).
 - **Encryption at rest.** `EncryptionKey` wraps the database in BlazeDb's AES-GCM storage (WebCrypto in the browser). A
   database is created encrypted or plain and stays so; opening it with another key, or without one, fails with
   `BsyncLocalStoreUnavailableException` (`error`) and changes nothing.
@@ -676,9 +689,10 @@ BSYNC_SIZE_VARIANT=aot dotnet test --project Tests/Bit.Bsync.Tests.SizeBudget -c
 BSYNC_SIZE_BUDGET_WRITE=true dotnet test --project Tests/Bit.Bsync.Tests.SizeBudget -c Release # record an intended change
 ```
 
-A change to a package's public API fails `PublicApiTests` until the baseline in `Tests/api` is regenerated on purpose
+A change to a package's public API, nullable annotations and contract attributes (`Obsolete`, `RequiresUnreferencedCode`,
+...) included, fails `PublicApiTests` until the baseline in `Tests/api` is regenerated on purpose
 (`BSYNC_UPDATE_API=1 dotnet test --project Tests/Bit.Bsync.Tests --filter "FullyQualifiedName~PublicApiTests"`) and
-reviewed.
+reviewed. `dotnet pack` runs NuGet package validation on every package.
 
 CI: [CI Bsync](https://github.com/bitfoundation/bitplatform/blob/develop/.github/workflows/ci.bsync.yml) builds, runs
 the unit and encrypted-SQLite tests and packs every package on each pull request;
@@ -715,7 +729,7 @@ Bit.Bsync/                              Core: engine, clock, conflicts, storage 
                                         reference store and authority, the HTTP client transport, the client session
                                         and IBsyncCollection for Blazor WebAssembly/Hybrid, MAUI, WPF, WinForms,
                                         Avalonia and console hosts; packs the source generator
-Bit.Bsync.Generators/                   Source generator for [BsyncDocument] classes (BSYNC001-BSYNC005)
+Bit.Bsync.Generators/                   Source generator for [BsyncDocument] classes (BSYNC001-BSYNC006)
 Bit.Bsync.Attachments/                  Blob caches, transfers, encryption, pins and offline packages
 Bit.Bsync.Offline/                      Workflows, read models, background dispatch, diagnostics
 Bit.Bsync.Blazor/                       Storage-independent Blazor integration: browser wake-ups, tab coordination and

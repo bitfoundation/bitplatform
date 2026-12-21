@@ -51,7 +51,7 @@ Replication metadata lives in the store's `BsyncRecord<T>` envelope, not on the 
 | `Pending` | The persisted operation (id, revision, base version, immutable payload) being sent. |
 | `Base`, `BaseVersion` | Last confirmed server state and its server version (the concurrency token). |
 | `Rejection` | Set when the server permanently rejected a revision; the record is parked until edited again. |
-| `Conflict` | A local change kept after it conflicted with a newer server change: server state, local change, common ancestor. |
+| `Conflict` | A local change kept after it conflicted with a newer server change: server state, local change, common ancestor, and the undecided local changes of earlier conflicts of the document (`Earlier`): an edit of the server view that conflicts again keeps both. |
 | Checkpoint | Opaque server-issued feed position (per store). |
 
 ### Local writes

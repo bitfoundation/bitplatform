@@ -39,6 +39,7 @@ public sealed class TasksSampleTests
         {
             ["ConnectionStrings__Tasks"] = new SqlConnectionStringBuilder(Admin) { InitialCatalog = _database }.ConnectionString,
             ["Tasks__BlobDirectory"] = _blobs,
+            ["Tasks__DevelopmentTokens"] = "true", // the sample's development sign-in, off outside Development
         });
         await _server.StartAsync();
     }

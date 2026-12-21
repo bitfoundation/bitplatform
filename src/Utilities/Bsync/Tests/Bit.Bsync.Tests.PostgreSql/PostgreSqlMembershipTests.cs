@@ -77,7 +77,7 @@ public sealed class PostgreSqlMembershipTests(TestContext output)
         Assert.AreEqual(1000, (await authority.PullAsync(User("bob"), new BsyncPullRequest(BsyncCheckpoint.Start, 1000))).Changes.Count);
     }
 
-    [TestMethod(DisplayName = "C1 P5 I17: a schema 1 or 2 database upgrades in place to schema 3 and keeps its feeds, documents, receipts and access rows")]
+    [TestMethod(DisplayName = "C1 P5 I17: a schema 1 or 2 database upgrades in place to the current schema, rewriting no table twice, and keeps its feeds, documents, receipts and access rows")]
     [DataRow(1)]
     [DataRow(2)]
     public async Task OlderSchemasUpgrade(int from)
@@ -122,10 +122,21 @@ public sealed class PostgreSqlMembershipTests(TestContext output)
                 """);
         }
 
+        // Every table rewrite of the upgrade is logged: schema 3 creates bigint feed ids, so schema 4 rewrites nothing.
+        await ExecuteAsync(
+            """
+            CREATE TABLE rewrite_log (tbl text NOT NULL);
+            CREATE FUNCTION log_rewrite() RETURNS event_trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO rewrite_log VALUES (pg_event_trigger_table_rewrite_oid()::regclass::text); END $$;
+            CREATE EVENT TRIGGER log_rewrite ON table_rewrite EXECUTE FUNCTION log_rewrite();
+            """);
+
         await using var upgraded = await AuthorityAsync();
         var replay = await upgraded.PushAsync(User("alice"), new BsyncPushRequest<Note>([new BsyncPushOperation<Note>("o1", "n1", null, note)]));
+        Assert.AreEqual(1, await ScalarAsync("SELECT count(*) FROM rewrite_log")); // bs_feeds gains its identity column
+        Assert.AreEqual(1, await ScalarAsync("SELECT count(*) FROM rewrite_log WHERE tbl = 'bs_feeds'"));
 
-        Assert.AreEqual(3, await ScalarAsync("SELECT CAST(value AS int) FROM bs_meta WHERE key = 'schema_version'"));
+        Assert.AreEqual(4, await ScalarAsync("SELECT CAST(value AS int) FROM bs_meta WHERE key = 'schema_version'"));
+        Assert.AreEqual(5, await ScalarAsync("SELECT count(*) FROM information_schema.columns WHERE column_name = 'feed_id' AND data_type = 'bigint'"));
         Assert.IsTrue(replay.Outcomes.Single().IsDuplicate, $"{replay.Outcomes.Single().Kind} {replay.Outcomes.Single().ErrorCode} {replay.Outcomes.Single().Message}"); // the receipt survived the upgrade
         Assert.AreEqual("kept", replay.Outcomes.Single().Document!.Title);
         Assert.AreEqual(1L, await upgraded.GetHighestVersionAsync("team"));
@@ -142,7 +153,7 @@ public sealed class PostgreSqlMembershipTests(TestContext output)
     /// <summary>Loads documents and access rows directly, as the authority would have written them: alice reads every nth, bob reads all.</summary>
     private async Task BulkLoadAsync(int count, int aliceEvery)
     {
-        var feed = (int)await ScalarAsync($"INSERT INTO bs_feeds (collection, scope, sequence, purged_through) VALUES ('notes', 'team', {count}, 0) RETURNING feed_id");
+        var feed = await ScalarAsync($"INSERT INTO bs_feeds (collection, scope, sequence, purged_through) VALUES ('notes', 'team', {count}, 0) RETURNING feed_id");
         await using var connection = await _database.DataSource.OpenConnectionAsync();
         await using (var documents = await connection.BeginBinaryImportAsync("COPY bs_documents (feed_id, id, id_key, version, deleted, document) FROM STDIN (FORMAT BINARY)"))
         {

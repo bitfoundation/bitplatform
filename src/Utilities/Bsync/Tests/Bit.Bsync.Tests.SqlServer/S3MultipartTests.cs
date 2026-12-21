@@ -61,10 +61,31 @@ public sealed class S3MultipartTests
             Assert.AreEqual(1, recovered.Aborted); Assert.AreEqual(2, service.Aborts);
             Assert.AreEqual("{\"Version\":99}", (await metadata.ReadAsync(unknownKey))!.Payload);
             Assert.AreEqual(0, (await provider.SweepAsync(DateTimeOffset.UtcNow.AddHours(-1))).Aborted);
-            await Assert.ThrowsExactlyAsync<InvalidDataException>(() => provider.StartAsync(id, hash, 4, default));
+            await Assert.ThrowsExactlyAsync<KeyNotFoundException>(() => provider.StartAsync(id, hash, 4, default));
         }
         finally { Directory.Delete(root, true); }
     }
+    [TestMethod(DisplayName = "F1: a presigned part URL signs the part's length, so the bucket refuses a part of any other size")]
+    public async Task PartTicketSignsItsLength()
+    {
+        var root = Directory.CreateTempSubdirectory("bsync-s3-part-length-").FullName;
+        try
+        {
+            await using var metadata = new BsyncInMemoryOrchestrationStore();
+            var sdk = DispatchProxy.Create<IAmazonS3, Service>(); var service = (Service)sdk;
+            var provider = new S3MultipartProtocol(sdk, "bucket", "", "scope", metadata, new BsyncFileBlobCacheLock(root), new("https://authority.test/"), (_, _, _) => Task.CompletedTask);
+            var id = Guid.NewGuid().ToString("N"); var hash = Convert.ToHexStringLower(SHA256.HashData(service.Bytes));
+            await Assert.ThrowsExactlyAsync<IOException>(() => provider.StartAsync(id, hash, 4, default)); // the initiation's reply is lost once
+            await provider.StartAsync(id, hash, 4, default);
+
+            var ticket = await provider.AuthorizePartAsync(id, hash, 1, default);
+
+            Assert.AreEqual(4, ticket.Length);
+            Assert.AreEqual(4L, service.Presigned!.Headers.ContentLength);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     [TestMethod]
     public async Task HashMismatchNeverPublishesOrGrantsAccess()
     {
@@ -106,7 +127,7 @@ public sealed class S3MultipartTests
             Assert.IsFalse(service.Staged);
             await Provider("alice-generation").AbortAsync(id, hash, default);
             await Provider("alice-generation").AbortAsync(id, hash, default);
-            await Assert.ThrowsExactlyAsync<InvalidDataException>(() => Provider("alice-generation").CompleteAsync(id, hash, default));
+            await Assert.ThrowsExactlyAsync<KeyNotFoundException>(() => Provider("alice-generation").CompleteAsync(id, hash, default));
         }
         finally { Directory.Delete(root, true); }
     }
@@ -118,6 +139,7 @@ public sealed class S3MultipartTests
         public int Initiations, Completions, Publications;
         public int AbortFailures, Aborts;
         public bool Staged;
+        public GetPreSignedUrlRequest? Presigned;
         private string? _key;
         protected override object? Invoke(MethodInfo? method, object?[]? args)
         {
@@ -145,6 +167,7 @@ public sealed class S3MultipartTests
                     Aborts++;
                     if (AbortFailures-- > 0) return Task.FromException<AbortMultipartUploadResponse>(new IOException("Temporary cleanup failure."));
                     return Task.FromException<AbortMultipartUploadResponse>(new AmazonS3Exception("Gone") { ErrorCode = "NoSuchUpload" });
+                case "GetPreSignedURLAsync": Presigned = (GetPreSignedUrlRequest)args![0]!; return Task.FromResult("https://bucket.test/part");
                 case "Dispose": return null;
                 default: throw new NotSupportedException(method.Name);
             }

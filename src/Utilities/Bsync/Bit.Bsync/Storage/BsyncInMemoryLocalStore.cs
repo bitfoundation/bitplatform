@@ -488,6 +488,10 @@ public sealed class BsyncInMemoryLocalStore<TDocument> : IBsyncLocalStore<TDocum
             owned.Add(conflict.Server);
             owned.Add(conflict.Local);
             AddIfAny(conflict.Base);
+            foreach (var earlier in conflict.Earlier)
+            {
+                owned.Add(earlier);
+            }
         }
 
         void AddIfAny(TDocument? document)
@@ -525,7 +529,7 @@ public sealed class BsyncInMemoryLocalStore<TDocument> : IBsyncLocalStore<TDocum
             Current = Copy(record.Current),
             Base = record.Base is { } b ? Copy(b) : null,
             Observed = record.Observed is { } o ? Copy(o) : null,
-            Conflict = record.Conflict is { } c ? c with { Server = Copy(c.Server), Local = Copy(c.Local), Base = c.Base is { } cb ? Copy(cb) : null } : null,
+            Conflict = record.Conflict is { } c ? c with { Server = Copy(c.Server), Local = Copy(c.Local), Base = c.Base is { } cb ? Copy(cb) : null, Earlier = [.. c.Earlier.Select(Copy)] } : null,
             Pending = record.Pending is { } p ? p with { Payload = Copy(p.Payload) } : null,
         };
     }

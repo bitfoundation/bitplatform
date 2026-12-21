@@ -6,8 +6,9 @@ namespace Bit.Bsync;
 /// <summary>
 /// An <see cref="IBsyncReplicaAudit"/> in a table of the application's SQL Server database (task H): one row each time a
 /// replica reaches a new checkpoint of a feed (a repeated checkpoint is not recorded again). The table
-/// <c>[schema].[replica_acknowledgements]</c> is created on first use; it is not part of the authority's schema and can be
-/// purged by age like any log table.
+/// <c>[schema].[replica_acknowledgements]</c> is created on first use (and given an index on <c>acknowledged_at</c> if an
+/// earlier version created it without one); it is not part of the authority's schema. Replica ids
+/// come from clients, so purge it by age (<see cref="PurgeAsync"/>, or <c>BsyncRetentionOptions.ReplicaAuditHorizon</c>).
 /// </summary>
 public sealed class BsyncSqlServerReplicaAudit : IBsyncReplicaAudit
 {
@@ -125,6 +126,55 @@ public sealed class BsyncSqlServerReplicaAudit : IBsyncReplicaAudit
         return results;
     }
 
+    /// <inheritdoc />
+    /// <remarks>
+    /// Deletes in batches of 1,000 rows, each its own statement, so no batch escalates to a table lock or holds locks for
+    /// long; the rows are found by an index on <c>acknowledged_at</c>. One purge runs at a time per table: a call made
+    /// while another instance's purge holds the table's purge lock returns 0 at once, since that purge removes the same
+    /// rows.
+    /// </remarks>
+    public async Task<int> PurgeAsync(DateTimeOffset before, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using (var acquire = new SqlCommand(
+            "DECLARE @result int; EXEC @result = sp_getapplock @Resource = @resource, @LockMode = 'Exclusive', @LockOwner = 'Session', @LockTimeout = 0; SELECT @result;",
+            connection))
+        {
+            acquire.Parameters.Add("@resource", SqlDbType.NVarChar, 255).Value = PurgeResource;
+            if ((int)(await acquire.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))! < 0)
+            {
+                return 0;
+            }
+        }
+
+        try
+        {
+            var purged = 0;
+            while (true)
+            {
+                await using var command = new SqlCommand($"DELETE TOP ({PurgeBatchSize}) FROM {_table} WHERE acknowledged_at < @before", connection);
+                command.Parameters.Add("@before", SqlDbType.DateTimeOffset).Value = before;
+                var deleted = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                purged += deleted;
+                if (deleted < PurgeBatchSize)
+                {
+                    return purged;
+                }
+            }
+        }
+        finally
+        {
+            await using var release = new SqlCommand("EXEC sp_releaseapplock @Resource = @resource, @LockOwner = 'Session';", connection);
+            release.Parameters.Add("@resource", SqlDbType.NVarChar, 255).Value = PurgeResource;
+            await release.ExecuteNonQueryAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+
+    // Below SQL Server's lock escalation threshold (5,000 locks), so a batch never locks the whole table.
+    private const int PurgeBatchSize = 1000;
+
+    private string PurgeResource => $"bsync-replica-audit-purge-{Schema}";
+
     private static Func<SqlConnection> Connect(string connectionString)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
@@ -156,8 +206,12 @@ public sealed class BsyncSqlServerReplicaAudit : IBsyncReplicaAudit
             {
                 if (!_exists)
                 {
+                    // Under a lock, so processes starting together do not race; the age index is added to tables created
+                    // before it existed (once, which reads the table, so without a command timeout).
+                    await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
                     await using var create = new SqlCommand(
                         $"""
+                        EXEC sp_getapplock @Resource = N'bsync-replica-audit-{Schema}', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 60000;
                         IF SCHEMA_ID(N'{Schema}') IS NULL EXEC(N'CREATE SCHEMA [{Schema}]');
                         IF OBJECT_ID(N'{_table}', N'U') IS NULL
                         BEGIN
@@ -171,9 +225,13 @@ public sealed class BsyncSqlServerReplicaAudit : IBsyncReplicaAudit
                                 acknowledged_at datetimeoffset NOT NULL);
                             CREATE INDEX [IX_replica_acknowledgements_replica] ON {_table} (replica, collection, scope, id);
                         END
+                        IF INDEXPROPERTY(OBJECT_ID(N'{_table}'), N'IX_replica_acknowledgements_acknowledged_at', 'IndexID') IS NULL
+                            CREATE INDEX [IX_replica_acknowledgements_acknowledged_at] ON {_table} (acknowledged_at);
                         """,
-                        connection);
+                        connection,
+                        transaction) { CommandTimeout = 0 };
                     await create.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                    await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
                     _exists = true;
                 }
             }

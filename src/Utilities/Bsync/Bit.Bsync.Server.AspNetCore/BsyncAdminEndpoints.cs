@@ -1,4 +1,5 @@
 ﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization.Infrastructure;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -12,7 +13,11 @@ namespace Bit.Bsync;
 /// acknowledgements) and <c>GET {prefix}/replicas?quietSince=…</c> (replicas that stopped syncing). It serves the
 /// collections of <c>AddBitBsyncServerServices</c>. Every route requires an authenticated caller and refuses to serve
 /// (403) until the returned group carries an operator policy (<c>.RequireAuthorization("operators")</c>, or roles), because
-/// the API reaches every tenant: being signed in is not enough.
+/// the API reaches every tenant: being signed in is not enough. The policies the group names are combined as ASP.NET Core
+/// combines them, and they must require more than an authenticated user (a role, a claim, a custom requirement): a policy
+/// with nothing but <c>RequireAuthenticatedUser()</c>, such as a "signed-in" policy or the default one, does not count.
+/// Nor does any policy on an endpoint that also allows anonymous callers (<c>AllowAnonymous</c> on the group or on a group
+/// it is mapped in), because the authorization middleware then evaluates none.
 /// </summary>
 internal static class BsyncAdminEndpoints
 {
@@ -125,12 +130,13 @@ internal static class BsyncAdminEndpoints
             return false;
         }
 
-        if (!Guarded(http.GetEndpoint()?.Metadata))
+        if (!await GuardedAsync(http))
         {
-            // Fail closed: a plain .RequireAuthorization() or none at all would open every tenant's data to any signed-in user.
+            // Fail closed: a plain .RequireAuthorization(), a policy that only requires sign-in, or none at all would open
+            // every tenant's data to any signed-in user.
             http.Response.StatusCode = StatusCodes.Status403Forbidden;
             await http.Response.WriteAsync(
-                "The operator API is mapped without an operator policy: add .RequireAuthorization(\"<policy>\") (or roles) to the group MapBitBsyncAdmin returns.",
+                "The operator API is mapped without an operator policy: add .RequireAuthorization(\"<policy>\") (or roles) to the group MapBitBsyncAdmin returns, with a policy that requires more than a signed-in user (a role or a claim), and no AllowAnonymous on it or on a group it is mapped in.",
                 http.RequestAborted);
             return false;
         }
@@ -138,12 +144,32 @@ internal static class BsyncAdminEndpoints
         return true;
     }
 
-    /// <summary>Whether the endpoint names a policy, roles or requirements, so ASP.NET Core authorized more than sign-in.</summary>
-    private static bool Guarded(EndpointMetadataCollection? metadata) =>
-        metadata is not null
-        && (metadata.GetOrderedMetadata<IAuthorizeData>().Any(a => !string.IsNullOrEmpty(a.Policy) || !string.IsNullOrEmpty(a.Roles))
-            || metadata.GetOrderedMetadata<AuthorizationPolicy>().Count > 0
-            || metadata.GetOrderedMetadata<IAuthorizationRequirementData>().Count > 0);
+    /// <summary>
+    /// Whether the policies, roles and requirements the endpoint names, combined as the authorization middleware combines
+    /// them, require more than an authenticated user, so ASP.NET Core authorized more than sign-in. A plain
+    /// <c>.RequireAuthorization()</c> (the default policy) does not count, whatever the default policy requires. Neither does
+    /// any policy when the endpoint also allows anonymous callers (<c>AllowAnonymous</c> on the group or on a group it is
+    /// mapped in): the authorization middleware then evaluates no policy at all.
+    /// </summary>
+    private static async Task<bool> GuardedAsync(HttpContext http)
+    {
+        if (http.GetEndpoint()?.Metadata is not { } metadata || metadata.GetMetadata<IAllowAnonymous>() is not null)
+        {
+            return false;
+        }
+
+        var named = metadata.GetOrderedMetadata<IAuthorizeData>().Where(a => !string.IsNullOrEmpty(a.Policy) || !string.IsNullOrEmpty(a.Roles)).ToList();
+        var policies = metadata.GetOrderedMetadata<AuthorizationPolicy>();
+        var requirements = metadata.GetOrderedMetadata<IAuthorizationRequirementData>().SelectMany(data => data.GetRequirements()).ToList();
+        if (named.Count == 0 && policies.Count == 0 && requirements.Count == 0)
+        {
+            return false;
+        }
+
+        var provider = http.RequestServices.GetService<IAuthorizationPolicyProvider>();
+        var combined = provider is null ? null : await AuthorizationPolicy.CombineAsync(provider, named, policies);
+        return requirements.Concat(combined?.Requirements ?? []).Any(requirement => requirement is not DenyAnonymousAuthorizationRequirement);
+    }
 
     private sealed class StateVisitor : IBsyncServerCollectionVisitor
     {

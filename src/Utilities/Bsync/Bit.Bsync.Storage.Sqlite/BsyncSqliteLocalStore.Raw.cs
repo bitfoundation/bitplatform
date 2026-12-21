@@ -129,7 +129,10 @@ public sealed partial class BsyncSqliteLocalStore<TDocument>
             MissingAfterReset = Int(16) != 0,
             Conflict = IsNull(19)
                 ? null
-                : new BsyncConflict<TDocument>(Document(17), Int(18), Document(19), NullableDocument(20)),
+                : new BsyncConflict<TDocument>(Document(17), Int(18), Document(19), NullableDocument(20))
+                {
+                    Earlier = IsNull(27) ? [] : BsyncSqliteEarlierJson.Read(raw.sqlite3_column_blob(statement, 27), json => Deserialize(json)),
+                },
             Group = Text(21) is { } groupId
                 ? new BsyncGroup(groupId, JsonSerializer.Deserialize(Text(22)!, BsyncSqliteJson.Default.StringArray)!)
                 : null,
@@ -206,6 +209,7 @@ public sealed partial class BsyncSqliteLocalStore<TDocument>
             Int("$conflictServerVersion", record.Conflict?.ServerVersion);
             Utf8("$conflictLocal", conflictLocal);
             Utf8("$conflictBase", conflictBase);
+            Utf8("$conflictEarlier", record.Conflict is { } ce ? BsyncSqliteEarlierJson.Write(ce.Earlier, Json) : null);
             Text("$groupId", record.Group?.Id);
             Text("$groupMembers", record.Group is { } g ? JsonSerializer.Serialize(g.Members.ToArray(), BsyncSqliteJson.Default.StringArray) : null);
             Text("$pendingGroup", record.Pending?.Group);
@@ -244,7 +248,7 @@ public sealed partial class BsyncSqliteLocalStore<TDocument>
                 Pending = record.Pending is { } pending ? pending with { Payload = Copy(payload!) } : null,
                 Observed = observed is null ? null : Copy(observed),
                 Conflict = record.Conflict is { } conflict
-                    ? conflict with { Server = Copy(conflictServer!), Local = Copy(conflictLocal!), Base = conflictBase is null ? null : Copy(conflictBase) }
+                    ? conflict with { Server = Copy(conflictServer!), Local = Copy(conflictLocal!), Base = conflictBase is null ? null : Copy(conflictBase), Earlier = [.. conflict.Earlier.Select(earlier => Copy(Json(earlier)))] }
                     : null,
                 Group = record.Group is { } group ? group with { Members = [.. group.Members] } : null,
             };

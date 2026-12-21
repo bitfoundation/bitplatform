@@ -54,7 +54,10 @@ internal static class BsyncSqliteRecordReader
                     Deserialize(reader.GetString(17)),
                     reader.GetInt64(18),
                     Deserialize(reader.GetString(19)),
-                    NullableString(20) is { } conflictBase ? Deserialize(conflictBase) : null),
+                    NullableString(20) is { } conflictBase ? Deserialize(conflictBase) : null)
+                {
+                    Earlier = BsyncSqliteEarlierJson.Read(NullableString(27), deserialize),
+                },
             Group = NullableString(21) is { } groupId
                 ? new BsyncGroup(groupId, JsonSerializer.Deserialize(reader.GetString(22), BsyncSqliteJson.Default.StringArray)!)
                 : null,

@@ -24,10 +24,11 @@ public sealed class TestAuthHandler(IOptionsMonitor<AuthenticationSchemeOptions>
             return Task.FromResult(AuthenticateResult.NoResult());
         }
 
-        var claims = new List<Claim> { new(ClaimTypes.Name, user!) };
+        // The user and tenant may be percent-encoded: a header value loses leading and trailing spaces.
+        var claims = new List<Claim> { new(ClaimTypes.Name, Uri.UnescapeDataString(user!)) };
         if (Request.Headers.TryGetValue(TenantHeader, out var tenant))
         {
-            claims.Add(new Claim("tenant", tenant!));
+            claims.Add(new Claim("tenant", Uri.UnescapeDataString(tenant!)));
         }
 
         if (Request.Headers.TryGetValue(ProjectsHeader, out var projects))

@@ -71,8 +71,9 @@ public sealed class BsyncInMemoryAuthorityDriver : IBsyncAuthorityConformanceDri
             }
         }
 
-        private BsyncInMemorySyncServer<BsyncConformanceDocument> Create(BsyncInMemorySyncServerBackup<BsyncConformanceDocument>? restoreFrom, long versionFloor) =>
-            new(new BsyncInMemorySyncServerOptions<BsyncConformanceDocument>
+        private BsyncInMemorySyncServer<BsyncConformanceDocument> Create(BsyncInMemorySyncServerBackup<BsyncConformanceDocument>? restoreFrom, long versionFloor)
+        {
+            var server = new BsyncInMemorySyncServer<BsyncConformanceDocument>(new BsyncInMemorySyncServerOptions<BsyncConformanceDocument>
             {
                 Cloner = Clone,
                 Fingerprint = Fingerprint,
@@ -90,10 +91,22 @@ public sealed class BsyncInMemoryAuthorityDriver : IBsyncAuthorityConformanceDri
                 RestoreFrom = restoreFrom,
                 VersionFloor = versionFloor,
             });
+            server.Committed += commit => _router?.Announce(commit);
+            return server;
+        }
 
-        private sealed class Router(InMemoryAuthorityUnderTest owner) : IBsyncAuthority<BsyncConformanceDocument>, IBsyncPublisher<BsyncConformanceDocument>
+        private sealed class Router(InMemoryAuthorityUnderTest owner) : IBsyncAuthority<BsyncConformanceDocument>, IBsyncPublisher<BsyncConformanceDocument>, IBsyncCommitNotifier
         {
             public BsyncAuthorityLimits Limits { get; } = new(1000, 1000);
+
+            public event Action<BsyncAuthorityCommit>? Committed;
+
+            public string? HintPrincipal(BsyncCallContext caller) => ((IBsyncCommitNotifier)owner.For(caller.Scope)).HintPrincipal(caller);
+
+            public IReadOnlyCollection<string>? HintPrincipals(BsyncCallContext caller, IReadOnlyCollection<BsyncSubscription> subscriptions) =>
+                ((IBsyncCommitNotifier)owner.For(caller.Scope)).HintPrincipals(caller, subscriptions);
+
+            public void Announce(BsyncAuthorityCommit commit) => Committed?.Invoke(commit);
 
             public Task<BsyncPullResult<BsyncConformanceDocument>> PullAsync(BsyncCallContext context, BsyncPullRequest request, CancellationToken cancellationToken = default)
             {

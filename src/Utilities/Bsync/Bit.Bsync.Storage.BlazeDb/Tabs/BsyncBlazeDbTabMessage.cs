@@ -37,4 +37,10 @@ internal sealed record BsyncBlazeDbTabMessage(string Kind, string From)
 
     /// <summary>Whether the writer applied a request (false: a row had changed since the follower read it).</summary>
     public bool Ok { get; init; }
+
+    /// <summary>
+    /// Why the writer refused a request it can never apply (the tabs run incompatible versions of the app): the follower
+    /// fails the write at once instead of running it again. Null for a request refused only because a row changed.
+    /// </summary>
+    public string? Error { get; init; }
 }

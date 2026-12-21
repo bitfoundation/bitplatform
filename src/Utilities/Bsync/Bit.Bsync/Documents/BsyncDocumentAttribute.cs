@@ -12,11 +12,14 @@ namespace Bit.Bsync;
 /// project serializes the class, typed registrations <c>AddXxx()</c> for <c>AddBitBsyncServices</c> and <c>AddBitBsyncServerServices</c>. The JSON
 /// context itself stays a one-line declaration: generators cannot feed the System.Text.Json generator, so the generator
 /// reports <c>BSYNC001</c> when no context serializes the class. Everything generated is trim and AOT safe.
+/// Name the collection (<c>[BsyncDocument("notes")]</c>): a name derived from the class changes when the class is renamed,
+/// which leaves the replicas, pending writes and server data stored under the old name behind, so the generator reports
+/// <c>BSYNC006</c> for it.
 /// </summary>
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 public sealed class BsyncDocumentAttribute : Attribute
 {
-    /// <summary>Uses the class name in camel case as the collection name.</summary>
+    /// <summary>Uses the class name in camel case as the collection name; the generator warns (<c>BSYNC006</c>), since renaming the class would change it.</summary>
     public BsyncDocumentAttribute()
     {
     }

@@ -36,6 +36,11 @@ public sealed class SplitStore<T>(IBsyncLocalStore<T> writer, IBsyncLocalStore<T
     public Task<int> PurgeAsync(IReadOnlyList<string> ids, long generation, CancellationToken cancellationToken = default) =>
         writer.PurgeAsync(ids, generation, cancellationToken);
 
+    public Task<int> PurgeTombstonesAsync(long throughVersion, long generation, CancellationToken cancellationToken = default) =>
+        writer.PurgeTombstonesAsync(throughVersion, generation, cancellationToken);
+
+    public Task<BsyncIssueCounts> CountIssuesAsync(CancellationToken cancellationToken = default) => reader.CountIssuesAsync(cancellationToken);
+
     public Task<IReadOnlyList<T>> QueryAsync(bool includeDeleted = false, CancellationToken cancellationToken = default) =>
         reader.QueryAsync(includeDeleted, cancellationToken);
 

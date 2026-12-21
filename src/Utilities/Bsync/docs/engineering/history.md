@@ -71,6 +71,39 @@ User-visible changes per release. Pre-1.0: a minor release may break, a patch re
   `BsyncAttachments`, `BsyncFileAttachments.OpenAsync` and `BsyncBrowserAttachments.OpenAsync` take one; a
   `BsyncTransportException` maps as HTTP statuses do); `BsyncAttachments.Transfer` throws for a custom transport, use
   `Transport`.
+- **Breaking: the Bsqlite store no longer owns `PRAGMA user_version`.** Its schema version is a row of `bs_meta`
+  (database scope, key `schema_version`), so the application's database keeps its own `user_version`: a database whose
+  `user_version` the application set is no longer refused (`outdated`), and Bsync never changes it. A database an earlier
+  Bsync wrote has the version moved into `bs_meta` the first time it opens, in the schema transaction, and `user_version`
+  set back to 0, so the application gets it back clean and an earlier Bsync opening the database fails to recreate its
+  tables (nothing changed) instead of misreading a later schema. The SQLite store, which owns its file, writes the row too
+  and keeps mirroring the version in `user_version`; both stores read the row first, so a file moves between them as
+  before (`BsqliteStoreTests`, `SqliteStoreTests`).
+- **Breaking: `BsyncEndpoints.HintKeepAlive` is `BsyncEndpointOptions.HintKeepAlive`.** The keep-alive interval of
+  hint, multiplexed hint and page streams was a settable static shared by every endpoint in the process; it is now an
+  init-only option per options object (default 15 seconds, must be positive).
+- **Breaking: retired types removed.** `BsyncBudgetedBlobEncryption`, `IBsyncEncryptionUsageBudget` and
+  `BsyncOrchestrationEncryptionUsageBudget` (obsolete since per-context subkeys, B12) and the obsolete constant
+  `BsyncServerSyncCollection.ScanLimit` (unenforced since P15) are gone. Nothing they wrote needs them to be read: the
+  wrapper's envelopes are the wrapped provider's, and its ledger records (`encryption-usage/v1/...` in the orchestration
+  store) were read only by the ledger itself. An earlier preview of this change still shipped their source files (a merge
+  had kept them); they are gone now.
+- **Generator: `BSYNC006` asks for an explicit collection name.** A `[BsyncDocument]` class without one takes the class
+  name in camel case, so renaming the class silently orphans its replicas, pending writes and server data. The warning
+  names the derived collection; pin it with `[BsyncDocument("name")]` (the same name keeps existing data).
+- **API baselines record nullability and contract attributes; packages are validated.** `Tests/api/*.txt` now include
+  nullable reference annotations, the `abstract`, `virtual`, `override` and `sealed` modifiers of properties and events,
+  and attributes such as `Obsolete`, `JsonRequired`, `RequiresUnreferencedCode`/`RequiresDynamicCode`,
+  `EditorBrowsable`, `Flags` and `AttributeUsage`, so changing one fails `PublicApiTests`. Every package enables NuGet
+  package validation (`EnablePackageValidation`); there is no baseline version until one has shipped.
+- **Breaking: Bsync packages depend on each other at an exact version, with all assets.** A package's dependency on
+  another Bsync package was NuGet's default for a project reference: a minimum version (`>=`) that left out the other
+  package's analyzers and build assets. An app that installed only a storage or server package got no `[BsyncDocument]`
+  source generator from `Bit.Bsync` (builds could fail, and merge attributes were silently ignored) and no static web
+  assets from `Bit.Bsync.Blazor`; and since several packages read each other's internals, updating one package alone
+  restored cleanly and then failed at run time with `MissingMethodException` or `TypeLoadException`. Sibling
+  dependencies now pin the exact version (`[0.6.0]`) and keep every asset (`PrivateAssets="none"`,
+  `Directory.Build.targets`), so a mismatch fails at restore: update every Bsync package together.
 - **Fixed: browser attachments in WebKit.** A chunked file of 1 MiB or more read back short (`EndOfStreamException`)
   in Safari/WebKit: WebKit frees the data of a Blob read from IndexedDB, and of an object stored from the Blob of its
   partial pieces, once another Blob sharing that data is garbage-collected. The browser blob store now keeps one Blob
@@ -78,6 +111,169 @@ User-visible changes per release. Pre-1.0: a minor release may break, a patch re
   when the object is removed or the store cleared; the handles hold no bytes in memory. The browser chunk
   qualification counts only unbounded cursors over the payload store as inventory scans, so the bounded cursor that
   completes a chunk from its partial pieces no longer fails it.
+- **Fixed: a deleted document came back after its tombstone was purged.** When an edit based on a purged document was
+  answered `base-expired` while a later local edit of it existed, the replica forgot the base but did not park the record,
+  so the later edit went out as a new document and recreated what someone else had deleted. The record is now parked
+  whatever was edited since; recreating it stays an explicit choice (a new write or `RetryRejectedAsync`).
+- **Fixed: a resend across a document type change was parked as a replica bug.** An operation whose response was lost
+  and that the authority serialized differently on its resend (a type with a new member deployed in between, the C5
+  projection, or an upgraded pending payload) was answered `operation-id-reused` and parked. The replica now sends the
+  same change (payload, base, revision and group) again under a new operation id in the same run: if the first attempt
+  was applied it is a conflict with the replica's own write, taken as its acknowledgement, never a second write
+  (protocol section 5). The answer is not counted in `BsyncResult.Rejected`, does not park its dependency group and does
+  not leave the record without a pending operation, so a counter edited after the lost response counts the edit once.
+- **Fixed: a repeated conflict replaced an undecided one.** With the default server view, an edit of a record that keeps
+  a conflict is pushed; when it conflicted again and was kept too, the first local change was dropped without a
+  decision. `BsyncConflict.Earlier` (and `BsyncDocumentConflict.Earlier`) now keeps the undecided local changes of
+  earlier conflicts, oldest first; resolving or discarding decides them all. SQLite and Bsqlite stores move to schema 6
+  (`conflict_earlier`), BlazeDb adds field 34 and IndexedDB records a sealed `conflictEarlier` (both without a version
+  change); the local store conformance suite checks the round trip. Lazy upgrades (`BsyncOptions.Upgrade`,
+  `UpgradeStoredAsync`) upgrade the documents in `Earlier` too. When an edit of a kept conflict's server state conflicts
+  again and the policy settles that conflict, the kept conflict's `Server` and `ServerVersion` move to the newer server
+  state, so the undecided change is offered against it.
+- **Fixed: a conflict with the replica's own write ran the conflict policy.** A resend whose first attempt had been
+  applied (its receipt expired, it was answered `operation-id-reused`, or its group changed) conflicts with the state it
+  wrote, and the policy merged the write into itself: a `BsyncThreeWayMergeConflictHandler` counter counted the
+  increment twice, and `Defer` kept a conflict with no other side. A conflict whose state carries the operation's own
+  origin timestamp is now taken as its acceptance (protocol section 5). Once another write followed, the replica cannot
+  tell and the policy still runs: keep receipts longer than replicas stay offline.
+- **Fixed: `SyncForAsync` spun while work was held back.** When everything left was deferred (retry-later answers,
+  documents `ReadyToPush` holds back until their attachments are uploaded), it pulled and pushed again at once until its
+  budget ran out. A run that moves nothing and defers work now waits before the next one (one second, doubling up to 30
+  seconds), and the call returns when the next try would come after its budget. Conflicts do not count as progress
+  either: a document that conflicted on every attempt used up its conflict budget in each run, and `SyncForAsync` ran
+  again at once until its own budget ran out.
+- **Changed: with read membership `CanRead` only filters.** An earlier preview of this release sent a member a removal
+  (`scope-changed` for replicas without `removals`) whenever a write made `CanRead` refuse it a document. Membership says
+  who may read a document, not who pulled it while `CanRead` allowed it, so members `CanRead` refused got a removal on
+  every change of documents they never held, which revealed their ids and the timing of their changes. No removal is
+  sent for a `CanRead` refusal any more, with or without read membership or sync rules (ADR-052): a document `CanRead`
+  starts refusing stays on the replicas that pulled it. A rule on content that changes belongs in `Readers` or sync
+  rules, whose revocations are removals (drafts: `Readers = d => d.IsDraft ? [d.Author] : d.Members`). The authority
+  conformance suite checks that a member or subscriber `CanRead` refuses learns nothing about a document it never held.
+- **Fixed: reverting after a restore brought back lost state.** After an epoch reset, a pending change still carried
+  the base it was made on, from the lost history. `RevertAsync` returned to that base when the snapshot brought the
+  document at a lower version, and showed it when the restored history did not have the document at all. It now returns
+  to the state the snapshot brought, whatever its version, and hides a document the completed snapshot did not contain
+  (missing after reset; protocol section 6.1). A hidden record (missing after a reset, removed, or handed away under A4)
+  keeps its base version but drops its base and observed copies (`Base` is `null`), so reverting a later edit of it
+  cannot show the lost history's or a revoked state: it stays hidden. A `RevertAsync` racing a reset that completes
+  before the revert commits also hides a record the restored history lacks.
+- **Fixed: the PostgreSQL authority used up its feed ids.** Every push and every publication tried to insert the
+  scope's `bs_feeds` row (`ON CONFLICT DO NOTHING`), and PostgreSQL takes the `feed_id` identity value before it finds
+  the conflict, so each write consumed one; after 2^31 writes the sequence would have run out and every write failed.
+  The row is now inserted only when it is missing.
+- **Fixed: the EF Core authority compared collections, scopes, document ids, operation ids and principal keys by the
+  database's collation.** On a case-insensitive or space-padding collation (SQL Server's and MySQL's defaults) scope
+  `acme` reached tenant `ACME`'s feed, and a new document `README` next to `Readme` failed on the primary key for good.
+  The model matches them by their UTF-16BE bytes in binary columns, which compare ordinally everywhere (protocol §2.2):
+  `bs_feeds` is unique on `(collection_key, scope_key)`, `bs_documents` is keyed by `(feed_id, id_key)`, `bs_receipts`
+  by `(feed_id, operation_key)`, and `bs_document_access.principal_key` holds those bytes (the text moved to
+  `principal`) next to `id_key`. `BsyncFeedRow.CollectionKey`, `BsyncFeedRow.ScopeKey`, `BsyncReceiptRow.OperationKey`,
+  `BsyncDocumentAccessRow.IdKey` and `BsyncDocumentAccessRow.Principal` are new; on the entities the key properties hold
+  the bytes as hexadecimal text. Add a migration after updating; a database an earlier preview created needs the new
+  key columns filled before the authority starts ([guide](../guide.md#050--060-unreleased)). The authority conformance
+  suite holds every authority to ordinal scopes, document ids and principals.
+- **Fixed: attaching held content again could make the server copy it over and over.** Every upload start or finish of
+  content the caller's scope already held called `IBsyncBlobStore.TouchAsync`, which `BsyncStagedBlobStore` implements
+  by reading the whole object and writing it again, so cheap repeated requests made the server copy large objects. The
+  blob routes now touch one object at most once per `BsyncBlobEndpointOptions.TouchInterval` (five minutes) and only
+  check that it exists in between; keep the collector's `minimumAge` well above the interval.
+- **Fixed: the blob upload quota could be bypassed.** `BsyncBlobEndpointOptions.AuthorizeUploadAsync` was asked only for
+  the first chunk, with that chunk's length, so a caller could start with one byte and append up to `MaxSize` (200 MiB)
+  per hash, under hashes of its choosing; and a refused finish left the partial upload behind. The quota is now asked
+  before every chunk with the size the upload reaches with it (also when a client appends without starting), and a
+  finish refused as too large or over the quota deletes its partial upload through the new
+  `IBsyncBlobStore.DiscardPartialAsync` (the file system and staged stores implement it; the default leaves it to
+  `PurgePartialsAsync`). The routes also bound each scope's unfinished uploads: `MaxPartialUploadsPerScope` (64) and
+  `MaxPartialBytesPerScope` (2 GiB), answered `429 blob-uploads-exceeded` with a `Retry-After`, through the new
+  `IBsyncBlobStore.GetPartialUsageAsync` (implemented by the file system and staged stores; a store without it is not
+  bounded).
+- **Fixed (sample): the S3 recipe's presigned uploads ignored the size.** The presigned upload and part URLs sign
+  `Content-Length`, and `S3BlobStore` implements `DiscardPartialAsync` and `GetPartialUsageAsync`.
+- **Fixed: one caller could hold any number of hint and page streams.** `BsyncEndpointOptions.MaxStreamsPerCaller`
+  (default 32, per scope and user, or remote address when anonymous) bounds the long-lived streams of the routes of one
+  options object; one more is answered `429 rate-limited` with a `Retry-After`. Callers without a user id are counted
+  per remote address and, without one either, per connection, never in one shared budget. A hint, multiplexed hint or
+  page stream whose setup throws in application code (the scope resolver, sync rules) gives its slot and the
+  subscriptions it made back and answers `503 unavailable`; it used to leak both.
+- **Fixed: hint and page streams outlived the caller's credentials.** Authorization was checked only when a stream
+  opened, so a page stream kept sending documents for up to `MaxHintStreamLifetime` (an hour) after the caller was
+  revoked. A stream now also ends when the authentication ticket expires (`ExpiresUtc`, or an `exp` claim) and when
+  `ResolveScope` no longer answers its scope. The resolver is asked again before anything is sent after a wake, at most
+  once a second per stream (a busy scope wakes its streams at its commit rate, and the check runs application code);
+  nothing more is sent first.
+- **Fixed: the operator API accepted a policy that only required sign-in.** The guard took any named policy or policy
+  object as an operator policy, so `.RequireAuthorization("signed-in")` with `RequireAuthenticatedUser()` made every
+  signed-in user an operator of every tenant. The policies are now combined as ASP.NET Core combines them and must
+  require more than an authenticated user (a role, a claim, a custom requirement). The API also answers 403 when its
+  group, or a group enclosing it, allows anonymous callers (`AllowAnonymous`): that skipped the policies, so every
+  signed-in user got through.
+- **Replica audits are purged by age.** Replica ids come from clients, so a caller could add one acknowledgement per
+  completed pull under ids of its choosing, and nothing removed them. The new `IBsyncReplicaAudit.PurgeAsync(before)`
+  (in memory and SQL Server; the default implementation throws `NotSupportedException`) deletes old acknowledgements, and
+  `AddSyncRetention` purges the audits listed in the new `BsyncRetentionOptions.ReplicaAudits` after the new
+  `ReplicaAuditHorizon`: 400 days by default, `null` to keep them forever. The SQL Server audit deletes 1,000 rows per
+  statement, finds them by an index on `acknowledged_at` (added to an existing table on first use) and runs one purge
+  at a time per table: `PurgeAsync` returns 0 while another instance purges.
+- **Breaking: feed ids are 64-bit.** `feed_id` was `integer` on PostgreSQL and `int` on SQL Server and in the EF Core
+  model, so a database that created 2^31 feeds (scopes times collections, or identity values lost to rolled-back
+  inserts) could create no more and every write to a new scope failed. New databases create `bigint` columns; existing
+  ones upgrade in place on first start. PostgreSQL schema 3 creates its feed ids as `bigint`, so a 0.5.0 database
+  rewrites each table once, and schema 4 alters only the `integer` columns (and the identity sequence) an earlier
+  preview left. SQL Server schema 5 drops the indexes on `feed_id`, alters the columns and recreates the indexes, one
+  table at a time in a transaction of its own, so an interrupted upgrade resumes with the tables still left. Schema
+  upgrades of both run without a command timeout: with the default 30 seconds a large rewrite rolled back on every
+  start. `BsyncFeedRow.FeedId` and the `FeedId` of `BsyncDocumentRow`, `BsyncReceiptRow`,
+  `BsyncDocumentAccessRow` and `BsyncHeadSampleRow` are `long`: add an EF Core migration after updating; until it is
+  applied the EF Core authority refuses to start with a `BsyncEntityFrameworkSchemaException`.
+- **Breaking: a restore needs an explicit version floor.** `BsyncInMemorySyncServerOptions.VersionFloor` and the admin
+  route's `versionFloor` defaulted to 0, so a restore could issue again versions the lost history had issued. The new
+  epoch does not make that harmless: a replica's pending change keeps its base version across the reset, and a change
+  made on the lost state was accepted over the state that now had that version, without a conflict (protocol 6.1).
+  `VersionFloor` is now `long?` and required with `RestoreFrom` (the constructor throws without it), and
+  `POST {admin}/epoch` answers 400 to a body without `versionFloor` (`BsyncAdminEpochRequest.VersionFloor` is
+  `[JsonRequired]`). An explicit floor, 0 included, is the operator's statement about the lost history.
+- **Fixed: hints revealed write timing without a word.** With `CanRead` but no read membership, a hint stream cannot
+  tell which commits its caller may read, so every stream of a scope wakes on every commit and learns when anyone in the
+  scope wrote. Mapping hints for such a collection now logs the warning `SyncHintsBypassReadFilter` (event 5, category
+  `Bsync.Server`) naming the collection and the remedies (read membership or sync rules, or `Hints = false`);
+  `IBsyncCommitNotifier.HintsBypassReadFilter` (default `false`) tells the endpoints, and the in-memory, PostgreSQL,
+  SQL Server and EF Core authorities implement it (`false` for a collection with sync rules, whose streams name their
+  subscriptions, below); `BsyncScopedAuthority` forwards it.
+- **Fixed: with sync rules, every hint stream woke on every commit of the scope.** Buckets are access rows whose
+  principal is the bucket key, but a hint stream named no bucket, so each replica learned when any bucket of its tenant
+  was written and pulled in vain. A hint request now names the subscriptions its replica holds (feature
+  `hint-subscriptions`, advertised in the pull responses of a collection with rules; protocol §8):
+  `?subscriptions=[...]` on `GET .../hints`, `?subscriptions={"collection": [...]}` on the multiplexed `GET {prefix}/hints`,
+  and each pull request's `subscription` and `also` on `POST {prefix}/stream`. The server resolves them as a pull
+  resolves `also` (`IBsyncCommitNotifier.HintPrincipals`, implemented by the in-memory, PostgreSQL, SQL Server and EF
+  Core authorities and forwarded by `BsyncScopedAuthority`), ignores those the caller may not hold, and wakes the stream
+  only on commits that touched one of their buckets. It resolves them again before it sends anything after a wake (at
+  most once a second per stream) and ends the stream, sending nothing, when they changed, so a caller who lost a bucket
+  hears nothing more of it. A `GET` hint request names at most 64 subscriptions (more is `400 invalid-request`); the
+  client names none when it holds more than 64 or their encoded list would exceed 6 KiB. `BsyncHttpSyncTransport` names
+  the subscriptions of its last pull and reopens its stream when a pull holds others (a change of subscriptions requests
+  a sync at once); the live page stream reconnects likewise; `BsyncHttpSyncHints.Multiplexed(client, schemaId,
+  basePath, subscriptions)` names each collection's `BsyncSubscriptions` and reopens when they change
+  (`BsyncSubscriptions.Changed` fires only when they really change: it used to reopen the stream, and resync every
+  collection, on events that changed nothing). A stream that names none, as clients before this change open them, still
+  wakes on every commit of its scope unless `BsyncEndpointOptions.RequireHintSubscriptions` (default `false`; turn it on
+  once every client is 0.6.0 or later) makes it listen as if it named an empty list; while the option is off, the first
+  hint stream of each collection with sync rules logs the warning `SyncHintsWithoutSubscriptions` (event 6). Sync rules,
+  with or without `CanRead`, no longer log `SyncHintsBypassReadFilter`. `BsyncScopedAuthority` now also forwards
+  `HintPrincipal`, so read membership behind it filters hints too. Page streams keep each collection's request in
+  compact form, at most 64 KiB per collection (a larger one gets hints instead of pages), and no longer parse it again
+  at every wake.
+- **Fixed: the Tasks sample issued development tokens everywhere, signed with a key in its source.** `POST /api/token`
+  (a token for any user and tenant) is now mapped only in the Development environment or with
+  `Tasks:DevelopmentTokens=true`, and tokens are signed with `Tasks:SigningKey` (at least 32 bytes) or else a random
+  key of the process; outside Development the server does not start without a key.
+- **Breaking: the server-connected collection fails closed.** `AddServerSyncCollection`'s `resolveScope` defaulted to
+  `"default"` for every user, anonymous ones included, without a warning, while the HTTP routes refused anonymous
+  callers. It is now required, and a read or write of a user who is not signed in throws a `BsyncTransportException`
+  with `unauthorized` unless `allowAnonymous: true`. `BitBsyncBlazor.SharedScope()` gives every user one data set (the
+  first collection created then logs a warning), the same scope `BsyncEndpointOptions.SharedScope()` gives replicas.
 - **Fixed: a pooled EF Core context kept a connection open after a caller's transaction.** The EF Core authority moves a
   context of the factory to the caller's connection for a write in the caller's transaction and back afterwards; a
   context configured with a connection string came back not owning the connection it then created, so disposing it or
@@ -86,6 +282,116 @@ User-visible changes per release. Pre-1.0: a minor release may break, a patch re
 - **Fixed: the browser storage estimate in Native AOT apps.** `BsyncBrowserStorage.EstimateAsync` and
   `BsyncBrowserBlobStore.EstimateStorageAsync` read their JS result as a `JsonElement` instead of `long[]`, whose
   converter reflection-based System.Text.Json cannot build in a Native AOT app.
+- **Fixed: an error code longer than 256 characters failed the push on every retry.** A `Validator` or write handler
+  answering such a code made SQL Server and the EF Core authority (on SQL Server or PostgreSQL) fail to store the
+  rejection's receipt, so the whole push failed and the replica resent it forever. Every authority now rejects that
+  operation with `server-error`, as when the hook throws (A3), and stores that; the rest of the batch commits. Error
+  codes are at most 256 UTF-16 code units (protocol section 3).
+- **Fixed: a large retention purge could block every push on SQL Server.** Tombstone, receipt and head-sample purges ran
+  as one statement each, which SQL Server escalates to a table lock past about 5,000 rows. The SQL Server, PostgreSQL and
+  EF Core authorities now delete at most 1,000 rows per statement, each batch committed on its own (a tombstone batch
+  holds the feed's lock and raises the horizon over what it removed), until everything is removed. Each batch continues
+  where the previous one stopped instead of reading the rows it kept again, and access rows are compacted once, after
+  every tombstone batch.
+- **Fixed: a SQL Server membership pull could pair an old access row with newer content.** A page now ends at a document
+  whose version differs from its access row's (defense in depth; EF Core already checked it).
+- **Fixed: the EF Core authority accepted a caller's transaction that reads a snapshot.** Its reads after the feed lock
+  must see the latest commits; a SNAPSHOT transaction, or REPEATABLE READ or SERIALIZABLE on PostgreSQL, failed on the
+  feed lock once another write committed, and REPEATABLE READ on MySQL silently read an older state. Such a transaction is
+  now refused with an `ArgumentException`, as the SQL Server and PostgreSQL authorities do.
+- **Fixed: an account switch could mix two users' data (I24).** The builder's sessions switch account lazily, so a
+  collection nobody used since sign-out kept replicating the previous account on the shared `HttpClient`, whose handler
+  already attached the next account's credentials: its pending pushes could land in the new user's scope and the new
+  user's pages in its replica. With `UseAccount`, every request now resolves the signed-in account first; a session of
+  another account sends nothing and closes its replica, keeping its pending work for that account's next sign-in. Every
+  request names its account in `HttpRequestMessage.Options` (`BsyncHttpSyncTransportOptions.AccountOption`;
+  `BsyncHttpSyncTransportOptions.Account` and `BsyncHttpPullBatch.Account` set it, and the multiplexed hint stream names
+  its account too), so a shared handler can attach that account's credentials, and `UseHttp(server, (services, account)
+  => client)` gives a client per account. The account check also wraps the sync-rule subscription layer: an account
+  switch, or an account resolver that threw, used to make a replica's subscriptions look refused, and the replica reset
+  and purged the previous account's documents. Such a request now fails with `account-switched` (the new
+  `BsyncErrorCodes.AccountSwitched`, never `forbidden`), and a resolver that throws is a transient failure.
+- **Fixed: goal waits never completed in a follower tab.** Only a session's own runs woke its waits, and a tab without
+  the replication lease runs none, so the sign-out recipe (`SyncAsync(BsyncGoal.Complete, budget)`) always ran out of
+  budget there. A follower now asks the lease holder for its waits; the holder answers with the new
+  `BsyncPeerSignal.Synced` after a run that started after the request and left no work, and followers evaluate again on
+  every change the holder announces. The holder keeps at most 1,024 follower wait tokens, and per-account pull batchers
+  are held weakly, so neither grows without bound.
+- **Fixed: one throwing event handler stopped sync for good.** `BsyncSession.Changed` was raised inline from the sync
+  loop, so a handler that threw (a UI update off its dispatcher) faulted the loop, nothing restarted it, and stopping
+  replication rethrew before releasing the lease and the store (in a browser every tab then stayed a follower);
+  `BsyncLiveQuery.Changed` froze its query the same way. Every handler of `BsyncSession.Changed` and `DocumentsChanged`,
+  `BsyncCoordinator.Changed` and `BsyncLiveQuery.Changed` now runs on its own: one that throws is logged
+  (`SyncHandlerFailed`, event 4, at error level) and skipped, and the other handlers and replication go on.
+- **Fixed: account pending-work checks read whichever replica was open.** `BsyncCoordinator.GetPendingWorkAsync`, and the
+  `PreservePending` check of account deletion, counted a session's open replica even when it belonged to another
+  account, so a deletion could discard unsynced work (or refuse for someone else's). They now count the coordinator's
+  account in every collection, opening its replica where none is open, and refuse when a session holds another
+  account's replica.
+- **Fixed: retrying an account deletion closed the open account.** `DeleteAccountAsync` stopped whichever account the
+  coordinator had open, even when it was not the one being deleted (an interrupted deletion retried after another user
+  signed in). It now stops only the deleted account, with or without `AccountResourceLock`.
+- **Fixed: retry delays followed the wall clock.** The session's Retry-After wait, the coordinator's shared backoff, the
+  storage and persistence re-checks, the lease hand-off window and the live page stream's page lifetime and reconnect
+  guard measured time with `GetUtcNow`/`DateTimeOffset.UtcNow`, so setting the clock back stalled retries (by up to the
+  size of the change) and setting it forward skipped them. They use monotonic timestamps now.
+- **Fixed: multi-line Server-Sent Events.** The client kept only the last `data:` line of an event in the live page
+  stream and the multiplexed hint stream, so a server that splits an event's data over several lines (as the
+  specification allows) broke the page stream. Lines are now joined with a line feed, one leading space is removed per
+  field, and protocol §8 states the format.
+- **Fixed: a torn SQLite cursor.** `BsyncSqliteLocalStore.GetCursorAsync` read the checkpoint, generation, resnapshot
+  and purge flags in four statements, so a pull committed in between by another process or store instance could pair a
+  checkpoint with another write's generation. It reads them in one statement (one snapshot), as the Bsqlite store did.
+- **Fixed: measuring a file blob cache failed on a file deleted meanwhile.** `BsyncFileBlobCache.GetStoredBytesAsync`
+  and `Evict` measured each listed file again by path and threw `FileNotFoundException` when an import, a completed or
+  discarded partial or an eviction removed it in between, failing an unrelated download's capacity check. A vanished
+  file now counts as no bytes, and the same holds for the MAUI background download inbox's reservation.
+- **Fixed: a multipart upload replayed an operation the authority had collected.** `BsyncResumableMultipartUpload` kept
+  its resume state after a verified completion, so a later upload of the same content replayed the finished operation:
+  it reported success for an object the server had since collected, or failed for good. A verified completion now
+  removes the resume state. When the authority no longer holds the operation (a provider throws `KeyNotFoundException`,
+  which the multipart routes answer 410 Gone; an abandoned upload it swept) or the object store answers a part upload with
+  404 (the bucket's lifecycle rule aborted it), the upload drops its state and starts over once, under a new operation
+  id. A 404 from a control route (a route not mapped, a proxy) keeps the resume state. If the new operation is gone too,
+  the upload fails with 410, which the transfer manager records as `not-found` instead of starting new remote operations
+  on every retry. `AbortAsync` treats a gone operation as nothing left to abort. The S3 recipe throws
+  `KeyNotFoundException` for an aborted or lifecycle-aborted upload.
+- **Breaking: the transfer manager fails a 410 for good.** `BsyncBlobTransferManager` records a `410 Gone` (as an HTTP
+  status or a `BsyncTransportException`) as a failed job with `not-found`, as it did a 404, instead of retrying it. A
+  custom `IBsyncBlobTransport` should report only a permanent loss as 410.
+- **Fixed: encrypted attachments failed or retried forever.** A v2-encrypted (chunked) direct upload failed, and leaked
+  its pin and lock, because the v2 reader threw on a synchronous `Dispose`, which `StreamContent` calls; it now disposes
+  in the background. A v1-encrypted (`BsyncEncryptedBlobCache`) download larger than the cache's memory limit threw a
+  plain `IOException`, which the transfer manager took for a connectivity problem and retried, downloading again, forever.
+- **Breaking: oversized encrypted content is a capacity failure.** `BsyncEncryptedBlobCache` throws
+  `BsyncBlobCapacityException` (an `IOException`) for plaintext larger than its limit, on download, import or migration,
+  and the transfer manager fails such a job with `capacity-required`. The managed v1 import refuses oversized content
+  before it reserves capacity or evicts anything.
+- **Fixed: a damaged MAUI download spool blocked the inbox.** `BsyncBackgroundDownloadInbox.DrainAsync` threw at the first
+  download that failed verification and never got past it. It now records the failure on that download's receipt (the
+  new `BsyncBackgroundDownloadReceipt.Failure`), imports the others, then throws; later drains skip the failed one.
+- **Fixed: a BlazeDb follower tab copied the whole replica for every write and every change.** In multi-tab mode
+  (`BsyncBlazeDbOptions.MultiTab`) a follower ran each write on a private copy of its replica (an export imported into a
+  new in-memory database), and every change the writer announced made the next read rebuild the replica from storage, so
+  each cost the size of the database. A follower now runs its write in a speculative BlazeDb transaction on the replica
+  itself, rolled back once the touched rows are taken (one change set for the store's open and the write, so the writer
+  applies them in one transaction), and BlazeDb's reload replays only the log records the writer appended, rebuilding only
+  after a checkpoint. Results are unchanged: the writer still applies a follower's rows only if they are still as read.
+  The writer compares a follower's rows by their values, not their stored bytes, so tabs of two application versions
+  can share the database; a field the writer cannot keep (a newer tab's) fails the write at once with `blocked` and a
+  reason instead of being dropped.
+- **Fixed: IndexedDB purged tombstones and counted issues in .NET.** `PurgeTombstonesAsync` and `CountIssuesAsync` used the
+  defaults, which load the whole collection; the purge also listed and removed tombstones in separate steps, so it could
+  remove a record another tab re-created in between. Both now run in the database: the purge checks and deletes in
+  readwrite transactions of 500 records each.
+- **Fixed: a damaged SQLite metadata table lost pending edits on rebuild.** `BsyncSqliteStoreRecovery.RebuildAsync` reads
+  the schema version from `PRAGMA user_version` first and keeps the rows it salvages when reading the clock high-water
+  mark fails, so pending edits survive a damaged `bs_meta`.
+- **Fixed: index keys of decimals, large enums and unpaired surrogates.** Index keys encoded a `decimal` as a `double`
+  (two values could share a key), threw `OverflowException` for an enum value above `long.MaxValue`, and kept unpaired
+  surrogates, which BlazeDb could not store, blocking sync for good. Decimals keep every digit, enums over `ulong` are
+  encoded as `ulong` and unpaired surrogates become U+FFFD. The encoding is versioned in the index signature (`#2`), so
+  every store rebuilds its stored index keys once after the upgrade.
 - **Breaking (preparing the move into bitplatform, [port plan](bitplatform-port-plan.md)):** every type is in the
   namespace `Bit.Bsync` and starts with `Bsync` (`SyncSession` is `BsyncSession`, `ISyncCollection<T>` is
   `IBsyncCollection<T>`, `Checkpoint` is `BsyncCheckpoint`; the full table is [docs/bitplatform-rename-map.md](bitplatform-rename-map.md)).
@@ -531,6 +837,17 @@ User-visible changes per release. Pre-1.0: a minor release may break, a patch re
 - Fix: the packaged WebAssembly harness (`Bsync.PackageConsumer.Browser`) did not reference the `Bsync.Offline` package,
   which the shared browser harness uses (`PackageSnapshot`, `OfflinePackageManager`), so its publish failed.
 - Add `.editorconfig`.
+- Fix: the IndexedDB store purged tombstones with the interface's default, which read and decrypted the whole collection
+  into .NET and then removed the listed ids with checks that did not include the deletion or the version, so a tombstone
+  another tab re-created in between could be removed. It now checks and removes in one IndexedDB transaction, and counts
+  conflicts and rejections there too instead of loading them on every status refresh. Two conformance cases hold every
+  store to the purge and count rules.
+- Fix: index keys of decimals were doubles (values differing after about the 16th significant digit shared a key, so
+  `Equal` and `Between` were inexact),
+  an enum over `ulong` above `long.MaxValue` threw `OverflowException` on every write of the document, and a string
+  with an unpaired surrogate was refused by BlazeDb at commit (the replica stuck for good) and replaced by U+FFFD in
+  SQLite only. Decimals are now keyed exactly, such enums like `ulong`, and unpaired surrogates as U+FFFD everywhere. The
+  index signature names the key encoding (`#2`), so stores rebuild their stored keys once when they open.
 
 ## 0.5.0 - 2026-10-19
 

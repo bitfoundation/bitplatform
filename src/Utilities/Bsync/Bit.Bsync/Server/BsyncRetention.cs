@@ -66,6 +66,15 @@ public sealed class BsyncRetention
             }
         }
 
+        // Replica acknowledgements by age: their ids come from clients, so only a horizon bounds them (task H).
+        if (_options.ReplicaAuditHorizon is { } auditHorizon)
+        {
+            foreach (var audit in _options.ReplicaAudits)
+            {
+                await audit.PurgeAsync(now - auditHorizon, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
         return (tombstones, receipts);
     }
 

@@ -56,6 +56,15 @@ public static class BsyncFeatures
     public const string Rules = "rules";
 
     /// <summary>
+    /// The hint streams of a collection with sync rules (<see cref="Rules"/>) listen for the subscriptions the request
+    /// names (protocol §8): <c>?subscriptions=[...]</c> on <c>GET .../hints</c>, <c>?subscriptions={"collection": [...]}</c> on
+    /// the multiplexed <c>GET {prefix}/hints</c>, and each pull request's <c>subscription</c> and <c>also</c> on
+    /// <c>POST {prefix}/stream</c>. The server resolves them as a pull does and ignores those the caller may not hold, so a
+    /// commit wakes the stream only when it touched one of them. A stream that names none wakes on every commit of the scope.
+    /// </summary>
+    public const string HintSubscriptions = "hint-subscriptions";
+
+    /// <summary>
     /// The pull response carries the server's retention horizon (<see cref="BsyncPullResult{TDocument}.RetentionHorizon"/>):
     /// replicas drop their own clean tombstones at or below it, which the server has already forgotten (task D4).
     /// </summary>

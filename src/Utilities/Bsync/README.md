@@ -154,8 +154,10 @@ builder.Services.AddBitBsyncServerServices(bsync => bsync
     .AddCollection<TodoItemDto>("todos", AppJsonContext.Default));
 ```
 
-Its tables have their own layout: never point it at a database schema the PostgreSQL or SQL Server authority uses. On
-SQLite all feeds share one writer. The PostgreSQL and SQL Server authorities stay the faster choice on those databases;
+Its tables have their own layout: never point it at a database schema the PostgreSQL or SQL Server authority uses. It
+finds collections, scopes, document ids, operation ids and principal keys by their UTF-16 bytes (the binary
+`collection_key`, `scope_key`, `id_key`, `operation_key` and `principal_key` columns), so they stay ordinal on a case-insensitive collation such as SQL Server's or MySQL's default; the text columns
+beside them are for reading. On SQLite all feeds share one writer. The PostgreSQL and SQL Server authorities stay the faster choice on those databases;
 when the application's migrations own their schema too, apply `BitBsyncServerPostgreSql.GetSchemaScript()` or
 `BitBsyncServerSqlServer.GetSchemaScript()` with `migrationBuilder.Sql(...)` and register them with `createSchema: false`.
 
@@ -203,9 +205,20 @@ members.
 ## Accounts on a shared device
 
 Each account has its own replica: `UseAccount((services, cancellationToken) => ...)` resolves the signed-in user. On
-sign-out, finish the upload (`session.SyncAsync(account, BsyncGoal.Complete, budget)`), then keep the account's replica
-(it stays invisible to other accounts) or remove it with `session.DeleteReplicaAsync(account)`. Switching accounts
-abandons the previous account's in-flight sync, so its work never lands in the new account's replica.
+sign-out, finish the upload first, while `UseAccount` still resolves the account that signs out
+(`session.SyncAsync(account, BsyncGoal.Complete, budget)`; in a browser tab that does not hold the replication lease,
+the tab that does uploads and reports back), and only then change the app's authentication state; then keep the
+account's replica (it stays invisible to other accounts) or remove it with `session.DeleteReplicaAsync(account)`. The
+order matters: once `UseAccount` resolves another account (or none), every request of the previous one is refused
+before it is sent, so an upload started after that only waits out its budget. Switching accounts abandons the
+previous account's in-flight sync, so its work never lands in the new account's replica. A collection nobody used since
+the switch sends nothing more for the previous account: the signed-in account is resolved again before every request,
+and a stale session closes its replica, keeping its pending work and its sync-rule subscriptions for that account's next
+sign-in (the refusal is `account-switched`, not `forbidden`, so nothing is evicted). A resolver that throws is a
+transient failure: the session retries with backoff. Every request names
+its account (`BsyncHttpSyncTransportOptions.AccountOption` in `HttpRequestMessage.Options`), so a shared credential
+handler can attach that account's token; or pass `UseHttp(server, (services, account) => client)` to get a client per
+account.
 
 ## Inside an application's HTTP pipeline
 

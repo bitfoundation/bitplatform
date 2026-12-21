@@ -119,10 +119,17 @@ Replicas MUST store and return it verbatim and MUST NOT parse or construct it.
 - `removals` (optional, with feature `"removals"`, only when the request listed `"removals"`) lists ids of documents that
   left the caller's view within the page's range (ADR-015). An id appears at most once per page and never in both
   `changes` and `removals`; together they count against `limit`. A replica MUST remove clean copies (never deleting
-  anything on the server) and MUST keep copies with local changes or unresolved conflicts, hidden. An authority that would
+  anything on the server) and MUST keep copies with local changes or unresolved conflicts, hidden. A hidden copy keeps no
+  server state the caller can no longer read: reverting its local change hides it again instead of showing an earlier
+  server state. An authority that would
   need a removal for a request without `"removals"` MUST answer `reset-required` with reason `scope-changed` instead.
   A snapshot read in several pages needs no removal for a document whose access was revoked before the snapshot began
-  (the replica never got it); one revoked after an earlier page sent it does.
+  (the replica never got it); one revoked after an earlier page sent it does. Removals come from read membership only
+  (a revoked reader, a document that left a subscription). Other read rules of the authority (such as `CanRead` in the
+  reference authorities) only filter: the authority cannot know whether a caller they refuse ever held the document,
+  so it MUST NOT list such a document as a removal or answer `scope-changed` for it, since either would reveal a
+  document the caller may never have seen. Such rules SHOULD NOT depend on content that changes; readability that
+  follows the content belongs in the membership.
 
 ### 3.3 Push request
 
@@ -162,7 +169,7 @@ A request MAY carry `features` (array of strings) naming what the replica unders
 | `kind` | always | `accepted`, `conflict`, `rejected` or `retry-later`. Decoders MUST reject other values and numbers. |
 | `version` | `accepted`, `conflict` | The version after acceptance, or the current version on conflict. |
 | `document` | `accepted`, `conflict` | The authoritative state after acceptance, or the current state on conflict. Absent from an `accepted` outcome only when the request sent `"removals"` and the write removed the caller's read access. |
-| `errorCode` | `rejected`, `retry-later` | Machine-readable reason (section 7). |
+| `errorCode` | `rejected`, `retry-later` | Machine-readable reason (section 7), at most 256 UTF-16 code units. An authority answers `server-error` for application code that gives a longer one. |
 | `message` | optional | Human-readable detail. Not localized. |
 | `arguments` | optional | An object of string values that complete `errorCode` for a UI, for example `{ "max": "200" }`. Keys are chosen by the authority and stable like codes. A replayed outcome carries the same arguments. Replicas that do not know the member ignore it. |
 | `duplicate` | optional, default `false` | `true` when the authority is replaying a stored outcome. |
@@ -203,7 +210,9 @@ section 6.1: a base version can never accidentally equal the version of a differ
 Receipts SHOULD be retained at least as long as a replica may resend the operation. An authority MAY expire
 receipts of accepted operations. A replay after its receipt expired is then decided by step 5: the accepted
 write changed the version, so the replay's base no longer matches and the answer is `conflict`. The
-operation is never applied twice, but the replica's conflict policy runs for a write that had succeeded.
+operation is never applied twice. While the document still holds that write, the conflict carries the operation's own
+`updatedAt`, and the replica takes it as the acceptance (section 5); once another write followed, the replica's
+conflict policy runs for a write that had succeeded, against the base it was made on.
 
 ### 4.1 Dependency groups
 
@@ -250,8 +259,19 @@ Replica rules:
   without a document and version for the right document id.
 - On `accepted`, the replica adopts the returned version as its base. Its local state becomes clean only
   if no later local edit exists; a later edit stays pending on the new base (I02).
-- On `conflict`, the replica resolves with its policy using the returned state and version as the new base.
+- On `conflict`, the replica resolves with its policy using the returned state and version as the new base. A
+  conflict whose state carries the operation's own `updatedAt` (origin timestamps are unique, and the authority never
+  changes them) is the operation's own write, applied by an earlier attempt whose receipt is gone or did not match: the
+  replica treats it as `accepted` with that version and state, so a merge never applies the write to itself (a
+  counter would count its increment twice).
 - On `rejected`, the replica parks the record and MUST NOT resend it until a new local edit exists (I19).
+  Two codes are exceptions. `base-expired` parks the record even when a later local edit exists, because that
+  edit was made on the purged state too; recreating the document stays an explicit choice. `operation-id-reused`
+  means the resent operation was serialized differently from the first attempt (a document type changed on
+  either side between them): the replica resends the same operation (payload, base version, group) under a new id,
+  so a first attempt that was applied makes it a conflict with the operation's own write, taken as `accepted`,
+  rather than a second write. A later local edit is then sent on the confirmed state. The record is not parked and
+  the other members of its group are not failed.
 - Unsent local edits of one document coalesce into one operation. Once persisted, an operation is
   immutable.
 
@@ -277,7 +297,9 @@ Authority rules:
 - The authority MUST NOT issue a version it may already have issued for a different state, in any epoch.
   After a restore it MUST continue above the highest version the lost history may have issued (for example
   by advancing the sequence by a safety margin or embedding the epoch in the version). Operation receipts
-  restored from the backup MUST be kept.
+  restored from the backup MUST be kept. The new epoch does not make a reused version harmless: a replica's
+  pending change keeps its base version across the reset, so the authority would take a change made on the lost
+  state as based on whatever state now has that version, and accept it without a conflict.
 
 A checkpoint MUST also be refused with `reset-required` when what the caller may see changed since it was
 issued (permissions, filter; reason `scope-changed`), or when it is older than the retention horizon (reason
@@ -307,6 +329,11 @@ Replica rules, when a pull is refused with `reset-required` and the stored check
 4. Pending operations are resent unchanged (same id and payload). The authority replays a receipt it still
    has, accepts the write if the document no longer exists, and otherwise answers with a conflict unless
    the base version names its current state.
+5. A local change that the replica discards (reverts) returns the record to the server state of the new generation:
+   the state the snapshot brought, even when its version is lower than that of the base the change was made on (the
+   restore lost that base), or, when the completed snapshot did not contain the document, nothing (the record is
+   marked missing). It never returns to a base from the old history, also when the record was marked missing and then
+   edited again, and when the reset completed while the revert was being made.
 
 Each step commits atomically; after a crash the replica resumes in resnapshot mode from its last committed
 checkpoint and repeats the sweep, which is idempotent. A reset required while the checkpoint is already the
@@ -317,7 +344,7 @@ start is an error and is not retried.
 | Code | Where | Meaning | Replica action |
 |---|---|---|---|
 | `invalid` | outcome | Malformed operation. | Park; fix the application. |
-| `operation-id-reused` | outcome | Same id, different request. | Park; indicates a replica bug. |
+| `operation-id-reused` | outcome | Same id, different request. | Resend the same operation under a new id (section 5). |
 | `clock-skew` | outcome | Origin timestamp too far in the future. | Park until a new edit with a correct clock. |
 | `forbidden` | outcome | Not authorized for this write. | Park. |
 | (accepted, no `document`) | outcome | With `features: ["removals"]` in the push request: the write committed but removed the caller's read access (A4). | Drop the clean copy; hide a later local edit. |
@@ -328,6 +355,7 @@ start is an error and is not retried.
 | `group-aborted` | outcome (`retry-later`) | Another member of the same dependency group was not accepted. | Keep pending; resend with the group (section 4.1). |
 | `group-failed` | replica only | Another member of the group was kept as a conflict or rejected. | Park until that member is resolved or retried. |
 | `groups-unsupported` | replica only | The authority does not advertise `groups`. | Park; never send the group piecemeal. |
+| `account-switched` | replica only | The reference client did not send a request of an account that is no longer the signed-in one (I24); never a server answer. | Stop replicating that account; keep its replica, pending work and subscriptions for its next sign-in. Never treat it as `forbidden`. |
 | `reset-required` | request error | Checkpoint unusable; `reason` is `epoch`, `scope-changed` or `expired`. | Reset (section 6.1). |
 | `upgrade-required` | request error | Unsupported protocol or schema version. | Stop syncing; upgrade. |
 | `payload-too-large` | request error | Request over limits. | Use smaller batches. |
@@ -352,11 +380,22 @@ start is an error and is not retried.
 - Responses carry `Cache-Control: no-store`.
 - **Hints (optional).** `GET {base}/collections/{collection}/hints` with the same headers returns
   `text/event-stream`. The server sends `event: resync` once when the stream opens and again after commits in
-  the caller's scope, plus comment lines as keep-alives. Events carry no document ids or data; a client that
+  the caller's scope, plus comment lines as keep-alives (the reference server every `BsyncEndpointOptions.HintKeepAlive`,
+  15 seconds by default). Events carry no document ids or data; a client that
   receives one pulls. Hints are best effort: clients MUST NOT rely on them for correctness and MUST keep
   reconciling on their own schedule (I13). A server without hints answers `404`. A server MAY end a stream at any time
-  (the reference server does after `MaxHintStreamLifetime`, one hour by default, so the reconnect is authorized again);
-  clients reconnect with backoff, and the new stream's initial `resync` covers anything committed in between.
+  (the reference server does after `MaxHintStreamLifetime`, one hour by default, so the reconnect is authorized again,
+  when the caller's credentials expire, and when the caller no longer resolves to the stream's scope); clients
+  reconnect with backoff, and the new stream's initial `resync` covers anything committed in between. A server MAY
+  refuse a stream with `429` `rate-limited` and `Retry-After` when the caller already holds too many (the reference
+  server allows `MaxStreamsPerCaller`, 32, per scope and user, hint and page streams together; a caller that names no
+  user counts by its remote address, and one without that either by its connection).
+  A server MAY wake a stream only on commits that could change what its caller reads (the reference server does with
+  read membership); it then MUST also wake it on commits it cannot attribute.
+  This and the other streams below are Server-Sent Events as the HTML specification defines them: a blank line ends an
+  event, lines starting with `:` are comments, a field value loses one leading space, and the `data:` lines of one event
+  are joined with a line feed (`\n`). Servers MAY split an event's data over several `data:` lines; clients MUST join
+  them. The reference server writes each event's data on one line.
 - Service workers MUST NOT proxy sync requests. In particular, a proxied hint stream keeps the old worker busy,
   and some browsers then never let a new version take over.
 - Limits (maximum operations per push, maximum page size) are advertised in every pull response (`limits`,
@@ -398,14 +437,40 @@ start is an error and is not retried.
   caller may hold at least one subscription of the stored document, and a write must leave the document in at least one
   such subscription (`forbidden` otherwise). Clients keep one checkpoint per subscription; the reference client stores
   them inside its single checkpoint.
+- **Hint subscriptions (optional, feature `hint-subscriptions`).** A server that advertises it in the pull responses of
+  a collection with `rules` lets a hint stream name the subscriptions its replica holds, so a commit wakes the stream
+  only when it touched one of their buckets. `GET {base}/collections/{collection}/hints?subscriptions=[...]` names them as
+  a JSON array of subscription objects (`{ "rule": name, "parameter": value | null }`, the shape of `subscription`),
+  percent-encoded; the multiplexed `GET {base}/hints?collections=a,b&subscriptions={...}` takes a JSON object whose
+  members are collection names and whose values are such arrays; on the live page stream each collection's pull request
+  names them in `subscription` (unless `leaving`) and `also`. The server authorizes every subscription as a pull
+  authorizes `also` and ignores those the caller may not hold; an empty list wakes the stream only on commits the server
+  cannot attribute. A value that is not such JSON is `400` `invalid-request`. A `GET` hint request names at most 64
+  subscriptions in all (on the multiplexed route, summed over its collections); servers answer more with `400`
+  `invalid-request`. Clients keep the percent-encoded value within 6 KiB, so the request line stays inside the 8 KiB
+  that servers and proxies commonly accept, and a client whose subscriptions exceed either limit names none; the page
+  stream, whose pull requests travel in the body, has neither limit. A stream that names none (a client without the
+  feature, a collection named with `null` on the page stream, a client above the limits) wakes on every commit of the
+  caller's scope, as before: its caller learns when anyone in the scope wrote, though never what. A server MAY instead
+  treat a stream of a collection with `rules` that names none as one that names an empty list (the reference server's
+  `RequireHintSubscriptions`, off by default because clients without the feature then hear almost no hints and sync on
+  their interval). The reference server resolves the subscriptions again at a wake and ends the stream, sending
+  nothing, when the caller may no longer hold one of them (or may now hold one it was refused); the client reconnects,
+  and its next pull of a lost subscription is `forbidden`. It re-checks a stream at most once a second: a wake sooner
+  than that waits, coalescing the commits meanwhile, and is checked before anything is sent. Clients send the parameter
+  only after the feature was advertised (servers without it would ignore it), and reopen the stream when the
+  subscriptions they name change, and only then: a reopened stream announces every collection once, so every replica
+  on it resyncs.
 - **Live page stream (optional, feature `pull-stream`).** A grouped server also accepts `POST {base}/stream` with
   `{ "collections": { "{collection}": {pull request} | null, ... } }` (same headers, naming and size rules as a batch)
   and answers `200` `text/event-stream` on one connection for all named collections. For a collection with a request,
   `event: page` carries `data: { "collection": name, "since": checkpoint, "result": {pull response} }`: the server pulls
-  that request when the stream opens and again after every commit in the caller's scope, each time continuing from the
+  that request when the stream opens and again after every commit in the caller's scope (with `hint-subscriptions`, every
+  commit to the buckets of the request's subscriptions), each time continuing from the
   previous page's checkpoint (several pages in a row while `hasMore`, a bounded number before it serves the other
   collections). `since` is the checkpoint the page was pulled from, so a page answers exactly the pull request that
-  names it. A collection named with `null` gets `event: hint` with its name as data. A part whose pull fails gets
+  names it. A collection named with `null` gets `event: hint` with its name as data, and so MAY a collection whose
+  request is larger than the server keeps for a stream (the reference server keeps up to 64 KiB of JSON per collection). A part whose pull fails gets
   `event: problem` with `{ "collection", "status", "problem" }` and hints from then on; the client meets the same answer
   when it pulls. Keep-alives and stream lifetime are as for hints. Each pull is the collection's own (validation,
   audit, limits, codes). Clients answer a pull from a delivered page only when the page's request equals theirs;
@@ -423,12 +488,16 @@ start is an error and is not retried.
     already holds the content, else how many bytes the server holds. When the server's store offers it and nothing is
     held yet, `uploadUrl` is a short-lived absolute URL to which the client MAY send the whole content in one `PUT`
     (without the sync credentials) instead of chunks; clients that ignore it upload in chunks. `413`
-    `blob-too-large` above the server's limit.
+    `blob-too-large` above the server's limit. `429` `blob-uploads-exceeded` (with `Retry-After`) when the caller's
+    scope already holds as many unfinished uploads, or as many bytes in them, as the server allows; clients retry later.
   - `PUT {blobs}/{sha256}/uploads/{offset}` appends the body if the server holds exactly `offset` bytes, else `409`
-    with the real `received`. Bytes that arrive before a connection drops are kept.
+    with the real `received`. Bytes that arrive before a connection drops are kept. `413` `blob-too-large` or
+    `blob-quota-exceeded` when the upload would grow beyond the server's limit or the scope's quota (asked with the
+    size the upload reaches with the chunk, before storing any of it); `429` `blob-uploads-exceeded` as for a start.
   - `POST {blobs}/{sha256}/uploads/finish` verifies the hash of what was received (in chunks or at `uploadUrl`) and
     records that the caller's scope holds the content: `complete: true`. A mismatch discards the upload: `422`
-    `blob-hash-mismatch`. Repeating a finish is harmless, including after a fault between verification and recording.
+    `blob-hash-mismatch`; so does a `413` (`blob-too-large`, `blob-quota-exceeded`). Repeating a finish is
+    harmless, including after a fault between verification and recording.
     When the server holds nothing for the upload any more, it answers `complete: false, received: 0` and the client
     uploads again. The object is stored once per hash, whichever scopes upload it.
   - `GET {blobs}/{sha256}` returns the content with range support and `Content-Disposition: attachment`, or a temporary

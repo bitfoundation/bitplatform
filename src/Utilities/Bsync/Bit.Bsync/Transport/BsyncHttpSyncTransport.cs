@@ -35,6 +35,12 @@ public sealed class BsyncHttpSyncTransport<TDocument> : IBsyncTransport<TDocumen
     private volatile bool _pushBatchOffered;
     private volatile bool _streamOffered;
 
+    // C1 (feature hint-subscriptions): the subscriptions the hint stream names, as the last pull held them, and a token
+    // cancelled when they change so the stream reopens with them. Guarded by _hintGate.
+    private readonly Lock _hintGate = new();
+    private string? _hintSubscriptions;
+    private CancellationTokenSource _hintsChanged = new();
+
     /// <summary>Creates the transport.</summary>
     public BsyncHttpSyncTransport(HttpClient http, BsyncHttpSyncTransportOptions options, BsyncJsonTypes<TDocument> json)
     {
@@ -60,6 +66,7 @@ public sealed class BsyncHttpSyncTransport<TDocument> : IBsyncTransport<TDocumen
     public async Task<BsyncPullResult<TDocument>> PullAsync(BsyncPullRequest request, CancellationToken cancellationToken = default)
     {
         var result = await PullCoreAsync(request, cancellationToken).ConfigureAwait(false);
+        NoteHintSubscriptions(request, result);
         if (_options.PullBatch is { } shared)
         {
             _streamOffered = result.Features?.Contains(BsyncFeatures.PullStream, StringComparer.Ordinal) == true;
@@ -67,6 +74,30 @@ public sealed class BsyncHttpSyncTransport<TDocument> : IBsyncTransport<TDocumen
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Records the subscriptions the replica holds after <paramref name="request"/> (C1): once the server advertised
+    /// <c>hint-subscriptions</c>, the hint stream names them, and reopens when they change.
+    /// </summary>
+    private void NoteHintSubscriptions(BsyncPullRequest request, BsyncPullResult<TDocument> result)
+    {
+        var named = result.Features?.Contains(BsyncFeatures.HintSubscriptions, StringComparer.Ordinal) == true
+            ? BsyncHintSubscriptionQuery.Query(BsyncHintSubscriptionQuery.HeldBy(request))
+            : null;
+        CancellationTokenSource? changed = null;
+        lock (_hintGate)
+        {
+            if (named != _hintSubscriptions)
+            {
+                _hintSubscriptions = named;
+                changed = _hintsChanged;
+                _hintsChanged = new CancellationTokenSource();
+            }
+        }
+
+        // Not disposed: a stream may still link to its token; the source holds no timer or handle.
+        changed?.Cancel();
     }
 
     private async Task<BsyncPullResult<TDocument>> PullCoreAsync(BsyncPullRequest request, CancellationToken cancellationToken)
@@ -153,6 +184,9 @@ public sealed class BsyncHttpSyncTransport<TDocument> : IBsyncTransport<TDocumen
     /// surface as <see cref="BsyncTransportException"/>. Throws <see cref="NotSupportedException"/> if the server
     /// has no hint endpoint. With <see cref="BsyncHttpSyncTransportOptions.PullBatch"/> and a server offering <c>pull-stream</c>,
     /// it listens on the account's one live stream instead, which carries the pages the next pulls are answered from (C2).
+    /// Against a collection with sync rules whose server advertises <c>hint-subscriptions</c>, the stream names the
+    /// subscriptions the last pull held, so only commits to their buckets wake it, and it reopens when a pull holds others
+    /// (C1).
     /// </summary>
     public async IAsyncEnumerable<BsyncStreamEvent<TDocument>> StreamAsync(
         BsyncCheckpoint since,
@@ -196,65 +230,89 @@ public sealed class BsyncHttpSyncTransport<TDocument> : IBsyncTransport<TDocumen
             }
         }
 
-        using var message = new HttpRequestMessage(HttpMethod.Get, _hintsPath);
-        message.Headers.Add("Bsync-Protocol", ProtocolVersion);
-        message.Headers.Add("Bsync-Schema", _options.SchemaId);
-        message.Headers.Accept.ParseAdd("text/event-stream");
-        message.Options.Set(new HttpRequestOptionsKey<bool>("WebAssemblyEnableStreamingResponse"), true);
-
-        HttpResponseMessage response;
-        try
+        while (true)
         {
-            response = await _http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
-        }
-        catch (HttpRequestException error)
-        {
-            throw new BsyncTransportException(BsyncErrorCodes.Unavailable, "The server could not be reached.", isTransient: true, innerException: error);
-        }
-
-        using (response)
-        {
-            if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed)
+            // C1: name the subscriptions the replica holds, so the server wakes this stream only for their buckets; when the
+            // next pull holds others (the app subscribed or unsubscribed, which requests a sync), reopen with those.
+            string? named;
+            CancellationToken changed;
+            lock (_hintGate)
             {
-                throw new NotSupportedException("The server does not offer change hints.");
+                named = _hintSubscriptions;
+                changed = _hintsChanged.Token;
             }
 
-            if (!response.IsSuccessStatusCode)
+            using var reopen = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, changed);
+            using var message = new HttpRequestMessage(HttpMethod.Get, named is null ? _hintsPath : $"{_hintsPath}?{BsyncHintSubscriptionQuery.Parameter}={Uri.EscapeDataString(named)}");
+            BsyncHttpSyncTransportOptions.Stamp(message, _options.Account);
+            message.Headers.Add("Bsync-Protocol", ProtocolVersion);
+            message.Headers.Add("Bsync-Schema", _options.SchemaId);
+            message.Headers.Accept.ParseAdd("text/event-stream");
+            message.Options.Set(new HttpRequestOptionsKey<bool>("WebAssemblyEnableStreamingResponse"), true);
+
+            HttpResponseMessage response;
+            try
             {
-                throw await BsyncHttpProblems.ToExceptionAsync(response, cancellationToken).ConfigureAwait(false);
+                response = await _http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, reopen.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (changed.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+            {
+                continue;
+            }
+            catch (HttpRequestException error)
+            {
+                throw new BsyncTransportException(BsyncErrorCodes.Unavailable, "The server could not be reached.", isTransient: true, innerException: error);
             }
 
-            using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false));
-            var sawEvent = false;
-            while (true)
+            using (response)
             {
-                string? line;
-                try
+                if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed)
                 {
-                    line = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false);
-                }
-                catch (IOException error)
-                {
-                    throw new BsyncTransportException(BsyncErrorCodes.Unavailable, "The hint stream was interrupted.", isTransient: true, innerException: error);
+                    throw new NotSupportedException("The server does not offer change hints.");
                 }
 
-                if (line is null)
+                if (!response.IsSuccessStatusCode)
                 {
-                    yield break;
+                    throw await BsyncHttpProblems.ToExceptionAsync(response, cancellationToken).ConfigureAwait(false);
                 }
 
-                if (line.Length == 0)
+                using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false));
+                var sawEvent = false;
+                while (true)
                 {
-                    // A blank line ends an event; comments (": keep-alive") never set sawEvent.
-                    if (sawEvent)
+                    string? line;
+                    try
                     {
-                        sawEvent = false;
-                        yield return BsyncStreamEvent<TDocument>.Resync();
+                        line = await reader.ReadLineAsync(reopen.Token).ConfigureAwait(false);
                     }
-                }
-                else if (!line.StartsWith(':'))
-                {
-                    sawEvent = true;
+                    catch (OperationCanceledException) when (changed.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+                    {
+                        // The subscriptions changed: the next connection's first event covers anything meanwhile.
+                        break;
+                    }
+                    catch (IOException error)
+                    {
+                        throw new BsyncTransportException(BsyncErrorCodes.Unavailable, "The hint stream was interrupted.", isTransient: true, innerException: error);
+                    }
+
+                    if (line is null)
+                    {
+                        yield break;
+                    }
+
+                    if (line.Length == 0)
+                    {
+                        // A blank line ends an event; comments (": keep-alive") never set sawEvent.
+                        if (sawEvent)
+                        {
+                            sawEvent = false;
+                            yield return BsyncStreamEvent<TDocument>.Resync();
+                        }
+                    }
+                    else if (!line.StartsWith(':'))
+                    {
+                        sawEvent = true;
+                    }
                 }
             }
         }
@@ -274,6 +332,7 @@ public sealed class BsyncHttpSyncTransport<TDocument> : IBsyncTransport<TDocumen
         {
             Content = JsonContent.Create(body, requestType),
         };
+        BsyncHttpSyncTransportOptions.Stamp(message, _options.Account);
         message.Headers.Add("Bsync-Protocol", ProtocolVersion);
         message.Headers.Add("Bsync-Schema", _options.SchemaId);
 

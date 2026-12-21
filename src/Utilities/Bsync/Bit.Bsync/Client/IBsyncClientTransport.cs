@@ -2,7 +2,7 @@
 
 /// <summary>
 /// How a client built with <see cref="BitBsync.AddBitBsyncServices"/> reaches the server, when it is not HTTP
-/// (<see cref="BsyncClientBuilder.UseHttp"/>): an authority in the same process (a desktop app with an embedded server,
+/// (<see cref="BsyncClientBuilder.UseHttp(Uri, Func{IServiceProvider, HttpClient}?)"/>): an authority in the same process (a desktop app with an embedded server,
 /// tests), or a protocol of your own (SignalR, gRPC, a message bus). Register it with
 /// <see cref="BsyncClientBuilder.UseTransport"/>.
 /// </summary>

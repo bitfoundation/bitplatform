@@ -54,4 +54,22 @@ public sealed class LazyUpgradeTests
         Assert.IsTrue(rewritten.IsDirty); // still waiting to be pushed
         Assert.AreEqual("v2:a", (await store.GetAsync("synced"))!.Current.Body);
     }
+
+    [TestMethod(DisplayName = "C5: a kept conflict reads in the current shape, including the earlier local changes it keeps")]
+    public async Task KeptConflictUpgrades()
+    {
+        var store = new BsyncInMemoryLocalStore<Note>(NoteJson.Clone);
+        static Note V1(string title) => new() { Id = "n1", Title = title, UpdatedAt = new BsyncHlcTimestamp(1, 0, "device") };
+        await store.UpdateAsync([new BsyncRecordUpdate<Note>("n1", _ => new BsyncRecord<Note>(V1("server"), V1("server"), IsDirty: false)
+        {
+            BaseVersion = 2,
+            Conflict = new BsyncConflict<Note>(V1("server"), 2, V1("local"), V1("base")) { Earlier = [V1("earlier")] },
+        })]);
+        var v2 = new TestReplica(InMemorySyncServerRef.Create(), "device", store: store, options: new BsyncOptions<Note> { Upgrade = Upgrade });
+
+        var conflict = (await v2.Engine.GetAsync("n1"))!.Conflict!;
+
+        Assert.AreEqual(("v2:server", "v2:local", "v2:base"), (conflict.Server.Body, conflict.Local.Body, conflict.Base!.Body));
+        Assert.AreSequenceEqual(["v2:earlier"], conflict.Earlier.Select(n => n.Body));
+    }
 }

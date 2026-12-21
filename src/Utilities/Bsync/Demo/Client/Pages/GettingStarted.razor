@@ -47,6 +47,12 @@
         System.Text.Json's generator would not see it. It warns (<code>BSYNC001</code>) when no context serializes the class, and
         explains why it skipped the cloner (<code>BSYNC003</code>) when a member has a type it does not know how to copy.
     </p>
+    <p class="bb-card-desc">
+        Always name the collection, as <code>[BsyncDocument("notes")]</code> does. Without a name the collection is the class name in camel
+        case (<code>note</code>), and the replicas, pending writes and server feeds are kept under that name, so renaming the class would
+        leave them behind. The generator warns about it (<code>BSYNC006</code>); keep the name it reports when you pin it, so data already
+        stored under it stays found.
+    </p>
 </div>
 
 <div class="bb-card" id="server-aspnet-core">
@@ -136,6 +142,11 @@ builder.Services.AddServerSyncCollection&lt;Note&gt;(
     sp =&gt; sp.GetRequiredService&lt;IBsyncAuthority&lt;Note&gt;&gt;(),
     BsyncDocumentCloner.Json(NotesJson.Default.Note),
     user =&gt; user.FindFirst(<span class="s">"tenant"</span>)?.Value);</pre>
+    <p class="bb-card-desc">
+        Like the sync routes, it fails closed: a user who is not signed in is refused (<code>BsyncErrorCodes.Unauthorized</code>) unless you
+        pass <code>allowAnonymous: true</code>, and there is no default scope. For public data every user may write, pass
+        <code>BitBsyncBlazor.SharedScope()</code> (it logs a warning) with <code>allowAnonymous: true</code>, as the samples do.
+    </p>
 </div>
 
 <div class="bb-card" id="next-steps">
@@ -551,9 +562,10 @@ dotnet publish Demo/Server -c Release                                    <span c
     <pre class="bb-code">dotnet test --project Tests/Bit.Bsync.Tests.Browser -c Release
 dotnet test --project Tests/Bit.Bsync.Tests.Browser -c Release -p:BrowserHostAot=true   <span class="c"># same tests, WebAssembly AOT build</span></pre>
     <p class="bb-card-desc">
-        A change to a package's public API fails <code>PublicApiTests</code> until the baseline in <code>Tests/api</code> is regenerated on purpose
+        A change to a package's public API, nullable annotations and contract attributes (<code>Obsolete</code>, <code>RequiresUnreferencedCode</code>,
+        ...) included, fails <code>PublicApiTests</code> until the baseline in <code>Tests/api</code> is regenerated on purpose
         (<code>BSYNC_UPDATE_API=1 dotnet test --project Tests/Bit.Bsync.Tests --filter "FullyQualifiedName~PublicApiTests"</code>) and
-        reviewed.
+        reviewed. <code>dotnet pack</code> runs NuGet package validation on every package.
     </p>
     <p class="bb-card-desc">
         CI: <a href="https://github.com/bitfoundation/bitplatform/blob/develop/.github/workflows/ci.bsync.yml" target="_blank" rel="noopener noreferrer">CI Bsync</a> builds, runs
@@ -589,7 +601,7 @@ Bit.Bsync/                              Core: engine, clock, conflicts, storage 
                                         reference store and authority, the HTTP client transport, the client session
                                         and IBsyncCollection for Blazor WebAssembly/Hybrid, MAUI, WPF, WinForms,
                                         Avalonia and console hosts; packs the source generator
-Bit.Bsync.Generators/                   Source generator for [BsyncDocument] classes (BSYNC001-BSYNC005)
+Bit.Bsync.Generators/                   Source generator for [BsyncDocument] classes (BSYNC001-BSYNC006)
 Bit.Bsync.Attachments/                  Blob caches, transfers, encryption, pins and offline packages
 Bit.Bsync.Offline/                      Workflows, read models, background dispatch, diagnostics
 Bit.Bsync.Storage.IndexedDb/            IndexedDB store with a multi-tab replication lease (AddBrowserSyncCollection),

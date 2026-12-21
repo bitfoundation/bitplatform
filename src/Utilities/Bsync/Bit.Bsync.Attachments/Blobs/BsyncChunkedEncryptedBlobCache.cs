@@ -13,7 +13,7 @@ namespace Bit.Bsync;
 /// All users must share the physical operation and generation lock namespaces and hold an enclosing account lifetime.
 /// Close older processes/tabs before the first write, which permanently upgrades the provider feature version to 2.
 /// </summary>
-public sealed partial class BsyncChunkedEncryptedBlobCache : IBsyncBlobCache, IBsyncBlobCacheInventory, IBsyncBlobCacheRotation
+public sealed partial class BsyncChunkedEncryptedBlobCache : IBsyncBlobCache, IBsyncBlobCacheInventory, IBsyncBlobCacheRotation, IBsyncBlobSizeLimit
 {
     private const string Prefix = "encrypted-blob/v2/";
     private const string Generations = "encrypted-generation/v2/";
@@ -59,6 +59,7 @@ public sealed partial class BsyncChunkedEncryptedBlobCache : IBsyncBlobCache, IB
     }
 
     private static string Hash(ReadOnlySpan<byte> bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
+    long IBsyncBlobSizeLimit.MaximumBlobBytes => _maximum;
     private Task RequireFormat(CancellationToken token) => _store is IBsyncOrchestrationFeatureStore features
         ? features.RequireFeatureVersionAsync(2, token)
         : throw new NotSupportedException("V2 encryption requires an orchestration provider with a downgrade barrier.");
@@ -607,7 +608,14 @@ public sealed partial class BsyncChunkedEncryptedBlobCache : IBsyncBlobCache, IB
             finally { _gate.Release(); }
             GC.SuppressFinalize(this);
         }
-        protected override void Dispose(bool disposing) { if (disposing && !_disposed) throw new NotSupportedException("Dispose chunk readers asynchronously to release physical lifetime ownership."); base.Dispose(disposing); }
+        // A synchronous disposal (StreamContent, a plain using) cannot wait for the lifetime lock's storage, so it releases in
+        // the background, as DisposeAsync would; throwing here would skip the callers' own releases and leak the lifetime.
+        protected override void Dispose(bool disposing) { if (disposing && !_disposed) _ = DisposeInBackgroundAsync(); base.Dispose(disposing); }
+        private async Task DisposeInBackgroundAsync()
+        {
+            try { await Task.Yield(); await DisposeAsync().ConfigureAwait(false); }
+            catch (Exception error) when (error is not OutOfMemoryException) { /* Retained lifetime: the safe side, as when DisposeAsync fails. */ }
+        }
         public override void Flush() { }
         public override void SetLength(long value) => throw new NotSupportedException();
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();

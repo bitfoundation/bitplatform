@@ -46,7 +46,6 @@
   <ItemGroup Condition="'$(BsyncCapabilitiesTests)' == 'true'">
     <PackageReference Include="Bit.Bsync.Storage.Sqlite" Version="$(BsyncPackageVersion)" />
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.12" />
-    <Compile Include="..\..\Bit.Bsync.Tests\EncryptionUsageBudgetTests.cs" Link="EncryptionUsageBudgetTests.cs" />
     <Compile Include="..\..\Bit.Bsync.Tests\MultipartUploadTests.cs" Link="MultipartUploadTests.cs" />
     <Compile Include="..\..\Bit.Bsync.Tests\OfflinePackageTests.cs" Link="OfflinePackageTests.cs" />
   </ItemGroup>

@@ -38,6 +38,10 @@ internal static class BsyncBlobDownloader
         var result = "failed";
         try
         {
+            // Content the cache cannot hold is refused before a byte is fetched: a capacity failure ends the job, while a
+            // failure at the limit would come only after downloading that much.
+            if (cache is IBsyncBlobSizeLimit limit && size > limit.MaximumBlobBytes) throw new BsyncBlobCapacityException();
+
             var held = await cache.PartialLengthAsync(sha256, cancellationToken).ConfigureAwait(false);
             if (held > size)
             {

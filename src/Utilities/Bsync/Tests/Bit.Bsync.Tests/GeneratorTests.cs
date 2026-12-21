@@ -132,15 +132,55 @@ public sealed class GeneratorTests
     }
 
     [TestMethod(DisplayName = "D4: the generator explains what it cannot do")]
-    [DataRow("[Bit.Bsync.BsyncDocument] public class Plain : Bit.Bsync.BsyncEntity { }", "BSYNC002")]
-    [DataRow("[Bit.Bsync.BsyncDocument] public partial class Bare { public string Text { get; set; } = \"\"; }", "BSYNC005")]
-    [DataRow("[Bit.Bsync.BsyncDocument] public partial class Lonely : Bit.Bsync.BsyncEntity { }", "BSYNC001")]
-    [DataRow("[Bit.Bsync.BsyncDocument] public partial class Odd : Bit.Bsync.BsyncEntity { public System.Collections.Generic.List<Odd> Children { get; set; } = []; }", "BSYNC003")]
+    [DataRow("[Bit.Bsync.BsyncDocument(\"plain\")] public class Plain : Bit.Bsync.BsyncEntity { }", "BSYNC002")]
+    [DataRow("[Bit.Bsync.BsyncDocument(\"bare\")] public partial class Bare { public string Text { get; set; } = \"\"; }", "BSYNC005")]
+    [DataRow("[Bit.Bsync.BsyncDocument(\"lonely\")] public partial class Lonely : Bit.Bsync.BsyncEntity { }", "BSYNC001")]
+    [DataRow("[Bit.Bsync.BsyncDocument(\"odd\")] public partial class Odd : Bit.Bsync.BsyncEntity { public System.Collections.Generic.List<Odd> Children { get; set; } = []; }", "BSYNC003")]
     public void Diagnostics(string source, string id)
     {
         var (diagnostics, _) = Run(source);
 
         Assert.Contains(d => d.Id == id, diagnostics);
+    }
+
+    [TestMethod(DisplayName = "D4: a document without an explicit collection name gets BSYNC006, which names the derived one; the derived name is unchanged")]
+    [DataRow("[Bit.Bsync.BsyncDocument]")]
+    [DataRow("[Bit.Bsync.BsyncDocument(\"\")]")]
+    public void ImplicitCollectionNameIsReported(string attribute)
+    {
+        var (diagnostics, sources) = Run($$"""
+            using System.Text.Json.Serialization;
+            namespace App;
+            {{attribute}}
+            public partial class OrderLine : Bit.Bsync.BsyncEntity
+            {
+            }
+            [JsonSerializable(typeof(OrderLine))]
+            public partial class OrderLineJson : JsonSerializerContext;
+            """);
+
+        var warning = Assert.ContainsSingle(diagnostics, string.Join("; ", diagnostics));
+        Assert.AreEqual(("BSYNC006", DiagnosticSeverity.Warning), (warning.Id, warning.Severity));
+        Assert.Contains("[BsyncDocument(\"orderLine\")]", warning.GetMessage(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+        Assert.Contains("const string SyncCollection = \"orderLine\"", Assert.ContainsSingle(sources), StringComparison.Ordinal);
+    }
+
+    [TestMethod(DisplayName = "D4: a document that names its collection gets no BSYNC006")]
+    public void ExplicitCollectionNameIsQuiet()
+    {
+        var (diagnostics, sources) = Run("""
+            using System.Text.Json.Serialization;
+            namespace App;
+            [Bit.Bsync.BsyncDocument("lines")]
+            public partial class OrderLine : Bit.Bsync.BsyncEntity
+            {
+            }
+            [JsonSerializable(typeof(OrderLine))]
+            public partial class OrderLineJson : JsonSerializerContext;
+            """);
+
+        Assert.IsEmpty(diagnostics, string.Join("; ", diagnostics));
+        Assert.Contains("const string SyncCollection = \"lines\"", Assert.ContainsSingle(sources), StringComparison.Ordinal);
     }
 
     /// <summary>Runs the generator, compiles its output with the source and loads the result (System.Text.Json's generator does not run here, so sources declare no context).</summary>
@@ -177,7 +217,7 @@ public sealed class GeneratorTests
         var assembly = Compile("""
             using System.Text.Json.Serialization;
             namespace App;
-            [Bit.Bsync.BsyncDocument]
+            [Bit.Bsync.BsyncDocument("card")]
             public partial class Card : Bit.Bsync.BsyncEntity
             {
                 [JsonInclude] public int Revision { get; private set; }
@@ -211,7 +251,7 @@ public sealed class GeneratorTests
                 [JsonInclude] protected internal string Owner = "";
                 public int[] Marks = [];
             }
-            [Bit.Bsync.BsyncDocument]
+            [Bit.Bsync.BsyncDocument("card")]
             public partial class Card : CardBase
             {
                 public string Title { get; set; } = "";
@@ -240,7 +280,7 @@ public sealed class GeneratorTests
             using System.Text.Json.Serialization;
             namespace App;
             public struct Labels { public List<string> Items { get; set; } }
-            [Bit.Bsync.BsyncDocument]
+            [Bit.Bsync.BsyncDocument("card")]
             public partial class Card : Bit.Bsync.BsyncEntity
             {
                 public Labels Labels { get; set; }
@@ -256,7 +296,7 @@ public sealed class GeneratorTests
         var assembly = Compile("""
             namespace App;
             public readonly record struct Point(int X, int Y, string Name);
-            [Bit.Bsync.BsyncDocument]
+            [Bit.Bsync.BsyncDocument("shape")]
             public partial class Shape : Bit.Bsync.BsyncEntity
             {
                 public Point Origin { get; set; }
@@ -283,7 +323,7 @@ public sealed class GeneratorTests
             {
                 [JsonInclude] private string _secret = "";
             }
-            [Bit.Bsync.BsyncDocument]
+            [Bit.Bsync.BsyncDocument("card")]
             public partial class Card : CardBase
             {
             }
@@ -301,7 +341,7 @@ public sealed class GeneratorTests
         var (diagnostics, sources) = Run("""
             using System.Text.Json.Serialization;
             namespace App;
-            [Bit.Bsync.BsyncDocument]
+            [Bit.Bsync.BsyncDocument("card")]
             public partial class Card : Bit.Bsync.BsyncEntity
             {
                 [JsonInclude] public readonly int Fixed;
@@ -325,7 +365,7 @@ public sealed class GeneratorTests
             using System.Text.Json;
             using System.Text.Json.Serialization;
             namespace App;
-            [Bit.Bsync.BsyncDocument]
+            [Bit.Bsync.BsyncDocument("card")]
             public partial class Card : Bit.Bsync.BsyncEntity
             {
                 [Bit.Bsync.BsyncMergeAsSet] public List<string> Labels { get; set; } = [];
@@ -345,7 +385,7 @@ public sealed class GeneratorTests
         var assembly = Compile("""
             using System.Text.Json.Serialization;
             namespace App;
-            [Bit.Bsync.BsyncDocument]
+            [Bit.Bsync.BsyncDocument("card")]
             public partial record class Card
             {
                 public string Id { get; set; } = "";
@@ -368,7 +408,7 @@ public sealed class GeneratorTests
     [TestMethod(DisplayName = "D4: a record struct is refused with BSYNC002")]
     public void RecordStructIsRefused()
     {
-        var (diagnostics, _) = Run("[Bit.Bsync.BsyncDocument] public partial record struct Point(int X);");
+        var (diagnostics, _) = Run("[Bit.Bsync.BsyncDocument(\"point\")] public partial record struct Point(int X);");
 
         Assert.Contains(d => d.Id == "BSYNC002", diagnostics);
     }
@@ -379,7 +419,7 @@ public sealed class GeneratorTests
         const string source = """
             using System.Text.Json.Serialization;
             namespace App;
-            [Bit.Bsync.BsyncDocument]
+            [Bit.Bsync.BsyncDocument("card")]
             public partial class Card
             {
                 public string Id { get; set; } = "";

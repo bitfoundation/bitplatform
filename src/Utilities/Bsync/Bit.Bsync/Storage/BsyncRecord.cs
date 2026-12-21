@@ -9,7 +9,9 @@
 /// <param name="Base">
 /// The last server state this record was reconciled with (the "assumed master", used as the common
 /// ancestor for three-way merges). <see langword="null"/> for a record created locally that the server
-/// has never acknowledged.
+/// has never acknowledged, and for a record hidden because no server state of it is visible any more
+/// (<see cref="MissingAfterReset"/>: a resnapshot did not bring it, or a removal or the caller's own write took away read access);
+/// <see cref="BaseVersion"/> is kept, so a later edit is still sent on it.
 /// </param>
 /// <param name="IsDirty">
 /// <see langword="true"/> when <paramref name="Current"/> contains local changes not yet confirmed by

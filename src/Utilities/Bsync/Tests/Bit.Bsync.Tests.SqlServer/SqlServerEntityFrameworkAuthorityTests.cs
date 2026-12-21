@@ -34,5 +34,24 @@ public sealed class SqlServerEntityFrameworkAuthorityTests : EntityFrameworkConf
             ? new DbContextOptionsBuilder<NoteDb>().UseSqlServer(_database.ConnectionString).Options
             : new DbContextOptionsBuilder<NoteDb>().UseSqlServer(connection).Options;
 
+    [TestMethod(DisplayName = "P4 P5: retention deletes in statements of at most 1,000 rows, so a large purge never escalates to a table lock, and still removes everything")]
+    public Task RetentionDeletesInBatches() =>
+        EntityFrameworkRetentionBatches.VerifyAsync(interceptors => new BsyncTablesDb(new DbContextOptionsBuilder<BsyncTablesDb>().UseSqlServer(_database.ConnectionString).AddInterceptors(interceptors).Options));
+
+    [TestMethod(DisplayName = "O1: a caller's SNAPSHOT transaction reads a snapshot, so it is refused before anything is written")]
+    public async Task SnapshotTransactionsAreRefused()
+    {
+        await _database.ExecuteAsync($"ALTER DATABASE [{_database.Name}] SET ALLOW_SNAPSHOT_ISOLATION ON");
+        await using var authority = (BsyncEntityFrameworkSyncAuthority<Note, BsyncTablesDb>)await AuthorityAsync(null);
+        await using var connection = await _database.OpenAsync();
+        await using var transaction = await connection.BeginTransactionAsync(System.Data.IsolationLevel.Snapshot);
+        var push = new BsyncPushRequest<Note>([new BsyncPushOperation<Note>("o1", "n1", null, new Note { Id = "n1", UpdatedAt = new BsyncHlcTimestamp(BsyncSystemPhysicalClock.Instance.NowMilliseconds(), 0, "n") })]);
+
+        await Assert.ThrowsExactlyAsync<ArgumentException>(() => authority.PushAsync(BsyncCallContext.Anonymous, push, transaction));
+        await transaction.CommitAsync();
+
+        Assert.IsNull(await authority.GetAsync(BsyncCallContext.Anonymous, "n1"));
+    }
+
     private BsyncTablesDb CreateTables() => new(new DbContextOptionsBuilder<BsyncTablesDb>().UseSqlServer(_database.ConnectionString).Options);
 }

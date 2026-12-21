@@ -56,6 +56,10 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
     // Bsync retention, the second the collection.
     private const int RetentionLock = 0x42537274; // "BSrt"
 
+    // The most rows a retention statement deletes from one table: each batch commits on its own, so a large purge never
+    // holds a feed's lock, or keeps a long transaction open, for its whole length.
+    private const int PurgeBatchSize = 1000;
+
     private readonly BsyncPostgreSqlSyncAuthorityOptions<TDocument> _options;
     private readonly NpgsqlDataSource _source;
     private readonly Func<TDocument, IEnumerable<string>>? _readers;
@@ -177,7 +181,7 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
             _epoch = reader.GetString(0);
             if (!reader.IsDBNull(1))
             {
-                feed = reader.GetInt32(1);
+                feed = reader.GetInt64(1);
                 purgedThrough = reader.GetInt64(2);
                 sequence = reader.GetInt64(3);
             }
@@ -204,7 +208,7 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
                 "SELECT version, document FROM bs_documents WHERE feed_id = $1 AND version > $2 ORDER BY version LIMIT $3",
                 connection,
                 transaction);
-            command.Parameters.Add(new() { Value = (int)feedId });
+            command.Parameters.Add(new() { Value = feedId });
             command.Parameters.Add(new() { Value = since });
             command.Parameters.Add(new() { Value = limit + 1 });
             await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
@@ -272,7 +276,7 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
                 """,
                 connection,
                 transaction);
-            command.Parameters.Add(new() { Value = (int)feedId });
+            command.Parameters.Add(new() { Value = feedId });
             command.Parameters.Add(new() { Value = key });
             command.Parameters.Add(new() { Value = since });
             command.Parameters.Add(new() { Value = limit + 1 });
@@ -314,17 +318,17 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
                     removals.Add(row.Id);
                 }
             }
-            else if (row.Granted && row.Json is not null)
+            else if (row.Granted && row.Json is not null && Deserialize(row.Json) is var document && (_options.CanRead?.Invoke(context, document) ?? true))
             {
-                var document = Deserialize(row.Json);
-                if (_options.CanRead?.Invoke(context, document) ?? true)
-                {
-                    changes.Add(new BsyncRemoteChange<TDocument>(document, row.DocumentVersion!.Value));
-                }
+                changes.Add(new BsyncRemoteChange<TDocument>(document, row.DocumentVersion!.Value));
             }
             else if (!row.Granted && from.MayHold(row.Version) && !row.Elsewhere)
             {
-                // A snapshot never needs a removal for a row revoked before it began: the replica never got that document.
+                // Revoked: the document left the caller's view, and a replica that holds it must drop it, unless another
+                // subscription still holds it. A snapshot never needs a removal for a row revoked before it began: the replica
+                // never got that document. A row that still grants the document but that CanRead refuses is skipped
+                // without a word: the authority cannot tell whether the caller ever held it, so a removal could reveal the id
+                // of a document it never saw. With membership, CanRead must not depend on content that changes (ADR-015).
                 if (!acceptsRemovals)
                 {
                     throw new BsyncResetRequiredException("A document left this caller's view.", BsyncResetReasons.ScopeChanged);
@@ -633,7 +637,7 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         await using var reader = await batch.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
-        (state.Feed, state.Sequence, state.PurgedThrough) = (reader.GetInt32(0), reader.GetInt64(1), reader.GetInt64(2));
+        (state.Feed, state.Sequence, state.PurgedThrough) = (reader.GetInt64(0), reader.GetInt64(1), reader.GetInt64(2));
 
         await reader.NextResultAsync(cancellationToken).ConfigureAwait(false);
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
@@ -781,7 +785,7 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
 
         if (invalid is { } error)
         {
-            return BsyncPushOutcome<TDocument>.Rejected(opId, error);
+            return BsyncOperationFailures.Checked(BsyncPushOutcome<TDocument>.Rejected(opId, error));
         }
 
         if (current is not null && operation.BaseVersion != current.Version)
@@ -834,11 +838,11 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
 
                 case BsyncWriteDecisionKind.Reject:
                     await transaction.RollbackAsync("bs_op", cancellationToken).ConfigureAwait(false);
-                    return BsyncPushOutcome<TDocument>.Rejected(opId, decision.ErrorCode!, decision.Message) with { Arguments = decision.Arguments };
+                    return BsyncOperationFailures.Checked(BsyncPushOutcome<TDocument>.Rejected(opId, decision.ErrorCode!, decision.Message) with { Arguments = decision.Arguments });
 
                 default:
                     await transaction.RollbackAsync("bs_op", cancellationToken).ConfigureAwait(false);
-                    return BsyncPushOutcome<TDocument>.RetryLater(opId, decision.ErrorCode!, decision.Message);
+                    return BsyncOperationFailures.Checked(BsyncPushOutcome<TDocument>.RetryLater(opId, decision.ErrorCode!, decision.Message));
             }
         }
 
@@ -907,7 +911,7 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
         }
     }
 
-    private async Task WriteAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, bool callerOwned, int feed, string scope, WriteBatch batch, CancellationToken cancellationToken)
+    private async Task WriteAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, bool callerOwned, long feed, string scope, WriteBatch batch, CancellationToken cancellationToken)
     {
         await using var write = new NpgsqlBatch(connection, transaction);
         if (batch.Documents.Count > 0)
@@ -967,7 +971,7 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
         }
     }
 
-    private static NpgsqlBatchCommand AccessCommand(int feed, List<AccessRow> rows) =>
+    private static NpgsqlBatchCommand AccessCommand(long feed, List<AccessRow> rows) =>
         Batch(
             """
             INSERT INTO bs_document_access (feed_id, principal_key, version, id, granted)
@@ -1331,11 +1335,114 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
     /// <c>base-expired</c> for edits based on purged documents).
     /// </summary>
     /// <returns>The number of tombstones removed.</returns>
+    /// <remarks>
+    /// Purges in batches of at most 1,000 rows per table, each in a transaction of its own that holds the feed's lock and
+    /// raises the horizon over what it removed, so a large purge delays the feed's pushes by one batch at a time.
+    /// </remarks>
     public async Task<int> PurgeTombstonesAsync(string scope, long throughVersion, CancellationToken cancellationToken = default)
+    {
+        // Tombstones first, in version order: each batch continues after the last version the previous one removed, so
+        // the documents kept below it are read once, not once per batch.
+        var total = 0;
+        long after = 0;
+        long through;
+        while (true)
+        {
+            var batch = await PurgeBatchAsync(scope, async (connection, transaction, feed, sequence) =>
+            {
+                var upTo = Math.Min(throughVersion, sequence);
+                await using var command = new NpgsqlCommand(
+                    """
+                    WITH batch AS (
+                        SELECT ctid AS row_id, version FROM bs_documents
+                        WHERE feed_id = $1 AND deleted AND version > $2 AND version <= $3
+                        ORDER BY version
+                        LIMIT $4),
+                    gone AS (DELETE FROM bs_documents WHERE ctid = ANY (ARRAY (SELECT row_id FROM batch)) RETURNING version)
+                    SELECT count(*)::int, coalesce(max(version), 0) FROM gone
+                    """,
+                    connection,
+                    transaction);
+                command.Parameters.Add(new() { Value = feed });
+                command.Parameters.Add(new() { Value = after });
+                command.Parameters.Add(new() { Value = upTo });
+                command.Parameters.Add(new() { Value = PurgeBatchSize });
+                int removed;
+                long last;
+                await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+                    (removed, last) = (reader.GetInt32(0), reader.GetInt64(1));
+                }
+
+                await ExecuteAsync(connection, transaction, "UPDATE bs_feeds SET purged_through = GREATEST(purged_through, $2) WHERE feed_id = $1", cancellationToken, feed, upTo).ConfigureAwait(false);
+                return (removed, last, (object)upTo);
+            }, cancellationToken).ConfigureAwait(false);
+            if (batch is not { } done)
+            {
+                return total;
+            }
+
+            total += done.Removed;
+            after = done.Last;
+            through = (long)done.State;
+            if (done.Removed < PurgeBatchSize)
+            {
+                break;
+            }
+        }
+
+        // Then, once, rows of purged documents and revocations no checkpoint at or above the new horizon can still need
+        // (P5), in key order, each batch continuing after the last row the previous one removed.
+        string? principal = null;
+        long version = 0;
+        while (true)
+        {
+            var batch = await PurgeBatchAsync(scope, async (connection, transaction, feed, _) =>
+            {
+                await using var command = new NpgsqlCommand(
+                    $"""
+                    WITH batch AS (
+                        SELECT a.ctid AS row_id, a.principal_key, a.version FROM bs_document_access a
+                        WHERE a.feed_id = $1 {(principal is null ? "" : "AND (a.principal_key, a.version) > ($4, $5)")}
+                          AND ((NOT a.granted AND a.version <= $2) OR NOT EXISTS (SELECT 1 FROM bs_documents d WHERE d.feed_id = a.feed_id AND d.id = a.id))
+                        ORDER BY a.principal_key, a.version
+                        LIMIT $3),
+                    gone AS (DELETE FROM bs_document_access WHERE ctid = ANY (ARRAY (SELECT row_id FROM batch)) RETURNING 1)
+                    SELECT (SELECT count(*) FROM gone)::int, last.principal_key, last.version
+                    FROM (SELECT principal_key, version FROM batch ORDER BY principal_key DESC, version DESC LIMIT 1) last
+                    """,
+                    connection,
+                    transaction);
+                command.Parameters.Add(new() { Value = feed });
+                command.Parameters.Add(new() { Value = through });
+                command.Parameters.Add(new() { Value = PurgeBatchSize });
+                if (principal is not null)
+                {
+                    command.Parameters.Add(new() { Value = principal });
+                    command.Parameters.Add(new() { Value = version });
+                }
+
+                await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+                return await reader.ReadAsync(cancellationToken).ConfigureAwait(false)
+                    ? (reader.GetInt32(0), reader.GetInt64(2), (object)reader.GetString(1))
+                    : (0, 0, string.Empty);
+            }, cancellationToken).ConfigureAwait(false);
+            if (batch is not { Removed: PurgeBatchSize } done)
+            {
+                return total;
+            }
+
+            (principal, version) = ((string)done.State, done.Last);
+        }
+    }
+
+    // Runs one purge batch in a transaction of its own that holds the feed's lock; null when the scope has no feed.
+    private async Task<(int Removed, long Last, object State)?> PurgeBatchAsync(string scope, Func<NpgsqlConnection, NpgsqlTransaction, long, long, Task<(int, long, object)>> batch, CancellationToken cancellationToken)
     {
         await using var connection = await _source.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        int feed;
+        long feed;
         long sequence;
         await using (var head = new NpgsqlCommand("SELECT feed_id, sequence FROM bs_feeds WHERE collection = $1 AND scope = $2 FOR UPDATE", connection, transaction))
         {
@@ -1344,55 +1451,99 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
             await using var reader = await head.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
-                return 0;
+                return null;
             }
 
-            (feed, sequence) = (reader.GetInt32(0), reader.GetInt64(1));
+            (feed, sequence) = (reader.GetInt64(0), reader.GetInt64(1));
         }
 
-        throughVersion = Math.Min(throughVersion, sequence);
-        await using var delete = new NpgsqlCommand("DELETE FROM bs_documents WHERE feed_id = $1 AND deleted AND version <= $2", connection, transaction);
-        delete.Parameters.Add(new() { Value = feed });
-        delete.Parameters.Add(new() { Value = throughVersion });
-        var removed = await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-
-        // Rows of purged documents, and revocations no checkpoint at or above the new horizon can still need.
-        await ExecuteAsync(
-            connection,
-            transaction,
-            """
-            DELETE FROM bs_document_access a
-            WHERE a.feed_id = $1 AND ((NOT a.granted AND a.version <= $2) OR NOT EXISTS (SELECT 1 FROM bs_documents d WHERE d.feed_id = a.feed_id AND d.id = a.id))
-            """,
-            cancellationToken,
-            feed,
-            throughVersion).ConfigureAwait(false);
-        await ExecuteAsync(connection, transaction, "UPDATE bs_feeds SET purged_through = GREATEST(purged_through, $2) WHERE feed_id = $1", cancellationToken, feed, throughVersion).ConfigureAwait(false);
+        var result = await batch(connection, transaction, feed, sequence).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return removed;
+        return result;
     }
 
     /// <summary>Removes receipts of operations of <paramref name="scope"/> accepted at or below <paramref name="throughVersion"/>.</summary>
     /// <remarks>Keep receipts longer than any replica may stay offline; see docs/guide.md#disaster-recovery-and-stuck-replicas.</remarks>
     public async Task<int> PurgeReceiptsAsync(string scope, long throughVersion, CancellationToken cancellationToken = default)
     {
-        await using var command = _source.CreateCommand(
-            "DELETE FROM bs_receipts r USING bs_feeds f WHERE f.feed_id = r.feed_id AND f.collection = $1 AND f.scope = $2 AND r.kind = $3 AND r.version <= $4");
-        command.Parameters.Add(new() { Value = _options.Collection });
-        command.Parameters.Add(new() { Value = scope });
-        command.Parameters.Add(new() { Value = (short)BsyncPushOutcomeKind.Accepted });
-        command.Parameters.Add(new() { Value = throughVersion });
-        return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        long feed;
+        await using (var lookup = _source.CreateCommand("SELECT feed_id FROM bs_feeds WHERE collection = $1 AND scope = $2"))
+        {
+            lookup.Parameters.Add(new() { Value = _options.Collection });
+            lookup.Parameters.Add(new() { Value = scope });
+            if (await lookup.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not long found)
+            {
+                return 0;
+            }
+
+            feed = found;
+        }
+
+        // In key order, each batch continuing after the last operation id the previous one removed.
+        return await DeleteInBatchesAsync(
+            """
+            WITH batch AS (
+                SELECT ctid AS row_id, operation_id AS position FROM bs_receipts
+                WHERE feed_id = $1 AND kind = $2 AND version <= $3 AND operation_id > $4
+                ORDER BY operation_id
+                LIMIT $5),
+            gone AS (DELETE FROM bs_receipts WHERE ctid = ANY (ARRAY (SELECT row_id FROM batch)) RETURNING 1)
+            SELECT (SELECT count(*) FROM gone)::int, (SELECT max(position) FROM batch)
+            """,
+            [feed, (short)BsyncPushOutcomeKind.Accepted, throughVersion],
+            string.Empty,
+            cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
-    public async Task<int> PurgeReceiptsOlderThanAsync(DateTimeOffset cutoff, CancellationToken cancellationToken = default)
+    public Task<int> PurgeReceiptsOlderThanAsync(DateTimeOffset cutoff, CancellationToken cancellationToken = default) =>
+        // Feed by feed, each batch continuing from the feed the previous one ended in.
+        DeleteInBatchesAsync(
+            """
+            WITH batch AS (
+                SELECT r.ctid AS row_id, r.feed_id AS position FROM bs_receipts r JOIN bs_feeds f ON f.feed_id = r.feed_id
+                WHERE f.collection = $1 AND r.created_at < $2 AND r.feed_id >= $3
+                ORDER BY r.feed_id
+                LIMIT $4),
+            gone AS (DELETE FROM bs_receipts WHERE ctid = ANY (ARRAY (SELECT row_id FROM batch)) RETURNING 1)
+            SELECT (SELECT count(*) FROM gone)::int, (SELECT max(position) FROM batch)
+            """,
+            [_options.Collection, cutoff.UtcDateTime], // a UTC DateTime is sent as timestamptz
+            0L,
+            cancellationToken);
+
+    /// <summary>
+    /// Runs <paramref name="sql"/>, a delete of at most its last parameter's rows that returns how many it removed and the
+    /// position to continue from (the parameter before the batch size), until it removes fewer than
+    /// <see cref="PurgeBatchSize"/>, each statement committing on its own.
+    /// </summary>
+    /// <returns>The number of rows removed.</returns>
+    private async Task<int> DeleteInBatchesAsync(string sql, object[] parameters, object start, CancellationToken cancellationToken)
     {
-        await using var command = _source.CreateCommand(
-            "DELETE FROM bs_receipts r USING bs_feeds f WHERE f.feed_id = r.feed_id AND f.collection = $1 AND r.created_at < $2");
-        command.Parameters.Add(new() { Value = _options.Collection });
-        command.Parameters.Add(new() { Value = cutoff.UtcDateTime, NpgsqlDbType = NpgsqlDbType.TimestampTz });
-        return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        await using var connection = await _source.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        var total = 0;
+        var position = start;
+        while (true)
+        {
+            await using var command = new NpgsqlCommand(sql, connection);
+            foreach (var parameter in parameters)
+            {
+                command.Parameters.Add(new() { Value = parameter });
+            }
+
+            command.Parameters.Add(new() { Value = position });
+            command.Parameters.Add(new() { Value = PurgeBatchSize });
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+            var removed = reader.GetInt32(0);
+            total += removed;
+            if (removed < PurgeBatchSize)
+            {
+                return total;
+            }
+
+            position = reader.GetValue(1);
+        }
     }
 
     /// <inheritdoc />
@@ -1427,19 +1578,23 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
     }
 
     /// <inheritdoc />
-    public async Task PruneHeadSamplesAsync(DateTimeOffset before, CancellationToken cancellationToken = default)
-    {
-        // Keep the newest sample at or before the cutoff of each feed: it is still the answer for that cutoff.
-        await using var command = _source.CreateCommand(
+    public Task PruneHeadSamplesAsync(DateTimeOffset before, CancellationToken cancellationToken = default) =>
+        // Keep the newest sample at or before the cutoff of each feed: it is still the answer for that cutoff. Feed by
+        // feed, each batch continuing from the feed the previous one ended in.
+        DeleteInBatchesAsync(
             """
-            DELETE FROM bs_head_samples h USING bs_feeds f
-            WHERE f.feed_id = h.feed_id AND f.collection = $1 AND h.recorded_at < $2
-              AND h.recorded_at < (SELECT max(k.recorded_at) FROM bs_head_samples k WHERE k.feed_id = h.feed_id AND k.recorded_at <= $2)
-            """);
-        command.Parameters.Add(new() { Value = _options.Collection });
-        command.Parameters.Add(new() { Value = before.UtcDateTime, NpgsqlDbType = NpgsqlDbType.TimestampTz });
-        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-    }
+            WITH batch AS (
+                SELECT h.ctid AS row_id, h.feed_id AS position FROM bs_head_samples h JOIN bs_feeds f ON f.feed_id = h.feed_id
+                WHERE f.collection = $1 AND h.recorded_at < $2 AND h.feed_id >= $3
+                  AND h.recorded_at < (SELECT max(k.recorded_at) FROM bs_head_samples k WHERE k.feed_id = h.feed_id AND k.recorded_at <= $2)
+                ORDER BY h.feed_id
+                LIMIT $4),
+            gone AS (DELETE FROM bs_head_samples WHERE ctid = ANY (ARRAY (SELECT row_id FROM batch)) RETURNING 1)
+            SELECT (SELECT count(*) FROM gone)::int, (SELECT max(position) FROM batch)
+            """,
+            [_options.Collection, before.UtcDateTime],
+            0L,
+            cancellationToken);
 
     /// <inheritdoc />
     public async Task<IAsyncDisposable?> TryAcquireRetentionLeaseAsync(CancellationToken cancellationToken = default)
@@ -1467,22 +1622,25 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
 
     /// <summary>
     /// Creates a scope's feed on first write. A new feed starts at the version floor of the last new epoch (A2), so a feed
-    /// that did not exist in a restored backup never reissues versions the lost history may have issued.
+    /// that did not exist in a restored backup never reissues versions the lost history may have issued. It inserts only
+    /// when the feed is missing: PostgreSQL takes the <c>feed_id</c> identity value before it detects a conflict, so an
+    /// insert attempted on every write would use up the sequence. <c>ON CONFLICT</c> still settles two first writes racing.
     /// </summary>
     private const string CreateFeedSql = """
         INSERT INTO bs_feeds (collection, scope, sequence, purged_through)
         SELECT $1, $2, COALESCE((SELECT value::bigint FROM bs_meta WHERE key = 'version_floor'), 0), 0
+        WHERE NOT EXISTS (SELECT 1 FROM bs_feeds WHERE collection = $1 AND scope = $2)
         ON CONFLICT DO NOTHING
         """;
 
-    private async Task<(int Feed, long Sequence, long PurgedThrough)> LockFeedAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string scope, CancellationToken cancellationToken)
+    private async Task<(long Feed, long Sequence, long PurgedThrough)> LockFeedAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string scope, CancellationToken cancellationToken)
     {
         await using var batch = new NpgsqlBatch(connection, transaction);
         batch.BatchCommands.Add(Batch(CreateFeedSql, _options.Collection, scope));
         batch.BatchCommands.Add(Batch("SELECT feed_id, sequence, purged_through FROM bs_feeds WHERE collection = $1 AND scope = $2 FOR UPDATE", _options.Collection, scope));
         await using var reader = await batch.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
-        return (reader.GetInt32(0), reader.GetInt64(1), reader.GetInt64(2));
+        return (reader.GetInt64(0), reader.GetInt64(1), reader.GetInt64(2));
     }
 
     /// <summary>
@@ -1600,6 +1758,12 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
 
     /// <inheritdoc />
     public string? HintPrincipal(BsyncCallContext caller) => _principalKey?.Invoke(caller);
+
+    /// <inheritdoc />
+    public IReadOnlyCollection<string>? HintPrincipals(BsyncCallContext caller, IReadOnlyCollection<BsyncSubscription> subscriptions) => _options.Rules?.ResolveHints(caller, subscriptions);
+
+    /// <inheritdoc />
+    public bool HintsBypassReadFilter => _options.CanRead is not null && _options.PrincipalKey is null && _options.Rules is null;
 
     /// <summary>Stops listening for commits by other instances and sends pending commit notifications.</summary>
     public async ValueTask DisposeAsync()
@@ -1911,7 +2075,7 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
         return value is null or DBNull ? default! : (T)value;
     }
 
-    private sealed record PublishScope(NpgsqlConnection Connection, NpgsqlTransaction Transaction, string Scope, int Feed, Func<long> NextVersion);
+    private sealed record PublishScope(NpgsqlConnection Connection, NpgsqlTransaction Transaction, string Scope, long Feed, Func<long> NextVersion);
 
     private sealed class Slot(BsyncPushOperation<TDocument> operation, string json, string fingerprint)
     {
@@ -1935,7 +2099,7 @@ public sealed class BsyncPostgreSqlSyncAuthority<TDocument> : IBsyncAuthority<TD
 
     private sealed class FeedState
     {
-        public int Feed;
+        public long Feed;
         public long Sequence;
         public long PurgedThrough;
         public Dictionary<string, StoredReceipt> Receipts { get; } = new(StringComparer.Ordinal);

@@ -12,8 +12,8 @@ public static class BitBsyncStorageBsqlite
     /// (<c>bs_meta</c>, <c>bs_records</c>, <c>bs_index</c>) next to the application's: in the browser on whichever backend
     /// Bsqlite chose for it (OPFS, IndexedDB, Cache Storage, memory), and in a SQLite file on the device in Blazor Hybrid. Call
     /// <c>AddBitBsqliteServices(... .AddDatabase("app.db"))</c> as well; <paramref name="databaseName"/> names the database when
-    /// it adds more than one. The application's own tables must not be named <c>bs_*</c>, and nothing else in that database may
-    /// set <c>PRAGMA user_version</c>, where Bsync keeps its schema version (EF Core does not use it).
+    /// it adds more than one. The application's own tables must not be named <c>bs_*</c>. Bsync keeps its schema version in its
+    /// own metadata table, so <c>PRAGMA user_version</c> stays the application's.
     /// </summary>
     /// <remarks>
     /// <para>

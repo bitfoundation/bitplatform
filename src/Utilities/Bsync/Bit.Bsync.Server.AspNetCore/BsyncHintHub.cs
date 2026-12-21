@@ -35,17 +35,44 @@ internal sealed class BsyncHintHub
     /// Calls <paramref name="signal"/> after every commit in <paramref name="scope"/> until the result is disposed. With a
     /// <paramref name="principal"/>, a commit that names its principals wakes the stream only when it names this one.
     /// </summary>
-    public IDisposable Subscribe(string scope, string? principal, Action signal)
+    public IDisposable Subscribe(string scope, string? principal, Action signal) =>
+        Subscribe(scope, principal is null ? null : [principal], signal);
+
+    /// <summary>
+    /// Calls <paramref name="signal"/> after every commit in <paramref name="scope"/> until the result is disposed. With
+    /// <paramref name="principals"/> (the buckets of a stream's sync-rule subscriptions, C1), a commit that names its
+    /// principals wakes the stream only when it names one of these, and once however many it names; an empty set hears
+    /// only commits that name no principals.
+    /// </summary>
+    public IDisposable Subscribe(string scope, IReadOnlyCollection<string>? principals, Action signal)
     {
         var id = Interlocked.Increment(ref _next);
+        string[]? keys = principals?.Distinct(StringComparer.Ordinal).ToArray();
         lock (_gate)
         {
             var bucket = _scopes.GetOrAdd(scope, static _ => new Bucket());
-            (principal is null ? bucket.Everyone : bucket.ByPrincipal.GetOrAdd(principal, static _ => new ConcurrentDictionary<long, Action>()))[id] = signal;
+            if (keys is null)
+            {
+                bucket.Everyone[id] = signal;
+            }
+            else
+            {
+                bucket.Listening[id] = signal;
+                foreach (var key in keys)
+                {
+                    bucket.ByPrincipal.GetOrAdd(key, static _ => new ConcurrentDictionary<long, Action>())[id] = signal;
+                }
+
+                if (keys.Length > 1)
+                {
+                    bucket.Multiple++;
+                }
+            }
+
             bucket.Count++;
         }
 
-        return new Subscription(this, scope, principal, id);
+        return new Subscription(this, scope, keys, id);
     }
 
     private void OnCommitted(BsyncAuthorityCommit commit)
@@ -63,14 +90,19 @@ internal sealed class BsyncHintHub
         if (commit.Principals is { } principals)
         {
             // P3: only the streams of principals that could read a changed document, so the rest of the tenant neither
-            // pulls in vain nor learns when others' documents change.
+            // pulls in vain nor learns when others' documents change. A stream that listens for several principals (rule
+            // buckets) is woken once per commit.
+            HashSet<long>? woken = principals.Count > 1 && Volatile.Read(ref bucket.Multiple) > 0 ? [] : null;
             foreach (var principal in principals)
             {
                 if (bucket.ByPrincipal.TryGetValue(principal, out var streams))
                 {
-                    foreach (var signal in streams.Values)
+                    foreach (var (id, signal) in streams)
                     {
-                        signal();
+                        if (woken is null || woken.Add(id))
+                        {
+                            signal();
+                        }
                     }
                 }
             }
@@ -78,16 +110,13 @@ internal sealed class BsyncHintHub
             return;
         }
 
-        foreach (var streams in bucket.ByPrincipal.Values)
+        foreach (var signal in bucket.Listening.Values)
         {
-            foreach (var signal in streams.Values)
-            {
-                signal();
-            }
+            signal();
         }
     }
 
-    private void Unsubscribe(string scope, string? principal, long id)
+    private void Unsubscribe(string scope, string[]? principals, long id)
     {
         lock (_gate)
         {
@@ -97,16 +126,24 @@ internal sealed class BsyncHintHub
             }
 
             bool removed;
-            if (principal is null)
+            if (principals is null)
             {
                 removed = bucket.Everyone.TryRemove(id, out _);
             }
             else
             {
-                removed = bucket.ByPrincipal.TryGetValue(principal, out var streams) && streams.TryRemove(id, out _);
-                if (removed && streams!.IsEmpty)
+                removed = bucket.Listening.TryRemove(id, out _);
+                foreach (var principal in principals)
                 {
-                    bucket.ByPrincipal.TryRemove(principal, out _);
+                    if (bucket.ByPrincipal.TryGetValue(principal, out var streams) && streams.TryRemove(id, out _) && streams.IsEmpty)
+                    {
+                        bucket.ByPrincipal.TryRemove(principal, out _);
+                    }
+                }
+
+                if (removed && principals.Length > 1)
+                {
+                    bucket.Multiple--;
                 }
             }
 
@@ -117,10 +154,17 @@ internal sealed class BsyncHintHub
         }
     }
 
-    /// <summary>The streams of one scope: those without a principal, and those of each principal.</summary>
+    /// <summary>
+    /// The streams of one scope: those without principals, those with principals (each listed under every principal it
+    /// listens for, too), and how many listen for more than one.
+    /// </summary>
     private sealed class Bucket
     {
+        public int Multiple;
+
         public ConcurrentDictionary<long, Action> Everyone { get; } = new();
+
+        public ConcurrentDictionary<long, Action> Listening { get; } = new();
 
         public ConcurrentDictionary<string, ConcurrentDictionary<long, Action>> ByPrincipal { get; } = new(StringComparer.Ordinal);
 
@@ -128,7 +172,7 @@ internal sealed class BsyncHintHub
         public int Count { get; set; }
     }
 
-    private sealed class Subscription(BsyncHintHub hub, string scope, string? principal, long id) : IDisposable
+    private sealed class Subscription(BsyncHintHub hub, string scope, string[]? principals, long id) : IDisposable
     {
         private int _disposed;
 
@@ -136,7 +180,7 @@ internal sealed class BsyncHintHub
         {
             if (Interlocked.Exchange(ref _disposed, 1) == 0)
             {
-                hub.Unsubscribe(scope, principal, id);
+                hub.Unsubscribe(scope, principals, id);
             }
         }
     }

@@ -12,4 +12,5 @@ namespace Bit.Bsync;
 [JsonSerializable(typeof(List<string>))]
 [JsonSerializable(typeof(List<BsyncIdbLiveRecord>))]
 [JsonSerializable(typeof(List<BsyncIdbIndexKeys>))]
+[JsonSerializable(typeof(BsyncIssueCounts))]
 internal sealed partial class BsyncIdbJsonContext : JsonSerializerContext;

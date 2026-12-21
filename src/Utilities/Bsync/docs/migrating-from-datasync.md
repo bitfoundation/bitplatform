@@ -142,8 +142,8 @@ builder.Services.AddBitBsyncServices(bsync => bsync
 ```
 
 An app without Bit.Bsqlite uses `.UseIndexedDb()` (Bit.Bsync.Storage.IndexedDb) in the browser and `.UseSqlite(appDataDirectory)`
-(Bit.Bsync.Storage.Sqlite) on native hosts instead. With `UseBsqlite`, Bsync's tables are named `bs_*` and Bsync keeps its
-schema version in `PRAGMA user_version`: the app's EF Core model must not use either, and should create its schema with
+(Bit.Bsync.Storage.Sqlite) on native hosts instead. With `UseBsqlite`, Bsync's tables are named `bs_*` and keep their schema
+version in a row of their own (`PRAGMA user_version` stays the app's): the app's EF Core model must not name tables `bs_*`, and should create its schema with
 migrations (Bsqlite's default) rather than `EnsureCreatedAsync`, which does nothing in a database that already has tables.
 
 Pages inject `IBsyncCollection<TodoItemDto>`:

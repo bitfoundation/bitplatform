@@ -7,9 +7,10 @@ namespace Bit.Bsync;
 /// One tab's side of an account's BlazeDb database in multi-tab mode (<see cref="BsyncBlazeDbOptions.MultiTab"/>). BlazeDb
 /// lets one tab write a database; here that tab is the writer: it holds BlazeDb's writer lock, replicates, and applies the
 /// other tabs' writes. Every other tab is a follower: it reads a read-only replica of the database, reloaded when the writer
-/// changes it, and runs each write on a private copy and sends the rows it touched to the writer
-/// (<see cref="BsyncBlazeDbChangeSet"/>), which applies them only if they are still as the follower read them. When the
-/// writer tab closes, the browser releases its lock and a follower takes it over (<see cref="TryBecomeWriterAsync"/>).
+/// changes it (BlazeDb replays only the log records the writer appended since, unless it checkpointed), and runs each write
+/// in a speculative BlazeDb transaction on that replica, which is always rolled back, and sends the rows it touched to the
+/// writer (<see cref="BsyncBlazeDbChangeSet"/>), which applies them only if they are still as the follower read them. When
+/// the writer tab closes, the browser releases its lock and a follower takes it over (<see cref="TryBecomeWriterAsync"/>).
 /// </summary>
 internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
 {
@@ -22,7 +23,7 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
     private readonly Func<IBlazeDbStorage, bool, CancellationToken, Task<BlazeDbDatabase>> _open;
     private readonly IBsyncBlazeDbTabChannel _channel;
     private readonly SemaphoreSlim _mode = new(1, 1);
-    private readonly ConcurrentDictionary<string, TaskCompletionSource<bool>> _requests = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, TaskCompletionSource<(bool Ok, string? Error)>> _requests = new(StringComparer.Ordinal);
     private readonly string _tab = Guid.NewGuid().ToString("N");
     private volatile bool _stale;
     private volatile bool _disposed;
@@ -252,31 +253,52 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
     }
 
     /// <summary>
-    /// A follower's private, writable copy of the replica as it is now (in memory), to run a write on; its change set goes
-    /// to the writer through <see cref="ForwardAsync"/>. Dispose it after the write.
+    /// Runs a follower's write on its replica as it is now, inside a speculative BlazeDb transaction: <paramref name="write"/>
+    /// gets the replica and the list its stores add each write's change set to
+    /// (<see cref="BsyncBlazeDbLocalStoreOptions.Capture"/>). The transaction is rolled back before this returns, so the
+    /// replica is left exactly as it was, nothing is written to storage, and no copy of the database is made; the merged
+    /// change set goes to the writer through <see cref="ForwardAsync"/>. The replica's turn is held throughout, so no read
+    /// sees the speculative rows and no reload or takeover replaces the replica meanwhile. Throws
+    /// <see cref="BsyncBlazeDbForwardConflictException"/> when this tab became the writer first: the write runs again there.
     /// </summary>
-    public async Task<BlazeDbDatabase> OpenScratchAsync(CancellationToken cancellationToken)
+    public async Task<(T Result, BsyncBlazeDbChangeSet Changes)> SpeculateAsync<T>(
+        Func<BlazeDbDatabase, List<BsyncBlazeDbChangeSet>, Task<T>> write,
+        CancellationToken cancellationToken)
     {
         await EnsureFreshAsync(cancellationToken).ConfigureAwait(false);
         var database = Database;
-        var copy = new BlazeDbInMemoryStorage();
         var gate = BsyncBlazeDbGate.Of(database);
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            using var export = new MemoryStream();
-            await database.ExportAsync(export, cancellationToken).ConfigureAwait(false);
-            export.Position = 0;
-            await BlazeDbDatabase.ImportAsync(export, copy, cancellationToken).ConfigureAwait(false);
+            if (!database.IsReadOnly || !ReferenceEquals(database, Database))
+            {
+                throw new BsyncBlazeDbForwardConflictException();
+            }
+
+            var captured = new List<BsyncBlazeDbChangeSet>();
+            var speculative = database.BeginSpeculativeTransaction();
+            try
+            {
+                var result = await write(database, captured).ConfigureAwait(false);
+                return (result, BsyncBlazeDbChangeSet.Merge(captured));
+            }
+            finally
+            {
+                try
+                {
+                    speculative.Dispose();
+                }
+                catch (ObjectDisposedException)
+                {
+                    // The tab closed meanwhile: closing the replica rolled the transaction back already.
+                }
+            }
         }
         finally
         {
             gate.Release();
         }
-
-        return await BlazeDbDatabase.OpenAsync(
-            new BlazeDbDatabaseOptions { Storage = copy, FlushInterval = TimeSpan.FromHours(1) }.AddBsyncReplicaTables(),
-            cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -284,6 +306,9 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
     /// the follower read it, when this tab became the writer meanwhile, or when the writer did not answer (this tab then
     /// tries to become the writer): the follower runs the write again on fresh state.
     /// </summary>
+    /// <exception cref="BsyncLocalStoreUnavailableException">
+    /// <c>blocked</c>: the writer can never apply the change set (the tabs run incompatible versions of the app).
+    /// </exception>
     public async Task<bool> ForwardAsync(BsyncBlazeDbChangeSet changes, CancellationToken cancellationToken)
     {
         if (IsWriter || _disposed)
@@ -292,12 +317,17 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
         }
 
         var id = Guid.NewGuid().ToString("N");
-        var answer = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var answer = new TaskCompletionSource<(bool Ok, string? Error)>(TaskCreationOptions.RunContinuationsAsynchronously);
         _requests[id] = answer;
         try
         {
             _channel.Post(new BsyncBlazeDbTabMessage(BsyncBlazeDbTabMessage.Request, _tab) { Id = id, Changes = changes });
-            var applied = await answer.Task.WaitAsync(RequestTimeout, cancellationToken).ConfigureAwait(false);
+            var (applied, error) = await answer.Task.WaitAsync(RequestTimeout, cancellationToken).ConfigureAwait(false);
+            if (error is not null)
+            {
+                throw new BsyncLocalStoreUnavailableException("blocked", $"The tab holding this account's BlazeDb replica cannot apply the write: {error}");
+            }
+
             if (applied)
             {
                 // Read your own write: the replica reloads before the next read.
@@ -351,7 +381,7 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
             case BsyncBlazeDbTabMessage.Response when message.To == _tab && message.Id is not null:
                 if (_requests.TryRemove(message.Id, out var answer))
                 {
-                    answer.TrySetResult(message.Ok);
+                    answer.TrySetResult((message.Ok, message.Error));
                 }
 
                 break;
@@ -378,6 +408,7 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
     private async Task ApplyAsync(BsyncBlazeDbTabMessage request)
     {
         var applied = false;
+        string? refusal = null;
         string[] collections = [];
         try
         {
@@ -418,6 +449,11 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
                 gate.Release();
             }
         }
+        catch (InvalidDataException error)
+        {
+            // Running it again cannot help: the follower fails the write with the reason.
+            (applied, refusal) = (false, error.Message);
+        }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
             // Answered as not applied: the follower runs the write again, and fails after a few attempts.
@@ -427,7 +463,7 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
         {
             if (!_disposed)
             {
-                _channel.Post(new BsyncBlazeDbTabMessage(BsyncBlazeDbTabMessage.Response, _tab) { To = request.From, Id = request.Id, Ok = applied });
+                _channel.Post(new BsyncBlazeDbTabMessage(BsyncBlazeDbTabMessage.Response, _tab) { To = request.From, Id = request.Id, Ok = applied, Error = refusal });
             }
         }
 
@@ -467,7 +503,7 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
         {
             if (_requests.TryRemove(id, out var answer))
             {
-                answer.TrySetResult(false);
+                answer.TrySetResult((false, null));
             }
         }
     }

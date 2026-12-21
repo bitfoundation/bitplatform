@@ -228,7 +228,43 @@ public sealed class SelectiveSyncTests
         Assert.AreEqual("restored on purpose", server.Snapshot().Single().Title);
     }
 
-    [TestMethod(DisplayName = "T11 I04 I11: after its receipt expires, a replayed operation is answered as a conflict, never applied twice")]
+    [TestMethod(DisplayName = "T32 I10: an edit made while an edit based on a purged document was in flight is parked too, never sent as a new document")]
+    public async Task LaterEditOfPurgedDocumentIsParked()
+    {
+        var server = new BsyncInMemorySyncServer<Note>(NoteJson.ServerOptions());
+        var active = Replica(server, "active");
+        var offline = Replica(server, "offline");
+        var faulty = offline.Transport;
+        await active.Engine.WriteAsync(new Note { Id = "doc", Title = "v1" });
+        await active.Engine.SyncAsync();
+        await offline.Engine.SyncAsync();
+        await offline.Engine.WriteAsync(new Note { Id = "doc", Title = "edited long ago" });
+
+        await active.Engine.DeleteAsync("doc");
+        await active.Engine.SyncAsync();
+        server.PurgeTombstones(server.HighestVersion);
+
+        // The user edits again while the first edit is answered base-expired.
+        faulty.AfterPush = async result =>
+        {
+            faulty.AfterPush = null;
+            await offline.Engine.WriteAsync(new Note { Id = "doc", Title = "edited again" });
+            return result;
+        };
+        await offline.Engine.SyncAsync();
+        await offline.Engine.SyncAsync();
+
+        var parked = await offline.RecordAsync("doc");
+        Assert.AreEqual(BsyncPushErrorCodes.BaseExpired, parked.Rejection?.ErrorCode);
+        Assert.AreEqual("edited again", parked.Current.Title);
+        Assert.IsNull(server.GetVersion("doc"), "the deleted document must not come back without an explicit choice");
+
+        Assert.IsNotNull(await offline.Engine.RetryRejectedAsync("doc"));
+        await offline.Engine.SyncAsync();
+        Assert.AreEqual("edited again", server.Snapshot().Single().Title);
+    }
+
+    [TestMethod(DisplayName = "T11 I04 I11: after its receipt expires, a replayed operation is answered as a conflict with its own write, never applied twice, and taken as accepted")]
     public async Task ReceiptExpiry()
     {
         var server = new BsyncInMemorySyncServer<Note>(NoteJson.ServerOptions());
@@ -241,8 +277,100 @@ public sealed class SelectiveSyncTests
 
         var retry = await client.Engine.PushAsync();
 
-        Assert.AreEqual(1, retry.Conflicts);
+        Assert.AreEqual((1, 0), (retry.Pushed, retry.Conflicts)); // a conflict with its own write is its acknowledgement
         Assert.AreEqual(version, server.GetVersion("n1")); // not written a second time
         Assert.IsFalse((await client.RecordAsync("n1")).IsDirty);
+    }
+
+    [TestMethod(DisplayName = "T11 I04 I11: a resend the server serializes differently (a changed document type) is sent again as a new operation, never parked or applied twice")]
+    public async Task ResendAcrossShapeChangeIsReissued()
+    {
+        // The authority's serialization of the same document changes between two attempts, as after deploying a type
+        // with a new member: the receipt's fingerprint no longer matches the resent operation.
+        var shape = "v1";
+        var server = new BsyncInMemorySyncServer<Note>(new BsyncInMemorySyncServerOptions<Note>
+        {
+            Cloner = NoteJson.Clone,
+            Fingerprint = note => shape + NoteJson.Fingerprint(note),
+            PhysicalClock = new ManualClock(1_000),
+        });
+        var client = Replica(server, "a", new BsyncServerWinsConflictHandler<Note>());
+        await client.Engine.WriteAsync(new Note { Id = "n1", Title = "once" });
+        client.Transport.LoseResponses = 1;
+        await Assert.ThrowsExactlyAsync<InjectedFaultException>(() => client.Engine.PushAsync());
+        var version = server.GetVersion("n1");
+
+        shape = "v2";
+        var retry = await client.Engine.PushAsync();
+
+        // Reissued in the same run, not counted as rejected; a conflict with its own write is its acknowledgement.
+        Assert.AreEqual((1, 0, 0), (retry.Pushed, retry.Conflicts, retry.Rejected));
+        Assert.AreEqual(version, server.GetVersion("n1")); // not written a second time
+        var record = await client.RecordAsync("n1");
+        Assert.IsNull(record.Rejection, "a resend answered operation-id-reused is not parked");
+        Assert.IsFalse(record.IsDirty);
+        Assert.AreEqual("once", record.Current.Title);
+    }
+
+    // The server's serialization of a document changes when shape() does, as after deploying a type with a new member.
+    private static BsyncInMemorySyncServer<Note> ShapeServer(Func<string> shape) => new(new BsyncInMemorySyncServerOptions<Note>
+    {
+        Cloner = NoteJson.Clone,
+        Fingerprint = note => shape() + NoteJson.Fingerprint(note),
+        PhysicalClock = new ManualClock(1_000),
+    });
+
+    // A counter in the title: a conflict adds the local increments since the base to the server's value.
+    private static BsyncDelegateConflictHandler<Note> CounterMerge() => new(context =>
+    {
+        static int Count(Note? note) => note is null ? 0 : int.Parse(note.Title, System.Globalization.CultureInfo.InvariantCulture);
+        var merged = context.Fork;
+        merged.Title = (Count(context.RealMaster) + Count(context.Fork) - Count(context.AssumedMaster)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return BsyncConflictResolution<Note>.Resolve(merged);
+    });
+
+    [TestMethod(DisplayName = "T11 I04 I11: a change edited again after its response was lost is reissued unchanged under a new id: its own write is recognized and a counter counts each increment once")]
+    public async Task ReissueKeepsTheOriginalOperation()
+    {
+        var shape = "v1";
+        var server = ShapeServer(() => shape);
+        var client = Replica(server, "a", CounterMerge());
+        await client.Engine.WriteAsync(new Note { Id = "n1", Title = "1" });
+        client.Transport.LoseResponses = 1;
+        await Assert.ThrowsExactlyAsync<InjectedFaultException>(() => client.Engine.PushAsync());
+        await client.Engine.WriteAsync(new Note { Id = "n1", Title = "2" }); // one more increment, after the lost response
+
+        shape = "v2";
+        var first = await client.Engine.SyncAsync();
+        var second = await client.Engine.SyncAsync();
+
+        Assert.AreEqual((0, 0), (first.Rejected + second.Rejected, first.Conflicts + second.Conflicts));
+        Assert.AreEqual("2", server.Snapshot().Single().Title); // the first increment was not applied twice
+        var record = await client.RecordAsync("n1");
+        Assert.AreEqual((false, "2"), (record.IsDirty, record.Current.Title));
+        Assert.IsNull(record.Rejection);
+    }
+
+    [TestMethod(DisplayName = "T11 I04 I19: a dependency group answered operation-id-reused is reissued as a whole: never parked, applied once, and a later edit of a member counts once")]
+    public async Task GroupReissueIsNotParked()
+    {
+        var shape = "v1";
+        var server = ShapeServer(() => shape);
+        var client = Replica(server, "a", CounterMerge());
+        await client.Engine.SyncAsync(); // learns the server's features (groups)
+        await client.Engine.WriteGroupAsync([new Note { Id = "order", Title = "1" }, new Note { Id = "line", Title = "1" }]);
+        client.Transport.LoseResponses = 1;
+        await Assert.ThrowsExactlyAsync<InjectedFaultException>(() => client.Engine.PushAsync());
+        var line = server.GetVersion("line");
+        await client.Engine.WriteAsync(new Note { Id = "order", Title = "2" });
+
+        shape = "v2";
+        var result = await client.Engine.SyncAsync();
+
+        Assert.AreEqual((0, 0), (result.Rejected, result.Conflicts));
+        Assert.IsEmpty(await client.Engine.GetRejectedAsync()); // nothing parked with group-failed
+        Assert.AreEqual(0, await client.Engine.CountDirtyAsync());
+        Assert.AreEqual(line, server.GetVersion("line")); // not written a second time
+        Assert.AreEqual(("2", "1"), (server.Snapshot().Single(n => n.Id == "order").Title, server.Snapshot().Single(n => n.Id == "line").Title));
     }
 }

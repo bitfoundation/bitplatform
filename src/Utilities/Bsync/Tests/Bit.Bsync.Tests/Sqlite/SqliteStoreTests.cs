@@ -51,6 +51,39 @@ public sealed class SqliteStoreTests : IDisposable
         Assert.AreEqual(40, (await one.GetAsync("counter"))!.LocalRevision);
     }
 
+    [TestMethod(DisplayName = "I01: the cursor is read in one snapshot, never torn by a concurrent cursor write of another instance")]
+    public async Task CursorReadIsNotTorn()
+    {
+        var writer = await _database.OpenAsync();
+        var reader = await _database.OpenAsync();
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        var writes = Task.Run(async () =>
+        {
+            for (var generation = 1L; !stop.IsCancellationRequested; generation++)
+            {
+                await writer.UpdateAsync([], new BsyncReplicaCursor(new BsyncCheckpoint($"cp{generation}"), generation, generation % 2 == 0, generation % 3 == 0));
+            }
+        });
+
+        var reads = 0;
+        while (!stop.IsCancellationRequested)
+        {
+            var cursor = await reader.GetCursorAsync();
+            reads++;
+            if (cursor.Generation == 0)
+            {
+                continue;
+            }
+
+            Assert.AreEqual($"cp{cursor.Generation}", cursor.Checkpoint.Value, "A checkpoint read with another write's generation.");
+            Assert.AreEqual(cursor.Generation % 2 == 0, cursor.Resnapshot);
+            Assert.AreEqual(cursor.Generation % 3 == 0, cursor.PurgeMissing);
+        }
+
+        await writes;
+        Assert.IsGreaterThan(0, reads);
+    }
+
     [TestMethod(DisplayName = "I07: collections sharing a file are isolated")]
     public async Task CollectionsIsolated()
     {
@@ -74,7 +107,8 @@ public sealed class SqliteStoreTests : IDisposable
         {
             await connection.OpenAsync();
             await using var command = connection.CreateCommand();
-            command.CommandText = "PRAGMA user_version = 99";
+            // What a newer Bsync writes: its version row, mirrored in the store's own user_version.
+            command.CommandText = "UPDATE bs_meta SET value = '99' WHERE collection = '' AND key = 'schema_version'; PRAGMA user_version = 99";
             await command.ExecuteNonQueryAsync();
         }
 
@@ -107,6 +141,8 @@ public sealed class SqliteStoreTests : IDisposable
                 ALTER TABLE bs_records DROP COLUMN base_same;
                 DROP TABLE bs_index;
                 ALTER TABLE bs_records DROP COLUMN rejection_arguments;
+                ALTER TABLE bs_records DROP COLUMN conflict_earlier;
+                DELETE FROM bs_meta WHERE collection = '' AND key = 'schema_version';
                 PRAGMA user_version = 3;
                 """;
             await command.ExecuteNonQueryAsync();
@@ -126,11 +162,12 @@ public sealed class SqliteStoreTests : IDisposable
         await using var check = new SqliteConnection($"Data Source={_database.Path}");
         await check.OpenAsync();
         await using var query = check.CreateCommand();
-        query.CommandText = "SELECT (SELECT user_version FROM pragma_user_version), (SELECT COUNT(*) FROM bs_records WHERE base IS NULL AND base_same = 1)";
+        query.CommandText = "SELECT (SELECT user_version FROM pragma_user_version), (SELECT COUNT(*) FROM bs_records WHERE base IS NULL AND base_same = 1), (SELECT value FROM bs_meta WHERE collection = '' AND key = 'schema_version')";
         await using var reader = await query.ExecuteReaderAsync();
         Assert.IsTrue(await reader.ReadAsync());
         Assert.AreEqual(BsyncSqliteLocalStore<Note>.SchemaVersion, reader.GetInt32(0));
         Assert.AreEqual(2, reader.GetInt64(1)); // both clean records, after their pushes were accepted
+        Assert.AreEqual(BsyncSqliteLocalStore<Note>.SchemaVersion.ToString(System.Globalization.CultureInfo.InvariantCulture), reader.GetString(2)); // the version row, mirrored in user_version
     }
 
     [TestMethod(DisplayName = "I12: the replica id is stable across reopen; a new incarnation changes only the incarnation")]

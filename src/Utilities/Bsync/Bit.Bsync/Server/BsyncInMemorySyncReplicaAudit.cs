@@ -32,6 +32,15 @@ public sealed class BsyncInMemorySyncReplicaAudit : IBsyncReplicaAudit
     }
 
     /// <inheritdoc />
+    public Task<int> PurgeAsync(DateTimeOffset before, CancellationToken cancellationToken = default)
+    {
+        lock (_gate)
+        {
+            return Task.FromResult(_acknowledgements.RemoveAll(a => a.At < before));
+        }
+    }
+
+    /// <inheritdoc />
     public Task<IReadOnlyList<BsyncReplicaAcknowledgement>> GetQuietAsync(DateTimeOffset before, int limit = 100, CancellationToken cancellationToken = default)
     {
         lock (_gate)

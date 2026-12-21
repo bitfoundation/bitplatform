@@ -19,7 +19,10 @@ internal static class BsyncSqliteStatements
         "CASE WHEN pending_payload = current THEN '' ELSE pending_payload END, rejection_revision, rejection_code, rejection_message, " +
         "CASE WHEN observed = current THEN '' ELSE observed END, observed_version, generation, missing, " +
         "conflict_server, conflict_server_version, conflict_local, conflict_base, group_id, group_members, pending_group, pending_group_size, base_same, " +
-        "rejection_arguments";
+        "rejection_arguments, conflict_earlier";
+
+    /// <summary>The number of <see cref="Columns"/>: a query that selects more columns after them reads them from this ordinal on.</summary>
+    public const int ColumnCount = 28;
 
     /// <summary>One record by id (<c>$c</c>, <c>$id</c>: parameters 1 and 2).</summary>
     public const string SelectRecord = "SELECT " + Columns + " FROM bs_records WHERE collection = $c AND id = $id";
@@ -34,13 +37,13 @@ internal static class BsyncSqliteStatements
             pending_id, pending_revision, pending_base_version, pending_payload,
             rejection_revision, rejection_code, rejection_message, observed, observed_version, generation, missing,
             conflict_server, conflict_server_version, conflict_local, conflict_base,
-            group_id, group_members, pending_group, pending_group_size, base_same, rejection_arguments)
+            group_id, group_members, pending_group, pending_group_size, base_same, rejection_arguments, conflict_earlier)
         VALUES ($c, $id, $key, $current, $updated, $deleted, $base, $baseVersion, $dirty, $revision,
             $pendingId, $pendingRevision, $pendingBase, CASE WHEN $payloadSame = 1 THEN $current ELSE $pendingPayload END,
             $rejectionRevision, $rejectionCode, $rejectionMessage, CASE WHEN $observedSame = 1 THEN $current ELSE $observed END,
             $observedVersion, $generation, $missing,
             $conflictServer, $conflictServerVersion, $conflictLocal, $conflictBase,
-            $groupId, $groupMembers, $pendingGroup, $pendingGroupSize, $baseSame, $rejectionArguments)
+            $groupId, $groupMembers, $pendingGroup, $pendingGroupSize, $baseSame, $rejectionArguments, $conflictEarlier)
         """;
 
     public const string CountDirty = "SELECT COUNT(*) FROM bs_records WHERE collection = $c AND is_dirty = 1";

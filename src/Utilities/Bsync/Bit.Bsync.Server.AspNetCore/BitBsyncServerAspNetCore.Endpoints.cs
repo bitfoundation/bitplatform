@@ -35,8 +35,10 @@ public static partial class BitBsyncServerAspNetCore
     /// <c>GET {prefix}/replicas/{replica}</c> (a replica's acknowledgements) and <c>GET {prefix}/replicas?quietSince=…</c>
     /// (replicas that stopped syncing), for the collections of <see cref="BitBsyncServer.AddBitBsyncServerServices"/>.
     /// Every route requires an authenticated caller and answers 403 until the returned group carries an operator policy
-    /// (<c>.RequireAuthorization("operators")</c>, or roles), because the API reaches every tenant. <paramref name="audit"/>
-    /// is the replica audit, if any.
+    /// (<c>.RequireAuthorization("operators")</c>, or roles) that requires more than a signed-in user (a role, a claim, a
+    /// custom requirement), because the API reaches every tenant. It answers 403 as well when it is mapped in a group that
+    /// allows anonymous callers (<c>AllowAnonymous</c>), which turns every policy off. <paramref name="audit"/> is the
+    /// replica audit, if any.
     /// </summary>
     public static RouteGroupBuilder MapBitBsyncAdmin(this IEndpointRouteBuilder endpoints, IBsyncReplicaAudit? audit = null, string prefix = "sync/admin") =>
         BsyncAdminEndpoints.MapBitBsyncAdmin(endpoints, audit, prefix);

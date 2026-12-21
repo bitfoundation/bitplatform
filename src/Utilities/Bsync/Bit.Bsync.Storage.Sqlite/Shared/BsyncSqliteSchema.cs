@@ -7,14 +7,20 @@ namespace Bit.Bsync;
 /// <summary>
 /// The SQLite store's schema: creation, forward migration and the version check (ADR-004, I17). Compiled into
 /// <c>Bit.Bsync.Storage.Sqlite</c> (Microsoft.Data.Sqlite) and, as a linked source file, into
-/// <c>Bit.Bsync.Storage.Bsqlite</c> (Bit.Bsqlite), so both stores keep the same tables and the same
-/// <c>PRAGMA user_version</c>.
+/// <c>Bit.Bsync.Storage.Bsqlite</c> (Bit.Bsqlite), so both stores keep the same tables. The schema version is the
+/// <see cref="SchemaVersionKey"/> row of the database scope in Bsync's metadata table; the SQLite store, which owns its
+/// file, also mirrors it in <c>PRAGMA user_version</c>, which the Bsqlite store leaves to the application.
 /// </summary>
 internal static class BsyncSqliteSchema
 {
-    public const int CurrentVersion = 5;
+    public const int CurrentVersion = 6;
 
     public const string DatabaseScope = "";
+
+    /// <summary>The metadata key (database scope) of the schema version. Databases written before it kept the version only in <c>PRAGMA user_version</c>.</summary>
+    public const string SchemaVersionKey = "schema_version";
+
+    private const string MetaTable = "bs_meta";
 
     /// <summary>The <c>bs_records</c> columns of schema 1, in declaration order.</summary>
     public const string Version1Columns =
@@ -32,6 +38,9 @@ internal static class BsyncSqliteSchema
 
     /// <summary>The record columns schema 5 added.</summary>
     public const string Version5Columns = "rejection_arguments";
+
+    /// <summary>The record columns schema 6 added.</summary>
+    public const string Version6Columns = "conflict_earlier";
 
     private const string Version1 = """
         CREATE TABLE bs_meta (
@@ -102,6 +111,11 @@ internal static class BsyncSqliteSchema
         CREATE INDEX bs_index_record ON bs_index (collection, id_key);
         """;
 
+    // Schema 6: undecided local changes of earlier conflicts of a record (BsyncConflict.Earlier). Additive only.
+    private const string MigrationTo6 = """
+        ALTER TABLE bs_records ADD COLUMN conflict_earlier TEXT;
+        """;
+
     private const string MigrationTo3 = """
         ALTER TABLE bs_records ADD COLUMN group_id TEXT;
         ALTER TABLE bs_records ADD COLUMN group_members TEXT;
@@ -116,12 +130,14 @@ internal static class BsyncSqliteSchema
     /// shared memory WAL needs, so it refuses the statement everywhere) and keeps its rollback journal.
     /// </param>
     /// <param name="sharedDatabase">
-    /// Whether the database may hold an application's own tables (Bsqlite): <c>PRAGMA user_version</c> is then trusted
-    /// only while Bsync's tables exist, so a version another component set is refused instead of misread.
+    /// Whether the database may hold an application's own tables (Bsqlite): <c>PRAGMA user_version</c> is then the
+    /// application's. Bsync reads it only once, from a database an earlier Bsync wrote (its tables exist but their
+    /// metadata holds no version), copies it into its metadata and sets it back to 0, and never writes it otherwise. The
+    /// SQLite store owns its file and keeps mirroring the version in <c>user_version</c>.
     /// </param>
     /// <param name="schemaError">Creates the exception for a database this version cannot use (the store's own type).</param>
     /// <param name="cancellationToken">Cancels before the commit.</param>
-    /// <exception cref="Exception">From <paramref name="schemaError"/>: the database uses a newer schema, or another component set its version; it is left untouched.</exception>
+    /// <exception cref="Exception">From <paramref name="schemaError"/>: the database uses a newer schema, or its version is unreadable; it is left untouched.</exception>
     public static async Task EnsureAsync(DbConnection connection, bool walJournal, bool sharedDatabase, Func<string, Exception> schemaError, CancellationToken cancellationToken)
     {
         if (walJournal)
@@ -131,24 +147,20 @@ internal static class BsyncSqliteSchema
 
         // Serializable is BEGIN IMMEDIATE for both providers.
         await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken).ConfigureAwait(false);
-        var version = await ReadVersionAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
-        if (sharedDatabase && version != 0 && !await TableExistsAsync(connection, transaction, "bs_meta", cancellationToken).ConfigureAwait(false))
-        {
-            throw schemaError(
-                $"The database's PRAGMA user_version is {version}, but it holds no Bsync tables: another component of the application " +
-                "sets user_version, where Bsync keeps its schema version. Keep Bsync's replicas in a database of their own.");
-        }
-
+        var (version, recorded) = await ReadStoredVersionAsync(connection, transaction, sharedDatabase, schemaError, cancellationToken).ConfigureAwait(false);
         if (version > CurrentVersion)
         {
             throw schemaError(
                 $"The database uses Bsync SQLite schema {version}; this version supports up to {CurrentVersion}. Upgrade the application.");
         }
 
-        if (version == CurrentVersion)
+        if (version == CurrentVersion && recorded)
         {
             return;
         }
+
+        // Read from user_version (an earlier Bsync's database): moved into the metadata below, in this transaction.
+        var fromUserVersion = version != 0 && !recorded;
 
         if (version == 0)
         {
@@ -179,11 +191,69 @@ internal static class BsyncSqliteSchema
             await ExecuteAsync(connection, transaction, MigrationTo5, cancellationToken).ConfigureAwait(false);
         }
 
-        await ExecuteAsync(connection, transaction, $"PRAGMA user_version = {CurrentVersion}", cancellationToken).ConfigureAwait(false);
+        if (version < 6)
+        {
+            await ExecuteAsync(connection, transaction, MigrationTo6, cancellationToken).ConfigureAwait(false);
+        }
+
+        await SetMetaAsync(connection, transaction, DatabaseScope, SchemaVersionKey, CurrentVersion.ToString(CultureInfo.InvariantCulture), cancellationToken).ConfigureAwait(false);
+        if (!sharedDatabase)
+        {
+            await ExecuteAsync(connection, transaction, $"PRAGMA user_version = {CurrentVersion}", cancellationToken).ConfigureAwait(false);
+        }
+        else if (fromUserVersion)
+        {
+            // The one write of a shared database's user_version: hands it back to the application. An earlier Bsync that
+            // opens the database now finds 0 and fails to create tables that exist (rolled back, nothing changed) instead
+            // of misreading a later schema as the one it last wrote.
+            await ExecuteAsync(connection, transaction, "PRAGMA user_version = 0", cancellationToken).ConfigureAwait(false);
+        }
+
         await transaction.CommitAsync(CancellationToken.None).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// The schema version of a database (0 when it holds no Bsync tables): the <see cref="SchemaVersionKey"/> metadata row,
+    /// or <c>PRAGMA user_version</c> for a database written before that row existed.
+    /// </summary>
     public static async Task<int> ReadVersionAsync(DbConnection connection, DbTransaction? transaction, CancellationToken cancellationToken)
+    {
+        if (await TableExistsAsync(connection, transaction, MetaTable, cancellationToken).ConfigureAwait(false)
+            && await GetMetaAsync(connection, transaction, DatabaseScope, SchemaVersionKey, cancellationToken).ConfigureAwait(false) is { } stored
+            && int.TryParse(stored, NumberStyles.None, CultureInfo.InvariantCulture, out var version))
+        {
+            return version;
+        }
+
+        return await UserVersionAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The version <see cref="EnsureAsync"/> starts from, and whether the metadata row recorded it.</summary>
+    private static async Task<(int Version, bool Recorded)> ReadStoredVersionAsync(DbConnection connection, DbTransaction transaction, bool sharedDatabase,
+        Func<string, Exception> schemaError, CancellationToken cancellationToken)
+    {
+        if (!await TableExistsAsync(connection, transaction, MetaTable, cancellationToken).ConfigureAwait(false))
+        {
+            // No Bsync tables. In a shared database user_version is the application's; the SQLite store's own file keeps
+            // its earlier behaviour (a foreign version is upgraded from, or refused as newer).
+            return (sharedDatabase ? 0 : await UserVersionAsync(connection, transaction, cancellationToken).ConfigureAwait(false), false);
+        }
+
+        if (await GetMetaAsync(connection, transaction, DatabaseScope, SchemaVersionKey, cancellationToken).ConfigureAwait(false) is { } stored)
+        {
+            return int.TryParse(stored, NumberStyles.None, CultureInfo.InvariantCulture, out var version) && version > 0
+                ? (version, true)
+                : throw schemaError($"The database's Bsync schema version '{stored}' is not readable; the database was not changed.");
+        }
+
+        // Bsync's tables without the row: an earlier Bsync kept the version in user_version, which was its own then.
+        var legacy = await UserVersionAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
+        return legacy > 0
+            ? (legacy, false)
+            : throw schemaError("The database holds Bsync's tables but no Bsync schema version (PRAGMA user_version was reset before Bsync moved its version into its own table); the database was not changed.");
+    }
+
+    private static async Task<int> UserVersionAsync(DbConnection connection, DbTransaction? transaction, CancellationToken cancellationToken)
     {
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
@@ -191,7 +261,7 @@ internal static class BsyncSqliteSchema
         return Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false), CultureInfo.InvariantCulture);
     }
 
-    private static async Task<bool> TableExistsAsync(DbConnection connection, DbTransaction transaction, string table, CancellationToken cancellationToken)
+    private static async Task<bool> TableExistsAsync(DbConnection connection, DbTransaction? transaction, string table, CancellationToken cancellationToken)
     {
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;

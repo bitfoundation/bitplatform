@@ -54,6 +54,9 @@ internal sealed class BsyncIdbRecord
 
     public string? ConflictBase { get; set; }
 
+    /// <summary>Undecided local changes of earlier conflicts (<see cref="BsyncConflict{TDocument}.Earlier"/>): a JSON array of documents, or null.</summary>
+    public string? ConflictEarlier { get; set; }
+
     public string? GroupId { get; set; }
 
     public List<string>? GroupMembers { get; set; }

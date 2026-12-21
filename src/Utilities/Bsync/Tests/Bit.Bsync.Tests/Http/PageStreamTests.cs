@@ -125,6 +125,77 @@ public sealed class PageStreamTests
         await Task.WhenAll(listeners);
     }
 
+    [TestMethod(DisplayName = "C2 I07: a page stream sends no more pages once the caller's scope no longer resolves, and ends")]
+    public async Task RevokedCallerGetsNoMorePages()
+    {
+        var server = Server();
+        server.Push(Team, Create("n1"));
+        var revoked = false;
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Logging.ClearProviders();
+        builder.Services.AddAuthentication(TestAuthHandler.SchemeName).AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, null);
+        builder.Services.AddAuthorization();
+        await using var app = builder.Build();
+        app.UseAuthentication();
+        app.UseAuthorization();
+
+        // A resolver that reads current state (here a flag; in an application a membership table).
+        app.MapBitBsyncCollections(new BsyncEndpointOptions
+        {
+            SupportedSchemas = Options.SupportedSchemas,
+            ResolveScope = http => revoked ? null : http.User.FindFirst("tenant")?.Value,
+        }, group => group.Add("notes", server, SyncTestHost.Json)).RequireAuthorization();
+        await app.StartAsync();
+
+        var http = app.GetTestServer().CreateClient();
+        http.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, "alice");
+        http.DefaultRequestHeaders.Add(TestAuthHandler.TenantHeader, "team");
+        http.DefaultRequestHeaders.Add("Bsync-Protocol", "1");
+        http.DefaultRequestHeaders.Add("Bsync-Schema", SyncTestHost.SchemaId);
+        var pull = System.Text.Json.Nodes.JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(new BsyncPullRequest(BsyncCheckpoint.Start, 10), SyncTestHost.Json.PullRequest));
+        var body = new System.Text.Json.Nodes.JsonObject { ["collections"] = new System.Text.Json.Nodes.JsonObject { ["notes"] = pull } };
+        using var request = new HttpRequestMessage(HttpMethod.Post, "sync/stream") { Content = new StringContent(body.ToJsonString(), System.Text.Encoding.UTF8, "application/json") };
+        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+        response.EnsureSuccessStatusCode();
+        var events = Channel.CreateUnbounded<string>();
+        var reading = Task.Run(async () =>
+        {
+            using var reader = new StreamReader(await response.Content.ReadAsStreamAsync());
+            try
+            {
+                while (await reader.ReadLineAsync() is { } line)
+                {
+                    if (line.StartsWith("data: ", StringComparison.Ordinal))
+                    {
+                        events.Writer.TryWrite(line["data: ".Length..]);
+                    }
+                }
+            }
+            catch (Exception error) when (error is IOException or ObjectDisposedException or OperationCanceledException)
+            {
+            }
+            finally
+            {
+                events.Writer.TryComplete();
+            }
+        });
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var first = await events.Reader.ReadAsync(timeout.Token);
+
+        revoked = true;
+        server.Push(Team, Create("n2"));
+        await reading.WaitAsync(timeout.Token); // the server ended the stream
+        var later = new List<string>();
+        while (events.Reader.TryRead(out var data))
+        {
+            later.Add(data);
+        }
+
+        Assert.Contains("\"n1\"", first, StringComparison.Ordinal);
+        Assert.IsEmpty(later, string.Join(" | ", later));
+    }
+
     [TestMethod(DisplayName = "C2: without the live stream (a single collection's routes), the transport keeps its own hint stream")]
     public async Task OlderServerKeepsHints()
     {

@@ -363,14 +363,15 @@ public sealed partial class BsyncBlobTransferManager
             catch (FileNotFoundException) { job = job with { State = BsyncBlobTransferState.Failed, ErrorCode = "missing-local-content" }; }
             catch (HttpRequestException error) when (error.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
             { job = job with { State = BsyncBlobTransferState.WaitingForCredentials, ErrorCode = "credentials-required" }; }
-            catch (HttpRequestException error) when (error.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.RequestEntityTooLarge)
-            { job = job with { State = BsyncBlobTransferState.Failed, ErrorCode = error.StatusCode == HttpStatusCode.NotFound ? "not-found" : "too-large" }; }
+            // 410: the authority no longer holds it (a multipart upload gone even under a new operation); retrying cannot help.
+            catch (HttpRequestException error) when (error.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone or HttpStatusCode.RequestEntityTooLarge)
+            { job = job with { State = BsyncBlobTransferState.Failed, ErrorCode = error.StatusCode == HttpStatusCode.RequestEntityTooLarge ? "too-large" : "not-found" }; }
             catch (Exception error) when (error is HttpRequestException or IOException) { job = Deferred(job, "unavailable"); }
             // The same outcomes for any other transport (IBsyncBlobTransport).
             catch (BsyncTransportException error) when (error.StatusCode is 401 or 403 || error.StatusCode is null && error.ErrorCode is BsyncErrorCodes.Unauthorized or BsyncErrorCodes.Forbidden)
             { job = job with { State = BsyncBlobTransferState.WaitingForCredentials, ErrorCode = "credentials-required" }; }
-            catch (BsyncTransportException error) when (error.StatusCode is 404 or 413 || error.StatusCode is null && error.ErrorCode is BsyncErrorCodes.PayloadTooLarge)
-            { job = job with { State = BsyncBlobTransferState.Failed, ErrorCode = error.StatusCode == 404 ? "not-found" : "too-large" }; }
+            catch (BsyncTransportException error) when (error.StatusCode is 404 or 410 or 413 || error.StatusCode is null && error.ErrorCode is BsyncErrorCodes.PayloadTooLarge)
+            { job = job with { State = BsyncBlobTransferState.Failed, ErrorCode = error.StatusCode is 404 or 410 ? "not-found" : "too-large" }; }
             catch (BsyncTransportException) { job = Deferred(job, "unavailable"); }
             // Anything else is recorded on this job (B5): never left Running, never stopping the drain. A few retries cover
             // transient faults; a persistent one needs a host decision.

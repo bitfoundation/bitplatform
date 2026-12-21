@@ -134,7 +134,7 @@ public static class BsyncSqliteStoreRecovery
 
     private static readonly HashSet<string> JsonColumns = new(StringComparer.Ordinal)
     {
-        "current", "base", "pending_payload", "observed", "conflict_server", "conflict_local", "conflict_base",
+        "current", "base", "pending_payload", "observed", "conflict_server", "conflict_local", "conflict_base", "conflict_earlier",
     };
 
     /// <summary>A readable row can still hold damaged bytes; copy it only if it is self-consistent.</summary>
@@ -184,7 +184,7 @@ public static class BsyncSqliteStoreRecovery
         try
         {
             await using var connection = await ReadOnlyAsync(damaged, key, cancellationToken).ConfigureAwait(false);
-            var version = await BsyncSqliteSchema.ReadVersionAsync(connection, null, cancellationToken).ConfigureAwait(false);
+            var version = await SalvageVersionAsync(connection, cancellationToken).ConfigureAwait(false);
             if (version is < 1 or > BsyncSqliteSchema.CurrentVersion)
             {
                 return new Salvage(columns, rows, highWater, $"Unsupported schema version {version}; nothing was copied.", 0);
@@ -208,6 +208,11 @@ public static class BsyncSqliteStoreRecovery
             if (version >= 5)
             {
                 columns = [.. columns, .. BsyncSqliteSchema.Version5Columns.Split(", ")];
+            }
+
+            if (version >= 6)
+            {
+                columns = [.. columns, .. BsyncSqliteSchema.Version6Columns.Split(", ")];
             }
 
             // Scan the table itself (an index may be the damaged part), in rowid order and in small ranges, so a damaged
@@ -263,14 +268,20 @@ public static class BsyncSqliteStoreRecovery
                 }
             }
 
-            await using (var command = connection.CreateCommand())
+            try
             {
+                await using var command = connection.CreateCommand();
                 command.CommandText = "SELECT collection, value FROM bs_meta WHERE key = 'clock_high_water'";
                 await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
                 while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
                 {
                     highWater[reader.GetString(0)] = reader.GetString(1);
                 }
+            }
+            catch (SqliteException damage)
+            {
+                // The salvaged rows' own timestamps still keep the new clock ahead of every copied edit.
+                error ??= damage.Message;
             }
 
             return new Salvage(columns, rows, highWater, error ?? (discarded > 0 ? $"{discarded} damaged record(s) were skipped." : null), discarded);
@@ -280,6 +291,26 @@ public static class BsyncSqliteStoreRecovery
             // Keep what was read before the damage.
             return new Salvage(columns, rows, highWater, error.Message, 0);
         }
+    }
+
+    /// <summary>
+    /// The schema version of the damaged file. The SQLite store mirrors it in <c>PRAGMA user_version</c> (the file
+    /// header, read without touching the metadata table), so damaged metadata does not stop the record scan; only a
+    /// file without that mirror reads the metadata row.
+    /// </summary>
+    private static async Task<int> SalvageVersionAsync(SqliteConnection connection, CancellationToken cancellationToken)
+    {
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "PRAGMA user_version";
+            var mirrored = Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false), CultureInfo.InvariantCulture);
+            if (mirrored != 0)
+            {
+                return mirrored;
+            }
+        }
+
+        return await BsyncSqliteSchema.ReadVersionAsync(connection, null, cancellationToken).ConfigureAwait(false);
     }
 
     private static Task<SqliteConnection> ReadOnlyAsync(string dataSource, byte[]? key, CancellationToken cancellationToken) =>

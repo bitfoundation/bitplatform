@@ -101,6 +101,33 @@ public sealed class BackgroundDownloadInboxTests
         await Assert.ThrowsExactlyAsync<ArgumentException>(() => inbox.GetAsync("../outside"));
     }
 
+    [TestMethod(DisplayName = "A corrupt spool file is recorded on its receipt and skipped; it never blocks the other downloads")]
+    public async Task CorruptSpoolFileDoesNotBlockLaterDownloads()
+    {
+        await using var store = new BsyncInMemoryOrchestrationStore();
+        var inbox = Inbox(store);
+        var ids = new[] { await inbox.PrepareAsync(Hash, Bytes.Length, "package/one"), await inbox.PrepareAsync(Hash, Bytes.Length, "package/two") }
+            .Order(StringComparer.Ordinal).ToArray();
+        // The first download drained is corrupt; the one after it is sound.
+        await inbox.AcceptAsync(ids[0], await Temporary(new byte[Bytes.Length]), 200);
+        await inbox.AcceptAsync(ids[1], await Temporary(), 200);
+
+        var error = await Assert.ThrowsExactlyAsync<InvalidDataException>(() => inbox.DrainAsync(Open));
+        StringAssert.Contains(error.Message, ids[0]);
+        Assert.IsTrue((await inbox.GetAsync(ids[1]))!.Imported, "The sound download was imported despite the corrupt one before it.");
+        var failed = (await inbox.GetAsync(ids[0]))!;
+        Assert.AreEqual(("verification-failed", false), (failed.Failure, failed.Imported));
+        Assert.IsTrue(inbox.HasStagedFile(ids[0]), "The spool is retained for explicit repair.");
+
+        // Later drains skip the recorded failure instead of stopping at it again.
+        Assert.AreEqual(0, await inbox.DrainAsync(Open));
+        var id = await inbox.PrepareAsync(Hash, Bytes.Length, "package/three");
+        await inbox.AcceptAsync(id, await Temporary(), 200);
+        Assert.AreEqual(1, await inbox.DrainAsync(Open));
+        string[] owners = ["package/three", (await inbox.GetAsync(ids[1]))!.PinOwner];
+        Assert.AreSequenceEqual(owners.Order(StringComparer.Ordinal).ToArray(), (await Cache().GetEntryAsync(Hash)).Owners.Order(StringComparer.Ordinal).ToArray());
+    }
+
     [TestMethod]
     public async Task ReservationsAndUnknownFilesConsumeBoundedCapacity()
     {

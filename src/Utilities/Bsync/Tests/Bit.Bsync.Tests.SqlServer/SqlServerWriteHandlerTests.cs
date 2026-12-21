@@ -194,6 +194,29 @@ public sealed class SqlServerWriteHandlerTests
         Assert.AreEqual(2, handler.Calls);
     }
 
+    [TestMethod(DisplayName = "A3: a handler answering an error code longer than 256 characters rejects with server-error, keeps none of its writes, and the rest of the batch commits")]
+    public async Task OverlongErrorCodeRejectsWithServerError()
+    {
+        var handler = new DomainHandler();
+        await using var authority = await AuthorityAsync(handler);
+        var operations = new[]
+        {
+            new BsyncPushOperation<Note>("o1", "n1", null, Stamped("n1", "fine")),
+            new BsyncPushOperation<Note>("o2", "n2", null, Stamped("n2", "long-code")),
+            new BsyncPushOperation<Note>("o3", "n3", null, Stamped("n3", "long-retry")),
+        };
+
+        var outcomes = (await authority.PushAsync(BsyncCallContext.Anonymous, new BsyncPushRequest<Note>(operations))).Outcomes;
+        var replay = (await authority.PushAsync(BsyncCallContext.Anonymous, new BsyncPushRequest<Note>([operations[1]]))).Outcomes.Single();
+
+        Assert.AreEqual(BsyncPushOutcomeKind.Accepted, outcomes[0].Kind);
+        Assert.AreEqual((BsyncPushOutcomeKind.Rejected, BsyncPushErrorCodes.ServerError), (outcomes[1].Kind, outcomes[1].ErrorCode));
+        Assert.AreEqual((BsyncPushOutcomeKind.Rejected, BsyncPushErrorCodes.ServerError), (outcomes[2].Kind, outcomes[2].ErrorCode));
+        Assert.AreEqual((BsyncPushErrorCodes.ServerError, true), (replay.ErrorCode, replay.IsDuplicate));
+        Assert.AreEqual(1, await DomainRowsAsync()); // only the accepted write's domain row
+        Assert.AreEqual(3, handler.Calls);
+    }
+
     [TestMethod(DisplayName = "ADR-014 I04: retry-later stores no receipt, so the same operation is decided once the condition clears")]
     public async Task RetryLaterStoresNoReceipt()
     {
@@ -293,6 +316,16 @@ public sealed class SqlServerWriteHandlerTests
             if (Busy)
             {
                 return BsyncWriteDecision<Note>.RetryLater("busy");
+            }
+
+            if (note.Title == "long-code")
+            {
+                return BsyncWriteDecision<Note>.Reject(new string('x', 300));
+            }
+
+            if (note.Title == "long-retry")
+            {
+                return BsyncWriteDecision<Note>.RetryLater(new string('y', 300));
             }
 
             if (note.Title == "forbidden")

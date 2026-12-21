@@ -46,10 +46,13 @@ public sealed class BsyncFileSystemBlobStore : IBsyncBlobStore
 
     /// <summary>A file-name-safe key for one caller scope's upload of a hash (one partial upload per scope and content).</summary>
     /// <exception cref="ArgumentException"><paramref name="sha256"/> is not a lowercase hexadecimal SHA-256.</exception>
-    public static string UploadKey(string scope, string sha256)
+    public static string UploadKey(string scope, string sha256) => UploadKeyPrefix(scope) + Hash(sha256);
+
+    /// <summary>How every <see cref="UploadKey"/> of <paramref name="scope"/> starts, and no key of another scope does.</summary>
+    public static string UploadKeyPrefix(string scope)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        return $"{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(scope)))[..32]}-{Hash(sha256)}";
+        return $"{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(scope)))[..32]}-";
     }
 
     /// <summary>The file of a partial upload (for stores that keep only partial uploads here, such as the S3 store).</summary>
@@ -330,6 +333,38 @@ public sealed class BsyncFileSystemBlobStore : IBsyncBlobStore
         }
 
         return Task.FromResult(removed);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>Under the upload's lock, so an append in progress finishes first.</remarks>
+    public async Task DiscardPartialAsync(string upload, CancellationToken cancellationToken = default)
+    {
+        var partial = UploadFile(upload);
+        await using (await LockAsync(upload, cancellationToken).ConfigureAwait(false))
+        {
+            File.Delete(partial);
+        }
+    }
+
+    /// <inheritdoc />
+    /// <remarks>Lists the scope's partial upload files (<c>uploads/&lt;prefix&gt;*.part</c>).</remarks>
+    public Task<(int Count, long Bytes)?> GetPartialUsageAsync(string scope, CancellationToken cancellationToken = default)
+    {
+        var prefix = UploadKeyPrefix(scope);
+        var count = 0;
+        var bytes = 0L;
+        foreach (var file in new DirectoryInfo(_uploads).EnumerateFiles(prefix + "*"))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            // The length is the one the listing read; a partial completed or discarded meanwhile still counts this once.
+            if (file.Name.StartsWith(prefix, StringComparison.Ordinal) && file.Name.EndsWith(".part", StringComparison.Ordinal))
+            {
+                bytes += file.Length;
+                count++;
+            }
+        }
+
+        return Task.FromResult<(int Count, long Bytes)?>((count, bytes));
     }
 
     /// <summary>Whether the file at <paramref name="path"/> hashes to <paramref name="sha256"/>.</summary>

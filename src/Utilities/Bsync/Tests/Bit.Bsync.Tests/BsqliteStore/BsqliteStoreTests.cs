@@ -9,12 +9,17 @@ public sealed class BsqliteStoreTests : IDisposable
 {
     private readonly BsqliteTestDatabase _database = new();
 
+    /// <summary>Bsync's schema version: a row of its own metadata, not the database's user_version.</summary>
+    private const string SchemaVersionRow = "SELECT value FROM bs_meta WHERE collection = '' AND key = 'schema_version'";
+
+    private static readonly string SchemaVersionText = BsyncBsqliteLocalStore<BsyncConformanceDocument>.SchemaVersion.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
     public void Dispose() => _database.Dispose();
 
     private static BsyncRecordUpdate<BsyncConformanceDocument> Put(string id, string title) =>
         new(id, _ => new BsyncRecord<BsyncConformanceDocument>(new BsyncConformanceDocument { Id = id, Title = title }, null, IsDirty: true) { LocalRevision = 1 });
 
-    [TestMethod(DisplayName = "O8: Bsync's tables live next to the application's in one database, with the SQLite store's schema version")]
+    [TestMethod(DisplayName = "O8: Bsync's tables live next to the application's in one database, and its schema version in Bsync's metadata")]
     public async Task SharesTheApplicationsDatabase()
     {
         var connection = await _database.SharedAsync();
@@ -27,23 +32,73 @@ public sealed class BsqliteStoreTests : IDisposable
         var store = await _database.OpenConformanceAsync(account: "alice");
         await store.UpdateAsync([Put("n1", "first")]);
 
-        Assert.AreEqual((long)BsyncBsqliteLocalStore<BsyncConformanceDocument>.SchemaVersion, await BsqliteTestDatabase.ScalarAsync(connection, "PRAGMA user_version"));
+        Assert.AreEqual(SchemaVersionText, await BsqliteTestDatabase.ScalarAsync(connection, SchemaVersionRow));
+        Assert.AreEqual(0L, await BsqliteTestDatabase.ScalarAsync(connection, "PRAGMA user_version"), "Bsync leaves user_version to the application.");
         Assert.AreEqual("widget", await BsqliteTestDatabase.ScalarAsync(connection, "SELECT name FROM products"));
         Assert.AreEqual(3L, await BsqliteTestDatabase.ScalarAsync(connection, "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('bs_meta', 'bs_records', 'bs_index')"));
         Assert.AreEqual("first", (await store.GetAsync("n1"))!.Current.Title);
     }
 
-    [TestMethod(DisplayName = "O8: a user_version another component set is refused, and nothing is created")]
-    public async Task RefusesAForeignUserVersion()
+    [TestMethod(DisplayName = "O8: the application's PRAGMA user_version is its own: Bsync neither refuses nor changes it")]
+    public async Task LeavesTheApplicationsUserVersionAlone()
     {
         var connection = await _database.SharedAsync();
         await BsqliteTestDatabase.ScalarAsync(connection, "PRAGMA user_version = 3");
 
-        var error = await Assert.ThrowsExactlyAsync<BsyncLocalStoreUnavailableException>(() => _database.OpenConformanceAsync());
+        var store = await _database.OpenConformanceAsync();
+        await store.UpdateAsync([Put("n1", "first")]);
+        await BsqliteTestDatabase.ScalarAsync(connection, "PRAGMA user_version = 4");
+        await store.DisposeAsync();
+        var reopened = await _database.OpenConformanceAsync(connection: await _database.ConnectAsync());
+
+        Assert.AreEqual("first", (await reopened.GetAsync("n1"))!.Current.Title);
+        Assert.AreEqual(4L, await BsqliteTestDatabase.ScalarAsync(connection, "PRAGMA user_version"));
+        Assert.AreEqual(SchemaVersionText, await BsqliteTestDatabase.ScalarAsync(connection, SchemaVersionRow));
+    }
+
+    [TestMethod(DisplayName = "O8: a database an earlier Bsync wrote, with its version only in user_version, moves it into Bsync's metadata and hands user_version back")]
+    [DataRow(BsyncBsqliteLocalStore<BsyncConformanceDocument>.SchemaVersion, DisplayName = "current schema")]
+    [DataRow(4, DisplayName = "schema 4")]
+    public async Task MovesAnEarlierUserVersionIntoItsMetadata(int earlier)
+    {
+        var store = await _database.OpenConformanceAsync(BsyncLocalStoreIndexConformance.Indexes);
+        await store.UpdateAsync([Put("a", "kept")], new BsyncReplicaCursor(new BsyncCheckpoint("cp-1"), 2, false));
+        var identity = await store.GetReplicaIdentityAsync();
+        await store.DisposeAsync();
+        var connection = await _database.SharedAsync();
+        // What an earlier Bsync left: no version row, the version in user_version (and, below schema 5, no index table).
+        var downgrade = earlier < 5
+            ? "DROP TABLE bs_index; ALTER TABLE bs_records DROP COLUMN rejection_arguments; ALTER TABLE bs_records DROP COLUMN conflict_earlier; DELETE FROM bs_meta WHERE key = 'indexes'; "
+            : string.Empty;
+        await BsqliteTestDatabase.ScalarAsync(connection, downgrade + $"DELETE FROM bs_meta WHERE collection = '' AND key = 'schema_version'; PRAGMA user_version = {earlier}; SELECT 0");
+
+        var reopened = await _database.OpenConformanceAsync(BsyncLocalStoreIndexConformance.Indexes, connection: await _database.ConnectAsync());
+
+        Assert.AreEqual("kept", (await reopened.GetAsync("a"))!.Current.Title);
+        Assert.AreEqual("cp-1", (await reopened.GetCursorAsync()).Checkpoint.Value);
+        Assert.AreEqual(identity, await reopened.GetReplicaIdentityAsync());
+        Assert.AreEqual(SchemaVersionText, await BsqliteTestDatabase.ScalarAsync(connection, SchemaVersionRow));
+        Assert.AreEqual(0L, await BsqliteTestDatabase.ScalarAsync(connection, "PRAGMA user_version"), "user_version is handed back to the application.");
+
+        // From now on the application may use user_version: Bsync reads its own row.
+        await BsqliteTestDatabase.ScalarAsync(connection, "PRAGMA user_version = 1");
+        var again = await _database.OpenConformanceAsync(BsyncLocalStoreIndexConformance.Indexes, connection: await _database.ConnectAsync());
+        Assert.AreEqual("kept", (await again.GetAsync("a"))!.Current.Title);
+        Assert.AreEqual(1L, await BsqliteTestDatabase.ScalarAsync(connection, "PRAGMA user_version"));
+    }
+
+    [TestMethod(DisplayName = "O8: Bsync's tables without any schema version are refused unchanged")]
+    public async Task RefusesTablesWithoutAVersion()
+    {
+        await _database.OpenConformanceAsync();
+        var connection = await _database.SharedAsync();
+        await BsqliteTestDatabase.ScalarAsync(connection, "DELETE FROM bs_meta WHERE collection = '' AND key = 'schema_version'; SELECT 0");
+
+        var another = await _database.ConnectAsync();
+        var error = await Assert.ThrowsExactlyAsync<BsyncLocalStoreUnavailableException>(() => _database.OpenConformanceAsync(connection: another));
 
         Assert.AreEqual("outdated", error.Reason);
-        Assert.AreEqual(0L, await BsqliteTestDatabase.ScalarAsync(connection, "SELECT COUNT(*) FROM sqlite_master WHERE name = 'bs_meta'"));
-        Assert.AreEqual(3L, await BsqliteTestDatabase.ScalarAsync(connection, "PRAGMA user_version"));
+        Assert.IsNull(await BsqliteTestDatabase.ScalarAsync(connection, SchemaVersionRow));
     }
 
     [TestMethod(DisplayName = "O8: a newer Bsync schema is refused unchanged")]
@@ -51,13 +106,14 @@ public sealed class BsqliteStoreTests : IDisposable
     {
         await _database.OpenConformanceAsync();
         var connection = await _database.SharedAsync();
-        await BsqliteTestDatabase.ScalarAsync(connection, "PRAGMA user_version = 99");
+        await BsqliteTestDatabase.ScalarAsync(connection, "UPDATE bs_meta SET value = '99' WHERE collection = '' AND key = 'schema_version'");
 
         var another = await _database.ConnectAsync();
         var error = await Assert.ThrowsExactlyAsync<BsyncLocalStoreUnavailableException>(() => _database.OpenConformanceAsync(connection: another));
 
         Assert.AreEqual("outdated", error.Reason);
-        Assert.AreEqual(99L, await BsqliteTestDatabase.ScalarAsync(connection, "PRAGMA user_version"));
+        Assert.AreEqual("99", await BsqliteTestDatabase.ScalarAsync(connection, SchemaVersionRow));
+        Assert.AreEqual(0L, await BsqliteTestDatabase.ScalarAsync(connection, "PRAGMA user_version"));
     }
 
     [TestMethod(DisplayName = "O8 G3: each account has its own replica and identity; deleting one leaves the others and the database")]

@@ -286,6 +286,31 @@ public sealed class BsyncBrowserBlobStore : IBsyncBlobCacheReplacement, IBsyncBl
             _disposed = true;
             GC.SuppressFinalize(this);
         }
+
+        protected override void Dispose(bool disposing)
+        {
+            // A synchronous disposal (StreamContent, a plain using) cannot wait for JavaScript, so the snapshot is released
+            // in the background; it would otherwise hold its Blob in memory until the page unloads.
+            if (disposing && !_disposed)
+            {
+                _disposed = true;
+                if (snapshot is not null) _ = ReleaseInBackgroundAsync(snapshot);
+            }
+
+            base.Dispose(disposing);
+        }
+
+        private async Task ReleaseInBackgroundAsync(string held)
+        {
+            try
+            {
+                await store._module.InvokeVoidAsync("releaseSnapshot", held).ConfigureAwait(false);
+            }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                // Best effort: the page's module is gone or disconnected, and its snapshots with it.
+            }
+        }
     }
 
     /// <summary>A type argument for the shared interop helpers of the IndexedDB store.</summary>

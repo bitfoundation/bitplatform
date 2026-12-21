@@ -82,7 +82,7 @@ public sealed class SqlServerMembershipTests(TestContext output)
         await using var upgraded = await _database.AuthorityAsync();
         var replay = await upgraded.PushAsync(BsyncCallContext.Anonymous, new BsyncPushRequest<Note>([operation]));
 
-        Assert.AreEqual(4, await _database.ScalarAsync("SELECT CAST(value AS int) FROM bsync.meta WHERE [key] = 'schema_version'"));
+        Assert.AreEqual(5, await _database.ScalarAsync("SELECT CAST(value AS int) FROM bsync.meta WHERE [key] = 'schema_version'"));
         Assert.AreEqual(1, await _database.ScalarAsync("SELECT count(*) FROM sys.columns WHERE object_id = OBJECT_ID('bsync.receipts') AND name = 'arguments'"));
         Assert.AreEqual(1, await _database.ScalarAsync("SELECT count(*) FROM sys.tables WHERE name = 'document_access'"));
         Assert.AreEqual("kept", (await upgraded.GetAsync(BsyncCallContext.Anonymous, "n1"))!.Document.Title);
@@ -103,9 +103,169 @@ public sealed class SqlServerMembershipTests(TestContext output)
         await using var upgraded = await _database.AuthorityAsync();
         var replay = await upgraded.PushAsync(BsyncCallContext.Anonymous, new BsyncPushRequest<Note>([operation]));
 
-        Assert.AreEqual(4, await _database.ScalarAsync("SELECT CAST(value AS int) FROM bsync.meta WHERE [key] = 'schema_version'"));
+        Assert.AreEqual(5, await _database.ScalarAsync("SELECT CAST(value AS int) FROM bsync.meta WHERE [key] = 'schema_version'"));
         Assert.IsTrue(replay.Outcomes.Single().IsDuplicate);
         Assert.IsNull(replay.Outcomes.Single().Arguments);
+    }
+
+    // Turns the tables of a current database back into schema 4 (int feed ids), as 0.5.0 and 0.6.0 previews created them.
+    private const string SchemaFour = """
+        ALTER TABLE bsync.feeds DROP CONSTRAINT feeds_pk;
+        ALTER TABLE bsync.feeds ALTER COLUMN feed_id int NOT NULL;
+        ALTER TABLE bsync.feeds ADD CONSTRAINT feeds_pk PRIMARY KEY (feed_id);
+        DROP INDEX documents_feed ON bsync.documents;
+        ALTER TABLE bsync.documents DROP CONSTRAINT documents_pk;
+        ALTER TABLE bsync.documents ALTER COLUMN feed_id int NOT NULL;
+        CREATE UNIQUE CLUSTERED INDEX documents_feed ON bsync.documents (feed_id, version);
+        ALTER TABLE bsync.documents ADD CONSTRAINT documents_pk PRIMARY KEY NONCLUSTERED (feed_id, id_key);
+        DROP INDEX receipts_accepted ON bsync.receipts;
+        ALTER TABLE bsync.receipts DROP CONSTRAINT receipts_pk;
+        ALTER TABLE bsync.receipts ALTER COLUMN feed_id int NOT NULL;
+        ALTER TABLE bsync.receipts ADD CONSTRAINT receipts_pk PRIMARY KEY CLUSTERED (feed_id, operation_key);
+        CREATE INDEX receipts_accepted ON bsync.receipts (feed_id, version) WHERE kind = 0;
+        DROP INDEX document_access_document ON bsync.document_access;
+        ALTER TABLE bsync.document_access DROP CONSTRAINT document_access_pk;
+        ALTER TABLE bsync.document_access ALTER COLUMN feed_id int NOT NULL;
+        ALTER TABLE bsync.document_access ADD CONSTRAINT document_access_pk PRIMARY KEY CLUSTERED (feed_id, principal_key, version);
+        CREATE UNIQUE INDEX document_access_document ON bsync.document_access (feed_id, id_key, principal_key) INCLUDE (granted);
+        ALTER TABLE bsync.head_samples DROP CONSTRAINT head_samples_pk;
+        ALTER TABLE bsync.head_samples ALTER COLUMN feed_id int NOT NULL;
+        ALTER TABLE bsync.head_samples ADD CONSTRAINT head_samples_pk PRIMARY KEY (feed_id, recorded_at);
+        UPDATE bsync.meta SET value = '4' WHERE [key] = 'schema_version';
+        """;
+
+    [TestMethod(DisplayName = "Feed ids are bigint: a schema 4 database (int feed ids) upgrades in place, keeps its rows, and serves feeds above 2^31")]
+    public async Task SchemaFourUpgradesFeedIds()
+    {
+        var operation = new BsyncPushOperation<Note>("o1", "n1", null, new Note { Id = "n1", Title = "kept", Body = "alice", UpdatedAt = new BsyncHlcTimestamp(BsyncSystemPhysicalClock.Instance.NowMilliseconds(), 0, "n") });
+        await using (var first = await _database.AuthorityAsync())
+        {
+            await first.PushAsync(BsyncCallContext.Anonymous, new BsyncPushRequest<Note>([operation]));
+        }
+
+        // Turn the tables back into schema 4, as 0.5.0 and 0.6.0 previews created them.
+        await _database.ExecuteAsync(SchemaFour);
+        Assert.AreEqual(5, await _database.ScalarAsync("SELECT count(*) FROM sys.columns WHERE name = 'feed_id' AND system_type_id = 56 AND object_id IN (SELECT object_id FROM sys.tables WHERE schema_id = SCHEMA_ID('bsync'))"));
+
+        await using var upgraded = await _database.AuthorityAsync();
+        var replay = await upgraded.PushAsync(BsyncCallContext.Anonymous, new BsyncPushRequest<Note>([operation]));
+        await _database.ExecuteAsync("DBCC CHECKIDENT ('bsync.feeds', RESEED, 3000000000)");
+        var elsewhere = new BsyncCallContext(new System.Security.Claims.ClaimsPrincipal(), "elsewhere");
+        var pushed = await upgraded.PushAsync(elsewhere, new BsyncPushRequest<Note>([operation with { OperationId = "o2" }]));
+
+        Assert.AreEqual(5, await _database.ScalarAsync("SELECT CAST(value AS int) FROM bsync.meta WHERE [key] = 'schema_version'"));
+        Assert.AreEqual(5, await _database.ScalarAsync("SELECT count(*) FROM sys.columns WHERE name = 'feed_id' AND system_type_id = 127 AND object_id IN (SELECT object_id FROM sys.tables WHERE schema_id = SCHEMA_ID('bsync'))"));
+        Assert.AreEqual(1, await _database.ScalarAsync("SELECT count(*) FROM sys.identity_columns WHERE object_id = OBJECT_ID('bsync.feeds') AND name = 'feed_id'"));
+        Assert.AreEqual(5, await _database.ScalarAsync("SELECT count(*) FROM sys.indexes WHERE name IN ('feeds_pk', 'documents_feed', 'documents_pk', 'receipts_accepted', 'document_access_document')"));
+        Assert.IsTrue(replay.Outcomes.Single().IsDuplicate); // the receipt survived the upgrade
+        Assert.AreEqual(BsyncPushOutcomeKind.Accepted, pushed.Outcomes.Single().Kind);
+        Assert.IsGreaterThan(3_000_000_000L, await _database.ScalarAsync("SELECT feed_id FROM bsync.feeds WHERE scope = 'elsewhere'"));
+        Assert.AreEqual("kept", (await upgraded.GetAsync(elsewhere, "n1"))!.Document.Title);
+        Assert.AreEqual("kept", (await upgraded.GetAsync(BsyncCallContext.Anonymous, "n1"))!.Document.Title);
+    }
+
+    [TestMethod(DisplayName = "Feed ids are bigint: the schema 5 upgrade waits as long as it must, and converts each table in a transaction of its own, so an interrupted upgrade keeps what it did and resumes")]
+    public async Task SchemaFiveUpgradeHasNoTimeoutAndResumes()
+    {
+        var operation = new BsyncPushOperation<Note>("o1", "n1", null, new Note { Id = "n1", Title = "kept", Body = "alice", UpdatedAt = new BsyncHlcTimestamp(BsyncSystemPhysicalClock.Instance.NowMilliseconds(), 0, "n") });
+        await using (var first = await _database.AuthorityAsync())
+        {
+            await first.PushAsync(BsyncCallContext.Anonymous, new BsyncPushRequest<Note>([operation]));
+        }
+
+        await _database.ExecuteAsync(SchemaFour);
+        const string Converted = "SELECT count(*) FROM sys.columns WHERE name = 'feed_id' AND system_type_id = 127 AND object_id IN (SELECT object_id FROM sys.tables WHERE schema_id = SCHEMA_ID('bsync'))";
+
+        // A connection whose commands time out after one second, as a busy table or a large rewrite would outlast.
+        var impatient = new SqlConnectionStringBuilder(_database.ConnectionString) { CommandTimeout = 1, ApplicationName = "bsync-impatient" }.ConnectionString;
+
+        // The last table is locked: the upgrade stops there (the start is cancelled), after the first four committed.
+        await using (var blocker = await _database.OpenAsync())
+        {
+            await using var hold = new SqlCommand("BEGIN TRANSACTION; SELECT COUNT(*) FROM bsync.head_samples WITH (TABLOCKX, HOLDLOCK);", blocker);
+            await hold.ExecuteNonQueryAsync();
+            using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            var interrupted = await Assert.ThrowsAsync<Exception>(() => BsyncSqlServerSyncAuthority<Note>.CreateAsync(new BsyncSqlServerSyncAuthorityOptions<Note>
+            {
+                ConnectionString = impatient,
+                DocumentType = NoteJsonContext.Default.Note,
+                Collection = "notes",
+                PhysicalClock = BsyncSystemPhysicalClock.Instance,
+            }, stop.Token));
+            Assert.IsTrue(stop.IsCancellationRequested, interrupted.ToString()); // cancelled, not timed out after a second
+        }
+
+        Assert.AreEqual(4, await _database.ScalarAsync(Converted));
+        Assert.AreEqual(4, await _database.ScalarAsync("SELECT CAST(value AS int) FROM bsync.meta WHERE [key] = 'schema_version'"));
+
+        // Locked again for three seconds: the next start waits, then converts the last table only.
+        await using (var blocker = await _database.OpenAsync())
+        {
+            await using var hold = new SqlCommand("BEGIN TRANSACTION; SELECT COUNT(*) FROM bsync.head_samples WITH (TABLOCKX, HOLDLOCK);", blocker);
+            await hold.ExecuteNonQueryAsync();
+            var starting = _database.AuthorityAsync(connectionString: impatient);
+            await Task.Delay(TimeSpan.FromSeconds(3));
+            Assert.IsFalse(starting.IsCompleted);
+            await using var rollback = new SqlCommand("ROLLBACK", blocker);
+            await rollback.ExecuteNonQueryAsync();
+            await using var upgraded = await starting;
+            var replay = await upgraded.PushAsync(BsyncCallContext.Anonymous, new BsyncPushRequest<Note>([operation]));
+            Assert.IsTrue(replay.Outcomes.Single().IsDuplicate);
+        }
+
+        Assert.AreEqual(5, await _database.ScalarAsync(Converted));
+        Assert.AreEqual(5, await _database.ScalarAsync("SELECT CAST(value AS int) FROM bsync.meta WHERE [key] = 'schema_version'"));
+    }
+
+    [TestMethod(DisplayName = "C1 I07: a write that commits between a pull reading an access row and reading its document never hands out the newer document under the older row")]
+    public async Task DocumentChangedAfterItsAccessRowWasRead()
+    {
+        await using var authority = await AuthorityAsync();
+        var stamp = new BsyncHlcTimestamp(BsyncSystemPhysicalClock.Instance.NowMilliseconds(), 0, "n");
+        await authority.PushAsync(User("alice"), new BsyncPushRequest<Note>([new BsyncPushOperation<Note>("o1", "n1", null, new Note { Id = "n1", Title = "shared", Body = "alice,bob", UpdatedAt = stamp })]));
+        for (var batch = 0; batch < 4; batch++)
+        {
+            // More documents after it, so the pull reads bob's access rows in version order and joins each document.
+            await authority.PushAsync(User("alice"), new BsyncPushRequest<Note>([.. Enumerable.Range(batch * 250, 250).Select(i => new BsyncPushOperation<Note>($"m{i}", $"m{i}", null, new Note { Id = $"m{i}", Title = "more", Body = "alice,bob", UpdatedAt = stamp }))]));
+        }
+
+        var secret = JsonSerializer.Serialize(new Note { Id = "n1", Title = "secret", Body = "alice", UpdatedAt = stamp }, NoteJsonContext.Default.Note);
+
+        // A write in the authority's order, held open between its two steps: the document first (a new version, bob no longer
+        // a reader), the access rows after.
+        await using var writer = await _database.OpenAsync();
+        await using var transaction = (SqlTransaction)await writer.BeginTransactionAsync();
+        long spid;
+        await using (var document = new SqlCommand("UPDATE bsync.documents SET [version] = 1002, [document] = @document WHERE [id] = N'n1'; SELECT CAST(@@SPID AS bigint);", writer, transaction))
+        {
+            document.Parameters.Add("@document", SqlDbType.NVarChar, -1).Value = secret;
+            spid = (long)(await document.ExecuteScalarAsync())!;
+        }
+
+        // Bob's pull reads his access row (version 1, granted), then waits for the document the write holds.
+        var pull = authority.PullAsync(User("bob"), new BsyncPullRequest(BsyncCheckpoint.Start, 10) { Features = [BsyncFeatures.Removals] });
+        var watch = Stopwatch.StartNew();
+        while (await _database.ScalarAsync($"SELECT COUNT(*) FROM sys.dm_exec_requests WHERE blocking_session_id = {spid}") == 0)
+        {
+            Assert.IsLessThan(TimeSpan.FromSeconds(30), watch.Elapsed, "The pull never waited for the write.");
+            Assert.IsFalse(pull.IsCompleted, "The pull finished without waiting for the write.");
+            await Task.Delay(20);
+        }
+
+        await using (var access = new SqlCommand(
+            "UPDATE bsync.document_access SET [version] = 1002, [granted] = CASE WHEN [principal_key] = 0x0062006F0062 THEN 0 ELSE 1 END WHERE [id] = N'n1'; UPDATE bsync.feeds SET [sequence] = [sequence] + 1;", // 0x0062006F0062: "bob"
+            writer,
+            transaction))
+        {
+            await access.ExecuteNonQueryAsync();
+        }
+
+        await transaction.CommitAsync();
+        var page = await pull;
+
+        Assert.IsFalse(page.Changes.Any(c => c.Document.Title == "secret"), string.Join(", ", page.Changes.Select(c => $"{c.Document.Id}@{c.Version}")));
+        Assert.IsEmpty(page.Removals ?? []); // a snapshot never mentions what bob cannot read
+        Assert.AreEqual("secret", (await authority.GetAsync(User("alice"), "n1"))!.Document.Title);
     }
 
     /// <summary>Loads documents and access rows directly, as the authority would have written them: alice reads every nth, bob reads all.</summary>
@@ -122,15 +282,15 @@ public sealed class SqlServerMembershipTests(TestContext output)
             await feed.ExecuteNonQueryAsync();
         }
 
-        var feedId = (int)(await new SqlCommand("SELECT feed_id FROM bsync.feeds WHERE scope = 'team'", connection).ExecuteScalarAsync())!;
+        var feedId = (long)(await new SqlCommand("SELECT feed_id FROM bsync.feeds WHERE scope = 'team'", connection).ExecuteScalarAsync())!;
         var documents = new DataTable();
-        foreach (var (name, type) in new[] { ("feed_id", typeof(int)), ("id_key", typeof(byte[])), ("id", typeof(string)), ("version", typeof(long)), ("deleted", typeof(bool)), ("document", typeof(string)) })
+        foreach (var (name, type) in new[] { ("feed_id", typeof(long)), ("id_key", typeof(byte[])), ("id", typeof(string)), ("version", typeof(long)), ("deleted", typeof(bool)), ("document", typeof(string)) })
         {
             documents.Columns.Add(name, type);
         }
 
         var access = new DataTable();
-        foreach (var (name, type) in new[] { ("feed_id", typeof(int)), ("principal_key", typeof(byte[])), ("version", typeof(long)), ("id_key", typeof(byte[])), ("id", typeof(string)), ("granted", typeof(bool)) })
+        foreach (var (name, type) in new[] { ("feed_id", typeof(long)), ("principal_key", typeof(byte[])), ("version", typeof(long)), ("id_key", typeof(byte[])), ("id", typeof(string)), ("granted", typeof(bool)) })
         {
             access.Columns.Add(name, type);
         }

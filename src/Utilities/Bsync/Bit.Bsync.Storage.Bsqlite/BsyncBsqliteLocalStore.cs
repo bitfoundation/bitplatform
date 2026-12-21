@@ -10,8 +10,10 @@ namespace Bit.Bsync;
 /// <summary>
 /// A durable <see cref="IBsyncLocalStore{TDocument}"/> in a Bit.Bsqlite database: SQLite in the browser (OPFS, IndexedDB,
 /// Cache Storage or memory, in Bsqlite's worker) and in a file on the device in Blazor Hybrid. It keeps the SQLite store's
-/// tables (<c>bs_meta</c>, <c>bs_records</c>, <c>bs_index</c>), statements and <c>PRAGMA user_version</c>, so the
-/// application's own tables, for example its EF Core model, can live in the same database.
+/// tables (<c>bs_meta</c>, <c>bs_records</c>, <c>bs_index</c>) and statements, so the application's own tables, for example
+/// its EF Core model, can live in the same database. The schema version is a row of Bsync's metadata, never
+/// <c>PRAGMA user_version</c>, which stays the application's (a database an earlier Bsync wrote has its version moved there
+/// once and <c>user_version</c> set back to 0).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -26,8 +28,8 @@ namespace Bit.Bsync;
 /// </para>
 /// <para>
 /// Documents are stored as JSON produced by the supplied <see cref="JsonTypeInfo{T}"/> (source-generated metadata keeps the
-/// store trim/AOT safe). Opening a database with a newer Bsync schema, or one whose <c>PRAGMA user_version</c> another
-/// component set, throws <see cref="BsyncLocalStoreUnavailableException"/> (<c>outdated</c>) and changes nothing.
+/// store trim/AOT safe). Opening a database with a newer Bsync schema throws <see cref="BsyncLocalStoreUnavailableException"/>
+/// (<c>outdated</c>) and changes nothing.
 /// </para>
 /// </remarks>
 /// <typeparam name="TDocument">The synchronized entity type.</typeparam>
@@ -280,8 +282,8 @@ public sealed class BsyncBsqliteLocalStore<TDocument> : IBsyncReplicaStore<TDocu
                 while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
                 {
                     rows++;
-                    lastUpdatedAt = reader.GetString(27);
-                    lastKey = reader.GetFieldValue<byte[]>(28);
+                    lastUpdatedAt = reader.GetString(BsyncSqliteStatements.ColumnCount);
+                    lastKey = reader.GetFieldValue<byte[]>(BsyncSqliteStatements.ColumnCount + 1);
                     var record = ReadRecord(reader);
                     if ((exclude is null || !exclude.Contains(record.Current.Id)) && found.Count < limit)
                     {
@@ -893,6 +895,7 @@ public sealed class BsyncBsqliteLocalStore<TDocument> : IBsyncReplicaStore<TDocu
             parameters.Add("$conflictServerVersion", record.Conflict?.ServerVersion);
             parameters.Add("$conflictLocal", conflictLocal);
             parameters.Add("$conflictBase", conflictBase);
+            parameters.Add("$conflictEarlier", record.Conflict is { } ce ? BsyncSqliteEarlierJson.Write(ce.Earlier, Json) : null);
             parameters.Add("$groupId", record.Group?.Id);
             parameters.Add("$groupMembers", record.Group is { } g ? JsonSerializer.Serialize(g.Members.ToArray(), BsyncSqliteJson.Default.StringArray) : null);
             parameters.Add("$pendingGroup", record.Pending?.Group);
@@ -914,7 +917,7 @@ public sealed class BsyncBsqliteLocalStore<TDocument> : IBsyncReplicaStore<TDocu
                 Pending = record.Pending is { } pending ? pending with { Payload = Copy(payload!) } : null,
                 Observed = observed is null ? null : Copy(observed),
                 Conflict = record.Conflict is { } conflict
-                    ? conflict with { Server = Copy(conflictServer!), Local = Copy(conflictLocal!), Base = conflictBase is null ? null : Copy(conflictBase) }
+                    ? conflict with { Server = Copy(conflictServer!), Local = Copy(conflictLocal!), Base = conflictBase is null ? null : Copy(conflictBase), Earlier = [.. conflict.Earlier.Select(earlier => Copy(Json(earlier)))] }
                     : null,
                 Group = record.Group is { } group ? group with { Members = [.. group.Members] } : null,
             };

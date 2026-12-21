@@ -9,7 +9,12 @@ internal interface IBsyncCoordinatedSession
 
     /// <summary>Whether network work is enabled (<see cref="SetReplicationEnabledAsync"/>).</summary>
     bool ReplicationEnabled { get; }
-    Task<BsyncAccountPendingWork> PendingWorkAsync(CancellationToken token);
+
+    /// <summary>
+    /// Counts the pending work of <paramref name="account"/>'s replica, opening it if no replica is open; throws when
+    /// another account's replica is open. With <see langword="null"/>, counts the open replica, if any.
+    /// </summary>
+    Task<BsyncAccountPendingWork> PendingWorkAsync(string? account, CancellationToken token);
     Task StopAsync();
     event Action? Changed;
 

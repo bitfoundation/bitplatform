@@ -13,4 +13,15 @@ internal static partial class BsyncSessionLog
 
     [LoggerMessage(EventId = 3, EventName = "SyncUnexpectedError", Level = LogLevel.Error, Message = "Sync ({Host}) stopped by an unexpected error.")]
     public static partial void UnexpectedError(ILogger logger, string host, Exception error);
+
+    // EventId 4 is BsyncHandlers.HandlerFailed, which logs through the same loggers.
+
+    [LoggerMessage(EventId = 5, EventName = "SyncStatusFailed", Level = LogLevel.Error, Message = "Sync ({Host}) could not update its status; replication goes on.")]
+    public static partial void StatusFailed(ILogger logger, string host, Exception error);
+
+    [LoggerMessage(EventId = 6, EventName = "SyncLoopFaulted", Level = LogLevel.Error, Message = "Sync ({Host}): a replication task had failed when it was stopped; its lease and replica are released anyway.")]
+    public static partial void LoopFaulted(ILogger logger, string host, Exception error);
+
+    [LoggerMessage(EventId = 7, EventName = "SyncNotifyFailed", Level = LogLevel.Warning, Message = "Sync ({Host}) could not record a committed local write; the write is kept and the next sync uploads it.")]
+    public static partial void NotifyFailed(ILogger logger, string host, Exception error);
 }

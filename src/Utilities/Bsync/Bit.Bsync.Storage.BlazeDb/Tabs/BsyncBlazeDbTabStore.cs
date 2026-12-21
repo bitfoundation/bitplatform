@@ -5,9 +5,10 @@ namespace Bit.Bsync;
 /// <summary>
 /// A collection's replica in multi-tab mode (<see cref="BsyncBlazeDbOptions.MultiTab"/>), over the account's
 /// <see cref="BsyncBlazeDbTabHub"/>. In the writer tab it is the ordinary store on the writer's database. In a follower it
-/// reads the read-only replica, reloaded when the writer changed it, and runs each write on a private copy of it whose
-/// touched rows the writer applies only if they are still as read, so the write is atomic and isolated across tabs; a
-/// write that lost such a race runs again on fresh state, as the store contract allows (transforms are pure).
+/// reads the read-only replica, reloaded when the writer changed it, and runs each write on that replica in a speculative
+/// BlazeDb transaction that is always rolled back; the writer applies the rows it touched only if they are still as read,
+/// so the write is atomic and isolated across tabs; a write that lost such a race runs again on fresh state, as the store
+/// contract allows (transforms are pure).
 /// </summary>
 /// <typeparam name="TDocument">The synchronized entity type.</typeparam>
 internal sealed class BsyncBlazeDbTabStore<TDocument> : IBsyncReplicaStore<TDocument>, IAsyncDisposable
@@ -77,8 +78,8 @@ internal sealed class BsyncBlazeDbTabStore<TDocument> : IBsyncReplicaStore<TDocu
                         throw new BsyncLocalStoreUnavailableException("blocked", "The tab holding this account's BlazeDb replica did not prepare the collection.");
                     }
 
-                    // Opening a store on a private copy creates the identity and index entries; the writer applies them.
-                    await RunOnCopyAsync(_ => Task.FromResult(true), cancellationToken).ConfigureAwait(false);
+                    // Opening a store on the replica, speculatively, creates the identity and index entries; the writer applies them.
+                    await RunOnReplicaAsync(_ => Task.FromResult(true), cancellationToken).ConfigureAwait(false);
                     await _hub.EnsureFreshAsync(cancellationToken).ConfigureAwait(false);
                     continue;
                 }
@@ -127,7 +128,7 @@ internal sealed class BsyncBlazeDbTabStore<TDocument> : IBsyncReplicaStore<TDocu
 
             try
             {
-                return await RunOnCopyAsync(write, cancellationToken).ConfigureAwait(false);
+                return await RunOnReplicaAsync(write, cancellationToken).ConfigureAwait(false);
             }
             catch (BsyncBlazeDbForwardConflictException error)
             {
@@ -139,26 +140,35 @@ internal sealed class BsyncBlazeDbTabStore<TDocument> : IBsyncReplicaStore<TDocu
         }
     }
 
-    /// <summary>Runs a write on a private copy of the follower's replica; the writer tab applies its rows (or refuses them).</summary>
-    private async Task<T> RunOnCopyAsync<T>(Func<IBsyncReplicaStore<TDocument>, Task<T>> write, CancellationToken cancellationToken)
+    /// <summary>
+    /// Runs a write on the follower's replica in a speculative transaction (<see cref="BsyncBlazeDbTabHub.SpeculateAsync"/>),
+    /// rolled back before the rows it touched go to the writer tab, which applies them or refuses them
+    /// (<see cref="BsyncBlazeDbForwardConflictException"/>: the write runs again on fresh state). Once sent, the answer is
+    /// awaited even if the caller cancels: the writer may apply it.
+    /// </summary>
+    private async Task<T> RunOnReplicaAsync<T>(Func<IBsyncReplicaStore<TDocument>, Task<T>> write, CancellationToken cancellationToken)
     {
-        var copy = await _hub.OpenScratchAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            var store = await BsyncBlazeDbLocalStore<TDocument>.OpenAsync(
-                new BsyncBlazeDbLocalStoreOptions { Database = copy, Collection = _collection, Durability = BsyncBlazeDbDurability.Background, Forward = _hub.ForwardAsync },
-                _typeInfo,
-                _indexes,
-                cancellationToken).ConfigureAwait(false);
-            await using (store.ConfigureAwait(false))
+        var (result, changes) = await _hub.SpeculateAsync(
+            async (replica, capture) =>
             {
-                return await write(store).ConfigureAwait(false);
-            }
-        }
-        finally
+                var store = await BsyncBlazeDbLocalStore<TDocument>.OpenAsync(
+                    new BsyncBlazeDbLocalStoreOptions { Database = replica, Collection = _collection, Durability = BsyncBlazeDbDurability.Background, Capture = capture },
+                    _typeInfo,
+                    _indexes,
+                    cancellationToken).ConfigureAwait(false);
+                await using (store.ConfigureAwait(false))
+                {
+                    return await write(store).ConfigureAwait(false);
+                }
+            },
+            cancellationToken).ConfigureAwait(false);
+
+        if (changes.Changes.Length > 0 && !await _hub.ForwardAsync(changes, CancellationToken.None).ConfigureAwait(false))
         {
-            await copy.DisposeAsync().ConfigureAwait(false);
+            throw new BsyncBlazeDbForwardConflictException();
         }
+
+        return result;
     }
 
     /// <inheritdoc />

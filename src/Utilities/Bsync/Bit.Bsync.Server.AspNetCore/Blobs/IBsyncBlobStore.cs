@@ -70,6 +70,8 @@ public interface IBsyncBlobStore
     /// returns whether it exists (<see langword="false"/> when it does not). The blob routes call it when they answer an
     /// upload "complete" without new bytes, because the caller's scope already holds the content: the collector's grace
     /// period then protects the content until the document attaching it again is written, however long ago it was stored.
+    /// The routes touch one object at most once per <see cref="BsyncBlobEndpointOptions.TouchInterval"/> and only check
+    /// <see cref="ExistsAsync"/> in between, so a touch may cost a copy of the object without letting callers repeat it.
     /// </summary>
     Task<bool> TouchAsync(string sha256, CancellationToken cancellationToken = default);
 
@@ -94,4 +96,21 @@ public interface IBsyncBlobStore
     /// never forgotten. Returns how many partial uploads.
     /// </summary>
     Task<int> PurgePartialsAsync(DateTimeOffset before, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Deletes the partial upload <paramref name="upload"/>, also one stored through a presigned URL: the blob routes call it
+    /// when a finish is refused (too large, over the quota), so the refused bytes are not kept. Default: nothing, so the
+    /// partial upload stays until <see cref="PurgePartialsAsync"/> removes it.
+    /// </summary>
+    Task DiscardPartialAsync(string upload, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+    /// <summary>
+    /// How many partial uploads the caller scope <paramref name="scope"/> holds and how many bytes they hold together: the
+    /// uploads whose keys <see cref="BsyncFileSystemBlobStore.UploadKey"/> made for the scope (their names start with
+    /// <see cref="BsyncFileSystemBlobStore.UploadKeyPrefix"/>), also those stored through a presigned URL. The blob routes
+    /// bound them per scope (<see cref="BsyncBlobEndpointOptions.MaxPartialUploadsPerScope"/>,
+    /// <see cref="BsyncBlobEndpointOptions.MaxPartialBytesPerScope"/>). Default <see langword="null"/>: unknown, and the
+    /// routes apply no such bound.
+    /// </summary>
+    Task<(int Count, long Bytes)?> GetPartialUsageAsync(string scope, CancellationToken cancellationToken = default) => Task.FromResult<(int Count, long Bytes)?>(null);
 }

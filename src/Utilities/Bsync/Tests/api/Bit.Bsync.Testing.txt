@@ -1,4 +1,4 @@
-enum Bit.Bsync.BsyncAuthorityCapabilities
+[Flags] enum Bit.Bsync.BsyncAuthorityCapabilities
   All = 127
   Groups = 1
   Membership = 32
@@ -13,49 +13,49 @@ static class Bit.Bsync.BsyncAuthorityConformance
   static System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncAuthorityConformanceCase> Cases { get; }
 record Bit.Bsync.BsyncAuthorityConformanceCase
   Bit.Bsync.BsyncAuthorityCapabilities Requires { get; init; }
-  System.Boolean Equals(Bit.Bsync.BsyncAuthorityConformanceCase other)
+  System.Boolean Equals(Bit.Bsync.BsyncAuthorityConformanceCase? other)
   System.Func<Bit.Bsync.IBsyncAuthorityConformanceDriver, System.Threading.Tasks.Task> RunAsync { get; init; }
   System.String Name { get; init; }
   System.Void Deconstruct(out System.String Name, out Bit.Bsync.BsyncAuthorityCapabilities Requires, out System.Func<Bit.Bsync.IBsyncAuthorityConformanceDriver, System.Threading.Tasks.Task> RunAsync)
   ctor(System.String Name, Bit.Bsync.BsyncAuthorityCapabilities Requires, System.Func<Bit.Bsync.IBsyncAuthorityConformanceDriver, System.Threading.Tasks.Task> RunAsync)
-  virtual System.Boolean Equals(System.Object obj)
+  virtual System.Boolean Equals(System.Object? obj)
   virtual System.Int32 GetHashCode()
   virtual System.String ToString()
 sealed class Bit.Bsync.BsyncAuthorityConformanceOptions
-  Bit.Bsync.BsyncRules<Bit.Bsync.BsyncConformanceDocument> Rules { get; init; }
+  Bit.Bsync.BsyncRules<Bit.Bsync.BsyncConformanceDocument>? Rules { get; init; }
   Bit.Bsync.IBsyncPhysicalClock Clock { get; init; }
-  System.Func<Bit.Bsync.BsyncCallContext, Bit.Bsync.BsyncConformanceDocument, System.Boolean> CanRead { get; init; }
-  System.Func<Bit.Bsync.BsyncCallContext, Bit.Bsync.BsyncPushOperation<Bit.Bsync.BsyncConformanceDocument>, Bit.Bsync.BsyncConformanceDocument, System.String> Validator { get; init; }
-  System.Func<Bit.Bsync.BsyncCallContext, Bit.Bsync.BsyncReaderChange<Bit.Bsync.BsyncConformanceDocument>, System.Boolean> CanChangeReaders { get; init; }
-  System.Func<Bit.Bsync.BsyncCallContext, System.String> PrincipalKey { get; init; }
-  System.Func<Bit.Bsync.BsyncCallContext, System.String> ScopeFingerprint { get; init; }
-  System.Func<Bit.Bsync.BsyncConformanceDocument, System.Collections.Generic.IEnumerable<System.String>> Readers { get; init; }
+  System.Func<Bit.Bsync.BsyncCallContext, Bit.Bsync.BsyncConformanceDocument, System.Boolean>? CanRead { get; init; }
+  System.Func<Bit.Bsync.BsyncCallContext, Bit.Bsync.BsyncPushOperation<Bit.Bsync.BsyncConformanceDocument>, Bit.Bsync.BsyncConformanceDocument?, System.String?>? Validator { get; init; }
+  System.Func<Bit.Bsync.BsyncCallContext, Bit.Bsync.BsyncReaderChange<Bit.Bsync.BsyncConformanceDocument>, System.Boolean>? CanChangeReaders { get; init; }
+  System.Func<Bit.Bsync.BsyncCallContext, System.String>? ScopeFingerprint { get; init; }
+  System.Func<Bit.Bsync.BsyncCallContext, System.String?>? PrincipalKey { get; init; }
+  System.Func<Bit.Bsync.BsyncConformanceDocument, System.Collections.Generic.IEnumerable<System.String>>? Readers { get; init; }
   System.Int32? MaxDocumentBytes { get; init; }
   System.Int32? MaxPageBytes { get; init; }
   System.TimeSpan MaxClockSkew { get; init; }
   ctor()
 abstract class Bit.Bsync.BsyncAuthorityUnderTest : System.IAsyncDisposable
-  Bit.Bsync.IBsyncAuthority<Bit.Bsync.BsyncConformanceDocument> Authority { get; }
-  Bit.Bsync.IBsyncPublisher<Bit.Bsync.BsyncConformanceDocument> Publisher { get; }
+  abstract Bit.Bsync.IBsyncAuthority<Bit.Bsync.BsyncConformanceDocument> Authority { get; }
   protected ctor()
+  virtual Bit.Bsync.IBsyncPublisher<Bit.Bsync.BsyncConformanceDocument>? Publisher { get; }
   virtual Bit.Bsync.IBsyncTransport<Bit.Bsync.BsyncConformanceDocument> Connect(Bit.Bsync.BsyncCallContext caller)
   virtual System.Threading.Tasks.Task BeginNewEpochAsync(System.Int64 versionFloor, System.Threading.CancellationToken cancellationToken = default)
   virtual System.Threading.Tasks.Task PurgeReceiptsAsync(System.String scope, System.Int64 throughVersion, System.Threading.CancellationToken cancellationToken = default)
   virtual System.Threading.Tasks.Task PurgeTombstonesAsync(System.String scope, System.Int64 throughVersion, System.Threading.CancellationToken cancellationToken = default)
   virtual System.Threading.Tasks.ValueTask DisposeAsync()
 static class Bit.Bsync.BsyncCheck
-  static System.Threading.Tasks.Task Throws<TException>(System.Func<System.Threading.Tasks.Task> action, System.String expression = null) where TException : System.Exception
-  static System.Void Equal<T>(T expected, T actual, System.String expression = null)
-  static System.Void Null(System.Object value, System.String expression = null)
-  static System.Void Sequence<T>(System.Collections.Generic.IEnumerable<T> expected, System.Collections.Generic.IEnumerable<T> actual, System.String expression = null)
-  static System.Void True(System.Boolean condition, System.String expression = null)
+  static System.Threading.Tasks.Task Throws<TException>(System.Func<System.Threading.Tasks.Task> action, System.String? expression = null) where TException : System.Exception
+  static System.Void Equal<T>(T? expected, T? actual, System.String? expression = null)
+  static System.Void Null(System.Object? value, System.String? expression = null)
+  static System.Void Sequence<T>(System.Collections.Generic.IEnumerable<T?> expected, System.Collections.Generic.IEnumerable<T?> actual, System.String? expression = null)
+  static System.Void True(System.Boolean condition, System.String? expression = null)
 record Bit.Bsync.BsyncConformanceCase
-  System.Boolean Equals(Bit.Bsync.BsyncConformanceCase other)
+  System.Boolean Equals(Bit.Bsync.BsyncConformanceCase? other)
   System.Func<System.Func<System.Threading.Tasks.Task<Bit.Bsync.IBsyncLocalStore<Bit.Bsync.BsyncConformanceDocument>>>, System.Threading.Tasks.Task> RunAsync { get; init; }
   System.String Name { get; init; }
   System.Void Deconstruct(out System.String Name, out System.Func<System.Func<System.Threading.Tasks.Task<Bit.Bsync.IBsyncLocalStore<Bit.Bsync.BsyncConformanceDocument>>>, System.Threading.Tasks.Task> RunAsync)
   ctor(System.String Name, System.Func<System.Func<System.Threading.Tasks.Task<Bit.Bsync.IBsyncLocalStore<Bit.Bsync.BsyncConformanceDocument>>>, System.Threading.Tasks.Task> RunAsync)
-  virtual System.Boolean Equals(System.Object obj)
+  virtual System.Boolean Equals(System.Object? obj)
   virtual System.Int32 GetHashCode()
   virtual System.String ToString()
 sealed class Bit.Bsync.BsyncConformanceDocument : Bit.Bsync.IBsyncEntity
@@ -95,9 +95,9 @@ sealed class Bit.Bsync.BsyncConformanceJsonContext : System.Text.Json.Serializat
   System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.String> String { get; }
   ctor()
   ctor(System.Text.Json.JsonSerializerOptions options)
-  protected System.Text.Json.JsonSerializerOptions GeneratedSerializerOptions { get; }
+  protected override System.Text.Json.JsonSerializerOptions? GeneratedSerializerOptions { get; }
   static Bit.Bsync.BsyncConformanceJsonContext Default { get; }
-  virtual System.Text.Json.Serialization.Metadata.JsonTypeInfo GetTypeInfo(System.Type type)
+  virtual System.Text.Json.Serialization.Metadata.JsonTypeInfo? GetTypeInfo(System.Type type)
 sealed class Bit.Bsync.BsyncHttpAuthorityDriver : Bit.Bsync.IBsyncAuthorityConformanceDriver
   Bit.Bsync.BsyncAuthorityCapabilities Capabilities { get; }
   System.Threading.Tasks.Task<Bit.Bsync.BsyncAuthorityUnderTest> CreateAsync(Bit.Bsync.BsyncAuthorityConformanceOptions options, System.Threading.CancellationToken cancellationToken = default)
@@ -117,10 +117,10 @@ static class Bit.Bsync.BsyncLocalStoreConformance
   static System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncConformanceCase> Cases { get; }
 static class Bit.Bsync.BsyncLocalStoreIndexConformance
   static Bit.Bsync.BsyncIndex<Bit.Bsync.BsyncConformanceDocument, System.Int32> Length { get; }
-  static Bit.Bsync.BsyncIndex<Bit.Bsync.BsyncConformanceDocument, System.String> Tag { get; }
   static Bit.Bsync.BsyncIndex<Bit.Bsync.BsyncConformanceDocument, System.String> Title { get; }
+  static Bit.Bsync.BsyncIndex<Bit.Bsync.BsyncConformanceDocument, System.String?> Tag { get; }
   static System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncConformanceCase> Cases { get; }
   static System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncIndex<Bit.Bsync.BsyncConformanceDocument>> Indexes { get; }
 interface Bit.Bsync.IBsyncAuthorityConformanceDriver
-  Bit.Bsync.BsyncAuthorityCapabilities Capabilities { get; }
+  abstract Bit.Bsync.BsyncAuthorityCapabilities Capabilities { get; }
   abstract System.Threading.Tasks.Task<Bit.Bsync.BsyncAuthorityUnderTest> CreateAsync(Bit.Bsync.BsyncAuthorityConformanceOptions options, System.Threading.CancellationToken cancellationToken = default)

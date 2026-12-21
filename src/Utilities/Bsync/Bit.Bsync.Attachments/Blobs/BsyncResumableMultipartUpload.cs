@@ -55,7 +55,16 @@ public sealed class BsyncResumableMultipartUpload
     /// Returns bytes sent, or null when the authority explicitly lacks multipart support and no remote session exists.
     /// Persists operation/session/receipts before reporting progress; service reconciliation overrides stale local flags.
     /// Direct URL failures never include the URL in generated exception messages. Final verification belongs to the authority.
+    /// A verified completion removes the resume state, so a later upload of the same content starts a new operation instead
+    /// of replaying one whose object the authority may have collected since. When the authority no longer holds the
+    /// operation or its session (it collected an abandoned upload: an in-process protocol throws
+    /// <see cref="KeyNotFoundException"/>, the routes answer 410 Gone, or the object store answers a part upload with 404),
+    /// the resume state is dropped and the upload starts over once, under a new operation id. If the new operation is gone
+    /// too, the upload fails with <see cref="HttpRequestException"/> 410 Gone, which the transfer manager records as a
+    /// failed job (<c>not-found</c>) instead of starting new remote operations on every retry. A 404 from a control route
+    /// (a missing route, a proxy) is not taken as gone: the resume state is kept.
     /// </summary>
+    /// <exception cref="HttpRequestException">With <see cref="HttpStatusCode.Gone"/>: the restarted operation is gone as well.</exception>
     public async Task<long?> UploadAsync(string sha256, IBsyncBlobSource source, Action<long, bool>? progress = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -63,6 +72,40 @@ public sealed class BsyncResumableMultipartUpload
         ArgumentOutOfRangeException.ThrowIfNegative(source.Length);
         var key = _prefix + sha256;
         await using var held = await _locks.AcquireAsync(Hash(key), cancellationToken).ConfigureAwait(false);
+        long sent = 0;
+        for (var restarted = false; ; restarted = true)
+        {
+            try
+            {
+                return await UploadOnceAsync(key, sha256, source, progress, bytes => sent += bytes, cancellationToken).ConfigureAwait(false) ? sent : null;
+            }
+            catch (Exception error) when (IsGone(error))
+            {
+                // The authority no longer knows the operation or its session (an abandoned upload it collected): replaying
+                // it can never succeed. Start over under a new operation id, once: a fresh operation that is gone as well
+                // fails definitively rather than starting new remote operations on every retry.
+                if (await _store.ReadAsync(key, CancellationToken.None).ConfigureAwait(false) is { } lost
+                    && !await _store.TryWriteAsync([new(key, lost.Revision, null)], cancellationToken: CancellationToken.None).ConfigureAwait(false))
+                    throw new IOException("Multipart state changed outside account ownership.");
+                if (restarted)
+                    throw new HttpRequestException("The multipart authority no longer holds the upload, even under a new operation.", error, HttpStatusCode.Gone);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether the authority no longer holds the operation: <see cref="KeyNotFoundException"/> from an in-process protocol
+    /// (the <see cref="IBsyncMultipartUploadProtocol"/> contract), 410 from a route, or 404 from the object store's part
+    /// upload (S3 <c>NoSuchUpload</c>). A 404 from a control route may be a missing route or a proxy, not a collected upload.
+    /// </summary>
+    private static bool IsGone(Exception error) =>
+        error is KeyNotFoundException or PartGoneException || error is HttpRequestException { StatusCode: HttpStatusCode.Gone };
+
+    /// <summary>The object store answered a direct part upload with 404: it no longer holds the remote upload.</summary>
+    private sealed class PartGoneException() : HttpRequestException("Direct multipart request refused.", null, HttpStatusCode.NotFound);
+
+    private async Task<bool> UploadOnceAsync(string key, string sha256, IBsyncBlobSource source, Action<long, bool>? progress, Action<long> sentBytes, CancellationToken cancellationToken)
+    {
         var record = await _store.ReadAsync(key, cancellationToken).ConfigureAwait(false);
         var state = record is null ? new BsyncMultipartResumeState(1, Guid.NewGuid().ToString("N"), sha256, source.Length, null)
             : JsonSerializer.Deserialize(record.Payload, BsyncMultipartJson.Default.BsyncMultipartResumeState) ?? throw new InvalidDataException("Missing multipart state.");
@@ -73,15 +116,15 @@ public sealed class BsyncResumableMultipartUpload
         if (session is null)
         {
             if (state.Session is not null) throw new NotSupportedException("Multipart resume became unsupported; durable state retained.");
-            return null;
+            return false;
         }
         Validate(session, sha256, source.Length);
         if (state.Session is { } old && (old.SessionId != session.SessionId || old.PartSize != session.PartSize)) throw new InvalidDataException("Multipart session/layout changed during resume.");
         state = state with { Session = session };
         record = await Save(key, record, state).ConfigureAwait(false);
-        if (session.VerifiedComplete) { progress?.Invoke(source.Length, true); return 0; }
+        if (session.VerifiedComplete) { await Forget(key, record).ConfigureAwait(false); progress?.Invoke(source.Length, true); return true; }
         var receipts = session.Parts.ToDictionary(p => p.Number);
-        long sent = 0, available = session.Parts.Sum(p => (long)p.Length);
+        long available = session.Parts.Sum(p => (long)p.Length);
         progress?.Invoke(available, false);
         var buffer = new byte[session.PartSize];
         for (var number = 1; (number - 1L) * session.PartSize < source.Length; number++)
@@ -108,6 +151,7 @@ public sealed class BsyncResumableMultipartUpload
                 using (response)
                 {
                     if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden && attempt == 0) continue;
+                    if (response.StatusCode == HttpStatusCode.NotFound) throw new PartGoneException();
                     if (!response.IsSuccessStatusCode) throw new HttpRequestException("Direct multipart request refused.", null, response.StatusCode);
                     receipt = response.Headers.ETag?.ToString();
                     if (string.IsNullOrEmpty(receipt) || receipt.Length > 256) throw new InvalidDataException("Missing or oversized multipart receipt; configure provider CORS to expose ETag.");
@@ -119,19 +163,30 @@ public sealed class BsyncResumableMultipartUpload
             session = session with { Parts = receipts.Values.OrderBy(p => p.Number).ToArray() };
             state = state with { Session = session };
             record = await Save(key, record, state).ConfigureAwait(false);
-            sent += length; available += length;
+            sentBytes(length); available += length;
             progress?.Invoke(available, false);
         }
         var completed = await _protocol.CompleteAsync(session.SessionId, sha256, cancellationToken).ConfigureAwait(false);
         Validate(completed, sha256, source.Length);
         if (!completed.VerifiedComplete || completed.SessionId != session.SessionId || completed.PartSize != session.PartSize)
             throw new InvalidDataException("Authority did not verify multipart completion.");
-        await Save(key, record, state with { Session = completed }).ConfigureAwait(false);
+        await Forget(key, record).ConfigureAwait(false);
         progress?.Invoke(source.Length, true);
-        return sent;
+        return true;
     }
 
-    /// <summary>Aborts remote work before deleting resume state. A failed abort retains local recovery evidence.</summary>
+    /// <summary>Removes the resume state of a verified upload: nothing is left to resume, and replaying it later is wrong.</summary>
+    private async Task Forget(string key, BsyncOrchestrationRecord record)
+    {
+        if (!await _store.TryWriteAsync([new(key, record.Revision, null)], cancellationToken: CancellationToken.None).ConfigureAwait(false))
+            throw new IOException("Multipart state changed outside account ownership.");
+    }
+
+    /// <summary>
+    /// Aborts remote work before deleting resume state. A failed abort retains local recovery evidence; an authority that no
+    /// longer holds the operation (<see cref="KeyNotFoundException"/> or 410 Gone) has nothing left to abort. A 404 from a
+    /// control route (a missing route, a proxy) keeps the state.
+    /// </summary>
     public async Task AbortAsync(string sha256, CancellationToken cancellationToken = default)
     {
         var key = _prefix + sha256;
@@ -140,15 +195,22 @@ public sealed class BsyncResumableMultipartUpload
         if (record is null) return;
         var state = JsonSerializer.Deserialize(record.Payload, BsyncMultipartJson.Default.BsyncMultipartResumeState) ?? throw new InvalidDataException("Missing multipart state.");
         if (state.Version != 1 || state.Sha256 != sha256) throw new InvalidDataException("Unknown multipart state; retained.");
-        // Start may have created remote state before its reply was lost. Reconcile the durable operation id first.
-        var session = state.Session ?? await _protocol.StartAsync(state.OperationId, sha256, state.Size, cancellationToken).ConfigureAwait(false);
-        if (session is null && state.Session is not null) throw new NotSupportedException("Cannot reconcile the remote session; recovery state retained.");
-        if (session is not null)
+        try
         {
-            Validate(session, sha256, state.Size);
-            if (state.Session is { } old && old.SessionId != session.SessionId) throw new InvalidDataException("Remote session changed; retained.");
-            if (state.Session is null) record = await Save(key, record, state with { Session = session }).ConfigureAwait(false);
-            await _protocol.AbortAsync(session.SessionId, sha256, cancellationToken).ConfigureAwait(false);
+            // Start may have created remote state before its reply was lost. Reconcile the durable operation id first.
+            var session = state.Session ?? await _protocol.StartAsync(state.OperationId, sha256, state.Size, cancellationToken).ConfigureAwait(false);
+            if (session is null && state.Session is not null) throw new NotSupportedException("Cannot reconcile the remote session; recovery state retained.");
+            if (session is not null)
+            {
+                Validate(session, sha256, state.Size);
+                if (state.Session is { } old && old.SessionId != session.SessionId) throw new InvalidDataException("Remote session changed; retained.");
+                if (state.Session is null) record = await Save(key, record, state with { Session = session }).ConfigureAwait(false);
+                await _protocol.AbortAsync(session.SessionId, sha256, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (Exception error) when (IsGone(error))
+        {
+            // Aborted or swept already: no remote work is left.
         }
         if (!await _store.TryWriteAsync([new(key, record.Revision, null)], cancellationToken: CancellationToken.None).ConfigureAwait(false)) throw new IOException("Multipart ownership changed.");
     }

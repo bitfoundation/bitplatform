@@ -86,6 +86,9 @@ internal sealed partial class BsyncBlazeDbRecordRow
 
     [BlazeDbField(33)] public int? PendingGroupSize { get; init; }
 
+    /// <summary>Undecided local changes of earlier conflicts (<see cref="BsyncConflict{TDocument}.Earlier"/>): a JSON array of documents, or null.</summary>
+    [BlazeDbField(34)] public string? ConflictEarlier { get; init; }
+
     /// <summary>The collection while the record is pushable (dirty, not rejected), otherwise null: the pending queue.</summary>
     public string? PendingCollection => IsDirty && RejectionCode is null ? Collection : null;
 

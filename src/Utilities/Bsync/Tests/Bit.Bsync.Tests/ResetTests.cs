@@ -10,6 +10,66 @@ namespace Bit.Bsync.Tests;
 [TestClass]
 public sealed class ResetTests
 {
+    [TestMethod(DisplayName = "Protocol 6.1: an in-memory restore needs an explicit version floor, since a new epoch does not make a reused version harmless")]
+    public async Task RestoreNeedsAVersionFloor()
+    {
+        var server = InMemorySyncServerRef.Create();
+        var a = new TestReplica(server, "a");
+        await a.Engine.WriteAsync(new Note { Id = "n1", Title = "kept" });
+        await a.Engine.SyncAsync();
+        var backup = server.Server.CreateBackup();
+        var options = NoteJson.ServerOptions();
+
+        var refused = Assert.ThrowsExactly<ArgumentException>(() => new BsyncInMemorySyncServer<Note>(new BsyncInMemorySyncServerOptions<Note>
+        {
+            Cloner = options.Cloner,
+            Fingerprint = options.Fingerprint,
+            RestoreFrom = backup,
+        }));
+        Assert.Contains("VersionFloor", refused.Message, StringComparison.Ordinal);
+
+        // An explicit floor is the operator's statement about the lost history; the backup's sequence is the least one used.
+        var restored = new BsyncInMemorySyncServer<Note>(new BsyncInMemorySyncServerOptions<Note>
+        {
+            Cloner = options.Cloner,
+            Fingerprint = options.Fingerprint,
+            RestoreFrom = backup,
+            VersionFloor = 0,
+        });
+        Assert.AreEqual(backup.Sequence, restored.HighestVersion);
+        Assert.AreEqual(0, new BsyncInMemorySyncServer<Note>(options).HighestVersion); // without a restore no floor is needed
+    }
+
+    [TestMethod(DisplayName = "Protocol 6.1: a new epoch alone does not make a reused version harmless: a change based on a lost version overwrites another state")]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task ReusedVersionLosesAnUpdate(bool floorAboveLostHistory)
+    {
+        var options = NoteJson.ServerOptions();
+        var caller = new BsyncCallContext(new(), "default");
+        var original = new BsyncInMemorySyncServer<Note>(options);
+        await original.PushAsync(caller, new BsyncPushRequest<Note>([new BsyncPushOperation<Note>("o1", "n1", null, new Note { Id = "n1", Title = "kept" })]));
+        var backup = original.CreateBackup();
+        await original.PushAsync(caller, new BsyncPushRequest<Note>([new BsyncPushOperation<Note>("o2", "n1", 1, new Note { Id = "n1", Title = "lost" })]));
+        var restored = new BsyncInMemorySyncServer<Note>(new BsyncInMemorySyncServerOptions<Note>
+        {
+            Cloner = options.Cloner,
+            Fingerprint = options.Fingerprint,
+            PhysicalClock = options.PhysicalClock,
+            RestoreFrom = backup,
+            VersionFloor = floorAboveLostHistory ? original.HighestVersion : backup.Sequence,
+        });
+
+        // Another device edits the restored state; then a replica uploads a change it made on the lost version 2, keeping
+        // that base across its epoch reset (protocol 6: a pending change keeps its base).
+        await restored.PushAsync(caller, new BsyncPushRequest<Note>([new BsyncPushOperation<Note>("o3", "n1", 1, new Note { Id = "n1", Title = "other" })]));
+        var late = await restored.PushAsync(caller, new BsyncPushRequest<Note>([new BsyncPushOperation<Note>("o4", "n1", 2, new Note { Id = "n1", Title = "pending" })]));
+
+        Assert.AreNotEqual(original.Epoch, restored.Epoch);
+        Assert.AreEqual(floorAboveLostHistory ? BsyncPushOutcomeKind.Conflict : BsyncPushOutcomeKind.Accepted, late.Outcomes.Single().Kind);
+        Assert.AreEqual(floorAboveLostHistory ? "other" : "pending", restored.Snapshot().Single().Title); // without the floor "other" is lost silently
+    }
+
     [TestMethod(DisplayName = "T35 I14: after a restore a clean replica adopts the restored (older) state")]
     public async Task CleanReplicaAdoptsRestoredState()
     {
@@ -120,6 +180,94 @@ public sealed class ResetTests
 
         public IAsyncEnumerable<BsyncStreamEvent<Note>> StreamAsync(BsyncCheckpoint since, CancellationToken cancellationToken = default) =>
             inner.StreamAsync(since, cancellationToken);
+    }
+
+    [TestMethod(DisplayName = "T35 I14: reverting a pending edit after a restore returns to the restored state, never to the lost base")]
+    public async Task RevertAfterRestoreDoesNotBringBackLostState()
+    {
+        var server = InMemorySyncServerRef.Create();
+        var a = new TestReplica(server, "a");
+        await a.Engine.WriteAsync(new Note { Id = "n1", Title = "kept" });
+        await a.Engine.SyncAsync();
+        var backup = server.Server.CreateBackup();
+        await a.Engine.WriteAsync(new Note { Id = "n1", Title = "lost" });
+        await a.Engine.WriteAsync(new Note { Id = "gone", Title = "lost" });
+        await a.Engine.SyncAsync();
+        await a.Engine.WriteAsync(new Note { Id = "n1", Title = "local" });
+        await a.Engine.WriteAsync(new Note { Id = "gone", Title = "local" });
+
+        server.Restore(backup);
+        var pulled = await a.Engine.PullAsync();
+        Assert.IsTrue(pulled.ResetPerformed);
+        Assert.AreEqual(("local", "local"), ((await a.RecordAsync("n1")).Current.Title, (await a.RecordAsync("gone")).Current.Title));
+
+        Assert.IsTrue(await a.Engine.RevertAsync("n1"));
+        Assert.IsTrue(await a.Engine.RevertAsync("gone"));
+
+        // n1: the restored state, although its version is lower than that of the lost base.
+        var n1 = await a.RecordAsync("n1");
+        Assert.AreEqual(("kept", false, false), (n1.Current.Title, n1.IsDirty, n1.MissingAfterReset));
+        Assert.AreEqual(server.Server.GetVersion("n1"), n1.BaseVersion);
+
+        // gone: the restored history does not have it, so nothing is shown.
+        var gone = await a.RecordAsync("gone");
+        Assert.AreEqual((false, true), (gone.IsDirty, gone.MissingAfterReset));
+        Assert.AreSequenceEqual(["n1"], (await a.Engine.QueryAsync(includeDeleted: true)).Select(n => n.Id));
+        Assert.IsTrue((await a.Engine.SyncAsync()).IsComplete);
+        Assert.AreEqual(("kept", null), (server.Get("n1").Title, server.Server.GetVersion("gone")));
+    }
+
+    [TestMethod(DisplayName = "T35 I14: reverting an edit of a record the restored history does not have keeps it hidden; the lost state is not shown again")]
+    public async Task RevertAfterEditingAMissingRecordStaysHidden()
+    {
+        var server = InMemorySyncServerRef.Create();
+        var a = new TestReplica(server, "a");
+        await a.Engine.WriteAsync(new Note { Id = "kept", Title = "kept" });
+        await a.Engine.SyncAsync();
+        var backup = server.Server.CreateBackup();
+        await a.Engine.WriteAsync(new Note { Id = "gone", Title = "lost" });
+        await a.Engine.SyncAsync();
+
+        server.Restore(backup);
+        Assert.IsTrue((await a.Engine.PullAsync()).ResetPerformed);
+        Assert.IsTrue((await a.RecordAsync("gone")).MissingAfterReset);
+        await a.Engine.WriteAsync(new Note { Id = "gone", Title = "edited" });
+        Assert.IsTrue(await a.Engine.RevertAsync("gone"));
+
+        var gone = await a.RecordAsync("gone");
+        Assert.AreEqual((false, true), (gone.IsDirty, gone.MissingAfterReset));
+        Assert.AreSequenceEqual(["kept"], (await a.Engine.QueryAsync(includeDeleted: true)).Select(n => n.Id));
+    }
+
+    [TestMethod(DisplayName = "T35 I14: a revert racing a reset that completes before it commits still hides a record the restored history does not have")]
+    public async Task RevertRacingAResetHidesTheLostState()
+    {
+        var server = InMemorySyncServerRef.Create();
+        var a = new TestReplica(server, "a");
+        await a.Engine.WriteAsync(new Note { Id = "kept", Title = "kept" });
+        await a.Engine.SyncAsync();
+        var backup = server.Server.CreateBackup();
+        await a.Engine.WriteAsync(new Note { Id = "gone", Title = "lost" });
+        await a.Engine.SyncAsync();
+        await a.Engine.WriteAsync(new Note { Id = "gone", Title = "edited" });
+        server.Restore(backup);
+
+        // The revert reads the cursor, then a sync completes the whole reset before the revert commits.
+        var racing = true;
+        a.Store.BeforeUpdate = async (_, updates, _) =>
+        {
+            if (racing && updates is [{ Id: "gone" }])
+            {
+                racing = false;
+                Assert.IsTrue((await a.Engine.PullAsync()).ResetPerformed);
+            }
+        };
+        Assert.IsTrue(await a.Engine.RevertAsync("gone"));
+        Assert.IsFalse(racing);
+
+        var gone = await a.RecordAsync("gone");
+        Assert.AreEqual((false, true), (gone.IsDirty, gone.MissingAfterReset));
+        Assert.AreSequenceEqual(["kept"], (await a.Engine.QueryAsync(includeDeleted: true)).Select(n => n.Id));
     }
 
     [TestMethod(DisplayName = "T35 I14: a pending edit survives a reset and is pushed")]

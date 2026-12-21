@@ -124,7 +124,8 @@ public sealed partial class BsyncCoordinator
     /// Without AccountResourceLock, replication is suspended while pending work is checked; a refused deletion (or a failed
     /// export) enables it again for the collections that replicated before, so the pending work can still upload.
     /// With AccountResourceLock configured, deletion closes this account first, refuses other open lifetimes, then reopens
-    /// locally under exclusive access to recheck pending work. Even a refused deletion leaves this coordinator closed.
+    /// locally under exclusive access to recheck pending work. Even a refused deletion leaves that account closed.
+    /// Only the account being deleted is stopped: a deletion retried while another account is open leaves that one open.
     /// </summary>
     public async Task<bool> DeleteAccountAsync(BsyncAccountScope account, BsyncAccountDeletionPolicy policy = BsyncAccountDeletionPolicy.PreservePending,
         CancellationToken cancellationToken = default)
@@ -166,7 +167,7 @@ public sealed partial class BsyncCoordinator
                 if (!await catalog.TryWriteAsync([new(DeletionKey(account), null, JsonSerializer.Serialize(journal, BsyncAccountLifecycleJson.Default.BsyncAccountDeletionJournal))],
                     cancellationToken: cancellationToken).ConfigureAwait(false)) throw new InvalidOperationException("Another owner started account deletion; retry.");
             }
-            await StopAccountCoreAsync().ConfigureAwait(false);
+            await StopDeletedAccountAsync(account).ConfigureAwait(false);
             await CompleteDeletionAsync(account, cancellationToken).ConfigureAwait(false);
             return true;
         }
@@ -174,6 +175,19 @@ public sealed partial class BsyncCoordinator
     }
 
     private static string DeletionKey(BsyncAccountScope account) => "deleting/" + account.StorageKey;
+
+    // Stops the account being deleted, never another one: a retried deletion may run while a different account is open.
+    private async Task StopDeletedAccountAsync(BsyncAccountScope account)
+    {
+        if (_account == account)
+        {
+            await StopAccountCoreAsync().ConfigureAwait(false);
+            return;
+        }
+
+        // A session may still hold the deleted account's replica outside the coordinator's lifecycle.
+        foreach (var member in Snapshot()) await member.Session.CloseAsync(account.StorageKey).ConfigureAwait(false);
+    }
 
     private async ValueTask<IAsyncDisposable?> AcquireAccountAccessAsync(BsyncAccountScope account, bool exclusive, CancellationToken token)
     {
@@ -184,7 +198,7 @@ public sealed partial class BsyncCoordinator
     private async Task<bool> DeleteWithResourceLockAsync(BsyncAccountScope account, BsyncAccountDeletionPolicy policy, CancellationToken token)
     {
         var wasOpen = _account == account;
-        await StopAccountCoreAsync().ConfigureAwait(false);
+        await StopDeletedAccountAsync(account).ConfigureAwait(false);
         await using var exclusive = await AcquireAccountAccessAsync(account, exclusive: true, token).ConfigureAwait(false);
         try
         {
@@ -213,11 +227,15 @@ public sealed partial class BsyncCoordinator
                 if (!await catalog.TryWriteAsync([new(DeletionKey(account), null, JsonSerializer.Serialize(journal, BsyncAccountLifecycleJson.Default.BsyncAccountDeletionJournal))],
                     cancellationToken: token).ConfigureAwait(false)) throw new InvalidOperationException("Account deletion changed concurrently; retry.");
             }
-            await StopAccountCoreAsync().ConfigureAwait(false);
+            await StopDeletedAccountAsync(account).ConfigureAwait(false);
             await CompleteDeletionAsync(account, token).ConfigureAwait(false);
             return true;
         }
-        finally { await StopAccountCoreAsync().ConfigureAwait(false); }
+        finally
+        {
+            // Closes the replicas this deletion reopened; another open account stays open.
+            if (_account == account) await StopAccountCoreAsync().ConfigureAwait(false);
+        }
     }
 
     private string[] ResourceNames()
@@ -256,7 +274,8 @@ public sealed partial class BsyncCoordinator
 
     private async Task<BsyncAccountPendingWork> PendingWorkCoreAsync(CancellationToken token)
     {
-        var summaries = await Task.WhenAll(Snapshot().Select(m => m.Session.PendingWorkAsync(token))).ConfigureAwait(false);
+        // Counted in the open account's replicas: a session that holds another account's replica refuses (I24).
+        var summaries = await Task.WhenAll(Snapshot().Select(m => m.Session.PendingWorkAsync(_account?.StorageKey, token))).ConfigureAwait(false);
         long resourcePending = 0; var unknown = 0;
         if (_account is { } account)
         {

@@ -7,7 +7,7 @@
 public sealed class BsyncHeadSampleRow
 {
     /// <summary>The feed (<c>feed_id</c>).</summary>
-    public int FeedId { get; set; }
+    public long FeedId { get; set; }
 
     /// <summary>When the head was recorded, in Unix milliseconds (<c>recorded_at</c>).</summary>
     public long RecordedAt { get; set; }

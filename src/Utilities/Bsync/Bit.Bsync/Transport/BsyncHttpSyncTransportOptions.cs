@@ -24,4 +24,27 @@ public sealed class BsyncHttpSyncTransportOptions
     /// server offers <c>pull-batch</c> (task C3). <see langword="null"/>: each collection pulls on its own.
     /// </summary>
     public BsyncHttpPullBatch? PullBatch { get; init; }
+
+    /// <summary>
+    /// The account the transport replicates for, or <see langword="null"/>. When set, every request carries it in
+    /// <see cref="HttpRequestMessage.Options"/> under <see cref="AccountOption"/>, so a handler shared by every account
+    /// attaches that account's credentials (or refuses to send without them) instead of whichever account is signed in
+    /// now (I24). The client builder sets it.
+    /// </summary>
+    public string? Account { get; init; }
+
+    /// <summary>
+    /// The request option that names the account a request replicates for (<see cref="Account"/>,
+    /// <see cref="BsyncHttpPullBatch.Account"/> and the multiplexed hint stream of <see cref="BsyncHttpSyncHints"/>).
+    /// </summary>
+    public static HttpRequestOptionsKey<string> AccountOption { get; } = new("Bit.Bsync.Account");
+
+    /// <summary>Names <paramref name="account"/> on <paramref name="request"/> (<see cref="AccountOption"/>), if there is one.</summary>
+    internal static void Stamp(HttpRequestMessage request, string? account)
+    {
+        if (account is not null)
+        {
+            request.Options.Set(AccountOption, account);
+        }
+    }
 }

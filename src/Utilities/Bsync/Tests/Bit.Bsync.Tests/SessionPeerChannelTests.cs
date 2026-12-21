@@ -125,6 +125,46 @@ public sealed class SessionPeerChannelTests
         return engine;
     }
 
+    /// <summary>A channel whose messages the test delivers synchronously.</summary>
+    private sealed class Direct : IBsyncPeerChannel
+    {
+        public event Action<BsyncPeerMessage>? Received;
+
+        public void Deliver(BsyncPeerMessage message) => Received?.Invoke(message);
+
+        public void Post(BsyncPeerMessage message)
+        {
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    [TestMethod(DisplayName = "E1: the lease holder keeps a bounded number of followers' wait tokens, however many waits asked without a run answering them")]
+    public async Task FollowerWaitTokensAreBounded()
+    {
+        var channel = new Direct();
+        var session = new BsyncSession<Note>(new()
+        {
+            OpenReplica = (_, _) => Task.FromResult(new BsyncLocalReplica<Note>(_store, "node")),
+            CreateTransport = _ => new BsyncInProcessTransport<Note>(_server.Server),
+            Cloner = NoteJson.Clone,
+            StartReplication = false, // no run answers the waits
+            OpenPeerChannel = (_, _) => Task.FromResult<IBsyncPeerChannel?>(channel),
+        });
+        _sessions.Add(session);
+        await session.GetEngineAsync("account");
+
+        for (var wait = 0; wait < 3 * BsyncSession<Note>.MaxPeerTokens; wait++)
+        {
+            channel.Deliver(new BsyncPeerMessage(BsyncPeerSignal.SyncRequested, [$"wait-{wait}"]));
+        }
+
+        channel.Deliver(new BsyncPeerMessage(BsyncPeerSignal.SyncRequested, [.. Enumerable.Range(0, 2 * BsyncSession<Note>.MaxPeerTokens).Select(i => $"burst-{i}")]));
+
+        Assert.IsGreaterThan(0, session.PeerTokenCount);
+        Assert.IsLessThanOrEqualTo(BsyncSession<Note>.MaxPeerTokens, session.PeerTokenCount);
+    }
+
     [TestMethod(DisplayName = "E1: a change committed by the lease holder reaches a follower at once, without its refresh tick")]
     public async Task FollowerHearsChanges()
     {
@@ -207,5 +247,34 @@ public sealed class SessionPeerChannelTests
         }
 
         Assert.IsNotNull(_server.Server.GetVersion("f1"));
+    }
+
+    [TestMethod(DisplayName = "E1: a follower's goal wait (the sign-out recipe) completes once the lease holder uploaded and caught up")]
+    public async Task FollowerGoalWaitCompletes()
+    {
+        await StartAsync(Session(TimeSpan.FromHours(1)), BsyncState.Synced);
+        var follower = Session(TimeSpan.FromHours(1));
+        var engine = await StartAsync(follower, BsyncState.Follower);
+        await engine.WriteAsync(new Note { Id = "f2", Title = "before signing out" });
+
+        var result = await follower.SyncAsync("account", BsyncGoal.Complete, TimeSpan.FromSeconds(10));
+
+        Assert.IsTrue(result.Reached);
+        Assert.IsTrue(result.CaughtUp);
+        Assert.AreEqual(0, result.Pending);
+        Assert.IsNotNull(_server.Server.GetVersion("f2"));
+    }
+
+    [TestMethod(DisplayName = "E1: a follower's wait for an accepted revision wakes on the lease holder's announcement")]
+    public async Task FollowerAcceptanceWaitCompletes()
+    {
+        await StartAsync(Session(TimeSpan.FromHours(1)), BsyncState.Synced);
+        var follower = Session(TimeSpan.FromHours(1));
+        var engine = await StartAsync(follower, BsyncState.Follower);
+        var receipt = await engine.WriteAsync(new Note { Id = "f3", Title = "accepted" });
+
+        var result = await follower.SyncAsync("account", BsyncGoal.Accepted("f3", receipt.LocalRevision), TimeSpan.FromSeconds(10));
+
+        Assert.IsTrue(result.Reached);
     }
 }

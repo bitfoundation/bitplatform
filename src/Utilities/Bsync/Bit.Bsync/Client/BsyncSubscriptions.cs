@@ -21,7 +21,8 @@ public class BsyncSubscriptions
     private readonly Lock _gate = new();
     private readonly Dictionary<string, Pending> _accounts = new(StringComparer.Ordinal);
 
-    /// <summary>Raised after every change, so the session can sync.</summary>
+    /// <summary>Raised after every change, so the session can sync; a call that changes nothing (subscribing again to what is
+    /// already subscribed, setting the same set again) does not raise it.</summary>
     public event Action? Changed;
 
     /// <summary>The account whose replica is open, as the session reports it; null outside a session.</summary>
@@ -67,24 +68,32 @@ public class BsyncSubscriptions
     {
         ArgumentNullException.ThrowIfNull(subscriptions);
         var key = Active();
+        bool changed;
         lock (_gate)
         {
-            Of(key).Set([.. subscriptions.Distinct()]);
+            changed = Of(key).Set([.. subscriptions.Distinct()]);
         }
 
-        Changed?.Invoke();
+        if (changed)
+        {
+            Changed?.Invoke();
+        }
     }
 
     private void Change(BsyncSubscription subscription, bool add)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(subscription.Rule);
         var key = Active();
+        bool changed;
         lock (_gate)
         {
-            Of(key).Change(subscription, add);
+            changed = Of(key).Change(subscription, add);
         }
 
-        Changed?.Invoke();
+        if (changed)
+        {
+            Changed?.Invoke();
+        }
     }
 
     /// <summary>
@@ -110,6 +119,19 @@ public class BsyncSubscriptions
         }
     }
 
+    /// <summary>
+    /// The subscriptions <paramref name="account"/>'s replica holds or will hold at its next sync, as <see cref="Current"/>
+    /// for that account (the subscriptions a multiplexed hint stream names, C1); changes made while no replica is open are
+    /// not taken over by asking.
+    /// </summary>
+    internal IReadOnlyList<BsyncSubscription> For(string? account)
+    {
+        lock (_gate)
+        {
+            return _accounts.TryGetValue(account ?? Unbound, out var pending) ? pending.Desired(null) : [];
+        }
+    }
+
     /// <summary>Records a refusal by <paramref name="account"/>'s server.</summary>
     internal void Refuse(string? account, BsyncSubscription subscription)
     {
@@ -119,12 +141,26 @@ public class BsyncSubscriptions
         }
     }
 
+    /// <summary>
+    /// Raised after a replica's held subscriptions changed (a pull stored a new set), so a multiplexed hint stream names what
+    /// the replica holds now (C1).
+    /// </summary>
+    internal event Action? HeldChanged;
+
     /// <summary>Records what <paramref name="account"/>'s replica now holds; pending changes stay until the state that includes them is stored.</summary>
     internal void Held(string? account, IReadOnlyList<BsyncSubscription> held)
     {
+        bool changed;
         lock (_gate)
         {
-            Of(account ?? Unbound).Held = held;
+            var pending = Of(account ?? Unbound);
+            changed = !pending.Held.ToHashSet().SetEquals(held);
+            pending.Held = held;
+        }
+
+        if (changed)
+        {
+            HeldChanged?.Invoke();
         }
     }
 
@@ -158,27 +194,33 @@ public class BsyncSubscriptions
             return [.. desired.Concat(_adds).Except(_removes).Except(Refused).Distinct()];
         }
 
-        public void Set(List<BsyncSubscription> subscriptions)
+        // Both return whether the pending state changed.
+        public bool Set(List<BsyncSubscription> subscriptions)
         {
+            var changed = _replace is null || !_replace.ToHashSet().SetEquals(subscriptions) || _adds.Count > 0 || _removes.Count > 0 || Refused.Count > 0;
             _replace = subscriptions;
             _adds.Clear();
             _removes.Clear();
             Refused.Clear();
+            return changed;
         }
 
-        public void Change(BsyncSubscription subscription, bool add)
+        public bool Change(BsyncSubscription subscription, bool add)
         {
-            (add ? _removes : _adds).Remove(subscription);
+            var changed = (add ? _removes : _adds).Remove(subscription);
             if (add)
             {
-                Refused.Remove(subscription);
+                changed |= Refused.Remove(subscription);
             }
 
             var list = add ? _adds : _removes;
             if (!list.Contains(subscription))
             {
                 list.Add(subscription);
+                changed = true;
             }
+
+            return changed;
         }
 
         // Replays the changes made while no replica was open, in effect order: a replacement first, then the edits.

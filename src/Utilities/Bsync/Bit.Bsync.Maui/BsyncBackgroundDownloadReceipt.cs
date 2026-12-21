@@ -10,4 +10,12 @@ namespace Bit.Bsync;
 /// <param name="PinOwner">The cache pin owner that keeps the imported content.</param>
 /// <param name="Imported">Whether the bytes were verified and imported.</param>
 public sealed record BsyncBackgroundDownloadReceipt(int SchemaVersion, string AccountKey, string Id, string Sha256,
-    long Size, string PinOwner, bool Imported = false);
+    long Size, string PinOwner, bool Imported = false)
+{
+    /// <summary>
+    /// Why the spooled bytes can never be imported (<c>verification-failed</c>: their length or hash does not match), or
+    /// null. <see cref="BsyncBackgroundDownloadInbox.DrainAsync"/> skips a failed download, keeping its receipt and spool
+    /// for explicit repair (<see cref="BsyncBackgroundDownloadInbox.ForgetAsync"/>, then a new download).
+    /// </summary>
+    public string? Failure { get; init; }
+}

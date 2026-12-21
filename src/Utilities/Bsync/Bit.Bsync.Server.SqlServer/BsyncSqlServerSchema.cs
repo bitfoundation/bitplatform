@@ -7,7 +7,7 @@ namespace Bit.Bsync;
 /// <summary>Creates and migrates the authority's tables (ADR-011, ADR-014). Safe to run from several processes at once.</summary>
 internal static partial class BsyncSqlServerSchema
 {
-    public const int CurrentVersion = 4;
+    public const int CurrentVersion = 5;
 
     /// <summary>
     /// Version 1. Keys are <c>varbinary</c> holding UTF-16BE bytes: exact equality (an <c>nvarchar</c> comparison ignores
@@ -104,6 +104,52 @@ internal static partial class BsyncSqlServerSchema
         "IF OBJECT_ID(N'{0}.[head_samples]', N'U') IS NULL EXEC(N'CREATE TABLE {0}.[head_samples] ([feed_id] int NOT NULL, [recorded_at] datetime2(3) NOT NULL, [version] bigint NOT NULL, CONSTRAINT [head_samples_pk] PRIMARY KEY ([feed_id], [recorded_at]))')",
     ];
 
+    /// <summary>
+    /// Version 5: feed ids are <c>bigint</c>, so a database that creates more than 2^31 feeds (scopes times collections, or
+    /// identity values lost to rolled-back inserts) never runs out. A key column cannot change type under its indexes, so
+    /// each table drops the indexes on <c>feed_id</c>, changes the column (the identity stays) and recreates them as
+    /// version 1, 2 and 4 created them. Every statement checks the column first, so a half-applied script can run again;
+    /// a new database converts empty tables. The authority applies each table's statement in a transaction of its own.
+    /// </summary>
+    private static readonly string[] Version5 =
+    [
+        WhenFeedIdIsInt("feeds", """
+            ALTER TABLE {0}.[feeds] DROP CONSTRAINT [feeds_pk];
+            ALTER TABLE {0}.[feeds] ALTER COLUMN [feed_id] bigint NOT NULL;
+            ALTER TABLE {0}.[feeds] ADD CONSTRAINT [feeds_pk] PRIMARY KEY ([feed_id]);
+            """),
+        WhenFeedIdIsInt("documents", """
+            DROP INDEX [documents_feed] ON {0}.[documents];
+            ALTER TABLE {0}.[documents] DROP CONSTRAINT [documents_pk];
+            ALTER TABLE {0}.[documents] ALTER COLUMN [feed_id] bigint NOT NULL;
+            CREATE UNIQUE CLUSTERED INDEX [documents_feed] ON {0}.[documents] ([feed_id], [version]);
+            ALTER TABLE {0}.[documents] ADD CONSTRAINT [documents_pk] PRIMARY KEY NONCLUSTERED ([feed_id], [id_key]);
+            """),
+        WhenFeedIdIsInt("receipts", """
+            DROP INDEX [receipts_accepted] ON {0}.[receipts];
+            ALTER TABLE {0}.[receipts] DROP CONSTRAINT [receipts_pk];
+            ALTER TABLE {0}.[receipts] ALTER COLUMN [feed_id] bigint NOT NULL;
+            ALTER TABLE {0}.[receipts] ADD CONSTRAINT [receipts_pk] PRIMARY KEY CLUSTERED ([feed_id], [operation_key]);
+            CREATE INDEX [receipts_accepted] ON {0}.[receipts] ([feed_id], [version]) WHERE [kind] = 0;
+            """),
+        WhenFeedIdIsInt("document_access", """
+            DROP INDEX [document_access_document] ON {0}.[document_access];
+            ALTER TABLE {0}.[document_access] DROP CONSTRAINT [document_access_pk];
+            ALTER TABLE {0}.[document_access] ALTER COLUMN [feed_id] bigint NOT NULL;
+            ALTER TABLE {0}.[document_access] ADD CONSTRAINT [document_access_pk] PRIMARY KEY CLUSTERED ([feed_id], [principal_key], [version]);
+            CREATE UNIQUE INDEX [document_access_document] ON {0}.[document_access] ([feed_id], [id_key], [principal_key]) INCLUDE ([granted]);
+            """),
+        WhenFeedIdIsInt("head_samples", """
+            ALTER TABLE {0}.[head_samples] DROP CONSTRAINT [head_samples_pk];
+            ALTER TABLE {0}.[head_samples] ALTER COLUMN [feed_id] bigint NOT NULL;
+            ALTER TABLE {0}.[head_samples] ADD CONSTRAINT [head_samples_pk] PRIMARY KEY ([feed_id], [recorded_at]);
+            """),
+    ];
+
+    // Runs the statements only while the table's feed_id is still int (system type 56); {0} stays the schema placeholder.
+    private static string WhenFeedIdIsInt(string table, string statements) =>
+        $"IF EXISTS (SELECT 1 FROM sys.columns WHERE [object_id] = OBJECT_ID(N'{{0}}.[{table}]') AND [name] = N'feed_id' AND [system_type_id] = 56)\nBEGIN\n{statements}\nEND";
+
     /// <summary>Validates and quotes a schema name.</summary>
     public static string Quote(string schema)
     {
@@ -140,8 +186,11 @@ internal static partial class BsyncSqlServerSchema
                 case 2:
                     script.Add(string.Format(CultureInfo.InvariantCulture, Version3, quoted));
                     break;
-                default:
+                case 3:
                     script.AddRange(Version4.Select(statement => string.Format(CultureInfo.InvariantCulture, statement, quoted)));
+                    break;
+                default:
+                    script.AddRange(Version5.Select(statement => string.Format(CultureInfo.InvariantCulture, statement, quoted)));
                     break;
             }
         }
@@ -201,104 +250,140 @@ internal static partial class BsyncSqlServerSchema
     }
 
     /// <summary>Ensures the schema exists at the current version and returns the epoch.</summary>
+    /// <remarks>
+    /// An upgrade can rewrite large tables, so its statements run without a command timeout: a timeout would roll the
+    /// upgrade back on every start. Versions 1 to 4 are applied in one transaction; version 5 converts each table in a
+    /// transaction of its own (each step checks the column first), so the log never holds more than one table's rewrite
+    /// and an interrupted upgrade resumes with the tables still left. Every transaction holds the schema lock.
+    /// </remarks>
     public static async Task<string> EnsureAsync(Func<SqlConnection> createConnection, string schema, CancellationToken cancellationToken)
     {
         var quoted = Quote(schema);
         await using var connection = createConnection();
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
-        await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var version = await LockedAsync(connection, schema, async transaction =>
+        {
+            var version = await ReadVersionAsync(connection, transaction, quoted, cancellationToken).ConfigureAwait(false);
+            if (version > CurrentVersion)
+            {
+                throw new BsyncSqlServerSchemaException($"The database uses Bsync SQL Server schema {version}; this version supports up to {CurrentVersion}. Upgrade the application.");
+            }
 
-        // Serializes creation and upgrades across processes until the transaction ends.
-        await using (var applock = new SqlCommand("EXEC sp_getapplock @Resource = @resource, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 60000", connection, transaction))
+            if (version == 0)
+            {
+                await using (var createSchema = Command("IF SCHEMA_ID(@schema) IS NULL EXEC (N'CREATE SCHEMA ' + @quoted)", connection, transaction))
+                {
+                    createSchema.Parameters.AddWithValue("@schema", schema);
+                    createSchema.Parameters.AddWithValue("@quoted", quoted);
+                    await createSchema.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                }
+
+                await ExecuteAsync(connection, transaction, string.Format(CultureInfo.InvariantCulture, Version1, quoted), cancellationToken).ConfigureAwait(false);
+                await using var meta = Command($"INSERT INTO {quoted}.[meta] ([key], [value]) VALUES ('schema_version', '1'), ('epoch', @epoch), ('version_floor', '0')", connection, transaction);
+                meta.Parameters.AddWithValue("@epoch", NewEpoch());
+                await meta.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                version = 1;
+            }
+
+            // Forward, in place, under the lock; existing feeds, documents and receipts are kept.
+            if (version == 1)
+            {
+                await ExecuteAsync(connection, transaction, string.Format(CultureInfo.InvariantCulture, Version2, quoted), cancellationToken).ConfigureAwait(false);
+                version = await MarkAsync(connection, transaction, quoted, 2, cancellationToken).ConfigureAwait(false);
+            }
+
+            if (version == 2)
+            {
+                await ExecuteAsync(connection, transaction, string.Format(CultureInfo.InvariantCulture, Version3, quoted), cancellationToken).ConfigureAwait(false);
+                version = await MarkAsync(connection, transaction, quoted, 3, cancellationToken).ConfigureAwait(false);
+            }
+
+            if (version == 3)
+            {
+                foreach (var statement in Version4)
+                {
+                    await ExecuteAsync(connection, transaction, string.Format(CultureInfo.InvariantCulture, statement, quoted), cancellationToken).ConfigureAwait(false);
+                }
+
+                version = await MarkAsync(connection, transaction, quoted, 4, cancellationToken).ConfigureAwait(false);
+            }
+
+            return version;
+        }, cancellationToken).ConfigureAwait(false);
+
+        if (version == 4)
+        {
+            // One table per transaction. Another process may finish the upgrade in between: each step reads the version again.
+            foreach (var statement in Version5)
+            {
+                await LockedAsync(connection, schema, async transaction =>
+                {
+                    if (await ReadVersionAsync(connection, transaction, quoted, cancellationToken).ConfigureAwait(false) == 4)
+                    {
+                        await ExecuteAsync(connection, transaction, string.Format(CultureInfo.InvariantCulture, statement, quoted), cancellationToken).ConfigureAwait(false);
+                    }
+
+                    return 0;
+                }, cancellationToken).ConfigureAwait(false);
+            }
+
+            await LockedAsync(connection, schema, async transaction =>
+                await ReadVersionAsync(connection, transaction, quoted, cancellationToken).ConfigureAwait(false) == 4
+                    ? await MarkAsync(connection, transaction, quoted, 5, cancellationToken).ConfigureAwait(false)
+                    : 5,
+                cancellationToken).ConfigureAwait(false);
+        }
+
+        await using var readEpoch = Command($"SELECT [value] FROM {quoted}.[meta] WHERE [key] = 'epoch'", connection, null);
+        return (string)(await readEpoch.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
+    }
+
+    // Runs one step in a transaction that holds the schema lock, which serializes creation and upgrades across processes.
+    private static async Task<int> LockedAsync(SqlConnection connection, string schema, Func<SqlTransaction, Task<int>> step, CancellationToken cancellationToken)
+    {
+        await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await using (var applock = Command("EXEC sp_getapplock @Resource = @resource, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 60000", connection, transaction))
         {
             applock.Parameters.AddWithValue("@resource", $"bsync-schema-{schema}");
             await applock.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        int version;
-        await using (var exists = new SqlCommand("SELECT OBJECT_ID(@meta, N'U')", connection, transaction))
+        var result = await step(transaction).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return result;
+    }
+
+    // 0 when the schema has no meta table yet.
+    private static async Task<int> ReadVersionAsync(SqlConnection connection, SqlTransaction transaction, string quoted, CancellationToken cancellationToken)
+    {
+        await using (var exists = Command("SELECT OBJECT_ID(@meta, N'U')", connection, transaction))
         {
             exists.Parameters.AddWithValue("@meta", $"{quoted}.[meta]");
-            version = await exists.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is DBNull or null ? 0 : -1;
-        }
-
-        if (version == -1)
-        {
-            await using var read = new SqlCommand($"SELECT [value] FROM {quoted}.[meta] WHERE [key] = 'schema_version'", connection, transaction);
-            version = int.Parse((string)(await read.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!, CultureInfo.InvariantCulture);
-        }
-
-        if (version > CurrentVersion)
-        {
-            throw new BsyncSqlServerSchemaException($"The database uses Bsync SQL Server schema {version}; this version supports up to {CurrentVersion}. Upgrade the application.");
-        }
-
-        if (version == 0)
-        {
-            await using (var createSchema = new SqlCommand("IF SCHEMA_ID(@schema) IS NULL EXEC (N'CREATE SCHEMA ' + @quoted)", connection, transaction))
+            if (await exists.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is DBNull or null)
             {
-                createSchema.Parameters.AddWithValue("@schema", schema);
-                createSchema.Parameters.AddWithValue("@quoted", quoted);
-                await createSchema.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                return 0;
             }
-
-            await using (var create = new SqlCommand(string.Format(CultureInfo.InvariantCulture, Version1, quoted), connection, transaction))
-            {
-                await create.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            }
-
-            await using var meta = new SqlCommand($"INSERT INTO {quoted}.[meta] ([key], [value]) VALUES ('schema_version', '1'), ('epoch', @epoch), ('version_floor', '0')", connection, transaction);
-            meta.Parameters.AddWithValue("@epoch", NewEpoch());
-            await meta.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            version = 1;
         }
 
-        // Forward, in place, under the lock; existing feeds, documents and receipts are kept.
-        if (version == 1)
-        {
-            await using (var upgrade = new SqlCommand(string.Format(CultureInfo.InvariantCulture, Version2, quoted), connection, transaction))
-            {
-                await upgrade.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            }
-
-            await using var mark = new SqlCommand($"UPDATE {quoted}.[meta] SET [value] = '2' WHERE [key] = 'schema_version'", connection, transaction);
-            await mark.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            version = 2;
-        }
-
-        if (version == 2)
-        {
-            await using (var upgrade = new SqlCommand(string.Format(CultureInfo.InvariantCulture, Version3, quoted), connection, transaction))
-            {
-                await upgrade.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            }
-
-            await using var mark = new SqlCommand($"UPDATE {quoted}.[meta] SET [value] = '3' WHERE [key] = 'schema_version'", connection, transaction);
-            await mark.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            version = 3;
-        }
-
-        if (version == 3)
-        {
-            foreach (var statement in Version4)
-            {
-                await using var upgrade = new SqlCommand(string.Format(CultureInfo.InvariantCulture, statement, quoted), connection, transaction);
-                await upgrade.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            }
-
-            await using var mark = new SqlCommand($"UPDATE {quoted}.[meta] SET [value] = '4' WHERE [key] = 'schema_version'", connection, transaction);
-            await mark.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
-
-        string epoch;
-        await using (var readEpoch = new SqlCommand($"SELECT [value] FROM {quoted}.[meta] WHERE [key] = 'epoch'", connection, transaction))
-        {
-            epoch = (string)(await readEpoch.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
-        }
-
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return epoch;
+        await using var read = Command($"SELECT [value] FROM {quoted}.[meta] WHERE [key] = 'schema_version'", connection, transaction);
+        return int.Parse((string)(await read.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!, CultureInfo.InvariantCulture);
     }
+
+    private static async Task<int> MarkAsync(SqlConnection connection, SqlTransaction transaction, string quoted, int version, CancellationToken cancellationToken)
+    {
+        await ExecuteAsync(connection, transaction, string.Create(CultureInfo.InvariantCulture, $"UPDATE {quoted}.[meta] SET [value] = '{version}' WHERE [key] = 'schema_version'"), cancellationToken).ConfigureAwait(false);
+        return version;
+    }
+
+    private static async Task ExecuteAsync(SqlConnection connection, SqlTransaction transaction, string sql, CancellationToken cancellationToken)
+    {
+        await using var command = Command(sql, connection, transaction);
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    // A schema statement: no client-side timeout (SqlClient's default is 30 seconds), since an upgrade may rewrite tables.
+    private static SqlCommand Command(string sql, SqlConnection connection, SqlTransaction? transaction) =>
+        new(sql, connection, transaction) { CommandTimeout = 0 };
 
     public static string NewEpoch() => $"mssql-{Guid.NewGuid():N}";
 

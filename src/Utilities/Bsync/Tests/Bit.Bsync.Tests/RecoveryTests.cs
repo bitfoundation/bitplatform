@@ -242,6 +242,52 @@ public sealed class RecoveryTests(TestContext output) : IDisposable
         AssertEx.All(await rebuilt.QueryAsync(), n => Assert.AreEqual(300, n.Title.Length));
     }
 
+    [TestMethod(DisplayName = "I01: damaged metadata pages do not stop the record scan; pending edits are still salvaged")]
+    public async Task RebuildDamagedMetadata()
+    {
+        var store = await _database.OpenAsync();
+        await store.UpdateAsync(Enumerable.Range(0, 5)
+            .Select(i => new BsyncRecordUpdate<Note>($"n{i}", _ => new BsyncRecord<Note>(new Note { Id = $"n{i}", Title = $"t{i}" }, null, true) { LocalRevision = 1 }))
+            .ToList());
+        await CheckpointAsync();
+        long pageSize;
+        var metaPages = new List<long>();
+        await using (var connection = new SqliteConnection($"Data Source={_database.Path};Pooling=False"))
+        {
+            await connection.OpenAsync();
+            await using var size = connection.CreateCommand();
+            size.CommandText = "PRAGMA page_size";
+            pageSize = (long)(await size.ExecuteScalarAsync())!;
+            await using var roots = connection.CreateCommand();
+            roots.CommandText = "SELECT rootpage FROM sqlite_master WHERE tbl_name = 'bs_meta' AND rootpage > 0";
+            await using var reader = await roots.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                metaPages.Add(reader.GetInt64(0));
+            }
+        }
+
+        BsyncSqliteStorePool.Release(_database.Path);
+        Assert.IsNotEmpty(metaPages);
+        await using (var file = File.OpenWrite(_database.Path))
+        {
+            foreach (var page in metaPages)
+            {
+                file.Position = (page - 1) * pageSize;
+                file.Write(Enumerable.Repeat((byte)0xA5, (int)pageSize).ToArray());
+            }
+        }
+
+        var report = await BsyncSqliteStoreRecovery.RebuildAsync(_database.Path);
+
+        output.WriteLine($"read error: {report.ReadError}");
+        Assert.AreEqual(5, report.SalvagedRecords);
+        Assert.IsFalse(report.Complete);
+        var rebuilt = await _database.OpenAsync();
+        Assert.AreEqual(5, await rebuilt.CountDirtyAsync());
+        Assert.AreSequenceEqual(["t0", "t1", "t2", "t3", "t4"], (await rebuilt.QueryAsync()).OrderBy(n => n.Id, StringComparer.Ordinal).Select(n => n.Title));
+    }
+
     [TestMethod(DisplayName = "I01: a readable but damaged row is skipped and reported; the rebuilt store reads every record it has")]
     public async Task RebuildSkipsDamagedRows()
     {

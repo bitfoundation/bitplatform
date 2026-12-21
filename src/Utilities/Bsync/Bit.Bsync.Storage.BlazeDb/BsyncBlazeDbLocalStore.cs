@@ -42,7 +42,7 @@ public sealed class BsyncBlazeDbLocalStore<TDocument> : IBsyncReplicaStore<TDocu
     private readonly IReadOnlyList<BsyncIndex<TDocument>> _indexes;
     private readonly string _indexSignature;
     private readonly BsyncBlazeDbDurability _durability;
-    private readonly Func<BsyncBlazeDbChangeSet, CancellationToken, Task<bool>>? _forward;
+    private readonly List<BsyncBlazeDbChangeSet>? _capture;
     private bool _disposed;
 
     // Environment.TickCount64 of the last rebuild started by PrepareIndexAsync (P11); long.MinValue for none.
@@ -53,7 +53,7 @@ public sealed class BsyncBlazeDbLocalStore<TDocument> : IBsyncReplicaStore<TDocu
         _tables = tables;
         _collection = options.Collection;
         _durability = options.Durability;
-        _forward = options.Forward;
+        _capture = options.Capture;
         _typeInfo = typeInfo;
         _indexes = indexes;
         _indexSignature = BsyncLocalStoreIndexing.Signature(indexes);
@@ -94,7 +94,7 @@ public sealed class BsyncBlazeDbLocalStore<TDocument> : IBsyncReplicaStore<TDocu
             throw new ArgumentException("The collection name must be a valid identifier.", nameof(options));
         }
 
-        if (options.Database.IsReadOnly)
+        if (options.Database.IsReadOnly && options.Capture is null)
         {
             throw new BsyncLocalStoreUnavailableException("blocked", "The BlazeDb database is a read-only replica; a Bsync replica needs the writer's database.");
         }
@@ -612,7 +612,7 @@ public sealed class BsyncBlazeDbLocalStore<TDocument> : IBsyncReplicaStore<TDocu
     private async Task<T> ReadAsync<T>(Func<T> read, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        await _tables.Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await EnterAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             return read();
@@ -622,6 +622,18 @@ public sealed class BsyncBlazeDbLocalStore<TDocument> : IBsyncReplicaStore<TDocu
             throw Closed(error);
         }
         finally
+        {
+            Leave();
+        }
+    }
+
+    /// <summary>Takes the database's turn, unless the caller holds it for this store (<see cref="BsyncBlazeDbLocalStoreOptions.Capture"/>).</summary>
+    private Task EnterAsync(CancellationToken cancellationToken) =>
+        _capture is null ? _tables.Gate.WaitAsync(cancellationToken) : Task.CompletedTask;
+
+    private void Leave()
+    {
+        if (_capture is null)
         {
             _tables.Gate.Release();
         }
@@ -634,7 +646,7 @@ public sealed class BsyncBlazeDbLocalStore<TDocument> : IBsyncReplicaStore<TDocu
     private async Task<T> WriteAsync<T>(Func<BsyncBlazeDbUndo, T> write, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        await _tables.Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await EnterAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -649,9 +661,11 @@ public sealed class BsyncBlazeDbLocalStore<TDocument> : IBsyncReplicaStore<TDocu
                 throw translated;
             }
 
-            if (_forward is { } forward)
+            if (_capture is { } capture)
             {
-                return await ForwardAsync(forward, undo, result).ConfigureAwait(false);
+                // A follower's write: the speculative transaction it joined is rolled back by the caller, who sends these rows on.
+                capture.Add(undo.ToChangeSet(_tables));
+                return result;
             }
 
             if (_durability == BsyncBlazeDbDurability.Flushed && !undo.IsEmpty)
@@ -684,41 +698,8 @@ public sealed class BsyncBlazeDbLocalStore<TDocument> : IBsyncReplicaStore<TDocu
         }
         finally
         {
-            _tables.Gate.Release();
+            Leave();
         }
-    }
-
-    /// <summary>
-    /// Multi-tab mode: sends the rows the write touched on this follower's private copy to the writer tab. Rejected (a row
-    /// changed meanwhile), the write is taken back here and <see cref="BsyncBlazeDbForwardConflictException"/> asks the caller
-    /// to run it again on fresh state. Once sent, the answer is awaited even if the caller cancels: the writer may apply it.
-    /// </summary>
-    private async Task<T> ForwardAsync<T>(Func<BsyncBlazeDbChangeSet, CancellationToken, Task<bool>> forward, BsyncBlazeDbUndo undo, T result)
-    {
-        var changes = undo.ToChangeSet(_tables);
-        if (changes.Changes.Length == 0)
-        {
-            return result;
-        }
-
-        bool applied;
-        try
-        {
-            applied = await forward(changes, CancellationToken.None).ConfigureAwait(false);
-        }
-        catch
-        {
-            _tables.Database.RunInTransaction(() => undo.Revert(_tables));
-            throw;
-        }
-
-        if (!applied)
-        {
-            _tables.Database.RunInTransaction(() => undo.Revert(_tables));
-            throw new BsyncBlazeDbForwardConflictException();
-        }
-
-        return result;
     }
 
     /// <summary>The store's own exception for a failure of BlazeDb, or null for anything else (a transform's own exception).</summary>
@@ -790,6 +771,7 @@ public sealed class BsyncBlazeDbLocalStore<TDocument> : IBsyncReplicaStore<TDocu
             ConflictServerVersion = record.Conflict?.ServerVersion,
             ConflictLocal = record.Conflict is { } local ? Json(local.Local) : null,
             ConflictBase = record.Conflict?.Base is { } conflictBase ? Json(conflictBase) : null,
+            ConflictEarlier = record.Conflict is { Earlier.Count: > 0 } earlier ? $"[{string.Join(',', earlier.Earlier.Select(Json))}]" : null,
             GroupId = record.Group?.Id,
             GroupMembers = record.Group is { } group ? JsonSerializer.Serialize(group.Members.ToArray(), BsyncBlazeDbJson.Default.StringArray) : null,
         };
@@ -825,13 +807,22 @@ public sealed class BsyncBlazeDbLocalStore<TDocument> : IBsyncReplicaStore<TDocu
             MissingAfterReset = row.Missing,
             Conflict = row.ConflictServer is null
                 ? null
-                : new BsyncConflict<TDocument>(Copy(row.ConflictServer), row.ConflictServerVersion ?? 0, Copy(row.ConflictLocal!), row.ConflictBase is null ? null : Copy(row.ConflictBase)),
+                : new BsyncConflict<TDocument>(Copy(row.ConflictServer), row.ConflictServerVersion ?? 0, Copy(row.ConflictLocal!), row.ConflictBase is null ? null : Copy(row.ConflictBase))
+                {
+                    Earlier = row.ConflictEarlier is null ? [] : DeserializeAll(row.ConflictEarlier),
+                },
             Group = row.GroupId is null ? null : new BsyncGroup(row.GroupId, JsonSerializer.Deserialize(row.GroupMembers ?? "[]", BsyncBlazeDbJson.Default.StringArray)!),
         };
     }
 
     private TDocument Deserialize(string json) =>
         JsonSerializer.Deserialize(json, _typeInfo) ?? throw new InvalidDataException("A stored document deserialized to null.");
+
+    private TDocument[] DeserializeAll(string array)
+    {
+        using var documents = JsonDocument.Parse(array);
+        return [.. documents.RootElement.EnumerateArray().Select(document => Deserialize(document.GetRawText()))];
+    }
 
     private static BsyncHlcTimestamp Max(BsyncHlcTimestamp a, BsyncHlcTimestamp b) => a >= b ? a : b;
 

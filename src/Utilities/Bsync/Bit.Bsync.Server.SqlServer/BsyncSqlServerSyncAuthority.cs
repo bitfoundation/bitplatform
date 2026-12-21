@@ -38,6 +38,11 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
     private const string OperationSavepoint = "bs_op";
     private const string GroupSavepoint = "bs_group";
 
+    // The most rows a retention statement deletes from one table. SQL Server escalates a statement holding about 5,000
+    // locks on one table to a table lock, which would block every feed's pushes and pulls until the purge ends; each batch
+    // commits on its own (a delete also locks the rows' entries of the table's secondary index).
+    private const int PurgeBatchSize = 1000;
+
     private readonly BsyncSqlServerSyncAuthorityOptions<TDocument> _options;
     private readonly string _schema;
     private readonly IBsyncPhysicalClock _physical;
@@ -150,6 +155,12 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
 
     /// <inheritdoc />
     public string? HintPrincipal(BsyncCallContext caller) => _principalKey?.Invoke(caller);
+
+    /// <inheritdoc />
+    public IReadOnlyCollection<string>? HintPrincipals(BsyncCallContext caller, IReadOnlyCollection<BsyncSubscription> subscriptions) => _options.Rules?.ResolveHints(caller, subscriptions);
+
+    /// <inheritdoc />
+    public bool HintsBypassReadFilter => _options.CanRead is not null && _options.PrincipalKey is null && _options.Rules is null;
 
     private void Raise(BsyncAuthorityCommit commit)
     {
@@ -518,74 +529,214 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
     /// horizon (reset reason <c>expired</c> for older checkpoints; <c>base-expired</c> for edits based on purged documents).
     /// </summary>
     /// <returns>The number of tombstones removed.</returns>
-    public Task<int> PurgeTombstonesAsync(string scope, long throughVersion, CancellationToken cancellationToken = default)
+    /// <remarks>
+    /// Purges in batches of at most 1,000 rows per table, each in a transaction of its own that holds the feed's lock and
+    /// raises the horizon over what it removed, so a large purge delays the feed's pushes by one batch at a time and never
+    /// locks a whole table.
+    /// </remarks>
+    public async Task<int> PurgeTombstonesAsync(string scope, long throughVersion, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        return InTransactionAsync(
+
+        // Tombstones first, in version order: each batch continues after the last version the previous one removed, so
+        // the documents kept below it are read once, not once per batch.
+        var total = 0;
+        long after = 0;
+        long through;
+        while (true)
+        {
+            var (removed, last, horizon) = await PurgeBatchAsync(
+                scope,
+                $"""
+                DECLARE @through bigint = CASE WHEN @requested < @sequence THEN @requested ELSE @sequence END;
+                DECLARE @gone TABLE ([version] bigint NOT NULL);
+                WITH [batch] AS (
+                    SELECT TOP (@batch) [version] FROM {_schema}.[documents]
+                    WHERE [feed_id] = @feed AND [deleted] = 1 AND [version] > @after AND [version] <= @through
+                    ORDER BY [version])
+                DELETE FROM [batch] OUTPUT deleted.[version] INTO @gone;
+                UPDATE {_schema}.[feeds] SET [purged_through] = CASE WHEN [purged_through] > @through THEN [purged_through] ELSE @through END
+                WHERE [feed_id] = @feed;
+                SELECT COUNT(*), ISNULL(MAX([version]), 0), @through FROM @gone;
+                """,
+                command =>
+                {
+                    command.Parameters.Add("@requested", SqlDbType.BigInt).Value = throughVersion;
+                    command.Parameters.Add("@after", SqlDbType.BigInt).Value = after;
+                },
+                reader => (reader.GetInt32(0), reader.GetInt64(1), reader.GetInt64(2)),
+                cancellationToken).ConfigureAwait(false) ?? (-1, 0L, 0L);
+            if (removed < 0)
+            {
+                return total;
+            }
+
+            total += removed;
+            (after, through) = (last, horizon);
+            if (removed < PurgeBatchSize)
+            {
+                break;
+            }
+        }
+
+        // Then, once, rows of purged documents and revocations no checkpoint at or above the new horizon can still need
+        // (P5), in key order, each batch continuing after the last row the previous one removed.
+        var principal = Array.Empty<byte>();
+        long version = -1;
+        while (true)
+        {
+            var (compacted, lastPrincipal, lastVersion) = await PurgeBatchAsync(
+                scope,
+                $"""
+                DECLARE @gone TABLE ([principal_key] varbinary(512) NOT NULL, [version] bigint NOT NULL);
+                WITH [batch] AS (
+                    SELECT TOP (@batch) a.[principal_key], a.[version] FROM {_schema}.[document_access] a
+                    WHERE a.[feed_id] = @feed AND (a.[principal_key] > @principal OR (a.[principal_key] = @principal AND a.[version] > @version))
+                      AND ((a.[granted] = 0 AND a.[version] <= @through)
+                        OR NOT EXISTS (SELECT 1 FROM {_schema}.[documents] d WHERE d.[feed_id] = a.[feed_id] AND d.[id_key] = a.[id_key]))
+                    ORDER BY a.[principal_key], a.[version])
+                DELETE FROM [batch] OUTPUT deleted.[principal_key], deleted.[version] INTO @gone;
+                SELECT TOP (1) (SELECT COUNT(*) FROM @gone), [principal_key], [version] FROM @gone ORDER BY [principal_key] DESC, [version] DESC;
+                """,
+                command =>
+                {
+                    command.Parameters.Add("@through", SqlDbType.BigInt).Value = through;
+                    command.Parameters.Add("@principal", SqlDbType.VarBinary, 512).Value = principal;
+                    command.Parameters.Add("@version", SqlDbType.BigInt).Value = version;
+                },
+                reader => (reader.GetInt32(0), (byte[])reader[1], reader.GetInt64(2)),
+                cancellationToken).ConfigureAwait(false) ?? (0, [], 0L);
+            if (compacted < PurgeBatchSize)
+            {
+                return total;
+            }
+
+            (principal, version) = (lastPrincipal, lastVersion);
+        }
+    }
+
+    // Runs one purge batch in a transaction of its own that holds the feed's lock (@feed and @sequence are set before
+    // sql runs); default when the scope has no feed or sql selects no row.
+    private Task<T?> PurgeBatchAsync<T>(string scope, string sql, Action<SqlCommand> parameters, Func<SqlDataReader, T> read, CancellationToken cancellationToken)
+        where T : struct =>
+        InTransactionAsync<T?>(
             null,
             async (connection, transaction) =>
             {
                 await using var command = Command(
                     $"""
-                    DECLARE @feed int, @sequence bigint;
+                    DECLARE @feed bigint, @sequence bigint;
                     SELECT @feed = [feed_id], @sequence = [sequence] FROM {_schema}.[feeds] WITH (UPDLOCK, HOLDLOCK, ROWLOCK)
                     WHERE [collection_key] = @collection AND [scope_key] = @scope;
-                    IF @feed IS NULL
-                        SELECT 0;
-                    ELSE
+                    IF @feed IS NOT NULL
                     BEGIN
-                        DECLARE @through bigint = CASE WHEN @requested < @sequence THEN @requested ELSE @sequence END;
-                        DELETE FROM {_schema}.[documents] WHERE [feed_id] = @feed AND [deleted] = 1 AND [version] <= @through;
-                        DECLARE @removed int = @@ROWCOUNT;
-                        -- Rows of purged documents, and revocations no checkpoint at or above the new horizon can still need (P5).
-                        DELETE a FROM {_schema}.[document_access] a
-                        WHERE a.[feed_id] = @feed AND ((a.[granted] = 0 AND a.[version] <= @through)
-                            OR NOT EXISTS (SELECT 1 FROM {_schema}.[documents] d WHERE d.[feed_id] = a.[feed_id] AND d.[id_key] = a.[id_key]));
-                        UPDATE {_schema}.[feeds] SET [purged_through] = CASE WHEN [purged_through] > @through THEN [purged_through] ELSE @through END
-                        WHERE [feed_id] = @feed;
-                        SELECT @removed;
+                    {sql}
                     END
                     """,
                     connection,
                     transaction);
                 AddFeedKey(command, scope);
-                command.Parameters.Add("@requested", SqlDbType.BigInt).Value = throughVersion;
-                return (int)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
+                command.Parameters.Add("@batch", SqlDbType.Int).Value = PurgeBatchSize;
+                parameters(command);
+                await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+                return await reader.ReadAsync(cancellationToken).ConfigureAwait(false) ? read(reader) : null;
             },
             cancellationToken);
+
+    /// <summary>
+    /// Runs <paramref name="sql"/>, a <c>DELETE TOP (@batch)</c>, until it removes fewer than <see cref="PurgeBatchSize"/>
+    /// rows, each statement committing on its own.
+    /// </summary>
+    /// <returns>The number of rows removed.</returns>
+    private async Task<int> DeleteInBatchesAsync(string sql, Action<SqlCommand> parameters, CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        var total = 0;
+        while (true)
+        {
+            await using var command = Command(sql, connection, null);
+            parameters(command);
+            command.Parameters.Add("@batch", SqlDbType.Int).Value = PurgeBatchSize;
+            var removed = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            total += removed;
+            if (removed < PurgeBatchSize)
+            {
+                return total;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Runs <paramref name="sql"/>, a delete of at most <c>@batch</c> rows that selects how many it removed and the
+    /// position to continue from (<c>@position</c>, starting at <paramref name="start"/>), until it removes fewer than
+    /// <see cref="PurgeBatchSize"/>, each statement committing on its own.
+    /// </summary>
+    /// <returns>The number of rows removed.</returns>
+    private async Task<int> DeleteInBatchesAsync(string sql, Action<SqlCommand> parameters, SqlDbType position, object start, CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        var total = 0;
+        var from = start;
+        while (true)
+        {
+            await using var command = Command(sql, connection, null);
+            parameters(command);
+            command.Parameters.Add("@batch", SqlDbType.Int).Value = PurgeBatchSize;
+            command.Parameters.Add("@position", position).Value = from;
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+            var removed = reader.GetInt32(0);
+            total += removed;
+            if (removed < PurgeBatchSize)
+            {
+                return total;
+            }
+
+            from = reader.GetValue(1);
+        }
     }
 
     /// <summary>Removes receipts of operations of <paramref name="scope"/> accepted at or below <paramref name="throughVersion"/>.</summary>
     /// <remarks>Keep receipts longer than any replica may stay offline; see docs/guide.md#disaster-recovery-and-stuck-replicas.</remarks>
     /// <returns>The number of receipts removed.</returns>
-    public async Task<int> PurgeReceiptsAsync(string scope, long throughVersion, CancellationToken cancellationToken = default)
+    public Task<int> PurgeReceiptsAsync(string scope, long throughVersion, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
-        await using var command = Command(
+        return DeleteInBatchesAsync(
             $"""
-            DELETE r FROM {_schema}.[receipts] r JOIN {_schema}.[feeds] f ON f.[feed_id] = r.[feed_id]
+            DELETE TOP (@batch) r FROM {_schema}.[receipts] r JOIN {_schema}.[feeds] f ON f.[feed_id] = r.[feed_id]
             WHERE f.[collection_key] = @collection AND f.[scope_key] = @scope AND r.[kind] = 0 AND r.[version] <= @through
             """,
-            connection,
-            null);
-        AddFeedKey(command, scope);
-        command.Parameters.Add("@through", SqlDbType.BigInt).Value = throughVersion;
-        return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            command =>
+            {
+                AddFeedKey(command, scope);
+                command.Parameters.Add("@through", SqlDbType.BigInt).Value = throughVersion;
+            },
+            cancellationToken);
     }
 
     /// <inheritdoc />
-    public async Task<int> PurgeReceiptsOlderThanAsync(DateTimeOffset cutoff, CancellationToken cancellationToken = default)
-    {
-        await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
-        await using var command = Command(
-            $"DELETE r FROM {_schema}.[receipts] r JOIN {_schema}.[feeds] f ON f.[feed_id] = r.[feed_id] WHERE f.[collection_key] = @collection AND r.[created_at] < @cutoff",
-            connection,
-            null);
-        command.Parameters.Add("@collection", SqlDbType.VarBinary, 512).Value = _collectionKey;
-        command.Parameters.Add("@cutoff", SqlDbType.DateTime2).Value = cutoff.UtcDateTime;
-        return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-    }
+    public Task<int> PurgeReceiptsOlderThanAsync(DateTimeOffset cutoff, CancellationToken cancellationToken = default) =>
+        // In age order, each batch continuing from the age the previous one ended at, so receipts of other collections
+        // in the range are passed once, not once per batch.
+        DeleteInBatchesAsync(
+            $"""
+            DECLARE @gone TABLE ([created_at] datetime2(3) NOT NULL);
+            DELETE r OUTPUT deleted.[created_at] INTO @gone
+            FROM {_schema}.[receipts] r
+            JOIN (SELECT TOP (@batch) o.[feed_id], o.[operation_key] FROM {_schema}.[receipts] o JOIN {_schema}.[feeds] f ON f.[feed_id] = o.[feed_id]
+                  WHERE f.[collection_key] = @collection AND o.[created_at] < @cutoff AND o.[created_at] >= @position
+                  ORDER BY o.[created_at]) b ON b.[feed_id] = r.[feed_id] AND b.[operation_key] = r.[operation_key];
+            SELECT COUNT(*), MAX([created_at]) FROM @gone;
+            """,
+            command =>
+            {
+                command.Parameters.Add("@collection", SqlDbType.VarBinary, 512).Value = _collectionKey;
+                command.Parameters.Add("@cutoff", SqlDbType.DateTime2).Value = cutoff.UtcDateTime;
+            },
+            SqlDbType.DateTime2,
+            DateTime.MinValue,
+            cancellationToken);
 
     /// <inheritdoc />
     public async Task RecordHeadsAsync(DateTimeOffset at, CancellationToken cancellationToken = default)
@@ -630,22 +781,29 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
     }
 
     /// <inheritdoc />
-    public async Task PruneHeadSamplesAsync(DateTimeOffset before, CancellationToken cancellationToken = default)
-    {
-        // Keep the newest sample at or before the cutoff of each feed: it is still the answer for that cutoff.
-        await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
-        await using var command = Command(
+    public Task PruneHeadSamplesAsync(DateTimeOffset before, CancellationToken cancellationToken = default) =>
+        // Keep the newest sample at or before the cutoff of each feed: it is still the answer for that cutoff. Feed by
+        // feed, each batch continuing from the feed the previous one ended in.
+        DeleteInBatchesAsync(
             $"""
-            DELETE h FROM {_schema}.[head_samples] h JOIN {_schema}.[feeds] f ON f.[feed_id] = h.[feed_id]
-            WHERE f.[collection_key] = @collection AND h.[recorded_at] < @before
-              AND h.[recorded_at] < (SELECT MAX(k.[recorded_at]) FROM {_schema}.[head_samples] k WHERE k.[feed_id] = h.[feed_id] AND k.[recorded_at] <= @before)
+            DECLARE @gone TABLE ([feed_id] bigint NOT NULL);
+            WITH [batch] AS (
+                SELECT TOP (@batch) h.[feed_id] FROM {_schema}.[head_samples] h
+                WHERE h.[feed_id] >= @position AND h.[recorded_at] < @before
+                  AND h.[feed_id] IN (SELECT f.[feed_id] FROM {_schema}.[feeds] f WHERE f.[collection_key] = @collection)
+                  AND h.[recorded_at] < (SELECT MAX(k.[recorded_at]) FROM {_schema}.[head_samples] k WHERE k.[feed_id] = h.[feed_id] AND k.[recorded_at] <= @before)
+                ORDER BY h.[feed_id], h.[recorded_at])
+            DELETE FROM [batch] OUTPUT deleted.[feed_id] INTO @gone;
+            SELECT COUNT(*), MAX([feed_id]) FROM @gone;
             """,
-            connection,
-            null);
-        command.Parameters.Add("@collection", SqlDbType.VarBinary, 512).Value = _collectionKey;
-        command.Parameters.Add("@before", SqlDbType.DateTime2).Value = before.UtcDateTime;
-        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-    }
+            command =>
+            {
+                command.Parameters.Add("@collection", SqlDbType.VarBinary, 512).Value = _collectionKey;
+                command.Parameters.Add("@before", SqlDbType.DateTime2).Value = before.UtcDateTime;
+            },
+            SqlDbType.BigInt,
+            0L,
+            cancellationToken);
 
     /// <inheritdoc />
     public async Task<IAsyncDisposable?> TryAcquireRetentionLeaseAsync(CancellationToken cancellationToken = default)
@@ -1069,7 +1227,7 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
-        (state.Feed, state.Sequence, state.PurgedThrough) = (reader.GetInt32(0), reader.GetInt64(1), reader.GetInt64(2));
+        (state.Feed, state.Sequence, state.PurgedThrough) = (reader.GetInt64(0), reader.GetInt64(1), reader.GetInt64(2));
 
         await reader.NextResultAsync(cancellationToken).ConfigureAwait(false);
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
@@ -1219,7 +1377,7 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
 
         if (invalid is { } error)
         {
-            return BsyncPushOutcome<TDocument>.Rejected(opId, error);
+            return BsyncOperationFailures.Checked(BsyncPushOutcome<TDocument>.Rejected(opId, error));
         }
 
         if (current is not null && operation.BaseVersion != current.Version)
@@ -1271,11 +1429,11 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
 
                 case BsyncWriteDecisionKind.Reject:
                     write.Transaction.Rollback(OperationSavepoint);
-                    return BsyncPushOutcome<TDocument>.Rejected(opId, decision.ErrorCode!, decision.Message) with { Arguments = decision.Arguments };
+                    return BsyncOperationFailures.Checked(BsyncPushOutcome<TDocument>.Rejected(opId, decision.ErrorCode!, decision.Message) with { Arguments = decision.Arguments });
 
                 default:
                     write.Transaction.Rollback(OperationSavepoint);
-                    return BsyncPushOutcome<TDocument>.RetryLater(opId, decision.ErrorCode!, decision.Message);
+                    return BsyncOperationFailures.Checked(BsyncPushOutcome<TDocument>.RetryLater(opId, decision.ErrorCode!, decision.Message));
             }
         }
 
@@ -1343,7 +1501,7 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
         }
     }
 
-    private async Task WriteAsync(SqlConnection connection, SqlTransaction transaction, bool callerOwned, int feed, WriteBatch batch, CancellationToken cancellationToken)
+    private async Task WriteAsync(SqlConnection connection, SqlTransaction transaction, bool callerOwned, long feed, WriteBatch batch, CancellationToken cancellationToken)
     {
         var sql = new StringBuilder();
         if (batch.Documents.Count > 0)
@@ -1390,7 +1548,7 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
         }
 
         await using var command = Command(sql.ToString(), connection, transaction);
-        command.Parameters.Add("@feed", SqlDbType.Int).Value = feed;
+        command.Parameters.Add("@feed", SqlDbType.BigInt).Value = feed;
         command.Parameters.Add("@sequence", SqlDbType.BigInt).Value = batch.Sequence;
         if (batch.Documents.Count > 0)
         {
@@ -1593,7 +1751,7 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
     private async Task<StoredJson?> ReadOneAsync(WriteScope write, string id, CancellationToken cancellationToken)
     {
         await using var read = Command($"SELECT [deleted], [document] FROM {_schema}.[documents] WHERE [feed_id] = @feed AND [id_key] = @id", write.Connection, write.Transaction);
-        read.Parameters.Add("@feed", SqlDbType.Int).Value = write.Feed;
+        read.Parameters.Add("@feed", SqlDbType.BigInt).Value = write.Feed;
         read.Parameters.Add("@id", SqlDbType.VarBinary, 512).Value = Key(id);
         await using var reader = await read.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         return await reader.ReadAsync(cancellationToken).ConfigureAwait(false) ? new StoredJson(reader.GetBoolean(0), reader.GetString(1)) : null;
@@ -1602,7 +1760,7 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
     private async Task<Dictionary<string, StoredJson>> ReadFeedAsync(WriteScope write, CancellationToken cancellationToken)
     {
         await using var read = Command($"SELECT [id], [deleted], [document] FROM {_schema}.[documents] WHERE [feed_id] = @feed", write.Connection, write.Transaction);
-        read.Parameters.Add("@feed", SqlDbType.Int).Value = write.Feed;
+        read.Parameters.Add("@feed", SqlDbType.BigInt).Value = write.Feed;
         var stored = new Dictionary<string, StoredJson>(StringComparer.Ordinal);
         await using var reader = await read.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
@@ -1622,7 +1780,7 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
                 : $"INSERT INTO {_schema}.[documents] ([feed_id], [id_key], [id], [version], [deleted], [document]) VALUES (@feed, @id, @name, @version, @deleted, @document)",
             write.Connection,
             write.Transaction);
-        store.Parameters.Add("@feed", SqlDbType.Int).Value = write.Feed;
+        store.Parameters.Add("@feed", SqlDbType.BigInt).Value = write.Feed;
         store.Parameters.Add("@id", SqlDbType.VarBinary, 512).Value = Key(id);
         store.Parameters.Add("@name", SqlDbType.NVarChar, 256).Value = id;
         store.Parameters.Add("@version", SqlDbType.BigInt).Value = version;
@@ -1652,7 +1810,7 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
         }
 
         await using var command = Command(AccessSql, write.Connection, write.Transaction);
-        command.Parameters.Add("@feed", SqlDbType.Int).Value = write.Feed;
+        command.Parameters.Add("@feed", SqlDbType.BigInt).Value = write.Feed;
         AddAccessTable(command, batch.Access);
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
@@ -1663,7 +1821,7 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
             $"SELECT [principal_key] FROM {_schema}.[document_access] WHERE [feed_id] = @feed AND [id_key] = @id AND [granted] = 1",
             write.Connection,
             write.Transaction);
-        read.Parameters.Add("@feed", SqlDbType.Int).Value = write.Feed;
+        read.Parameters.Add("@feed", SqlDbType.BigInt).Value = write.Feed;
         read.Parameters.Add("@id", SqlDbType.VarBinary, 512).Value = Key(id);
         var granted = new HashSet<string>(StringComparer.Ordinal);
         await using var reader = await read.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
@@ -1679,7 +1837,33 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
     /// ADR-015: reads the caller's access rows in version order (full pages; cost follows what the caller can see). Revoked
     /// rows become removals for replicas that asked for them; others must resnapshot (<c>scope-changed</c>).
     /// </summary>
+    /// <remarks>
+    /// Under locking READ COMMITTED the statement reads an access row and then its document, which a write can change in
+    /// between (it writes the document first, then the access rows): the document is then newer than the row, and the row
+    /// may no longer grant it. Such a row ends the page before it (the newer access rows hold the document); when it is
+    /// the page's first row the read is repeated, so a page that reports more always advances.
+    /// </remarks>
     private async Task<BsyncPullResult<TDocument>> PullMembershipAsync(SqlConnection connection, BsyncCallContext context, BsyncPullRequest request, string? key, BsyncFeedPosition requested, bool leaving, int limit, HashSet<string>? others, CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            if (await PullMembershipPageAsync(connection, context, request, key, requested, leaving, limit, others, cancellationToken).ConfigureAwait(false) is { } page)
+            {
+                return page;
+            }
+
+            if (attempt == MembershipReadAttempts)
+            {
+                throw new BsyncTransportException(BsyncErrorCodes.Unavailable, "The caller's documents kept changing while they were read.", isTransient: true);
+            }
+        }
+    }
+
+    // How often a membership page is read again when its first document changed after its access row was read.
+    private const int MembershipReadAttempts = 5;
+
+    // Null when the first row's document changed after its access row was read.
+    private async Task<BsyncPullResult<TDocument>?> PullMembershipPageAsync(SqlConnection connection, BsyncCallContext context, BsyncPullRequest request, string? key, BsyncFeedPosition requested, bool leaving, int limit, HashSet<string>? others, CancellationToken cancellationToken)
     {
         // C1: a document still held by another subscription of the replica is not removed; leaving a subscription
         // evicts what only it held.
@@ -1766,6 +1950,19 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
                 continue;
             }
 
+            if (!leaving && row.Granted && row.DocumentVersion is { } stored && stored != row.Version)
+            {
+                // The document changed after this access row was read (see the remarks): end the page before it.
+                if (i == 0)
+                {
+                    return null;
+                }
+
+                raw.RemoveRange(i, raw.Count - i);
+                hasMore = true;
+                break;
+            }
+
             if (leaving)
             {
                 // Revoked rows too: a document that moved out of the subscription while the replica was away may still be
@@ -1775,17 +1972,17 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
                     removals.Add(row.Id);
                 }
             }
-            else if (row.Granted && row.Json is not null)
+            else if (row.Granted && row.Json is not null && Deserialize(row.Json) is var document && (_options.CanRead?.Invoke(context, document) ?? true))
             {
-                var document = Deserialize(row.Json);
-                if (_options.CanRead?.Invoke(context, document) ?? true)
-                {
-                    changes.Add(new BsyncRemoteChange<TDocument>(document, row.DocumentVersion!.Value));
-                }
+                changes.Add(new BsyncRemoteChange<TDocument>(document, row.DocumentVersion!.Value));
             }
             else if (!row.Granted && from.MayHold(row.Version) && !row.Elsewhere)
             {
-                // A snapshot never needs a removal for a row revoked before it began: the replica never got that document.
+                // Revoked: the document left the caller's view, and a replica that holds it must drop it, unless another
+                // subscription still holds it. A snapshot never needs a removal for a row revoked before it began: the replica
+                // never got that document. A row that still grants the document but that CanRead refuses is skipped
+                // without a word: the authority cannot tell whether the caller ever held it, so a removal could reveal the id
+                // of a document it never saw. With membership, CanRead must not depend on content that changes (ADR-015).
                 if (!acceptsRemovals)
                 {
                     throw new BsyncResetRequiredException("A document left this caller's view.", BsyncResetReasons.ScopeChanged);
@@ -1813,16 +2010,16 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
         };
     }
 
-    private async Task AdvanceAsync(SqlConnection connection, SqlTransaction transaction, int feed, long sequence, CancellationToken cancellationToken)
+    private async Task AdvanceAsync(SqlConnection connection, SqlTransaction transaction, long feed, long sequence, CancellationToken cancellationToken)
     {
         await using var advance = Command($"UPDATE {_schema}.[feeds] SET [sequence] = @sequence WHERE [feed_id] = @feed", connection, transaction);
         advance.Parameters.Add("@sequence", SqlDbType.BigInt).Value = sequence;
-        advance.Parameters.Add("@feed", SqlDbType.Int).Value = feed;
+        advance.Parameters.Add("@feed", SqlDbType.BigInt).Value = feed;
         await advance.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Locks the caller's feed row for the rest of the transaction, creating it (at the version floor) if needed.</summary>
-    private async Task<(int Feed, long Sequence, long PurgedThrough)> LockFeedAsync(SqlConnection connection, SqlTransaction transaction, string scope, CancellationToken cancellationToken)
+    private async Task<(long Feed, long Sequence, long PurgedThrough)> LockFeedAsync(SqlConnection connection, SqlTransaction transaction, string scope, CancellationToken cancellationToken)
     {
         await using var command = Command(LockFeedSql, connection, transaction);
         AddFeedKey(command, scope);
@@ -1830,13 +2027,13 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
         command.Parameters.Add("@scopeName", SqlDbType.NVarChar, 256).Value = scope;
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
-        return (reader.GetInt32(0), reader.GetInt64(1), reader.GetInt64(2));
+        return (reader.GetInt64(0), reader.GetInt64(1), reader.GetInt64(2));
     }
 
     // Reads the feed row with UPDLOCK, HOLDLOCK (held until the transaction ends), creating it at the version floor.
     private string LockFeedSql =>
             $"""
-            DECLARE @feed int, @sequence bigint, @purged bigint;
+            DECLARE @feed bigint, @sequence bigint, @purged bigint;
             SELECT @feed = [feed_id], @sequence = [sequence], @purged = [purged_through]
             FROM {_schema}.[feeds] WITH (UPDLOCK, HOLDLOCK, ROWLOCK)
             WHERE [collection_key] = @collection AND [scope_key] = @scope;
@@ -1845,7 +2042,7 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
                 SELECT @sequence = CAST([value] AS bigint) FROM {_schema}.[meta] WHERE [key] = 'version_floor';
                 INSERT INTO {_schema}.[feeds] ([collection_key], [scope_key], [collection], [scope], [sequence], [purged_through])
                 VALUES (@collection, @scope, @collectionName, @scopeName, @sequence, 0);
-                SELECT @feed = CAST(SCOPE_IDENTITY() AS int), @purged = 0;
+                SELECT @feed = CAST(SCOPE_IDENTITY() AS bigint), @purged = 0;
             END
             SELECT @feed, @sequence, @purged;
             """;
@@ -2051,7 +2248,7 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
 
     private sealed class FeedState
     {
-        public int Feed;
+        public long Feed;
         public long Sequence;
         public long PurgedThrough;
         public Dictionary<string, StoredReceipt> Receipts { get; } = new(StringComparer.Ordinal);
@@ -2081,5 +2278,5 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
         }
     }
 
-    private sealed record WriteScope(SqlConnection Connection, SqlTransaction Transaction, BsyncCallContext Context, int Feed, long PurgedThrough, Func<long> NextVersion);
+    private sealed record WriteScope(SqlConnection Connection, SqlTransaction Transaction, BsyncCallContext Context, long Feed, long PurgedThrough, Func<long> NextVersion);
 }

@@ -43,8 +43,10 @@ public sealed class S3MultipartProtocol(IAmazonS3 s3, string bucket, string pref
     {
         var record = await metadata.ReadAsync(StateKey(id), ct) ?? throw new KeyNotFoundException("Unknown scoped multipart session.");
         var state = JsonSerializer.Deserialize(record.Payload, S3MultipartJson.Default.S3MultipartState) ?? throw new InvalidDataException("Missing multipart state.");
-        if (!ValidState(state) || state.Id != id || state.Hash != hash || state.Aborted)
-            throw new InvalidDataException("Incompatible or aborted scoped multipart session; state retained.");
+        if (!ValidState(state) || state.Id != id || state.Hash != hash)
+            throw new InvalidDataException("Incompatible scoped multipart session; state retained.");
+        // Aborted or swept: the routes answer 410 Gone and the client starts a new operation. The tombstone stays.
+        if (state.Aborted) throw new KeyNotFoundException("The scoped multipart session was aborted.");
         return state;
     }
     private async Task Save(S3MultipartState state)
@@ -88,7 +90,8 @@ public sealed class S3MultipartProtocol(IAmazonS3 s3, string bucket, string pref
         catch (AmazonS3Exception error) when (error.ErrorCode == "NoSuchUpload")
         {
             // Completion may have committed before its reply or local checkpoint. Parts were saved before completion.
-            if (!await Staged(state.Id, ct)) throw new IOException("Remote upload disappeared; session evidence retained.");
+            // Otherwise the bucket's lifecycle rule aborted it: 410 Gone, and the client starts a new operation.
+            if (!await Staged(state.Id, ct)) throw new KeyNotFoundException("The remote upload was aborted by the bucket's lifecycle rule; session evidence retained.");
             return state;
         }
         state = state with { Parts = parts.OrderBy(p => p.Number).ToArray() };
@@ -135,7 +138,8 @@ public sealed class S3MultipartProtocol(IAmazonS3 s3, string bucket, string pref
         if (state.Verified || state.UploadId is null || number < 1 || offset >= state.Size) throw new InvalidOperationException("Part is outside an active session.");
         state = state with { LastActivityUtc = DateTimeOffset.UtcNow }; await Save(state);
         var expires = state.LastActivityUtc!.Value.AddMinutes(5);
-        var url = await s3.GetPreSignedURLAsync(new GetPreSignedUrlRequest
+        var length = (int)Math.Min(PartSize, state.Size - offset);
+        var request = new GetPreSignedUrlRequest
         {
             BucketName = bucket,
             Key = ObjectKey(sessionId),
@@ -144,8 +148,11 @@ public sealed class S3MultipartProtocol(IAmazonS3 s3, string bucket, string pref
             Verb = HttpVerb.PUT,
             Expires = expires.UtcDateTime,
             Protocol = AllowHttp ? Amazon.S3.Protocol.HTTP : Amazon.S3.Protocol.HTTPS
-        });
-        return new(new Uri(url), number, offset, (int)Math.Min(PartSize, state.Size - offset));
+        };
+        // Signed, so the bucket refuses a part of any other length instead of storing it until completion rejects it.
+        request.Headers.ContentLength = length;
+        var url = await s3.GetPreSignedURLAsync(request);
+        return new(new Uri(url), number, offset, length);
     }
     public async Task<BsyncMultipartUploadSession> CompleteAsync(string sessionId, string sha256, CancellationToken cancellationToken)
     {

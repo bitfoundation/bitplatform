@@ -9,7 +9,9 @@ clients by the SQL Server authority (ADR-014):
 - **Publisher** (`POST /api/tasks`): an ordinary API endpoint writes the table with EF Core and publishes the document
   in the same transaction (`UpsertAsync(..., transaction.GetDbTransaction())`).
 - **Bearer tokens**: every sync and API request needs a JWT; the scope is its `tenant` claim. `POST /api/token` issues
-  development tokens for any user and team. Replace it with your identity provider.
+  development tokens for any user and team, so it is mapped only in the Development environment (or with
+  `Tasks:DevelopmentTokens=true`), and signs them with `Tasks:SigningKey` or else a random key of the process. Replace
+  both with your identity provider; outside Development the server refuses to start without one of them.
 - **Clients**: `Bit.Bsync.Samples.Tasks.Console` (SQLite replica, works offline) and `Bit.Bsync.Samples.Tasks.Client`
   (Blazor WebAssembly, IndexedDB replica, hosted by this server).
 
@@ -17,7 +19,7 @@ clients by the SQL Server authority (ADR-014):
 
 ```bash
 cd src/Utilities/Bsync/Samples/Tasks
-dotnet run --project Bit.Bsync.Samples.Tasks.Server --urls http://localhost:5000   # LocalDB by default
+ASPNETCORE_ENVIRONMENT=Development dotnet run --project Bit.Bsync.Samples.Tasks.Server --urls http://localhost:5000   # LocalDB by default
 dotnet run --project Bit.Bsync.Samples.Tasks.Console -- add Buy milk               # offline is fine
 dotnet run --project Bit.Bsync.Samples.Tasks.Console -- sync
 dotnet run --project Bit.Bsync.Samples.Tasks.Console -- list                       # shows "buy-milk", or "Rejected: title-required"

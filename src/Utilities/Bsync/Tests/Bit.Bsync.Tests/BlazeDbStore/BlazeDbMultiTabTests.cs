@@ -1,4 +1,5 @@
 ﻿using System.Collections.Concurrent;
+using System.Diagnostics.Metrics;
 using Bit.BlazeDb;
 using Bit.Bsync.Tests.TestSupport;
 using Microsoft.AspNetCore.Builder;
@@ -19,6 +20,9 @@ namespace Bit.Bsync.Tests.BlazeDbStore;
 public sealed class BlazeDbMultiTabTests
 {
     private static readonly BsyncCollection<Note> Notes = new("notes", NoteJsonContext.Default.Note, []);
+
+    // Set around the operations a test measures, so BlazeDb measurements of tests running in parallel are not counted.
+    private static readonly AsyncLocal<bool> Measuring = new();
 
     private static BsyncRecordUpdate<Note> Write(string id, string title, long wall = 5) =>
         new(id, _ => new BsyncRecord<Note>(new Note { Id = id, Title = title, UpdatedAt = new BsyncHlcTimestamp(wall, 0, "n") }, null, IsDirty: true) { LocalRevision = 1 });
@@ -80,6 +84,100 @@ public sealed class BlazeDbMultiTabTests
         Assert.AreEqual(2, await follower.CountDirtyAsync());
         Assert.AreEqual(await writer.GetReplicaIdentityAsync(), await follower.GetReplicaIdentityAsync(), "One replica, one identity.");
         Assert.AreEqual(0, environment.WritesBy(secondHub), "A follower never writes the database's storage.");
+    }
+
+    [TestMethod(DisplayName = "O19 E1: a follower's write copies no database, and the follower catches up by replaying only the writer's new log records")]
+    public async Task FollowerWritesWithoutCopyingTheReplica()
+    {
+        var environment = new TabEnvironment();
+        await using var first = Tab(environment);
+        await using var second = Tab(environment);
+        await using var writer = await OpenAsync(first);
+        await using var follower = await OpenAsync(second);
+        await writer.UpdateAsync([Write("untouched", "kept"), Write("edited", "before")]);
+        await Eventually(async () => (await follower.GetAsync("edited"))?.Current.Title == "before", "The follower reloads after the writer's write.");
+        var replica = follower.Database;
+        var rows = BsyncBlazeDbTables.Of(replica).Records;
+        var untouched = rows.Get(BsyncBlazeDbTables.RecordKey("notes", "untouched"))!;
+
+        // Every database BlazeDb opens - the private copy a follower's write used to run on - recovers it from storage.
+        var recoveries = 0;
+        using var listener = new MeterListener
+        {
+            InstrumentPublished = (instrument, listener) =>
+            {
+                if (instrument.Meter.Name == BlazeDbDiagnostics.MeterName && instrument.Name == "blazedb.recovery.duration")
+                {
+                    listener.EnableMeasurementEvents(instrument);
+                }
+            },
+        };
+        listener.SetMeasurementEventCallback<double>((_, _, _, _) =>
+        {
+            if (Measuring.Value)
+            {
+                Interlocked.Increment(ref recoveries);
+            }
+        });
+        listener.Start();
+        Measuring.Value = true;
+        try
+        {
+            await follower.UpdateAsync([Write("edited", "after"), Write("added", "new")]);
+        }
+        finally
+        {
+            Measuring.Value = false;
+        }
+
+        Assert.AreEqual(0, recoveries, "The follower's write ran on its replica, not on a copy opened for it.");
+        Assert.AreEqual("after", (await follower.GetAsync("edited"))!.Current.Title, "A follower reads its own write.");
+        Assert.AreEqual("new", (await follower.GetAsync("added"))!.Current.Title);
+        Assert.AreSame(replica, follower.Database);
+        Assert.AreSame(untouched, rows.Get(BsyncBlazeDbTables.RecordKey("notes", "untouched")), "The reload replayed the writer's new records; it did not rebuild the replica.");
+        Assert.AreEqual("after", (await writer.GetAsync("edited"))!.Current.Title);
+        Assert.AreEqual("new", (await writer.GetAsync("added"))!.Current.Title);
+        Assert.AreEqual(3, await follower.CountDirtyAsync());
+        Assert.IsEmpty(replica.VerifyIntegrity());
+    }
+
+    [TestMethod(DisplayName = "O19 E1: a follower's write that fails changes nothing in any tab; a collection only the follower opened is prepared through the writer")]
+    public async Task FollowerWriteThatFailsLeavesNoTrace()
+    {
+        var environment = new TabEnvironment();
+        await using var first = Tab(environment);
+        await using var second = Tab(environment);
+        await using var writer = await OpenAsync(first);
+        await using var follower = await OpenAsync(second);
+        await follower.UpdateAsync([Write("n", "kept")]);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => follower.UpdateAsync(
+        [
+            Write("other", "never"),
+            new BsyncRecordUpdate<Note>("n", _ => throw new InvalidOperationException("the transform fails")),
+        ]));
+
+        Assert.IsNull(await follower.GetAsync("other"));
+        Assert.IsNull(await writer.GetAsync("other"));
+        Assert.AreEqual("kept", (await follower.GetAsync("n"))!.Current.Title);
+        Assert.AreEqual(1, await follower.CountDirtyAsync());
+        Assert.IsEmpty(follower.Database.VerifyIntegrity());
+
+        // A collection the writer tab never opened: the follower prepares its identity speculatively and the writer applies it.
+        var drafts = new BsyncCollection<Note>("drafts", NoteJsonContext.Default.Note, []);
+        var followerDrafts = (BsyncBlazeDbTabStore<Note>)await second.OpenStoreAsync("alice", drafts, CancellationToken.None);
+        await using (followerDrafts)
+        {
+            await followerDrafts.UpdateAsync([Write("d", "draft")]);
+            var writerDrafts = (BsyncBlazeDbTabStore<Note>)await first.OpenStoreAsync("alice", drafts, CancellationToken.None);
+            await using (writerDrafts)
+            {
+                Assert.AreEqual("draft", (await writerDrafts.GetAsync("d"))!.Current.Title);
+                Assert.AreEqual(await writerDrafts.GetReplicaIdentityAsync(), await followerDrafts.GetReplicaIdentityAsync());
+            }
+        }
+
+        Assert.AreEqual(0, environment.WritesBy((await second.HubAsync("alice", CancellationToken.None))!), "A follower never writes the database's storage.");
     }
 
     [TestMethod(DisplayName = "O19 E1 I03: concurrent writes of the writer and a follower to one record all apply, each exactly once")]
@@ -162,6 +260,27 @@ public sealed class BlazeDbMultiTabTests
         }
 
         Assert.IsNull(await writer.GetAsync("lost"));
+    }
+
+    [TestMethod(DisplayName = "O19 E1: a change set the writer can never apply (another version of the app) fails at once as blocked, with the reason")]
+    public async Task IncompatibleChangeSetFailsAtOnce()
+    {
+        var environment = new TabEnvironment();
+        await using var first = Tab(environment);
+        await using var second = Tab(environment);
+        await using var writer = await OpenAsync(first);
+        await using var follower = await OpenAsync(second);
+        var secondHub = (await second.HubAsync("alice", CancellationToken.None))!;
+        var key = BsyncBlazeDbTables.RecordKey("notes", "future");
+        var row = System.Text.Json.Nodes.JsonNode.Parse(BsyncBlazeDbChangeSet.Json(new BsyncBlazeDbRecordRow { Key = key, Collection = "notes", Id = "future", Current = "{}", UpdatedAt = "0001" })!)!.AsObject();
+        row["FutureField"] = "kept by a newer version";
+
+        var error = await Assert.ThrowsExactlyAsync<BsyncLocalStoreUnavailableException>(() =>
+            secondHub.ForwardAsync(new BsyncBlazeDbChangeSet([new(BsyncBlazeDbChangeSet.Records, key, null, row.ToJsonString())]), CancellationToken.None));
+
+        Assert.AreEqual("blocked", error.Reason);
+        StringAssert.Contains(error.Message, "incompatible versions");
+        Assert.IsNull(await writer.GetAsync("future"));
     }
 
     [TestMethod(DisplayName = "O19 E1: sessions in two tabs: the writer's session holds the lease and pushes the follower's save; both read both")]

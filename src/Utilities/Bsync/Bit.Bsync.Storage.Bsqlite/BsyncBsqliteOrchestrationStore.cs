@@ -8,7 +8,7 @@ namespace Bit.Bsync;
 /// <summary>
 /// Transactional account-scoped orchestration metadata (attachment cache entries, transfer jobs, workflow state, leases)
 /// in a Bit.Bsqlite database, with the SQLite store's tables (<c>bs_orchestration_schema</c>,
-/// <c>bs_orchestration_records</c>), which never touch <c>PRAGMA user_version</c>, so they share a database with the
+/// <c>bs_orchestration_records</c>), versioned on their own, so they share a database with the
 /// replicas and with the application's own tables. Network calls never run in these transactions.
 /// </summary>
 public sealed class BsyncBsqliteOrchestrationStore : IBsyncOrchestrationFeatureStore

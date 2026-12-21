@@ -80,7 +80,7 @@ public sealed class SqlServerSchemaScriptTests
         await using var authority = await VerifyingAsync();
 
         Assert.AreEqual("mssql-old", authority.Epoch);
-        Assert.IsEmpty(BitBsyncServerSqlServer.GetSchemaScript(fromVersion: 4));
+        Assert.IsEmpty(BitBsyncServerSqlServer.GetSchemaScript(fromVersion: 5));
     }
 
     [TestMethod(DisplayName = "O2: the script builds the same schema as the authority's own bootstrap")]

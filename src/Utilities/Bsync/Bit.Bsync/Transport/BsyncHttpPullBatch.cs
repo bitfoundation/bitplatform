@@ -61,6 +61,12 @@ public sealed class BsyncHttpPullBatch
     /// <summary>The number of pulls answered from a page the live stream delivered (C2; diagnostics, tests).</summary>
     public int StreamedPages => Volatile.Read(ref _streamedPages);
 
+    /// <summary>
+    /// The account whose collections share this batcher, or <see langword="null"/>. Its requests carry it as
+    /// <see cref="BsyncHttpSyncTransportOptions.AccountOption"/>, as the transports' own requests do (I24).
+    /// </summary>
+    public string? Account { get; init; }
+
     /// <summary>How long a delivered page may answer a pull. Default 30 seconds.</summary>
     public TimeSpan PageLifetime { get; init; } = TimeSpan.FromSeconds(30);
 
@@ -75,6 +81,8 @@ public sealed class BsyncHttpPullBatch
     private readonly Lock _streamGate = new();
     private readonly List<StreamListener> _listeners = [];
     private readonly Dictionary<string, JsonObject> _next = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _nextHolds = new(StringComparer.Ordinal);
+    private Dictionary<string, string>? _connectedHolds;
     private readonly Dictionary<string, List<StreamedPage>> _pages = new(StringComparer.Ordinal);
     private Task? _runner;
     private CancellationTokenSource? _connection;
@@ -89,9 +97,17 @@ public sealed class BsyncHttpPullBatch
     {
         if (JsonSerializer.SerializeToNode(next, requestType) is JsonObject request)
         {
+            // C1: the stream listens for the subscriptions each request holds; when they change, reconnect with the new
+            // request so the server listens for the buckets the replica holds now.
+            var holds = BsyncHintSubscriptionQuery.Write(BsyncHintSubscriptionQuery.HeldBy(next));
             lock (_streamGate)
             {
                 _next[collection] = request;
+                _nextHolds[collection] = holds;
+                if (_connectedHolds is not null && _connectedHolds.TryGetValue(collection, out var connected) && connected != holds)
+                {
+                    _connection?.Cancel();
+                }
             }
         }
     }
@@ -107,7 +123,7 @@ public sealed class BsyncHttpPullBatch
                 return null;
             }
 
-            pages.RemoveAll(p => DateTimeOffset.UtcNow - p.Delivered > PageLifetime);
+            pages.RemoveAll(p => System.Diagnostics.Stopwatch.GetElapsedTime(p.Delivered) > PageLifetime);
             var index = pages.FindIndex(p => p.Request == key);
             if (index < 0)
             {
@@ -171,6 +187,7 @@ public sealed class BsyncHttpPullBatch
                 {
                     _runner = null;
                     _connected = null;
+                    _connectedHolds = null;
                     return;
                 }
 
@@ -184,10 +201,12 @@ public sealed class BsyncHttpPullBatch
 
                 body = new JsonObject { ["collections"] = collections };
                 _connected = [.. sent.Keys];
+                _connectedHolds = sent.Where(s => s.Value is not null && _nextHolds.ContainsKey(s.Key)).ToDictionary(s => s.Key, s => _nextHolds[s.Key], StringComparer.Ordinal);
                 _connection = connection = new CancellationTokenSource();
             }
 
-            var opened = DateTimeOffset.UtcNow;
+            // Monotonic: a wall clock change must not turn a quick close into a tight reconnect loop, or delay one.
+            var opened = System.Diagnostics.Stopwatch.GetTimestamp();
             Exception? failure = null;
             try
             {
@@ -217,6 +236,7 @@ public sealed class BsyncHttpPullBatch
                 {
                     _connection = null;
                     _connected = null;
+                    _connectedHolds = null;
                 }
 
                 connection.Dispose();
@@ -235,7 +255,7 @@ public sealed class BsyncHttpPullBatch
                     _listeners.Clear();
                 }
             }
-            else if (DateTimeOffset.UtcNow - opened < TimeSpan.FromSeconds(1))
+            else if (System.Diagnostics.Stopwatch.GetElapsedTime(opened) < TimeSpan.FromSeconds(1))
             {
                 // The server closed at once (its stream lifetime); do not reconnect in a tight loop.
                 await Task.Delay(TimeSpan.FromSeconds(1)).ConfigureAwait(false);
@@ -248,6 +268,7 @@ public sealed class BsyncHttpPullBatch
         Interlocked.Increment(ref _streamRequests);
         using var message = new HttpRequestMessage(HttpMethod.Post, _streamPath) { Content = new StringContent(body.ToJsonString(), System.Text.Encoding.UTF8) };
         message.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
+        BsyncHttpSyncTransportOptions.Stamp(message, Account);
         message.Headers.Add("Bsync-Protocol", BsyncHttpProblems.ProtocolVersion);
         message.Headers.Add("Bsync-Schema", _schemaId);
         message.Headers.Accept.ParseAdd("text/event-stream");
@@ -264,26 +285,12 @@ public sealed class BsyncHttpPullBatch
         }
 
         using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false));
-        string? kind = null;
-        string? data = null;
+        var events = new BsyncServerSentEvents();
         while (await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false) is { } line)
         {
-            if (line.Length == 0)
+            if (events.Read(line) is { } completed)
             {
-                if (kind is not null && data is not null)
-                {
-                    Deliver(kind, data, sent);
-                }
-
-                kind = data = null;
-            }
-            else if (line.StartsWith("event:", StringComparison.Ordinal))
-            {
-                kind = line["event:".Length..].Trim();
-            }
-            else if (line.StartsWith("data:", StringComparison.Ordinal))
-            {
-                data = line["data:".Length..].TrimStart();
+                Deliver(completed.Event, completed.Data, sent);
             }
         }
     }
@@ -309,7 +316,7 @@ public sealed class BsyncHttpPullBatch
                     }
 
                     pages.RemoveAll(p => p.Request == key);
-                    pages.Add(new StreamedPage(key, page.RootElement.GetProperty("result").Clone(), DateTimeOffset.UtcNow));
+                    pages.Add(new StreamedPage(key, page.RootElement.GetProperty("result").Clone(), System.Diagnostics.Stopwatch.GetTimestamp()));
                     if (pages.Count > PagesKept)
                     {
                         pages.RemoveAt(0);
@@ -356,7 +363,8 @@ public sealed class BsyncHttpPullBatch
         }
     }
 
-    private sealed record StreamedPage(string Request, JsonElement Result, DateTimeOffset Delivered);
+    // Delivered is a Stopwatch timestamp: a page's age must not depend on the wall clock.
+    private sealed record StreamedPage(string Request, JsonElement Result, long Delivered);
 
     /// <summary>
     /// Queues one collection's pull and returns its part of the answer: the status and the JSON body (a pull result,
@@ -502,6 +510,7 @@ public sealed class BsyncHttpPullBatch
 
                 using var message = new HttpRequestMessage(HttpMethod.Post, path) { Content = new ByteArrayContent(body.ToArray()) };
                 message.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
+                BsyncHttpSyncTransportOptions.Stamp(message, owner.Account);
                 message.Headers.Add("Bsync-Protocol", BsyncHttpProblems.ProtocolVersion);
                 message.Headers.Add("Bsync-Schema", owner._schemaId);
                 using var response = await owner._http.SendAsync(message, timeout.Token).ConfigureAwait(false);

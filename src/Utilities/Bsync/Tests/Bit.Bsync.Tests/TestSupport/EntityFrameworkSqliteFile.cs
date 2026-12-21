@@ -9,6 +9,25 @@ public sealed class BsyncTablesDb(DbContextOptions<BsyncTablesDb> options) : DbC
     protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.AddBitBsync();
 }
 
+/// <summary>
+/// The Bsync tables with every text column compared case-insensitively (SQLite <c>NOCASE</c>), as SQL Server's and MySQL's
+/// default collations do; only for creating them, the authority then uses <see cref="BsyncTablesDb"/>.
+/// </summary>
+public sealed class BsyncNocaseTablesDb(DbContextOptions<BsyncNocaseTablesDb> options) : DbContext(options)
+{
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.AddBitBsync();
+        foreach (var property in modelBuilder.Model.GetEntityTypes().SelectMany(type => type.GetProperties()))
+        {
+            if (property.ClrType == typeof(string) && property.GetValueConverter() is null)
+            {
+                property.SetCollation("NOCASE");
+            }
+        }
+    }
+}
+
 /// <summary>An application context without the Bsync tables: the authority must refuse it.</summary>
 public sealed class NoBsyncDb(DbContextOptions<NoBsyncDb> options) : DbContext(options);
 
@@ -27,10 +46,13 @@ public sealed class EntityFrameworkSqliteFile : IDisposable
 
     public BsyncTablesDb Create() => new(Options);
 
-    /// <summary>Creates the tables from the model, as a migration would, optionally in WAL mode.</summary>
-    public async Task CreateTablesAsync(bool wal = false)
+    /// <summary>
+    /// Creates the tables from the model, as a migration would, optionally in WAL mode and with case-insensitive text
+    /// columns (<see cref="BsyncNocaseTablesDb"/>).
+    /// </summary>
+    public async Task CreateTablesAsync(bool wal = false, bool nocase = false)
     {
-        await using var db = Create();
+        await using DbContext db = nocase ? new BsyncNocaseTablesDb(new DbContextOptionsBuilder<BsyncNocaseTablesDb>().UseSqlite(ConnectionString).Options) : Create();
         await db.Database.EnsureCreatedAsync();
         if (wal)
         {

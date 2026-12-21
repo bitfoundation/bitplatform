@@ -23,8 +23,10 @@ public sealed class BsyncBlazeDbLocalStoreOptions
     public BsyncBlazeDbDurability Durability { get; init; } = BsyncBlazeDbDurability.Flushed;
 
     /// <summary>
-    /// Multi-tab mode, on a follower's private copy: each write's rows go to the writer tab instead of storage; false (a
-    /// row changed since it was read) takes the write back and throws <see cref="BsyncBlazeDbForwardConflictException"/>.
+    /// Multi-tab mode, on a follower's read-only replica inside a speculative BlazeDb transaction whose turn on the database
+    /// the caller holds (<see cref="BsyncBlazeDbTabHub.SpeculateAsync"/>): the store takes no turn of its own, and each
+    /// write's touched rows are added here instead of being flushed; the caller rolls the transaction back and sends them
+    /// to the writer tab.
     /// </summary>
-    internal Func<BsyncBlazeDbChangeSet, CancellationToken, Task<bool>>? Forward { get; init; }
+    internal List<BsyncBlazeDbChangeSet>? Capture { get; init; }
 }

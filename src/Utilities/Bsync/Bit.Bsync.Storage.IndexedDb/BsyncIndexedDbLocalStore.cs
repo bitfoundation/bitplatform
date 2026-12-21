@@ -397,6 +397,35 @@ public sealed partial class BsyncIndexedDbLocalStore<TDocument> : IBsyncReplicaS
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// Checks and removes in one readwrite transaction, so a tombstone another tab re-created or changed since is kept;
+    /// documents are neither decrypted nor read into .NET.
+    /// </remarks>
+    public async Task<int> PurgeTombstonesAsync(long throughVersion, long generation, CancellationToken cancellationToken = default)
+    {
+        Forget();
+        cancellationToken.ThrowIfCancellationRequested();
+        await _writeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await Call(() => _module.InvokeAsync<int>(
+                "purgeTombstones", CancellationToken.None, _handle, _collection, throughVersion.ToString(CultureInfo.InvariantCulture), generation.ToString(CultureInfo.InvariantCulture))).ConfigureAwait(false);
+        }
+        finally
+        {
+            _writeGate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    /// <remarks>Counted in the database, in one transaction, without reading the documents.</remarks>
+    public async Task<BsyncIssueCounts> CountIssuesAsync(CancellationToken cancellationToken = default)
+    {
+        var json = await Call(() => _module.InvokeAsync<string>("countIssues", cancellationToken, _handle, _collection, BsyncPushErrorCodes.GroupFailed)).ConfigureAwait(false);
+        return JsonSerializer.Deserialize(json, BsyncIdbJsonContext.Default.BsyncIssueCounts)!;
+    }
+
+    /// <inheritdoc />
     public async Task<IReadOnlyList<TDocument>> QueryAsync(bool includeDeleted = false, CancellationToken cancellationToken = default)
     {
         var utf8 = await Call(() => _module.InvokeAsync<byte[]>("query", cancellationToken, _handle, _collection, includeDeleted)).ConfigureAwait(false);
@@ -686,6 +715,7 @@ public sealed partial class BsyncIndexedDbLocalStore<TDocument> : IBsyncReplicaS
         ConflictServerVersion = Text(record.Conflict?.ServerVersion),
         ConflictLocal = record.Conflict is { } cl ? Serialize(cl.Local) : null,
         ConflictBase = record.Conflict?.Base is { } cb ? Serialize(cb) : null,
+        ConflictEarlier = record.Conflict is { Earlier.Count: > 0 } ce ? $"[{string.Join(',', ce.Earlier.Select(Serialize))}]" : null,
         GroupId = record.Group?.Id,
         GroupMembers = record.Group?.Members.ToList(),
         PendingGroup = record.Pending?.Group,
@@ -723,11 +753,20 @@ public sealed partial class BsyncIndexedDbLocalStore<TDocument> : IBsyncReplicaS
                     Deserialize(dto.ConflictServer!),
                     Number(dto.ConflictServerVersion) ?? 0,
                     Deserialize(dto.ConflictLocal),
-                    dto.ConflictBase is null ? null : Deserialize(dto.ConflictBase)),
+                    dto.ConflictBase is null ? null : Deserialize(dto.ConflictBase))
+                {
+                    Earlier = dto.ConflictEarlier is null ? [] : DeserializeAll(dto.ConflictEarlier),
+                },
             Group = dto.GroupId is null ? null : new BsyncGroup(dto.GroupId, dto.GroupMembers ?? []),
         };
 
     private string Serialize(TDocument document) => JsonSerializer.Serialize(document, _typeInfo);
+
+    private TDocument[] DeserializeAll(string array)
+    {
+        using var documents = JsonDocument.Parse(array);
+        return [.. documents.RootElement.EnumerateArray().Select(document => Deserialize(document.GetRawText()))];
+    }
 
     /// <summary>
     /// P9: a JSON array of documents as UTF-8 bytes, read in one pass with the document's metadata; null for <c>null</c>

@@ -169,6 +169,40 @@ public sealed class BsyncRules<TDocument>
         return name;
     }
 
+    /// <summary>
+    /// The buckets a hint stream that names <paramref name="subscriptions"/> listens for (C1, feature
+    /// <see cref="BsyncFeatures.HintSubscriptions"/>): those <paramref name="caller"/> may hold. Subscriptions it may not hold
+    /// are ignored, as in a pull's <see cref="BsyncPullRequest.Also"/>, and so is one whose authorization fails, so a stream
+    /// never listens for a bucket the caller was not admitted to.
+    /// </summary>
+    internal HashSet<string> ResolveHints(BsyncCallContext caller, IEnumerable<BsyncSubscription?> subscriptions)
+    {
+        ArgumentNullException.ThrowIfNull(caller);
+        ArgumentNullException.ThrowIfNull(subscriptions);
+        var buckets = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var subscription in subscriptions)
+        {
+            if (subscription is null)
+            {
+                continue;
+            }
+
+            try
+            {
+                if (Resolve(caller, subscription) is { } bucket)
+                {
+                    buckets.Add(bucket);
+                }
+            }
+            catch (Exception error) when (error is not (OperationCanceledException or OutOfMemoryException))
+            {
+                // Fail closed: a stream does not listen for a bucket whose authorization could not be decided.
+            }
+        }
+
+        return buckets;
+    }
+
     /// <summary>Resolves a pull's subscriptions (C1): its bucket, the other buckets the caller holds, and whether it is leaving.</summary>
     internal (string? Bucket, HashSet<string> Others) ResolvePull(BsyncCallContext caller, BsyncPullRequest request)
     {

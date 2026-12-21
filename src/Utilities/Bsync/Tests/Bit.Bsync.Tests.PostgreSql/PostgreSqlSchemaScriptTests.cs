@@ -81,7 +81,7 @@ public sealed class PostgreSqlSchemaScriptTests
         await using var authority = await VerifyingAsync();
 
         Assert.AreEqual("pg-old", authority.Epoch);
-        Assert.IsEmpty(BitBsyncServerPostgreSql.GetSchemaScript(3));
+        Assert.IsEmpty(BitBsyncServerPostgreSql.GetSchemaScript(4));
     }
 
     [TestMethod(DisplayName = "O2: the script builds the same schema as the authority's own bootstrap")]

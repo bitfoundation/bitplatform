@@ -16,4 +16,10 @@ internal static partial class BsyncServerLog
 
     [LoggerMessage(EventId = 3, EventName = "SyncSharedScope", Level = LogLevel.Warning, Message = "Every caller of the Bsync routes '{Route}' shares the scope '{Scope}' (anonymous callers allowed: {AllowAnonymous}). Resolve the scope from a tenant or user claim unless all callers may read and write the same data.")]
     public static partial void SharedScope(ILogger logger, string route, string scope, bool allowAnonymous);
+
+    [LoggerMessage(EventId = 5, EventName = "SyncHintsBypassReadFilter", Level = LogLevel.Warning, Message = "Hints for '{Collection}' wake every hint stream of a scope on every commit: the authority filters reads with CanRead but has no read membership (Readers and PrincipalKey), so each caller learns when anyone in its scope writes, though never what. If that timing is sensitive, express the read rule as read membership or sync rules, or set BsyncEndpointOptions.Hints to false.")]
+    public static partial void HintsBypassReadFilter(ILogger logger, string collection);
+
+    [LoggerMessage(EventId = 6, EventName = "SyncHintsWithoutSubscriptions", Level = LogLevel.Warning, Message = "Hint streams of '{Collection}' (sync rules) that name no subscriptions wake on every commit of the caller's scope, so the caller learns when anyone in its scope writes, though never what. Clients before 0.6.0 name none. Once every client is 0.6.0 or later, set BsyncEndpointOptions.RequireHintSubscriptions to true; or set Hints to false.")]
+    public static partial void HintsWithoutSubscriptions(ILogger logger, string collection);
 }

@@ -221,11 +221,23 @@ public sealed class BlazeDbDatabase : IAsyncDisposable
     public bool IsReadOnly { get; private init; }
 
     /// <summary>
-    /// Discards the in-memory state and rebuilds it from storage (snapshot plus WAL replay),
-    /// picking up everything another tab has flushed. Intended for read-only replicas; the
-    /// writer's own memory is already the newest copy. Existing row references are not updated -
+    /// Brings the in-memory state up to what is on storage, picking up everything another tab has flushed.
+    /// Intended for read-only replicas; the writer's own memory is already the newest copy.
+    /// <para>
+    /// While the writer has only appended to its log since the replica last loaded - no checkpoint in between -
+    /// only the new log records are replayed onto the rows the replica holds, so the cost follows what changed
+    /// rather than the size of the database: rows no record touched keep their objects. After a checkpoint, or
+    /// whenever the log cannot be proven to continue the one the replica loaded, the state is rebuilt from storage
+    /// (snapshot plus log replay), as on open. Either way the reload is all or nothing for a storage or checksum
+    /// failure, and it only moves forward. Subscribers hear of it as a reset (<see cref="BlazeDbChangedEventArgs.IsReset"/>);
     /// re-query after reloading.
+    /// </para>
+    /// <para>
+    /// Rows a replica hands out are the replica's own. One changed in place without a write is not repaired until a
+    /// log record touches it or a checkpoint makes the next reload a full one - do not edit them.
+    /// </para>
     /// </summary>
+    /// <exception cref="InvalidOperationException">The database is the writer, or a transaction - a speculative one - is open.</exception>
     public async ValueTask ReloadAsync(CancellationToken cancellationToken = default)
     {
         CheckDisposed();
@@ -251,6 +263,42 @@ public sealed class BlazeDbDatabase : IAsyncDisposable
             QueueChanges(new BlazeDbChangeCollector(isReset: true, reportsDatabase: true));
         }
         DeliverChanges();
+    }
+
+    /// <summary>
+    /// Starts a speculative transaction on a read-only replica: writes made while it is open are applied to memory, rows
+    /// and index entries alike, so the code inside reads them back - and are always rolled back. Nothing is ever journaled
+    /// or written to storage, no change notification is raised, and once it ends (rolled back, disposed, or the database
+    /// disposed) the replica holds exactly what it held before; <see cref="BlazeDbTransaction.Commit"/> rolls it back and throws.
+    /// <para>
+    /// It lets a replica tab work out what a write would change - to send it to the tab holding the writer lock, say -
+    /// without copying the database. It is ambient and unisolated: while it is open, every write on this instance joins
+    /// it and every read sees its writes, so keep other readers of the replica out until it ends. Savepoints and
+    /// <see cref="RunInTransaction(Action)"/> work inside it; <see cref="ReloadAsync"/> and <see cref="ExportAsync"/> are
+    /// refused while it is open.
+    /// </para>
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The database is not a read-only replica, or one is already open.</exception>
+    /// <exception cref="BlazeDbException">An earlier rollback could not undo a write; <see cref="ReloadAsync"/> rebuilds memory from storage and ends that.</exception>
+    public BlazeDbTransaction BeginSpeculativeTransaction()
+    {
+        lock (SyncRoot)
+        {
+            CheckDisposed();
+            if (!IsReadOnly)
+            {
+                throw new InvalidOperationException(
+                    "Speculative transactions are for read-only replicas. On the writer, every write on the database " +
+                    "would join one and be rolled back with it; use BeginTransaction and roll it back instead.");
+            }
+            if (_activeTransaction is not null)
+            {
+                throw new InvalidOperationException("A transaction is already active; nested transactions are not supported.");
+            }
+            CheckUndoFailure();
+            ActiveTransactionOwner = null;
+            return _activeTransaction = new BlazeDbTransaction(this, speculative: true);
+        }
     }
 
     /// <summary>Whether storage holds a checkpoint newer than the state this database was loaded from; see <see cref="BlazeDbWalManager.HasNewerGenerationAsync"/>.</summary>
@@ -706,6 +754,21 @@ public sealed class BlazeDbDatabase : IAsyncDisposable
         lock (SyncRoot)
         {
             VerifyActive(transaction);
+            if (transaction.IsSpeculative)
+            {
+                BlazeDbDiagnostics.Rollbacks.Add(1);
+                try
+                {
+                    RevertKeepingCause(transaction.Ops);
+                }
+                finally
+                {
+                    _activeTransaction = null;
+                    ActiveTransactionOwner = null;
+                }
+                throw new InvalidOperationException(
+                    "A speculative transaction never commits: its writes are only ever applied to memory. It has been rolled back.");
+            }
             if (transaction.UndoFailure is { } cause)
             {
                 // Rolling part of it back failed, so it still holds writes that were meant to be gone. Committing
@@ -941,6 +1004,12 @@ public sealed class BlazeDbDatabase : IAsyncDisposable
     /// <summary>Why memory may hold a write storage never saw, after an undo failed; null on a database without storage. Checkpoints refuse then.</summary>
     internal Exception? StorageUndoFailure => _wal is null ? null : _undoFailure?.Cause;
 
+    /// <summary>Whether an undo failed since memory was last loaded from storage, so memory may not match it.</summary>
+    internal bool HasUndoFailure => _undoFailure is not null;
+
+    /// <summary>Forgets an undo failure once memory has been rebuilt from storage, which never saw the write. Called under <see cref="SyncRoot"/>.</summary>
+    internal void ClearUndoFailure() => _undoFailure = null;
+
     /// <summary>Undoes one write; if that fails, records it (see <see cref="_undoFailure"/>) and rethrows. Called under <see cref="SyncRoot"/>.</summary>
     private void Revert(IBlazeDbTxnOp op)
     {
@@ -1010,12 +1079,18 @@ public sealed class BlazeDbDatabase : IAsyncDisposable
 
     private void CheckWritable()
     {
-        if (IsReadOnly)
+        // A replica takes writes only into a speculative transaction, which never commits them.
+        if (IsReadOnly && _activeTransaction is not { IsSpeculative: true })
         {
             throw new InvalidOperationException(
                 "This database was opened as a read-only replica. Writes belong to the tab holding " +
                 "the writer lock; call ReloadAsync to pick up its changes.");
         }
+        CheckUndoFailure();
+    }
+
+    private void CheckUndoFailure()
+    {
         if (StorageUndoFailure is { } cause)
         {
             throw new BlazeDbException(

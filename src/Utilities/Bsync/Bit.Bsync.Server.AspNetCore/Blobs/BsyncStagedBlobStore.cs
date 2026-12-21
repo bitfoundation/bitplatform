@@ -61,7 +61,8 @@ public abstract class BsyncStagedBlobStore : IBsyncBlobStore
     /// <remarks>
     /// The default copies the object to a temporary file and hands that to <see cref="RefreshAsync"/> (the object itself
     /// is closed first, so a store that rewrites it in place can). Override it when the object store can refresh an object
-    /// without reading it.
+    /// without reading it. The blob routes call it at most once per <see cref="BsyncBlobEndpointOptions.TouchInterval"/> for
+    /// one object, so a caller cannot make the server copy an object over and over.
     /// </remarks>
     public virtual async Task<bool> TouchAsync(string sha256, CancellationToken cancellationToken = default)
     {
@@ -137,4 +138,12 @@ public abstract class BsyncStagedBlobStore : IBsyncBlobStore
     /// <inheritdoc />
     public virtual Task<int> PurgePartialsAsync(DateTimeOffset before, CancellationToken cancellationToken = default) =>
         Staging.PurgePartialsAsync(before, cancellationToken);
+
+    /// <inheritdoc />
+    public virtual Task DiscardPartialAsync(string upload, CancellationToken cancellationToken = default) =>
+        Staging.DiscardPartialAsync(upload, cancellationToken);
+
+    /// <inheritdoc />
+    public virtual Task<(int Count, long Bytes)?> GetPartialUsageAsync(string scope, CancellationToken cancellationToken = default) =>
+        Staging.GetPartialUsageAsync(scope, cancellationToken);
 }

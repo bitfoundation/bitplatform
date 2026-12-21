@@ -138,7 +138,13 @@ public sealed class BsyncEngine<TDocument>
                 Pending = record.Pending is { } pending ? pending with { Payload = upgrade(pending.Payload) } : null,
                 Observed = record.Observed is { } observed ? upgrade(observed) : null,
                 Conflict = record.Conflict is { } conflict
-                    ? conflict with { Server = upgrade(conflict.Server), Local = upgrade(conflict.Local), Base = conflict.Base is { } b ? upgrade(b) : null }
+                    ? conflict with
+                    {
+                        Server = upgrade(conflict.Server),
+                        Local = upgrade(conflict.Local),
+                        Base = conflict.Base is { } b ? upgrade(b) : null,
+                        Earlier = [.. conflict.Earlier.Select(upgrade)],
+                    }
                     : null,
             };
 
@@ -215,7 +221,10 @@ public sealed class BsyncEngine<TDocument>
     /// One-shot headless sync (task C4), for background tasks with a time limit: runs <see cref="SyncAsync"/> until no work
     /// remains, <paramref name="maxRuns"/> runs were made, or <paramref name="timeBudget"/> ran out. Running out of time is
     /// not an error: the result reports <see cref="BsyncResult.HasRemainingWork"/>, every applied page and acknowledged
-    /// operation is already committed with its checkpoint, and the next call resumes from there.
+    /// operation is already committed with its checkpoint, and the next call resumes from there. When a run moves nothing
+    /// and only defers work (a retry-later answer, a document held back by <see cref="BsyncOptions{TDocument}.ReadyToPush"/>),
+    /// the next run waits, from one second doubling up to 30 seconds; when that wait would end after the budget, the call
+    /// returns at once with <see cref="BsyncResult.HasRemainingWork"/>.
     /// </summary>
     public async Task<BsyncResult> SyncForAsync(TimeSpan timeBudget, int maxRuns = int.MaxValue, CancellationToken cancellationToken = default)
     {
@@ -229,6 +238,7 @@ public sealed class BsyncEngine<TDocument>
         }
         using var budget = new BsyncCooperativeDeadline(timeBudget, _options.TimeProvider, cancellationToken, "sync_for");
         var total = default(BsyncResult);
+        var idleRuns = 0;
         for (var run = 0; run < maxRuns; run++)
         {
             try
@@ -240,6 +250,20 @@ public sealed class BsyncEngine<TDocument>
                 _ = budget.Remaining;
                 if (!result.HasRemainingWork)
                     return total with { HasRemainingWork = false };
+
+                // What remains was held back (retry-later, an outcome missing, ReadyToPush, the conflict budget). A run that
+                // moved nothing waits before trying again, longer each time, instead of pulling and pushing in a tight loop
+                // until the budget runs out; when the next attempt would come after the deadline, it returns now. Conflicts
+                // do not count as progress: a document that conflicts on every attempt uses up its conflict budget in each
+                // run and is deferred, and a conflict that was settled leaves nothing for the next run to do at once.
+                idleRuns = result is { Deferred: > 0, Pulled: 0, Pushed: 0, Rejected: 0, Removed: 0 } ? idleRuns + 1 : 0;
+                if (idleRuns > 0 && run + 1 < maxRuns)
+                {
+                    var wait = IdleBackoff(idleRuns);
+                    if (wait >= budget.Remaining)
+                        return total with { HasRemainingWork = true };
+                    await Task.Delay(wait, _options.TimeProvider, budget.Token).ConfigureAwait(false);
+                }
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && budget.Expired)
             {
@@ -249,6 +273,14 @@ public sealed class BsyncEngine<TDocument>
 
         return total with { HasRemainingWork = true };
     }
+
+    /// <summary>
+    /// The wait before run number <paramref name="idleRuns"/> + 1 of <see cref="SyncForAsync"/> after runs that only
+    /// deferred work: one second, doubling up to 30 seconds, with jitter so replicas held back by the same server do not
+    /// retry in step.
+    /// </summary>
+    private static TimeSpan IdleBackoff(int idleRuns) =>
+        TimeSpan.FromMilliseconds(Math.Min(1_000 * Math.Pow(2, Math.Min(idleRuns - 1, 16)), 30_000) * (0.5 + (Random.Shared.NextDouble() / 2)));
 
     /// <summary>Counts records that need a decision: kept conflicts and parked rejections (task C5).</summary>
     public async Task<BsyncIssueCounts> CountIssuesAsync(CancellationToken cancellationToken = default)
@@ -495,8 +527,9 @@ public sealed class BsyncEngine<TDocument>
 
     /// <summary>
     /// Discards the unsynchronized local change of one document (pending or rejected) and returns it to the newest
-    /// server state the replica knows. A document the server has never confirmed is hidden like a missing record
-    /// until a pull brings it. Returns whether there was a change to discard.
+    /// server state the replica knows (after a reset, of the server's new history). A document the server has never
+    /// confirmed, or that the snapshot after a reset did not contain, is hidden like a missing record until a pull brings
+    /// it. Returns whether there was a change to discard.
     /// </summary>
     /// <remarks>
     /// An operation already sent cannot be recalled: if the server accepted it before the revert, the next pull shows
@@ -507,6 +540,7 @@ public sealed class BsyncEngine<TDocument>
     {
         BsyncIds.Validate(id);
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
+        var cursor = await _store.GetCursorAsync(cancellationToken).ConfigureAwait(false);
         var results = await CommitAsync(
             BsyncChangeKind.Local,
             [new BsyncRecordUpdate<TDocument>(id, existing =>
@@ -517,19 +551,50 @@ public sealed class BsyncEngine<TDocument>
                 }
 
                 var clean = existing with { IsDirty = false, LocalRevision = existing.LocalRevision + 1, Pending = null, Rejection = null, Observed = null, ObservedVersion = null };
-                if (existing.ObservedVersion is { } observed && existing.Observed is { } newer && (existing.BaseVersion is not { } baseVersion || observed > baseVersion))
+
+                // After a reset the server's history may have changed (a restore). A record that the completed snapshot did
+                // not bring has no server state in the current history: its base and anything observed before belong to the
+                // old one, and showing them again would bring back state the server lost. It is hidden like a missing
+                // record; its base stays, so a new edit is still sent on it and the server decides (protocol section 6.1).
+                if (existing.Generation < cursor.Generation && !cursor.Resnapshot)
                 {
-                    return clean with { Current = _clone(newer), Base = _clone(newer), BaseVersion = observed, MissingAfterReset = false };
+                    return clean with { Current = existing.Base is { } lost ? _clone(lost) : existing.Current, MissingAfterReset = true };
+                }
+
+                // A server state pulled while the change waited is the newest the replica knows: newer than the base in the
+                // same generation, and after a reset from the new history, so it wins even with a lower version than a base
+                // from the old one. (While a resnapshot runs, its later pages or its sweep settle what a revert left from
+                // the old history.) A record hidden because the caller may no longer read it stays hidden.
+                if (existing.ObservedVersion is { } observed && existing.Observed is { } newer)
+                {
+                    return clean with { Current = _clone(newer), Base = _clone(newer), BaseVersion = observed };
                 }
 
                 return existing.Base is { } confirmed
-                    ? clean with { Current = _clone(confirmed), MissingAfterReset = false }
+                    ? clean with { Current = _clone(confirmed) }
                     : clean with { MissingAfterReset = true };
             })],
             cancellationToken: cancellationToken).ConfigureAwait(false);
         if (results[0] is not { Changed: true, Record: { } record })
         {
             return false;
+        }
+
+        // The cursor was read before the commit and outside the replication gate: a resnapshot that completed in between
+        // skipped the record (it was still dirty), and the revert above took it for confirmed in the current history. A
+        // clean record of an older generation after a completed resnapshot has no server state in the current history:
+        // it is hidden as the sweep would have hidden it.
+        var now = await _store.GetCursorAsync(cancellationToken).ConfigureAwait(false);
+        if (record is { IsDirty: false, MissingAfterReset: false } && record.Generation < now.Generation && !now.Resnapshot)
+        {
+            var revision = record.LocalRevision;
+            await CommitAsync(
+                BsyncChangeKind.Local,
+                [new BsyncRecordUpdate<TDocument>(id, existing =>
+                    existing is { IsDirty: false, MissingAfterReset: false } && existing.LocalRevision == revision && existing.Generation < now.Generation
+                        ? existing with { Current = existing.Base is { } lost ? _clone(lost) : existing.Current, MissingAfterReset = true }
+                        : null)],
+                cancellationToken: cancellationToken).ConfigureAwait(false);
         }
 
         await ReleaseGroupAsync(record.Group, cancellationToken).ConfigureAwait(false);
@@ -831,7 +896,7 @@ public sealed class BsyncEngine<TDocument>
                 {
                     updates.Add(new BsyncRecordUpdate<TDocument>(id, existing =>
                         existing is { MissingAfterReset: false } && (existing.IsDirty || existing.Conflict is not null)
-                            ? existing with { MissingAfterReset = true, Generation = generation }
+                            ? Hide(existing, generation)
                             : null));
                 }
 
@@ -926,7 +991,7 @@ public sealed class BsyncEngine<TDocument>
             var updates = stale
                 .Select(record => new BsyncRecordUpdate<TDocument>(record.Current.Id, existing =>
                     existing is { IsDirty: false, MissingAfterReset: false } && existing.Generation < generation
-                        ? existing with { MissingAfterReset = true, Generation = generation }
+                        ? Hide(existing, generation)
                         : null))
                 .ToList();
             var results = await CommitAsync(BsyncChangeKind.Remote, updates, cancellationToken: cancellationToken).ConfigureAwait(false);
@@ -1106,6 +1171,17 @@ public sealed class BsyncEngine<TDocument>
             ? existing with { Current = current, Conflict = conflict with { Local = _clone(current) }, LocalRevision = existing.LocalRevision + 1, Rejection = null, MissingAfterReset = false }
             : existing with { Current = current, IsDirty = true, LocalRevision = existing.LocalRevision + 1, Rejection = null, MissingAfterReset = false };
 
+    /// <summary>
+    /// Hides a record that has no server state the caller may see any more: a resnapshot did not bring it (the history
+    /// was restored, or access or retention changed), a pull removed it, or a write of its own took away the caller's read
+    /// access (A4). The copies of earlier server states (base and observed) go with it, since they belong to a lost
+    /// history or to a document the caller may no longer read; the base version stays, so a later edit is still sent on
+    /// it and the server decides. A local edit makes the record visible again (it shows the user's own change); reverting
+    /// that edit then finds no server state to return to and hides the record again (protocol section 6.1).
+    /// </summary>
+    private static BsyncRecord<TDocument> Hide(BsyncRecord<TDocument> record, long generation) =>
+        record with { MissingAfterReset = true, Generation = generation, Base = null, Observed = null, ObservedVersion = null };
+
     /// <summary>Moves a kept conflict's server side to a newer server state, so the decision is offered against it.</summary>
     private BsyncConflict<TDocument>? WithServer(BsyncConflict<TDocument>? conflict, TDocument server, long version) =>
         conflict is null ? null : conflict with { Server = _clone(server), ServerVersion = version };
@@ -1148,6 +1224,7 @@ public sealed class BsyncEngine<TDocument>
         var deferred = 0;
         var generation = (await _store.GetCursorAsync(cancellationToken).ConfigureAwait(false)).Generation;
         var excluded = new HashSet<string>(StringComparer.Ordinal);
+        var reissued = new HashSet<string>(StringComparer.Ordinal); // documents answered operation-id-reused in this run
         var conflictCounts = new Dictionary<string, int>(StringComparer.Ordinal);
 
         for (var batch = 0; batch < _options.MaxPushBatches; batch++)
@@ -1217,6 +1294,17 @@ public sealed class BsyncEngine<TDocument>
                     continue;
                 }
 
+                if (outcome.Kind == BsyncPushOutcomeKind.Conflict && outcome.Document is { } current && current.UpdatedAt == operation.Document.UpdatedAt)
+                {
+                    // A conflict with this very write: the server holds the state the operation carries (the authority never
+                    // re-stamps the origin timestamp, and this replica's clock never issues one twice), so an earlier attempt
+                    // was applied and its receipt is gone (expired, or a resend the server serialized differently, or the
+                    // operation was replaced after its group changed). It is an acknowledgement: running the conflict policy
+                    // would merge the write into itself, and a counter would count its increment twice.
+                    outcome = BsyncPushOutcome<TDocument>.Accepted(operation.OperationId, outcome.Version!.Value, current);
+                    outcomes[operation.OperationId] = outcome;
+                }
+
                 switch (outcome.Kind)
                 {
                     case BsyncPushOutcomeKind.Accepted:
@@ -1238,6 +1326,33 @@ public sealed class BsyncEngine<TDocument>
                             Adopt = true,
                         });
                         pushed++;
+                        break;
+
+                    case BsyncPushOutcomeKind.Rejected when outcome.ErrorCode == BsyncPushErrorCodes.OperationIdReused:
+                        // Operation ids are random and operations immutable, so a replica does not reuse an id for another
+                        // change: this answer means the same operation was serialized differently on a resend (a document type
+                        // that changed on either side between two attempts, or an upgrade of the pending payload). Its outcome
+                        // is unknown, so the same operation (payload, base, revision, group) is sent again under a new id, in
+                        // this run: if the first attempt was applied, the base no longer matches and the answer is a conflict
+                        // with this very write, taken as its acknowledgement (as after an expired receipt, section 4). Nothing
+                        // is applied twice, counted as rejected or parked, and a later local edit is still sent after it on
+                        // the confirmed base. A second such answer in one run (a misbehaving server) waits for the next run.
+                        if (!reissued.Add(operation.DocumentId))
+                        {
+                            excluded.Add(operation.DocumentId);
+                            deferred++;
+                        }
+
+                        var reissuedId = Guid.CreateVersion7().ToString("N");
+                        acknowledgements.Add(new BsyncRecordUpdate<TDocument>(
+                            operation.DocumentId,
+                            existing => existing?.Pending is { } sent && sent.OperationId == operation.OperationId
+                                ? existing with { Pending = sent with { OperationId = reissuedId } }
+                                : null)
+                        {
+                            Pure = true,
+                            ResultUnused = true,
+                        });
                         break;
 
                     case BsyncPushOutcomeKind.Rejected:
@@ -1643,9 +1758,10 @@ public sealed class BsyncEngine<TDocument>
         {
             // A4: the write committed but took away this caller's read access. A clean copy is purged after this commit
             // (like a pulled removal); a later local edit is hidden and, when pushed, answered forbidden and parked.
+            var hidden = Hide(existing, generation) with { Pending = null, BaseVersion = outcome.Version };
             return existing.LocalRevision == pending.Revision
-                ? existing with { Pending = null, IsDirty = false, Rejection = null, BaseVersion = outcome.Version, Generation = generation, MissingAfterReset = true }
-                : existing with { Pending = null, BaseVersion = outcome.Version, Generation = generation, MissingAfterReset = true };
+                ? hidden with { IsDirty = false, Rejection = null }
+                : hidden;
         }
 
         // Base and current share one document: documents in records are never mutated in place. The outcome's document
@@ -1674,11 +1790,19 @@ public sealed class BsyncEngine<TDocument>
             return null;
         }
 
-        // The server no longer knows the base: the next local edit is sent as a new document (an explicit choice
-        // to recreate it), never silently.
-        var forgotten = outcome.ErrorCode == BsyncPushErrorCodes.BaseExpired
-            ? existing with { Pending = null, Base = null, BaseVersion = null, Observed = null, ObservedVersion = null }
-            : existing with { Pending = null };
+        // The server no longer knows the base: the record is parked whatever was edited since, because a later edit
+        // was also made on the purged state. Forgetting the base without parking would send that edit as a new
+        // document and resurrect a deleted one; recreating it stays an explicit choice (a new write or a retry).
+        if (outcome.ErrorCode == BsyncPushErrorCodes.BaseExpired)
+        {
+            return existing with
+            {
+                Pending = null, Base = null, BaseVersion = null, Observed = null, ObservedVersion = null,
+                Rejection = new BsyncRejection(existing.LocalRevision, outcome.ErrorCode, outcome.Message) { Arguments = outcome.Arguments },
+            };
+        }
+
+        var forgotten = existing with { Pending = null };
         return existing.LocalRevision == pending.Revision
             ? forgotten with { Rejection = new BsyncRejection(pending.Revision, outcome.ErrorCode ?? "rejected", outcome.Message) { Arguments = outcome.Arguments } }
             : forgotten;
@@ -1734,7 +1858,15 @@ public sealed class BsyncEngine<TDocument>
                     return existing with { Pending = null };
                 }
 
-                var rebased = existing with { Base = _clone(master), BaseVersion = masterVersion, Pending = null, Generation = generation };
+                // A conflict the record already keeps is decided against the newest server state, like after a pull (D7).
+                var rebased = existing with
+                {
+                    Base = _clone(master),
+                    BaseVersion = masterVersion,
+                    Conflict = WithServer(existing.Conflict, master, masterVersion),
+                    Pending = null,
+                    Generation = generation,
+                };
                 return Settle(resolution.Outcome switch
                 {
                     BsyncConflictOutcome.UseMaster => rebased with { Current = _clone(master), IsDirty = false, Rejection = null },
@@ -1744,7 +1876,12 @@ public sealed class BsyncEngine<TDocument>
                         Current = _options.KeptConflictView == BsyncKeptConflictView.Local ? existing.Current : _clone(master),
                         IsDirty = false,
                         Rejection = null,
-                        Conflict = new BsyncConflict<TDocument>(_clone(master), masterVersion, _clone(existing.Current), existing.Base is { } ancestor ? _clone(ancestor) : null),
+                        // An edit made on the server view of a record that already keeps a conflict conflicted again: it
+                        // becomes the conflict's local side and the undecided one it displaces is kept beside it.
+                        Conflict = new BsyncConflict<TDocument>(_clone(master), masterVersion, _clone(existing.Current), existing.Base is { } ancestor ? _clone(ancestor) : null)
+                        {
+                            Earlier = existing.Conflict is { } kept ? [.. kept.Earlier.Select(_clone), _clone(kept.Local)] : [],
+                        },
                     },
                     _ => rebased with { Current = _clone(resolved!), IsDirty = true, LocalRevision = existing.LocalRevision + 1 },
                 });

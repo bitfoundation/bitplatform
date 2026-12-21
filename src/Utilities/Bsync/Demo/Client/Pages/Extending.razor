@@ -99,6 +99,7 @@ builder.Services.AddBitBsyncServices(bsync =&gt; bsync
         <li><strong>Acknowledge only what is durable.</strong> <code>UpdateAsync</code> returning means the change survives a crash. A store with a write-behind cache must wait for its flush, and take the change back if the flush fails: <code>BsyncLocalStoreUnavailableException</code> means nothing was committed.</li>
         <li><strong>One transaction per <code>UpdateAsync</code>.</strong> Every record and the cursor change together or not at all; a transform that throws commits nothing. Transforms may run more than once.</li>
         <li><strong>Independent copies.</strong> Never hand out a document or record the store keeps.</li>
+        <li><strong>Keep every part of a record.</strong> Persist all of it, including a kept conflict's <code>Earlier</code> (the undecided local changes of earlier conflicts): a store that drops it loses changes the user never decided on.</li>
         <li><strong>No reflection.</strong> Serialize with <code>BsyncCollection&lt;T&gt;.DocumentType</code>, a source-generated <code>JsonTypeInfo&lt;T&gt;</code>.</li>
         <li><strong>Identity.</strong> Created with the replica and deleted with it: a replica created again must get a new incarnation. Change it when the storage may be a copy.</li>
         <li><strong>Ordinal everything.</strong> Ids, index keys and paging compare by UTF-16 code unit.</li>

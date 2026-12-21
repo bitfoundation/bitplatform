@@ -25,7 +25,9 @@ public sealed partial class BsyncCoordinator : IAsyncDisposable
     private readonly CancellationTokenSource _stopping = new();
     private int _running;
     private long _order;
-    private DateTimeOffset _unreachableUntil;
+    // The shared backoff: when the server was found unreachable (a monotonic TimeProvider timestamp, so a wall clock change
+    // neither stalls nor skips it) and for how long. Guarded by _gate.
+    private (long Since, TimeSpan For)? _unreachable;
     private string? _hintAccount;
     private Task? _hints;
     private CancellationTokenSource? _hintsStopping;
@@ -271,7 +273,7 @@ public sealed partial class BsyncCoordinator : IAsyncDisposable
             member = _members[name];
         }
 
-        if (_options.TimeProvider.GetUtcNow() < _unreachableUntil)
+        if (Unreachable())
         {
             // Shared backoff: fifteen collections must not each discover that the server is down.
             throw new BsyncTransportException(BsyncErrorCodes.Unavailable, "The server was unreachable a moment ago; waiting before trying again.", isTransient: true);
@@ -301,12 +303,24 @@ public sealed partial class BsyncCoordinator : IAsyncDisposable
         }
         catch (BsyncTransportException error) when (error.IsTransient)
         {
-            _unreachableUntil = _options.TimeProvider.GetUtcNow() + (error.RetryAfter ?? _options.SharedBackoff);
+            lock (_gate)
+            {
+                _unreachable = (_options.TimeProvider.GetTimestamp(), error.RetryAfter ?? _options.SharedBackoff);
+            }
+
             throw;
         }
         finally
         {
             Leave();
+        }
+    }
+
+    private bool Unreachable()
+    {
+        lock (_gate)
+        {
+            return _unreachable is { } unreachable && _options.TimeProvider.GetElapsedTime(unreachable.Since) < unreachable.For;
         }
     }
 
@@ -470,7 +484,8 @@ public sealed partial class BsyncCoordinator : IAsyncDisposable
 
         if (changed)
         {
-            Changed?.Invoke();
+            // Runs inside a session's status update: a throwing handler must not skip the others or reach the session.
+            BsyncHandlers.Raise(Changed, _logger, "coordinator", nameof(Changed));
         }
     }
 

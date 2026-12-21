@@ -18,7 +18,8 @@ namespace Bit.Bsync;
 /// readable by standard SQLite tools.
 /// </para>
 /// <para>
-/// The schema version is kept in <c>PRAGMA user_version</c>. Opening a database with a newer schema throws
+/// The schema version is kept in Bsync's metadata table and, since the store owns its file, mirrored in
+/// <c>PRAGMA user_version</c>. Opening a database with a newer schema throws
 /// <see cref="BsyncSqliteStoreSchemaException"/> and changes nothing.
 /// </para>
 /// </remarks>
@@ -229,8 +230,8 @@ public sealed partial class BsyncSqliteLocalStore<TDocument> : IBsyncReplicaStor
                 while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
                 {
                     rows++;
-                    lastUpdatedAt = reader.GetString(27);
-                    lastKey = (byte[])reader.GetValue(28);
+                    lastUpdatedAt = reader.GetString(BsyncSqliteStatements.ColumnCount);
+                    lastKey = (byte[])reader.GetValue(BsyncSqliteStatements.ColumnCount + 1);
                     var record = ReadRecord(reader);
                     if ((exclude is null || !exclude.Contains(record.Current.Id)) && found.Count < limit)
                     {
@@ -416,15 +417,26 @@ public sealed partial class BsyncSqliteLocalStore<TDocument> : IBsyncReplicaStor
     public async Task<BsyncReplicaCursor> GetCursorAsync(CancellationToken cancellationToken = default)
     {
         await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        var checkpoint = await GetMetaAsync(connection, null, _collection, "checkpoint", cancellationToken).ConfigureAwait(false);
-        var generation = await GetMetaAsync(connection, null, _collection, "generation", cancellationToken).ConfigureAwait(false);
-        var resnapshot = await GetMetaAsync(connection, null, _collection, "resnapshot", cancellationToken).ConfigureAwait(false);
-        var purge = await GetMetaAsync(connection, null, _collection, "purge_missing", cancellationToken).ConfigureAwait(false);
+
+        // One statement reads one snapshot: the cursor's parts are written together, and reading them one by one could
+        // pair a checkpoint with another write's generation (a commit of this or another process lands in between).
+        await using var command = connection.CreateCommand();
+        command.CommandText = BsyncSqliteStatements.ScopeMeta;
+        command.Parameters.AddWithValue("$c", _collection);
+        var meta = new Dictionary<string, string>(StringComparer.Ordinal);
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+        {
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                meta[reader.GetString(0)] = reader.GetString(1);
+            }
+        }
+
         return new BsyncReplicaCursor(
-            new BsyncCheckpoint(checkpoint),
-            generation is null ? 0 : long.Parse(generation, CultureInfo.InvariantCulture),
-            resnapshot == "1",
-            purge == "1");
+            new BsyncCheckpoint(meta.GetValueOrDefault("checkpoint")),
+            meta.TryGetValue("generation", out var generation) ? long.Parse(generation, CultureInfo.InvariantCulture) : 0,
+            meta.GetValueOrDefault("resnapshot") == "1",
+            meta.GetValueOrDefault("purge_missing") == "1");
     }
 
     /// <inheritdoc />

@@ -79,18 +79,27 @@ public sealed class BsyncBackgroundDownloadInbox
         {
             var existing = Decode(record);
             var path = FilePath(existing.Id); known.Add(path);
-            reserved = checked(reserved + Math.Max(existing.Size, File.Exists(path) ? new FileInfo(path).Length : 0));
+            reserved = checked(reserved + Math.Max(existing.Size, LengthOf(path)));
         }
         // Unknown files are retained and charged, never swept merely because their record is missing.
         var files = Directory.EnumerateFiles(_directory).Take(1001).ToArray();
         if (files.Length > 1000) throw new BsyncBlobCapacityException();
-        foreach (var file in files.Where(file => !known.Contains(file))) reserved = checked(reserved + new FileInfo(file).Length);
+        foreach (var file in files.Where(file => !known.Contains(file))) reserved = checked(reserved + LengthOf(file));
         if (size > _budget || reserved > _budget - size) throw new BsyncBlobCapacityException();
         var id = Guid.NewGuid().ToString("N");
         var receipt = new BsyncBackgroundDownloadReceipt(1, Account.StorageKey, id, hash, size, pinOwner);
         if (!await _store.TryWriteAsync([new(Key(id), null, JsonSerializer.Serialize(receipt, BsyncDownloadInboxJson.Default.BsyncBackgroundDownloadReceipt))], cancellationToken: ct).ConfigureAwait(false))
             throw new IOException("Download catalog changed outside its lock.");
         return id;
+    }
+
+    // A file the OS or a completed import removes between listing and measuring counts as no bytes, instead of failing the
+    // reservation with FileNotFoundException.
+    private static long LengthOf(string path)
+    {
+        try { var file = new FileInfo(path); return file.Exists ? file.Length : 0; }
+        catch (FileNotFoundException) { return 0; }
+        catch (DirectoryNotFoundException) { return 0; }
     }
 
     /// <summary>The receipt of download <paramref name="id"/>, if any.</summary>
@@ -123,26 +132,47 @@ public sealed class BsyncBackgroundDownloadInbox
     /// <summary>
     /// Run on launch/foreground or within an OS-granted budget. Locked keys, wrong accounts, quota errors and interrupted
     /// imports retain the receipt and spool. Replays after import use the same durable pin owner. No UI is required.
+    /// A download whose spooled bytes fail verification, or whose receipt is unreadable, does not stop the others: its
+    /// failure is recorded on the receipt (<see cref="BsyncBackgroundDownloadReceipt.Failure"/>), later drains skip it, and
+    /// once every other download was drained this throws <see cref="InvalidDataException"/> naming the newly failed ones.
     /// </summary>
+    /// <exception cref="InvalidDataException">Downloads failed verification in this drain; the others were imported.</exception>
     public async Task<int> DrainAsync(Func<string, CancellationToken, Task<IBsyncBackgroundDownloadScope?>> openAccount, CancellationToken ct = default)
     {
         var imported = 0;
+        var failed = new List<string>();
         foreach (var candidate in await Records(ct).ConfigureAwait(false))
         {
             await using var held = await _locks.AcquireAsync("metadata", ct).ConfigureAwait(false);
             var current = await _store.ReadAsync(candidate.Key, ct).ConfigureAwait(false);
             if (current is null) continue;
-            var receipt = Decode(current);
+            BsyncBackgroundDownloadReceipt receipt;
+            try { receipt = Decode(current); }
+            catch (Exception error) when (error is InvalidDataException or JsonException or ArgumentException)
+            {
+                // Retained for inspection; it cannot be imported, nor may it block the others.
+                failed.Add(current.Key);
+                continue;
+            }
             var path = FilePath(receipt.Id);
             if (receipt.Imported) { File.Delete(path); continue; }
+            if (receipt.Failure is not null) continue; // Waits for explicit repair.
             if (!File.Exists(path)) continue; // Missing OS task is rescheduled by the host with a fresh ticket.
             await using var scope = await openAccount(receipt.AccountKey, ct).ConfigureAwait(false);
             if (scope is null) continue;
             if (scope.Account.StorageKey != receipt.AccountKey) throw new InvalidOperationException("Account resolver returned another account.");
             await using (var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
             {
-                if (input.Length != receipt.Size || Convert.ToHexStringLower(await SHA256.HashDataAsync(input, ct).ConfigureAwait(false)) != receipt.Sha256)
-                    throw new InvalidDataException("Downloaded content failed verification; receipt and spool retained for explicit repair.");
+                var verified = input.Length == receipt.Size && Convert.ToHexStringLower(await SHA256.HashDataAsync(input, ct).ConfigureAwait(false)) == receipt.Sha256;
+                if (!verified)
+                {
+                    // Receipt and spool are retained for explicit repair; the failure is recorded so no later drain stops at it.
+                    if (!await _store.TryWriteAsync([new(current.Key, current.Revision,
+                        JsonSerializer.Serialize(receipt with { Failure = "verification-failed" }, BsyncDownloadInboxJson.Default.BsyncBackgroundDownloadReceipt))], cancellationToken: ct).ConfigureAwait(false))
+                        throw new IOException("Download receipt changed outside its lock.");
+                    failed.Add(receipt.Id);
+                    continue;
+                }
                 input.Position = 0;
                 await scope.Cache.ImportPinnedAsync(input, receipt.PinOwner, ct).ConfigureAwait(false);
             }
@@ -152,6 +182,8 @@ public sealed class BsyncBackgroundDownloadInbox
             File.Delete(path);
             imported++;
         }
+        if (failed.Count > 0)
+            throw new InvalidDataException($"Downloads failed verification or have unreadable receipts ({string.Join(", ", failed)}); receipts and spool retained for explicit repair. {imported} other download(s) were imported.");
         return imported;
     }
 

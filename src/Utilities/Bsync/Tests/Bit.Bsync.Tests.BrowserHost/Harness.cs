@@ -317,6 +317,94 @@ public static partial class Harness
     }
 
     /// <summary>
+    /// D4 C5: writes a clean tombstone, a live record, a kept conflict and a rejected record; with <paramref name="seed"/>
+    /// false, purges and counts instead (the test damages every stored document in between, so neither may read one).
+    /// </summary>
+    [JSInvokable(nameof(TombstonePurgeChecks))]
+    public static async Task<string> TombstonePurgeChecks(string database, bool seed)
+    {
+        var options = new BsyncIndexedDbStoreOptions { DatabaseName = database, Collection = "conformance" };
+        static BsyncRecordUpdate<BsyncConformanceDocument> Put(string id, bool deleted, bool dirty = false, BsyncRejection? rejection = null, bool conflict = false) =>
+            new(id, _ =>
+            {
+                var document = new BsyncConformanceDocument { Id = id, Title = id, Deleted = deleted };
+                return new BsyncRecord<BsyncConformanceDocument>(document, null, dirty)
+                {
+                    BaseVersion = 5,
+                    LocalRevision = 1,
+                    Rejection = rejection,
+                    Conflict = conflict ? new BsyncConflict<BsyncConformanceDocument>(document, 6, new BsyncConformanceDocument { Id = id, Title = "mine" }, null) : null,
+                };
+            });
+        var store = await BsyncIndexedDbLocalStore<BsyncConformanceDocument>.OpenAsync(_js, options, BsyncConformanceJsonContext.Default.BsyncConformanceDocument);
+        try
+        {
+            if (seed)
+            {
+                await store.UpdateAsync([Put("tomb", deleted: true), Put("live", deleted: false), Put("conflict", deleted: false, conflict: true), Put("rejected", deleted: false, dirty: true, rejection: new BsyncRejection(1, "forbidden", null))]);
+                return "seeded";
+            }
+
+            IBsyncLocalStore<BsyncConformanceDocument> local = store;
+            var purged = await local.PurgeTombstonesAsync(10, 0);
+            var issues = await local.CountIssuesAsync();
+            return $"{purged}|{issues.Conflicts},{issues.Rejected},{issues.Blocked}|{await local.CountLiveAsync()}";
+        }
+        catch (Exception error)
+        {
+            return $"error:{error.GetType().Name}";
+        }
+        finally
+        {
+            await store.DisposeAsync();
+        }
+    }
+
+    /// <summary>
+    /// D4: writes <paramref name="tombstones"/> clean tombstones of generation 0 and a few records the purge must keep;
+    /// with <paramref name="seed"/> false, purges and returns "purged|live|remaining tombstones".
+    /// </summary>
+    [JSInvokable(nameof(TombstonePurgePages))]
+    public static async Task<string> TombstonePurgePages(string database, int tombstones, bool seed)
+    {
+        var options = new BsyncIndexedDbStoreOptions { DatabaseName = database, Collection = "conformance" };
+        static BsyncRecordUpdate<BsyncConformanceDocument> Put(string id, bool deleted, bool dirty = false, long baseVersion = 5) =>
+            new(id, _ => new BsyncRecord<BsyncConformanceDocument>(new BsyncConformanceDocument { Id = id, Title = id, Deleted = deleted }, null, dirty)
+            {
+                BaseVersion = baseVersion,
+                LocalRevision = 1,
+            });
+        var store = await BsyncIndexedDbLocalStore<BsyncConformanceDocument>.OpenAsync(_js, options, BsyncConformanceJsonContext.Default.BsyncConformanceDocument);
+        try
+        {
+            IBsyncLocalStore<BsyncConformanceDocument> local = store;
+            if (seed)
+            {
+                await store.UpdateAsync(
+                [
+                    .. Enumerable.Range(0, tombstones).Select(i => Put($"t{i:D5}", deleted: true)),
+                    Put("live", deleted: false),
+                    Put("t-dirty", deleted: true, dirty: true),
+                    Put("t-newer", deleted: true, baseVersion: 50),
+                ]);
+                return "seeded";
+            }
+
+            var purged = await local.PurgeTombstonesAsync(10, 0);
+            var remaining = (await local.QueryAsync(includeDeleted: true)).Where(d => d.Deleted).Select(d => d.Id).Order(StringComparer.Ordinal);
+            return $"{purged}|{await local.CountLiveAsync()}|{string.Join(",", remaining)}";
+        }
+        catch (Exception error)
+        {
+            return $"error:{error.GetType().Name}: {error.Message}";
+        }
+        finally
+        {
+            await store.DisposeAsync();
+        }
+    }
+
+    /// <summary>
     /// ADR-018 in the browser: keys are kept and used (not only evaluated in memory), a writer without the indexes makes
     /// them unusable while queries stay correct, and the next indexed open rebuilds them.
     /// </summary>

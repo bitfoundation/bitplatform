@@ -1,7 +1,7 @@
 # Bsync architecture
 
 How Bsync works, why it is built this way, what it guarantees and where its limits are. This page holds the design
-decisions (ADR-001 to ADR-051), the invariants (I01–I29) and the compatibility policy. Source comments cite ADR and
+decisions (ADR-001 to ADR-052), the invariants (I01–I29) and the compatibility policy. Source comments cite ADR and
 invariant numbers; they keep their meaning here.
 
 Related: [protocol specification](../protocol.md), [guide](../guide.md) (using and operating Bsync),
@@ -85,7 +85,9 @@ clock high-water mark after a restart and corrected, never moved backwards, when
 - A checkpoint denotes a **committed, gap-free prefix** of a feed (one feed per collection and scope). A page holds at
   most one change per document, in feed order; `hasMore` requires the checkpoint to advance.
 - An **epoch** names a feed history. After a restore the authority starts a new epoch above a **version floor**, so an
-  old base version can never match a different state.
+  old base version can never match a different state. The floor is always explicit (`BeginNewEpochAsync(floor)`, the
+  admin route's required `versionFloor`, the in-memory `VersionFloor` with `RestoreFrom`): the epoch alone does not
+  protect pending changes, which keep their base version across the reset.
 - On `reset-required` the replica starts a new **generation** and resnapshots. Reason `epoch` hides records the server no
   longer has; `scope-changed` and `expired` purge clean records that are no longer visible (locally only). Pending edits,
   operations and kept conflicts always survive.
@@ -156,11 +158,16 @@ Consequence: with `Defer`, apps must surface conflicts to converge. Field-level 
 ### ADR-013: Recovery of local work and damaged replicas
 
 Never lose or duplicate unsynchronized work silently. Parked rejections can be retried as a **new** operation or
-reverted to the newest known server state; export/import moves local work between stores with operation ids
+reverted to the newest known server state (after a reset, of the new history: a base the restore lost is never shown
+again; a record hidden after a reset, a removal or A4 keeps no earlier server state, so reverting a later edit hides it
+again); export/import moves local work between stores with operation ids
 preserved, so a write that already reached the server replays from its receipt. `BsyncSqliteStoreRecovery` moves damaged
 files aside (never deletes them), salvages rows with local work past damaged pages and resnapshots clean data. Domain
 upgrades use `upgrade-required`; documents upgrade on read (`BsyncDocumentUpgrade.TryTake`). Limits: no salvage for IndexedDB
-(evicted data is lost); an upload in flight across a shape change gets `operation-id-reused`. **Status:** Accepted.
+(evicted data is lost); an upload in flight across a shape change gets `operation-id-reused`, and the replica resends the same
+operation (payload, base, group) under a new id, without parking it or failing its group; if the first attempt was applied, the answer is a
+conflict with the replica's own write (its origin timestamp), which the replica takes as the acceptance instead of running its conflict
+policy, so a later edit (a counter increment) is sent once on the confirmed state. **Status:** Accepted.
 
 ### ADR-017: Correcting a device clock that is ahead of the server
 
@@ -198,6 +205,16 @@ transparently, and transaction failures keep their cause (A14). Reads cross inte
 stored documents, parsed in one pass (P9); the documents stay JSON text in IndexedDB, and `[JSImport]` was not adopted:
 the store is reached through `IJSRuntime` (whose byte arrays are already binary in WebAssembly), which tests and hosts can
 wrap. SQLite-WASM on OPFS and a worker-hosted store were evaluated and not adopted (ADR-050). **Status:** Accepted.
+
+BlazeDb's multi-tab mode (`BsyncBlazeDbOptions.MultiTab`, O19) has no Bsync lease between tabs: BlazeDb's writer lock
+elects the tab that writes and replicates, and the others read a read-only replica. A follower's write runs inside a
+speculative BlazeDb transaction on its replica (BlazeDb ADR-026) while the follower holds the database's gate, so no read
+sees it and no reload or takeover replaces the replica meanwhile; the touched rows (one change set for the store's open
+and the write) are taken before the rollback and applied by the writer in one transaction only if each is still as the
+follower read it, which keeps the write atomic and isolated across tabs (I03). A follower reloads after each change it
+hears of, and BlazeDb replays only the log records appended since (BlazeDb ADR-025), rebuilding from the snapshot only
+after a checkpoint, so neither a write nor a catch-up copies the database. Earlier, each follower write exported the
+replica into a private in-memory database and each reload rebuilt the whole replica.
 
 ### ADR-051: A smaller core, with attachments and offline orchestration as packages
 
@@ -258,9 +275,17 @@ Index keys are computed in .NET from the typed document (`BsyncIndex<T>.Create(n
 order-preserving string encoding and stored with the record in the same transaction: SQLite table `bs_index`, one
 IndexedDB `multiEntry` index over `ixKeys` (new indexes need no database upgrade). Why: a custom order loaded the whole
 collection (p95 above 300 ms for a page of 50,000 documents; now under 0.5 ms), and `json_extract` would sort
-differently from IndexedDB. Extractors must be pure; change `version` when one changes. Strings sort ordinally. A writer
+differently from IndexedDB. Extractors must be pure; change `version` when one changes. Strings sort ordinally, with
+unpaired surrogates keyed as U+FFFD (a store's UTF-16 or UTF-8 key encoding would refuse or replace them); decimals keep
+every digit; an enum is keyed as its underlying integer. An index has one value type, so types never interleave. The
+index signature stored next to the keys (`name@version;...#encoding`) names the encoding's version, so a new encoding
+rebuilds stored keys once, like a new index set. A writer
 with another index set marks keys unusable and queries fall back to memory; background rebuild is P11 in the
-[implementation plan](implementation-plan.md). **Status:** Accepted.
+[implementation plan](implementation-plan.md). While two versions of an app share one IndexedDB database (tabs open
+across a deployment that changed an index set, an extractor version or the key encoding), their signatures differ: each
+version's writes mark the other's keys unusable, so indexed queries fall back to memory and a store of either version
+rebuilds the keys when it opens, until the older tabs are closed. Results stay correct; only the speed is lost.
+**Status:** Accepted.
 
 ### ADR-023: Full-reconciliation local read-model generations
 
@@ -299,8 +324,12 @@ verified on SQL Server 2025 LocalDB.
 
 With `Readers` and `PrincipalKey`, the authority computes a document's readers at every write and keeps one access row
 per document and principal, versioned under the feed lock. A pull reads only the caller's rows, so pages are full and
-cost follows what the caller sees. Revocation returns the id in `removals`: clean copies are purged, dirty ones hidden and
-parked as `forbidden`. Peers without the `removals` feature get `reset-required` (`scope-changed`) instead. Writes and
+cost follows what the caller sees. Revocation returns the id in `removals`: clean copies are purged, dirty ones hidden
+and parked as `forbidden`. `CanRead` only filters pages, with membership as without: the authority cannot tell whether a
+caller it refuses ever held a document, so a removal for a refused reader could name a document that reader never saw
+(an earlier 0.6.0 preview sent one on every change of it). A document `CanRead` starts refusing therefore stays on
+replicas that pulled it before; with membership, `CanRead` must not depend on content that changes, and such rules are
+expressed as `Readers` or sync rules (ADR-049), whose revocations are removals. Peers without the `removals` feature get `reset-required` (`scope-changed`) instead. Writes and
 direct reads require current membership, checked before anything else about the document, so a non-reader learns only
 `forbidden`; an optional `CanChangeReaders` hook authorizes writes that change the readers (A5). A separate grant log was rejected (second allocator, dangling grants). Membership is
 still derived from the submitted JSON, so apps with roles beyond "reader" set `CanChangeReaders`; declarative sync rules
@@ -320,7 +349,22 @@ into buckets it cannot read. The client keeps every subscription's checkpoint in
 stores and the engine are unchanged; a subscription the server refuses is dropped, and one that was held resets the
 replica, the only way to learn which documents it brought. Per-subscription local stores and a server-side subscription
 registry were rejected: the first multiplies replicas and queries, the second adds server state the client already
-holds. **Status:** Accepted (C1); in-memory, PostgreSQL and SQL Server.
+holds. Hints follow the buckets too (feature `hint-subscriptions`): a hint or page stream names the subscriptions its
+replica holds (a query parameter on the `GET` hint routes, the pull requests themselves on `POST {prefix}/stream`), the
+server resolves them for the caller as it resolves `also` (`IBsyncCommitNotifier.HintPrincipals`), dropping those the
+caller may not hold, and registers the stream in the hint hub under every resolved bucket key; commits already name the
+bucket keys whose access rows they touched, so the hub needs nothing else. The server resolves the list again at each
+wake and ends the stream, before sending anything, when the result differs, so a caller who lost a bucket mid-stream
+learns nothing more from it and reconnects with what it may hold now; that costs one resolution per subscription and
+check, at most one check per stream a second (a sooner wake waits, coalescing commits, and is checked before it
+sends), and a `GET` request names at most 64 subscriptions (clients above that, or above 6 KiB encoded, name none). A
+stream that names nothing (an older client) still wakes on every commit of its scope rather than being refused, unless
+the server sets `RequireHintSubscriptions`, which treats it as naming an empty list (refusing it was rejected: a 0.6.0
+client opens its stream before its first pull names anything, and the page stream would fail as a whole for one
+collection); while that is off, the first stream of a collection with rules logs `SyncHintsWithoutSubscriptions`. The
+client reopens its stream when the set it names changes, and only then, since a reopened stream makes every replica on
+it resync. Deriving the buckets from the caller alone was rejected: parameterized rules
+have no caller-side list of parameters. **Status:** Accepted (C1); in-memory, PostgreSQL, SQL Server and EF Core.
 
 ### ADR-024: SQL Server capture spike
 
@@ -392,7 +436,8 @@ Everything generated is plain C# without reflection, so it is trim and AOT safe.
 A grouped server streams pull pages, not only hints, on `POST {prefix}/stream` (C2). The client names each collection's
 next pull request; the server pulls it on connect and after each commit in the caller's scope and continues from each
 page's checkpoint, so the stream needs no messages from the client. The client keeps delivered pages keyed by the exact
-request they answer and serves its next pull from one when it matches; when the client pulled on its own meanwhile, its
+request they answer and serves its next pull from one when it matches; with sync rules the stream listens for the
+subscriptions those requests name (ADR-049), and the client reconnects it when a collection's next request holds others; when the client pulled on its own meanwhile, its
 checkpoint and the stream's differ until both reach the feed head, where checkpoints coincide again, so the worst case
 is one page sent twice. The pull itself is unchanged (same authority call, validation, audit and metrics), so
 correctness still rests on pulls (I13). The transports of an account share one connection through `BsyncHttpPullBatch`; a
@@ -424,7 +469,10 @@ by read authorization. Replicas have an id and incarnation (new after restore or
 copies without global deletion. No database credentials or client secrets in WebAssembly; logs redact tokens and
 documents. Every route fails closed (A1): `ResolveScope` is required, anonymous callers get 401 unless the application sets
 `AllowAnonymous`, and a scope shared by every caller (`SharedScope`) is logged at startup. Blob routes answer with
-`nosniff` and attachment downloads, and can require `Bsync-Protocol` so browsers always preflight (A12). **Status:** Accepted.
+`nosniff` and attachment downloads, and can require `Bsync-Protocol` so browsers always preflight (A12); a scope holds a
+bounded number of unfinished uploads and bytes in them (`MaxPartialUploadsPerScope`, `MaxPartialBytesPerScope`, B9). The
+operator API refuses to serve unless an operator policy guards it and nothing allows anonymous callers on it (O2).
+**Status:** Accepted.
 
 ### ADR-016: Encryption at rest and replica wipe
 
@@ -491,7 +539,8 @@ backups. **Status:** Experimental (with ADR-028).
 reservations are never refunded and the persisted ceiling can only be lowered. Multi-device keys need a shared or
 partitioned budget. IndexedDB blob storage (schema 3) keeps a capacity ledger in the same transaction as payload writes,
 uses Blob-backed objects with bounded range reads, and reconciles in pages after external changes. The invocation ledger
-is superseded by per-context subkeys (ADR-044) and its types are obsolete. **Status:** Invocation admission superseded
+is superseded by per-context subkeys (ADR-044); its types were removed before 1.0 (envelopes it sealed are ordinary
+envelopes of the wrapped provider, so nothing is needed to read them). **Status:** Invocation admission superseded
 by ADR-044; capacity ledger accepted, qualification open.
 
 ### ADR-044: Per-context envelope subkeys
@@ -564,7 +613,9 @@ availability. **Status:** Accepted; opt-in.
 
 `BsyncResumableMultipartUpload` plugs into the existing transfer manager. An operation id is committed before initiation and
 every restart reconciles with server receipts. Parts are 5–16 MiB, at most 1,000, sent by a credential-free client
-without redirects; completion counts only after server-side verification. Routes require authentication and a host
+without redirects; completion counts only after server-side verification, and removes the resume state so the operation
+is never replayed. An operation or session the authority no longer holds (404, or 410 from the routes) is dropped and
+the upload starts once more under a new operation id. Routes require authentication and a host
 resolver; a 501 at initiation is the only fallback. An S3 recipe ships in the Tasks sample. Real-provider evidence (R6)
 and large direct uploads (B3) are tracked in [implementation plan](implementation-plan.md). **Status:** Experimental.
 
@@ -598,7 +649,8 @@ profile has a tested sample.
 ### ADR-030: Execution stop diagnostics and bounded verification
 
 Workflows, read-model rebuilds, transfers and `SyncForAsync` share one monotonic `TimeProvider` deadline including lease
-acquisition and joined callbacks; after a late callback they return the last observed state instead of reading again;
+acquisition and joined callbacks; `SyncForAsync` waits (one second, doubling up to 30) after a run that only deferred
+work (conflicts that used up a document's conflict budget do not count as progress), and returns when the next try would come after the deadline; after a late callback they return the last observed state instead of reading again;
 a zero budget does no I/O; caller cancellation throws. `bsync.execution.stops` counts one stop per invocation with fixed
 `bsync.operation` and `bsync.reason` tags (precedence: caller, lease loss, budget); it is not a business-outcome counter.
 Verification reads at most the declared size plus one byte. Deadlines are cooperative. **Status:** Accepted.
@@ -608,8 +660,12 @@ Verification reads at most the declared size plus one byte. Deadlines are cooper
 Each `SyncAsync(goal, budget)` wait owns one deadline that also covers account resolution and opening. The shared loop
 only signals; each wait does its own reads and callbacks, so one wait's expiry or exception never affects replication.
 On expiry the result is the last observation with `Reached = false`; `HasObservation = false` means `Pending = 0` is
-unknown. Shutdown joins goal observations; a callback that blocks on its own session's shutdown deadlocks.
-**Status:** Accepted.
+unknown. Shutdown joins goal observations; a callback that blocks on its own session's shutdown deadlocks. A follower's
+waits ask the lease holder with a token per wait (`SyncRequested`); the holder names the tokens it received before a run
+in `Synced` once a run leaves no remaining work, which proves catching up as the follower's own run would. Followers also
+evaluate again on every `Changed` message and follower tick. Retry and backoff delays (Retry-After, the coordinator's
+shared backoff, storage checks, the lease hand-off window, the page stream) use monotonic timestamps, never the wall
+clock. **Status:** Accepted.
 
 ### ADR-032: Lease admission and joined hint-listener lifetimes
 
@@ -683,8 +739,34 @@ published versions are never reused with different bytes. The 0.2.0 packages nam
 provenance is unresolved; green CI and tagged qualification (R1, R2) are tracked in
 [implementation plan](implementation-plan.md). **Status:** Accepted.
 
----
+### ADR-052: Pre-1.0 review decisions kept as they are
 
+The December 2026 review proposed six changes that were weighed and not made. They are recorded here so they are not
+reopened without new evidence:
+
+- **No removals for a content-dependent `CanRead`, with or without read membership.** An authority does not know whether
+  a caller `CanRead` refuses holds a document (membership says who may read, not who pulled while `CanRead` allowed it),
+  so a removal for every refused document changed since a checkpoint would list ids, and the timing of their changes,
+  the caller may not see. `CanRead` must not depend on content that changes; express such a rule as read membership or
+  sync rules, which do produce removals (protocol section 3.2, ADR-015, ADR-049).
+- **No fence on `IBsyncExecutionLease`.** The interface only says when an owner must stop (`Lost`): its network work is
+  replay-safe (immutable operations, base versions), so a stale owner cannot apply a change twice. Local persistence
+  that must be fenced uses the built-in `BsyncExecutionLease.Fence` with `IBsyncOrchestrationStore.TryWriteAsync`, as
+  the attachment, read-model and workflow runners do; a custom lease that needs fenced writes exposes its own.
+- **No `supersedes` field for group membership changes.** A replaced member operation that may already have applied
+  carries a base version that no longer matches, so its replacement conflicts instead of applying twice (protocol
+  section 4.1), and a conflict against the replica's own write is recognized as an acknowledgement (section 5).
+- **No `[Experimental]` markings.** Every package is pre-release and the API baselines (Public API baselines, below)
+  already make every public change visible; per-member markings would add noise without protecting anyone.
+- **Server types stay in the core package.** The in-memory authority and the server contracts are used by tests,
+  samples and single-process apps on every platform; the database authorities and ASP.NET Core endpoints are already
+  separate packages (ADR-012, ADR-051).
+- **Arrays in public records stay arrays.** They map one to one onto the wire shapes and the source-generated JSON
+  contexts; replacing them would break every caller for no change in behaviour. Treat them as read-only.
+
+**Status:** Accepted.
+
+---
 ## Invariants
 
 Tests name the invariants they check in their display names (`dotnet test --filter "DisplayName~I04"`). Durable
@@ -697,7 +779,7 @@ qualifier says where), **Partial** (gap stated), **Open**.
 | I01 | A local write and its pending intent survive supported crashes together. | Enforced (SQLite process kill, IndexedDB reload) | `ProcessKillTests`. Power loss untested; in-memory store not durable. |
 | I02 | Acknowledging operation N never clears or overwrites a later edit. | Enforced (reference) | Local revision checks, also across tabs. |
 | I03 | Page and checkpoint commit together; never advance past unrepresented data. | Enforced (reference) | `CrashDuringPageApplyIsAtomic`. |
-| I04 | Retries reuse id and payload; duplicates replay; a reused id with other content fails. | Enforced (reference) | Receipts with fingerprints. A replay after receipt purge becomes a conflict, so receipts must outlive offline periods (C10). |
+| I04 | Retries reuse id and payload; duplicates replay; a reused id with other content fails. | Enforced (reference) | Receipts with fingerprints. A replay after receipt purge becomes a conflict; the replica takes one with its own write as the acceptance, but once another write followed its policy runs, so receipts must outlive offline periods (C10). |
 | I05 | Base-version compare and write are one atomic server operation. | Enforced (reference, PostgreSQL) | Feed row locked for the push. |
 | I06 | A cursor covers a committed, gap-free prefix in an explicit epoch. | Enforced (reference, PostgreSQL) | `DelayedCommitIsNeverSkipped`; conformance "a feed first written after a new epoch starts above the version floor" (A2). |
 | I07 | Isolation across tenant, principal, collection, filter, replica. | Enforced (reference) | Scope from principal, fingerprint in checkpoints. Fail-closed default open (A1). |
@@ -717,7 +799,7 @@ qualifier says where), **Partial** (gap stated), **Open**.
 | I21 | Readiness requires available, verified required content. | Partial | External deletion can race an already-open stream. |
 | I22 | An incomplete candidate never replaces a complete active package. | Enforced | One conditional pointer transaction. |
 | I23 | Eviction preserves pending-work, package, reader and transfer pins. | Enforced (managed participants) | Custom and legacy owners stay pinned. |
-| I24 | An account switch cannot reuse another account's transport or identity. | Partial | Hosts must bind factories and credentials to the account and quiesce writers. |
+| I24 | An account switch cannot reuse another account's transport or identity. | Partial | Builder: every request re-resolves the signed-in account and is refused with `account-switched` (the stale session closes) when it changed, outside the sync-rule layer so no subscription is refused and nothing evicted, while a resolver that throws fails the request as transient (`AccountSwitchTests`), names its account in `HttpRequestMessage.Options`, and `UseHttp(server, (sp, account) => client)` binds the client to it; coordinator pending counts refuse another account's replica. A credential change between the check and the send still needs the host to bind credentials to the request's account or suspend first. |
 | I25 | Local persistence, transport acceptance and business execution are distinct. | Partial | Generic command ledger open (C7). |
 | I26 | Lease loss cancels work; stale owners cannot commit progress. | Enforced | Fences in the storage transaction; remote effects need idempotency. |
 | I27 | Unknown newer orchestration schemas are refused without destructive fallback. | Partial | Full migration and browser newer-schema qualification open. |
@@ -757,9 +839,13 @@ Passing a finite suite is evidence, not proof.
 
 ### Local and server storage schemas
 
-- Each store versions its schema (SQLite `user_version`, IndexedDB version, server `meta` tables). Upgrades migrate
+- Each store versions its schema (SQLite: a `bs_meta` row, which the SQLite store mirrors in the `user_version` of the
+  file it owns and the Bsqlite store never writes, since the app shares its database; IndexedDB version, server `meta`
+  tables). Upgrades migrate
   forward in place under a lock, keeping records, pending operations, groups, conflicts and rejections. Newer schemas are
-  refused and left untouched; there is no automatic downgrade.
+  refused and left untouched; there is no automatic downgrade. Server upgrades that rewrite tables run without a command
+  timeout (the first start waits for them: plan downtime for large tables); SQL Server rewrites each table in a
+  transaction of its own, so an interrupted upgrade resumes with the tables still left.
 - Upgrade every process that opens a database together (all server instances; all processes and tabs of a replica; old
   tabs are closed as `outdated`).
 - Orchestration records and encrypted formats carry their own versions, independent of the document schema; unknown
@@ -777,9 +863,15 @@ Passing a finite suite is evidence, not proof.
 ### Public API baselines
 
 1. Baselines live in `src/Tests/api/*.txt` and are checked by `PublicApiTests`; any public surface change fails it.
-2. After review, regenerate on purpose with
+   Signatures include nullable reference annotations (`string?`) and the attributes that are part of the contract
+   (`Obsolete`, `Experimental`, `RequiresUnreferencedCode`, `RequiresDynamicCode`, `EditorBrowsable`, `Flags`,
+   `AttributeUsage`, ...), so changing one of those fails it too.
+2. Every package enables NuGet package validation (`EnablePackageValidation` in `Directory.Build.targets`): a pack checks
+   that the package's target frameworks expose compatible APIs. No version has shipped yet, so there is no baseline
+   version; set `PackageValidationBaselineVersion` to the first shipped version once there is one.
+3. After review, regenerate on purpose with
    `BSYNC_UPDATE_API=1 dotnet test src/Tests/Bit.Bsync.Tests --filter PublicApiTests` and review the diff.
-3. Record every non-additive change with a migration path in the [CHANGELOG](history.md).
+4. Record every non-additive change with a migration path in the [CHANGELOG](history.md).
 
 ### Release rules
 

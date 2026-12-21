@@ -15,8 +15,10 @@ var authority = new BsyncInMemorySyncServer<Note>(new BsyncInMemorySyncServerOpt
     Fingerprint = BsyncDocumentCloner.JsonFingerprint(NotesJson.Default.Note),
 });
 
-// Server-side IBsyncCollection<Note> for Interactive Server circuits and prerendering.
-builder.Services.AddServerSyncCollection<Note>(_ => authority, BsyncDocumentCloner.Json(NotesJson.Default.Note));
+// Server-side IBsyncCollection<Note> for Interactive Server circuits and prerendering. A sample without sign-in: every
+// visitor shares one data set. Real apps resolve the scope from a tenant or user claim and keep allowAnonymous off.
+builder.Services.AddServerSyncCollection<Note>(_ => authority, BsyncDocumentCloner.Json(NotesJson.Default.Note),
+    resolveScope: BitBsyncBlazor.SharedScope(), allowAnonymous: true);
 
 var app = builder.Build();
 app.UseAntiforgery();

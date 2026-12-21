@@ -40,14 +40,22 @@ public sealed class MultipartRouteTests
         using var response = await client.PostAsync($"sync/multipart/{hash}/start/{id}?size=7", null);
         Assert.IsTrue(response.Headers.CacheControl!.NoStore);
         Assert.AreEqual(6, calls);
+
+        // An operation or session the provider no longer holds is 410 Gone on every route, so the client starts over.
+        provider.Collected = true;
+        Assert.AreEqual(HttpStatusCode.Gone, (await Assert.ThrowsExactlyAsync<HttpRequestException>(() => protocol.StartAsync(id, hash, 7, default))).StatusCode);
+        Assert.AreEqual(HttpStatusCode.Gone, (await Assert.ThrowsExactlyAsync<HttpRequestException>(() => protocol.AuthorizePartAsync(id, hash, 1, default))).StatusCode);
+        Assert.AreEqual(HttpStatusCode.Gone, (await Assert.ThrowsExactlyAsync<HttpRequestException>(() => protocol.CompleteAsync(id, hash, default))).StatusCode);
+        Assert.AreEqual(HttpStatusCode.Gone, (await Assert.ThrowsExactlyAsync<HttpRequestException>(() => protocol.AbortAsync(id, hash, default))).StatusCode);
     }
     private sealed class Provider : IBsyncMultipartUploadProtocol
     {
         public Uri Endpoint => new("https://authority.test/multipart/");
-        public bool Aborted;
-        public Task<BsyncMultipartUploadSession?> StartAsync(string operationId, string sha256, long size, CancellationToken cancellationToken) => Task.FromResult<BsyncMultipartUploadSession?>(new(1, operationId, sha256, size, 5242880, [], false));
-        public Task<BsyncMultipartPartTicket> AuthorizePartAsync(string sessionId, string sha256, int number, CancellationToken cancellationToken) => Task.FromResult(new BsyncMultipartPartTicket(new("https://object.test/part?signature=secret"), number, 0, 7));
-        public Task<BsyncMultipartUploadSession> CompleteAsync(string sessionId, string sha256, CancellationToken cancellationToken) => Task.FromResult(new BsyncMultipartUploadSession(1, sessionId, sha256, 7, 5242880, [], true));
-        public Task AbortAsync(string sessionId, string sha256, CancellationToken cancellationToken) { Aborted = true; return Task.CompletedTask; }
+        public bool Aborted, Collected;
+        private void Check() { if (Collected) throw new KeyNotFoundException("Swept multipart session."); }
+        public Task<BsyncMultipartUploadSession?> StartAsync(string operationId, string sha256, long size, CancellationToken cancellationToken) { Check(); return Task.FromResult<BsyncMultipartUploadSession?>(new(1, operationId, sha256, size, 5242880, [], false)); }
+        public Task<BsyncMultipartPartTicket> AuthorizePartAsync(string sessionId, string sha256, int number, CancellationToken cancellationToken) { Check(); return Task.FromResult(new BsyncMultipartPartTicket(new("https://object.test/part?signature=secret"), number, 0, 7)); }
+        public Task<BsyncMultipartUploadSession> CompleteAsync(string sessionId, string sha256, CancellationToken cancellationToken) { Check(); return Task.FromResult(new BsyncMultipartUploadSession(1, sessionId, sha256, 7, 5242880, [], true)); }
+        public Task AbortAsync(string sessionId, string sha256, CancellationToken cancellationToken) { Check(); Aborted = true; return Task.CompletedTask; }
     }
 }

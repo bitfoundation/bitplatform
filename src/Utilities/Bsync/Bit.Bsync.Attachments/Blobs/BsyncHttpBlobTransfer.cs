@@ -78,7 +78,9 @@ public sealed class BsyncHttpBlobTransfer : IBsyncBlobTransport
                     // Straight to the object store, in one request; the server verifies the hash at finish as usual.
                     await using (var stream = await source.OpenAsync(0, cancellationToken).ConfigureAwait(false))
                     {
-                        using var whole = new StreamContent(stream);
+                        // Not disposed: disposing it would dispose the stream synchronously, which a cache reader may
+                        // not support (it releases pins asynchronously); the await using above disposes the stream.
+                        var whole = new StreamContent(stream);
                         whole.Headers.ContentLength = source.Length;
                         whole.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
                         using var stored = await (_options.DirectClient ?? SharedDirectClient.Value).PutAsync(direct, whole, cancellationToken).ConfigureAwait(false);

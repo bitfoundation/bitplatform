@@ -24,7 +24,6 @@ public sealed class FrozenIdentifierTests
         { "\"Bsync.chunked/2/AES-256-GCM\"", 1 },
         { "\"Bsync encrypted blob cache v1\"", 1 },
         { "\"Bsync.EncryptedBlob/1\"", 1 },
-        { "\"Bsync.encryption-use/v1\\0\"", 1 },
         { "\"bsync-protected/1\"", 1 },
         { "\"bsync-protected/1:\"", 1 },
         { "\"bsync-protected/\"", 1 },
@@ -57,13 +56,13 @@ public sealed class FrozenIdentifierTests
         // Server and local table names. O8: the SQLite store's statements are shared with the Bsqlite store (one copy each),
         // which adds its replica-deletion, batched-read and paged-rebuild statements and names the tables in its docs (the
         // orchestration statements, shared the same way, lost a duplicate version read).
-        { "bs_meta", 33 },
-        { "bs_feeds", 35 },
-        { "bs_documents", 35 },
-        { "bs_receipts", 22 },
-        { "bs_document_access", 29 },
-        { "bs_head_samples", 9 },
-        { "bs_records", 46 },
+        { "bs_meta", 34 },
+        { "bs_feeds", 37 },
+        { "bs_documents", 36 },
+        { "bs_receipts", 25 },
+        { "bs_document_access", 31 },
+        { "bs_head_samples", 11 },
+        { "bs_records", 47 },
         { "bs_index", 11 },
         { "bs_orchestration_schema", 7 },
         { "bs_orchestration_records", 7 },
@@ -76,12 +75,12 @@ public sealed class FrozenIdentifierTests
         { "\"bsync-blazedb-\"", 1 },
 
         // Telemetry, logger and diagnostic names (decision Q3).
-        { "\"Bsync\"", 6 },
+        { "\"Bsync\"", 7 }, // the telemetry source, and the generator's diagnostic category once per diagnostic
         { "\"Bsync.Server\"", 5 },
         { "\"Bsync.WorkflowWorkers\"", 1 },
         { "\"Bsync.Workflows\"", 1 },
         { "\"Bsync.SyncSession\"", 1 },
-        { "\"BSYNC00", 5 },
+        { "\"BSYNC00", 6 },
     };
 
     [TestMethod(DisplayName = "A persisted, wire or telemetry identifier keeps its exact spelling")]

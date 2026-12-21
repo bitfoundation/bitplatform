@@ -50,11 +50,13 @@ builder.Services.AddBitBsyncServerServices(bsync => bsync
     }));
 
 // The live page is prerendered here, before it runs in the browser: on the server IBsyncCollection<LiveNote> is the
-// server-connected collection, which reads and writes the authority in-process. The scope it resolves for a visitor
-// without a sign-in, "default", is the one MapBitBsync's shared scope below gives the browser's replicas.
+// server-connected collection, which reads and writes the authority in-process. Its shared scope, "default", for
+// visitors without a sign-in is the one MapBitBsync's shared scope below gives the browser's replicas.
 builder.Services.AddServerSyncCollection<LiveNote>(
     services => services.GetRequiredService<IBsyncAuthority<LiveNote>>(),
-    static note => note.Clone());
+    static note => note.Clone(),
+    resolveScope: BitBsyncBlazor.SharedScope(),
+    allowAnonymous: true);
 
 // The MCP server (Controllers/McpController.cs) and the plain HTTP endpoints that mirror it. A member with nothing in
 // it is left out of the JSON, exactly as the MCP transport leaves it out, so the browser view of a tool is the answer

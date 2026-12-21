@@ -128,6 +128,19 @@ public static class BsyncLocalStoreIndexConformance
             BsyncCheck.Sequence(["5", "2", "4", "3", "1"], await Ids(store, Title.All()));
         }),
 
+        new("Index ADR-018 T59: an unpaired surrogate is keyed as U+FFFD, so every store stores it and finds it the same way", async create =>
+        {
+            var store = await create();
+            await store.UpdateAsync([Clean("1", "a\uD800"), Clean("2", "a\uFFFD"), Clean("3", "a\uDC00b"), Clean("4", "\U0001F600"), Clean("5", "b"), Clean("6", "\uDE00\uD83D")]);
+
+            BsyncCheck.Sequence(["1", "2"], await Ids(store, Title.Equal("a\uDFFF")));
+            BsyncCheck.Sequence(["1", "2"], await Ids(store, Title.Equal("a\uFFFD")));
+            BsyncCheck.Equal(2, await store.CountIndexAsync(Title.Equal("a\uD800")));
+            BsyncCheck.Sequence(["4"], await Ids(store, Title.Equal("\U0001F600"))); // a pair is kept
+            BsyncCheck.Sequence(["6"], await Ids(store, Title.Equal("\uFFFD\uFFFD"))); // a reversed pair is two unpaired halves
+            BsyncCheck.Sequence(["1", "2", "3", "5", "4", "6"], await Ids(store, Title.All()));
+        }),
+
         new("Index ADR-018: an index the store was not opened with is evaluated in memory, with the same results", async create =>
         {
             var store = await create();

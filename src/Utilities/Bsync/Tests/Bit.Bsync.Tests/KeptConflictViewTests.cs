@@ -157,4 +157,33 @@ public sealed class KeptConflictViewTests
         Assert.AreEqual(record.BaseVersion, record.Conflict.ServerVersion);
         Assert.AreEqual("mine", record.Conflict.Local.Title);
     }
+
+    [TestMethod(DisplayName = "D7 I11: when an edit on a kept conflict's server state conflicts again and is settled, the kept conflict is offered against the newest server state")]
+    public async Task KeptConflictFollowsASettledConflict()
+    {
+        var server = InMemorySyncServerRef.Create();
+        var deferring = true;
+        var mine = new TestReplica(server, "mine", new BsyncDelegateConflictHandler<Note>(_ =>
+            deferring ? BsyncConflictResolution<Note>.Defer() : BsyncConflictResolution<Note>.AcceptMaster()));
+        var theirs = new TestReplica(server, "theirs");
+        await mine.Engine.WriteAsync(new Note { Id = "n1", Title = "base" });
+        await mine.Engine.SyncAsync();
+        await theirs.Engine.SyncAsync();
+        await theirs.Engine.WriteAsync(new Note { Id = "n1", Title = "theirs" });
+        await theirs.Engine.SyncAsync();
+        await mine.Engine.WriteAsync(new Note { Id = "n1", Title = "mine" });
+        Assert.AreEqual(1, (await mine.Engine.SyncAsync()).Conflicts); // kept, showing the server state
+
+        // An edit made on the shown server state conflicts with a newer one (not pulled yet) and is settled with it.
+        deferring = false;
+        await mine.Engine.WriteAsync(new Note { Id = "n1", Title = "theirs", Body = "edited" });
+        await theirs.Engine.WriteAsync(new Note { Id = "n1", Title = "theirs again" });
+        await theirs.Engine.SyncAsync();
+        Assert.AreEqual(1, (await mine.Engine.PushAsync()).Conflicts);
+
+        var record = await mine.RecordAsync("n1");
+        Assert.AreEqual(("theirs again", false), (record.Current.Title, record.IsDirty));
+        Assert.AreEqual("mine", record.Conflict!.Local.Title); // the kept conflict is still undecided
+        Assert.AreEqual(("theirs again", server.Server.GetVersion("n1")), (record.Conflict.Server.Title, (long?)record.Conflict.ServerVersion));
+    }
 }

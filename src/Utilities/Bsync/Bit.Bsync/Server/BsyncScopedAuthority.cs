@@ -18,6 +18,7 @@ public sealed class BsyncScopedAuthority<TDocument> : IBsyncAuthority<TDocument>
     private readonly Func<string, IBsyncAuthority<TDocument>> _factory;
     private readonly Dictionary<string, IBsyncAuthority<TDocument>> _authorities = new(StringComparer.Ordinal);
     private readonly object _gate = new();
+    private IBsyncAuthority<TDocument>? _first;
 
     /// <summary>Creates the router. <paramref name="factory"/> is called once per scope.</summary>
     public BsyncScopedAuthority(Func<string, IBsyncAuthority<TDocument>> factory, BsyncAuthorityLimits limits)
@@ -41,6 +42,31 @@ public sealed class BsyncScopedAuthority<TDocument> : IBsyncAuthority<TDocument>
 
     /// <inheritdoc />
     public event Action<BsyncAuthorityCommit>? Committed;
+
+    /// <inheritdoc />
+    /// <remarks>Asks the authority of the caller's scope.</remarks>
+    public string? HintPrincipal(BsyncCallContext caller) => (For(caller) as IBsyncCommitNotifier)?.HintPrincipal(caller);
+
+    /// <inheritdoc />
+    /// <remarks>Asks the authority of the caller's scope.</remarks>
+    public IReadOnlyCollection<string>? HintPrincipals(BsyncCallContext caller, IReadOnlyCollection<BsyncSubscription> subscriptions) =>
+        (For(caller) as IBsyncCommitNotifier)?.HintPrincipals(caller, subscriptions);
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Asks the first authority the factory created, as every scope's authority is configured alike; <see langword="false"/>
+    /// until a scope's authority exists (the endpoints ask again when a hint stream opens).
+    /// </remarks>
+    public bool HintsBypassReadFilter
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return (_first as IBsyncCommitNotifier)?.HintsBypassReadFilter ?? false;
+            }
+        }
+    }
 
     /// <inheritdoc />
     public Task<BsyncStoredDocument<TDocument>?> GetAsync(BsyncCallContext context, string id, CancellationToken cancellationToken = default) =>
@@ -100,6 +126,7 @@ public sealed class BsyncScopedAuthority<TDocument> : IBsyncAuthority<TDocument>
             {
                 authority = _factory(context.Scope);
                 _authorities[context.Scope] = authority;
+                _first ??= authority;
                 if (authority is IBsyncCommitNotifier notifier)
                 {
                     notifier.Committed += commit => Committed?.Invoke(commit);

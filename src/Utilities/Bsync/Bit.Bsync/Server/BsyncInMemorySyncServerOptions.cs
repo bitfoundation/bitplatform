@@ -32,16 +32,20 @@ public sealed class BsyncInMemorySyncServerOptions<TDocument>
 
     /// <summary>
     /// A backup to start from (see <see cref="BsyncInMemorySyncServer{TDocument}.CreateBackup"/>). The restored
-    /// server gets a new epoch, so replicas holding checkpoints from the original must reset.
+    /// server gets a new epoch, so replicas holding checkpoints from the original must reset. A restore needs an explicit
+    /// <see cref="VersionFloor"/>.
     /// </summary>
     public BsyncInMemorySyncServerBackup<TDocument>? RestoreFrom { get; init; }
 
     /// <summary>
-    /// The lowest version the server may issue next is <c>VersionFloor + 1</c>. After a restore, set it at or
-    /// above every version the lost history may have issued, so no version is ever reused for a different
-    /// state (docs/protocol.md, section 6).
+    /// The lowest version the server may issue next is <c>VersionFloor + 1</c> (and above the backup's sequence). After a
+    /// restore, set it at or above every version the lost history may have issued, so no version is ever reused for a
+    /// different state (docs/protocol.md, section 6.1): a new epoch alone does not protect a replica whose pending change
+    /// is based on a lost version that the restored server issues again for another state. Required with
+    /// <see cref="RestoreFrom"/> (the constructor throws without it); pass the backup's sequence only when nothing was
+    /// committed after the backup. Default <see langword="null"/>: versions start at 1.
     /// </summary>
-    public long VersionFloor { get; init; }
+    public long? VersionFloor { get; init; }
 
     /// <summary>
     /// Optional fingerprint of what the caller may see (for example a hash of roles, grants or a filter). It is
@@ -56,6 +60,14 @@ public sealed class BsyncInMemorySyncServerOptions<TDocument>
     /// conflict or replayed outcomes that would reveal such a document are returned as
     /// <see cref="BsyncPushErrorCodes.Forbidden"/> rejections without the document.
     /// </summary>
+    /// <remarks>
+    /// This rule only filters, with or without read membership (<see cref="Readers"/> or <see cref="Rules"/>): the authority
+    /// cannot tell whether a caller it refuses ever held a document, so a document a write makes unreadable is never
+    /// removed from the replicas that pulled it before (a removal could name a document the caller never saw). Keep the
+    /// rule independent of content that can change; express readability that follows the content as <see cref="Readers"/>
+    /// or <see cref="Rules"/>, whose revocations are removals, and readability that follows the caller with
+    /// <see cref="ScopeFingerprint"/>.
+    /// </remarks>
     public Func<BsyncCallContext, TDocument, bool>? CanRead { get; init; }
 
     /// <summary>

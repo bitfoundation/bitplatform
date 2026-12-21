@@ -262,7 +262,7 @@ function strip(stored: any) {
 // Opening a database with a key seals any plain values first; afterwards plain values are refused (A8).
 // The key comes from the application at open and is kept in memory only (non-extractable). Ids, flags, timestamps,
 // versions and declared index keys stay readable: the store needs them for its indexes.
-const SEALED = ["current", "base", "pendingPayload", "observed", "conflictServer", "conflictLocal", "conflictBase"];
+const SEALED = ["current", "base", "pendingPayload", "observed", "conflictServer", "conflictLocal", "conflictBase", "conflictEarlier"];
 const PREFIX = "enc1:";
 
 function base64(bytes: any) {
@@ -669,6 +669,87 @@ export async function purge(handle: any, collection: any, ids: any, generation: 
   }
   await done;
   return removed;
+}
+
+// Records one purgeTombstones transaction examines: the purge walks the collection in bounded readwrite transactions, so
+// it never holds the records store locked for a whole large collection (other tabs' commits interleave between pages).
+const purgePageSize = 500;
+
+// Removes clean tombstones of `generation` whose base version is at or below `throughVersion` (D4). Each record's check
+// and delete share one transaction, so a record another tab re-created or changed meanwhile is never removed; pages
+// resume after the last key examined. Only plaintext fields are read: nothing is decrypted or sent to .NET.
+export async function purgeTombstones(handle: any, collection: any, throughVersion: any, generation: any) {
+  const db = await connection(handle);
+  const v = BigInt(throughVersion);
+  const g = BigInt(generation);
+  let removed = 0;
+  let after: any = null;
+  for (;;) {
+    const tx = db.transaction("records", "readwrite", { durability: "strict" });
+    const done = transactionDone(tx);
+    let examined = 0;
+    try {
+      // No index holds tombstones only; the cursor walks the collection's records inside the database.
+      await new Promise<any>((resolve, reject) => {
+        const range = after === null ? prefix(collection) : IDBKeyRange.bound(after, [collection, []], true, false);
+        const req = tx.objectStore("records").openCursor(range);
+        req.onerror = () => reject(classify(req.error));
+        req.onsuccess = () => {
+          const cursor = req.result;
+          if (!cursor) {
+            resolve(undefined);
+            return;
+          }
+          const r = cursor.value;
+          if (r.deleted && !r.isDirty && (r.conflictLocal === null || r.conflictLocal === undefined)
+            && r.baseVersion !== null && r.baseVersion !== undefined && BigInt(r.baseVersion) <= v && BigInt(r.generation) === g) {
+            cursor.delete();
+            removed++;
+          }
+          after = cursor.primaryKey;
+          if (++examined >= purgePageSize) {
+            resolve(undefined);
+            return;
+          }
+          cursor.continue();
+        };
+      });
+    } catch (error) {
+      try { tx.abort(); } catch { /* already finished */ }
+      await done.catch(() => {});
+      throw classify(error);
+    }
+    await done;
+    if (examined < purgePageSize) return removed;
+  }
+}
+
+// Kept conflicts, and dirty records the server rejected (of them, `groupFailed` ones), counted in one transaction
+// without reading or decrypting documents in .NET (task C5).
+export async function countIssues(handle: any, collection: any, groupFailed: any) {
+  const db = await connection(handle);
+  const records = db.transaction("records", "readonly").objectStore("records");
+  const conflicts = request(records.index("conflicts").count(prefix(collection)));
+  let rejected = 0;
+  let blocked = 0;
+  await new Promise<any>((resolve, reject) => {
+    const req = records.index("dirty").openCursor(prefix(collection));
+    req.onerror = () => reject(classify(req.error));
+    req.onsuccess = () => {
+      const cursor = req.result;
+      if (!cursor) {
+        resolve(undefined);
+        return;
+      }
+      const code = cursor.value.rejectionCode;
+      if (code !== null && code !== undefined) {
+        rejected++;
+        if (code === groupFailed) blocked++;
+      }
+      cursor.continue();
+    };
+  });
+  return JSON.stringify({ conflicts: await conflicts, rejected, blocked });
 }
 
 export async function pending(handle: any, collection: any, limit: any, exclude: any) {
