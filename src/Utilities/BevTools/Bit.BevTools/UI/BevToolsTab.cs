@@ -18,4 +18,16 @@ public abstract class BevToolsTab : ComponentBase
     protected BevToolsSession Session => Host.Session;
 
     protected BevToolsUiState Ui => Host.Ui;
+
+    /// <summary>
+    /// Sets the parameters, and goes on to initialise and render only inside a panel: a tab rendered outside one has no
+    /// <see cref="Host"/> to read its session from, and renders nothing rather than failing its render. So a tab's own
+    /// code never sees <see cref="Host"/> missing.
+    /// </summary>
+    public override Task SetParametersAsync(ParameterView parameters)
+    {
+        parameters.SetParameterProperties(this);
+        if (Host is null) return Task.CompletedTask;
+        return base.SetParametersAsync(ParameterView.Empty);
+    }
 }

@@ -8,7 +8,7 @@
    not arrived yet, and a submitted form is disabled, since what is typed into it afterwards would go nowhere. No
    OnCancel is wired, so the form offers no Cancel: declining is simply not submitting. *@
 <BitAiForm Definition="_definition"
-           Busy="Part.IsStreaming"
+           Busy="Part?.IsStreaming ?? true"
            Disabled="_submitted"
            Submitted="_submitted"
            OnSubmit="OnSubmitAsync" />
@@ -19,7 +19,7 @@
 
     /// <summary>The structured part carrying the schema.</summary>
     [Parameter]
-    public BitAiStructuredDataPart Part { get; set; } = default!;
+    public BitAiStructuredDataPart? Part { get; set; }
 
     /// <summary>Where the corrected values go.</summary>
     [CascadingParameter(Name = "BookingSubmitted")]
@@ -27,7 +27,7 @@
 
     // Rebuilt as the schema streams in; the form keeps whatever the user already typed.
     protected override void OnParametersSet() =>
-        _definition = Part.Value is { } schema ? BitAiFormDefinition.FromJsonSchema(schema) : new BitAiFormDefinition();
+        _definition = Part?.Value is { } schema ? BitAiFormDefinition.FromJsonSchema(schema) : new BitAiFormDefinition();
 
     private async Task OnSubmitAsync(IReadOnlyDictionary<string, string?> values)
     {

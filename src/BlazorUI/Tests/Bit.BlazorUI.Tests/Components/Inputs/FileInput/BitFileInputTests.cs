@@ -1465,14 +1465,66 @@ public class BitFileInputTests : BunitTestContext
     [TestMethod]
     public async Task BitFileInputOpenReadStreamShouldGiveNoStreamOnceDisposed()
     {
+        // The browser would still hand a stream over, so no stream is the disposed component's own refusal.
+        var reference = new FakeStreamReference([1, 2, 3]);
+        Context.JSInterop.Setup<IJSStreamReference>("BitBlazorUI.FileInput.openReadStream", _ => true).SetResult(reference);
+
         var component = RenderComponent<BitFileInput>();
         var file = new BitFileInputInfo { FileId = "1", Name = "file.txt", Size = 3 };
+
+        await using (var before = await component.Instance.OpenReadStreamAsync(file))
+        {
+            Assert.IsNotNull(before);
+        }
 
         await component.Instance.DisposeAsync();
 
         var stream = await component.Instance.OpenReadStreamAsync(file);
 
         Assert.IsNull(stream);
+        Assert.HasCount(1, Context.JSInterop.Invocations["BitBlazorUI.FileInput.openReadStream"]);
+    }
+
+    [TestMethod]
+    public async Task BitFileInputOpenReadStreamShouldGiveNoStreamAndSaySoWhenTheInteropCallTimesOut()
+    {
+        // The interop call is handed no token of the caller's, so its cancellation is the runtime's timeout.
+        var log = TestMisuseLog.AddTo(Services);
+        Context.JSInterop.Setup<IJSStreamReference>("BitBlazorUI.FileInput.openReadStream", _ => true)
+                         .SetException(new TaskCanceledException());
+
+        var component = RenderComponent<BitFileInput>();
+        var file = new BitFileInputInfo { FileId = "1", Name = "slow.txt", Size = 3 };
+
+        var stream = await component.Instance.OpenReadStreamAsync(file);
+
+        Assert.IsNull(stream);
+        Assert.AreEqual(1, log.Warnings.Count(w => w.Contains("slow.txt", StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
+    public async Task BitFileInputOpenReadStreamShouldGiveNoStreamWhenTheTransferTimesOutAndTheReleaseFails()
+    {
+        var log = TestMisuseLog.AddTo(Services);
+        var reference = new FakeStreamReference([1, 2, 3]) { OpenFailure = new TaskCanceledException(), DisposeFailure = new TaskCanceledException() };
+        Context.JSInterop.Setup<IJSStreamReference>("BitBlazorUI.FileInput.openReadStream", _ => true).SetResult(reference);
+
+        var component = RenderComponent<BitFileInput>();
+        var file = new BitFileInputInfo { FileId = "1", Name = "slow.txt", Size = 3 };
+
+        // A cancellation the caller's token never asked for is a failed read, and a release that fails too changes
+        // nothing about it.
+        var stream = await component.Instance.OpenReadStreamAsync(file);
+
+        Assert.IsNull(stream);
+        Assert.AreEqual(1, log.Warnings.Count(w => w.Contains("slow.txt", StringComparison.Ordinal)));
+
+        // The caller's own token still ends the call with its exception.
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        reference.OpenFailure = new TaskCanceledException(null, null, cts.Token);
+
+        await Assert.ThrowsExactlyAsync<TaskCanceledException>(() => component.Instance.OpenReadStreamAsync(file, cancellationToken: cts.Token));
     }
 
     [TestMethod]
@@ -1532,10 +1584,16 @@ public class BitFileInputTests : BunitTestContext
     {
         public bool Disposed { get; private set; }
 
+        public Exception? OpenFailure { get; set; }
+
+        public Exception? DisposeFailure { get; set; }
+
         public long Length => bytes.Length;
 
         public ValueTask<Stream> OpenReadStreamAsync(long maxAllowedSize = 512000, CancellationToken cancellationToken = default)
         {
+            if (OpenFailure is not null) return ValueTask.FromException<Stream>(OpenFailure);
+
             if (Length > maxAllowedSize) throw new ArgumentOutOfRangeException(nameof(maxAllowedSize), "The stream is larger than allowed.");
 
             return ValueTask.FromResult<Stream>(new MemoryStream(bytes));
@@ -1545,7 +1603,7 @@ public class BitFileInputTests : BunitTestContext
         {
             Disposed = true;
 
-            return ValueTask.CompletedTask;
+            return DisposeFailure is null ? ValueTask.CompletedTask : ValueTask.FromException(DisposeFailure);
         }
     }
 

@@ -375,8 +375,8 @@ drag source. Every attribute it does not know - `class`, `style`, `id`, `data-*`
 
 ### Type and item
 
-`Type` is required: it is the string drop targets match against their `Accept` list. `Item` is the payload a target
-receives. Use a constant class for the type strings, as the React DnD docs recommend:
+`Type` is the string drop targets match against their `Accept` list; a draggable without one renders its content but
+never drags, since no target could take it. `Item` is the payload a target receives. Use a constant class for the type strings, as the React DnD docs recommend:
 
 ```csharp
 public static class ItemTypes

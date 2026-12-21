@@ -27,8 +27,8 @@ public partial class _BitFcTimelineLayout
     /// <summary>Width of the sticky resource gutter on the left.</summary>
     [Parameter] public int ResourceColumnWidthPx { get; set; } = 200;
 
-    /// <summary>Row content for a single resource.</summary>
-    [Parameter] public RenderFragment<BitFullCalendarResource> RowContent { get; set; } = default!;
+    /// <summary>Row content for a single resource. Without it the rows are drawn empty.</summary>
+    [Parameter] public RenderFragment<BitFullCalendarResource>? RowContent { get; set; }
 
     /// <summary>Resolves the height in pixels for a given resource row (lets each view stack overlapping events into lanes).</summary>
     [Parameter] public Func<BitFullCalendarResource, int> RowHeightFor { get; set; } = _ => 56;

@@ -24,12 +24,21 @@ internal static class BitDiagnostics
         {
             var factory = services?.GetService(typeof(ILoggerFactory)) as ILoggerFactory;
 
-            factory?.CreateLogger(component).LogWarning("{Component}: {Message}", component.Name, message);
+            factory?.CreateLogger(component).LogWarning("{Component}: {Message}", NameOf(component), message);
         }
         catch
         {
             // A logger that fails, or a scope already disposed, is no reason to take the page down: the report is
             // a courtesy to the developer, never a part of what the component does.
         }
+    }
+
+    // The component as it is written in markup: BitKanban rather than the BitKanban`1 of a generic one's type name.
+    private static string NameOf(Type component)
+    {
+        var name = component.Name;
+        var tick = name.IndexOf('`');
+
+        return tick < 0 ? name : name[..tick];
     }
 }

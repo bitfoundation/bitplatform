@@ -68,7 +68,7 @@ public partial class BitAiAgentStepView : BitAiComponentBase
     /// The step to render.
     /// </summary>
     [Parameter]
-    public BitAiAgentStep Step { get; set; } = default!;
+    public BitAiAgentStep? Step { get; set; }
 
     /// <summary>
     /// Custom CSS styles for different parts of the agent step view.

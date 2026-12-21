@@ -13,7 +13,7 @@ public partial class _BitFcEventBlock
     [CascadingParameter] public BitFullCalendarStrings Strings { get; set; } = default!;
     [CascadingParameter] internal BitFullCalendarColorScheme ColorScheme { get; set; } = default!;
     [CascadingParameter] internal BitFullCalendarChangeNotifier Notifier { get; set; } = default!;
-    [Parameter] public BitFullCalendarEvent Event { get; set; } = default!;
+    [Parameter] public BitFullCalendarEvent? Event { get; set; }
     [Parameter] public RenderFragment<BitFullCalendarEvent>? EventTemplate { get; set; }
     [Parameter] public EventCallback<BitFullCalendarEvent> OnSelected { get; set; }
     /// <summary>
@@ -52,14 +52,14 @@ public partial class _BitFcEventBlock
     /// (<see cref="BitFullCalendarSettings.AllowDrag"/>), and the event itself not locked with
     /// <see cref="BitFullCalendarEvent.IsReadOnly"/>.
     /// </summary>
-    private bool CanMove => State.CanDrag(Event);
+    private bool CanMove => Event is not null && State.CanDrag(Event);
 
     /// <summary>True while this block may be resized - the same rule with <see cref="BitFullCalendarSettings.AllowResize"/>.</summary>
-    private bool CanResize => State.CanResize(Event);
+    private bool CanResize => Event is not null && State.CanResize(Event);
 
     private void OnDragStart()
     {
-        if (_isResizing)
+        if (_isResizing || Event is null)
             return;
 
         State.StartDrag(Event);
@@ -69,7 +69,7 @@ public partial class _BitFcEventBlock
 
     private async Task OnClick()
     {
-        if (DateTime.UtcNow <= _suppressClickUntilUtc || _isResizing)
+        if (DateTime.UtcNow <= _suppressClickUntilUtc || _isResizing || Event is null)
             return;
 
         await OnSelected.InvokeAsync(Event);
@@ -77,7 +77,7 @@ public partial class _BitFcEventBlock
 
     private async Task OnKeyDown(KeyboardEventArgs e)
     {
-        if (_isResizing)
+        if (_isResizing || Event is null)
             return;
 
         // Ignore auto-repeat keydown events (matching the month badge logic) so holding
@@ -122,6 +122,8 @@ public partial class _BitFcEventBlock
     /// </summary>
     private async Task ApplyKeyboardEditAsync(TimeSpan startDelta, TimeSpan endDelta, BitFullCalendarChangeSource source)
     {
+        if (Event is null) return;
+
         var start = Event.StartDate + startDelta;
         var end = Event.EndDate + endDelta;
 

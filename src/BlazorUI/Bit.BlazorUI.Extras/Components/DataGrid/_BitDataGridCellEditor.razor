@@ -107,14 +107,20 @@
 }
 
 @code {
-    [Parameter] public BitDataGridColumn<TItem> Column { get; set; } = default!;
-    [Parameter] public BitDataGrid<TItem> Grid { get; set; } = default!;
-    [Parameter] public TItem Item { get; set; } = default!;
+    [Parameter] public BitDataGridColumn<TItem>? Column { get; set; }
+    [Parameter] public BitDataGrid<TItem>? Grid { get; set; }
+    [Parameter] public TItem? Item { get; set; }
+
+    // The grid hands the editor all three; the markup above renders nothing while one is missing, and everything below is
+    // read only by the markup past that guard, the handlers it wires up and OnParametersSet past its own guard.
+    private BitDataGrid<TItem> TheGrid => Grid!;
+    private BitDataGridColumn<TItem> TheColumn => Column!;
+    private TItem TheItem => Item!;
 
     // The pending buffered edit when one exists, else the row's current value. Editors must render
     // the buffer, not the item: the item stays untouched until the edit is committed.
-    private object? Value => Grid.GetEditValue(Column, Item);
-    private string? Error => Grid.GetEditError(Column);
+    private object? Value => TheGrid.GetEditValue(TheColumn, TheItem);
+    private string? Error => TheGrid.GetEditError(TheColumn);
     private string GetString() => Value?.ToString() ?? string.Empty;
 
     // What the typed (oninput) editors show. Every keystroke re-renders the grid, and a render that set the
@@ -139,20 +145,20 @@
         if (Grid is null || Column is null || Item is null) return;
 
         var value = Value;
-        if (ReferenceEquals(_shownColumn, Column) && Equals(_shownItem, Item) && Equals(_shownValue, value)) return;
+        if (ReferenceEquals(_shownColumn, TheColumn) && Equals(_shownItem, TheItem) && Equals(_shownValue, value)) return;
 
-        var text = Column.EffectiveDataType == BitDataGridColumnDataType.Number ? GetNumberString() : GetString();
+        var text = TheColumn.EffectiveDataType == BitDataGridColumnDataType.Number ? GetNumberString() : GetString();
         if (_shownColumn is not null && text == _typedStart) _typedKey++;
         _typedStart = text;
-        _shownColumn = Column;
-        _shownItem = Item;
+        _shownColumn = TheColumn;
+        _shownItem = TheItem;
         _shownValue = value;
     }
 
     // Each built-in editor renders a bare control with no visible <label>, so screen readers would
     // announce it without any field context. Expose the column's title as the accessible name so the
     // focused editor announces which column is being edited.
-    private string EditorLabel => Column.DisplayTitle;
+    private string EditorLabel => TheColumn.DisplayTitle;
 
     // The error span is a sibling with no structural tie to the input, so aria-invalid alone tells
     // assistive tech *that* the value is wrong but not *why*. Give the span a per-instance id and
@@ -210,9 +216,9 @@
     // True when the bound member is a nullable enum (e.g. MyEnum?), so the editor can offer an empty
     // option that maps back to null rather than forcing a concrete enum member.
     private bool IsNullableEnum
-        => Column.Accessor is not null
-        && Nullable.GetUnderlyingType(Column.Accessor.PropertyType) is not null
-        && Column.Accessor.UnderlyingType.IsEnum;
+        => TheColumn.Accessor is not null
+        && Nullable.GetUnderlyingType(TheColumn.Accessor.PropertyType) is not null
+        && TheColumn.Accessor.UnderlyingType.IsEnum;
 
     // <input type="datetime-local"> has no time-zone/Kind information, so a naive parse back through
     // the property accessor yields DateTimeKind.Unspecified and would drop the original Utc/Local
@@ -233,7 +239,7 @@
             {
                 local = local.AddTicks(original.Ticks % TimeSpan.TicksPerMinute);
             }
-            Grid.SetEditValue(Column, DateTime.SpecifyKind(local, kind));
+            TheGrid.SetEditValue(TheColumn, DateTime.SpecifyKind(local, kind));
             _shownValue = Value;
         }
         else
@@ -246,7 +252,7 @@
     // (see OnParametersSet) and keeps the text the user is typing.
     private void Set(object? raw)
     {
-        Grid.SetEditValue(Column, raw);
+        TheGrid.SetEditValue(TheColumn, raw);
         _shownValue = Value;
     }
 
@@ -254,8 +260,8 @@
     // (empty string) should then map back to null rather than being rejected by the accessor's type
     // conversion, which would otherwise leave the previous value in place.
     private bool IsNullableValue
-        => Column.Accessor is not null
-        && Nullable.GetUnderlyingType(Column.Accessor.PropertyType) is not null;
+        => TheColumn.Accessor is not null
+        && Nullable.GetUnderlyingType(TheColumn.Accessor.PropertyType) is not null;
 
     // Normalizes a cleared number/date input: an empty string maps to null when the bound property is
     // nullable so the cell actually clears, otherwise the raw value flows through the normal Set path.
@@ -263,7 +269,7 @@
     {
         if (raw is string s && string.IsNullOrEmpty(s) && IsNullableValue)
         {
-            Grid.SetEditValue(Column, null);
+            TheGrid.SetEditValue(TheColumn, null);
             _shownValue = Value;
             return;
         }
@@ -288,7 +294,7 @@
             {
                 local = local.AddTicks(original.DateTime.Ticks % TimeSpan.TicksPerMinute);
             }
-            Grid.SetEditValue(Column, new DateTimeOffset(local, offset));
+            TheGrid.SetEditValue(TheColumn, new DateTimeOffset(local, offset));
             _shownValue = Value;
         }
         else

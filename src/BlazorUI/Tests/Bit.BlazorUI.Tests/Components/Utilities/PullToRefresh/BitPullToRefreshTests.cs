@@ -122,6 +122,23 @@ public class BitPullToRefreshTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitPullToRefreshShouldRenderWithoutTheGestureWhenTheScriptFailsToSetItUp()
+    {
+        var log = TestMisuseLog.AddTo(Services);
+        Context.JSInterop.SetupVoid("BitBlazorUI.PullToRefresh.setup", _ => true).SetException(new JSException("The script is not loaded."));
+        Context.JSInterop.SetupVoid("BitBlazorUI.PullToRefresh.update", _ => true).SetException(new JSException("The script is not loaded."));
+
+        // The script's failure is the component's: the content still renders, and the developer is told, rather than
+        // the first render throwing out of OnAfterRenderAsync.
+        var component = RenderComponent<BitPullToRefresh>(parameters => parameters.Add(p => p.ChildContent, "<p>content</p>"));
+        component.Render(parameters => parameters.Add(p => p.Threshold, 5));
+
+        Assert.AreEqual("content", component.Find(".bit-ptr p").TextContent);
+        Assert.AreEqual(1, log.Warnings.Count(w => w.Contains("could not be set up", StringComparison.Ordinal)));
+        Assert.AreEqual(1, log.Warnings.Count(w => w.Contains("could not be updated", StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
     public async Task BitPullToRefreshShouldResetStateWhenOnRefreshThrows()
     {
         Context.JSInterop.SetupVoid("BitBlazorUI.PullToRefresh.setup");

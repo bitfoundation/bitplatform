@@ -29,7 +29,7 @@ else
 
     /// <summary>The session whose events are listed.</summary>
     [Parameter]
-    public BitAiChatSession Session { get; set; } = default!;
+    public BitAiChatSession? Session { get; set; }
 
     protected override void OnInitialized() =>
         _renders = new BitAiRenderScheduler(() => InvokeAsync(Refresh), TimeSpan.FromMilliseconds(100));
@@ -40,7 +40,7 @@ else
 
         if (_subscribed is not null) _subscribed.Processor.EventApplied -= OnEventApplied;
         _subscribed = Session;
-        _subscribed.Processor.EventApplied += OnEventApplied;
+        if (_subscribed is not null) _subscribed.Processor.EventApplied += OnEventApplied;
     }
 
     private void OnEventApplied(BitAiEvent evt)

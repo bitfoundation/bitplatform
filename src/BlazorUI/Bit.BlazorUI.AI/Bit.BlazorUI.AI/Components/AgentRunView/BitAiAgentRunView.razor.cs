@@ -14,6 +14,10 @@
 /// </remarks>
 public partial class BitAiAgentRunView : BitAiComponentBase
 {
+    // The paces a timer keeps: it counts whole milliseconds, and waits no longer than this.
+    private static readonly TimeSpan _MinClockPace = TimeSpan.FromMilliseconds(1);
+    private static readonly TimeSpan _MaxClockPace = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
+
     private readonly object _gate = new();
     private readonly Dictionary<string, object> _answerInputAttributes;
     private BitAiAgentRun? _subscribed;
@@ -60,7 +64,9 @@ public partial class BitAiAgentRunView : BitAiComponentBase
     public BitAiAgentRunViewClassStyles? Classes { get; set; }
 
     /// <summary>
-    /// How often the elapsed time is refreshed while the run is active. A new interval takes effect at once.
+    /// How often the elapsed time is refreshed while the run is active. A new interval takes effect at once. Zero, a
+    /// negative interval or <see cref="Timeout.InfiniteTimeSpan"/> turns the clock off - the elapsed time then moves only
+    /// as the run changes - and an interval shorter than a millisecond is kept as one.
     /// <br />
     /// The default value is <strong>one second</strong>.
     /// </summary>
@@ -76,7 +82,7 @@ public partial class BitAiAgentRunView : BitAiComponentBase
     /// The run to render.
     /// </summary>
     [Parameter]
-    public BitAiAgentRun Run { get; set; } = default!;
+    public BitAiAgentRun? Run { get; set; }
 
     /// <summary>
     /// The session, used to answer a blocked run when <see cref="OnRespond"/> is not set, and to show the tool calls of
@@ -125,6 +131,11 @@ public partial class BitAiAgentRunView : BitAiComponentBase
             _subscribed = Run;
             if (_subscribed is not null) _subscribed.Changed += OnRunChanged;
             _draft = string.Empty;
+
+            // The focus an answer meant to hand to the steps belongs to the run it answered: another run - or none, whose
+            // render returns before it says whether a question is on the page - never takes it.
+            _focusSteps = false;
+            _promptRendered = false;
         }
 
         SyncClock();
@@ -178,21 +189,22 @@ public partial class BitAiAgentRunView : BitAiComponentBase
     {
         var run = _subscribed;
         var active = IsDisposing is false && run is not null && run.CompletedAt is null && run.Status is not BitAiAgentRunStatus.Idle;
+        var pace = active ? _ClockPace : null;
 
         lock (_gate)
         {
-            if (active && _clock is null && IsDisposing is false)
+            if (pace is { } interval && _clock is null && IsDisposing is false)
             {
-                _clockInterval = _ClockPace;
+                _clockInterval = interval;
                 _clock = new System.Threading.Timer(_ => RequestRender(), null, _clockInterval, _clockInterval);
             }
-            else if (active && _clock is not null && _clockInterval != _ClockPace)
+            else if (pace is { } changed && _clock is not null && _clockInterval != changed)
             {
                 // A pace changed while the run is under way takes effect at once, not with the next run.
-                _clockInterval = _ClockPace;
+                _clockInterval = changed;
                 _clock.Change(_clockInterval, _clockInterval);
             }
-            else if (active is false && _clock is not null)
+            else if (pace is null && _clock is not null)
             {
                 _clock.Dispose();
                 _clock = null;
@@ -200,11 +212,20 @@ public partial class BitAiAgentRunView : BitAiComponentBase
         }
     }
 
-    // The pace the clock keeps: the ClockInterval, unless it is one no timer can keep (zero, negative, or longer than a
-    // timer waits), which falls back to the default of a second.
-    private TimeSpan _ClockPace => ClockInterval > TimeSpan.Zero && ClockInterval.TotalMilliseconds <= uint.MaxValue - 1
-                                   ? ClockInterval
-                                   : TimeSpan.FromSeconds(1);
+    // The pace the clock keeps, or none while the ClockInterval turns it off (zero, negative, or Timeout.InfiniteTimeSpan).
+    // A timer counts whole milliseconds, and takes a period of none for a single tick, so a shorter interval is kept as one
+    // millisecond; one longer than a timer waits is kept as the longest it does.
+    private TimeSpan? _ClockPace
+    {
+        get
+        {
+            if (ClockInterval <= TimeSpan.Zero) return null;
+
+            if (ClockInterval < _MinClockPace) return _MinClockPace;
+
+            return ClockInterval > _MaxClockPace ? _MaxClockPace : ClockInterval;
+        }
+    }
 
     private async Task FocusStepsAsync()
     {

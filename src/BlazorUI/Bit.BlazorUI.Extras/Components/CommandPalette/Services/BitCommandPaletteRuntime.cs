@@ -7,7 +7,7 @@ namespace Bit.BlazorUI;
 
 /// <summary>
 /// The services a palette and its trigger work with: the ones <see cref="IBlazorUIExtrasServiceCollectionExtensions.AddBitBlazorUIExtrasServices"/> registered,
-/// otherwise ones BitCommandPalette creates itself, once per browser connection.
+/// otherwise - when none of them is registered - ones BitCommandPalette creates itself, once per browser connection.
 /// </summary>
 /// <remarks>
 /// The second case is what lets a WebAssembly app lazy load Bit.BlazorUI.Extras: the assembly is not there yet when
@@ -16,6 +16,9 @@ namespace Bit.BlazorUI;
 /// <see cref="BitCommandPaletteOptions"/> and the application's logging are still honoured. The application's own services - the
 /// ones a handler or a source reaches through its context, and the sources registered with
 /// <see cref="BitCommandPaletteServiceCollectionExtensions.AddBitCommandPaletteSource"/> - still come from the application's container.
+/// A registration the container cannot resolve (registered in part, or missing a dependency) is not taken as none: the app's
+/// <see cref="IBitCommandPaletteService"/> would then be one registry and the palette's another. The palette goes inert instead -
+/// an empty registry and a history kept nowhere - and the error is logged.
 /// </remarks>
 internal sealed class BitCommandPaletteRuntime
 {
@@ -26,6 +29,11 @@ internal sealed class BitCommandPaletteRuntime
     // The logger factories already told that the services are not registered: one warning per application rather than
     // one per circuit.
     private static readonly ConditionalWeakTable<ILoggerFactory, object?> _warned = new();
+
+    // The stand-ins for services that are registered but cannot be resolved, keyed like _own; and the logger factories
+    // already told why.
+    private static readonly ConditionalWeakTable<object, BitCommandPaletteRuntime> _inert = new();
+    private static readonly ConditionalWeakTable<ILoggerFactory, object?> _warnedUnresolvable = new();
 
     private BitCommandPaletteRuntime(BitCommandPaletteService service, BitCommandPaletteOptions options, BitCommandPaletteRanker ranker, BitCommandPaletteHistory history)
     {
@@ -43,16 +51,25 @@ internal sealed class BitCommandPaletteRuntime
 
     public BitCommandPaletteHistory History { get; }
 
+    /// <summary>
+    /// The services are registered but cannot be resolved: these are stand-ins that show none of the registered commands and
+    /// keep no history, rather than a second set that would split the app's registry from the palette's.
+    /// </summary>
+    public bool IsInert { get; private init; }
+
     /// <summary>The services of the circuit or WebAssembly runtime that <paramref name="services"/> belongs to.</summary>
     /// <param name="services">The services of the component asking, as injected through <see cref="IServiceProvider"/>.</param>
     public static BitCommandPaletteRuntime Of(IServiceProvider services)
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        // Half a registration (the service without the rest) is taken as none, rather than failing the palette and its
-        // trigger as they start: they work with the services they create themselves, and the warning below names the
-        // registration.
-        if (TryResolveRegistered(services) is { } registered) return registered;
+        var (registered, failed, error) = TryResolveRegistered(services);
+        if (registered is not null) return registered;
+
+        // Registered, but the container cannot hand the services out. Creating our own here would split the app in two -
+        // its IBitCommandPaletteService and BitCommandPaletteCommands on the registered registry, the palette on another one
+        // persisting history of its own - so the palette goes inert instead, and the log says why.
+        if (failed) return Inert(services, error);
 
         var js = services.GetService<IJSRuntime>() ?? throw new InvalidOperationException(
             "The command palette's services are not registered: call builder.Services.AddBitBlazorUIExtrasServices() in Program.cs. " +
@@ -61,28 +78,73 @@ internal sealed class BitCommandPaletteRuntime
         return _own.TryGetValue(js, out var own) ? own : Create(services, js);
     }
 
-    private static BitCommandPaletteRuntime? TryResolveRegistered(IServiceProvider services)
+    /// <summary>
+    /// The registered services; or, when nothing of them is registered, neither of the two (the palette creates its own); or,
+    /// when they are registered but cannot all be resolved, the failure - with what the container threw, if it threw.
+    /// </summary>
+    private static (BitCommandPaletteRuntime? Registered, bool Failed, Exception? Error) TryResolveRegistered(IServiceProvider services)
     {
-        // The options come first: the service, the ranker and the history all take them, so a service registered by type
-        // without them would have the container throw as it activates it.
-        if (services.GetService<BitCommandPaletteOptions>() is not { } registeredOptions) return null;
+        // A BitCommandPaletteOptions registered alone is no registration of the services: the palette creates its own over it.
+        // Where the container can say what is registered without activating it, ask it; otherwise resolving tells it.
+        bool? declared = services.GetService<IServiceProviderIsService>() is { } isService
+            ? isService.IsService(typeof(BitCommandPaletteService)) || isService.IsService(typeof(BitCommandPaletteRanker)) || isService.IsService(typeof(BitCommandPaletteHistory))
+            : null;
+
+        if (declared is false) return (null, false, null);
 
         try
         {
-            if (services.GetService<BitCommandPaletteService>() is { } service
-                && services.GetService<BitCommandPaletteRanker>() is { } ranker
-                && services.GetService<BitCommandPaletteHistory>() is { } registeredHistory)
+            var options = services.GetService<BitCommandPaletteOptions>();
+            var service = services.GetService<BitCommandPaletteService>();
+            var ranker = services.GetService<BitCommandPaletteRanker>();
+            var history = services.GetService<BitCommandPaletteHistory>();
+
+            if (options is not null && service is not null && ranker is not null && history is not null)
             {
-                return new(service, registeredOptions, ranker, registeredHistory);
+                return (new(service, options, ranker, history), false, null);
             }
+
+            if (declared is null && service is null && ranker is null && history is null) return (null, false, null);
+
+            // Registered in part: the rest is not there to resolve.
+            return (null, true, null);
+        }
+        catch (InvalidOperationException ex)
+        {
+            // A dependency of one of them registered by type is missing (the options, the history's store, say): the
+            // container reports it by throwing as it activates the service.
+            return (null, true, ex);
+        }
+    }
+
+    private static BitCommandPaletteRuntime Inert(IServiceProvider services, Exception? error)
+    {
+        var loggers = services.GetService<ILoggerFactory>();
+        if (loggers is not null && _warnedUnresolvable.TryAdd(loggers, null))
+        {
+            BitCommandPaletteLog.ServicesUnresolvable(loggers.CreateLogger(typeof(BitCommandPaletteServiceCollectionExtensions).FullName!), error);
+        }
+
+        // One per connection (or per container without a Blazor app), so the palette and its trigger still find each other.
+        object key = services.GetService<IJSRuntime>() is { } js ? js : services;
+        if (_inert.TryGetValue(key, out var inert)) return inert;
+
+        BitCommandPaletteOptions options;
+        try
+        {
+            options = services.GetService<BitCommandPaletteOptions>() ?? new BitCommandPaletteOptions();
         }
         catch (InvalidOperationException)
         {
-            // A dependency of one of them registered by type is missing (the history's store, say): the container reports
-            // it by throwing as it activates the service, which is half a registration all the same.
+            options = new BitCommandPaletteOptions();
         }
 
-        return null;
+        // An empty registry of its own and a history that is never written anywhere: nothing the app registers shows up, and
+        // nothing is persisted behind the registration's back.
+        var history = new BitCommandPaletteHistory(new BitCommandPaletteInMemoryHistoryStore(), options, TimeProvider.System, null);
+        var created = new BitCommandPaletteRuntime(new BitCommandPaletteService(options, null), options, new BitCommandPaletteRanker(options), history) { IsInert = true };
+
+        return _inert.GetOrAdd(key, created);
     }
 
     private static BitCommandPaletteRuntime Create(IServiceProvider services, IJSRuntime js)

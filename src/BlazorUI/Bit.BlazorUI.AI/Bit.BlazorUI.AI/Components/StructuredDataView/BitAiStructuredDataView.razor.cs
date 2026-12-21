@@ -51,7 +51,7 @@ public partial class BitAiStructuredDataView : BitAiComponentBase
     /// <summary>
     /// The structured part to render.
     /// </summary>
-    [Parameter] public BitAiStructuredDataPart Part { get; set; } = default!;
+    [Parameter] public BitAiStructuredDataPart? Part { get; set; }
 
     /// <summary>
     /// Custom CSS styles for different parts of the structured data view.

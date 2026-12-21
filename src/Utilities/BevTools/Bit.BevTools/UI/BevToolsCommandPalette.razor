@@ -39,6 +39,15 @@
 
     [Parameter] public string? Initial { get; set; }
 
+    // Outside a panel there is no Host to search or to run a command on: the palette renders nothing, and runs none of
+    // its lifecycle, so the code below never sees Host missing.
+    public override Task SetParametersAsync(ParameterView parameters)
+    {
+        parameters.SetParameterProperties(this);
+        if (Host is null) return Task.CompletedTask;
+        return base.SetParametersAsync(ParameterView.Empty);
+    }
+
     private ElementReference _input;
     private string _text = "";
     private int _active;

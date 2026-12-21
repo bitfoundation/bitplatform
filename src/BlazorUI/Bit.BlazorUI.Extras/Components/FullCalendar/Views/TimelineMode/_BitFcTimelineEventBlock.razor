@@ -2,6 +2,12 @@
 @inject IJSRuntime JS
 @implements IDisposable
 
+@* Without the event it stands for there is nothing to draw (the calendar always hands one). *@
+@if (Event is null)
+{
+    return;
+}
+
 @{
     var displayStart = _previewStart ?? Event.StartDate;
     var displayEnd = _previewEnd ?? Event.EndDate;

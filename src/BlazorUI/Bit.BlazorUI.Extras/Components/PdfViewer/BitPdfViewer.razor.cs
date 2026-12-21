@@ -379,6 +379,15 @@ public partial class BitPdfViewer : BitComponentBase
     /// <summary>
     /// The callback for when loading or rendering fails, with the error message.
     /// </summary>
+    /// <remarks>Not every failure ends the document. Besides a load that fails, it is raised for a page that
+    /// cannot render and for a source that cannot be read while the document is open - a stream that fails, a
+    /// Range server that stops answering - whether the viewer itself was reading it (a page, a thumbnail, the find
+    /// box, a download) or a helper was: <see cref="GetBytesAsync"/>, <see cref="ExtractTextAsync"/>,
+    /// <see cref="ExtractPageTextAsync"/>, <see cref="RenderPageHtmlAsync"/>, <see cref="LoadDocumentDetailsAsync"/>
+    /// and <see cref="GoToNamedDestination"/> report it here and return their empty result rather than throw. The
+    /// document stays open after such a failure (<see cref="Document"/> is still set) and a later read may succeed;
+    /// only a Range source whose content changed on the server retires the load. A damaged page is no failure of
+    /// a helper: it reads as empty, as it does in the find box.</remarks>
     [Parameter] public EventCallback<string> OnError { get; set; }
 
     /// <summary>
@@ -1043,6 +1052,8 @@ public partial class BitPdfViewer : BitComponentBase
     /// Navigates to a named destination (the <c>/Dests</c> entry a link or an
     /// external anchor refers to). Does nothing when the document does not declare it.
     /// </summary>
+    /// <remarks>A damaged name tree declares nothing. A source that cannot be read is reported through
+    /// <see cref="OnError"/> (the document stays open) and navigates nowhere; nothing is thrown.</remarks>
     public async Task GoToNamedDestination(string name)
     {
         if (_document is null || string.IsNullOrEmpty(name)) return;
@@ -4366,6 +4377,10 @@ public partial class BitPdfViewer : BitComponentBase
                     // rather than escaping the find box's handler.
                     if (IsDisposed || version != _loadVersion || generation != _searchGeneration) return;
                     await ClearSearchAsync();
+                    // Re-render as the source-failure branch does: Search() and the refit after a render are no
+                    // event handler, so nothing else would take the progress bar and aria-busy back off.
+                    if (IsDisposed || version != _loadVersion || generation + 1 != _searchGeneration) return;
+                    StateHasChanged();
                     return;
                 }
                 if (IsDisposed || version != _loadVersion || generation != _searchGeneration) return;

@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Components;
+﻿using System.Diagnostics.CodeAnalysis;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
 
 namespace Bit.Bonboarding;
@@ -28,8 +29,16 @@ public sealed partial class BonboardingTour : ComponentBase, IAsyncDisposable
     private BonboardingRuntime Runtime => _runtime.Get(Services);
     private IBonboardingService BonboardingService => Runtime.Service;
 
-    /// <summary>Stable identifier, also used as the persistence key.</summary>
-    [Parameter] public required string Id { get; set; }
+    /// <summary>
+    /// Stable identifier, also used as the persistence key. Without one the tour is not registered, renders nothing
+    /// (its steps included) and never starts by itself.
+    /// </summary>
+    [Parameter] public string? Id { get; set; }
+
+    private bool _reportedMissingId;
+
+    [MemberNotNullWhen(true, nameof(Id))]
+    private bool HasId => !string.IsNullOrWhiteSpace(Id);
 
     /// <summary>Human-readable name, used as the dialog label when a step has no title.</summary>
     [Parameter] public string? Title { get; set; }
@@ -114,10 +123,10 @@ public sealed partial class BonboardingTour : ComponentBase, IAsyncDisposable
     [Parameter] public EventCallback<BonboardingTourEndedEventArgs> OnEnded { get; set; }
 
     /// <summary>The definition assembled from the markup. Safe to inspect and to pass around.</summary>
-    public BonboardingTourDefinition Definition => _definition ??= new BonboardingTourDefinition { Id = Id };
+    public BonboardingTourDefinition Definition => _definition ??= new BonboardingTourDefinition { Id = Id ?? string.Empty };
 
     /// <summary>The running session for this tour, if there is one.</summary>
-    public IBonboardingTourSession? Session => BonboardingService.FindSession(Id);
+    public IBonboardingTourSession? Session => HasId ? BonboardingService.FindSession(Id) : null;
 
     /// <summary>True while this tour is on screen.</summary>
     public bool IsRunning => Session is { IsActive: true };
@@ -128,6 +137,19 @@ public sealed partial class BonboardingTour : ComponentBase, IAsyncDisposable
     protected override void OnParametersSet()
     {
         Rebuild();
+
+        // A tour without an id has no key to register or persist it under: it stays out of the service.
+        if (!HasId)
+        {
+            if (!_reportedMissingId)
+            {
+                _reportedMissingId = true;
+                Logger.LogWarning("BonboardingTour without an Id renders nothing and is not registered. Give it a stable Id.");
+            }
+
+            return;
+        }
+
         BonboardingService.Register(Definition);
     }
 
@@ -135,7 +157,7 @@ public sealed partial class BonboardingTour : ComponentBase, IAsyncDisposable
     {
         // Children have registered by the time the first render completes, and OnAfterRender never
         // runs while prerendering, so this is the earliest safe point to start.
-        if (!firstRender || _disposed || AutoStart == BonboardingAutoStart.None || _autoStarted) return;
+        if (!firstRender || _disposed || !HasId || AutoStart == BonboardingAutoStart.None || _autoStarted) return;
 
         _autoStarted = true;
 
@@ -219,7 +241,7 @@ public sealed partial class BonboardingTour : ComponentBase, IAsyncDisposable
     {
         var definition = Definition;
 
-        definition.Id = Id;
+        definition.Id = Id ?? string.Empty;
         definition.Title = Title;
         definition.Description = Description;
         definition.CanStart = CanStart;
@@ -324,7 +346,7 @@ public sealed partial class BonboardingTour : ComponentBase, IAsyncDisposable
 
         // Leave a running session alone: the tour may legitimately outlive the markup that
         // declared it, for instance while navigating between the pages of a multi-page tour.
-        if (IsLive) return;
+        if (!HasId || IsLive) return;
 
         BonboardingService.Unregister(Id);
 

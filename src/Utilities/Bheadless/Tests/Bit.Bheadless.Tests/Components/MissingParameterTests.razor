@@ -1,0 +1,49 @@
+﻿@inherits TestBase
+@attribute [TestClass]
+
+@* A component works with any of its parameters left out: one whose content parameter is missing renders nothing. *@
+
+@code {
+    [TestMethod]
+    public void Toast_without_an_item_renders_nothing()
+    {
+        var cut = Render(@<BitBhToast>Title</BitBhToast>);
+        Assert.AreEqual(string.Empty, cut.Markup.Trim());
+    }
+
+    [TestMethod]
+    public void Toast_without_an_item_inside_a_viewport_renders_nothing()
+    {
+        var cut = Render(@<BitBhToastViewport Toaster="new BitBhToaster()"><BitBhToast><BitBhToastAction /></BitBhToast></BitBhToastViewport>);
+        Assert.IsEmpty(cut.FindAll("li"));
+        Assert.IsEmpty(cut.FindAll("button"));
+    }
+
+    [TestMethod]
+    public void Calendar_cell_without_a_day_renders_nothing()
+    {
+        var cut = Render(@<BitBhCalendarCell>1</BitBhCalendarCell>);
+        Assert.AreEqual(string.Empty, cut.Markup.Trim());
+    }
+
+    [TestMethod]
+    public void Date_field_segment_without_a_segment_renders_nothing()
+    {
+        var cut = Render(@<BitBhDateFieldSegment />);
+        Assert.AreEqual(string.Empty, cut.Markup.Trim());
+    }
+
+    [TestMethod]
+    public void File_upload_item_without_a_file_renders_nothing()
+    {
+        var cut = Render(@<BitBhFileUploadItem><BitBhFileUploadItemRemove>Remove</BitBhFileUploadItemRemove></BitBhFileUploadItem>);
+        Assert.AreEqual(string.Empty, cut.Markup.Trim());
+    }
+
+    [TestMethod]
+    public void Sortable_item_without_a_sortable_renders_nothing()
+    {
+        var cut = Render(@<BitBhSortableItem TItem="string" Item="@("a")" Index="0">@context.Item</BitBhSortableItem>);
+        Assert.AreEqual(string.Empty, cut.Markup.Trim());
+    }
+}

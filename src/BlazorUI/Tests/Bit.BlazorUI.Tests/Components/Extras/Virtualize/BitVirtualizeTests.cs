@@ -2930,18 +2930,31 @@ public class BitVirtualizeTests : BunitTestContext
         var log = TestMisuseLog.AddTo(Services);
         var calls = 0;
 
+        BitVirtualizeItemsProvider<int> provider = _ =>
+        {
+            calls++;
+            return ValueTask.FromResult(new BitVirtualizeItemsProviderResult<int>([42], 1));
+        };
+
         var component = RenderComponent<BitVirtualize<int>>(parameters =>
         {
             parameters.Add(p => p.Items, new List<int> { 1, 2, 3 });
-            parameters.Add(p => p.ItemsProvider, _ =>
-            {
-                calls++;
-                return ValueTask.FromResult(new BitVirtualizeItemsProviderResult<int>([], 0));
-            });
+            parameters.Add(p => p.ItemsProvider, provider);
             parameters.Add(p => p.ItemTemplate, itemTemplate);
         });
-        component.Render();
 
+        Assert.AreEqual("height:150px", component.Find(".bit-vir-spc").GetAttribute("style"));
+        Assert.AreEqual("Item 1", component.Find("[data-bit-vir-index='0']").TextContent);
+
+        // Both handed in again, with other items: still the items, still no provider call, and no second warning.
+        component.Render(parameters =>
+        {
+            parameters.Add(p => p.Items, new List<int> { 4, 5 });
+            parameters.Add(p => p.ItemsProvider, provider);
+        });
+
+        Assert.AreEqual("height:100px", component.Find(".bit-vir-spc").GetAttribute("style"));
+        Assert.AreEqual("Item 4", component.Find("[data-bit-vir-index='0']").TextContent);
         Assert.AreEqual(0, calls);
         Assert.AreEqual(1, log.Warnings.Count(w => w.Contains(nameof(BitVirtualize<int>.ItemsProvider), StringComparison.Ordinal)));
     }

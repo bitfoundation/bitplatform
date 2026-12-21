@@ -5092,6 +5092,118 @@ public class BitDataGridTests : BunitTestContext
     }
 
     [TestMethod]
+    public async Task NullEntriesOfItemsAreNoRows()
+    {
+        // A null entry of Items has nothing to show, sort, filter, search or export: it is no row, so it renders none and
+        // is counted by nothing - TotalCount, aria-rowcount and SelectAll all agree with the rows on the screen.
+        using var culture = UseInvariantCulture();
+        var withNulls = CreateRows();
+        withNulls.Insert(1, null!);
+        withNulls.Add(null!);
+        var component = RenderGrid(withNulls);
+        var plain = RenderGrid();
+
+        Assert.AreEqual(5, FirstCellTexts(component).Count);
+        Assert.AreEqual(5, component.Instance.TotalCount);
+        Assert.AreEqual(plain.Find(".bit-dtg-table").GetAttribute("aria-rowcount"), component.Find(".bit-dtg-table").GetAttribute("aria-rowcount"));
+
+        IReadOnlyList<TestRow> selected = [];
+        var selectable = RenderGrid(withNulls, parameters =>
+        {
+            parameters.Add(p => p.SelectionMode, BitSelectionMode.Multiple);
+            parameters.Add(p => p.SelectedItemsChanged, (IReadOnlyList<TestRow> items) => selected = items);
+        });
+        await selectable.InvokeAsync(() => selectable.Instance.SelectAllAsync());
+        Assert.HasCount(5, selected);
+        Assert.IsFalse(selected.Any(item => item is null));
+
+        await component.InvokeAsync(() => component.Instance.SortByAsync("Name", BitDataGridSortDirection.Descending));
+        CollectionAssert.AreEqual(new[] { "Elderberry", "Date", "Cherry", "Banana", "Apple" }, FirstCellTexts(component).ToArray());
+
+        await component.InvokeAsync(() => component.Instance.ApplyFilterAsync("Name", BitDataGridFilterOperator.Contains, "an"));
+        CollectionAssert.AreEqual(new[] { "Banana" }, FirstCellTexts(component).ToArray());
+        await component.InvokeAsync(() => component.Instance.ClearFilterAsync("Name"));
+
+        await component.InvokeAsync(() => component.Instance.SearchAsync("rr"));
+        CollectionAssert.AreEqual(new[] { "Elderberry", "Cherry" }, FirstCellTexts(component).ToArray());
+        await component.InvokeAsync(() => component.Instance.SearchAsync(null));
+
+        var csv = await component.InvokeAsync(() => component.Instance.ToCsvAsync());
+        Assert.HasCount(6, csv.Split('\n', StringSplitOptions.RemoveEmptyEntries), "a header line and one per row");
+    }
+
+    [TestMethod]
+    public async Task ColumnMethodsIgnoreANullColumnId()
+    {
+        // A null column id names no column: every method taking one is a no-op on it, checked before it touches
+        // anything - ClearFilterAsync(null) leaves the keystroke still waiting out its debounce to apply.
+        var component = RenderGrid(configure: parameters =>
+        {
+            parameters.Add(p => p.Filterable, true);
+            parameters.Add(p => p.Groupable, true);
+            parameters.Add(p => p.FilterDebounce, 60);
+        });
+        await component.InvokeAsync(() => component.Instance.SortByAsync("Name", BitDataGridSortDirection.Descending));
+        await component.InvokeAsync(() => component.Instance.GroupByAsync("Price"));
+
+        Task typing = Task.CompletedTask;
+        await component.InvokeAsync(async () =>
+        {
+            typing = component.Find(".bit-dtg-filter-input:not([inputmode=decimal])").InputAsync(new ChangeEventArgs { Value = "err" });
+            await component.Instance.ClearFilterAsync(null!);
+        });
+        await typing;
+        Assert.AreEqual("Name", component.Instance.ActiveFilters.Single().ColumnId, "the pending keystroke still applies");
+
+        await component.InvokeAsync(async () =>
+        {
+            await component.Instance.SortByAsync(null!, BitDataGridSortDirection.Ascending);
+            await component.Instance.ApplyFilterAsync(null!, BitDataGridFilterOperator.Equals, "x");
+            await component.Instance.ApplyRangeFilterAsync(null!, 1, 2);
+            await component.Instance.GroupByAsync(null!);
+            await component.Instance.UngroupAsync(null!);
+            await component.Instance.MoveColumnAsync(null!, 0);
+            await component.Instance.AutoFitColumnAsync(null!);
+            await component.Instance.BeginEditAsync(CreateRows()[0], null!);
+            await component.Instance.OnPointerColumnDropAsync(null!, "Name");
+        });
+
+        Assert.AreEqual("Name", component.Instance.ActiveSorts.Single().ColumnId);
+        Assert.AreEqual("Name", component.Instance.ActiveFilters.Single().ColumnId);
+        Assert.AreEqual("Price", component.Instance.ActiveGroups.Single().ColumnId);
+    }
+
+    [TestMethod]
+    public async Task ApplyStateSkipsTheNullsOfADeserializedState()
+    {
+        // A snapshot read back from JSON can carry a null list or a null entry: a null list restores nothing and a null
+        // entry is skipped, while the rest of the snapshot still applies.
+        var component = RenderGrid(configure: parameters => parameters.Add(p => p.Groupable, true));
+        var state = new BitDataGridState
+        {
+            Sorts = [null!, new BitDataGridSortDescriptor { ColumnId = "Name", Direction = BitDataGridSortDirection.Descending, Priority = 1 }],
+            Filters = [null!, new BitDataGridFilterDescriptor { ColumnId = "Name", Operator = BitDataGridFilterOperator.Contains, Value = "e" }],
+            Groups = [null!],
+            Columns = [null!, new BitDataGridColumnState { ColumnId = "Price", Order = 0 }, new BitDataGridColumnState { ColumnId = "Name", Order = 1 }],
+            GroupExpansionOverrides = [null!],
+        };
+
+        await component.InvokeAsync(() => component.Instance.ApplyStateAsync(state));
+
+        Assert.AreEqual("Name", component.Instance.ActiveSorts.Single().ColumnId);
+        CollectionAssert.AreEqual(new[] { "1", "7", "10", "-5" }, FirstCellTexts(component).ToArray(), "Price first, filtered and sorted");
+
+        await component.InvokeAsync(() => component.Instance.ApplyStateAsync(new BitDataGridState
+        {
+            Sorts = null!, Filters = null!, Groups = null!, Columns = null!, GroupExpansionOverrides = null!,
+        }));
+
+        Assert.IsEmpty(component.Instance.ActiveSorts);
+        Assert.IsEmpty(component.Instance.ActiveFilters);
+        Assert.AreEqual(5, FirstCellTexts(component).Count);
+    }
+
+    [TestMethod]
     public async Task FilterBoxesApplyWhileTypingAfterTheDebounce()
     {
         var changes = 0;

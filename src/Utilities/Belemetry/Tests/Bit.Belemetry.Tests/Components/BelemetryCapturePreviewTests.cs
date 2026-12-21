@@ -42,6 +42,17 @@ public class BelemetryCapturePreviewTests
     }
 
     [TestMethod]
+    public async Task WithoutACapture_ItRendersNothing()
+    {
+        var (context, _) = await CreateAsync();
+        await using var __ = context;
+
+        var preview = context.Render<BelemetryCapturePreview>();
+
+        Assert.AreEqual(string.Empty, preview.Markup.Trim());
+    }
+
+    [TestMethod]
     public async Task ItShowsWhatWillBeSent_AsText()
     {
         var (context, capture) = await CreateAsync();

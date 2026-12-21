@@ -22,7 +22,7 @@ namespace Bit.BlazorUI;
 /// </remarks>
 internal sealed class _BitErrorBoundaryThrower : ComponentBase
 {
-    [Parameter] public Exception Exception { get; set; } = default!;
+    [Parameter] public Exception? Exception { get; set; }
 
     protected override void BuildRenderTree(RenderTreeBuilder builder)
     {

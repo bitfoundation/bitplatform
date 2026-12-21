@@ -19,7 +19,7 @@ public partial class _BitFcDayCell
     /// month view can move focus onto it.</summary>
     [Parameter] public string? AddButtonId { get; set; }
 
-    [Parameter] public BitFullCalendarCell Cell { get; set; } = default!;
+    [Parameter] public BitFullCalendarCell? Cell { get; set; }
 
     [Parameter] public Dictionary<string, int> EventPositions { get; set; } = new();
 
@@ -52,7 +52,7 @@ public partial class _BitFcDayCell
     private bool _showEventList;
 
     private List<BitFullCalendarEvent> GetWholeDayBackground(bool isBlank)
-        => isBlank ? [] : State.GetWholeDayBackground(Cell.Date);
+        => isBlank || Cell is null ? [] : State.GetWholeDayBackground(Cell.Date);
     private bool _showAddDialog;
     private DateTime _addDraftStart;
     private BitFullCalendarEvent? _selectedEvent;
@@ -74,7 +74,7 @@ public partial class _BitFcDayCell
     /// </summary>
     private void GoToDayView()
     {
-        if (State.IsDateInAllowedRange(Cell.Date) is false)
+        if (Cell is null || State.IsDateInAllowedRange(Cell.Date) is false)
             return;
 
         State.SetSelectedDate(Cell.Date);
@@ -85,7 +85,7 @@ public partial class _BitFcDayCell
     private async Task OnCellClick()
     {
         // A date outside the allowed window is not navigable, so the whole click is inert there.
-        if (State.IsDateInAllowedRange(Cell.Date) is false)
+        if (Cell is null || State.IsDateInAllowedRange(Cell.Date) is false)
             return;
 
         State.SetSelectedDate(Cell.Date);
@@ -118,7 +118,7 @@ public partial class _BitFcDayCell
     /// </summary>
     private bool IsLeadSegment(BitFullCalendarEvent ev, string position)
     {
-        if (RowStart || position is "first" or "none")
+        if (RowStart || position is "first" or "none" || Cell is null)
             return true;
 
         var previousShown = Cell.Date.Date.AddDays(-1);
@@ -143,6 +143,12 @@ public partial class _BitFcDayCell
 
     private async Task OnDrop()
     {
+        if (Cell is null)
+        {
+            State.EndDrag();
+            return;
+        }
+
         // Dropping onto a date the calendar cannot navigate to would move the event out of sight,
         // so the gesture is dropped (and reported) instead of committed.
         if (State.IsDateInAllowedRange(Cell.Date) is false)

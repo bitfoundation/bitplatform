@@ -52,7 +52,7 @@ public partial class BitAiToolApproval : BitAiComponentBase
     /// The call awaiting a decision.
     /// </summary>
     [Parameter]
-    public BitAiToolCallPart Call { get; set; } = default!;
+    public BitAiToolCallPart? Call { get; set; }
 
     /// <summary>
     /// Custom CSS classes for different parts of the tool approval.
@@ -139,9 +139,9 @@ public partial class BitAiToolApproval : BitAiComponentBase
 
 
 
-    private string _DisplayName => Call.Definition?.DisplayName ?? Call.ToolName;
+    private string _DisplayName => Call?.Definition?.DisplayName ?? Call?.ToolName ?? string.Empty;
 
-    private bool _ShowApproveAlways => ShowApproveAlways && Call.AllowApproveAlways;
+    private bool _ShowApproveAlways => ShowApproveAlways && Call is { AllowApproveAlways: true };
 
     private Task HandleOnReject() => DecideAsync(BitAiApprovalDecision.Rejected);
 

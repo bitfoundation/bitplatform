@@ -57,7 +57,7 @@ public partial class BitAiMessagePartView : BitAiComponentBase
     /// The message the part belongs to.
     /// </summary>
     [Parameter]
-    public BitAiMessage Message { get; set; } = default!;
+    public BitAiMessage? Message { get; set; }
 
     /// <summary>
     /// Raised when the user activates a citation inside this part: a citation chip of a text part, or the card of a
@@ -72,7 +72,7 @@ public partial class BitAiMessagePartView : BitAiComponentBase
     /// The part to render.
     /// </summary>
     [Parameter]
-    public BitAiMessagePart Part { get; set; } = default!;
+    public BitAiMessagePart? Part { get; set; }
 
     /// <summary>
     /// The session driving the conversation, when there is one. A tool call hands its approval decisions to it.
@@ -147,12 +147,13 @@ public partial class BitAiMessagePartView : BitAiComponentBase
     private void OnPartChanged(BitAiMessagePart part) => RequestRender();
 
     private IReadOnlyList<BitAiCitation> GetCitations(BitAiSourcesPart part) =>
-        part.CitationIds is { Count: > 0 } ids
+        Message is null ? []
+        : part.CitationIds is { Count: > 0 } ids
             ? Message.Citations.Where(c => ids.Contains(c.CitationId)).ToArray()
             : Message.Citations;
 
     // The number the message gave the citation when it was added to it (BitAiMessage.AddCitation), which the chips of its
     // text and its source list show too; the citation's own, if any, when the message does not hold it.
     private int? NumberOf(BitAiCitation citation) =>
-        Message.Citations.FirstOrDefault(c => c.CitationId == citation.CitationId)?.Number ?? citation.Number;
+        Message?.Citations.FirstOrDefault(c => c.CitationId == citation.CitationId)?.Number ?? citation.Number;
 }

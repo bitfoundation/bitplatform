@@ -312,6 +312,11 @@ builder.Services.AddBitBlazorUIAIServices(ai =>
 @using System.Globalization
 @using System.Text.Json
 
+@if (Call is null)
+{
+    return;
+}
+
 <div class="search-card">
     <div class="search-card-head">
         <BitIcon IconName="@BitIconName.Search" Size="BitSize.Small" />
@@ -352,17 +357,17 @@ builder.Services.AddBitBlazorUIAIServices(ai =>
 
 @code {
     // Handed over by the registry, which renders the component with the call as its Call parameter.
-    [Parameter] public BitAiToolCallPart Call { get; set; } = default!;
+    [Parameter] public BitAiToolCallPart? Call { get; set; }
 
     // Checked rather than assumed: a custom renderer is handed data a model produced.
-    private JsonElement? Hits => Call.Result?.Value is { } value
+    private JsonElement? Hits => Call?.Result?.Value is { } value
         && value.ValueKind is JsonValueKind.Object
         && value.TryGetProperty("hits", out var hits)
         && hits.ValueKind is JsonValueKind.Array
             ? hits
             : null;
 
-    private string? Query => Call.DisplayArguments is { } args
+    private string? Query => Call?.DisplayArguments is { } args
         && args.ValueKind is JsonValueKind.Object
         && args.TryGetProperty("query", out var value)
             ? value.GetString()

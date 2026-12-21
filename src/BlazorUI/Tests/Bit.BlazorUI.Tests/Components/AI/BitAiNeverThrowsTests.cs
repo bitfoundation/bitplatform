@@ -90,19 +90,31 @@ public class BitAiNeverThrowsTests : BitAiTestBase
     public void AMessageTakenAwayShouldLeaveNothingAndStopFollowingTheOldOne()
     {
         var message = Assistant(new BitAiTextPart("answer"));
+        var changedBefore = Subscribers(message, "Changed");
+        var partChangedBefore = Subscribers(message, "PartChanged");
         var component = RenderComponent<BitAiChatMessage>(p => p.Add(c => c.Message, message));
 
         Assert.HasCount(1, component.FindAll("article.bit-aicms"));
+        Assert.IsGreaterThan(changedBefore, Subscribers(message, "Changed"));
+        Assert.IsGreaterThan(partChangedBefore, Subscribers(message, "PartChanged"));
 
-        component.Render(p => p.Add(c => c.Message, (BitAiMessage)null!));
+        component.Render(p => p.Add(c => c.Message, null));
 
         Assert.AreEqual(string.Empty, component.Markup.Trim());
 
-        // The message it no longer shows goes on changing without it.
+        // The message it no longer shows goes on changing without it: the view no longer listens to it.
+        Assert.AreEqual(changedBefore, Subscribers(message, "Changed"));
+        Assert.AreEqual(partChangedBefore, Subscribers(message, "PartChanged"));
+
         message.AddPart(new BitAiTextPart("more"));
 
         Assert.AreEqual(string.Empty, component.Markup.Trim());
     }
+
+    private static int Subscribers(object target, string eventName) =>
+        ((Delegate?)target.GetType()
+            .GetField(eventName, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .GetValue(target))?.GetInvocationList().Length ?? 0;
 
     [TestMethod]
     public void APartViewWithoutItsMessageShouldRenderNothing()

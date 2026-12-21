@@ -1,58 +1,59 @@
 ﻿@namespace Bit.Bonboarding
 
-@* Progress indicator. Rendered by the default footer, and usable on its own from a custom one. *@
+@* Progress indicator. Rendered by the default footer, and usable on its own from a custom one. Renders nothing
+   without a Model. *@
 
-@switch (Model.Options.Progress)
+@if (Model is { } model)
 {
-    case BonboardingProgressStyle.Text:
-        <span class="bit-bonboarding-progress-text" aria-hidden="true">@Model.ProgressText</span>
-        break;
+    switch (model.Options.Progress)
+    {
+        case BonboardingProgressStyle.Text:
+            <span class="bit-bonboarding-progress-text" aria-hidden="true">@model.ProgressText</span>
+            break;
 
-    case BonboardingProgressStyle.Dots:
-        <div class="bit-bonboarding-progress-dots"
-             role="group"
-             aria-label="@Model.Labels.ProgressLabel"
-             aria-describedby="@_progressTextId">
-            @for (var position = 1; position <= Model.Count; position++)
-            {
-                <span class="bit-bonboarding-dot" data-bonboarding-state="@StateFor(position)"></span>
-            }
-        </div>
-        <span class="bit-bonboarding-sr-only" id="@_progressTextId">@Model.ProgressText</span>
-        break;
+        case BonboardingProgressStyle.Dots:
+            <div class="bit-bonboarding-progress-dots"
+                 role="group"
+                 aria-label="@model.Labels.ProgressLabel"
+                 aria-describedby="@_progressTextId">
+                @for (var position = 1; position <= model.Count; position++)
+                {
+                    <span class="bit-bonboarding-dot" data-bonboarding-state="@StateFor(model, position)"></span>
+                }
+            </div>
+            <span class="bit-bonboarding-sr-only" id="@_progressTextId">@model.ProgressText</span>
+            break;
 
-    case BonboardingProgressStyle.Bar:
-        <div class="bit-bonboarding-progress-bar"
-             role="progressbar"
-             aria-valuemin="1"
-             aria-valuemax="@Model.Count"
-             aria-valuenow="@Model.Position"
-             aria-valuetext="@Model.ProgressText"
-             aria-label="@Model.Labels.ProgressLabel">
-            <div class="bit-bonboarding-progress-bar-fill" style="@FillStyle"></div>
-        </div>
-        break;
+        case BonboardingProgressStyle.Bar:
+            <div class="bit-bonboarding-progress-bar"
+                 role="progressbar"
+                 aria-valuemin="1"
+                 aria-valuemax="@model.Count"
+                 aria-valuenow="@model.Position"
+                 aria-valuetext="@model.ProgressText"
+                 aria-label="@model.Labels.ProgressLabel">
+                <div class="bit-bonboarding-progress-bar-fill" style="@FillStyle(model)"></div>
+            </div>
+            break;
+    }
 }
 
 @code {
     private string _progressTextId = string.Empty;
 
-    /// <summary>The step being rendered.</summary>
-    [Parameter] public required BonboardingStepRenderContext Model { get; set; }
+    /// <summary>The step being rendered. Without one the indicator renders nothing.</summary>
+    [Parameter] public BonboardingStepRenderContext? Model { get; set; }
 
     protected override void OnParametersSet()
-        => _progressTextId = $"bit-bonboarding-progress-{Model.Session.Id}";
+        => _progressTextId = Model is null ? string.Empty : $"bit-bonboarding-progress-{Model.Session.Id}";
 
-    private string StateFor(int position)
-        => position == Model.Position ? "current" : position < Model.Position ? "done" : "todo";
+    private static string StateFor(BonboardingStepRenderContext model, int position)
+        => position == model.Position ? "current" : position < model.Position ? "done" : "todo";
 
-    private string FillStyle
+    private static string FillStyle(BonboardingStepRenderContext model)
     {
-        get
-        {
-            // One step of one is a complete bar, not a division by zero.
-            var fraction = Model.Count <= 1 ? 1d : (Model.Position - 1d) / (Model.Count - 1d);
-            return "width:" + BonboardingCss.Number(Math.Clamp(fraction, 0, 1) * 100) + "%";
-        }
+        // One step of one is a complete bar, not a division by zero.
+        var fraction = model.Count <= 1 ? 1d : (model.Position - 1d) / (model.Count - 1d);
+        return "width:" + BonboardingCss.Number(Math.Clamp(fraction, 0, 1) * 100) + "%";
     }
 }

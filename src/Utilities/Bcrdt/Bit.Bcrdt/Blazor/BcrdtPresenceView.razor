@@ -1,7 +1,11 @@
 ﻿@namespace Bit.Bcrdt
 @inherits BcrdtComponentBase
 
-@if (ChildContent is not null)
+@if (Presence is null)
+{
+    @* Without a presence source there is nobody to list: render nothing. *@
+}
+else if (ChildContent is not null)
 {
     @ChildContent(_participants)
 }
@@ -25,9 +29,9 @@ else
     private BcrdtPresenceService? _tracked;
     private IDisposable? _subscription;
 
-    /// <summary>The presence source to render.</summary>
+    /// <summary>The presence source to render. Without it the view renders nothing.</summary>
     [Parameter]
-    public BcrdtPresenceService Presence { get; set; } = default!;
+    public BcrdtPresenceService? Presence { get; set; }
 
     /// <summary>Whether the local participant appears in the list.</summary>
     [Parameter]
@@ -55,8 +59,9 @@ else
         if (!ReferenceEquals(_tracked, Presence))
         {
             _subscription?.Dispose();
+            _subscription = null;
             _tracked = Presence;
-            _subscription = Track(Presence);
+            if (Presence is not null) _subscription = Track(Presence);
         }
 
         Refresh();
@@ -68,7 +73,7 @@ else
         return true;
     }
 
-    private void Refresh() => _participants = IncludeSelf ? Presence.Participants : Presence.Others;
+    private void Refresh() => _participants = Presence is null ? [] : IncludeSelf ? Presence.Participants : Presence.Others;
 
     // The colour comes from a peer and lands in a style attribute; only a plain hex colour may.
     private static string Swatch(BcrdtCollaborator participant) =>

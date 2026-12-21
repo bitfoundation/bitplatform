@@ -56,7 +56,7 @@ public partial class BitAiErrorView : BitAiComponentBase
     /// The failure to show.
     /// </summary>
     [Parameter]
-    public BitAiError Error { get; set; } = default!;
+    public BitAiError? Error { get; set; }
 
     /// <summary>
     /// Raised when the user asks to retry. The retry button is hidden while it is unset, and while the error says

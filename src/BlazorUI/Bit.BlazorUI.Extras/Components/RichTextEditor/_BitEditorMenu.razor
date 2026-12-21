@@ -1,6 +1,9 @@
 ﻿@namespace Bit.BlazorUI
 @typeparam TItem
 
+@{
+    var items = ShownItems;
+}
 <div class="@Class" style="@Style">
     @* data-bit-esc on the filter claims the Escape that dismisses the menu (HandleOnKeyDownAsync, see
        Utils.claimEscape), so a dialog around the editor does not close on that same press. The filter is only
@@ -14,25 +17,25 @@
            role="combobox"
            aria-expanded="true"
            aria-autocomplete="list"
-           aria-controls="@($"{Id}-list")"
-           aria-activedescendant="@(Items.Count > 0 ? $"{Id}-item-{_index}" : null)"
+           aria-controls="@ListId"
+           aria-activedescendant="@(items.Count > 0 ? ItemId(_index) : null)"
            @bind:get="Filter" @bind:set="HandleOnInput" @bind:event="oninput"
            @onkeydown="HandleOnKeyDownAsync"
            data-bit-esc="claim" />
-    <div class="@Classes?.List" role="listbox" id="@($"{Id}-list")" aria-label="@Label">
-        @for (var i = 0; i < Items.Count; i++)
+    <div class="@Classes?.List" role="listbox" id="@ListId" aria-label="@Label">
+        @for (var i = 0; i < items.Count; i++)
         {
             var index = i;
-            var item = Items[index];
-            <button type="button" id="@($"{Id}-item-{index}")"
+            var item = items[index];
+            <button type="button" id="@ItemId(index)"
                     role="option"
                     tabindex="-1"
                     aria-selected="@(index == _index ? "true" : "false")"
                     class="@(index == _index ? $"{Classes?.Item} {Classes?.SelectedItem}" : Classes?.Item)"
-                    @onmousedown:preventDefault="true" @onclick="() => OnPick.InvokeAsync(item)">@ItemTemplate(item)</button>
+                    @onmousedown:preventDefault="true" @onclick="() => OnPick.InvokeAsync(item)">@if (ItemTemplate is not null) { @ItemTemplate(item) } else { @item }</button>
         }
     </div>
-    @if (Items.Count == 0)
+    @if (items.Count == 0)
     {
         <div class="@Classes?.Empty" role="status">@EmptyText</div>
     }

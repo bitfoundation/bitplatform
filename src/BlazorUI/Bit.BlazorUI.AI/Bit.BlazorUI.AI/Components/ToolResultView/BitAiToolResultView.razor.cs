@@ -42,7 +42,7 @@ public partial class BitAiToolResultView : BitAiComponentBase
     /// The result to render.
     /// </summary>
     [Parameter]
-    public BitAiToolResultPart Part { get; set; } = default!;
+    public BitAiToolResultPart? Part { get; set; }
 
     /// <summary>
     /// Custom CSS styles for different parts of the tool result view.

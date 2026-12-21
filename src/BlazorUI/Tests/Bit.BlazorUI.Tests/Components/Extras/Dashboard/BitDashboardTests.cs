@@ -347,6 +347,7 @@ public class BitDashboardTests : BitSortableTestContext
     [TestMethod]
     public async Task TheLayout_IsTaken_AndRestoredSilently()
     {
+        var log = TestMisuseLog.AddTo(Services);
         var widgets = Widgets();
         var changed = 0;
         var dashboard = RenderDashboard(widgets, p => p.Add(c => c.WidgetsChanged, _ => changed++));
@@ -373,7 +374,7 @@ public class BitDashboardTests : BitSortableTestContext
                 new() { Id = "w6", Kind = "tasks", Rows = 2 },
             ]
         };
-        await dashboard.InvokeAsync(() => dashboard.Instance.ApplyLayoutAsync(layout));
+        Assert.IsTrue(await dashboard.InvokeAsync(() => dashboard.Instance.ApplyLayoutAsync(layout)));
 
         Assert.AreSequenceEqual(["w3", "w1", "w6"], widgets.Select(w => w.Id).ToList());
         Assert.AreSame(w1, widgets[1]);
@@ -394,20 +395,27 @@ public class BitDashboardTests : BitSortableTestContext
         await dashboard.InvokeAsync(() => dashboard.Instance.ApplyLayoutAsync(layout));
         Assert.AreSequenceEqual(["w3", "w1", "w9", "w6"], widgets.Select(w => w.Id).ToList());
 
-        // A newer version, a missing layout, and a list the dashboard cannot change, are refused - without a throw, and
-        // with the widgets left as they are.
-        await dashboard.InvokeAsync(() => dashboard.Instance.ApplyLayoutAsync(new() { Version = 2 }));
-        await dashboard.InvokeAsync(() => dashboard.Instance.ApplyLayoutAsync(null!));
+        // A newer version, a missing layout, and a list the dashboard cannot change, are refused - without a throw, with
+        // the widgets left as they are, a false answer, and a warning in the log saying why.
+        Assert.IsEmpty(log.Warnings);
+        Assert.IsFalse(await dashboard.InvokeAsync(() => dashboard.Instance.ApplyLayoutAsync(new() { Version = 2 })));
+        Assert.Contains("version 2", log.Warnings.Single());
+        Assert.IsFalse(await dashboard.InvokeAsync(() => dashboard.Instance.ApplyLayoutAsync(null)));
+        Assert.HasCount(2, log.Warnings);
+        Assert.Contains("no layout", log.Warnings[1]);
         Assert.AreSequenceEqual(["w3", "w1", "w9", "w6"], widgets.Select(w => w.Id).ToList());
         var fixedWidgets = Widgets().ToArray();
         var fixedOne = RenderDashboard(fixedWidgets);
-        await fixedOne.InvokeAsync(() => fixedOne.Instance.ApplyLayoutAsync(layout));
+        Assert.IsFalse(await fixedOne.InvokeAsync(() => fixedOne.Instance.ApplyLayoutAsync(layout)));
+        Assert.HasCount(3, log.Warnings);
+        Assert.Contains("read-only", log.Warnings[2]);
         Assert.AreSequenceEqual(Widgets().Select(w => w.Id).ToList(), fixedWidgets.Select(w => w.Id).ToList());
     }
 
     [TestMethod]
     public async Task TheLayout_IsWrittenAndRead_AsJson()
     {
+        var log = TestMisuseLog.AddTo(Services);
         var widgets = Widgets();
         widgets[1].Hidden = true;
         widgets[2].Columns = 2;
@@ -423,7 +431,7 @@ public class BitDashboardTests : BitSortableTestContext
         Assert.AreSequenceEqual(["w5", "w2"], read.Widgets.Select(w => w.Id).ToList());
         Assert.AreEqual("Returns", read.Widgets[0].Title);
 
-        await dashboard.InvokeAsync(() => dashboard.Instance.ImportLayoutAsync(json.Replace("\"hidden\":true", "\"hidden\":false", StringComparison.Ordinal)));
+        Assert.IsTrue(await dashboard.InvokeAsync(() => dashboard.Instance.ImportLayoutAsync(json.Replace("\"hidden\":true", "\"hidden\":false", StringComparison.Ordinal))));
         Assert.IsFalse(widgets[1].Hidden);
         Assert.AreSequenceEqual(["Revenue", "Orders", "Visitors", "Tasks", "Returns"], Titles(dashboard));
 
@@ -436,9 +444,13 @@ public class BitDashboardTests : BitSortableTestContext
         Assert.ThrowsExactly<System.Text.Json.JsonException>(() => BitDashboardLayout.FromJson("{}"));
         Assert.ThrowsExactly<System.Text.Json.JsonException>(() => BitDashboardLayout.FromJson("""{"v":1}"""));
         Assert.ThrowsExactly<System.Text.Json.JsonException>(() => BitDashboardLayout.FromJson("""{"widgets":null}"""));
-        await dashboard.InvokeAsync(() => dashboard.Instance.ImportLayoutAsync("""{"theme":"dark"}"""));
-        await dashboard.InvokeAsync(() => dashboard.Instance.ImportLayoutAsync("{ not json"));
-        await dashboard.InvokeAsync(() => dashboard.Instance.ImportLayoutAsync("""{"v":2,"widgets":[]}"""));
+        // What it cannot read is refused with a false answer and a warning each, and never a throw.
+        Assert.IsEmpty(log.Warnings);
+        Assert.IsFalse(await dashboard.InvokeAsync(() => dashboard.Instance.ImportLayoutAsync("""{"theme":"dark"}""")));
+        Assert.IsFalse(await dashboard.InvokeAsync(() => dashboard.Instance.ImportLayoutAsync("{ not json")));
+        Assert.IsFalse(await dashboard.InvokeAsync(() => dashboard.Instance.ImportLayoutAsync("""{"v":2,"widgets":[]}""")));
+        Assert.HasCount(3, log.Warnings);
+        Assert.IsTrue(log.Warnings.All(w => w.Contains(nameof(BitDashboard.ImportLayoutAsync), StringComparison.Ordinal)), string.Join(Environment.NewLine, log.Warnings));
         Assert.AreSequenceEqual(["w1", "w2", "w3", "w4", "w5"], widgets.Select(w => w.Id).ToList());
         Assert.AreSequenceEqual(["Revenue", "Orders", "Visitors", "Tasks", "Returns"], Titles(dashboard));
     }

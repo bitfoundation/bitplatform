@@ -158,7 +158,7 @@ builder.Services.AddBitBlazorUIAIServices(ai =>
     private const string example4FormCode = """
 @* Not submitted before the whole schema has arrived, and not edited after it was. *@
 <BitAiForm Definition="definition"
-           Busy="Part.IsStreaming"
+           Busy="Part?.IsStreaming ?? true"
            Disabled="submitted"
            Submitted="submitted"
            OnSubmit="OnSubmitAsync" />
@@ -167,14 +167,14 @@ builder.Services.AddBitBlazorUIAIServices(ai =>
     private BitAiFormDefinition definition = new();
     private bool submitted;
 
-    [Parameter] public BitAiStructuredDataPart Part { get; set; } = default!;
+    [Parameter] public BitAiStructuredDataPart? Part { get; set; }
 
     [CascadingParameter(Name = "BookingSubmitted")]
     public EventCallback<IReadOnlyDictionary<string, string?>> Submitted { get; set; }
 
     // Rebuilt as the schema streams in; the form keeps whatever the user already typed.
     protected override void OnParametersSet() =>
-        definition = Part.Value is { } schema ? BitAiFormDefinition.FromJsonSchema(schema) : new BitAiFormDefinition();
+        definition = Part?.Value is { } schema ? BitAiFormDefinition.FromJsonSchema(schema) : new BitAiFormDefinition();
 
     private async Task OnSubmitAsync(IReadOnlyDictionary<string, string?> values)
     {

@@ -3373,7 +3373,7 @@ Declares a tour in markup. Renders nothing.
 
 | Parameter | Type | Description |
 |---|---|---|
-| `Id` | `string` | Required. Also the persistence key. |
+| `Id` | `string?` | The tour's key, also used for persistence. Without one the tour is not registered and renders nothing. |
 | `Title` | `string?` | Dialog label fallback. |
 | `Description` | `string?` | Shown by a tour list. |
 | `Version` | `int` | Bump to discard stale saved progress. Default `1`. |
@@ -3452,7 +3452,7 @@ Renders a `BonboardingChecklistDefinition`; see [Checklists](#checklists).
 
 | Parameter | Type | Description |
 |---|---|---|
-| `Checklist` | `BonboardingChecklistDefinition` | Required. |
+| `Checklist` | `BonboardingChecklistDefinition?` | The checklist to render. Without one the component renders nothing. |
 | `Dismissible` | `bool` | Show a button that hides it for good. |
 | `HideWhenComplete` | `bool` | Render nothing once every task is done. |
 | `HeadingLevel` | `int` | 1-6, default `2`. |

@@ -60,7 +60,7 @@ public partial class BitAiForm : BitAiComponentBase
     /// <summary>
     /// The form to render.
     /// </summary>
-    [Parameter] public BitAiFormDefinition Definition { get; set; } = default!;
+    [Parameter] public BitAiFormDefinition? Definition { get; set; }
 
     /// <summary>
     /// The callback raised when the user cancels. The cancel button is shown only while it is set (and the
@@ -478,7 +478,7 @@ public partial class BitAiForm : BitAiComponentBase
     private bool Validate()
     {
         _errors.Clear();
-        ValidateFields(Definition.Fields, null);
+        if (Definition is not null) ValidateFields(Definition.Fields, null);
         return _errors.Count == 0;
     }
 

@@ -293,6 +293,7 @@ public partial class BitPullToRefresh : BitComponentBase
 
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
+    [Inject] private IServiceProvider _services { get; set; } = default!;
 
 
 
@@ -527,7 +528,16 @@ public partial class BitPullToRefresh : BitComponentBase
             }
 
             CacheJsParameters();
-            await _js.BitPullToRefreshUpdate(UniqueId, _ScrollerElement, ScrollerSelector, _Trigger, _Factor, _Margin, _Threshold, _MaxPull, Disabled is false, NoMouse, Direction);
+            try
+            {
+                await _js.BitPullToRefreshUpdate(UniqueId, _ScrollerElement, ScrollerSelector, _Trigger, _Factor, _Margin, _Threshold, _MaxPull, Disabled is false, NoMouse, Direction);
+            }
+            catch (JSDisconnectedException) { } // the circuit is gone, and the gesture with it
+            catch (TaskCanceledException) { } // the call was cut short as the page went away
+            catch (JSException ex)
+            {
+                BitDiagnostics.ReportMisuse(_services, typeof(BitPullToRefresh), $"The pull gesture could not be updated ({ex.Message}); it goes on with the values it had.");
+            }
 
             // A pull dropped by the disabling or the turn, or one a new Trigger has moved across the release line.
             NotifyStateChange();
@@ -540,7 +550,18 @@ public partial class BitPullToRefresh : BitComponentBase
         {
             CacheJsParameters();
             var dotnetObj = DotNetObjectReference.Create(this);
-            await _js.BitPullToRefreshSetup(UniqueId, RootElement, _loadingRef, _ScrollerElement, ScrollerSelector, _Trigger, _Factor, _Margin, _Threshold, _MaxPull, Disabled is false, NoMouse, Direction, dotnetObj);
+            try
+            {
+                await _js.BitPullToRefreshSetup(UniqueId, RootElement, _loadingRef, _ScrollerElement, ScrollerSelector, _Trigger, _Factor, _Margin, _Threshold, _MaxPull, Disabled is false, NoMouse, Direction, dotnetObj);
+            }
+            catch (JSDisconnectedException) { dotnetObj.Dispose(); } // the circuit is gone before the gesture was set up
+            catch (TaskCanceledException) { dotnetObj.Dispose(); } // the call was cut short as the page went away
+            catch (JSException ex)
+            {
+                // The script is not there, or failed on the element: the content still renders, only without the gesture.
+                dotnetObj.Dispose();
+                BitDiagnostics.ReportMisuse(_services, typeof(BitPullToRefresh), $"The pull gesture could not be set up ({ex.Message}); the content is shown without it.");
+            }
         }
 
         await base.OnAfterRenderAsync(firstRender);

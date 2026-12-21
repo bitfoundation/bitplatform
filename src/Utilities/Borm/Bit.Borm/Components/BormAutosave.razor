@@ -18,8 +18,11 @@
     /// Clear the stored draft once the form has been submitted: this component neither knows nor cares
     /// where it lives.
     /// </para>
+    /// <para>
+    /// Without a state there is nothing to save, and the component does nothing.
+    /// </para>
     /// </remarks>
-    [Parameter] public BormState State { get; set; } = default!;
+    [Parameter] public BormState? State { get; set; }
 
     /// <summary>Receives the draft to keep. A failure is reported the way any failing event handler is.</summary>
     [Parameter] public EventCallback<string> OnSave { get; set; }
@@ -46,7 +49,8 @@
         if (ReferenceEquals(_subscribed, State)) return;
         Unsubscribe();
         _subscribed = State;
-        _wasDirty = State.IsFormDirty;
+        if (_subscribed is null) return;
+        _wasDirty = _subscribed.IsFormDirty;
         _subscribed.FieldChanged += OnFieldChanged;
         _subscribed.StateChanged += OnStateChanged;
     }

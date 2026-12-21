@@ -1,4 +1,4 @@
-﻿{
+{
   "$comment": "Every name of the bit BlazorUI packages' public API removed or renamed since 10.5.0 that an app may still use, with what to write instead. Read by Bit.BlazorUI.Analyzers (BITBC001 for a member, BITBC002 for a type or component) and by the MCP server's GetBitBlazorUIBreakingChanges. kind 'member': a parameter or property named 'name' of the types in 'on' (and of their subclasses); on a component it is matched in markup too. kind 'type': a type named 'name'; 'component': true matches its tag in .razor files too. 'use': what replaces it, a name of the current API (empty when nothing does). 'hint': the fix, one or more sentences. 'since': the version it is gone in. A rename or removal in the public API adds its entry here in the same change as its BreakingChanges.md entry; BitBreakingChangesDataTests checks every entry against the compiled packages.",
   "changes": [
     { "kind": "member", "name": "Texts", "on": ["BitChart", "BitChartParams"], "use": "Strings", "since": "11.0.0", "hint": "Use Strings, which takes a BitChartStrings." },
@@ -303,6 +303,6 @@
     { "kind": "type", "name": "BitDataGridPaginationState", "use": "BitDataGridLegacyPaginationState", "since": "10.6.0", "hint": "Use BitDataGridLegacyPaginationState of the Bit.BlazorUI.Legacy package, or BitDataGrid's own paging." },
     { "kind": "type", "name": "BitDataGridRowTemplateArgs", "use": "BitDataGridLegacyRowTemplateArgs", "since": "10.6.0", "hint": "Use BitDataGridLegacyRowTemplateArgs of the Bit.BlazorUI.Legacy package." },
     { "kind": "type", "name": "BitDataGridSort", "use": "BitDataGridLegacySort", "since": "10.6.0", "hint": "Use BitDataGridLegacySort of the Bit.BlazorUI.Legacy package." },
-    { "kind": "type", "name": "BitLoading", "component": true, "use": "", "since": "11.3.0", "hint": "Remove it: it is the shell every loader renders itself into (_BitLoading), not meant for use on its own; use one of the loaders, such as BitRingLoading, BitCircleLoading or BitSpinnerLoading." }
+    { "kind": "type", "name": "BitLoading", "component": true, "use": "_BitLoading", "since": "11.3.0", "hint": "A loader of your own (a BitLoadingBase subclass) renders its drawing into <_BitLoading This=\"this\">, as the built-in loaders do. Written on its own it draws nothing: remove it, or use one of the loaders, such as BitRingLoading, BitCircleLoading or BitSpinnerLoading." }
   ]
 }

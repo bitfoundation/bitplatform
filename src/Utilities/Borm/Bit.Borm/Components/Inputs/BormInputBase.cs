@@ -17,8 +17,23 @@ public abstract class BormInputBase : ComponentBase, IDisposable
     private string? _typed;
     private BormFieldContext? _typedInto;
 
-    /// <summary>The render context for the field being displayed.</summary>
+    /// <summary>
+    /// The render context for the field being displayed. The field view always hands one over; a control given none
+    /// renders nothing, and runs none of its lifecycle, until it has one (see <see cref="SetParametersAsync"/>), so a
+    /// renderer's own code never sees it missing.
+    /// </summary>
     [Parameter] public BormFieldContext Context { get; set; } = default!;
+
+    /// <summary>
+    /// Sets the parameters, and goes on to initialise and render only once there is a <see cref="Context"/>: without
+    /// one there is no field to show, read or write, and the control renders nothing rather than failing its render.
+    /// </summary>
+    public override Task SetParametersAsync(ParameterView parameters)
+    {
+        parameters.SetParameterProperties(this);
+        if (Context is null) return Task.CompletedTask;
+        return base.SetParametersAsync(ParameterView.Empty);
+    }
 
     protected BormFieldDefinition Field => Context.Field;
 

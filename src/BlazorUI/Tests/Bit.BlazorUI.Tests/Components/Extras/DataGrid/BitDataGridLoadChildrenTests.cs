@@ -208,7 +208,8 @@ public class BitDataGridLoadChildrenTests : BunitTestContext
     {
         // Two sources of rows are the app's mistake, not a reason to take the page down: the grid picks one -
         // ChildrenSelector over the lazy sources, OnLoadChildren over ChildrenProvider, a remote callback over a tree -
-        // and reports the rest.
+        // and reports the rest, once.
+        var log = TestMisuseLog.AddTo(Services);
         var children = new PendingChildren();
         var component = RenderComponent<BitDataGrid<Node>>(parameters =>
         {
@@ -217,7 +218,8 @@ public class BitDataGridLoadChildrenTests : BunitTestContext
             parameters.Add(p => p.HasChildrenSelector, (Func<Node, bool>)(n => n.IsFolder));
             parameters.Add(p => p.OnLoadChildren, children.OnLoadChildren);
             if (other == nameof(BitDataGrid<Node>.ChildrenSelector))
-                parameters.Add(p => p.ChildrenSelector, (Func<Node, IEnumerable<Node>?>)(_ => null));
+                parameters.Add(p => p.ChildrenSelector, (Func<Node, IEnumerable<Node>?>)(n =>
+                    n.IsFolder ? [new Node { Id = 100 + n.Id, Name = "selected child" }] : null));
             else if (other == nameof(BitDataGrid<Node>.ChildrenProvider))
                 parameters.Add(p => p.ChildrenProvider, (Func<Node, Task<IEnumerable<Node>?>>)(_ => Task.FromResult<IEnumerable<Node>?>(null)));
             else
@@ -225,6 +227,13 @@ public class BitDataGridLoadChildrenTests : BunitTestContext
                     Task.FromResult(new BitDataGridReadResult<Node>([new Node { Id = 9, Name = "remote" }], 1))));
             parameters.Add(p => p.ChildContent, Columns());
         });
+
+        // Rendered again with the same parameters, the grid does not report the same mistake a second time.
+        component.Render();
+        var reported = other == nameof(BitDataGrid<Node>.OnRead)
+            ? "cannot be combined with OnRead or OnLoadMore"
+            : "Only one of ChildrenSelector, ChildrenProvider and OnLoadChildren can be used at a time";
+        Assert.AreEqual(1, log.Warnings.Count(w => w.Contains(reported, StringComparison.Ordinal)));
 
         if (other == nameof(BitDataGrid<Node>.OnRead))
         {
@@ -235,14 +244,16 @@ public class BitDataGridLoadChildrenTests : BunitTestContext
 
         CollectionAssert.AreEqual(new[] { "root" }, RowTexts(component).ToArray());
 
+        Toggle(component).Click();
         if (other == nameof(BitDataGrid<Node>.ChildrenProvider))
         {
             // OnLoadChildren is the one the grid loads the children through.
-            Toggle(component).Click();
             Assert.HasCount(1, children.All);
         }
         else
         {
+            // ChildrenSelector is: the node opens on the child it names, and OnLoadChildren is never asked.
+            CollectionAssert.AreEqual(new[] { "root", "selected child" }, RowTexts(component).ToArray());
             Assert.IsEmpty(children.All);
         }
     }

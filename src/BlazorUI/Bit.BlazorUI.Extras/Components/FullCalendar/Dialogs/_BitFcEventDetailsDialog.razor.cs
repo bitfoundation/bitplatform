@@ -20,7 +20,7 @@ public partial class _BitFcEventDetailsDialog : IAsyncDisposable
     [CascadingParameter] public BitFullCalendarStrings Strings { get; set; } = default!;
     [CascadingParameter] internal BitFullCalendarColorScheme ColorScheme { get; set; } = default!;
     [CascadingParameter] internal BitFullCalendarChangeNotifier Notifier { get; set; } = default!;
-    [Parameter] public BitFullCalendarEvent Event { get; set; } = default!;
+    [Parameter] public BitFullCalendarEvent? Event { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }
 
     private bool _showEdit;
@@ -30,6 +30,7 @@ public partial class _BitFcEventDetailsDialog : IAsyncDisposable
     private BitFullCalendarScopeAction _pendingScopeAction;
     private bool _isDeleting;
     private bool _deleteCommitted;
+    private bool _setUp;
     private ElementReference _dialogRef;
     // The id of the dialog element: the focus trap and the focus it hands back as it closes are kept by it.
     private readonly string _dialogId = $"bfc-dlg-{BitShortId.NewId()}";
@@ -43,7 +44,7 @@ public partial class _BitFcEventDetailsDialog : IAsyncDisposable
     /// The master a generated occurrence was expanded from, or <c>null</c> when the event is not an
     /// occurrence (or its series has since been removed).
     /// </summary>
-    private BitFullCalendarEvent? SeriesMaster => Event.SeriesId is { Length: > 0 } seriesId
+    private BitFullCalendarEvent? SeriesMaster => Event?.SeriesId is { Length: > 0 } seriesId
         ? State.AllEvents.FirstOrDefault(e => string.Equals(e.Id, seriesId, StringComparison.Ordinal))
         : null;
 
@@ -51,7 +52,7 @@ public partial class _BitFcEventDetailsDialog : IAsyncDisposable
     /// The event whose lock decides the actions: for an occurrence, its series master - the record the lock lives on,
     /// and the one an edit or a delete of the whole series changes.
     /// </summary>
-    private BitFullCalendarEvent? LockHolder => Event.IsOccurrence ? SeriesMaster : Event;
+    private BitFullCalendarEvent? LockHolder => Event is null ? null : Event.IsOccurrence ? SeriesMaster : Event;
 
     /// <summary>
     /// True while the Edit action is offered: the calendar is editable, editing is allowed, and the event is not
@@ -74,7 +75,7 @@ public partial class _BitFcEventDetailsDialog : IAsyncDisposable
     {
         get
         {
-            var master = Event.Recurrence is null ? SeriesMaster : Event;
+            var master = Event?.Recurrence is null ? SeriesMaster : Event;
             return master?.Recurrence is { } rule ? Strings.GetRecurrenceSummary(rule, State.Culture, master.StartDate) : null;
         }
     }
@@ -84,7 +85,7 @@ public partial class _BitFcEventDetailsDialog : IAsyncDisposable
     {
         get
         {
-            if (string.IsNullOrEmpty(Event.Resource))
+            if (Event is null || string.IsNullOrEmpty(Event.Resource))
                 return Strings.NoResourceLabel;
 
             var match = State.Resources.FirstOrDefault(r => string.Equals(r.Id, Event.Resource, StringComparison.Ordinal));
@@ -98,8 +99,10 @@ public partial class _BitFcEventDetailsDialog : IAsyncDisposable
     {
         // Move focus into the dialog and trap Tab navigation once it has rendered; teardown in
         // DisposeAsync restores focus to the element that was focused before it opened.
-        if (firstRender)
+        // Without an event the dialog is not drawn, so it is set up once the first render that draws it is done.
+        if (_setUp is false && Event is not null)
         {
+            _setUp = true;
             await BitFcDialogInterop.SetupAsync(JS, _dialogId);
             await EscapeWatch.WatchAsync(_dialogRef);
         }
@@ -135,7 +138,7 @@ public partial class _BitFcEventDetailsDialog : IAsyncDisposable
 
     private void Edit()
     {
-        if (CanEdit is false)
+        if (CanEdit is false || Event is null)
             return;
 
         // An occurrence first asks whether the edit means it alone or the whole series.
@@ -165,7 +168,7 @@ public partial class _BitFcEventDetailsDialog : IAsyncDisposable
 
     private Task Delete()
     {
-        if (CanDelete is false)
+        if (CanDelete is false || Event is null)
             return Task.CompletedTask;
 
         if (Event.IsOccurrence)
@@ -203,7 +206,7 @@ public partial class _BitFcEventDetailsDialog : IAsyncDisposable
         {
             if (allOccurrences)
                 await DeleteEventAsync(master);
-            else if (Event.OccurrenceDate is { } occurrenceDate)
+            else if (Event?.OccurrenceDate is { } occurrenceDate)
                 await ReplaceSeriesAsync(master, BitFullCalendarHelpers.SkipOccurrence(master, occurrenceDate));
         }
     }
@@ -220,7 +223,7 @@ public partial class _BitFcEventDetailsDialog : IAsyncDisposable
         _pendingScopeAction = BitFullCalendarScopeAction.None;
 
         if ((action is BitFullCalendarScopeAction.Edit ? CanEdit : CanDelete) is false || SeriesMaster is not { } master
-            || Event.OccurrenceDate is not { } occurrenceDate)
+            || Event?.OccurrenceDate is not { } occurrenceDate)
             return;
 
         var ended = BitFullCalendarHelpers.EndSeriesBefore(master, occurrenceDate);

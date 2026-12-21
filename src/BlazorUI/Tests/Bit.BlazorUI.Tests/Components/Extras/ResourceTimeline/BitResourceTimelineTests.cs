@@ -1464,8 +1464,11 @@ public class BitResourceTimelineTests : BunitTestContext
         {
             Assert.IsFalse(await component.Instance.ScrollToAllocationAsync(""));
             Assert.IsFalse(await component.Instance.ScrollToResourceAsync(""));
-            await component.Instance.RemoveAllocationsAsync([]);
-            await component.Instance.UpsertAllocationsAsync([]);
+            // An empty batch has nothing to apply, which is not a failure; no list at all is.
+            Assert.IsTrue(await component.Instance.RemoveAllocationsAsync([]));
+            Assert.IsTrue(await component.Instance.UpsertAllocationsAsync([]));
+            Assert.IsFalse(await component.Instance.RemoveAllocationsAsync(null!));
+            Assert.IsFalse(await component.Instance.UpsertAllocationsAsync(null!));
             await component.Instance.SelectAsync(null!);
         });
 
@@ -1486,7 +1489,7 @@ public class BitResourceTimelineTests : BunitTestContext
         var replacement = Allocation("a1", "r1", 0, 90_000);
         IReadOnlyList<BitResourceTimelineAllocation> upserted = [extra, replacement];
 
-        await component.InvokeAsync(() => component.Instance.UpsertAllocationsAsync(upserted));
+        Assert.IsTrue(await component.InvokeAsync(() => component.Instance.UpsertAllocationsAsync(upserted)));
 
         var upsert = Calls(UpsertAllocationsFn).Single();
         Assert.AreEqual(component.Instance.UniqueId, upsert.Arguments[0]);
@@ -1526,7 +1529,7 @@ public class BitResourceTimelineTests : BunitTestContext
     {
         var component = RenderLoaded();
 
-        await component.InvokeAsync(() => component.Instance.RemoveAllocationsAsync(["a1", "unknown"]));
+        Assert.IsTrue(await component.InvokeAsync(() => component.Instance.RemoveAllocationsAsync(["a1", "unknown"])));
 
         var remove = Calls(RemoveAllocationsFn).Single();
         Assert.AreEqual(component.Instance.UniqueId, remove.Arguments[0]);
@@ -1536,8 +1539,28 @@ public class BitResourceTimelineTests : BunitTestContext
     }
 
     [TestMethod]
+    public async Task BitResourceTimelineShouldSkipANullIdWhenRemovingAllocations()
+    {
+        var config = SampleConfig();
+        config.Allocations.Add(Allocation("a2", "r1", 120_000, 180_000));
+        var component = RenderLoaded(config: config);
+
+        // A null id names no allocation: skipped like an unknown one, never thrown over, and the others still removed.
+        Assert.IsTrue(await component.InvokeAsync(() => component.Instance.RemoveAllocationsAsync(["a1", null!, "unknown"])));
+
+        CollectionAssert.AreEqual(new[] { "a1", "unknown" }, Arg<IReadOnlyList<string>>(Calls(RemoveAllocationsFn).Single(), 1).ToArray());
+        Assert.AreEqual(0, (await ResolveAsync(component, "a1")).Count);
+        Assert.AreEqual(1, (await ResolveAsync(component, "a2")).Count);
+
+        // Only null ids: nothing to remove, and no call.
+        Assert.IsTrue(await component.InvokeAsync(() => component.Instance.RemoveAllocationsAsync([null!])));
+        Assert.AreEqual(1, Calls(RemoveAllocationsFn).Count);
+    }
+
+    [TestMethod]
     public async Task BitResourceTimelineShouldReloadWhenTheEngineFailsToApplyABatch()
     {
+        var log = TestMisuseLog.AddTo(Services);
         var config = SampleConfig();
         var component = RenderLoaded(p => p.Add(x => x.LoadingMinDurationMs, 0), config);
 
@@ -1545,18 +1568,25 @@ public class BitResourceTimelineTests : BunitTestContext
         Context.JSInterop.SetupVoid(RemoveAllocationsFn, _ => true).SetException(new JSException("remove failed"));
 
         // The engine may have taken a part of the batch: the data is loaded again from the Config, which also drops what
-        // the component took of the batch - and the failure is reported, not thrown at the caller.
-        await component.InvokeAsync(() => component.Instance.UpsertAllocationsAsync([Allocation("a2", "r1", 0, 1)]));
+        // the component took of the batch (a2, which the Config lacks). The caller is told through the false it gets back,
+        // so it can retry, and the failure is logged - never thrown at it.
+        Assert.IsFalse(await component.InvokeAsync(() => component.Instance.UpsertAllocationsAsync([Allocation("a2", "r1", 0, 1)])));
 
         WaitForLoads(component, 2);
         Assert.AreSame(config.Allocations, Calls(SetDataFn)[1].Arguments[4]);
         Assert.AreEqual(0, (await ResolveAsync(component, "a2")).Count);
+        var upsertWarning = log.Warnings.Single();
+        StringAssert.Contains(upsertWarning, nameof(BitResourceTimeline.UpsertAllocationsAsync));
+        StringAssert.Contains(upsertWarning, "upsert failed");
 
-        await component.InvokeAsync(() => component.Instance.RemoveAllocationsAsync(["a1"]));
+        Assert.IsFalse(await component.InvokeAsync(() => component.Instance.RemoveAllocationsAsync(["a1"])));
 
         WaitForLoads(component, 3);
         Assert.AreEqual(3, Calls(SetDataFn).Count);
         Assert.AreEqual(1, (await ResolveAsync(component, "a1")).Count);
+        Assert.HasCount(2, log.Warnings);
+        StringAssert.Contains(log.Warnings[1], nameof(BitResourceTimeline.RemoveAllocationsAsync));
+        StringAssert.Contains(log.Warnings[1], "remove failed");
     }
 
     [TestMethod]

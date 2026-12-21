@@ -20,9 +20,12 @@ public class BitBhDateFieldSegment : BitBhComponentBase
     [CascadingParameter]
     private BitBhDateFieldContext? Context { get; set; }
 
-    /// <summary>The segment to render: the context of <see cref="BitBhDateFieldSegments"/>' content (<c>Segment="context"</c>).</summary>
+    /// <summary>
+    /// The segment to render: the context of <see cref="BitBhDateFieldSegments"/>' content (<c>Segment="context"</c>).
+    /// Without it the segment renders nothing.
+    /// </summary>
     [Parameter]
-    public BitBhDateSegment Segment { get; set; } = default!;
+    public BitBhDateSegment? Segment { get; set; }
 
     /// <summary>Replaces the segment's text: <c>&lt;Template Context="segment"&gt;…&lt;/Template&gt;</c>.</summary>
     [Parameter]
@@ -36,42 +39,40 @@ public class BitBhDateFieldSegment : BitBhComponentBase
 
     protected override void BuildRenderTree(RenderTreeBuilder builder)
     {
+        if (Segment is not { } segment) return;
         builder.OpenElement(0, Tag);
-        if (IsEditable) builder.AddAttribute(10, "id", Owner!.SegmentId(Segment.Type));
+        if (IsEditable) builder.AddAttribute(10, "id", Owner!.SegmentId(segment.Type));
         builder.AddMultipleAttributes(20, GetFinalAttributes());
         if (IsEditable && Owner is { } owner)
         {
-            var type = Segment.Type;
+            var type = segment.Type;
             builder.AddAttribute(30, "onkeydown", On<KeyboardEventArgs>("onkeydown", e => owner.HandleKeyDownAsync(type, e)));
             builder.AddAttribute(31, "onfocus", On<FocusEventArgs>("onfocus", () => owner.HandleFocus(type)));
             builder.AddAttribute(32, "onblur", On<FocusEventArgs>("onblur", () => owner.HandleBlurAsync(type)));
         }
         builder.AddElementReferenceCapture(40, CaptureElement);
-        if (Segment is not null)
-        {
-            if (Template is not null) builder.AddContent(50, Template(Segment));
-            else builder.AddContent(51, Segment.Text);
-        }
+        if (Template is not null) builder.AddContent(50, Template(segment));
+        else builder.AddContent(51, segment.Text);
         builder.CloseElement();
     }
 
     protected override Dictionary<string, object> BuildComponentAttributes()
     {
         var attrs = base.BuildComponentAttributes();
-        if (Segment is null) return attrs;
-        SetDataValue(attrs, "type", Segment.Type.ToString().ToLowerInvariant());
-        if (Owner is not { } owner || !Segment.IsEditable)
+        if (Segment is not { } segment) return attrs;
+        SetDataValue(attrs, "type", segment.Type.ToString().ToLowerInvariant());
+        if (Owner is not { } owner || !segment.IsEditable)
         {
             attrs["aria-hidden"] = "true";
             return attrs;
         }
 
-        var type = Segment.Type;
+        var type = segment.Type;
         attrs["role"] = "spinbutton";
         attrs["aria-label"] = owner.SegmentName(type);
-        attrs["aria-valuemin"] = Segment.MinValue.ToString(CultureInfo.InvariantCulture);
-        attrs["aria-valuemax"] = Segment.MaxValue.ToString(CultureInfo.InvariantCulture);
-        if (Segment.Value is { } value) attrs["aria-valuenow"] = value.ToString(CultureInfo.InvariantCulture);
+        attrs["aria-valuemin"] = segment.MinValue.ToString(CultureInfo.InvariantCulture);
+        attrs["aria-valuemax"] = segment.MaxValue.ToString(CultureInfo.InvariantCulture);
+        if (segment.Value is { } value) attrs["aria-valuenow"] = value.ToString(CultureInfo.InvariantCulture);
         attrs["aria-valuetext"] = owner.ValueText(type);
         if (owner.DescribedBy is { } describedBy) attrs["aria-describedby"] = describedBy;
         if (owner.IsDisabled) attrs["aria-disabled"] = "true";
@@ -85,7 +86,7 @@ public class BitBhDateFieldSegment : BitBhComponentBase
             attrs["data-bit-bh-interactive"] = "";
         }
 
-        SetDataFlag(attrs, "placeholder", Segment.IsPlaceholder);
+        SetDataFlag(attrs, "placeholder", segment.IsPlaceholder);
         SetDataFlag(attrs, "focused", owner.FocusedSegment == type);
         SetDataFlag(attrs, "disabled", owner.IsDisabled);
         SetDataFlag(attrs, "readonly", owner.IsReadOnly);

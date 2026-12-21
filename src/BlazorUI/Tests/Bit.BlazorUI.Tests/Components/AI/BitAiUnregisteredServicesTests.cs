@@ -130,7 +130,7 @@ public class BitAiUnregisteredServicesTests : BunitTestContext
     }
 
     // AddBitBlazorUIAIServices without UseTransport registers the session factory all the same, whose activation asks the
-    // container for a transport: the chat looks for the transport first, rather than have the container throw at it.
+    // container for a transport: the chat takes the container's refusal for no factory, rather than let it throw at it.
     [TestMethod]
     public async Task AChatWithTheAiServicesRegisteredButNoTransportShouldSaySoWithoutThrowing()
     {
@@ -146,6 +146,40 @@ public class BitAiUnregisteredServicesTests : BunitTestContext
         await chat.InvokeAsync(() => session.SubmitAsync("hello"));
 
         chat.WaitForAssertion(() => Assert.AreEqual("no_transport", session.LastError?.Code));
+    }
+
+    // A factory the app registered itself, over a transport of its own choosing - a keyed one, which is no IBitAiTransport
+    // of the container - is what the chat creates its session through, as it does the package's own.
+    [TestMethod]
+    public async Task AChatShouldCreateItsSessionThroughAFactoryTheAppRegisteredOverAKeyedTransport()
+    {
+        var transport = new BitAiFakeTransport(
+            new BitAiMessageStartedEvent(),
+            new BitAiTextDeltaEvent("Hello **there**"),
+            new BitAiMessageCompletedEvent());
+
+        Context.Services.AddKeyedSingleton<IBitAiTransport>("primary", transport);
+        Context.Services.AddScoped(sp => new BitAiChatSessionFactory(
+            sp,
+            sp.GetRequiredKeyedService<IBitAiTransport>("primary"),
+            WeatherTools(),
+            new BitAiDefaultToolApprovalPolicy(),
+            new BitAiChatSessionOptions { Pacing = null },
+            Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance));
+        Context.Services.AddBitBlazorUIAIServices();
+        var log = TestMisuseLog.AddTo(Services);
+
+        var chat = RenderComponent<BitAiChat>();
+
+        Assert.IsEmpty(log.Warnings);
+
+        var session = chat.Instance.ActiveSession;
+        await chat.InvokeAsync(() => session.SubmitAsync("hello"));
+
+        chat.WaitForAssertion(() => Assert.AreEqual("there", chat.Find(".bit-aimsl strong").TextContent));
+        Assert.IsNull(session.LastError);
+        Assert.HasCount(1, transport.Requests);
+        Assert.IsTrue(transport.Requests[0].Tools.Any(t => t.Name == "get_weather"), "The factory's tools were not offered to the model.");
     }
 
     // Services loaded after the first render (from a lazy-loaded assembly, say) reach a chat that started with nothing to

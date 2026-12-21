@@ -29,13 +29,20 @@ public sealed partial class BlexSelect<TValue> : ComponentBase, IDisposable
 {
     private IBlexStore? _subscribed;
     private TValue _value = default!;
+    private bool _hasValue;
     private bool _disposed;
 
-    /// <summary>The store whose changes re-evaluate <see cref="Selector"/>.</summary>
-    [Parameter] public IBlexStore Store { get; set; } = default!;
+    /// <summary>
+    /// The store whose changes re-evaluate <see cref="Selector"/>. Without it (or without a <see cref="Selector"/>)
+    /// the component renders nothing.
+    /// </summary>
+    [Parameter] public IBlexStore? Store { get; set; }
 
-    /// <summary>Projects the rendered value from the store.</summary>
-    [Parameter] public Func<TValue> Selector { get; set; } = default!;
+    /// <summary>
+    /// Projects the rendered value from the store. Without it (or without a <see cref="Store"/>) the component
+    /// renders nothing.
+    /// </summary>
+    [Parameter] public Func<TValue>? Selector { get; set; }
 
     /// <summary>
     /// Decides what counts as a change; defaults to <see cref="EqualityComparer{T}.Default"/>. Use
@@ -64,29 +71,34 @@ public sealed partial class BlexSelect<TValue> : ComponentBase, IDisposable
     /// <inheritdoc />
     protected override void OnParametersSet()
     {
-        if (Store is null)
-            throw new InvalidOperationException($"{nameof(BlexSelect<TValue>)} requires a {nameof(Store)} parameter.");
-        if (Selector is null)
-            throw new InvalidOperationException($"{nameof(BlexSelect<TValue>)} requires a {nameof(Selector)} parameter.");
-
         if (!ReferenceEquals(Store, _subscribed))
         {
             if (_subscribed is not null)
                 _subscribed.StateChanged -= OnStoreChanged;
 
             _subscribed = Store;
-            _subscribed.StateChanged += OnStoreChanged;
+            if (_subscribed is not null)
+                _subscribed.StateChanged += OnStoreChanged;
+        }
+
+        // Without a store or a selector there is nothing to project: render nothing until both arrive.
+        if (Store is null || Selector is null)
+        {
+            _hasValue = false;
+            _value = default!;
+            return;
         }
 
         // The host re-rendered, so the selector may now read different state (another id, another
         // filter). Comparing later changes against this value, not against whatever an earlier
         // selector last saw, is what keeps a change from being missed.
         _value = Selector();
+        _hasValue = true;
     }
 
     private void OnStoreChanged()
     {
-        if (_disposed)
+        if (_disposed || Selector is null)
             return;
 
         var value = Selector();
@@ -109,7 +121,7 @@ public sealed partial class BlexSelect<TValue> : ComponentBase, IDisposable
     /// <inheritdoc />
     protected override void BuildRenderTree(RenderTreeBuilder builder)
     {
-        if (ChildContent is not null)
+        if (_hasValue && ChildContent is not null)
             builder.AddContent(0, ChildContent, _value);
     }
 

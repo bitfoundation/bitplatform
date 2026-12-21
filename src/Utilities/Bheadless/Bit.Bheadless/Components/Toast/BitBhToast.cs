@@ -37,9 +37,9 @@ public class BitBhToast : BitBhComponentBase, IDisposable
     [CascadingParameter]
     private BitBhToastViewport? Viewport { get; set; }
 
-    /// <summary>The toast to render (the viewport template's context).</summary>
+    /// <summary>The toast to render (the viewport template's context). Without it the toast renders nothing.</summary>
     [Parameter]
-    public BitBhToastItem Item { get; set; } = default!;
+    public BitBhToastItem? Item { get; set; }
 
     /// <summary>Title, description, action and close parts.</summary>
     [Parameter]
@@ -47,7 +47,7 @@ public class BitBhToast : BitBhComponentBase, IDisposable
 
     protected override string DefaultTag => "li";
 
-    private int Duration => Item.Options.Duration ?? Viewport?.Duration ?? 5000;
+    private int Duration => Item?.Options.Duration ?? Viewport?.Duration ?? 5000;
 
     // Hover and focus pause independently: the pointer leaving must not restart the timer
     // while keyboard focus is still inside.
@@ -59,6 +59,15 @@ public class BitBhToast : BitBhComponentBase, IDisposable
         {
             Viewport.Register(ComponentId, this);
             _registered = true;
+        }
+        if (Item is null)
+        {
+            // Nothing to show, so nothing to time out or announce: a toast given later starts afresh.
+            _timer?.Cancel();
+            _clock.Reset();
+            _version = -1;
+            _announce = false;
+            return;
         }
         if (_version == Item.Version) return;
         // A new toast, or one updated in place: a full duration, and an announcement of what it says now.
@@ -72,7 +81,7 @@ public class BitBhToast : BitBhComponentBase, IDisposable
 
     private void StartTimer()
     {
-        if (_remaining <= 0 || Paused || Duration <= 0) return;
+        if (Item is null || _remaining <= 0 || Paused || Duration <= 0) return;
         _timer ??= new BitBhDelayedAction(a => InvokeAsync(a), GetService<TimeProvider>());
         _clock.Restart();
         _timer.Schedule(_remaining, DismissAsync);
@@ -89,7 +98,7 @@ public class BitBhToast : BitBhComponentBase, IDisposable
     /// <summary>Dismisses the toast: it plays its exit animation, then leaves the toaster.</summary>
     public async Task DismissAsync()
     {
-        if (_closing) return;
+        if (_closing || Item is null) return;
         _closing = true;
         _timer?.Cancel();
         // From an event handler the render is deferred until the handler yields, so wait for
@@ -102,11 +111,12 @@ public class BitBhToast : BitBhComponentBase, IDisposable
         // next Tab or F8 carries on from the toasts.
         if (_focused && Viewport is not null)
             await Viewport.FocusListAsync();
-        Viewport?.EffectiveToaster.Dismiss(Item.Id);
+        if (Item is { } item) Viewport?.EffectiveToaster.Dismiss(item.Id);
     }
 
     protected override void BuildRenderTree(RenderTreeBuilder builder)
     {
+        if (Item is null) return;
         builder.OpenElement(0, Tag);
         builder.AddAttribute(10, "id", ComponentId);
         builder.AddMultipleAttributes(20, GetFinalAttributes());
@@ -127,11 +137,12 @@ public class BitBhToast : BitBhComponentBase, IDisposable
     protected override Dictionary<string, object> BuildComponentAttributes()
     {
         var attrs = base.BuildComponentAttributes();
+        if (Item is not { } item) return attrs;
         attrs["tabindex"] = "0";
-        attrs["data-type"] = Item.Options.Foreground ? "foreground" : "background";
+        attrs["data-type"] = item.Options.Foreground ? "foreground" : "background";
         // The viewport's runtime finds the toasts it lays out and lets be swiped by this attribute.
-        attrs["data-bit-bh-toast"] = Item.Id;
-        if (Item.Variant is { Length: > 0 } variant) attrs["data-variant"] = variant;
+        attrs["data-bit-bh-toast"] = item.Id;
+        if (item.Variant is { Length: > 0 } variant) attrs["data-variant"] = variant;
         if (Viewport?.SwipeDirection is { } swipe) attrs["data-swipe-direction"] = BitBhToastViewport.ToAttribute(swipe);
         SetDataState(attrs, !_closing);
         SetDataFlag(attrs, "paused", Paused);
@@ -161,7 +172,7 @@ public class BitBhToast : BitBhComponentBase, IDisposable
 
     internal async Task RunActionAsync()
     {
-        if (Item.Options.OnAction is not null) await Item.Options.OnAction();
+        if (Item?.Options.OnAction is { } onAction) await onAction();
         await DismissAsync();
     }
 
@@ -172,12 +183,12 @@ public class BitBhToast : BitBhComponentBase, IDisposable
 
         // Newly inserted live regions are unreliable across screen readers, so the
         // toast is announced through the shared announcer (which exists up front).
-        if (!_announce) return;
+        if (!_announce || Item is not { } item) return;
         _announce = false;
-        var text = string.Join(". ", new[] { Item.Title, Item.Description }.Where(t => !string.IsNullOrWhiteSpace(t)));
+        var text = string.Join(". ", new[] { item.Title, item.Description }.Where(t => !string.IsNullOrWhiteSpace(t)));
         if (text.Length == 0) return;
         var announcer = GetService<IBitBhAnnouncer>() ?? new BitBhAnnouncer(Interop);
-        await announcer.AnnounceAsync(text, Item.Options.Foreground ? BitBhPoliteness.Assertive : BitBhPoliteness.Polite);
+        await announcer.AnnounceAsync(text, item.Options.Foreground ? BitBhPoliteness.Assertive : BitBhPoliteness.Polite);
     }
 
     public void Dispose()

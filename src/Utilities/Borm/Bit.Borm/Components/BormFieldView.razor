@@ -1,6 +1,8 @@
 ﻿@namespace Bit.Borm
 @inject IBormFieldRendererRegistry Registry
 
+@* Without a form, a field or a path there is nothing to render. *@
+@if (State is null || Field is null || Path is null || _context is null) { return; }
 @if (State.IsVisible(Field, Path))
 {
     @if (Field.Type == BormFieldType.Hidden)
@@ -101,20 +103,26 @@
 }
 
 @code {
-    [Parameter] public BormState State { get; set; } = default!;
-    [Parameter] public BormFieldDefinition Field { get; set; } = default!;
-    [Parameter] public string Path { get; set; } = default!;
+    /// <summary>The form the field belongs to. Without it (or a <see cref="Field"/> or a <see cref="Path"/>) nothing renders.</summary>
+    [Parameter] public BormState? State { get; set; }
 
-    private BormFieldContext _context = default!;
+    /// <summary>The field to render. Without it (or a <see cref="State"/> or a <see cref="Path"/>) nothing renders.</summary>
+    [Parameter] public BormFieldDefinition? Field { get; set; }
+
+    /// <summary>The data path the field binds to. Without it (or a <see cref="State"/> or a <see cref="Field"/>) nothing renders.</summary>
+    [Parameter] public string? Path { get; set; }
+
+    private BormFieldContext? _context;
     private RenderFragment? _control;
     private RenderSignature _signature;
     private bool _hasRendered;
 
     /// <summary>
     /// The context is rebuilt only when the field it describes changes, not on every render — it is
-    /// handed to the control, and a fresh instance per render would churn its parameters.
+    /// handed to the control, and a fresh instance per render would churn its parameters. Only read once there is
+    /// one: the markup renders nothing without it, and <see cref="ShouldRender"/> returns first.
     /// </summary>
-    private BormFieldContext Context => _context;
+    private BormFieldContext Context => _context!;
 
     /// <summary>
     /// The control the registry names for the field. Opened directly rather than through a DynamicComponent, whose
@@ -122,13 +130,21 @@
     /// </summary>
     private RenderFragment Control => _control ??= builder =>
     {
-        builder.OpenComponent(0, Registry.Resolve(Field));
+        builder.OpenComponent(0, Registry.Resolve(Context.Field));
         builder.AddComponentParameter(1, nameof(BormInputBase.Context), _context);
         builder.CloseComponent();
     };
 
     protected override void OnParametersSet()
     {
+        // Without a form, a field or a path there is nothing to render.
+        if (State is null || Field is null || Path is null)
+        {
+            _context = null;
+            _hasRendered = false;
+            return;
+        }
+
         // The id prefix is part of what the context derived, so a form given a new one rebuilds its
         // contexts rather than leaving labels pointing at ids that no longer exist.
         if (_context is not null && ReferenceEquals(_context.Field, Field) && _context.Path == Path
@@ -170,7 +186,7 @@
     /// </remarks>
     protected override bool ShouldRender()
     {
-        if (Field.IsContainer || AlwaysRender) return true;
+        if (_context is null || Context.Field.IsContainer || AlwaysRender) return true;
 
         var signature = Capture();
         if (_hasRendered && signature.Equals(_signature)) return false;
@@ -181,19 +197,19 @@
     }
 
     private bool AlwaysRender
-        => (Field.Attributes.TryGetValue("alwaysRender", out var v) && v is true)
+        => (Context.Field.Attributes.TryGetValue("alwaysRender", out var v) && v is true)
            // A review reads every other answer, none of which its own signature can see.
-           || (Field.IsPresentational && Field.Attributes.TryGetValue("review", out var review) && review is true);
+           || (Context.Field.IsPresentational && Context.Field.Attributes.TryGetValue("review", out var review) && review is true);
 
     private RenderSignature Capture() => new(
-        State.IsVisible(Field, Path),
-        State.IsDisabled(Field, Path),
+        Context.State.IsVisible(Context.Field, Context.Path),
+        Context.State.IsDisabled(Context.Field, Context.Path),
         Context.IsReadOnly,
-        State.IsRequired(Field, Path),
+        Context.State.IsRequired(Context.Field, Context.Path),
         Context.ShowMessages,
         Context.Value,
-        State.MessagesFor(Path),
-        State.IsLoadingOptions(Path),
+        Context.State.MessagesFor(Context.Path),
+        Context.State.IsLoadingOptions(Context.Path),
         Context.OptionsFailed,
         Context.Options.Count,
         // Only for a field whose choices are loaded. The count alone cannot see a cache that was
@@ -201,11 +217,11 @@
         // is empty until a country is chosen looked unchanged when the country arrived, so the select
         // never re-rendered and never asked for its cities. The version moves on every load, landing
         // and invalidation, which is what makes the control ask.
-        Field.OptionsProvider is null ? 0 : State.OptionsVersion,
+        Context.Field.OptionsProvider is null ? 0 : Context.State.OptionsVersion,
         Context.IsValidating,
         // The label, help and options are read out in the form's language: a page that switches it
         // re-renders the view, and every field has to follow, not only the ones whose value moved.
-        State.TextLanguage);
+        Context.State.TextLanguage);
 
     /// <summary>
     /// Everything the rendered output of one field depends on. Messages are compared by reference:
@@ -257,7 +273,7 @@
 
     /// <summary>This object's children, each with the path it binds to.</summary>
     private IEnumerable<(BormFieldDefinition Field, string Path)> ChildItems
-        => Field.Children.OrderBy(c => c.Order).Select(c => (c, BormPath.Combine(Path, c.Name)));
+        => Context.Field.Children.OrderBy(c => c.Order).Select(c => (c, BormPath.Combine(Context.Path, c.Name)));
 
     private string LabelText => Context.Label;
 
@@ -268,18 +284,18 @@
     /// the list is full or the form is read-only, so a <c>for</c> attribute aimed at it would be left
     /// pointing at nothing.
     /// </summary>
-    private bool IsGroupInput => Field.Type is BormFieldType.Radio or BormFieldType.MultiSelect
+    private bool IsGroupInput => Context.Field.Type is BormFieldType.Radio or BormFieldType.MultiSelect
         or BormFieldType.Tags or BormFieldType.Signature;
 
     private string InvalidClass => Context.HasError && Context.ShowMessages ? "bit-borm-field--invalid" : "";
 
     /// <summary>Column span for a field inside a grid layout; null when it spans a single column.</summary>
-    private string? GridStyle => Field.ColumnSpan is { } span && span > 1
+    private string? GridStyle => Context.Field.ColumnSpan is { } span && span > 1
         ? $"grid-column: span {span};"
         : null;
 
     private int ChildColumns
-        => Field.Attributes.TryGetValue("columns", out var raw) && raw is int cols ? cols : 1;
+        => Context.Field.Attributes.TryGetValue("columns", out var raw) && raw is int cols ? cols : 1;
 
     private string? ChildGridStyle
         => ChildColumns > 1 ? $"grid-template-columns: repeat({ChildColumns}, minmax(0, 1fr));" : null;

@@ -2,11 +2,11 @@
 
 public partial class IconDetailRow
 {
-    [Parameter] public string Label { get; set; } = default!;
+    [Parameter] public string Label { get; set; } = string.Empty;
 
-    [Parameter] public string Value { get; set; } = default!;
+    [Parameter] public string Value { get; set; } = string.Empty;
 
-    [Parameter] public string CopyKey { get; set; } = default!;
+    [Parameter] public string CopyKey { get; set; } = string.Empty;
 
     [Parameter] public string? CopyFeedbackKey { get; set; }
 

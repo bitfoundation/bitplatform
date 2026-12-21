@@ -315,6 +315,36 @@ public class PanelInteractionTests : BunitContext
     }
 
     [TestMethod]
+    public void A_part_left_without_what_it_shows_renders_nothing()
+    {
+        Assert.AreEqual(string.Empty, Render<BevToolsSourceLink>().Markup.Trim());
+        Assert.AreEqual(string.Empty, Render<BevToolsValueTree>(parameters => parameters.Add(p => p.Root, new SnapshotSample())).Markup.Trim());
+        Assert.AreEqual(string.Empty, Render<BevToolsComponentInspector>().Markup.Trim());
+    }
+
+    [TestMethod]
+    public void A_panel_part_rendered_outside_a_panel_renders_nothing()
+    {
+        Assert.AreEqual(string.Empty, Render<BevToolsCommandPalette>().Markup.Trim());
+
+        var tabs = typeof(BevToolsTab).Assembly.GetTypes()
+            .Where(t => t.IsPublic && !t.IsAbstract && t.IsSubclassOf(typeof(BevToolsTab)))
+            .ToList();
+        Assert.IsNotEmpty(tabs);
+
+        foreach (var tab in tabs)
+        {
+            var cut = Render(builder =>
+            {
+                builder.OpenComponent(0, tab);
+                builder.CloseComponent();
+            });
+
+            Assert.AreEqual(string.Empty, cut.Markup.Trim(), tab.Name);
+        }
+    }
+
+    [TestMethod]
     public void A_children_only_value_tree_shows_the_root_members_and_indents_nested_ones()
     {
         var cut = Render<BevToolsValueTree>(parameters => parameters

@@ -119,6 +119,8 @@
     // or the code itself.
     private RenderFragment RenderBuiltIn() => __builder =>
     {
+        if (Artifact is null) return;
+
         var content = ViewedContent;
         var kind = Artifact.Kind;
 
@@ -229,6 +231,7 @@
     {
         @* The source asked for is the one shown once the user loaded it, so another version or artifact asks again. *@
         var loaded = _loadedImage == source;
+        var title = Artifact?.Title;
 
         switch (DecideImage(source, loaded))
         {
@@ -236,7 +239,7 @@
                 @* An image the user loaded takes the focus off the button it replaces (see LoadImage), so it can hold it. *@
                 <img @ref="_image"
                      src="@source"
-                     alt="@Artifact.Title"
+                     alt="@title"
                      tabindex="@(loaded ? "-1" : null)"
                      style="@Styles?.Image"
                      class="bit-aiatv-img @Classes?.Image" />
@@ -249,14 +252,14 @@
                                      OnClick="() => LoadImage(source)"
                                      Classes="@_ImagePlaceholderClasses"
                                      Styles="@Styles?.ImagePlaceholder">
-                        @Strings.LoadImage(string.IsNullOrWhiteSpace(Artifact.Title) ? ImageHostOf(source) : Artifact.Title)
+                        @Strings.LoadImage(string.IsNullOrWhiteSpace(title) ? ImageHostOf(source) : title)
                     </BitActionButton>
                 </div>
                 break;
 
             default:
                 <div class="bit-aiatv-imh">
-                    <span style="@Styles?.BlockedImage" class="bit-aiatv-imb @Classes?.BlockedImage">@Artifact.Title</span>
+                    <span style="@Styles?.BlockedImage" class="bit-aiatv-imb @Classes?.BlockedImage">@title</span>
                 </div>
                 break;
         }

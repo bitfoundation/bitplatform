@@ -2,13 +2,19 @@
 @* Built-in node content for the "default", "input", "output" and "group" node types. A node that declares
    ports gets one handle per port instead of the pair its type implies. *@
 
+@if (Node is null)
+{
+    @* No node, nothing to draw. *@
+    return;
+}
+
 @if (Node.Ports is { Count: > 0 } ports)
 {
-    @foreach (var (port, style) in PortLayout(ports))
+    @foreach (var (port, style) in PortLayout(Node, ports))
     {
         @* Not keyed: two ports declared with the same type and id are a mistake the canvas reports
            (duplicate-handle-id), and a repeated @key would turn that into a render failure. *@
-        <BlowHandle Type="port.Type" Position="SideOf(port)" Id="@port.Id" Style="@style" />
+        <BlowHandle Type="port.Type" Position="SideOf(Node, port)" Id="@port.Id" Style="@style" />
     }
 
     <div class="bit-blow-node-label">@(Node.Label ?? (Node.Type == "group" ? null : Node.Id))</div>
@@ -33,18 +39,19 @@ else
 }
 
 @code {
-    [Parameter] public BlowNode Node { get; set; } = default!;
+    /// <summary>The node to draw the built-in content of; without one nothing is rendered.</summary>
+    [Parameter] public BlowNode? Node { get; set; }
 
-    private BlowPosition SideOf(BlowPort port)
-        => port.Position ?? (port.Type == BlowHandleType.Source ? Node.SourcePosition : Node.TargetPosition);
+    private static BlowPosition SideOf(BlowNode node, BlowPort port)
+        => port.Position ?? (port.Type == BlowHandleType.Source ? node.SourcePosition : node.TargetPosition);
 
     /// <summary>
     /// Each port with the inline style that spreads the ports sharing a side evenly along it: one port sits in the
     /// middle, two at a third and two thirds, and so on. A lone port keeps the stylesheet's centring.
     /// </summary>
-    private IEnumerable<(BlowPort Port, string? Style)> PortLayout(List<BlowPort> ports)
+    private static IEnumerable<(BlowPort Port, string? Style)> PortLayout(BlowNode node, List<BlowPort> ports)
     {
-        foreach (var group in ports.GroupBy(SideOf))
+        foreach (var group in ports.GroupBy(port => SideOf(node, port)))
         {
             var onSide = group.ToList();
             var axis = group.Key is BlowPosition.Top or BlowPosition.Bottom ? "left" : "top";

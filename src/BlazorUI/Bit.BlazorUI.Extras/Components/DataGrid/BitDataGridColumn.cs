@@ -334,9 +334,9 @@ public class BitDataGridColumn<[DynamicallyAccessedMembers(DynamicallyAccessedMe
     /// <summary>Whether <see cref="Id"/> is the <see cref="ColumnId"/> the app gave the column.</summary>
     internal bool HasExplicitId => !string.IsNullOrWhiteSpace(ColumnId);
 
-    // The id this column is currently registered under in the grid. Tracked separately from Id so a
-    // later change to ColumnId/Field can re-register the column under its new id (and the old entry
-    // can be removed) rather than leaving a stale registry key behind.
+    // The id this column last gave the grid (null until it registers). Tracked separately from Id so a
+    // later change to ColumnId/Field tells the grid to re-key the column rather than leave a stale
+    // registry key behind.
     private string? _registeredId;
 
     // Snapshot of the parameters that affect the grid's computed view/aggregates. When any of these
@@ -437,11 +437,9 @@ public class BitDataGridColumn<[DynamicallyAccessedMembers(DynamicallyAccessedMe
         // point would be skipped on first registration.
         ResolveField();
 
-        // Only record a registered id when the grid actually accepted this column. A duplicate-id
-        // column is skipped by AddColumn (returns false); treating it as registered would let
-        // OnParametersSet later re-key a column that was never in the grid, and would suppress the
-        // retry below once the id becomes unique.
-        _registeredId = Grid.AddColumn(this) ? Id : null;
+        // A column whose id another column holds waits in the grid until the id is its own (see BitDataGrid.AddColumn).
+        Grid.AddColumn(this);
+        _registeredId = Id;
         SnapshotSemanticParameters();
         _lastVisible = Visible;
         _lastFrozen = Frozen;
@@ -488,29 +486,16 @@ public class BitDataGridColumn<[DynamicallyAccessedMembers(DynamicallyAccessedMe
             if (_registeredId is not null) Grid?.NotifyColumnSortKeyChanged(this);
         }
 
-        // This column was skipped during initial registration because its id collided with another
-        // column (AddColumn returned false, leaving _registeredId null). Now that ColumnId/Field may
-        // have changed to a unique value, retry the registration so it can finally join the grid.
-        if (_registeredId is null)
-        {
-            if (Grid?.AddColumn(this) == true)
-            {
-                _registeredId = Id;
-                SnapshotSemanticParameters();
-            }
-            return;
-        }
-
         // ColumnId/Field are mutable parameters, so the resolved Id may have changed since the column
-        // was registered. Re-register under the new id (migrating any active descriptors) so grid
-        // lookups by id keep finding this column.
+        // was registered. The grid re-keys the column once the render is over - a column of a @foreach
+        // without @key may be taking the id of another one that changes or leaves in the same render -
+        // and keeps it out while another column holds the id.
         if (_registeredId is not null && _registeredId != Id)
         {
-            // A new id another column already has takes this one out of the grid until it is unique again
-            // (_registeredId null retries the registration above on a later parameter set).
-            _registeredId = Grid?.UpdateColumnRegistration(this, _registeredId) is false ? null : Id;
-            // UpdateColumnRegistration already refreshes the grid; resync the snapshot so the change
-            // detection below doesn't trigger a second redundant refresh in the same parameter set.
+            _registeredId = Id;
+            Grid?.UpdateColumnRegistration(this);
+            // The grid refreshes once the columns settle; resync the snapshot so the change detection
+            // below doesn't trigger a second redundant refresh in the same parameter set.
             SnapshotSemanticParameters();
         }
         else if (_registeredId is not null && SemanticParametersChanged())
@@ -577,9 +562,7 @@ public class BitDataGridColumn<[DynamicallyAccessedMembers(DynamicallyAccessedMe
 
     public void Dispose()
     {
-        // Only unregister when this column was actually accepted by Grid.AddColumn (_registeredId set).
-        // A duplicate-id column that was skipped never owns a registry entry, so calling RemoveColumn
-        // for it would needlessly probe the grid for a column it never held.
+        // Only a column that registered with a grid (a waiting one included) has one to leave.
         if (_registeredId is not null)
             Grid?.RemoveColumn(this);
     }

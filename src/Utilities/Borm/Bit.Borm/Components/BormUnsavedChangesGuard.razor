@@ -25,8 +25,11 @@
     /// and otherwise the browser's <c>confirm()</c> with <see cref="Message"/>. This needs an
     /// interactive render mode; a statically rendered page has no navigation to intercept.
     /// </para>
+    /// <para>
+    /// Without a state there are no changes to lose, and nothing is guarded.
+    /// </para>
     /// </remarks>
-    [Parameter] public BormState State { get; set; } = default!;
+    [Parameter] public BormState? State { get; set; }
 
     /// <summary>The question put to the user before an in-app navigation. Defaults to the message provider's text.</summary>
     [Parameter] public string? Message { get; set; }
@@ -42,16 +45,16 @@
 
     private BormState? _subscribed;
 
-    private bool Guarding => Enabled && State.IsFormDirty && !State.IsSubmitting;
+    private bool Guarding => Enabled && State is { IsFormDirty: true, IsSubmitting: false };
 
-    private string Question => Message ?? State.Text(BormMessageKeys.UnsavedChanges);
+    private string Question => Message ?? State?.Text(BormMessageKeys.UnsavedChanges) ?? "";
 
     protected override void OnParametersSet()
     {
         if (ReferenceEquals(_subscribed, State)) return;
         if (_subscribed is not null) _subscribed.StateChanged -= OnStateChanged;
         _subscribed = State;
-        _subscribed.StateChanged += OnStateChanged;
+        if (_subscribed is not null) _subscribed.StateChanged += OnStateChanged;
     }
 
     // The browser's prompt has to be armed or disarmed as the form becomes dirty or clean again.

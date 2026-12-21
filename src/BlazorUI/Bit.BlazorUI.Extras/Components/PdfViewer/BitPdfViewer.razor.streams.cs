@@ -291,8 +291,10 @@ public partial class BitPdfViewer
     }
 
     /// <summary>Renders one page to HTML without blocking server stream reads on the circuit.</summary>
-    /// <remarks>Returns an empty string when the page cannot be rendered (reported through <see cref="OnError"/>)
-    /// or the load was superseded meanwhile. Only the cancellation of <paramref name="cancellationToken"/> is thrown.</remarks>
+    /// <remarks>Returns an empty string when the page cannot be rendered - a damaged page renders nothing, as it
+    /// does through <see cref="RenderPageHtml"/>, and a source that cannot be read is reported through
+    /// <see cref="OnError"/> - or the load was superseded meanwhile. Only the cancellation of
+    /// <paramref name="cancellationToken"/> is thrown.</remarks>
     public async Task<string> RenderPageHtmlAsync(int pageNumber, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -311,15 +313,41 @@ public partial class BitPdfViewer
         int rotation = Rotation;
         var coalescing = TextCoalescing;
         var layers = _hiddenLayersView;
-        return RunDocumentWorkAsync(document => new BitPdfHtmlRenderer(document.Pages[pageNumber - 1], document.XRef, rotation)
+        return OrEmptyIfDamagedAsync(RunDocumentWorkAsync(document =>
         {
-            TextCoalescing = coalescing,
-            HiddenLayers = layers,
-        }.Render(), cancellationToken, pageNumber - 1);
+            try
+            {
+                return new BitPdfHtmlRenderer(document.Pages[pageNumber - 1], document.XRef, rotation)
+                {
+                    TextCoalescing = coalescing,
+                    HiddenLayers = layers,
+                }.Render();
+            }
+            // A damaged page renders nothing, as it does in the viewer and through RenderPageHtml; a source failure
+            // is no damage and still propagates (and a deferred Range miss still restarts the attempt).
+            catch (Exception ex) when (BitPdfByteSourceErrors.IsContentError(ex)) { return string.Empty; }
+        }, cancellationToken, pageNumber - 1));
+    }
+
+    /// <summary>The text of one page, or an empty string for a page whose content cannot be read, as
+    /// <see cref="ExtractPageTextOrEmpty"/> reads a buffered one; a source failure is no damage and propagates.</summary>
+    private static string ExtractPageTextOrEmptyIfDamaged(BitPdfDocument document, int index)
+    {
+        try { return document.Pages[index].ExtractText(); }
+        catch (Exception ex) when (BitPdfByteSourceErrors.IsContentError(ex)) { return string.Empty; }
+    }
+
+    /// <summary>The page work's result, or an empty string when the page could not even be prepared for it
+    /// (a damaged page tree of a Range document); a source failure is no damage and propagates.</summary>
+    private static async Task<string> OrEmptyIfDamagedAsync(Task<string> pageWork)
+    {
+        try { return await pageWork; }
+        catch (Exception ex) when (BitPdfByteSourceErrors.IsContentError(ex)) { return string.Empty; }
     }
 
     /// <summary>Extracts one page's text asynchronously; empty when unavailable.</summary>
-    /// <remarks>A source that cannot be read returns an empty string and is reported through <see cref="OnError"/>.
+    /// <remarks>A damaged page returns an empty string, as it does through <see cref="ExtractPageText"/>; a source
+    /// that cannot be read returns an empty string and is reported through <see cref="OnError"/>.
     /// Only the cancellation of <paramref name="cancellationToken"/> is thrown.</remarks>
     public async Task<string> ExtractPageTextAsync(int pageNumber, CancellationToken cancellationToken = default)
     {
@@ -338,11 +366,13 @@ public partial class BitPdfViewer
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (_document is null || pageNumber < 1 || pageNumber > _pages.Count) return Task.FromResult(string.Empty);
-        return RunDocumentWorkAsync(document => document.Pages[pageNumber - 1].ExtractText(), cancellationToken, pageNumber - 1);
+        return OrEmptyIfDamagedAsync(RunDocumentWorkAsync(document => ExtractPageTextOrEmptyIfDamaged(document, pageNumber - 1),
+            cancellationToken, pageNumber - 1));
     }
 
     /// <summary>Extracts all page text asynchronously, preserving the viewer's text index.</summary>
-    /// <remarks>A source that cannot be read returns an empty string and is reported through <see cref="OnError"/>.
+    /// <remarks>A damaged page contributes an empty string, as it does through <see cref="ExtractText"/>; a source
+    /// that cannot be read returns an empty string and is reported through <see cref="OnError"/>.
     /// Only the cancellation of <paramref name="cancellationToken"/> is thrown.</remarks>
     public async Task<string> ExtractTextAsync(string pageSeparator = "\n\n", CancellationToken cancellationToken = default)
     {
@@ -378,7 +408,7 @@ public partial class BitPdfViewer
             for (int i = 0; i < result.Length; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                result[i] = cached?[i] ?? document.Pages[i].ExtractText();
+                result[i] = cached?[i] ?? ExtractPageTextOrEmptyIfDamaged(document, i);
             }
             return result;
         }, cancellationToken);

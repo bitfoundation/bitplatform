@@ -33,11 +33,14 @@ public sealed partial class BlexQueryView<TData> : ComponentBase, IDisposable
 
     [Inject] private BlexQueryClient Client { get; set; } = default!;
 
-    /// <summary>Which query to render.</summary>
-    [Parameter] public BlexQueryKey Key { get; set; } = default!;
+    /// <summary>Which query to render. Without it (or without a <see cref="Fetch"/>) the view renders nothing.</summary>
+    [Parameter] public BlexQueryKey? Key { get; set; }
 
-    /// <summary>Fetches the data; the closure from the latest render is the one used.</summary>
-    [Parameter] public Func<CancellationToken, Task<TData>> Fetch { get; set; } = default!;
+    /// <summary>
+    /// Fetches the data; the closure from the latest render is the one used. Without it (or without a
+    /// <see cref="Key"/>) the view renders nothing.
+    /// </summary>
+    [Parameter] public Func<CancellationToken, Task<TData>>? Fetch { get; set; }
 
     /// <summary>How to fetch it.</summary>
     [Parameter] public BlexQueryOptions? Options { get; set; }
@@ -57,10 +60,12 @@ public sealed partial class BlexQueryView<TData> : ComponentBase, IDisposable
     /// <inheritdoc />
     protected override void OnParametersSet()
     {
-        if (Key is null)
-            throw new InvalidOperationException($"{nameof(BlexQueryView<TData>)} requires a {nameof(Key)} parameter.");
-        if (Fetch is null)
-            throw new InvalidOperationException($"{nameof(BlexQueryView<TData>)} requires a {nameof(Fetch)} parameter.");
+        // Without a key or a fetch there is no query to observe: drop the one shown before, if any, and render nothing.
+        if (Key is null || Fetch is null)
+        {
+            ReleaseQuery();
+            return;
+        }
 
         if (_query is not null && _query.Key.Equals(Key))
         {
@@ -117,11 +122,16 @@ public sealed partial class BlexQueryView<TData> : ComponentBase, IDisposable
             return;
 
         _disposed = true;
-        if (_query is not null)
-        {
-            _query.Changed -= OnQueryChanged;
-            _query.Dispose();
-            _query = null;
-        }
+        ReleaseQuery();
+    }
+
+    private void ReleaseQuery()
+    {
+        if (_query is null)
+            return;
+
+        _query.Changed -= OnQueryChanged;
+        _query.Dispose();
+        _query = null;
     }
 }

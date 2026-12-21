@@ -59,7 +59,7 @@
                             }
                         </div>
                         <div class="bit-bfc-tl-row" style="height:@(rowHeight)px;width:@(totalContentWidth)px;">
-                            @RowContent(res)
+                            @(RowContent?.Invoke(res))
                         </div>
                     </div>
                 }

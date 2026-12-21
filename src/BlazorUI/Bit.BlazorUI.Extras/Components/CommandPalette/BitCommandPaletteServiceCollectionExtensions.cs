@@ -68,6 +68,18 @@ public static class BitCommandPaletteServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
 
         // A registered IBitCommandPaletteService wins even without a BitCommandPaletteService behind it - a test double, or a decorator.
-        return services.GetService<IBitCommandPaletteService>() ?? BitCommandPaletteRuntime.Of(services).Service;
+        // One the container cannot activate leads to the registry the palette uses then (inert, with the error logged), so
+        // BitCommandPaletteCommands, which asks through here, never throws over it.
+        IBitCommandPaletteService? registered;
+        try
+        {
+            registered = services.GetService<IBitCommandPaletteService>();
+        }
+        catch (InvalidOperationException)
+        {
+            registered = null;
+        }
+
+        return registered ?? BitCommandPaletteRuntime.Of(services).Service;
     }
 }

@@ -43,7 +43,7 @@ public partial class BitAiArtifactPartView : BitAiComponentBase
     /// <summary>
     /// The part that references the artifact.
     /// </summary>
-    [Parameter] public BitAiArtifactPart Part { get; set; } = default!;
+    [Parameter] public BitAiArtifactPart? Part { get; set; }
 
     /// <summary>
     /// Custom CSS styles for different parts of the artifact part view.

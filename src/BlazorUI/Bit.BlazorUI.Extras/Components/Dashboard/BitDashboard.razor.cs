@@ -222,23 +222,26 @@ public partial class BitDashboard : BitComponentBase
     /// an id. Restoring is silent: <see cref="WidgetsChanged"/> and the widget callbacks report what a person changes,
     /// and echoing a restore through them would hand a page that saves its layout the layout it just supplied.
     /// <br />
-    /// A layout it cannot restore leaves the widgets as they are, and is reported through the app's logging: a null one,
-    /// one of a version newer than <see cref="BitDashboardLayout.CurrentVersion"/>, and any while the dashboard has no
-    /// <see cref="Widgets"/> or a read-only list of them.
+    /// A layout it cannot restore leaves the widgets as they are, is reported through the app's logging, and makes the
+    /// returned task answer <see langword="false"/>: a null one, one of a version newer than
+    /// <see cref="BitDashboardLayout.CurrentVersion"/>, and any while the dashboard has no <see cref="Widgets"/> or a
+    /// read-only list of them.
     /// </summary>
-    public async Task ApplyLayoutAsync(BitDashboardLayout layout)
+    /// <returns><see langword="true"/> when the layout was restored; <see langword="false"/> when the widgets were left as they are.</returns>
+    public async Task<bool> ApplyLayoutAsync(BitDashboardLayout? layout)
     {
         if (layout is null)
         {
             BitDiagnostics.ReportMisuse(_serviceProvider, typeof(BitDashboard), $"{nameof(ApplyLayoutAsync)} was given no layout; the widgets are left as they are.");
-            return;
+            return false;
         }
         if (layout.Version > BitDashboardLayout.CurrentVersion)
         {
             BitDiagnostics.ReportMisuse(_serviceProvider, typeof(BitDashboard), FormattableString.Invariant(
                 $"The dashboard layout is of version {layout.Version}, newer than the version {BitDashboardLayout.CurrentVersion} this release reads; the widgets are left as they are."));
-            return;
+            return false;
         }
+        var applied = false;
         // On the renderer's dispatcher as a whole, so a restore an app starts elsewhere (a timer, a load) never changes
         // the widgets under a render that is reading them - and reads Widgets there too, so a render that hands the
         // dashboard a new list just before is the list restored into.
@@ -285,7 +288,10 @@ public partial class BitDashboard : BitComponentBase
 
             Resync();
             StateHasChanged();
+            applied = true;
         });
+
+        return applied;
     }
 
     /// <summary>
@@ -297,9 +303,11 @@ public partial class BitDashboard : BitComponentBase
     /// <summary>
     /// Restores a layout <see cref="ExportLayout"/> wrote (see <see cref="BitDashboardLayout.FromJson"/> and
     /// <see cref="ApplyLayoutAsync"/>). A string that is not JSON of a dashboard layout, or one it cannot restore (see
-    /// <see cref="ApplyLayoutAsync"/>), leaves the widgets as they are, and is reported through the app's logging.
+    /// <see cref="ApplyLayoutAsync"/>), leaves the widgets as they are, is reported through the app's logging, and makes the
+    /// returned task answer <see langword="false"/>.
     /// </summary>
-    public Task ImportLayoutAsync(string json)
+    /// <returns><see langword="true"/> when the layout was restored; <see langword="false"/> when the widgets were left as they are.</returns>
+    public Task<bool> ImportLayoutAsync(string json)
     {
         BitDashboardLayout layout;
         try
@@ -311,7 +319,7 @@ public partial class BitDashboard : BitComponentBase
         catch (Exception ex)
         {
             BitDiagnostics.ReportMisuse(_serviceProvider, typeof(BitDashboard), $"{nameof(ImportLayoutAsync)}: {ex.Message} The widgets are left as they are.");
-            return Task.CompletedTask;
+            return Task.FromResult(false);
         }
 
         return ApplyLayoutAsync(layout);

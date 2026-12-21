@@ -1,6 +1,11 @@
 ﻿@namespace Bit.BlazorUI
 @typeparam TItem where TItem : class
 
+@if (AccordionList is null || Item is null)
+{
+    return;
+}
+
 @{
     var isDisabled = AccordionList.Disabled || AccordionList.GetIsDisabled(Item);
     var headerTemplate = AccordionList.GetItemHeaderTemplate(Item);
@@ -50,7 +55,7 @@
                   TitleTemplate="titleTemplate"
                   TransitionDuration="AccordionList.TransitionDuration"
                   UnmountOnCollapse="AccordionList.UnmountOnCollapse"
-                  OnClick="() => AccordionList.HandleOnItemClick(Item)">
+                  OnClick="HandleOnClick">
         @* A key pressed inside the panel belongs to whatever the panel holds - a text field, a nested list -
            so it is kept from reaching the navigation handler on the wrapper above. *@
         <div class="bit-acl-bdy" @onkeydown:stopPropagation="true">

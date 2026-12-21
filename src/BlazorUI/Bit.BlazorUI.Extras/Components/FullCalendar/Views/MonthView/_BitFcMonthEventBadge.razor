@@ -1,5 +1,11 @@
 ﻿@namespace Bit.BlazorUI
 
+@* Without the event it stands for there is nothing to draw (the calendar always hands one). *@
+@if (Event is null)
+{
+    return;
+}
+
 @{
     var positionClass = Position switch
     {
@@ -54,7 +60,7 @@
      draggable="@(canDrag ? "true" : "false")"
      @ondragstart="OnDragStart"
      @ondragend="OnDragEnd"
-     @onclick="() => OnSelected.InvokeAsync(Event)"
+     @onclick="OnClick"
      @onkeydown="OnKeyDown"
      @onclick:stopPropagation="true"
      @onkeydown:stopPropagation="true">

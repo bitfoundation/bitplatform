@@ -186,6 +186,30 @@ public class ReorderGroupTests
             .Add(p => p.ChildContent, Row)));
     }
 
+    [TestMethod]
+    public void WithoutItems_RendersNothing()
+    {
+        using var ctx = new BmotionTestContext();
+        var cut = ctx.Render<BmotionReorderGroup<string>>(ps => ps.Add(p => p.ChildContent, Row));
+
+        Assert.AreEqual(string.Empty, cut.Markup.Trim());
+    }
+
+    [TestMethod]
+    public void ItemsTakenAway_RendersNothing_AndGivenAgain_RendersThem()
+    {
+        using var ctx = new BmotionTestContext();
+        var cut = ctx.Render<BmotionReorderGroup<string>>(ps => ps
+            .Add(p => p.Items, new List<string> { "a", "b" })
+            .Add(p => p.ChildContent, Row));
+
+        cut.Render(ps => ps.Add(p => p.Items, null));
+        Assert.IsEmpty(cut.FindAll("div.row"));
+
+        cut.Render(ps => ps.Add(p => p.Items, new List<string> { "c" }));
+        CollectionAssert.AreEqual(new[] { "c" }, RowTexts(cut));
+    }
+
     // ── Keyboard ──────────────────────────────────────────────────────────────
 
     private static BmotionReorderGroup<string> KeysOf(BmotionTestContext ctx, string id)

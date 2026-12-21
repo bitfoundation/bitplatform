@@ -28,6 +28,46 @@ public class BitRichTextEditorTests : BunitTestContext
         Assert.AreEqual("Nothing", component.Find("[role=status]").TextContent);
     }
 
+    [TestMethod]
+    public void BitEditorMenuShouldTreatNoItemsAsAnEmptyList()
+    {
+        var component = RenderComponent<_BitEditorMenu<string>>(parameters =>
+        {
+            parameters.Add(p => p.Items, null);
+            parameters.Add(p => p.EmptyText, "Nothing");
+        });
+
+        Assert.IsEmpty(component.FindAll("[role=option]"));
+        Assert.AreEqual("Nothing", component.Find("[role=status]").TextContent);
+        Assert.IsFalse(component.Find("input").HasAttribute("aria-activedescendant"));
+
+        // The keys that move through the list and pick from it find nothing to act on.
+        component.Find("input").KeyDown(Key.Down);
+        component.Find("input").KeyDown(Key.Up);
+        component.Find("input").KeyDown(Key.Enter);
+    }
+
+    [TestMethod]
+    public void BitEditorMenuShouldShowAnItemsTextWithoutItsTemplateAndNoIdsWithoutItsId()
+    {
+        string? picked = null;
+        var component = RenderComponent<_BitEditorMenu<string>>(parameters =>
+        {
+            parameters.Add(p => p.Items, ["bold", "italic"]);
+            parameters.Add(p => p.OnPick, (string item) => picked = item);
+        });
+
+        var options = component.FindAll("[role=option]");
+        Assert.AreSequenceEqual(["bold", "italic"], options.Select(o => o.TextContent).ToList());
+        Assert.IsFalse(options.Any(o => o.HasAttribute("id")), "no Id, no ids that would collide with another menu's");
+        Assert.IsFalse(component.Find("[role=listbox]").HasAttribute("id"));
+        Assert.IsFalse(component.Find("input").HasAttribute("aria-controls"));
+
+        component.Find("input").KeyDown(Key.Down);
+        component.Find("input").KeyDown(Key.Enter);
+        Assert.AreEqual("italic", picked);
+    }
+
     private void SetupJsInterop()
     {
         Context.JSInterop.SetupVoid("BitBlazorUI.RichTextEditor.initialize");

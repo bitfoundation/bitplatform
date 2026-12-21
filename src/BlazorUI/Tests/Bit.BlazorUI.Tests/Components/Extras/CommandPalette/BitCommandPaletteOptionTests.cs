@@ -20,10 +20,12 @@ public class BitCommandPaletteOptionTests : BunitTestContext
 {
     private IBitCommandPaletteService _service = default!;
     private BunitJSModuleInterop _jsHandle = default!;
+    private TestMisuseLog _log = default!;
 
     [TestInitialize]
     public void Initialize()
     {
+        _log = TestMisuseLog.AddTo(Services);
         Services.AddBitBlazorUIExtrasServices();
         Services.AddBitCommandPaletteInMemoryHistoryStore();
         Context.JSInterop.Mode = JSRuntimeMode.Loose;
@@ -35,7 +37,8 @@ public class BitCommandPaletteOptionTests : BunitTestContext
     [TestMethod]
     public async Task An_option_outside_of_a_palette_renders_nothing()
     {
-        // There is no palette to list it in: the option, and the options nested in it, render nothing rather than throw.
+        // There is no palette to list it in: the option, and the options nested in it, render nothing rather than throw,
+        // and the option says where it belongs - once, however often it renders.
         var cut = Context.Render<BitCommandPaletteOption>(p => p
             .Add(x => x.Title, "Lonely")
             .AddChildContent<BitCommandPaletteOption>(o => o.Add(x => x.Title, "Nested")));
@@ -44,6 +47,10 @@ public class BitCommandPaletteOptionTests : BunitTestContext
         Assert.IsEmpty(cut.FindComponents<BitCommandPaletteOption>());
 
         cut.Render(p => p.Add(x => x.Title, "Still lonely"));
+
+        var warning = _log.Warnings.Single(w => w.Contains(nameof(BitCommandPaletteOption), StringComparison.Ordinal));
+        StringAssert.Contains(warning, nameof(BitCommandPalette));
+
         await Context.DisposeComponentsAsync();
     }
 

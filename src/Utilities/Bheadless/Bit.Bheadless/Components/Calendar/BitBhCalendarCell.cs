@@ -24,9 +24,11 @@ public class BitBhCalendarCell : BitBhComponentBase
     [CascadingParameter]
     private BitBhCalendarContext? Context { get; set; }
 
-    /// <summary>The date to render: the context of the grid's content (<c>Day="context"</c>).</summary>
+    /// <summary>
+    /// The date to render: the context of the grid's content (<c>Day="context"</c>). Without it the cell renders nothing.
+    /// </summary>
     [Parameter]
-    public BitBhCalendarDay Day { get; set; } = default!;
+    public BitBhCalendarDay? Day { get; set; }
 
     /// <summary>Replaces the day number.</summary>
     [Parameter]
@@ -45,12 +47,13 @@ public class BitBhCalendarCell : BitBhComponentBase
 
     protected override void BuildRenderTree(RenderTreeBuilder builder)
     {
+        if (Day is not { } day) return;
         builder.OpenElement(0, Tag);
-        if (IsInteractive) builder.AddAttribute(10, "id", Owner!.CellId(Day.Date));
+        if (IsInteractive) builder.AddAttribute(10, "id", Owner!.CellId(day.Date));
         builder.AddMultipleAttributes(20, GetFinalAttributes());
         if (IsInteractive && Owner is { } owner)
         {
-            var date = Day.Date;
+            var date = day.Date;
             builder.AddAttribute(30, "onclick", On<MouseEventArgs>("onclick", () => owner.SelectAsync(date)));
             builder.AddAttribute(31, "onkeydown", On<KeyboardEventArgs>("onkeydown", e => owner.HandleKeyDownAsync(date, e)));
             // While a range is being picked, Escape cancels it - and only it, not the popover around the calendar.
@@ -60,10 +63,10 @@ public class BitBhCalendarCell : BitBhComponentBase
                 builder.AddAttribute(34, "onpointerenter", On<PointerEventArgs>("onpointerenter", () => owner.HandlePointerEnter(date)));
         }
         builder.AddElementReferenceCapture(40, CaptureElement);
-        if (!Day.IsOutsideMonth || (Owner?.ShowOutsideDays ?? true))
+        if (!day.IsOutsideMonth || (Owner?.ShowOutsideDays ?? true))
         {
-            if (Template is not null || ChildContent is not null) builder.AddContent(50, BitBhContent.Pick(Template, ChildContent, Day));
-            else builder.AddContent(51, Day.Text);
+            if (Template is not null || ChildContent is not null) builder.AddContent(50, BitBhContent.Pick(Template, ChildContent, day));
+            else builder.AddContent(51, day.Text);
         }
         builder.CloseElement();
     }

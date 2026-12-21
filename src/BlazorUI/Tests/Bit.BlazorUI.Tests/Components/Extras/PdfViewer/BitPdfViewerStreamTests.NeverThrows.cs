@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using Bunit;
@@ -59,6 +60,60 @@ public partial class BitPdfViewerStreamTests
         await component.InvokeAsync(async () => text = await component.Instance.ExtractTextAsync());
         StringAssert.Contains(text!, "Page");
         Assert.AreEqual(2, errors.Count);
+    }
+
+    [TestMethod]
+    public async Task AsyncTextAndHtmlHelpersShouldReadADamagedPageAsEmptyAsTheSyncOnesDo()
+    {
+        var errors = new List<string>();
+        var component = RenderComponent<BitPdfViewer>(p => p
+            .Add(v => v.Source, BitPdfSource.FromStreamFactory(_ => Task.FromResult<Stream>(new MemoryStream(TestPdf.MultiPage(3)))))
+            .Add(v => v.OnError, EventCallback.Factory.Create<string>(this, errors.Add)));
+        component.WaitForPages(3);
+        // A malformed font resource is damage the text extractor does not contain itself (a malformed content
+        // stream it does): reading page 2's text throws.
+        var damaged = component.Instance.Document!.Pages[1].Resources!;
+        damaged.Set("Font", new BitPdfRef(12345, 0));
+        damaged.XRef = new ThrowingXRef(new BitPdfFormatException("Malformed page."));
+
+        string text = "", pageText = "unset", html = "unset", intactHtml = "";
+        await component.InvokeAsync(async () =>
+        {
+            text = await component.Instance.ExtractTextAsync("|");
+            pageText = await component.Instance.ExtractPageTextAsync(2);
+            html = await component.Instance.RenderPageHtmlAsync(2);
+            intactHtml = await component.Instance.RenderPageHtmlAsync(3);
+        });
+
+        // One damaged page costs its own text only, as ExtractText and the find box read it - never the whole call.
+        var pages = text.Split('|');
+        Assert.AreEqual(3, pages.Length, text);
+        StringAssert.Contains(pages[0], "Page 1");
+        Assert.AreEqual(string.Empty, pages[1]);
+        StringAssert.Contains(pages[2], "Page 3");
+        Assert.AreEqual(string.Empty, pageText);
+        // The HTML renderer draws a damaged content stream as an empty page of its own.
+        Assert.IsFalse(html.Contains("Page"), html);
+        StringAssert.Contains(intactHtml, "Page 3");
+        Assert.AreEqual(0, errors.Count, string.Join("; ", errors));
+        Assert.IsNotNull(component.Instance.Document);
+    }
+
+    [TestMethod]
+    public async Task SearchAbandonedByAnUnexpectedSourceFailureShouldClearItsBusyState()
+    {
+        var input = new PdfTrackingStream(PdfWithUncachedPageContent());
+        var component = RenderComponent<BitPdfViewer>(p => p
+            .Add(v => v.Source, BitPdfSource.FromStreamFactory(_ => Task.FromResult<Stream>(input))));
+        component.WaitForPages(3);
+        // Neither a provider IO failure nor damaged content: the search is abandoned rather than reported.
+        input.OnRead = () => throw new ObjectDisposedException("provider");
+
+        await component.InvokeAsync(() => component.Instance.Search("Page"));
+
+        Assert.AreEqual("false", component.Find(".bit-pdv-surface").GetAttribute("aria-busy"));
+        Assert.AreEqual(0, component.Instance.SearchMatchCount);
+        Assert.IsNotNull(component.Instance.Document);
     }
 
     [TestMethod]

@@ -30,6 +30,9 @@ public partial class BitAiChat : BitAiComponentBase
     // Whether the session of this chat's own is the one that only answers with an error, created while there was no
     // transport to talk to: it gives way to a real one as soon as one is there.
     private bool _ownedIsFallback;
+    // The registered session factory, looked up once (see RegisteredFactory).
+    private BitAiChatSessionFactory? _factory;
+    private bool _factoryLookedUp;
 
 
 
@@ -275,7 +278,8 @@ public partial class BitAiChat : BitAiComponentBase
 
     /// <summary>
     /// The session to drive. When unset, one is created over the transport of the <see cref="Services"/> (or cascaded
-    /// ones), else the registered one.
+    /// ones), else through the registered <see cref="BitAiChatSessionFactory"/>, else over the registered
+    /// <see cref="IBitAiTransport"/> - and with none of them, one that answers every prompt with an error.
     /// </summary>
     [Parameter] public BitAiChatSession? Session { get; set; }
 
@@ -436,8 +440,27 @@ public partial class BitAiChat : BitAiComponentBase
 
 
 
-    private bool HasTransport()
-        => CascadedServices?.Transport is not null || _services.GetService(typeof(IBitAiTransport)) is not null;
+    private bool HasTransport() => GetAiService<IBitAiTransport>() is not null || RegisteredFactory() is not null;
+
+    // The factory registered for the sessions of the app: the package's own (AddBitBlazorUIAIServices), or one the app
+    // registered itself - over a transport of its own choosing, a keyed one say, which is never an IBitAiTransport of the
+    // container. The package's own is registered with or without a transport, and resolving it without one throws out of
+    // the container: that is no factory to create a session with, so the chat goes on to the fallback of no transport
+    // (see CreateSession) rather than take the page down. Looked up once, as the registrations do not change.
+    private BitAiChatSessionFactory? RegisteredFactory()
+    {
+        if (_factoryLookedUp) return _factory;
+
+        _factoryLookedUp = true;
+
+        try
+        {
+            _factory = GetAiService<BitAiChatSessionFactory>();
+        }
+        catch (InvalidOperationException) { } // the package's own factory, registered without a transport to hand it
+
+        return _factory;
+    }
 
     private BitAiChatSession CreateSession(BitAiConversation? conversation)
     {
@@ -456,15 +479,15 @@ public partial class BitAiChat : BitAiComponentBase
                 _services);
         }
 
-        // The transport is looked up before the factory: AddBitBlazorUIAIServices registers the factory with or without
-        // a transport, and resolving it without one would throw out of the container rather than reach the fallback below.
-        if (_services.GetService(typeof(IBitAiTransport)) is IBitAiTransport transport)
+        // The registered factory comes first, as it gives the session the registered tools, approval policy and services
+        // beside its transport - then a registered transport without one.
+        if (RegisteredFactory() is { } factory)
         {
-            if (_services.GetService(typeof(BitAiChatSessionFactory)) is BitAiChatSessionFactory factory)
-            {
-                return factory.Create(conversation, WithUiOptions(SessionOptions ?? factory.Defaults));
-            }
+            return factory.Create(conversation, WithUiOptions(SessionOptions ?? factory.Defaults));
+        }
 
+        if (GetAiService<IBitAiTransport>() is { } transport)
+        {
             return new BitAiChatSession(transport, conversation, WithUiOptions(SessionOptions ?? new BitAiChatSessionOptions()));
         }
 

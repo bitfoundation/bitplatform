@@ -156,11 +156,14 @@ public sealed class BitCommandPaletteLazyLoadingTests : BunitTestContext
     }
 
     [TestMethod]
-    public async Task Half_a_registration_is_taken_as_none_and_the_palette_still_starts()
+    public async Task Half_a_registration_makes_the_palette_inert_and_logs_why()
     {
         // Half a registration: the BitCommandPaletteService is there, the rest is not. The palette and its trigger do not
-        // throw over it: they work with the services they create themselves, as without any registration.
-        Services.AddSingleton(new BitCommandPaletteService(new BitCommandPaletteOptions()));
+        // throw over it, and they do not create services of their own beside the registered one either: they go inert.
+        var logs = new LogSink();
+        Services.AddSingleton<ILoggerFactory>(new SinkLoggerFactory(logs));
+        var registered = new BitCommandPaletteService(new BitCommandPaletteOptions());
+        Services.AddSingleton(registered);
 
         var palette = Context.Render<BitCommandPalette>();
         var trigger = Context.Render<BitCommandPaletteTrigger>();
@@ -169,15 +172,22 @@ public sealed class BitCommandPaletteLazyLoadingTests : BunitTestContext
         await trigger.InvokeAsync(() => trigger.Find("button").Click());
         palette.WaitForAssertion(() => Assert.AreEqual("true", palette.Find("dialog").GetAttribute("data-open")));
 
+        var runtime = BitCommandPaletteRuntime.Of(Services);
+        Assert.IsTrue(runtime.IsInert);
+        Assert.AreNotSame(registered, runtime.Service);
+        AssertLoggedUnresolvable(logs, expectException: false);
+
         await Context.DisposeComponentsAsync();
         Assert.IsNull(Renderer.UnhandledException.IsCompleted ? await Renderer.UnhandledException : null);
     }
 
     [TestMethod]
-    public async Task Half_a_registration_by_type_is_taken_as_none_and_the_palette_still_starts()
+    public async Task Half_a_registration_by_type_makes_the_palette_inert_and_logs_the_containers_error()
     {
-        // Registered by type, without the options both its constructors take: the container would throw as it activates
-        // the service, so it is never asked for one before the options are known to be there.
+        // Registered by type, without the options both its constructors take: the container throws as it activates the
+        // service. The palette still starts, and the log carries what the container threw.
+        var logs = new LogSink();
+        Services.AddSingleton<ILoggerFactory>(new SinkLoggerFactory(logs));
         Services.AddScoped<BitCommandPaletteService>();
         Services.AddScoped<BitCommandPaletteHistory>();
 
@@ -188,18 +198,23 @@ public sealed class BitCommandPaletteLazyLoadingTests : BunitTestContext
         await trigger.InvokeAsync(() => trigger.Find("button").Click());
         palette.WaitForAssertion(() => Assert.AreEqual("true", palette.Find("dialog").GetAttribute("data-open")));
 
+        Assert.IsTrue(BitCommandPaletteRuntime.Of(Services).IsInert);
+        AssertLoggedUnresolvable(logs, expectException: true);
+
         await Context.DisposeComponentsAsync();
         Assert.IsNull(Renderer.UnhandledException.IsCompleted ? await Renderer.UnhandledException : null);
     }
 
     [TestMethod]
-    public async Task A_registration_missing_a_dependency_of_the_history_is_taken_as_none()
+    public async Task A_registration_missing_a_dependency_of_the_history_never_splits_the_registry_or_writes_the_history_elsewhere()
     {
-        // The options are there, but the history is registered by type without the store it takes.
-        Services.AddSingleton(new BitCommandPaletteOptions());
-        Services.AddScoped<BitCommandPaletteService>();
-        Services.AddSingleton(sp => new BitCommandPaletteRanker(sp.GetRequiredService<BitCommandPaletteOptions>()));
-        Services.AddScoped<BitCommandPaletteHistory>();
+        // AddBitBlazorUIExtrasServices, then a history store registered by type whose own dependency is missing: the
+        // registered service resolves (and is what the app injects), the history does not. The palette must not build a
+        // second registry with a localStorage history of its own beside the app's, and the log must name the real error.
+        var logs = new LogSink();
+        Services.AddSingleton<ILoggerFactory>(new SinkLoggerFactory(logs));
+        Services.AddBitBlazorUIExtrasServices();
+        Services.AddBitCommandPaletteHistoryStore<StoreNeedingAMissingService>();
 
         var palette = Context.Render<BitCommandPalette>();
         var trigger = Context.Render<BitCommandPaletteTrigger>();
@@ -207,8 +222,51 @@ public sealed class BitCommandPaletteLazyLoadingTests : BunitTestContext
         await trigger.InvokeAsync(() => trigger.Find("button").Click());
         palette.WaitForAssertion(() => Assert.AreEqual("true", palette.Find("dialog").GetAttribute("data-open")));
 
+        Assert.IsTrue(BitCommandPaletteRuntime.Of(Services).IsInert);
+        AssertLoggedUnresolvable(logs, expectException: true);
+        Assert.IsFalse(logs.Messages(LogLevel.Warning).Any(message => message.Contains("not registered", StringComparison.Ordinal)), string.Join(Environment.NewLine, logs.Entries));
+        Assert.IsFalse(Context.JSInterop.Invocations.Any(invocation => invocation.Identifier.StartsWith("localStorage.", StringComparison.Ordinal)),
+                       string.Join(", ", Context.JSInterop.Invocations.Select(invocation => invocation.Identifier)));
+
         await Context.DisposeComponentsAsync();
         Assert.IsNull(Renderer.UnhandledException.IsCompleted ? await Renderer.UnhandledException : null);
+    }
+
+    [TestMethod]
+    public void An_IBitCommandPaletteService_the_container_cannot_activate_leaves_the_commands_and_the_palette_on_one_registry()
+    {
+        // The interface forwards to a BitCommandPaletteService registered by type without its options: activating either
+        // throws. BitCommandPaletteCommands asks through GetBitCommandPaletteService, which must not throw over it, and its
+        // commands must land in the registry the palette lists.
+        Services.AddSingleton<ILoggerFactory>(new SinkLoggerFactory(new LogSink()));
+        Services.AddScoped<BitCommandPaletteService>();
+        Services.AddScoped<IBitCommandPaletteService>(sp => sp.GetRequiredService<BitCommandPaletteService>());
+
+        Context.Render<BitCommandPaletteCommands>(p => p.Add(x => x.Commands, [BitCommandPaletteCmd.Navigate("Settings", "/settings").Id("settings")]));
+
+        Assert.AreSame(BitCommandPaletteRuntime.Of(Services).Service, Services.GetBitCommandPaletteService());
+        Assert.IsNotNull(BitCommandPaletteRuntime.Of(Services).Service.Find("settings"));
+    }
+
+    private static void AssertLoggedUnresolvable(LogSink logs, bool expectException)
+    {
+        var entry = logs.Entries.Single(e => e.Level == LogLevel.Error && e.Message.Contains("cannot resolve them", StringComparison.Ordinal));
+        StringAssert.Contains(entry.Message, "inert");
+        if (expectException) Assert.IsInstanceOfType<InvalidOperationException>(entry.Exception);
+        else Assert.IsNull(entry.Exception);
+    }
+
+    private sealed class MissingService;
+
+    private sealed class StoreNeedingAMissingService(MissingService missing) : IBitCommandPaletteHistoryStore
+    {
+        public MissingService Missing { get; } = missing;
+
+        public ValueTask<IDictionary<string, BitCommandPaletteCommandUsage>> LoadAsync(CancellationToken cancellationToken = default)
+            => new(new Dictionary<string, BitCommandPaletteCommandUsage>());
+
+        public ValueTask SaveAsync(IReadOnlyDictionary<string, BitCommandPaletteCommandUsage> usage, CancellationToken cancellationToken = default)
+            => ValueTask.CompletedTask;
     }
 
     private sealed class SinkLoggerFactory(LogSink sink) : ILoggerFactory

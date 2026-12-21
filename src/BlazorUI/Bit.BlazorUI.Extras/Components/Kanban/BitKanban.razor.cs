@@ -298,7 +298,11 @@ public partial class BitKanban<TItem> : BitComponentBase
     /// person changes, and echoing a restore through them would hand a page that saves its state the state it just
     /// supplied. The board keeps the restored order until the page hands it other columns.
     /// </summary>
-    public async Task ApplyStateAsync(BitKanbanState state)
+    // A page may restore from anywhere (a timer, a hub's handler, work it ran on the thread pool), so the
+    // columns and lanes change and render on the renderer's dispatcher; called from it, it runs inline.
+    public Task ApplyStateAsync(BitKanbanState state) => InvokeAsync(() => ApplyState(state));
+
+    private void ApplyState(BitKanbanState state)
     {
         if (state is null)
         {
@@ -332,7 +336,7 @@ public partial class BitKanban<TItem> : BitComponentBase
         _search = NormalizeSearch(state.SearchText);
         Distribute();
         SyncSelection();
-        await InvokeAsync(StateHasChanged);
+        StateHasChanged();
     }
 
 

@@ -64,7 +64,7 @@ public partial class BitAiMessageList : BitAiComponentBase
     /// <summary>
     /// The conversation to render. Without one the list is empty.
     /// </summary>
-    [Parameter] public BitAiConversation Conversation { get; set; } = default!;
+    [Parameter] public BitAiConversation? Conversation { get; set; }
 
     /// <summary>
     /// The content rendered instead of an empty list.

@@ -8,7 +8,8 @@ public partial class BevToolsValueTree
 
     [Parameter] public string Name { get; set; } = "value";
 
-    [Parameter] public BevToolsObjectInspector Inspector { get; set; } = default!;
+    /// <summary>Reads the values the tree shows; without one nothing is rendered.</summary>
+    [Parameter] public BevToolsObjectInspector? Inspector { get; set; }
 
     /// <summary>When set, the root node itself is hidden and only its children are shown.</summary>
     [Parameter] public bool ChildrenOnly { get; set; }

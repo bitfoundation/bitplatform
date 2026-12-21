@@ -568,7 +568,9 @@ public partial class BitFileInput : BitInputBase<string?>
         {
             fileInfo.Content = null;
         }
-        catch (JSException ex)
+        // A cancellation the caller's token did not ask for is the interop call timing out: the browser did not hand the
+        // file over in time, which is a failed read like any other.
+        catch (Exception ex) when (ex is JSException || (ex is OperationCanceledException && cancellationToken.IsCancellationRequested is false))
         {
             fileInfo.Content = null;
 
@@ -597,8 +599,8 @@ public partial class BitFileInput : BitInputBase<string?>
     /// <returns>
     /// The stream of the file's content, or <see langword="null"/> when the file cannot be read: no file given, a
     /// component already disposed, a browser that could not hand the file over (the JavaScript runtime gone, the file
-    /// no longer in the selection), or a file larger than <paramref name="maxAllowedSize"/>. An empty file gives an
-    /// empty stream, so <see langword="null"/> always means the content was not read; every such failure but a missing
+    /// no longer in the selection, the interop call timing out), or a file larger than <paramref name="maxAllowedSize"/>.
+    /// An empty file gives an empty stream, so <see langword="null"/> always means the content was not read; every such failure but a missing
     /// file or a gone circuit is also logged as a warning. Only a canceled <paramref name="cancellationToken"/> ends the
     /// call with an exception, the <see cref="OperationCanceledException"/> it always ends a call with.
     /// </returns>
@@ -617,7 +619,9 @@ public partial class BitFileInput : BitInputBase<string?>
             streamRef = await _js.BitFileInputOpenReadStream(UniqueId, fileInfo.FileId);
         }
         catch (JSDisconnectedException) { return null; } // the circuit is gone, and nobody is left to read the stream
-        catch (JSException ex)
+        // The call is not handed the caller's token, so a cancellation of it is the interop call timing out: the browser
+        // did not hand the file over in time, which is a failed read like any other.
+        catch (Exception ex) when (ex is JSException or OperationCanceledException)
         {
             ReportUnreadFile(ex);
 
@@ -634,7 +638,9 @@ public partial class BitFileInput : BitInputBase<string?>
             // the stream reads through the reference, so the reference is handed to the stream to be released with it.
             return new BitFileInputContentStream(stream, streamRef);
         }
-        catch (OperationCanceledException)
+        // Only the caller's own token ends the call with its exception; a cancellation it did not ask for is the
+        // transfer timing out, which falls through to the failed read below.
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             await ReleaseStreamReferenceAsync(streamRef);
 
@@ -661,8 +667,11 @@ public partial class BitFileInput : BitInputBase<string?>
             {
                 await streamRef.DisposeAsync();
             }
-            catch (JSDisconnectedException) { } // the circuit is gone, and the reference with it
-            catch (JSException) { }
+            catch
+            {
+                // The release is a courtesy to the browser: a circuit gone (the reference with it), a browser that
+                // fails it or a release that times out must not turn the outcome of the read into an exception.
+            }
         }
     }
 

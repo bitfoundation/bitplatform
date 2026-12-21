@@ -1,5 +1,10 @@
 ﻿@namespace Bit.Blow
 @using Microsoft.AspNetCore.Components.Rendering
+@if (Node is null)
+{
+    @* No node, nothing to draw. *@
+    return;
+}
 @{
     _renderedLook = CurrentLook();
     var state = Settings.State?.Invoke(Node);
@@ -48,7 +53,12 @@
 }
 
 @code {
-    [Parameter] public BlowNode Node { get; set; } = default!;
+    /// <summary>The node to draw; without one nothing is rendered.</summary>
+    [Parameter] public BlowNode? Node { get; set; }
+
+    // The node the helpers below read. They are only reached once Node is set: from the markup, which renders nothing
+    // without one, from ShouldRender and OnParametersSet, which check it first, and from the handlers the markup wires.
+    private BlowNode Drawn => Node!;
 
     /// <summary>What the canvas tells every node alike: the template, its graph version, focus and stacking.</summary>
     [Parameter] public BlowNodeRenderSettings Settings { get; set; } = new();
@@ -81,9 +91,9 @@
     {
         get
         {
-            if (Node.ZIndex is { } explicitZ) return explicitZ;
-            if (ElevateWhileDragging && Node.Dragging) return ElevatedZIndex + 1;
-            if (Elevate && Node.Selected) return ElevatedZIndex;
+            if (Drawn.ZIndex is { } explicitZ) return explicitZ;
+            if (ElevateWhileDragging && Drawn.Dragging) return ElevatedZIndex + 1;
+            if (Elevate && Drawn.Selected) return ElevatedZIndex;
             return null;
         }
     }
@@ -95,9 +105,9 @@
     private EventCallback<MouseEventArgs> MouseMoveHandler =>
         OnMouseMove.HasDelegate ? OnMouseMove : default;
 
-    private string? TabIndex => (Focusable && Node.Focusable) ? "0" : null;
+    private string? TabIndex => (Focusable && Drawn.Focusable) ? "0" : null;
     // A blank label names nothing: the node is called by its id rather than by nothing at all.
-    private string AriaLabel => AriaLabels.NodeLabel(Named(Node.AriaLabel) ?? Named(Node.Label) ?? $"Node {Node.Id}");
+    private string AriaLabel => AriaLabels.NodeLabel(Named(Drawn.AriaLabel) ?? Named(Drawn.Label) ?? $"Node {Drawn.Id}");
 
     private static string? Named(string? text) => string.IsNullOrWhiteSpace(text) ? null : text;
 
@@ -106,17 +116,17 @@
         get
         {
             var sb = new System.Text.StringBuilder("bit-blow-node bit-blow-node-");
-            sb.Append(Node.Type);
-            if (Node.Selected) sb.Append(" selected");
-            if (Node.Dragging) sb.Append(" dragging");
-            if (Node.Resizing) sb.Append(" resizing");
-            if (Node.Collapsed) sb.Append(" collapsed");
+            sb.Append(Drawn.Type);
+            if (Drawn.Selected) sb.Append(" selected");
+            if (Drawn.Dragging) sb.Append(" dragging");
+            if (Drawn.Resizing) sb.Append(" resizing");
+            if (Drawn.Collapsed) sb.Append(" collapsed");
             // Not "nodrag": that is the canvas's escape-hatch class, and the guard behind it
             // swallows every press inside the element - selecting the node and its handles too.
-            if (!Node.Draggable) sb.Append(" undraggable");
+            if (!Drawn.Draggable) sb.Append(" undraggable");
             // Only a BlowDragHandle inside drags the node; its body does not, so it keeps no touches from the page.
-            else if (Node.UseCustomDragHandle) sb.Append(" custom-drag-handle");
-            if (!string.IsNullOrEmpty(Node.Class)) sb.Append(' ').Append(Node.Class);
+            else if (Drawn.UseCustomDragHandle) sb.Append(" custom-drag-handle");
+            if (!string.IsNullOrEmpty(Drawn.Class)) sb.Append(' ').Append(Drawn.Class);
             return sb.ToString();
         }
     }
@@ -181,20 +191,22 @@
         object Settings);
 
     private Look CurrentLook() => new(
-        Node.AbsolutePosition, Node.Width, Node.Height, Node.Measured,
-        Node.Selected, Node.Dragging, Node.Resizing, Node.Draggable, Node.Connectable, Node.Focusable, Node.Collapsed,
-        Node.Type, Node.Label, Node.AriaLabel, Node.Class, Node.Style, Node.ZIndex,
-        new(Node.Data), Node.Ports, Node.SourcePosition, Node.TargetPosition,
+        Drawn.AbsolutePosition, Drawn.Width, Drawn.Height, Drawn.Measured,
+        Drawn.Selected, Drawn.Dragging, Drawn.Resizing, Drawn.Draggable, Drawn.Connectable, Drawn.Focusable, Drawn.Collapsed,
+        Drawn.Type, Drawn.Label, Drawn.AriaLabel, Drawn.Class, Drawn.Style, Drawn.ZIndex,
+        new(Drawn.Data), Drawn.Ports, Drawn.SourcePosition, Drawn.TargetPosition,
         Settings);
 
     /// <summary>
     /// Skips the render when neither the canvas's graph version nor anything the node is drawn from has changed -
     /// which is every node on every frame of a pan, and every node but the dragged ones on every frame of a drag.
     /// </summary>
-    protected override bool ShouldRender() => CurrentLook() != _renderedLook;
+    protected override bool ShouldRender() => Node is null || CurrentLook() != _renderedLook;
 
     protected override void OnParametersSet()
     {
+        if (Node is null) return;
+
         // The context is cascaded as fixed, so content only ever sees the first instance. A new
         // Node under the same id (restored, undone) is pointed at in place; replacing the context
         // would leave handles and drag handles acting on a node no longer in the graph.
@@ -207,18 +219,18 @@
         get
         {
             var s = string.Create(CultureInfo.InvariantCulture,
-                $"transform:translate({Node.AbsolutePosition.X}px,{Node.AbsolutePosition.Y}px);");
+                $"transform:translate({Drawn.AbsolutePosition.X}px,{Drawn.AbsolutePosition.Y}px);");
             // An explicit size is the size: the stylesheet's minimum for auto-sized nodes must not
             // quietly overrule it, or the box on screen and the one every hit-test uses disagree.
-            if (Node.Width is { } w)
+            if (Drawn.Width is { } w)
                 s += string.Create(CultureInfo.InvariantCulture, $"width:{w}px;min-width:0;");
-            if (Node.Height is { } h)
+            if (Drawn.Height is { } h)
                 s += string.Create(CultureInfo.InvariantCulture, $"height:{h}px;min-height:0;");
             // Invariant: some cultures write a negative number with U+2212, which CSS rejects.
             if (ZIndex is { } z)
                 s += string.Create(CultureInfo.InvariantCulture, $"z-index:{z};");
-            if (!string.IsNullOrEmpty(Node.Style))
-                s += Node.Style;
+            if (!string.IsNullOrEmpty(Drawn.Style))
+                s += Drawn.Style;
             return s;
         }
     }

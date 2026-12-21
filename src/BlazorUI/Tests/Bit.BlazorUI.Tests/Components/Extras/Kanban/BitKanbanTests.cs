@@ -888,6 +888,33 @@ public class BitKanbanTests : BitSortableTestContext
     }
 
     [TestMethod]
+    public async Task ApplyState_CalledOffTheDispatcher_ChangesTheBoardOnTheDispatcherOnly()
+    {
+        var board = RenderLanes(LaneCards(), p => p.Add(c => c.Collapsible, true),
+                                columns: [.. Columns.Select(c => new BitKanbanColumn { Key = c.Key, Title = c.Title })],
+                                lanes: [.. Lanes.Select(l => new BitKanbanSwimlane { Key = l.Key, Title = l.Title })]);
+
+        // The dispatcher is busy with work of its own, so a restore from the thread pool waits for it, rather than
+        // change the columns under a render.
+        using var busy = new System.Threading.ManualResetEventSlim();
+        using var entered = new System.Threading.ManualResetEventSlim();
+        var holding = Task.Run(() => board.InvokeAsync(() => { entered.Set(); busy.Wait(); }));
+        entered.Wait();
+
+        var restore = Task.Run(() => board.Instance.ApplyStateAsync(new() { CollapsedColumns = ["doing"] }));
+        await Task.Delay(100);
+
+        Assert.IsEmpty(board.Instance.GetState().CollapsedColumns, "nothing changes while the dispatcher is busy");
+
+        busy.Set();
+        await holding;
+        await restore;
+
+        Assert.AreSequenceEqual(["doing"], board.Instance.GetState().CollapsedColumns);
+        board.WaitForAssertion(() => Assert.AreEqual("doing", board.Find(".bit-kbn-chd.bit-kbn-cps").GetAttribute("data-bit-kbn-column")));
+    }
+
+    [TestMethod]
     public async Task ItemsPerColumn_DrawsAPage_ShowMoreDrawsTheNext_AndADropPastThemLandsAfterTheLastOneShown()
     {
         // To do: T1 to T5. Doing: D1.

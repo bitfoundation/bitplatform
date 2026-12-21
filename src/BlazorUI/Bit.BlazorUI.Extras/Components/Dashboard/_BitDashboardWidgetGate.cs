@@ -72,7 +72,7 @@ internal sealed class _BitDashboardWidgetGate : IComponent
             switch (parameter.Name)
             {
                 case nameof(ChildContent): ChildContent = (RenderFragment?)parameter.Value; break;
-                case nameof(Editing): Editing = (bool)parameter.Value; break;
+                case nameof(Editing): Editing = parameter.Value is true; break;
                 case nameof(RenderKey): RenderKey = (long)parameter.Value; break;
                 case nameof(Title): Title = (string?)parameter.Value; break;
                 case nameof(Widget): Widget = (BitDashboardWidget?)parameter.Value; break;

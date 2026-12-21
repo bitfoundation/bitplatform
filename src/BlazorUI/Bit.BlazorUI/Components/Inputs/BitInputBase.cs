@@ -27,6 +27,9 @@ public abstract class BitInputBase<TValue> : BitComponentBase
     private bool _previousParsingAttemptFailed;
     private string? _incomingValueBeforeParsing;
     private ValidationMessageStore? _parsingValidationMessages;
+    // Whether the store above holds the message of a failed parse the form has to be told is gone once it is taken out.
+    private bool _holdsParsingMessage;
+    private bool _reportedUnreadableBinding;
     private readonly EventHandler<ValidationStateChangedEventArgs> _validationStateChangedHandler;
 
     // Whether InputHtmlAttributes is a copy of the app's dictionary that the aria-invalid of a failed validation was
@@ -75,6 +78,9 @@ public abstract class BitInputBase<TValue> : BitComponentBase
 
 
     [CascadingParameter] private EditContext? CascadedEditContext { get; set; }
+
+    // Where a binding the input cannot identify a field of is reported (BitDiagnostics.ReportMisuse).
+    [Inject] private IServiceProvider? _inputBaseServices { get; set; }
 
 
 
@@ -189,6 +195,10 @@ public abstract class BitInputBase<TValue> : BitComponentBase
 
         _assignedInputParameters.Clear();
 
+        // What the input held before this pass, which tells a model swapped for a copy of itself (FollowTheBoundField)
+        // apart from one the app moved to another value.
+        var valueBeforeThePass = Value;
+
         var parametersDictionary = TakeParametersDictionary(parameters);
 
         try
@@ -199,14 +209,14 @@ public abstract class BitInputBase<TValue> : BitComponentBase
                 {
                     case nameof(NoValidate):
                         _assignedInputParameters.Add(nameof(NoValidate));
-                        NoValidate = (bool)parameter.Value;
+                        NoValidate = parameter.Value is true;
                         parametersDictionary.Remove(parameter.Key);
                         break;
 
                     case nameof(DefaultValue):
                         _assignedInputParameters.Add(nameof(DefaultValue));
                         DefaultValueHasBeenSet = true;
-                        DefaultValue = (TValue?)parameter.Value;
+                        DefaultValue = parameter.Value is TValue defaultValue ? defaultValue : default;
                         parametersDictionary.Remove(parameter.Key);
                         break;
 
@@ -236,13 +246,13 @@ public abstract class BitInputBase<TValue> : BitComponentBase
 
                     case nameof(OnChange):
                         _assignedInputParameters.Add(nameof(OnChange));
-                        OnChange = (EventCallback<TValue?>)parameter.Value;
+                        OnChange = parameter.Value is EventCallback<TValue?> onChange ? onChange : default;
                         parametersDictionary.Remove(parameter.Key);
                         break;
 
                     case nameof(ReadOnly):
                         _assignedInputParameters.Add(nameof(ReadOnly));
-                        var readOnly = (bool)parameter.Value;
+                        var readOnly = parameter.Value is true;
                         if (ReadOnly != readOnly) ClassBuilder.Reset();
                         ReadOnly = readOnly;
                         parametersDictionary.Remove(parameter.Key);
@@ -250,7 +260,7 @@ public abstract class BitInputBase<TValue> : BitComponentBase
 
                     case nameof(Required):
                         _assignedInputParameters.Add(nameof(Required));
-                        var required = (bool)parameter.Value;
+                        var required = parameter.Value is true;
                         if (Required != required) ClassBuilder.Reset();
                         Required = required;
                         parametersDictionary.Remove(parameter.Key);
@@ -259,13 +269,13 @@ public abstract class BitInputBase<TValue> : BitComponentBase
                     case nameof(Value):
                         _assignedInputParameters.Add(nameof(Value));
                         ValueHasBeenSet = true;
-                        Value = (TValue?)parameter.Value;
+                        Value = parameter.Value is TValue incomingValue ? incomingValue : default;
                         parametersDictionary.Remove(parameter.Key);
                         break;
 
                     case nameof(ValueChanged):
                         _assignedInputParameters.Add(nameof(ValueChanged));
-                        ValueChanged = (EventCallback<TValue>)parameter.Value;
+                        ValueChanged = parameter.Value is EventCallback<TValue> valueChanged ? valueChanged : default;
                         parametersDictionary.Remove(parameter.Key);
                         break;
 
@@ -300,16 +310,18 @@ public abstract class BitInputBase<TValue> : BitComponentBase
                     // The binding may name another model than it did (a host that replaced its EditContext and its model
                     // together hands the input the new context first, on its old parameters, and the new expression on
                     // the pass after), so the field follows the binding as it is now.
-                    FollowTheBoundField();
+                    FollowTheBoundField(EqualityComparer<TValue>.Default.Equals(valueBeforeThePass, Value));
                 }
 
                 UpdateValidationAttributes();
             }
             else
             {
-                // Takes off the field classes and the messages an input read while it still validated.
+                // Takes off the field classes and the messages an input read while it still validated, and the message
+                // of a failed parse it put into the form, which would otherwise keep the form from ever submitting.
                 UpdateFieldCssClass();
                 FieldValidationMessage = null;
+                ClearParsingMessages();
             }
         }
         catch
@@ -452,7 +464,12 @@ public abstract class BitInputBase<TValue> : BitComponentBase
     {
         if (valueExpression is not null)
         {
-            FieldIdentifier = FieldIdentifier.Create(valueExpression);
+            // An expression whose owner cannot be read (null on this pass, or a getter that fails) identifies nothing:
+            // the field identified before is kept - none on the first pass - rather than throw out of the parameters pass.
+            if (TryCreateFieldIdentifier(valueExpression, out var fieldIdentifier))
+            {
+                FieldIdentifier = fieldIdentifier;
+            }
         }
         else if (ValueChanged.HasDelegate)
         {
@@ -469,10 +486,35 @@ public abstract class BitInputBase<TValue> : BitComponentBase
         _isUnderlyingTypeNullable = Nullable.GetUnderlyingType(valueType) is not null || default(TValue) is null;
     }
 
+    private bool TryCreateFieldIdentifier<TField>(Expression<Func<TField>> accessor, out FieldIdentifier fieldIdentifier)
+    {
+        try
+        {
+            fieldIdentifier = FieldIdentifier.Create(accessor);
+
+            return true;
+        }
+        catch (Exception exception)
+        {
+            fieldIdentifier = default;
+
+            if (_reportedUnreadableBinding is false)
+            {
+                _reportedUnreadableBinding = true;
+
+                BitDiagnostics.ReportMisuse(_inputBaseServices, GetType(),
+                    $"The field the binding names ({accessor}) cannot be identified: {exception.Message} The input goes on " +
+                    "validating the field it identified before, if any. Bind an expression whose owner is never null.");
+            }
+
+            return false;
+        }
+    }
+
     /// <summary>
     /// Leaves the EditContext the input validated against for the one it is under now (or none): the handler and the
-    /// parsing message it put into the old one are taken out of it, the field is identified again from the current
-    /// binding, and the new one is listened to from here on.
+    /// parsing message it put into the old one are taken out of it, the new one is listened to from here on, and the
+    /// field is identified again from the current binding.
     /// </summary>
     private void SwitchEditContext()
     {
@@ -490,15 +532,21 @@ public abstract class BitInputBase<TValue> : BitComponentBase
         }
 
         _parsingValidationMessages = null;
+        _holdsParsingMessage = false;
 
         // The rejected text went with the message the old form held for it: the input shows its value again, and the
         // new form hears about a parse failure the next time one happens.
         _parsingFailed = false;
         _previousParsingAttemptFailed = false;
 
-        // The field is created again from the binding as it is now - through the override of a derived input that binds
-        // another expression - and CreateFieldIdentifier subscribes to the cascaded EditContext.
-        EditContext = null!;
+        // The new EditContext is in place before the field is created again - through the override of a derived input
+        // that binds another expression - so that override never sees the input between two forms.
+        EditContext = CascadedEditContext!;
+
+        if (EditContext is not null)
+        {
+            EditContext.OnValidationStateChanged += _validationStateChangedHandler;
+        }
 
         CreateFieldIdentifier();
 
@@ -512,9 +560,11 @@ public abstract class BitInputBase<TValue> : BitComponentBase
     /// <summary>
     /// Identifies the field again from the binding as it is now, in the EditContext the input already validates against:
     /// when it names another model or member, the parsing message the old field holds is taken out with the rejected
-    /// text, so nothing is left behind on a field the input no longer edits.
+    /// text, so nothing is left behind on a field the input no longer edits - unless it is only the same member of a
+    /// model the app replaced with a copy of itself.
     /// </summary>
-    private void FollowTheBoundField()
+    /// <param name="valueKept">Whether the parameters pass left the Value as it was.</param>
+    private void FollowTheBoundField(bool valueKept)
     {
         var previous = FieldIdentifier;
 
@@ -522,12 +572,50 @@ public abstract class BitInputBase<TValue> : BitComponentBase
 
         if (previous.Equals(FieldIdentifier)) return;
 
+        // The same member of a model the app swapped for a copy holding the value the input already had - a record
+        // copied with `with`, a DTO fetched again - is still the field the user is typing into: the rejected text stays
+        // on the input and its message moves over to the new field, so the form goes on refusing it.
+        if (valueKept && _parsingFailed && IsSameMemberOfAnotherModel(previous, FieldIdentifier))
+        {
+            if (_holdsParsingMessage && _parsingValidationMessages is not null)
+            {
+                var messages = _parsingValidationMessages[previous].ToArray();
+
+                _parsingValidationMessages.Clear(previous);
+                _parsingValidationMessages.Add(FieldIdentifier, messages);
+                EditContext?.NotifyValidationStateChanged();
+            }
+
+            return;
+        }
+
         _parsingFailed = false;
         _previousParsingAttemptFailed = false;
 
-        if (_parsingValidationMessages is null) return;
+        if (_parsingValidationMessages is null || _holdsParsingMessage is false) return;
 
         _parsingValidationMessages.Clear(previous);
+        _holdsParsingMessage = false;
+        EditContext?.NotifyValidationStateChanged();
+
+        static bool IsSameMemberOfAnotherModel(FieldIdentifier previous, FieldIdentifier current)
+            => previous.Model is not null && current.Model is not null &&
+               previous.Model.GetType() == current.Model.GetType() &&
+               string.Equals(previous.FieldName, current.FieldName, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Takes the message of a failed parse out of the EditContext it was put into, and tells the form, which would
+    /// otherwise go on holding it for a field no input reports on any more and never submit.
+    /// </summary>
+    private void ClearParsingMessages()
+    {
+        if (_holdsParsingMessage is false || _parsingValidationMessages is null) return;
+
+        _parsingValidationMessages.Clear();
+        _holdsParsingMessage = false;
+        _previousParsingAttemptFailed = false;
+
         EditContext?.NotifyValidationStateChanged();
     }
 
@@ -584,6 +672,7 @@ public abstract class BitInputBase<TValue> : BitComponentBase
 
         _incomingValueBeforeParsing = value;
         _parsingValidationMessages?.Clear();
+        _holdsParsingMessage = false;
 
         if (_isUnderlyingTypeNullable && value.HasNoValue())
         {
@@ -622,6 +711,7 @@ public abstract class BitInputBase<TValue> : BitComponentBase
             {
                 _parsingValidationMessages ??= new ValidationMessageStore(EditContext);
                 _parsingValidationMessages.Add(FieldIdentifier, parsingErrorMessage);
+                _holdsParsingMessage = true;
 
                 // Since we're not writing to CurrentValue, we'll need to notify about modification from here
                 NotifyFieldChanged();
@@ -863,6 +953,10 @@ public abstract class BitInputBase<TValue> : BitComponentBase
         if (EditContext is not null)
         {
             EditContext.OnValidationStateChanged -= _validationStateChangedHandler;
+
+            // The message of a failed parse goes with the input, as a framework input's does: a form that went on
+            // holding it for a field nothing shows any more would never submit.
+            ClearParsingMessages();
         }
     }
 }

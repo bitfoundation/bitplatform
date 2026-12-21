@@ -9,7 +9,7 @@
 }
 
 @{
-    _awaitingDecision = IsAwaitingDecision();
+    _awaitingDecision = IsAwaitingDecision(Message);
     _generating = Session is { IsGenerating: true };
 
     var busy = Message.IsBusy && _awaitingDecision is false;
@@ -137,7 +137,7 @@
                moment it is asked for until its first words, and again after a status line it showed meanwhile clears -
                with the status as the label while there is one. What the view drew is kept (_awaitingContent), so the
                first text reaching an empty part takes the indicator away (OnPartChanged). *@
-            @{ _awaitingContent = Message.StatusText is not { Length: > 0 } && IsAwaitingContent(); }
+            @{ _awaitingContent = Message.StatusText is not { Length: > 0 } && IsAwaitingContent(Message); }
             @if (Message.StatusText is { Length: > 0 } status)
             {
                 <BitAiThinkingIndicator Label="@status" />

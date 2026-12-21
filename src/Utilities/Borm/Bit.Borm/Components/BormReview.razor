@@ -5,7 +5,8 @@
 
 @* The answers as the user would read them back — "check your answers" before a submit, a record shown
    for confirmation, a printable summary. A description list per step: what each question was, and what
-   was answered, in words rather than stored values. *@
+   was answered, in words rather than stored values. Without a form there are no answers, and nothing renders. *@
+@if (State is null) { return; }
 <div class="bit-borm-review">
     @if (State.Definition.HasSteps)
     {
@@ -39,13 +40,14 @@
     private async Task Edit(int index)
     {
         if (OnEdit.HasDelegate) await OnEdit.InvokeAsync(index);
+        else if (State is null) return;
         else if (State.StepNavigator is { } navigate) navigate(index);
         else State.GoToStep(index);
     }
 
     private IEnumerable<(BormFieldDefinition Field, string Path)> StepItems(BormStep step)
         => step.Fields
-            .Select(name => (Field: State.FindField(name), Path: name))
+            .Select(name => (Field: Form.FindField(name), Path: name))
             .Where(x => x.Field is not null)
             .Select(x => (x.Field!, x.Path));
 
@@ -54,9 +56,9 @@
         <dl class="bit-borm-review__list">
             @foreach (var (field, path) in items)
             {
-                if (field.IsPresentational || field.Type == BormFieldType.Hidden || !State.IsVisible(field, path)) { continue; }
+                if (field.IsPresentational || field.Type == BormFieldType.Hidden || !Form.IsVisible(field, path)) { continue; }
                 <div class="bit-borm-review__entry">
-                    <dt class="bit-borm-review__label">@(State.LabelOf(field, path) ?? field.Name)</dt>
+                    <dt class="bit-borm-review__label">@(Form.LabelOf(field, path) ?? field.Name)</dt>
                     <dd class="bit-borm-review__value">@Value(field, path)</dd>
                 </div>
             }
@@ -73,10 +75,10 @@
 
         if (field.Type == BormFieldType.Array && field.ItemTemplate is { } template)
         {
-            var rows = State.ArrayCount(path);
+            var rows = Form.ArrayCount(path);
             if (rows == 0)
             {
-                <span class="bit-borm-review__empty">@State.Text(BormMessageKeys.ReviewEmpty)</span>
+                <span class="bit-borm-review__empty">@Form.Text(BormMessageKeys.ReviewEmpty)</span>
                 return;
             }
             <ol class="bit-borm-review__rows">
@@ -105,14 +107,14 @@
     {
         // Formatted text reads back formatted, and a signature as itself - both still nothing when unanswered,
         // and a sensitive one still not shown.
-        if (field.Type == BormFieldType.Markdown && !field.IsSensitive && State.GetValue(path) is string { Length: > 0 } markdown)
+        if (field.Type == BormFieldType.Markdown && !field.IsSensitive && Form.GetValue(path) is string { Length: > 0 } markdown)
         {
             <div class="bit-borm-markdown__preview">@((MarkupString)BormMarkdown.ToHtml(markdown))</div>
         }
-        else if (field.Type == BormFieldType.Signature && !field.IsSensitive && State.GetValue(path) is string { Length: > 0 } signature
+        else if (field.Type == BormFieldType.Signature && !field.IsSensitive && Form.GetValue(path) is string { Length: > 0 } signature
                  && BormSignature.IsImage(signature))
         {
-            <img class="bit-borm-signature__image" src="@signature" alt="@State.Text(BormMessageKeys.SignatureImage, State.LabelOf(field, path) ?? field.Name)" />
+            <img class="bit-borm-signature__image" src="@signature" alt="@Form.Text(BormMessageKeys.SignatureImage, Form.LabelOf(field, path) ?? field.Name)" />
         }
         else if (Format(field, path) is { Length: > 0 } text)
         {
@@ -120,7 +122,7 @@
         }
         else
         {
-            <span class="bit-borm-review__empty">@State.Text(BormMessageKeys.ReviewEmpty)</span>
+            <span class="bit-borm-review__empty">@Form.Text(BormMessageKeys.ReviewEmpty)</span>
         }
     };
 
@@ -130,22 +132,22 @@
     /// </summary>
     private string? Format(BormFieldDefinition field, string path)
     {
-        var value = State.GetValue(path);
+        var value = Form.GetValue(path);
         if (value is null || value is string { Length: 0 } || (value is ICollection { Count: 0 })) return null;
-        if (field.IsSensitive) return State.Text(BormMessageKeys.ReviewHidden);
+        if (field.IsSensitive) return Form.Text(BormMessageKeys.ReviewHidden);
 
         var culture = CultureInfo.CurrentCulture;
         string Affixed(string text) => string.Join(" ", new[] { field.Prefix, text, field.Suffix }.Where(s => !string.IsNullOrEmpty(s)));
 
         if (field.IsChoice || field.Type == BormFieldType.Tags)
         {
-            var options = State.OptionsFor(field, path);
+            var options = Form.OptionsFor(field, path);
             string Label(object? item)
             {
                 var stored = BormValueConverter.ToInvariantString(item);
                 foreach (var option in options)
                     if (string.Equals(option.Value, stored, StringComparison.OrdinalIgnoreCase)) return option.Label;
-                return State.ChosenOption(path, stored)?.Label ?? stored;
+                return Form.ChosenOption(path, stored)?.Label ?? stored;
             }
             if (value is Enum flags && flags.GetType().IsDefined(typeof(FlagsAttribute), false))
                 return string.Join(", ", flags.ToString().Split(", ").Select(Label));
@@ -155,12 +157,12 @@
         }
 
         // Files sent as they were chosen are what the user picked, not the ids the uploader returned for them.
-        if (field.Uploader is not null && State.UploadsFor(path).Where(u => u.Status == BormUploadStatus.Done).Select(u => u.Name).ToList() is { Count: > 0 } sent)
+        if (field.Uploader is not null && Form.UploadsFor(path).Where(u => u.Status == BormUploadStatus.Done).Select(u => u.Name).ToList() is { Count: > 0 } sent)
             return string.Join(", ", sent);
 
         return value switch
         {
-            bool b => State.Text(b ? BormMessageKeys.Yes : BormMessageKeys.No),
+            bool b => Form.Text(b ? BormMessageKeys.Yes : BormMessageKeys.No),
             IBrowserFile file => file.Name,
             IEnumerable files and not string when files.Cast<object?>().All(f => f is IBrowserFile)
                 => string.Join(", ", files.Cast<IBrowserFile>().Select(f => f.Name)),

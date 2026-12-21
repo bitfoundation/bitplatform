@@ -11,12 +11,16 @@ public partial class _BitFcDraggableEvent
     [CascadingParameter] public BitFullCalendarState State { get; set; } = default!;
     [Parameter] public RenderFragment? ChildContent { get; set; }
     [Parameter] public string? Class { get; set; }
-    [Parameter] public BitFullCalendarEvent Event { get; set; } = default!;
+    [Parameter] public BitFullCalendarEvent? Event { get; set; }
     [Parameter] public EventCallback OnClick { get; set; }
 
-    private bool _isDragged => State.IsDragging && State.DraggedEvent?.Id == Event.Id;
+    private bool _isDragged => Event is not null && State.IsDragging && State.DraggedEvent?.Id == Event.Id;
 
-    private void OnDragStart() => State.StartDrag(Event);
+    private void OnDragStart()
+    {
+        if (Event is not null) State.StartDrag(Event);
+    }
+
     private void OnDragEnd() => State.EndDrag();
 
     private async Task OnKeyDown(KeyboardEventArgs e)

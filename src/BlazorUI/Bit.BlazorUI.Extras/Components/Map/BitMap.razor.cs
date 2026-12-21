@@ -71,6 +71,11 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     // applied.
     private string? _rejectedProviderConfiguration;
 
+    // The out-of-range value last reported for each bound zoom parameter (Zoom, MarkerListZoom), so the same bad value
+    // is told once - by the log and by OnInteropError alike - rather than on every render or every marker-row click.
+    // An entry is cleared once its parameter holds a valid zoom again.
+    private readonly Dictionary<string, double> _rejectedBoundZooms = new(StringComparer.Ordinal);
+
     // Serialises lifecycle transitions (init from first-render, sync, swap, dispose). Without
     // this guard, a rapid Provider change can interleave a dispose-then-init swap with a sync
     // call, leaving the JS side either double-initialized or unable to find its map id.
@@ -298,7 +303,10 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     /// </summary>
     [Parameter] public RenderFragment<IReadOnlyList<BitMapMarker>>? MarkerListTemplate { get; set; }
 
-    /// <summary>Zoom applied when a marker-list row brings its marker into view. Null keeps the current zoom.</summary>
+    /// <summary>
+    /// Zoom applied when a marker-list row brings its marker into view. Null keeps the current zoom, and so does a
+    /// value outside 0-30, which is reported once through the log and <see cref="OnInteropError"/>.
+    /// </summary>
     [Parameter] public double? MarkerListZoom { get; set; } = 15;
 
     /// <summary>
@@ -541,7 +549,8 @@ public partial class BitMap<TMapProvider> : BitComponentBase
 
     /// <summary>
     /// Two-way bindable zoom level. Behaves like <see cref="Center"/>: assigning it zooms the map,
-    /// and zooming the map writes the new level back.
+    /// and zooming the map writes the new level back. A value outside 0-30 leaves the zoom as it is (a bound
+    /// <see cref="Center"/> still applies) and is reported once through the log and <see cref="OnInteropError"/>.
     /// </summary>
     [Parameter, TwoWayBound, CallOnSetAsync(nameof(OnCameraParameterSet))]
     public double? Zoom { get; set; }
@@ -1252,7 +1261,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
 
     /// <summary>Whether a vector layer is currently drawn. Unknown ids report false.</summary>
     public bool IsLayerVisible(string layerId)
-        => _vectorState.ContainsKey(layerId) && _hiddenLayers.Contains(layerId) is false;
+        => layerId is not null && _vectorState.ContainsKey(layerId) && _hiddenLayers.Contains(layerId) is false;
 
     /// <summary>
     /// Restyles an existing vector layer, keeping its geometry.
@@ -1359,7 +1368,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
 
     /// <summary>Whether a tile overlay is currently drawn. Unknown ids report false.</summary>
     public bool IsTileOverlayVisible(string overlayId)
-        => _tileOverlayState.ContainsKey(overlayId) && _hiddenTileOverlays.Contains(overlayId) is false;
+        => overlayId is not null && _tileOverlayState.ContainsKey(overlayId) && _hiddenTileOverlays.Contains(overlayId) is false;
 
     /// <summary>
     /// Changes a tile overlay's opacity, which is how a raster overlay is usually blended against
@@ -1938,11 +1947,16 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         if (_initialized is false) return;
         if (Center is null && Zoom is null) return;
 
+        // A bound Zoom no backend accepts is reported once (log and OnInteropError) and left out of
+        // the move; a valid bound Center beside it is still applied rather than dropped with it.
+        var zoom = await ValidBoundZoom(Zoom, nameof(Zoom));
+        if (Center is null && zoom is null) return;
+
         // Skip when the map is already there. Without this the loop never settles: moving the map
         // writes Center back, the parent re-renders, and that write would move the map again.
         if (_lastView is not null
             && (Center is null || AreCoordinatesEquivalent(Center.Value, _lastView.Center))
-            && (Zoom is null || Math.Abs(Zoom.Value - _lastView.Zoom) < ZoomEpsilon))
+            && (zoom is null || Math.Abs(zoom.Value - _lastView.Zoom) < ZoomEpsilon))
         {
             return;
         }
@@ -1951,25 +1965,47 @@ public partial class BitMap<TMapProvider> : BitComponentBase
 
         // A camera the consumer asked for is not a gesture the user is watching, so it jumps
         // rather than animating - the same call with animate:true would fight a rapid @bind write.
+        // SetZoom and SetView validate and report their own arguments, and report a failing
+        // provider call through OnInteropError. The catches below are the last-resort net for
+        // anything else an interop call can throw, since this runs inside OnParametersSetAsync and
+        // must not escape a render as an unhandled exception.
         if (center is null)
         {
             // Zoom is bound but Center is not, and the map has not reported a viewport yet - so
             // there is no centre to restate. Push the zoom on its own rather than dropping it,
             // which is what an initial `@bind-Zoom` with no `@bind-Center` would otherwise do.
-            // SetZoom reads the centre back over interop here, and this runs inside
-            // OnParametersSetAsync - so a provider whose getView fails must not escape as an
-            // unhandled exception from a render.
-            if (Zoom is null) return;
-            try { await SetZoom(Zoom.Value, animate: false); }
+            // (Center is null here, so zoom is not.)
+            try { await SetZoom(zoom!.Value, animate: false); }
             catch (Exception ex) { await RaiseInteropError(BitMapInteropErrorSource.Imperative, ex, nameof(Zoom)); }
             return;
         }
 
-        // Same reasoning as the SetZoom branch above: this runs inside OnParametersSetAsync, so
-        // a bound Zoom outside the provider's min/max - or a provider whose setView fails - must
-        // surface through OnInteropError instead of escaping a render as an unhandled exception.
-        try { await SetView(center.Value, Zoom, animate: false); }
+        try { await SetView(center.Value, zoom, animate: false); }
         catch (Exception ex) { await RaiseInteropError(BitMapInteropErrorSource.Imperative, ex, nameof(Center)); }
+    }
+
+    /// <summary>
+    /// The zoom a bound zoom parameter (<see cref="Zoom"/>, <see cref="MarkerListZoom"/>) asks for, or null - keep the
+    /// current zoom - when it asks for none or for one no backend accepts. An out-of-range value is reported the way a
+    /// rejected provider configuration is (<see cref="RejectProviderOptions"/>): through the log and through
+    /// <see cref="OnInteropError"/>, once per bad value rather than on every render or every click.
+    /// </summary>
+    private async ValueTask<double?> ValidBoundZoom(double? zoom, string parameter)
+    {
+        if (BitMapValidation.CheckOptionalZoom(zoom, parameter) is not { } error)
+        {
+            _rejectedBoundZooms.Remove(parameter);
+            return zoom;
+        }
+
+        // double.Equals, unlike ==, holds for NaN, so a bound NaN is reported once too.
+        var value = zoom!.Value;
+        if (_rejectedBoundZooms.TryGetValue(parameter, out var reported) && reported.Equals(value)) return null;
+        _rejectedBoundZooms[parameter] = value;
+
+        Rejects(error, parameter);
+        await RaiseInteropError(BitMapInteropErrorSource.Imperative, new ArgumentOutOfRangeException(parameter, value, error), parameter);
+        return null;
     }
 
     /// <summary>
@@ -2171,9 +2207,10 @@ public partial class BitMap<TMapProvider> : BitComponentBase
 
             var jsObjectChanged = !string.Equals(_activeProvider.JsObjectName, effective.JsObjectName, StringComparison.Ordinal);
 
-            // A failed asset load leaves the current map alone rather than propagating out of
-            // SetParametersAsync, where it would surface as an unhandled exception.
-            if (await LoadAssetsAsync(effective) is false) return;
+            // A failed asset load leaves the current map alone - still shown, not covered by the
+            // error overlay - rather than propagating out of SetParametersAsync, where it would
+            // surface as an unhandled exception. It is reported through OnInteropError.
+            if (await LoadAssetsAsync(effective, liveMap: true) is false) return;
             if (Gone) return;
 
             if (jsObjectChanged)
@@ -2233,10 +2270,13 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         if (Gone) return;
 
         // The new backend may need WebGL - or a newer WebGL - than the old one did. Check before
-        // tearing the working map down, so an unsupported swap leaves the existing map alone.
+        // tearing the working map down, so an unsupported swap leaves the existing map alone - still
+        // shown, not covered by the Unsupported overlay, which is for a map that has nothing to show -
+        // and is reported like any other provider the live map cannot take.
         if (await HasWebGlSupport(effective.WebGlRequirement) is false)
         {
-            await SetLoadState(BitMapLoadState.Unsupported);
+            await RejectProviderOptions(effective, new NotSupportedException(
+                $"This browser cannot give the provider the {effective.WebGlRequirement} context it needs; the map keeps its current provider."));
             return;
         }
 
@@ -2334,8 +2374,10 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     /// <summary>
     /// Loads the provider's stylesheets and scripts.
     /// Returns false when the scripts could not be loaded, which means the map cannot be built.
+    /// <paramref name="liveMap"/> says a working map is already shown: a failure then leaves it shown,
+    /// rather than covering it with the error state while the old map still runs underneath.
     /// </summary>
-    private async ValueTask<bool> LoadAssetsAsync(TMapProvider provider)
+    private async ValueTask<bool> LoadAssetsAsync(TMapProvider provider, bool liveMap = false)
     {
         // Every mount asks, and the dedup lives on the JS side on purpose: it caches per
         // document - by the in-flight promise and by scanning what the document already
@@ -2371,7 +2413,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
             catch (Exception ex)
             {
                 await RaiseInteropError(BitMapInteropErrorSource.ScriptLoad, ex);
-                await SetLoadState(BitMapLoadState.Failed, ex);
+                if (liveMap is false) await SetLoadState(BitMapLoadState.Failed, ex);
                 return false; // without scripts the map cannot initialize
             }
         }
@@ -2710,8 +2752,11 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         if (_initialized is false || Disabled) return;
         if (_markerState.TryGetValue(markerId, out var marker) is false) return;
 
-        // Essential motion: the movement is what tells the user where they were taken.
-        await SetView(marker.Position, MarkerListZoom, animate: true, essential: true);
+        // Essential motion: the movement is what tells the user where they were taken. A
+        // MarkerListZoom no backend accepts is reported once and the row still pans, at the
+        // current zoom.
+        var zoom = await ValidBoundZoom(MarkerListZoom, nameof(MarkerListZoom));
+        await SetView(marker.Position, zoom, animate: true, essential: true);
 
         // Whichever popup this map actually uses - the Blazor-rendered one when a template is set,
         // the provider's otherwise.
@@ -2865,8 +2910,8 @@ public partial class BitMap<TMapProvider> : BitComponentBase
 
     /// <summary>
     /// Leaves the live map as it is when the provider it was given cannot be applied (an unsafe
-    /// <see cref="IBitMapProvider.JsObjectName"/>, or options its <see cref="IBitMapProvider.BuildOptionsPayload"/>
-    /// rejects), and tells the developer.
+    /// <see cref="IBitMapProvider.JsObjectName"/>, options its <see cref="IBitMapProvider.BuildOptionsPayload"/>
+    /// rejects, or a WebGL requirement the browser cannot meet), and tells the developer.
     /// </summary>
     private async ValueTask RejectProviderOptions(TMapProvider provider, Exception error)
     {

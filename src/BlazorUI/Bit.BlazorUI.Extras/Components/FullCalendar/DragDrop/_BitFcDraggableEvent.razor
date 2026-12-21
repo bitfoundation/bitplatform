@@ -1,5 +1,11 @@
 ﻿@namespace Bit.BlazorUI
 
+@* Without the event it stands for there is nothing to draw (the calendar always hands one). *@
+@if (Event is null)
+{
+    return;
+}
+
 @* Host is a non-button element: ChildContent is free-form and may itself contain interactive
    content (buttons, links), so wrapping it in a native <button> would produce invalid nested
    interactive markup. A div with role="button"/tabindex keeps keyboard activation and focus while

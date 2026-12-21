@@ -322,7 +322,7 @@ builder.Services.AddBitBlazorUIAIServices(ai =>
 
 @code {
     // Handed over by the registry, which renders the component with the part as its Part parameter.
-    [Parameter] public BitAiCustomJsonPart Part { get; set; } = default!;
+    [Parameter] public BitAiCustomJsonPart? Part { get; set; }
 
     private string? number;
     private string? currency;
@@ -332,6 +332,8 @@ builder.Services.AddBitBlazorUIAIServices(ai =>
     // BitAiRendererBoundary the part view renders every registered renderer in contains.
     protected override void OnParametersSet()
     {
+        if (Part is null) return;
+
         var data = Part.Data;
 
         number = data.GetProperty("number").GetString();

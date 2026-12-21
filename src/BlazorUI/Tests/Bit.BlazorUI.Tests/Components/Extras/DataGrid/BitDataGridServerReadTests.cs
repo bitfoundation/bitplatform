@@ -165,6 +165,57 @@ public class BitDataGridServerReadTests : BunitTestContext
     }
 
     [TestMethod]
+    public async Task BitDataGridShouldStayOnALaterPageWhoseTotalIsSmallerThanThePage()
+    {
+        // A later page reported with a total of 0 proves the rows the pages before it skipped as well as its own: the
+        // grid counts those and stays on the page it read, rather than clamping back to the first one.
+        var log = TestMisuseLog.AddTo(Services);
+        var component = RenderComponent<BitDataGrid<TestRow>>(parameters =>
+        {
+            parameters.Add(p => p.Pageable, true);
+            parameters.Add(p => p.PageSize, 2);
+            parameters.Add(p => p.OnRead, (Func<BitDataGridReadRequest, Task<BitDataGridReadResult<TestRow>>>)(request =>
+                Task.FromResult(new BitDataGridReadResult<TestRow>(CreateRows(2, request.Skip + 1), request.Skip == 0 ? 10 : 0))));
+            parameters.Add(p => p.ChildContent, Columns());
+        });
+        component.WaitForAssertion(() => Assert.AreEqual(10, component.Instance.TotalCount));
+
+        await component.InvokeAsync(() => component.Instance.GoToPageAsync(2));
+
+        component.WaitForAssertion(() =>
+        {
+            Assert.AreEqual(2, component.Instance.CurrentPage);
+            CollectionAssert.AreEqual(new[] { "row-3", "row-4" }, DataRows(component).Select(r => r.TextContent.Trim()).ToArray());
+        });
+        Assert.AreEqual(4, component.Instance.TotalCount);
+        Assert.AreEqual(1, log.Warnings.Count(w => w.Contains("than the reported TotalCount", StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
+    public void BitDataGridShouldKeepAVirtualizedWindowWithinATotalThatShrankBetweenReads()
+    {
+        // The first window is read while there are a thousand rows; by the time Virtualize asks for the rows past it,
+        // all but five are gone. The later read's total is the one that counts, and the rows past it are left out
+        // rather than make a read result larger than its own total.
+        var component = RenderComponent<BitDataGrid<TestRow>>(parameters =>
+        {
+            parameters.Add(p => p.Virtualize, true);
+            parameters.Add(p => p.OnRead, (Func<BitDataGridReadRequest, Task<BitDataGridReadResult<TestRow>>>)(request =>
+                Task.FromResult(request.Skip == 0
+                    ? new BitDataGridReadResult<TestRow>(CreateRows(request.Take ?? 1000), 1000)
+                    : new BitDataGridReadResult<TestRow>(CreateRows(2, request.Skip + 1), 5))));
+            parameters.Add(p => p.ChildContent, Columns());
+        });
+
+        component.WaitForAssertion(() =>
+        {
+            Assert.AreEqual(5, component.Instance.TotalCount);
+            Assert.IsNotEmpty(DataRows(component));
+            Assert.IsLessThanOrEqualTo(5, DataRows(component).Count);
+        });
+    }
+
+    [TestMethod]
     public void BitDataGridShouldLetAFailedReadThrowWhenTheAppDoesNotHandleIt()
     {
         var requests = new List<BitDataGridReadRequest>();

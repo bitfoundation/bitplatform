@@ -32,6 +32,13 @@ public partial class BitVirtualKeyboard : BitComponentBase
     private BitVirtualKeyboardLayout? _scrambledLayout;
     private string? _scrambledLayoutJson;
 
+    // The layout the page gave that did not compile, and what with, while the built-in layout compiled in its place is
+    // shown: a render that changes none of it keeps that fallback rather than compile the broken layout again (and, when
+    // scrambled, scramble the fallback anew, which would move the keys' version on and hold the presses back).
+    private BitVirtualKeyboardLayout? _failedLayout;
+    private string? _failedLayoutJson;
+    private BitVirtualKeyboardCompileOptions? _failedOptions;
+
     // The built-in layout the keys shown were compiled from, and what with. A built-in layout is built afresh on every
     // read, so a render that changes neither (every render of the page around the keyboard, a keystroke of an @bind
     // input among them) keeps the keys as they are, rather than build, serialize and look up the same layout again.
@@ -430,6 +437,18 @@ public partial class BitVirtualKeyboard : BitComponentBase
 
         if (builtInKey.HasValue && _compiled is not null && builtInKey == _builtInKey && options == _builtInOptions && sameSeparators) return;
 
+        if (customLayout is not null && _failedLayout is not null && _compiled is not null && options == _failedOptions && sameSeparators
+            && ResolveBuiltInLayoutKey(form) == _builtInKey
+            && (ReferenceEquals(customLayout, _failedLayout) || customLayout.ToJson() == _failedLayoutJson))
+        {
+            _failedLayout = customLayout;
+            return;
+        }
+
+        _failedLayout = null;
+        _failedLayoutJson = null;
+        _failedOptions = null;
+
         var layout = customLayout ?? BuildBuiltInLayout(builtInKey!.Value);
 
         _builtInKey = builtInKey;
@@ -457,6 +476,10 @@ public partial class BitVirtualKeyboard : BitComponentBase
                 _reportedLayoutError = ex.Message;
                 BitDiagnostics.ReportMisuse(_serviceProvider, typeof(BitVirtualKeyboard), $"{ex.Message} The built-in layout is shown instead.");
             }
+
+            _failedLayout = customLayout;
+            _failedLayoutJson = customLayout.ToJson();
+            _failedOptions = options;
 
             builtInKey = ResolveBuiltInLayoutKey(form);
             layout = BuildBuiltInLayout(builtInKey.Value);

@@ -15,7 +15,7 @@ public partial class _BitFcMonthEventBadge
     [CascadingParameter] internal BitFullCalendarChangeNotifier Notifier { get; set; } = default!;
     [Parameter] public DateTime CellDate { get; set; }
 
-    [Parameter] public BitFullCalendarEvent Event { get; set; } = default!;
+    [Parameter] public BitFullCalendarEvent? Event { get; set; }
 
     [Parameter] public RenderFragment<BitFullCalendarEvent>? EventTemplate { get; set; }
 
@@ -49,11 +49,19 @@ public partial class _BitFcMonthEventBadge
         }
     }
 
-    private void OnDragStart() => State.StartDrag(Event);
+    private void OnDragStart()
+    {
+        if (Event is not null) State.StartDrag(Event);
+    }
+
     private void OnDragEnd() => State.EndDrag();
+
+    private Task OnClick() => Event is null ? Task.CompletedTask : OnSelected.InvokeAsync(Event);
 
     private async Task OnKeyDown(KeyboardEventArgs e)
     {
+        if (Event is null) return;
+
         if (e.Key is "Enter" or " " or "Spacebar" && !e.Repeat)
         {
             await OnSelected.InvokeAsync(Event);
