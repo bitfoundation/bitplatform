@@ -295,6 +295,23 @@ public class SearchTests : McpTestBase
     }
 
     /// <summary>
+    /// A multi-API component's section is one hit, not one per tab: BitDropdown's Item, Custom and Option tabs carry
+    /// the same sections, and "Keyboard navigation" came back three times with the same snippet and the same call,
+    /// pushing other hits out.
+    /// </summary>
+    [TestMethod]
+    public async Task A_multi_api_section_is_one_hit_rather_than_one_per_tab()
+    {
+        var answer = await CallAsync("SearchBitBlazorUI", new { query = "dropdown keyboard navigation", limit = 20 });
+
+        var titles = answer.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n')
+            .Where(line => line.StartsWith("## BitDropdown · Keyboard navigation", StringComparison.Ordinal)).ToArray();
+
+        Assert.HasCount(1, titles, answer);
+        StringAssert.Contains(titles[0], "Item, Custom, Option tabs", answer);
+    }
+
+    /// <summary>
     /// The search reaches every corpus the server answers from - parameters, theming chapters, the setup guide, CSS
     /// variables and extension members - not only the components.
     /// </summary>
