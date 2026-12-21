@@ -98,7 +98,15 @@ public static partial class BonboardingSourceCatalog
     /// case- and punctuation-insensitive so "conditional branching flows" finds
     /// "Conditional and branching flows".
     /// </summary>
-    public static string? GetGuideSection(string heading)
+    public static string? GetGuideSection(string heading) => ReadGuideSection(heading, ownTextOnly: false);
+
+    /// <summary>
+    /// The README text under <paramref name="heading"/> up to its first sub-section: what the section
+    /// says itself, as opposed to <see cref="GetGuideSection"/>, which reads its sub-sections too.
+    /// </summary>
+    public static string? GetGuideSectionOwnText(string heading) => ReadGuideSection(heading, ownTextOnly: true);
+
+    private static string? ReadGuideSection(string heading, bool ownTextOnly)
     {
         if (string.IsNullOrWhiteSpace(heading)) return null;
 
@@ -128,8 +136,9 @@ public static partial class BonboardingSourceCatalog
                 continue;
             }
 
-            // The section ends at the next heading of the same or a higher rank.
-            if (lineLevel > level) continue;
+            // The section ends at the next heading of the same or a higher rank - and its own text at its first
+            // sub-section too, a heading of a rank GuideSections lists.
+            if (lineLevel > level && (ownTextOnly is false || lineLevel > 3)) continue;
 
             return string.Join('\n', lines[start..i]).TrimEnd();
         }

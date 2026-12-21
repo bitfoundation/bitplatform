@@ -96,18 +96,38 @@ public partial class McpSearchTests
     }
 
     [TestMethod]
-    public async Task A_question_about_keeping_a_database_is_answered_by_the_storage_guide_first()
+    public async Task A_question_about_keeping_a_database_when_OPFS_is_missing_is_answered_by_selection_first()
     {
         // A heading that shares only "database" with the question ("The shared database") ranked level with the
-        // section that answers all of it, and ahead of it for the second: a word most of the index mentions names
-        // nothing in particular.
-        foreach (var query in new[] { "keep the database when OPFS is not available", "which backend keeps the database when opfs is missing" })
+        // section that answers all of it: a word most of the index mentions names nothing in particular. And the
+        // section that does answer it - the order backends are tried in - says "fallback", never "missing" or
+        // "not available", so "First-party backends" came first on the strength of its sub-sections' prose, and
+        // neither Selection nor the lab that runs it was among the hits at all.
+        foreach (var query in new[] { "keep the database when OPFS is not available", "which backend keeps the database when opfs is missing", "fall back to IndexedDB when OPFS is missing" })
         {
             var result = await McpCall.StructuredAsync<BsqliteSearchResultDto>("SearchBsqlite", new() { ["query"] = query });
+            var titles = $"'{query}': {string.Join(" | ", result.Hits.Select(hit => hit.Title))}";
 
             Assert.IsNotEmpty(result.Hits, query);
-            Assert.AreEqual("First-party backends", result.Hits[0].Title, $"'{query}': {string.Join(" | ", result.Hits.Select(hit => hit.Title))}");
+            Assert.AreEqual("Selection", result.Hits[0].Title, titles);
+            Assert.IsTrue(result.Hits.Any(hit => hit.Tool == "PlanBsqliteStorageSelection()"), titles);
         }
+    }
+
+    [TestMethod]
+    public async Task A_section_is_searched_by_its_own_text_not_its_sub_sections()
+    {
+        // Read with its sub-sections, "First-party backends" was found for "keep" through the File system section's
+        // "keep the SQLitePCLRaw bundle", and every sub-section's text was found, and quoted, twice.
+        var result = await McpCall.StructuredAsync<BsqliteSearchResultDto>("SearchBsqlite", new() { ["query"] = "SQLitePCLRaw bundle", ["limit"] = 50 });
+
+        Assert.IsTrue(result.Hits.Any(hit => hit.Title == "File system (Blazor Hybrid)"), string.Join(" | ", result.Hits.Select(hit => hit.Title)));
+        Assert.IsFalse(result.Hits.Any(hit => hit.Title == "First-party backends"), string.Join(" | ", result.Hits.Select(hit => hit.Title)));
+
+        // Its follow-up call still reads the whole section, sub-sections included.
+        var section = await McpCall.TextAsync("GetBsqliteDocument", new() { ["name"] = "storage", ["section"] = "First-party backends" });
+
+        Assert.Contains("SQLitePCLRaw", section);
     }
 
     [TestMethod]
