@@ -37,4 +37,20 @@ public sealed class BrowserSqlitePclProviderTests
             BsqlitePclProvider.EngineVersion,
             new BsqlitePclProvider().sqlite3_libversion().utf8_to_string());
     }
+
+    /// <summary>
+    /// The provider is one for the whole process: an app that opened a native SQLite connection of its own first must
+    /// keep the bundle's provider, not have it swapped for a stub that opens nothing. The bundle is here, as in such an
+    /// app, so this only reads the provider it finds and never installs the stub into the rest of the suite.
+    /// </summary>
+    [TestMethod]
+    public void TheStubLeavesAProviderAlreadySetInPlace()
+    {
+        _ = new Microsoft.Data.Sqlite.SqliteConnection().ServerVersion;
+        var nativeLibrary = SQLitePCL.raw.GetNativeLibraryName();
+
+        Assert.IsFalse(BsqlitePcl.SetProviderUnlessSet());
+        Assert.AreEqual(nativeLibrary, SQLitePCL.raw.GetNativeLibraryName());
+        Assert.AreNotEqual(new BsqlitePclProvider().GetNativeLibraryName(), nativeLibrary);
+    }
 }
