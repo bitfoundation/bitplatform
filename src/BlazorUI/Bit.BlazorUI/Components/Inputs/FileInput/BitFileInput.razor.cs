@@ -563,9 +563,15 @@ public partial class BitFileInput : BitInputBase<string?>
         }
         // A browser that cannot hand the file over (the circuit gone, the file no longer in the selection) leaves its
         // content unread (null) rather than throw (a component never throws); a canceled token still ends the call.
-        catch (JSDisconnectedException) { } // the circuit is gone, and nobody is left to read the content
+        // The content of an earlier read is taken off too, so a failed read is never mistaken for a successful one.
+        catch (JSDisconnectedException) // the circuit is gone, and nobody is left to read the content
+        {
+            fileInfo.Content = null;
+        }
         catch (JSException ex)
         {
+            fileInfo.Content = null;
+
             BitDiagnostics.ReportMisuse(_services, typeof(BitFileInput),
                 $"{nameof(ReadContentAsync)} could not read the file '{fileInfo.Name}', so its {nameof(BitFileInputInfo.Content)} is left null: {ex.Message}");
         }

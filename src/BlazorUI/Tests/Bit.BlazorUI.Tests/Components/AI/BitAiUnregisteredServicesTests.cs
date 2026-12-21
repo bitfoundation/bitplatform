@@ -129,6 +129,60 @@ public class BitAiUnregisteredServicesTests : BunitTestContext
         Assert.HasCount(1, log.Warnings.Where(w => w.Contains("Services with a Transport")));
     }
 
+    // AddBitBlazorUIAIServices without UseTransport registers the session factory all the same, whose activation asks the
+    // container for a transport: the chat looks for the transport first, rather than have the container throw at it.
+    [TestMethod]
+    public async Task AChatWithTheAiServicesRegisteredButNoTransportShouldSaySoWithoutThrowing()
+    {
+        Context.Services.AddBitBlazorUIAIServices();
+        var log = TestMisuseLog.AddTo(Services);
+
+        var chat = RenderComponent<BitAiChat>();
+
+        Assert.HasCount(1, chat.FindComponents<BitAiPromptInput>());
+        Assert.HasCount(1, log.Warnings.Where(w => w.Contains("Services with a Transport")));
+
+        var session = chat.Instance.ActiveSession;
+        await chat.InvokeAsync(() => session.SubmitAsync("hello"));
+
+        chat.WaitForAssertion(() => Assert.AreEqual("no_transport", session.LastError?.Code));
+    }
+
+    // Services loaded after the first render (from a lazy-loaded assembly, say) reach a chat that started with nothing to
+    // talk to: the session that only answered with an error gives way to one over the transport, on the same conversation.
+    [TestMethod]
+    public async Task AChatHandedATransportAfterItsFirstRenderShouldMoveToIt()
+    {
+        var chat = RenderComponent<BitAiChat>();
+
+        var fallback = chat.Instance.ActiveSession;
+        await chat.InvokeAsync(() => fallback.SubmitAsync("hello"));
+        chat.WaitForAssertion(() => Assert.AreEqual("no_transport", fallback.LastError?.Code));
+
+        var conversation = chat.Instance.ActiveConversation;
+        var transport = new BitAiFakeTransport(
+            new BitAiMessageStartedEvent(),
+            new BitAiTextDeltaEvent("Hello **there**"),
+            new BitAiMessageCompletedEvent());
+
+        chat.Render(p => p
+            .Add(c => c.Services, new BitAiServices { Transport = transport })
+            .Add(c => c.UiOptions, BitAiUiOptions.Default with { SmoothStreaming = false }));
+
+        var session = chat.Instance.ActiveSession;
+        Assert.AreNotSame(fallback, session);
+        Assert.AreSame(conversation, session.Conversation);
+
+        await chat.InvokeAsync(() => session.SubmitAsync("again"));
+
+        chat.WaitForAssertion(() => Assert.AreEqual("there", chat.Find(".bit-aimsl strong").TextContent));
+        Assert.HasCount(1, transport.Requests);
+
+        // A later pass keeps the real session rather than create another.
+        chat.Render();
+        Assert.AreSame(session, chat.Instance.ActiveSession);
+    }
+
     [TestMethod]
     public void ACascadedRendererRegistryShouldBeUsedWithNoAiServiceRegistered()
     {

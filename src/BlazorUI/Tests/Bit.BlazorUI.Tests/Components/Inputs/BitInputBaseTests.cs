@@ -262,6 +262,69 @@ public class BitInputBaseTests : BunitTestContext
     }
 
     [TestMethod]
+    public async Task ChangingTheEditContextAndItsModelShouldValidateTheNewModel()
+    {
+        var firstModel = new BitTextFieldTestModel();
+        var first = new EditContext(firstModel);
+        first.EnableDataAnnotationsValidation(Context.Services);
+
+        var component = RenderInContext(first, builder => AddBoundTextField(builder, firstModel));
+
+        var secondModel = new BitTextFieldTestModel();
+        var second = new EditContext(secondModel);
+        second.EnableDataAnnotationsValidation(Context.Services);
+
+        component.Render(parameters =>
+        {
+            parameters.Add(p => p.Value, second);
+            parameters.Add(p => p.ChildContent, (RenderFragment)(builder => AddBoundTextField(builder, secondModel)));
+        });
+
+        // The field is the new model's, so what the new form says of that model is what the input shows...
+        await component.InvokeAsync(() => second.Validate());
+
+        Assert.IsTrue(component.Find(".bit-tfl").ClassList.Contains("bit-inv"));
+        Assert.AreEqual("true", component.Find("input").GetAttribute("aria-invalid"));
+
+        // ...and a change is reported on the new model's field, never the old one's.
+        component.Find("input").Change("ada@bit.com");
+
+        Assert.AreEqual("ada@bit.com", secondModel.Value);
+        Assert.IsTrue(second.IsModified(second.Field(nameof(BitTextFieldTestModel.Value))));
+        Assert.IsFalse(second.IsModified(new FieldIdentifier(firstModel, nameof(BitTextFieldTestModel.Value))));
+        Assert.IsFalse(second.GetValidationMessages().Any());
+        Assert.IsFalse(component.Find(".bit-tfl").ClassList.Contains("bit-inv"));
+        Assert.IsFalse(component.Find("input").HasAttribute("aria-invalid"));
+    }
+
+    [TestMethod]
+    public void LeavingTheEditContextShouldTakeItsVerdictOff()
+    {
+        var model = new BitTextFieldTestModel();
+        var editContext = new EditContext(model);
+        editContext.EnableDataAnnotationsValidation(Context.Services);
+
+        var component = RenderInContext(editContext, builder => AddBoundTextField(builder, model));
+
+        component.Find("input").Change("not an email");
+
+        Assert.IsTrue(component.Find(".bit-tfl").ClassList.Contains("bit-inv"));
+        Assert.IsTrue(component.Find(".bit-tfl").ClassList.Contains("invalid"));
+        Assert.AreEqual("true", component.Find("input").GetAttribute("aria-invalid"));
+
+        component.Render(parameters =>
+        {
+            parameters.Add(p => p.Value, (EditContext?)null);
+            parameters.Add(p => p.ChildContent, (RenderFragment)(builder => AddBoundTextField(builder, model)));
+        });
+
+        // Out of every form nothing validates the input, so what the form it left said of it is taken off with it.
+        Assert.IsFalse(component.Find(".bit-tfl").ClassList.Contains("bit-inv"));
+        Assert.IsFalse(component.Find(".bit-tfl").ClassList.Contains("invalid"));
+        Assert.IsFalse(component.Find("input").HasAttribute("aria-invalid"));
+    }
+
+    [TestMethod]
     public void AFailedParseShouldKeepTheTypedTextAndAddAMessageToTheField()
     {
         var model = new BitTimePickerTestModel();

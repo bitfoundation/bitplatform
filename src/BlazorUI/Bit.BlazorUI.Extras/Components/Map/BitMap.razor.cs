@@ -65,6 +65,12 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     // list re-rendered with the same bad entry does not log it again on every render.
     private bool _invalidMarkerReported;
 
+    // The provider configuration last rejected on a live map (its JS object name and what was wrong with it), so a parent
+    // that hands over a new provider instance with the same bad options on every render is told once - by the log and by
+    // OnInteropError alike - rather than re-rendered by its own error handler without end. Cleared once a provider is
+    // applied.
+    private string? _rejectedProviderConfiguration;
+
     // Serialises lifecycle transitions (init from first-render, sync, swap, dispose). Without
     // this guard, a rapid Provider change can interleave a dispose-then-init swap with a sync
     // call, leaving the JS side either double-initialized or unable to find its map id.
@@ -2159,7 +2165,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
             if (BitMapValidation.CheckJsObjectName(effective.JsObjectName) is { } nameError)
             {
                 // The working map is left as it is rather than swapped to a backend it must never be built from.
-                await RejectProviderOptions(new InvalidOperationException(nameError));
+                await RejectProviderOptions(effective, new InvalidOperationException(nameError));
                 return;
             }
 
@@ -2182,7 +2188,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
             try { syncOptions = effective.BuildOptionsPayload(); }
             catch (Exception ex)
             {
-                await RejectProviderOptions(ex);
+                await RejectProviderOptions(effective, ex);
                 return;
             }
 
@@ -2202,6 +2208,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
             }
 
             _activeProvider = effective;
+            _rejectedProviderConfiguration = null;
         }
         finally
         {
@@ -2219,7 +2226,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         try { swapInitOptions = effective.BuildOptionsPayload(); }
         catch (Exception ex)
         {
-            await RejectProviderOptions(ex);
+            await RejectProviderOptions(effective, ex);
             return;
         }
 
@@ -2285,6 +2292,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         }
 
         _activeProvider = effective;
+        _rejectedProviderConfiguration = null;
         _initialized = true;
         await AttachChromeAsync();
         await ApplyMarkerDoubleClickAsync();
@@ -2860,8 +2868,15 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     /// <see cref="IBitMapProvider.JsObjectName"/>, or options its <see cref="IBitMapProvider.BuildOptionsPayload"/>
     /// rejects), and tells the developer.
     /// </summary>
-    private async ValueTask RejectProviderOptions(Exception error)
+    private async ValueTask RejectProviderOptions(TMapProvider provider, Exception error)
     {
+        // The same configuration failing again is not news: reporting it again would only feed a parent that re-renders
+        // on OnInteropError a new instance of the same provider, and so on without end.
+        var configuration = $"{provider.JsObjectName}\u001f{error.GetType().FullName}\u001f{error.Message}";
+        if (string.Equals(_rejectedProviderConfiguration, configuration, StringComparison.Ordinal)) return;
+
+        _rejectedProviderConfiguration = configuration;
+
         Rejects(error.Message, nameof(Provider));
         await RaiseInteropError(BitMapInteropErrorSource.Sync, error, "provider configuration");
     }

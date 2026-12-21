@@ -2766,6 +2766,36 @@ public class BitFileInputTests : BunitTestContext
     }
 
     [TestMethod]
+    public async Task BitFileInputReadContentShouldTakeOffWhatAnEarlierReadLoadedWhenTheBrowserCannotHandTheFileOverAgain()
+    {
+        var log = TestMisuseLog.AddTo(Services);
+        SetupFiles([new() { Name = "a.txt", Size = 10, FileId = "1" }]);
+
+        var gone = false;
+        Context.JSInterop.Setup<byte[]>("BitBlazorUI.FileInput.readContent", _ => gone is false).SetResult([1, 2, 3]);
+        Context.JSInterop.Setup<byte[]>("BitBlazorUI.FileInput.readContent", _ => gone)
+                         .SetException(new JSException("The file is no longer in the selection."));
+
+        var component = RenderComponent<BitFileInput>();
+
+        component.Find(".bit-fin-fi").Change(string.Empty);
+
+        var file = component.Instance.Files[0];
+
+        await component.InvokeAsync(() => component.Instance.ReadContentAsync(file));
+
+        CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }, file.Content);
+
+        gone = true;
+
+        await component.InvokeAsync(() => component.Instance.ReadContentAsync(file));
+
+        // The bytes of the earlier read would pass for what this one read: the failed read leaves nothing behind.
+        Assert.IsNull(file.Content);
+        Assert.AreEqual(1, log.Warnings.Count(w => w.Contains("a.txt", StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
     public async Task BitFileInputFocusShouldLandOnTheBrowseButtonWhileThereIsOne()
     {
         var component = RenderComponent<BitFileInput>();

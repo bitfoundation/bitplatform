@@ -385,6 +385,53 @@ public class BitMapTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitMapShouldReportTheSameRejectedProviderOptionsOnce()
+    {
+        // A parent that builds its provider inline hands over a new instance on every render, and one that handles
+        // OnInteropError is re-rendered by it: reporting the same bad options again each time would never end. The same
+        // failure is reported once, until a provider is applied again.
+        SetupSuccessfulMount();
+        var log = TestMisuseLog.AddTo(Services);
+        var errors = new List<BitMapInteropErrorArgs>();
+        var onError = Microsoft.AspNetCore.Components.EventCallback.Factory.Create<BitMapInteropErrorArgs>(this, e => errors.Add(e));
+
+        var component = RenderComponent<BitMap<BitLeafletMapProvider>>(parameters =>
+        {
+            parameters.Add(p => p.Provider, new BitLeafletMapProvider { Zoom = 10 });
+            parameters.Add(p => p.OnInteropError, onError);
+        });
+
+        Assert.IsTrue(component.Instance.IsReady);
+
+        for (var i = 0; i < 3; i++)
+        {
+            component.Render(parameters =>
+            {
+                parameters.Add(p => p.Provider, new BitLeafletMapProvider { TileUrl = "https://example.com/no-placeholders.png" });
+                parameters.Add(p => p.OnInteropError, onError);
+            });
+        }
+
+        Assert.HasCount(1, errors);
+        Assert.HasCount(1, log.Warnings.Where(w => w.Contains("Provider:")));
+
+        // A valid provider applied clears it, so the same bad options handed over again are news again.
+        component.Render(parameters =>
+        {
+            parameters.Add(p => p.Provider, new BitLeafletMapProvider { Zoom = 12 });
+            parameters.Add(p => p.OnInteropError, onError);
+        });
+        component.Render(parameters =>
+        {
+            parameters.Add(p => p.Provider, new BitLeafletMapProvider { TileUrl = "https://example.com/no-placeholders.png" });
+            parameters.Add(p => p.OnInteropError, onError);
+        });
+
+        Assert.HasCount(2, errors);
+        Assert.HasCount(2, log.Warnings.Where(w => w.Contains("Provider:")));
+    }
+
+    [TestMethod]
     public void BitMapShouldLeaveOutADeclarativeMarkerItCannotDraw()
     {
         // A null marker, or one with a blank id, is skipped; the rest of the set still lands.

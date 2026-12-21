@@ -2,8 +2,10 @@
 @implements IDisposable
 
 @* Outside of a palette there is nothing to declare the command to: the option renders nothing, nested options
-   included, and says so once (see Register). *@
-@if (Palette is not null)
+   included, and says so once (see Register). Without a title it lists nothing either, so the options nested in it are
+   taken away with it - none of them left listed, or its shortcut live, under a parent that is not there - and come
+   back with the title. *@
+@if (Palette is not null && string.IsNullOrEmpty(Title) is false)
 {
     <CascadingValue Value="this" IsFixed="true">
         @ChildContent

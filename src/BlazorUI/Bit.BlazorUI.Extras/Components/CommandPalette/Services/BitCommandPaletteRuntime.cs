@@ -52,19 +52,37 @@ internal sealed class BitCommandPaletteRuntime
         // Half a registration (the service without the rest) is taken as none, rather than failing the palette and its
         // trigger as they start: they work with the services they create themselves, and the warning below names the
         // registration.
-        if (services.GetService<BitCommandPaletteService>() is { } service
-            && services.GetService<BitCommandPaletteOptions>() is { } registeredOptions
-            && services.GetService<BitCommandPaletteRanker>() is { } ranker
-            && services.GetService<BitCommandPaletteHistory>() is { } registeredHistory)
-        {
-            return new(service, registeredOptions, ranker, registeredHistory);
-        }
+        if (TryResolveRegistered(services) is { } registered) return registered;
 
         var js = services.GetService<IJSRuntime>() ?? throw new InvalidOperationException(
             "The command palette's services are not registered: call builder.Services.AddBitBlazorUIExtrasServices() in Program.cs. " +
             "Without them BitCommandPalette creates its own for each browser connection, which needs the IJSRuntime of a Blazor app, and this container has none.");
 
         return _own.TryGetValue(js, out var own) ? own : Create(services, js);
+    }
+
+    private static BitCommandPaletteRuntime? TryResolveRegistered(IServiceProvider services)
+    {
+        // The options come first: the service, the ranker and the history all take them, so a service registered by type
+        // without them would have the container throw as it activates it.
+        if (services.GetService<BitCommandPaletteOptions>() is not { } registeredOptions) return null;
+
+        try
+        {
+            if (services.GetService<BitCommandPaletteService>() is { } service
+                && services.GetService<BitCommandPaletteRanker>() is { } ranker
+                && services.GetService<BitCommandPaletteHistory>() is { } registeredHistory)
+            {
+                return new(service, registeredOptions, ranker, registeredHistory);
+            }
+        }
+        catch (InvalidOperationException)
+        {
+            // A dependency of one of them registered by type is missing (the history's store, say): the container reports
+            // it by throwing as it activates the service, which is half a registration all the same.
+        }
+
+        return null;
     }
 
     private static BitCommandPaletteRuntime Create(IServiceProvider services, IJSRuntime js)

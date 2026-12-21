@@ -293,7 +293,14 @@ public abstract class BitInputBase<TValue> : BitComponentBase
                     // Not the first run: the input was moved under another EditForm, out of one or into one. It takes
                     // its validation along to the EditContext it is under now, the way an input element moved to another
                     // form submits with that one, rather than throw (a component never throws).
-                    SwitchEditContext(CascadedEditContext);
+                    SwitchEditContext();
+                }
+                else
+                {
+                    // The binding may name another model than it did (a host that replaced its EditContext and its model
+                    // together hands the input the new context first, on its old parameters, and the new expression on
+                    // the pass after), so the field follows the binding as it is now.
+                    FollowTheBoundField();
                 }
 
                 UpdateValidationAttributes();
@@ -452,7 +459,8 @@ public abstract class BitInputBase<TValue> : BitComponentBase
             FieldIdentifier = FieldIdentifier.Create(() => Value);
         }
 
-        if (CascadedEditContext is not null)
+        // Listened to once: the field is identified again on every parameters pass, the EditContext only changes on a switch.
+        if (CascadedEditContext is not null && ReferenceEquals(EditContext, CascadedEditContext) is false)
         {
             EditContext = CascadedEditContext;
             EditContext.OnValidationStateChanged += _validationStateChangedHandler;
@@ -462,10 +470,11 @@ public abstract class BitInputBase<TValue> : BitComponentBase
     }
 
     /// <summary>
-    /// Leaves the EditContext the input validated against for the given one (or none): the handler and the parsing
-    /// message it put into the old one are taken out of it, and the new one is listened to from here on.
+    /// Leaves the EditContext the input validated against for the one it is under now (or none): the handler and the
+    /// parsing message it put into the old one are taken out of it, the field is identified again from the current
+    /// binding, and the new one is listened to from here on.
     /// </summary>
-    private void SwitchEditContext(EditContext? editContext)
+    private void SwitchEditContext()
     {
         if (EditContext is not null)
         {
@@ -482,12 +491,44 @@ public abstract class BitInputBase<TValue> : BitComponentBase
 
         _parsingValidationMessages = null;
 
-        EditContext = editContext!;
+        // The rejected text went with the message the old form held for it: the input shows its value again, and the
+        // new form hears about a parse failure the next time one happens.
+        _parsingFailed = false;
+        _previousParsingAttemptFailed = false;
 
-        if (editContext is not null)
+        // The field is created again from the binding as it is now - through the override of a derived input that binds
+        // another expression - and CreateFieldIdentifier subscribes to the cascaded EditContext.
+        EditContext = null!;
+
+        CreateFieldIdentifier();
+
+        // Out of every form, nothing validates the input any more: what the old form said about it is taken off.
+        if (EditContext is null)
         {
-            editContext.OnValidationStateChanged += _validationStateChangedHandler;
+            ClearValidationState();
         }
+    }
+
+    /// <summary>
+    /// Identifies the field again from the binding as it is now, in the EditContext the input already validates against:
+    /// when it names another model or member, the parsing message the old field holds is taken out with the rejected
+    /// text, so nothing is left behind on a field the input no longer edits.
+    /// </summary>
+    private void FollowTheBoundField()
+    {
+        var previous = FieldIdentifier;
+
+        CreateFieldIdentifier();
+
+        if (previous.Equals(FieldIdentifier)) return;
+
+        _parsingFailed = false;
+        _previousParsingAttemptFailed = false;
+
+        if (_parsingValidationMessages is null) return;
+
+        _parsingValidationMessages.Clear(previous);
+        EditContext?.NotifyValidationStateChanged();
     }
 
     protected virtual string? FormatValueAsString(TValue? value) => value?.ToString();
@@ -759,18 +800,29 @@ public abstract class BitInputBase<TValue> : BitComponentBase
         }
         else
         {
-            ValueInvalid = false;
-            FieldValidationMessage = null;
-
-            // No validation errors. Need to remove `aria-invalid` if it was rendered already, and only the one added here.
-            if (_hasAddedAriaInvalid is false) return;
-
-            var inputHtmlAttributes = new Dictionary<string, object>(InputHtmlAttributes!);
-            inputHtmlAttributes.Remove("aria-invalid");
-
-            InputHtmlAttributes = inputHtmlAttributes.Count == 0 ? null : inputHtmlAttributes;
-            _hasAddedAriaInvalid = false;
+            ClearValidationState();
         }
+    }
+
+    /// <summary>
+    /// Takes the verdict of a form off the input: no invalid state, no message, and no <c>aria-invalid</c> - only the one
+    /// added here, never one the app wrote itself.
+    /// </summary>
+    private void ClearValidationState()
+    {
+        ValueInvalid = false;
+        FieldValidationMessage = null;
+
+        UpdateFieldCssClass();
+
+        // Need to remove `aria-invalid` if it was rendered already, and only the one added here.
+        if (_hasAddedAriaInvalid is false) return;
+
+        var inputHtmlAttributes = new Dictionary<string, object>(InputHtmlAttributes!);
+        inputHtmlAttributes.Remove("aria-invalid");
+
+        InputHtmlAttributes = inputHtmlAttributes.Count == 0 ? null : inputHtmlAttributes;
+        _hasAddedAriaInvalid = false;
     }
 
     /// <summary>

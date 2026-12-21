@@ -106,6 +106,7 @@ public static class BonboardingApiCatalog
                 builder.Append($"- **{member.Name}**{member.Signature}");
                 if (member.Type is not null) builder.Append($" : `{member.Type}`");
                 if (member.Default is not null) builder.Append($" = `{member.Default}`");
+                if (member.Required) builder.Append(" **(required)**");
                 if (member.Summary is not null) builder.Append($" - {member.Summary}");
                 builder.AppendLine();
 
@@ -242,6 +243,7 @@ public static class BonboardingApiCatalog
                 Kind = isParameter ? "Parameter" : "Property",
                 Type = FriendlyName(property.PropertyType),
                 Default = DefaultValueOf(property, instance, twin),
+                Required = property.IsDefined(typeof(System.Runtime.CompilerServices.RequiredMemberAttribute), inherit: true),
                 Summary = BonboardingXmlDocs.GetSummary(DocumentationId(property)),
                 Remarks = BonboardingXmlDocs.GetRemarks(DocumentationId(property))
             };

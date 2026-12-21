@@ -27,6 +27,9 @@ public partial class BitAiChat : BitAiComponentBase
     private BitAiReadAloud? _readAloud;
     private IBitAiTextToSpeech? _textToSpeech;
     private bool _noTransportReported;
+    // Whether the session of this chat's own is the one that only answers with an error, created while there was no
+    // transport to talk to: it gives way to a real one as soon as one is there.
+    private bool _ownedIsFallback;
 
 
 
@@ -324,7 +327,7 @@ public partial class BitAiChat : BitAiComponentBase
     /// <summary>
     /// The session in use, whether supplied or created here.
     /// </summary>
-    public BitAiChatSession ActiveSession => Session ?? (_owned ??= CreateSession());
+    public BitAiChatSession ActiveSession => Session ?? (_owned ??= CreateSession(Conversation));
 
     /// <summary>
     /// The conversation in use.
@@ -394,6 +397,22 @@ public partial class BitAiChat : BitAiComponentBase
             _ = stale.DisposeAsync().AsTask();
         }
 
+        // A chat that had nothing to talk to when it first rendered (Services handed over once they were loaded, say)
+        // moves to a real session as soon as there is a transport, carrying on the conversation it shows.
+        if (_owned is not null && _ownedIsFallback && Session is null && HasTransport())
+        {
+            var fallback = _owned;
+            _owned = CreateSession(fallback.Conversation);
+
+            if (ReferenceEquals(_attached, fallback))
+            {
+                Detach(fallback);
+                _attached = null;
+            }
+
+            _ = fallback.DisposeAsync().AsTask();
+        }
+
         var session = ActiveSession;
 
         if (ReferenceEquals(_attached, session)) return;
@@ -417,29 +436,36 @@ public partial class BitAiChat : BitAiComponentBase
 
 
 
-    private BitAiChatSession CreateSession()
+    private bool HasTransport()
+        => CascadedServices?.Transport is not null || _services.GetService(typeof(IBitAiTransport)) is not null;
+
+    private BitAiChatSession CreateSession(BitAiConversation? conversation)
     {
+        _ownedIsFallback = false;
+
         // A transport handed over on the page wins over the registered one, with the tools and the approval policy handed
         // over beside it - else the registered ones, which is what the factory would have given the session.
         if (CascadedServices?.Transport is { } pageTransport)
         {
             return new BitAiChatSession(
                 pageTransport,
-                Conversation,
+                conversation,
                 WithUiOptions(SessionOptions ?? new BitAiChatSessionOptions()),
                 GetAiService<IBitAiToolRegistry>(),
                 GetAiService<IBitAiToolApprovalPolicy>(),
                 _services);
         }
 
-        if (_services.GetService(typeof(BitAiChatSessionFactory)) is BitAiChatSessionFactory factory)
-        {
-            return factory.Create(Conversation, WithUiOptions(SessionOptions ?? factory.Defaults));
-        }
-
+        // The transport is looked up before the factory: AddBitBlazorUIAIServices registers the factory with or without
+        // a transport, and resolving it without one would throw out of the container rather than reach the fallback below.
         if (_services.GetService(typeof(IBitAiTransport)) is IBitAiTransport transport)
         {
-            return new BitAiChatSession(transport, Conversation, WithUiOptions(SessionOptions ?? new BitAiChatSessionOptions()));
+            if (_services.GetService(typeof(BitAiChatSessionFactory)) is BitAiChatSessionFactory factory)
+            {
+                return factory.Create(conversation, WithUiOptions(SessionOptions ?? factory.Defaults));
+            }
+
+            return new BitAiChatSession(transport, conversation, WithUiOptions(SessionOptions ?? new BitAiChatSessionOptions()));
         }
 
         // With nothing to talk to the chat still renders, the way an input with no form still does: it is told once, and
@@ -455,7 +481,9 @@ public partial class BitAiChat : BitAiComponentBase
         var options = WithUiOptions(SessionOptions ?? new BitAiChatSessionOptions());
         var error = new BitAiError((options.Strings ?? Strings).SomethingWentWrong) { Code = "no_transport" };
 
-        return new BitAiChatSession(new NoTransport(error), Conversation, options);
+        _ownedIsFallback = true;
+
+        return new BitAiChatSession(new NoTransport(error), conversation, options);
     }
 
     // A session of this chat's own follows the UI options in force here: the errors it writes read in their words, which

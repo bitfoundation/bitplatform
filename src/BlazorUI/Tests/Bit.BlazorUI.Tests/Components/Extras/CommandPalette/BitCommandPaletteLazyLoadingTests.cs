@@ -173,6 +173,44 @@ public sealed class BitCommandPaletteLazyLoadingTests : BunitTestContext
         Assert.IsNull(Renderer.UnhandledException.IsCompleted ? await Renderer.UnhandledException : null);
     }
 
+    [TestMethod]
+    public async Task Half_a_registration_by_type_is_taken_as_none_and_the_palette_still_starts()
+    {
+        // Registered by type, without the options both its constructors take: the container would throw as it activates
+        // the service, so it is never asked for one before the options are known to be there.
+        Services.AddScoped<BitCommandPaletteService>();
+        Services.AddScoped<BitCommandPaletteHistory>();
+
+        var palette = Context.Render<BitCommandPalette>();
+        var trigger = Context.Render<BitCommandPaletteTrigger>();
+
+        Assert.AreEqual("Control+K", trigger.Find("button").GetAttribute("aria-keyshortcuts"));
+        await trigger.InvokeAsync(() => trigger.Find("button").Click());
+        palette.WaitForAssertion(() => Assert.AreEqual("true", palette.Find("dialog").GetAttribute("data-open")));
+
+        await Context.DisposeComponentsAsync();
+        Assert.IsNull(Renderer.UnhandledException.IsCompleted ? await Renderer.UnhandledException : null);
+    }
+
+    [TestMethod]
+    public async Task A_registration_missing_a_dependency_of_the_history_is_taken_as_none()
+    {
+        // The options are there, but the history is registered by type without the store it takes.
+        Services.AddSingleton(new BitCommandPaletteOptions());
+        Services.AddScoped<BitCommandPaletteService>();
+        Services.AddSingleton(sp => new BitCommandPaletteRanker(sp.GetRequiredService<BitCommandPaletteOptions>()));
+        Services.AddScoped<BitCommandPaletteHistory>();
+
+        var palette = Context.Render<BitCommandPalette>();
+        var trigger = Context.Render<BitCommandPaletteTrigger>();
+
+        await trigger.InvokeAsync(() => trigger.Find("button").Click());
+        palette.WaitForAssertion(() => Assert.AreEqual("true", palette.Find("dialog").GetAttribute("data-open")));
+
+        await Context.DisposeComponentsAsync();
+        Assert.IsNull(Renderer.UnhandledException.IsCompleted ? await Renderer.UnhandledException : null);
+    }
+
     private sealed class SinkLoggerFactory(LogSink sink) : ILoggerFactory
     {
         public ILogger CreateLogger(string categoryName) => new SinkLogger<object>(sink);

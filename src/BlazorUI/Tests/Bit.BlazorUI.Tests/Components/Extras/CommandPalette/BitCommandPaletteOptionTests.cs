@@ -486,6 +486,52 @@ public class BitCommandPaletteOptionTests : BunitTestContext
     }
 
     [TestMethod]
+    public async Task The_options_nested_in_an_option_without_a_title_go_with_it_and_come_back_with_its_title()
+    {
+        var runs = new List<string>();
+        var title = "";
+        RenderFragment options = b =>
+        {
+            b.OpenComponent<BitCommandPaletteOption>(0);
+            b.AddComponentParameter(1, nameof(BitCommandPaletteOption.Id), "theme");
+            b.AddComponentParameter(2, nameof(BitCommandPaletteOption.Title), title);
+            b.AddComponentParameter(3, nameof(BitCommandPaletteOption.ChildContent), (RenderFragment)(c =>
+            {
+                c.OpenComponent<BitCommandPaletteOption>(0);
+                c.AddComponentParameter(1, nameof(BitCommandPaletteOption.Title), "Dark");
+                c.AddComponentParameter(2, nameof(BitCommandPaletteOption.Shortcut), "Ctrl+Shift+D");
+                c.AddComponentParameter(3, nameof(BitCommandPaletteOption.OnExecute), EventCallback.Factory.Create<BitCommandPaletteCommandContext>(this, _ => runs.Add("dark")));
+                c.CloseComponent();
+            }));
+            b.CloseComponent();
+        };
+
+        var cut = Context.Render<BitCommandPalette>(p => p.Add(x => x.ChildContent, options));
+        var shortcut = BitCommandPaletteKeyboardShortcut.Parse("Ctrl+Shift+D").Normalized;
+
+        // The parent lists nothing, so neither does the option nested in it, and its shortcut runs nothing.
+        Assert.HasCount(1, cut.FindComponents<BitCommandPaletteOption>());
+        await cut.InvokeAsync(() => cut.Instance._OnGlobalShortcut(shortcut));
+        Assert.IsEmpty(runs);
+
+        title = "Theme";
+        cut.Render(p => p.Add(x => x.ChildContent, options));
+
+        Assert.HasCount(2, cut.FindComponents<BitCommandPaletteOption>());
+        Assert.AreEqual("theme.dark", cut.FindComponents<BitCommandPaletteOption>()[1].Instance.CommandId);
+        await cut.InvokeAsync(() => cut.Instance._OnGlobalShortcut(shortcut));
+        AssertSequence.AreEqual(["dark"], runs);
+
+        // Taking the title off again takes the nested option, and its shortcut, away with it.
+        title = "";
+        cut.Render(p => p.Add(x => x.ChildContent, options));
+
+        Assert.HasCount(1, cut.FindComponents<BitCommandPaletteOption>());
+        await cut.InvokeAsync(() => cut.Instance._OnGlobalShortcut(shortcut));
+        AssertSequence.AreEqual(["dark"], runs);
+    }
+
+    [TestMethod]
     public void An_option_whose_parameters_change_is_listed_as_it_now_is()
     {
         var title = "Draft";
