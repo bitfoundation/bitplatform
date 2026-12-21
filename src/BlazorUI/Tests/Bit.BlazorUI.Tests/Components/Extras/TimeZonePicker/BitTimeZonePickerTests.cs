@@ -4,6 +4,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
@@ -57,6 +58,41 @@ public class BitTimeZonePickerTests : BunitTestContext
 
         Assert.AreEqual("", component.Markup.Trim());
         Assert.AreEqual(1, log.Warnings.Count(w => w.Contains(nameof(BitTimeZonePicker<int>), StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
+    public async Task BitTimeZonePickerPublicMethodsShouldDoNothingForAValueTypeItCannotHold()
+    {
+        // Nothing was rendered, so there is no list to open or close and no field to focus, and an int cannot hold
+        // the time zone a selection would write into it.
+        var changes = 0;
+        var component = RenderComponent<BitTimeZonePicker<int>>(parameters =>
+        {
+            parameters.Add(p => p.OnChange, (int _) => changes++);
+        });
+        var picker = component.Instance;
+
+        await picker.OpenAsync();
+        await picker.SelectTimeZoneAsync("Europe/Berlin");
+        await picker.SelectTimeZoneAsync(TimeZoneInfo.Utc);
+        await picker.CloseAsync();
+        await picker.FocusAsync();
+        await picker.FocusAsync(preventScroll: true);
+
+        Assert.IsFalse(picker.IsOpen);
+        Assert.AreEqual(0, changes);
+        Assert.AreEqual("", component.Markup.Trim());
+        Assert.IsEmpty(Context.JSInterop.Invocations);
+    }
+
+    [TestMethod]
+    public async Task BitTimeZonePickerShouldSelectNothingForANullTimeZoneInfo()
+    {
+        var component = RenderComponent<BitTimeZonePicker<string>>();
+
+        await component.Instance.SelectTimeZoneAsync((TimeZoneInfo)null!);
+
+        Assert.IsNull(component.Instance.Value);
     }
 
     [TestMethod]

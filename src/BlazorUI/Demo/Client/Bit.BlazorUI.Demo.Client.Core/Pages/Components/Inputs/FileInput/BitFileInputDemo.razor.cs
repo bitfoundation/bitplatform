@@ -1201,6 +1201,9 @@ public partial class BitFileInputDemo
         // nothing of the file is ever held whole: the stream is read in chunks and folded into the hash.
         await using var stream = await publicApiFileInput.OpenReadStreamAsync(file);
 
+        // no stream is a file that could not be read, which an empty stream would hash as an empty file.
+        if (stream is null) return;
+
         streamHash = Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(stream));
     }
 
