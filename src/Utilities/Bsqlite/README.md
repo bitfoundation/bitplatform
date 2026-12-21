@@ -253,6 +253,7 @@ cd src/Utilities/Bsqlite/Tests/Bit.Bsqlite.Tests && dotnet test        # ADO.NET
 cd src/Utilities/Bsqlite/Tests/Bit.Bsqlite.Tests.E2E && dotnet test    # the worker, the engine and every VFS in a real browser, plus the demo and the lazy loading sample
 cd src/Utilities/Bsqlite/Tests/Bit.Bsqlite.Tests.Mcp && dotnet test    # the MCP server, hosted in-memory
 cd src/Utilities/Bsqlite/Tests/bit-bsqlite-js && npm ci && npm test   # the JavaScript that needs no browser
+cd src/Utilities/Bsqlite/Tests/Bit.Bsqlite.Tests.BrowserBuild && dotnet publish -c Release   # no native SQLite in a relinked browser build (needs wasm-tools)
 ```
 
 See [Tests/Bit.Bsqlite.Tests.E2E/README.md](https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsqlite/Tests/Bit.Bsqlite.Tests.E2E/README.md)
