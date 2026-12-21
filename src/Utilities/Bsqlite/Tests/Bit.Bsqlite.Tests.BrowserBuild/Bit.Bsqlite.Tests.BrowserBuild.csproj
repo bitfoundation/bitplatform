@@ -25,7 +25,8 @@
 
   <Target Name="_AssertNoBrowserNativeSqlite" AfterTargets="Publish">
     <ItemGroup>
-      <_PublishedNativeSqlite Include="$(PublishDir)wwwroot\_framework\SQLitePCLRaw.batteries_v2*.wasm;$(PublishDir)wwwroot\_framework\SQLitePCLRaw.provider.e_sqlite3*.wasm;$(PublishDir)**\e_sqlite3.a" />
+      <!-- .wasm with webcil (the default), .dll without it. -->
+      <_PublishedNativeSqlite Include="$(PublishDir)wwwroot\_framework\SQLitePCLRaw.batteries_v2*.wasm;$(PublishDir)wwwroot\_framework\SQLitePCLRaw.provider.e_sqlite3*.wasm;$(PublishDir)wwwroot\_framework\SQLitePCLRaw.batteries_v2*.dll;$(PublishDir)wwwroot\_framework\SQLitePCLRaw.provider.e_sqlite3*.dll;$(PublishDir)**\e_sqlite3.a" />
     </ItemGroup>
     <Error Condition=" '@(_PublishedNativeSqlite)' != '' " Text="SQLitePCLRaw's native SQLite reached the browser build: @(_PublishedNativeSqlite->'%(Filename)%(Extension)', ', ')" />
   </Target>

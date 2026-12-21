@@ -2,6 +2,9 @@ name: CI Bsqlite
 
 # Build, ADO.NET/EF Core/storage tests, MCP server tests, the JavaScript that needs no browser and a relinked browser
 # publish. The browser suite lives in ci.bsqlite.e2e.yml and runs on demand only.
+#
+# The relinked publish needs the wasm-tools workload, so it runs in a job of its own beside the build, tests and pack.
+# The last job, build Bit.Bsqlite, passes only when both do: it is the one check a pull request waits on.
 
 on:
   workflow_dispatch:
@@ -23,9 +26,9 @@ concurrency:
 jobs:
 
   # Its `if:` skips the job on Release/Prerelease/Version PRs.
-  build-Bsqlite:
+  test-Bsqlite:
     if: startsWith(github.event.pull_request.title, 'Prerelease') != true && startsWith(github.event.pull_request.title, 'Release') != true && startsWith(github.event.pull_request.title, 'Version') != true
-    name: build Bit.Bsqlite
+    name: test Bit.Bsqlite
     runs-on: ubuntu-26.04
 
     steps:
@@ -81,7 +84,7 @@ jobs:
         done
 
   # A browser app that gets SQLitePCLRaw's native SQLite through a package and relinks its runtime: its publish fails
-  # if the bundle reaches the browser build. A job of its own, since relinking needs the wasm-tools workload.
+  # if the bundle reaches the browser build.
   browser-build-Bsqlite:
     if: startsWith(github.event.pull_request.title, 'Prerelease') != true && startsWith(github.event.pull_request.title, 'Release') != true && startsWith(github.event.pull_request.title, 'Version') != true
     name: Bit.Bsqlite browser build
@@ -108,3 +111,22 @@ jobs:
 
     - name: dotnet publish (no native SQLite in a relinked browser build)
       run: dotnet publish src/Utilities/Bsqlite/Tests/Bit.Bsqlite.Tests.BrowserBuild/Bit.Bsqlite.Tests.BrowserBuild.csproj -c Release
+
+  build-Bsqlite:
+    if: ${{ !cancelled() && startsWith(github.event.pull_request.title, 'Prerelease') != true && startsWith(github.event.pull_request.title, 'Release') != true && startsWith(github.event.pull_request.title, 'Version') != true }}
+    name: build Bit.Bsqlite
+    needs: [test-Bsqlite, browser-build-Bsqlite]
+    runs-on: ubuntu-26.04
+
+    steps:
+
+    - name: Check the other jobs
+      env:
+        RESULTS: ${{ join(needs.*.result, ' ') }}
+      run: |
+        for result in $RESULTS; do
+          if [ "$result" != success ]; then
+            echo "A job of this run ended $result: $RESULTS"
+            exit 1
+          fi
+        done
