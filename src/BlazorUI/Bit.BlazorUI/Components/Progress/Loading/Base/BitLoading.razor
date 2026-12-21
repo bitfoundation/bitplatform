@@ -2,7 +2,17 @@
 
 @code {
     [Parameter] public RenderFragment? ChildContent { get; set; }
-    [Parameter] public BitLoadingBase This { get; set; } = default!;
+    [Parameter, EditorRequired] public BitLoadingBase This { get; set; } = default!;
+
+    // This is only the shell every loader renders into, never a loader of its own: written on its own it has
+    // no loader to draw, so it says which components to use instead of failing on the missing one mid-render.
+    protected override void OnParametersSet()
+    {
+        if (This is null)
+        {
+            throw new InvalidOperationException($"{nameof(BitLoading)} is the shell the loading components render into and cannot be used on its own. Use one of the loading components instead, such as {nameof(BitRingLoading)}, {nameof(BitCircleLoading)} or {nameof(BitSpinnerLoading)}.");
+        }
+    }
 }
 
 @* The root is the live region: a spinning shape says nothing on its own, so the label - or, when
