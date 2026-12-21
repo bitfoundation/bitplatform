@@ -1151,10 +1151,11 @@ async function serveAssetCore(e: any, req: Request, asset: any, start: string) {
 // padding, the base64 or base64url alphabet and a `+` decoded to a space all compare alike. Only a
 // value shaped like a digest of the asset's algorithm is compared - a bare one is a SHA-256 - so a
 // `v` an app writes for its own reasons (`?v=2`), or an asset without an SRI hash, keeps the cache.
-// Nor does a `v` that is the SRI hash of another asset of this manifest name a version of this one:
-// dotnet.js imports dotnet.native.js and dotnet.runtime.js with the query of the URL it was loaded
-// from, and a dotnet.js this worker answered was loaded from its versioned request, whose `v` is
-// dotnet.js's own hash (createNewAssetRequest).
+// Nor does a `v` that is the SRI hash of the manifest's dotnet.js loader name a version of a JS
+// module: dotnet.js imports dotnet.native.js and dotnet.runtime.js with the query of the URL it
+// was loaded from, and a dotnet.js this worker answered was loaded from its versioned request,
+// whose `v` is dotnet.js's own hash (createNewAssetRequest). Any other asset's hash still names a
+// version: a new deployment can give a file the content (and so the hash) of another one.
 function requestsOtherVersion(req: Request, asset: any) {
     const sri = SRI_HASH.exec(String(asset.hash || ''));
     if (!sri) return false;
@@ -1175,7 +1176,9 @@ function requestsOtherVersion(req: Request, asset: any) {
 
     if (!/^[A-Za-z0-9_-]+$/.test(requested) || requested.length !== cached.length) return false;
 
-    return requested !== cached && !manifestHashes().has(`${sri[1]}-${requested}`);
+    if (requested === cached) return false;
+
+    return !(JS_MODULE_PATH.test(new URL(asset.reqUrl).pathname) && loaderHashes().has(`${sri[1]}-${requested}`));
 }
 
 // The padding is trimmed by a scan, not /=+$/: `v` comes from the URL, and that regex backtracks
@@ -1186,17 +1189,24 @@ function normalizeDigest(digest: string) {
     return digest.slice(0, end).replace(/[+ ]/g, '-').replace(/\//g, '_');
 }
 
-// The SRI hash of every asset of the manifest as `<bits>-<normalizeDigest>`. Built on the first
-// request that needs it rather than at module evaluation, where SRI_HASH is not yet initialized.
-let MANIFEST_HASHES: Set<string> | undefined;
-function manifestHashes() {
-    if (MANIFEST_HASHES) return MANIFEST_HASHES;
-    MANIFEST_HASHES = new Set<string>();
+// The pathname of a JS module, and of the dotnet.js loader - `dotnet.js` or its fingerprinted
+// `dotnet.<fingerprint>.js`, not dotnet.native.js, dotnet.runtime.js or dotnet.boot.js.
+const JS_MODULE_PATH = /\.m?js$/i;
+const DOTNET_LOADER_PATH = /\/dotnet(\.(?!(native|runtime|boot)\.js$)[A-Za-z0-9]+)?\.js$/i;
+
+// The SRI hash of the manifest's dotnet.js loader as `<bits>-<normalizeDigest>`. Built on the
+// first request that needs it rather than at module evaluation, where SRI_HASH is not yet
+// initialized.
+let LOADER_HASHES: Set<string> | undefined;
+function loaderHashes() {
+    if (LOADER_HASHES) return LOADER_HASHES;
+    LOADER_HASHES = new Set<string>();
     for (const asset of UNIQUE_ASSETS) {
+        if (!asset.reqUrl || !DOTNET_LOADER_PATH.test(new URL(asset.reqUrl).pathname)) continue;
         const sri = SRI_HASH.exec(String(asset.hash || ''));
-        if (sri) MANIFEST_HASHES.add(`${sri[1]}-${normalizeDigest(sri[2])}`);
+        if (sri) LOADER_HASHES.add(`${sri[1]}-${normalizeDigest(sri[2])}`);
     }
-    return MANIFEST_HASHES;
+    return LOADER_HASHES;
 }
 
 // Writes a fetched response into the cache in the background while the page consumes it.

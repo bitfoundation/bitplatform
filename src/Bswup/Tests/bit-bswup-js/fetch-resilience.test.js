@@ -1336,6 +1336,48 @@ describe('a request naming another version of a cached asset', () => {
         expect(sw.fetchLog.length).toBe(1);
     });
 
+    // A new deployment can give a file the content, and so the hash, of another asset: that `v`
+    // names a new version of the file all the same. Only dotnet.js passes its query on.
+    it("goes to the network for a v that is the hash of an asset other than dotnet.js", async () => {
+        const favicon = { url: 'favicon.png', hash: `sha256-${OLD}` };
+        const icon = { url: 'icon-192.png', hash: `sha256-${sha256('icon-192.png')}` };
+        const sw = await bootCached({ assets: [favicon, icon], cacheKey: `${ORIGIN}/${favicon.url}.${favicon.hash}` });
+
+        const { response } = await sw.fetchEvent({ url: `${ORIGIN}/${favicon.url}?v=sha256-${base64Url(sha256('icon-192.png'))}` });
+        expect(decodeBody(response)).toBe('network bytes');
+        expect(sw.fetchLog.length).toBe(1);
+    });
+
+    it("goes to the network for an asset other than a JS module whose v is dotnet.js's hash", async () => {
+        const dotnet = { url: '_framework/dotnet.js', hash: `sha256-${sha256('dotnet.js')}` };
+        const favicon = { url: 'favicon.png', hash: `sha256-${OLD}` };
+        const sw = await bootCached({ assets: [dotnet, favicon], cacheKey: `${ORIGIN}/${favicon.url}.${favicon.hash}` });
+
+        const { response } = await sw.fetchEvent({ url: `${ORIGIN}/${favicon.url}?v=sha256-${base64Url(sha256('dotnet.js'))}` });
+        expect(decodeBody(response)).toBe('network bytes');
+        expect(sw.fetchLog.length).toBe(1);
+    });
+
+    it("goes to the network for a JS module whose v is the hash of dotnet.runtime.js", async () => {
+        const runtime = { url: '_framework/dotnet.runtime.js', hash: `sha256-${sha256('dotnet.runtime.js')}` };
+        const native = { url: '_framework/dotnet.native.js', hash: `sha256-${OLD}` };
+        const sw = await bootCached({ assets: [runtime, native], cacheKey: `${ORIGIN}/${native.url}.${native.hash}` });
+
+        const { response } = await sw.fetchEvent({ url: `${ORIGIN}/${native.url}?v=sha256-${base64Url(sha256('dotnet.runtime.js'))}` });
+        expect(decodeBody(response)).toBe('network bytes');
+        expect(sw.fetchLog.length).toBe(1);
+    });
+
+    it("serves the cache for a JS module whose v is a fingerprinted dotnet.js's hash", async () => {
+        const dotnet = { url: '_framework/dotnet.k3x9q2mzpl.js', hash: `sha256-${sha256('dotnet.js')}` };
+        const native = { url: '_framework/dotnet.native.8f2bd1c7xq.js', hash: `sha256-${OLD}` };
+        const sw = await bootCached({ assets: [dotnet, native], cacheKey: `${ORIGIN}/${native.url}.${native.hash}` });
+
+        const { response } = await sw.fetchEvent({ url: `${ORIGIN}/${native.url}?v=sha256-${base64Url(sha256('dotnet.js'))}` });
+        expect(decodeBody(response)).toBe('cached bytes');
+        expect(sw.fetchLog.length).toBe(0);
+    });
+
     it('serves the cached version when the network fails', async () => {
         const sw = await bootCached({ fetchHandler: NETWORK_DOWN });
 
