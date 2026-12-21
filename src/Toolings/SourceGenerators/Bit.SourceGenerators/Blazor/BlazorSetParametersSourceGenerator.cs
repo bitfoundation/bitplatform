@@ -184,13 +184,15 @@ public class BlazorSetParametersSourceGenerator : IIncrementalGenerator
                     (compilation.IsSymbolAccessibleWithin(prop.SetMethod, type, type) is false || IsHiddenBelow(type, declaringType, prop.Name))) continue;
 
                 // What the assignment here would name and Blazor's reflection doesn't get a diagnostic for (an obsolete
-                // error, an experimental API, one that warns under trimming): left to Blazor, so the component builds as it did.
+                // error, an experimental API, one that warns under trimming, a setter that takes a [DynamicallyAccessedMembers]
+                // value): left to Blazor, so the component builds as it did.
                 // A type the generator can't resolve is, in a class of this project, one its .razor part declares, which
                 // compiles; in a referenced assembly's, one from an assembly the project doesn't reference, which wouldn't.
                 if (BitSourceGeneratorUtil.HasBlockingType(prop.Type) ||
                     (declaringType.Locations.Any(l => l.IsInSource) is false && HasErrorType(prop.Type)) ||
                     BitSourceGeneratorUtil.HasBlockingAttribute(prop, includeContainers: depth > 0) ||
-                    BitSourceGeneratorUtil.HasBlockingAttribute(prop.SetMethod!, includeContainers: false)) continue;
+                    BitSourceGeneratorUtil.HasBlockingAttribute(prop.SetMethod!, includeContainers: false) ||
+                    TakesDynamicallyAccessedMembers(prop)) continue;
 
                 var isCapture = kind is ParameterKind.Direct && CapturesUnmatchedValues(prop);
                 if (isCapture) captureCount++;
@@ -722,6 +724,16 @@ public override global::System.Threading.Tasks.Task SetParametersAsync(global::M
             .Where(a => a.AttributeClass?.ToDisplayString() == ParameterAttributeName)
             .SelectMany(a => a.NamedArguments)
             .Any(a => a.Key == "CaptureUnmatchedValues" && a.Value.Value is true);
+    }
+
+    /// <summary>
+    /// A setter the trimmer hands only a value that carries the annotation of the property or of its value parameter, which
+    /// one cast from the view doesn't (IL2072). The class's own annotation is about its instances' members and doesn't count.
+    /// </summary>
+    private static bool TakesDynamicallyAccessedMembers(IPropertySymbol prop)
+    {
+        return prop.GetAttributes().Concat(prop.SetMethod!.Parameters.SelectMany(p => p.GetAttributes()))
+            .Any(a => a.AttributeClass?.ToDisplayString() == "System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembersAttribute");
     }
 
     private static bool AcceptsUnmatchedValues(Compilation compilation, ITypeSymbol type)
