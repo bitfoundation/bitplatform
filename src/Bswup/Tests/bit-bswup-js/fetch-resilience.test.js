@@ -1317,6 +1317,25 @@ describe('a request naming another version of a cached asset', () => {
         expect(sw.fetchLog.length).toBe(0);
     });
 
+    // dotnet.js imports dotnet.native.js and dotnet.runtime.js with the query of the URL it was
+    // loaded from: when the worker answered it, that is the worker's own `?v=` of dotnet.js.
+    it("serves the cache for a v that is another asset's hash, and still not for another version", async () => {
+        const dotnet = { url: '_framework/dotnet.js', hash: `sha256-${sha256('dotnet.js')}` };
+        const runtime = { url: '_framework/dotnet.runtime.er77secmon.js', hash: `sha256-${OLD}` };
+        const sw = await bootCached({ assets: [dotnet, runtime], cacheKey: `${ORIGIN}/${runtime.url}.${runtime.hash}` });
+        const dotnetQuery = new URL(sw.fn('createNewAssetRequest')({ reqUrl: `${ORIGIN}/${dotnet.url}`, hash: dotnet.hash }).url).search;
+
+        for (const url of [`${ORIGIN}/${runtime.url}${dotnetQuery}`, `${ORIGIN}/${runtime.url}?v=sha256-${sha256('dotnet.js')}`]) {
+            const { response } = await sw.fetchEvent({ url });
+            expect(decodeBody(response)).toBe('cached bytes');
+        }
+        expect(sw.fetchLog.length).toBe(0);
+
+        const other = await sw.fetchEvent({ url: `${ORIGIN}/${runtime.url}?v=sha256-${base64Url(NEW)}` });
+        expect(decodeBody(other.response)).toBe('network bytes');
+        expect(sw.fetchLog.length).toBe(1);
+    });
+
     it('serves the cached version when the network fails', async () => {
         const sw = await bootCached({ fetchHandler: NETWORK_DOWN });
 

@@ -1151,6 +1151,10 @@ async function serveAssetCore(e: any, req: Request, asset: any, start: string) {
 // padding, the base64 or base64url alphabet and a `+` decoded to a space all compare alike. Only a
 // value shaped like a digest of the asset's algorithm is compared - a bare one is a SHA-256 - so a
 // `v` an app writes for its own reasons (`?v=2`), or an asset without an SRI hash, keeps the cache.
+// Nor does a `v` that is the SRI hash of another asset of this manifest name a version of this one:
+// dotnet.js imports dotnet.native.js and dotnet.runtime.js with the query of the URL it was loaded
+// from, and a dotnet.js this worker answered was loaded from its versioned request, whose `v` is
+// dotnet.js's own hash (createNewAssetRequest).
 function requestsOtherVersion(req: Request, asset: any) {
     const sri = SRI_HASH.exec(String(asset.hash || ''));
     if (!sri) return false;
@@ -1166,19 +1170,33 @@ function requestsOtherVersion(req: Request, asset: any) {
     const prefixed = /^sha(256|384|512)-(.+)$/.exec(v);
     if (prefixed ? prefixed[1] !== sri[1] : sri[1] !== '256') return false;
 
-    // The padding is trimmed by a scan, not /=+$/: `v` comes from the URL, and that regex backtracks
-    // quadratically over a long run of '=' that does not end the value.
-    const normalize = (digest: string) => {
-        let end = digest.length;
-        while (end > 0 && digest.charCodeAt(end - 1) === 61 /* '=' */) end--;
-        return digest.slice(0, end).replace(/[+ ]/g, '-').replace(/\//g, '_');
-    };
-    const requested = normalize(prefixed ? prefixed[2] : v);
-    const cached = normalize(sri[2]);
+    const requested = normalizeDigest(prefixed ? prefixed[2] : v);
+    const cached = normalizeDigest(sri[2]);
 
     if (!/^[A-Za-z0-9_-]+$/.test(requested) || requested.length !== cached.length) return false;
 
-    return requested !== cached;
+    return requested !== cached && !manifestHashes().has(`${sri[1]}-${requested}`);
+}
+
+// The padding is trimmed by a scan, not /=+$/: `v` comes from the URL, and that regex backtracks
+// quadratically over a long run of '=' that does not end the value.
+function normalizeDigest(digest: string) {
+    let end = digest.length;
+    while (end > 0 && digest.charCodeAt(end - 1) === 61 /* '=' */) end--;
+    return digest.slice(0, end).replace(/[+ ]/g, '-').replace(/\//g, '_');
+}
+
+// The SRI hash of every asset of the manifest as `<bits>-<normalizeDigest>`. Built on the first
+// request that needs it rather than at module evaluation, where SRI_HASH is not yet initialized.
+let MANIFEST_HASHES: Set<string> | undefined;
+function manifestHashes() {
+    if (MANIFEST_HASHES) return MANIFEST_HASHES;
+    MANIFEST_HASHES = new Set<string>();
+    for (const asset of UNIQUE_ASSETS) {
+        const sri = SRI_HASH.exec(String(asset.hash || ''));
+        if (sri) MANIFEST_HASHES.add(`${sri[1]}-${normalizeDigest(sri[2])}`);
+    }
+    return MANIFEST_HASHES;
 }
 
 // Writes a fetched response into the cache in the background while the page consumes it.
