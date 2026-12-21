@@ -16,7 +16,12 @@ namespace Bit.Bsqlite.Demo.Server.Services;
 /// </summary>
 public static class BsqliteSearchIndex
 {
-    private sealed record Entry(string Kind, string Title, string? Context, string Tool, string Body, string Boosted, int Weight = ReferenceWeight)
+    /// <param name="Boosted">Words that rank the entry above its prose, and are quoted as its snippet when nothing else matched.</param>
+    /// <param name="Aliases">
+    /// Words that rank the entry as <paramref name="Boosted"/> words do but are never quoted: a list of the ways a
+    /// question is asked reads as nothing, and a hit found only by them shows its prose instead.
+    /// </param>
+    private sealed record Entry(string Kind, string Title, string? Context, string Tool, string Body, string Boosted, int Weight = ReferenceWeight, string Aliases = "")
     {
         /// <summary>
         /// The title split into words, camel-case humps included, so "AllowNonPersistentFallback" is found
@@ -98,8 +103,8 @@ public static class BsqliteSearchIndex
     /// <summary>
     /// The words a caller uses for what a section is about without the section using them: someone who asks
     /// what happens "when OPFS is not available" or "is missing" is asking for the storage guide's "Selection",
-    /// whose prose says "fallback" and "cannot be reached" instead. They are searched as the section's boosted
-    /// words, so they rank it where its heading would.
+    /// whose prose says "fallback" and "cannot be reached" instead. They are searched as the section's aliases,
+    /// so they rank it where its heading would without ever being quoted as its snippet.
     /// </summary>
     private static readonly Dictionary<(string Document, string Heading), string> _synonyms = new()
     {
@@ -260,7 +265,7 @@ public static class BsqliteSearchIndex
     {
         var entries = _entries.Value;
 
-        bool Mentions(Entry entry, string stem) => Count(entry.Title, stem) + Count(entry.Boosted, stem) + Count(entry.Body, stem) > 0;
+        bool Mentions(Entry entry, string stem) => Count(entry.Title, stem) + Count(entry.Boosted, stem) + Count(entry.Aliases, stem) + Count(entry.Body, stem) > 0;
 
         var common = stems.Where(stem => entries.Count(entry => Mentions(entry, stem)) * 4 > entries.Length).ToHashSet(StringComparer.Ordinal);
 
@@ -277,7 +282,7 @@ public static class BsqliteSearchIndex
         {
             var isTitleWord = IsTitleWord(entry, stem);
             var inTitle = isTitleWord ? 0 : Count(entry.Title, stem);
-            var inBoosted = Count(entry.Boosted, stem);
+            var inBoosted = Count(entry.Boosted, stem) + Count(entry.Aliases, stem);
             var inBody = Count(entry.Body, stem);
 
             if (isTitleWord is false && inTitle + inBoosted + inBody == 0) continue;
@@ -360,7 +365,8 @@ public static class BsqliteSearchIndex
 
     /// <summary>
     /// The text that shows why an entry was found: its prose, or - when only its boosted words matched, as
-    /// a member found by its type is - those words, so the snippet never reads as a hit for nothing.
+    /// a member found by its type is - those words, so the snippet never reads as a hit for nothing. Its
+    /// aliases are never quoted: found only by them, an entry shows the start of its prose.
     /// </summary>
     private static string Snippet(Entry entry, string[] stems)
     {
@@ -490,8 +496,8 @@ public static class BsqliteSearchIndex
 
                 entries.Add(new Entry(document.Kind == "Package" ? "Package section" : "Guide section", section.Heading,
                     section.Parent is null ? document.Name : $"{document.Name} > {section.Parent}",
-                    $"GetBsqliteDocument(name: \"{document.Name}\", section: \"{section.Key}\")", body,
-                    _synonyms.GetValueOrDefault((document.Name, section.Heading)) ?? string.Empty));
+                    $"GetBsqliteDocument(name: \"{document.Name}\", section: \"{section.Key}\")", body, string.Empty,
+                    Aliases: _synonyms.GetValueOrDefault((document.Name, section.Heading)) ?? string.Empty));
             }
         }
 
@@ -551,10 +557,12 @@ public static class BsqliteSearchIndex
             "which backends are registered, available and persistent, the preference order, AllowNonPersistentFallback, the " +
             "migration mode and an existing sticky binding; reports the backend chosen, every candidate's status and why, " +
             "the binding before and after, any automatic migration, and what the library logged.",
+            "plan predict simulate selection fallback binding sticky migration migrate unavailable which backend chosen",
             // "available" and "missing" are how the question it answers is asked - "when OPFS is not available",
             // "when OPFS is missing" - and neither starts a word of "unavailable"; the question names the backends
-            // it is choosing between, which the description leaves to the caller.
-            "plan predict simulate selection fallback binding sticky migration migrate unavailable available missing which backend chosen opfs indexeddb"));
+            // it is choosing between, which the description leaves to the caller. Aliases, so a hit found by them
+            // quotes the description rather than this list.
+            Aliases: "available missing opfs indexeddb"));
 
         entries.Add(new Entry("SQL check", "Check SQL against the guards", null,
             "CheckBsqliteSql()",

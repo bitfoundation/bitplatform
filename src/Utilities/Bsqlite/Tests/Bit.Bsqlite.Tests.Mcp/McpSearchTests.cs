@@ -115,6 +115,27 @@ public partial class McpSearchTests
     }
 
     [TestMethod]
+    public async Task A_hit_found_only_by_its_aliases_quotes_its_prose_not_them()
+    {
+        // The words a question is asked in rank Selection and the storage lab, but quoted as their snippet they
+        // read as a list of keywords ("...available unavailable missing absent which backend chosen") rather than
+        // a reason to make the follow-up call.
+        foreach (var query in new[] { "missing", "absent" })
+        {
+            var result = await McpCall.StructuredAsync<BsqliteSearchResultDto>("SearchBsqlite", new() { ["query"] = query, ["limit"] = 50 });
+            var titles = $"'{query}': {string.Join(" | ", result.Hits.Select(hit => hit.Title))}";
+
+            var selection = result.Hits.FirstOrDefault(hit => hit.Title == "Selection");
+            Assert.IsNotNull(selection, titles);
+            Assert.DoesNotContain("absent", selection.Snippet);
+            Assert.DoesNotContain("fall back prefer", selection.Snippet);
+
+            var lab = result.Hits.FirstOrDefault(hit => hit.Tool == "PlanBsqliteStorageSelection()");
+            if (lab is not null) Assert.DoesNotContain("missing which", lab.Snippet);
+        }
+    }
+
+    [TestMethod]
     public async Task A_section_is_searched_by_its_own_text_not_its_sub_sections()
     {
         // Read with its sub-sections, "First-party backends" was found for "keep" through the File system section's
