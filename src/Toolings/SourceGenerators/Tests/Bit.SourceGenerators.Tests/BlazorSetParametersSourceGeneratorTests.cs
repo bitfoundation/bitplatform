@@ -967,6 +967,42 @@ public class BlazorSetParametersSourceGeneratorTests
     }
 
     [TestMethod]
+    public async Task Override_of_a_DynamicallyAccessedMembers_parameter_is_left_to_Blazor()
+    {
+        var run = Run("""
+            using System.Diagnostics.CodeAnalysis;
+
+            namespace TestApp.Components
+            {
+                public abstract class RoutedBase : ComponentBase
+                {
+                    [Parameter, DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] public virtual Type? Layout { get; set; }
+                    [Parameter] public virtual string? Title { get; set; }
+                }
+
+                public abstract class RoutedMiddle : RoutedBase
+                {
+                    public override Type? Layout { get => base.Layout; }
+                }
+
+                public partial class Routed : RoutedMiddle
+                {
+                    [Parameter] public override Type? Layout { get; set; }
+                    [Parameter] public override string? Title { get; set; }
+
+                    protected override void BuildRenderTree(RenderTreeBuilder builder) => builder.AddContent(0, $"{Layout?.Name}|{Title}");
+                }
+            }
+            """).AssertSucceeded();
+
+        var source = run.Source("Routed");
+        StringAssert.Contains(source, "case \"Title\":");
+        Assert.DoesNotContain("case \"Layout\":", source);
+
+        Assert.AreEqual("Int32|t", await RenderAsync(run, "TestApp.Components.Routed", new() { ["Layout"] = typeof(int), ["Title"] = "t" }));
+    }
+
+    [TestMethod]
     public async Task Parameters_named_like_the_generated_codes_locals_are_assigned()
     {
         var run = Run("""
