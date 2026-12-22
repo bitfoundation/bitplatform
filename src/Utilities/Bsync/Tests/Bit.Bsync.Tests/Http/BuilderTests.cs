@@ -154,6 +154,23 @@ public sealed class BuilderTests
         CollectionAssert.AreEqual(new[] { "storage", "first", "second", "configure" }, calls);
     }
 
+    [TestMethod(DisplayName = "C4: an uncoordinated collection's own wait accepts a revision naming the collection's registered name")]
+    public async Task OwnWaitAcceptsTheRegisteredName()
+    {
+        var services = new ServiceCollection();
+        services.AddBitBsyncServices(b => b
+            .UseHttp(new Uri("http://localhost/"))
+            .UseStorage(new RecordingStorage([]))
+            .AddCollection<Note>("notes", NoteJsonContext.Default, configure: options => options with { StartReplication = false }));
+        await using var provider = services.BuildServiceProvider();
+        var session = provider.GetRequiredService<BsyncSession<Note>>();
+
+        var own = await session.SyncAsync("alice", BsyncGoal.Accepted("notes", "doc", 1), TimeSpan.Zero);
+
+        Assert.IsFalse(own.Reached);
+        await Assert.ThrowsExactlyAsync<ArgumentException>(() => session.SyncAsync("alice", BsyncGoal.Accepted("orders", "doc", 1), TimeSpan.Zero));
+    }
+
     [TestMethod(DisplayName = "The in-memory storage reports its limits without creating a phantom scope in its feed states")]
     public async Task InMemoryLimitsCreateNoScope()
     {

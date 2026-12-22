@@ -155,8 +155,15 @@ side) the user saw and, checked atomically in the store transform, refuse with `
 decision, revert or other save replaced it; the server's acceptance of the replica's own edit keeps its timestamp, so saves
 chain on their receipts. The check relies on every other server state carrying a new origin timestamp, including content an
 authority publishes itself (the reference authorities stamp one when published content changes): a server state that changed
-content under the timestamp the editor read cannot be told from that revision. Components reach the same check through `IBsyncCollection.SaveAsync(document, expected)`, which
-returns `Conflict` instead of throwing. The unconditional overloads keep last-writer-wins on the local replica. The default `Defer` adopts the server state and
+content under the timestamp the editor read cannot be told from that revision. `BsyncHlcTimestamp.MinValue` as the expected
+revision means "no live document": it creates over nothing, a tombstone or a record hidden after a reset (what the
+collection's reads return as absent), and any other value matches only a live document. One background step renews the
+timestamp of the replica's own edit: a `clock-skew` rejection restamps it (ADR-017), so a save chained on that edit's
+receipt is refused and the editor reads the document again. Components reach the same checks through
+`IBsyncCollection.SaveAsync(document, expected)` and `IBsyncCollection.ResolveConflictAsync(id, resolved, expectedServer)`
+(which `BsyncIssueItem.ResolveAsync` uses with the server timestamp the issue was listed with), which return `Conflict`
+instead of throwing; `BsyncWriteResult.LocalRevision` names the local revision a write created, for `BsyncGoal.Accepted`.
+The unconditional overloads keep last-writer-wins on the local replica. The default `Defer` adopts the server state and
 keeps the local change durably as a conflict until the app resolves or discards it. Alternatives: `ClientWins`,
 `ServerWins`, `LastWriteWins`, delegate, and `BsyncThreeWayMergeConflictHandler` (field-level JSON merge; sets and counters
 only when declared). Delete versus update is an ordinary conflict; server rejections are parked, not conflicts.
@@ -199,7 +206,8 @@ without the replica knowing; a missed flag counts a counter's increment twice, a
 decides a resend with its own receipts, but not an older mark nor a change already parked), or when the replica pulled a deletion of it
 meanwhile at or below the last pull's retention horizon (a live state is no reason: the server answers with a conflict). The server could not tell the resend
 from a new document and would bring back a document deleted and purged since, so the record is parked with `outcome-unknown`;
-`RetryRejectedAsync` re-creates it deliberately, `RevertAsync` discards it. The engine resends such a create only after a pull answered after
+`RetryRejectedAsync` re-creates it deliberately, `RevertAsync` discards it; a later local edit or deletion is stored but keeps the record
+parked (an edit is no such decision, and a restore must not carry it as an ordinary sent change). The engine resends such a create only after a pull answered after
 the lost attempt: `SyncAsync` pulls first, and a `PushAsync` with one pulls once before it (as it does, once, for a replica that
 never pulled and has pending work: a later pull from the start would claim it holds nothing and miss removals of what it
 pushed, protocol section 3.2). Work imported into another store counts as sent
@@ -250,10 +258,15 @@ elects the tab that writes and replicates, and the others read a read-only repli
 speculative BlazeDb transaction on its replica (BlazeDb ADR-026) while the follower holds the database's gate, so no read
 sees it and no reload or takeover replaces the replica meanwhile; the touched rows (one change set for the store's open
 and the write) are taken before the rollback and applied by the writer in one transaction only if each is still as the
-follower read it, which keeps the write atomic and isolated across tabs (I03). A follower reloads after each change it
+follower read it, which keeps the write atomic and isolated across tabs (I03). A forwarded write is never applied after
+the follower gave up on it, nor reported failed and applied later: each request carries a deadline on the clock the tabs
+share, the writer refuses one it takes up after it before changing anything and otherwise tells the follower it accepted
+it, the follower waits for an accepted request's answer for as long as the writer holds the lock, and the writer records
+the ids of the requests it applies in the same transaction, so a follower that takes the lock over from a writer that
+never answered reads from the database whether its write landed. A follower reloads after each change it
 hears of, and BlazeDb replays only the log records appended since (BlazeDb ADR-025), rebuilding from the snapshot only
-after a checkpoint, so neither a write nor a catch-up copies the database. A rollback that fails to undo a speculative write
-marks the replica stale, so the next read reloads it instead of seeing rows the writer never wrote. Earlier, each follower write exported the
+after a checkpoint, so neither a write nor a catch-up copies the database. A speculative write that fails, or whose rollback fails to undo a
+speculative write, marks the replica stale, so the next read reloads it instead of seeing rows the writer never wrote. Earlier, each follower write exported the
 replica into a private in-memory database and each reload rebuilt the whole replica.
 
 ### ADR-051: A smaller core, with attachments and offline orchestration as packages
@@ -356,7 +369,9 @@ The feed row is locked (`UPDLOCK, HOLDLOCK`) for the push (ADR-005). Write APIs 
 Core `SaveChanges` and a feed append commit together. `IBsyncWriteHandler<T>` runs in the transaction after protocol
 checks and returns `Accept(canonical)`, `Conflict`, `Reject` (receipt kept) or `RetryLater` (no receipt); it must not
 commit or do network I/O and never runs for replays. `IBsyncPublisher<T>` adds server-originated changes under the same
-lock. Shared writable documents live once in a group scope. After a restore call `BeginNewEpochAsync(versionFloor)`.
+lock; called by a write handler in the push's transaction and feed, it takes its versions from the push, which writes the
+feed's sequence once at the end, and it refuses the push's own documents (decided from the state the push loaded). A
+publisher never keeps a supplied `UpdatedAt` further ahead than `MaxClockSkew`, so its clock cannot be dragged forward. Shared writable documents live once in a group scope. After a restore call `BeginNewEpochAsync(versionFloor)`.
 Pushes are set-based (ADR-042); commit polling reads only feeds whose `rowversion` changed. **Status:** Accepted;
 verified on SQL Server 2025 LocalDB.
 
@@ -510,7 +525,9 @@ copies without global deletion. No database credentials or client secrets in Web
 documents. Every route fails closed (A1): `ResolveScope` is required, anonymous callers get 401 unless the application sets
 `AllowAnonymous`, and a scope shared by every caller (`SharedScope`) is logged at startup. Blob routes answer with
 `nosniff` and attachment downloads, and can require `Bsync-Protocol` so browsers always preflight (A12); a scope holds a
-bounded number of unfinished uploads and bytes in them (`MaxPartialUploadsPerScope`, `MaxPartialBytesPerScope`, B9). The
+bounded number of unfinished uploads and bytes in them (`MaxPartialUploadsPerScope`, `MaxPartialBytesPerScope`, B9): an
+append starts an upload when the store holds none for it, whatever offset it claims, and a store creates one only at
+offset 0 (`IBsyncBlobStore.AppendAsync`). The
 operator API refuses to serve unless an operator policy guards it and nothing allows anonymous callers on it (O2).
 **Status:** Accepted.
 
@@ -620,7 +637,9 @@ pointer atomically, so an incomplete candidate never replaces a complete revisio
 a running byte total and an LRU index of unpinned entries in the same atomic metadata write as each entry, so a
 reservation does not scan the cache; bytes outside any entry are re-measured on an interval and before any refusal.
 Over encrypted or chunked stores every reservation measures every entry. Reconciliation removes import staging left
-idle for an hour (B6). **Status:** Accepted; implementation in progress.
+idle for an hour (B6). The full reconciliation runs when `BsyncAttachments` opens the cache; its periodic maintenance
+then reconciles one bounded page of entries per call (at most 64, within a quarter of its budget), continuing where the
+previous call stopped, and writes only entries that changed, so it can run after each sync. **Status:** Accepted; implementation in progress.
 
 ### ADR-022: Recoverable workflows, command identity and controlled publication
 
@@ -688,7 +707,10 @@ notifications (P15). Its write base is bound to the returned snapshot: a documen
 version that instance was read at, so a later read (a list refresh, a count) never moves an open editor's base, and a save
 that conflicted keeps the instance on that version (saving it again conflicts again). Other instances (copies, form models)
 and `DeleteAsync` use the version last returned for the id; reads that return no document (counts, item status, a live
-query's probes) never move it. Editors that work on copies save conditionally: `IBsyncCollection.SaveAsync(document,
+query's probes) never move it. After a write of the id conflicted, copies and deletes have no base until a read returns the
+id again (they conflict again), so a delete never falls back to a version no read showed. Each write is stamped after the
+clock observed the timestamp of the state it replaces (protocol section 2.3), and a successful write reports the stored
+document's `UpdatedAt`. Editors that work on copies save conditionally: `IBsyncCollection.SaveAsync(document,
 expected)` takes the `UpdatedAt` of the revision the edit was made on and returns `Conflict` when the document changed since,
 on every host (the local replica checks it atomically with its commit through `WriteAsync(document, expected)`; the server
 collection compares the stored document and bases the write on its version). `BsyncWriteResult.UpdatedAt` carries the
@@ -763,7 +785,11 @@ secure-storage accessors as delegates instead of depending on MAUI Essentials, s
 own Keychain or Keystore access. Long Android transfers run as WorkManager long-running work in a `dataSync`
 foreground service rather than a hand-written service, so retries, constraints and uniqueness stay WorkManager's. A
 locked device is a deferral everywhere: the key provider reports unavailable, the runtime returns `KeyUnavailable`, and
-the schedulers retry. Support tier: Build-only until device runs (E6, R7). **Status:** Accepted (E4).
+the schedulers retry. The inbox's drain hashes and imports a download outside the inbox's metadata lock (a drain lock of
+its own keeps other drains and `ForgetAsync` waiting), because the iOS download callback must move its temporary file
+within seconds and waits for that lock; a download larger than the account's cache can hold is recorded as `too-large`
+and retried once the cache can hold it, and a cache full of protected content defers one download without stopping the
+others. Support tier: Build-only until device runs (E6, R7). **Status:** Accepted (E4).
 
 ---
 
@@ -922,7 +948,7 @@ Passing a finite suite is evidence, not proof.
 
 ### Public API baselines
 
-1. Baselines live in `src/Tests/api/*.txt` and are checked by `PublicApiTests`; any public surface change fails it.
+1. Baselines live in `src/Utilities/Bsync/Tests/api/*.txt` and are checked by `PublicApiTests`; any public surface change fails it.
    Signatures include nullable reference annotations (`string?`) and the attributes that are part of the contract
    (`Obsolete`, `Experimental`, `RequiresUnreferencedCode`, `RequiresDynamicCode`, `EditorBrowsable`, `Flags`,
    `AttributeUsage`, ...), so changing one of those fails it too.
@@ -930,7 +956,7 @@ Passing a finite suite is evidence, not proof.
    that the package's target frameworks expose compatible APIs. No version has shipped yet, so there is no baseline
    version; set `PackageValidationBaselineVersion` to the first shipped version once there is one.
 3. After review, regenerate on purpose with
-   `BSYNC_UPDATE_API=1 dotnet test src/Tests/Bit.Bsync.Tests --filter PublicApiTests` and review the diff.
+   `BSYNC_UPDATE_API=1 dotnet test src/Utilities/Bsync/Tests/Bit.Bsync.Tests --filter PublicApiTests` and review the diff.
 4. Record every non-additive change with a migration path in the [CHANGELOG](history.md).
 
 ### Release rules

@@ -16,8 +16,8 @@ public sealed class BsyncBlobEndpointOptions
     /// <summary>
     /// Refuses blob requests without <c>Bsync-Protocol: 1</c> with <c>400 invalid-request</c> (A12). The custom header
     /// makes every browser call CORS-preflighted, so cross-site pages cannot start uploads or probe for content with the
-    /// user's cookies. Clients from 0.6.0 send it; earlier clients do not, so the default is <see langword="false"/> until
-    /// they are retired. Plain reads (<c>GET {sha256}</c> without <c>proxy=1</c>) are exempt because they may redirect to
+    /// user's cookies. Clients of this release or later send it; clients of earlier releases do not, so the default is
+    /// <see langword="false"/> until they are retired. Plain reads (<c>GET {sha256}</c> without <c>proxy=1</c>) are exempt because they may redirect to
     /// an object store, which would then have to allow the header in its CORS rules; use download tickets to cover reads.
     /// A header with another value is always refused with <c>upgrade-required</c>.
     /// </summary>

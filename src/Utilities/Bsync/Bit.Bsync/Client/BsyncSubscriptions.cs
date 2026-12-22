@@ -19,12 +19,12 @@
 public class BsyncSubscriptions
 {
     /// <summary>
-    /// The most distinct subscriptions a collection's replica may hold (<see cref="Current"/>). Each pull names the
+    /// The most distinct subscriptions a collection's replica may hold (<see cref="Current"/>): 256. Each pull names the
     /// subscription it pulls and, as <see cref="BsyncPullRequest.Also"/>, the others the replica holds; a pull that leaves a
     /// dropped subscription names all of them, and the server refuses a pull whose <c>also</c> names more than 256 (protocol
     /// section 8). <see cref="Subscribe"/> and <see cref="Set"/> refuse more at once instead of failing every later sync.
     /// </summary>
-    public const int MaxSubscriptions = 256;
+    public static int MaxSubscriptions { get; } = 256;
 
     private const string Unbound = "";
 
@@ -52,8 +52,11 @@ public class BsyncSubscriptions
     }
 
     /// <summary>
-    /// Subscriptions the server refused (the caller may not hold them, or no longer may). They are not pulled again until
-    /// subscribed again; a refused subscription the replica held is evicted through a reset of the replica.
+    /// Subscriptions the server refused (the caller may not hold them, or no longer may), and subscriptions the replica could
+    /// not hold: added while the subscriptions it holds were not known yet (no replica open, or before its first pull after
+    /// a restart) and found beyond <see cref="MaxSubscriptions"/> at the next sync, the latest additions first. They are not
+    /// pulled again until subscribed again (which then refuses at once while the replica is full); a refused subscription the
+    /// replica held is evicted through a reset of the replica.
     /// </summary>
     public IReadOnlyList<BsyncSubscription> Refused
     {
@@ -108,7 +111,7 @@ public class BsyncSubscriptions
         lock (_gate)
         {
             var pending = Of(key);
-            if (add && pending.Desired(null) is { Count: >= MaxSubscriptions } desired && !desired.Contains(subscription))
+            if (add && pending.Desired(null) is var desired && desired.Count >= MaxSubscriptions && !desired.Contains(subscription))
             {
                 throw new InvalidOperationException($"A collection's replica holds at most {MaxSubscriptions} subscriptions; unsubscribe one first.");
             }
@@ -141,6 +144,9 @@ public class BsyncSubscriptions
                 pending.Adopt(unbound);
             }
 
+            // Additions checked against a set the replica was not known to hold (Held is empty until the first pull of a
+            // replica) may not fit: the latest are refused rather than failing every pull, which would block uploads too.
+            pending.RefuseOverflow(held);
             return pending.Desired(held);
         }
     }
@@ -218,6 +224,26 @@ public class BsyncSubscriptions
         {
             IEnumerable<BsyncSubscription> desired = _replace ?? held ?? Held;
             return [.. desired.Concat(_adds).Except(_removes).Except(Refused).Distinct()];
+        }
+
+        /// <summary>Refuses the latest additions that make the replica hold more than <see cref="MaxSubscriptions"/>.</summary>
+        public void RefuseOverflow(IReadOnlyList<BsyncSubscription> held)
+        {
+            var excess = Desired(held).Count - MaxSubscriptions;
+            if (excess <= 0)
+            {
+                return;
+            }
+
+            // Only an addition outside the base set leaves the desired set when refused; one the base holds would be evicted.
+            var kept = (_replace ?? held).ToHashSet();
+            for (var i = _adds.Count - 1; i >= 0 && excess > 0; i--)
+            {
+                if (!kept.Contains(_adds[i]) && !_removes.Contains(_adds[i]) && Refused.Add(_adds[i]))
+                {
+                    excess--;
+                }
+            }
         }
 
         // Both return whether the pending state changed.

@@ -9,7 +9,8 @@ namespace Bit.Bsync;
 /// </summary>
 /// <remarks>
 /// Close every engine and store that uses the file before calling <see cref="RebuildAsync(string, CancellationToken)"/>. The damaged file is
-/// never deleted: it is renamed so it can be inspected or sent for support.
+/// never deleted: it is renamed so it can be inspected or sent for support. A rebuild that fails or is cancelled before the
+/// new database is complete leaves the file as it was, so it can simply run again.
 /// </remarks>
 public static class BsyncSqliteStoreRecovery
 {
@@ -65,34 +66,136 @@ public static class BsyncSqliteStoreRecovery
     }
 
     /// <summary>
-    /// Moves the database (with its WAL and shared-memory files) aside, creates a new empty database in its place,
-    /// and copies into it every record with unsynchronized local changes or a kept conflict that can still be read,
-    /// with its pending operation unchanged (same operation id, so a resend is replayed, never applied twice).
+    /// Copies every record with unsynchronized local changes or a kept conflict that can still be read into a new empty
+    /// database, with its pending operation unchanged (same operation id, so a resend is replayed, never applied twice),
+    /// then moves the database (with its WAL and shared-memory files) aside and the new one into its place.
     /// </summary>
     /// <remarks>
     /// The new database has a new replica id and incarnation; derive the clock node from it as usual. Each collection
     /// restarts from the beginning of the server feed in a new generation, so records the server no longer has are
-    /// hidden after the first complete sync (protocol §6.1). Clean records are not copied; the server has them.
+    /// hidden after the first complete sync (protocol §6.1). Clean records are not copied; the server has them. The new
+    /// database is built next to the file and moved into place only once it is committed; until then a failure or
+    /// <paramref name="cancellationToken"/> leaves the file untouched. Once the file is being moved aside the rebuild
+    /// is no longer cancelled, and if the new database cannot take its place the file is moved back.
     /// </remarks>
+    /// <exception cref="FileNotFoundException">There is no file at <paramref name="dataSource"/>.</exception>
     /// <exception cref="IOException">The file is still in use.</exception>
     private static async Task<BsyncSqliteRebuildReport> RebuildCoreAsync(string dataSource, byte[]? key, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrEmpty(dataSource);
-        BsyncSqliteStorePool.Release(dataSource);
-        var damaged = $"{dataSource}.damaged-{DateTime.UtcNow.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture)}-{BsyncSqliteSchema.NewId()[..8]}";
-        File.Move(dataSource, damaged);
-        foreach (var suffix in new[] { "-wal", "-shm" })
+        if (!File.Exists(dataSource))
         {
-            if (File.Exists(dataSource + suffix))
-            {
-                File.Move(dataSource + suffix, damaged + suffix);
-            }
+            throw new FileNotFoundException("There is no database file to rebuild.", dataSource);
         }
 
-        var salvage = await SalvageAsync(damaged, key, cancellationToken).ConfigureAwait(false);
+        BsyncSqliteStorePool.Release(dataSource);
+        var salvage = await SalvageAsync(dataSource, key, cancellationToken).ConfigureAwait(false);
 
-        await using var connection = await BsyncSqliteStorePool.OpenAsync(dataSource, key, cancellationToken).ConfigureAwait(false);
-        await BsyncSqliteSchema.EnsureAsync(connection, walJournal: true, sharedDatabase: false, static message => new BsyncSqliteStoreSchemaException(message), cancellationToken).ConfigureAwait(false);
+        var suffix = $"{DateTime.UtcNow.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture)}-{BsyncSqliteSchema.NewId()[..8]}";
+        var rebuilt = $"{dataSource}.rebuild-{suffix}";
+        try
+        {
+            await BuildAsync(rebuilt, key, salvage, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            BsyncSqliteStorePool.Release(rebuilt);
+            Delete(rebuilt);
+            throw;
+        }
+
+        // The point of no return: no cancellation from here on. Whatever fails puts the file back where it was.
+        var damaged = $"{dataSource}.damaged-{suffix}";
+        try
+        {
+            Move(dataSource, damaged);
+        }
+        catch
+        {
+            MoveBack(damaged, dataSource);
+            Delete(rebuilt);
+            throw;
+        }
+
+        try
+        {
+            Move(rebuilt, dataSource);
+        }
+        catch
+        {
+            MoveBack(dataSource, rebuilt);
+            MoveBack(damaged, dataSource);
+            throw;
+        }
+
+        return new BsyncSqliteRebuildReport(damaged, salvage.Rows.Count, salvage.Error, salvage.Discarded);
+    }
+
+    private static readonly string[] DatabaseFiles = ["", "-wal", "-shm"];
+
+    /// <summary>Moves a closed database with its WAL and shared-memory files, each that exists.</summary>
+    private static void Move(string from, string to)
+    {
+        foreach (var suffix in DatabaseFiles)
+        {
+            if (File.Exists(from + suffix))
+            {
+                File.Move(from + suffix, to + suffix);
+            }
+        }
+    }
+
+    /// <summary>Undoes part of a <see cref="Move"/>: each file at <paramref name="at"/> goes back where nothing took its place.</summary>
+    private static void MoveBack(string at, string to)
+    {
+        foreach (var suffix in DatabaseFiles)
+        {
+            try
+            {
+                if (File.Exists(at + suffix) && !File.Exists(to + suffix))
+                {
+                    File.Move(at + suffix, to + suffix);
+                }
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                // The move's own exception is the one to report.
+            }
+        }
+    }
+
+    /// <summary>Deletes an unfinished new database; one left behind is never read.</summary>
+    private static void Delete(string path)
+    {
+        foreach (var suffix in DatabaseFiles)
+        {
+            try
+            {
+                File.Delete(path + suffix);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+    }
+
+    /// <summary>Creates the new database at <paramref name="path"/> with the salvaged rows, commits it and closes it.</summary>
+    private static async Task BuildAsync(string path, byte[]? key, Salvage salvage, CancellationToken cancellationToken)
+    {
+        await using (var connection = await BsyncSqliteStorePool.OpenAsync(path, key, cancellationToken).ConfigureAwait(false))
+        {
+            await BsyncSqliteSchema.EnsureAsync(connection, walJournal: true, sharedDatabase: false, static message => new BsyncSqliteStoreSchemaException(message), cancellationToken).ConfigureAwait(false);
+            await CopyAsync(connection, salvage, cancellationToken).ConfigureAwait(false);
+
+            // Everything in the main file, so the database moves as one file.
+            await BsyncSqliteSchema.ExecuteAsync(connection, null, "PRAGMA wal_checkpoint(TRUNCATE)", CancellationToken.None).ConfigureAwait(false);
+        }
+
+        BsyncSqliteStorePool.Release(path);
+    }
+
+    private static async Task CopyAsync(SqliteConnection connection, Salvage salvage, CancellationToken cancellationToken)
+    {
         await using var transaction = connection.BeginTransaction(deferred: false);
         foreach (var row in salvage.Rows)
         {
@@ -149,8 +252,8 @@ public static class BsyncSqliteStoreRecovery
             }
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         transaction.Commit();
-        return new BsyncSqliteRebuildReport(damaged, salvage.Rows.Count, salvage.Error, salvage.Discarded);
     }
 
     // Generations: each collection's generation in the damaged file, or null when its metadata could not be read.
@@ -161,40 +264,95 @@ public static class BsyncSqliteStoreRecovery
         "current", "base", "pending_payload", "observed", "conflict_server", "conflict_local", "conflict_base", "conflict_earlier",
     };
 
-    /// <summary>A readable row can still hold damaged bytes; copy it only if it is self-consistent.</summary>
+    /// <summary>The integer columns; every other column but <c>id_key</c> (a blob) holds text.</summary>
+    private static readonly HashSet<string> IntegerColumns = new(StringComparer.Ordinal)
+    {
+        "deleted", "base_version", "is_dirty", "local_revision", "pending_revision", "pending_base_version", "rejection_revision",
+        "observed_version", "generation", "missing", "conflict_server_version", "pending_group_size", "base_same",
+        "sent_generation", "confirmed_revision",
+    };
+
+    /// <summary>The columns declared NOT NULL.</summary>
+    private static readonly HashSet<string> RequiredColumns = new(StringComparer.Ordinal)
+    {
+        "collection", "id", "id_key", "current", "updated_at", "deleted", "is_dirty", "local_revision", "generation", "missing", "base_same",
+    };
+
+    /// <summary>
+    /// A readable row can still hold damaged bytes; copy it only if it is self-consistent: every column holds its type (or
+    /// NULL where it may), every value the store parses parses, and the columns read together are there together. A row
+    /// copied otherwise would fail every read of it in the new database (every push reads the pending records).
+    /// </summary>
     private static bool IsIntact(string[] columns, object[] row)
     {
+        var values = new Dictionary<string, object>(columns.Length, StringComparer.Ordinal);
+        for (var i = 0; i < columns.Length; i++)
+        {
+            var (name, value) = (columns[i], row[i]);
+            var typed = value is DBNull
+                ? !RequiredColumns.Contains(name)
+                : name == "id_key" ? value is byte[]
+                : IntegerColumns.Contains(name) ? value is long
+                : value is string;
+            if (!typed)
+            {
+                return false;
+            }
+
+            if (value is not DBNull)
+            {
+                values[name] = value;
+            }
+        }
+
+        bool Has(string name) => values.ContainsKey(name);
         try
         {
-            string? id = null;
-            byte[]? idKey = null;
-            for (var i = 0; i < columns.Length; i++)
+            var id = (string)values["id"];
+            if (((string)values["collection"]).Length == 0 || !BsyncIds.IsValid(id) || !System.Text.Encoding.BigEndianUnicode.GetBytes(id).AsSpan().SequenceEqual((byte[])values["id_key"]))
             {
-                switch (columns[i], row[i])
-                {
-                    case ("id", string text):
-                        id = text;
-                        break;
-                    case ("id_key", byte[] key):
-                        idKey = key;
-                        break;
-                    case ("updated_at", string stamp):
-                        _ = BsyncHlcTimestamp.Parse(stamp);
-                        break;
-                    case ("updated_at", _):
-                        return false;
-                    case (var name, string json) when JsonColumns.Contains(name):
-                        using (System.Text.Json.JsonDocument.Parse(json))
-                        {
-                        }
+                return false;
+            }
 
-                        break;
+            _ = BsyncHlcTimestamp.Parse((string)values["updated_at"]);
+            // Documents are JSON objects; the earlier conflicts' local changes an array of them.
+            foreach (var name in JsonColumns)
+            {
+                if (values.GetValueOrDefault(name) is string json)
+                {
+                    using var document = System.Text.Json.JsonDocument.Parse(json);
+                    var root = document.RootElement;
+                    if (name == "conflict_earlier"
+                        ? root.ValueKind != System.Text.Json.JsonValueKind.Array || root.EnumerateArray().Any(static element => element.ValueKind != System.Text.Json.JsonValueKind.Object)
+                        : root.ValueKind != System.Text.Json.JsonValueKind.Object)
+                    {
+                        return false;
+                    }
                 }
             }
 
-            return id is not null && idKey is not null && BsyncIds.IsValid(id) && System.Text.Encoding.BigEndianUnicode.GetBytes(id).AsSpan().SequenceEqual(idKey);
+            if (values.GetValueOrDefault("group_members") is string members && System.Text.Json.JsonSerializer.Deserialize(members, BsyncSqliteJson.Default.StringArray) is null)
+            {
+                return false;
+            }
+
+            if (values.GetValueOrDefault("rejection_arguments") is string arguments)
+            {
+                _ = System.Text.Json.JsonSerializer.Deserialize(arguments, BsyncSqliteJson.Default.DictionaryStringString);
+            }
+
+            if (values.GetValueOrDefault("pending_group_size") is long size && size is < int.MinValue or > int.MaxValue)
+            {
+                return false;
+            }
+
+            // What the record reader reads together.
+            return (!Has("pending_id") || (Has("pending_revision") && Has("pending_payload")))
+                && (!Has("rejection_code") || Has("rejection_revision"))
+                && (!Has("conflict_local") || (Has("conflict_server") && Has("conflict_server_version")))
+                && (!Has("group_id") || Has("group_members"));
         }
-        catch (Exception error) when (error is FormatException or System.Text.Json.JsonException or ArgumentException)
+        catch (Exception error) when (error is FormatException or System.Text.Json.JsonException or ArgumentException or NotSupportedException)
         {
             return false;
         }

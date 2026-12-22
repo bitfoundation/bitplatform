@@ -1152,7 +1152,8 @@ public static class BsyncEndpoints
 
         using (document)
         {
-            if (!document.RootElement.TryGetProperty("collections", out var requested) || requested.ValueKind != JsonValueKind.Object)
+            if (document.RootElement.ValueKind != JsonValueKind.Object
+                || !document.RootElement.TryGetProperty("collections", out var requested) || requested.ValueKind != JsonValueKind.Object)
             {
                 await ProblemAsync(http, site, StatusCodes.Status400BadRequest, BsyncErrorCodes.InvalidRequest, $"The {kind} batch names no collections.");
                 return;

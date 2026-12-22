@@ -193,11 +193,11 @@ public sealed class BsyncEndpointOptions
     /// For collections with sync rules (C1, feature <c>hint-subscriptions</c>): a hint or page stream that names no
     /// subscriptions listens as if it named none of them (an empty list), so it wakes only on commits the server cannot
     /// attribute to a bucket, instead of on every commit of the caller's scope. A stream that names none tells its caller
-    /// when anyone in the scope wrote, though never what. Clients before 0.6.0 name none, and so does a 0.6.0 client before
-    /// its first pull and when its subscriptions exceed the protocol's limits (protocol §8): with this on they get almost no
-    /// hints for such collections and sync on their interval (I13). Turn it on once every client is 0.6.0 or later. While it
-    /// is off, the first hint stream of each collection with sync rules logs the warning <c>SyncHintsWithoutSubscriptions</c>
-    /// (event 6). Collections without sync rules are not affected. Default <see langword="false"/>.
+    /// when anyone in the scope wrote, though never what. Clients of earlier releases (before the feature) name none, and so
+    /// does a client of this release or later before its first pull and when its subscriptions exceed the protocol's limits
+    /// (protocol §8): with this on they get almost no hints for such collections and sync on their interval (I13). Turn it on
+    /// once every client is of this release or later. While it is off, the first hint stream of each collection with sync
+    /// rules logs the warning <c>SyncHintsWithoutSubscriptions</c> (event 6). Collections without sync rules are not affected. Default <see langword="false"/>.
     /// </summary>
     public bool RequireHintSubscriptions { get; init; }
 

@@ -49,6 +49,7 @@ record Bit.Bsync.BsyncIssueItem<TDocument> where TDocument : class, Bit.Bsync.IB
   Bit.Bsync.IBsyncCollection<TDocument> Collection { get; init; }
   System.Boolean Equals(Bit.Bsync.BsyncIssueItem<TDocument>? other)
   System.Threading.Tasks.Task<Bit.Bsync.BsyncWriteResult> ResolveAsync(TDocument resolved)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncWriteResult> ResolveAsync(TDocument resolved, Bit.Bsync.BsyncHlcTimestamp expectedServer)
   System.Threading.Tasks.Task<Bit.Bsync.BsyncWriteResult> RetryAsync()
   System.Threading.Tasks.Task<System.Boolean> DiscardAsync()
   System.Threading.Tasks.Task<System.Boolean> RevertAsync()
@@ -97,6 +98,7 @@ sealed class Bit.Bsync.BsyncServerSyncCollection<TDocument> : Bit.Bsync.IBsyncCo
   System.Threading.Tasks.Task<Bit.Bsync.BsyncIssuePage> GetIssuesAsync(System.Int32 offset = 0, System.Int32 limit = 100, System.Threading.CancellationToken cancellationToken = default)
   System.Threading.Tasks.Task<Bit.Bsync.BsyncItemStatus?> GetItemStatusAsync(System.String id, System.Threading.CancellationToken cancellationToken = default)
   System.Threading.Tasks.Task<Bit.Bsync.BsyncWriteResult> DeleteAsync(System.String id, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncWriteResult> ResolveConflictAsync(System.String id, TDocument resolved, Bit.Bsync.BsyncHlcTimestamp expectedServer, System.Threading.CancellationToken cancellationToken = default)
   System.Threading.Tasks.Task<Bit.Bsync.BsyncWriteResult> ResolveConflictAsync(System.String id, TDocument resolved, System.Threading.CancellationToken cancellationToken = default)
   System.Threading.Tasks.Task<Bit.Bsync.BsyncWriteResult> RetryAsync(System.String id, System.Threading.CancellationToken cancellationToken = default)
   System.Threading.Tasks.Task<Bit.Bsync.BsyncWriteResult> SaveAsync(TDocument document, Bit.Bsync.BsyncHlcTimestamp expected, System.Threading.CancellationToken cancellationToken = default)

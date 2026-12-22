@@ -432,6 +432,53 @@ public sealed class RecoveryTests(TestContext output) : IDisposable
         Assert.AreSequenceEqual(["a", "c"], (await rebuilt.QueryAsync()).Select(n => n.Id));
     }
 
+    [TestMethod(DisplayName = "I01: a cancelled rebuild leaves the file where it was, so the next rebuild keeps the local work")]
+    public async Task CancelledRebuildCanRunAgain()
+    {
+        var store = await _database.OpenAsync();
+        await store.UpdateAsync([new("n1", _ => new BsyncRecord<Note>(new Note { Id = "n1", Title = "mine" }, null, true) { LocalRevision = 1 })]);
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => BsyncSqliteStoreRecovery.RebuildAsync(_database.Path, cancelled.Token));
+
+        Assert.IsTrue(File.Exists(_database.Path));
+        Assert.IsEmpty(Directory.GetFiles(_database.Directory).Where(file => file.Contains(".damaged-", StringComparison.Ordinal) || file.Contains(".rebuild-", StringComparison.Ordinal)), "Nothing was moved aside or left behind.");
+        var report = await BsyncSqliteStoreRecovery.RebuildAsync(_database.Path);
+        Assert.AreEqual(1, report.SalvagedRecords);
+        Assert.AreEqual("mine", (await (await _database.OpenAsync()).GetAsync("n1"))!.Current.Title);
+    }
+
+    [TestMethod(DisplayName = "I01: a rebuild skips rows whose columns hold the wrong type, unreadable metadata or incomplete parts, so every read of the new database succeeds")]
+    public async Task RebuildSkipsRowsTheStoreCannotRead()
+    {
+        var store = await _database.OpenAsync();
+        string[] ids = ["a", "b", "c", "d", "e", "f", "g"];
+        await store.UpdateAsync(ids.Select(id => new BsyncRecordUpdate<Note>(id, _ => new BsyncRecord<Note>(new Note { Id = id, Title = id }, null, true) { LocalRevision = 1 })).ToList());
+        await using (var connection = new SqliteConnection($"Data Source={_database.Path};Pooling=False"))
+        {
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = """
+                UPDATE bs_records SET collection = X'6E6F746573' WHERE id = 'b';
+                UPDATE bs_records SET local_revision = 'abc' WHERE id = 'c';
+                UPDATE bs_records SET group_id = 'g', group_members = '[1' WHERE id = 'd';
+                UPDATE bs_records SET rejection_code = 'invalid', rejection_revision = 1, rejection_arguments = '{' WHERE id = 'e';
+                UPDATE bs_records SET pending_id = 'op', pending_revision = NULL, pending_payload = current WHERE id = 'f';
+                UPDATE bs_records SET current = '42' WHERE id = 'g';
+                """;
+            await command.ExecuteNonQueryAsync();
+        }
+
+        var report = await BsyncSqliteStoreRecovery.RebuildAsync(_database.Path);
+
+        Assert.AreEqual((1, 6), (report.SalvagedRecords, report.DiscardedRecords));
+        var rebuilt = await _database.OpenAsync();
+        Assert.AreSequenceEqual(["a"], (await rebuilt.GetPendingAsync(100)).Select(r => r.Current.Id));
+        Assert.IsEmpty(await rebuilt.GetRejectedAsync(100));
+        Assert.AreSequenceEqual(["a"], (await rebuilt.QueryAsync()).Select(n => n.Id));
+    }
+
     private async Task CheckpointAsync()
     {
         await using var connection = new SqliteConnection($"Data Source={_database.Path};Pooling=False");

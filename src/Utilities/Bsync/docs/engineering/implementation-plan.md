@@ -239,7 +239,7 @@ Carried forward from the previous plans; still open.
 ## 11. Rules for implementation
 
 1. Every change names its item id; every bug fix starts with a failing test.
-2. Protocol changes get a feature flag in `features`, fixtures in `src/Tests/Bit.Bsync.Tests/Fixtures/protocol`, and an update to
+2. Protocol changes get a feature flag in `features`, fixtures in `src/Utilities/Bsync/Tests/Bit.Bsync.Tests/Fixtures/protocol`, and an update to
    [protocol v1](../protocol.md); older peers keep working (ADR-011).
 3. Store and authority changes must pass the public conformance suites on every provider.
 4. New decisions get a new `ADR-NNN` section in [architecture](architecture.md); superseded ADRs are marked, not deleted.

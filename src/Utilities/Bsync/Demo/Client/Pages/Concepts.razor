@@ -209,7 +209,7 @@ PrincipalKey = caller =&gt; caller.Principal.FindFirst(<span class="s">"sub"</sp
     <p class="bb-card-desc">
         The messages, JSON encoding (64-bit versions as digit strings, canonical HLC strings, opaque checkpoints)
         and the rules for authorities and replicas are specified in <a href="protocol">protocol.md</a>,
-        with fixtures in <code>src/Tests/Bit.Bsync.Tests/Fixtures/protocol</code>. Add the protocol types for your document to a
+        with fixtures in <code>src/Utilities/Bsync/Tests/Bit.Bsync.Tests/Fixtures/protocol</code>. Add the protocol types for your document to a
         <code>JsonSerializerContext</code> (<code>BsyncPullRequest</code>, <code>BsyncPullResult&lt;T&gt;</code>, <code>BsyncPushRequest&lt;T&gt;</code>, <code>BsyncPushResult&lt;T&gt;</code>). Give
         documents a <code>[JsonExtensionData]</code> member so fields unknown to older clients are not erased.
     </p>

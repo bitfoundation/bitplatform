@@ -15,12 +15,13 @@ public sealed partial class BsyncManagedBlobCache : IBsyncBlobCacheReplacement, 
 {
     /// <inheritdoc />
     public bool SupportsVerifiedReplacement => _inner is IBsyncBlobCacheReplacement { SupportsVerifiedReplacement: true };
-    // The hard budget bounds one blob too: its stored bytes (with the inner cache's overhead, when it reports one) must fit.
+    // The hard budget bounds one blob too: its stored bytes must fit, and with an inner cache that reports a storage
+    // overhead, at the peak of a download's completion (see LargestCompletableWithin).
     long IBsyncBlobSizeLimit.MaximumBlobBytes
     {
         get
         {
-            var budget = _inner is IBsyncBlobStorageOverhead overhead ? LargestStoredWithin(overhead, _hard) : _hard;
+            var budget = _inner is IBsyncBlobStorageOverhead overhead ? LargestCompletableWithin(overhead, _hard) : _hard;
             return _inner is IBsyncBlobSizeLimit limit ? Math.Min(budget, limit.MaximumBlobBytes) : budget;
         }
     }
@@ -48,12 +49,18 @@ public sealed partial class BsyncManagedBlobCache : IBsyncBlobCacheReplacement, 
         if (hardBudgetBytes < softBudgetBytes || hardBudgetBytes <= 0) throw new ArgumentOutOfRangeException(nameof(hardBudgetBytes));
         _inner = inner; _store = store; _locks = locks; _soft = softBudgetBytes; _hard = hardBudgetBytes; _time = timeProvider ?? TimeProvider.System;
     }
-    /// <summary>The most content bytes whose stored form (<see cref="IBsyncBlobStorageOverhead.StoredBytes"/>, which grows with the content) fits in <paramref name="budget"/>.</summary>
-    private static long LargestStoredWithin(IBsyncBlobStorageOverhead overhead, long budget)
+    /// <summary>
+    /// The most content bytes a download can complete within <paramref name="budget"/>. A cache with per-part overhead
+    /// stores the partial as one part (<see cref="AppendPartialAsync"/> rewrites it), and completing it writes the complete
+    /// object beside it: <see cref="CompletePartialAsync"/> reserves the content plus its stored form on top of the stored
+    /// partial, which the reservation measures. So both stored forms (<see cref="IBsyncBlobStorageOverhead.StoredBytes"/>,
+    /// which grows with the content) must fit at once; a larger download would pass the size check and fail at completion.
+    /// </summary>
+    private static long LargestCompletableWithin(IBsyncBlobStorageOverhead overhead, long budget)
     {
         bool Fits(long logical)
         {
-            try { return overhead.StoredBytes(logical) <= budget; }
+            try { return checked(2 * overhead.StoredBytes(logical)) <= budget; }
             catch (OverflowException) { return false; }
         }
 
@@ -335,35 +342,78 @@ public sealed partial class BsyncManagedBlobCache : IBsyncBlobCacheReplacement, 
             await staging.CollectAbandonedImportsAsync(AbandonedImportAge, cancellationToken: cancellationToken).ConfigureAwait(false);
         var hashes = (await Entries(cancellationToken).ConfigureAwait(false)).Select(e => e.Hash)
             .Concat(await _inner.ListAsync(cancellationToken).ConfigureAwait(false)).Distinct(StringComparer.Ordinal);
-        foreach (var hash in hashes)
-        {
-            var recognized = await _store.ReadAsync(Key(hash), cancellationToken).ConfigureAwait(false) is not null;
-            var entry = await Read(hash, cancellationToken).ConfigureAwait(false);
-            var owners = new List<string>();
-            foreach (var owner in entry.Owners)
-            {
-                if (owner.StartsWith("reader-v2/", StringComparison.Ordinal) || owner.StartsWith("snapshot-v2/", StringComparison.Ordinal))
-                {
-                    var name = owner[(owner.IndexOf('/') + 1)..];
-                    if (name.Length == 64 && name.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f'))
-                    {
-                        await using var abandoned = await _locks.TryAcquireAsync("lifetime-" + name, cancellationToken).ConfigureAwait(false);
-                        if (abandoned is not null) continue; // Only a dead/released lifetime can relinquish this unique lock.
-                    }
-                }
-                owners.Add(owner); // Unknown/custom/legacy owners remain conservative.
-            }
-            var bytes = checked((await _inner.SizeAsync(hash, cancellationToken).ConfigureAwait(false) ?? 0) + await _inner.PartialLengthAsync(hash, cancellationToken).ConfigureAwait(false));
-            // A live operation can have reserved bytes it has not written yet. Never lower that reservation.
-            if (owners.Any(o => o.StartsWith("reader-v2/", StringComparison.Ordinal))) bytes = Math.Max(bytes, entry.Bytes);
-            await Save(hash, entry with { Bytes = bytes, Owners = recognized ? owners.ToArray() : ["recovered/unknown"] }, cancellationToken).ConfigureAwait(false);
-        }
+        foreach (var hash in hashes) await ReconcileEntry(hash, cancellationToken).ConfigureAwait(false);
         // Rebuild the index and the running total from what is actually stored (B2).
         if (_inner is IBsyncPlainBlobCache)
         {
             await RebuildIndex(cancellationToken).ConfigureAwait(false);
             await Measure(cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// One bounded step of <see cref="ReconcileAsync"/>, for periodic maintenance (<see cref="BsyncAttachments.RunMaintenanceAsync"/>):
+    /// reconciles at most <paramref name="limit"/> recorded entries after <paramref name="after"/>, each under the metadata
+    /// lock on its own, and stops early once <paramref name="budget"/> has elapsed (after at least one entry). A pass begins
+    /// (<paramref name="after"/> is null) by collecting retired content and abandoned import staging. Returns where the
+    /// next step continues, or null once the pass is complete. Objects that have no entry (legacy files) are adopted by
+    /// <see cref="ReconcileAsync"/> alone: every write of this cache records its entry before its bytes. The running total
+    /// and the LRU index stay in step through each entry's write, and a reservation measures again after
+    /// <see cref="MeasurementInterval"/>.
+    /// </summary>
+    internal async Task<string?> ReconcileStepAsync(string? after, int limit, TimeSpan budget, CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        var started = _time.GetTimestamp();
+        if (after is null)
+        {
+            await using var held = await _locks.AcquireAsync("metadata", cancellationToken).ConfigureAwait(false);
+            if (_inner is IBsyncRetiredContentCollector retired) await retired.CollectRetiredAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+            if (_inner is IBsyncImportStagingCollector staging)
+                await staging.CollectAbandonedImportsAsync(AbandonedImportAge, cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+        var page = await _store.ReadPageAsync(Prefix, after is null ? null : Key(after), limit, cancellationToken).ConfigureAwait(false);
+        foreach (var record in page)
+        {
+            var hash = record.Key[Prefix.Length..];
+            await using (var held = await _locks.AcquireAsync("metadata", cancellationToken).ConfigureAwait(false))
+                await ReconcileEntry(hash, cancellationToken).ConfigureAwait(false);
+            after = hash;
+            if (_time.GetElapsedTime(started) >= budget) return after;
+        }
+        return page.Count < limit ? null : after;
+    }
+
+    /// <summary>
+    /// Releases the reader/snapshot pins of lifetimes that ended (a successful nonblocking probe of their lifetime lock) and
+    /// records the stored bytes of one entry, adopting an object no entry records under a conservative owner. Writes only
+    /// when something changed. Returns the recorded bytes. The caller holds the metadata lock.
+    /// </summary>
+    private async Task<long> ReconcileEntry(string hash, CancellationToken ct)
+    {
+        var record = await _store.ReadAsync(Key(hash), ct).ConfigureAwait(false);
+        var entry = record is null ? new BsyncBlobCacheEntry(1, 0, _time.GetUtcNow(), []) : Decode(record);
+        var owners = new List<string>();
+        foreach (var owner in entry.Owners)
+        {
+            if (owner.StartsWith("reader-v2/", StringComparison.Ordinal) || owner.StartsWith("snapshot-v2/", StringComparison.Ordinal))
+            {
+                var name = owner[(owner.IndexOf('/') + 1)..];
+                if (name.Length == 64 && name.All(char.IsAsciiHexDigitLower))
+                {
+                    await using var abandoned = await _locks.TryAcquireAsync("lifetime-" + name, ct).ConfigureAwait(false);
+                    if (abandoned is not null) continue; // Only a dead/released lifetime can relinquish this unique lock.
+                }
+            }
+            owners.Add(owner); // Unknown/custom/legacy owners remain conservative.
+        }
+        var bytes = checked((await _inner.SizeAsync(hash, ct).ConfigureAwait(false) ?? 0) + await _inner.PartialLengthAsync(hash, ct).ConfigureAwait(false));
+        // A live operation can have reserved bytes it has not written yet. Never lower that reservation.
+        if (owners.Any(o => o.StartsWith("reader-v2/", StringComparison.Ordinal))) bytes = Math.Max(bytes, entry.Bytes);
+        // The owners kept are a subsequence of the recorded ones, so an equal count means none was released.
+        if (record is null || bytes != entry.Bytes || owners.Count != entry.Owners.Length)
+            await Save(hash, entry with { Bytes = bytes, Owners = record is not null ? owners.ToArray() : ["recovered/unknown"] }, ct).ConfigureAwait(false);
+        return bytes;
     }
     /// <inheritdoc />
     public Task<long?> SizeAsync(string sha256, CancellationToken cancellationToken = default) => _inner.SizeAsync(sha256, cancellationToken);

@@ -332,6 +332,161 @@ public sealed class BlazeDbMultiTabTests
         Assert.IsNull(await writer.GetAsync("lost"));
     }
 
+    [TestMethod(DisplayName = "O19 E1 I03: a request the writer takes up only after the follower stopped waiting is refused unapplied, so the write the follower runs again lands exactly once")]
+    public async Task LateRequestIsRefusedNotApplied()
+    {
+        var environment = new TabEnvironment();
+        await using var first = Tab(environment);
+        await using var second = Tab(environment);
+        await using var writer = await OpenAsync(first);
+        await using var follower = await OpenAsync(second);
+        await writer.UpdateAsync([Write("n", "")]);
+        await Eventually(async () => (await follower.GetAsync("n")) is not null, "The follower reloads after the writer's write.");
+
+        // The writer takes the first request up only once the follower gave up on it and sent the write again.
+        environment.HoldNextRequest();
+        using (ShortRequests(TimeSpan.FromMilliseconds(100)))
+        {
+            await follower.UpdateAsync([Append("n", "f")]);
+        }
+
+        var record = (await writer.GetAsync("n"))!;
+        Assert.AreEqual(("f", 2L), (record.Current.Title, record.LocalRevision), "The late request did not land next to the write run again.");
+        Assert.AreEqual("f", (await follower.GetAsync("n"))!.Current.Title);
+    }
+
+    [TestMethod(DisplayName = "O19 E1 I03: a request the writer took up is awaited however slowly it applies it, and never run again meanwhile")]
+    public async Task AcceptedRequestIsAwaited()
+    {
+        var environment = new TabEnvironment();
+        await using var first = Tab(environment);
+        await using var second = Tab(environment);
+        await using var writer = await OpenAsync(first);
+        await using var follower = await OpenAsync(second);
+        await writer.UpdateAsync([Write("n", "")]);
+        await Eventually(async () => (await follower.GetAsync("n")) is not null, "The follower reloads after the writer's write.");
+
+        // The writer's flush takes several times the request timeout.
+        environment.WriteDelay = TimeSpan.FromMilliseconds(500);
+        using (ShortRequests(TimeSpan.FromMilliseconds(100)))
+        {
+            await follower.UpdateAsync([Append("n", "f")]);
+        }
+
+        environment.WriteDelay = TimeSpan.Zero;
+        var record = (await writer.GetAsync("n"))!;
+        Assert.AreEqual(("f", 2L), (record.Current.Title, record.LocalRevision));
+        Assert.IsFalse((await second.HubAsync("alice", CancellationToken.None))!.IsWriter);
+    }
+
+    [TestMethod(DisplayName = "O19 E1 I03: a follower that takes the lock over from a writer that applied its request but never answered reads from the database that the write landed")]
+    public async Task TakeoverReadsWhetherTheRequestLanded()
+    {
+        var environment = new TabEnvironment();
+        var first = Tab(environment);
+        await using var second = Tab(environment);
+        var writer = await OpenAsync(first);
+        await using var follower = await OpenAsync(second);
+        var hub = (await second.HubAsync("alice", CancellationToken.None))!;
+        await writer.UpdateAsync([Write("n", "")]);
+        await Eventually(async () => (await follower.GetAsync("n")) is not null, "The follower reloads after the writer's write.");
+
+        // The writer applies the request, then freezes before its answer goes out, and later closes.
+        environment.DropResponses = true;
+        using (ShortRequests(TimeSpan.FromMilliseconds(100)))
+        {
+            var write = follower.UpdateAsync([Append("n", "f")]);
+            await Eventually(async () => (await writer.GetAsync("n"))!.Current.Title == "f", "The writer applies the request.");
+            await Task.Delay(300);
+            Assert.IsFalse(write.IsCompleted, "The follower waits for the writer that took its request up.");
+            await writer.DisposeAsync();
+            await first.DisposeAsync();
+            await write;
+        }
+
+        Assert.IsTrue(hub.IsWriter);
+        var record = (await follower.GetAsync("n"))!;
+        Assert.AreEqual(("f", 2L), (record.Current.Title, record.LocalRevision), "The write landed once; it was not run again after the takeover.");
+    }
+
+    [TestMethod(DisplayName = "O19 E1: a speculative write whose own nested rollback failed leaves the replica stale, so the next speculative write reloads it instead of being refused")]
+    public async Task FailedNestedRollbackReloadsTheReplica()
+    {
+        var environment = new TabEnvironment();
+        var comparer = new SwitchableComparer();
+        var probes = ProbeTable(comparer);
+        Task<BsyncBlazeDbTabHub> Open() => BsyncBlazeDbTabHub.OpenAsync(environment, "alice", TimeSpan.FromSeconds(2), (storage, _) => Task.FromResult(storage),
+            async (storage, readOnly, ct) => await BlazeDbDatabase.OpenAsync(new BlazeDbDatabaseOptions { Storage = storage, ReadOnly = readOnly }.AddTable(probes), ct),
+            CancellationToken.None);
+        await using var writer = await Open();
+        writer.Database.GetTable(probes).Insert(new Probe(1, 10));
+        await writer.Database.FlushAsync();
+        await using var follower = await Open();
+        Assert.IsFalse(follower.IsWriter);
+
+        // A unit inside the write fails and undoing its insert fails too (BlazeDb records the undo failure); the
+        // transaction's own rollback then succeeds.
+        void FailingUnit(BlazeDbDatabase database)
+        {
+            database.RunInTransaction(() =>
+            {
+                database.GetTable(probes).Insert(new Probe(2, 20));
+                comparer.Refuse = true;
+                throw new InvalidOperationException("the unit fails");
+            });
+        }
+
+        var error = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => follower.SpeculateAsync((database, _) =>
+        {
+            try
+            {
+                FailingUnit(database);
+            }
+            finally
+            {
+                comparer.Refuse = false;
+            }
+
+            return Task.FromResult(0);
+        }, CancellationToken.None));
+        Assert.AreEqual("the unit fails", error.Message);
+        var (count, _) = await follower.SpeculateAsync((database, _) => Task.FromResult(database.GetTable(probes).Count), CancellationToken.None);
+        Assert.AreEqual(1, count, "The write that failed reloaded the replica; the next one runs.");
+
+        // The same, with a write that handles the unit's failure itself and returns normally.
+        await follower.SpeculateAsync((database, _) =>
+        {
+            try
+            {
+                FailingUnit(database);
+            }
+            catch (InvalidOperationException)
+            {
+            }
+            finally
+            {
+                comparer.Refuse = false;
+            }
+
+            return Task.FromResult(0);
+        }, CancellationToken.None);
+        (count, _) = await follower.SpeculateAsync((database, _) => Task.FromResult(database.GetTable(probes).Count), CancellationToken.None);
+        Assert.AreEqual(1, count, "A speculative transaction refused for the undo failure reloads the replica and runs.");
+        Assert.IsEmpty(follower.Database.VerifyIntegrity());
+    }
+
+    private static Restore ShortRequests(TimeSpan timeout)
+    {
+        var previous = BsyncBlazeDbTabHub.RequestTimeout;
+        BsyncBlazeDbTabHub.RequestTimeout = timeout;
+        return new Restore(() => BsyncBlazeDbTabHub.RequestTimeout = previous);
+    }
+
+    private sealed class Restore(Action restore) : IDisposable
+    {
+        public void Dispose() => restore();
+    }
+
     [TestMethod(DisplayName = "O19 E1: a change set the writer can never apply (another version of the app) fails at once as blocked, with the reason")]
     public async Task IncompatibleChangeSetFailsAtOnce()
     {
@@ -404,10 +559,31 @@ public sealed class BlazeDbMultiTabTests
         private readonly ConcurrentDictionary<string, List<Channel>> _channels = new(StringComparer.Ordinal);
         private readonly ConcurrentDictionary<object, int> _writes = new();
         private readonly ConcurrentBag<BsyncBlazeDbTabHub> _muted = [];
+        private readonly Lock _holding = new();
+        private bool _holdNext;
+        private BsyncBlazeDbTabMessage? _held;
 
         public int WritesBy(BsyncBlazeDbTabHub hub) => _writes.GetValueOrDefault(hub.Storage);
 
         public void Mute(BsyncBlazeDbTabHub hub) => _muted.Add(hub);
+
+        /// <summary>
+        /// Holds the next request back until the request after it is posted, and delivers it just before that one: the
+        /// writer tab takes it up late, as a frozen or busy tab does.
+        /// </summary>
+        public void HoldNextRequest()
+        {
+            lock (_holding)
+            {
+                _holdNext = true;
+            }
+        }
+
+        /// <summary>The writer's answers are lost (a tab frozen right after it applied a request).</summary>
+        public bool DropResponses { get; set; }
+
+        /// <summary>How long each write to a writer's storage takes (a slow flush).</summary>
+        public TimeSpan WriteDelay { get; set; }
 
         public Task<IBlazeDbStorage> CreateWriterStorageAsync(string account, CancellationToken cancellationToken)
         {
@@ -441,17 +617,22 @@ public sealed class BlazeDbMultiTabTests
         {
             public ValueTask<byte[]?> ReadAsync(string name, CancellationToken cancellationToken = default) => inner.ReadAsync(name, cancellationToken);
 
-            public ValueTask WriteAtomicAsync(string name, ReadOnlyMemory<byte> data, CancellationToken cancellationToken = default)
+            public async ValueTask WriteAtomicAsync(string name, ReadOnlyMemory<byte> data, CancellationToken cancellationToken = default)
             {
                 Count();
-                return inner.WriteAtomicAsync(name, data, cancellationToken);
+                await DelayAsync(cancellationToken);
+                await inner.WriteAtomicAsync(name, data, cancellationToken);
             }
 
-            public ValueTask AppendAsync(string name, ReadOnlyMemory<byte> data, CancellationToken cancellationToken = default)
+            public async ValueTask AppendAsync(string name, ReadOnlyMemory<byte> data, CancellationToken cancellationToken = default)
             {
                 Count();
-                return inner.AppendAsync(name, data, cancellationToken);
+                await DelayAsync(cancellationToken);
+                await inner.AppendAsync(name, data, cancellationToken);
             }
+
+            private Task DelayAsync(CancellationToken cancellationToken) =>
+                environment.WriteDelay > TimeSpan.Zero ? Task.Delay(environment.WriteDelay, cancellationToken) : Task.CompletedTask;
 
             public ValueTask DeleteAsync(string name, CancellationToken cancellationToken = default)
             {
@@ -490,6 +671,26 @@ public sealed class BlazeDbMultiTabTests
                     return;
                 }
 
+                if (environment.DropResponses && message.Kind == BsyncBlazeDbTabMessage.Response)
+                {
+                    return;
+                }
+
+                BsyncBlazeDbTabMessage? late = null;
+                if (message.Kind == BsyncBlazeDbTabMessage.Request)
+                {
+                    lock (environment._holding)
+                    {
+                        if (environment._holdNext)
+                        {
+                            (environment._holdNext, environment._held) = (false, message);
+                            return;
+                        }
+
+                        (late, environment._held) = (environment._held, null);
+                    }
+                }
+
                 Channel[] others;
                 lock (peers)
                 {
@@ -498,6 +699,11 @@ public sealed class BlazeDbMultiTabTests
 
                 foreach (var other in others)
                 {
+                    if (late is not null)
+                    {
+                        other.Deliver(late);
+                    }
+
                     other.Deliver(message);
                 }
             }

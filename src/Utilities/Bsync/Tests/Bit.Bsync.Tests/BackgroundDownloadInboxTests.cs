@@ -73,11 +73,82 @@ public sealed class BackgroundDownloadInboxTests
         await Assert.ThrowsExactlyAsync<BsyncReplicaKeyUnavailableException>(() => inbox.DrainAsync((_, _) => throw new BsyncReplicaKeyUnavailableException(true)));
         Assert.AreEqual(0, await inbox.DrainAsync((_, _) => Task.FromResult<IBsyncBackgroundDownloadScope?>(null)));
         await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => inbox.DrainAsync((_, _) => Task.FromResult<IBsyncBackgroundDownloadScope?>(new Scope(new("sample", "test", "bob"), Cache()))));
-        await Assert.ThrowsExactlyAsync<BsyncBlobCapacityException>(() => inbox.DrainAsync((_, _) => Task.FromResult<IBsyncBackgroundDownloadScope?>(new Scope(_account, Cache(1)))));
+        // A cache too small for the download records it as too large, retained; a later drain imports it once the cache can.
+        await Assert.ThrowsExactlyAsync<InvalidDataException>(() => inbox.DrainAsync((_, _) => Task.FromResult<IBsyncBackgroundDownloadScope?>(new Scope(_account, Cache(1)))));
         Assert.IsTrue(inbox.HasStagedFile(id));
-        Assert.IsFalse((await inbox.GetAsync(id))!.Imported);
+        Assert.AreEqual(("too-large", false), ((await inbox.GetAsync(id))!.Failure, (await inbox.GetAsync(id))!.Imported));
         Assert.IsNull(await Cache().SizeAsync(Hash));
         Assert.AreEqual(1, await inbox.DrainAsync(Open));
+        Assert.AreEqual((null, true), ((await inbox.GetAsync(id))!.Failure, (await inbox.GetAsync(id))!.Imported));
+    }
+
+    [TestMethod(DisplayName = "A download larger than the cache can hold, or one a full cache refuses, never stops the drain of the others")]
+    public async Task CapacityRefusalsDoNotBlockLaterDownloads()
+    {
+        await using var store = new BsyncInMemoryOrchestrationStore();
+        var inbox = Inbox(store);
+        var large = RandomNumberGenerator.GetBytes(200);
+        var big = await inbox.PrepareAsync(Convert.ToHexStringLower(SHA256.HashData(large)), large.Length, "package/big");
+        var small = await inbox.PrepareAsync(Hash, Bytes.Length, "package/small");
+        await inbox.AcceptAsync(big, await Temporary(large), 200);
+        await inbox.AcceptAsync(small, await Temporary(), 200);
+        Func<string, CancellationToken, Task<IBsyncBackgroundDownloadScope?>> Small(long budget) => (_, _) => Task.FromResult<IBsyncBackgroundDownloadScope?>(new Scope(_account, Cache(budget)));
+
+        // Whichever is drained first, the 200-byte download is recorded as too large for the 64-byte cache and the other is imported.
+        var error = await Assert.ThrowsExactlyAsync<InvalidDataException>(() => inbox.DrainAsync(Small(64)));
+        StringAssert.Contains(error.Message, big);
+        Assert.AreEqual("too-large", (await inbox.GetAsync(big))!.Failure);
+        Assert.IsTrue((await inbox.GetAsync(small))!.Imported);
+        Assert.AreEqual(0, await inbox.DrainAsync(Small(64)), "Reported once; retained while it still does not fit.");
+        Assert.IsTrue(inbox.HasStagedFile(big));
+
+        // A download that fits a cache full of protected content is retained without a failure, after the others drained:
+        // 37 + 40 pinned bytes leave 23 of 100 for a 30-byte download.
+        var pinned = RandomNumberGenerator.GetBytes(40);
+        await Cache(100).ImportPinnedAsync(new MemoryStream(pinned), "app/keep");
+        var other = RandomNumberGenerator.GetBytes(30);
+        var waiting = await inbox.PrepareAsync(Convert.ToHexStringLower(SHA256.HashData(other)), other.Length, "package/waiting");
+        await inbox.AcceptAsync(waiting, await Temporary(other), 200);
+        await Assert.ThrowsExactlyAsync<BsyncBlobCapacityException>(() => inbox.DrainAsync(Small(100)));
+        Assert.AreEqual((null, false), ((await inbox.GetAsync(waiting))!.Failure, (await inbox.GetAsync(waiting))!.Imported));
+        Assert.IsTrue(inbox.HasStagedFile(waiting));
+
+        // Once the cache can hold them, both are imported and the recorded failure is cleared.
+        Assert.AreEqual(2, await inbox.DrainAsync(Open));
+        Assert.AreEqual((null, true), ((await inbox.GetAsync(big))!.Failure, (await inbox.GetAsync(big))!.Imported));
+        Assert.IsTrue((await inbox.GetAsync(waiting))!.Imported);
+    }
+
+    [TestMethod(DisplayName = "The OS download callback is accepted promptly while a drain imports slowly: the import runs outside the inbox's metadata lock")]
+    public async Task AcceptDoesNotWaitForASlowImport()
+    {
+        await using var store = new BsyncInMemoryOrchestrationStore();
+        var inbox = Inbox(store);
+        var first = await inbox.PrepareAsync(Hash, Bytes.Length, "package/one");
+        await inbox.AcceptAsync(first, await Temporary(), 200);
+        var second = await inbox.PrepareAsync(Hash, Bytes.Length, "package/two");
+        var slow = new Slow(new BsyncFileBlobCache(Path.Combine(_root, "cache")));
+        Task<IBsyncBackgroundDownloadScope?> OpenSlow(string _, CancellationToken __) => Task.FromResult<IBsyncBackgroundDownloadScope?>(new Scope(_account,
+            new BsyncManagedBlobCache(slow, _cacheStore, new BsyncFileBlobCacheLock(Path.Combine(_root, "cache-locks")), 1024, 1024)));
+
+        var drain = inbox.DrainAsync(OpenSlow);
+        await slow.Started.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        // A second drain waits on the receipt being imported instead of importing it twice.
+        var concurrent = inbox.DrainAsync(OpenSlow);
+        // iOS deletes its temporary file when the callback returns, so the callback cannot wait for the import.
+        using (var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5)))
+            await inbox.AcceptAsync(second, await Temporary(), 200, deadline.Token);
+        Assert.IsTrue(inbox.HasStagedFile(second));
+        Assert.IsFalse(drain.IsCompleted);
+
+        slow.Gate.SetResult();
+        var imported = await drain + await concurrent;
+        imported += await inbox.DrainAsync(Open);
+        Assert.AreEqual(2, imported);
+        Assert.IsTrue((await inbox.GetAsync(first))!.Imported);
+        Assert.IsTrue((await inbox.GetAsync(second))!.Imported);
+        string[] owners = ["package/one", "package/two"];
+        Assert.AreSequenceEqual(owners, (await Cache().GetEntryAsync(Hash)).Owners.Order(StringComparer.Ordinal).ToArray());
     }
 
     [TestMethod]
@@ -193,6 +264,27 @@ public sealed class BackgroundDownloadInboxTests
         public BsyncAccountScope Account => account;
         public BsyncManagedBlobCache Cache => cache;
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+    /// <summary>Holds the first append of an import until <see cref="Gate"/> opens.</summary>
+    private sealed class Slow(BsyncFileBlobCache inner) : IBsyncBlobCache, IBsyncBlobCacheInventory
+    {
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Gate { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task<long?> SizeAsync(string sha256, CancellationToken cancellationToken = default) => inner.SizeAsync(sha256, cancellationToken);
+        public Task<long> PartialLengthAsync(string sha256, CancellationToken cancellationToken = default) => inner.PartialLengthAsync(sha256, cancellationToken);
+        public async Task AppendPartialAsync(string sha256, ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken = default)
+        {
+            Started.TrySetResult();
+            await Gate.Task.WaitAsync(cancellationToken);
+            await inner.AppendPartialAsync(sha256, bytes, cancellationToken);
+        }
+        public Task<bool> CompletePartialAsync(string sha256, CancellationToken cancellationToken = default) => inner.CompletePartialAsync(sha256, cancellationToken);
+        public Task DiscardPartialAsync(string sha256, CancellationToken cancellationToken = default) => inner.DiscardPartialAsync(sha256, cancellationToken);
+        public Task<Stream?> OpenReadAsync(string sha256, CancellationToken cancellationToken = default) => inner.OpenReadAsync(sha256, cancellationToken);
+        public Task<(string Sha256, long Size)> ImportAsync(Stream content, CancellationToken cancellationToken = default) => inner.ImportAsync(content, cancellationToken);
+        public Task DeleteAsync(string sha256, CancellationToken cancellationToken = default) => inner.DeleteAsync(sha256, cancellationToken);
+        public Task<IReadOnlyList<string>> ListAsync(CancellationToken cancellationToken = default) => inner.ListAsync(cancellationToken);
+        public Task<long> GetStoredBytesAsync(CancellationToken cancellationToken = default) => inner.GetStoredBytesAsync(cancellationToken);
     }
     private sealed class FailCommit(IBsyncOrchestrationStore inner) : IBsyncOrchestrationStore
     {

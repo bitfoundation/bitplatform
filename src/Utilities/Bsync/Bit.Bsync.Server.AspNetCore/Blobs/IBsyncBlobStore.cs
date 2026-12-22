@@ -24,7 +24,9 @@ public interface IBsyncBlobStore
     /// <summary>
     /// Appends <paramref name="content"/> to the partial upload if it currently holds exactly <paramref name="offset"/>
     /// bytes, writing at most <paramref name="limit"/> bytes in total. Returns the bytes held afterwards, or
-    /// <see langword="null"/> (and leaves the upload unchanged) when it holds a different number of bytes.
+    /// <see langword="null"/> (and leaves the upload unchanged) when it holds a different number of bytes. An upload that
+    /// does not exist holds 0 bytes: only an append at offset 0 may create it (the blob routes count partial uploads that
+    /// appends start against <see cref="BsyncBlobEndpointOptions.MaxPartialUploadsPerScope"/>).
     /// </summary>
     /// <exception cref="InvalidDataException">The upload would exceed <paramref name="limit"/>.</exception>
     Task<long?> AppendAsync(string upload, long offset, Stream content, long limit, CancellationToken cancellationToken = default);

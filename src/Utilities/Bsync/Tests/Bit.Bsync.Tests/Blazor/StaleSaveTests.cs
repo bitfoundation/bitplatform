@@ -228,4 +228,202 @@ public sealed class StaleSaveTests
         Assert.AreEqual(BsyncConfirmation.Conflict, (await alice.SaveAsync(copy)).Confirmation, "The probe moved the copy's base to bob's version.");
         Assert.AreEqual("bob", (await bob.GetAsync("doc"))!.Title);
     }
+
+    private static BsyncServerSyncCollection<Note> ServerCollection(IBsyncAuthority<Note> authority, string user, long clockMilliseconds) =>
+        new(authority,
+            _ => Task.FromResult(new BsyncCallContext(new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, user)], "test")), "default")),
+            new BsyncHybridLogicalClock($"server-{user}", new ManualClock(clockMilliseconds)),
+            NoteJson.Clone);
+
+    private static BsyncSession<Note> LocalSession(InMemorySyncServerRef server) => new(new BsyncSessionOptions<Note>
+    {
+        Cloner = NoteJson.Clone,
+        OpenReplica = (_, _) => Task.FromResult(new BsyncLocalReplica<Note>(new BsyncInMemoryLocalStore<Note>(NoteJson.Clone), "device")),
+        CreateTransport = _ => new ServerRefTransport(server),
+        Interval = TimeSpan.FromMinutes(10),
+    });
+
+    [TestMethod(DisplayName = "I05: a server-connected create-only save replaces a deleted document; no other revision matches a tombstone")]
+    public async Task ServerCreateOnlySaveReplacesATombstone()
+    {
+        var authority = new BsyncInMemorySyncServer<Note>(NoteJson.ServerOptions());
+        using var alice = ServerCollection(authority);
+        using var bob = ServerCollection(authority, "bob");
+        await bob.SaveAsync(new Note { Id = "doc", Title = "v1" });
+        var read = (await alice.GetAsync("doc"))!;
+        var deleted = await bob.DeleteAsync("doc");
+        Assert.AreEqual(BsyncConfirmation.AcceptedByServer, deleted.Confirmation);
+        Assert.IsNull(await alice.GetAsync("doc"));
+
+        Assert.AreEqual(BsyncConfirmation.Conflict, (await alice.SaveAsync(NoteJson.Clone(read), read.UpdatedAt)).Confirmation, "A save on the revision read before the deletion brought the document back.");
+        Assert.AreEqual(BsyncConfirmation.Conflict, (await alice.SaveAsync(new Note { Id = "doc" }, deleted.UpdatedAt!.Value)).Confirmation, "A tombstone is no revision.");
+        var created = await alice.SaveAsync(new Note { Id = "doc", Title = "again" }, BsyncHlcTimestamp.MinValue);
+
+        Assert.AreEqual(BsyncConfirmation.AcceptedByServer, created.Confirmation, "A create-only save over a tombstone never succeeds.");
+        Assert.AreEqual("again", (await bob.GetAsync("doc"))!.Title);
+        Assert.AreEqual(BsyncConfirmation.Conflict, (await alice.SaveAsync(new Note { Id = "doc" }, BsyncHlcTimestamp.MinValue)).Confirmation);
+    }
+
+    [TestMethod(DisplayName = "I05: a local create-only save replaces a deleted document")]
+    public async Task LocalCreateOnlySaveReplacesATombstone()
+    {
+        var server = InMemorySyncServerRef.Create(BsyncSystemPhysicalClock.Instance);
+        await using var session = LocalSession(server);
+        IBsyncCollection<Note> notes = new BsyncLocalSyncCollection<Note>(session, _ => Task.FromResult("alice"));
+        await notes.SaveAsync(new Note { Id = "doc", Title = "v1" });
+        Assert.AreEqual(BsyncConfirmation.SavedLocally, (await notes.DeleteAsync("doc")).Confirmation);
+        Assert.IsTrue((await notes.SyncAsync(BsyncGoal.Complete, TimeSpan.FromSeconds(10))).Reached);
+        Assert.IsNull(await notes.GetAsync("doc"));
+
+        var created = await notes.SaveAsync(new Note { Id = "doc", Title = "again" }, BsyncHlcTimestamp.MinValue);
+
+        Assert.AreEqual(BsyncConfirmation.SavedLocally, created.Confirmation, "A create-only save over a tombstone never succeeds.");
+        Assert.IsTrue((await notes.SyncAsync(BsyncGoal.Complete, TimeSpan.FromSeconds(10))).Reached);
+        Assert.AreEqual("again", server.Get("doc").Title);
+    }
+
+    [TestMethod(DisplayName = "I05: after a conflict a server-connected delete conflicts again until the document is read again")]
+    public async Task ServerDeleteAfterAConflictConflictsAgain()
+    {
+        var authority = new BsyncInMemorySyncServer<Note>(NoteJson.ServerOptions());
+        using var alice = ServerCollection(authority);
+        using var bob = ServerCollection(authority, "bob");
+        await bob.SaveAsync(new Note { Id = "doc", Title = "v1" });
+        var editor = (await alice.GetAsync("doc"))!;
+        var bobs = (await bob.GetAsync("doc"))!;
+        bobs.Title = "bob";
+        await bob.SaveAsync(bobs);
+        editor.Title = "stale";
+        Assert.AreEqual(BsyncConfirmation.Conflict, (await alice.SaveAsync(editor)).Confirmation);
+
+        Assert.AreEqual(BsyncConfirmation.Conflict, (await alice.DeleteAsync("doc")).Confirmation, "The delete fell back to a version no read showed.");
+        Assert.AreEqual(BsyncConfirmation.Conflict, (await alice.SaveAsync(NoteJson.Clone(editor))).Confirmation);
+        Assert.AreEqual("bob", (await bob.GetAsync("doc"))!.Title);
+
+        _ = await alice.GetAsync("doc"); // bob's version is shown now
+        Assert.AreEqual(BsyncConfirmation.AcceptedByServer, (await alice.DeleteAsync("doc")).Confirmation);
+        Assert.IsNull(await bob.GetAsync("doc"));
+    }
+
+    [TestMethod(DisplayName = "protocol 2.3: a server-connected write is stamped after the state it replaces, also by a process whose clock is behind")]
+    public async Task ServerWritesAreStampedAfterTheStateTheyReplace()
+    {
+        var authority = new BsyncInMemorySyncServer<Note>(NoteJson.ServerOptions(new ManualClock(5_000_000)));
+        using var ahead = ServerCollection(authority, "bob", 5_000_000);
+        using var behind = ServerCollection(authority, "alice", 1_000);
+        await ahead.SaveAllAsync([new Note { Id = "plain" }, new Note { Id = "conditional" }, new Note { Id = "group" }, new Note { Id = "deleted" }]);
+        var stamps = new Dictionary<string, BsyncHlcTimestamp>();
+        foreach (var id in new[] { "plain", "conditional", "group", "deleted" })
+        {
+            stamps[id] = (await ahead.GetAsync(id))!.UpdatedAt;
+        }
+
+        var plain = (await behind.GetAsync("plain"))!;
+        plain.Title = "edited";
+        var conditional = NoteJson.Clone((await behind.GetAsync("conditional"))!);
+        var group = (await behind.GetAsync("group"))!;
+        var results = new Dictionary<string, BsyncWriteResult>
+        {
+            ["plain"] = await behind.SaveAsync(plain),
+            ["conditional"] = await behind.SaveAsync(conditional, conditional.UpdatedAt),
+            ["group"] = (await behind.SaveAllAsync([group])).Single(),
+            ["deleted"] = await behind.DeleteAsync("deleted"),
+        };
+
+        foreach (var (id, result) in results)
+        {
+            Assert.AreEqual(BsyncConfirmation.AcceptedByServer, result.Confirmation, id);
+            Assert.IsGreaterThan(stamps[id], result.UpdatedAt!.Value, $"The {id} write carries an earlier timestamp than the state it replaced.");
+        }
+    }
+
+    /// <summary>Accepts every write as a rebuilt document with a timestamp of its own.</summary>
+    private sealed class RebuildingHandler : IBsyncWriteHandler<Note>
+    {
+        public ValueTask<BsyncWriteDecision<Note>> HandleAsync(BsyncWriteContext<Note> write, CancellationToken cancellationToken)
+        {
+            var rebuilt = NoteJson.Clone(write.Submitted);
+            rebuilt.UpdatedAt = new BsyncHlcTimestamp(write.Submitted.UpdatedAt.WallTime, write.Submitted.UpdatedAt.Counter + 1, "handler");
+            return ValueTask.FromResult(BsyncWriteDecision<Note>.Accept(rebuilt));
+        }
+    }
+
+    [TestMethod(DisplayName = "I05: a server-connected save reports the stored document's timestamp, so saves chain also when a write handler rebuilds documents")]
+    public async Task ServerSaveReportsTheStoredTimestamp()
+    {
+        var options = NoteJson.ServerOptions();
+        var authority = new BsyncInMemorySyncServer<Note>(new BsyncInMemorySyncServerOptions<Note>
+        {
+            Cloner = options.Cloner,
+            Fingerprint = options.Fingerprint,
+            PhysicalClock = options.PhysicalClock,
+            WriteHandler = new RebuildingHandler(),
+        });
+        using var alice = ServerCollection(authority);
+        using var bob = ServerCollection(authority, "bob");
+
+        var created = await alice.SaveAsync(new Note { Id = "doc", Title = "one" }, BsyncHlcTimestamp.MinValue);
+        Assert.AreEqual((await bob.GetAsync("doc"))!.UpdatedAt, created.UpdatedAt);
+        var second = await alice.SaveAsync(new Note { Id = "doc", Title = "two" }, created.UpdatedAt!.Value);
+        Assert.AreEqual(BsyncConfirmation.AcceptedByServer, second.Confirmation, "The chained save was refused: the result did not name the stored revision.");
+        var plain = await alice.SaveAsync(new Note { Id = "doc", Title = "three" });
+        Assert.AreEqual((await bob.GetAsync("doc"))!.UpdatedAt, plain.UpdatedAt);
+        Assert.AreEqual("three", (await bob.GetAsync("doc"))!.Title);
+    }
+
+    [TestMethod(DisplayName = "I11: a conflict decision made through the collection or an issue is refused once a newer server state arrived; the write result names its local revision")]
+    public async Task LocalConditionalResolution()
+    {
+        var server = InMemorySyncServerRef.Create(BsyncSystemPhysicalClock.Instance);
+        await using var session = LocalSession(server);
+        IBsyncCollection<Note> notes = new BsyncLocalSyncCollection<Note>(session, _ => Task.FromResult("alice"));
+        await notes.SaveAsync(new Note { Id = "doc", Title = "base" });
+        Assert.IsTrue((await notes.SyncAsync(BsyncGoal.Complete, TimeSpan.FromSeconds(10))).Reached);
+        var other = new TestReplica(server, "other", physicalClock: BsyncSystemPhysicalClock.Instance);
+        await other.Engine.SyncAsync();
+        await other.Engine.WriteAsync(new Note { Id = "doc", Title = "theirs" });
+        await other.Engine.SyncAsync();
+        await notes.SaveAsync(new Note { Id = "doc", Title = "mine" });
+        await notes.SyncAsync(BsyncGoal.Complete, TimeSpan.FromSeconds(10));
+        var conflict = (await notes.GetConflictsAsync()).Single();
+        var issue = (await notes.GetIssuesAsync()).Items.Single();
+        Assert.AreEqual((BsyncIssueKind.Conflict, (BsyncHlcTimestamp?)conflict.Server.UpdatedAt), (issue.Kind, issue.ServerUpdatedAt));
+        var item = new BsyncIssueItem<Note>(issue, notes);
+
+        // A newer server state arrives while the decision is shown.
+        await other.Engine.WriteAsync(new Note { Id = "doc", Title = "later" });
+        await other.Engine.SyncAsync();
+        Assert.IsTrue((await notes.SyncAsync(BsyncGoal.Background, TimeSpan.FromSeconds(10))).Reached);
+        Assert.AreEqual("later", (await notes.GetConflictsAsync()).Single().Server.Title);
+
+        Assert.AreEqual(BsyncConfirmation.Conflict, (await notes.ResolveConflictAsync("doc", new Note { Id = "doc", Title = "merged" }, conflict.Server.UpdatedAt)).Confirmation);
+        Assert.AreEqual(BsyncConfirmation.Conflict, (await item.ResolveAsync(new Note { Id = "doc", Title = "merged" })).Confirmation, "The issue's decision overwrote the newer server state.");
+        Assert.AreEqual(BsyncItemState.Conflicted, (await notes.GetItemStatusAsync("doc"))!.State, "Nothing was written.");
+
+        // Decided again against the state now offered, the resolution is taken and can be awaited by its revision.
+        var fresh = new BsyncIssueItem<Note>((await notes.GetIssuesAsync()).Items.Single(), notes);
+        var resolved = await fresh.ResolveAsync(new Note { Id = "doc", Title = "merged" });
+        Assert.AreEqual(BsyncConfirmation.SavedLocally, resolved.Confirmation);
+        Assert.IsNotNull(resolved.LocalRevision);
+        Assert.IsTrue((await notes.SyncAsync(BsyncGoal.Accepted("doc", resolved.LocalRevision!.Value), TimeSpan.FromSeconds(10))).Reached);
+        Assert.AreEqual("merged", server.Get("doc").Title);
+        Assert.AreEqual(BsyncConfirmation.NotFound, (await notes.ResolveConflictAsync("doc", new Note { Id = "doc" }, resolved.UpdatedAt!.Value)).Confirmation);
+
+        var saved = await notes.SaveAsync(new Note { Id = "doc", Title = "after" });
+        Assert.IsNotNull(saved.LocalRevision);
+        Assert.IsTrue((await notes.SyncAsync(BsyncGoal.Accepted("doc", saved.LocalRevision!.Value), TimeSpan.FromSeconds(10))).Reached);
+        Assert.IsNull((await ServerCollection(new BsyncInMemorySyncServer<Note>(NoteJson.ServerOptions())).SaveAsync(new Note { Id = "x" })).LocalRevision);
+    }
+
+    [TestMethod(DisplayName = "I11: a server-connected collection keeps no conflict, also for a conditional resolution")]
+    public async Task ServerConditionalResolutionFindsNoConflict()
+    {
+        using var alice = ServerCollection(new BsyncInMemorySyncServer<Note>(NoteJson.ServerOptions()));
+        IBsyncCollection<Note> notes = alice;
+
+        var result = await notes.ResolveConflictAsync("doc", new Note { Id = "doc" }, BsyncHlcTimestamp.MinValue);
+
+        Assert.AreEqual(BsyncConfirmation.NotFound, result.Confirmation);
+        Assert.IsNull(await alice.GetAsync("doc"));
+    }
 }

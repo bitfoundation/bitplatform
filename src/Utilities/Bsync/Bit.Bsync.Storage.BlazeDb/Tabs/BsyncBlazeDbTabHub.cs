@@ -12,9 +12,31 @@ namespace Bit.Bsync;
 /// writer (<see cref="BsyncBlazeDbChangeSet"/>), which applies them only if they are still as the follower read them. When
 /// the writer tab closes, the browser releases its lock and a follower takes it over (<see cref="TryBecomeWriterAsync"/>).
 /// </summary>
+/// <remarks>
+/// A forwarded write must never land after the follower ran it again, nor be reported failed and land later. So "no
+/// answer" means "never applied": each request carries a deadline on the clock the tabs share, and the writer refuses a
+/// request it takes up after it, under the database's gate and before applying anything. A request taken up in time is
+/// announced to the follower (<see cref="BsyncBlazeDbTabMessage.Accepted"/>), which then waits for the answer for as long
+/// as the writer holds the lock, however slow it is. The writer records the id of each request it applies in the same
+/// transaction (<see cref="AppliedRequestsName"/>), so a follower that takes the lock over from a writer that never
+/// answered reads from the database whether its write landed. A request from a tab of an earlier version carries no
+/// deadline and is applied whenever the writer gets to it, as before.
+/// </remarks>
 internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
 {
-    /// <summary>How long a follower waits for the writer tab to answer before it tries to become the writer itself.</summary>
+    /// <summary>
+    /// The metadata row (of the empty collection) holding the ids of the last requests the writer applied, newest last,
+    /// separated by commas.
+    /// </summary>
+    internal const string AppliedRequestsName = "tab_requests";
+
+    // How many applied request ids the writer keeps: far more than the requests a follower can have in flight.
+    private const int AppliedRequestsKept = 64;
+
+    /// <summary>
+    /// How long the writer tab has to take a follower's request up (the request's deadline); the follower waits a quarter
+    /// longer for the acceptance to arrive, then runs the write again, taking the writer lock over if it is free.
+    /// </summary>
     internal static TimeSpan RequestTimeout { get; set; } = TimeSpan.FromSeconds(5);
 
     private readonly IBsyncBlazeDbTabEnvironment _environment;
@@ -23,7 +45,7 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
     private readonly Func<IBlazeDbStorage, bool, CancellationToken, Task<BlazeDbDatabase>> _open;
     private readonly IBsyncBlazeDbTabChannel _channel;
     private readonly SemaphoreSlim _mode = new(1, 1);
-    private readonly ConcurrentDictionary<string, TaskCompletionSource<(bool Ok, string? Error)>> _requests = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, PendingRequest> _requests = new(StringComparer.Ordinal);
     private readonly string _tab = Guid.NewGuid().ToString("N");
     private volatile bool _stale;
     private volatile bool _disposed;
@@ -209,7 +231,8 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
             await replica.DisposeAsync().ConfigureAwait(false);
             (replicaStorage as IDisposable)?.Dispose();
 
-            // Requests sent to the old writer will never be answered; their writes run again, here.
+            // Requests sent to the old writer will never be answered: each reads whether it landed from this database, and
+            // one that did not runs again, here.
             FailRequests();
             return true;
         }
@@ -260,63 +283,88 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
     /// change set goes to the writer through <see cref="ForwardAsync"/>. The replica's turn is held throughout, so no read
     /// sees the speculative rows and no reload or takeover replaces the replica meanwhile. Throws
     /// <see cref="BsyncBlazeDbForwardConflictException"/> when this tab became the writer first: the write runs again there.
-    /// When the rollback fails, its exception propagates and the replica is marked stale, so the next
-    /// <see cref="EnsureFreshAsync"/> reloads it.
+    /// When <paramref name="write"/> or the rollback fails, the exception propagates and the replica is marked stale, so
+    /// the next <see cref="EnsureFreshAsync"/> reloads it: a rollback inside the write (a failed unit) may have left an undo
+    /// failure behind even when the transaction's own rollback succeeds. Should a speculative transaction still be refused
+    /// for an earlier undo failure, the replica is reloaded and the write runs once more.
     /// </summary>
     public async Task<(T Result, BsyncBlazeDbChangeSet Changes)> SpeculateAsync<T>(
         Func<BlazeDbDatabase, List<BsyncBlazeDbChangeSet>, Task<T>> write,
         CancellationToken cancellationToken)
     {
-        await EnsureFreshAsync(cancellationToken).ConfigureAwait(false);
-        var database = Database;
-        var gate = BsyncBlazeDbGate.Of(database);
-        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        for (var attempt = 0; ; attempt++)
         {
-            if (!database.IsReadOnly || !ReferenceEquals(database, Database))
-            {
-                throw new BsyncBlazeDbForwardConflictException();
-            }
-
-            var captured = new List<BsyncBlazeDbChangeSet>();
-            var speculative = database.BeginSpeculativeTransaction();
+            await EnsureFreshAsync(cancellationToken).ConfigureAwait(false);
+            var database = Database;
+            var gate = BsyncBlazeDbGate.Of(database);
+            await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
-                var result = await write(database, captured).ConfigureAwait(false);
-                return (result, BsyncBlazeDbChangeSet.Merge(captured));
-            }
-            finally
-            {
+                if (!database.IsReadOnly || !ReferenceEquals(database, Database))
+                {
+                    throw new BsyncBlazeDbForwardConflictException();
+                }
+
+                BlazeDbTransaction speculative;
                 try
                 {
-                    speculative.Dispose();
+                    speculative = database.BeginSpeculativeTransaction();
                 }
-                catch (ObjectDisposedException)
+                catch (BlazeDbException) when (attempt == 0)
                 {
-                    // The tab closed meanwhile: closing the replica rolled the transaction back already.
+                    // An undo failed earlier, so BlazeDb refuses writes until memory is rebuilt from storage: reload, run again.
+                    _stale = true;
+                    continue;
+                }
+
+                var captured = new List<BsyncBlazeDbChangeSet>();
+                try
+                {
+                    var result = await write(database, captured).ConfigureAwait(false);
+                    return (result, BsyncBlazeDbChangeSet.Merge(captured));
                 }
                 catch
                 {
-                    // The rollback could not undo every speculative write: the replica may still hold rows the writer
-                    // never wrote, so the next read reloads it from storage (which also ends BlazeDb's undo failure).
+                    // A unit rolled back inside the write may have failed to undo its rows: reload before the next read.
                     _stale = true;
                     throw;
                 }
+                finally
+                {
+                    try
+                    {
+                        speculative.Dispose();
+                    }
+                    catch (ObjectDisposedException)
+                    {
+                        // The tab closed meanwhile: closing the replica rolled the transaction back already.
+                    }
+                    catch
+                    {
+                        // The rollback could not undo every speculative write: the replica may still hold rows the writer
+                        // never wrote, so the next read reloads it from storage (which also ends BlazeDb's undo failure).
+                        _stale = true;
+                        throw;
+                    }
+                }
             }
-        }
-        finally
-        {
-            gate.Release();
+            finally
+            {
+                gate.Release();
+            }
         }
     }
 
     /// <summary>
-    /// Sends a follower's change set to the writer tab and returns whether it applied it. False when a row changed since
-    /// the follower read it, when this tab became the writer meanwhile, or when the writer did not answer (this tab then
-    /// tries to become the writer): the follower runs the write again on fresh state.
+    /// Sends a follower's change set to the writer tab and returns whether it applied it. False only when the change set
+    /// did not land and never will: a row changed since the follower read it, or the writer did not take the request up
+    /// before its deadline (this tab then tries to become the writer). The follower runs the write again on fresh state.
+    /// Once the writer took the request up, its answer is awaited for as long as it holds the lock; when this tab takes the
+    /// lock over first, the database tells whether the write landed.
     /// </summary>
     /// <exception cref="BsyncLocalStoreUnavailableException">
     /// <c>blocked</c>: the writer can never apply the change set (the tabs run incompatible versions of the app).
+    /// <c>closed</c>: the tab closed before the answer came.
     /// </exception>
     public async Task<bool> ForwardAsync(BsyncBlazeDbChangeSet changes, CancellationToken cancellationToken)
     {
@@ -326,36 +374,97 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
         }
 
         var id = Guid.NewGuid().ToString("N");
-        var answer = new TaskCompletionSource<(bool Ok, string? Error)>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _requests[id] = answer;
+        var request = new PendingRequest();
+        _requests[id] = request;
         try
         {
-            _channel.Post(new BsyncBlazeDbTabMessage(BsyncBlazeDbTabMessage.Request, _tab) { Id = id, Changes = changes });
-            var (applied, error) = await answer.Task.WaitAsync(RequestTimeout, cancellationToken).ConfigureAwait(false);
-            if (error is not null)
+            // The writer takes the request up by the deadline or never; the acceptance gets a quarter longer to arrive.
+            var deadline = DateTimeOffset.UtcNow + RequestTimeout;
+            var giveUp = deadline + RequestTimeout / 4;
+            _channel.Post(new BsyncBlazeDbTabMessage(BsyncBlazeDbTabMessage.Request, _tab) { Id = id, Changes = changes, Deadline = deadline.ToUnixTimeMilliseconds() });
+            while (true)
             {
-                throw new BsyncLocalStoreUnavailableException("blocked", $"The tab holding this account's BlazeDb replica cannot apply the write: {error}");
-            }
+                var wait = request.Accepted ? RequestTimeout : giveUp - DateTimeOffset.UtcNow;
+                try
+                {
+                    var answer = await request.Answer.Task.WaitAsync(wait <= TimeSpan.Zero ? TimeSpan.Zero : wait < RequestTimeout ? wait : RequestTimeout, cancellationToken).ConfigureAwait(false);
+                    return answer is null ? await AfterTakeoverAsync(id).ConfigureAwait(false) : Answered(answer);
+                }
+                catch (TimeoutException)
+                {
+                }
 
-            if (applied)
-            {
-                // Read your own write: the replica reloads before the next read.
-                _stale = true;
-            }
+                if (!request.Accepted && DateTimeOffset.UtcNow < giveUp)
+                {
+                    continue;
+                }
 
-            return applied;
-        }
-        catch (TimeoutException)
-        {
-            // The writer tab is gone or stuck: take over if the lock is free; the write runs again either way.
-            await TryBecomeWriterAsync(cancellationToken).ConfigureAwait(false);
-            return false;
+                // Accepted: the writer is applying it, however slowly, for as long as it holds the lock. Not accepted: the
+                // writer refuses it from now on. Either way, a writer that is gone leaves the outcome in the database.
+                if (await TryBecomeWriterAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    return await AfterTakeoverAsync(id).ConfigureAwait(false);
+                }
+
+                if (!request.Accepted)
+                {
+                    return false;
+                }
+            }
         }
         finally
         {
             _requests.TryRemove(id, out _);
         }
+
+        bool Answered(BsyncBlazeDbTabMessage answer)
+        {
+            if (answer.Error is { } error)
+            {
+                throw new BsyncLocalStoreUnavailableException("blocked", $"The tab holding this account's BlazeDb replica cannot apply the write: {error}");
+            }
+
+            if (answer.Ok)
+            {
+                // Read your own write: the replica reloads before the next read.
+                _stale = true;
+            }
+
+            return answer.Ok;
+        }
     }
+
+    /// <summary>
+    /// Whether the request <paramref name="id"/>, unanswered when the writer lock changed hands, landed: this tab holds the
+    /// lock now, so the writer that had it is gone and the database it left records every request it applied.
+    /// </summary>
+    private async Task<bool> AfterTakeoverAsync(string id)
+    {
+        if (_disposed)
+        {
+            throw new BsyncLocalStoreUnavailableException("closed", "The tab closed before the tab holding this account's BlazeDb replica answered the write.");
+        }
+
+        if (!IsWriter)
+        {
+            return false;
+        }
+
+        var database = Database;
+        var gate = BsyncBlazeDbGate.Of(database);
+        await gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+        try
+        {
+            return AppliedRequests(BsyncBlazeDbTables.Of(database)).Contains(id, StringComparer.Ordinal);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private static string[] AppliedRequests(BsyncBlazeDbTables tables) =>
+        tables.GetMeta("", AppliedRequestsName) is { Length: > 0 } applied ? applied.Split(',') : [];
 
     /// <summary>Tells the other tabs that the writer changed <paramref name="collections"/>, so followers reload.</summary>
     public void AnnounceChanged(params string[] collections)
@@ -388,9 +497,16 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
                 _ = ApplyAsync(message);
                 break;
             case BsyncBlazeDbTabMessage.Response when message.To == _tab && message.Id is not null:
-                if (_requests.TryRemove(message.Id, out var answer))
+                if (_requests.TryRemove(message.Id, out var answered))
                 {
-                    answer.TrySetResult((message.Ok, message.Error));
+                    answered.Answer.TrySetResult(message);
+                }
+
+                break;
+            case BsyncBlazeDbTabMessage.Accepted when message.To == _tab && message.Id is not null:
+                if (_requests.TryGetValue(message.Id, out var accepted))
+                {
+                    accepted.Accepted = true;
                 }
 
                 break;
@@ -413,7 +529,11 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
         }
     }
 
-    /// <summary>The writer applies a follower's change set in one transaction, flushes it, answers, and announces it.</summary>
+    /// <summary>
+    /// The writer applies a follower's change set in one transaction, flushes it, answers, and announces it. A request
+    /// with a deadline is refused unapplied once the deadline passed, and otherwise accepted before anything changes and
+    /// recorded as applied in the same transaction (see the remarks on the type).
+    /// </summary>
     private async Task ApplyAsync(BsyncBlazeDbTabMessage request)
     {
         var applied = false;
@@ -431,9 +551,37 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
                     return;
                 }
 
+                if (request.Deadline is { } deadline)
+                {
+                    if (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() > deadline)
+                    {
+                        // The follower stops waiting for it and runs the write again: this one must never land.
+                        return;
+                    }
+
+                    // Posted before anything changes, while the deadline still holds: the follower now waits for the answer.
+                    if (!_disposed)
+                    {
+                        _channel.Post(new BsyncBlazeDbTabMessage(BsyncBlazeDbTabMessage.Accepted, _tab) { To = request.From, Id = request.Id });
+                    }
+                }
+
                 var tables = BsyncBlazeDbTables.Of(database);
                 var undo = new BsyncBlazeDbUndo();
-                applied = database.RunInTransaction(() => request.Changes!.TryApply(tables, undo));
+                applied = database.RunInTransaction(() =>
+                {
+                    if (!request.Changes!.TryApply(tables, undo))
+                    {
+                        return false;
+                    }
+
+                    if (request.Deadline is not null)
+                    {
+                        RecordApplied(tables, undo, request.Id!);
+                    }
+
+                    return true;
+                });
                 if (applied && !undo.IsEmpty)
                 {
                     try
@@ -506,14 +654,42 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Records <paramref name="id"/> as applied, in the transaction that applies its change set, keeping the last
+    /// <see cref="AppliedRequestsKept"/> ids.
+    /// </summary>
+    private static void RecordApplied(BsyncBlazeDbTables tables, BsyncBlazeDbUndo undo, string id)
+    {
+        var applied = AppliedRequests(tables);
+        var kept = applied.Length >= AppliedRequestsKept ? applied[(applied.Length - AppliedRequestsKept + 1)..] : applied;
+        undo.SetMeta(tables, "", AppliedRequestsName, string.Join(',', kept.Append(id)));
+    }
+
+    /// <summary>Ends every request still waiting with no answer (null): the writer lock changed hands, or the tab closed.</summary>
     private void FailRequests()
     {
         foreach (var id in _requests.Keys)
         {
-            if (_requests.TryRemove(id, out var answer))
+            if (_requests.TryRemove(id, out var request))
             {
-                answer.TrySetResult((false, null));
+                request.Answer.TrySetResult(null);
             }
+        }
+    }
+
+    /// <summary>A request this follower sent and still waits for.</summary>
+    private sealed class PendingRequest
+    {
+        private volatile bool _accepted;
+
+        /// <summary>The writer's answer, or null when the writer lock changed hands or the tab closed first.</summary>
+        public TaskCompletionSource<BsyncBlazeDbTabMessage?> Answer { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>Whether the writer took the request up before its deadline (it may land).</summary>
+        public bool Accepted
+        {
+            get => _accepted;
+            set => _accepted = value;
         }
     }
 

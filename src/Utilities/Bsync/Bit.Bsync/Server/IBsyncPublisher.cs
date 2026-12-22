@@ -20,7 +20,15 @@ namespace Bit.Bsync;
 /// one; otherwise (a default one, or one read from the stored revision and written back after an edit) it is stamped
 /// with a timestamp after the stored one, so every new version has a newer timestamp than the one it replaces, and an
 /// editor holding the older revision's timestamp cannot mistake the new version for it (conditional saves compare
-/// timestamps). A tombstone is stamped the same way.
+/// timestamps). A tombstone is stamped the same way. A given timestamp further ahead of the authority's clock than its
+/// <c>MaxClockSkew</c> counts as none: a replica's write that far ahead is refused with <c>clock-skew</c>, and keeping it
+/// would move the authority's clock, and with it every later publisher timestamp, as far ahead.
+/// </para>
+/// <para>
+/// <b>From a write handler.</b> An <see cref="IBsyncWriteHandler{TDocument}"/> may publish other documents of the scope it
+/// handles, with <see cref="BsyncWriteContext{TDocument}.Transaction"/>: they are versioned in the push's feed and commit
+/// with it. A document that the same push writes cannot be published that way (<see cref="InvalidOperationException"/>,
+/// which rejects the handled operation with <c>server-error</c>): the handler returns it instead.
 /// </para>
 /// <para>
 /// <b>Transactions.</b> With a <see cref="DbTransaction"/>, the write enlists in the caller's transaction (for example the
@@ -43,6 +51,7 @@ public interface IBsyncPublisher<TDocument>
     /// unchanged ones are left alone, and documents that are no longer listed become tombstones (replicas remove them
     /// through the feed, without a reset).
     /// </summary>
+    /// <exception cref="ArgumentException">A document is listed twice; nothing is written.</exception>
     Task<BsyncPublishResult> ReplaceScopeAsync(string scope, IEnumerable<TDocument> documents, DbTransaction? transaction = null, CancellationToken cancellationToken = default);
 
     /// <summary>

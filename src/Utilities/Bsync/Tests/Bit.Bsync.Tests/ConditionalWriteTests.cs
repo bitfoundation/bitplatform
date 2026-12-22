@@ -114,4 +114,55 @@ public sealed class ConditionalWriteTests
         Assert.IsNull(await a.Engine.ResolveConflictAsync("absent", NoteOf("absent"), receipt.UpdatedAt));
         Assert.AreEqual("x", (await a.RecordAsync("d")).Current.Title);
     }
+
+    [TestMethod(DisplayName = "I01: a create-only save replaces a deleted document or one hidden after a reset; no other revision matches them")]
+    public async Task CreateOnlySaveReplacesATombstoneOrAHiddenRecord()
+    {
+        var server = InMemorySyncServerRef.Create();
+        var a = new TestReplica(server, "a");
+        var read = await a.Engine.WriteAsync(NoteOf("deleted", "v1"));
+        var tombstone = (await a.Engine.DeleteAsync("deleted"))!.Value;
+        await a.Engine.SyncAsync();
+
+        // A save on the revision read before the deletion, or on the tombstone's own stamp, matches no live document.
+        await Assert.ThrowsExactlyAsync<BsyncStaleWriteException>(() => a.Engine.WriteAsync(NoteOf("deleted", "stale"), read.UpdatedAt));
+        var onTombstone = await Assert.ThrowsExactlyAsync<BsyncStaleWriteException>(() => a.Engine.WriteAsync(NoteOf("deleted", "stale"), tombstone.UpdatedAt));
+        Assert.IsNull(onTombstone.Actual, "A tombstone is no revision.");
+        await a.Engine.WriteAsync(NoteOf("deleted", "again"), BsyncHlcTimestamp.MinValue);
+
+        await a.Engine.WriteAsync(NoteOf("kept"));
+        await a.Engine.SyncAsync();
+        var backup = server.Server.CreateBackup();
+        var hiddenRead = await a.Engine.WriteAsync(NoteOf("hidden", "after the backup"));
+        await a.Engine.SyncAsync();
+        server.Restore(backup);
+        Assert.IsTrue((await a.Engine.SyncAsync()).ResetPerformed);
+        Assert.IsTrue((await a.RecordAsync("hidden")).MissingAfterReset);
+
+        await Assert.ThrowsExactlyAsync<BsyncStaleWriteException>(() => a.Engine.WriteAsync(NoteOf("hidden", "stale"), hiddenRead.UpdatedAt));
+        await a.Engine.WriteAsync(NoteOf("hidden", "recreated"), BsyncHlcTimestamp.MinValue);
+        await a.Engine.SyncAsync();
+
+        Assert.AreEqual(("again", "recreated"), (server.Get("deleted").Title, server.Get("hidden").Title));
+    }
+
+    [TestMethod(DisplayName = "I11: a conditional resolution that expected no server state reports no expected revision")]
+    public async Task ConditionalResolutionExpectingNoStateHasNoExpectedRevision()
+    {
+        var server = InMemorySyncServerRef.Create();
+        var a = new TestReplica(server, "a");
+        var b = new TestReplica(server, "b");
+        await a.Engine.WriteAsync(NoteOf("d", "old"));
+        await a.Engine.SyncAsync();
+        await b.Engine.SyncAsync();
+        await b.Engine.WriteAsync(NoteOf("d", "them"));
+        await b.Engine.SyncAsync();
+        await a.Engine.WriteAsync(NoteOf("d", "us"));
+        await a.Engine.SyncAsync();
+        var conflict = (await a.Engine.GetConflictsAsync()).Single().Conflict!;
+
+        var refused = await Assert.ThrowsExactlyAsync<BsyncStaleWriteException>(() => a.Engine.ResolveConflictAsync("d", conflict.Local, BsyncHlcTimestamp.MinValue));
+
+        Assert.AreEqual(("d", (BsyncHlcTimestamp?)null, (BsyncHlcTimestamp?)conflict.Server.UpdatedAt), (refused.DocumentId, refused.Expected, refused.Actual));
+    }
 }

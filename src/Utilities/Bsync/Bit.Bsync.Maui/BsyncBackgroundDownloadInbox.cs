@@ -14,6 +14,11 @@ public sealed class BsyncBackgroundDownloadInbox
     private const string Prefix = "native-download/v1/";
     // The revision of an unreadable receipt a drain already reported, by the receipt key's id part.
     private const string ReportedPrefix = "native-download/unreadable/v1/";
+    private const string TooLarge = "too-large";
+    // Held by a drain from start to end, and by ForgetAsync, apart from the metadata lock (see DrainAsync). Lock names are
+    // hashes (BsyncFileBlobCacheLock.ValidateName): this is SHA-256("native-download/drain"); the inbox's lock directory
+    // is its own, so it never meets a cache's content locks.
+    private const string DrainLock = "f81f6017a5b658ea4594eb0881e3338db3980fa41024870386feba169dacd502";
     private readonly IBsyncOrchestrationStore _store;
     private readonly IBsyncBlobCacheLock _locks;
     private readonly string _directory;
@@ -39,10 +44,11 @@ public sealed class BsyncBackgroundDownloadInbox
 
     private static string Key(string id)
     {
-        if (!Guid.TryParseExact(id, "N", out var parsed) || parsed.ToString("N") != id)
+        if (!IsId(id))
             throw new ArgumentException("A download ID is a lowercase GUID in N format.", nameof(id));
         return Prefix + id;
     }
+    private static bool IsId(string id) => Guid.TryParseExact(id, "N", out var parsed) && parsed.ToString("N") == id;
     private string FilePath(string id) { _ = Key(id); return Path.Combine(_directory, id + ".download"); }
     private BsyncBackgroundDownloadReceipt Decode(BsyncOrchestrationRecord record)
     {
@@ -151,75 +157,120 @@ public sealed class BsyncBackgroundDownloadInbox
     }
 
     /// <summary>
-    /// Run on launch/foreground or within an OS-granted budget. Locked keys, wrong accounts, quota errors and interrupted
-    /// imports retain the receipt and spool. Replays after import use the same durable pin owner. No UI is required.
-    /// A download whose spooled bytes fail verification, or whose receipt is unreadable (for example its size is above a
-    /// budget lowered by an update), does not stop the others: a verification failure is recorded on the receipt
+    /// Run on launch/foreground or within an OS-granted budget. Locked keys, wrong accounts and interrupted imports retain
+    /// the receipt and spool. Replays after import use the same durable pin owner. No UI is required.
+    /// A download whose spooled bytes fail verification, whose size is above the largest blob the account's cache can hold,
+    /// or whose receipt is unreadable (for example its size is above a budget lowered by an update), does not stop the
+    /// others: a verification failure or an oversized download is recorded on the receipt
     /// (<see cref="BsyncBackgroundDownloadReceipt.Failure"/>), an unreadable receipt is retained unchanged and the drain
-    /// remembers which revision of it was reported, later drains skip both, and once every other download was drained this
-    /// throws <see cref="InvalidDataException"/> naming the newly failed ones. Remove either with <see cref="ForgetAsync"/>.
+    /// remembers which revision of it was reported, later drains skip them (an oversized download is imported once the
+    /// cache can hold it), and once every other download was drained this throws <see cref="InvalidDataException"/> naming
+    /// the newly failed ones. Remove any of them with <see cref="ForgetAsync"/>. A cache that is full of protected content
+    /// for now refuses an import with <see cref="BsyncBlobCapacityException"/>: that download is retained for a later drain,
+    /// the others are drained, and the exception is thrown at the end.
+    /// The bytes are hashed and imported outside the inbox's metadata lock, so <see cref="AcceptAsync"/> (which the OS
+    /// download callback awaits within seconds) never waits for an import; a second lock keeps another drain and
+    /// <see cref="ForgetAsync"/> waiting until this drain ends.
     /// </summary>
-    /// <exception cref="InvalidDataException">Downloads failed verification or have unreadable receipts that no earlier drain reported; the others were imported.</exception>
+    /// <exception cref="InvalidDataException">Downloads failed verification, are larger than the cache can hold or have unreadable receipts that no earlier drain reported; the others were imported.</exception>
+    /// <exception cref="BsyncBlobCapacityException">The cache refused an import for lack of space; it is retained and the others were imported.</exception>
     public async Task<int> DrainAsync(Func<string, CancellationToken, Task<IBsyncBackgroundDownloadScope?>> openAccount, CancellationToken ct = default)
     {
         var imported = 0;
         var failed = new List<string>();
+        var full = 0;
+        // One drain at a time; ForgetAsync waits for it too. Receipts change only under this lock (PrepareAsync only adds
+        // new ones), so each is read under the metadata lock and written back after its import with the same revision.
+        await using var draining = await _locks.AcquireAsync(DrainLock, ct).ConfigureAwait(false);
         foreach (var candidate in await Records(ct).ConfigureAwait(false))
         {
-            await using var held = await _locks.AcquireAsync("metadata", ct).ConfigureAwait(false);
-            var current = await _store.ReadAsync(candidate.Key, ct).ConfigureAwait(false);
-            if (current is null) continue;
-            if (!TryDecode(current, out var receipt))
+            var name = candidate.Key[Prefix.Length..];
+            BsyncOrchestrationRecord? current;
+            BsyncBackgroundDownloadReceipt? receipt;
+            string path;
+            await using (var held = await _locks.AcquireAsync("metadata", ct).ConfigureAwait(false))
             {
-                // Retained for inspection; it cannot be imported, nor may it block the others. Reported once per revision.
-                var name = current.Key[Prefix.Length..];
-                var reported = await _store.ReadAsync(ReportedPrefix + name, ct).ConfigureAwait(false);
-                if (reported?.Payload == current.Revision) continue;
-                if (!await _store.TryWriteAsync([new(ReportedPrefix + name, reported?.Revision, current.Revision)], cancellationToken: ct).ConfigureAwait(false))
-                    throw new IOException("Download catalog changed outside its lock.");
-                failed.Add(name);
-                continue;
+                current = await _store.ReadAsync(candidate.Key, ct).ConfigureAwait(false);
+                if (current is null) continue;
+                if (!TryDecode(current, out receipt))
+                {
+                    // Retained for inspection; it cannot be imported, nor may it block the others. Reported once per revision.
+                    var reported = await _store.ReadAsync(ReportedPrefix + name, ct).ConfigureAwait(false);
+                    if (reported?.Payload == current.Revision) continue;
+                    if (!await _store.TryWriteAsync([new(ReportedPrefix + name, reported?.Revision, current.Revision)], cancellationToken: ct).ConfigureAwait(false))
+                        throw new IOException("Download catalog changed outside its lock.");
+                    failed.Add(name);
+                    continue;
+                }
+                path = FilePath(receipt.Id);
+                if (receipt.Imported) { File.Delete(path); continue; }
             }
-            var path = FilePath(receipt.Id);
-            if (receipt.Imported) { File.Delete(path); continue; }
-            if (receipt.Failure is not null) continue; // Waits for explicit repair.
+            // Waits for explicit repair; a download too large for the cache is checked again below, the limit may have grown.
+            if (receipt.Failure is not null and not TooLarge) continue;
             if (!File.Exists(path)) continue; // Missing OS task is rescheduled by the host with a fresh ticket.
             await using var scope = await openAccount(receipt.AccountKey, ct).ConfigureAwait(false);
             if (scope is null) continue;
             if (scope.Account.StorageKey != receipt.AccountKey) throw new InvalidOperationException("Account resolver returned another account.");
+            if (receipt.Size > ((IBsyncBlobSizeLimit)scope.Cache).MaximumBlobBytes)
+            {
+                // Retained: a later drain imports it once the cache's budget can hold it. Reported once.
+                if (receipt.Failure is null)
+                {
+                    await Commit(current, receipt with { Failure = TooLarge }, ct).ConfigureAwait(false);
+                    failed.Add(receipt.Id);
+                }
+                continue;
+            }
             await using (var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
             {
                 var verified = input.Length == receipt.Size && Convert.ToHexStringLower(await SHA256.HashDataAsync(input, ct).ConfigureAwait(false)) == receipt.Sha256;
                 if (!verified)
                 {
                     // Receipt and spool are retained for explicit repair; the failure is recorded so no later drain stops at it.
-                    if (!await _store.TryWriteAsync([new(current.Key, current.Revision,
-                        JsonSerializer.Serialize(receipt with { Failure = "verification-failed" }, BsyncDownloadInboxJson.Default.BsyncBackgroundDownloadReceipt))], cancellationToken: ct).ConfigureAwait(false))
-                        throw new IOException("Download receipt changed outside its lock.");
+                    await Commit(current, receipt with { Failure = "verification-failed" }, ct).ConfigureAwait(false);
                     failed.Add(receipt.Id);
                     continue;
                 }
                 input.Position = 0;
-                await scope.Cache.ImportPinnedAsync(input, receipt.PinOwner, ct).ConfigureAwait(false);
+                try { await scope.Cache.ImportPinnedAsync(input, receipt.PinOwner, ct).ConfigureAwait(false); }
+                catch (BsyncBlobCapacityException) { full++; continue; } // Retained for a later drain; the others go on.
             }
-            if (!await _store.TryWriteAsync([new(current.Key, current.Revision,
-                JsonSerializer.Serialize(receipt with { Imported = true }, BsyncDownloadInboxJson.Default.BsyncBackgroundDownloadReceipt))], cancellationToken: ct).ConfigureAwait(false))
-                throw new IOException("Download receipt changed outside its lock.");
-            File.Delete(path);
+            await using (var held = await _locks.AcquireAsync("metadata", ct).ConfigureAwait(false))
+            {
+                await Write(current, receipt with { Imported = true, Failure = null }, ct).ConfigureAwait(false);
+                File.Delete(path);
+            }
             imported++;
         }
         if (failed.Count > 0)
-            throw new InvalidDataException($"Downloads failed verification or have unreadable receipts ({string.Join(", ", failed)}); receipts and spool retained for explicit repair. {imported} other download(s) were imported.");
+            throw new InvalidDataException($"Downloads failed verification, are larger than the cache can hold or have unreadable receipts ({string.Join(", ", failed)}); receipts and spool retained for explicit repair. {imported} other download(s) were imported.");
+        if (full > 0) throw new BsyncBlobCapacityException();
         return imported;
+    }
+
+    private async Task Commit(BsyncOrchestrationRecord current, BsyncBackgroundDownloadReceipt receipt, CancellationToken ct)
+    {
+        await using var held = await _locks.AcquireAsync("metadata", ct).ConfigureAwait(false);
+        await Write(current, receipt, ct).ConfigureAwait(false);
+    }
+
+    // The drain lock keeps every other writer of a receipt (another drain, ForgetAsync) away, so its revision is unchanged.
+    private async Task Write(BsyncOrchestrationRecord current, BsyncBackgroundDownloadReceipt receipt, CancellationToken ct)
+    {
+        if (!await _store.TryWriteAsync([new(current.Key, current.Revision,
+            JsonSerializer.Serialize(receipt, BsyncDownloadInboxJson.Default.BsyncBackgroundDownloadReceipt))], cancellationToken: ct).ConfigureAwait(false))
+            throw new IOException("Download receipt changed outside its lock.");
     }
 
     /// <summary>
     /// Only after the host cancels/joins this OS task. Removes the receipt (also one that cannot be read) and its spool.
-    /// Does not release the application's content pin.
+    /// Does not release the application's content pin. Waits for a running <see cref="DrainAsync"/> to end.
     /// </summary>
     public async Task ForgetAsync(string id, CancellationToken ct = default)
     {
         var key = Key(id);
+        // The drain lock first, as a drain takes it: a drain that may be importing this download ends before it is forgotten.
+        await using var draining = await _locks.AcquireAsync(DrainLock, ct).ConfigureAwait(false);
         await using var held = await _locks.AcquireAsync("metadata", ct).ConfigureAwait(false);
         var record = await _store.ReadAsync(key, ct).ConfigureAwait(false);
         var reported = await _store.ReadAsync(ReportedPrefix + id, ct).ConfigureAwait(false);

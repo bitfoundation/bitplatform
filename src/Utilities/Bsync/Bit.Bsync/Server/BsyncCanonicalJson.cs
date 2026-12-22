@@ -24,14 +24,23 @@ internal static class BsyncCanonicalJson
     private static readonly byte[] Hex = "0123456789abcdef"u8.ToArray();
 
     /// <summary>
-    /// The options to parse JSON with that <paramref name="options"/> would deserialize: the same depth limit, trailing commas
-    /// and comments (skipped), so a request the serializer accepts is never refused for its canonical form.
+    /// The deepest a request is read for its canonical form, whatever the serializer allows: the depth
+    /// <see cref="Utf8JsonWriter"/> writes by default, and so the deepest document the server can store and serve (its
+    /// scratch and response writers keep that default).
+    /// </summary>
+    public const int MaxDepth = 1000;
+
+    /// <summary>
+    /// The options to parse JSON with that <paramref name="options"/> would deserialize: the same depth limit (at most
+    /// <see cref="MaxDepth"/>), trailing commas and comments (skipped), so a request the serializer accepts is not refused for
+    /// its canonical form unless it nests deeper than the server can write. <paramref name="extraDepth"/> levels are added
+    /// for a request nested in another (a batch).
     /// </summary>
     public static JsonDocumentOptions DocumentOptions(JsonSerializerOptions? options, int extraDepth = 0) => options is null
         ? new JsonDocumentOptions { MaxDepth = extraDepth == 0 ? 0 : 64 + extraDepth }
         : new JsonDocumentOptions
         {
-            MaxDepth = (options.MaxDepth == 0 ? 64 : options.MaxDepth) + extraDepth,
+            MaxDepth = Math.Min(options.MaxDepth == 0 ? 64 : options.MaxDepth, MaxDepth) + extraDepth,
             AllowTrailingCommas = options.AllowTrailingCommas,
             CommentHandling = options.ReadCommentHandling == JsonCommentHandling.Disallow ? JsonCommentHandling.Disallow : JsonCommentHandling.Skip,
         };
@@ -52,65 +61,107 @@ internal static class BsyncCanonicalJson
     }
 
     /// <summary>Appends the canonical form of <paramref name="element"/> to <paramref name="output"/>.</summary>
+    /// <remarks>
+    /// Objects and arrays are walked with a stack of their own, not by recursion: an application that raises the serializer's
+    /// <see cref="JsonSerializerOptions.MaxDepth"/> far beyond the default lets a request nest as deep as its size allows,
+    /// and recursion would overflow the thread's stack and end the process.
+    /// </remarks>
     public static void Write(JsonElement element, IBufferWriter<byte> output)
     {
-        switch (element.ValueKind)
+        if (element.ValueKind is not (JsonValueKind.Object or JsonValueKind.Array))
         {
-            case JsonValueKind.Object:
-                WriteObject(element, output);
-                break;
+            WriteValue(element, output);
+            return;
+        }
 
-            case JsonValueKind.Array:
-                output.Write("["u8);
-                var next = false;
-                foreach (var item in element.EnumerateArray())
+        var frames = new List<Frame>();
+        try
+        {
+            Open(element, frames, output);
+            while (frames.Count > 0)
+            {
+                // The reference is not used once Open adds a frame (which may move the list's storage).
+                ref var frame = ref CollectionsMarshal.AsSpan(frames)[^1];
+                JsonElement value;
+                if (frame.Members is null)
                 {
-                    if (next)
+                    if (!frame.Items.MoveNext())
+                    {
+                        output.Write("]"u8);
+                        frames.RemoveAt(frames.Count - 1);
+                        continue;
+                    }
+
+                    if (frame.Position++ > 0)
                     {
                         output.Write(","u8);
                     }
 
-                    next = true;
-                    Write(item, output);
+                    value = frame.Items.Current;
                 }
-
-                output.Write("]"u8);
-                break;
-
-            case JsonValueKind.String:
-                // Without a backslash the text as written (quotes included) is already canonical: JSON allows no unescaped
-                // quote or control character in a string, and the reader checked that it is valid UTF-8.
-                var raw = JsonMarshal.GetRawUtf8Value(element);
-                if (!raw.Contains((byte)'\\'))
+                else
                 {
-                    output.Write(raw);
-                    break;
+                    if (frame.Position == frame.Count)
+                    {
+                        output.Write("}"u8);
+                        Release(frame.Members, frame.Count);
+                        frames.RemoveAt(frames.Count - 1);
+                        continue;
+                    }
+
+                    var member = frame.Members[frame.Position];
+                    if (frame.Position++ > 0)
+                    {
+                        output.Write(","u8);
+                    }
+
+                    if (member.AsWritten)
+                    {
+                        output.Write("\""u8);
+                        output.Write(JsonMarshal.GetRawUtf8PropertyName(member.Property));
+                        output.Write("\""u8);
+                    }
+                    else
+                    {
+                        WriteString(member.Name, output);
+                    }
+
+                    output.Write(":"u8);
+                    value = member.Property.Value;
                 }
 
-                string text;
-                try
+                if (value.ValueKind is JsonValueKind.Object or JsonValueKind.Array)
                 {
-                    text = element.GetString()!;
+                    Open(value, frames, output);
                 }
-                catch (InvalidOperationException)
+                else
                 {
-                    // Not valid UTF-16 once unescaped (a lone surrogate): keep the text as written, which a resend repeats.
-                    output.Write(raw);
-                    break;
+                    WriteValue(value, output);
                 }
-
-                WriteString(text, output);
-                break;
-
-            default:
-                // Numbers, true, false and null: exactly as written.
-                output.Write(JsonMarshal.GetRawUtf8Value(element));
-                break;
+            }
+        }
+        finally
+        {
+            foreach (var frame in frames)
+            {
+                if (frame.Members is not null)
+                {
+                    Release(frame.Members, frame.Count);
+                }
+            }
         }
     }
 
-    private static void WriteObject(JsonElement element, IBufferWriter<byte> output)
+    /// <summary>Writes the opening bracket of an object or array and pushes the frame that walks its content.</summary>
+    private static void Open(JsonElement element, List<Frame> frames, IBufferWriter<byte> output)
     {
+        if (element.ValueKind == JsonValueKind.Array)
+        {
+            output.Write("["u8);
+            frames.Add(new Frame { Items = element.EnumerateArray() });
+            return;
+        }
+
         var count = 0;
         foreach (var _ in element.EnumerateObject())
         {
@@ -143,39 +194,56 @@ internal static class BsyncCanonicalJson
             }
 
             // A stable order: members with the same name keep their order.
-            var span = members.AsSpan(0, count);
-            span.Sort(static (a, b) => string.CompareOrdinal(a.Name, b.Name) is var byName and not 0 ? byName : a.Index.CompareTo(b.Index));
-
-            output.Write("{"u8);
-            for (var i = 0; i < span.Length; i++)
-            {
-                if (i > 0)
-                {
-                    output.Write(","u8);
-                }
-
-                if (span[i].AsWritten)
-                {
-                    output.Write("\""u8);
-                    output.Write(JsonMarshal.GetRawUtf8PropertyName(span[i].Property));
-                    output.Write("\""u8);
-                }
-                else
-                {
-                    WriteString(span[i].Name, output);
-                }
-
-                output.Write(":"u8);
-                Write(span[i].Property.Value, output);
-            }
-
-            output.Write("}"u8);
+            members.AsSpan(0, count).Sort(static (a, b) => string.CompareOrdinal(a.Name, b.Name) is var byName and not 0 ? byName : a.Index.CompareTo(b.Index));
         }
-        finally
+        catch
         {
-            members.AsSpan(0, count).Clear();
-            ArrayPool<Member>.Shared.Return(members);
+            Release(members, count);
+            throw;
         }
+
+        output.Write("{"u8);
+        frames.Add(new Frame { Members = members, Count = count });
+    }
+
+    private static void Release(Member[] members, int count)
+    {
+        members.AsSpan(0, count).Clear();
+        ArrayPool<Member>.Shared.Return(members);
+    }
+
+    /// <summary>Appends a string, number or literal.</summary>
+    private static void WriteValue(JsonElement element, IBufferWriter<byte> output)
+    {
+        if (element.ValueKind != JsonValueKind.String)
+        {
+            // Numbers, true, false and null: exactly as written.
+            output.Write(JsonMarshal.GetRawUtf8Value(element));
+            return;
+        }
+
+        // Without a backslash the text as written (quotes included) is already canonical: JSON allows no unescaped quote or
+        // control character in a string, and the reader checked that it is valid UTF-8.
+        var raw = JsonMarshal.GetRawUtf8Value(element);
+        if (!raw.Contains((byte)'\\'))
+        {
+            output.Write(raw);
+            return;
+        }
+
+        string text;
+        try
+        {
+            text = element.GetString()!;
+        }
+        catch (InvalidOperationException)
+        {
+            // Not valid UTF-16 once unescaped (a lone surrogate): keep the text as written, which a resend repeats.
+            output.Write(raw);
+            return;
+        }
+
+        WriteString(text, output);
     }
 
     private static void WriteString(string text, IBufferWriter<byte> output)
@@ -229,4 +297,16 @@ internal static class BsyncCanonicalJson
     /// and whether its name as written is already canonical (no escapes) or is kept as written.
     /// </summary>
     private readonly record struct Member(string Name, int Index, bool AsWritten, JsonProperty Property);
+
+    /// <summary>
+    /// An object or array being written: an array's remaining items, or an object's members in canonical order (rented),
+    /// with how many were written.
+    /// </summary>
+    private struct Frame
+    {
+        public JsonElement.ArrayEnumerator Items;
+        public Member[]? Members;
+        public int Count;
+        public int Position;
+    }
 }

@@ -350,14 +350,18 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
         ArgumentNullException.ThrowIfNull(goal);
         ArgumentOutOfRangeException.ThrowIfLessThan(budget, TimeSpan.Zero);
         goal = goal with { Documents = goal.Documents?.ToArray() };
+        // The collection's own name: its coordinated name, else the name it was registered with (none for a hand-built session).
+        var own = _options.Coordination?.Name ?? _options.CollectionName;
         foreach (var document in goal.Documents ?? [])
         {
             // A revision of another collection's document would never be accepted here, or worse, counted by a document of
             // this collection with the same id.
             ArgumentNullException.ThrowIfNull(document, nameof(goal));
-            if (document.Collection is { } collection && !string.Equals(collection, _options.Coordination?.Name, StringComparison.Ordinal))
+            if (document.Collection is { } collection && !string.Equals(collection, own, StringComparison.Ordinal))
             {
-                throw new ArgumentException($"The revision of '{document.Id}' names the collection '{collection}', not this one.", nameof(goal));
+                throw new ArgumentException(own is null
+                    ? $"The revision of '{document.Id}' names the collection '{collection}', but this session has no collection name (it is neither registered with AddCollection nor coordinated): leave the name out."
+                    : $"The revision of '{document.Id}' names the collection '{collection}', not this one ('{own}').", nameof(goal));
             }
         }
 

@@ -265,6 +265,7 @@ public sealed class BsyncClientBuilder
                 {
                     Cloner = BsyncDocumentCloner.Json(documentType),
                     DocumentType = documentType,
+                    CollectionName = name,
                     CreateTransport = account =>
                     {
                         var network = custom is not null

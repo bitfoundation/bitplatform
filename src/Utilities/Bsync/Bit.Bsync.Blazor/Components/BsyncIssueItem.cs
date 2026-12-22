@@ -17,6 +17,25 @@ public sealed record BsyncIssueItem<TDocument>(BsyncIssue Issue, IBsyncCollectio
     /// <summary>Keeps the server's version of a conflicted document.</summary>
     public Task<bool> DiscardAsync() => Collection.DiscardConflictAsync(Issue.Id);
 
-    /// <summary>Settles a conflict with <paramref name="resolved"/> (for example a merge of both versions).</summary>
-    public Task<BsyncWriteResult> ResolveAsync(TDocument resolved) => Collection.ResolveConflictAsync(Issue.Id, resolved);
+    /// <summary>
+    /// Settles a conflict with <paramref name="resolved"/> (for example a merge of both versions). When the issue names the
+    /// server state the conflict was kept against (<see cref="BsyncIssue.ServerUpdatedAt"/>), the decision is taken only if the
+    /// conflict still offers that state
+    /// (<see cref="IBsyncCollection{TDocument}.ResolveConflictAsync(string, TDocument, BsyncHlcTimestamp, CancellationToken)"/>):
+    /// once a newer server state arrived the result is <see cref="BsyncConfirmation.Conflict"/> and nothing is written, so a
+    /// decision shown against an older state never overwrites a newer one. The list refreshes with the newer state; decide again.
+    /// </summary>
+    public Task<BsyncWriteResult> ResolveAsync(TDocument resolved) =>
+        Issue.ServerUpdatedAt is { } server
+            ? Collection.ResolveConflictAsync(Issue.Id, resolved, server)
+            : Collection.ResolveConflictAsync(Issue.Id, resolved);
+
+    /// <summary>
+    /// Settles a conflict with <paramref name="resolved"/> only if its server side is still the state with
+    /// <paramref name="expectedServer"/> as its <see cref="IBsyncEntity.UpdatedAt"/>: the state the decision was shown against,
+    /// for example <see cref="BsyncDocumentConflict{TDocument}.Server"/> as read with
+    /// <see cref="IBsyncCollection{TDocument}.GetConflictsAsync"/>.
+    /// </summary>
+    public Task<BsyncWriteResult> ResolveAsync(TDocument resolved, BsyncHlcTimestamp expectedServer) =>
+        Collection.ResolveConflictAsync(Issue.Id, resolved, expectedServer);
 }

@@ -1,5 +1,5 @@
 [Flags] enum Bit.Bsync.BsyncAuthorityCapabilities
-  All = 127
+  All = 255
   Groups = 1
   Membership = 32
   NewEpoch = 8
@@ -8,6 +8,7 @@
   Retention = 4
   Rules = 64
   ScopeIsolation = 2
+  WriteHandler = 128
 static class Bit.Bsync.BsyncAuthorityConformance
   static System.Collections.Generic.IEnumerable<Bit.Bsync.BsyncAuthorityConformanceCase> CasesFor(Bit.Bsync.BsyncAuthorityCapabilities capabilities)
   static System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncAuthorityConformanceCase> Cases { get; }
@@ -24,6 +25,7 @@ record Bit.Bsync.BsyncAuthorityConformanceCase
 sealed class Bit.Bsync.BsyncAuthorityConformanceOptions
   Bit.Bsync.BsyncRules<Bit.Bsync.BsyncConformanceDocument>? Rules { get; init; }
   Bit.Bsync.IBsyncPhysicalClock Clock { get; init; }
+  Bit.Bsync.IBsyncWriteHandler<Bit.Bsync.BsyncConformanceDocument>? WriteHandler { get; init; }
   System.Func<Bit.Bsync.BsyncCallContext, Bit.Bsync.BsyncConformanceDocument, System.Boolean>? CanRead { get; init; }
   System.Func<Bit.Bsync.BsyncCallContext, Bit.Bsync.BsyncPushOperation<Bit.Bsync.BsyncConformanceDocument>, Bit.Bsync.BsyncConformanceDocument?, System.String?>? Validator { get; init; }
   System.Func<Bit.Bsync.BsyncCallContext, Bit.Bsync.BsyncReaderChange<Bit.Bsync.BsyncConformanceDocument>, System.Boolean>? CanChangeReaders { get; init; }

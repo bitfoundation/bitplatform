@@ -775,6 +775,21 @@ public static class BsyncAuthorityConformance
             BsyncCheck.Equal(new BsyncPublishResult(0, 2, 0), unchanged);
         }),
 
+        new("Authority B3: replacing a scope with a document listed twice is refused with ArgumentException and changes nothing", BsyncAuthorityCapabilities.Publisher, async driver =>
+        {
+            await using var authority = await CreateAsync(driver);
+            var client = authority.Connect(BsyncCallContext.Anonymous);
+            var publisher = authority.Publisher!;
+            var scope = BsyncCallContext.Anonymous.Scope;
+            await publisher.ReplaceScopeAsync(scope, [Doc("a", "1"), Doc("b", "1")]);
+            var before = await PullAll(client);
+
+            await Catch<ArgumentException>(() => publisher.ReplaceScopeAsync(scope, [Doc("c", "1"), Doc("a", "2"), Doc("a", "3")]));
+            var after = await PullAll(client);
+
+            BsyncCheck.Sequence(before.Select(c => $"{c.Document.Id}={c.Document.Title}@{c.Version}"), after.Select(c => $"{c.Document.Id}={c.Document.Title}@{c.Version}"));
+        }),
+
         new("Authority B3 I05: a publisher write is a new version, so a replica's edit based on the older one conflicts", BsyncAuthorityCapabilities.Publisher, async driver =>
         {
             await using var authority = await CreateAsync(driver);
@@ -827,6 +842,32 @@ public static class BsyncAuthorityConformance
             BsyncCheck.True(tombstone > later);
         }),
 
+        new("Authority B3 I12: a publisher does not keep a timestamp further ahead than the clock skew allows: the document is stamped as without one, and later publisher stamps stay near the clock", BsyncAuthorityCapabilities.Publisher, async driver =>
+        {
+            // Kept as given, the stamp also moved the publisher clock that every later publisher write follows: every one of
+            // them was stamped as far ahead, and a replica's edit of such a document was refused with clock-skew.
+            await using var authority = await CreateAsync(driver);
+            var client = authority.Connect(BsyncCallContext.Anonymous);
+            var publisher = authority.Publisher!;
+            var scope = BsyncCallContext.Anonymous.Scope;
+            var bound = Now + (long)TimeSpan.FromMinutes(5).TotalMilliseconds;
+            var far = new BsyncHlcTimestamp(Now + (long)TimeSpan.FromDays(365).TotalMilliseconds, 0, "n");
+
+            var created = await publisher.UpsertAsync(scope, new BsyncConformanceDocument { Id = "a", Title = "one", UpdatedAt = far });
+            await publisher.UpsertAsync(scope, new BsyncConformanceDocument { Id = "a", Title = "two", UpdatedAt = far });
+            await publisher.UpsertAsync(scope, new BsyncConformanceDocument { Id = "b", Title = "max", UpdatedAt = new BsyncHlcTimestamp(BsyncHlcTimestamp.MaxWallTime, 0, "n") });
+            await publisher.UpsertAsync(scope, Doc("b", "changed"));
+            await publisher.UpsertAsync(scope, new BsyncConformanceDocument { Id = "c", Title = "unstamped" });
+            var feed = await PullAll(client);
+            var edited = (await Push(client, Op("o1", "a", feed.Single(c => c.Document.Id == "a").Version, "replica edit")))[0];
+
+            BsyncCheck.Equal(new BsyncPublishResult(1, 0, 0), created);
+            BsyncCheck.Equal("two", feed.Single(c => c.Document.Id == "a").Document.Title);
+            BsyncCheck.Equal("changed", feed.Single(c => c.Document.Id == "b").Document.Title);
+            BsyncCheck.True(feed.All(c => c.Document.UpdatedAt.WallTime <= bound));
+            BsyncCheck.Equal(BsyncPushOutcomeKind.Accepted, edited.Kind);
+        }),
+
         new("Authority B3 I10: deleting writes one tombstone; deleting an absent or deleted document changes nothing", BsyncAuthorityCapabilities.Publisher, async driver =>
         {
             await using var authority = await CreateAsync(driver);
@@ -863,6 +904,74 @@ public static class BsyncAuthorityConformance
             BsyncCheck.Equal("today", Single(inA.Changes).Document.Title);
             BsyncCheck.Equal("today", Single(inB.Changes).Document.Title);
             BsyncCheck.Equal(0, inC.Changes.Count);
+        }),
+
+        new("Authority ADR-014: a write handler that publishes other documents into its own scope commits them with the push, at versions of their own; publishing a document of its own push rejects that operation", BsyncAuthorityCapabilities.Publisher | BsyncAuthorityCapabilities.WriteHandler, async driver =>
+        {
+            // The database authorities issued the push's versions from a copy of the feed's sequence, written only at the end,
+            // while the publisher read the stored one: both used the same versions.
+            IBsyncPublisher<BsyncConformanceDocument>? publisher = null;
+            var handler = new Handler(async (write, cancellationToken) =>
+            {
+                var target = write.Submitted.Title == "publish b" ? "b" : "sibling-" + write.Operation.DocumentId;
+                await publisher!.UpsertAsync(write.Caller.Scope, Doc(target, "projected " + write.Operation.DocumentId), write.Transaction, cancellationToken).ConfigureAwait(false);
+                return BsyncWriteDecision<BsyncConformanceDocument>.Accept(write.Submitted);
+            });
+            await using var authority = await CreateAsync(driver, writeHandler: handler);
+            publisher = authority.Publisher!;
+            var client = authority.Connect(BsyncCallContext.Anonymous);
+
+            var first = await Push(client, Op("o1", "a", null, "one"), Op("o2", "b", null, "two"), Op("o3", "c", null, "publish b"));
+            var later = (await Push(client, Op("o4", "d", null, "three")))[0];
+            var published = await publisher.UpsertAsync(BsyncCallContext.Anonymous.Scope, Doc("e", "outside"));
+            var feed = await PullAll(client);
+
+            BsyncCheck.Sequence(["Accepted", "Accepted", "Rejected"], first.Select(o => o.Kind.ToString()));
+            BsyncCheck.Equal(BsyncPushErrorCodes.ServerError, first[2].ErrorCode);
+            BsyncCheck.Equal(new BsyncPublishResult(1, 0, 0), published);
+            BsyncCheck.Sequence(["a", "b", "d", "e", "sibling-a", "sibling-b", "sibling-d"], feed.Select(c => c.Document.Id).Order(StringComparer.Ordinal));
+            BsyncCheck.Equal(feed.Count, feed.Select(c => c.Version).Distinct().Count());
+            BsyncCheck.Equal("two", feed.Single(c => c.Document.Id == "b").Document.Title);
+            BsyncCheck.Equal("projected a", feed.Single(c => c.Document.Id == "sibling-a").Document.Title);
+            BsyncCheck.True(later.Version > first.Take(2).Max(o => o.Version!.Value));
+            BsyncCheck.True(feed.Single(c => c.Document.Id == "sibling-d").Version > first.Take(2).Max(o => o.Version!.Value));
+            BsyncCheck.True(feed.Single(c => c.Document.Id == "e").Version > feed.Where(c => c.Document.Id != "e").Max(c => c.Version));
+        }),
+
+        new("Authority C1 B3: reader ids that are not valid ids (empty, null) are ignored: a write stores the others, and republishing unchanged content keeps its version", BsyncAuthorityCapabilities.Membership | BsyncAuthorityCapabilities.Publisher, async driver =>
+        {
+            // SQL Server compared the stored readers with every reader the callback named, so such a document was written
+            // again by every upsert and rebuild; the in-memory authority failed the write on a null id.
+            await using var authority = await CreateAsync(driver, membership: true);
+            var alice = authority.Connect(User("alice"));
+            var publisher = authority.Publisher!;
+            var scope = BsyncCallContext.Anonymous.Scope;
+
+            var pushed = (await Push(alice, Op("o1", "a", null, "x|alice,<empty>,<null>")))[0];
+            var first = await publisher.UpsertAsync(scope, Doc("p", "y|alice,<empty>,<null>"));
+            var pulled = await PullAll(alice);
+            var again = await publisher.UpsertAsync(scope, Doc("p", "y|alice,<empty>,<null>"));
+            var rebuilt = await publisher.ReplaceScopeAsync(scope, [Doc("a", "x|alice,<empty>,<null>"), Doc("p", "y|alice,<empty>,<null>")]);
+            var after = await PullAll(alice);
+
+            // A caller whose principal key is empty reads nothing (a host may refuse it before the authority: 401).
+            int nobody;
+            try
+            {
+                nobody = (await PullAll(authority.Connect(User("")))).Count;
+            }
+            catch (BsyncTransportException)
+            {
+                nobody = 0;
+            }
+
+            BsyncCheck.Equal(BsyncPushOutcomeKind.Accepted, pushed.Kind);
+            BsyncCheck.Equal(new BsyncPublishResult(1, 0, 0), first);
+            BsyncCheck.Sequence(["a", "p"], pulled.Select(c => c.Document.Id).Order(StringComparer.Ordinal));
+            BsyncCheck.Equal(new BsyncPublishResult(0, 1, 0), again);
+            BsyncCheck.Equal(new BsyncPublishResult(0, 2, 0), rebuilt);
+            BsyncCheck.Sequence(pulled.Select(c => c.Version).Order(), after.Select(c => c.Version).Order());
+            BsyncCheck.Equal(0, nobody);
         }),
 
         new("Authority C1 I07 I08: with read membership a caller's pages are full and hold only what it may read", BsyncAuthorityCapabilities.Membership, async driver =>
@@ -1288,9 +1397,11 @@ public static class BsyncAuthorityConformance
         Func<BsyncCallContext, BsyncReaderChange<BsyncConformanceDocument>, bool>? canChangeReaders = null,
         int? maxDocumentBytes = null,
         int? maxPageBytes = null,
-        bool rules = false) =>
+        bool rules = false,
+        IBsyncWriteHandler<BsyncConformanceDocument>? writeHandler = null) =>
         driver.CreateAsync(new BsyncAuthorityConformanceOptions
         {
+            WriteHandler = writeHandler,
             MaxDocumentBytes = maxDocumentBytes,
             MaxPageBytes = maxPageBytes,
             CanChangeReaders = canChangeReaders,
@@ -1337,11 +1448,24 @@ public static class BsyncAuthorityConformance
     private static BsyncPullRequest Subscribed(BsyncCheckpoint since, BsyncSubscription subscription, params BsyncSubscription[] also) =>
         new(since, 10) { Features = [BsyncFeatures.Removals], Subscription = subscription, Also = also };
 
-    // Membership cases encode the readers in the title: "text|alice,bob"; "text|!" makes the callback throw (A3).
+    // Membership cases encode the readers in the title: "text|alice,bob"; "text|!" makes the callback throw (A3), and
+    // "<empty>" and "<null>" name a reader id that is empty or null.
     private static IEnumerable<string> ReadersOf(BsyncConformanceDocument document) =>
         document.Title.Split('|') is [_, var readers]
-            ? readers == "!" ? throw new InvalidOperationException("readers bug") : readers.Split(',', StringSplitOptions.RemoveEmptyEntries)
+            ? readers == "!" ? throw new InvalidOperationException("readers bug") : readers.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(static reader => reader switch
+            {
+                "<empty>" => string.Empty,
+                "<null>" => null!,
+                _ => reader,
+            })
             : [];
+
+    /// <summary>A write handler of a delegate.</summary>
+    private sealed class Handler(Func<BsyncWriteContext<BsyncConformanceDocument>, CancellationToken, Task<BsyncWriteDecision<BsyncConformanceDocument>>> handle) : IBsyncWriteHandler<BsyncConformanceDocument>
+    {
+        public async ValueTask<BsyncWriteDecision<BsyncConformanceDocument>> HandleAsync(BsyncWriteContext<BsyncConformanceDocument> write, CancellationToken cancellationToken) =>
+            await handle(write, cancellationToken).ConfigureAwait(false);
+    }
 
     private static BsyncCallContext User(string name, string scope = "default", string[]? projects = null) =>
         new(new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, name), .. (projects ?? []).Select(p => new Claim("project", p))], "conformance")), scope);

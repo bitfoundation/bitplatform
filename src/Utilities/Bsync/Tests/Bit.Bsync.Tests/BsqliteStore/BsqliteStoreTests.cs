@@ -116,6 +116,24 @@ public sealed class BsqliteStoreTests : IDisposable
         Assert.AreEqual(0L, await BsqliteTestDatabase.ScalarAsync(connection, "PRAGMA user_version"));
     }
 
+    [TestMethod(DisplayName = "O8 I17: a store opened before another session upgraded the database to a newer schema writes nothing more and fails as outdated")]
+    public async Task RefusesToWriteAfterANewerSchemaUpgrade()
+    {
+        var store = await _database.OpenConformanceAsync();
+        await store.UpdateAsync([Put("a", "before")]);
+
+        // Another session (a newer version of the app) upgrades the database while this store has it open.
+        var another = await _database.ConnectAsync();
+        await BsqliteTestDatabase.ScalarAsync(another, "UPDATE bs_meta SET value = '99' WHERE collection = '' AND key = 'schema_version'; SELECT 0");
+
+        var error = await Assert.ThrowsExactlyAsync<BsyncLocalStoreUnavailableException>(() => store.UpdateAsync([Put("a", "after"), Put("b", "new")]));
+        Assert.AreEqual("outdated", error.Reason);
+        Assert.Contains("99", error.Message);
+        Assert.AreEqual("outdated", (await Assert.ThrowsExactlyAsync<BsyncLocalStoreUnavailableException>(() => store.PurgeAsync(["a"], 1))).Reason);
+        Assert.AreEqual("before", (await store.GetAsync("a"))!.Current.Title);
+        Assert.IsNull(await store.GetAsync("b"));
+    }
+
     [TestMethod(DisplayName = "O8 G3: each account has its own replica and identity; deleting one leaves the others and the database")]
     public async Task AccountsAreKeptAndDeletedApart()
     {

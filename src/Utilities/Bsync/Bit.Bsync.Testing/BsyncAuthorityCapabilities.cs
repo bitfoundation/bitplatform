@@ -34,6 +34,12 @@ public enum BsyncAuthorityCapabilities
     /// <summary>The authority supports declarative sync rules (<see cref="BsyncAuthorityConformanceOptions.Rules"/>, C1).</summary>
     Rules = 64,
 
+    /// <summary>
+    /// The authority runs a write handler (<see cref="BsyncAuthorityConformanceOptions.WriteHandler"/>, ADR-014) whose
+    /// publisher calls in the write's transaction commit with the push. Cases that use it also need <see cref="Publisher"/>.
+    /// </summary>
+    WriteHandler = 128,
+
     /// <summary>Everything above.</summary>
-    All = Groups | ScopeIsolation | Retention | NewEpoch | Publisher | Membership | Rules,
+    All = Groups | ScopeIsolation | Retention | NewEpoch | Publisher | Membership | Rules | WriteHandler,
 }

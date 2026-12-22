@@ -367,9 +367,22 @@ public sealed class BlobRouteTests : IDisposable
         Assert.AreEqual(1L, await host.Files.GetReceivedAsync(BsyncFileSystemBlobStore.UploadKey("team-1", sha256)));
     }
 
-    /// <summary>An object store in memory over staged uploads (<see cref="BsyncStagedBlobStore"/>).</summary>
-    private sealed class MemoryStagedStore(BsyncFileSystemBlobStore staging) : BsyncStagedBlobStore(staging)
+    /// <summary>
+    /// An object store in memory over staged uploads (<see cref="BsyncStagedBlobStore"/>); with <paramref name="createAtAnyOffset"/>
+    /// it creates a missing partial upload whatever the offset, as the file system store did.
+    /// </summary>
+    private sealed class MemoryStagedStore(BsyncFileSystemBlobStore staging, bool createAtAnyOffset = false) : BsyncStagedBlobStore(staging)
     {
+        public override Task<long?> AppendAsync(string upload, long offset, Stream content, long limit, CancellationToken cancellationToken = default)
+        {
+            if (createAtAnyOffset && !File.Exists(Staging.UploadFile(upload)))
+            {
+                File.Create(Staging.UploadFile(upload)).Dispose();
+            }
+
+            return base.AppendAsync(upload, offset, content, limit, cancellationToken);
+        }
+
         private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte[]> _objects = new();
 
         protected override async Task WriteAsync(string sha256, Stream content, CancellationToken cancellationToken)
@@ -437,6 +450,44 @@ public sealed class BlobRouteTests : IDisposable
         var blob = await cache.ImportAsync(new MemoryStream(Content(300, 7)));
         await new BsyncHttpBlobTransfer(client, new() { DirectUploads = false }).UploadAsync(cache, blob.Sha256);
         Assert.AreEqual<(int, long)?>((1, 600L), await host.Files.GetPartialUsageAsync("team-1"));
+    }
+
+    [TestMethod(DisplayName = "B9: an append at a non-zero offset to an upload the store does not hold starts none past the bound: the file store creates nothing, and the routes count it as new for a store that would")]
+    [DataRow("files")]
+    [DataRow("creating")]
+    public async Task AppendAtAClaimedOffsetCannotStartUploadsPastTheBound(string kind)
+    {
+        // The count was checked only when the client claimed offset 0, and the file store created the upload's file before
+        // comparing the offset: empty appends at offset 1 started any number of partial uploads.
+        await using var host = await StartAsync(wrap: kind == "creating" ? files => new MemoryStagedStore(files, createAtAnyOffset: true) : null, maxPartials: 2);
+        using var client = host.Client("team-1");
+        var shas = Enumerable.Range(0, 6).Select(i => Sha(Content(100, 110 + i))).ToList();
+
+        var claimed = new List<HttpStatusCode>();
+        foreach (var sha in shas.Take(5))
+        {
+            using var response = await client.PutAsync($"sync/blobs/{sha}/uploads/1", new ByteArrayContent([]));
+            claimed.Add(response.StatusCode);
+        }
+
+        var usage = await host.Files.GetPartialUsageAsync("team-1");
+        using var started = await client.PutAsync($"sync/blobs/{shas[5]}/uploads/0", new ByteArrayContent(Content(10, 1)));
+
+        if (kind == "files")
+        {
+            Assert.IsTrue(claimed.All(status => status == HttpStatusCode.Conflict), string.Join(",", claimed));
+            Assert.AreEqual<(int, long)?>((0, 0L), usage);
+            Assert.IsNull(await host.Files.AppendAsync(BsyncFileSystemBlobStore.UploadKey("team-1", shas[0]), 1, new MemoryStream([1]), 100));
+            Assert.IsFalse(File.Exists(host.Files.UploadFile(BsyncFileSystemBlobStore.UploadKey("team-1", shas[0]))));
+            Assert.AreEqual(HttpStatusCode.OK, started.StatusCode);
+        }
+        else
+        {
+            Assert.AreEqual(2, claimed.Count(status => status == HttpStatusCode.Conflict), string.Join(",", claimed));
+            Assert.AreEqual(3, claimed.Count(status => status == HttpStatusCode.TooManyRequests), string.Join(",", claimed));
+            Assert.AreEqual<(int, long)?>((2, 0L), usage);
+            Assert.AreEqual(HttpStatusCode.TooManyRequests, started.StatusCode);
+        }
     }
 
     [TestMethod(DisplayName = "B9: concurrent appends of one scope cannot pass the partial-upload bounds together: a running append holds its place and bytes until it is stored")]

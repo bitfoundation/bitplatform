@@ -111,7 +111,7 @@
                                 }
                             }
                             <span class="bb-spacer"></span>
-                            <button type="button" class="btn btn-secondary btn-sm" disabled="@(RendererInfo.IsInteractive is false)" @onclick="() => (_editing, _editText) = (note.Id, note.Text)">Edit</button>
+                            <button type="button" class="btn btn-secondary btn-sm" disabled="@(RendererInfo.IsInteractive is false)" @onclick="() => (_editing, _editText, _editedAt) = (note.Id, note.Text, note.UpdatedAt)">Edit</button>
                             <button type="button" class="btn btn-secondary btn-sm" disabled="@(RendererInfo.IsInteractive is false)" @onclick="() => DeleteAsync(note.Id)">Delete</button>
                         }
                     </li>
@@ -180,6 +180,7 @@ app.MapBitBsync(BsyncEndpointOptions.SharedScope(), allowAnonymous: <span class=
     private string? _lastResult;
     private string? _editing;
     private string? _editText;
+    private BsyncHlcTimestamp _editedAt; // the revision the edit is made on
 
     private string HostText => Notes.Capabilities.DurableOfflineWrites ? $"replica · {Notes.Capabilities.Host}" : "server";
 
@@ -254,7 +255,8 @@ app.MapBitBsync(BsyncEndpointOptions.SharedScope(), allowAnonymous: <span class=
         // A copy: the listed note may be the collection's own cached instance.
         var edited = note.Clone();
         edited.Text = Shorten(_editText ?? string.Empty);
-        _lastResult = Describe(await Notes.SaveAsync(edited));
+        // Conditional: a change another visitor made while the editor was open is not overwritten (Conflict).
+        _lastResult = Describe(await Notes.SaveAsync(edited, _editedAt));
         _editing = null;
         await ReloadAsync();
     }
@@ -263,7 +265,7 @@ app.MapBitBsync(BsyncEndpointOptions.SharedScope(), allowAnonymous: <span class=
     {
         var edited = note.Clone();
         edited.Done = done;
-        _lastResult = Describe(await Notes.SaveAsync(edited));
+        _lastResult = Describe(await Notes.SaveAsync(edited, note.UpdatedAt));
         await ReloadAsync();
     }
 
@@ -275,7 +277,8 @@ app.MapBitBsync(BsyncEndpointOptions.SharedScope(), allowAnonymous: <span class=
 
     private async Task KeepMineAsync(BsyncDocumentConflict<LiveNote> conflict)
     {
-        _lastResult = Describe(await Notes.ResolveConflictAsync(conflict.Id, conflict.Local));
+        // Refused (Conflict) if a newer server state arrived since the choice was shown.
+        _lastResult = Describe(await Notes.ResolveConflictAsync(conflict.Id, conflict.Local, conflict.Server.UpdatedAt));
         await ReloadAsync();
     }
 
@@ -303,6 +306,7 @@ app.MapBitBsync(BsyncEndpointOptions.SharedScope(), allowAnonymous: <span class=
     {
         BsyncConfirmation.SavedLocally => "Saved in this browser; it is uploaded in the background.",
         BsyncConfirmation.AcceptedByServer => "Accepted by the server.",
+        BsyncConfirmation.Conflict => "Not saved: the note changed meanwhile. Look at it again and redo your change.",
         _ => $"Not saved: {result.Confirmation}{(result.Message is null ? null : $" - {result.Message}")}",
     };
 

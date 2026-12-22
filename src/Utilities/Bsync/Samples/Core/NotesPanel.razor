@@ -1,4 +1,4 @@
-@using Bit.Bsync
+﻿@using Bit.Bsync
 @implements IDisposable
 @inject IBsyncCollection<Note> Notes
 
@@ -58,7 +58,7 @@
                 }
                 else
                 {
-                    <button type="button" data-testid="edit" disabled="@(!RendererInfo.IsInteractive)" @onclick="() => (_editing, _editText) = (note.Id, note.Text)">Edit</button>
+                    <button type="button" data-testid="edit" disabled="@(!RendererInfo.IsInteractive)" @onclick="() => (_editing, _editText, _editedAt) = (note.Id, note.Text, note.UpdatedAt)">Edit</button>
                 }
                 @if (_itemStatus.GetValueOrDefault(note.Id) is { } item && item.State != BsyncItemState.Synced)
                 {
@@ -84,6 +84,7 @@
     private string? _lastResult;
     private string? _editing;
     private string? _editText;
+    private BsyncHlcTimestamp _editedAt; // the revision the edit is made on
 
     private string StatusText => Notes.Status.State switch
     {
@@ -138,7 +139,11 @@
     {
         // A new object: the listed one may be shared with the collection's cache.
         var edited = new Note { Id = note.Id, Text = _editText?.Trim() ?? string.Empty, Unknown = note.Unknown };
-        _lastResult = (await Notes.SaveAsync(edited)).Confirmation.ToString();
+        // Conditional: a change that arrived while the editor was open is not overwritten (Conflict, nothing written).
+        var result = await Notes.SaveAsync(edited, _editedAt);
+        _lastResult = result.Confirmation == BsyncConfirmation.Conflict
+            ? "Conflict: the note changed meanwhile; edit it again"
+            : result.Confirmation.ToString();
         _editing = null;
         await ReloadAsync();
     }
@@ -151,7 +156,11 @@
 
     private async Task KeepMineAsync(BsyncDocumentConflict<Note> conflict)
     {
-        _lastResult = (await Notes.ResolveConflictAsync(conflict.Id, conflict.Local)).Confirmation.ToString();
+        // Refused (Conflict) if a newer server state arrived since the choice was shown; the list then shows it.
+        var result = await Notes.ResolveConflictAsync(conflict.Id, conflict.Local, conflict.Server.UpdatedAt);
+        _lastResult = result.Confirmation == BsyncConfirmation.Conflict
+            ? "Conflict: the other version changed meanwhile; choose again"
+            : result.Confirmation.ToString();
         await ReloadAsync();
     }
 

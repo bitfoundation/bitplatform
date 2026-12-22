@@ -14,7 +14,7 @@ namespace Bit.Bsync;
 /// document; pass <see cref="ReadyToPush{TDocument}"/> as <c>BsyncOptions.ReadyToPush</c>, so a document is pushed only
 /// once the server holds its files; after the server accepted it, <see cref="ReleaseAcceptedAsync"/> lets the cache
 /// evict the files under pressure. Elsewhere, <see cref="EnsureLocalAsync"/> downloads a file and
-/// <see cref="OpenAsync(BsyncBlobReference, CancellationToken)"/> reads it. Call <see cref="RunMaintenanceAsync"/> now and then (for example after each sync).
+/// <see cref="OpenAsync(BsyncBlobReference, CancellationToken)"/> reads it. Call <see cref="RunMaintenanceAsync"/> now and then (for example after each sync): its work is bounded.
 /// </remarks>
 public sealed class BsyncAttachments : IAsyncDisposable
 {
@@ -28,6 +28,9 @@ public sealed class BsyncAttachments : IAsyncDisposable
     private readonly BsyncAttachmentOptions _options;
     private readonly IAsyncDisposable? _owned;
     private readonly BsyncHttpBlobTransfer? _http;
+    // Where the next RunMaintenanceAsync continues its pass over the cache's entries; null starts a new pass.
+    private string? _reconcileAfter;
+    private const int MaintenancePage = 64;
 
     /// <summary>Creates the facade over existing pieces; prefer <see cref="CreateAsync(IBsyncBlobCache, IBsyncOrchestrationStore, IBsyncBlobCacheLock, HttpClient, BsyncAttachmentOptions?, IAsyncDisposable?, CancellationToken)"/>, which also reconciles the cache.</summary>
     /// <param name="bytes">Where verified bytes live (a <see cref="BsyncFileBlobCache"/>, a browser blob store).</param>
@@ -307,14 +310,29 @@ public sealed class BsyncAttachments : IAsyncDisposable
     }
 
     /// <summary>
-    /// Bounded upkeep: reconciles the cache, resumes uploads that waited for credentials, runs queued transfers for up
-    /// to <paramref name="budget"/>, and forgets finished jobs whose content was released.
+    /// Bounded upkeep, cheap enough to run after each sync: reconciles the next page of the cache (at most 64 entries, for
+    /// at most a quarter of <paramref name="budget"/>; see below), resumes uploads that waited for credentials, runs queued
+    /// transfers for the rest of <paramref name="budget"/>, and forgets finished jobs whose content was released.
     /// </summary>
+    /// <remarks>
+    /// The full reconciliation (<see cref="BsyncManagedBlobCache.ReconcileAsync"/>) runs once, when
+    /// <see cref="CreateAsync(IBsyncBlobCache, IBsyncOrchestrationStore, IBsyncBlobCacheLock, HttpClient, BsyncAttachmentOptions?, IAsyncDisposable?, CancellationToken)"/>
+    /// opens the cache: it repairs what a crash left behind and adopts objects that no entry records. After that, each call
+    /// continues a pass over the cache's entries where the previous call stopped (the position is kept in this object; a
+    /// new one starts with the full reconciliation), releasing the pins of readers whose process or tab ended and
+    /// correcting recorded sizes; each pass begins by collecting retired content and abandoned import staging. An entry
+    /// that needs no change is not written.
+    /// </remarks>
     public async Task<BsyncBlobDrainResult> RunMaintenanceAsync(TimeSpan budget, CancellationToken cancellationToken = default)
     {
-        await Cache.ReconcileAsync(cancellationToken).ConfigureAwait(false);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(budget, TimeSpan.Zero);
+        var time = _options.Jobs?.TimeProvider ?? TimeProvider.System;
+        var started = time.GetTimestamp();
+        var next = await Cache.ReconcileStepAsync(Volatile.Read(ref _reconcileAfter), MaintenancePage, budget / 4, cancellationToken).ConfigureAwait(false);
+        Volatile.Write(ref _reconcileAfter, next);
         await Jobs.ResumeCredentialWaitsAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
-        var drained = await Jobs.DrainAsync(budget, cancellationToken).ConfigureAwait(false);
+        var remaining = budget - time.GetElapsedTime(started);
+        var drained = await Jobs.DrainAsync(remaining > budget / 4 ? remaining : budget / 4, cancellationToken).ConfigureAwait(false);
         await Jobs.ReconcileReleasedAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
         return drained;
     }

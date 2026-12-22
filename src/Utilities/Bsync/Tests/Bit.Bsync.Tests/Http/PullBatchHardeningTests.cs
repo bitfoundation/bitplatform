@@ -90,12 +90,36 @@ public sealed class PullBatchHardeningTests
         return (app, gate);
     }
 
-    private static async Task<HttpResponseMessage> PostAsync(WebApplication app, string body)
+    private static async Task<HttpResponseMessage> PostAsync(WebApplication app, string body, string path = "sync/pull")
     {
         var client = app.GetTestServer().CreateClient();
         client.DefaultRequestHeaders.Add("Bsync-Protocol", "1");
         client.DefaultRequestHeaders.Add("Bsync-Schema", SyncTestHost.SchemaId);
-        return await client.PostAsync("sync/pull", new StringContent(body, Encoding.UTF8, "application/json"));
+        return await client.PostAsync(path, new StringContent(body, Encoding.UTF8, "application/json"));
+    }
+
+    [TestMethod(DisplayName = "C3: a pull or push batch whose body is JSON but not an object is refused with 400 invalid-request, and a part that is null with a 400 part")]
+    [DataRow("sync/pull", "[]")]
+    [DataRow("sync/pull", "5")]
+    [DataRow("sync/pull", "\"collections\"")]
+    [DataRow("sync/pull", "null")]
+    [DataRow("sync/push", "[]")]
+    [DataRow("sync/push", "null")]
+    public async Task NonObjectBatchBodiesAreRefused(string path, string body)
+    {
+        // TryGetProperty on a root that is not an object threw, and the batch was answered 500.
+        var (app, gate) = await StartAsync(collections: 1);
+        await using var _ = app;
+
+        var response = await PostAsync(app, body, path);
+        var nullPart = await PostAsync(app, "{\"collections\":{\"c0\":null}}", path);
+        var answer = await nullPart.Content.ReadAsStringAsync();
+
+        Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.AreEqual(BsyncErrorCodes.InvalidRequest, await CodeAsync(response));
+        Assert.AreEqual(HttpStatusCode.OK, nullPart.StatusCode, answer);
+        Assert.AreEqual(400, JsonDocument.Parse(answer).RootElement.GetProperty("results").GetProperty("c0").GetProperty("status").GetInt32(), answer);
+        Assert.AreEqual(0, gate.Calls);
     }
 
     /// <summary>A batch body with one start pull per name, names repeated as given.</summary>

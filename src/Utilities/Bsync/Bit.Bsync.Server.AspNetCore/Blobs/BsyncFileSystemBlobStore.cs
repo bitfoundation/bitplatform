@@ -76,12 +76,25 @@ public sealed class BsyncFileSystemBlobStore : IBsyncBlobStore
         Task.FromResult(new FileInfo(UploadFile(upload)) is { Exists: true } file ? file.Length : 0L);
 
     /// <inheritdoc />
+    /// <remarks>Only an append at offset 0 creates the partial upload's file.</remarks>
     public async Task<long?> AppendAsync(string upload, long offset, Stream content, long limit, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(content);
         await using var gate = await LockAsync(upload, cancellationToken).ConfigureAwait(false);
         {
-            await using var file = new FileStream(UploadFile(upload), FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read, 81920, useAsync: true);
+            FileStream file;
+            try
+            {
+                // A missing upload holds 0 bytes: an append claiming more must not create it, or a caller could start any
+                // number of (empty) partial uploads past the routes' count of new ones, which only offset 0 starts.
+                file = new FileStream(UploadFile(upload), offset == 0 ? FileMode.OpenOrCreate : FileMode.Open, FileAccess.Write, FileShare.Read, 81920, useAsync: true);
+            }
+            catch (FileNotFoundException)
+            {
+                return null;
+            }
+
+            await using var _ = file;
             if (file.Length != offset)
             {
                 return null;

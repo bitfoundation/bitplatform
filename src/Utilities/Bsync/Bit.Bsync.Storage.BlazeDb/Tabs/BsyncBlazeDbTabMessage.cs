@@ -2,9 +2,15 @@
 
 /// <summary>
 /// What the tabs sharing an account's BlazeDb database tell each other in multi-tab mode (one BroadcastChannel per
-/// database): a follower's write for the writer tab (<see cref="Request"/>) and its answer (<see cref="Response"/>), that
-/// the writer tab changed the database (<see cref="Changed"/>), and the sessions' own peer signals (<see cref="Peer"/>).
+/// database): a follower's write for the writer tab (<see cref="Request"/>), that the writer took it up before its
+/// <see cref="Deadline"/> (<see cref="Accepted"/>) and its answer (<see cref="Response"/>), that the writer tab changed the
+/// database (<see cref="Changed"/>), and the sessions' own peer signals (<see cref="Peer"/>).
 /// </summary>
+/// <remarks>
+/// Tabs of another version of the app may share the channel: a property a tab does not know is skipped when it reads the
+/// message, and a kind it does not know is ignored. A request without a <see cref="Deadline"/> (from a tab of an earlier
+/// version) is applied whenever the writer gets to it, as that version expects; the writer neither accepts it nor records it.
+/// </remarks>
 /// <param name="Kind">One of the kind constants.</param>
 /// <param name="From">The sending tab.</param>
 internal sealed record BsyncBlazeDbTabMessage(string Kind, string From)
@@ -13,6 +19,12 @@ internal sealed record BsyncBlazeDbTabMessage(string Kind, string From)
     public const string Response = "response";
     public const string Changed = "changed";
     public const string Peer = "peer";
+
+    /// <summary>
+    /// The writer took a request up before its <see cref="Deadline"/> and is applying it: the follower waits for the
+    /// answer for as long as the writer holds the lock, since the write may land.
+    /// </summary>
+    public const string Accepted = "accepted";
 
     /// <summary>The tab a response is for.</summary>
     public string? To { get; init; }
@@ -31,6 +43,14 @@ internal sealed record BsyncBlazeDbTabMessage(string Kind, string From)
 
     /// <summary>The collections a <see cref="Changed"/> message is about.</summary>
     public string[]? Collections { get; init; }
+
+    /// <summary>
+    /// When the follower stops waiting for a request's acceptance, in Unix milliseconds of the clock the tabs share: the
+    /// writer refuses a request it takes up later without applying it, so a follower that heard nothing by then (and a
+    /// grace for the acceptance to arrive) knows the write never lands and runs it again. Null in a request from a tab of
+    /// an earlier version.
+    /// </summary>
+    public long? Deadline { get; init; }
 
     /// <summary>A request's rows.</summary>
     public BsyncBlazeDbChangeSet? Changes { get; init; }

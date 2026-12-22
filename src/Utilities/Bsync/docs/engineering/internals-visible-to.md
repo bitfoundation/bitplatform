@@ -29,6 +29,7 @@ In bitplatform every assembly is strong-named, so each entry needs the `PublicKe
 | `Bsync` | `Bit.Bsync.Server.AspNetCore` | 3 | `BsyncCanonicalJson.DocumentOptions`: push bodies are parsed for their canonical JSON (protocol §4.2) as the collection's serializer reads them (checked 2026-12-22; the fingerprint helpers it used before are public, `BsyncOperationFingerprint`) |
 | `Bsync` | `Bit.Bsync.Server.EntityFrameworkCore` | 23 | the same authority helpers as SQL Server (`BsyncOperationFailures`, `BsyncRules<TDocument>.CheckWrite`/`ResolvePull`/`ResolveHints`, `BsyncPushRequest<TDocument>.AcceptsHidden`, `BsyncCallContext.Bucket`, `BsyncAuthorityMetrics`, `BsyncReaderChanges`) for the EF Core authority |
 | `Bit.Bsync.Attachments` | `Bit.Bsync.Attachments.Browser` | 6 | `BsyncStreamingSha256` (the browser blob store hashes what it imports) |
+| `Bit.Bsync.Attachments` | `Bit.Bsync.Maui` | 1 | `IBsyncBlobSizeLimit.MaximumBlobBytes` (the background download inbox records a download larger than the account's cache can hold as `too-large` instead of letting the import refuse it) |
 | `Bit.Bsync.Storage.IndexedDb` | `Bit.Bsync.Attachments.Browser` | 20 | `BsyncIndexedDbLocalStore<TDocument>.Call` (the browser blob store maps IndexedDB failures as the replica does) |
 
 Removed because the members became public, so a store of another package gets them too: `Bsync` to

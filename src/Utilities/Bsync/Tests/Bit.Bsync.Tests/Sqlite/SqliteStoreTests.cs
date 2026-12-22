@@ -121,6 +121,29 @@ public sealed class SqliteStoreTests : IDisposable
         Assert.AreEqual(1L, await count.ExecuteScalarAsync());
     }
 
+    [TestMethod(DisplayName = "I17: a store opened before another process upgraded the database to a newer schema writes nothing more")]
+    public async Task NoWritesAfterANewerSchemaUpgrade()
+    {
+        var store = await _database.OpenAsync();
+        await store.UpdateAsync([new("x", _ => new BsyncRecord<Note>(new Note { Id = "x", Title = "before" }, null, true))]);
+        await using (var connection = new SqliteConnection($"Data Source={_database.Path};Pooling=False"))
+        {
+            // A newer version of the app opens the file and upgrades it while this store still has it open.
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = "UPDATE bs_meta SET value = '99' WHERE collection = '' AND key = 'schema_version'; PRAGMA user_version = 99";
+            await command.ExecuteNonQueryAsync();
+        }
+
+        var error = await Assert.ThrowsExactlyAsync<BsyncSqliteStoreSchemaException>(() => store.UpdateAsync(
+            [new("x", _ => new BsyncRecord<Note>(new Note { Id = "x", Title = "after" }, null, true)), new("y", _ => new BsyncRecord<Note>(new Note { Id = "y" }, null, true))]));
+        Assert.Contains("99", error.Message);
+        await Assert.ThrowsExactlyAsync<BsyncSqliteStoreSchemaException>(() => store.PurgeTombstonesAsync(long.MaxValue, 0));
+        await Assert.ThrowsExactlyAsync<BsyncSqliteStoreSchemaException>(() => store.ResetClockHighWaterAsync(BsyncHlcTimestamp.MinValue));
+        Assert.AreEqual("before", (await store.GetAsync("x"))!.Current.Title);
+        Assert.IsNull(await store.GetAsync("y"));
+    }
+
     [TestMethod(DisplayName = "D8 I17: a schema 3 database upgrades in place; records keep their base, and new clean writes store none")]
     public async Task Schema3Upgrades()
     {

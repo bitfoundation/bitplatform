@@ -16,4 +16,12 @@ public sealed record BsyncWriteResult(string Id, BsyncConfirmation Confirmation,
     /// (<see cref="IBsyncCollection{TDocument}.SaveAsync(TDocument, BsyncHlcTimestamp, CancellationToken)"/>).
     /// </summary>
     public BsyncHlcTimestamp? UpdatedAt { get; init; }
+
+    /// <summary>
+    /// The local revision the write created in a local replica (<see cref="BsyncLocalWriteReceipt.LocalRevision"/>), to wait
+    /// for its upload with <see cref="BsyncGoal.Accepted(string, long)"/> or, over several collections,
+    /// <see cref="BsyncGoal.Accepted(string, string, long)"/>; <see langword="null"/> when nothing was written locally (a
+    /// server-connected collection, whose successful writes are already accepted, or a write that did not take effect).
+    /// </summary>
+    public long? LocalRevision { get; init; }
 }

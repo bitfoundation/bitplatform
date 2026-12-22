@@ -125,15 +125,27 @@ else if (result.UpdatedAt is { } saved)
 
 - `expected` is the `UpdatedAt` of the revision the edit was made on: the value the document had when it was read, or
   `BsyncWriteResult.UpdatedAt` of the same editor's previous save (the caller's object is not modified).
-  `BsyncHlcTimestamp.MinValue` creates the document only if none is stored for its id; a deleted document still counts
-  as stored.
+  `BsyncHlcTimestamp.MinValue` means "no live document": it creates the document only while `GetAsync` returns `null`
+  for its id (never stored, deleted, or hidden after a reset). Any other value matches only a live document, so a save
+  on a document deleted since it was read is a `Conflict`.
 - On a local replica the condition is checked atomically with the local commit, and the upload follows like any other
   write. The server's acceptance of this replica's own edit keeps its `UpdatedAt`, so one editor's saves chain on
   `result.UpdatedAt` while the uploads are still running.
-- On `BsyncServerSyncCollection` the condition is checked against the authority's stored document (a tombstone
-  included) and the write is based on that version, so a change committed in between is refused by the authority too.
-  It works for any instance, a copy or a form model included.
-- A custom `IBsyncCollection` inherits a `SaveAsync(document, expected)` that throws `NotSupportedException`.
+- One background step renews the timestamp of the replica's own edit: an edit the server rejected with `clock-skew`
+  (the device clock was ahead) is stamped again and resent (`RestampSkewedWrites`). A save chained on that edit's
+  `result.UpdatedAt` is then a `Conflict`: read the document again (same content, new timestamp) and save on it.
+- On `BsyncServerSyncCollection` the condition is checked against the authority's stored document (a deleted one counts
+  as none) and the write is based on that version, so a change committed in between is refused by the authority too.
+  It works for any instance, a copy or a form model included. `result.UpdatedAt` is the stored document's, also when a
+  write handler stored a canonical document of its own.
+- A conflict screen decides the same way: `collection.ResolveConflictAsync(id, resolved, conflict.Server.UpdatedAt)`
+  answers `Conflict` and writes nothing once a newer server state arrived (the conflict then offers it; read it again
+  and let the user decide again). `BsyncIssueItem.ResolveAsync(resolved)` passes the server timestamp the issue was
+  listed with (`BsyncIssue.ServerUpdatedAt`).
+- On a local replica `result.LocalRevision` names the local revision the save created: wait for its upload with
+  `SyncAsync(BsyncGoal.Accepted(id, result.LocalRevision!.Value), budget)`.
+- A custom `IBsyncCollection` inherits a `SaveAsync(document, expected)` and a `ResolveConflictAsync(id, resolved,
+  expectedServer)` that throw `NotSupportedException`; override them to offer the checks.
 - Keep the plain `SaveAsync(document)` for writes that are not made on a copy the user looked at: imports, background
   jobs, fields a merge policy combines.
 
@@ -152,8 +164,9 @@ the document (`DocumentId`), the revision expected (`Expected`, `null` for a cre
 A revision is identified by its origin timestamp. Every local edit gets a new one and every other device's edit carries
 its own, but a state the server writes itself (a publisher, a write handler) must get a new one too, or a replica
 cannot tell it from the revision it read. The reference authorities guarantee it: a publisher keeps the `UpdatedAt` it
-is given only when it is later than the stored one, and otherwise stamps a later one when the content changed. A custom
-authority must do the same ([protocol section 2.3](protocol.md#23-origin-timestamps)).
+is given only when it is later than the stored one, and otherwise stamps a later one when the content changed; a given
+timestamp further ahead of its clock than `MaxClockSkew` counts as none. A custom authority must do the same
+([protocol section 2.3](protocol.md#23-origin-timestamps)).
 
 ### Attachments and managed content
 
@@ -212,7 +225,7 @@ options with { EngineOptions = new BsyncOptions<Note> { ReadyToPush = files.Read
 await files.EnsureLocalAsync(photo);                // on another device: download (resumes)
 await using var bytes = await files.OpenAsync(photo);
 await files.ReleaseAcceptedAsync(note.Attachments, await notes.GetItemStatusAsync(note.Id));   // after acceptance
-await files.RunMaintenanceAsync(TimeSpan.FromSeconds(10));                                      // now and then
+await files.RunMaintenanceAsync(TimeSpan.FromSeconds(10));                                      // after each sync
 await files.MaintainPinsAsync((id, ct) => IsStillReferencedAsync(id, ct), TimeSpan.FromSeconds(10)); // abandoned imports
 ```
 
@@ -220,6 +233,10 @@ An import stays pinned until `ReleaseAsync`/`ReleaseAcceptedAsync`. A file whose
 discarded draft, a file removed from a note or a note deleted before it synced, a push refused for good, a crash before
 the save) would stay pinned forever: `MaintainPinsAsync` asks you about each pinned reference id and releases it when you
 return `Released` (no local version references it); `Live`, `Unknown` and `Unavailable` keep it.
+
+`RunMaintenanceAsync` is bounded, so it can run after each sync: the full cache reconciliation runs once, when
+`BsyncAttachments` opens the cache, and each call then reconciles one page of entries (at most 64, within a quarter of
+its budget) where the previous call stopped, before it runs queued transfers for the rest of the budget.
 
 The pieces below (`BsyncManagedBlobCache`, `BsyncBlobTransferManager`, `BsyncHttpBlobTransfer`) stay available for custom hosts.
 
@@ -586,7 +603,9 @@ the follower's next `FollowerRefresh`, or end with its budget.
 With `UseBlazeDb(o => o.MultiTab = true)` every tab opens the account's BlazeDb replica instead: the tab holding BlazeDb's
 writer lock writes it, and a follower reads a read-only replica of it. A follower runs each write on that replica in a
 speculative BlazeDb transaction, which is always rolled back, and sends the rows it touched to the writer, which applies
-them only if they are unchanged (otherwise the write runs again on fresh state). After a change it reloads by replaying
+them only if they are unchanged (otherwise the write runs again on fresh state). A write sent to a busy or frozen writer
+lands exactly once: it carries a deadline the writer enforces before changing anything, so a write the writer did not
+take up within 5 seconds never lands and runs again. After a change it reloads by replaying
 only the log records the writer appended; only a checkpoint makes it read the whole database again. Neither a write nor a
 reload copies the database ([getting started](getting-started.md#durable-storage-on-bitblazedb)).
 
@@ -756,7 +775,9 @@ URLSession. Background uploads are not supported.
 2. `inbox.PrepareAsync(hash, size, pinOwner)`, get a presigned GET ticket from the server, then
    `downloads.ResumeAsync(id, ticket)`. Never give the OS session bearer tokens or cookies.
 3. In `HandleEventsForBackgroundUrl`, route the exact identifier and call `downloads.HandleEvents(completionHandler)`.
-4. On launch or resume, `inbox.DrainAsync(openFreshAccount, token)` verifies and imports; failures keep the spool.
+4. On launch or resume, `inbox.DrainAsync(openFreshAccount, token)` verifies and imports; failures keep the spool. It
+   imports outside the lock the download callback waits for, so downloads finishing meanwhile are kept. A download
+   larger than the account's cache can hold is recorded as `too-large` and imported by a later drain once it fits.
 5. Retry pending receipts from `inbox.ListAsync()` with fresh tickets; `ForgetAsync` completed ones.
 6. Before deleting an account, await `downloads.InvalidateAsync()`, then delete its catalog entry, spool, cache and keys.
 
@@ -987,7 +1008,9 @@ Symptoms: `SqliteException` 11 (`SQLITE_CORRUPT`) or 26 (`SQLITE_NOTADB`).
 4. Reopen (a new replica id, so derive the clock node from the new incarnation) and sync.
 
 The rebuild keeps readable records with local work and their operation ids, kept conflicts, rejections and the clock
-high-water mark; clean data is pulled again. Rows on unreadable pages are lost and cannot be counted. The damaged copy
+high-water mark; clean data is pulled again. It builds the new database beside the file and moves the damaged file
+aside only once the new one is complete, so a rebuild that fails or is cancelled leaves the file as it was: run it
+again. Rows on unreadable pages are lost and cannot be counted. The damaged copy
 holds user data: protect it and delete it when support is done.
 
 #### 5. Lost browser storage
@@ -1024,12 +1047,14 @@ A deterministic server failure (such as a throwing validator or write handler) r
 (a database that is unreachable or times out) stay a retryable 503; look for repeated `SyncAuthorityFailed` logs. A new
 document parked with `outcome-unknown` was sent before an answer was lost, and the server's history moved past it since
 (a reset, or a tombstone purge): it may have been created and deleted meanwhile, so let the user choose between
-`RetryRejectedAsync` (create it again) and `RevertAsync` (discard it).
+`RetryRejectedAsync` (create it again) and `RevertAsync` (discard it). Editing or deleting it meanwhile keeps it parked.
 
 #### 7. Schema roll-outs
 
 - **Store schema** upgrades in place on first open and keeps pending work; a database from a newer app is refused
-  untouched (`BsyncSqliteStoreSchemaException`, IndexedDB `outdated`). Never share one database between app versions.
+  untouched (`BsyncSqliteStoreSchemaException`, IndexedDB `outdated`) when it is opened, and a SQLite or Bsqlite store
+  of 0.6.0 or later that already holds it open is refused at its next write. Never share one database between app
+  versions.
 - **Domain schema:** deploy a server with `SupportedSchemas = { "notes-v1", "notes-v2" }`, ship the app with
   `SchemaId = "notes-v2"`, and drop `notes-v1` when old clients are gone (they stop with `upgrade-required`).
 - Keep documents JSON-compatible (`[JsonPropertyName]`, `[JsonExtensionData]`, `BsyncDocumentUpgrade.TryTake` in
@@ -1218,8 +1243,10 @@ the API, behaviour, store schemas or optional wire features; a patch release nev
 **General rules for every upgrade**
 
 - Store schema upgrades only go forward. They run in place on first open and keep pending work; afterwards older
-  binaries refuse the store (SQLite throws a schema exception, IndexedDB reports `outdated`, authorities refuse the newer
-  schema). Upgrade every process, tab and server instance sharing a database together. Never downgrade versions by hand.
+  binaries refuse the store at their next open (SQLite throws a schema exception, IndexedDB reports `outdated`,
+  authorities refuse the newer schema), and a process of 0.6.0 or later already holding a SQLite or Bsqlite file is
+  refused at its next write. Upgrade every process, tab and server instance sharing a database together. Never
+  downgrade versions by hand.
 - Protocol additions are optional members advertised through `features`. Older peers ignore them and newer replicas fall
   back when a server lacks a feature, so an older client keeps working against a newer server. Exceptions are noted below.
 - CI runs fixtures captured from the published 0.1.0 and 0.2.0 releases: SQLite and IndexedDB databases, plus
@@ -1392,7 +1419,9 @@ experimental.
   replica's checkpoint, so they survive restarts and server resets. A collection's replica holds at most
   `BsyncSubscriptions.MaxSubscriptions` (256) subscriptions, since every pull names the others it holds and the server
   answers a pull naming more than 256 with `400 invalid-request`: `Subscribe` beyond it throws
-  `InvalidOperationException` and `Set` throws `ArgumentException`, both changing nothing. Rule values longer than an id
+  `InvalidOperationException` and `Set` throws `ArgumentException`, both changing nothing. Additions made while the
+  replica's subscriptions are not known yet (no replica open, or before its first pull after a restart) that turn out
+  beyond it at the next sync are refused, the latest first, and listed in `BsyncSubscriptions.Refused`. Rule values longer than an id
   or with control characters are hashed: they replicate, but cannot authorize writes on their own. The client names its
   subscriptions on its hint and page streams, so a commit wakes a replica only when it touched one of them; a
   coordinator's multiplexed stream names them when you pass each collection's `BsyncSubscriptions` to
@@ -1485,7 +1514,8 @@ experimental.
 - **Blob uploads are bounded per scope.** A scope holds at most `MaxPartialUploadsPerScope` (64) unfinished uploads of
   at most `MaxPartialBytesPerScope` (2 GiB) together; one more is answered `429 blob-uploads-exceeded`. Raise them for
   tenants with many concurrent uploaders. A custom `IBsyncBlobStore` implements `GetPartialUsageAsync` for the bound to
-  apply, and `DiscardPartialAsync` so a refused finish deletes its upload.
+  apply, and `DiscardPartialAsync` so a refused finish deletes its upload; its `AppendAsync` must not create a missing
+  upload at a non-zero offset (answer `null`), or callers start uploads past the bound.
 - **EF Core refuses snapshot transactions.** A caller's transaction passed to the EF Core authority must see the latest
   commits after the feed lock: SNAPSHOT, REPEATABLE READ on PostgreSQL and MySQL, and SERIALIZABLE on PostgreSQL are
   refused with an `ArgumentException`, as the SQL Server and PostgreSQL authorities refuse theirs. Use READ COMMITTED.
@@ -1510,7 +1540,11 @@ experimental.
   database's clock. After the upgrade, nothing is purged until one horizon has passed, as after any restart before.
 - **Write handlers see feed rows at the end** (D8): SQL Server and PostgreSQL now write their own feed rows after all
   handlers of a request ran. A handler that read `bsync.documents` for an earlier operation of the same request must
-  read its own tables instead.
+  read its own tables instead. A handler stores its canonical document as returned, `UpdatedAt` included: keep the
+  submitted one, by which the replica recognizes its own write. It may publish other documents of its scope through the
+  authority's publisher with `write.Transaction` (they commit with the write, at versions the push hands out), but not a
+  document of the same push: that throws `InvalidOperationException` and rejects the operation with `server-error`, so
+  return it instead.
 - **Writes to unreadable documents skip application hooks** (A5): with read membership, a caller that may not read an
   existing document is answered `forbidden` before `CanWrite` and `Validator` run. In-memory and PostgreSQL used to
   call `CanWrite` (in-memory also `Validator`) first. To restrict who may grant or revoke read access, set
@@ -1529,14 +1563,16 @@ experimental.
   is never reached. The local store conformance suite checks the round trip.
 - **SQLite and Bsqlite stores: schema 7** (`conflict_earlier`, for `BsyncConflict.Earlier`, in schema 6;
   `sent_generation` and `confirmed_revision` in schema 7). It upgrades in place on first open; older binaries then
-  refuse the file (a SQLite store of 0.5.0 throws its schema exception), so upgrade every process and tab sharing it
+  refuse the file at their next open (a SQLite store of 0.5.0 throws its schema exception), and a store of 0.6.0 or
+  later that already holds the file is refused at its next write, so upgrade every process and tab sharing it
   together.
 - **IndexedDB document schema 6** adds the record fields `conflictEarlier`, `sentGeneration` and `confirmedRevision`.
   It upgrades in place from 3, 4 or 5 without rewriting data, and the version change closes tabs still running an older
   application (`outdated`, reload them), which would drop the fields when they write a record.
 - **BlazeDb adds record fields without a version change** (fields 34, 35 and 36). An older application's process that
   rewrites such a record drops them; in multi-tab mode the writer refuses a field it cannot keep with `blocked` ("reload
-  every tab") instead. During a deploy, reload every tab.
+  every tab") instead. During a deploy, reload every tab: in multi-tab mode upgrade all tabs together, since they
+  share one database and its writer.
 - **Index keys are rebuilt once.** The index key encoding changed (decimals keep every digit, enums over `ulong` no
   longer overflow, unpaired surrogates become U+FFFD) and is versioned in the index signature (`#2`), so every store
   rebuilds the stored keys of indexed collections once after the upgrade, a pass over each such collection.
@@ -1552,16 +1588,29 @@ experimental.
   readUpdatedAt)` (the `UpdatedAt` the document had when it was read), which answers `BsyncConfirmation.Conflict` when
   the document changed meanwhile, and chains later saves on `result.UpdatedAt`. With an engine, `WriteAsync(document,
   expected)` and `ResolveConflictAsync(id, resolved, conflict.Server.UpdatedAt)` throw `BsyncStaleWriteException`
-  instead; its `Expected` is nullable (`null` for a create-only save). The plain `SaveAsync(document)` and the overloads
-  without a timestamp stay last-writer-wins on local replicas. A custom `IBsyncCollection` inherits a conditional
-  `SaveAsync` that throws `NotSupportedException`.
+  instead; its `Expected` is nullable (`null` for a create-only save). `BsyncHlcTimestamp.MinValue` means "no live
+  document": it creates over nothing, a deleted document or one hidden after a reset, and any other value matches only
+  a live document (earlier previews of 0.6.0 counted a deleted document as stored). Conflict UIs pass the server side
+  they showed: `collection.ResolveConflictAsync(id, resolved, conflict.Server.UpdatedAt)` answers `Conflict` once a
+  newer server state arrived, and `BsyncIssueItem.ResolveAsync` does so with the new `BsyncIssue.ServerUpdatedAt`. A
+  local write's `BsyncWriteResult.LocalRevision` feeds `BsyncGoal.Accepted`. A save chained on an edit the replica
+  restamped after a `clock-skew` rejection conflicts; read the document again. The plain `SaveAsync(document)` and the
+  overloads without a timestamp stay last-writer-wins on local replicas. A custom `IBsyncCollection` inherits a
+  conditional `SaveAsync` and `ResolveConflictAsync(id, resolved, expectedServer)` that throw `NotSupportedException`;
+  override them to offer the checks.
+- **Limits are static properties** (breaking). `BsyncSubscriptions.MaxSubscriptions`, `BsyncQuery<T>.MaxLimit` and
+  `BsyncLiveQuery<T>.MaxProbe` are read-only static properties instead of `const` fields (same values). Where code used
+  one as a constant (an attribute argument, a `case` label, a default parameter value, a `const`), use the number.
 - **A publisher may replace the `UpdatedAt` you pass.** When the content changed and the given timestamp is not later
   than the stored one (a read-modify-publish that kept the timestamp it read), the reference publishers stamp a later
-  one, tombstones included. A custom authority must give every changed state it writes a new timestamp too (protocol
-  section 2.3), or conditional saves cannot tell its state from the one a user read.
+  one, tombstones included, and they ignore a given timestamp further ahead of their clock than `MaxClockSkew` (it no
+  longer moves their clock, and every later publisher timestamp, as far ahead). A custom authority must give every
+  changed state it writes a new timestamp too (protocol section 2.3), or conditional saves cannot tell its state from
+  the one a user read.
 - **`BsyncServerSyncCollection` keeps a conflicted instance bound.** After a save answered `Conflict`, saving the same
   instance again conflicts again, also after the collection read the document again. Apply the edit to the instance read
-  again, or save with `SaveAsync(document, expected)`.
+  again, or save with `SaveAsync(document, expected)`. After a conflict, copies and `DeleteAsync` of that id conflict too
+  until a read returns it again, and a successful write reports the stored document's `UpdatedAt`.
 - **Lazy upgrades and pending work.** `BsyncOptions.Upgrade` now also applies to the base and local edit a conflict
   handler gets and to `GetConflictsAsync`/`GetRejectedAsync`; the delegate must keep `Id`, `UpdatedAt` and `Deleted`. A
   pending operation an older app version made is resent in its stored shape, not upgraded.
@@ -1581,7 +1630,9 @@ experimental.
   answer was lost, once the server's history moved past it. Show it like other rejections and offer retry (create it
   again) or revert (discard it). `PushAsync` may now pull first, before it would resend such a create, and a replica
   that never pulled and has pending work pulls before its first push (protocol section 3.2), so its result can include
-  `Pulled`, `Removed` and `ResetPerformed`. A transport of your own must serve the pull a `PushAsync` may make.
+  `Pulled`, `Removed` and `ResetPerformed`. A transport of your own must serve the pull a `PushAsync` may make. A later
+  local edit or deletion of such a document is stored but keeps it parked (earlier previews of 0.6.0 made it `Pending`
+  again): an app that relied on an edit to send it calls `RetryAsync`/`RetryRejectedAsync`, or `RevertAsync`.
 - **`BsyncGoal.Accepted` needs the server's acceptance** of that revision or a later one; reverting an edit or settling
   a conflict with the server's state no longer reaches it. For a record stored before the upgrade, it is reached only
   after the record's next accepted upload.
@@ -1589,7 +1640,9 @@ experimental.
   yet created, misspelled) now throws `ArgumentException`, and a goal no collection evaluates is not reached
   (`HasObservation` is false). A goal over several collections must name each revision's collection
   (`BsyncGoal.Accepted(collection, id, revision)`, or `BsyncDocumentRevision.Collection`); an unnamed revision, or one
-  naming a collection outside the wait, throws `ArgumentException`.
+  naming a collection outside the wait, throws `ArgumentException`. A collection's own wait accepts its registered
+  name also when it is not coordinated, and a coordinated wait does not ask (or need open) a collection none of its
+  revisions names.
 - **`DependsOn` is best effort.** A parent change that cannot upload now (held back by `ReadyToPush`, deferred) does not
   hold its children. A server that needs the parent answers the child
   `BsyncWriteDecision.RetryLater(BsyncPushErrorCodes.DependencyMissing)`; rejecting it parks the child.
@@ -1631,11 +1684,24 @@ experimental.
   `BsyncTransportException`) as `not-found` instead of retrying, so a custom `IBsyncBlobTransport` should report only a
   permanent loss as 410. `BsyncEncryptedBlobCache` throws `BsyncBlobCapacityException` (an `IOException`) for plaintext
   above its limit on download, import or migration, and the transfer manager fails that job with `capacity-required`.
+  Over a v1-encrypted cache, `BsyncManagedBlobCache` downloads only content whose stored partial and stored object fit
+  its hard budget together, about half the budget: raise a small budget if you download large files.
+- **`BsyncAttachments.RunMaintenanceAsync` is bounded.** It reconciles one page of cache entries per call instead of the
+  whole cache; the full reconciliation runs when `BsyncAttachments` opens the cache. Maintenance no longer adopts
+  objects no entry records: `CreateAsync` and `BsyncManagedBlobCache.ReconcileAsync` do.
+- **Push depth.** Push documents deeper than 1000 levels are refused with `400 invalid-request` whatever the
+  serializer's `MaxDepth` (a higher one could crash the server).
+- **Authority conformance (`Bit.Bsync.Testing`).** `BsyncAuthorityCapabilities.All` now includes `WriteHandler`: a driver
+  that declares `All` passes `BsyncAuthorityConformanceOptions.WriteHandler` to its authority, or declares the
+  capabilities it has.
 - **MAUI background downloads:** `BsyncBackgroundDownloadInbox.DrainAsync` records a download that fails verification
   on its receipt (the new `BsyncBackgroundDownloadReceipt.Failure`), imports the others, then throws; later drains skip
   it. Show or clear failed receipts instead of expecting every drain to throw again. `ListAsync` can return fewer
   receipts than are stored: an unreadable one (for example after the budget was lowered) is left out, `DrainAsync` names
-  its id once, and `ForgetAsync(id)` removes it.
+  its id once, and `ForgetAsync(id)` removes it. A download larger than the account's cache can hold is recorded as
+  `too-large` (`Failure`) and imported by a later drain once the cache can hold it: the drain throws
+  `InvalidDataException` for it, like a verification failure, where earlier previews threw `BsyncBlobCapacityException`
+  and stopped. `ForgetAsync` waits for a running drain.
 - **Bsqlite schema version moves out of `PRAGMA user_version`.** Bsync keeps it in `bs_meta` and leaves `user_version`
   to the app: the first open after the upgrade copies the version into `bs_meta` and sets `user_version` to 0. Nothing to
   do, unless the app relied on Bsync refusing a database whose `user_version` it set. Older binaries cannot open the
@@ -1703,7 +1769,7 @@ Windows x64 machine with .NET 10 and Playwright 1.63, which bundles Chromium, Fi
 
 ### Benchmarks
 
-The benchmarks live in [`src/Tests/Bit.Bsync.Benchmarks`](../Tests/Bit.Bsync.Benchmarks) and use BenchmarkDotNet plus a
+The benchmarks live in [`src/Utilities/Bsync/Tests/Bit.Bsync.Benchmarks`](../Tests/Bit.Bsync.Benchmarks) and use BenchmarkDotNet plus a
 few custom modes. The results come from one development machine in short runs. Use them as orders of magnitude and as
 a regression baseline, not as device claims.
 
@@ -1719,18 +1785,18 @@ a regression baseline, not as device claims.
 **How to run** (from the repository root; build in Release first for the `.dll` modes)
 
 ```bash
-dotnet run -c Release --project src/Tests/Bit.Bsync.Benchmarks -- --filter "*LocalWrite*" "*LocalRead*" "*Merge*" --job short
-dotnet run -c Release --project src/Tests/Bit.Bsync.Benchmarks -- --filter "*Reconnect*"
-dotnet run -c Release --project src/Tests/Bit.Bsync.Benchmarks -- --filter "*InitialPull*"
-dotnet run -c Release --project src/Tests/Bit.Bsync.Benchmarks -- --filter "*ScalePull*"
-dotnet run -c Release --project src/Tests/Bit.Bsync.Benchmarks -- --filter "*LocalQuery*" --job short
-dotnet run -c Release --project src/Tests/Bit.Bsync.Benchmarks -- push-alloc memory        # or sqlite-full
-dotnet run -c Release --project src/Tests/Bit.Bsync.Benchmarks -- offline-probe <absolute-report.json>
-dotnet src/Tests/Bit.Bsync.Benchmarks/bin/Release/net10.0/Bit.Bsync.Benchmarks.dll peak <file.db> 50000
-dotnet src/Tests/Bit.Bsync.Benchmarks/bin/Release/net10.0/Bit.Bsync.Benchmarks.dll throughput sqlserver "<connection to master>" 16 500
-dotnet src/Tests/Bit.Bsync.Benchmarks/bin/Release/net10.0/Bit.Bsync.Benchmarks.dll throughput postgres "<connection to postgres>" 16 500
-dotnet src/Tests/Bit.Bsync.Benchmarks/bin/Release/net10.0/Bit.Bsync.Benchmarks.dll server-alloc postgres "<connection to postgres>"
-dotnet src/Tests/Bit.Bsync.Benchmarks/bin/Release/net10.0/Bit.Bsync.Benchmarks.dll hints 10000
+dotnet run -c Release --project src/Utilities/Bsync/Tests/Bit.Bsync.Benchmarks -- --filter "*LocalWrite*" "*LocalRead*" "*Merge*" --job short
+dotnet run -c Release --project src/Utilities/Bsync/Tests/Bit.Bsync.Benchmarks -- --filter "*Reconnect*"
+dotnet run -c Release --project src/Utilities/Bsync/Tests/Bit.Bsync.Benchmarks -- --filter "*InitialPull*"
+dotnet run -c Release --project src/Utilities/Bsync/Tests/Bit.Bsync.Benchmarks -- --filter "*ScalePull*"
+dotnet run -c Release --project src/Utilities/Bsync/Tests/Bit.Bsync.Benchmarks -- --filter "*LocalQuery*" --job short
+dotnet run -c Release --project src/Utilities/Bsync/Tests/Bit.Bsync.Benchmarks -- push-alloc memory        # or sqlite-full
+dotnet run -c Release --project src/Utilities/Bsync/Tests/Bit.Bsync.Benchmarks -- offline-probe <absolute-report.json>
+dotnet src/Utilities/Bsync/Tests/Bit.Bsync.Benchmarks/bin/Release/net10.0/Bit.Bsync.Benchmarks.dll peak <file.db> 50000
+dotnet src/Utilities/Bsync/Tests/Bit.Bsync.Benchmarks/bin/Release/net10.0/Bit.Bsync.Benchmarks.dll throughput sqlserver "<connection to master>" 16 500
+dotnet src/Utilities/Bsync/Tests/Bit.Bsync.Benchmarks/bin/Release/net10.0/Bit.Bsync.Benchmarks.dll throughput postgres "<connection to postgres>" 16 500
+dotnet src/Utilities/Bsync/Tests/Bit.Bsync.Benchmarks/bin/Release/net10.0/Bit.Bsync.Benchmarks.dll server-alloc postgres "<connection to postgres>"
+dotnet src/Utilities/Bsync/Tests/Bit.Bsync.Benchmarks/bin/Release/net10.0/Bit.Bsync.Benchmarks.dll hints 10000
 ```
 
 The throughput mode creates a temporary database and drops it afterwards. For release evidence, run on an idle machine

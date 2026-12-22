@@ -237,6 +237,22 @@ internal static class BsyncSqliteSchema
     }
 
     /// <summary>
+    /// Throws <paramref name="schemaError"/>'s exception when another process upgraded the database to a newer schema since
+    /// this store opened it, so a store never writes rows of a schema it does not know (an older store's
+    /// <c>INSERT OR REPLACE</c> would leave the newer columns NULL). Call it first in every write transaction: one
+    /// primary-key read of the metadata row, under the transaction's write lock, so no upgrade can follow before the commit.
+    /// </summary>
+    public static async Task EnsureNotUpgradedAsync(DbConnection connection, DbTransaction transaction, Func<string, Exception> schemaError, CancellationToken cancellationToken)
+    {
+        if (await GetMetaAsync(connection, transaction, DatabaseScope, SchemaVersionKey, cancellationToken).ConfigureAwait(false) is { } stored
+            && (!int.TryParse(stored, NumberStyles.None, CultureInfo.InvariantCulture, out var version) || version > CurrentVersion))
+        {
+            throw schemaError(
+                $"Another process upgraded the database to Bsync SQLite schema {stored} while this version of the application (schema {CurrentVersion}) had it open; nothing was written. Upgrade the application.");
+        }
+    }
+
+    /// <summary>
     /// The schema version of a database (0 when it holds no Bsync tables): the <see cref="SchemaVersionKey"/> metadata row,
     /// or <c>PRAGMA user_version</c> for a database written before that row existed.
     /// </summary>

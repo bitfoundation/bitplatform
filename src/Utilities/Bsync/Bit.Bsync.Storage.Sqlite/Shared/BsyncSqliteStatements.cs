@@ -122,8 +122,8 @@ internal static class BsyncSqliteStatements
         string.Join(", ", Enumerable.Range(0, count).Select(static i => "$i" + i.ToString(System.Globalization.CultureInfo.InvariantCulture))) + ")";
 
     /// <summary>
-    /// A page of pushable records in push order, with <c>updated_at</c> and <c>id_key</c> appended (ordinals 27 and 28) for
-    /// the keyset continuation <c>$u</c>/<c>$k</c>.
+    /// A page of pushable records in push order, with <c>updated_at</c> and <c>id_key</c> appended (ordinals
+    /// <see cref="ColumnCount"/> and <see cref="ColumnCount"/> + 1) for the keyset continuation <c>$u</c>/<c>$k</c>.
     /// </summary>
     public static string PendingPage(bool continued) =>
         "SELECT " + Columns + ", updated_at, id_key FROM bs_records " +

@@ -316,7 +316,7 @@ public sealed class BsyncInMemorySyncServer<TDocument> : IBsyncAuthority<TDocume
         var leaving = from.Leaving;
         var since = from.Version;
         bool HeldElsewhere(string id) => others is not null && others.Any(o => _access.TryGetValue(o, out var rows) && rows.TryGetValue(id, out var row) && row.Granted);
-        var rows = key is not null && _access.TryGetValue(key, out var mine)
+        var rows = BsyncIds.IsValid(key) && _access.TryGetValue(key, out var mine)
             ? mine.Where(kv => kv.Value.Version > since).OrderBy(static kv => kv.Value.Version).Take(limit + 1).ToList()
             : [];
         var hasMore = rows.Count > limit;
@@ -413,22 +413,34 @@ public sealed class BsyncInMemorySyncServer<TDocument> : IBsyncAuthority<TDocume
         lock (_gate)
         {
             _touched = _readers is null ? null : new HashSet<string>(StringComparer.Ordinal);
-            var groups = new Dictionary<string, List<int>>(StringComparer.Ordinal);
-            for (var i = 0; i < request.Operations.Count; i++)
+
+            // A write handler may publish other documents (the lock is reentrant), but not the push's own (see RefusePushed).
+            _pushed = _options.WriteHandler is null
+                ? null
+                : request.Operations.Where(o => o is not null && BsyncIds.IsValid(o.DocumentId)).Select(o => o.DocumentId).ToHashSet(StringComparer.Ordinal);
+            try
             {
-                var operation = request.Operations[i];
-                if (operation?.Group is { } group)
+                var groups = new Dictionary<string, List<int>>(StringComparer.Ordinal);
+                for (var i = 0; i < request.Operations.Count; i++)
                 {
-                    (groups.TryGetValue(group, out var members) ? members : groups[group] = []).Add(i);
-                    continue;
+                    var operation = request.Operations[i];
+                    if (operation?.Group is { } group)
+                    {
+                        (groups.TryGetValue(group, out var members) ? members : groups[group] = []).Add(i);
+                        continue;
+                    }
+
+                    outcomes[i] = Visible(context, Apply(context, operation, documentsInRequest, operationsInRequest), request.AcceptsHidden);
                 }
 
-                outcomes[i] = Visible(context, Apply(context, operation, documentsInRequest, operationsInRequest), request.AcceptsHidden);
+                foreach (var (group, members) in groups)
+                {
+                    ApplyGroup(context, group, members, request.Operations, outcomes, documentsInRequest, operationsInRequest, request.AcceptsHidden);
+                }
             }
-
-            foreach (var (group, members) in groups)
+            finally
             {
-                ApplyGroup(context, group, members, request.Operations, outcomes, documentsInRequest, operationsInRequest, request.AcceptsHidden);
+                _pushed = null;
             }
 
             principals = _touched;
@@ -464,6 +476,21 @@ public sealed class BsyncInMemorySyncServer<TDocument> : IBsyncAuthority<TDocume
     // Principals whose access rows the current push changed (P3); set only while a push holds the lock.
     private HashSet<string>? _touched;
 
+    // The documents of the push whose write handler may be running; set only while a push holds the lock.
+    private HashSet<string>? _pushed;
+
+    /// <summary>
+    /// Refuses a publisher write, by a write handler, of a document that the push it handles writes itself, as the
+    /// database authorities do (they decide those from the state they loaded first): the handler returns it instead.
+    /// </summary>
+    private void RefusePushed(string id)
+    {
+        if (_pushed?.Contains(id) == true)
+        {
+            throw new InvalidOperationException($"A write handler cannot publish the document '{id}', which the push it handles writes itself; return it from the handler instead.");
+        }
+    }
+
     /// <inheritdoc />
     /// <remarks>This server is one feed: <paramref name="scope"/> only labels the commit hint (use <see cref="BsyncScopedAuthority{TDocument}"/> for per-scope feeds). It has no database, so <paramref name="transaction"/> must be <see langword="null"/>.</remarks>
     public Task<BsyncPublishResult> UpsertAsync(string scope, TDocument document, DbTransaction? transaction = null, CancellationToken cancellationToken = default)
@@ -486,6 +513,17 @@ public sealed class BsyncInMemorySyncServer<TDocument> : IBsyncAuthority<TDocume
     {
         ArgumentNullException.ThrowIfNull(documents);
         var list = documents.ToList();
+        var listed = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var document in list)
+        {
+            // Checked before anything is written: this server has no transaction to undo a partial replacement.
+            ArgumentNullException.ThrowIfNull(document, nameof(documents));
+            if (!listed.Add(document.Id))
+            {
+                throw new ArgumentException($"The document '{document.Id}' is listed twice.", nameof(documents));
+            }
+        }
+
         return PublishAsync(
             scope,
             transaction,
@@ -535,11 +573,14 @@ public sealed class BsyncInMemorySyncServer<TDocument> : IBsyncAuthority<TDocume
     }
 
     // Unchanged content (ignoring the timestamp) keeps its version, so rebuilding a projection adds no feed entries. Changed
-    // content gets a timestamp after the stored one (IBsyncPublisher): a read-modify-publish never keeps the old one.
+    // content gets a timestamp after the stored one (IBsyncPublisher): a read-modify-publish never keeps the old one. A given
+    // timestamp further ahead than MaxClockSkew is not kept (PublisherStamp), as a replica's write would be refused.
     private BsyncPublishResult PublishLocked(TDocument document)
     {
         BsyncIds.Validate(document.Id);
+        RefusePushed(document.Id);
         var stored = _clone(document);
+        stored.UpdatedAt = PublisherStamp(document);
         if (_documents.TryGetValue(document.Id, out var current))
         {
             var candidate = _clone(document);
@@ -563,8 +604,18 @@ public sealed class BsyncInMemorySyncServer<TDocument> : IBsyncAuthority<TDocume
         return new BsyncPublishResult(1, 0, 0);
     }
 
+    /// <summary>
+    /// The timestamp a publisher keeps of <paramref name="document"/>: its own, unless it is further ahead of the physical
+    /// clock than <c>MaxClockSkew</c> (a replica's write would be refused with <c>clock-skew</c>); such a stamp counts as
+    /// none, so the document is stamped fresh and the publisher clock, which every later publisher write follows, never
+    /// moves to it.
+    /// </summary>
+    private BsyncHlcTimestamp PublisherStamp(TDocument document) =>
+        document.UpdatedAt.WallTime > _physical.NowMilliseconds() + (long)_options.MaxClockSkew.TotalMilliseconds ? default : document.UpdatedAt;
+
     private BsyncPublishResult DeleteLocked(string id)
     {
+        RefusePushed(id);
         if (!_documents.TryGetValue(id, out var current) || current.Document.Deleted)
         {
             return current is null ? BsyncPublishResult.None : new BsyncPublishResult(0, 1, 0);
@@ -653,7 +704,7 @@ public sealed class BsyncInMemorySyncServer<TDocument> : IBsyncAuthority<TDocume
               || (principal(context) is { } key && BsyncIds.IsValid(key) && _documents.TryGetValue(id, out var entry) && entry.Readers?.Contains(key) == true);
 
     private bool SameReaders(TDocument candidate, Entry current) =>
-        _readers is not { } readers || (current.Readers ?? EmptyReaders).SetEquals(readers(candidate));
+        _readers is not { } readers || (current.Readers ?? EmptyReaders).SetEquals(readers(candidate).Where(BsyncIds.IsValid));
 
     private static readonly HashSet<string> EmptyReaders = new(StringComparer.Ordinal);
 
@@ -666,7 +717,8 @@ public sealed class BsyncInMemorySyncServer<TDocument> : IBsyncAuthority<TDocume
             var before = _documents.TryGetValue(id, out var previous) ? previous.Readers ?? EmptyReaders : EmptyReaders;
 
             // A tombstone goes to everyone who could read the document, so each of them learns about the delete.
-            readers = stored.Deleted ? [.. before] : compute(stored).ToHashSet(StringComparer.Ordinal);
+            // Reader ids that are not valid ids (null, empty) are ignored, as by the database authorities.
+            readers = stored.Deleted ? [.. before] : compute(stored).Where(BsyncIds.IsValid).ToHashSet(StringComparer.Ordinal);
             _touched?.UnionWith(readers);
             _touched?.UnionWith(before);
             foreach (var principal in readers)

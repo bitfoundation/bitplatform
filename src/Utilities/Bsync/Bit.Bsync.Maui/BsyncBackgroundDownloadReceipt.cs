@@ -13,9 +13,11 @@ public sealed record BsyncBackgroundDownloadReceipt(int SchemaVersion, string Ac
     long Size, string PinOwner, bool Imported = false)
 {
     /// <summary>
-    /// Why the spooled bytes can never be imported (<c>verification-failed</c>: their length or hash does not match), or
-    /// null. <see cref="BsyncBackgroundDownloadInbox.DrainAsync"/> skips a failed download, keeping its receipt and spool
-    /// for explicit repair (<see cref="BsyncBackgroundDownloadInbox.ForgetAsync"/>, then a new download).
+    /// Why the spooled bytes are not imported, or null: <c>verification-failed</c> (their length or hash does not match;
+    /// <see cref="BsyncBackgroundDownloadInbox.DrainAsync"/> skips the download, keeping its receipt and spool for explicit
+    /// repair: <see cref="BsyncBackgroundDownloadInbox.ForgetAsync"/>, then a new download) or <c>too-large</c> (the
+    /// download is larger than the account's cache can hold; a later drain imports it once the cache's budget can, and
+    /// clears the failure).
     /// </summary>
     public string? Failure { get; init; }
 }

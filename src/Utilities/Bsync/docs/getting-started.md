@@ -284,6 +284,12 @@ var result = await Notes.SaveAsync(draft, expected: readAt);   // Conflict if it
 if (result.Succeeded) readAt = result.UpdatedAt!.Value;
 ```
 
+`BsyncHlcTimestamp.MinValue` as the expected revision creates the document only while `GetAsync` returns `null` for its id
+(never stored, deleted, or hidden after a reset). A conflict UI decides the same way:
+`ResolveConflictAsync(id, resolved, conflict.Server.UpdatedAt)` returns `Conflict` once a newer server state arrived, and
+`BsyncIssueItem.ResolveAsync` passes the server timestamp the issue was listed with. A local write's result also carries its
+`LocalRevision`, for `BsyncGoal.Accepted(id, result.LocalRevision!.Value)`.
+
 Browser sessions sync after each local write, when the browser comes back online or the tab becomes visible,
 when the server announces a change over its Server-Sent Events hint stream, and on an interval as a safety
 net. Hints only make things faster: losing them never loses data. If your app has a service worker, do not
@@ -434,8 +440,10 @@ builder.Services.AddBitBsyncServices(bsync => bsync
 - **Several tabs at once (`o.MultiTab = true`).** Every tab opens the account's replica. The tab holding BlazeDb's writer
   lock replicates and writes the database; the others read a read-only replica of it, reloaded when the writer changes
   it, and send their writes to the writer, which applies one only if the rows it read are unchanged (a write that lost
-  such a race runs again), so writes stay atomic and isolated across tabs. When the writer tab closes, another takes the
-  lock over within `FollowerRefresh`; a write that finds no writer takes it over first. A follower runs its write on its
+  such a race runs again), so writes stay atomic and isolated across tabs. A write sent to a busy or frozen writer tab
+  lands exactly once: if the writer does not take it up within 5 seconds it never will, and the write runs again.
+  When the writer tab closes, another takes the lock over within `FollowerRefresh`; a write that finds no writer takes
+  it over first. A follower runs its write on its
   replica in a speculative BlazeDb transaction that is always rolled back, and catches up by replaying only the log
   records the writer appended (it reads the whole database again only after the writer checkpoints), so neither costs a
   copy of the database. Every tab still holds its own copy of the replica in memory, so it suits one user's replicas;
@@ -496,7 +504,7 @@ app.MapBitBsyncCollection("notes", authority, json, endpointOptions).RequireAuth
   in transaction mode); clients of other processes then sync on their interval.
 - After restoring a backup, call `BeginNewEpochAsync(versionFloor)`. For retention, use `PurgeTombstonesAsync`
   and `PurgeReceiptsAsync`.
-- Tests: `BSYNC_POSTGRES="Host=...;Username=...;Password=..." dotnet test src/Tests/Bit.Bsync.Tests.PostgreSql`.
+- Tests: `BSYNC_POSTGRES="Host=...;Username=...;Password=..." dotnet test src/Utilities/Bsync/Tests/Bit.Bsync.Tests.PostgreSql`.
 
 ## A durable server on your SQL Server database
 
@@ -533,6 +541,11 @@ sealed class NoteRules : IBsyncWriteHandler<Note>
 }
 ```
 
+The canonical document is stored as returned, `UpdatedAt` included: keep the submitted one, which is how the replica
+recognizes its own write after a lost answer. A handler may also publish other documents of the same scope through the
+authority's publisher with `write.Transaction`; they commit with the write. Publishing a document of the same push is
+refused (`InvalidOperationException`, the operation is rejected with `server-error`): return it instead.
+
 Server-originated changes go through the publisher, optionally in the application's transaction (EF Core shown):
 
 ```csharp
@@ -553,7 +566,7 @@ Actions that must run exactly once (complete, approve, send) are modeled as immu
 handler; see [the intents pattern](guide.md#intents-and-recoverable-work), which the Tasks sample implements. Files attached to
 documents are uploaded before the document and transferred resumably; see [the attachments pattern](guide.md#attachments-and-managed-content).
 Sets of files that must switch version together are [bundles](guide.md#attachments-and-managed-content).
-Tests: `BSYNC_SQLSERVER="Server=(localdb)\MSSQLLocalDB;Integrated Security=true" dotnet test src/Tests/Bit.Bsync.Tests.SqlServer`.
+Tests: `BSYNC_SQLSERVER="Server=(localdb)\MSSQLLocalDB;Integrated Security=true" dotnet test src/Utilities/Bsync/Tests/Bit.Bsync.Tests.SqlServer`.
 
 ## Native apps (WPF, .NET MAUI)
 
@@ -614,8 +627,9 @@ per document. For a durable authority see [A durable server: PostgreSQL](#a-dura
   `IBsyncCollection.RetryAsync`/`RevertAsync`.
 - `ExportLocalChangesAsync`/`ImportLocalChangesAsync` move unsynchronized work, with its operation ids, to
   another store.
-- A damaged SQLite file: `BsyncSqliteStoreRecovery.CheckAsync(path)`, then `RebuildAsync(path)`. The rebuild moves
-  the file aside (never deletes it), keeps every readable record with local work, and resyncs the rest.
+- A damaged SQLite file: `BsyncSqliteStoreRecovery.CheckAsync(path)`, then `RebuildAsync(path)`. The rebuild keeps
+  every readable record with local work in a new database, resyncs the rest, and only then moves the file aside (never
+  deletes it); a rebuild that fails or is cancelled before that leaves the file in place, so run it again.
 
 See [guide.md#disaster-recovery-and-stuck-replicas](guide.md#disaster-recovery-and-stuck-replicas) for server restores,
 retention, schema roll-outs and the full runbook.

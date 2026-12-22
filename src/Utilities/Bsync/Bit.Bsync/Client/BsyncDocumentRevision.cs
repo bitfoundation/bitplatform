@@ -9,7 +9,8 @@ public sealed record BsyncDocumentRevision(string Id, long Revision)
     /// The name of the coordinated collection the document belongs to (<see cref="BsyncCoordination.Name"/>), or
     /// <see langword="null"/>. <see cref="BsyncCoordinator.SyncAsync"/> sends each collection only the revisions that name it,
     /// so the same id in two collections never counts the other's acceptance; it needs the name whenever the wait covers more
-    /// than one collection. A collection's or session's own wait accepts no name but its own.
+    /// than one collection. A collection's or session's own wait accepts no name but its own: its coordinated name, or else the
+    /// name it was registered with (<c>AddCollection</c>).
     /// </summary>
     public string? Collection { get; init; }
 }

@@ -242,8 +242,9 @@ account.
 
 Bsync registers no service worker. In a PWA, cache `_content/Bit.Bsync.Blazor/bit-bsync-*.js` and `_content/Bit.Bsync.Storage.IndexedDb/bit-bsync-*.js` (with
 browser attachments, `_content/Bit.Bsync.Attachments.Browser/bit-bsync-*.js` too) with the rest of the app
-(Bswup's `FullOffline` mode does), and with `UseBsqlite` Bsqlite's `_content/Bit.Bsqlite/` assets (its worker, engine and
-VFS modules).
+(Bswup's `FullOffline` mode does), with `UseBsqlite` Bsqlite's `_content/Bit.Bsqlite/` assets (its worker, engine and
+VFS modules), and with `UseBlazeDb` `_content/Bit.BlazeDb/bit-blazedb-*.js` and
+`_content/Bit.Bsync.Storage.BlazeDb/bit-bsync-*.js`.
 
 The Bsqlite store is tested against the store conformance suite on Bsqlite's OPFS and IndexedDB backends in Chromium and
 Firefox, on IndexedDB in WebKit (Playwright's WebKit cannot open Bsqlite's OPFS backend), and on its file-system backend
@@ -317,8 +318,12 @@ Bit.Bsync continues the `Bsync` 0.x packages.
   `_content/Bit.Bsync.Blazor/bit-bsync-*.js`, `_content/Bit.Bsync.Storage.IndexedDb/bit-bsync-*.js` and
   `_content/Bit.Bsync.Attachments.Browser/bit-bsync-*.js`; the IndexedDB replica is in `Bit.Bsync.Storage.IndexedDb`, the
   browser's attachment storage in `Bit.Bsync.Attachments.Browser`, and `Bit.Bsync.Blazor` holds no storage.
-- **Data is unchanged.** Replicas, server tables, the wire protocol and telemetry names are those of 0.x, so existing
-  devices and servers keep working without migration. The history of the 0.x releases is in
+- **Stores upgrade in place.** Existing replicas and server databases are upgraded on first open or start, keeping
+  pending work: SQLite and Bsqlite stores to schema 7, IndexedDB to document schema 6, PostgreSQL to schema 4 and SQL
+  Server to schema 5 (an EF Core authority needs a migration). Older binaries then refuse the upgraded stores, and new
+  receipts use a new fingerprint format, so upgrade every device, tab and server sharing a store together. Wire-protocol
+  additions stay optional, so older clients keep working against a newer server. Read the
+  [upgrade notes](docs/guide.md#050--060-unreleased) before deploying. The history of the 0.x releases is in
   [docs/engineering/history.md](https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bsync/docs/engineering/history.md).
 
 ## What this release does not claim

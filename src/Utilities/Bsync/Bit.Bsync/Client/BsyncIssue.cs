@@ -9,4 +9,12 @@ public sealed record BsyncIssue(string Id, BsyncIssueKind Kind, string? ErrorCod
 {
     /// <summary>Values that complete <see cref="ErrorCode"/> (task C5), when the server sent any.</summary>
     public IReadOnlyDictionary<string, string>? Arguments { get; init; }
+
+    /// <summary>
+    /// For a conflict, the <see cref="IBsyncEntity.UpdatedAt"/> of the server state it was kept against when the issue was
+    /// listed, so a decision made on the issue can be refused once a newer server state arrived
+    /// (<see cref="IBsyncCollection{TDocument}.ResolveConflictAsync(string, TDocument, BsyncHlcTimestamp, CancellationToken)"/>);
+    /// otherwise <see langword="null"/>.
+    /// </summary>
+    public BsyncHlcTimestamp? ServerUpdatedAt { get; init; }
 }

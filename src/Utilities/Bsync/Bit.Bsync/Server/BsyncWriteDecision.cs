@@ -32,6 +32,11 @@ public sealed class BsyncWriteDecision<TDocument>
     /// Accept, storing <paramref name="canonical"/> (it may differ from the submission, for example a recomputed field,
     /// but must keep its id). The handler's writes commit with it.
     /// </summary>
+    /// <remarks>
+    /// The document is stored as given, its <see cref="IBsyncEntity.UpdatedAt"/> included (no authority restamps it): keep
+    /// the submitted one, the write's origin timestamp, by which the replica recognizes its own write after a lost answer
+    /// (protocol §5). A changed timestamp is what replicas and conditional saves see from then on.
+    /// </remarks>
     public static BsyncWriteDecision<TDocument> Accept(TDocument canonical)
     {
         ArgumentNullException.ThrowIfNull(canonical);

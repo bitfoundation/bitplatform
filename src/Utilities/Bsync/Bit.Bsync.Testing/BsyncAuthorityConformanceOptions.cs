@@ -39,4 +39,11 @@ public sealed class BsyncAuthorityConformanceOptions
 
     /// <summary>Authorization for writes that change a document's readers (A5).</summary>
     public Func<BsyncCallContext, BsyncReaderChange<BsyncConformanceDocument>, bool>? CanChangeReaders { get; init; }
+
+    /// <summary>
+    /// Application logic run for every write that passed the protocol checks, in the authority's transaction (ADR-014, D8).
+    /// It may call the authority's publisher (<see cref="BsyncAuthorityUnderTest.Publisher"/>) with the write's
+    /// <see cref="BsyncWriteContext{TDocument}.Transaction"/>.
+    /// </summary>
+    public IBsyncWriteHandler<BsyncConformanceDocument>? WriteHandler { get; init; }
 }

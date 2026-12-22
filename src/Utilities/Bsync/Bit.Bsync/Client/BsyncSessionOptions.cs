@@ -23,6 +23,12 @@ public sealed record BsyncSessionOptions<TDocument>
     internal System.Text.Json.Serialization.Metadata.JsonTypeInfo<TDocument>? DocumentType { get; init; }
 
     /// <summary>
+    /// The collection's registered name, set by <see cref="BsyncClientBuilder"/>: without <see cref="Coordination"/>, the name
+    /// a revision of the session's own wait may carry (<see cref="BsyncDocumentRevision.Collection"/>).
+    /// </summary>
+    internal string? CollectionName { get; init; }
+
+    /// <summary>
     /// Takes the replication lease for an account, or returns <see langword="null"/> if another instance (tab)
     /// holds it. When not set, this session always replicates. Shutdown joins a callback that ignores cancellation,
     /// disposes any late lease, and does not begin a new run. An already-lost execution lease cannot authorize a run.

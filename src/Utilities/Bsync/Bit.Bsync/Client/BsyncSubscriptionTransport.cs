@@ -26,11 +26,15 @@ public sealed class BsyncSubscriptionTransport<TDocument>(IBsyncTransport<TDocum
     public async Task<BsyncPullResult<TDocument>> PullAsync(BsyncPullRequest request, CancellationToken cancellationToken = default)
     {
         var state = Decode(request.Since);
-        var desired = subscriptions.Desired(Account, [.. state.Buckets.Where(b => !b.Leaving).Select(b => b.Subscription)]);
+        List<BsyncSubscription> held = [.. state.Buckets.Where(b => !b.Leaving).Select(b => b.Subscription)];
+        // What the stored checkpoint holds is known from the first pull of a replica on (also after a restart), so additions
+        // are checked against it from then on; additions beyond the cap made before are refused (BsyncSubscriptions.Refused).
+        subscriptions.Held(Account, held);
+        var desired = subscriptions.Desired(Account, held);
         if (desired.Count > BsyncSubscriptions.MaxSubscriptions)
         {
-            // Reached only through changes made while no replica was open and taken over by this account's replica (or a
-            // replica stored by an older version): the server would refuse the pull, so say why instead.
+            // Reached only by a replica stored by an older version that holds more itself: the server would refuse the pull,
+            // so say why instead.
             throw new InvalidOperationException($"The replica would hold {desired.Count} subscriptions; a collection's replica holds at most {BsyncSubscriptions.MaxSubscriptions}. Unsubscribe some first.");
         }
 

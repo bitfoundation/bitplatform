@@ -452,6 +452,23 @@ public sealed class CoordinatorTests
         Assert.IsTrue((await lineSession.SyncAsync("alice", BsyncGoal.Accepted("lines", "doc", line.LocalRevision), TimeSpan.FromSeconds(5))).Reached);
     }
 
+    [TestMethod(DisplayName = "C4: a coordinator wait for one collection's revisions does not need the other collections' replicas open")]
+    public async Task GoalSkipsCollectionsWithNothingToWaitFor()
+    {
+        var lines = Server();
+        await using var coordinator = new BsyncCoordinator();
+        await using var orderSession = Session(coordinator, "orders", () => new BsyncInProcessTransport<Note>(Server())); // never opened
+        await using var lineSession = Session(coordinator, "lines", () => new BsyncInProcessTransport<Note>(lines));
+        var line = await (await lineSession.GetEngineAsync("alice")).WriteAsync(new Note { Id = "doc" });
+
+        var accepted = await coordinator.SyncAsync(BsyncGoal.Accepted("lines", "doc", line.LocalRevision), TimeSpan.FromSeconds(5));
+
+        Assert.IsTrue(accepted.Reached);
+        Assert.IsNotNull(lines.GetVersion("doc"));
+        // A part every collection evaluates still needs each replica.
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => coordinator.SyncAsync(BsyncGoal.Background, TimeSpan.FromSeconds(1)));
+    }
+
     [TestMethod(DisplayName = "C3 I19: a failing collection does not starve the others, and the aggregate status names it")]
     public async Task FailingCollectionIsNamed()
     {

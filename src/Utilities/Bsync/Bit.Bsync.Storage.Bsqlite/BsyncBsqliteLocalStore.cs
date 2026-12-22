@@ -150,6 +150,7 @@ public sealed class BsyncBsqliteLocalStore<TDocument> : IBsyncReplicaStore<TDocu
         try
         {
             await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken).ConfigureAwait(false);
+            await BsyncSqliteSchema.EnsureNotUpgradedAsync(connection, transaction, BsyncBsqliteConnections.SchemaError, cancellationToken).ConfigureAwait(false);
             var maintainIndexes = await IndexesUsableAsync(connection, transaction, invalidate: true, cancellationToken).ConfigureAwait(false);
             var highWater = await ReadHighWaterAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
             var newHighWater = highWater;
@@ -311,6 +312,7 @@ public sealed class BsyncBsqliteLocalStore<TDocument> : IBsyncReplicaStore<TDocu
     {
         using var turn = await EnterAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await turn.Connection.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken).ConfigureAwait(false);
+        await BsyncSqliteSchema.EnsureNotUpgradedAsync(turn.Connection, transaction, BsyncBsqliteConnections.SchemaError, cancellationToken).ConfigureAwait(false);
         await using var command = turn.Connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = BsyncSqliteStatements.PurgeTombstones;
@@ -372,6 +374,7 @@ public sealed class BsyncBsqliteLocalStore<TDocument> : IBsyncReplicaStore<TDocu
         using var turn = await EnterAsync(cancellationToken).ConfigureAwait(false);
         var connection = turn.Connection;
         await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken).ConfigureAwait(false);
+        await BsyncSqliteSchema.EnsureNotUpgradedAsync(connection, transaction, BsyncBsqliteConnections.SchemaError, cancellationToken).ConfigureAwait(false);
         var removed = 0;
         foreach (var chunk in ids.Distinct(StringComparer.Ordinal).Chunk(Chunk))
         {
@@ -474,6 +477,7 @@ public sealed class BsyncBsqliteLocalStore<TDocument> : IBsyncReplicaStore<TDocu
     {
         using var turn = await EnterAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await turn.Connection.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken).ConfigureAwait(false);
+        await BsyncSqliteSchema.EnsureNotUpgradedAsync(turn.Connection, transaction, BsyncBsqliteConnections.SchemaError, cancellationToken).ConfigureAwait(false);
         await BsyncSqliteSchema.SetMetaAsync(turn.Connection, transaction, _scope, "clock_high_water", value.Encode(), cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(CancellationToken.None).ConfigureAwait(false);
     }
@@ -496,6 +500,7 @@ public sealed class BsyncBsqliteLocalStore<TDocument> : IBsyncReplicaStore<TDocu
     {
         using var turn = await EnterAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await turn.Connection.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken).ConfigureAwait(false);
+        await BsyncSqliteSchema.EnsureNotUpgradedAsync(turn.Connection, transaction, BsyncBsqliteConnections.SchemaError, cancellationToken).ConfigureAwait(false);
         await BsyncSqliteSchema.SetMetaAsync(turn.Connection, transaction, _identityScope, "incarnation", BsyncSqliteSchema.NewId(), cancellationToken).ConfigureAwait(false);
         var identity = await ReadIdentityAsync(turn.Connection, transaction, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(CancellationToken.None).ConfigureAwait(false);
@@ -693,6 +698,7 @@ public sealed class BsyncBsqliteLocalStore<TDocument> : IBsyncReplicaStore<TDocu
         }
 
         await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken).ConfigureAwait(false);
+        await BsyncSqliteSchema.EnsureNotUpgradedAsync(connection, transaction, BsyncBsqliteConnections.SchemaError, cancellationToken).ConfigureAwait(false);
         var stored = await BsyncSqliteSchema.GetMetaAsync(connection, transaction, _scope, "indexes", cancellationToken).ConfigureAwait(false) ?? string.Empty;
         if (stored == _indexSignature)
         {

@@ -70,7 +70,9 @@ revision an edit was made on by its timestamp (a conditional save) must never ta
 authority that keeps a timestamp its application supplied keeps it only when it is later; otherwise, for example when
 the application read the stored state, edited it and wrote it back with the timestamp it read, it stamps a later one.
 The reference publishers (`IBsyncPublisher`) do so, and ignore the timestamp when they decide whether the content
-changed at all.
+changed at all. They do not keep a supplied timestamp further ahead of their clock than the skew they allow replicas
+(§4, `clock-skew`): it counts as none, so one such value cannot move their clock, and every later state they stamp,
+as far ahead.
 
 ### 2.4 Versions
 
@@ -294,8 +296,11 @@ authorities compute it this way:
   its text, since a resend repeats it (`1.0` and `1` are different requests). A string or member name that is not valid
   UTF-16 once unescaped (an escaped lone surrogate such as `\ud800`) keeps its text as written, escapes included, and
   such a name is ordered by that text. The request is read as the authority's serializer reads it (its depth limit,
-  comments and trailing commas), so a request the serializer accepts is never refused for its canonical form, and the
-  canonical form is computed only once the request passed the checks of its size and operation count. The reference
+  comments and trailing commas), so a request the serializer accepts is not refused for its canonical form, and the
+  canonical form is computed only once the request passed the checks of its size and operation count. The depth limit
+  is capped at 1000 levels (2 more in a batch), the depth `Utf8JsonWriter` writes by default and so the deepest document
+  the server can store and serve: a deeper request is `400 invalid-request` however high the serializer's `MaxDepth`.
+  The canonical form is written without recursion, so no depth overflows the stack. The reference
   authorities cannot store content that keeps such a lone surrogate as raw JSON (their serializers cannot write it back)
   and reject its operation with `invalid`; the rest of the request goes on.
 - The fingerprint is SHA-256 over the UTF-8 of `{n}:{documentId}|{baseVersion}|{group}|{groupSize}|` followed by the
@@ -322,7 +327,8 @@ matches and is answered `operation-id-reused` (section 5).
 - On `accepted`, the replica adopts the returned version as its base. Its local state becomes clean only
   if no later local edit exists; a later edit stays pending on the new base (I02).
 - On `conflict`, the replica resolves with its policy using the returned state and version as the new base. A
-  conflict whose state carries the operation's own `updatedAt` (the authority never changes origin timestamps) is the
+  conflict whose state carries the operation's own `updatedAt` (the authority never changes origin timestamps; a
+  reference authority's write handler is told to keep it in its canonical document) is the
   operation's own write, applied by an earlier attempt whose receipt is gone or did not match: the replica treats it as
   `accepted` with that version and state, so a merge never applies the write to itself (a counter would count its
   increment twice). The timestamp proves it when the node that issued it belongs to one clock instance (the reference
@@ -350,11 +356,14 @@ matches and is answered `operation-id-reused` (section 5).
   reference replica pulls before it resends such a create (a full sync pulls first anyway). After an `epoch` reset (a
   restore), the restored history's receipts and documents decide the resend of a create first sent in the generation
   the restore ended as usual, and a create the restore lost is uploaded again (section 6.1); a create sent before an
-  earlier reset of another kind, or already parked, stays parked. A purge between the pull and the push of one run is
-  not detected; retention measured in days makes that window negligible.
+  earlier reset of another kind, or already parked, stays parked. A parked create stays parked after a later local edit
+  or deletion (the edit is stored locally and the record stays listed as rejected) until it is retried or reverted: an
+  edit is no decision to create the document again. A purge between the pull and the push of one run is not detected;
+  retention measured in days makes that window negligible.
 - On `rejected`, the replica parks the record and MUST NOT resend it until a new local edit exists (I19).
   Two codes are exceptions. `base-expired` parks the record even when a later local edit exists, because that
-  edit was made on the purged state too; recreating the document stays an explicit choice. `operation-id-reused`
+  edit was made on the purged state too; recreating the document stays an explicit choice. (The replica-side
+  `outcome-unknown` is not released by a new edit either, as described above.) `operation-id-reused`
   means the resent operation was serialized differently from the first attempt (the replica's document type changed
   between them, or, for an in-process authority, the server's; section 4.2): the replica resends the same operation (payload, base version, group) under a new id,
   so a first attempt that was applied makes it a conflict with the operation's own write, taken as `accepted`,
@@ -580,7 +589,7 @@ start is an error and is not retried.
   optional `uploadUrl`, with `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`; refusals with a code use
   `application/problem+json`. Clients send `Bsync-Protocol: 1` on every blob request to the server except a plain
   `GET {blobs}/{sha256}`, which may be redirected to an object store. A server MAY require the header (then a request
-  without it is `400`); another value is `400` `upgrade-required`. Clients before 0.6.0 send no header.
+  without it is `400`); another value is `400` `upgrade-required`. Clients of 0.5.0 and earlier send no header.
   - `POST {blobs}/{sha256}/uploads?size=n` starts or resumes an upload: `complete: true` when the caller's scope
     already holds the content, else how many bytes the server holds. When the server's store offers it and nothing is
     held yet, `uploadUrl` is a short-lived absolute URL to which the client MAY send the whole content in one `PUT`

@@ -267,6 +267,57 @@ public sealed class UncertainCreateTests
         Assert.AreSequenceEqual([("d", false)], seen, "The group's first request was taken for a resend: an operation that never left kept its sent mark.");
     }
 
+    [TestMethod(DisplayName = "I04 I11: a push cancelled while it takes back an unsent group still takes it back: no sent mark is left")]
+    public async Task ACancelledPushStillTakesBackAnUnsentGroup()
+    {
+        var server = InMemorySyncServerRef.Create();
+        BsyncEngine<Note>? engine = null;
+        var edited = false;
+        var a = new TestReplica(server, "a", options: new BsyncOptions<Note>
+        {
+            // Shown "e", the check edits it: the group is prepared on the older revision of "e" and is not sent.
+            ReadyToPush = async (note, cancellationToken) =>
+            {
+                if (note.Id == "e" && !edited)
+                {
+                    edited = true;
+                    await engine!.WriteAsync(new Note { Id = "e", Title = "edited while preparing" }, cancellationToken);
+                }
+
+                return true;
+            },
+        });
+        engine = a.Engine;
+        await a.Engine.SyncAsync(); // the server's features are known: groups are sent
+        await a.Engine.WriteGroupAsync([new Note { Id = "d" }, new Note { Id = "e" }]);
+        using var stop = new CancellationTokenSource();
+        var prepared = false;
+        a.Store.BeforeUpdate = (_, updates, _) =>
+        {
+            if (prepared)
+            {
+                stop.Cancel(); // the caller stops right after the prepare commit, before the take-back
+            }
+
+            prepared |= edited && updates.Count == 2 && updates.All(static u => u.Pure); // the prepare commit of "d" and "e"
+            return Task.CompletedTask;
+        };
+
+        try
+        {
+            await a.Engine.PushAsync(stop.Token);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+
+        Assert.IsTrue(prepared && stop.IsCancellationRequested);
+        a.Store.BeforeUpdate = null;
+        var d = await a.RecordAsync("d");
+        Assert.AreEqual((null, (long?)null), (d.Pending, d.SentGeneration), "The cancelled push left the unsent operation marked as sent.");
+        Assert.IsEmpty(a.Transport.PushLog);
+    }
+
     [TestMethod(DisplayName = "I04 I10: the members parked with a lost create after a reset were never sent: they keep no operation and no sent mark")]
     public async Task MembersParkedWithAnUncertainCreateCarryNoSentMark()
     {
@@ -379,6 +430,78 @@ public sealed class UncertainCreateTests
 
         Assert.IsFalse(server.Server.Snapshot().Any(n => n.Id == "lost" && !n.Deleted), "The restore un-parked the create: it came back after its deletion was purged.");
         Assert.AreEqual(BsyncPushErrorCodes.OutcomeUnknown, (await a.RecordAsync("lost")).Rejection!.ErrorCode);
+    }
+
+    /// <summary>A lost create whose deletion was pulled and then purged: parked by the horizon rule in the current generation.</summary>
+    private static async Task<(InMemorySyncServerRef Server, TestReplica A)> CreateParkedByTheHorizonAsync()
+    {
+        var server = InMemorySyncServerRef.Create();
+        var a = new TestReplica(server, "a");
+        var b = new TestReplica(server, "b");
+        await a.Engine.WriteAsync(new Note { Id = "lost" });
+        a.Transport.LoseResponses = 1;
+        await Assert.ThrowsExactlyAsync<InjectedFaultException>(() => a.Engine.PushAsync());
+        await b.Engine.SyncAsync();
+        await b.Engine.DeleteAsync("lost");
+        await b.Engine.SyncAsync();
+        await a.Engine.PullAsync();
+        server.Server.PurgeTombstones(server.Server.HighestVersion);
+        server.Server.PurgeReceipts(server.Server.HighestVersion);
+        Assert.IsFalse((await a.Engine.SyncAsync()).ResetPerformed);
+        Assert.AreEqual(BsyncPushErrorCodes.OutcomeUnknown, (await a.RecordAsync("lost")).Rejection!.ErrorCode);
+        return (server, a);
+    }
+
+    [TestMethod(DisplayName = "I04 I10: a create parked by the horizon and edited before a restore stays parked: it is not resent and the purged deletion holds")]
+    public async Task AParkedCreateEditedBeforeARestoreStaysParked()
+    {
+        var (server, a) = await CreateParkedByTheHorizonAsync();
+        var edit = await a.Engine.WriteAsync(new Note { Id = "lost", Title = "edited" }); // before the restore, no push between
+        var edited = await a.RecordAsync("lost");
+        Assert.AreEqual((BsyncPushErrorCodes.OutcomeUnknown, edit.LocalRevision), (edited.Rejection?.ErrorCode, edited.Rejection?.Revision), "The edit released the parked create.");
+        server.Restore(server.Server.CreateBackup());
+        Assert.IsTrue((await a.Engine.PullAsync()).ResetPerformed);
+
+        await a.Engine.SyncAsync();
+
+        Assert.IsFalse(server.Server.Snapshot().Any(n => n.Id == "lost" && !n.Deleted), "The edited create was resent after the restore: the purged deletion was undone.");
+        var parked = await a.RecordAsync("lost");
+        Assert.AreEqual(("edited", true, BsyncPushErrorCodes.OutcomeUnknown), (parked.Current.Title, parked.IsDirty, parked.Rejection?.ErrorCode));
+        Assert.AreSequenceEqual(["lost"], (await a.Engine.GetRejectedAsync()).Select(r => r.Current.Id));
+
+        // Retrying is the decision to create it again.
+        Assert.IsNotNull(await a.Engine.RetryRejectedAsync("lost"));
+        await a.Engine.SyncAsync();
+        Assert.AreEqual("edited", server.Get("lost").Title);
+    }
+
+    [TestMethod(DisplayName = "I04 I10: an edit or a deletion of a parked create is stored and listed, but only a retry or a revert releases it")]
+    public async Task EditsAndDeletesKeepAParkedCreateParked()
+    {
+        var (server, a) = await CreateParkedByTheHorizonAsync();
+        var session = new BsyncSession<Note>(new BsyncSessionOptions<Note>
+        {
+            Cloner = NoteJson.Clone,
+            OpenReplica = (_, _) => Task.FromResult(new BsyncLocalReplica<Note>(a.Store, "a")),
+            CreateTransport = _ => new ServerRefTransport(server),
+            StartReplication = false,
+        });
+        await using var _ = session;
+        IBsyncCollection<Note> notes = new BsyncLocalSyncCollection<Note>(session, _ => Task.FromResult("alice"));
+
+        var saved = await notes.SaveAsync(new Note { Id = "lost", Title = "edited" });
+        Assert.AreEqual(BsyncConfirmation.SavedLocally, saved.Confirmation);
+        Assert.AreEqual("edited", (await notes.GetAsync("lost"))!.Title);
+        Assert.AreEqual(new BsyncItemStatus(BsyncItemState.Rejected, BsyncPushErrorCodes.OutcomeUnknown), await notes.GetItemStatusAsync("lost"));
+        Assert.AreEqual((BsyncIssueKind.Rejected, BsyncPushErrorCodes.OutcomeUnknown), (await notes.GetIssuesAsync()).Items.Single() is var issue ? (issue.Kind, issue.ErrorCode) : default);
+        Assert.AreEqual(BsyncConfirmation.SavedLocally, (await notes.DeleteAsync("lost")).Confirmation);
+        Assert.AreEqual(BsyncPushErrorCodes.OutcomeUnknown, (await a.RecordAsync("lost")).Rejection?.ErrorCode, "The deletion released the parked create.");
+
+        await a.Engine.SyncAsync();
+
+        Assert.IsFalse(a.Transport.PushLog.SelectMany(p => p.Operations).Any(o => o.DocumentId == "lost" && o.Document.Title == "edited"));
+        Assert.IsTrue(await notes.RevertAsync("lost"));
+        Assert.IsNull(await notes.GetItemStatusAsync("lost") is { State: BsyncItemState.Rejected } ? "parked" : null);
     }
 
     [TestMethod(DisplayName = "I04 I10: a lost create whose live state the replica pulled is resent after the horizon passes it: the server answers with the document")]

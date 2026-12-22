@@ -45,6 +45,7 @@ public sealed class SqlServerAuthorityConformanceTests : AuthorityConformanceTes
                     PrincipalKey = options.PrincipalKey,
                     Rules = options.Rules,
                     CanChangeReaders = options.CanChangeReaders,
+                    WriteHandler = options.WriteHandler,
                     MaxDocumentBytes = options.MaxDocumentBytes ?? 4 * 1024 * 1024,
                     MaxPageBytes = options.MaxPageBytes ?? 16 * 1024 * 1024,
                 },

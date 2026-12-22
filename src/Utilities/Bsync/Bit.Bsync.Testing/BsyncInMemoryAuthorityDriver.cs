@@ -86,6 +86,7 @@ public sealed class BsyncInMemoryAuthorityDriver : IBsyncAuthorityConformanceDri
                 PrincipalKey = options.PrincipalKey,
                 Rules = options.Rules,
                 CanChangeReaders = options.CanChangeReaders,
+                WriteHandler = options.WriteHandler,
                 MaxDocumentBytes = options.MaxDocumentBytes,
                 MaxPageBytes = options.MaxPageBytes,
                 RestoreFrom = restoreFrom,

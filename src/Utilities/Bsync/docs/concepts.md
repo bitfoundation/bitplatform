@@ -186,6 +186,6 @@ tombstones do not accumulate either.
 
 The messages, JSON encoding (64-bit versions as digit strings, canonical HLC strings, opaque checkpoints)
 and the rules for authorities and replicas are specified in [protocol.md](protocol.md),
-with fixtures in `src/Tests/Bit.Bsync.Tests/Fixtures/protocol`. Add the protocol types for your document to a
+with fixtures in `src/Utilities/Bsync/Tests/Bit.Bsync.Tests/Fixtures/protocol`. Add the protocol types for your document to a
 `JsonSerializerContext` (`BsyncPullRequest`, `BsyncPullResult<T>`, `BsyncPushRequest<T>`, `BsyncPushResult<T>`). Give
 documents a `[JsonExtensionData]` member so fields unknown to older clients are not erased.

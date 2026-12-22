@@ -37,10 +37,10 @@ public sealed class PushJsonOptionsTests
     private static string Push(string operationId, string document) =>
         $$"""{"operations":[{"operationId":"{{operationId}}","documentId":"d1","baseVersion":null,"document":{{document}}}]}""";
 
-    private static BsyncInMemorySyncServer<FixtureDoc> Server() => new(new BsyncInMemorySyncServerOptions<FixtureDoc>
+    private static BsyncInMemorySyncServer<FixtureDoc> Server(FixtureJsonContext? context = null) => new(new BsyncInMemorySyncServerOptions<FixtureDoc>
     {
-        Cloner = BsyncDocumentCloner.Json(Context.FixtureDoc),
-        Fingerprint = BsyncDocumentCloner.JsonFingerprint(Context.FixtureDoc),
+        Cloner = BsyncDocumentCloner.Json((context ?? Context).FixtureDoc),
+        Fingerprint = BsyncDocumentCloner.JsonFingerprint((context ?? Context).FixtureDoc),
     });
 
     [TestMethod(DisplayName = "§4.2: an in-process push of a document nested deeper than 64 levels, as the server's serializer allows, is accepted and its resend replays")]
@@ -134,6 +134,60 @@ public sealed class PushJsonOptionsTests
         Assert.AreEqual("accepted", part.GetProperty("result").GetProperty("outcomes")[0].GetProperty("kind").GetString());
     }
 
+    [TestMethod(DisplayName = "§4.2: with a serializer without a depth limit the endpoints map, a push nested deeper than the server can write is refused with 400 on its route and in a batch, and one within it is accepted")]
+    public async Task UnlimitedDepthSerializerIsReadUpToTheWritableDepth()
+    {
+        // MaxDepth int.MaxValue: the batch adds two levels, which overflowed at startup; and a push nested 200,000 levels deep
+        // was read in full and canonicalized by recursion, which overflowed the stack and ended the process.
+        var unlimited = new FixtureJsonContext(new JsonSerializerOptions { MaxDepth = int.MaxValue, PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+        var server = Server(unlimited);
+        await using var app = await StartAsync(server, unlimited);
+        using var client = app.GetTestServer().CreateClient();
+        var deep = Push("o1", Document("d1", Nested(200_000)));
+
+        var (status, answer) = await SendAsync(client, "sync/collections/docs/push", deep);
+        var (batchStatus, batchAnswer) = await SendAsync(client, "group/push", "{\"collections\":{\"docs\":" + deep + "}}");
+        var (within, withinAnswer) = await SendAsync(client, "sync/collections/docs/push", Push("o2", Document("d1", Nested(900))));
+
+        Assert.AreEqual(HttpStatusCode.BadRequest, status, answer);
+        StringAssert.Contains(answer, BsyncErrorCodes.InvalidRequest);
+        Assert.AreEqual(HttpStatusCode.BadRequest, batchStatus, batchAnswer);
+        StringAssert.Contains(batchAnswer, BsyncErrorCodes.InvalidRequest);
+        Assert.AreEqual(HttpStatusCode.OK, within, withinAnswer);
+        Assert.AreEqual("accepted", JsonDocument.Parse(withinAnswer, new JsonDocumentOptions { MaxDepth = 1000 }).RootElement.GetProperty("outcomes")[0].GetProperty("kind").GetString());
+        Assert.AreEqual(1, server.HighestVersion);
+    }
+
+    [TestMethod(DisplayName = "§4.2: the canonical form of a document nested far deeper than a small thread stack could recurse is written in full, members still ordered at every level")]
+    public void CanonicalFormOfADeepDocumentNeedsNoStack()
+    {
+        const int Depth = 50_000;
+        var nested = string.Concat(Enumerable.Repeat("{\"b\":1,\"a\":[", Depth)) + string.Concat(Enumerable.Repeat("]}", Depth));
+        var json = Encoding.UTF8.GetBytes(nested);
+        byte[]? canonical = null;
+        Exception? thrown = null;
+
+        // A thread of 256 KB: recursion of 2 frames per level overflowed it after a few thousand levels.
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                canonical = BsyncCanonicalJson.ToArray(json, new JsonDocumentOptions { MaxDepth = int.MaxValue });
+            }
+            catch (Exception error)
+            {
+                thrown = error;
+            }
+        }, maxStackSize: 256 * 1024);
+        thread.Start();
+        thread.Join();
+
+        Assert.IsNull(thrown, thrown?.ToString());
+        var expected = string.Concat(Enumerable.Repeat("{\"a\":[", Depth)) + string.Concat(Enumerable.Repeat("],\"b\":1}", Depth));
+        Assert.AreEqual(expected, Encoding.UTF8.GetString(canonical!));
+        Assert.AreEqual(BsyncCanonicalJson.MaxDepth + 2, BsyncCanonicalJson.DocumentOptions(new JsonSerializerOptions { MaxDepth = int.MaxValue }, extraDepth: 2).MaxDepth);
+    }
+
     private static JsonElement Outcome(string answer) => JsonDocument.Parse(answer, new JsonDocumentOptions { MaxDepth = 256 }).RootElement.GetProperty("outcomes")[0];
 
     private static async Task<(HttpStatusCode Status, string Body)> SendAsync(HttpClient client, string path, string body)
@@ -145,13 +199,13 @@ public sealed class PushJsonOptionsTests
         return (response.StatusCode, await response.Content.ReadAsStringAsync());
     }
 
-    private static async Task<WebApplication> StartAsync(BsyncInMemorySyncServer<FixtureDoc> server)
+    private static async Task<WebApplication> StartAsync(BsyncInMemorySyncServer<FixtureDoc> server, FixtureJsonContext? context = null)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders();
         var app = builder.Build();
-        var json = BsyncJsonTypes<FixtureDoc>.From(Context);
+        var json = BsyncJsonTypes<FixtureDoc>.From(context ?? Context);
         BsyncEndpointOptions Options() => new()
         {
             SupportedSchemas = new HashSet<string>([SchemaId], StringComparer.Ordinal),

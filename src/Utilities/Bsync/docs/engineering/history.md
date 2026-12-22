@@ -164,22 +164,37 @@ User-visible changes per release. Pre-1.0: a minor release may break, a patch re
   revision the user saw, or of the conflict's server side, check it atomically with the write and throw the new
   `BsyncStaleWriteException` when a pull, a decision, a revert or another save replaced it, instead of overwriting it.
   The server's acceptance of the replica's own edit keeps its timestamp, so an editor chains its saves on
-  `BsyncLocalWriteReceipt.UpdatedAt` while they upload; `BsyncHlcTimestamp.MinValue` creates a document only if the
-  replica holds no record of it, and the exception's `Expected` is then `null` (`BsyncStaleWriteException.Expected` is
-  nullable; an earlier preview of this release reported `MinValue`). The overloads without a timestamp keep
-  last-writer-wins on the replica. `IBsyncCollection.SaveAsync(document, expected)` saves conditionally on every host
-  and answers `BsyncConfirmation.Conflict` instead of throwing: a local replica checks with the engine's conditional
+  `BsyncLocalWriteReceipt.UpdatedAt` while they upload. `BsyncHlcTimestamp.MinValue` means "no live document": it
+  creates a document only if none is stored for its id, it was deleted, or the replica hides it after a reset (exactly
+  when `GetAsync` returns `null`), and any other value matches only a live document, so a save on a document deleted
+  since it was read is refused. The exception's `Expected` is then `null` (`BsyncStaleWriteException.Expected` is
+  nullable; an earlier preview of this release reported `MinValue`, also from `ResolveConflictAsync`). Breaking against
+  earlier previews: they counted a tombstone or a hidden record as stored, so a create-only save over a deleted document
+  conflicted every time, and a save expecting the tombstone's timestamp was accepted. The overloads without a timestamp
+  keep last-writer-wins on the replica. `IBsyncCollection.SaveAsync(document, expected)` saves conditionally on every
+  host and answers `BsyncConfirmation.Conflict` instead of throwing: a local replica checks with the engine's conditional
   write, and `BsyncServerSyncCollection` compares the stored document's `UpdatedAt` and bases the write on its version, so
   the authority refuses a change committed in between too. The new `BsyncWriteResult.UpdatedAt` (the timestamp the
   written revision got) chains one editor's saves; a custom `IBsyncCollection` inherits a default that throws
-  `NotSupportedException`. The check relies on the authority giving every changed server state a new timestamp, which
-  the reference publishers now guarantee (below).
+  `NotSupportedException`. Conflict screens get the same check through the new
+  `IBsyncCollection.ResolveConflictAsync(id, resolved, expectedServer)` (both collections implement it; a custom one
+  inherits a default that throws `NotSupportedException`), which answers `Conflict` and writes nothing once a newer
+  server state arrived. `BsyncIssueItem.ResolveAsync(resolved)` uses it with the new `BsyncIssue.ServerUpdatedAt` (the
+  server timestamp the conflict was listed with), so the Blazor issue list never overwrites a server state its user did
+  not see, and `ResolveAsync(resolved, expectedServer)` takes the timestamp explicitly. The new
+  `BsyncWriteResult.LocalRevision` names the local revision a local replica's write created, for
+  `BsyncGoal.Accepted(id, revision)` (it is `null` for a server-connected collection, whose writes are accepted already).
+  A save chained on the receipt of an edit that the replica then restamped after a `clock-skew` rejection
+  (`RestampSkewedWrites`) conflicts: read the document again. The check relies on the authority giving every changed
+  server state a new timestamp, which the reference publishers now guarantee (below).
 - **Fixed: a publisher could replace content under an old timestamp.** A read-modify-publish (`IBsyncPublisher`) that
   passed the `UpdatedAt` it read kept that timestamp for the changed content, so a replica could not tell the new state
   from the one it read, and a conditional save made on the old state was accepted over it. The in-memory, PostgreSQL,
   SQL Server and EF Core publishers now stamp a timestamp later than the stored one when the content changed and the
   given `UpdatedAt` is not later, tombstones included; whether the content changed is decided without the timestamp.
-  Protocol section 2.3 makes this a MUST for every authority.
+  Protocol section 2.3 makes this a MUST for every authority. A supplied `UpdatedAt` further ahead of the authority's
+  clock than `MaxClockSkew` counts as none (the publisher stamps a fresh one): kept, it moved the publishers' shared clock
+  as far ahead, so every later publisher timestamp was too, and replicas absorbing them were refused with `clock-skew`.
 - **Fixed: lazy upgrades and conflicts.** With `BsyncOptions.Upgrade`, the conflict handler got the stored base and
   local edit in their older shape next to an upgraded server state, so a field the upgrade fills looked changed on both
   sides and independent edits became conflicts; all three sides now reach it in the current shape. `GetConflictsAsync`
@@ -210,7 +225,9 @@ User-visible changes per release. Pre-1.0: a minor release may break, a patch re
   `BsyncRecord.SentGeneration`, written in the same commit as the operation, before the request leaves), so the mark
   survives restarts and the replacement of a pending operation (a regrouped or released group) until the change
   settles; an operation stored by an earlier version counts as sent. A new operation that does not leave (its group
-  became incomplete while it was prepared, or a member was parked) is taken back with the record's earlier sent mark, and
+  became incomplete while it was prepared, or a member was parked) is taken back with the record's earlier sent mark, in
+  a commit the caller's cancellation no longer interrupts (a cancellation between the two commits left changes that
+  never left marked as sent), and
   a first attempt that was rejected (by the server, or locally as too large even on its own) clears the mark: neither
   was applied, so neither is later flagged `MayAlreadyBeApplied`, parked as `outcome-unknown` or made to wait for a
   pull.
@@ -221,7 +238,11 @@ User-visible changes per release. Pre-1.0: a minor release may break, a patch re
   deletion of the document meanwhile at a version at or below the last pull's retention horizon (protocol section 5). A
   live state pulled meanwhile does not park it: the document exists, and the resend meets a conflict. An `epoch` reset
   carries only the sent marks of the generation it ended, so a create sent before an earlier reset of another kind, or
-  already parked, stays parked. `RetryRejectedAsync` creates it again deliberately and `RevertAsync` discards it.
+  already parked, stays parked. `RetryRejectedAsync` creates it again deliberately and `RevertAsync` discards it; a later
+  local edit or deletion is stored but keeps the record parked (still listed as rejected, its `Rejection.Revision` the
+  new local revision), since an edit is no decision to create the document again. Breaking against earlier previews: an
+  edit released the parking (the record became `Pending`), and an edit made before an epoch restore was carried as an
+  ordinary sent change and resent, which could bring back a document deleted and purged since.
   `PushAsync` pulls once first when it would resend such a create, so its result can include `Pulled` and
   `ResetPerformed`.
 - **Fixed: `BsyncGoal.Accepted` was reached without the server accepting.** Reverting a write the server never confirmed
@@ -251,7 +272,12 @@ User-visible changes per release. Pre-1.0: a minor release may break, a patch re
   that version for copies or for `DeleteAsync`. Breaking: an instance whose save conflicted stays bound to the version
   it was read at, so saving it again conflicts again, also after the collection read the document again (an earlier
   preview unbound it, and in 0.5.0 a retry after any read overwrote the newer state); apply the edit to the instance read
-  again, or save with `SaveAsync(document, expected)`.
+  again, or save with `SaveAsync(document, expected)`. After a write of an id conflicted, copies and `DeleteAsync` have
+  no base for it until a read returns it again, so a repeated delete conflicts again instead of deleting a version no
+  read showed (it fell back to the version it read itself). Each write is stamped after the server's clock observed the
+  timestamp of the state it replaces (protocol section 2.3), so a server edit never carries an earlier timestamp than
+  that state (last-writer-wins preferred the older edit), and a successful write reports the stored document's
+  `UpdatedAt` (a write handler's canonical document), so saves chain on what the authority stored.
 - **Fixed: goal waits and coordinated collections.** A `CaughtUp` (or background) wait now completes after a full pull
   even while uploads are held back (`ReadyToPush`) or deferred, and a lease holder answers followers' waits with
   `Synced` by the same rule, also when the push after that pull fails (offline, unauthorized, refused).
@@ -259,8 +285,10 @@ User-visible changes per release. Pre-1.0: a minor release may break, a patch re
   collection evaluates is not reached (`HasObservation` is false). It sends each collection only the revisions that name
   it (`BsyncDocumentRevision.Collection`, set by the new `BsyncGoal.Accepted(collection, id, revision)`): in a wait over
   several collections a revision without a collection, or naming one outside the wait, throws `ArgumentException`, and a
-  session refuses a revision of another collection; before, one collection's revision could be reached by another
-  collection's document of the same id. `BsyncGoal.Documents` is now reached for an accepted write that took away the
+  session refuses a revision of another collection (its own registered name is accepted also when it is not
+  coordinated); before, one collection's revision could be reached by another collection's document of the same id. A
+  coordinated wait does not ask a collection that none of its revisions names, so that collection's replica need not
+  be open. `BsyncGoal.Documents` is now reached for an accepted write that took away the
   caller's read access (A4). `DependsOn` ordering is best
   effort: a parent change that cannot upload now (held back by `ReadyToPush`, deferred) does not hold its children, so a
   server that needs the parent answers the child `BsyncWriteDecision.RetryLater(BsyncPushErrorCodes.DependencyMissing)`
@@ -282,7 +310,10 @@ User-visible changes per release. Pre-1.0: a minor release may break, a patch re
   received in the new `BsyncPushOperation<T>.ReceivedDocument`).
 - **Fixed: the canonical request JSON could refuse what the serializer accepts.** Push parsing and canonicalization
   follow the serializer's options (its `MaxDepth`, comments and trailing commas) on the single push route, in push
-  batches and for in-process pushes, so a request the serializer reads is never refused for its canonical form. A member
+  batches and for in-process pushes, so a request the serializer reads is not refused for its canonical form. The depth
+  is capped at 1000 levels (2 more in a batch), the deepest document the server can store and serve, and the canonical
+  form is written without recursion: with a high `MaxDepth` one deeply nested push could crash the server process
+  (stack overflow), and `MaxDepth = int.MaxValue` failed at startup. A deeper request is `400 invalid-request`. A member
   name with a lone surrogate is canonicalized as written instead of failing, and raw JSON content with a lone surrogate,
   which the reference authorities cannot store, rejects its operation with `invalid` instead of failing the request.
   Canonicalization runs after the operation-count check and allocates less.
@@ -298,6 +329,31 @@ User-visible changes per release. Pre-1.0: a minor release may break, a patch re
 - **Fixed: a write handler's own writes survived a failed readers computation.** The EF Core, PostgreSQL and SQL Server
   authorities now roll back what a write handler wrote when computing the readers of its canonical document fails;
   PostgreSQL and SQL Server reject only that operation.
+- **Fixed: a write handler could not publish into its own push's feed.** On PostgreSQL, SQL Server and EF Core a handler
+  that published another document of its scope through the authority's publisher in the push's transaction
+  (`write.Transaction`) took the same feed versions the push was about to write, so the push failed on the feed's unique
+  versions every time and the replica's change never left its queue (the in-memory authority accepted it). The publisher
+  now takes its versions from the push's own counter, which writes the feed's sequence once at the end. Publishing a
+  document the same push writes is refused with `InvalidOperationException`, which rejects the operation with
+  `server-error`, in-memory too: return that document from the handler instead. A handler's canonical document is
+  stored as returned, `UpdatedAt` included: keep the submitted one, by which the replica recognizes its own write.
+- **Breaking (Testing): conformance drivers declaring `All` must apply a write handler.** The new
+  `BsyncAuthorityCapabilities.WriteHandler` (128) marks the case that publishes from a write handler in the push's
+  transaction (`ADR-014`), which passes its handler in the new `BsyncAuthorityConformanceOptions.WriteHandler`.
+  `All` is now 255, so a driver that declares `All` passes that handler to its authority, or declares the capabilities
+  it has instead.
+- **Fixed: the SQL Server publisher republished documents with invalid reader ids.** Its check whether anything changed
+  compared the readers with null or empty ids included, which are never stored, so every upsert or rebuild of such a
+  document wrote a new version with a fresh timestamp (replicas pulled it again, and conditional saves made on it
+  conflicted). It ignores them, as PostgreSQL and EF Core do.
+- **Fixed: the in-memory authority accepted invalid reader ids.** A null reader id threw in the middle of a write, after
+  the feed's sequence had advanced, and an empty one (or an empty principal key) became a principal whose membership
+  pulls were served; both are ignored now, as on PostgreSQL, SQL Server and EF Core. `ReplaceScopeAsync` refuses a
+  document listed twice with `ArgumentException` and writes nothing, like the others.
+- **Fixed: a pull or push batch whose body is not a JSON object was answered `500`.** It is `400 invalid-request`.
+- **Changed: messages no longer name a release number.** The `SyncHintsWithoutSubscriptions` warning and the
+  documentation of `RequireHintSubscriptions` and `RequireProtocolHeader` said "0.6.0 or later"; the packages ship at
+  bitplatform's version, so they speak of clients of this release or later.
 - **Changed: with read membership `CanRead` only filters.** An earlier preview of this release sent a member a removal
   (`scope-changed` for replicas without `removals`) whenever a write made `CanRead` refuse it a document. Membership says
   who may read a document, not who pulled it while `CanRead` allowed it, so members `CanRead` refused got a removal on
@@ -345,7 +401,9 @@ User-visible changes per release. Pre-1.0: a minor release may break, a patch re
   `PurgePartialsAsync`). The routes also bound each scope's unfinished uploads: `MaxPartialUploadsPerScope` (64) and
   `MaxPartialBytesPerScope` (2 GiB), answered `429 blob-uploads-exceeded` with a `Retry-After`, through the new
   `IBsyncBlobStore.GetPartialUsageAsync` (implemented by the file system and staged stores; a store without it is not
-  bounded). The bounds hold under concurrent appends to one scope: each append reserves the bytes it may still add until
+  bounded). An append counts as a new upload whenever the store holds none for it, whatever offset the client claims,
+  and the file system store no longer creates an upload at a non-zero offset (a caller could start empty uploads past
+  the bound by claiming one). The bounds hold under concurrent appends to one scope: each append reserves the bytes it may still add until
   the store returns. A chunk without `Content-Length` is limited to what the scope's partial uploads may still hold
   instead of being refused.
 - **Fixed (sample): the S3 recipe's presigned uploads ignored the size.** The presigned upload and part URLs sign
@@ -363,8 +421,16 @@ User-visible changes per release. Pre-1.0: a minor release may break, a patch re
   subscriptions do not fit as for one that names none. The client refuses earlier: a collection's replica holds at most
   `BsyncSubscriptions.MaxSubscriptions` (256) subscriptions, so even a pull that leaves one (it names all the others)
   stays within the bound; `Subscribe` beyond it throws `InvalidOperationException` and `Set` throws
-  `ArgumentException`, both changing nothing, and a pull whose subscriptions exceed it (changes made while no replica
-  was open, taken over by an account that already held many) throws `InvalidOperationException`.
+  `ArgumentException`, both changing nothing. Additions made while the subscriptions the replica holds were not known
+  (no replica open, or before its first pull after a restart) that turn out beyond the bound at the next sync are
+  refused, the latest first (`BsyncSubscriptions.Refused`), instead of failing every pull, which blocked uploads too;
+  only a replica stored by an older version that holds more itself still makes the pull throw
+  `InvalidOperationException`.
+- **Breaking: limits are static properties.** `BsyncSubscriptions.MaxSubscriptions` (256), `BsyncQuery<T>.MaxLimit`
+  (1000) and `BsyncLiveQuery<T>.MaxProbe` (64) were `const` fields, whose values are compiled into the calling
+  assembly; they are read-only static properties now, so a later change reaches an app without rebuilding it. Code that
+  used them where a constant is required (an attribute argument, a `case` label, a default parameter value, a `const`)
+  uses the number instead.
 - **Fixed: hint and page streams outlived the caller's credentials.** Authorization was checked only when a stream
   opened, so a page stream kept sending documents for up to `MaxHintStreamLifetime` (an hour) after the caller was
   revoked. A stream now also ends when the authentication ticket expires (`ExpiresUtc`, or an `exp` claim) and when
@@ -540,14 +606,33 @@ User-visible changes per release. Pre-1.0: a minor release may break, a patch re
   and the transfer manager fails such a job with `capacity-required`. The managed v1 import refuses oversized content
   before it reserves capacity or evicts anything.
 - **Fixed: a managed cache downloaded content larger than its hard budget.** `BsyncManagedBlobCache` reports its hard
-  budget (less the inner cache's storage overhead, when it reports one) as its largest blob, so a larger download is
-  refused as a capacity failure before any byte is fetched instead of failing after the whole download.
+  budget as its largest blob, so a larger download is refused as a capacity failure before any byte is fetched instead
+  of failing after the whole download. Over a cache with storage overhead (v1 encryption) the largest blob is the
+  largest whose stored partial and stored object fit the hard budget together (`2 * StoredBytes(size)`, the peak of its
+  completion), about half a small budget; an earlier preview subtracted only the overhead, so such downloads passed the
+  check and failed at completion.
 - **Fixed: a damaged MAUI download spool blocked the inbox.** `BsyncBackgroundDownloadInbox.DrainAsync` threw at the first
   download that failed verification and never got past it. It now records the failure on that download's receipt (the
   new `BsyncBackgroundDownloadReceipt.Failure`), imports the others, then throws; later drains skip the failed one. An
   unreadable receipt (for example after the inbox's budget was lowered) no longer blocks `PrepareAsync`, `ListAsync` or
   `ForgetAsync`: `ListAsync` leaves it out, `PrepareAsync` still counts its spool file against the budget, `DrainAsync`
   reports its id once per revision and `ForgetAsync(id)` removes it.
+- **Fixed: the MAUI download inbox could lose an iOS download while it drained.** `DrainAsync` hashed and imported each
+  download under the inbox's metadata lock, which the iOS download callback (`AcceptAsync`) waits for with a deadline of
+  seconds before the OS deletes the temporary file, so a long import lost downloads that finished meanwhile. A drain now
+  hashes and imports outside that lock; a drain lock of its own keeps other drains and `ForgetAsync` (which now waits for
+  a running drain) out. A download larger than the account's cache can hold made the import throw
+  `BsyncBlobCapacityException` out of the drain, so every later receipt waited behind it for good: it is now recorded on
+  its receipt as `too-large` (`BsyncBackgroundDownloadReceipt.Failure`), reported once, and imported by a later drain
+  once the cache can hold it. Breaking: such a drain throws `InvalidDataException` at its end, like a verification
+  failure, instead of `BsyncBlobCapacityException`; a cache full of protected content for now keeps that download,
+  drains the others and throws `BsyncBlobCapacityException` at the end.
+- **Fixed: attachment maintenance reconciled the whole cache on every call.** `BsyncAttachments.RunMaintenanceAsync` ran
+  a full `ReconcileAsync` (several reads and an unconditional metadata write per entry, under the cache's metadata lock)
+  each time, whatever its budget, though it is meant to run after each sync. The full reconciliation now runs once, when
+  `BsyncAttachments.CreateAsync` opens the cache; each maintenance call reconciles one page of at most 64 entries within a
+  quarter of its budget, continuing where the previous call stopped, and writes only entries that changed. Objects that
+  no entry records are adopted by `CreateAsync` and `ReconcileAsync`, no longer by maintenance.
 - **Fixed: a BlazeDb follower tab copied the whole replica for every write and every change.** In multi-tab mode
   (`BsyncBlazeDbOptions.MultiTab`) a follower ran each write on a private copy of its replica (an export imported into a
   new in-memory database), and every change the writer announced made the next read rebuild the replica from storage, so
@@ -557,8 +642,17 @@ User-visible changes per release. Pre-1.0: a minor release may break, a patch re
   after a checkpoint. Results are unchanged: the writer still applies a follower's rows only if they are still as read.
   The writer compares a follower's rows by their values, not their stored bytes, so tabs of two application versions
   can share the database; a field the writer cannot keep (a newer tab's) fails the write at once with `blocked` and a
-  reason instead of being dropped. A speculative write whose rollback fails marks the follower's replica stale, so the
-  next read reloads it instead of showing rows that were never written.
+  reason instead of being dropped. A speculative write that fails, or whose rollback fails, marks the follower's replica
+  stale, so the next read reloads it instead of showing rows that were never written (a failed nested rollback left every
+  later write of the tab refused).
+- **Fixed: a BlazeDb follower's write could land twice, or after it was reported failed.** In multi-tab mode a follower
+  that got no answer from the writer tab within five seconds ran its write again while a busy or frozen writer could
+  still apply the queued request: a persisted save then failed as stale or counted its `LocalRevision` twice, and a
+  write reported failed could land later. Each forwarded request now carries a deadline on the clock the tabs share; the
+  writer refuses a request it takes up after it, before changing anything, and otherwise tells the follower it accepted
+  it, and the follower waits for an accepted request's answer for as long as the writer holds the lock. The writer
+  records the ids of the requests it applies in the same transaction (a `tab_requests` meta row), so a follower that
+  takes the lock over from a writer that never answered reads whether its write landed.
 - **Fixed: IndexedDB purged tombstones and counted issues in .NET.** `PurgeTombstonesAsync` and `CountIssuesAsync` used the
   defaults, which load the whole collection; the purge also listed and removed tombstones in separate steps, so it could
   remove a record another tab re-created in between. Both now run in the database: the purge checks and deletes in
@@ -569,6 +663,17 @@ User-visible changes per release. Pre-1.0: a minor release may break, a patch re
   (the SQLite store mirrors `user_version` again when it opens a file). It rebuilds above the damaged file's own
   generation and keeps a change sent before an earlier reset marked as such; when the metadata is unreadable, every sent
   change counts as sent in the new generation, as before.
+- **Fixed: `BsyncSqliteStoreRecovery.RebuildAsync` could not run again after a failure.** It moved the damaged file aside
+  first, so a rebuild that failed or was cancelled left an empty database at the path. It now builds the new database
+  at a temporary path and moves the file aside only once the new one is committed (putting it back if the new one cannot
+  take its place); a rebuild that fails or is cancelled before leaves the file as it was, so run it again. It also skips
+  rows that would fail every read in the new database: a column of the wrong type, `group_members` or
+  `rejection_arguments` that do not parse, or columns read together that are not there together.
+- **Fixed: a SQLite or Bsqlite store kept writing after another process upgraded the file.** A store opened before
+  another process or tab upgraded its database to a newer schema went on writing records without the new columns.
+  Every write transaction now checks the schema version and refuses a newer one (SQLite with
+  `BsyncSqliteStoreSchemaException`, Bsqlite as `outdated`), so a process of this release or later that holds the file
+  open is refused at its next write; older binaries are refused only when they next open it.
 - **Fixed: index keys of decimals, large enums and unpaired surrogates.** Index keys encoded a `decimal` as a `double`
   (two values could share a key), threw `OverflowException` for an enum value above `long.MaxValue`, and kept unpaired
   surrogates, which BlazeDb could not store, blocking sync for good. Decimals keep every digit, enums over `ulong` are
@@ -600,7 +705,8 @@ User-visible changes per release. Pre-1.0: a minor release may break, a patch re
   fails is taken back (`BsyncBlazeDbDurability.Background` acknowledges at the in-memory commit). One tab or process holds
   an account's replica at a time (BlazeDb's single writer); another gets `BsyncLocalStoreUnavailableException`
   (`blocked`) after `LockTimeout`. `BsyncBlazeDbLocalStore<T>` and `AddBsyncReplicaTables()` keep replicas in a BlazeDb
-  database the app opens itself.
+  database the app opens itself. A PWA on it caches `_content/Bit.BlazeDb/bit-blazedb-*.js` and
+  `_content/Bit.Bsync.Storage.BlazeDb/bit-bsync-*.js` too (the README's list of modules to cache missed them).
 - **Packages target `net11.0` and `net10.0`.** Dependencies take the matching 10.x or 11.x line. Encrypted SQLite works
   on both: the SQLCipher bundle (`SQLitePCLRaw.bundle_e_sqlcipher` 2.1.11) is tested with SQLitePCLRaw 2.x on `net10.0`
   and with the 3.x core that Microsoft.Data.Sqlite 11 brings on `net11.0`.

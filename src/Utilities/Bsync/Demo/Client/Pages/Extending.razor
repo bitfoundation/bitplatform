@@ -1,4 +1,4 @@
-@page "/extending"
+﻿@page "/extending"
 
 <PageTitle>Extending Bsync · Bsync</PageTitle>
 
@@ -168,11 +168,17 @@ builder.Services.AddBitBsyncServices(bsync =&gt; bsync
         <code>Validator</code>, <code>Readers</code>, <code>Rules</code>, <code>WriteHandler</code>) and the scope of each call. Run
         <code>BsyncAuthorityConformance.CasesFor(driver.Capabilities)</code> with a driver that creates an empty authority per case, then the
         same cases through <code>BsyncHttpAuthorityDriver</code>, and add drills the suite cannot run (several processes, a crash mid-commit,
-        a restore). <strong>Pitfalls:</strong> versions and receipts are atomic with the write under concurrent pushes; a repeated operation id
+        a restore). A driver that declares <code>WriteHandler</code> (included in <code>All</code>) passes
+        <code>BsyncAuthorityConformanceOptions.WriteHandler</code> to its authority as the collection's write handler. <strong>Pitfalls:</strong> versions and receipts are atomic with the write under concurrent pushes; a repeated operation id
         returns the first outcome (compare a resend with its receipt by a fingerprint of the request's canonical JSON, protocol §4.2, not
         your serializer's exact text: store <code>BsyncOperationFingerprint.Compute(operation, documentType)</code> with each receipt, and an
         endpoint of your own calls <code>BsyncOperationFingerprint.WithReceivedDocuments(body, request)</code> first); versions never go back, also after a restore; a state the authority writes itself gets a timestamp later than the
-        one it replaces (protocol §2.3); never trust the client's scope.
+        one it replaces (protocol §2.3); a publisher keeps a supplied timestamp only within the clock skew it allows replicas, or one
+        value moves its clock (and every later publisher timestamp) as far ahead; a write handler may publish into the push's own feed
+        in the push's transaction, so issue those versions from the push's own counter (the reference authorities share it), or both
+        issue the same ones, and refuse to publish a document of the same push (the conformance case <code>ADR-014</code> checks both);
+        ignore reader ids that are not valid ids (<code>BsyncIds.IsValid</code>) everywhere readers are compared or stored; never trust the
+        client's scope.
     </p>
 </div>
 
@@ -192,7 +198,9 @@ builder.Services.AddBitBsyncServices(bsync =&gt; bsync
     <span class="k">public</span> <span class="k">override</span> Task DeleteAsync(<span class="k">string</span> sha256, CancellationToken ct = <span class="k">default</span>) =&gt; bucket.DeleteAsync(ObjectKey(sha256), ct);
 }</pre>
     <p class="bb-card-desc">
-        The Attachments sample does this over any FluentStorage store. <strong>Pitfalls:</strong> return a seekable stream when you can (only then
+        The Attachments sample does this over any FluentStorage store. <strong>Pitfalls:</strong> an append at a non-zero offset must not create a missing
+        upload (it holds 0 bytes: answer <code>null</code>), or a caller starts uploads past <code>MaxPartialUploadsPerScope</code>; the routes
+        count it as a new upload all the same. Return a seekable stream when you can (only then
         can a proxied download resume); name objects with <code>ObjectKey</code> only; a failed write leaves the upload staged so the next finish
         writes it once.
     </p>
@@ -246,8 +254,12 @@ builder.Services.AddBitBsyncServices(bsync =&gt; bsync
     </p>
     <p class="bb-card-desc">
         The managed cache asks the inner cache for optional capabilities through interfaces, never its concrete type:
-        <code>IBsyncRetiredContentCollector</code> (reclaims replaced content before each reservation and in <code>ReconcileAsync</code>),
-        <code>IBsyncBlobStorageOverhead</code> (<code>StoredBytes(logical)</code> joins the reservations for appends, completions and rotations) and
+        <code>IBsyncRetiredContentCollector</code> (reclaims replaced content before each reservation, in <code>ReconcileAsync</code> and at the
+        start of each maintenance pass of <code>BsyncAttachments.RunMaintenanceAsync</code>, which also collects import staging through
+        <code>IBsyncImportStagingCollector</code>),
+        <code>IBsyncBlobStorageOverhead</code> (<code>StoredBytes(logical)</code> joins the reservations for appends, completions and rotations;
+        the largest blob a download may fetch is the largest whose stored partial and stored object fit the hard budget together,
+        <code>2 * StoredBytes(size)</code>, the peak of its completion) and
         <code>IBsyncBlobCacheRotation</code> (<code>RotateEncryptionAsync</code> reserves both generations and calls <code>RotateAsync</code>; the
         encrypted and chunked-encrypted caches implement it), next to <code>IBsyncPlainBlobCache</code>, <code>IBsyncImportStagingCollector</code>
         and <code>IBsyncBlobCacheReplacement</code>.

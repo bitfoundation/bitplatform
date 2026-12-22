@@ -23,8 +23,8 @@ namespace Bit.Bsync;
 public sealed class BsyncLiveQuery<TDocument> : IAsyncDisposable
     where TDocument : class, IBsyncEntity
 {
-    /// <summary>Above this many changed ids, a change re-runs the query instead of reading the changed documents.</summary>
-    public const int MaxProbe = 64;
+    /// <summary>Above this many changed ids (64), a change re-runs the query instead of reading the changed documents.</summary>
+    public static int MaxProbe { get; } = 64;
 
     private readonly IBsyncCollection<TDocument> _collection;
     private readonly BsyncQuery<TDocument> _query;

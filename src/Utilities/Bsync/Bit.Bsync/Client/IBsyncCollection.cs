@@ -71,14 +71,22 @@ public interface IBsyncCollection<TDocument>
     /// <param name="expected">
     /// The <see cref="IBsyncEntity.UpdatedAt"/> of the revision the edit was made on: the value the document had when it was
     /// read, or <see cref="BsyncWriteResult.UpdatedAt"/> of the same editor's previous save. <see cref="BsyncHlcTimestamp.MinValue"/>
-    /// creates the document only if none is stored for its id (a deleted document still counts as stored).
+    /// creates the document only if there is no live document with its id: none was ever stored, it was deleted, or a local
+    /// replica hides it after a reset (<see cref="BsyncItemState.MissingAfterReset"/>), exactly when <see cref="GetAsync"/>
+    /// returns <see langword="null"/>. Any other value matches only a live document, so a save on a document deleted since it
+    /// was read is refused.
     /// </param>
     /// <param name="cancellationToken">Cancels the save.</param>
     /// <remarks>
-    /// A local replica checks the condition atomically with its local commit; the upload then follows like any other write.
+    /// <para>A local replica checks the condition atomically with its local commit; the upload then follows like any other write.
     /// A server-connected collection checks it against the authority's stored document and bases the write on that version,
     /// so a change committed in between is refused by the authority too. The default implementation throws
-    /// <see cref="NotSupportedException"/>.
+    /// <see cref="NotSupportedException"/>.</para>
+    /// <para>On a local replica one background step renews the timestamp of the replica's own edit: an edit the server
+    /// rejected with <c>clock-skew</c> (the device clock was ahead) is stamped again and resent
+    /// (<see cref="BsyncOptions{TDocument}.RestampSkewedWrites"/>). A save chained on that edit's
+    /// <see cref="BsyncWriteResult.UpdatedAt"/> is then <see cref="BsyncConfirmation.Conflict"/>: read the document again (same
+    /// content, new timestamp) and save on it.</para>
     /// </remarks>
     Task<BsyncWriteResult> SaveAsync(TDocument document, BsyncHlcTimestamp expected, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("This collection does not support conditional saves.");
@@ -121,6 +129,24 @@ public interface IBsyncCollection<TDocument>
     /// the document has no unresolved conflict.
     /// </summary>
     Task<BsyncWriteResult> ResolveConflictAsync(string id, TDocument resolved, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Resolves a kept conflict like <see cref="ResolveConflictAsync(string, TDocument, CancellationToken)"/>, but only if its
+    /// server side is still the state the decision was made against (a conflict UI that stays open while sync runs). When a
+    /// newer server state arrived since (the conflict now offers it), nothing is written and the result is
+    /// <see cref="BsyncConfirmation.Conflict"/>: read the conflict again and decide against the newer state. Returns
+    /// <see cref="BsyncConfirmation.NotFound"/> if the document has no unresolved conflict.
+    /// </summary>
+    /// <param name="id">The document id.</param>
+    /// <param name="resolved">The decided document.</param>
+    /// <param name="expectedServer">
+    /// The <see cref="IBsyncEntity.UpdatedAt"/> of the conflict's <see cref="BsyncDocumentConflict{TDocument}.Server"/> side as
+    /// it was read (<see cref="GetConflictsAsync"/>), or <see cref="BsyncIssue.ServerUpdatedAt"/> of the issue.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the resolution.</param>
+    /// <remarks>The default implementation throws <see cref="NotSupportedException"/>.</remarks>
+    Task<BsyncWriteResult> ResolveConflictAsync(string id, TDocument resolved, BsyncHlcTimestamp expectedServer, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("This collection does not support conditional conflict resolutions.");
 
     /// <summary>Drops the kept local change of a conflict; the server state stays. Returns whether a conflict existed.</summary>
     Task<bool> DiscardConflictAsync(string id, CancellationToken cancellationToken = default);

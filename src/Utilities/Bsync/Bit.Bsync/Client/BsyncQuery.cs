@@ -6,8 +6,8 @@ namespace Bit.Bsync;
 public sealed record BsyncQuery<TDocument>
     where TDocument : class, IBsyncEntity
 {
-    /// <summary>The largest allowed <see cref="Limit"/>.</summary>
-    public const int MaxLimit = 1000;
+    /// <summary>The largest allowed <see cref="Limit"/>: 1000.</summary>
+    public static int MaxLimit { get; } = 1000;
 
     /// <summary>Keeps only matching documents. Default: all.</summary>
     public Func<TDocument, bool>? Where { get; init; }

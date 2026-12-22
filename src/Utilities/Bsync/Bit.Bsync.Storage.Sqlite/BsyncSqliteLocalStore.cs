@@ -125,6 +125,7 @@ public sealed partial class BsyncSqliteLocalStore<TDocument> : IBsyncReplicaStor
 
         await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = connection.BeginTransaction(deferred: false); // BEGIN IMMEDIATE
+        await EnsureNotUpgradedAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
 
         var results = new List<BsyncRecordUpdateResult<TDocument>>(updates.Count);
         await using var commands = new UpdateCommands(); // prepared once per transaction, not per record (D9)
@@ -265,6 +266,7 @@ public sealed partial class BsyncSqliteLocalStore<TDocument> : IBsyncReplicaStor
     {
         await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = connection.BeginTransaction(deferred: false);
+        await EnsureNotUpgradedAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = BsyncSqliteStatements.PurgeTombstones;
@@ -347,6 +349,7 @@ public sealed partial class BsyncSqliteLocalStore<TDocument> : IBsyncReplicaStor
         cancellationToken.ThrowIfCancellationRequested();
         await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = connection.BeginTransaction(deferred: false); // BEGIN IMMEDIATE
+        await EnsureNotUpgradedAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
         var removed = 0;
         foreach (var id in ids)
         {
@@ -452,6 +455,7 @@ public sealed partial class BsyncSqliteLocalStore<TDocument> : IBsyncReplicaStor
     {
         await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = connection.BeginTransaction(deferred: false);
+        await EnsureNotUpgradedAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
         await SetMetaAsync(connection, transaction, _collection, "clock_high_water", value.Encode(), cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
@@ -473,6 +477,7 @@ public sealed partial class BsyncSqliteLocalStore<TDocument> : IBsyncReplicaStor
     {
         await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = connection.BeginTransaction(deferred: false); // BEGIN IMMEDIATE
+        await EnsureNotUpgradedAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
         await SetMetaAsync(connection, transaction, DatabaseScope, "incarnation", NewId(), cancellationToken).ConfigureAwait(false);
         transaction.Commit();
         return await GetReplicaIdentityAsync(cancellationToken).ConfigureAwait(false);
@@ -592,6 +597,7 @@ public sealed partial class BsyncSqliteLocalStore<TDocument> : IBsyncReplicaStor
 
         await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = connection.BeginTransaction(deferred: false);
+        await EnsureNotUpgradedAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
         var stored = await GetMetaAsync(connection, transaction, _collection, "indexes", cancellationToken).ConfigureAwait(false) ?? string.Empty;
         if (stored == _indexSignature)
         {
@@ -721,6 +727,10 @@ public sealed partial class BsyncSqliteLocalStore<TDocument> : IBsyncReplicaStor
             throw;
         }
     }
+
+    /// <summary>Throws <see cref="BsyncSqliteStoreSchemaException"/> when a newer version upgraded the database since it was opened.</summary>
+    private static Task EnsureNotUpgradedAsync(SqliteConnection connection, SqliteTransaction transaction, CancellationToken cancellationToken) =>
+        BsyncSqliteSchema.EnsureNotUpgradedAsync(connection, transaction, static message => new BsyncSqliteStoreSchemaException(message), cancellationToken);
 
     private static Task ExecuteAsync(SqliteConnection connection, SqliteTransaction? transaction, string sql, CancellationToken cancellationToken) =>
         BsyncSqliteSchema.ExecuteAsync(connection, transaction, sql, cancellationToken);

@@ -43,7 +43,8 @@ public static class BsyncPushErrorCodes
     /// replica saw of it). The server may have applied it and another device may have deleted the document since, with
     /// nothing left on the server to say so: resending it could bring back a deleted document. Nothing is sent until a
     /// decision: <c>BsyncEngine.RetryRejectedAsync</c> sends it again as a deliberate re-create, <c>BsyncEngine.RevertAsync</c>
-    /// discards it. A later local edit of the document is no such decision: it is parked the same way when pushed.
+    /// discards it. A later local edit or deletion of the document is no such decision: it is stored and the document stays
+    /// parked (listed as rejected) until retried or reverted.
     /// </summary>
     public const string OutcomeUnknown = "outcome-unknown";
 

@@ -228,7 +228,8 @@ collection. The optional routes can be left out with `BsyncEndpointOptions.Hints
 **What to run.** `BsyncAuthorityConformance.CasesFor(driver.Capabilities)` with an `IBsyncAuthorityConformanceDriver` that
 creates an empty authority per case (`BsyncInMemoryAuthorityDriver` is the reference), then the same cases through
 `BsyncHttpAuthorityDriver` so serialization is covered too. Declare only the capabilities your authority has (purge, new
-epoch, ...); the suite skips the rest. Add drills the suite cannot run: concurrent writers in several processes, a crash
+epoch, ...); the suite skips the rest. A driver that declares `WriteHandler` (included in `All`) passes
+`BsyncAuthorityConformanceOptions.WriteHandler` to its authority as the collection's write handler. Add drills the suite cannot run: concurrent writers in several processes, a crash
 mid-commit, a restore from a real backup (see `Tests/Bit.Bsync.Tests.PostgreSql`).
 
 **Pitfalls.** Version assignment and receipts must be atomic with the write, also under concurrent pushes to one feed. A
@@ -240,8 +241,13 @@ compare a resend's with it. Behind the reference endpoints it hashes the documen
 `BsyncOperationFingerprint.WithReceivedDocuments(body, request)` with the parsed body first, otherwise the fingerprint
 falls back to your serializer's output. Versions are 64-bit and must never go back, also
 after a restore (start a new epoch). A state your authority writes itself (a publisher, a write handler's change) needs a
-timestamp later than the one it replaces, or a conditional save takes it for the state the user read (protocol §2.3).
-Never trust the client's scope: take it from the call context.
+timestamp later than the one it replaces, or a conditional save takes it for the state the user read (protocol §2.3);
+a publisher keeps a supplied timestamp only within the clock skew it allows replicas, or one value moves its clock
+(and every later publisher timestamp) as far ahead. A write handler may publish into the push's own feed in the push's
+transaction: issue those versions from the push's own counter (the reference authorities share it), or both issue the
+same ones; refuse to publish a document of the same push (the conformance case `ADR-014` checks both). Ignore reader
+ids that are not valid ids (`BsyncIds.IsValid`) everywhere readers are compared or stored. Never trust the client's
+scope: take it from the call context.
 
 ## Server blob store
 
@@ -272,7 +278,9 @@ itself (the S3 multipart recipe does).
 **What to run.** The blob routes against your store, as `FluentStorageBlobStoreTests` does: a chunked upload, a resumed
 download, a finish repeated after a failure, a hash mismatch, the collector.
 
-**Pitfalls.** Return a seekable stream from `OpenReadAsync` when you can: only then can a proxied download resume. Name
+**Pitfalls.** An append at a non-zero offset must not create a missing upload (it holds 0 bytes: answer `null`), or a
+caller starts uploads past `MaxPartialUploadsPerScope`; the routes count it as a new upload all the same.
+Return a seekable stream from `OpenReadAsync` when you can: only then can a proxied download resume. Name
 objects with `ObjectKey` only (lowercase hexadecimal SHA-256), never with anything a client sent. A write that fails must
 leave the upload staged so the next finish writes it once. `TouchAsync` (a scope attaching content it already holds) reads the
 object and writes it again by default: override `RefreshAsync`, or `TouchAsync` itself, when the store can refresh an
@@ -341,9 +349,9 @@ staging included) and asks the inner cache for the rest through interfaces, neve
 | Interface | What the managed cache does with it | Built-in implementations |
 |---|---|---|
 | `IBsyncPlainBlobCache` | keeps a running total instead of measuring every entry per reservation | file, IndexedDB |
-| `IBsyncImportStagingCollector` | removes import staging a crash left behind, in `ReconcileAsync` | file, IndexedDB |
-| `IBsyncRetiredContentCollector` | `CollectRetiredAsync()` before each reservation and in `ReconcileAsync`, for replaced content kept until its last reader closed it | file |
-| `IBsyncBlobStorageOverhead` | `StoredBytes(logical)` is added to the reservations for appends (the old part is rewritten), completions and rotations; the entry is measured again after each append | encrypted (`logical + 28`) |
+| `IBsyncImportStagingCollector` | removes import staging a crash left behind, in `ReconcileAsync` and at the start of each maintenance pass (`BsyncAttachments.RunMaintenanceAsync`) | file, IndexedDB |
+| `IBsyncRetiredContentCollector` | `CollectRetiredAsync()` before each reservation, in `ReconcileAsync` and at the start of each maintenance pass, for replaced content kept until its last reader closed it | file |
+| `IBsyncBlobStorageOverhead` | `StoredBytes(logical)` is added to the reservations for appends (the old part is rewritten), completions and rotations; the entry is measured again after each append; the largest blob a download may fetch is the largest whose stored partial and stored object fit the hard budget together (`2 * StoredBytes(size)`), the peak of its completion | encrypted (`logical + 28`) |
 | `IBsyncBlobCacheRotation` | `RotateEncryptionAsync(hash)` pins the object, reserves both generations (`2 * StoredBytes(logical)`, or `2 * logical` without the overhead interface) and calls `RotateAsync` | encrypted, chunked-encrypted |
 | `IBsyncBlobCacheReplacement` | verified repair of corrupt content by the transfer manager | file, IndexedDB |
 

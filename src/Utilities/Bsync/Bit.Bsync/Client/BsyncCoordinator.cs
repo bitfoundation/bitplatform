@@ -88,6 +88,8 @@ public sealed partial class BsyncCoordinator : IAsyncDisposable
     /// (<see cref="BsyncDocumentRevision.Collection"/>, for example <see cref="BsyncGoal.Accepted(string, string, long)"/>), so
     /// the same id in two collections never counts the other's acceptance. A revision without a name is allowed only when the
     /// wait covers exactly one collection; otherwise, and for a name outside the wait, <see cref="ArgumentException"/> is thrown.
+    /// A collection left with nothing to wait for (a goal of only <see cref="BsyncGoal.Documents"/>, none of which names it) is
+    /// not asked, so its replica need not be open.
     /// </remarks>
     public async Task<BsyncGoalResult> SyncAsync(BsyncGoal goal, TimeSpan budget, IReadOnlyCollection<string>? collections = null, IProgress<BsyncProgress>? progress = null, CancellationToken cancellationToken = default)
     {
@@ -118,12 +120,19 @@ public sealed partial class BsyncCoordinator : IAsyncDisposable
         }
 
         // Each collection gets only its own revisions: one collection cannot confirm (or wait forever for) another's ids.
-        var results = await Task.WhenAll(members.Select(m => m.Session.SyncActiveAsync(
-            goal.Documents is null ? goal : goal with
-            {
-                Documents = [.. documents.Where(d => d.Collection is null || string.Equals(d.Collection, m.Coordination.Name, StringComparison.Ordinal))],
-            },
-            budget, progress, cancellationToken))).ConfigureAwait(false);
+        var goals = members.Select(m => (Member: m, Goal: goal.Documents is null ? goal : goal with
+        {
+            Documents = [.. documents.Where(d => d.Collection is null || string.Equals(d.Collection, m.Coordination.Name, StringComparison.Ordinal))],
+        })).ToList();
+
+        // A collection left with nothing to wait for (only other collections' revisions) is reached trivially: it is not
+        // asked, so a wait for one collection's revisions does not need every other collection's replica open.
+        if (goals.Where(g => g.Goal is not { CaughtUp: false, AllPendingAccepted: false, Documents: null or { Count: 0 } }).ToList() is { Count: > 0 } waiting)
+        {
+            goals = waiting;
+        }
+
+        var results = await Task.WhenAll(goals.Select(g => g.Member.Session.SyncActiveAsync(g.Goal, budget, progress, cancellationToken))).ConfigureAwait(false);
         return BsyncGoalResult.Combine(results);
     }
 

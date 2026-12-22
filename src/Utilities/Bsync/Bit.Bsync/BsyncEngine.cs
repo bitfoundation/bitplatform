@@ -368,16 +368,23 @@ public sealed class BsyncEngine<TDocument>
     /// The <see cref="IBsyncEntity.UpdatedAt"/> of the revision the edit was made on: the value the document had when the app
     /// read it (<see cref="QueryAsync"/>, <see cref="GetAsync"/>), or <see cref="BsyncLocalWriteReceipt.UpdatedAt"/> of the
     /// previous save from the same editor. <see cref="BsyncHlcTimestamp.MinValue"/> creates the document only if this replica
-    /// stores no record for it (a refusal then reports <see cref="BsyncStaleWriteException.Expected"/> as <see langword="null"/>).
+    /// holds no live document for it: none, a deleted one (a tombstone) or one hidden after a reset
+    /// (<see cref="BsyncRecord{TDocument}.MissingAfterReset"/>), which the collection's reads do not return either (a refusal then
+    /// reports <see cref="BsyncStaleWriteException.Expected"/> as <see langword="null"/>). Any other value matches only a live
+    /// document: a document deleted or hidden since it was read is refused.
     /// </param>
     /// <param name="cancellationToken">Cancels the save.</param>
     /// <remarks>
-    /// A revision is identified by its origin timestamp, which every local edit renews and every other device's edit carries
+    /// <para>A revision is identified by its origin timestamp, which every local edit renews and every other device's edit carries
     /// as its own; the server's acceptance of this replica's own edit keeps it (even when the server's write handler adjusted
     /// the document), so saves from one editor chain on their receipts while the edits upload in the background. The check
     /// relies on the authority giving every other server state a new origin timestamp, including content it publishes
     /// itself (the reference authorities stamp one when published content changes): a server state that changed content
-    /// under the timestamp the editor read cannot be told apart from the revision read.
+    /// under the timestamp the editor read cannot be told apart from the revision read.</para>
+    /// <para>One background step renews the timestamp of this replica's own edit: when the server rejects it with
+    /// <c>clock-skew</c> (the device clock is ahead) and <see cref="BsyncOptions{TDocument}.RestampSkewedWrites"/> is on, the edit
+    /// is stamped again and resent (ADR-017). An editor that chains on the receipt of that edit then gets a refusal: read the
+    /// document again (it shows the same content under the new timestamp) and save on it.</para>
     /// </remarks>
     /// <exception cref="ArgumentException">The document id is invalid.</exception>
     /// <exception cref="BsyncReadOnlyException">The replica is <see cref="BsyncMode.PullOnly"/>.</exception>
@@ -399,9 +406,11 @@ public sealed class BsyncEngine<TDocument>
         var results = await CommitAsync(BsyncChangeKind.Local,
             [new BsyncRecordUpdate<TDocument>(copy.Id, existing =>
             {
-                // A store may run a transform more than once: the outcome is decided by the committed state it last saw.
-                found = existing?.Current.UpdatedAt;
-                stale = expected is { } condition && (found is { } actual ? actual != condition : condition != BsyncHlcTimestamp.MinValue);
+                // A store may run a transform more than once: the outcome is decided by the committed state it last saw. Only
+                // a live document is a revision: a tombstone or a record hidden after a reset is no document to the app
+                // (GetAsync and queries do not return it), so a create-only save may replace it and no other revision matches it.
+                found = existing is { MissingAfterReset: false, Current.Deleted: false } ? existing.Current.UpdatedAt : null;
+                stale = expected is { } condition && (condition == BsyncHlcTimestamp.MinValue ? found is not null : found != condition);
                 return stale ? null
                     : existing is null ? new BsyncRecord<TDocument>(copy, null, IsDirty: true) { LocalRevision = 1 }
                     : Edit(existing, copy);
@@ -584,7 +593,7 @@ public sealed class BsyncEngine<TDocument>
             cancellationToken: cancellationToken).ConfigureAwait(false);
         if (stale)
         {
-            throw new BsyncStaleWriteException(id, expectedServer!.Value, found);
+            throw new BsyncStaleWriteException(id, expectedServer == BsyncHlcTimestamp.MinValue ? null : expectedServer, found);
         }
 
         if (results[0] is not { Changed: true, Record: { } record })
@@ -1259,8 +1268,9 @@ public sealed class BsyncEngine<TDocument>
     /// 6.1); after any other reset a create sent before it is parked instead (PrepareOperationsAsync), because the server's
     /// retention, not a restore, may have removed its receipt and a later deletion. Committed with the new cursor.
     /// Only changes sent in the generation the restore ended are carried: one sent before an earlier reset of another kind
-    /// keeps that older generation (the earlier reset still parks it), and one already parked with
-    /// <see cref="BsyncPushErrorCodes.OutcomeUnknown"/> stays parked, also after a later edit.
+    /// keeps that older generation (the earlier reset still parks it), and one parked with
+    /// <see cref="BsyncPushErrorCodes.OutcomeUnknown"/> stays parked, also after a later edit (an edit keeps that parking),
+    /// until it is retried or reverted.
     /// </summary>
     private async Task<List<BsyncRecordUpdate<TDocument>>> CarrySentAsync(long generation, CancellationToken cancellationToken)
     {
@@ -1522,11 +1532,19 @@ public sealed class BsyncEngine<TDocument>
     /// record already shows the local side, so the edit replaces that side and, like it, is uploaded only once the
     /// conflict is resolved: made dirty, it would be pushed on the newer server base and silently overwrite the server
     /// state the conflict still offers. With the server view the edit is made on the server state and is pushed as usual.
+    /// An edit releases a rejection (the edit is the new attempt), except a create parked with
+    /// <see cref="BsyncPushErrorCodes.OutcomeUnknown"/>: the edit is still a create whose earlier attempt may have been applied
+    /// and deleted since, so it stays parked, stored and listed, until <see cref="RetryRejectedAsync"/> or
+    /// <see cref="RevertAsync"/> decides it (I10).
     /// </summary>
-    private BsyncRecord<TDocument> Edit(BsyncRecord<TDocument> existing, TDocument current) =>
-        existing.Conflict is { } conflict && _options.KeptConflictView == BsyncKeptConflictView.Local
-            ? existing with { Current = current, Conflict = conflict with { Local = _clone(current) }, LocalRevision = existing.LocalRevision + 1, Rejection = null, MissingAfterReset = false }
-            : existing with { Current = current, IsDirty = true, LocalRevision = existing.LocalRevision + 1, Rejection = null, MissingAfterReset = false };
+    private BsyncRecord<TDocument> Edit(BsyncRecord<TDocument> existing, TDocument current)
+    {
+        var revision = existing.LocalRevision + 1;
+        var rejection = existing.Rejection is { ErrorCode: BsyncPushErrorCodes.OutcomeUnknown } parked ? parked with { Revision = revision } : null;
+        return existing.Conflict is { } conflict && _options.KeptConflictView == BsyncKeptConflictView.Local
+            ? existing with { Current = current, Conflict = conflict with { Local = _clone(current) }, LocalRevision = revision, Rejection = rejection, MissingAfterReset = false }
+            : existing with { Current = current, IsDirty = true, LocalRevision = revision, Rejection = rejection, MissingAfterReset = false };
+    }
 
     /// <summary>
     /// Hides a record that has no server state the caller may see any more: a resnapshot did not bring it (the history
@@ -2226,7 +2244,9 @@ public sealed class BsyncEngine<TDocument>
         List<BsyncPushOperation<TDocument>> complete = [.. operations.Where(o => o.Group is null || operations.Count(other => other.Group == o.Group) == o.GroupSize)];
         if (complete.Count < operations.Count)
         {
-            await TakeBackUnsentAsync(candidates, prepared, marks, results, complete, parked, cancellationToken).ConfigureAwait(false);
+            // Not cancellable: the commit above persisted the operations and their sent marks, so stopping between the two
+            // would leave changes that never left marked as sent (their first conflict then taken for a resend).
+            await TakeBackUnsentAsync(candidates, prepared, marks, results, complete, parked).ConfigureAwait(false);
         }
 
         return (complete, resent, parked);
@@ -2235,7 +2255,7 @@ public sealed class BsyncEngine<TDocument>
     /// <summary>
     /// Takes back the new operations PrepareOperationsAsync persisted that are not sent (their group is incomplete): each
     /// record gets back the operation and the sent mark it had before, and the members of a group whose member was parked
-    /// are parked with it, in one commit.
+    /// are parked with it, in one commit. It completes the prepare commit, so it runs whatever the caller's cancellation.
     /// </summary>
     private async Task TakeBackUnsentAsync(
         IReadOnlyList<BsyncRecord<TDocument>> candidates,
@@ -2243,8 +2263,7 @@ public sealed class BsyncEngine<TDocument>
         (bool Resent, bool Parked, bool Created, BsyncPendingOperation<TDocument>? Replaced, long? ReplacedSent)[] marks,
         IReadOnlyList<BsyncRecordUpdateResult<TDocument>> results,
         List<BsyncPushOperation<TDocument>> sending,
-        List<BsyncRecord<TDocument>> parked,
-        CancellationToken cancellationToken)
+        List<BsyncRecord<TDocument>> parked)
     {
         var sent = sending.Select(static o => o.OperationId).ToHashSet(StringComparer.Ordinal);
         var parkedGroups = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -2288,7 +2307,7 @@ public sealed class BsyncEngine<TDocument>
 
         if (updates.Count > 0)
         {
-            await CommitAsync(BsyncChangeKind.Sync, updates, cancellationToken: cancellationToken).ConfigureAwait(false);
+            await CommitAsync(BsyncChangeKind.Sync, updates, cancellationToken: CancellationToken.None).ConfigureAwait(false);
         }
     }
 

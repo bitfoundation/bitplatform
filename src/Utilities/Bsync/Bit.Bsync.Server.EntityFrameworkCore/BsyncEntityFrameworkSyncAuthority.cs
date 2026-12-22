@@ -66,6 +66,9 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
     // The db.system label of the shared authority metrics (O1).
     private const string MetricsSystem = "entityframeworkcore";
 
+    // The push whose write handler may be running on this flow (see ActivePush).
+    private static readonly AsyncLocal<ActivePush?> CurrentPush = new();
+
     private static readonly Type[] Tables = [typeof(BsyncFeedRow), typeof(BsyncDocumentRow), typeof(BsyncReceiptRow), typeof(BsyncDocumentAccessRow), typeof(BsyncHeadSampleRow), typeof(BsyncMetaRow)];
 
     private readonly BsyncEntityFrameworkSyncAuthorityOptions<TDocument, TContext> _options;
@@ -558,6 +561,11 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
         var batch = new WriteBatch(state.Head.Sequence);
         var transaction = db.Database.CurrentTransaction!;
 
+        // A write handler may publish into this feed in this transaction: the publisher then takes its versions from this
+        // batch (ActivePush). Reset when this method returns, also by an exception.
+        var push = _options.WriteHandler is null ? null : new ActivePush(this, transaction.GetDbTransaction(), context.Scope, state.Head.Id, batch.NextVersion, inRequest);
+        CurrentPush.Value = push;
+
         // 3. Decide in memory (the write handler, if any, runs here in the transaction).
         foreach (var i in independent)
         {
@@ -625,8 +633,9 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
         }
 
         // 4. Write every document, access row and receipt, and advance the feed.
+        CurrentPush.Value = null;
         await WriteAsync(db, state, batch, cancellationToken).ConfigureAwait(false);
-        touched(_readers is null ? null : batch.Access.Select(a => a.Principal).ToHashSet(StringComparer.Ordinal));
+        touched(_readers is null ? null : batch.Access.Select(a => a.Principal).Concat(push?.Principals ?? []).ToHashSet(StringComparer.Ordinal));
         return [.. outcomes];
     }
 
@@ -1163,6 +1172,16 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
                 var result = BsyncPublishResult.None;
                 foreach (var scope in ordered)
                 {
+                    if (CurrentPush.Value is { } push && ReferenceEquals(push.Owner, this) && ReferenceEquals(push.Transaction, transaction) && string.Equals(push.Scope, scope, StringComparison.Ordinal))
+                    {
+                        // A write handler publishing into its own push's feed: the push holds the feed's lock and issues the
+                        // versions, and writes the sequence once it has decided every operation.
+                        result = result.Add(await publish(new PublishScope(db, push.Feed, 0, push), cancellationToken).ConfigureAwait(false));
+                        await SaveAsync(db, cancellationToken).ConfigureAwait(false);
+                        db.ChangeTracker.Clear();
+                        continue;
+                    }
+
                     var head = await LockFeedAsync(db, scope, cancellationToken).ConfigureAwait(false);
                     var write = new PublishScope(db, head.Id, head.Sequence);
                     result = result.Add(await publish(write, cancellationToken).ConfigureAwait(false));
@@ -1193,12 +1212,15 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
     }
 
     // Unchanged content (ignoring the timestamp) keeps its version, so rebuilding a projection adds no feed entries. Changed
-    // content gets a timestamp after the stored one (IBsyncPublisher): a read-modify-publish never keeps the old one.
+    // content gets a timestamp after the stored one (IBsyncPublisher): a read-modify-publish never keeps the old one. A given
+    // timestamp further ahead than MaxClockSkew is not kept (PublisherStamp), as a replica's write would be refused.
     private async Task<BsyncPublishResult> PublishOneAsync(PublishScope write, TDocument document, CancellationToken cancellationToken)
     {
         BsyncIds.Validate(document.Id);
+        write.Push?.Refuse(document.Id);
         var current = await ReadOneAsync(write, document.Id, cancellationToken).ConfigureAwait(false);
         var stored = Deserialize(Serialize(document));
+        var given = PublisherStamp(document);
         if (current is not null)
         {
             var previous = Deserialize(current.Document).UpdatedAt;
@@ -1209,19 +1231,29 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
                 return new BsyncPublishResult(0, 1, 0);
             }
 
-            stored.UpdatedAt = document.UpdatedAt > previous ? document.UpdatedAt : _publisherClock.Update(previous);
+            stored.UpdatedAt = given > previous ? given : _publisherClock.Update(previous);
         }
-        else if (stored.UpdatedAt == default)
+        else
         {
-            stored.UpdatedAt = _publisherClock.Now();
+            stored.UpdatedAt = given == default ? _publisherClock.Now() : given;
         }
 
         await WriteDocumentAsync(write, document.Id, current, stored, cancellationToken).ConfigureAwait(false);
         return new BsyncPublishResult(1, 0, 0);
     }
 
+    /// <summary>
+    /// The timestamp a publisher keeps of <paramref name="document"/>: its own, unless it is further ahead of the physical
+    /// clock than <c>MaxClockSkew</c> (a replica's write would be refused with <c>clock-skew</c>); such a stamp counts as
+    /// none, so the document is stamped fresh and the publisher clock, which every later publisher write follows, never
+    /// moves to it.
+    /// </summary>
+    private BsyncHlcTimestamp PublisherStamp(TDocument document) =>
+        document.UpdatedAt.WallTime > _physical.NowMilliseconds() + (long)_options.MaxClockSkew.TotalMilliseconds ? default : document.UpdatedAt;
+
     private async Task<BsyncPublishResult> DeleteOneAsync(PublishScope write, string id, CancellationToken cancellationToken)
     {
+        write.Push?.Refuse(id);
         var current = await ReadOneAsync(write, id, cancellationToken).ConfigureAwait(false);
         if (current is null)
         {
@@ -1265,7 +1297,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
 
     private async Task WriteDocumentAsync(PublishScope write, string id, BsyncDocumentRow? current, TDocument document, CancellationToken cancellationToken)
     {
-        var version = ++write.Sequence;
+        var version = write.NextVersion();
         var json = Serialize(document);
         if (current is null)
         {
@@ -1284,6 +1316,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
             var before = (await ReadAccessAsync(write, id, cancellationToken).ConfigureAwait(false)).Values.Where(a => a.Granted).Select(a => a.Principal).ToHashSet(StringComparer.Ordinal);
             var access = new List<PendingAccess>();
             AddAccess(access, id, before, document.Deleted ? null : readers(document), version);
+            write.Push?.Principals.UnionWith(access.Select(a => a.Principal));
             Stage(write.Db, write.Feed, write.Access, access);
         }
     }
@@ -2263,8 +2296,11 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
         }
     }
 
-    /// <summary>One scope of a publisher call: its tracked rows and the versions it issues.</summary>
-    private sealed class PublishScope(TContext db, long feed, long sequence)
+    /// <summary>
+    /// One scope of a publisher call: its tracked rows and the versions it issues, or, for a write handler publishing into
+    /// its own push's feed, that <paramref name="push"/> issues.
+    /// </summary>
+    private sealed class PublishScope(TContext db, long feed, long sequence, ActivePush? push = null)
     {
         public TContext Db { get; } = db;
 
@@ -2272,9 +2308,43 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
 
         public long Sequence { get; set; } = sequence;
 
+        public ActivePush? Push { get; } = push;
+
+        public long NextVersion() => Push is { } shared ? shared.NextVersion() : ++Sequence;
+
         public Dictionary<string, BsyncDocumentRow?> Documents { get; } = new(StringComparer.Ordinal);
 
         public Dictionary<string, Dictionary<string, BsyncDocumentAccessRow>> Access { get; } = new(StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// A push deciding its operations, set while it may run its write handler. A publisher call of the handler in the same
+    /// transaction and feed takes its versions from the push's batch instead of the stored sequence, which the push writes
+    /// only once it has decided every operation (otherwise both would issue the same versions). It must not write a document
+    /// of the push itself: the push decides those from the state it loaded, and would overwrite the publisher's version.
+    /// The principals whose access it changed join the push's commit hint.
+    /// </summary>
+    private sealed class ActivePush(object owner, DbTransaction transaction, string scope, long feed, Func<long> nextVersion, HashSet<string> documents)
+    {
+        public object Owner { get; } = owner;
+
+        public DbTransaction Transaction { get; } = transaction;
+
+        public string Scope { get; } = scope;
+
+        public long Feed { get; } = feed;
+
+        public Func<long> NextVersion { get; } = nextVersion;
+
+        public HashSet<string> Principals { get; } = new(StringComparer.Ordinal);
+
+        public void Refuse(string id)
+        {
+            if (documents.Contains(id))
+            {
+                throw new InvalidOperationException($"A write handler cannot publish the document '{id}', which the push it handles writes itself; return it from the handler instead.");
+            }
+        }
     }
 
     private sealed class RetentionLease(BsyncEntityFrameworkSyncAuthority<TDocument, TContext> owner, string key, string value) : IAsyncDisposable

@@ -123,7 +123,10 @@ internal static class BsyncBlobEndpoints
 
             // Asked at every chunk too, as the quota: a client may append without starting. The reservation holds the bytes
             // this chunk may still add until it is stored, so concurrent chunks of the scope cannot pass the bound together.
-            using var reservation = await partials.ReserveAsync(caller.Scope, offset, total, length is not null, http.RequestAborted);
+            // An append counts as starting an upload when the store holds none for it, whatever offset the client claims
+            // (a store that created one at a non-zero offset would otherwise start uploads past the count).
+            var held = offset > 0 && await store.GetReceivedAsync(upload, http.RequestAborted) == 0 ? 0 : offset;
+            using var reservation = await partials.ReserveAsync(caller.Scope, held, total, length is not null, http.RequestAborted);
             if (reservation is null)
             {
                 await RefuseAsync(http, "append", StatusCodes.Status429TooManyRequests, UploadsExceeded, PartialsRetryAfter);

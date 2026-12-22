@@ -30,25 +30,7 @@ public sealed partial class BsyncManagedBlobCache
             // Match import/repair lock order; never wait for content ownership while holding metadata.
             await using var content = await AcquireTransferAsync(hash, token).ConfigureAwait(false);
             await using var held = await _locks.AcquireAsync("metadata", token).ConfigureAwait(false);
-            var recognized = await _store.ReadAsync(Key(hash), token).ConfigureAwait(false) is not null;
-            var entry = await Read(hash, token).ConfigureAwait(false);
-            var owners = new List<string>();
-            foreach (var owner in entry.Owners)
-            {
-                if (owner.StartsWith("reader-v2/", StringComparison.Ordinal) || owner.StartsWith("snapshot-v2/", StringComparison.Ordinal))
-                {
-                    var name = owner[(owner.IndexOf('/') + 1)..];
-                    if (name.Length == 64 && name.All(char.IsAsciiHexDigitLower))
-                    {
-                        await using var abandoned = await _locks.TryAcquireAsync("lifetime-" + name, token).ConfigureAwait(false);
-                        if (abandoned is not null) continue;
-                    }
-                }
-                owners.Add(owner);
-            }
-            var bytes = checked((await _inner.SizeAsync(hash, token).ConfigureAwait(false) ?? 0) + await _inner.PartialLengthAsync(hash, token).ConfigureAwait(false));
-            if (owners.Any(o => o.StartsWith("reader-v2/", StringComparison.Ordinal))) bytes = Math.Max(bytes, entry.Bytes);
-            await Save(hash, entry with { Bytes = bytes, Owners = recognized ? owners.ToArray() : ["recovered/unknown"] }, token).ConfigureAwait(false);
+            var bytes = await ReconcileEntry(hash, token).ConfigureAwait(false);
             accounted = checked(accounted + bytes);
         }
         _ = deadline.Remaining;

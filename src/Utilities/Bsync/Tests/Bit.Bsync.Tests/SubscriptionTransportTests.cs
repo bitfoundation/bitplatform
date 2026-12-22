@@ -137,6 +137,33 @@ public sealed class SubscriptionTransportTests
         CollectionAssert.AreEqual(new[] { "plan" }, await replica.Local());
     }
 
+    [TestMethod(DisplayName = "C1 protocol 8: after a restart, additions beyond the cap made before the first pull are refused at that pull; uploads continue")]
+    public async Task SubscriptionCapAfterARestartRefusesTheOverflow()
+    {
+        var server = Server();
+        await Seed(server, "plan", "p1|bob");
+        var caller = Alice([.. Enumerable.Range(0, BsyncSubscriptions.MaxSubscriptions + 2).Select(i => $"p{i}")]);
+        var first = new Replica(server, () => caller);
+        first.Subscriptions.Set([.. Enumerable.Range(0, BsyncSubscriptions.MaxSubscriptions - 1).Select(i => new BsyncSubscription("project", $"p{i}"))]);
+        await first.Node.Engine.SyncAsync();
+
+        // The application restarts: what the replica holds lives only in its stored checkpoint until the first pull.
+        var restarted = new Replica(server, () => caller, first.Store);
+        var fits = new BsyncSubscription("project", $"p{BsyncSubscriptions.MaxSubscriptions - 1}");
+        var overflow = new BsyncSubscription("project", $"p{BsyncSubscriptions.MaxSubscriptions}");
+        restarted.Subscriptions.Subscribe(fits.Rule, fits.Parameter);
+        restarted.Subscriptions.Subscribe(overflow.Rule, overflow.Parameter);
+        await restarted.Node.Engine.WriteAsync(new Note { Id = "mine", Body = "p1|alice" });
+
+        await restarted.Node.Engine.SyncAsync();
+
+        Assert.IsTrue(restarted.Node.Transport.PushLog.SelectMany(p => p.Operations).Any(o => o.DocumentId == "mine"), "The local change was not uploaded.");
+        Assert.AreSequenceEqual([overflow], restarted.Subscriptions.Refused);
+        Assert.HasCount(BsyncSubscriptions.MaxSubscriptions, restarted.Subscriptions.Current);
+        Assert.Contains(fits, restarted.Subscriptions.Current);
+        Assert.ThrowsExactly<InvalidOperationException>(() => restarted.Subscriptions.Subscribe(overflow.Rule, overflow.Parameter));
+    }
+
     [TestMethod(DisplayName = "C1: leaving a subscription the caller may no longer hold still evicts its documents, through a reset")]
     public async Task RefusedLeavingSubscriptionEvicts()
     {

@@ -304,6 +304,13 @@ hub.On&lt;<span class="k">string</span>&gt;(<span class="s">"changed"</span>, co
     <pre class="bb-code"><span class="k">var</span> result = <span class="k">await</span> Notes.SaveAsync(draft, expected: readAt);   <span class="c">// Conflict if it changed since; nothing is written</span>
 <span class="k">if</span> (result.Succeeded) readAt = result.UpdatedAt!.Value;</pre>
     <p class="bb-card-desc">
+        <code>BsyncHlcTimestamp.MinValue</code> as the expected revision creates the document only while <code>GetAsync</code> returns <code>null</code> for its id
+        (never stored, deleted, or hidden after a reset). A conflict UI decides the same way:
+        <code>ResolveConflictAsync(id, resolved, conflict.Server.UpdatedAt)</code> returns <code>Conflict</code> once a newer server state arrived, and
+        <code>BsyncIssueItem.ResolveAsync</code> passes the server timestamp the issue was listed with. A local write's result also carries its
+        <code>LocalRevision</code>, for <code>BsyncGoal.Accepted(id, result.LocalRevision!.Value)</code>.
+    </p>
+    <p class="bb-card-desc">
         Browser sessions sync after each local write, when the browser comes back online or the tab becomes visible,
         when the server announces a change over its Server-Sent Events hint stream, and on an interval as a safety
         net. Hints only make things faster: losing them never loses data. If your app has a service worker, do not
@@ -374,7 +381,7 @@ bsync.UseBlazeDb(o =&gt;
         <li><strong>A database per account</strong>, holding every collection of that account in Bsync's tables (<code>bsync_records</code>, <code>bsync_index</code>, <code>bsync_meta</code>); <code>DeleteReplicaAsync</code> deletes the collection's rows, and the database once nothing is left.</li>
         <li><strong>Durable when acknowledged.</strong> The store waits for BlazeDb's flush before a write returns; a write whose flush fails is taken back and throws (<code>quota</code> or <code>error</code>). <code>BsyncBlazeDbDurability.Background</code> acknowledges at the in-memory commit instead.</li>
         <li><strong>One tab at a time.</strong> BlazeDb lets one writer hold a database, so one tab or process holds an account's replica and replicates it; another tab waits up to <code>LockTimeout</code> and then gets <code>BsyncLocalStoreUnavailableException</code> (<code>blocked</code>) until the first one closes it.</li>
-        <li><strong>Several tabs at once (<code>o.MultiTab = true</code>).</strong> Every tab opens the replica: the tab holding BlazeDb's writer lock replicates and writes the database, the others read a read-only replica of it and send their writes to the writer, which applies one only if the rows it read are unchanged (a write that lost such a race runs again). When the writer tab closes, another takes the lock over. Every tab holds its own copy of the replica in memory, so it suits one user's replicas.</li>
+        <li><strong>Several tabs at once (<code>o.MultiTab = true</code>).</strong> Every tab opens the replica: the tab holding BlazeDb's writer lock replicates and writes the database, the others read a read-only replica of it and send their writes to the writer, which applies one only if the rows it read are unchanged (a write that lost such a race runs again). A write sent to a busy or frozen writer tab lands exactly once: if the writer does not take it up within 5 seconds it never will, and the write runs again. When the writer tab closes, another takes the lock over. Every tab holds its own copy of the replica in memory, so it suits one user's replicas.</li>
         <li><strong>Your own database.</strong> <code>AddBsyncReplicaTables()</code> and <code>BsyncBlazeDbLocalStore&lt;T&gt;.OpenAsync</code> keep replicas in a BlazeDb database the app opens itself.</li>
     </ul>
 </div>
@@ -391,7 +398,7 @@ app.MapBitBsyncCollection(<span class="s">"notes"</span>, authority, json, endpo
         <li>One instance serves every tenant: the caller's scope selects its feed.</li>
         <li>Any number of server processes may share the database; commit hints reach clients of every process through <code>LISTEN</code>/<code>NOTIFY</code>.</li>
         <li>After restoring a backup, call <code>BeginNewEpochAsync(versionFloor)</code>. For retention, use <code>PurgeTombstonesAsync</code> and <code>PurgeReceiptsAsync</code>.</li>
-        <li>Tests: <code>BSYNC_POSTGRES="Host=...;Username=...;Password=..." dotnet test src/Tests/Bit.Bsync.Tests.PostgreSql</code>.</li>
+        <li>Tests: <code>BSYNC_POSTGRES="Host=...;Username=...;Password=..." dotnet test src/Utilities/Bsync/Tests/Bit.Bsync.Tests.PostgreSql</code>.</li>
     </ul>
 </div>
 
@@ -423,6 +430,12 @@ app.MapBitBsyncCollection(<span class="s">"notes"</span>, authority, json, endpo
     }
 }</pre>
     <p class="bb-card-desc">
+        The canonical document is stored as returned, <code>UpdatedAt</code> included: keep the submitted one, which is how the replica
+        recognizes its own write after a lost answer. A handler may also publish other documents of the same scope through the
+        authority's publisher with <code>write.Transaction</code>; they commit with the write. Publishing a document of the same push is
+        refused (<code>InvalidOperationException</code>, the operation is rejected with <code>server-error</code>): return it instead.
+    </p>
+    <p class="bb-card-desc">
         Server-originated changes go through the publisher, optionally in the application's transaction (EF Core shown):
     </p>
     <pre class="bb-code"><span class="k">await</span> <span class="k">using</span> <span class="k">var</span> transaction = <span class="k">await</span> db.Database.BeginTransactionAsync();
@@ -441,7 +454,7 @@ authority.NotifyCommitted(<span class="k">new</span> BsyncAuthorityCommit(tenant
         handler; see <a href="guide#intents-and-recoverable-work">the intents pattern</a>, which the Tasks sample implements. Files attached to
         documents are uploaded before the document and transferred resumably; see <a href="guide#attachments-and-managed-content">the attachments pattern</a>.
         Sets of files that must switch version together are <a href="guide#attachments-and-managed-content">bundles</a>.
-        Tests: <code>BSYNC_SQLSERVER="Server=(localdb)\MSSQLLocalDB;Integrated Security=true" dotnet test src/Tests/Bit.Bsync.Tests.SqlServer</code>.
+        Tests: <code>BSYNC_SQLSERVER="Server=(localdb)\MSSQLLocalDB;Integrated Security=true" dotnet test src/Utilities/Bsync/Tests/Bit.Bsync.Tests.SqlServer</code>.
     </p>
 </div>
 
@@ -503,7 +516,7 @@ app.MapBitBsyncCollection(<span class="s">"notes"</span>, authority, json, <span
     <ul class="bb-detail-list">
         <li>A rejected change stays parked: list it with <code>GetRejectedAsync</code>, fix the cause, then <code>RetryRejectedAsync</code> (a new operation), or <code>RevertAsync</code> to go back to the server state. Components use <code>IBsyncCollection.RetryAsync</code>/<code>RevertAsync</code>.</li>
         <li><code>ExportLocalChangesAsync</code>/<code>ImportLocalChangesAsync</code> move unsynchronized work, with its operation ids, to another store.</li>
-        <li>A damaged SQLite file: <code>BsyncSqliteStoreRecovery.CheckAsync(path)</code>, then <code>RebuildAsync(path)</code>. The rebuild moves the file aside (never deletes it), keeps every readable record with local work, and resyncs the rest.</li>
+        <li>A damaged SQLite file: <code>BsyncSqliteStoreRecovery.CheckAsync(path)</code>, then <code>RebuildAsync(path)</code>. The rebuild keeps every readable record with local work in a new database, resyncs the rest, and only then moves the file aside (never deletes it); a rebuild that fails or is cancelled before that leaves the file in place, so run it again.</li>
     </ul>
     <p class="bb-card-desc">
         See <a href="guide#disaster-recovery-and-stuck-replicas">guide.md#disaster-recovery-and-stuck-replicas</a> for server restores,

@@ -219,7 +219,7 @@ public sealed class BlobCacheAccountingTests : IDisposable
         }
     }
 
-    [TestMethod(DisplayName = "B2: a managed cache's largest blob is its hard budget (less the inner cache's storage overhead), so a larger download is refused before a byte is fetched")]
+    [TestMethod(DisplayName = "B2: a managed cache's largest blob is its hard budget (less what the inner cache's storage overhead needs while a download completes), so a larger download is refused before a byte is fetched")]
     public async Task HardBudgetBoundsTheLargestBlob()
     {
         var plain = Cache(new BsyncFileBlobCache(Path.Combine(_root, "plain")), 100);
@@ -233,8 +233,34 @@ public sealed class BlobCacheAccountingTests : IDisposable
         // AES-GCM stores 28 bytes more than the content; the inner cache's own limit (16 MiB) is far above the budget.
         var encrypted = new BsyncEncryptedBlobCache(new BsyncFileBlobCache(Path.Combine(_root, "ciphertext")), new BsyncInMemoryOrchestrationStore(),
             new BsyncFileBlobCacheLock(Path.Combine(_root, "encrypted-locks")), new Keys(), new(new BsyncAccountScope("tests", "local", "account"), "blobs", 1), new BsyncPlatformBlobEncryption());
-        Assert.AreEqual(1000 - 28, ((IBsyncBlobSizeLimit)Cache(encrypted, 1000)).MaximumBlobBytes);
+        // A completion holds the stored partial and the stored object at once: 2 * (472 + 28) = 1000.
+        Assert.AreEqual(472, ((IBsyncBlobSizeLimit)Cache(encrypted, 1000)).MaximumBlobBytes);
         Assert.AreEqual(16 * 1024 * 1024, ((IBsyncBlobSizeLimit)Cache(encrypted, long.MaxValue)).MaximumBlobBytes);
+    }
+
+    [TestMethod(DisplayName = "B2: over the v1 encrypted cache, a download the size check admits also completes, and one the budget cannot complete is refused before a byte is fetched")]
+    public async Task EncryptedCacheLimitCoversTheCompletionPeak()
+    {
+        var encrypted = new BsyncEncryptedBlobCache(new BsyncFileBlobCache(Path.Combine(_root, "ciphertext")), new BsyncInMemoryOrchestrationStore(),
+            new BsyncFileBlobCacheLock(Path.Combine(_root, "encrypted-locks")), new Keys(), new(new BsyncAccountScope("tests", "local", "account"), "blobs", 1), new BsyncPlatformBlobEncryption());
+        var cache = Cache(encrypted, 1000);
+        var largest = ((IBsyncBlobSizeLimit)cache).MaximumBlobBytes;
+
+        var opened = 0;
+        Task<long> Download(int size)
+        {
+            var content = RandomNumberGenerator.GetBytes(size);
+            return BsyncBlobDownloader.DownloadAsync(cache, Convert.ToHexStringLower(SHA256.HashData(content)), size, replacement: false, null,
+                (offset, _) => { opened++; return Task.FromResult<Stream>(new MemoryStream(content, (int)offset, size - (int)offset)); },
+                BsyncBlobDownloader.DefaultChunkSize, (_, _, _) => { }, CancellationToken.None);
+        }
+
+        // One byte more than the limit is refused before anything is fetched...
+        await Assert.ThrowsExactlyAsync<BsyncBlobCapacityException>(() => Download(checked((int)largest + 1)));
+        Assert.AreEqual(0, opened);
+        // ...and the limit itself completes: the size check never admits a download that fails at its completion.
+        Assert.AreEqual(largest, await Download((int)largest));
+        Assert.AreEqual(1, opened);
     }
 
     [TestMethod(DisplayName = "B2: the v1 encrypted cache answers sizes without decrypting, and still refuses with a locked key")]
