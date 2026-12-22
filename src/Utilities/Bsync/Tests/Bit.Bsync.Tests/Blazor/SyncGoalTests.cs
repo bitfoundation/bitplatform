@@ -153,6 +153,115 @@ public sealed class SyncGoalTests
         Assert.AreEqual("v2", setup.Server.Get("doc").Title);
     }
 
+    private static BsyncSessionOptions<Note> Options(InMemorySyncServerRef server, IBsyncTransport<Note>? transport = null) => new()
+    {
+        Cloner = NoteJson.Clone,
+        OpenReplica = (_, _) => Task.FromResult(new BsyncLocalReplica<Note>(new BsyncInMemoryLocalStore<Note>(NoteJson.Clone), "a")),
+        CreateTransport = _ => transport ?? new ServerRefTransport(server),
+        Interval = TimeSpan.FromMinutes(10),
+    };
+
+    [TestMethod(DisplayName = "C4: reverting an unsent create is not its acceptance")]
+    public async Task RevertedUnsentCreateIsNotAccepted()
+    {
+        var server = InMemorySyncServerRef.Create(BsyncSystemPhysicalClock.Instance);
+        await using var session = new BsyncSession<Note>(Options(server) with { StartReplication = false });
+        var engine = await session.GetEngineAsync("alice");
+        var receipt = await engine.WriteAsync(new Note { Id = "gone" });
+        await engine.RevertAsync("gone");
+
+        var result = await session.SyncAsync("alice", BsyncGoal.Accepted("gone", receipt.LocalRevision), TimeSpan.FromMilliseconds(250));
+
+        Assert.IsEmpty(server.Server.Snapshot());
+        Assert.IsFalse(result.Reached, "No request ever reached the authority.");
+        Assert.AreSequenceEqual([new BsyncDocumentRevision("gone", receipt.LocalRevision)], result.Unaccepted);
+    }
+
+    // A session that does not replicate, over a store another engine syncs: the goal is evaluated on what that engine did.
+    private static BsyncSessionOptions<Note> Evaluating(InMemorySyncServerRef server, IBsyncLocalStore<Note> store) => Options(server) with
+    {
+        StartReplication = false,
+        OpenReplica = (_, _) => Task.FromResult(new BsyncLocalReplica<Note>(store, "a")),
+    };
+
+    [TestMethod(DisplayName = "C4: reverting an edit of a document the server confirmed is not the edit's acceptance")]
+    public async Task RevertedEditOfAConfirmedDocumentIsNotAccepted()
+    {
+        var server = InMemorySyncServerRef.Create(BsyncSystemPhysicalClock.Instance);
+        var store = new BsyncInMemoryLocalStore<Note>(NoteJson.Clone);
+        var device = new TestReplica(server, "a", store: store);
+        await using var session = new BsyncSession<Note>(Evaluating(server, store));
+        var created = await device.Engine.WriteAsync(new Note { Id = "doc", Title = "confirmed" });
+        await device.Engine.SyncAsync();
+        var edit = await device.Engine.WriteAsync(new Note { Id = "doc", Title = "offline edit" });
+        await device.Engine.RevertAsync("doc");
+        Assert.IsFalse((await device.RecordAsync("doc")).IsDirty);
+
+        var reverted = await session.SyncAsync("alice", BsyncGoal.Accepted("doc", edit.LocalRevision), TimeSpan.FromMilliseconds(250));
+        var first = await session.SyncAsync("alice", BsyncGoal.Accepted("doc", created.LocalRevision), TimeSpan.FromMilliseconds(250));
+
+        Assert.AreEqual("confirmed", server.Get("doc").Title);
+        Assert.IsFalse(reverted.Reached, "The server never received the reverted edit.");
+        Assert.AreSequenceEqual([new BsyncDocumentRevision("doc", edit.LocalRevision)], reverted.Unaccepted);
+        Assert.IsTrue(first.Reached, "The server accepted the first revision.");
+        Assert.AreEqual(created.LocalRevision, (await device.RecordAsync("doc")).ConfirmedRevision);
+    }
+
+    [TestMethod(DisplayName = "C4: an edit settled with the server's state after a conflict is not accepted; a later accepted edit is")]
+    public async Task EditSettledWithTheServerStateIsNotAccepted()
+    {
+        var server = InMemorySyncServerRef.Create(BsyncSystemPhysicalClock.Instance);
+        var other = new TestReplica(server, "other");
+        await other.Engine.WriteAsync(new Note { Id = "doc", Title = "v1" });
+        await other.Engine.SyncAsync();
+        var store = new BsyncInMemoryLocalStore<Note>(NoteJson.Clone);
+        var device = new TestReplica(server, "a", new BsyncServerWinsConflictHandler<Note>(), store: store);
+        await using var session = new BsyncSession<Note>(Evaluating(server, store));
+        await device.Engine.SyncAsync();
+        await other.Engine.WriteAsync(new Note { Id = "doc", Title = "theirs" });
+        await other.Engine.SyncAsync();
+        var lost = await device.Engine.WriteAsync(new Note { Id = "doc", Title = "mine" });
+        await device.Engine.PushAsync(); // conflict: the server's state wins
+        Assert.IsFalse((await device.RecordAsync("doc")).IsDirty);
+
+        var settled = await session.SyncAsync("alice", BsyncGoal.Accepted("doc", lost.LocalRevision), TimeSpan.FromMilliseconds(250));
+        Assert.IsFalse(settled.Reached, "The server kept its own state, not the edit.");
+
+        var next = await device.Engine.WriteAsync(new Note { Id = "doc", Title = "again" });
+        await device.Engine.SyncAsync();
+        var accepted = await session.SyncAsync("alice", BsyncGoal.Accepted("doc", lost.LocalRevision), TimeSpan.FromMilliseconds(250));
+        Assert.IsTrue(accepted.Reached, "A later revision was accepted.");
+        Assert.AreEqual(next.LocalRevision, (await device.RecordAsync("doc")).ConfirmedRevision);
+    }
+
+    [TestMethod(DisplayName = "C4: a wait for the server's state completes after a full pull while an upload is held back")]
+    public async Task CaughtUpWhileAnUploadIsHeld()
+    {
+        var server = InMemorySyncServerRef.Create(BsyncSystemPhysicalClock.Instance);
+        var transport = new FaultyTransport<Note>(new ServerRefTransport(server));
+        await using var session = new BsyncSession<Note>(Options(server, transport) with
+        {
+            EngineOptions = new BsyncOptions<Note> { ReadyToPush = (_, _) => ValueTask.FromResult(false) },
+            MinBackoff = TimeSpan.FromMilliseconds(20),
+            MaxBackoff = TimeSpan.FromMilliseconds(50),
+        });
+        var engine = await session.GetEngineAsync("alice");
+        await engine.WriteAsync(new Note { Id = "held" });
+
+        var background = await session.SyncAsync("alice", BsyncGoal.Background, TimeSpan.FromSeconds(10));
+        Assert.IsTrue(background.Reached, "A deferred upload prevented the completed pull from counting.");
+        Assert.IsTrue(background.CaughtUp);
+        Assert.AreEqual(1, background.Pending);
+        Assert.IsGreaterThanOrEqualTo(1, transport.PullCalls);
+
+        // The upload itself is still awaited by a goal that needs it.
+        var complete = await session.SyncAsync("alice", BsyncGoal.Complete, TimeSpan.FromMilliseconds(300));
+        Assert.IsFalse(complete.Reached);
+        Assert.IsTrue(complete.CaughtUp);
+        Assert.AreEqual(1, complete.Pending);
+        Assert.IsEmpty(server.Server.Snapshot());
+    }
+
     [TestMethod(DisplayName = "C4 I01 I15: budget expiry returns an unreached result; cancelling a wait keeps the local write")]
     public async Task BudgetAndCancellation()
     {

@@ -36,6 +36,17 @@ public static class BsyncPushErrorCodes
     /// </summary>
     public const string GroupFailed = "group-failed";
 
+    /// <summary>
+    /// Replica-side rejection: a create (an operation without a base version) was sent, its answer was lost, and before the
+    /// replica learned the outcome the server's history moved past the point where it was sent (a reset, such as
+    /// <c>expired</c> after the server purged tombstones and receipts, or the retention horizon passed the server state the
+    /// replica saw of it). The server may have applied it and another device may have deleted the document since, with
+    /// nothing left on the server to say so: resending it could bring back a deleted document. Nothing is sent until a
+    /// decision: <c>BsyncEngine.RetryRejectedAsync</c> sends it again as a deliberate re-create, <c>BsyncEngine.RevertAsync</c>
+    /// discards it. A later local edit of the document is no such decision: it is parked the same way when pushed.
+    /// </summary>
+    public const string OutcomeUnknown = "outcome-unknown";
+
     /// <summary>Replica-side rejection: the server does not support dependency groups, so the group cannot be sent atomically.</summary>
     public const string GroupsUnsupported = "groups-unsupported";
 

@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Security.Claims;
 using Bit.Bsync.Tests.Http;
 using Bit.Bsync.Tests.TestSupport;
@@ -197,6 +197,42 @@ public sealed class SubscriptionTransportTests
 
         Assert.AreSequenceEqual([new BsyncSubscription("mine")], subscriptions.Desired("a", []));
         Assert.IsEmpty(subscriptions.Desired("b", []));
+    }
+
+    [TestMethod(DisplayName = "C1 ADR-015: a dirty record hidden when its subscription was left shows again when it is rejoined at the same version, and uploads")]
+    public async Task RejoiningAtTheSameVersionRevealsTheHiddenRecord()
+    {
+        var options = NoteJson.ServerOptions();
+        var server = new BsyncInMemorySyncServer<Note>(new BsyncInMemorySyncServerOptions<Note>
+        {
+            Cloner = options.Cloner,
+            Fingerprint = options.Fingerprint,
+            PhysicalClock = options.PhysicalClock,
+            Rules = new BsyncRules<Note>().Add("project", static note => new[] { note.Body }, static (_, _) => true),
+        });
+        var caller = new BsyncCallContext(new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, "alice")], "test")), "team");
+        var subscriptions = new BsyncSubscriptions();
+        var a = new TestReplica(new InMemorySyncServerRef(server), "a",
+            transport: _ => new BsyncSubscriptionTransport<Note>(new BsyncInProcessTransport<Note>(server, caller), subscriptions));
+        subscriptions.Subscribe("project", "p1");
+        await a.Engine.WriteAsync(new Note { Id = "d", Body = "p1" });
+        await a.Engine.SyncAsync();
+        await a.Engine.SyncAsync();
+        await a.Engine.WriteAsync(new Note { Id = "d", Body = "p1", Title = "editing" });
+
+        subscriptions.Unsubscribe("project", "p1");
+        await a.Engine.PullAsync();
+        Assert.IsTrue((await a.RecordAsync("d")).MissingAfterReset);
+        Assert.AreEqual(0, await a.Engine.CountLiveAsync());
+
+        subscriptions.Subscribe("project", "p1");
+        await a.Engine.SyncAsync();
+        await a.Engine.SyncAsync();
+
+        var record = await a.RecordAsync("d");
+        Assert.AreEqual((false, false), (record.IsDirty, record.MissingAfterReset));
+        Assert.AreEqual(1, await a.Engine.CountLiveAsync());
+        Assert.AreEqual("editing", server.Snapshot().Single().Title);
     }
 
     [TestMethod(DisplayName = "C3: a batched push whose caller stopped before the batch left is never sent; one already sent is aborted before the caller returns")]

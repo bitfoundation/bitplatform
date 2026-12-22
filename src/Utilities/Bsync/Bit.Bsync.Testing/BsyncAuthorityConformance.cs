@@ -618,6 +618,28 @@ public static class BsyncAuthorityConformance
             BsyncCheck.Sequence(["gone=written again", "kept=t"], snapshot.Select(c => $"{c.Document.Id}={c.Document.Title}").Order(StringComparer.Ordinal));
         }),
 
+        new("Authority T32 I10: a checkpoint issued for an empty feed expires once a purge passes it; a pull from the start does not", BsyncAuthorityCapabilities.Retention, async driver =>
+        {
+            await using var authority = await CreateAsync(driver);
+            var client = authority.Connect(BsyncCallContext.Anonymous);
+
+            // The replica pulled an empty feed (an issued checkpoint at version 0), then wrote a document another replica
+            // deleted. Once that tombstone is purged, resuming at version 0 can no longer tell the replica about the delete.
+            var empty = await client.PullAsync(new BsyncPullRequest(BsyncCheckpoint.Start, 10));
+            var created = (await Push(client, Op("o1", "gone", null)))[0].Version!.Value;
+            var beforePurge = await client.PullAsync(new BsyncPullRequest(empty.Checkpoint, 10));
+            var deleted = (await Push(client, new BsyncPushOperation<BsyncConformanceDocument>("o2", "gone", created, Tombstone("gone"))))[0].Version!.Value;
+            await authority.PurgeTombstonesAsync(BsyncCallContext.Anonymous.Scope, deleted);
+            var expired = await Catch<BsyncResetRequiredException>(() => client.PullAsync(new BsyncPullRequest(empty.Checkpoint, 10)));
+            var fromStart = await client.PullAsync(new BsyncPullRequest(BsyncCheckpoint.Start, 10));
+
+            BsyncCheck.Equal(0, empty.Changes.Count);
+            BsyncCheck.True(!empty.Checkpoint.IsStart);
+            BsyncCheck.Sequence(["gone"], beforePurge.Changes.Select(c => c.Document.Id));
+            BsyncCheck.Equal(BsyncResetReasons.Expired, expired.Reason);
+            BsyncCheck.Equal(0, fromStart.Changes.Count);
+        }),
+
         new("Authority T32: a snapshot read in pages crosses the retention horizon; a purge of a delete it may need expires it", BsyncAuthorityCapabilities.Retention, async driver =>
         {
             await using var authority = await CreateAsync(driver);

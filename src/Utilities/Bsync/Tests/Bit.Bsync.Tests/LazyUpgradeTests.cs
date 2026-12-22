@@ -72,4 +72,82 @@ public sealed class LazyUpgradeTests
         Assert.AreEqual(("v2:server", "v2:local", "v2:base"), (conflict.Server.Body, conflict.Local.Body, conflict.Base!.Body));
         Assert.AreSequenceEqual(["v2:earlier"], conflict.Earlier.Select(n => n.Body));
     }
+
+    [TestMethod(DisplayName = "C5: the conflict list returns the same upgraded conflict as the record, including its earlier local changes")]
+    public async Task ConflictListUpgradesLikeGet()
+    {
+        var store = new BsyncInMemoryLocalStore<Note>(NoteJson.Clone);
+        static Note V1(string title) => new() { Id = "d", Title = title, UpdatedAt = new BsyncHlcTimestamp(1, 0, "device") };
+        await store.UpdateAsync([new BsyncRecordUpdate<Note>("d", _ => new BsyncRecord<Note>(V1("remote"), V1("remote"), IsDirty: false)
+        {
+            BaseVersion = 2,
+            Conflict = new BsyncConflict<Note>(V1("remote"), 2, V1("local"), V1("base")) { Earlier = [V1("prior")] },
+        })]);
+        var v2 = new TestReplica(InMemorySyncServerRef.Create(), "device", store: store, options: new BsyncOptions<Note> { Upgrade = Upgrade });
+
+        var direct = (await v2.Engine.GetAsync("d"))!.Conflict!;
+        var listed = (await v2.Engine.GetConflictsAsync()).Single();
+
+        Assert.AreEqual("v2:remote", listed.Current.Body);
+        Assert.AreEqual(("v2:base", "v2:local", "v2:remote", "v2:prior"), (direct.Base!.Body, direct.Local.Body, direct.Server.Body, direct.Earlier.Single().Body));
+        Assert.AreEqual((direct.Base!.Body, direct.Local.Body, direct.Server.Body, direct.Earlier.Single().Body),
+            (listed.Conflict!.Base!.Body, listed.Conflict.Local.Body, listed.Conflict.Server.Body, listed.Conflict.Earlier.Single().Body));
+        Assert.AreEqual("", (await store.GetConflictsAsync(10)).Single().Conflict!.Local.Body); // the store still holds version 1
+    }
+
+    [TestMethod(DisplayName = "C5: the rejection list returns the same upgraded record as GetAsync")]
+    public async Task RejectionListUpgradesLikeGet()
+    {
+        var store = new BsyncInMemoryLocalStore<Note>(NoteJson.Clone);
+        static Note V1(string title) => new() { Id = "d", Title = title, UpdatedAt = new BsyncHlcTimestamp(1, 0, "device") };
+        await store.UpdateAsync([new BsyncRecordUpdate<Note>("d", _ => new BsyncRecord<Note>(V1("local"), V1("base"), IsDirty: true)
+        {
+            BaseVersion = 2,
+            LocalRevision = 3,
+            Rejection = new BsyncRejection(3, "forbidden", "no"),
+        })]);
+        var v2 = new TestReplica(InMemorySyncServerRef.Create(), "device", store: store, options: new BsyncOptions<Note> { Upgrade = Upgrade });
+
+        var direct = (await v2.Engine.GetAsync("d"))!;
+        var listed = (await v2.Engine.GetRejectedAsync()).Single();
+
+        Assert.AreEqual(("v2:local", "v2:base"), (direct.Current.Body, direct.Base!.Body));
+        Assert.AreEqual((direct.Current.Body, direct.Base!.Body), (listed.Current.Body, listed.Base!.Body));
+    }
+
+    [TestMethod(DisplayName = "C5: the conflict handler compares the upgraded base the editor read, with lazy and eager upgrades alike")]
+    [DataRow(false, DisplayName = "lazy")]
+    [DataRow(true, DisplayName = "eager (UpgradeStoredAsync)")]
+    public async Task MergeUsesTheUpgradedBase(bool eagerly)
+    {
+        var server = InMemorySyncServerRef.Create();
+        var store = new BsyncInMemoryLocalStore<Note>(NoteJson.Clone);
+        var v1 = new TestReplica(server, "device", store: store);
+        await v1.Engine.WriteAsync(new Note { Id = "d", Title = "base" });
+        await v1.Engine.SyncAsync();
+
+        var v2 = new TestReplica(server, "device", new BsyncThreeWayMergeConflictHandler<Note>(NoteJsonContext.Default.Note),
+            store: store, options: new BsyncOptions<Note> { Upgrade = Upgrade });
+        if (eagerly)
+        {
+            await v2.Engine.UpgradeStoredAsync();
+        }
+
+        // The editor sees the upgraded body and changes only the title; another device changes only the body.
+        var edit = (await v2.Engine.GetAsync("d"))!.Current;
+        Assert.AreEqual("v2:base", edit.Body);
+        edit.Title = "new title";
+        await v2.Engine.WriteAsync(edit);
+        var other = new TestReplica(server, "other");
+        await other.Engine.SyncAsync();
+        await other.Engine.WriteAsync(new Note { Id = "d", Title = "base", Body = "remote body" });
+        await other.Engine.SyncAsync();
+
+        await v2.Engine.SyncAsync();
+
+        var record = (await v2.Engine.GetAsync("d"))!;
+        Assert.AreEqual(("new title", "remote body"), (server.Get("d").Title, server.Get("d").Body));
+        Assert.IsNull(record.Conflict);
+        Assert.IsFalse(record.IsDirty);
+    }
 }

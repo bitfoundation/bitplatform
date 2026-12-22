@@ -260,10 +260,11 @@ public sealed class BsyncBsqliteLocalStore<TDocument> : IBsyncReplicaStore<TDocu
         using var turn = await EnterAsync(cancellationToken).ConfigureAwait(false);
 
         // Keyset pagination over the pending index; excluded ids are skipped without an unbounded IN list.
-        var found = new List<BsyncRecord<TDocument>>(limit);
+        // int.MaxValue reads everything (the engine's exports and resets): the capacity and the page size must not follow it.
+        var found = new List<BsyncRecord<TDocument>>(Math.Min(limit, 1024));
         string? lastUpdatedAt = null;
         byte[]? lastKey = null;
-        var page = limit + Math.Min(exclude?.Count ?? 0, 1000);
+        var page = (int)Math.Min((long)limit + Math.Min(exclude?.Count ?? 0, 1000), int.MaxValue);
         while (found.Count < limit)
         {
             await using var command = turn.Connection.CreateCommand();
@@ -900,6 +901,8 @@ public sealed class BsyncBsqliteLocalStore<TDocument> : IBsyncReplicaStore<TDocu
             parameters.Add("$groupMembers", record.Group is { } g ? JsonSerializer.Serialize(g.Members.ToArray(), BsyncSqliteJson.Default.StringArray) : null);
             parameters.Add("$pendingGroup", record.Pending?.Group);
             parameters.Add("$pendingGroupSize", record.Pending is { Group: not null } pg ? pg.GroupSize : null);
+            parameters.Add("$sentGeneration", record.SentGeneration);
+            parameters.Add("$confirmedRevision", record.ConfirmedRevision);
             await AddAsync(command, cancellationToken).ConfigureAwait(false);
 
             if (!copy)

@@ -1,5 +1,6 @@
 ﻿using System.Data.Common;
 using Bit.Bsync.Tests.TestSupport;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -39,4 +40,45 @@ public sealed class EntityFrameworkSqliteTests : EntityFrameworkConformance
         connection is null
             ? new DbContextOptionsBuilder<NoteDb>().UseSqlite(_file.ConnectionString).Options
             : new DbContextOptionsBuilder<NoteDb>().UseSqlite(connection).Options;
+
+    [TestMethod(DisplayName = "D8 A3: when computing the readers of a handler's canonical document fails, the handler's own writes roll back with the rejected operation")]
+    public async Task RejectedCanonicalDocumentRollsBackHandlerWrites()
+    {
+        await using var connection = new SqliteConnection(_file.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "CREATE TABLE marker (id TEXT)";
+        await command.ExecuteNonQueryAsync();
+        var authority = await BsyncEntityFrameworkSyncAuthority<Note, BsyncTablesDb>.CreateAsync(new BsyncEntityFrameworkSyncAuthorityOptions<Note, BsyncTablesDb>
+        {
+            CreateContext = _file.Create,
+            DocumentType = NoteJsonContext.Default.Note,
+            WriteHandler = new MarkerHandler(),
+            PrincipalKey = _ => "alice",
+            Readers = n => n.Title == "canonical" ? throw new InvalidOperationException("Bad canonical projection") : ["alice"],
+        });
+        var document = new Note { Id = "d", Title = "input", UpdatedAt = new BsyncHlcTimestamp(1000, 0, "n") };
+
+        var outcome = (await authority.PushAsync(BsyncCallContext.Anonymous, new BsyncPushRequest<Note>([new BsyncPushOperation<Note>("op", "d", null, document)]))).Outcomes.Single();
+
+        Assert.AreEqual(BsyncPushOutcomeKind.Rejected, outcome.Kind);
+        Assert.AreEqual(BsyncPushErrorCodes.ServerError, outcome.ErrorCode);
+        Assert.IsEmpty(await authority.ListAsync(BsyncCallContext.Anonymous, 10));
+        command.CommandText = "SELECT COUNT(*) FROM marker";
+        Assert.AreEqual(0L, (long)(await command.ExecuteScalarAsync())!, "The handler's insert committed although the operation was rejected.");
+    }
+
+    /// <summary>Writes a marker row in the authority's transaction and accepts a canonical document with another title.</summary>
+    private sealed class MarkerHandler : IBsyncWriteHandler<Note>
+    {
+        public async ValueTask<BsyncWriteDecision<Note>> HandleAsync(BsyncWriteContext<Note> write, CancellationToken cancellationToken)
+        {
+            await using var command = write.Connection!.CreateCommand();
+            command.Transaction = write.Transaction;
+            command.CommandText = "INSERT INTO marker VALUES ('d')";
+            await command.ExecuteNonQueryAsync(cancellationToken);
+            write.Submitted.Title = "canonical";
+            return BsyncWriteDecision<Note>.Accept(write.Submitted);
+        }
+    }
 }

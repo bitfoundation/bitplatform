@@ -188,6 +188,7 @@ enum Bit.Bsync.BsyncConfirmation
   SavedLocally = 0
 record Bit.Bsync.BsyncConflictContext<TDocument> where TDocument : class, Bit.Bsync.IBsyncEntity
   System.Boolean Equals(Bit.Bsync.BsyncConflictContext<TDocument>? other)
+  System.Boolean MayAlreadyBeApplied { get; init; }
   System.Void Deconstruct(out TDocument RealMaster, out TDocument? AssumedMaster, out TDocument Fork)
   TDocument Fork { get; init; }
   TDocument RealMaster { get; init; }
@@ -329,8 +330,10 @@ static class Bit.Bsync.BsyncDocumentUpgrade
 sealed class Bit.Bsync.BsyncEngine<TDocument> where TDocument : class, Bit.Bsync.IBsyncEntity
   System.IDisposable Observe(System.Action<Bit.Bsync.BsyncChange> onChange, System.Action<System.Exception>? onError = null)
   System.Threading.Tasks.Task<Bit.Bsync.BsyncIssueCounts> CountIssuesAsync(System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncLocalWriteReceipt> WriteAsync(TDocument document, Bit.Bsync.BsyncHlcTimestamp expected, System.Threading.CancellationToken cancellationToken = default)
   System.Threading.Tasks.Task<Bit.Bsync.BsyncLocalWriteReceipt> WriteAsync(TDocument document, System.Threading.CancellationToken cancellationToken = default)
   System.Threading.Tasks.Task<Bit.Bsync.BsyncLocalWriteReceipt?> DeleteAsync(System.String id, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncLocalWriteReceipt?> ResolveConflictAsync(System.String id, TDocument resolved, Bit.Bsync.BsyncHlcTimestamp expectedServer, System.Threading.CancellationToken cancellationToken = default)
   System.Threading.Tasks.Task<Bit.Bsync.BsyncLocalWriteReceipt?> ResolveConflictAsync(System.String id, TDocument resolved, System.Threading.CancellationToken cancellationToken = default)
   System.Threading.Tasks.Task<Bit.Bsync.BsyncLocalWriteReceipt?> RetryRejectedAsync(System.String id, System.Threading.CancellationToken cancellationToken = default)
   System.Threading.Tasks.Task<Bit.Bsync.BsyncRecord<TDocument>?> GetAsync(System.String id, System.Threading.CancellationToken cancellationToken = default)
@@ -1051,6 +1054,7 @@ static class Bit.Bsync.BsyncPushErrorCodes
   const System.String Invalid = "invalid"
   const System.String InvalidDocument = "invalid-document"
   const System.String OperationIdReused = "operation-id-reused"
+  const System.String OutcomeUnknown = "outcome-unknown"
   const System.String PayloadTooLarge = "payload-too-large"
   const System.String ServerError = "server-error"
   const System.String Unavailable = "unavailable"
@@ -1171,8 +1175,10 @@ record Bit.Bsync.BsyncRecord<TDocument> where TDocument : class, Bit.Bsync.IBsyn
   System.Int64 Generation { get; init; }
   System.Int64 LocalRevision { get; init; }
   System.Int64? BaseVersion { get; init; }
+  System.Int64? ConfirmedRevision { get; init; }
   System.Int64? KnownVersion { get; }
   System.Int64? ObservedVersion { get; init; }
+  System.Int64? SentGeneration { get; init; }
   System.Void Deconstruct(out TDocument Current, out TDocument? Base, out System.Boolean IsDirty)
   TDocument Current { get; init; }
   TDocument? Base { get; init; }
@@ -1418,6 +1424,11 @@ sealed class Bit.Bsync.BsyncSession<TDocument> : System.IAsyncDisposable where T
   ctor(Bit.Bsync.BsyncSessionOptions<TDocument> options)
   public event System.Action<Bit.Bsync.BsyncChange>? DocumentsChanged
   public event System.Action? Changed
+sealed class Bit.Bsync.BsyncStaleWriteException : System.InvalidOperationException, System.Runtime.Serialization.ISerializable
+  Bit.Bsync.BsyncHlcTimestamp Expected { get; }
+  Bit.Bsync.BsyncHlcTimestamp? Actual { get; }
+  System.String DocumentId { get; }
+  ctor(System.String documentId, Bit.Bsync.BsyncHlcTimestamp expected, Bit.Bsync.BsyncHlcTimestamp? actual)
 enum Bit.Bsync.BsyncState
   AttentionRequired = 5
   Follower = 4

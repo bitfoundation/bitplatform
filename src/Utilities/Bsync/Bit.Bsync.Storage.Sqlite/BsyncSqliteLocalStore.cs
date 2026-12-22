@@ -208,10 +208,11 @@ public sealed partial class BsyncSqliteLocalStore<TDocument> : IBsyncReplicaStor
         await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
 
         // Keyset pagination over the pending index; excluded ids are skipped without an unbounded IN list.
-        var found = new List<BsyncRecord<TDocument>>(limit);
+        // int.MaxValue reads everything (the engine's exports and resets): the capacity and the page size must not follow it.
+        var found = new List<BsyncRecord<TDocument>>(Math.Min(limit, 1024));
         string? lastUpdatedAt = null;
         byte[]? lastKey = null;
-        var page = limit + Math.Min(exclude?.Count ?? 0, 1000);
+        var page = (int)Math.Min((long)limit + Math.Min(exclude?.Count ?? 0, 1000), int.MaxValue);
         while (found.Count < limit)
         {
             await using var command = connection.CreateCommand();

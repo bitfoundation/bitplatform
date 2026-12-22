@@ -40,15 +40,8 @@ public static class BsyncDocumentCloner
         where T : class
     {
         ArgumentNullException.ThrowIfNull(typeInfo);
-        return document =>
-        {
-            // The JSON goes through a buffer and writer reused per thread: a clone allocates only the new document (D9).
-            var buffer = BsyncScratchJson.Write(document, typeInfo);
-            var clone = JsonSerializer.Deserialize(buffer.WrittenSpan, typeInfo)
-                ?? throw new InvalidOperationException($"Failed to clone document of type {typeof(T).Name}.");
-            BsyncScratchJson.Release(buffer);
-            return clone;
-        };
+        // The function keeps its metadata: an engine given it also compares documents' contents (own writes, I04).
+        return new BsyncJsonCloner<T>(typeInfo).Clone;
     }
 
     /// <summary>

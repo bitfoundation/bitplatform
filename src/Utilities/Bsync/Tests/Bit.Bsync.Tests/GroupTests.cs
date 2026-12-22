@@ -205,4 +205,158 @@ public sealed class GroupTests
         AssertEx.All(retried, o => Assert.AreEqual(BsyncPushOutcomeKind.Accepted, o.Kind));
         Assert.AreEqual(authority.GetVersion("fresh") + 1, authority.GetVersion("taken")); // committed together
     }
+
+    [TestMethod(DisplayName = "I19: a restart between settling a member with the server state and parking the rest never uploads the rest alone")]
+    public async Task RestartAfterServerWinsKeepsSiblingParked()
+    {
+        var server = InMemorySyncServerRef.Create();
+        var other = new TestReplica(server, "other");
+        var client = new TestReplica(server, "client", new BsyncServerWinsConflictHandler<Note>());
+        await other.Engine.WriteAsync(Doc("a", "initial"));
+        await other.Engine.SyncAsync();
+        await client.Engine.SyncAsync();
+        await client.Engine.WriteGroupAsync([Doc("a", "local"), Doc("b", "local")]);
+        await other.Engine.WriteAsync(Doc("a", "remote"));
+        await other.Engine.SyncAsync();
+
+        // The process dies at the first commit after the member was settled with the server state.
+        client.Store.BeforeUpdate = async (_, _, _) =>
+        {
+            if ((await client.RecordAsync("a")).IsDirty == false && (await client.RecordAsync("b")).IsDirty)
+            {
+                throw new InjectedFaultException("crash after resolving a");
+            }
+        };
+        await Assert.ThrowsExactlyAsync<InjectedFaultException>(() => client.Engine.SyncAsync());
+
+        var restarted = new TestReplica(server, "client", new BsyncServerWinsConflictHandler<Note>(), store: client.Store.Inner);
+        await restarted.Engine.SyncAsync();
+
+        Assert.IsNull(server.Server.GetVersion("b"), "The rest of the group was committed alone after the restart.");
+        Assert.AreEqual(BsyncPushErrorCodes.GroupFailed, (await restarted.RecordAsync("b")).Rejection!.ErrorCode);
+    }
+
+    [TestMethod(DisplayName = "I19: without an interruption, settling a member with the server state parks the rest across a restart")]
+    public async Task ServerWinsParksSiblingAcrossRestart()
+    {
+        var server = InMemorySyncServerRef.Create();
+        var other = new TestReplica(server, "other");
+        var client = new TestReplica(server, "client", new BsyncServerWinsConflictHandler<Note>());
+        await other.Engine.WriteAsync(Doc("a", "initial"));
+        await other.Engine.SyncAsync();
+        await client.Engine.SyncAsync();
+        await client.Engine.WriteGroupAsync([Doc("a", "local"), Doc("b", "local")]);
+        await other.Engine.WriteAsync(Doc("a", "remote"));
+        await other.Engine.SyncAsync();
+        await client.Engine.SyncAsync();
+
+        var restarted = new TestReplica(server, "client", new BsyncServerWinsConflictHandler<Note>(), store: client.Store.Inner);
+        await restarted.Engine.SyncAsync();
+
+        Assert.AreEqual(BsyncPushErrorCodes.GroupFailed, (await restarted.RecordAsync("b")).Rejection!.ErrorCode);
+        Assert.IsNull(server.Server.GetVersion("b"));
+    }
+
+    [TestMethod(DisplayName = "I04 I19: an answer missing one member's outcome applies nothing of the group; the replay keeps ids, bases, payloads and size, also after a restart")]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task MissingGroupOutcomeKeepsOperations(bool restart)
+    {
+        var server = InMemorySyncServerRef.Create();
+        var client = new TestReplica(server, "c");
+        await client.Engine.SyncAsync();
+        await client.Engine.WriteGroupAsync([Doc("a", "1"), Doc("b", "2")]);
+        client.Transport.AfterPush = r => Task.FromResult(r with { Outcomes = [r.Outcomes[0]] });
+
+        var first = await client.Engine.SyncAsync();
+
+        Assert.AreEqual((0, 2), (first.Pushed, first.Deferred)); // the authority committed both, the replica learned nothing
+        AssertEx.All(["a", "b"], id => Assert.IsTrue(client.RecordAsync(id).Result.IsDirty));
+        var sent = client.Transport.PushLog[0].Operations;
+        var replica = client;
+        if (restart)
+        {
+            replica = new TestReplica(server, "c", store: client.Store.Inner);
+            await replica.Engine.PullAsync();
+        }
+        else
+        {
+            client.Transport.AfterPush = null;
+        }
+
+        var second = await replica.Engine.SyncAsync();
+
+        var replay = replica.Transport.PushLog[^1].Operations;
+        Assert.HasCount(2, replay);
+        foreach (var original in sent)
+        {
+            var again = replay.Single(o => o.DocumentId == original.DocumentId);
+            Assert.AreEqual((original.OperationId, original.BaseVersion, original.Group, original.GroupSize, original.Document.Title, original.Document.UpdatedAt),
+                (again.OperationId, again.BaseVersion, again.Group, again.GroupSize, again.Document.Title, again.Document.UpdatedAt));
+        }
+
+        Assert.AreEqual(2, second.Pushed);
+        AssertEx.All(["a", "b"], id => Assert.IsFalse(replica.RecordAsync(id).Result.IsDirty));
+        Assert.AreEqual(2, server.Server.Snapshot().Count); // replayed from the receipts, nothing written twice
+    }
+
+    [TestMethod(DisplayName = "I19: a second group that takes a member of an unsent group merges them; the earlier group is never uploaded in part")]
+    public async Task OverlappingGroupsMerge()
+    {
+        var server = InMemorySyncServerRef.Create();
+        var replica = new TestReplica(server, "a", options: new BsyncOptions<Note> { ReadyToPush = (n, _) => ValueTask.FromResult(n.Id != "c") });
+        await replica.Engine.SyncAsync();
+        await replica.Engine.WriteGroupAsync([Doc("a", "order"), Doc("b", "line")]);
+        await replica.Engine.WriteGroupAsync([Doc("b", "line v2"), Doc("c", "held")]);
+
+        await replica.Engine.SyncAsync();
+
+        Assert.IsNull(server.Server.GetVersion("a"), "Only a reached the authority from the original a+b group.");
+        var group = (await replica.RecordAsync("a")).Group!;
+        Assert.AreSequenceEqual(["b", "c", "a"], group.Members);
+        AssertEx.All(["b", "c"], id => Assert.AreEqual(group.Id, replica.RecordAsync(id).Result.Group!.Id));
+
+        var ready = new TestReplica(server, "a", store: replica.Store.Inner);
+        await ready.Engine.SyncAsync();
+        var request = Assert.ContainsSingle(ready.Transport.PushLog);
+        Assert.AreEqual(3, request.Operations.Count);
+        AssertEx.All(request.Operations, o => Assert.AreEqual((group.Id, 3), (o.Group, o.GroupSize)));
+        Assert.AreEqual(3, server.Server.Snapshot().Count);
+    }
+
+    [TestMethod(DisplayName = "I19: importing local work skips the whole group when one of its members is skipped")]
+    public async Task ImportSkipsWholeGroup()
+    {
+        var server = InMemorySyncServerRef.Create();
+        var source = new TestReplica(server, "source");
+        var target = new TestReplica(server, "target");
+        await source.Engine.WriteGroupAsync([Doc("order", "o"), Doc("line", "l")]);
+        await source.Engine.WriteAsync(Doc("solo", "s"));
+        await target.Engine.WriteAsync(Doc("order", "unrelated pending edit"));
+
+        var skipped = await target.Engine.ImportLocalChangesAsync(await source.Engine.ExportLocalChangesAsync());
+
+        Assert.AreSequenceEqual(["line", "order"], skipped.Order(StringComparer.Ordinal));
+        Assert.IsNull(await target.Engine.GetAsync("line"));
+        Assert.IsTrue((await target.RecordAsync("solo")).IsDirty);
+        await target.Engine.SyncAsync();
+        Assert.IsNull(server.Server.GetVersion("line"), "Imported only the line and sent it as a group of one.");
+        Assert.AreEqual("unrelated pending edit", server.Get("order").Title);
+    }
+
+    [TestMethod(DisplayName = "I19: importing a whole group keeps its operations and sends it in one request")]
+    public async Task ImportWholeGroup()
+    {
+        var server = InMemorySyncServerRef.Create();
+        var source = new TestReplica(server, "source");
+        var target = new TestReplica(server, "target", options: new BsyncOptions<Note> { PushBatchSize = 1 });
+        await source.Engine.WriteGroupAsync([Doc("order", "o"), Doc("line", "l")]);
+
+        Assert.IsEmpty(await target.Engine.ImportLocalChangesAsync(await source.Engine.ExportLocalChangesAsync()));
+        await target.Engine.SyncAsync();
+
+        var request = Assert.ContainsSingle(target.Transport.PushLog);
+        Assert.AreEqual(2, request.Operations.Count);
+        Assert.AreEqual(2, server.Server.Snapshot().Count);
+    }
 }

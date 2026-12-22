@@ -671,7 +671,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
             return null;
         }
 
-        return new Slot(operation, json, Fingerprint(operation, json));
+        return new Slot(operation, json, BsyncOperationFingerprint.Compute(operation, operation.ReceivedDocument is null ? Encoding.UTF8.GetBytes(json) : []));
     }
 
     private async Task<FeedState> LoadAsync(TContext db, string scope, List<Slot> slots, CancellationToken cancellationToken)
@@ -732,7 +732,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
         var operation = slot.Operation;
         if (state.Receipts.TryGetValue(operation.OperationId, out var receipt))
         {
-            if (receipt.Fingerprint != slot.Fingerprint)
+            if (!Matches(receipt.Fingerprint, slot))
             {
                 return BsyncPushOutcome<TDocument>.Rejected(operation.OperationId, BsyncPushErrorCodes.OperationIdReused, "The operation id was already used for a different request.");
             }
@@ -849,6 +849,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
         }
 
         var canonical = slot.Json;
+        IDbContextTransaction? savepoint = null;
         if (_options.WriteHandler is { } handler)
         {
             // D8: the handler runs in the transaction; a savepoint undoes its work when the write is not accepted.
@@ -877,7 +878,9 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
                         return BsyncOperationFailures.Reject<TDocument>(opId, BsyncPushErrorCodes.ServerError, new InvalidOperationException("The write handler accepted a document with a different id."));
                     }
 
-                    await transaction.ReleaseSavepointAsync(OperationSavepoint, cancellationToken).ConfigureAwait(false);
+                    // The savepoint stays until the write is finally accepted: computing the canonical document's readers
+                    // below may still reject it, and then the handler's work must be undone too.
+                    savepoint = transaction;
                     canonical = Serialize(decision.Document);
                     break;
 
@@ -911,8 +914,18 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
             }
             catch (Exception failure) when (BsyncOperationFailures.IsDeterministic(failure))
             {
+                if (savepoint is not null)
+                {
+                    await savepoint.RollbackToSavepointAsync(OperationSavepoint, cancellationToken).ConfigureAwait(false);
+                }
+
                 return BsyncOperationFailures.Reject<TDocument>(opId, BsyncPushErrorCodes.ServerError, failure); // A3
             }
+        }
+
+        if (savepoint is not null)
+        {
+            await savepoint.ReleaseSavepointAsync(OperationSavepoint, cancellationToken).ConfigureAwait(false);
         }
 
         var version = batch.NextVersion();
@@ -2111,7 +2124,14 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
     private TDocument Deserialize(string json) =>
         JsonSerializer.Deserialize(json, _options.DocumentType) ?? throw new InvalidOperationException("A stored document deserialized to null.");
 
-    private static string Fingerprint(BsyncPushOperation<TDocument> operation, string json)
+    // A receipt stored before fingerprints hashed the canonical JSON of the received document (BsyncOperationFingerprint)
+    // holds a digest over this authority's own serialization; it is compared that way until it expires.
+    private static bool Matches(string stored, Slot slot) =>
+        BsyncOperationFingerprint.IsCurrent(stored)
+            ? string.Equals(stored, slot.Fingerprint, StringComparison.Ordinal)
+            : string.Equals(stored.TrimEnd(), LegacyFingerprint(slot.Operation, slot.Json), StringComparison.Ordinal);
+
+    private static string LegacyFingerprint(BsyncPushOperation<TDocument> operation, string json)
     {
         var canonical = string.Create(CultureInfo.InvariantCulture, $"{operation.DocumentId.Length}:{operation.DocumentId}|{operation.BaseVersion}|{operation.Group}|{operation.GroupSize}|{json}");
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));

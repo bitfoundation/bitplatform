@@ -310,7 +310,7 @@ public static class BsyncEndpoints
             });
         }
 
-        group.MapPost("push", (RequestDelegate)(context => ObserveAsync(pushSite, () => HandleAsync(context, pushSite, options, json.PushRequest, json.PushResult, push, validatePush, countOutcomes, BsyncRepeatedFailures.KeyOf, pushProjection))));
+        group.MapPost("push", (RequestDelegate)(context => ObserveAsync(pushSite, () => HandleAsync(context, pushSite, options, json.PushRequest, json.PushResult, push, validatePush, countOutcomes, BsyncRepeatedFailures.KeyOf, pushProjection, BsyncOperationFingerprint.WithReceivedDocuments))));
         if (pushBatch is not null)
         {
             // C3: the same push, as one part of a group's batch: same validation, outcome counts and error codes.
@@ -320,6 +320,7 @@ public static class BsyncEndpoints
                 try
                 {
                     request = element.Deserialize(json.PushRequest);
+                    request = request is null ? null : BsyncOperationFingerprint.WithReceivedDocuments(element, request);
                 }
                 catch (JsonException)
                 {
@@ -885,7 +886,8 @@ public static class BsyncEndpoints
         Func<TRequest, string?> validate,
         Action<TResponse>? observe,
         Func<TRequest, string?>? retryKey = null,
-        Projection? projection = null)
+        Projection? projection = null,
+        Func<JsonElement, TRequest, TRequest>? received = null)
     {
         var scope = await AuthorizeAsync(http, site, options, requireJson: true);
         if (scope is null)
@@ -914,19 +916,33 @@ public static class BsyncEndpoints
             // Enforced here as well as by the server feature: chunked bodies have no Content-Length and some
             // hosts do not support IHttpMaxRequestBodySizeFeature.
             await using var body = new BsyncLimitedReadStream(http.Request.Body, options.MaxRequestBodyBytes);
-            if (history is null)
+            if (history is null && received is null)
             {
                 request = await JsonSerializer.DeserializeAsync(body, requestType, http.RequestAborted);
             }
+            else if (history is null)
+            {
+                // A push keeps the JSON of each document as received: operation fingerprints hash it (protocol §4).
+                using var document = await JsonDocument.ParseAsync(body, cancellationToken: http.RequestAborted);
+                request = document.RootElement.Deserialize(requestType);
+                request = request is null ? default : received!(document.RootElement, request);
+            }
             else
             {
-                var node = await System.Text.Json.Nodes.JsonNode.ParseAsync(body, cancellationToken: http.RequestAborted);
+                // The documents as received are those of the replica's schema, before projection (C5), so a change of the
+                // projections leaves the fingerprint of a resend unchanged.
+                using var bytes = new MemoryStream();
+                await body.CopyToAsync(bytes, http.RequestAborted);
+                var utf8 = bytes.GetBuffer().AsMemory(0, (int)bytes.Length);
+                using var original = received is null ? null : JsonDocument.Parse(utf8);
+                var node = System.Text.Json.Nodes.JsonNode.Parse(utf8.Span);
                 if (node is not null && !await ProjectUpAsync(http, site, projection!, new BsyncCallContext(http.User, scope), history, schemaId, node))
                 {
                     return;
                 }
 
                 request = node is null ? default : node.Deserialize(requestType);
+                request = request is null || original is null ? request : received!(original.RootElement, request);
             }
         }
         catch (JsonException)

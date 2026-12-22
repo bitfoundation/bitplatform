@@ -228,4 +228,133 @@ public sealed class ConflictResolutionTests : IDisposable
         version.CommandText = "PRAGMA user_version";
         Assert.AreEqual((long)BsyncSqliteLocalStore<Note>.SchemaVersion, await version.ExecuteScalarAsync());
     }
+
+    [TestMethod(DisplayName = "I04 I11: two engines sharing a replica issue the same timestamp; a conflict with the other's content is no acknowledgement")]
+    public async Task SharedReplicaSameStampDifferentContentIsNoAcknowledgement()
+    {
+        var server = InMemorySyncServerRef.Create();
+        var store = new BsyncInMemoryLocalStore<Note>(NoteJson.Clone);
+        var a = new TestReplica(server, "shared", store: store);
+        var b = new TestReplica(server, "shared", store: store);
+        await a.Engine.PullAsync();
+        await b.Engine.PullAsync();
+        await a.Engine.WriteAsync(new Note { Id = "d", Title = "first" });
+        a.Transport.LoseResponses = 1;
+        await Assert.ThrowsExactlyAsync<InjectedFaultException>(() => a.Engine.PushAsync());
+        await a.Engine.RevertAsync("d");
+        await b.Engine.WriteAsync(new Note { Id = "d", Title = "second" });
+        Assert.AreEqual(server.Get("d").UpdatedAt, (await b.RecordAsync("d")).Current.UpdatedAt); // independently seeded clocks
+
+        var result = await b.Engine.SyncAsync();
+
+        var record = await b.RecordAsync("d");
+        Assert.AreEqual((0, 1), (result.Pushed, result.Conflicts));
+        Assert.AreEqual("second", record.Conflict!.Local.Title, "the second edit was acknowledged as the first one and lost");
+        Assert.AreEqual("first", server.Get("d").Title);
+    }
+
+    [TestMethod(DisplayName = "I04 I11: without JSON metadata to compare contents, a conflict with the same timestamp goes to the handler, told the change may be applied")]
+    public async Task NoContentEvidenceGoesToHandler()
+    {
+        var server = InMemorySyncServerRef.Create();
+        BsyncConflictContext<Note>? seen = null;
+        var handler = new BsyncDelegateConflictHandler<Note>(context =>
+        {
+            seen = context;
+            return BsyncConflictResolution<Note>.AcceptMaster();
+        });
+        static Note HandWritten(Note n) => new() { Id = n.Id, UpdatedAt = n.UpdatedAt, Deleted = n.Deleted, Title = n.Title, Body = n.Body };
+        var transport = new FaultyTransport<Note>(new ServerRefTransport(server));
+        var engine = new BsyncEngine<Note>(new BsyncInMemoryLocalStore<Note>(HandWritten), transport, new BsyncHybridLogicalClock("c", new ManualClock(1_000)), HandWritten, handler);
+        await engine.WriteAsync(new Note { Id = "d", Title = "mine" });
+        transport.LoseResponses = 1;
+        await Assert.ThrowsExactlyAsync<InjectedFaultException>(() => engine.PushAsync());
+        server.Server.PurgeReceipts(server.Server.HighestVersion);
+
+        var result = await engine.SyncAsync();
+
+        Assert.AreEqual(1, result.Conflicts);
+        Assert.IsTrue(seen!.MayAlreadyBeApplied);
+        Assert.IsFalse((await engine.GetAsync("d"))!.IsDirty);
+        Assert.AreEqual("mine", server.Get("d").Title);
+    }
+
+    [TestMethod(DisplayName = "I04 I11: a lost counter answer, then another device's write: the resend never adds the increment again")]
+    [DataRow("expired")]
+    [DataRow("changed")]
+    [DataRow("intact")]
+    public async Task LostCounterAnswerThenAnotherWriteDoesNotDoubleCount(string receipt)
+    {
+        var clone = BsyncDocumentCloner.Json(CardJsonContext.Default.Card);
+        var format = "v1";
+        var fingerprint = BsyncDocumentCloner.JsonFingerprint(CardJsonContext.Default.Card);
+        var server = new BsyncInMemorySyncServer<Card>(new BsyncInMemorySyncServerOptions<Card>
+        {
+            Cloner = clone,
+            Fingerprint = doc => format + fingerprint(doc),
+            PhysicalClock = new ManualClock(1_000),
+        });
+        var wire = new FaultyTransport<Card>(new BsyncInProcessTransport<Card>(server));
+        var merge = new BsyncThreeWayMergeConflictHandler<Card>(CardJsonContext.Default.Card,
+            options: new BsyncThreeWayMergeOptions { Counters = new HashSet<string>(StringComparer.Ordinal) { "/Views" } });
+        BsyncEngine<Card> Device(string name) => new(new BsyncInMemoryLocalStore<Card>(clone), wire, new BsyncHybridLogicalClock(name, new ManualClock(1_000)), clone, merge);
+        var a = Device("a");
+        var b = Device("b");
+        await b.WriteAsync(new Card { Views = 0 });
+        await b.SyncAsync();
+        await a.SyncAsync();
+        await a.WriteAsync(new Card { Views = 1 });
+        wire.LoseResponses = 1;
+        await Assert.ThrowsExactlyAsync<InjectedFaultException>(() => a.SyncAsync());
+        await b.SyncAsync();
+        Assert.AreEqual(1, (await b.GetAsync("c1"))!.Current.Views);
+        await b.WriteAsync(new Card { Views = 2 });
+        await b.SyncAsync();
+        Assert.AreEqual(2, server.Snapshot().Single().Views);
+        if (receipt == "expired")
+        {
+            Assert.IsGreaterThan(0, server.PurgeReceipts(server.HighestVersion));
+        }
+        else if (receipt == "changed")
+        {
+            format = "v2"; // the server serializes differently while it keeps every receipt
+        }
+
+        await a.SyncAsync();
+
+        Assert.AreEqual(2, server.Snapshot().Single().Views);
+        var record = (await a.GetAsync("c1"))!;
+        if (receipt is "intact" or "changed")
+        {
+            // The receipt replays the acceptance: fingerprints cover the canonical JSON as received (protocol §4.2),
+            // so a server that serializes differently still recognizes the resend.
+            Assert.IsNull(record.Conflict);
+        }
+        else
+        {
+            // Whether the server already counted the increment is unknown: the conflict is kept for a decision.
+            Assert.AreEqual((2, 1), (record.Conflict!.Server.Views, record.Conflict.Local.Views));
+        }
+    }
+
+    [TestMethod(DisplayName = "I11: the three-way merge leaves a counter changed on both sides to its fallback when the change may already be applied")]
+    public void MergeOfMaybeAppliedCounterGoesToFallback()
+    {
+        var merge = new BsyncThreeWayMergeConflictHandler<Card>(CardJsonContext.Default.Card,
+            options: new BsyncThreeWayMergeOptions { Counters = new HashSet<string>(StringComparer.Ordinal) { "/Views" } });
+        var context = new BsyncConflictContext<Card>(
+            RealMaster: new Card { Views = 2, Title = "server" },
+            AssumedMaster: new Card { Views = 0, Title = "base" },
+            Fork: new Card { Views = 1, Title = "base" });
+
+        Assert.AreEqual(3, merge.Resolve(context).Resolved?.Views ?? -1); // a fresh operation: both increments count
+        Assert.AreEqual(BsyncConflictOutcome.Defer, merge.Resolve(context with { MayAlreadyBeApplied = true }).Outcome);
+
+        // Replacing a field is idempotent: such a change is still merged.
+        var fields = new BsyncConflictContext<Card>(
+            RealMaster: new Card { Views = 2, Title = "base" },
+            AssumedMaster: new Card { Views = 0, Title = "base" },
+            Fork: new Card { Views = 0, Title = "mine" }) { MayAlreadyBeApplied = true };
+        Assert.AreEqual(("mine", 2), (merge.Resolve(fields).Resolved!.Title, merge.Resolve(fields).Resolved!.Views));
+    }
 }

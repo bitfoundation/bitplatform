@@ -1,4 +1,4 @@
-using System.Text.Json.Serialization;
+﻿using System.Text.Json.Serialization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
 
@@ -38,7 +38,7 @@ public static partial class Harness
             var notesAgain = await notes.GetEngineAsync(account);
             if ((await notesAgain.QueryAsync(includeDeleted: true)).Count != 0) throw new Exception("DeleteReplicaAsync left the notes.");
             var renewed = await notesAgain.WriteAsync(new BsyncConformanceDocument { Id = "n2", Title = "again" });
-            if (renewed.UpdatedAt.Node == note.UpdatedAt.Node) throw new Exception("A deleted replica came back with its old clock identity.");
+            if (ReplicaNode(renewed.UpdatedAt) == ReplicaNode(note.UpdatedAt)) throw new Exception("A deleted replica came back with its old clock identity.");
 
             await notes.DeleteReplicaAsync(account);
             await ledger.DeleteReplicaAsync(account);
@@ -80,7 +80,7 @@ public static partial class Harness
             var again = await notes.GetEngineAsync(account);
             if ((await again.QueryAsync(includeDeleted: true)).Count != 0) throw new Exception("The deleted replica has documents.");
             var renewed = await again.WriteAsync(new BsyncConformanceDocument { Id = "n3", Title = "again" });
-            if (renewed.UpdatedAt.Node == note.UpdatedAt.Node) throw new Exception("A deleted replica in a database another store held came back with its old clock identity.");
+            if (ReplicaNode(renewed.UpdatedAt) == ReplicaNode(note.UpdatedAt)) throw new Exception("A deleted replica in a database another store held came back with its old clock identity.");
 
             await notes.DeleteReplicaAsync(account);
             return "ok";

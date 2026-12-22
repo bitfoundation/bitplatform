@@ -18,4 +18,11 @@ public sealed record BsyncThreeWayMergeOptions
 
     /// <summary>JSON Pointers of members merged as counters.</summary>
     public IReadOnlySet<string> Counters { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Set by <see cref="BsyncThreeWayMergeConflictHandler{TDocument}"/> when the local change may already be applied
+    /// (<see cref="BsyncConflictContext{TDocument}.MayAlreadyBeApplied"/>): a counter changed on both sides is then a
+    /// conflict, since adding the local increment could count it twice.
+    /// </summary>
+    internal bool CountersMayBeApplied { get; init; }
 }

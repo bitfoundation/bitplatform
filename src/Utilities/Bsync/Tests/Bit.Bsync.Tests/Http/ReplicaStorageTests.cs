@@ -96,7 +96,7 @@ public sealed class ReplicaStorageTests
         return services.BuildServiceProvider();
     }
 
-    [TestMethod(DisplayName = "Extension points: a BsyncReplicaStorage opens the store, uses its incarnation as node id, reports its host and adds its session options")]
+    [TestMethod(DisplayName = "Extension points: a BsyncReplicaStorage opens the store, derives the node id from its incarnation, reports its host and adds its session options")]
     public async Task ReplicaStorageOpensTheStore()
     {
         var storage = new MemoryStorage();
@@ -107,7 +107,9 @@ public sealed class ReplicaStorageTests
         var receipt = await engine.WriteAsync(new Note { Id = "n1", Title = "mine" });
 
         var identity = await storage.Stores.Single().GetReplicaIdentityAsync();
-        Assert.AreEqual(identity.Incarnation, receipt.UpdatedAt.Node);
+        // The engine instance stamps with the incarnation and a random suffix of its own (two writers never share a stamp).
+        StringAssert.StartsWith(receipt.UpdatedAt.Node, identity.Incarnation + ".");
+        Assert.AreEqual(identity.Incarnation.Length + 9, receipt.UpdatedAt.Node.Length);
         Assert.AreEqual("custom", session.Host);
         Assert.AreEqual("custom", provider.GetRequiredService<IBsyncCollection<Note>>().Capabilities.Host);
         CollectionAssert.AreEqual(new[] { "open alice notes 1", $"replica alice {identity.Incarnation}" }, storage.Calls);

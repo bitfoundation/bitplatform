@@ -1,7 +1,7 @@
 ﻿
 namespace Bit.Bsync;
 
-/// <summary>The local commit receipt returned by <see cref="BsyncEngine{TDocument}.WriteAsync"/> and <see cref="BsyncEngine{TDocument}.DeleteAsync"/>.</summary>
+/// <summary>The local commit receipt returned by <see cref="BsyncEngine{TDocument}.WriteAsync(TDocument, CancellationToken)"/> and <see cref="BsyncEngine{TDocument}.DeleteAsync"/>.</summary>
 /// <remarks>
 /// A receipt means the write is committed to the local store (with the durability of that store) and
 /// queued for upload. It says nothing about server acceptance.

@@ -162,7 +162,9 @@ with local changes or kept conflicts are never removed.
 
 Tombstones and operation receipts can be purged on the server (`PurgeTombstones`, `PurgeReceipts`). A
 replica offline for longer than the retention horizon resets (`expired`), and an edit based on a purged
-document is rejected with `base-expired` rather than resurrecting it; writing it again recreates it.
+document is rejected with `base-expired` rather than resurrecting it; writing it again recreates it. A new
+document sent just before such an offline period, whose answer was lost, is parked with `outcome-unknown` instead of
+being sent again (it may have been created and deleted meanwhile): retry it to create it again, or revert it.
 `BsyncResult.ResetPerformed`, `MissingAfterReset` and `PurgedAfterReset` report what happened. See
 `docs/protocol.md` §4 and §6.1.
 

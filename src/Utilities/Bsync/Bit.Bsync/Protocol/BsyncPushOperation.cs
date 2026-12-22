@@ -36,4 +36,13 @@ public sealed record BsyncPushOperation<TDocument>(
     [JsonPropertyName("groupSize")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int GroupSize { get; init; }
+
+    /// <summary>
+    /// The canonical JSON (<see cref="BsyncCanonicalJson"/>) of <see cref="Document"/> exactly as the server received it, set
+    /// by the HTTP endpoints; <see langword="null"/> for an operation that did not come over the wire. Operation fingerprints
+    /// hash it (<see cref="BsyncOperationFingerprint"/>), so a change of the server's document type or serializer does not
+    /// change the fingerprint of a resend.
+    /// </summary>
+    [JsonIgnore]
+    internal byte[]? ReceivedDocument { get; init; }
 }

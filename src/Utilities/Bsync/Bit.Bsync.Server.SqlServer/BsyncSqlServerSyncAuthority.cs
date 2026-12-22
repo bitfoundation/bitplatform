@@ -1185,7 +1185,7 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
             return null;
         }
 
-        return new Slot(operation, json, Fingerprint(operation, json));
+        return new Slot(operation, json, BsyncOperationFingerprint.Compute(operation, operation.ReceivedDocument is null ? Encoding.UTF8.GetBytes(json) : []));
     }
 
     private async Task<FeedState> LoadAsync(SqlConnection connection, SqlTransaction transaction, bool callerOwned, string scope, List<Slot> slots, CancellationToken cancellationToken)
@@ -1269,7 +1269,7 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
         if (state.Receipts.TryGetValue(operation.OperationId, out var receipt))
         {
             // A replay returns the stored outcome; nothing is decided again and the write handler is not called (I04, I11).
-            if (receipt.Fingerprint != slot.Fingerprint)
+            if (!Matches(receipt.Fingerprint, slot))
             {
                 return BsyncPushOutcome<TDocument>.Rejected(operation.OperationId, BsyncPushErrorCodes.OperationIdReused, "The operation id was already used for a different request.");
             }
@@ -1443,10 +1443,16 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
         {
             try
             {
-                readers = compute(accepted);
+                readers = compute(accepted).ToList();
             }
             catch (Exception failure) when (BsyncOperationFailures.IsDeterministic(failure))
             {
+                if (_options.WriteHandler is not null)
+                {
+                    // The handler accepted, and its work is still inside the operation's savepoint: undo it with the write.
+                    write.Transaction.Rollback(OperationSavepoint);
+                }
+
                 return BsyncOperationFailures.Reject<TDocument>(opId, BsyncPushErrorCodes.ServerError, failure); // A3
             }
         }
@@ -2160,7 +2166,14 @@ public sealed class BsyncSqlServerSyncAuthority<TDocument> : IBsyncAuthority<TDo
 
     private static byte[] Key(string value) => Encoding.BigEndianUnicode.GetBytes(value);
 
-    private static string Fingerprint(BsyncPushOperation<TDocument> operation, string json)
+    // A receipt stored before fingerprints hashed the canonical JSON of the received document (BsyncOperationFingerprint)
+    // holds a digest over this authority's own serialization; it is compared that way until it expires.
+    private static bool Matches(string stored, Slot slot) =>
+        BsyncOperationFingerprint.IsCurrent(stored)
+            ? string.Equals(stored, slot.Fingerprint, StringComparison.Ordinal)
+            : string.Equals(stored.TrimEnd(), LegacyFingerprint(slot.Operation, slot.Json), StringComparison.Ordinal);
+
+    private static string LegacyFingerprint(BsyncPushOperation<TDocument> operation, string json)
     {
         var canonical = string.Create(CultureInfo.InvariantCulture, $"{operation.DocumentId.Length}:{operation.DocumentId}|{operation.BaseVersion}|{operation.Group}|{operation.GroupSize}|{json}");
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));

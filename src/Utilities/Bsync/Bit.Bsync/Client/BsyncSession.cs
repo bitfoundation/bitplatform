@@ -112,11 +112,14 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
                 }
 
                 var transport = new BsyncSessionTransport<TDocument>(() => _options.CreateTransport(account), stopping.Token, _replicationEnabled);
+                // Each engine instance stamps with a node of its own: several instances writing to one replica (tabs,
+                // processes) never issue the same timestamp. The replica's identity sent to the server stays its node id.
                 var engine = new BsyncEngine<TDocument>(
                     replica.Store,
                     transport,
-                    new BsyncHybridLogicalClock(replica.NodeId),
+                    BsyncHybridLogicalClock.ForInstance(replica.NodeId),
                     _options.Cloner,
+                    _options.DocumentType,
                     _options.ConflictHandler,
                     _options.EngineOptions);
                 var subscription = engine.Observe(change =>
@@ -723,7 +726,8 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
 
     private static TimeSpan Min(TimeSpan a, TimeSpan b) => a < b ? a : b;
 
-    private void SettleWaiters(Active active, int run, BsyncResult result)
+    // caughtUp: the run's pull read everything the server had (uploads may remain).
+    private void SettleWaiters(Active active, int run, BsyncResult result, bool caughtUp)
     {
         lock (_waiters)
         {
@@ -732,7 +736,7 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
                 waiter.Runs++;
                 waiter.Work += result;
                 // Only a run that started after the wait began proves the replica caught up with the server.
-                if (run >= waiter.FirstRun && !result.HasRemainingWork) waiter.CaughtUp = true;
+                if (run >= waiter.FirstRun && caughtUp) waiter.CaughtUp = true;
                 // Coalesce notifications, not work counts. Evaluation and callbacks belong to the individual wait.
                 if (waiter.Wake.CurrentCount == 0) waiter.Wake.Release();
             }
@@ -784,9 +788,11 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
         var unaccepted = new List<BsyncDocumentRevision>();
         foreach (var wanted in waiter.Goal.Documents ?? [])
         {
-            // Accepted at N or later: the record is clean (no local change waits) and its revision reached N.
+            // Accepted at N or later: the server accepted revision N or a later one (the engine records it when an upload
+            // settles as accepted). A clean record at a higher revision is no proof: a revert, or a conflict settled with the
+            // server's state, also leaves one, and neither was accepted.
             token.ThrowIfCancellationRequested();
-            if (await engine.GetAsync(wanted.Id, token).ConfigureAwait(false) is not { IsDirty: false, Conflict: null } record || record.LocalRevision < wanted.Revision)
+            if (await engine.GetAsync(wanted.Id, token).ConfigureAwait(false) is not { ConfirmedRevision: { } confirmed } || confirmed < wanted.Revision)
             {
                 unaccepted.Add(wanted);
             }
@@ -909,20 +915,31 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
                     lock (active.PeerRequests)
                     {
                         // Followers' waits that asked before this run started: it proves they caught up once it completes.
-                        // Answers wait for a run that leaves no work; bounded as the requests are (waits still open ask again).
+                        // Answers wait for a run whose pull reads everything; bounded as the requests are (waits still open ask again).
                         if (active.PeerAnswers.Count + active.PeerRequests.Count > MaxPeerTokens) active.PeerAnswers.Clear();
                         active.PeerAnswers.UnionWith(active.PeerRequests);
                         active.PeerRequests.Clear();
                     }
 
+                    // The pull and the push run one after the other, as the engine's SyncAsync does, but separately: a pull
+                    // that read everything proves the replica caught up even when uploads remain (held back, deferred or
+                    // beyond one run's batch), and the waits for the server's state must not wait for those (C4).
+                    var caughtUp = false;
+                    async Task<BsyncResult> PullThenPushAsync(CancellationToken token)
+                    {
+                        var pulled = await active.Engine.PullAsync(token).ConfigureAwait(false);
+                        caughtUp = !pulled.HasRemainingWork;
+                        return pulled + await active.Engine.PushAsync(token).ConfigureAwait(false);
+                    }
+
                     var result = await ExecuteSyncAsync(active, stopping, token => _options.Coordination is { } coordination
-                        ? coordination.Coordinator.RunAsync(coordination.Name, active.Engine.SyncAsync, token)
-                        : active.Engine.SyncAsync(token)).ConfigureAwait(false);
+                        ? coordination.Coordinator.RunAsync(coordination.Name, PullThenPushAsync, token)
+                        : PullThenPushAsync(token)).ConfigureAwait(false);
                     var now = _options.TimeProvider.GetUtcNow();
                     _status = _status with { LastPulled = now, LastPushed = now };
                     var issues = await IssuesAsync(active).ConfigureAwait(false);
-                    SettleWaiters(active, run, result);
-                    if (!result.HasRemainingWork && active.PeerAnswers.Count > 0)
+                    SettleWaiters(active, run, result, caughtUp);
+                    if (caughtUp && active.PeerAnswers.Count > 0)
                     {
                         active.Peers?.Post(new BsyncPeerMessage(BsyncPeerSignal.Synced, [.. active.PeerAnswers]));
                         active.PeerAnswers.Clear();
@@ -1302,7 +1319,7 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
         public volatile bool HandOff;
 
         // E1: tokens of followers' goal waits (a follower asks again on each tick, so sets). Requests arrive from peers
-        // (locked); answers are the loop's own: a run that started after them answers with Synced once it leaves no work.
+        // (locked); answers are the loop's own: a run that started after them answers with Synced once its pull read everything.
         public HashSet<string> PeerRequests { get; } = new(StringComparer.Ordinal);
         public HashSet<string> PeerAnswers { get; } = new(StringComparer.Ordinal);
 

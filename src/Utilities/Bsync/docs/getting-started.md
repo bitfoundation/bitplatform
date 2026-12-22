@@ -213,6 +213,11 @@ var clock = new BsyncHybridLogicalClock(identity.Incarnation);      // a copied 
 var engine = new BsyncEngine<Note>(store, transport, clock, BsyncDocumentCloner.Json(AppJsonContext.Default.Note));
 ```
 
+When several engines write to the same store at once (processes sharing a file), give each its own node id, for example
+the incarnation plus a suffix of its own, so no two of them stamp the same timestamp. A cloner made by
+`BsyncDocumentCloner.Json` also lets the engine compare documents' contents, which it needs to recognize its own write
+in a conflict after a lost answer.
+
 Every store update is one SQLite transaction (WAL, `synchronous=FULL` by default). Acknowledged local
 writes survive process termination (tested by killing a writer process); power loss is not tested. Call
 `BeginNewIncarnationAsync` when a database file may have been copied or restored from a device backup.
@@ -252,7 +257,9 @@ builder.Services.AddBrowserSyncCollection<Note>("notes", AppJson.Default.Note,
 four render modes side by side.
 
 Apps with many collections give each session a `Coordination` on one `BsyncCoordinator`: it limits how many sync at
-once, syncs parents before children (`DependsOn`), shares one hint stream (`BsyncHttpSyncHints.Multiplexed`, served by
+once, syncs parents before children (`DependsOn`, best effort: a parent change that cannot upload now, for example one
+held back by `ReadyToPush`, does not hold the child, so a server that needs the parent answers the child with
+`BsyncWriteDecision.RetryLater(BsyncPushErrorCodes.DependencyMissing)`), shares one hint stream (`BsyncHttpSyncHints.Multiplexed`, served by
 `MapBitBsyncCollections`), and reports one aggregate `Status`. To wait for sync, call `SyncAsync` with a goal:
 
 ```csharp

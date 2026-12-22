@@ -121,4 +121,97 @@ public sealed class LiveQueryTests
             Assert.AreEqual(expected, query.Results.Count, $"round {round}");
         }
     }
+
+    [TestMethod(DisplayName = "D5: a change during a run in flight is judged against what that run publishes")]
+    [DataRow(false, false, DisplayName = "deletion during the first run")]
+    [DataRow(false, true, DisplayName = "a row leaving the filter during the first run")]
+    [DataRow(true, false, DisplayName = "deletion during a manual refresh")]
+    [DataRow(true, true, DisplayName = "a row leaving the filter during a manual refresh")]
+    public async Task ChangeDuringRunInFlightIsJudgedAfterItPublishes(bool manualRefresh, bool leavesFilter)
+    {
+        var collection = System.Reflection.DispatchProxy.Create<IBsyncCollection<Note>, HeldCollection>();
+        var fake = (HeldCollection)collection;
+        await using var query = new BsyncLiveQuery<Note>(collection, new BsyncQuery<Note> { Where = n => n.Title.StartsWith('a') });
+        Task run;
+        if (manualRefresh)
+        {
+            await query.StartAsync();
+            Assert.IsEmpty(query.Results);
+            fake.Documents["d"] = new Note { Id = "d", Title = "apple" }; // arrives unannounced, as after an unknown change
+            fake.HoldNextQuery();
+            run = query.RefreshAsync();
+        }
+        else
+        {
+            fake.Documents["d"] = new Note { Id = "d", Title = "apple" };
+            fake.HoldNextQuery();
+            run = query.StartAsync();
+        }
+
+        // The run has read d; d changes and the change is announced before the run publishes.
+        await fake.Captured.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        if (leavesFilter)
+        {
+            fake.Documents["d"] = new Note { Id = "d", Title = "banana" };
+        }
+        else
+        {
+            fake.Documents.TryRemove("d", out _);
+        }
+
+        fake.Notify!(new BsyncChange(BsyncChangeKind.Remote, ["d"]));
+        await Task.WhenAny(fake.Probed.Task, Task.Delay(300)); // before the fix the change was judged (and dropped) here
+        fake.Release.SetResult();
+        await run;
+        for (var attempt = 0; attempt < 200 && query.Results.Count > 0; attempt++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.IsEmpty(query.Results, $"runs={query.Runs}");
+    }
+
+    /// <summary>A collection whose next query reads its documents at once and returns them only when released.</summary>
+    public class HeldCollection : System.Reflection.DispatchProxy
+    {
+        private bool _hold;
+
+        public System.Collections.Concurrent.ConcurrentDictionary<string, Note> Documents { get; } = new(StringComparer.Ordinal);
+
+        public TaskCompletionSource Captured { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource Probed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Action<BsyncChange>? Notify { get; private set; }
+
+        public void HoldNextQuery() => _hold = true;
+
+        protected override object? Invoke(System.Reflection.MethodInfo? targetMethod, object?[]? args)
+        {
+            switch (targetMethod!.Name)
+            {
+                case nameof(IBsyncCollection<Note>.Subscribe) when args![0] is Action<BsyncChange> onChanged:
+                    Notify = onChanged;
+                    return new BsyncUnsubscriber(() => Notify = null);
+                case nameof(IBsyncCollection<Note>.QueryAsync):
+                    var query = (BsyncQuery<Note>?)args![0] ?? new BsyncQuery<Note>();
+                    IReadOnlyList<Note> snapshot = query.Apply(Documents.Values.Select(NoteJson.Clone));
+                    if (!_hold)
+                    {
+                        return Task.FromResult(snapshot);
+                    }
+
+                    _hold = false;
+                    Captured.TrySetResult();
+                    return Release.Task.ContinueWith(_ => snapshot, TaskScheduler.Default);
+                case nameof(IBsyncCollection<Note>.GetAsync):
+                    Probed.TrySetResult();
+                    return Task.FromResult(Documents.TryGetValue((string)args![0]!, out var document) ? NoteJson.Clone(document) : null);
+                default:
+                    throw new NotSupportedException(targetMethod.Name);
+            }
+        }
+    }
 }

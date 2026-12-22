@@ -7,7 +7,9 @@ namespace Bit.Bsync;
 /// shows, or a changed document that now matches its filter or index range (checked by reading just the changed
 /// documents), or a change whose records are unknown. With <see cref="BsyncQuery{TDocument}.Skip"/> any change re-runs it:
 /// a document skipped before the page that is deleted or stops matching shifts the page. A burst of changes while a
-/// re-run is under way leads to one more.
+/// re-run is under way leads to one more. A change is judged against published results only: while a run (the first, a
+/// <see cref="RefreshAsync"/> or a re-run) is in flight, it may have read a document before the change, so the change waits
+/// for that run to publish and then re-runs the query if the published results show the document.
 /// </summary>
 /// <typeparam name="TDocument">The synchronized entity type.</typeparam>
 /// <example>
@@ -178,8 +180,7 @@ public sealed class BsyncLiveQuery<TDocument> : IAsyncDisposable
             ids.UnionWith(change.Ids);
         }
 
-        var shown = _shown;
-        if (ids.Overlaps(shown) || ids.Count > MaxProbe)
+        if (ids.Count > MaxProbe)
         {
             return true;
         }
@@ -191,16 +192,32 @@ public sealed class BsyncLiveQuery<TDocument> : IAsyncDisposable
             return true;
         }
 
-        // A document not shown matters only if it now matches the filter or index range (it may enter the page).
-        foreach (var id in ids)
+        // Judged against published results: a run in flight may have read a changed document before this change, and
+        // publishes it only afterwards. The gate waits for it, so the shown ids include what it read; a run that starts
+        // after this evaluation reads the change itself.
+        await _gate.WaitAsync().ConfigureAwait(false);
+        try
         {
-            if (await _collection.GetAsync(id).ConfigureAwait(false) is { } document && _query.Matches(document))
+            if (ids.Overlaps(_shown))
             {
                 return true;
             }
-        }
 
-        return false;
+            // A document not shown matters only if it now matches the filter or index range (it may enter the page).
+            foreach (var id in ids)
+            {
+                if (await _collection.GetAsync(id).ConfigureAwait(false) is { } document && _query.Matches(document))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+        finally
+        {
+            _gate.Release();
+        }
     }
 
     /// <inheritdoc />

@@ -774,6 +774,8 @@ public sealed class BsyncBlazeDbLocalStore<TDocument> : IBsyncReplicaStore<TDocu
             ConflictEarlier = record.Conflict is { Earlier.Count: > 0 } earlier ? $"[{string.Join(',', earlier.Earlier.Select(Json))}]" : null,
             GroupId = record.Group?.Id,
             GroupMembers = record.Group is { } group ? JsonSerializer.Serialize(group.Members.ToArray(), BsyncBlazeDbJson.Default.StringArray) : null,
+            SentGeneration = record.SentGeneration,
+            ConfirmedRevision = record.ConfirmedRevision,
         };
     }
 
@@ -812,6 +814,8 @@ public sealed class BsyncBlazeDbLocalStore<TDocument> : IBsyncReplicaStore<TDocu
                     Earlier = row.ConflictEarlier is null ? [] : DeserializeAll(row.ConflictEarlier),
                 },
             Group = row.GroupId is null ? null : new BsyncGroup(row.GroupId, JsonSerializer.Deserialize(row.GroupMembers ?? "[]", BsyncBlazeDbJson.Default.StringArray)!),
+            SentGeneration = row.SentGeneration,
+            ConfirmedRevision = row.ConfirmedRevision,
         };
     }
 

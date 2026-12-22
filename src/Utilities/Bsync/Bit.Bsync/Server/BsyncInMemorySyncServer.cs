@@ -41,6 +41,7 @@ public sealed class BsyncInMemorySyncServer<TDocument> : IBsyncAuthority<TDocume
     private readonly Dictionary<string, Receipt> _receipts = new(StringComparer.Ordinal);
     private readonly Func<TDocument, TDocument> _clone;
     private readonly Func<TDocument, string> _fingerprint;
+    private readonly System.Text.Json.Serialization.Metadata.JsonTypeInfo<TDocument>? _documentType;
     private readonly IBsyncPhysicalClock _physical;
     private readonly BsyncInMemorySyncServerOptions<TDocument> _options;
     private readonly object _gate = new();
@@ -99,6 +100,11 @@ public sealed class BsyncInMemorySyncServer<TDocument> : IBsyncAuthority<TDocume
         _principalKey = options.PrincipalKey ?? (options.Rules is not null ? static caller => caller.Bucket : null);
         _clone = options.Cloner;
         _fingerprint = options.Fingerprint;
+
+        // Operation fingerprints hash canonical JSON (protocol §4). The metadata comes from the JSON fingerprint or cloner
+        // when the options use them; otherwise the application's fingerprint text stands in for it.
+        _documentType = (options.Fingerprint.Target as BsyncJsonFingerprint<TDocument>)?.TypeInfo
+            ?? (options.Cloner.Target as BsyncJsonCloner<TDocument>)?.TypeInfo;
         _physical = options.PhysicalClock ?? BsyncSystemPhysicalClock.Instance;
         _publisherClock = new BsyncHybridLogicalClock("server", _physical);
         if (options.VersionFloor is { } floor)
@@ -951,34 +957,12 @@ public sealed class BsyncInMemorySyncServer<TDocument> : IBsyncAuthority<TDocume
         return BsyncPushOutcome<TDocument>.Accepted(operation.OperationId, version, _clone(stored));
     }
 
-    private string Fingerprint(BsyncPushOperation<TDocument> operation)
-    {
-        // Same digest as hashing the concatenated text, without building it (D9).
-        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        Append(hash, string.Create(CultureInfo.InvariantCulture, $"{operation.DocumentId.Length}:{operation.DocumentId}|{operation.BaseVersion}|{operation.Group}|{operation.GroupSize}|"));
-        if (_fingerprint.Target is BsyncJsonFingerprint<TDocument> json)
-        {
-            json.AppendTo(hash, operation.Document);
-        }
-        else
-        {
-            Append(hash, _fingerprint(operation.Document));
-        }
-        return Convert.ToHexString(hash.GetHashAndReset());
-
-        static void Append(IncrementalHash hash, string text)
-        {
-            var rented = System.Buffers.ArrayPool<byte>.Shared.Rent(Encoding.UTF8.GetMaxByteCount(text.Length));
-            try
-            {
-                hash.AppendData(rented, 0, Encoding.UTF8.GetBytes(text, rented));
-            }
-            finally
-            {
-                System.Buffers.ArrayPool<byte>.Shared.Return(rented);
-            }
-        }
-    }
+    // Over the document as received (the canonical JSON the replica sent over HTTP), otherwise over the canonical JSON of the
+    // server's serialization, or the application's fingerprint text when the server has no JSON metadata (protocol §4).
+    private string Fingerprint(BsyncPushOperation<TDocument> operation) =>
+        _documentType is { } documentType
+            ? BsyncOperationFingerprint.Compute(operation, documentType)
+            : BsyncOperationFingerprint.Compute(operation, operation.ReceivedDocument is null ? _fingerprint(operation.Document) : string.Empty);
 
     /// <summary>
     /// Removes tombstones with a version at or below <paramref name="throughVersion"/> and raises the retention

@@ -119,6 +119,26 @@ public sealed class BsyncHybridLogicalClock
     /// <summary>Identifies this clock's node; used as the final tie-breaker in timestamp ordering.</summary>
     public string Node { get; }
 
+    /// <summary>
+    /// The stable id of the replica this clock stamps writes for, when <see cref="Node"/> is unique to one engine instance
+    /// (<see cref="ForInstance"/>); <see langword="null"/> when the node is the replica's id itself. Sent to the server as
+    /// the replica's identity, which must not change from one session to the next.
+    /// </summary>
+    internal string? Replica { get; private init; }
+
+    /// <summary>
+    /// A clock for one engine instance of the replica with node id <paramref name="replicaNode"/>: its node is the replica's
+    /// with a random suffix, so two engines writing to the same replica at once (tabs, processes) never issue the same
+    /// timestamp, and a timestamp identifies one write. When the suffix does not fit, the node stays the replica's.
+    /// </summary>
+    internal static BsyncHybridLogicalClock ForInstance(string replicaNode)
+    {
+        var node = BsyncHlcTimestamp.IsValidNode(replicaNode) && replicaNode.Length + 9 <= BsyncHlcTimestamp.MaxNodeLength
+            ? $"{replicaNode}.{System.Security.Cryptography.RandomNumberGenerator.GetHexString(8, lowercase: true)}"
+            : replicaNode;
+        return new BsyncHybridLogicalClock(node) { Replica = replicaNode };
+    }
+
     /// <summary>The most recent state of the clock (the greatest timestamp issued or observed so far).</summary>
     public BsyncHlcTimestamp Last
     {

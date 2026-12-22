@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 
 namespace Bit.Bsync;
 
@@ -18,8 +18,12 @@ namespace Bit.Bsync;
 /// revoked at or below it was revoked before the snapshot read anything, so the replica never got that document: a later
 /// page of the snapshot skips it instead of asking for a removal (or a resnapshot, which would meet the same row again).
 /// Once the version passes the mark the suffix is dropped.</para>
+/// <para><see cref="Issued"/> tells a position parsed from a checkpoint the authority issued from the start of the feed
+/// (<see cref="BsyncCheckpoint.Start"/>, which parses to <see langword="default"/>). An issued <c>0</c> (a pull that found the
+/// feed empty) still covers only what existed then: a replica holding it may hold documents it wrote itself afterwards, so a
+/// purge past it must expire it like any other position.</para>
 /// </remarks>
-internal readonly record struct BsyncFeedPosition(long Version, long Floor = 0, bool Leaving = false, long Snapshot = 0)
+internal readonly record struct BsyncFeedPosition(long Version, long Floor = 0, bool Leaving = false, long Snapshot = 0, bool Issued = false)
 {
     /// <summary>
     /// Whether a membership row revoked at <paramref name="version"/> may name a document the replica holds: false on the
@@ -27,8 +31,11 @@ internal readonly record struct BsyncFeedPosition(long Version, long Floor = 0, 
     /// </summary>
     public bool MayHold(long version) => Version > 0 && version > Snapshot;
 
-    /// <summary>Whether the authority purged tombstones this position may still need (reason <c>expired</c>).</summary>
-    public bool IsBehind(long purgedThrough) => (Version > 0 || Floor > 0) && purgedThrough > Math.Max(Version, Floor);
+    /// <summary>
+    /// Whether the authority purged tombstones this position may still need (reason <c>expired</c>). A pull from the start
+    /// needs none; an issued position needs every tombstone above its version and floor, including when both are zero.
+    /// </summary>
+    public bool IsBehind(long purgedThrough) => Issued && purgedThrough > Math.Max(Version, Floor);
 
     /// <summary>Throws <see cref="BsyncResetRequiredException"/> (<c>expired</c>) when <see cref="IsBehind"/>.</summary>
     public void CheckHorizon(long purgedThrough)
@@ -110,7 +117,7 @@ internal readonly record struct BsyncFeedPosition(long Version, long Floor = 0, 
             return false;
         }
 
-        position = new(version, floor, leaving, snapshot);
+        position = new(version, floor, leaving, snapshot, Issued: true);
         return true;
     }
 }

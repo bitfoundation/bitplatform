@@ -5,7 +5,8 @@ namespace Bit.Bsync;
 /// <summary>
 /// Merges conflicting edits field by field (<see cref="BsyncThreeWayMerge"/>). Changes to different fields are combined
 /// and pushed; if both sides changed the same field, or one deleted what the other changed, or the common ancestor
-/// is unknown, the decision goes to <paramref name="fallback"/> (by default <see cref="BsyncDeferConflictHandler{TDocument}"/>,
+/// is unknown, or a counter changed on both sides while the local change may already be applied
+/// (<see cref="BsyncConflictContext{TDocument}.MayAlreadyBeApplied"/>), the decision goes to <paramref name="fallback"/> (by default <see cref="BsyncDeferConflictHandler{TDocument}"/>,
 /// which keeps the conflict for the user). Deterministic and free of side effects.
 /// </summary>
 /// <typeparam name="TDocument">The synchronized entity type.</typeparam>
@@ -27,7 +28,14 @@ public sealed class BsyncThreeWayMergeConflictHandler<TDocument>(JsonTypeInfo<TD
             return _fallback.Resolve(context);
         }
 
-        var result = BsyncThreeWayMerge.Merge(context.AssumedMaster, context.Fork, context.RealMaster, _typeInfo, options ?? BsyncThreeWayMergeOptions.Default);
+        // A counter changed on both sides goes to the fallback when the server may already hold the local increment.
+        var rules = options ?? BsyncThreeWayMergeOptions.Default;
+        if (context.MayAlreadyBeApplied && rules.Counters.Count > 0)
+        {
+            rules = rules with { CountersMayBeApplied = true };
+        }
+
+        var result = BsyncThreeWayMerge.Merge(context.AssumedMaster, context.Fork, context.RealMaster, _typeInfo, rules);
         if (!result.IsClean)
         {
             return _fallback.Resolve(context);

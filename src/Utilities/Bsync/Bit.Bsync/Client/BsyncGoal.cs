@@ -6,7 +6,11 @@
 /// </summary>
 /// <param name="CaughtUp">A pull that started after the wait began has read everything the server had.</param>
 /// <param name="AllPendingAccepted">No local change is waiting to be uploaded (parked rejections and kept conflicts do not count; see the result).</param>
-/// <param name="Documents">Local revisions that must be accepted by the server: a revision counts as accepted once the record is clean at that revision or a later one.</param>
+/// <param name="Documents">
+/// Local revisions that must be accepted by the server: a revision counts as accepted once the server accepted an upload of
+/// it or of a later revision (<see cref="BsyncRecord{TDocument}.ConfirmedRevision"/>). A revert, or a conflict settled with the
+/// server's state, does not count.
+/// </param>
 public sealed record BsyncGoal(bool CaughtUp = false, bool AllPendingAccepted = false, IReadOnlyList<BsyncDocumentRevision>? Documents = null)
 {
     /// <summary>Profile: the replica has the server's latest state (a refresh before showing data).</summary>

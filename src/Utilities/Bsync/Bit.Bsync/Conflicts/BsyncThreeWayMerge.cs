@@ -134,6 +134,13 @@ public static class BsyncThreeWayMerge
 
         if (options.Counters.Contains(path) && AsNumber(@base) is { } baseCount && AsNumber(local) is { } localCount && AsNumber(server) is { } serverCount)
         {
+            if (options.CountersMayBeApplied)
+            {
+                // The server's value may already include the local increment: whether to add it is not known.
+                conflicts.Add(path);
+                return server;
+            }
+
             return new Slot(true, JsonValue.Create(serverCount + (localCount - baseCount)));
         }
 

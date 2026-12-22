@@ -60,9 +60,10 @@ public sealed class BsyncOptions<TDocument>
 
     /// <summary>
     /// Brings a document stored by an older version of the app to the current shape (C5), applied lazily: to every
-    /// document the engine returns from the store and to every pending document before it is pushed.
+    /// document the engine returns from the store (records, conflict and rejection lists included), to every pending document
+    /// before it is pushed, and to the three sides a conflict handler compares (so they match what the editor saw).
     /// <see cref="BsyncEngine{TDocument}.UpgradeStoredAsync"/> rewrites the store in pages. It must be pure and idempotent
-    /// (an upgraded document passes through unchanged); read members the new type dropped from a
+    /// (an upgraded document passes through unchanged) and keep the sync members (id, timestamp, deletion flag); read members the new type dropped from a
     /// <c>[JsonExtensionData]</c> bag with <c>BsyncDocumentUpgrade.TryTake</c>. Default: none.
     /// </summary>
     public Func<TDocument, TDocument>? Upgrade { get; init; }

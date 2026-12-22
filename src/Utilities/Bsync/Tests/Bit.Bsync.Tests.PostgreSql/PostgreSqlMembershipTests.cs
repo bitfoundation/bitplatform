@@ -86,7 +86,7 @@ public sealed class PostgreSqlMembershipTests(TestContext output)
         var note = new Note { Id = "n1", Title = "kept", Body = "alice", UpdatedAt = new BsyncHlcTimestamp(BsyncSystemPhysicalClock.Instance.NowMilliseconds(), 0, "n") };
         var json = JsonSerializer.Serialize(note, NoteJsonContext.Default.Note);
         var fingerprint = (string)typeof(BsyncPostgreSqlSyncAuthority<Note>)
-            .GetMethod("Fingerprint", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
+            .GetMethod("LegacyFingerprint", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
             .Invoke(null, [new BsyncPushOperation<Note>("o1", "n1", null, note), json])!;
         await ExecuteAsync(
             """

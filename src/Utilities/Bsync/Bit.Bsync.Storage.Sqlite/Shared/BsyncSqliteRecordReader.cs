@@ -61,6 +61,8 @@ internal static class BsyncSqliteRecordReader
             Group = NullableString(21) is { } groupId
                 ? new BsyncGroup(groupId, JsonSerializer.Deserialize(reader.GetString(22), BsyncSqliteJson.Default.StringArray)!)
                 : null,
+            SentGeneration = NullableInt64(28),
+            ConfirmedRevision = NullableInt64(29),
         };
     }
 }

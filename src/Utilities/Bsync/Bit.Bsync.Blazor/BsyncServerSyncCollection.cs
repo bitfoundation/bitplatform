@@ -1,4 +1,5 @@
 ﻿using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 
 namespace Bit.Bsync;
 
@@ -9,10 +10,14 @@ namespace Bit.Bsync;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Register it per circuit or request (scoped). A write uses as its base the version this instance last read
-/// for the document; a document it has not read is written as new, so it can never silently overwrite a
-/// version the user did not see. A conflict returns <see cref="BsyncConfirmation.Conflict"/>; reading again
-/// picks up the new version.
+/// Register it per circuit or request (scoped). A write of a document instance this collection returned
+/// (<see cref="GetAsync"/>, <see cref="QueryAsync"/>, or a successful save of that instance) uses as its base the version
+/// that instance was read at, whatever was read since: an editor opened on an older version gets
+/// <see cref="BsyncConfirmation.Conflict"/> instead of overwriting a newer one. Any other instance (a copy, a new object)
+/// uses the version this collection last returned for the id, and a document it never returned is written as new, so a
+/// write never silently overwrites a version the user did not see. Counting returns no documents and changes no base.
+/// A conflict returns <see cref="BsyncConfirmation.Conflict"/> and unbinds the saved instance: reading the document again
+/// picks up the new version, also as the base of a retry of that instance.
 /// </para>
 /// <para>
 /// A query in the default order (by id, no <see cref="BsyncQuery{TDocument}.Order"/> or index) reads the authority's
@@ -37,6 +42,8 @@ public sealed class BsyncServerSyncCollection<TDocument> : IBsyncCollection<TDoc
     private readonly Func<TDocument, TDocument> _clone;
     private readonly IBsyncCommitNotifier? _notifier;
     private readonly ConcurrentDictionary<string, long> _versions = new(StringComparer.Ordinal);
+    // The version each returned instance was read at: an editor's instance keeps its own base (by reference).
+    private readonly ConditionalWeakTable<TDocument, StrongBox<long>> _seen = [];
     private readonly List<Action<BsyncChange>> _subscribers = [];
     private readonly HashSet<string> _burst = new(StringComparer.Ordinal);
     private bool _burstUnknown;
@@ -100,7 +107,7 @@ public sealed class BsyncServerSyncCollection<TDocument> : IBsyncCollection<TDoc
         }
 
         _versions[id] = stored.Version;
-        return stored.Document.Deleted ? null : stored.Document;
+        return stored.Document.Deleted ? null : Returned(stored);
     }
 
     /// <inheritdoc />
@@ -120,9 +127,9 @@ public sealed class BsyncServerSyncCollection<TDocument> : IBsyncCollection<TDoc
         BsyncQueries.Validate(query);
         var matches = new List<TDocument>(Math.Min(query.Limit, 500));
         var skipped = 0;
-        await foreach (var document in WalkAsync(cancellationToken).ConfigureAwait(false))
+        await foreach (var stored in WalkAsync(cancellationToken).ConfigureAwait(false))
         {
-            if (!query.Matches(document))
+            if (!query.Matches(stored.Document))
             {
                 continue;
             }
@@ -133,7 +140,7 @@ public sealed class BsyncServerSyncCollection<TDocument> : IBsyncCollection<TDoc
                 continue;
             }
 
-            matches.Add(document);
+            matches.Add(Returned(stored));
             if (matches.Count == query.Limit)
             {
                 break;
@@ -144,15 +151,18 @@ public sealed class BsyncServerSyncCollection<TDocument> : IBsyncCollection<TDoc
     }
 
     /// <inheritdoc />
-    /// <remarks>Streams through the scope once without keeping it (P12, P15), so it has no scan limit.</remarks>
+    /// <remarks>
+    /// Streams through the scope once without keeping it (P12, P15), so it has no scan limit. It returns no documents, so it
+    /// changes the base of no later write.
+    /// </remarks>
     public async Task<int> CountAsync(BsyncQuery<TDocument>? query = null, CancellationToken cancellationToken = default)
     {
         query ??= new BsyncQuery<TDocument>();
         BsyncQueries.Validate(query);
         var count = 0;
-        await foreach (var document in WalkAsync(cancellationToken).ConfigureAwait(false))
+        await foreach (var stored in WalkAsync(cancellationToken).ConfigureAwait(false))
         {
-            if (query.Matches(document))
+            if (query.Matches(stored.Document))
             {
                 count++;
             }
@@ -161,8 +171,11 @@ public sealed class BsyncServerSyncCollection<TDocument> : IBsyncCollection<TDoc
         return count;
     }
 
-    /// <summary>The scope's documents in id order, read from the authority one page at a time.</summary>
-    private async IAsyncEnumerable<TDocument> WalkAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+    /// <summary>
+    /// The scope's documents in id order, read from the authority one page at a time. Only the documents a caller returns
+    /// become write bases (<see cref="Returned"/>).
+    /// </summary>
+    private async IAsyncEnumerable<BsyncStoredDocument<TDocument>> WalkAsync([EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var context = await ContextAsync(cancellationToken).ConfigureAwait(false);
         string? after = null;
@@ -171,8 +184,7 @@ public sealed class BsyncServerSyncCollection<TDocument> : IBsyncCollection<TDoc
             var page = await _reader.ListAsync(context, 500, after, cancellationToken).ConfigureAwait(false);
             foreach (var stored in page)
             {
-                _versions[stored.Document.Id] = stored.Version;
-                yield return stored.Document;
+                yield return stored;
             }
 
             if (page.Count == 0)
@@ -192,23 +204,23 @@ public sealed class BsyncServerSyncCollection<TDocument> : IBsyncCollection<TDoc
     {
         BsyncQueries.Validate(query);
         var keep = query.Skip + query.Limit;
-        Comparison<(BsyncIndexCursor? Cursor, TDocument Document)> order = query.Index is { } index
+        Comparison<(BsyncIndexCursor? Cursor, BsyncStoredDocument<TDocument> Stored)> order = query.Index is { } index
             ? (a, b) => index.Compare(a.Cursor!.Value, b.Cursor!.Value)
             : query.Order is { } custom
-                ? (a, b) => custom(a.Document, b.Document) is var result && result != 0 ? result : string.CompareOrdinal(a.Document.Id, b.Document.Id)
-                : (a, b) => string.CompareOrdinal(a.Document.Id, b.Document.Id);
+                ? (a, b) => custom(a.Stored.Document, b.Stored.Document) is var result && result != 0 ? result : string.CompareOrdinal(a.Stored.Document.Id, b.Stored.Document.Id)
+                : (a, b) => string.CompareOrdinal(a.Stored.Document.Id, b.Stored.Document.Id);
 
         // A max-heap: the root is the worst document kept, replaced when a better one arrives.
-        var heap = new PriorityQueue<(BsyncIndexCursor? Cursor, TDocument Document), (BsyncIndexCursor? Cursor, TDocument Document)>(
-            keep + 1, Comparer<(BsyncIndexCursor? Cursor, TDocument Document)>.Create((a, b) => order(b, a)));
-        await foreach (var document in WalkAsync(cancellationToken).ConfigureAwait(false))
+        var heap = new PriorityQueue<(BsyncIndexCursor? Cursor, BsyncStoredDocument<TDocument> Stored), (BsyncIndexCursor? Cursor, BsyncStoredDocument<TDocument> Stored)>(
+            keep + 1, Comparer<(BsyncIndexCursor? Cursor, BsyncStoredDocument<TDocument> Stored)>.Create((a, b) => order(b, a)));
+        await foreach (var stored in WalkAsync(cancellationToken).ConfigureAwait(false))
         {
-            if (!query.Matches(document))
+            if (!query.Matches(stored.Document))
             {
                 continue;
             }
 
-            var entry = (query.Index is { } range ? BsyncLocalStoreIndexing.CursorOf(range, document) : (BsyncIndexCursor?)null, document);
+            var entry = (query.Index is { } range ? BsyncLocalStoreIndexing.CursorOf(range, stored.Document) : (BsyncIndexCursor?)null, stored);
             if (heap.Count < keep)
             {
                 heap.Enqueue(entry, entry);
@@ -219,14 +231,14 @@ public sealed class BsyncServerSyncCollection<TDocument> : IBsyncCollection<TDoc
             }
         }
 
-        var best = new List<(BsyncIndexCursor? Cursor, TDocument Document)>(heap.Count);
+        var best = new List<(BsyncIndexCursor? Cursor, BsyncStoredDocument<TDocument> Stored)>(heap.Count);
         while (heap.TryDequeue(out var entry, out _))
         {
             best.Add(entry);
         }
 
         best.Reverse(); // dequeued worst-first
-        return [.. best.Skip(query.Skip).Select(e => e.Document)];
+        return [.. best.Skip(query.Skip).Select(e => Returned(e.Stored))];
     }
 
     /// <inheritdoc />
@@ -236,12 +248,12 @@ public sealed class BsyncServerSyncCollection<TDocument> : IBsyncCollection<TDoc
         BsyncIds.Validate(document.Id, nameof(document));
         var copy = _clone(document);
         copy.UpdatedAt = _clock.Now();
-        return await PushAsync(copy, _versions.TryGetValue(copy.Id, out var version) ? version : null, cancellationToken).ConfigureAwait(false);
+        return await PushAsync(copy, BaseOf(document), document, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
     /// <remarks>
-    /// Each document is based on the version this instance last read, as with <see cref="SaveAsync"/>. If any of them
+    /// Each document is based on the version it was read at, as with <see cref="SaveAsync"/>. If any of them
     /// conflicts or is refused, none is written: that document reports its own result and the others report
     /// <see cref="BsyncConfirmation.Conflict"/> with a message naming the group.
     /// </remarks>
@@ -259,7 +271,7 @@ public sealed class BsyncServerSyncCollection<TDocument> : IBsyncCollection<TDoc
             BsyncIds.Validate(document.Id, nameof(documents));
             var copy = _clone(document);
             copy.UpdatedAt = _clock.Now();
-            return new BsyncPushOperation<TDocument>(Guid.CreateVersion7().ToString("N"), copy.Id, _versions.TryGetValue(copy.Id, out var version) ? version : null, copy)
+            return new BsyncPushOperation<TDocument>(Guid.CreateVersion7().ToString("N"), copy.Id, BaseOf(document), copy)
             {
                 Group = group,
                 GroupSize = documents.Count,
@@ -267,7 +279,7 @@ public sealed class BsyncServerSyncCollection<TDocument> : IBsyncCollection<TDoc
         }).ToList();
         var context = await ContextAsync(cancellationToken).ConfigureAwait(false);
         var outcomes = (await _authority.PushAsync(context, new BsyncPushRequest<TDocument>(operations), cancellationToken).ConfigureAwait(false)).Outcomes;
-        return [.. operations.Zip(outcomes).Select(pair => Result(pair.First.DocumentId, pair.Second))];
+        return [.. documents.Zip(outcomes).Select(pair => Result(pair.First.Id, pair.Second, pair.First))];
     }
 
     /// <inheritdoc />
@@ -286,7 +298,7 @@ public sealed class BsyncServerSyncCollection<TDocument> : IBsyncCollection<TDoc
 
         // Base on the version the user saw; fall back to the one just read only if this instance never read it.
         var baseVersion = _versions.TryGetValue(id, out var seen) ? seen : stored.Version;
-        return await PushAsync(tombstone, baseVersion, cancellationToken).ConfigureAwait(false);
+        return await PushAsync(tombstone, baseVersion, source: null, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -372,23 +384,53 @@ public sealed class BsyncServerSyncCollection<TDocument> : IBsyncCollection<TDoc
         }
     }
 
-    private async Task<BsyncWriteResult> PushAsync(TDocument document, long? baseVersion, CancellationToken cancellationToken)
+    /// <summary>Records the version of a document about to be returned, for the id and for the returned instance.</summary>
+    private TDocument Returned(BsyncStoredDocument<TDocument> stored)
+    {
+        _versions[stored.Document.Id] = stored.Version;
+        _seen.AddOrUpdate(stored.Document, new StrongBox<long>(stored.Version));
+        return stored.Document;
+    }
+
+    /// <summary>
+    /// The base of a write of <paramref name="document"/>: the version that instance was returned at, else the version
+    /// last returned for its id, else none (written as new).
+    /// </summary>
+    private long? BaseOf(TDocument document) =>
+        _seen.TryGetValue(document, out var seen) ? seen.Value
+        : _versions.TryGetValue(document.Id, out var version) ? version
+        : null;
+
+    // source: the caller's instance, which takes the accepted version as the base of its next save.
+    private async Task<BsyncWriteResult> PushAsync(TDocument document, long? baseVersion, TDocument? source, CancellationToken cancellationToken)
     {
         var context = await ContextAsync(cancellationToken).ConfigureAwait(false);
         var operation = new BsyncPushOperation<TDocument>(Guid.CreateVersion7().ToString("N"), document.Id, baseVersion, document);
         var outcome = (await _authority.PushAsync(context, new BsyncPushRequest<TDocument>([operation]), cancellationToken).ConfigureAwait(false)).Outcomes[0];
-        return Result(document.Id, outcome);
+        return Result(document.Id, outcome, source);
     }
 
-    private BsyncWriteResult Result(string id, BsyncPushOutcome<TDocument> outcome)
+    private BsyncWriteResult Result(string id, BsyncPushOutcome<TDocument> outcome, TDocument? source)
     {
         switch (outcome.Kind)
         {
             case BsyncPushOutcomeKind.Accepted:
                 _versions[id] = outcome.Version!.Value;
+                if (source is not null)
+                {
+                    _seen.AddOrUpdate(source, new StrongBox<long>(outcome.Version!.Value));
+                }
+
                 return new BsyncWriteResult(id, BsyncConfirmation.AcceptedByServer);
             case BsyncPushOutcomeKind.Conflict:
+                // The conflict was reported for this instance: saving it again is based on the next read of the id (a
+                // retry after reloading), and without one it is written as new, which conflicts again.
                 _versions.TryRemove(id, out _);
+                if (source is not null)
+                {
+                    _seen.Remove(source);
+                }
+
                 return new BsyncWriteResult(id, BsyncConfirmation.Conflict, "The document was changed by someone else. Reload it and try again.");
             case BsyncPushOutcomeKind.RetryLater when outcome.ErrorCode == BsyncPushErrorCodes.GroupAborted:
                 return new BsyncWriteResult(id, BsyncConfirmation.Conflict, "Not saved: another document of the same group could not be saved.");

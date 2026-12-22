@@ -30,7 +30,7 @@ sealed class Bit.Bsync.BsyncBsqliteLocalStore<TDocument> : Bit.Bsync.IBsyncLocal
   System.Threading.Tasks.Task<System.Int32> PurgeAsync(System.Collections.Generic.IReadOnlyList<System.String> ids, System.Int64 generation, System.Threading.CancellationToken cancellationToken = default)
   System.Threading.Tasks.Task<System.Int32> PurgeTombstonesAsync(System.Int64 throughVersion, System.Int64 generation, System.Threading.CancellationToken cancellationToken = default)
   System.Threading.Tasks.ValueTask DisposeAsync()
-  const System.Int32 SchemaVersion = 6
+  const System.Int32 SchemaVersion = 7
   static System.Threading.Tasks.Task<Bit.Bsync.BsyncBsqliteLocalStore<TDocument>> OpenAsync(Bit.Bsync.BsyncBsqliteLocalStoreOptions options, System.Text.Json.Serialization.Metadata.JsonTypeInfo<TDocument> typeInfo, System.Collections.Generic.IEnumerable<Bit.Bsync.BsyncIndex<TDocument>> indexes, System.Threading.CancellationToken cancellationToken = default)
   static System.Threading.Tasks.Task<Bit.Bsync.BsyncBsqliteLocalStore<TDocument>> OpenAsync(Bit.Bsync.BsyncBsqliteLocalStoreOptions options, System.Text.Json.Serialization.Metadata.JsonTypeInfo<TDocument> typeInfo, System.Threading.CancellationToken cancellationToken = default)
 sealed class Bit.Bsync.BsyncBsqliteOrchestrationStore : Bit.Bsync.IBsyncOrchestrationFeatureStore, Bit.Bsync.IBsyncOrchestrationStore, System.IAsyncDisposable

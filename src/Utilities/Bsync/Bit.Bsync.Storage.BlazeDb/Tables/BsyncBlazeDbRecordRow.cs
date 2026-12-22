@@ -89,6 +89,12 @@ internal sealed partial class BsyncBlazeDbRecordRow
     /// <summary>Undecided local changes of earlier conflicts (<see cref="BsyncConflict{TDocument}.Earlier"/>): a JSON array of documents, or null.</summary>
     [BlazeDbField(34)] public string? ConflictEarlier { get; init; }
 
+    /// <summary><see cref="BsyncRecord{TDocument}.SentGeneration"/>; absent in rows written before it (a pending operation then counts as sent).</summary>
+    [BlazeDbField(35)] public long? SentGeneration { get; init; }
+
+    /// <summary><see cref="BsyncRecord{TDocument}.ConfirmedRevision"/>; absent in rows written before it.</summary>
+    [BlazeDbField(36)] public long? ConfirmedRevision { get; init; }
+
     /// <summary>The collection while the record is pushable (dirty, not rejected), otherwise null: the pending queue.</summary>
     public string? PendingCollection => IsDirty && RejectionCode is null ? Collection : null;
 

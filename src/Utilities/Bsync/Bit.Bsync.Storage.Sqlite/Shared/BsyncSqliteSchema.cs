@@ -13,7 +13,7 @@ namespace Bit.Bsync;
 /// </summary>
 internal static class BsyncSqliteSchema
 {
-    public const int CurrentVersion = 6;
+    public const int CurrentVersion = 7;
 
     public const string DatabaseScope = "";
 
@@ -41,6 +41,9 @@ internal static class BsyncSqliteSchema
 
     /// <summary>The record columns schema 6 added.</summary>
     public const string Version6Columns = "conflict_earlier";
+
+    /// <summary>The record columns schema 7 added.</summary>
+    public const string Version7Columns = "sent_generation, confirmed_revision";
 
     private const string Version1 = """
         CREATE TABLE bs_meta (
@@ -114,6 +117,14 @@ internal static class BsyncSqliteSchema
     // Schema 6: undecided local changes of earlier conflicts of a record (BsyncConflict.Earlier). Additive only.
     private const string MigrationTo6 = """
         ALTER TABLE bs_records ADD COLUMN conflict_earlier TEXT;
+        """;
+
+    // Schema 7: whether a record's unconfirmed change was sent (BsyncRecord.SentGeneration) and the newest accepted local
+    // revision (BsyncRecord.ConfirmedRevision). Additive only: a pending operation stored before has neither and counts as
+    // sent; a record stored before has no confirmed revision until its next accepted upload.
+    private const string MigrationTo7 = """
+        ALTER TABLE bs_records ADD COLUMN sent_generation INTEGER;
+        ALTER TABLE bs_records ADD COLUMN confirmed_revision INTEGER;
         """;
 
     private const string MigrationTo3 = """
@@ -194,6 +205,11 @@ internal static class BsyncSqliteSchema
         if (version < 6)
         {
             await ExecuteAsync(connection, transaction, MigrationTo6, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (version < 7)
+        {
+            await ExecuteAsync(connection, transaction, MigrationTo7, cancellationToken).ConfigureAwait(false);
         }
 
         await SetMetaAsync(connection, transaction, DatabaseScope, SchemaVersionKey, CurrentVersion.ToString(CultureInfo.InvariantCulture), cancellationToken).ConfigureAwait(false);

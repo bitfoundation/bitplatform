@@ -10,9 +10,17 @@ public sealed class BsyncInMemorySyncServerOptions<TDocument>
     public required Func<TDocument, TDocument> Cloner { get; init; }
 
     /// <summary>
-    /// Produces a canonical string for a document, used to detect an operation id reused with a
-    /// different payload (for example <c>BsyncDocumentCloner.JsonFingerprint(context.MyDocument)</c>).
+    /// Produces a canonical string for a document (for example <c>BsyncDocumentCloner.JsonFingerprint(context.MyDocument)</c>),
+    /// used to measure <see cref="MaxDocumentBytes"/> and to tell an unchanged republished document from a changed one.
     /// </summary>
+    /// <remarks>
+    /// Operation receipts (protocol §4) fingerprint the canonical JSON of the document as received: the JSON the replica sent
+    /// when the server is reached over HTTP, otherwise the document serialized with the JSON metadata of
+    /// <c>BsyncDocumentCloner.JsonFingerprint</c> or <c>BsyncDocumentCloner.Json</c>, whichever of this option and
+    /// <see cref="Cloner"/> comes from them. So a change of this function's output does not make the resend of an earlier
+    /// operation look like another request. Only when neither carries JSON metadata does an in-process receipt hash this
+    /// function's text instead.
+    /// </remarks>
     public required Func<TDocument, string> Fingerprint { get; init; }
 
     /// <summary>The physical clock used to validate origin timestamps. Defaults to the system clock.</summary>

@@ -142,6 +142,8 @@ public sealed class SqliteStoreTests : IDisposable
                 DROP TABLE bs_index;
                 ALTER TABLE bs_records DROP COLUMN rejection_arguments;
                 ALTER TABLE bs_records DROP COLUMN conflict_earlier;
+                ALTER TABLE bs_records DROP COLUMN sent_generation;
+                ALTER TABLE bs_records DROP COLUMN confirmed_revision;
                 DELETE FROM bs_meta WHERE collection = '' AND key = 'schema_version';
                 PRAGMA user_version = 3;
                 """;
@@ -168,6 +170,50 @@ public sealed class SqliteStoreTests : IDisposable
         Assert.AreEqual(BsyncSqliteLocalStore<Note>.SchemaVersion, reader.GetInt32(0));
         Assert.AreEqual(2, reader.GetInt64(1)); // both clean records, after their pushes were accepted
         Assert.AreEqual(BsyncSqliteLocalStore<Note>.SchemaVersion.ToString(System.Globalization.CultureInfo.InvariantCulture), reader.GetString(2)); // the version row, mirrored in user_version
+    }
+
+    [TestMethod(DisplayName = "I04 I17: a schema 6 database upgrades in place; an operation stored before counts as sent and is replayed")]
+    public async Task Schema6Upgrades()
+    {
+        var server = InMemorySyncServerRef.Create();
+        var replica = new TestReplica(server, "a", store: await _database.OpenAsync());
+        await replica.Engine.WriteAsync(new Note { Id = "confirmed" });
+        await replica.Engine.SyncAsync();
+        await replica.Engine.WriteAsync(new Note { Id = "in-flight", Title = "once" });
+        replica.Transport.LoseResponses = 1;
+        await Assert.ThrowsExactlyAsync<InjectedFaultException>(() => replica.Engine.PushAsync());
+        BsyncSqliteStorePool.Release(_database.Path);
+
+        // What an earlier 0.6.0 pre-release wrote: no sent mark and no confirmed revision, schema 6.
+        await using (var connection = new SqliteConnection($"Data Source={_database.Path}"))
+        {
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = """
+                ALTER TABLE bs_records DROP COLUMN sent_generation;
+                ALTER TABLE bs_records DROP COLUMN confirmed_revision;
+                UPDATE bs_meta SET value = '6' WHERE collection = '' AND key = 'schema_version';
+                PRAGMA user_version = 6;
+                """;
+            await command.ExecuteNonQueryAsync();
+        }
+
+        BsyncSqliteStorePool.Release(_database.Path);
+        var reopened = new TestReplica(server, "a", store: await _database.OpenAsync());
+        var record = await reopened.RecordAsync("in-flight");
+        Assert.IsNull(record.SentGeneration);
+        Assert.IsNotNull(record.Pending);
+        Assert.IsNull((await reopened.RecordAsync("confirmed")).ConfirmedRevision);
+
+        Assert.IsTrue((await reopened.Engine.SyncAsync()).IsComplete);
+
+        Assert.AreEqual(1, server.Server.Snapshot().Count(n => n.Id == "in-flight"));
+        Assert.AreEqual(1, (await reopened.RecordAsync("in-flight")).ConfirmedRevision);
+        await using var check = new SqliteConnection($"Data Source={_database.Path}");
+        await check.OpenAsync();
+        await using var query = check.CreateCommand();
+        query.CommandText = "PRAGMA user_version";
+        Assert.AreEqual((long)BsyncSqliteLocalStore<Note>.SchemaVersion, await query.ExecuteScalarAsync());
     }
 
     [TestMethod(DisplayName = "I12: the replica id is stable across reopen; a new incarnation changes only the incarnation")]

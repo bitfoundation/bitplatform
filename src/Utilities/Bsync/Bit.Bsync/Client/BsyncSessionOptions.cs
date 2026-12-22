@@ -17,6 +17,12 @@ public sealed record BsyncSessionOptions<TDocument>
     public required Func<TDocument, TDocument> Cloner { get; init; }
 
     /// <summary>
+    /// The collection's JSON metadata, set by <see cref="BsyncClientBuilder"/>: the engine compares documents' contents with
+    /// it to recognize its own writes, whatever <see cref="Cloner"/> is.
+    /// </summary>
+    internal System.Text.Json.Serialization.Metadata.JsonTypeInfo<TDocument>? DocumentType { get; init; }
+
+    /// <summary>
     /// Takes the replication lease for an account, or returns <see langword="null"/> if another instance (tab)
     /// holds it. When not set, this session always replicates. Shutdown joins a callback that ignores cancellation,
     /// disposes any late lease, and does not begin a new run. An already-lost execution lease cannot authorize a run.

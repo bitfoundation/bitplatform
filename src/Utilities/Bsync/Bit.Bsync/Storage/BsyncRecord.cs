@@ -78,6 +78,27 @@ public sealed record BsyncRecord<TDocument>(TDocument Current, TDocument? Base, 
     /// </summary>
     public BsyncGroup? Group { get; init; }
 
+    /// <summary>
+    /// The replica generation (<see cref="BsyncReplicaCursor.Generation"/>) in which an operation of the record's unconfirmed
+    /// change was first sent, or <see langword="null"/> if none was. Set when the engine persists an operation for sending,
+    /// before the request leaves: from then on the server may have applied the change even when no answer came. Kept while
+    /// the change waits, also when its operation is replaced by a new one (a dependency group changed or was released) and
+    /// across later local edits, and cleared when the change settles (accepted, reverted, decided after a conflict, answered
+    /// <see cref="BsyncPushErrorCodes.BaseExpired"/>, or retried after <see cref="BsyncPushErrorCodes.OutcomeUnknown"/>). The
+    /// engine tells a conflict handler from it whether the change may already be applied
+    /// (<see cref="BsyncConflictContext{TDocument}.MayAlreadyBeApplied"/>), and does not resend a create sent before the
+    /// server's history moved on (<see cref="BsyncPushErrorCodes.OutcomeUnknown"/>). A store persists it as it is; records
+    /// stored without it read it as <see langword="null"/>, and their pending operation then counts as sent.
+    /// </summary>
+    public long? SentGeneration { get; init; }
+
+    /// <summary>
+    /// The newest <see cref="LocalRevision"/> the server accepted (an upload of it settled as accepted), or
+    /// <see langword="null"/> if none was accepted since the record was stored. A revert or a conflict settled with the
+    /// server's state leaves it unchanged: a revision reached that way was never accepted.
+    /// </summary>
+    public long? ConfirmedRevision { get; init; }
+
     /// <summary>Whether the record is waiting to be pushed (dirty and not rejected).</summary>
     public bool IsPushable => IsDirty && Rejection is null;
 

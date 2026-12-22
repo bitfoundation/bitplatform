@@ -139,6 +139,50 @@ public sealed class RecoveryTests(TestContext output) : IDisposable
         Assert.IsTrue(fresh.Clock.Now() > export.Max(r => r.Current.UpdatedAt));
     }
 
+    [TestMethod(DisplayName = "I02 I10: reverting imported work returns to the newer server state the destination already held, not the older imported base")]
+    public async Task RevertingImportedWorkKeepsTheNewerDestinationState()
+    {
+        var server = InMemorySyncServerRef.Create();
+        var source = new TestReplica(server, "source");
+        var target = new TestReplica(server, "target");
+        await source.Engine.WriteAsync(new Note { Id = "d", Title = "v1" });
+        await source.Engine.SyncAsync();
+        await source.Engine.WriteAsync(new Note { Id = "d", Title = "local draft" });
+        var exported = await source.Engine.ExportLocalChangesAsync();
+        await target.Engine.SyncAsync();
+        await target.Engine.WriteAsync(new Note { Id = "d", Title = "v2" });
+        await target.Engine.SyncAsync();
+        await target.Engine.PullAsync(); // the destination's checkpoint already covers v2: no pull brings it again
+
+        Assert.IsEmpty(await target.Engine.ImportLocalChangesAsync(exported));
+        Assert.AreEqual(("local draft", 1L), ((await target.RecordAsync("d")).Current.Title, (await target.RecordAsync("d")).BaseVersion)); // sent on its own base
+        Assert.IsTrue(await target.Engine.RevertAsync("d"));
+
+        Assert.IsTrue((await target.Engine.SyncAsync()).IsComplete);
+        Assert.AreEqual(("v2", "v2"), (server.Get("d").Title, (await target.RecordAsync("d")).Current.Title));
+    }
+
+    [TestMethod(DisplayName = "I11: imported work made on an older base than the destination holds is uploaded on its own base and conflicts")]
+    public async Task ImportedWorkOnAnOlderBaseConflicts()
+    {
+        var server = InMemorySyncServerRef.Create();
+        var source = new TestReplica(server, "source");
+        var target = new TestReplica(server, "target");
+        await source.Engine.WriteAsync(new Note { Id = "d", Title = "v1" });
+        await source.Engine.SyncAsync();
+        await source.Engine.WriteAsync(new Note { Id = "d", Title = "local draft" });
+        await target.Engine.SyncAsync();
+        await target.Engine.WriteAsync(new Note { Id = "d", Title = "v2" });
+        await target.Engine.SyncAsync();
+
+        Assert.IsEmpty(await target.Engine.ImportLocalChangesAsync(await source.Engine.ExportLocalChangesAsync()));
+        await target.Engine.SyncAsync();
+
+        Assert.AreEqual("v2", server.Get("d").Title);
+        var conflict = Assert.ContainsSingle(await target.Engine.GetConflictsAsync()).Conflict!;
+        Assert.AreEqual(("v2", "local draft", "v1"), (conflict.Server.Title, conflict.Local.Title, conflict.Base!.Title));
+    }
+
     [TestMethod(DisplayName = "I17: a healthy SQLite replica passes the check")]
     public async Task CheckHealthy()
     {

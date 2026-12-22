@@ -998,6 +998,12 @@ public static partial class Harness
 
     private static string Ok() => "ok";
 
+    /// <summary>
+    /// The replica part of a timestamp's node: each engine instance stamps with <c>&lt;replica node&gt;.&lt;suffix&gt;</c> of
+    /// its own, so checks of a replica's identity compare the part before the last '.'.
+    /// </summary>
+    private static string ReplicaNode(BsyncHlcTimestamp stamp) => stamp.Node.LastIndexOf('.') is var dot and >= 0 ? stamp.Node[..dot] : stamp.Node;
+
     private static string Error(Exception error) => error switch
     {
         BsyncLocalStoreUnavailableException store => $"error:store:{store.Reason}",

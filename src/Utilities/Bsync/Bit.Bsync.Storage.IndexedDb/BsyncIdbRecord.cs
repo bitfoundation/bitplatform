@@ -65,6 +65,15 @@ internal sealed class BsyncIdbRecord
 
     public int? PendingGroupSize { get; set; }
 
+    /// <summary>
+    /// <see cref="BsyncRecord{TDocument}.SentGeneration"/>. Absent in records written before it (no version change): a pending
+    /// operation without it counts as sent.
+    /// </summary>
+    public string? SentGeneration { get; set; }
+
+    /// <summary><see cref="BsyncRecord{TDocument}.ConfirmedRevision"/>. Absent in records written before it (no version change).</summary>
+    public string? ConfirmedRevision { get; set; }
+
     /// <summary>Encoded keys of the declared indexes (ADR-018), by index name.</summary>
     public Dictionary<string, string>? IndexKeys { get; set; }
 

@@ -183,7 +183,9 @@ PrincipalKey = caller =&gt; caller.Principal.FindFirst(<span class="s">"sub"</sp
     <p class="bb-card-desc">
         Tombstones and operation receipts can be purged on the server (<code>PurgeTombstones</code>, <code>PurgeReceipts</code>). A
         replica offline for longer than the retention horizon resets (<code>expired</code>), and an edit based on a purged
-        document is rejected with <code>base-expired</code> rather than resurrecting it; writing it again recreates it.
+        document is rejected with <code>base-expired</code> rather than resurrecting it; writing it again recreates it. A new
+        document sent just before such an offline period, whose answer was lost, is parked with <code>outcome-unknown</code> instead of
+        being sent again (it may have been created and deleted meanwhile): retry it to create it again, or revert it.
         <code>BsyncResult.ResetPerformed</code>, <code>MissingAfterReset</code> and <code>PurgedAfterReset</code> report what happened. See
         <code>docs/protocol.md</code> §4 and §6.1.
     </p>

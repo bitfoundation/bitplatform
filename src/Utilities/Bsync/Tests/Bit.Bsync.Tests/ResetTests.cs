@@ -435,4 +435,29 @@ public sealed class ResetTests
         var garbage = new BsyncInMemorySyncServer<Note>(NoteJson.ServerOptions());
         await Assert.ThrowsExactlyAsync<BsyncProtocolException>(() => garbage.PullAsync(BsyncCallContext.Anonymous, new BsyncPullRequest(new BsyncCheckpoint("no-position"), 10)));
     }
+
+    [TestMethod(DisplayName = "T32 I10: a checkpoint issued for an empty feed expires once a purge passes it, so a document deleted elsewhere is removed")]
+    public async Task IssuedZeroCheckpointExpiresAfterPurge()
+    {
+        var server = InMemorySyncServerRef.Create();
+        var a = new TestReplica(server, "a");
+        var b = new TestReplica(server, "b");
+        await a.Engine.WriteAsync(new Note { Id = "first" });
+        await a.Engine.SyncAsync(); // the pull saw an empty feed (checkpoint at version 0), the push created the document
+        Assert.IsFalse((await a.Store.GetCursorAsync()).Checkpoint.IsStart);
+        await b.Engine.PullAsync();
+        await b.Engine.DeleteAsync("first");
+        await b.Engine.SyncAsync();
+        Assert.AreEqual(1, server.Server.PurgeTombstones(server.Server.HighestVersion));
+
+        var first = await a.Engine.SyncAsync();
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.IsTrue((await a.Engine.SyncAsync()).IsComplete);
+        }
+
+        Assert.IsTrue(first.IsComplete);
+        Assert.IsTrue(first.ResetPerformed);
+        Assert.AreEqual(0, await a.Engine.CountLiveAsync(), "The replica kept a document deleted and purged on the server.");
+    }
 }

@@ -17,7 +17,8 @@ public readonly record struct BsyncResult(int Pulled, int Pushed, int Conflicts)
     /// <summary>
     /// Number of operations left pending in this run: a retryable server outcome, an outcome missing
     /// from the response, a document that exhausted its conflict budget, or a document held back by
-    /// <see cref="BsyncOptions{TDocument}.ReadyToPush"/>.
+    /// <see cref="BsyncOptions{TDocument}.ReadyToPush"/>. The result of <c>BsyncEngine.SyncForAsync</c>, which makes several
+    /// runs, reports the deferrals of its last run: what is still held back when it returns.
     /// </summary>
     public int Deferred { get; init; }
 

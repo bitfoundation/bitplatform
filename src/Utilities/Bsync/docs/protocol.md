@@ -121,7 +121,8 @@ Replicas MUST store and return it verbatim and MUST NOT parse or construct it.
   `changes` and `removals`; together they count against `limit`. A replica MUST remove clean copies (never deleting
   anything on the server) and MUST keep copies with local changes or unresolved conflicts, hidden. A hidden copy keeps no
   server state the caller can no longer read: reverting its local change hides it again instead of showing an earlier
-  server state. An authority that would
+  server state. A hidden copy is shown again when a later page brings the document back into view, also at the version
+  the replica already knew (it came back unchanged, for example when a subscription is rejoined). An authority that would
   need a removal for a request without `"removals"` MUST answer `reset-required` with reason `scope-changed` instead.
   A snapshot read in several pages needs no removal for a document whose access was revoked before the snapshot began
   (the replica never got it); one revoked after an earlier page sent it does. Removals come from read membership only
@@ -182,7 +183,7 @@ For each operation, in request order, the authority MUST:
    `document.id`, whose `baseVersion` is not `null` and < 1, or whose document already has an operation in
    the same request.
 2. If a receipt exists for `operationId`: if the stored request fingerprint (document id, base version and
-   canonical document) is equal, return the stored outcome with `duplicate: true` and change nothing;
+   canonical document, section 4.2) is equal, return the stored outcome with `duplicate: true` and change nothing;
    otherwise reject with `operation-id-reused` and change nothing.
 3. Reject with `clock-skew` if `document.updatedAt` is more than the configured skew ahead of authority
    time.
@@ -211,8 +212,14 @@ Receipts SHOULD be retained at least as long as a replica may resend the operati
 receipts of accepted operations. A replay after its receipt expired is then decided by step 5: the accepted
 write changed the version, so the replay's base no longer matches and the answer is `conflict`. The
 operation is never applied twice. While the document still holds that write, the conflict carries the operation's own
-`updatedAt`, and the replica takes it as the acceptance (section 5); once another write followed, the replica's
-conflict policy runs for a write that had succeeded, against the base it was made on.
+`updatedAt` and content, and the replica takes it as the acceptance (section 5); once another write followed, the
+replica cannot tell whether its write was applied, and its conflict policy is told so (section 5).
+
+The request fingerprint covers the operation as the replica sent it: document id, base version, `group`, `groupSize`
+and the document's JSON as received, in a canonical form that does not depend on the authority's own document type or
+serializer. A replica resends exactly the bytes of the first attempt (section 5), so an authority whose types or
+serialization changed between two attempts still recognizes the resend and replays its receipt instead of answering
+`operation-id-reused`.
 
 ### 4.1 Dependency groups
 
@@ -233,25 +240,61 @@ The authority MUST:
    receipt is stored. Every other member gets `retry-later` with `errorCode` `group-aborted` and **no** receipt:
    it was not decided, and a resend with the same operation id is decided afresh.
 
-The operation fingerprint (section 4, step 2) includes `group` and `groupSize`.
+The operation fingerprint (section 4.2) includes `group` and `groupSize`.
 
 Replica rules:
 
 - All members of a group are sent in one request, even if that exceeds the replica's batch size.
 - A member answered `group-aborted` stays pending unchanged.
+- A response that lacks the outcome of any member applies nothing of the group: every member stays pending, as if
+  no response came, and the group is resent later with its original operations (ids, base versions, payloads and
+  `groupSize`), so the authority's receipts answer it. Acknowledging the members that got an outcome would resend
+  the others as a smaller group under new ids, which no receipt recognizes.
 - When a member conflicts:
   - If the conflict policy produces a new change, the group is resent with it.
   - If the conflict is kept for the user, settled with the server state, or rejected, the other members are
-    parked locally with `group-failed`.
+    parked locally with `group-failed`. The decision and the parking are committed in one local transaction, so a
+    restart never finds the other members pending without the failed one.
   - Resolving or retrying that member releases them.
+- A document written in a new group while its change in an earlier group is unconfirmed keeps the earlier
+  dependency: the replica merges the two groups into one. Imported local work (moving it to a new store) is imported
+  per group, whole or not at all.
 - If the group's membership changes before it is sent, the replica replaces the members' pending operations
   with new ones. This is safe: an operation that may already have been applied carries a base version that no
   longer matches, so its replacement conflicts rather than applying twice.
 
+### 4.2 Request fingerprints
+
+A receipt identifies the request it answered by a fingerprint over the operation **as the authority received it**, not
+over the authority's own re-serialization of it: a resend carries the replica's same JSON, so it still matches its receipt
+after the server's document type, serializer or schema projections (C5) changed between the two attempts. The reference
+authorities compute it this way:
+
+- The document part is the **canonical JSON** of the `document` value the request carried (before any schema
+  projection). An operation that did not come over HTTP (an in-process call) uses the document serialized with the
+  authority's JSON metadata instead (the in-memory server configured without JSON metadata hashes the text of its
+  `Fingerprint` option there). Canonical JSON is the value with no insignificant whitespace; object members ordered
+  by name, comparing the unescaped names as UTF-16 code units, members with the same name keeping their order; strings
+  escaping only `"`, `\` and the characters below U+0020 (as `\b`, `\t`, `\n`, `\f`, `\r`, otherwise `\u00xx` in lower
+  case) and writing every other character as UTF-8; numbers, `true`, `false` and `null` exactly as written. Member order,
+  whitespace and escaping are where serializers differ for the same content, so the form ignores them; a number keeps
+  its text, since a resend repeats it (`1.0` and `1` are different requests).
+- The fingerprint is SHA-256 over the UTF-8 of `{n}:{documentId}|{baseVersion}|{group}|{groupSize}|` followed by the
+  canonical JSON, where `n` is the length of `documentId` in UTF-16 code units, `baseVersion` and `group` are empty when
+  absent and `groupSize` is `0` when absent. It is stored as `2:` followed by the first 62 lower-case hex digits of the
+  digest (64 characters). The `2:` marks the format: receipts stored before it hold 64 upper-case hex digits of the same
+  digest taken over the authority's own serialization, and the database authorities still compare such a receipt that way
+  until it expires.
+
+A resend whose own JSON changed (a replica that changed its document type while the operation was pending) no longer
+matches and is answered `operation-id-reused` (section 5).
+
 ## 5. Replica rules (push)
 
 - A replica MUST persist an operation (id, base version, exact payload) before sending it, and MUST resend
-  exactly the same operation until it receives a final outcome (`accepted`, `conflict`, `rejected`).
+  exactly the same operation until it receives a final outcome (`accepted`, `conflict`, `rejected`). Nothing
+  rewrites a persisted payload, not even a schema upgrade of stored documents: an upgrade applies to operations
+  prepared after it.
 - A transport failure, cancellation, timeout, `retry-later` outcome or missing outcome means the result is
   unknown; the operation MUST be kept and resent later with the same id.
 - A replica MUST refuse (and apply nothing from) a response that contains an outcome for an operation it
@@ -260,15 +303,33 @@ Replica rules:
 - On `accepted`, the replica adopts the returned version as its base. Its local state becomes clean only
   if no later local edit exists; a later edit stays pending on the new base (I02).
 - On `conflict`, the replica resolves with its policy using the returned state and version as the new base. A
-  conflict whose state carries the operation's own `updatedAt` (origin timestamps are unique, and the authority never
-  changes them) is the operation's own write, applied by an earlier attempt whose receipt is gone or did not match: the
-  replica treats it as `accepted` with that version and state, so a merge never applies the write to itself (a
-  counter would count its increment twice).
+  conflict whose state carries the operation's own `updatedAt` and the operation's content (the authority never
+  changes origin timestamps) is the operation's own write, applied by an earlier attempt whose receipt is gone or did
+  not match: the replica treats it as `accepted` with that version and state, so a merge never applies the write to
+  itself (a counter would count its increment twice). The timestamp alone is no proof: two writers of one replica may
+  issue the same timestamp for different content. A replica that cannot compare contents runs its policy instead.
+- A conflict for an operation that was sent before (a resend after a lost answer) that is not the operation's own
+  write leaves open whether an earlier attempt was applied and later writes followed. The replica's policy is told
+  so, and MUST NOT apply a change that is not idempotent (such as adding a counter's local increment) again; the
+  reference merge keeps such a conflict for a decision instead. "Sent before" covers every operation of the same
+  unconfirmed change: the reference replica persists the mark with the operation, before the first attempt, and keeps
+  it when the operation is replaced (section 4.1) or released after parking, until the change settles.
+- A create (`baseVersion: null`) that was sent before MUST NOT be resent once the authority's history may have moved
+  past the point where it was sent: the authority cannot tell such a resend from a new document. If its receipt expired
+  and another replica deleted the document and the tombstone was purged since, it would bring the deleted document back
+  (an update or deletion is protected by `base-expired`, section 4; a create has no base). The replica learns it from a
+  pull answered after the lost attempt: a reset other than `epoch` (for example `expired`, the retention horizon passed
+  its checkpoint), or a retention horizon (section 3.2) at or above the server state the replica pulled of that document
+  while the create waited. It then parks the change locally with `outcome-unknown` for a decision: retrying it creates
+  the document again deliberately, reverting discards it. The reference replica pulls before it resends such a create
+  (a full sync pulls first anyway). After an `epoch` reset (a restore), the restored history's receipts and documents
+  decide the resend as usual, and a create the restore lost is uploaded again (section 6.1). A purge between the pull
+  and the push of one run is not detected; retention measured in days makes that window negligible.
 - On `rejected`, the replica parks the record and MUST NOT resend it until a new local edit exists (I19).
   Two codes are exceptions. `base-expired` parks the record even when a later local edit exists, because that
   edit was made on the purged state too; recreating the document stays an explicit choice. `operation-id-reused`
-  means the resent operation was serialized differently from the first attempt (a document type changed on
-  either side between them): the replica resends the same operation (payload, base version, group) under a new id,
+  means the resent operation was serialized differently from the first attempt (the replica's document type changed
+  between them, or, for an in-process authority, the server's; section 4.2): the replica resends the same operation (payload, base version, group) under a new id,
   so a first attempt that was applied makes it a conflict with the operation's own write, taken as `accepted`,
   rather than a second write. A later local edit is then sent on the confirmed state. The record is not parked and
   the other members of its group are not failed.
@@ -305,7 +366,9 @@ A checkpoint MUST also be refused with `reset-required` when what the caller may
 issued (permissions, filter; reason `scope-changed`), or when it is older than the retention horizon (reason
 `expired`). A checkpoint is older than the horizon only when tombstones the replica may still need were purged: the
 pages of a snapshot from the start stay valid however old their documents are, since what was purged before the snapshot
-began cannot be a delete of anything it brought (the reference authorities record that horizon in the checkpoint). The
+began cannot be a delete of anything it brought (the reference authorities record that horizon in the checkpoint). This
+holds for every issued checkpoint, including one issued for an empty feed: the replica may since hold documents it wrote
+itself, so a purge past it is `expired` too. Only a pull from the start (no checkpoint) needs no tombstones. The
 reason tells the replica what to do with records the new snapshot does not contain:
 
 | Reason | Meaning | Records absent from the new snapshot |
@@ -354,6 +417,7 @@ start is an error and is not retried.
 | `base-expired` | outcome | The base version is at or below the retention horizon and the document no longer exists. | Park; forget the base, so a new edit recreates the document (section 4). |
 | `group-aborted` | outcome (`retry-later`) | Another member of the same dependency group was not accepted. | Keep pending; resend with the group (section 4.1). |
 | `group-failed` | replica only | Another member of the group was kept as a conflict or rejected. | Park until that member is resolved or retried. |
+| `outcome-unknown` | replica only | A create sent before without an answer, and the authority's history moved past it since (section 5). | Park; retrying creates the document again, reverting discards it. |
 | `groups-unsupported` | replica only | The authority does not advertise `groups`. | Park; never send the group piecemeal. |
 | `account-switched` | replica only | The reference client did not send a request of an account that is no longer the signed-in one (I24); never a server answer. | Stop replicating that account; keep its replica, pending work and subscriptions for its next sign-in. Never treat it as `forbidden`. |
 | `reset-required` | request error | Checkpoint unusable; `reason` is `epoch`, `scope-changed` or `expired`. | Reset (section 6.1). |

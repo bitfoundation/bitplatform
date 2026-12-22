@@ -122,12 +122,15 @@ User-visible changes per release. Pre-1.0: a minor release may break, a patch re
   was applied it is a conflict with the replica's own write, taken as its acknowledgement, never a second write
   (protocol section 5). The answer is not counted in `BsyncResult.Rejected`, does not park its dependency group and does
   not leave the record without a pending operation, so a counter edited after the lost response counts the edit once.
+  Since then the authorities fingerprint a request as they received it (below) and a pending payload is never upgraded,
+  so a server-side change no longer causes the answer: it is left to a replica whose own document type changed while the
+  operation was pending, or to an in-process authority whose type changed.
 - **Fixed: a repeated conflict replaced an undecided one.** With the default server view, an edit of a record that keeps
   a conflict is pushed; when it conflicted again and was kept too, the first local change was dropped without a
   decision. `BsyncConflict.Earlier` (and `BsyncDocumentConflict.Earlier`) now keeps the undecided local changes of
-  earlier conflicts, oldest first; resolving or discarding decides them all. SQLite and Bsqlite stores move to schema 6
-  (`conflict_earlier`), BlazeDb adds field 34 and IndexedDB records a sealed `conflictEarlier` (both without a version
-  change); the local store conformance suite checks the round trip. Lazy upgrades (`BsyncOptions.Upgrade`,
+  earlier conflicts, oldest first; resolving or discarding decides them all. SQLite and Bsqlite stores add
+  `conflict_earlier` (schema 6; 0.6.0 ships schema 7, below), BlazeDb adds field 34 and IndexedDB records a sealed
+  `conflictEarlier` (both without a version change); the local store conformance suite checks the round trip. Lazy upgrades (`BsyncOptions.Upgrade`,
   `UpgradeStoredAsync`) upgrade the documents in `Earlier` too. When an edit of a kept conflict's server state conflicts
   again and the policy settles that conflict, the kept conflict's `Server` and `ServerVersion` move to the newer server
   state, so the undecided change is offered against it.
@@ -135,14 +138,110 @@ User-visible changes per release. Pre-1.0: a minor release may break, a patch re
   applied (its receipt expired, it was answered `operation-id-reused`, or its group changed) conflicts with the state it
   wrote, and the policy merged the write into itself: a `BsyncThreeWayMergeConflictHandler` counter counted the
   increment twice, and `Defer` kept a conflict with no other side. A conflict whose state carries the operation's own
-  origin timestamp is now taken as its acceptance (protocol section 5). Once another write followed, the replica cannot
-  tell and the policy still runs: keep receipts longer than replicas stay offline.
+  origin timestamp and its content is now taken as its acceptance (protocol section 5). The timestamp alone is no proof,
+  since two engines writing to one replica could issue the same one for different content: the engine compares contents
+  as JSON (with the metadata of a `BsyncDocumentCloner.Json` cloner, or of the client builder's document type), and an
+  engine with another explicit cloner sends the conflict to its policy. Each session's engine also stamps with a node of
+  its own (`<incarnation>.<suffix>`: the replica's node id and eight random hex digits); the replica id sent to the
+  server is unchanged. Once another write followed, the replica cannot tell whether its write was applied: the policy
+  runs, told so by `BsyncConflictContext.MayAlreadyBeApplied` (below). Keep receipts longer than replicas stay offline.
 - **Fixed: `SyncForAsync` spun while work was held back.** When everything left was deferred (retry-later answers,
   documents `ReadyToPush` holds back until their attachments are uploaded), it pulled and pushed again at once until its
   budget ran out. A run that moves nothing and defers work now waits before the next one (one second, doubling up to 30
   seconds), and the call returns when the next try would come after its budget. Conflicts do not count as progress
   either: a document that conflicted on every attempt used up its conflict budget in each run, and `SyncForAsync` ran
-  again at once until its own budget ran out.
+  again at once until its own budget ran out. Its result adds up the work of every run but reports the last run's
+  `Deferred`: it added up deferrals that a later run had uploaded, so a call whose last run drained the queue looked
+  incomplete.
+- **Added: conditional saves for editors that keep a copy open.** `BsyncEngine.WriteAsync(document, expected)` and
+  `BsyncEngine.ResolveConflictAsync(id, resolved, expectedServer)` take the origin timestamp (`UpdatedAt`) of the
+  revision the user saw, or of the conflict's server side, check it atomically with the write and throw the new
+  `BsyncStaleWriteException` when a pull, a decision, a revert or another save replaced it, instead of overwriting it.
+  The server's acceptance of the replica's own edit keeps its timestamp, so an editor chains its saves on
+  `BsyncLocalWriteReceipt.UpdatedAt` while they upload; `BsyncHlcTimestamp.MinValue` creates a document only if the
+  replica holds no record of it. The overloads without a timestamp keep last-writer-wins on the replica.
+- **Fixed: lazy upgrades and conflicts.** With `BsyncOptions.Upgrade`, the conflict handler got the stored base and
+  local edit in their older shape next to an upgraded server state, so a field the upgrade fills looked changed on both
+  sides and independent edits became conflicts; all three sides now reach it in the current shape. `GetConflictsAsync`
+  and `GetRejectedAsync` returned the stored records unchanged and are now upgraded like `GetAsync`,
+  `BsyncConflict.Earlier` included. A pending operation's payload is never rewritten, neither by a lazy upgrade nor by
+  `UpgradeStoredAsync`: a resend carries the first attempt's payload (an operation an older app version made is resent
+  in its stored shape), and an upgrade applies to operations prepared after it. An `Upgrade` delegate must keep `Id`,
+  `UpdatedAt` and `Deleted`.
+- **Fixed: a record hidden by leaving a subscription stayed hidden after rejoining it.** A record with local changes
+  that was hidden when its subscription was left was not shown again when the subscription was rejoined and a page
+  brought the document back at the version the replica already knew.
+- **Fixed: importing local work over a newer copy showed an older base.** `ImportLocalChangesAsync` into a store that
+  held a newer clean copy of the document dropped that newer server state, so reverting the imported change showed the
+  older base. The newer state stays the newest known one; the imported change still goes out on its own base.
+- **Fixed: a dependency group could be uploaded in part.** Parking the other members of a failed group was committed
+  apart from the conflict decision, so a restart in between could upload them alone; both now commit in one
+  transaction. A push response that lacked one member's outcome applied the members that had one and resent the rest as
+  a smaller group under new ids, which no receipt recognizes; it now applies nothing of the group, which is resent later
+  with its original operations (protocol section 4.1). A document written in a new group while its change in an earlier
+  group is unconfirmed merges the two groups, imported local work is imported per group, whole or not at all, and an
+  edit made while `ReadyToPush` decides is checked again before it is sent.
+- **Fixed: a resend after a lost answer could apply a change twice.** A resend that meets a conflict that is not its own
+  write may have been applied before other writes followed, and the policy merged the change in again (a
+  `BsyncThreeWayMergeConflictHandler` counter counted its increment twice). The handler now gets
+  `BsyncConflictContext.MayAlreadyBeApplied`: the three-way merge leaves a counter changed on both sides to its
+  fallback (by default the conflict is kept for a decision) instead of adding the increment again, and a custom handler
+  whose change is not idempotent should do the same. Whether a change was sent is persisted with the record (the new
+  `BsyncRecord.SentGeneration`, written in the same commit as the operation, before the request leaves), so the mark
+  survives restarts and the replacement of a pending operation (a regrouped or released group) until the change
+  settles; an operation stored by an earlier version counts as sent.
+- **Fixed: a create whose answer was lost could bring a deleted document back.** Once the server's retention purged the
+  create's receipt and, after another replica deleted the document, its tombstone, resending the create made the
+  document again. The replica now parks such a create with the new replica-only rejection `outcome-unknown`
+  (`BsyncPushErrorCodes.OutcomeUnknown`) after a reset other than `epoch` since its first attempt, or when the last
+  pull's retention horizon reached the server state it pulled of the document meanwhile (protocol section 5).
+  `RetryRejectedAsync` creates it again deliberately and `RevertAsync` discards it. `PushAsync` pulls once first when it
+  would resend such a create, so its result can include `Pulled` and `ResetPerformed`.
+- **Fixed: `BsyncGoal.Accepted` was reached without the server accepting.** Reverting a write the server never confirmed
+  (an unsent create, an edit of a confirmed document) or a conflict settled with the server's state counted as
+  acceptance. The new `BsyncRecord.ConfirmedRevision`, the newest local revision the server accepted (set when an upload
+  settles as accepted), is now the only evidence: the goal is reached when the server accepted that revision or a later
+  one. A record stored before the upgrade has none until its next accepted upload.
+- **Changed: SQLite and Bsqlite stores move to schema 7.** It adds `sent_generation` and `confirmed_revision` to
+  `bs_records` in place (older binaries then refuse the file); BlazeDb adds fields 35 and 36, and IndexedDB records
+  `sentGeneration` and `confirmedRevision`, both without a version change. A custom `IBsyncLocalStore` must persist
+  `SentGeneration` and `ConfirmedRevision` ([extending](../extending.md)); the local store conformance suite checks the
+  round trip.
+- **Fixed: SQLite and Bsqlite `GetPendingAsync(int.MaxValue)` threw `OutOfMemoryException`,** which broke
+  `ExportLocalChangesAsync` and the re-stamping of writes rejected with `clock-skew`.
+- **Fixed: a live query kept a row it should have dropped.** A deletion, or a change that took a row out of the query's
+  filter, that arrived while the query's first run, a refresh or a re-run was in flight was judged against results that
+  did not show the row yet and was lost; such a change now waits for the run in flight to publish.
+- **Fixed: `BsyncServerSyncCollection` moved an open editor's base.** A write's base was the version last read for the
+  id, so a count or a list refresh after an editor opened a document made saving it overwrite a newer server state
+  instead of conflicting. A write's base is now bound to the instance the collection returned (the version it was read
+  at); other instances use the version last returned for the id, and a conflict unbinds the saved instance.
+- **Fixed: goal waits and coordinated collections.** A `CaughtUp` (or background) wait now completes after a full pull
+  even while uploads are held back (`ReadyToPush`) or deferred, and a lease holder answers followers' waits with
+  `Synced` by the same rule. `BsyncCoordinator.SyncAsync` throws `ArgumentException` for a name that is not coordinated,
+  and a goal that no collection evaluates is not reached (`HasObservation` is false). `DependsOn` ordering is best
+  effort: a parent change that cannot upload now (held back by `ReadyToPush`, deferred) does not hold its children, so a
+  server that needs the parent answers the child `BsyncWriteDecision.RetryLater(BsyncPushErrorCodes.DependencyMissing)`
+  rather than rejecting it.
+- **Changed: a session's run traces its pull and push separately.** Sessions pull and then push as two engine
+  operations, so a run emits `bsync.pull` and `bsync.push` spans and `bsync.run.duration` measurements (`bsync.operation`
+  `pull` and `push`) instead of one `bsync.sync` span; a direct `BsyncEngine.SyncAsync` is unchanged.
+- **Fixed: the in-memory client storage refused some account names.** `UseInMemory()` now opens replicas for any account
+  text (a 64-character storage key, an e-mail address).
+- **Fixed: a resend after a server deploy was answered `operation-id-reused`.** Receipts fingerprinted the authority's
+  own serialization of the operation, so a resend after a change of the server's document type, serializer or schema
+  projection (C5), or of the in-memory server's `Fingerprint` output, no longer matched its receipt: it was answered
+  `operation-id-reused`, and the write could be reissued and counted twice. Every authority now fingerprints the
+  canonical JSON of the document as the request carried it (protocol section 4.2), so the resend replays its receipt.
+  New receipts store `2:` followed by 62 lower-case hex digits; receipts stored before still compare until they expire.
+  With `BsyncDocumentCloner.Json` or `BsyncDocumentCloner.JsonFingerprint` configured, the in-memory server's receipts no
+  longer depend on its `Fingerprint` option's text.
+- **Fixed: a checkpoint issued for an empty feed never expired.** It now gets `expired` once a tombstone purge passes it,
+  like any other checkpoint; before, a replica that pulled an empty feed kept documents that were deleted and purged
+  elsewhere since.
+- **Fixed: a write handler's own writes survived a failed readers computation.** The EF Core, PostgreSQL and SQL Server
+  authorities now roll back what a write handler wrote when computing the readers of its canonical document fails;
+  PostgreSQL and SQL Server reject only that operation.
 - **Changed: with read membership `CanRead` only filters.** An earlier preview of this release sent a member a removal
   (`scope-changed` for replicas without `removals`) whenever a write made `CanRead` refuse it a document. Membership says
   who may read a document, not who pulled it while `CanRead` allowed it, so members `CanRead` refused got a removal on

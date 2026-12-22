@@ -917,6 +917,37 @@ public sealed class BlazorIntegrationTests
         Assert.AreEqual("original", (await writer.GetAsync("n1"))!.Title);
     }
 
+    [TestMethod(DisplayName = "I05: counting or listing does not move the base of an instance an editor holds")]
+    public async Task ServerCollectionReadsDoNotRebaseAnOpenEditor()
+    {
+        var authority = new BsyncInMemorySyncServer<Note>(NoteJson.ServerOptions());
+        using var writer = ServerCollection(authority);
+        using var reader = ServerCollection(authority, "bob");
+        await writer.SaveAsync(new Note { Id = "d", Title = "v1" });
+        var old = (await reader.GetAsync("d"))!;
+        await writer.SaveAsync(new Note { Id = "d", Title = "v2" });
+
+        // Counting reads the new version but returns no document: the editor's draft is still based on v1.
+        await reader.CountAsync();
+        old.Body = "draft based on v1";
+        Assert.AreEqual(BsyncConfirmation.Conflict, (await reader.SaveAsync(old)).Confirmation);
+
+        // A list refresh returns the new version as new instances; the editor's instance keeps the version it was read at.
+        var editor = (await reader.GetAsync("d"))!;
+        await writer.SaveAsync(new Note { Id = "d", Title = "v3" });
+        var listed = (await reader.QueryAsync()).Single();
+        Assert.AreEqual("v3", listed.Title);
+        editor.Body = "draft based on v2";
+        Assert.AreEqual(BsyncConfirmation.Conflict, (await reader.SaveAsync(editor)).Confirmation);
+
+        // The listed instance is based on v3 and saves; saving it again is based on what it just wrote.
+        listed.Body = "edit of v3";
+        Assert.AreEqual(BsyncConfirmation.AcceptedByServer, (await reader.SaveAsync(listed)).Confirmation);
+        listed.Body = "second edit";
+        Assert.AreEqual(BsyncConfirmation.AcceptedByServer, (await reader.SaveAsync(listed)).Confirmation);
+        Assert.AreEqual("second edit", (await writer.GetAsync("d"))!.Body);
+    }
+
     [TestMethod(DisplayName = "I10: server-connected delete, get and not-found")]
     public async Task ServerCollectionDelete()
     {

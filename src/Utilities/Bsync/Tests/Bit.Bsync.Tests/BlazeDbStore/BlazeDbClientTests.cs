@@ -81,14 +81,14 @@ public sealed class BlazeDbClientTests
         var bob = await session.GetEngineAsync("bob");
         Assert.AreEqual(0, (await bob.QueryAsync(includeDeleted: true)).Count);
         var bobs = await bob.WriteAsync(new Note { Id = "b1", Title = "bob's" });
-        Assert.AreNotEqual(written.UpdatedAt.Node, bobs.UpdatedAt.Node);
+        Assert.AreNotEqual(ReplicaNode(written.UpdatedAt), ReplicaNode(bobs.UpdatedAt)); // each engine instance adds a suffix of its own
 
         await session.DeleteReplicaAsync("alice");
         Assert.IsFalse(Directory.Exists(Path.Combine(_folder, BitBsyncStorageBlazeDb.DatabaseName("alice"))));
         var aliceAgain = await session.GetEngineAsync("alice");
         Assert.AreEqual(0, (await aliceAgain.QueryAsync(includeDeleted: true)).Count);
         var renewed = await aliceAgain.WriteAsync(new Note { Id = "a2", Title = "again" });
-        Assert.AreNotEqual(written.UpdatedAt.Node, renewed.UpdatedAt.Node);
+        Assert.AreNotEqual(ReplicaNode(written.UpdatedAt), ReplicaNode(renewed.UpdatedAt));
         var bobAgain = await session.GetEngineAsync("bob");
         Assert.AreEqual("bob's", (await bobAgain.QueryAsync()).Single().Title);
     }
@@ -176,4 +176,7 @@ public sealed class BlazeDbClientTests
         var error = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => provider.GetRequiredService<BsyncSession<Note>>().GetEngineAsync("alice"));
         Assert.Contains("Directory", error.Message);
     }
+
+    // The replica part of a timestamp's node (each engine instance stamps with "<replica node>.<suffix>").
+    private static string ReplicaNode(BsyncHlcTimestamp stamp) => stamp.Node.LastIndexOf('.') is var dot and >= 0 ? stamp.Node[..dot] : stamp.Node;
 }

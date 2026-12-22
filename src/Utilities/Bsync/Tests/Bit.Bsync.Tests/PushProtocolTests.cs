@@ -382,4 +382,69 @@ public sealed class PushProtocolTests
         Assert.AreEqual(BsyncErrorCodes.PayloadTooLarge, error.ErrorCode);
         Assert.IsEmpty(server.Snapshot());
     }
+
+    [TestMethod(DisplayName = "I04 C5: a pending operation is resent with its first payload; neither the lazy nor the stored upgrade rewrites it")]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task UpgradeNeverRewritesPendingPayload(bool eagerly)
+    {
+        var server = InMemorySyncServerRef.Create();
+        var store = new BsyncInMemoryLocalStore<Note>(NoteJson.Clone);
+        var v1 = new TestReplica(server, "device", store: store);
+        await v1.Engine.SyncAsync();
+        await v1.Engine.WriteAsync(new Note { Id = "d", Title = "t" });
+        v1.Transport.LoseResponses = 1;
+        await Assert.ThrowsExactlyAsync<InjectedFaultException>(() => v1.Engine.PushAsync());
+        var sent = v1.Transport.PushLog.Single().Operations.Single();
+
+        static Note Upgrade(Note n) => n.Body.Length > 0 ? n : new Note { Id = n.Id, UpdatedAt = n.UpdatedAt, Deleted = n.Deleted, Title = n.Title, Body = "v2:" + n.Title };
+        var v2 = new TestReplica(server, "device", store: store, options: new BsyncOptions<Note> { Upgrade = Upgrade });
+        if (eagerly)
+        {
+            Assert.IsNull(await v2.Engine.UpgradeStoredAsync());
+            Assert.AreEqual(("v2:t", ""), ((await store.GetAsync("d"))!.Current.Body, (await store.GetAsync("d"))!.Pending!.Payload.Body));
+        }
+
+        var result = await v2.Engine.SyncAsync();
+
+        var resent = v2.Transport.PushLog.Single().Operations.Single();
+        Assert.AreEqual((sent.OperationId, ""), (resent.OperationId, resent.Document.Body));
+        Assert.AreEqual((1, 0), (result.Pushed, result.Rejected)); // the receipt replays: not answered operation-id-reused
+        Assert.IsFalse((await v2.RecordAsync("d")).IsDirty);
+    }
+
+    [TestMethod(DisplayName = "I04: each engine instance of a session stamps with a node of its own; the replica id sent to the server stays the node id")]
+    public async Task InstanceClockKeepsReplicaIdentity()
+    {
+        var first = BsyncHybridLogicalClock.ForInstance("replica");
+        var second = BsyncHybridLogicalClock.ForInstance("replica");
+        Assert.AreNotEqual(first.Node, second.Node);
+        StringAssert.StartsWith(first.Node, "replica.");
+        Assert.AreEqual("replica", first.Replica);
+        var tooLong = new string('n', BsyncHlcTimestamp.MaxNodeLength - 8);
+        Assert.AreEqual(tooLong, BsyncHybridLogicalClock.ForInstance(tooLong).Node); // no room for a suffix: unchanged
+
+        var server = InMemorySyncServerRef.Create();
+        var pulls = new List<BsyncPullRequest>();
+        var wire = new RecordingPulls(new ServerRefTransport(server), pulls);
+        var engine = new BsyncEngine<Note>(new BsyncInMemoryLocalStore<Note>(NoteJson.Clone), wire, first, NoteJson.Clone);
+        var receipt = await engine.WriteAsync(new Note { Id = "d" });
+        await engine.SyncAsync();
+
+        Assert.AreEqual(first.Node, receipt.UpdatedAt.Node);
+        Assert.AreEqual("replica", pulls.Single().Replica);
+    }
+
+    private sealed class RecordingPulls(IBsyncTransport<Note> inner, List<BsyncPullRequest> pulls) : IBsyncTransport<Note>
+    {
+        public Task<BsyncPullResult<Note>> PullAsync(BsyncPullRequest request, CancellationToken cancellationToken = default)
+        {
+            pulls.Add(request);
+            return inner.PullAsync(request, cancellationToken);
+        }
+
+        public Task<BsyncPushResult<Note>> PushAsync(BsyncPushRequest<Note> request, CancellationToken cancellationToken = default) => inner.PushAsync(request, cancellationToken);
+
+        public IAsyncEnumerable<BsyncStreamEvent<Note>> StreamAsync(BsyncCheckpoint since, CancellationToken cancellationToken = default) => inner.StreamAsync(since, cancellationToken);
+    }
 }

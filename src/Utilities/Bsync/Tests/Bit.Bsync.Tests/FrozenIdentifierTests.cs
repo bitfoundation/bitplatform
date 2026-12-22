@@ -62,7 +62,7 @@ public sealed class FrozenIdentifierTests
         { "bs_receipts", 25 },
         { "bs_document_access", 31 },
         { "bs_head_samples", 11 },
-        { "bs_records", 47 },
+        { "bs_records", 50 },
         { "bs_index", 11 },
         { "bs_orchestration_schema", 7 },
         { "bs_orchestration_records", 7 },

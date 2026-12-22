@@ -720,6 +720,8 @@ public sealed partial class BsyncIndexedDbLocalStore<TDocument> : IBsyncReplicaS
         GroupMembers = record.Group?.Members.ToList(),
         PendingGroup = record.Pending?.Group,
         PendingGroupSize = record.Pending is { Group: not null } pending ? pending.GroupSize : null,
+        SentGeneration = Text(record.SentGeneration),
+        ConfirmedRevision = Text(record.ConfirmedRevision),
         IndexKeys = _indexes.Count == 0 || record.Current.Deleted || record.MissingAfterReset ? null : KeysOf(record.Current),
     };
 
@@ -758,6 +760,8 @@ public sealed partial class BsyncIndexedDbLocalStore<TDocument> : IBsyncReplicaS
                     Earlier = dto.ConflictEarlier is null ? [] : DeserializeAll(dto.ConflictEarlier),
                 },
             Group = dto.GroupId is null ? null : new BsyncGroup(dto.GroupId, dto.GroupMembers ?? []),
+            SentGeneration = Number(dto.SentGeneration),
+            ConfirmedRevision = Number(dto.ConfirmedRevision),
         };
 
     private string Serialize(TDocument document) => JsonSerializer.Serialize(document, _typeInfo);

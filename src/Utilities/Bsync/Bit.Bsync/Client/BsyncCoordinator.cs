@@ -80,11 +80,25 @@ public sealed partial class BsyncCoordinator : IAsyncDisposable
     /// <summary>
     /// Waits until <paramref name="goal"/> is reached in every collection named in <paramref name="collections"/> (all when
     /// <see langword="null"/>) or <paramref name="budget"/> runs out (task C4). Each collection's replica must be open.
+    /// A name that is not coordinated throws <see cref="ArgumentException"/>. A goal that no collection evaluates (no
+    /// collection named, or none coordinated yet) is not reached, and its result has no observation.
     /// </summary>
     public async Task<BsyncGoalResult> SyncAsync(BsyncGoal goal, TimeSpan budget, IReadOnlyCollection<string>? collections = null, IProgress<BsyncProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(goal);
-        var members = Snapshot().Where(m => collections is null || collections.Contains(m.Coordination.Name)).ToList();
+        var all = Snapshot();
+        if (collections?.Where(name => !all.Any(m => string.Equals(m.Coordination.Name, name, StringComparison.Ordinal))).ToList() is { Count: > 0 } unknown)
+        {
+            throw new ArgumentException($"Not coordinated: {string.Join(", ", unknown.Select(name => $"'{name}'"))}.", nameof(collections));
+        }
+
+        var members = all.Where(m => collections is null || collections.Contains(m.Coordination.Name, StringComparer.Ordinal)).ToList();
+        if (members.Count == 0)
+        {
+            // Combining no results would report every part reached although nothing was observed.
+            return new BsyncGoalResult(false, false, 0, goal.Documents?.ToArray() ?? [], default) { HasObservation = false };
+        }
+
         var results = await Task.WhenAll(members.Select(m => m.Session.SyncActiveAsync(goal, budget, progress, cancellationToken))).ConfigureAwait(false);
         return BsyncGoalResult.Combine(results);
     }
@@ -263,8 +277,15 @@ public sealed partial class BsyncCoordinator : IAsyncDisposable
 
     /// <summary>
     /// Runs one sync of <paramref name="name"/> when a slot is free (highest priority first), after the collections it
-    /// depends on uploaded their pending changes, unless another collection just found the server unreachable.
+    /// depends on tried to upload their pending changes, unless another collection just found the server unreachable.
     /// </summary>
+    /// <remarks>
+    /// The order is best effort: a parent change that cannot upload now (held back by <c>ReadyToPush</c>, deferred or
+    /// refused by the server, in conflict, or failing) does not hold the child, whose changes may then reach the server
+    /// first. A server that needs the parent answers the child with
+    /// <c>BsyncWriteDecision.RetryLater(BsyncPushErrorCodes.DependencyMissing)</c>, never a rejection, so the child is sent
+    /// again once the parent arrives.
+    /// </remarks>
     internal async Task<BsyncResult> RunAsync(string name, Func<CancellationToken, Task<BsyncResult>> sync, CancellationToken cancellationToken)
     {
         Member member;
@@ -284,7 +305,8 @@ public sealed partial class BsyncCoordinator : IAsyncDisposable
         {
             foreach (var parent in Ancestors(name))
             {
-                // Parents push before children (C3): a child created before its parent never reaches the server first.
+                // Parents push before children (C3), best effort: a parent change that cannot upload now does not hold the
+                // child (see the remarks), so a server that needs the parent defers the child with RetryLater.
                 if (parent.Session.Status.Pending > 0)
                 {
                     try

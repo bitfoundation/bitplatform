@@ -73,6 +73,27 @@ public sealed class BuilderTests
         Assert.AreEqual(System.Net.HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
+    [TestMethod(DisplayName = "D2: the in-memory replica opens for any account text, such as a standard account storage key")]
+    [DataRow("storage-key")]
+    [DataRow("alice@example.com")]
+    public async Task InMemoryReplicaAcceptsAnyAccountText(string kind)
+    {
+        // A storage key is 64 hex characters, and an e-mail address has characters an HLC node id does not allow.
+        var account = kind == "storage-key" ? new BsyncAccountScope("app", "prod", "alice").StorageKey : kind;
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddBitBsyncServices(client => client
+            .UseHttp(new Uri("https://example.invalid/"))
+            .UseAccount((_, _) => Task.FromResult(account))
+            .UseInMemory()
+            .AddCollection<Note>("notes", NoteJsonContext.Default, configure: o => o with { StartReplication = false }));
+        await using var provider = services.BuildServiceProvider();
+        var notes = provider.GetRequiredService<IBsyncCollection<Note>>();
+
+        Assert.IsEmpty(await notes.QueryAsync());
+        Assert.AreEqual(BsyncConfirmation.SavedLocally, (await notes.SaveAsync(new Note { Id = "n1" })).Confirmation);
+    }
+
     [TestMethod(DisplayName = "D6 D2: registering a local replica in an ASP.NET Core server project fails at registration")]
     public void LocalReplicaRefusedOnServer()
     {

@@ -156,7 +156,7 @@ public static partial class Harness
             if (session.Host != "browser") throw new Exception($"Host is {session.Host}.");
             var alice = await session.GetEngineAsync($"{name}-alice");
             await alice.WriteAsync(new BsyncConformanceDocument { Id = $"{name}-alice", Title = "alice's" });
-            var aliceIdentity = (await alice.QueryAsync()).Single().UpdatedAt.Node;
+            var aliceIdentity = ReplicaNode((await alice.QueryAsync()).Single().UpdatedAt);
 
             // Replicated over HTTP from the BlazeDb replica, then replication is off again so the checks below see only
             // what is local.
@@ -168,7 +168,7 @@ public static partial class Harness
             var bob = await session.GetEngineAsync($"{name}-bob");
             if ((await bob.QueryAsync(includeDeleted: true)).Count != 0) throw new Exception("Bob's replica shows another account's documents.");
             await bob.WriteAsync(new BsyncConformanceDocument { Id = $"{name}-bob", Title = "bob's" });
-            if ((await bob.QueryAsync()).Single().UpdatedAt.Node == aliceIdentity) throw new Exception("Two accounts share a replica identity.");
+            if (ReplicaNode((await bob.QueryAsync()).Single().UpdatedAt) == aliceIdentity) throw new Exception("Two accounts share a replica identity.");
 
             // Bob's database is held by this session: a second writer in the same tab is refused.
             await using (var second = BlazeDbClient(backend, TimeSpan.FromMilliseconds(300)))
@@ -187,7 +187,7 @@ public static partial class Harness
             var aliceAgain = await session.GetEngineAsync($"{name}-alice");
             if ((await aliceAgain.QueryAsync(includeDeleted: true)).Count != 0) throw new Exception("DeleteReplicaAsync left alice's documents.");
             var renewed = await aliceAgain.WriteAsync(new BsyncConformanceDocument { Id = $"{name}-alice-2", Title = "again" });
-            if (renewed.UpdatedAt.Node == aliceIdentity) throw new Exception("A deleted replica came back with its old identity.");
+            if (ReplicaNode(renewed.UpdatedAt) == aliceIdentity) throw new Exception("A deleted replica came back with its old identity.");
 
             // Closing flushes and releases; reopening reads bob's write back from storage.
             await session.StopAsync();

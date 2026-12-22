@@ -768,16 +768,17 @@ export to a networked OTLP collector and browser-side export are not verified.
 | `bsync.pull.changes` | `bsync.name` | Server changes applied. |
 | `bsync.conflicts` | `bsync.name`, `bsync.decision` (`use-master`, `use-resolved`, `keep-fork`, `defer`) | Conflict decisions. |
 | `bsync.resets` | `bsync.name`, `bsync.reason` (`epoch`, `scope-changed`, `expired`) | Replica resets. |
-| `bsync.run.duration` (s) | `bsync.name`, `bsync.operation`, `bsync.result`, `error.type` | Replication run duration. |
+| `bsync.run.duration` (s) | `bsync.name`, `bsync.operation` (`sync`, `pull`, `push`), `bsync.result`, `error.type` | Replication run duration. |
 | `bsync.queue.depth`, `bsync.queue.oldest_age` (s) | `bsync.name` | Unconfirmed local changes and the oldest one's age. |
 | `bsync.issues` | `bsync.name`, `bsync.issue` (`conflict`, `rejected`, `blocked`) | Documents waiting for a person. |
 | `bsync.blob.bytes`, `bsync.blob.transfers` | `bsync.direction`, `bsync.result` (`complete`, `failed`, `corrupt`) | Attachment traffic; `corrupt` = hash mismatch. |
 | `bsync.query.materialized`, `bsync.query.returned` | `bsync.query.mode` | Local query cost. |
 
-Spans `bsync.sync`, `bsync.pull` and `bsync.push` carry counts and `result`; failures set error status and
-`error.type`, and resets add a `bsync.reset` event. Session logs (category `Bsync.SyncSession`): `SyncStateChanged`
-(1), `SyncProtocolError` (2) and `SyncUnexpectedError` (3; the session reports `AttentionRequired`, keeps work and
-retries). Override the logger with `BsyncSessionOptions.Logger`.
+Spans `bsync.sync`, `bsync.pull` and `bsync.push` carry counts and `result`; failures set error status and `error.type`,
+and resets add a `bsync.reset` event. A session's run pulls and then pushes, so it emits a `bsync.pull` and a
+`bsync.push` span (and run duration); `bsync.sync` comes from a direct `BsyncEngine.SyncAsync`. Session logs (category
+`Bsync.SyncSession`): `SyncStateChanged` (1), `SyncProtocolError` (2) and `SyncUnexpectedError` (3; the session reports
+`AttentionRequired`, keeps work and retries). Override the logger with `BsyncSessionOptions.Logger`.
 
 #### Server (`Bsync.Server` meter and log category)
 
@@ -890,9 +891,13 @@ Use them as the script for your own drill: replace the test database with a copy
 - `PurgeTombstones(throughVersion)` raises the retention horizon; older replicas reset (`expired`), and edits based on
   purged documents are rejected with `base-expired`.
 - `PurgeReceipts(throughVersion)`: keep receipts longer than the longest offline period with unsent work, otherwise a
-  resend that had succeeded comes back as a conflict. The replica recognizes one that still carries its own write and
-  takes it as accepted; once someone else wrote the document too, its conflict policy runs (and a merge may apply the
-  write a second time, a counter count it twice).
+  resend that had succeeded comes back as a conflict. The replica recognizes one that still carries its own write (its
+  timestamp and content) and takes it as accepted; once someone else wrote the document too, its conflict policy runs,
+  told that the change may already be applied (`BsyncConflictContext.MayAlreadyBeApplied`: the three-way merge by
+  default keeps a counter changed on both sides for a decision instead of counting it twice, and a handler of your own
+  must not apply a change that is not idempotent again). A create whose answer was lost is parked with `outcome-unknown`
+  instead of being resent once the server's history may have moved past it, since a resend could bring back a document
+  deleted since.
 - `AddSyncRetention` purges on a schedule (`MaxOfflineHorizon` default 45 days; `ReceiptHorizon` never shorter). Its
   samples live in memory, so after a restart nothing is purged for one horizon; run it in one process (P4, C10).
   Without it, schedule `PurgeTombstonesAsync`/`PurgeReceiptsAsync` per scope yourself.
@@ -957,7 +962,10 @@ of the quota (E3). Show them, and sync and free space before the quota runs out.
 
 A deterministic server failure (such as a throwing validator or write handler) rejects that operation with
 `server-error` (A3): the change is parked as rejected; fix the server, then `RetryRejectedAsync`. Infrastructure failures
-(a database that is unreachable or times out) stay a retryable 503; look for repeated `SyncAuthorityFailed` logs.
+(a database that is unreachable or times out) stay a retryable 503; look for repeated `SyncAuthorityFailed` logs. A new
+document parked with `outcome-unknown` was sent before an answer was lost, and the server's history moved past it since
+(a reset, or a tombstone purge): it may have been created and deleted meanwhile, so let the user choose between
+`RetryRejectedAsync` (create it again) and `RevertAsync` (discard it).
 
 #### 7. Schema roll-outs
 
@@ -980,8 +988,10 @@ A deterministic server failure (such as a throwing validator or write handler) r
   ```
 
   Stored documents stay in the current shape; a version 1 client's edit keeps `Done`, which it does not know. On the
-  device, `BsyncOptions.Upgrade` converts what an older app stored on read and before push, and
-  `engine.UpgradeStoredAsync(after)` rewrites the replica in pages when convenient.
+  device, `BsyncOptions.Upgrade` converts what an older app stored on read (conflicts and rejections included) and
+  before a new upload is prepared, and `engine.UpgradeStoredAsync(after)` rewrites the replica in pages when convenient.
+  The delegate keeps `Id`, `UpdatedAt` and `Deleted`. Neither rewrites a pending operation: one an older app version
+  prepared is resent in its stored shape, so the server's receipt still recognizes it.
 
 #### 8. Capacity (SQL Server)
 
@@ -1161,7 +1171,7 @@ the API, behaviour, store schemas or optional wire features; a patch release nev
 
 | Store | 0.1.0 | 0.2.0 | 0.4.0 | 0.5.0 | 0.6.0 (unreleased) |
 |---|---|---|---|---|---|
-| SQLite document schema | 3 | 5 (from 3 in place) | 5 | 5 | 6 (from 3 to 5 in place) |
+| SQLite document schema | 3 | 5 (from 3 in place) | 5 | 5 | 7 (from 3 to 6 in place) |
 | IndexedDB document schema | 3 | 4 (from 3 in place) | 4 | 4 | 5 (from 3 or 4 in place) |
 | Orchestration metadata (SQLite/IndexedDB) | – | – | schema 1 (separate from the document schema) | feature header 2, set explicitly when protected payloads or v2 blobs are enabled | feature version 3, set on first use of package sets |
 | Browser blob database | – | 1 or 2 | 1 or 2 | 1 or 2 | 3 (from 1 or 2 in place) |
@@ -1418,6 +1428,13 @@ experimental.
 - **Accepted receipts without a document copy** (P5): a replay of an accepted operation is answered from the request
   itself. A 0.5.0 server reading a receipt written by 0.6.0 would answer an accepted outcome without a document, so do
   not run both versions against one database.
+- **Receipt fingerprints use the canonical JSON of the request** (protocol section 4.2). New receipts store the `2:`
+  format; receipts written by 0.5.0 keep working until they expire. After a downgrade to 0.5.0, the resend of an
+  operation 0.6.0 receipted is answered `operation-id-reused`. With `BsyncDocumentCloner.Json` or
+  `BsyncDocumentCloner.JsonFingerprint` configured, the in-memory server's receipts no longer depend on the text of its
+  `Fingerprint` option.
+- **Checkpoints of an empty feed expire.** A replica whose stored checkpoint was issued for an empty feed may get one
+  `expired` reset after the upgrade, if a tombstone purge has passed it; it keeps its pending work.
 - **Document and page size limits** (P2): the database authorities reject documents above 4 MiB of JSON with
   `payload-too-large` and end pull pages at 16 MiB. Raise `MaxDocumentBytes` (and `MaxPageBytes`) if you store larger
   documents.
@@ -1441,14 +1458,18 @@ experimental.
   `PrepareIndexAsync` (false: no stored index keys). Override them with a database count, a keyset continuation and,
   for a store with index keys, a check (and rebuild) of those keys; the shared conformance cases check the first two.
   A store of your own must also persist the new `BsyncConflict.Earlier` (the undecided local changes of earlier
-  conflicts) with the record's conflict: dropping it loses changes the user never decided on. The local store
-  conformance suite checks the round trip.
-- **SQLite and Bsqlite stores: schema 6** (`conflict_earlier`, for `BsyncConflict.Earlier`). It upgrades in place on
-  first open; older binaries then refuse the file (a SQLite store of 0.5.0 throws its schema exception), so upgrade
-  every process and tab sharing it together.
-- **IndexedDB and BlazeDb record earlier conflicts without a version change** (`conflictEarlier`, BlazeDb field 34). An
-  older application's tab or process that rewrites such a record drops them; in BlazeDb multi-tab mode the writer
-  refuses a field it cannot keep with `blocked` ("reload every tab") instead. During a deploy, reload every tab.
+  conflicts) with the record's conflict: dropping it loses changes the user never decided on. It must also store the
+  new `BsyncRecord.SentGeneration` and `BsyncRecord.ConfirmedRevision` (nullable 64-bit numbers): without the first, a
+  create sent before a reset can be resent and bring back a deleted document; without the second, `BsyncGoal.Accepted`
+  is never reached. The local store conformance suite checks the round trip.
+- **SQLite and Bsqlite stores: schema 7** (`conflict_earlier`, for `BsyncConflict.Earlier`, in schema 6;
+  `sent_generation` and `confirmed_revision` in schema 7). It upgrades in place on first open; older binaries then
+  refuse the file (a SQLite store of 0.5.0 throws its schema exception), so upgrade every process and tab sharing it
+  together.
+- **IndexedDB and BlazeDb add record fields without a version change** (`conflictEarlier`, `sentGeneration` and
+  `confirmedRevision`; BlazeDb fields 34, 35 and 36). An older application's tab or process that rewrites such a record
+  drops them; in BlazeDb multi-tab mode the writer refuses a field it cannot keep with `blocked` ("reload every tab")
+  instead. During a deploy, reload every tab.
 - **Index keys are rebuilt once.** The index key encoding changed (decimals keep every digit, enums over `ulong` no
   longer overflow, unpaired surrogates become U+FFFD) and is versioned in the index signature (`#2`), so every store
   rebuilds the stored keys of indexed collections once after the upgrade, a pass over each such collection.
@@ -1457,6 +1478,41 @@ experimental.
   conflict handler gets `AssumedMaster == null` for an edit of such a record.
 - **`operation-id-reused` is not a rejection any more.** The replica resends the same change under a new operation id,
   so the answer no longer shows up in `BsyncResult.Rejected` and no longer leaves the record without a pending operation.
+  The authorities no longer answer it after a server-side change of the document type, serializer or schema projection:
+  receipts fingerprint the request as received (above), and the resend replays its receipt.
+- **Conditional saves for editors.** An editor that keeps a copy open while sync runs saves with
+  `engine.WriteAsync(document, readUpdatedAt)` (the `UpdatedAt` the document had when it was read) and chains later saves
+  on `receipt.UpdatedAt`; a conflict screen resolves with `engine.ResolveConflictAsync(id, resolved,
+  conflict.Server.UpdatedAt)`. Both throw `BsyncStaleWriteException` when the stored revision changed meanwhile: reload
+  and let the user decide again. The overloads without a timestamp still overwrite whatever the replica holds.
+- **Lazy upgrades and pending work.** `BsyncOptions.Upgrade` now also applies to the base and local edit a conflict
+  handler gets and to `GetConflictsAsync`/`GetRejectedAsync`; the delegate must keep `Id`, `UpdatedAt` and `Deleted`. A
+  pending operation an older app version made is resent in its stored shape, not upgraded.
+- **`SyncForAsync(...).Deferred`** is what is still deferred after the last run, not a total over its runs.
+- **Conflicts after a lost answer.** A custom conflict handler whose change is not idempotent (it adds a local increment,
+  appends to a list) must honour `BsyncConflictContext.MayAlreadyBeApplied`: keep the conflict or decide without
+  applying the change again.
+- **Own writes need content evidence.** A conflict counts as the replica's own write only when the server's state has
+  the operation's timestamp and content. Sessions compare contents with the document type's JSON metadata; a
+  `BsyncEngine` you create with an explicit cloner compares them only when the cloner comes from
+  `BsyncDocumentCloner.Json`, and otherwise sends such a conflict to its policy. Session engines stamp with node
+  `<incarnation>.<suffix>`; the replica id sent to the server is unchanged. Engines of your own that share one store
+  need distinct node ids.
+- **New replica-only rejection `outcome-unknown`** (`BsyncPushErrorCodes.OutcomeUnknown`): a create sent before whose
+  answer was lost, once the server's history moved past it. Show it like other rejections and offer retry (create it
+  again) or revert (discard it). `PushAsync` may now pull first, before it would resend such a create, so its result
+  can include `Pulled` and `ResetPerformed`.
+- **`BsyncGoal.Accepted` needs the server's acceptance** of that revision or a later one; reverting an edit or settling
+  a conflict with the server's state no longer reaches it. For a record stored before the upgrade, it is reached only
+  after the record's next accepted upload.
+- **`BsyncCoordinator.SyncAsync` refuses unknown names.** Passing the name of a collection that is not coordinated (not
+  yet created, misspelled) now throws `ArgumentException`, and a goal no collection evaluates is not reached
+  (`HasObservation` is false).
+- **`DependsOn` is best effort.** A parent change that cannot upload now (held back by `ReadyToPush`, deferred) does not
+  hold its children. A server that needs the parent answers the child
+  `BsyncWriteDecision.RetryLater(BsyncPushErrorCodes.DependencyMissing)`; rejecting it parks the child.
+- **Session telemetry.** Session runs emit `bsync.pull` and `bsync.push` spans and run-duration measurements instead of
+  one `bsync.sync` span per run; a direct `engine.SyncAsync` is unchanged. Update dashboards that count `bsync.sync`.
 - **`account-switched`.** A request of a session whose account is no longer the signed-in one (or whose resolver
   failed) is refused with `BsyncErrorCodes.AccountSwitched` instead of looking refused (`forbidden`): match
   `account-switched` where an app matched `forbidden` from a stale session. Finish the sign-out upload before the app's

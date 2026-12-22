@@ -16,4 +16,17 @@ public sealed record BsyncConflictContext<TDocument>(
     TDocument RealMaster,
     TDocument? AssumedMaster,
     TDocument Fork)
-    where TDocument : class, IBsyncEntity;
+    where TDocument : class, IBsyncEntity
+{
+    /// <summary>
+    /// Whether the server may already have applied the local change: the operation was sent before and that answer was
+    /// lost (a transport failure, a missing outcome, an answer the server could no longer recognize after its receipt
+    /// expired or the operation was reissued), and <see cref="RealMaster"/> does not show whether it was applied (it is not
+    /// the operation's own write; later writes may have followed it). A handler whose change is not idempotent, such as one
+    /// that adds the local increment of a counter to the server's value, must not apply it again: keep the conflict
+    /// (<see cref="BsyncConflictResolution{TDocument}.Defer"/>) or decide without it. Replacing a field with the local value
+    /// is idempotent. <see cref="BsyncThreeWayMergeConflictHandler{TDocument}"/> leaves such a conflict on a counter to its
+    /// fallback.
+    /// </summary>
+    public bool MayAlreadyBeApplied { get; init; }
+}

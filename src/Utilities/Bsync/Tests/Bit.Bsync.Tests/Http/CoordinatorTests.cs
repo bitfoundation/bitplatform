@@ -84,7 +84,10 @@ public sealed class CoordinatorTests
     }
 
     private static BsyncSession<Note> Session(BsyncCoordinator coordinator, string name, Func<IBsyncTransport<Note>> transport, int priority = 0, IReadOnlyList<string>? dependsOn = null, bool hints = false) =>
-        new(new BsyncSessionOptions<Note>
+        new(SessionOptions(coordinator, name, transport, priority, dependsOn, hints));
+
+    private static BsyncSessionOptions<Note> SessionOptions(BsyncCoordinator coordinator, string name, Func<IBsyncTransport<Note>> transport, int priority = 0, IReadOnlyList<string>? dependsOn = null, bool hints = false) =>
+        new()
         {
             Cloner = NoteJson.Clone,
             OpenReplica = (_, _) => Task.FromResult(new BsyncLocalReplica<Note>(new BsyncInMemoryLocalStore<Note>(NoteJson.Clone), $"node-{name}")),
@@ -94,7 +97,7 @@ public sealed class CoordinatorTests
             MaxBackoff = TimeSpan.FromMilliseconds(500),
             LiveHints = hints,
             Coordination = new BsyncCoordination(coordinator, name, priority, dependsOn),
-        });
+        };
 
     private static async Task WaitUntil(Func<bool> condition, string what)
     {
@@ -355,6 +358,63 @@ public sealed class CoordinatorTests
         }
 
         orderSession.Resume();
+    }
+
+    private sealed class OrderAwaited(BsyncInMemorySyncServer<Note> orders) : IBsyncWriteHandler<Note>
+    {
+        public ValueTask<BsyncWriteDecision<Note>> HandleAsync(BsyncWriteContext<Note> write, CancellationToken cancellationToken) =>
+            ValueTask.FromResult(orders.GetVersion(write.Submitted.Body) is null
+                ? BsyncWriteDecision<Note>.RetryLater(BsyncPushErrorCodes.DependencyMissing)
+                : BsyncWriteDecision<Note>.Accept(write.Submitted));
+    }
+
+    [TestMethod(DisplayName = "C3 I19: parent-first order is best effort: a held parent does not hold its child, and a server that needs the parent defers the child until it arrives")]
+    public async Task HeldParentDoesNotHoldItsChild()
+    {
+        var orders = Server();
+        var lines = Server(new OrderAwaited(orders));
+        var hold = true;
+        await using var coordinator = new BsyncCoordinator();
+        await using var orderSession = new BsyncSession<Note>(SessionOptions(coordinator, "orders", () => new BsyncInProcessTransport<Note>(orders)) with
+        {
+            EngineOptions = new BsyncOptions<Note> { ReadyToPush = (_, _) => ValueTask.FromResult(!Volatile.Read(ref hold)) },
+        });
+        await using var lineSession = Session(coordinator, "lines", () => new BsyncInProcessTransport<Note>(lines), dependsOn: ["orders"]);
+        var orderCollection = new BsyncLocalSyncCollection<Note>(orderSession, _ => Task.FromResult("alice"));
+        var lineCollection = new BsyncLocalSyncCollection<Note>(lineSession, _ => Task.FromResult("alice"));
+        await orderCollection.SaveAsync(new Note { Id = "order-1" });
+        await lineCollection.SaveAsync(new Note { Id = "line-1", Body = "order-1" });
+
+        var held = await lineSession.SyncAsync("alice", BsyncGoal.Complete, TimeSpan.FromSeconds(1));
+
+        // The line was sent although its order could not be (best effort); the server deferred it, so nothing arrived first.
+        Assert.IsFalse(held.Reached);
+        Assert.IsGreaterThan(0, held.Work.Deferred);
+        Assert.IsNull(orders.GetVersion("order-1"));
+        Assert.IsNull(lines.GetVersion("line-1"), "The line was committed before the order.");
+        Assert.AreEqual(BsyncItemState.Pending, (await lineCollection.GetItemStatusAsync("line-1"))!.State);
+
+        Volatile.Write(ref hold, false);
+        orderSession.RequestSync();
+        await WaitUntil(() => orders.GetVersion("order-1") is not null, "order accepted");
+        lineSession.RequestSync();
+        Assert.IsTrue((await lineSession.SyncAsync("alice", BsyncGoal.Complete, TimeSpan.FromSeconds(10))).Reached);
+        Assert.IsNotNull(lines.GetVersion("line-1"));
+    }
+
+    [TestMethod(DisplayName = "C4: a coordinator wait accepts only coordinated names, and a goal no collection evaluates is not reached")]
+    public async Task GoalOverUnknownCollections()
+    {
+        await using var coordinator = new BsyncCoordinator();
+        await Assert.ThrowsExactlyAsync<ArgumentException>(() => coordinator.SyncAsync(BsyncGoal.Accepted("d", 3), TimeSpan.FromSeconds(1), ["orders"]));
+        var none = await coordinator.SyncAsync(BsyncGoal.Accepted("d", 3), TimeSpan.FromSeconds(1));
+        Assert.IsFalse(none.Reached, "No collection evaluated this goal.");
+        Assert.IsFalse(none.HasObservation);
+        Assert.AreSequenceEqual([new BsyncDocumentRevision("d", 3)], none.Unaccepted);
+
+        await using var notes = Session(coordinator, "notes", () => new BsyncInProcessTransport<Note>(Server()));
+        await Assert.ThrowsExactlyAsync<ArgumentException>(() => coordinator.SyncAsync(BsyncGoal.Background, TimeSpan.FromSeconds(1), ["notes", "orders"]));
+        Assert.IsFalse((await coordinator.SyncAsync(BsyncGoal.Background, TimeSpan.FromSeconds(1), [])).Reached);
     }
 
     [TestMethod(DisplayName = "C3 I19: a failing collection does not starve the others, and the aggregate status names it")]

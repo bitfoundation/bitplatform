@@ -43,6 +43,31 @@ public sealed class PostgreSqlWriteHandlerTests
 
     private Task<long> DomainRowsAsync() => ScalarAsync("SELECT count(*) FROM notes_domain");
 
+    [TestMethod(DisplayName = "D8 A3: when computing the readers of the handler's canonical document fails, the handler's domain write rolls back with the rejected operation")]
+    public async Task RejectedCanonicalDocumentRollsBackHandlerWrites()
+    {
+        await using var authority = await _database.AuthorityAsync(configure: o => new()
+        {
+            DataSource = o.DataSource,
+            DocumentType = o.DocumentType,
+            Collection = o.Collection,
+            PhysicalClock = o.PhysicalClock,
+            WriteHandler = new DomainHandler(),
+            PrincipalKey = _ => "alice",
+            Readers = n => n.Body.StartsWith("length", StringComparison.Ordinal) ? throw new InvalidOperationException("Bad canonical projection") : ["alice"],
+        });
+
+        var outcomes = (await authority.PushAsync(BsyncCallContext.Anonymous, new BsyncPushRequest<Note>(
+        [
+            new BsyncPushOperation<Note>("o1", "n1", null, Stamped("n1", "rejected")),
+        ]))).Outcomes;
+
+        Assert.AreEqual(BsyncPushOutcomeKind.Rejected, outcomes.Single().Kind);
+        Assert.AreEqual(BsyncPushErrorCodes.ServerError, outcomes.Single().ErrorCode);
+        Assert.AreEqual(0, await DomainRowsAsync(), "The handler's domain write committed although the operation was rejected.");
+        Assert.AreEqual(0, await ScalarAsync("SELECT count(*) FROM bs_documents"));
+    }
+
     [TestMethod(DisplayName = "D8 ADR-014 I18: the handler writes the application's table and returns a canonical document in the same transaction")]
     public async Task HandlerWritesDomainAndCanonicalDocument()
     {

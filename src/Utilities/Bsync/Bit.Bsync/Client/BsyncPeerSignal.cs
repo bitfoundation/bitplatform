@@ -24,8 +24,8 @@ public enum BsyncPeerSignal
 
     /// <summary>
     /// The lease holder completed a run that started after the goal waits named in <see cref="BsyncPeerMessage.Ids"/> asked
-    /// for it (<see cref="SyncRequested"/>) and left no remaining work: those waits are caught up (E1). Sessions of an older
-    /// version ignore it, and their waits time out as before.
+    /// for it (<see cref="SyncRequested"/>) and whose pull read everything the server had (uploads may remain): those waits
+    /// are caught up (E1). Sessions of an older version ignore it, and their waits time out as before.
     /// </summary>
     Synced = 4,
 }

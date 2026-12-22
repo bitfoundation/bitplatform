@@ -127,7 +127,7 @@ public static partial class Harness
             var session = provider.GetRequiredService<BsyncSession<BsyncConformanceDocument>>();
             var alice = await session.GetEngineAsync("alice");
             await alice.WriteAsync(new BsyncConformanceDocument { Id = $"{name}-alice", Title = "alice's" });
-            var aliceIdentity = (await alice.QueryAsync()).Single().UpdatedAt.Node;
+            var aliceIdentity = ReplicaNode((await alice.QueryAsync()).Single().UpdatedAt);
 
             // Replicated over HTTP from the Bsqlite replica, then replication is off again so the checks below see only
             // what is local.
@@ -139,13 +139,13 @@ public static partial class Harness
             var bob = await session.GetEngineAsync("bob");
             if ((await bob.QueryAsync(includeDeleted: true)).Count != 0) throw new Exception("Bob's replica shows another account's documents.");
             await bob.WriteAsync(new BsyncConformanceDocument { Id = $"{name}-bob", Title = "bob's" });
-            if ((await bob.QueryAsync()).Single().UpdatedAt.Node == aliceIdentity) throw new Exception("Two accounts share a replica identity.");
+            if (ReplicaNode((await bob.QueryAsync()).Single().UpdatedAt) == aliceIdentity) throw new Exception("Two accounts share a replica identity.");
 
             await session.DeleteReplicaAsync("alice");
             var aliceAgain = await session.GetEngineAsync("alice");
             if ((await aliceAgain.QueryAsync(includeDeleted: true)).Count != 0) throw new Exception("DeleteReplicaAsync left alice's documents.");
             var renewed = await aliceAgain.WriteAsync(new BsyncConformanceDocument { Id = $"{name}-alice-2", Title = "again" });
-            if (renewed.UpdatedAt.Node == aliceIdentity) throw new Exception("A deleted replica came back with its old identity.");
+            if (ReplicaNode(renewed.UpdatedAt) == aliceIdentity) throw new Exception("A deleted replica came back with its old identity.");
             var bobAgain = await session.GetEngineAsync("bob");
             if ((await bobAgain.QueryAsync()).Single().Title != "bob's") throw new Exception("Deleting alice's replica touched bob's.");
 

@@ -159,7 +159,9 @@ public sealed class BsyncClientBuilder
             return options with
             {
                 Host = "memory",
-                OpenReplica = (account, _) => Task.FromResult(new BsyncLocalReplica<TDocument>(new BsyncInMemoryLocalStore<TDocument>(clone), $"{account}-{Guid.NewGuid():N}")),
+                // A random incarnation: the account text (a 64-character storage key, an e-mail address) is neither
+                // bounded nor limited to the characters an HLC node id allows.
+                OpenReplica = (_, _) => Task.FromResult(new BsyncLocalReplica<TDocument>(new BsyncInMemoryLocalStore<TDocument>(clone), Guid.NewGuid().ToString("N"))),
             };
         }
     }
@@ -262,6 +264,7 @@ public sealed class BsyncClientBuilder
                 var options = new BsyncSessionOptions<TDocument>
                 {
                     Cloner = BsyncDocumentCloner.Json(documentType),
+                    DocumentType = documentType,
                     CreateTransport = account =>
                     {
                         var network = custom is not null

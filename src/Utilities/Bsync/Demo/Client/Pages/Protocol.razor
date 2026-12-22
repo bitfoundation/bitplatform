@@ -138,7 +138,7 @@
         <li><code>limits</code> (optional, with feature <code>"limits"</code>) is <code>{ "maxOperationsPerPush": n, "maxPageSize": m }</code>, both integers ≥ 1. A replica SHOULD send at most <code>maxOperationsPerPush</code> operations per push and request at most <code>maxPageSize</code> changes per pull once it has seen them. Before the first pull it uses its own configuration.</li>
         <li><code>serverTime</code> (optional, with feature <code>"server-time"</code>) is the server's time in Unix milliseconds, encoded like other 64-bit values (section 2.4). A replica whose clock is ahead SHOULD correct the physical input of its HLC by the difference, without letting timestamps go backwards (ADR-017).</li>
         <li><code>retentionHorizon</code> (optional, with feature <code>"retention"</code>) is the version at or below which the authority has purged tombstones (section 4), encoded like other 64-bit values; <code>0</code> or absent when nothing was purged. A replica MAY drop its own tombstones at or below it that have no local changes and no unresolved conflict.</li>
-        <li><code>removals</code> (optional, with feature <code>"removals"</code>, only when the request listed <code>"removals"</code>) lists ids of documents that left the caller's view within the page's range (ADR-015). An id appears at most once per page and never in both <code>changes</code> and <code>removals</code>; together they count against <code>limit</code>. A replica MUST remove clean copies (never deleting anything on the server) and MUST keep copies with local changes or unresolved conflicts, hidden. An authority that would need a removal for a request without <code>"removals"</code> MUST answer <code>reset-required</code> with reason <code>scope-changed</code> instead.</li>
+        <li><code>removals</code> (optional, with feature <code>"removals"</code>, only when the request listed <code>"removals"</code>) lists ids of documents that left the caller's view within the page's range (ADR-015). An id appears at most once per page and never in both <code>changes</code> and <code>removals</code>; together they count against <code>limit</code>. A replica MUST remove clean copies (never deleting anything on the server) and MUST keep copies with local changes or unresolved conflicts, hidden. A hidden copy keeps no server state the caller can no longer read: reverting its local change hides it again instead of showing an earlier server state. A hidden copy is shown again when a later page brings the document back into view, also at the version the replica already knew (it came back unchanged, for example when a subscription is rejoined). An authority that would need a removal for a request without <code>"removals"</code> MUST answer <code>reset-required</code> with reason <code>scope-changed</code> instead. A snapshot read in several pages needs no removal for a document whose access was revoked before the snapshot began (the replica never got it); one revoked after an earlier page sent it does. Removals come from read membership only (a revoked reader, a document that left a subscription). Other read rules of the authority (such as <code>CanRead</code> in the reference authorities) only filter: the authority cannot know whether a caller they refuse ever held the document, so it MUST NOT list such a document as a removal or answer <code>scope-changed</code> for it, since either would reveal a document the caller may never have seen. Such rules SHOULD NOT depend on content that changes; readability that follows the content belongs in the membership.</li>
     </ul>
 </div>
 
@@ -205,7 +205,7 @@
     </p>
     <ol class="bb-detail-list">
         <li>Reject with <code>invalid</code> an operation whose ids are invalid, whose <code>documentId</code> differs from <code>document.id</code>, whose <code>baseVersion</code> is not <code>null</code> and &lt; 1, or whose document already has an operation in the same request.</li>
-        <li>If a receipt exists for <code>operationId</code>: if the stored request fingerprint (document id, base version and canonical document) is equal, return the stored outcome with <code>duplicate: true</code> and change nothing; otherwise reject with <code>operation-id-reused</code> and change nothing.</li>
+        <li>If a receipt exists for <code>operationId</code>: if the stored request fingerprint (document id, base version and canonical document, section 4.2) is equal, return the stored outcome with <code>duplicate: true</code> and change nothing; otherwise reject with <code>operation-id-reused</code> and change nothing.</li>
         <li>Reject with <code>clock-skew</code> if <code>document.updatedAt</code> is more than the configured skew ahead of authority time.</li>
         <li>Apply authorization and application validation; reject with their error code if refused. With read membership, a caller that may not read an existing document is rejected with <code>forbidden</code> before anything else about the document or the operation is checked, so the answer carries no other information (A5). The reference authorities check, in order: retention horizon, membership, the stored document (<code>invalid-document</code>), write authorization, a change of readers, validation.</li>
         <li><strong>Conditional write.</strong> If the document exists and <code>baseVersion</code> differs from its current version (including <code>null</code> against an existing document), return <code>conflict</code> with the current state and version. Otherwise commit the document with a new version.</li>
@@ -215,29 +215,20 @@
         Steps 5 and 6 MUST be atomic with respect to concurrent operations on the same document (I05).
     </p>
     <p class="bb-card-desc">
-        If the document does not exist, step 5 accepts the write whatever its <code>baseVersion</code>, with one exception: if
-        the authority has purged tombstones up to a <strong>retention horizon</strong> and <code>baseVersion</code> is at or below it, the
-        document may have been deleted and purged, so the write is rejected with <code>base-expired</code> instead of
-        resurrecting it. A replica that receives <code>base-expired</code> forgets its base; writing the document again
-        (<code>baseVersion: null</code>) recreates it explicitly. After a restore, a replica may hold a pending edit based on
-        state the restore lost; accepting it preserves that edit. This is safe only because of the version rule in
-        section 6.1: a base version can never accidentally equal the version of a different state.
+        If the document does not exist, step 5 accepts the write whatever its <code>baseVersion</code>, with one exception: if the authority has purged tombstones up to a <strong>retention horizon</strong> and <code>baseVersion</code> is at or below it, the document may have been deleted and purged, so the write is rejected with <code>base-expired</code> instead of resurrecting it. A replica that receives <code>base-expired</code> forgets its base; writing the document again (<code>baseVersion: null</code>) recreates it explicitly. After a restore, a replica may hold a pending edit based on state the restore lost; accepting it preserves that edit. This is safe only because of the version rule in section 6.1: a base version can never accidentally equal the version of a different state.
     </p>
     <p class="bb-card-desc">
-        Receipts SHOULD be retained at least as long as a replica may resend the operation. An authority MAY expire
-        receipts of accepted operations. A replay after its receipt expired is then decided by step 5: the accepted
-        write changed the version, so the replay's base no longer matches and the answer is <code>conflict</code>. The
-        operation is never applied twice, but the replica's conflict policy runs for a write that had succeeded.
+        Receipts SHOULD be retained at least as long as a replica may resend the operation. An authority MAY expire receipts of accepted operations. A replay after its receipt expired is then decided by step 5: the accepted write changed the version, so the replay's base no longer matches and the answer is <code>conflict</code>. The operation is never applied twice. While the document still holds that write, the conflict carries the operation's own <code>updatedAt</code> and content, and the replica takes it as the acceptance (section 5); once another write followed, the replica cannot tell whether its write was applied, and its conflict policy is told so (section 5).
+    </p>
+    <p class="bb-card-desc">
+        The request fingerprint covers the operation as the replica sent it: document id, base version, <code>group</code>, <code>groupSize</code> and the document's JSON as received, in a canonical form that does not depend on the authority's own document type or serializer. A replica resends exactly the bytes of the first attempt (section 5), so an authority whose types or serialization changed between two attempts still recognizes the resend and replays its receipt instead of answering <code>operation-id-reused</code>.
     </p>
 </div>
 
 <div class="bb-card" id="41-dependency-groups">
     <h3 class="bb-card-title"><span class="bb-dot bb-dot-primary"></span> 4.1 Dependency groups</h3>
     <p class="bb-card-desc">
-        Operations that carry the same <code>group</code> form a <strong>dependency group</strong>. They are applied all together or not at
-        all. An authority that supports groups advertises <code>"groups"</code> in pull responses (section 3.2), and a replica
-        MUST NOT send <code>group</code> to an authority that does not. An older authority would ignore the member and apply
-        the operations independently.
+        Operations that carry the same <code>group</code> form a <strong>dependency group</strong>. They are applied all together or not at all. An authority that supports groups advertises <code>"groups"</code> in pull responses (section 3.2), and a replica MUST NOT send <code>group</code> to an authority that does not. An older authority would ignore the member and apply the operations independently.
     </p>
     <p class="bb-card-desc">
         The authority MUST:
@@ -249,7 +240,7 @@
         <li>Otherwise commit none of them. A member that was decided <code>conflict</code> or <code>rejected</code> keeps that outcome, and its receipt is stored. Every other member gets <code>retry-later</code> with <code>errorCode</code> <code>group-aborted</code> and <strong>no</strong> receipt: it was not decided, and a resend with the same operation id is decided afresh.</li>
     </ol>
     <p class="bb-card-desc">
-        The operation fingerprint (section 4, step 2) includes <code>group</code> and <code>groupSize</code>.
+        The operation fingerprint (section 4.2) includes <code>group</code> and <code>groupSize</code>.
     </p>
     <p class="bb-card-desc">
         Replica rules:
@@ -257,27 +248,45 @@
     <ul class="bb-detail-list">
         <li>All members of a group are sent in one request, even if that exceeds the replica's batch size.</li>
         <li>A member answered <code>group-aborted</code> stays pending unchanged.</li>
+        <li>A response that lacks the outcome of any member applies nothing of the group: every member stays pending, as if no response came, and the group is resent later with its original operations (ids, base versions, payloads and <code>groupSize</code>), so the authority's receipts answer it. Acknowledging the members that got an outcome would resend the others as a smaller group under new ids, which no receipt recognizes.</li>
         <li>When a member conflicts:
             <ul class="bb-detail-list">
                 <li>If the conflict policy produces a new change, the group is resent with it.</li>
-                <li>If the conflict is kept for the user, settled with the server state, or rejected, the other members are parked locally with <code>group-failed</code>.</li>
+                <li>If the conflict is kept for the user, settled with the server state, or rejected, the other members are parked locally with <code>group-failed</code>. The decision and the parking are committed in one local transaction, so a restart never finds the other members pending without the failed one.</li>
                 <li>Resolving or retrying that member releases them.</li>
             </ul>
         </li>
+        <li>A document written in a new group while its change in an earlier group is unconfirmed keeps the earlier dependency: the replica merges the two groups into one. Imported local work (moving it to a new store) is imported per group, whole or not at all.</li>
         <li>If the group's membership changes before it is sent, the replica replaces the members' pending operations with new ones. This is safe: an operation that may already have been applied carries a base version that no longer matches, so its replacement conflicts rather than applying twice.</li>
     </ul>
+</div>
+
+<div class="bb-card" id="42-request-fingerprints">
+    <h3 class="bb-card-title"><span class="bb-dot bb-dot-warning"></span> 4.2 Request fingerprints</h3>
+    <p class="bb-card-desc">
+        A receipt identifies the request it answered by a fingerprint over the operation <strong>as the authority received it</strong>, not over the authority's own re-serialization of it: a resend carries the replica's same JSON, so it still matches its receipt after the server's document type, serializer or schema projections (C5) changed between the two attempts. The reference authorities compute it this way:
+    </p>
+    <ul class="bb-detail-list">
+        <li>The document part is the <strong>canonical JSON</strong> of the <code>document</code> value the request carried (before any schema projection). An operation that did not come over HTTP (an in-process call) uses the document serialized with the authority's JSON metadata instead (the in-memory server configured without JSON metadata hashes the text of its <code>Fingerprint</code> option there). Canonical JSON is the value with no insignificant whitespace; object members ordered by name, comparing the unescaped names as UTF-16 code units, members with the same name keeping their order; strings escaping only <code>"</code>, <code>\</code> and the characters below U+0020 (as <code>\b</code>, <code>\t</code>, <code>\n</code>, <code>\f</code>, <code>\r</code>, otherwise <code>\u00xx</code> in lower case) and writing every other character as UTF-8; numbers, <code>true</code>, <code>false</code> and <code>null</code> exactly as written. Member order, whitespace and escaping are where serializers differ for the same content, so the form ignores them; a number keeps its text, since a resend repeats it (<code>1.0</code> and <code>1</code> are different requests).</li>
+        <li>The fingerprint is SHA-256 over the UTF-8 of <code>{n}:{documentId}|{baseVersion}|{group}|{groupSize}|</code> followed by the canonical JSON, where <code>n</code> is the length of <code>documentId</code> in UTF-16 code units, <code>baseVersion</code> and <code>group</code> are empty when absent and <code>groupSize</code> is <code>0</code> when absent. It is stored as <code>2:</code> followed by the first 62 lower-case hex digits of the digest (64 characters). The <code>2:</code> marks the format: receipts stored before it hold 64 upper-case hex digits of the same digest taken over the authority's own serialization, and the database authorities still compare such a receipt that way until it expires.</li>
+    </ul>
+    <p class="bb-card-desc">
+        A resend whose own JSON changed (a replica that changed its document type while the operation was pending) no longer matches and is answered <code>operation-id-reused</code> (section 5).
+    </p>
 </div>
 
 <h2 id="5-replica-rules-push">5. Replica rules (push)</h2>
 
 <div class="bb-card">
     <ul class="bb-detail-list">
-        <li>A replica MUST persist an operation (id, base version, exact payload) before sending it, and MUST resend exactly the same operation until it receives a final outcome (<code>accepted</code>, <code>conflict</code>, <code>rejected</code>).</li>
+        <li>A replica MUST persist an operation (id, base version, exact payload) before sending it, and MUST resend exactly the same operation until it receives a final outcome (<code>accepted</code>, <code>conflict</code>, <code>rejected</code>). Nothing rewrites a persisted payload, not even a schema upgrade of stored documents: an upgrade applies to operations prepared after it.</li>
         <li>A transport failure, cancellation, timeout, <code>retry-later</code> outcome or missing outcome means the result is unknown; the operation MUST be kept and resent later with the same id.</li>
         <li>A replica MUST refuse (and apply nothing from) a response that contains an outcome for an operation it did not send, two outcomes for one operation, an unknown <code>kind</code>, or an <code>accepted</code>/<code>conflict</code> outcome without a document and version for the right document id.</li>
         <li>On <code>accepted</code>, the replica adopts the returned version as its base. Its local state becomes clean only if no later local edit exists; a later edit stays pending on the new base (I02).</li>
-        <li>On <code>conflict</code>, the replica resolves with its policy using the returned state and version as the new base.</li>
-        <li>On <code>rejected</code>, the replica parks the record and MUST NOT resend it until a new local edit exists (I19).</li>
+        <li>On <code>conflict</code>, the replica resolves with its policy using the returned state and version as the new base. A conflict whose state carries the operation's own <code>updatedAt</code> and the operation's content (the authority never changes origin timestamps) is the operation's own write, applied by an earlier attempt whose receipt is gone or did not match: the replica treats it as <code>accepted</code> with that version and state, so a merge never applies the write to itself (a counter would count its increment twice). The timestamp alone is no proof: two writers of one replica may issue the same timestamp for different content. A replica that cannot compare contents runs its policy instead.</li>
+        <li>A conflict for an operation that was sent before (a resend after a lost answer) that is not the operation's own write leaves open whether an earlier attempt was applied and later writes followed. The replica's policy is told so, and MUST NOT apply a change that is not idempotent (such as adding a counter's local increment) again; the reference merge keeps such a conflict for a decision instead. "Sent before" covers every operation of the same unconfirmed change: the reference replica persists the mark with the operation, before the first attempt, and keeps it when the operation is replaced (section 4.1) or released after parking, until the change settles.</li>
+        <li>A create (<code>baseVersion: null</code>) that was sent before MUST NOT be resent once the authority's history may have moved past the point where it was sent: the authority cannot tell such a resend from a new document. If its receipt expired and another replica deleted the document and the tombstone was purged since, it would bring the deleted document back (an update or deletion is protected by <code>base-expired</code>, section 4; a create has no base). The replica learns it from a pull answered after the lost attempt: a reset other than <code>epoch</code> (for example <code>expired</code>, the retention horizon passed its checkpoint), or a retention horizon (section 3.2) at or above the server state the replica pulled of that document while the create waited. It then parks the change locally with <code>outcome-unknown</code> for a decision: retrying it creates the document again deliberately, reverting discards it. The reference replica pulls before it resends such a create (a full sync pulls first anyway). After an <code>epoch</code> reset (a restore), the restored history's receipts and documents decide the resend as usual, and a create the restore lost is uploaded again (section 6.1). A purge between the pull and the push of one run is not detected; retention measured in days makes that window negligible.</li>
+        <li>On <code>rejected</code>, the replica parks the record and MUST NOT resend it until a new local edit exists (I19). Two codes are exceptions. <code>base-expired</code> parks the record even when a later local edit exists, because that edit was made on the purged state too; recreating the document stays an explicit choice. <code>operation-id-reused</code> means the resent operation was serialized differently from the first attempt (the replica's document type changed between them, or, for an in-process authority, the server's; section 4.2): the replica resends the same operation (payload, base version, group) under a new id, so a first attempt that was applied makes it a conflict with the operation's own write, taken as <code>accepted</code>, rather than a second write. A later local edit is then sent on the confirmed state. The record is not parked and the other members of its group are not failed.</li>
         <li>Unsent local edits of one document coalesce into one operation. Once persisted, an operation is immutable.</li>
     </ul>
 </div>
@@ -301,12 +310,17 @@
     </p>
     <ul class="bb-detail-list">
         <li>The authority MUST start a new epoch whenever part of its history may have been lost (restore from a backup, failover to a lagging replica, manual repair). Checkpoints from an older epoch MUST be refused with <code>reset-required</code>.</li>
-        <li>The authority MUST NOT issue a version it may already have issued for a different state, in any epoch. After a restore it MUST continue above the highest version the lost history may have issued (for example by advancing the sequence by a safety margin or embedding the epoch in the version). Operation receipts restored from the backup MUST be kept.</li>
+        <li>The authority MUST NOT issue a version it may already have issued for a different state, in any epoch. After a restore it MUST continue above the highest version the lost history may have issued (for example by advancing the sequence by a safety margin or embedding the epoch in the version). Operation receipts restored from the backup MUST be kept. The new epoch does not make a reused version harmless: a replica's pending change keeps its base version across the reset, so the authority would take a change made on the lost state as based on whatever state now has that version, and accept it without a conflict.</li>
     </ul>
     <p class="bb-card-desc">
         A checkpoint MUST also be refused with <code>reset-required</code> when what the caller may see changed since it was
         issued (permissions, filter; reason <code>scope-changed</code>), or when it is older than the retention horizon (reason
-        <code>expired</code>). The reason tells the replica what to do with records the new snapshot does not contain:
+        <code>expired</code>). A checkpoint is older than the horizon only when tombstones the replica may still need were purged: the
+        pages of a snapshot from the start stay valid however old their documents are, since what was purged before the snapshot
+        began cannot be a delete of anything it brought (the reference authorities record that horizon in the checkpoint). This
+        holds for every issued checkpoint, including one issued for an empty feed: the replica may since hold documents it wrote
+        itself, so a purge past it is <code>expired</code> too. Only a pull from the start (no checkpoint) needs no tombstones. The
+        reason tells the replica what to do with records the new snapshot does not contain:
     </p>
     <div class="bb-scroll">
         <table class="bb-table">
@@ -346,7 +360,7 @@
             </thead>
             <tbody>
                 <tr><td class="bb-table-key"><code>invalid</code></td><td>outcome</td><td>Malformed operation.</td><td>Park; fix the application.</td></tr>
-                <tr><td class="bb-table-key"><code>operation-id-reused</code></td><td>outcome</td><td>Same id, different request.</td><td>Park; indicates a replica bug.</td></tr>
+                <tr><td class="bb-table-key"><code>operation-id-reused</code></td><td>outcome</td><td>Same id, different request.</td><td>Resend the same operation under a new id (section 5).</td></tr>
                 <tr><td class="bb-table-key"><code>clock-skew</code></td><td>outcome</td><td>Origin timestamp too far in the future.</td><td>Park until a new edit with a correct clock.</td></tr>
                 <tr><td class="bb-table-key"><code>forbidden</code></td><td>outcome</td><td>Not authorized for this write.</td><td>Park.</td></tr>
                 <tr><td class="bb-table-key">(accepted, no <code>document</code>)</td><td>outcome</td><td>With <code>features: ["removals"]</code> in the push request: the write committed but removed the caller's read access (A4).</td><td>Drop the clean copy; hide a later local edit.</td></tr>
@@ -356,7 +370,9 @@
                 <tr><td class="bb-table-key"><code>base-expired</code></td><td>outcome</td><td>The base version is at or below the retention horizon and the document no longer exists.</td><td>Park; forget the base, so a new edit recreates the document (section 4).</td></tr>
                 <tr><td class="bb-table-key"><code>group-aborted</code></td><td>outcome (<code>retry-later</code>)</td><td>Another member of the same dependency group was not accepted.</td><td>Keep pending; resend with the group (section 4.1).</td></tr>
                 <tr><td class="bb-table-key"><code>group-failed</code></td><td>replica only</td><td>Another member of the group was kept as a conflict or rejected.</td><td>Park until that member is resolved or retried.</td></tr>
+                <tr><td class="bb-table-key"><code>outcome-unknown</code></td><td>replica only</td><td>A create sent before without an answer, and the authority's history moved past it since (section 5).</td><td>Park; retrying creates the document again, reverting discards it.</td></tr>
                 <tr><td class="bb-table-key"><code>groups-unsupported</code></td><td>replica only</td><td>The authority does not advertise <code>groups</code>.</td><td>Park; never send the group piecemeal.</td></tr>
+                <tr><td class="bb-table-key"><code>account-switched</code></td><td>replica only</td><td>The reference client did not send a request of an account that is no longer the signed-in one (I24); never a server answer.</td><td>Stop replicating that account; keep its replica, pending work and subscriptions for its next sign-in. Never treat it as <code>forbidden</code>.</td></tr>
                 <tr><td class="bb-table-key"><code>reset-required</code></td><td>request error</td><td>Checkpoint unusable; <code>reason</code> is <code>epoch</code>, <code>scope-changed</code> or <code>expired</code>.</td><td>Reset (section 6.1).</td></tr>
                 <tr><td class="bb-table-key"><code>upgrade-required</code></td><td>request error</td><td>Unsupported protocol or schema version.</td><td>Stop syncing; upgrade.</td></tr>
                 <tr><td class="bb-table-key"><code>payload-too-large</code></td><td>request error</td><td>Request over limits.</td><td>Use smaller batches.</td></tr>

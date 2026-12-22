@@ -52,7 +52,9 @@
         <strong>The shape.</strong> The store implements <code>IBsyncReplicaStore&lt;TDocument&gt;</code>: the whole
         <code>IBsyncLocalStore&lt;TDocument&gt;</code> contract plus <code>GetReplicaIdentityAsync</code>. The storage derives from
         <code>BsyncReplicaStorage</code> and opens one store per account and collection; the base class reads the identity, uses its
-        incarnation as the replica's HLC node id, wires deletion and reports the host, so you never touch <code>BsyncSessionOptions</code>:
+        incarnation as the replica's node id, wires deletion and reports the host, so you never touch <code>BsyncSessionOptions</code>. The
+        session derives each engine instance's HLC node from that node id (with a random suffix), so tabs or processes writing to
+        the same replica never issue the same timestamp:
     </p>
     <pre class="bb-code"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> MyStorage(<span class="k">string</span> directory) : BsyncReplicaStorage
 {
@@ -99,7 +101,7 @@ builder.Services.AddBitBsyncServices(bsync =&gt; bsync
         <li><strong>Acknowledge only what is durable.</strong> <code>UpdateAsync</code> returning means the change survives a crash. A store with a write-behind cache must wait for its flush, and take the change back if the flush fails: <code>BsyncLocalStoreUnavailableException</code> means nothing was committed.</li>
         <li><strong>One transaction per <code>UpdateAsync</code>.</strong> Every record and the cursor change together or not at all; a transform that throws commits nothing. Transforms may run more than once.</li>
         <li><strong>Independent copies.</strong> Never hand out a document or record the store keeps.</li>
-        <li><strong>Keep every part of a record.</strong> Persist all of it, including a kept conflict's <code>Earlier</code> (the undecided local changes of earlier conflicts): a store that drops it loses changes the user never decided on.</li>
+        <li><strong>Keep every part of a record.</strong> Persist all of it, including a kept conflict's <code>Earlier</code> (the undecided local changes of earlier conflicts): a store that drops it loses changes the user never decided on. Persist <code>SentGeneration</code> and <code>ConfirmedRevision</code> too (both nullable 64-bit numbers): without the first, a conflict after a lost answer is not told the change may already be applied and a create sent before a reset is resent (it could bring back a deleted document); without the second, <code>BsyncGoal.Accepted</code> is never reached. A record stored before you added them reads them as <code>null</code>. Add a field for each new member when you upgrade Bsync; the local store suite checks the round trip.</li>
         <li><strong>No reflection.</strong> Serialize with <code>BsyncCollection&lt;T&gt;.DocumentType</code>, a source-generated <code>JsonTypeInfo&lt;T&gt;</code>.</li>
         <li><strong>Identity.</strong> Created with the replica and deleted with it: a replica created again must get a new incarnation. Change it when the storage may be a copy.</li>
         <li><strong>Ordinal everything.</strong> Ids, index keys and paging compare by UTF-16 code unit.</li>
@@ -166,7 +168,8 @@ builder.Services.AddBitBsyncServices(bsync =&gt; bsync
         <code>BsyncAuthorityConformance.CasesFor(driver.Capabilities)</code> with a driver that creates an empty authority per case, then the
         same cases through <code>BsyncHttpAuthorityDriver</code>, and add drills the suite cannot run (several processes, a crash mid-commit,
         a restore). <strong>Pitfalls:</strong> versions and receipts are atomic with the write under concurrent pushes; a repeated operation id
-        returns the first outcome; versions never go back, also after a restore; never trust the client's scope.
+        returns the first outcome (compare a resend with its receipt by a fingerprint of the request's canonical JSON, protocol §4.2, not
+        your serializer's exact text); versions never go back, also after a restore; never trust the client's scope.
     </p>
 </div>
 

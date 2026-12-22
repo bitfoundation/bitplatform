@@ -115,6 +115,17 @@ public static class BsyncSqliteStoreRecovery
             await BsyncSqliteSchema.SetMetaAsync(connection, transaction, collection, "generation", generation.ToString(CultureInfo.InvariantCulture), cancellationToken).ConfigureAwait(false);
             await BsyncSqliteSchema.SetMetaAsync(connection, transaction, collection, "resnapshot", "1", cancellationToken).ConfigureAwait(false);
             await BsyncSqliteSchema.SetMetaAsync(connection, transaction, collection, "purge_missing", "0", cancellationToken).ConfigureAwait(false);
+
+            // A change sent before the rebuild counts as sent in the new generation: the old generations do not compare
+            // with it, and a reset before the rebuild is not known (as for work imported into a new store).
+            await using (var sent = connection.CreateCommand())
+            {
+                sent.Transaction = transaction;
+                sent.CommandText = "UPDATE bs_records SET sent_generation = $g WHERE collection = $c AND sent_generation IS NOT NULL";
+                sent.Parameters.AddWithValue("$g", generation);
+                sent.Parameters.AddWithValue("$c", collection);
+                await sent.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
             var highWater = salvage.Rows.Where(r => (string)r[0] == collection).Select(r => (string)r[4])
                 .Concat(salvage.HighWater.TryGetValue(collection, out var stored) ? [stored] : [])
                 .DefaultIfEmpty(null)
@@ -213,6 +224,11 @@ public static class BsyncSqliteStoreRecovery
             if (version >= 6)
             {
                 columns = [.. columns, .. BsyncSqliteSchema.Version6Columns.Split(", ")];
+            }
+
+            if (version >= 7)
+            {
+                columns = [.. columns, .. BsyncSqliteSchema.Version7Columns.Split(", ")];
             }
 
             // Scan the table itself (an index may be the damaged part), in rowid order and in small ranges, so a damaged

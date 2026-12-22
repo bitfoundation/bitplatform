@@ -136,6 +136,8 @@ public sealed partial class BsyncSqliteLocalStore<TDocument>
             Group = Text(21) is { } groupId
                 ? new BsyncGroup(groupId, JsonSerializer.Deserialize(Text(22)!, BsyncSqliteJson.Default.StringArray)!)
                 : null,
+            SentGeneration = NullableInt(28),
+            ConfirmedRevision = NullableInt(29),
         };
     }
 
@@ -214,6 +216,8 @@ public sealed partial class BsyncSqliteLocalStore<TDocument>
             Text("$groupMembers", record.Group is { } g ? JsonSerializer.Serialize(g.Members.ToArray(), BsyncSqliteJson.Default.StringArray) : null);
             Text("$pendingGroup", record.Pending?.Group);
             Int("$pendingGroupSize", record.Pending is { Group: not null } pg ? pg.GroupSize : null);
+            Int("$sentGeneration", record.SentGeneration);
+            Int("$confirmedRevision", record.ConfirmedRevision);
             var rc = raw.sqlite3_step(statement);
             if (rc != raw.SQLITE_DONE)
             {

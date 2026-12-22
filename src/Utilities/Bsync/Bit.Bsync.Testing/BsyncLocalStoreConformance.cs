@@ -80,6 +80,41 @@ public static class BsyncLocalStoreConformance
             BsyncCheck.Equal(3L, read.Generation);
         }),
 
+        new("Store I04: the sent generation and the confirmed revision round-trip, change and clear, including 64-bit values", async create =>
+        {
+            var store = await create();
+            await store.UpdateAsync([Put(Dirty("sent", 4) with { SentGeneration = 9_007_199_254_740_993, ConfirmedRevision = 3 }), Put(Dirty("unsent", 1))]);
+
+            var sent = (await store.GetAsync("sent"))!;
+            BsyncCheck.Equal(9_007_199_254_740_993L, sent.SentGeneration);
+            BsyncCheck.Equal(3L, sent.ConfirmedRevision);
+            var unsent = (await store.GetAsync("unsent"))!;
+            BsyncCheck.Null(unsent.SentGeneration);
+            BsyncCheck.Null(unsent.ConfirmedRevision);
+
+            // A transform that keeps the record otherwise unchanged still stores the new values, and clears them again.
+            await store.UpdateAsync([new("sent", r => r! with { SentGeneration = 0, ConfirmedRevision = long.MaxValue }), new("unsent", r => r! with { SentGeneration = 2 })]);
+            BsyncCheck.Equal(0L, (await store.GetAsync("sent"))!.SentGeneration);
+            BsyncCheck.Equal(long.MaxValue, (await store.GetAsync("sent"))!.ConfirmedRevision);
+            BsyncCheck.Equal(2L, (await store.GetAsync("unsent"))!.SentGeneration);
+            BsyncCheck.Equal(2L, (await store.GetPendingAsync(10)).Single(r => r.Current.Id == "unsent").SentGeneration);
+
+            await store.UpdateAsync([new("sent", r => r! with { SentGeneration = null, ConfirmedRevision = null, IsDirty = false })]);
+            var cleared = (await store.GetAsync("sent"))!;
+            BsyncCheck.Null(cleared.SentGeneration);
+            BsyncCheck.Null(cleared.ConfirmedRevision);
+        }),
+
+        new("Store: a limit of int.MaxValue reads every pending and rejected record (the engine reads all of them on a reset)", async create =>
+        {
+            var store = await create();
+            await store.UpdateAsync([Put(Dirty("p1", 1)), Put(Dirty("p2", 2)), Put(Dirty("r", 3) with { Rejection = new BsyncRejection(1, "forbidden", null) })]);
+
+            BsyncCheck.Equal(2, (await store.GetPendingAsync(int.MaxValue)).Count);
+            BsyncCheck.Equal(1, (await store.GetPendingAsync(int.MaxValue, new HashSet<string>(StringComparer.Ordinal) { "p1" })).Count);
+            BsyncCheck.Equal(1, (await store.GetRejectedAsync(int.MaxValue)).Count);
+        }),
+
         new("Store I03: a batch and its cursor commit together; a throwing transform commits nothing", async create =>
         {
             var store = await create();

@@ -85,6 +85,54 @@ public sealed class ReadyToPushTests
         Assert.IsTrue((await replica.RecordAsync("held")).IsDirty);
     }
 
+    [TestMethod(DisplayName = "I08: SyncForAsync whose last run uploaded what an earlier run deferred is complete, with no deferral outstanding")]
+    public async Task SyncForThatDrainsTheQueueIsComplete()
+    {
+        var time = new FakeTimeProvider();
+        var calls = 0;
+        var replica = new TestReplica(InMemorySyncServerRef.Create(), "a", options: new BsyncOptions<Note>
+        {
+            TimeProvider = time,
+            ReadyToPush = (_, _) => ValueTask.FromResult(++calls > 1), // held once, ready on the next run
+        });
+        await replica.Engine.WriteAsync(new Note { Id = "d" });
+
+        var running = replica.Engine.SyncForAsync(TimeSpan.FromSeconds(15), maxRuns: 2);
+        for (var i = 0; i < 200 && !running.IsCompleted; i++)
+        {
+            time.Advance(TimeSpan.FromMilliseconds(250)); // the wait after the first, deferring run
+            await Task.Delay(10);
+        }
+
+        var result = await running.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.AreEqual(0, await replica.Engine.CountDirtyAsync());
+        Assert.AreEqual((1, 0, false, true), (result.Pushed, result.Deferred, result.HasRemainingWork, result.IsComplete));
+    }
+
+    [TestMethod(DisplayName = "I08: SyncForAsync that runs out of budget while a document is still held reports it as deferred and incomplete")]
+    public async Task SyncForStillHeldAtTheDeadlineIsIncomplete()
+    {
+        var time = new FakeTimeProvider();
+        var replica = new TestReplica(InMemorySyncServerRef.Create(), "a", options: new BsyncOptions<Note>
+        {
+            TimeProvider = time,
+            ReadyToPush = (_, _) => ValueTask.FromResult(false),
+        });
+        await replica.Engine.WriteAsync(new Note { Id = "held" });
+
+        var running = replica.Engine.SyncForAsync(TimeSpan.FromSeconds(5), maxRuns: 50);
+        for (var i = 0; i < 400 && !running.IsCompleted; i++)
+        {
+            time.Advance(TimeSpan.FromMilliseconds(250));
+            await Task.Delay(5);
+        }
+
+        var result = await running.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.IsTrue(replica.Transport.PullCalls >= 2, $"{replica.Transport.PullCalls} runs");
+        Assert.AreEqual((0, 1, true, false), (result.Pushed, result.Deferred, result.HasRemainingWork, result.IsComplete));
+        Assert.IsTrue((await replica.RecordAsync("held")).IsDirty);
+    }
+
     /// <summary>Answers every push with a conflict against one server state that pulls never bring.</summary>
     private sealed class AlwaysConflictingTransport(IBsyncTransport<Note> inner) : IBsyncTransport<Note>
     {
@@ -113,5 +161,35 @@ public sealed class ReadyToPushTests
         Assert.AreEqual((true, 1), (brief.HasRemainingWork, replica.Transport.PullCalls));
         Assert.AreEqual((3, 1), (brief.Conflicts, brief.Deferred));
         Assert.IsTrue((await replica.RecordAsync("contested")).IsDirty);
+    }
+
+    [TestMethod(DisplayName = "F1 I08: an edit made while ReadyToPush decides is checked again before it is sent")]
+    public async Task EditDuringReadinessIsCheckedAgain()
+    {
+        var server = InMemorySyncServerRef.Create();
+        TestReplica? replica = null;
+        var checkedTitles = new List<string>();
+        replica = new TestReplica(server, "a", options: new BsyncOptions<Note>
+        {
+            ReadyToPush = async (note, _) =>
+            {
+                checkedTitles.Add(note.Title);
+                if (note.Title != "ready")
+                {
+                    return false;
+                }
+
+                await replica!.Engine.WriteAsync(new Note { Id = "a", Title = "not-uploaded" });
+                return true;
+            },
+        });
+        await replica.Engine.WriteAsync(new Note { Id = "a", Title = "ready" });
+
+        var result = await replica.Engine.SyncAsync();
+
+        Assert.IsFalse(server.Server.Snapshot().Any(n => n.Title == "not-uploaded"), "a revision ReadyToPush never saw was sent");
+        Assert.AreSequenceEqual(["ready", "not-uploaded"], checkedTitles);
+        Assert.AreEqual((0, 1), (result.Pushed, result.Deferred));
+        Assert.IsEmpty(replica.Transport.PushLog);
     }
 }

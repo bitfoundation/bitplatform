@@ -68,7 +68,7 @@ public sealed class BsqliteStoreTests : IDisposable
         var connection = await _database.SharedAsync();
         // What an earlier Bsync left: no version row, the version in user_version (and, below schema 5, no index table).
         var downgrade = earlier < 5
-            ? "DROP TABLE bs_index; ALTER TABLE bs_records DROP COLUMN rejection_arguments; ALTER TABLE bs_records DROP COLUMN conflict_earlier; DELETE FROM bs_meta WHERE key = 'indexes'; "
+            ? "DROP TABLE bs_index; ALTER TABLE bs_records DROP COLUMN rejection_arguments; ALTER TABLE bs_records DROP COLUMN conflict_earlier; ALTER TABLE bs_records DROP COLUMN sent_generation; ALTER TABLE bs_records DROP COLUMN confirmed_revision; DELETE FROM bs_meta WHERE key = 'indexes'; "
             : string.Empty;
         await BsqliteTestDatabase.ScalarAsync(connection, downgrade + $"DELETE FROM bs_meta WHERE collection = '' AND key = 'schema_version'; PRAGMA user_version = {earlier}; SELECT 0");
 

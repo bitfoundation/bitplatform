@@ -36,7 +36,9 @@ differently.
 **The shape.** Two pieces. The store implements `IBsyncReplicaStore<TDocument>`: the whole `IBsyncLocalStore<TDocument>`
 contract plus `GetReplicaIdentityAsync`. The storage derives from `BsyncReplicaStorage` and opens one store per account and
 collection; the base class turns it into what a `BsyncSession<TDocument>` needs (it reads the identity and uses its
-incarnation as the replica's HLC node id, wires deletion, reports the host), so you never touch `BsyncSessionOptions`.
+incarnation as the replica's node id, wires deletion, reports the host), so you never touch `BsyncSessionOptions`. The
+session derives each engine instance's HLC node from that node id (with a random suffix), so tabs or processes writing to
+the same replica never issue the same timestamp.
 
 ```csharp
 public sealed class MyStorage(string directory) : BsyncReplicaStorage
@@ -106,7 +108,11 @@ the database with another one and check the neighbour is untouched (`BsqliteAcco
 - **Independent copies.** Never hand out a document or record the store keeps; deserialize from your stored form, or clone.
 - **Keep every part of a record.** Persist all of it, including a kept conflict's `Earlier` (`BsyncConflict.Earlier`,
   the undecided local changes of earlier conflicts, oldest first): a store that drops it loses changes the user never
-  decided on. Add a field for each new member when you upgrade Bsync; the local store suite checks the round trip.
+  decided on. Persist `SentGeneration` and `ConfirmedRevision` too (both nullable 64-bit numbers): without the first, a
+  conflict after a lost answer is not told the change may already be applied and a create sent before a reset is resent
+  (it could bring back a deleted document); without the second, `BsyncGoal.Accepted` is never reached. A record stored
+  before you added them reads them as `null`. Add a field for each new member when you upgrade Bsync; the local store
+  suite checks the round trip.
 - **No reflection.** Serialize documents with `BsyncCollection<T>.DocumentType` (a source-generated `JsonTypeInfo<T>`),
   so the store is trim and AOT safe.
 - **Identity.** Each account's replica has its own identity; it is created with the replica and deleted with it. A replica
@@ -225,7 +231,9 @@ epoch, ...); the suite skips the rest. Add drills the suite cannot run: concurre
 mid-commit, a restore from a real backup (see `Tests/Bit.Bsync.Tests.PostgreSql`).
 
 **Pitfalls.** Version assignment and receipts must be atomic with the write, also under concurrent pushes to one feed. A
-repeated operation id must return the first outcome, never apply twice. Versions are 64-bit and must never go back, also
+repeated operation id must return the first outcome, never apply twice. Compare a resend with its receipt by a fingerprint
+of the request's canonical JSON (protocol §4.2) rather than your serializer's exact text, so it still matches after your
+serializer's output changes. Versions are 64-bit and must never go back, also
 after a restore (start a new epoch). Never trust the client's scope: take it from the call context.
 
 ## Server blob store

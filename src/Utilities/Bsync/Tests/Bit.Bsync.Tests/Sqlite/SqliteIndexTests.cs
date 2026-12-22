@@ -46,7 +46,7 @@ public sealed class SqliteIndexTests : IDisposable
         var plain = await _database.OpenConformanceAsync();
         await plain.UpdateAsync([Put("a", "b"), Put("b", "a", dirty: true)]);
         BsyncSqliteStorePool.Release(_database.Path);
-        await ScalarAsync("DROP TABLE bs_index; ALTER TABLE bs_records DROP COLUMN rejection_arguments; ALTER TABLE bs_records DROP COLUMN conflict_earlier; DELETE FROM bs_meta WHERE key = 'indexes'; DELETE FROM bs_meta WHERE collection = '' AND key = 'schema_version'; PRAGMA user_version = 4; SELECT 0");
+        await ScalarAsync("DROP TABLE bs_index; ALTER TABLE bs_records DROP COLUMN rejection_arguments; ALTER TABLE bs_records DROP COLUMN conflict_earlier; ALTER TABLE bs_records DROP COLUMN sent_generation; ALTER TABLE bs_records DROP COLUMN confirmed_revision; DELETE FROM bs_meta WHERE key = 'indexes'; DELETE FROM bs_meta WHERE collection = '' AND key = 'schema_version'; PRAGMA user_version = 4; SELECT 0");
 
         var indexed = await _database.OpenConformanceAsync(BsyncLocalStoreIndexConformance.Indexes);
 

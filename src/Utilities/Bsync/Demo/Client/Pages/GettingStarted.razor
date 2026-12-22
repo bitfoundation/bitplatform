@@ -235,6 +235,12 @@ IReadOnlyList&lt;Note&gt; notes = <span class="k">await</span> engine.QueryAsync
 <span class="k">var</span> clock = <span class="k">new</span> BsyncHybridLogicalClock(identity.Incarnation);      <span class="c">// a copied database gets a new incarnation</span>
 <span class="k">var</span> engine = <span class="k">new</span> BsyncEngine&lt;Note&gt;(store, transport, clock, BsyncDocumentCloner.Json(AppJsonContext.Default.Note));</pre>
     <p class="bb-card-desc">
+        When several engines write to the same store at once (processes sharing a file), give each its own node id, for example
+        the incarnation plus a suffix of its own, so no two of them stamp the same timestamp. A cloner made by
+        <code>BsyncDocumentCloner.Json</code> also lets the engine compare documents' contents, which it needs to recognize its own write
+        in a conflict after a lost answer.
+    </p>
+    <p class="bb-card-desc">
         Every store update is one SQLite transaction (WAL, <code>synchronous=FULL</code> by default). Acknowledged local
         writes survive process termination (tested by killing a writer process); power loss is not tested. Call
         <code>BeginNewIncarnationAsync</code> when a database file may have been copied or restored from a device backup.
@@ -274,7 +280,9 @@ builder.Services.AddBrowserSyncCollection&lt;Note&gt;(<span class="s">"notes"</s
     </p>
     <p class="bb-card-desc">
         Apps with many collections give each session a <code>Coordination</code> on one <code>BsyncCoordinator</code>: it limits how many sync at
-        once, syncs parents before children (<code>DependsOn</code>), shares one hint stream (<code>BsyncHttpSyncHints.Multiplexed</code>, served by
+        once, syncs parents before children (<code>DependsOn</code>, best effort: a parent change that cannot upload now, for example one
+        held back by <code>ReadyToPush</code>, does not hold the child, so a server that needs the parent answers the child with
+        <code>BsyncWriteDecision.RetryLater(BsyncPushErrorCodes.DependencyMissing)</code>), shares one hint stream (<code>BsyncHttpSyncHints.Multiplexed</code>, served by
         <code>MapBitBsyncCollections</code>), and reports one aggregate <code>Status</code>. To wait for sync, call <code>SyncAsync</code> with a goal:
     </p>
     <pre class="bb-code"><span class="k">var</span> result = <span class="k">await</span> notes.SyncAsync(BsyncGoal.Complete, TimeSpan.FromSeconds(10));    <span class="c">// everything uploaded and pulled</span>
