@@ -1,6 +1,9 @@
 ﻿@namespace Bit.BevTools
 @inherits BevToolsTab
 
+@* Outside a panel there is no session to show (see BevToolsTab.SetParametersAsync). *@
+@if (Host is null) { return; }
+
 <div class="bev-split">
     <div class="bev-left" style="flex-basis:30%">
         <div class="bev-toolbar"><strong>State providers</strong> <span class="bev-muted">(@_entries.Length)</span></div>

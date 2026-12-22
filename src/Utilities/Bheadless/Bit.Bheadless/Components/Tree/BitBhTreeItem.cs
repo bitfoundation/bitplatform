@@ -30,7 +30,7 @@ public class BitBhTreeItem<TValue> : BitBhComponentBase, IBitBhCollectionItem, I
     private BitBhTreeItem<TValue>? Parent { get; set; }
 
     /// <summary>The item's value.</summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public TValue Value { get; set; } = default!;
 
     /// <summary>Plain text used for typeahead. Defaults to the rendered text.</summary>

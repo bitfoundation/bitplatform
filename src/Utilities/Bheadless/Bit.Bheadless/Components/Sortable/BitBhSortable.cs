@@ -49,7 +49,7 @@ public class BitBhSortable<TItem> : BitBhComponentBase, IAsyncDisposable
     private BitBhSortableGroup<TItem>? _group;
 
     /// <summary>The items. Use <c>@bind-Items</c>, or pass a mutable list to reorder it in place.</summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public IList<TItem> Items { get; set; } = [];
 
     /// <summary>Two-way binding callback for <see cref="Items"/> (receives a new list).</summary>

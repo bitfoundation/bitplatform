@@ -12,10 +12,10 @@ public partial class _BitFcEventListDialog : IAsyncDisposable
 {
     [Inject] private IJSRuntime JS { get; set; } = default!;
 
-    [CascadingParameter] public BitFullCalendarState State { get; set; } = default!;
-    [CascadingParameter] internal BitFcParts Parts { get; set; } = default!;
-    [CascadingParameter] public BitFullCalendarStrings Strings { get; set; } = default!;
-    [CascadingParameter] internal BitFullCalendarColorScheme ColorScheme { get; set; } = default!;
+    [CascadingParameter] public BitFullCalendarState? State { get; set; }
+    [CascadingParameter] internal BitFcParts? Parts { get; set; }
+    [CascadingParameter] public BitFullCalendarStrings? Strings { get; set; }
+    [CascadingParameter] internal BitFullCalendarColorScheme? ColorScheme { get; set; }
     [CascadingParameter(Name = "OnEventClick")] public EventCallback<BitFullCalendarEvent> OnEventClick { get; set; }
     [Parameter] public DateTime Date { get; set; }
     [Parameter] public List<BitFullCalendarEvent> Events { get; set; } = [];
@@ -28,11 +28,12 @@ public partial class _BitFcEventListDialog : IAsyncDisposable
     private List<BitFullCalendarEvent> SortedEvents => Events
         .OrderByDescending(e => e.IsAllDayOrMultiDay)
         .ThenBy(e => e.StartDate)
-        .ThenBy(e => e.Title, StringComparer.Create(State.Culture, ignoreCase: true))
+        .ThenBy(e => e.Title, StringComparer.Create(State?.Culture ?? System.Globalization.CultureInfo.CurrentCulture, ignoreCase: true))
         .ToList();
 
     private bool _showDetails;
     private BitFullCalendarEvent? _selectedEvent;
+    private bool _setUp;
     private ElementReference _dialogRef;
     // The id of the dialog element: the focus trap and the focus it hands back as it closes are kept by it.
     private readonly string _dialogId = $"bfc-dlg-{BitShortId.NewId()}";
@@ -42,8 +43,12 @@ public partial class _BitFcEventListDialog : IAsyncDisposable
     {
         // Move focus into the dialog and trap Tab navigation once it has rendered; teardown in
         // DisposeAsync restores focus to the element that was focused before it opened.
-        if (firstRender)
+        // Without the calendar's cascades the dialog is not drawn, so it is set up once the first render that draws it is done.
+        if (_setUp is false && State is not null && Parts is not null && Strings is not null && ColorScheme is not null)
+        {
+            _setUp = true;
             await BitFcDialogInterop.SetupAsync(JS, _dialogId);
+        }
     }
 
     // Whether Escape closes the dialog, the one rule OnDialogKeyDown and _EscapeClaim both go by: while the details

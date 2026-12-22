@@ -7,15 +7,18 @@
     the module, which can refuse an update the user has already typed past. Re-rendering a value
     attribute would overwrite keystrokes still on their way to the server.
 *@
-<textarea @ref="_element"
-          class="@Class"
-          rows="@Rows"
-          placeholder="@Placeholder"
-          disabled="@(!Enabled || _bridgeFailure is not null)"
-          readonly="@IsReadOnly"
-          spellcheck="@Spellcheck"
-          value="@_initialValue"
-          @attributes="AdditionalAttributes"></textarea>
+@if (_binding is not null)
+{
+    <textarea @ref="_element"
+              class="@Class"
+              rows="@Rows"
+              placeholder="@Placeholder"
+              disabled="@(!Enabled || _bridgeFailure is not null)"
+              readonly="@IsReadOnly"
+              spellcheck="@Spellcheck"
+              value="@_initialValue"
+              @attributes="AdditionalAttributes"></textarea>
+}
 
 @code {
     // How long to wait before retrying an update the user typed past. Their input is processed first;
@@ -46,6 +49,12 @@
     private string _initialValue = string.Empty;
     private int _generation;
     private int _attachedGeneration = -1;
+    private string? _attachedElementId;
+
+    // The generation at which the field was last taken away, and its textarea with it. A call to the module
+    // that is in flight for an older generation then lands on an element that is no longer in the page.
+    private int _unboundGeneration = -1;
+
     private Task? _initialization;
     private bool _pushing;
     private bool _isDisposed;
@@ -67,13 +76,13 @@
     private Exception? _bridgeFailure;
     private int _failedGeneration = -1;
 
-    /// <summary>The collaborative text field this control edits.</summary>
+    /// <summary>The collaborative text field this control edits. Without it the control renders nothing.</summary>
     /// <remarks>
     /// May change: the control then rebinds to the new field and shows its content. Edits are made
     /// with an untagged origin, so a default <c>BcrdtUndoManager</c> scoped to the field captures them.
     /// </remarks>
-    [Parameter, EditorRequired]
-    public BcrdtText Text { get; set; } = default!;
+    [Parameter]
+    public BcrdtText? Text { get; set; }
 
     /// <summary>Presence to publish the local caret and selection to, so collaborators can see it.</summary>
     [Parameter]
@@ -135,8 +144,6 @@
 
     protected override void OnParametersSet()
     {
-        if (Text is null) throw new InvalidOperationException($"{nameof(BcrdtTextArea)} requires a {nameof(Text)}.");
-
         // Follow the connection's access, so a grant that changes while the page is open - read-only
         // announced on join, say - takes effect without anything else rendering this control.
         if (!ReferenceEquals(_trackedSync, Document?.Sync))
@@ -149,6 +156,14 @@
 
         if (ReferenceEquals(_bound, Text)) return;
 
+        if (Text is null)
+        {
+            // No field to edit: the textarea goes away, so let go of the previous field and of the module's
+            // hold on the element. A field given later attaches to the new element afresh.
+            Unbind();
+            return;
+        }
+
         // A different field. Start over with a binding to it; input still in flight for the previous
         // field carries the previous generation and is ignored rather than applied to this one.
         _binding?.Dispose();
@@ -157,6 +172,38 @@
         _binding = new BcrdtTextInputBinding(Text, Dispatch);
         _binding.Changed += SchedulePush;
         _initialValue = _binding.Value;
+    }
+
+    private void Unbind()
+    {
+        _binding?.Dispose();
+        _binding = null;
+        _bound = null;
+        _generation++;
+        _unboundGeneration = _generation;
+        _heldEdits.Clear();
+
+        // The caret published for the field is withdrawn with it.
+        Presence?.ClearSelection();
+
+        // Released while the textarea is still in the page; the render that follows removes it.
+        if (_module is not null && _attachedElementId is not null)
+        {
+            _attachedElementId = null;
+            _ = DetachAsync(_module, _element);
+        }
+    }
+
+    private static async Task DetachAsync(IJSObjectReference module, ElementReference element)
+    {
+        try
+        {
+            await module.InvokeVoidAsync("detach", element);
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or JSException or TaskCanceledException or ObjectDisposedException)
+        {
+            // The circuit or the element is already gone; there is nothing left to release.
+        }
     }
 
     // The binding keeps its positions in step with the document inside each change notification;
@@ -212,17 +259,31 @@
                 // Attaching keeps whatever the textarea holds: if the user typed between the render and
                 // now, the module reports it as input rather than overwriting it. Rebinding to another
                 // field replaces the content outright.
-                if (_attachedGeneration < 0)
+                // A textarea rendered anew - after the control had no field for a while - is attached
+                // afresh: the module knows nothing of it yet.
+                ElementReference element = _element;
+                bool attaching = _attachedGeneration < 0 || _attachedElementId != element.Id;
+                if (attaching)
                 {
-                    await _module.InvokeVoidAsync("attach", _element, _self, generation, value);
+                    await _module.InvokeVoidAsync("attach", element, _self, generation, value);
                 }
                 else
                 {
-                    await _module.InvokeVoidAsync("reset", _element, generation, value);
+                    await _module.InvokeVoidAsync("reset", element, generation, value);
+                }
+
+                // The field was taken away while the call was in flight, and the textarea with it. Unbind could
+                // only release an element already attached; one attached just now is released here instead of
+                // being recorded, or the module would hold on to it - and its document listeners - for good.
+                if (_unboundGeneration > generation)
+                {
+                    if (attaching) _ = DetachAsync(_module, element);
+                    continue;
                 }
 
                 // If the field changed again meanwhile, the loop goes round for the newer one.
                 _attachedGeneration = generation;
+                _attachedElementId = element.Id;
             }
 
             if (_isDisposed) return;
@@ -598,16 +659,16 @@
 
     private void PublishSelection(bool backward)
     {
-        if (Presence is null || _binding is null) return;
+        if (Presence is null || _binding is null || _bound is not { } text) return;
 
         // Anchored to the characters rather than to indices, so a collaborator's view of this cursor
         // stays on the word it was on no matter what anyone types elsewhere.
-        int start = Math.Clamp(_binding.ToDocumentIndex(_binding.SelectionStart), 0, Text.Count);
-        int end = Math.Clamp(_binding.ToDocumentIndex(_binding.SelectionEnd), 0, Text.Count);
+        int start = Math.Clamp(_binding.ToDocumentIndex(_binding.SelectionStart), 0, text.Count);
+        int end = Math.Clamp(_binding.ToDocumentIndex(_binding.SelectionEnd), 0, text.Count);
 
-        if (start == end) Presence.SetCaret(Field, Text, start);
-        else if (backward) Presence.SetSelection(Field, Text, end, start);
-        else Presence.SetSelection(Field, Text, start, end);
+        if (start == end) Presence.SetCaret(Field, text, start);
+        else if (backward) Presence.SetSelection(Field, text, end, start);
+        else Presence.SetSelection(Field, text, start, end);
     }
 
     public override async ValueTask DisposeAsync()

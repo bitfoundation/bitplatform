@@ -277,7 +277,7 @@ public partial class BitAiChatDemo
             Name = "Session",
             Type = "BitAiChatSession?",
             DefaultValue = "null",
-            Description = "The session to drive. When unset, the chat creates one - over the Transport of its Services (or cascaded ones), else through the registered BitAiChatSessionFactory, else over the registered IBitAiTransport - and disposes it with itself; a supplied session belongs to the page, which disposes it.",
+            Description = "The session to drive. When unset, the chat creates one - over the Transport of its Services (or cascaded ones), else through the registered BitAiChatSessionFactory, else over the registered IBitAiTransport, else - with nothing to talk to - one that answers every prompt with an error, logging a warning once; it disposes it with itself; a supplied session belongs to the page, which disposes it.",
             LinkType = LinkType.Link,
             Href = "#chat-session",
         },

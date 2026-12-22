@@ -4,7 +4,7 @@
    threw where it used to render. *@
 @inject IServiceProvider Services
 
-@if (Messages.Count > 0)
+@if (State is not null && Messages.Count > 0)
 {
     @* A summary at the top of the form is the standard way to make a long form's errors reachable:
        it is announced when it appears, takes focus after a failed submit, and each entry links
@@ -47,8 +47,8 @@
 }
 
 @code {
-    /// <summary>The form whose messages are summarised.</summary>
-    [Parameter, EditorRequired] public BormState State { get; set; } = default!;
+    /// <summary>The form whose messages are summarised. Without it the summary renders nothing.</summary>
+    [Parameter] public BormState? State { get; set; }
 
     /// <summary>Heading text. Defaults to a count-aware English sentence.</summary>
     [Parameter] public string? Title { get; set; }
@@ -87,6 +87,13 @@
             _focusAfterRender = null;
         }
 
+        // No form, nothing to summarise: the summary renders nothing.
+        if (State is null)
+        {
+            _messages = Array.Empty<BormValidationMessage>();
+            return;
+        }
+
         _messages = ShowOnlyAfterSubmit && !State.IsSubmitted
             ? Array.Empty<BormValidationMessage>()
             : State.OrderedMessages().Where(m => m.Severity == BormValidationSeverity.Error).ToList();
@@ -94,6 +101,8 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (State is null) return;
+
         // A link whose control was on another wizard step: the step is showing now, so the control is
         // rendered and can take focus.
         if (_focusAfterRender is { } pending)
@@ -131,7 +140,7 @@
         }
     }
 
-    private string DefaultTitle => Messages.Count == 1
+    private string DefaultTitle => State is null ? "" : Messages.Count == 1
         ? State.Text(BormMessageKeys.SummaryTitleOne)
         : State.Text(BormMessageKeys.SummaryTitleMany, Messages.Count);
 
@@ -139,7 +148,7 @@
 
     private async Task FocusField(string path)
     {
-        if (await State.FocusAsync(path)) return;
+        if (State is null || await State.FocusAsync(path)) return;
 
         // On a wizard the control may be on a step that is not showing, and so not rendered at all.
         // The link would otherwise do nothing: show that step, and focus the control once it is there.
@@ -152,7 +161,7 @@
 
     private string Describe(BormValidationMessage message)
     {
-        if (!ShowFieldNames) return message.Message;
+        if (!ShowFieldNames || State is null) return message.Message;
 
         var field = State.FindField(message.FieldPath);
         // A hand-built schema need not label every field, and "This field is required." on its own
@@ -192,7 +201,7 @@
     /// </summary>
     private string? AnchorFor(string fieldPath)
     {
-        if (string.IsNullOrEmpty(fieldPath)) return null;
+        if (string.IsNullOrEmpty(fieldPath) || State is null) return null;
         var field = State.FindField(fieldPath);
         if (field is null) return null;
         return PageUri + "#" + new BormFieldContext(State, field, fieldPath).ElementId;

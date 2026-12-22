@@ -27,7 +27,7 @@ public partial class DemoTopic
     [Parameter] public string? Route { get; set; }
 
     /// <summary>What the topic is called in the strip, on its card, in its heading and in its page title.</summary>
-    [Parameter, EditorRequired] public string Title { get; set; } = default!;
+    [Parameter] public string Title { get; set; } = string.Empty;
 
     /// <summary>Whether this is the overview, the topic the component's own address shows.</summary>
     public bool IsOverview => Route.HasValue() is false;

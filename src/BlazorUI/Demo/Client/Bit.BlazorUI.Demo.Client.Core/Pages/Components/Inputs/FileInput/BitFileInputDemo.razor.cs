@@ -467,9 +467,9 @@ public partial class BitFileInputDemo
         new()
         {
             Name = "OpenReadStreamAsync",
-            Type = "(BitFileInputInfo fileInfo, long? maxAllowedSize = null, CancellationToken cancellationToken = default) => Task<Stream>",
+            Type = "(BitFileInputInfo fileInfo, long? maxAllowedSize = null, CancellationToken cancellationToken = default) => Task<Stream?>",
             DefaultValue = "",
-            Description = "Opens a forward-only stream over the content of the specified file, which the runtime reads from the browser in chunks instead of materializing the whole file in memory the way ReadContentAsync does - which is also what gets a file past a Blazor Server circuit's message size cap. Unlike ReadContentAsync it also reads a file the validations rejected. maxAllowedSize defaults to the size the browser reported for the file, and the stream must be disposed by the caller.",
+            Description = "Opens a forward-only stream over the content of the specified file, which the runtime reads from the browser in chunks instead of materializing the whole file in memory the way ReadContentAsync does - which is also what gets a file past a Blazor Server circuit's message size cap. Unlike ReadContentAsync it also reads a file the validations rejected. maxAllowedSize defaults to the size the browser reported for the file, and the stream must be disposed by the caller. Gives null when the file cannot be read (no file, a disposed component, a browser that could not hand it over, a file larger than maxAllowedSize); only a canceled token ends the call with an exception.",
             LinkType = LinkType.Link,
             Href = "#file-input-info"
         },
@@ -1200,6 +1200,9 @@ public partial class BitFileInputDemo
 
         // nothing of the file is ever held whole: the stream is read in chunks and folded into the hash.
         await using var stream = await publicApiFileInput.OpenReadStreamAsync(file);
+
+        // no stream is a file that could not be read, which an empty stream would hash as an empty file.
+        if (stream is null) return;
 
         streamHash = Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(stream));
     }

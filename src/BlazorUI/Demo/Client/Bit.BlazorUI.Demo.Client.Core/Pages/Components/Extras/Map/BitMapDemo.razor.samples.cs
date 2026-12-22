@@ -45,6 +45,7 @@ private async Task AddRandomMarker()
 {
     // Somewhere inside the current view, so the new marker is always visible.
     var view = await markersMapRef.GetView();
+    if (view is null) return; // the map is not ready yet
     var bounds = view.Bounds;
     var lat = bounds.SouthWest.Latitude + (0.1 + Random.Shared.NextDouble() * 0.8) * bounds.LatitudeSpan;
     var lng = bounds.SouthWest.Longitude + (0.1 + Random.Shared.NextDouble() * 0.8) * bounds.LongitudeSpan;
@@ -487,6 +488,7 @@ private async Task LocateMe()
 private async Task ReadView()
 {
     var v = await eventsMapRef.GetView();
+    if (v is null) return; // the map is not ready yet
     eventsLog = $""Zoom {v.Zoom:F2}, centre {v.Center.Latitude:F4}, {v.Center.Longitude:F4}, "" +
                 $""bounds {v.Bounds.SouthWest.Latitude:F2}, {v.Bounds.SouthWest.Longitude:F2} - {v.Bounds.NorthEast.Latitude:F2}, {v.Bounds.NorthEast.Longitude:F2}"";
 }";

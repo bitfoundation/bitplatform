@@ -8,8 +8,8 @@ namespace Bit.BlazorUI;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public partial class _BitFcSettings : IDisposable
 {
-    [CascadingParameter] public BitFullCalendarState State { get; set; } = default!;
-    [CascadingParameter] public BitFullCalendarStrings Strings { get; set; } = default!;
+    [CascadingParameter] public BitFullCalendarState? State { get; set; }
+    [CascadingParameter] public BitFullCalendarStrings? Strings { get; set; }
     private bool _open;
 
     private static readonly int[] _slotDurations = BitFullCalendarSettings.SlotDurations;
@@ -40,7 +40,7 @@ public partial class _BitFcSettings : IDisposable
             _pendingFocusId = _menuId;
     }
 
-    private void ToggleBadgeVariant() => State.SetBadgeVariant(State.BadgeVariant == BitFullCalendarBadgeVariant.Dot
+    private void ToggleBadgeVariant() => State?.SetBadgeVariant(State.BadgeVariant == BitFullCalendarBadgeVariant.Dot
         ? BitFullCalendarBadgeVariant.Colored
         : BitFullCalendarBadgeVariant.Dot);
 
@@ -66,7 +66,7 @@ public partial class _BitFcSettings : IDisposable
     /// </summary>
     private void OnChoiceKeyDown(KeyboardEventArgs e)
     {
-        if (e.Key is not ("ArrowDown" or "ArrowUp" or "ArrowLeft" or "ArrowRight"))
+        if (State is null || e.Key is not ("ArrowDown" or "ArrowUp" or "ArrowLeft" or "ArrowRight"))
             return;
 
         var next = State.AgendaModeGroupBy == BitFullCalendarAgendaGroupBy.Date
@@ -126,6 +126,9 @@ public partial class _BitFcSettings : IDisposable
 
     private void OnStartHourChange(ChangeEventArgs e)
     {
+        if (State is null)
+            return;
+
         if (int.TryParse(e.Value?.ToString(), out int val))
         {
             // Constrain to the window the grid actually renders so the textbox and the state stay in
@@ -138,6 +141,9 @@ public partial class _BitFcSettings : IDisposable
 
     private void OnSlotDurationChange(ChangeEventArgs e)
     {
+        if (State is null)
+            return;
+
         if (int.TryParse(e.Value?.ToString(), out int val))
         {
             State.SetSlotDurationMinutes(val);

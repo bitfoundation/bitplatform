@@ -10,8 +10,8 @@ namespace Bit.Bheadless;
 /// <typeparam name="TItem">The item type.</typeparam>
 public class BitBhSortableItem<TItem> : ComponentBase
 {
-    /// <summary>The owning sortable.</summary>
-    [Parameter] public BitBhSortable<TItem> Sortable { get; set; } = default!;
+    /// <summary>The owning sortable. Without it the item renders nothing.</summary>
+    [Parameter] public BitBhSortable<TItem>? Sortable { get; set; }
 
     /// <summary>The item.</summary>
     [Parameter] public TItem Item { get; set; } = default!;
@@ -27,16 +27,17 @@ public class BitBhSortableItem<TItem> : ComponentBase
 
     protected override void BuildRenderTree(RenderTreeBuilder builder)
     {
+        if (Sortable is not { } sortable) return;
         var context = new BitBhSortableItemContext<TItem>
         {
             Item = Item,
             Index = Index,
-            IsDragging = Sortable.IsDragging(Index),
-            Disabled = Sortable.IsDisabled,
+            IsDragging = sortable.IsDragging(Index),
+            Disabled = sortable.IsDisabled,
         };
 
         builder.OpenElement(0, Tag);
-        builder.AddAttribute(1, "data-bit-bh-sortable-item", Sortable.ContainerId);
+        builder.AddAttribute(1, "data-bit-bh-sortable-item", sortable.ContainerId);
         if (context.IsDragging) builder.AddAttribute(2, "data-dragging", "");
         if (context.Disabled) builder.AddAttribute(3, "data-disabled", "");
         builder.OpenComponent<CascadingValue<BitBhSortableItemContext<TItem>>>(10);

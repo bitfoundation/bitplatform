@@ -1,6 +1,9 @@
 ﻿@namespace Bit.Borm
 @inherits BormInputBase
 
+@* Without a context there is no field to show (see BormInputBase.SetParametersAsync). *@
+@if (Context is null) { return; }
+
 @if (HasAffix)
 {
     <div class="bit-borm-affixed @(Context.HasError && Context.ShowMessages ? "bit-borm-affixed--invalid" : "")">

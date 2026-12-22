@@ -19,19 +19,25 @@ public class BitAccordionListOptionTests : BunitTestContext
     [TestMethod]
     public void BitAccordionListOptionShouldRefuseToRenderOutsideOfAnAccordionList()
     {
-        var error = Assert.ThrowsExactly<InvalidOperationException>(() =>
-            RenderComponent<BitAccordionListOption>(parameters => parameters.Add(p => p.Title, "Lonely")));
+        // Refused by rendering nothing and saying why, once, rather than by throwing out of the lifecycle.
+        var log = TestMisuseLog.AddTo(Services);
 
-        StringAssert.Contains(error.Message, nameof(BitAccordionListOption));
+        var component = RenderComponent<BitAccordionListOption>(parameters => parameters.Add(p => p.Title, "Lonely"));
+        component.Render();
+
+        Assert.AreEqual("", component.Markup.Trim());
+        Assert.AreEqual(1, log.Warnings.Count(w => w.Contains(nameof(BitAccordionListOption), StringComparison.Ordinal)));
     }
 
     [TestMethod]
     public void BitAccordionListOptionShouldRefuseToRenderInAListOfAnotherItemType()
     {
-        // A list closed over another item type cascades no parent an option can register with.
-        Assert.ThrowsExactly<InvalidOperationException>(() =>
-            RenderComponent<BitAccordionList<BitAccordionListItem>>(parameters =>
-                parameters.AddChildContent<BitAccordionListOption>(o => o.Add(p => p.Title, "Misplaced"))));
+        // A list closed over another item type cascades no parent an option can register with, so the option renders
+        // nothing in it.
+        var component = RenderComponent<BitAccordionList<BitAccordionListItem>>(parameters =>
+            parameters.AddChildContent<BitAccordionListOption>(o => o.Add(p => p.Title, "Misplaced")));
+
+        Assert.DoesNotContain("Misplaced", component.Markup);
     }
 
     [TestMethod]

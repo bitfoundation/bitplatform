@@ -17,6 +17,18 @@ namespace Bit.BlazorUI.Tests.Components.Extras.FullCalendar;
 [TestClass]
 public class BitFullCalendarTests : BunitTestContext
 {
+    [TestMethod]
+    public void BitFullCalendarEventTemplateHostShouldRenderNothingWithoutAnEventOrATemplate()
+    {
+        // Only a calendar renders the host, always with both; written without them it draws nothing rather than throw.
+        var bare = RenderComponent<_BitFcEventTemplateHost>();
+        var noEvent = RenderComponent<_BitFcEventTemplateHost>(parameters =>
+            parameters.Add(p => p.Template, (RenderFragment<BitFullCalendarEvent>)(e => builder => builder.AddContent(0, "drawn"))));
+
+        Assert.AreEqual("", bare.Markup.Trim());
+        Assert.AreEqual("", noEvent.Markup.Trim());
+    }
+
     private const string AddButtonSelector = ".bit-bfc-header-right .bit-bfc-btn-primary";
 
     // "Today" is read once per test, and every calendar the test renders reads the same day off a clock pinned to its
@@ -290,6 +302,34 @@ public class BitFullCalendarTests : BunitTestContext
 
         Assert.AreEqual(1, changes.Count);
         Assert.AreEqual(BitFullCalendarChangeSource.Resize, changes[0].Source);
+    }
+
+    [TestMethod]
+    public void BitFullCalendarShouldShowTheFirstOfADuplicateResourceIdInsteadOfThrowing()
+    {
+        // Resource ids key the timeline rows, so a later resource of an id is left out - and reported once, not on every
+        // parameter pass - rather than thrown on out of the calendar's lifecycle.
+        var log = TestMisuseLog.AddTo(Services);
+        var resources = new List<BitFullCalendarResource>
+        {
+            new() { Id = "r1", Title = "Room 1" },
+            new() { Id = "r1", Title = "Room 1 again" },
+            null!,
+            new() { Id = "r2", Title = "Room 2" },
+        };
+
+        var component = RenderComponent<BitFullCalendar>(parameters =>
+        {
+            parameters.Add(p => p.Events, Events());
+            parameters.Add(p => p.Resources, resources);
+            parameters.Add(p => p.DefaultMode, BitFullCalendarMode.Timeline);
+        });
+
+        CollectionAssert.AreEqual(new[] { "Room 1", "Room 2" }, component.Instance.State.Resources.Select(r => r.Title).ToArray());
+
+        component.Render(parameters => parameters.Add(p => p.ReadOnly, true));
+
+        Assert.AreEqual(1, log.Warnings.Count(w => w.Contains(nameof(BitFullCalendar.Resources), StringComparison.Ordinal)));
     }
 
     [TestMethod]

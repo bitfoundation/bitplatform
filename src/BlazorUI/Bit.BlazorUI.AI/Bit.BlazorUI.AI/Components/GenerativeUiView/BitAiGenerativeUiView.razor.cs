@@ -54,7 +54,7 @@ public partial class BitAiGenerativeUiView : BitAiComponentBase
     /// <summary>
     /// The generative UI part to render.
     /// </summary>
-    [Parameter, EditorRequired] public BitAiGenerativeUiPart Part { get; set; } = default!;
+    [Parameter] public BitAiGenerativeUiPart? Part { get; set; }
 
     /// <summary>
     /// Lists, under the component, the properties that failed to bind and the ones ignored because the component does
@@ -94,17 +94,19 @@ public partial class BitAiGenerativeUiView : BitAiComponentBase
 
         // The cascaded registry (BitAiServices.GenerativeUi), else the registered one, else none: a name nothing
         // registers renders the placeholder.
-        _component = GetAiService<IBitAiGenerativeUiRegistry>()?.Find(Part.ComponentName);
+        var part = Part;
+        _component = part is null ? null : GetAiService<IBitAiGenerativeUiRegistry>()?.Find(part.ComponentName);
 
         // The props are bound again only when there is something new to bind: another part, another registration, or
         // a change of this part since the last binding - a re-render of the message around it changes none of them.
-        if (_component is not null
-            && (ReferenceEquals(_boundPart, Part) is false || ReferenceEquals(_boundComponent, _component) is false || _boundVersion != Part.Version))
+        if (part is not null
+            && _component is not null
+            && (ReferenceEquals(_boundPart, part) is false || ReferenceEquals(_boundComponent, _component) is false || _boundVersion != part.Version))
         {
-            _boundPart = Part;
+            _boundPart = part;
             _boundComponent = _component;
-            _boundVersion = Part.Version;
-            _binding = BitAiGenerativePropsBinder.Bind(_component, Part.Props);
+            _boundVersion = part.Version;
+            _binding = BitAiGenerativePropsBinder.Bind(_component, part.Props);
         }
 
         base.OnParametersSet();
@@ -114,12 +116,12 @@ public partial class BitAiGenerativeUiView : BitAiComponentBase
 
     private bool _ShowsBindingErrors => ShowBindingErrors
                                      && _binding is { } binding
-                                     && Part.IsStreaming is false
+                                     && Part is { IsStreaming: false }
                                      && (binding.Failures.Count > 0 || binding.IgnoredProperties.Count > 0);
 
     private string FailureText(BitAiGenerativeBindError failure) => failure.Kind switch
     {
-        BitAiGenerativeBindErrorKind.Missing => Strings.MissingProperty(failure.PropertyName, failure.ComponentName ?? Part.ComponentName),
+        BitAiGenerativeBindErrorKind.Missing => Strings.MissingProperty(failure.PropertyName, failure.ComponentName ?? Part?.ComponentName ?? string.Empty),
         _ => Strings.UnreadableProperty(failure.PropertyName, TypeName(failure.ExpectedType)),
     };
 

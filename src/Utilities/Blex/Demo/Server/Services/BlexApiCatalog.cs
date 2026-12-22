@@ -107,7 +107,6 @@ public static class BlexApiCatalog
                 builder.Append($"- **{member.Name}**{member.Signature}");
                 if (member.Type is not null) builder.Append($" : `{member.Type}`");
                 if (member.Default is not null) builder.Append($" = `{member.Default}`");
-                if (member.Required) builder.Append(" **(required)**");
                 if (member.Summary is not null) builder.Append($" - {member.Summary}");
                 builder.AppendLine();
 
@@ -244,7 +243,6 @@ public static class BlexApiCatalog
                 Kind = isParameter ? "Parameter" : MemberKind("Property", accessor.IsPublic),
                 Type = FriendlyName(property.PropertyType),
                 Default = DefaultValueOf(property, instance),
-                Required = property.IsDefined(typeof(EditorRequiredAttribute), inherit: true),
                 Summary = BlexXmlDocs.GetSummary(DocumentationId(property)),
                 Remarks = BlexXmlDocs.GetRemarks(DocumentationId(property))
             };

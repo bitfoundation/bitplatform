@@ -6,6 +6,12 @@
     history. Each section is a plain form, so a host that wants a different layout can copy the calls it needs.
 *@
 
+@if (Context is null)
+{
+    @* Nothing to act on without the editor's context. *@
+    return;
+}
+
 <aside class="bmg-panel" aria-label="@Context.Strings.PanelLabel">
     <div class="bmg-panel-tabs" role="tablist" aria-label="@Context.Strings.PanelLabel">
         @foreach (var tab in Tabs)
@@ -488,8 +494,12 @@
     private double _exportQuality = 0.85;
     private BmageMetadataPolicy _metadataPolicy = BmageMetadataPolicy.Remove;
 
-    /// <summary>The editor context supplying state and actions.</summary>
-    [Parameter, EditorRequired] public BmageEditorContext Context { get; set; } = default!;
+    /// <summary>The editor context supplying state and actions. Without one the panel renders nothing.</summary>
+    [Parameter] public BmageEditorContext? Context { get; set; }
+
+    // The markup and OnParametersSet return before anything when Context is null, so the members below - read by them
+    // and by the handlers the markup wires - never run without one.
+    private BmageEditorContext Editor => Context!;
 
     /// <summary>File name used by the download button.</summary>
     [Parameter] public string DownloadFileName { get; set; } = "image";
@@ -497,26 +507,26 @@
     private enum PanelTab { Adjust, Filters, Transform, Style, Layers, History, Export }
 
     // Kinds and the default layer names are English words from the model; the strings record names them for the UI.
-    private string KindOf(BmageAnnotation annotation) => Context.Strings.FormatKind(annotation.Kind);
+    private string KindOf(BmageAnnotation annotation) => Editor.Strings.FormatKind(annotation.Kind);
 
-    private string NameOf(BmageLayer layer) => layer.Name ?? Context.Strings.FormatKind(layer.Kind);
+    private string NameOf(BmageLayer layer) => layer.Name ?? Editor.Strings.FormatKind(layer.Kind);
 
     private (PanelTab Key, string Label)[] Tabs =>
     [
         .. new (PanelTab Key, string Label)[]
         {
-            (PanelTab.Adjust, Context.Strings.Adjust),
-            (PanelTab.Filters, Context.Strings.Filters),
-            (PanelTab.Transform, Context.Strings.Transform),
-            (PanelTab.Style, Context.Strings.Tools),
-            (PanelTab.Layers, Context.Strings.Layers),
-            (PanelTab.History, Context.Strings.History),
-            (PanelTab.Export, Context.Strings.Export),
+            (PanelTab.Adjust, Editor.Strings.Adjust),
+            (PanelTab.Filters, Editor.Strings.Filters),
+            (PanelTab.Transform, Editor.Strings.Transform),
+            (PanelTab.Style, Editor.Strings.Tools),
+            (PanelTab.Layers, Editor.Strings.Layers),
+            (PanelTab.History, Editor.Strings.History),
+            (PanelTab.Export, Editor.Strings.Export),
         }.Where(t => IsShown(t.Key)),
     ];
 
     /// <summary>True when the editor's <see cref="BmageEditor.Panels"/> include the tab.</summary>
-    private bool IsShown(PanelTab tab) => Context.Panels.HasFlag(tab switch
+    private bool IsShown(PanelTab tab) => Editor.Panels.HasFlag(tab switch
     {
         PanelTab.Adjust => BmageEditorPanels.Adjust,
         PanelTab.Filters => BmageEditorPanels.Filters,
@@ -529,15 +539,15 @@
 
     private (string Key, string Label)[] FilterPresets =>
     [
-        ("none", Context.Strings.None),
-        ("grayscale", Context.Strings.Grayscale),
-        ("sepia", Context.Strings.Sepia),
-        ("invert", Context.Strings.Invert),
-        ("posterize", Context.Strings.Posterize),
-        ("threshold", Context.Strings.Threshold),
-        ("blackAndWhite", Context.Strings.BlackAndWhite),
-        ("duotone", Context.Strings.Duotone),
-        ("document", Context.Strings.Document),
+        ("none", Editor.Strings.None),
+        ("grayscale", Editor.Strings.Grayscale),
+        ("sepia", Editor.Strings.Sepia),
+        ("invert", Editor.Strings.Invert),
+        ("posterize", Editor.Strings.Posterize),
+        ("threshold", Editor.Strings.Threshold),
+        ("blackAndWhite", Editor.Strings.BlackAndWhite),
+        ("duotone", Editor.Strings.Duotone),
+        ("document", Editor.Strings.Document),
     ];
 
     /// <summary>The look the duotone preset gives: navy shadows, warm gold highlights.</summary>
@@ -551,7 +561,7 @@
     {
         get
         {
-            var capabilities = Context.Capabilities;
+            var capabilities = Editor.Capabilities;
             var candidates = new[] { BmageImageFormat.Png, BmageImageFormat.Jpeg, BmageImageFormat.WebP, BmageImageFormat.Avif };
             return capabilities is null ? candidates.Take(2) : candidates.Where(capabilities.CanEncode);
         }
@@ -594,18 +604,18 @@
     }
 
     private float GetValue<TOperation>(Func<TOperation, float> read) where TOperation : class, IBmageImageOperation
-        => Context.FindAdjustment<TOperation>() is { } op ? read(op) : 0f;
+        => Editor.FindAdjustment<TOperation>() is { } op ? read(op) : 0f;
 
     private Task SetShadowsHighlights(float shadows, float highlights, bool transient)
     {
         var operation = shadows == 0 && highlights == 0 ? null : new BmageShadowsHighlightsAdjustment(shadows, highlights);
-        return Context.SetAdjustmentAsync(operation, Context.Strings.Shadows, transient);
+        return Editor.SetAdjustmentAsync(operation, Editor.Strings.Shadows, transient);
     }
 
     private void UpdateColor(ChangeEventArgs e, bool stroke)
     {
         if (e.Value is not string hex || !BmageRgba32.TryParseHex(hex, out var color)) return;
-        Context.UpdateSettings(s => stroke
+        Editor.UpdateSettings(s => stroke
             ? s with { StrokeColor = color }
             : s with { FillColor = color.WithAlpha(s.FillColor.A) });
     }
@@ -613,7 +623,7 @@
     private void OnRedactionModeChanged(ChangeEventArgs e)
     {
         if (e.Value is string value && Enum.TryParse<BmageRedactionMode>(value, out var mode))
-            Context.UpdateSettings(s => s with { RedactionMode = mode });
+            Editor.UpdateSettings(s => s with { RedactionMode = mode });
     }
 
     private void OnFormatChanged(ChangeEventArgs e)
@@ -628,15 +638,15 @@
 
     private bool IsFilterActive(string key) => key switch
     {
-        "grayscale" => Context.FindAdjustment<BmageGrayscaleFilter>() is not null,
-        "sepia" => Context.FindAdjustment<BmageSepiaFilter>() is not null,
-        "invert" => Context.FindAdjustment<BmageInvertFilter>() is not null,
-        "posterize" => Context.FindAdjustment<BmagePosterizeFilter>() is not null,
-        "threshold" => Context.FindAdjustment<BmageThresholdFilter>() is not null,
-        "blackAndWhite" => Context.FindAdjustment<BmageChannelMixerAdjustment>() is { IsMonochrome: true },
-        "duotone" => Context.FindAdjustment<BmageGradientMapOperation>() is not null,
-        "document" => Context.FindAdjustment<BmageAdaptiveThresholdFilter>() is not null,
-        "none" => Context.Document?.Pipeline.Any(IsPreset) != true,
+        "grayscale" => Editor.FindAdjustment<BmageGrayscaleFilter>() is not null,
+        "sepia" => Editor.FindAdjustment<BmageSepiaFilter>() is not null,
+        "invert" => Editor.FindAdjustment<BmageInvertFilter>() is not null,
+        "posterize" => Editor.FindAdjustment<BmagePosterizeFilter>() is not null,
+        "threshold" => Editor.FindAdjustment<BmageThresholdFilter>() is not null,
+        "blackAndWhite" => Editor.FindAdjustment<BmageChannelMixerAdjustment>() is { IsMonochrome: true },
+        "duotone" => Editor.FindAdjustment<BmageGradientMapOperation>() is not null,
+        "document" => Editor.FindAdjustment<BmageAdaptiveThresholdFilter>() is not null,
+        "none" => Editor.Document?.Pipeline.Any(IsPreset) != true,
         _ => false,
     };
 
@@ -652,24 +662,24 @@
             "blackAndWhite" => BmageChannelMixerAdjustment.Monochrome(),
             "duotone" => BmageGradientMapOperation.Duotone(DuotoneColors.Shadows, DuotoneColors.Highlights),
             // A window about a line of text tall on a page photographed whole: a sixtieth of its longer side.
-            "document" => new BmageAdaptiveThresholdFilter(Math.Clamp(Math.Max(Context.OutputSize.Width, Context.OutputSize.Height) / 60f, 8, BmageAdaptiveThresholdFilter.MaxRadius)),
+            "document" => new BmageAdaptiveThresholdFilter(Math.Clamp(Math.Max(Editor.OutputSize.Width, Editor.OutputSize.Height) / 60f, 8, BmageAdaptiveThresholdFilter.MaxRadius)),
             _ => null,
         };
         var label = key switch
         {
-            "grayscale" => Context.Strings.Grayscale,
-            "sepia" => Context.Strings.Sepia,
-            "invert" => Context.Strings.Invert,
-            "posterize" => Context.Strings.Posterize,
-            "threshold" => Context.Strings.Threshold,
-            "blackAndWhite" => Context.Strings.BlackAndWhite,
-            "duotone" => Context.Strings.Duotone,
-            "document" => Context.Strings.Document,
-            _ => Context.Strings.Filters,
+            "grayscale" => Editor.Strings.Grayscale,
+            "sepia" => Editor.Strings.Sepia,
+            "invert" => Editor.Strings.Invert,
+            "posterize" => Editor.Strings.Posterize,
+            "threshold" => Editor.Strings.Threshold,
+            "blackAndWhite" => Editor.Strings.BlackAndWhite,
+            "duotone" => Editor.Strings.Duotone,
+            "document" => Editor.Strings.Document,
+            _ => Editor.Strings.Filters,
         };
         // Filters are mutually exclusive in this panel: one edit removes the others and adds the choice, so it costs
         // one history entry and one render.
-        return Context.ApplyAsync(d =>
+        return Editor.ApplyAsync(d =>
         {
             var pipeline = d.Pipeline;
             for (var i = pipeline.Count - 1; i >= 0; i--)
@@ -678,21 +688,21 @@
         }, label);
     }
 
-    private Task GoToHistory(int index) => Context.GoToHistoryAsync(index);
+    private Task GoToHistory(int index) => Editor.GoToHistoryAsync(index);
 
     // ---- Whites, blacks, the colour mixer and motion blur ----
 
     private Task SetWhitesBlacks(float whites, float blacks, bool transient)
-        => Context.SetAdjustmentAsync(whites == 0 && blacks == 0 ? null : new BmageWhitesBlacksAdjustment(whites, blacks), Context.Strings.Whites, transient);
+        => Editor.SetAdjustmentAsync(whites == 0 && blacks == 0 ? null : new BmageWhitesBlacksAdjustment(whites, blacks), Editor.Strings.Whites, transient);
 
     private BmageHueBand _band = BmageHueBand.Reds;
 
-    private BmageHslShift Shift => Context.FindAdjustment<BmageHslAdjustment>() is { } hsl ? hsl[_band] : default;
+    private BmageHslShift Shift => Editor.FindAdjustment<BmageHslAdjustment>() is { } hsl ? hsl[_band] : default;
 
     private Task SetShift(BmageHslShift shift, bool transient)
     {
-        var hsl = (Context.FindAdjustment<BmageHslAdjustment>() ?? new BmageHslAdjustment()).With(_band, shift);
-        return Context.SetAdjustmentAsync(hsl.IsIdentity ? null : hsl, Context.Strings.ColorMixer, transient);
+        var hsl = (Editor.FindAdjustment<BmageHslAdjustment>() ?? new BmageHslAdjustment()).With(_band, shift);
+        return Editor.SetAdjustmentAsync(hsl.IsIdentity ? null : hsl, Editor.Strings.ColorMixer, transient);
     }
 
     private void OnBandChanged(ChangeEventArgs e)
@@ -702,21 +712,21 @@
 
     private string BandName(BmageHueBand band) => band switch
     {
-        BmageHueBand.Reds => Context.Strings.Reds,
-        BmageHueBand.Oranges => Context.Strings.Oranges,
-        BmageHueBand.Yellows => Context.Strings.Yellows,
-        BmageHueBand.Greens => Context.Strings.Greens,
-        BmageHueBand.Aquas => Context.Strings.Aquas,
-        BmageHueBand.Blues => Context.Strings.Blues,
-        BmageHueBand.Purples => Context.Strings.Purples,
-        _ => Context.Strings.Magentas,
+        BmageHueBand.Reds => Editor.Strings.Reds,
+        BmageHueBand.Oranges => Editor.Strings.Oranges,
+        BmageHueBand.Yellows => Editor.Strings.Yellows,
+        BmageHueBand.Greens => Editor.Strings.Greens,
+        BmageHueBand.Aquas => Editor.Strings.Aquas,
+        BmageHueBand.Blues => Editor.Strings.Blues,
+        BmageHueBand.Purples => Editor.Strings.Purples,
+        _ => Editor.Strings.Magentas,
     };
 
     private Task SetMotionBlur(float distance, float angle, bool transient)
-        => Context.SetAdjustmentAsync(distance < 1 ? null : new BmageMotionBlurFilter(distance, angle), Context.Strings.MotionBlur, transient);
+        => Editor.SetAdjustmentAsync(distance < 1 ? null : new BmageMotionBlurFilter(distance, angle), Editor.Strings.MotionBlur, transient);
 
     private Task SetZoomBlur(float amount, bool transient)
-        => Context.SetAdjustmentAsync(amount <= 0 ? null : new BmageRadialBlurFilter(amount), Context.Strings.ZoomBlur, transient);
+        => Editor.SetAdjustmentAsync(amount <= 0 ? null : new BmageRadialBlurFilter(amount), Editor.Strings.ZoomBlur, transient);
 
     // ---- Histogram ----
 
@@ -731,7 +741,7 @@
     /// </summary>
     private (string Path, double Black, double White)? GetHistogram()
     {
-        if (Context.Session?.Preview is not { IsDisposed: false } preview) return null;
+        if (Editor.Session?.Preview is not { IsDisposed: false } preview) return null;
         if (ReferenceEquals(preview, _histogramSource) && _histogram is not null) return _histogram;
         var bins = new long[256];
         long total = 0;
@@ -763,7 +773,7 @@
 
     // ---- Transform ----
 
-    private float GetStraighten() => Context.FindAdjustment<BmageStraightenOperation>() is { } s ? (float)s.Degrees : 0f;
+    private float GetStraighten() => Editor.FindAdjustment<BmageStraightenOperation>() is { } s ? (float)s.Degrees : 0f;
 
     private System.Drawing.Size _transformFieldsFor;
     private int _resizeWidth, _resizeHeight, _canvasWidth, _canvasHeight;
@@ -775,7 +785,7 @@
     /// <summary>Fills the size fields with the image's size whenever it changes, so they start from what is there.</summary>
     private void SyncTransformFields()
     {
-        var size = Context.OutputSize;
+        var size = Editor.OutputSize;
         if (size == _transformFieldsFor || size.IsEmpty) return;
         _transformFieldsFor = size;
         _resizeWidth = _canvasWidth = size.Width;
@@ -787,7 +797,7 @@
 
     private void OnResizeChanged(ChangeEventArgs e, bool width)
     {
-        var source = Context.OutputSize;
+        var source = Editor.OutputSize;
         if (width)
         {
             _resizeWidth = ParseSize(e, _resizeWidth);
@@ -815,7 +825,9 @@
     /// </summary>
     protected override void OnParametersSet()
     {
-        var selected = Context.SelectedAnnotationId;
+        if (Context is null) return;
+
+        var selected = Editor.SelectedAnnotationId;
         if (selected != _shownSelection && selected is not null && _activeTab != PanelTab.Layers && IsShown(PanelTab.Style)) _activeTab = PanelTab.Style;
         _shownSelection = selected;
         // A tab the host has taken away gives way to the first one left.
@@ -823,7 +835,7 @@
 
         // By the values the tab shows: a host that writes its options inline hands in a fresh copy on every render,
         // one its dictionary of extensions makes unequal as a record even when nothing changed.
-        var options = Context.ExportOptions;
+        var options = Editor.ExportOptions;
         if (_exportDefaults is null || options.Format != _exportDefaults.Format || options.Quality != _exportDefaults.Quality || options.Metadata != _exportDefaults.Metadata)
         {
             _exportFormat = options.Format;
@@ -834,7 +846,7 @@
     }
 
     private Task UpdateSelected(Func<BmageAnnotation, BmageAnnotation> change, bool transient)
-        => Context.SelectedAnnotation is { IsLocked: false } annotation ? Context.UpdateAnnotationAsync(change(annotation), transient) : Task.CompletedTask;
+        => Editor.SelectedAnnotation is { IsLocked: false } annotation ? Editor.UpdateAnnotationAsync(change(annotation), transient) : Task.CompletedTask;
 
     private Task SetText(BmageTextAnnotation text, ChangeEventArgs e, bool transient)
         => e.Value is string value ? UpdateSelected(a => a is BmageTextAnnotation t ? t with { Text = value, MeasuredSize = null } : a, transient) : Task.CompletedTask;
@@ -842,9 +854,9 @@
     // ---- Layers ----
 
     private Task OnAddImageLayer(InputFileChangeEventArgs e)
-        => Context.AddImageLayerAsync(BmageImageSource.FromBrowserFile(e.File));
+        => Editor.AddImageLayerAsync(BmageImageSource.FromBrowserFile(e.File));
 
-    private Task OnOpenProject(InputFileChangeEventArgs e) => Context.OpenProjectAsync(e.File);
+    private Task OnOpenProject(InputFileChangeEventArgs e) => Editor.OpenProjectAsync(e.File);
 
     /// <summary>The rows of a list of layers, top first, each group's own layers in a list nested under its row.</summary>
     private RenderFragment LayerRows(IReadOnlyList<BmageLayer> list) => __builder =>
@@ -853,45 +865,45 @@
         {
             var layer = list[i];
             var index = i;
-            var active = Context.ActiveLayerId == layer.Id;
+            var active = Editor.ActiveLayerId == layer.Id;
             <li class="bmg-layer-item">
                 <div class="bmg-layer @(layer.IsVisible ? null : "bmg-layer-hidden") @(active ? "bmg-layer-selected" : null) @(layer.ClipToLayerBelow && index > 0 ? "bmg-layer-clipped" : null)">
                     <button type="button" class="bmg-layer-name" aria-pressed="@(active ? "true" : "false")"
-                            @onclick="() => Context.SelectLayer(layer.Id)">
+                            @onclick="() => Editor.SelectLayer(layer.Id)">
                         @NameOf(layer)
                     </button>
                     <button type="button" class="bmg-icon-button"
-                            title="@(layer.IsVisible ? Context.Strings.Hide : Context.Strings.Show)"
-                            aria-label="@($"{(layer.IsVisible ? Context.Strings.Hide : Context.Strings.Show)}: {NameOf(layer)}")"
+                            title="@(layer.IsVisible ? Editor.Strings.Hide : Editor.Strings.Show)"
+                            aria-label="@($"{(layer.IsVisible ? Editor.Strings.Hide : Editor.Strings.Show)}: {NameOf(layer)}")"
                             aria-pressed="@(layer.IsVisible ? "false" : "true")"
                             disabled="@layer.IsLocked"
-                            @onclick="() => Context.UpdateLayerAsync(layer with { IsVisible = !layer.IsVisible })">
+                            @onclick="() => Editor.UpdateLayerAsync(layer with { IsVisible = !layer.IsVisible })">
                         @((MarkupString)(layer.IsVisible ? BmageIcons.Visible : BmageIcons.Hidden))
                     </button>
                     <button type="button" class="bmg-icon-button"
-                            title="@(layer.IsLocked ? Context.Strings.Unlock : Context.Strings.Lock)"
-                            aria-label="@($"{(layer.IsLocked ? Context.Strings.Unlock : Context.Strings.Lock)}: {NameOf(layer)}")"
+                            title="@(layer.IsLocked ? Editor.Strings.Unlock : Editor.Strings.Lock)"
+                            aria-label="@($"{(layer.IsLocked ? Editor.Strings.Unlock : Editor.Strings.Lock)}: {NameOf(layer)}")"
                             aria-pressed="@(layer.IsLocked ? "true" : "false")"
-                            @onclick="() => Context.UpdateLayerAsync(layer with { IsLocked = !layer.IsLocked })">
+                            @onclick="() => Editor.UpdateLayerAsync(layer with { IsLocked = !layer.IsLocked })">
                         @((MarkupString)(layer.IsLocked ? BmageIcons.Locked : BmageIcons.Unlocked))
                     </button>
-                    <button type="button" class="bmg-icon-button" title="@Context.Strings.MoveUp" aria-label="@($"{Context.Strings.MoveUp}: {NameOf(layer)}")"
+                    <button type="button" class="bmg-icon-button" title="@Editor.Strings.MoveUp" aria-label="@($"{Editor.Strings.MoveUp}: {NameOf(layer)}")"
                             disabled="@(layer.IsLocked || index == list.Count - 1)"
-                            @onclick="() => Context.MoveLayerAsync(layer.Id, index + 1)">
+                            @onclick="() => Editor.MoveLayerAsync(layer.Id, index + 1)">
                         @((MarkupString)BmageIcons.MoveUp)
                     </button>
-                    <button type="button" class="bmg-icon-button" title="@Context.Strings.MoveDown" aria-label="@($"{Context.Strings.MoveDown}: {NameOf(layer)}")"
+                    <button type="button" class="bmg-icon-button" title="@Editor.Strings.MoveDown" aria-label="@($"{Editor.Strings.MoveDown}: {NameOf(layer)}")"
                             disabled="@(layer.IsLocked || index == 0)"
-                            @onclick="() => Context.MoveLayerAsync(layer.Id, index - 1)">
+                            @onclick="() => Editor.MoveLayerAsync(layer.Id, index - 1)">
                         @((MarkupString)BmageIcons.MoveDown)
                     </button>
-                    <button type="button" class="bmg-icon-button" title="@Context.Strings.Duplicate" aria-label="@($"{Context.Strings.Duplicate}: {NameOf(layer)}")"
-                            @onclick="() => Context.DuplicateLayerAsync(layer.Id)">
+                    <button type="button" class="bmg-icon-button" title="@Editor.Strings.Duplicate" aria-label="@($"{Editor.Strings.Duplicate}: {NameOf(layer)}")"
+                            @onclick="() => Editor.DuplicateLayerAsync(layer.Id)">
                         @((MarkupString)BmageIcons.Duplicate)
                     </button>
-                    <button type="button" class="bmg-icon-button" title="@Context.Strings.Delete" aria-label="@($"{Context.Strings.Delete}: {NameOf(layer)}")"
+                    <button type="button" class="bmg-icon-button" title="@Editor.Strings.Delete" aria-label="@($"{Editor.Strings.Delete}: {NameOf(layer)}")"
                             disabled="@layer.IsLocked"
-                            @onclick="() => Context.RemoveLayerAsync(layer.Id)">
+                            @onclick="() => Editor.RemoveLayerAsync(layer.Id)">
                         @((MarkupString)BmageIcons.Delete)
                     </button>
                 </div>
@@ -906,13 +918,13 @@
     };
 
     private Task UpdateActiveLayer(Func<BmageLayer, BmageLayer> change, bool transient)
-        => Context.ActiveLayer is { IsLocked: false } layer ? Context.UpdateLayerAsync(change(layer), transient) : Task.CompletedTask;
+        => Editor.ActiveLayer is { IsLocked: false } layer ? Editor.UpdateLayerAsync(change(layer), transient) : Task.CompletedTask;
 
     private Task OnBlendModeChanged(ChangeEventArgs e)
         => e.Value is string value && Enum.TryParse<BmageBlendMode>(value, out var mode) ? UpdateActiveLayer(l => l with { BlendMode = mode }, false) : Task.CompletedTask;
 
     // The rest of the host's options - the background, a size budget - still apply.
-    private Task DownloadAsync() => Context.DownloadAsync(DownloadFileName, (_exportDefaults ?? Context.ExportOptions) with
+    private Task DownloadAsync() => Editor.DownloadAsync(DownloadFileName, (_exportDefaults ?? Editor.ExportOptions) with
     {
         Format = ExportFormat,
         Quality = _exportQuality,

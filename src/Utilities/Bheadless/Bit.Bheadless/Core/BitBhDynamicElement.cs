@@ -17,7 +17,7 @@ namespace Bit.Bheadless;
 /// </summary>
 public class BitBhDynamicElement : ComponentBase
 {
-    [Parameter, EditorRequired]
+    [Parameter]
     public string Tag { get; set; } = "div";
 
     [Parameter]

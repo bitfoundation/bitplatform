@@ -138,6 +138,21 @@ public class BitNavTests : BunitTestContext
     #region rendering
 
     [TestMethod]
+    public void AChildWhoseItemBecomesNullShouldRenderNothingAndRegisterNothing()
+    {
+        var component = RenderNav([new BitNavItem { Text = "Home", Url = "/" }]);
+        var child = component.FindComponent<_BitNavChild<BitNavItem>>();
+
+        Assert.HasCount(1, component.FindAll("li"));
+
+        // The child that drew an item is handed none: it renders nothing, and what it drew last time is no reason to
+        // register an element under a null item, which the nav's dictionary would throw on.
+        child.Render(p => p.Add(c => c.Item, null!));
+
+        Assert.IsEmpty(component.FindAll("li"));
+    }
+
+    [TestMethod]
     public void BitNavShouldRenderTheExpectedRootStructure()
     {
         var component = RenderNav(BasicItems());

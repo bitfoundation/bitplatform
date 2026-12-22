@@ -29,7 +29,7 @@ public class BitRootClassContractTests
     private static readonly string[] _packages = ["Bit.BlazorUI", "Bit.BlazorUI.Extras", "Bit.BlazorUI.Legacy", "Bit.BlazorUI.AI"];
 
     // A root that extends another component's root, and the component it is a part of. The loaders are listed by
-    // IsFamilyPart: each one's root extends the bit-ldn of the BitLoading shell they all render into.
+    // IsFamilyPart: each one's root extends the bit-ldn of the _BitLoading shell they all render into.
     private static readonly Dictionary<string, string> _familyParts = new()
     {
         ["BitGridItem"] = "BitGrid",
@@ -37,7 +37,7 @@ public class BitRootClassContractTests
 
     // The components that write their root class in their markup rather than through RootElementClass, with the file
     // that writes it: they are not BitComponentBase (BitErrorBoundary, the legacy data grid and its paginator), or are
-    // the shell a family renders into (BitLoading, whose bit-ldn every loader's root carries beside its own).
+    // the shell a family renders into (_BitLoading, whose bit-ldn every loader's root carries beside its own).
     private static readonly (string Type, string Class, string[] Source)[] _markupRoots =
     [
         ("BitErrorBoundary", "bit-erb", ["Bit.BlazorUI.Extras", "Components", "ErrorBoundary", "BitErrorBoundary.razor.cs"]),

@@ -24,12 +24,10 @@ public sealed class BitBlockContext
     /// <summary>
     /// Replaces the block with a changed copy of it (made with <c>with</c> or <see cref="BitBlock.WithProp"/>) as one step
     /// of the editor's history, and updates the bound value. The copy keeps the block's id; a call while the editor is
-    /// read-only changes nothing.
+    /// read-only, or with no block, changes nothing.
     /// </summary>
     public Task UpdateAsync(BitBlock block)
     {
-        ArgumentNullException.ThrowIfNull(block);
-
-        return ReadOnly || block.Id != Block.Id ? Task.CompletedTask : _update(block);
+        return ReadOnly || block is null || block.Id != Block.Id ? Task.CompletedTask : _update(block);
     }
 }

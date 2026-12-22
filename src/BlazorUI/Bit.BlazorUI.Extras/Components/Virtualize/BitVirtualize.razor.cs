@@ -124,6 +124,11 @@ public partial class BitVirtualize<TItem> : BitComponentBase
 
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
+    [Inject] private IServiceProvider _serviceProvider { get; set; } = default!;
+
+    // Set once the list has reported being given both Items and ItemsProvider, so a page that keeps passing both does not
+    // log it again on every render.
+    private bool _bothSourcesReported;
 
 
 
@@ -244,7 +249,8 @@ public partial class BitVirtualize<TItem> : BitComponentBase
     [Parameter] public string? ItemRole { get; set; } = "listitem";
 
     /// <summary>
-    /// The in-memory collection of items to virtualize. Mutually exclusive with ItemsProvider.
+    /// The in-memory collection of items to virtualize. Mutually exclusive with ItemsProvider; given both, the list
+    /// virtualizes these and leaves ItemsProvider unused.
     /// </summary>
     [Parameter] public ICollection<TItem>? Items { get; set; }
 
@@ -777,7 +783,16 @@ public partial class BitVirtualize<TItem> : BitComponentBase
 
         if (Items is not null && ItemsProvider is not null)
         {
-            throw new InvalidOperationException($"BitVirtualize requires either {nameof(Items)} or {nameof(ItemsProvider)}, but not both.");
+            // Never thrown on (see "A component never throws" in src/BlazorUI/CLAUDE.md): the items in hand are shown, and
+            // the provider is left unused for this parameter set, as if it had not been given.
+            if (_bothSourcesReported is false)
+            {
+                _bothSourcesReported = true;
+                BitDiagnostics.ReportMisuse(_serviceProvider, GetType(),
+                    $"BitVirtualize takes either {nameof(Items)} or {nameof(ItemsProvider)}, but not both; it shows {nameof(Items)} and leaves {nameof(ItemsProvider)} unused.");
+            }
+
+            ItemsProvider = null;
         }
 
         _paramsPrevRenderStart = _renderStart;

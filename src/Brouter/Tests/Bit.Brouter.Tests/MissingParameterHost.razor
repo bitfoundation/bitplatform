@@ -1,0 +1,39 @@
+﻿@* Host for MissingParameterTests: a root-level Broute without a Path (and a child under it) next to a
+   /dash layout whose /a child declares a BrouterView whose Name comes from SideName (empty by default,
+   the way it is when the parameter is left out). *@
+
+@using Bit.Brouter
+
+<Brouter>
+    <Broute>
+        <Content>
+            <div data-testid="pathless">pathless</div>
+            <BrouterOutlet />
+        </Content>
+        <ChildContent>
+            <Broute Path="/inner">
+                <Content><div data-testid="inner">inner</div></Content>
+            </Broute>
+        </ChildContent>
+    </Broute>
+    <Broute Path="/dash">
+        <Content>
+            <main data-testid="main-outlet"><BrouterOutlet /></main>
+            <aside data-testid="side-outlet"><BrouterOutlet Name="sidebar" /></aside>
+        </Content>
+        <ChildContent>
+            <Broute Path="/a">
+                <Content><div data-testid="a-main">a main</div></Content>
+                <ChildContent>
+                    <BrouterView Name="@SideName">
+                        <div data-testid="a-side">a sidebar</div>
+                    </BrouterView>
+                </ChildContent>
+            </Broute>
+        </ChildContent>
+    </Broute>
+</Brouter>
+
+@code {
+    [Parameter] public string SideName { get; set; } = string.Empty;
+}

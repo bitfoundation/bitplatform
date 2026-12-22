@@ -1330,6 +1330,20 @@ public partial class Brouter : ComponentBase, IDisposable, IAsyncDisposable
             assembly.GetName().Name, reasons);
     }
 
+    private HashSet<string>? _reportedMisuses;
+
+    /// <summary>
+    /// Tells the developer, through the app's logger, about a route or view declared in a way that can't work - one
+    /// warning per distinct message per router, never an exception. An app without logging just doesn't see it.
+    /// </summary>
+    internal void ReportMisuse(string message)
+    {
+        _reportedMisuses ??= new(StringComparer.Ordinal);
+        if (_reportedMisuses.Add(message) is false) return;
+
+        _services.GetService<ILogger<Brouter>>()?.LogWarning("{Message}", message);
+    }
+
     /// <summary>
     /// Runs the <see cref="OnNavigateAsync"/> hook for a pending navigation and, when it returns
     /// new assemblies, folds them into route discovery and yields one render so the new synthetic

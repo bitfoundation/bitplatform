@@ -1,12 +1,16 @@
 ﻿@namespace Bit.Bcrdt
 @inherits BcrdtComponentBase
 
-@if (Document is not null)
+@if (string.IsNullOrEmpty(DocumentId))
+{
+    @* Without a document to open there is nothing to show: render nothing. *@
+}
+else if (Document is not null)
 {
     @* Keyed on the document, so switching documents recreates the subtree: nothing rendered for the
        previous document - a component holding its text, a cascaded reference - survives into the next. *@
     <CascadingValue Value="Document" IsFixed="true" @key="Document">
-        @ChildContent(Document)
+        @(ChildContent?.Invoke(Document))
     </CascadingValue>
 }
 else if (_openFailure is not null && ErrorContent is not null)
@@ -26,17 +30,23 @@ else if (LoadingContent is not null)
     private int _generation;
     private bool _isDisposed;
 
-    /// <summary>The document to open. Changing it closes the current document and opens the new one.</summary>
-    [Parameter, EditorRequired]
-    public string DocumentId { get; set; } = default!;
+    /// <summary>
+    /// The document to open. Changing it closes the current document and opens the new one. Without it (null or
+    /// empty) no document is opened, the current one is closed, and the scope renders nothing.
+    /// </summary>
+    [Parameter]
+    public string? DocumentId { get; set; }
 
     /// <summary>Who the local participant is, published as soon as the document opens.</summary>
     [Parameter]
     public BcrdtCollaboratorInfo? User { get; set; }
 
-    /// <summary>Rendered once the document is open, with the document as context.</summary>
-    [Parameter, EditorRequired]
-    public RenderFragment<BcrdtCollaborativeDocument> ChildContent { get; set; } = default!;
+    /// <summary>
+    /// Rendered once the document is open, with the document as context. Without it the document is still opened
+    /// (and <see cref="OnOpened"/> invoked), but nothing is rendered for it.
+    /// </summary>
+    [Parameter]
+    public RenderFragment<BcrdtCollaborativeDocument>? ChildContent { get; set; }
 
     /// <summary>
     /// Rendered while the document is being opened - and while the page is being prerendered, because a
@@ -100,6 +110,9 @@ else if (LoadingContent is not null)
         // Release a reference rather than force a close: another scope may share the document.
         if (held is not null) await Collaboration.CloseAsync(held);
         if (generation != _generation || _isDisposed) return;
+
+        // No document asked for: the previous one, if any, is closed and nothing is opened in its place.
+        if (string.IsNullOrEmpty(DocumentId)) return;
 
         BcrdtCollaborativeDocument opened;
         try

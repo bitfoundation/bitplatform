@@ -2922,17 +2922,41 @@ public class BitVirtualizeTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitVirtualizeShouldThrowWhenBothItemsAndItemsProviderAreSet()
+    public void BitVirtualizeShouldShowItsItemsWhenBothItemsAndItemsProviderAreSet()
     {
-        Assert.ThrowsExactly<InvalidOperationException>(() =>
+        // Given both sources, the list shows the items in hand and never asks the provider - rather than throwing out of
+        // its lifecycle - and says so once.
+        SetupViewport(300);
+        var log = TestMisuseLog.AddTo(Services);
+        var calls = 0;
+
+        BitVirtualizeItemsProvider<int> provider = _ =>
         {
-            RenderComponent<BitVirtualize<int>>(parameters =>
-            {
-                parameters.Add(p => p.Items, new List<int> { 1, 2, 3 });
-                parameters.Add(p => p.ItemsProvider, _ => ValueTask.FromResult(new BitVirtualizeItemsProviderResult<int>([], 0)));
-                parameters.Add(p => p.ItemTemplate, itemTemplate);
-            });
+            calls++;
+            return ValueTask.FromResult(new BitVirtualizeItemsProviderResult<int>([42], 1));
+        };
+
+        var component = RenderComponent<BitVirtualize<int>>(parameters =>
+        {
+            parameters.Add(p => p.Items, new List<int> { 1, 2, 3 });
+            parameters.Add(p => p.ItemsProvider, provider);
+            parameters.Add(p => p.ItemTemplate, itemTemplate);
         });
+
+        Assert.AreEqual("height:150px", component.Find(".bit-vir-spc").GetAttribute("style"));
+        Assert.AreEqual("Item 1", component.Find("[data-bit-vir-index='0']").TextContent);
+
+        // Both handed in again, with other items: still the items, still no provider call, and no second warning.
+        component.Render(parameters =>
+        {
+            parameters.Add(p => p.Items, new List<int> { 4, 5 });
+            parameters.Add(p => p.ItemsProvider, provider);
+        });
+
+        Assert.AreEqual("height:100px", component.Find(".bit-vir-spc").GetAttribute("style"));
+        Assert.AreEqual("Item 4", component.Find("[data-bit-vir-index='0']").TextContent);
+        Assert.AreEqual(0, calls);
+        Assert.AreEqual(1, log.Warnings.Count(w => w.Contains(nameof(BitVirtualize<int>.ItemsProvider), StringComparison.Ordinal)));
     }
 
 

@@ -14,7 +14,7 @@ public class BitBhMenuRadioItem : BitBhMenuItemBase
     private BitBhMenuRadioGroupContext? Group { get; set; }
 
     /// <summary>The value this item represents.</summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public string Value { get; set; } = string.Empty;
 
     /// <summary>Whether choosing the item closes the menu. Default: false.</summary>

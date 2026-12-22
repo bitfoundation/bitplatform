@@ -326,12 +326,12 @@ public abstract class BitLoadingBase : BitComponentBase
                         break;
                     case nameof(Delay):
                         _assignedLoadingParameters.Add(nameof(Delay));
-                        Delay = (int)parameter.Value!;
+                        Delay = parameter.Value is int delay ? delay : default;
                         parametersDictionary.Remove(parameter.Key);
                         break;
                     case nameof(Inline):
                         _assignedLoadingParameters.Add(nameof(Inline));
-                        var inline = (bool)parameter.Value!;
+                        var inline = parameter.Value is true;
                         if (Inline != inline) ClassBuilder.Reset();
                         Inline = inline;
                         parametersDictionary.Remove(parameter.Key);
@@ -355,7 +355,7 @@ public abstract class BitLoadingBase : BitComponentBase
                         break;
                     case nameof(Paused):
                         _assignedLoadingParameters.Add(nameof(Paused));
-                        var paused = (bool)parameter.Value!;
+                        var paused = parameter.Value is true;
                         if (Paused != paused) ClassBuilder.Reset();
                         Paused = paused;
                         parametersDictionary.Remove(parameter.Key);

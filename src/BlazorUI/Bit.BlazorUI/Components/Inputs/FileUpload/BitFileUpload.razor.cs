@@ -52,6 +52,11 @@ public partial class BitFileUpload : BitInputBase<string?>
     private string? _announcement;
     private bool _announcementMarker;
     private int _removingCount;
+    // How many Upload calls are still starting their files, and whether a file settled meanwhile: the batch is only
+    // judged complete once every file it was asked to send has been started, so a file failing on the way never reads
+    // the ones not started yet - a failed or canceled file being retried - as settled (see CheckAllUploadsComplete).
+    private int _startingUploads;
+    private bool _completionCheckDeferred;
     // The collection of preloaded files the list was last built from, and what was in it, so that the same
     // files arriving again with every render do not put the ones the user has since removed back.
     private IReadOnlyCollection<BitFileInfo>? _appliedPreloadedFiles;
@@ -963,29 +968,45 @@ public partial class BitFileUpload : BitInputBase<string?>
 
         UploadStatus = BitFileUploadStatus.InProgress;
 
-        foreach (var file in targets)
+        _startingUploads++;
+
+        try
         {
-            // a file already in flight is walking through its own sequence of chunks and keeps the slot
-            // it is holding, so it never goes back to the end of the queue between two chunks.
-            if (ConcurrentUploads > 0 && file.Status != BitFileUploadStatus.InProgress)
+            foreach (var file in targets)
             {
-                if (HasPendingWork(file) is false) continue;
-
-                file.QueuedUploadUrl = uploadUrl;
-
-                if (_uploadQueue.Contains(file) is false)
+                // a file already in flight is walking through its own sequence of chunks and keeps the slot
+                // it is holding, so it never goes back to the end of the queue between two chunks.
+                if (ConcurrentUploads > 0 && file.Status != BitFileUploadStatus.InProgress)
                 {
-                    _uploadQueue.Add(file);
-                    file.IsQueued = true;
+                    if (HasPendingWork(file) is false) continue;
+
+                    file.QueuedUploadUrl = uploadUrl;
+
+                    if (_uploadQueue.Contains(file) is false)
+                    {
+                        _uploadQueue.Add(file);
+                        file.IsQueued = true;
+                    }
+
+                    continue;
                 }
 
-                continue;
+                await UploadOneFile(file, uploadUrl);
             }
 
-            await UploadOneFile(file, uploadUrl);
+            await PumpUploadQueue();
+        }
+        finally
+        {
+            _startingUploads--;
         }
 
-        await PumpUploadQueue();
+        // a file that settled while the others were still being started left the batch to be judged now, once
+        // every one of them is on its way or settled too.
+        if (_startingUploads == 0 && _completionCheckDeferred)
+        {
+            await CheckAllUploadsComplete();
+        }
 
         RequestRender();
     }
@@ -2191,12 +2212,27 @@ public partial class BitFileUpload : BitInputBase<string?>
             await _js.BitFileUploadUpload(UniqueId, from, to, fileInfo.Index, requestUrl, requestHeaders,
                                           GetUploadFormFields(fileInfo));
         }
-        catch
+        // a request that never made it out of the interop call has no response coming back to declare
+        // the file free again, and a file left marked as busy would turn down every later retry.
+        catch (JSDisconnectedException)
         {
-            // a request that never made it out of the interop call has no response coming back to declare
-            // the file free again, and a file left marked as busy would turn down every later retry.
+            // the circuit is gone, and the page with it: there is nobody left to tell about the upload.
             fileInfo.IsRequestInFlight = false;
-            throw;
+        }
+        catch (Exception)
+        {
+            // a request the browser could not send (a JSException), or an interop call that timed out, fails the
+            // file the way a request the server turned down does, rather than throw out of Upload or the callback
+            // that sent it (a component never throws). A response that still arrives for it later finds the file
+            // no longer InProgress and is ignored.
+            fileInfo.IsRequestInFlight = false;
+
+            // unless the file was paused, canceled, removed or reset while the call was on its way, in which case
+            // that outcome stands - and has settled the file already - instead of being overwritten by the failure.
+            if (IsDisposed || fileInfo.Status is not BitFileUploadStatus.InProgress || _files.Contains(fileInfo) is false) return;
+
+            await UpdateStatus(BitFileUploadStatus.Failed, fileInfo);
+            await SettleFile();
         }
     }
 
@@ -2542,6 +2578,16 @@ public partial class BitFileUpload : BitInputBase<string?>
         // a batch nobody ever asked to upload has not completed anything, however settled its files look:
         // a selection of files rejected by the validations is not an upload that finished.
         if (UploadStatus is not BitFileUploadStatus.InProgress) return;
+
+        // an Upload call still starting its files would have the ones it has not reached yet - a failed or canceled
+        // file being retried - read as settled, so the batch is judged once it has started them all.
+        if (_startingUploads > 0)
+        {
+            _completionCheckDeferred = true;
+            return;
+        }
+
+        _completionCheckDeferred = false;
 
         // paused files still count as in flight - the batch is only complete once every file has
         // reached a terminal state (completed, failed, canceled, removed or rejected by validation).

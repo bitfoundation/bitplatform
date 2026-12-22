@@ -105,7 +105,7 @@ public class BitParams : ComponentBase
                     break;
 
                 case nameof(Isolated):
-                    Isolated = (bool)parameter.Value;
+                    Isolated = parameter.Value is true;
                     break;
 
                 case nameof(Parameters):

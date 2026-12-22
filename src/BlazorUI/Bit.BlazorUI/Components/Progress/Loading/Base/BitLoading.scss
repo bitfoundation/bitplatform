@@ -1,4 +1,7 @@
-﻿// Public CSS variables, shared by all eighteen loaders. They are read with a fallback and never declared here, so
+﻿// bit-trim: owners _BitLoading BitLoadingBase
+// The shared stylesheet of every loader: kept with the internal shell they all render into and with their base.
+
+// Public CSS variables, shared by all eighteen loaders. They are read with a fallback and never declared here, so
 // a value set on :root re-skins every loader, one set on an ancestor the loaders inside it, and one set on the
 // Style of a loader that loader and the loaders nested in it.
 //   --bit-Loading-color               color of the drawing                          (default: $clr-pri)

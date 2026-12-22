@@ -1,6 +1,13 @@
 ﻿@namespace Bit.BlazorUI
 @inherits BitAiComponentBase
 
+@* Without a step there is nothing to show: the component renders nothing rather than throw (see "A component
+   never throws" in src/BlazorUI/CLAUDE.md). *@
+@if (Step is null)
+{
+    return;
+}
+
 @{
     @* The status class of the root follows the step, which changes through its own Changed event rather than through
        a parameter - so the classes are built again whenever the status they were built for has moved on. *@

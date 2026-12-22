@@ -22,6 +22,7 @@ internal enum BitDataGridTreeStep { Over, Into, Stop }
 public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TItem> : BitComponentBase
 {
     [Inject] private IJSRuntime JS { get; set; } = default!;
+    [Inject] private IServiceProvider _serviceProvider { get; set; } = default!;
 
     /// <summary>
     /// The params object a <see cref="BitParams"/> ancestor shares with every BitDataGrid below it, whose values apply
@@ -938,8 +939,10 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         _columnSlotsCache = null;
     }
     internal IReadOnlyList<BitDataGridSortDescriptor> Sorts => _sorts;
+    // One data mode at a time, whatever the parameters name: OnRead wins over OnLoadMore, and either remote callback
+    // over a tree (tree data comes through Items) - the misuse is reported once, never thrown.
     internal bool IsServerMode => OnRead is not null;
-    internal bool IsInfiniteMode => OnLoadMore is not null;
+    internal bool IsInfiniteMode => OnLoadMore is not null && OnRead is null;
     /// <summary>Items is an <see cref="IQueryable{T}"/> the grid works the view out of. It decides what the grid offers
     /// (which columns sort, whether rows group or reorder), the same on every runtime, so a Native AOT app offers what
     /// the JIT build it was developed with does; <see cref="IsQueryableMode"/> decides how the view is worked out.</summary>
@@ -948,8 +951,9 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// provider (e.g. EF Core → SQL) instead of in memory. Where code cannot be generated at run time (Native AOT) the
     /// queryable is enumerated and processed in memory instead.</summary>
     internal bool IsQueryableMode => RuntimeFeature.IsDynamicCodeSupported && IsQueryableSource;
-    internal bool IsTreeMode => ChildrenSelector is not null || IsLazyTreeMode;
-    private bool IsLazyTreeMode => ChildrenProvider is not null || OnLoadChildren is not null;
+    internal bool IsTreeMode => OnRead is null && OnLoadMore is null && (ChildrenSelector is not null || IsLazyTreeMode);
+    // ChildrenSelector wins over the lazy sources when more than one children source is given.
+    private bool IsLazyTreeMode => ChildrenSelector is null && (ChildrenProvider is not null || OnLoadChildren is not null);
     internal bool IsEditing(TItem item) => _editItem is not null && KeyEquals(_editItem, item);
     internal bool IsRowSelected(TItem item) => _selected.Contains(item);
     /// <summary>Total number of rows in the current (filtered) view; the provider-reported total in
@@ -996,15 +1000,37 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     internal TItem? PendingNewItem => _pendingNew;
 
     // ------------------------------------------------- Column registration
-    internal bool AddColumn(BitDataGridColumn<TItem> column)
-    {
-        if (_columns.Contains(column)) return true;
+    // A column of a @foreach without @key is reused for whichever field comes to its place: removing the first of
+    // [Name, Price, Stock] hands the first column Price and the second Stock while the third still holds Stock, and the
+    // third leaves only once the render is over. So an id another column holds may be one that column is about to give
+    // up, and nothing about the columns is decided until the render batch is over (SettleColumns): a column whose id
+    // changes keeps its place and its registry entry until then, and one that registers under a taken id waits.
+    private readonly List<BitDataGridColumn<TItem>> _waitingColumns = new();
+    // Where an evicted column stood, so it goes back to its place once its id is its own again.
+    private readonly Dictionary<BitDataGridColumn<TItem>, int> _evictedAt = new();
+    // The ids of the columns that left since the columns last settled, whose sorts, filters and groups go with them
+    // unless another column has taken the id over.
+    private readonly HashSet<string> _releasedColumnIds = new();
+    // The waiting columns reported, so each is reported once rather than every time the columns settle.
+    private readonly HashSet<BitDataGridColumn<TItem>> _reportedIdClashes = new();
+    private bool _columnsUnsettled;
+    private bool _columnsSettleScheduled;
 
-        // Reject a second column registering under an id that is already taken. Overwriting the
-        // registry entry while both columns remain in _columns would desync the two collections, so
-        // sort/filter/group/footer lookups (which resolve a column by id) could resolve to the wrong
-        // instance. Skip the duplicate instead of silently shadowing the existing column.
-        if (_columnsById.ContainsKey(column.Id)) return false;
+    internal void AddColumn(BitDataGridColumn<TItem> column)
+    {
+        if (_columns.Contains(column) || _waitingColumns.Contains(column)) return;
+
+        // Never a second column under an id that is taken: overwriting the registry entry while both columns remain in
+        // _columns would desync the two collections, so sort/filter/group/footer lookups (which resolve a column by id)
+        // could resolve to the wrong instance. The column waits for the columns to settle instead - the one holding
+        // the id may be giving it up - and so does every column registering while they are unsettled, so they join in
+        // the order they rendered in.
+        if (_columnsUnsettled || _columnsById.ContainsKey(column.Id))
+        {
+            _waitingColumns.Add(column);
+            MarkColumnsUnsettled();
+            return;
+        }
 
         _columns.Add(column);
         _columnsById[column.Id] = column;
@@ -1030,8 +1056,6 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         {
             InvokeAsync(RefreshAsync);
         }
-
-        return true;
     }
 
     /// <summary>
@@ -1062,113 +1086,254 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         // them: dropping the descriptors they held would refresh, and in server mode re-query, a grid that is gone.
         if (IsDisposing) return;
 
-        // Remove by the key the column is actually registered under: a column whose ColumnId/Field
-        // changed after registration is re-keyed via UpdateColumnRegistration, but guard against any
-        // stale key by also matching on the column instance.
-        var key = column.Id;
-        if (!(_columnsById.TryGetValue(key, out var byId) && ReferenceEquals(byId, column)))
-        {
-            var match = _columnsById.FirstOrDefault(kvp => ReferenceEquals(kvp.Value, column));
-            if (match.Key is not null) key = match.Key;
-        }
+        _reportedIdClashes.Remove(column);
+        _evictedAt.Remove(column);
+        if (_waitingColumns.Remove(column)) return;
 
-        if (_columns.Remove(column))
+        // Remove by the key the column is actually registered under: a column whose ColumnId/Field changed keeps its
+        // old key until the columns settle.
+        var key = RegisteredId(column);
+        if (!_columns.Remove(column)) return;
+
+        if (key is not null)
         {
             _columnsById.Remove(key);
-            InvalidateVisibleColumns();
-            _aggregateColumnsVersion++;
-            // The filter editor's UI state is keyed by column id too; drop it with the column so a
-            // later column reusing the id doesn't inherit a stale operator/raw text.
-            _filterOps.Remove(key);
-            _filterRaw.Remove(key);
-            CancelFilterDebounce(key);
-            if (ReferenceEquals(_resizePressColumn, column)) _resizePressColumn = null;
-            // Drop any sort/filter/group descriptors that referenced the removed column so later
-            // refreshes and remote reads no longer carry descriptors for a column that is gone.
-            var removedDescriptors = _sorts.RemoveAll(s => s.ColumnId == key)
-                + _filters.RemoveAll(f => f.ColumnId == key)
-                + _groups.RemoveAll(g => g.ColumnId == key);
-
-            // Rebuild the view/aggregates the same mode-aware way AddColumn does so dropping a column
-            // (and any of its sort/filter/group descriptors) immediately updates the rendered rows
-            // instead of leaving a stale _view/_pageItems. In server/infinite modes a removed
-            // descriptor changes the active query (a filter/sort no longer applies), so re-load the
-            // remote data to reflect it; when no descriptor was dropped only the aggregates and render
-            // need refreshing, matching AddColumn's no-requery behavior during column teardown.
-            if (IsServerMode || IsInfiniteMode)
-            {
-                if (removedDescriptors > 0)
-                {
-                    InvokeAsync(RefreshAsync);
-                }
-                else
-                {
-                    if (!_serverAggregates)
-                    {
-                        _footerAggregates = BitDataGridDataProcessor.Aggregate(_pageItems, _columns);
-                    }
-                    InvokeAsync(StateHasChanged);
-                }
-            }
-            else
-            {
-                InvokeAsync(RefreshAsync);
-            }
+            // What the id carries (its sorts, filters and groups, its filter editor's text) is decided once the
+            // columns settle: another column of the same render may be taking the id over.
+            _releasedColumnIds.Add(key);
         }
+        InvalidateVisibleColumns();
+        _aggregateColumnsVersion++;
+        if (ReferenceEquals(_resizePressColumn, column)) _resizePressColumn = null;
+        MarkColumnsUnsettled();
     }
 
     /// <summary>
-    /// Re-keys a column in the registry after its <see cref="BitDataGridColumn{TItem}.Id"/> changes
-    /// (its <c>ColumnId</c>/<c>Field</c> parameters were mutated after the initial registration).
-    /// Without this the registry keeps the stale key and sort/filter/group lookups - which resolve
-    /// columns by id - would no longer find the column. Active descriptors are migrated to the new id.
+    /// Called by a column whose <see cref="BitDataGridColumn{TItem}.Id"/> changed (its <c>ColumnId</c>/<c>Field</c>
+    /// parameters were mutated after it registered). The column keeps its place and its registry entry until the
+    /// columns settle, where it is re-keyed - a sort, filter or group follows it when nothing else holds the old id or
+    /// held the new one - or, when the new id belongs to another column, leaves the grid until its id is unique.
     /// </summary>
-    internal void UpdateColumnRegistration(BitDataGridColumn<TItem> column, string oldId)
+    internal void UpdateColumnRegistration(BitDataGridColumn<TItem> column)
     {
-        if (oldId == column.Id) return;
+        if (_columns.Contains(column) || _waitingColumns.Contains(column)) MarkColumnsUnsettled();
+    }
 
-        // Only re-key a column that is actually registered. AddColumn skips a duplicate-id registration
-        // without adding the column to _columns; if such a skipped column later changes its id, re-keying
-        // here would insert an unregistered column into _columnsById and desync it from _columns.
-        if (!_columns.Contains(column)) return;
+    private string? RegisteredId(BitDataGridColumn<TItem> column)
+    {
+        if (_columnsById.TryGetValue(column.Id, out var byId) && ReferenceEquals(byId, column)) return column.Id;
+        foreach (var (id, registered) in _columnsById)
+        {
+            if (ReferenceEquals(registered, column)) return id;
+        }
+        return null;
+    }
 
-        // Reject the rename if the new id already belongs to a different live column. Overwriting the
-        // registry entry would shadow that column and desync _columnsById from _columns. Unlike AddColumn
-        // (where a duplicate column is simply never registered), the column here is already registered and
-        // its Id has already changed, so silently returning would leave it partially updated (registered
-        // under its old key while reporting the new id). Surface the collision as an error instead.
-        if (_columnsById.TryGetValue(column.Id, out var clash) && !ReferenceEquals(clash, column))
-            throw new InvalidOperationException(
-                $"Cannot change a {nameof(BitDataGridColumn<TItem>)}'s id to '{column.Id}' because another " +
-                $"column is already registered under that id. Column ids (ColumnId/Field) must be unique.");
+    // The columns settle once the render batch that moved them is over: in the grid's OnAfterRenderAsync when the
+    // grid rendered them, and otherwise (columns a component of the app renders inside the grid, which renders on its
+    // own) on the next turn of the dispatcher - whichever comes first.
+    private void MarkColumnsUnsettled()
+    {
+        _columnsUnsettled = true;
+        if (_columnsSettleScheduled) return;
+        _columnsSettleScheduled = true;
+        _ = SettleColumnsSoonAsync();
+    }
 
-        if (_columnsById.TryGetValue(oldId, out var existing) && ReferenceEquals(existing, column))
-            _columnsById.Remove(oldId);
-        _columnsById[column.Id] = column;
+    private async Task SettleColumnsSoonAsync()
+    {
+        await Task.Yield();
+        _columnsSettleScheduled = false;
+        if (_columnsUnsettled && !IsDisposing) await InvokeAsync(SettleColumns);
+    }
+
+    // Decides the columns' ids at once, after every column of a render has taken its new parameters and every column
+    // that left has gone: a column keeping its id keeps it ahead of one moving onto it, the columns moving take theirs
+    // in order, the waiting ones join after them, and a column whose id is still taken waits for it to come free.
+    // State belongs to the id - a sort, a filter or a group stays with the id while a column holds it, follows a
+    // column renamed to an id nobody held, and goes with the last column holding it.
+    private void SettleColumns()
+    {
+        if (_columnsUnsettled is false || IsDisposing) return;
+        _columnsUnsettled = false;
+
+        var previous = new Dictionary<BitDataGridColumn<TItem>, string>();
+        foreach (var (id, column) in _columnsById) previous[column] = id;
+        var previousIds = new HashSet<string>(_columnsById.Keys);
+        previousIds.UnionWith(_releasedColumnIds);
+
+        var settled = new Dictionary<string, BitDataGridColumn<TItem>>();
+        foreach (var column in _columns)
+        {
+            if (previous.TryGetValue(column, out var id) && id == column.Id) settled[id] = column;
+        }
+
+        var evicted = new List<BitDataGridColumn<TItem>>();
+        foreach (var column in _columns)
+        {
+            if (settled.TryGetValue(column.Id, out var holder))
+            {
+                if (ReferenceEquals(holder, column) is false) evicted.Add(column);
+                continue;
+            }
+            settled[column.Id] = column;
+        }
+
+        var joined = new List<BitDataGridColumn<TItem>>();
+        foreach (var column in _waitingColumns)
+        {
+            if (settled.TryAdd(column.Id, column)) joined.Add(column);
+        }
+
+        var membershipChanged = evicted.Count > 0 || joined.Count > 0 || _releasedColumnIds.Count > 0;
+        foreach (var column in evicted)
+        {
+            _evictedAt[column] = _columns.IndexOf(column);
+            _columns.Remove(column);
+            _waitingColumns.Add(column);
+        }
+        foreach (var column in joined)
+        {
+            _waitingColumns.Remove(column);
+            _reportedIdClashes.Remove(column);
+            if (_evictedAt.Remove(column, out var index)) _columns.Insert(Math.Min(index, _columns.Count), column);
+            else _columns.Add(column);
+        }
+
+        foreach (var column in _waitingColumns)
+        {
+            if (_reportedIdClashes.Add(column) is false) continue;
+            BitDiagnostics.ReportMisuse(_serviceProvider, GetType(),
+                $"Another column already has the id '{column.Id}'; the column is left out until its id is unique. " +
+                $"Column ids (ColumnId/Field) must be unique.");
+        }
+
+        // A column renamed to an id nobody held, from one nobody holds any more, takes the old id's state along.
+        var renamed = new Dictionary<string, string>();
+        var movedColumns = new List<BitDataGridColumn<TItem>>();
+        foreach (var column in _columns)
+        {
+            if (previous.TryGetValue(column, out var oldId) is false || oldId == column.Id) continue;
+            movedColumns.Add(column);
+            if (settled.ContainsKey(oldId) is false && previousIds.Contains(column.Id) is false) renamed[oldId] = column.Id;
+        }
+
+        _columnsById.Clear();
+        foreach (var (id, column) in settled) _columnsById[id] = column;
+        _releasedColumnIds.Clear();
+
+        if (membershipChanged is false && movedColumns.Count == 0) return;
+
+        var descriptorsChanged = false;
+        foreach (var (oldId, newId) in renamed)
+        {
+            // Descriptors are immutable on ColumnId, so the affected entries are rebuilt under the new id.
+            for (int i = 0; i < _sorts.Count; i++)
+            {
+                if (_sorts[i].ColumnId == oldId)
+                {
+                    _sorts[i] = new BitDataGridSortDescriptor { ColumnId = newId, Direction = _sorts[i].Direction, Priority = _sorts[i].Priority };
+                    descriptorsChanged = true;
+                }
+            }
+            for (int i = 0; i < _filters.Count; i++)
+            {
+                if (_filters[i].ColumnId == oldId)
+                {
+                    _filters[i] = new BitDataGridFilterDescriptor { ColumnId = newId, Operator = _filters[i].Operator, Value = _filters[i].Value };
+                    descriptorsChanged = true;
+                }
+            }
+            for (int i = 0; i < _groups.Count; i++)
+            {
+                if (_groups[i].ColumnId == oldId)
+                {
+                    _groups[i] = new BitDataGridGroupDescriptor { ColumnId = newId, Direction = _groups[i].Direction };
+                    descriptorsChanged = true;
+                }
+            }
+            CancelFilterDebounce(oldId);
+            if (_filterOps.Remove(oldId, out var op)) _filterOps[newId] = op;
+            if (_filterRaw.Remove(oldId, out var raw)) _filterRaw[newId] = raw;
+        }
+
+        // The ids no column holds any more take their state with them, so later refreshes and remote reads no longer
+        // carry descriptors for a column that is gone, and a later column taking the id does not inherit a stale
+        // operator or filter text.
+        foreach (var id in previousIds)
+        {
+            if (settled.ContainsKey(id) || renamed.ContainsKey(id)) continue;
+            _filterOps.Remove(id);
+            _filterRaw.Remove(id);
+            CancelFilterDebounce(id);
+            if (_sorts.RemoveAll(s => s.ColumnId == id) + _filters.RemoveAll(f => f.ColumnId == id) + _groups.RemoveAll(g => g.ColumnId == id) > 0)
+                descriptorsChanged = true;
+        }
+
+        // A server-sortable template column that lost its ColumnId now goes by a generated id, which no server orders
+        // by: its sort goes rather than travel under that id.
+        var sortDropped = false;
+        foreach (var column in movedColumns) sortDropped |= DropSortWithoutKey(column);
+        if (descriptorsChanged && sortDropped is false) Reprioritize();
+
+        InvalidateVisibleColumns();
         _aggregateColumnsVersion++;
 
-        // Descriptors are immutable on ColumnId, so rebuild the affected entries with the new id to
-        // preserve the column's active sort/filter/group state across the rename.
-        for (int i = 0; i < _sorts.Count; i++)
+        // Rebuild the view/aggregates the same mode-aware way AddColumn does. In server/infinite modes a changed
+        // descriptor (or a column read under another id) changes the active query, so the remote data is read again;
+        // otherwise only the aggregates and the render need refreshing, as when a column registers.
+        if (sortDropped)
         {
-            if (_sorts[i].ColumnId == oldId)
-                _sorts[i] = new BitDataGridSortDescriptor { ColumnId = column.Id, Direction = _sorts[i].Direction, Priority = _sorts[i].Priority };
+            InvokeAsync(RefreshWithoutDroppedSortAsync);
         }
-        for (int i = 0; i < _filters.Count; i++)
+        else if ((IsServerMode || IsInfiniteMode) && descriptorsChanged is false && movedColumns.Count == 0)
         {
-            if (_filters[i].ColumnId == oldId)
-                _filters[i] = new BitDataGridFilterDescriptor { ColumnId = column.Id, Operator = _filters[i].Operator, Value = _filters[i].Value };
+            if (!_serverAggregates)
+            {
+                _footerAggregates = BitDataGridDataProcessor.Aggregate(_pageItems, _columns);
+            }
+            InvokeAsync(StateHasChanged);
         }
-        for (int i = 0; i < _groups.Count; i++)
+        else
         {
-            if (_groups[i].ColumnId == oldId)
-                _groups[i] = new BitDataGridGroupDescriptor { ColumnId = column.Id, Direction = _groups[i].Direction };
+            InvokeAsync(RefreshAsync);
+        }
+    }
+
+    // The conflicting data sources reported so far, so each is reported once rather than on every parameter set.
+    private bool _reportedRemoteModes;
+    private bool _reportedTreeWithRemote;
+    private bool _reportedChildrenSources;
+    private bool _reportedShortTotal;
+
+    private void ReportConflictingDataModes()
+    {
+        if (OnRead is not null && OnLoadMore is not null && !_reportedRemoteModes)
+        {
+            _reportedRemoteModes = true;
+            BitDiagnostics.ReportMisuse(_serviceProvider, GetType(),
+                $"{nameof(OnRead)} (server mode) and {nameof(OnLoadMore)} (infinite-scrolling mode) are both set; " +
+                $"the grid reads through {nameof(OnRead)} and ignores {nameof(OnLoadMore)}. Provide only one data callback.");
         }
 
-        // A server-sortable template column that lost its ColumnId now goes by a generated id, which no server
-        // orders by: its sort goes rather than travel under that id.
-        if (DropSortWithoutKey(column)) InvokeAsync(RefreshWithoutDroppedSortAsync);
-        else InvokeAsync(RefreshAsync);
+        var childrenSources = (ChildrenSelector is null ? 0 : 1) + (ChildrenProvider is null ? 0 : 1) + (OnLoadChildren is null ? 0 : 1);
+
+        if (childrenSources > 0 && (OnRead is not null || OnLoadMore is not null) && !_reportedTreeWithRemote)
+        {
+            _reportedTreeWithRemote = true;
+            BitDiagnostics.ReportMisuse(_serviceProvider, GetType(),
+                $"Tree mode ({nameof(ChildrenSelector)}/{nameof(ChildrenProvider)}/{nameof(OnLoadChildren)}) cannot be combined with " +
+                $"{nameof(OnRead)} or {nameof(OnLoadMore)}; the grid reads through the remote callback and shows no tree. " +
+                $"Tree data must be provided through {nameof(Items)}.");
+        }
+
+        if (childrenSources > 1 && !_reportedChildrenSources)
+        {
+            _reportedChildrenSources = true;
+            BitDiagnostics.ReportMisuse(_serviceProvider, GetType(),
+                $"Only one of {nameof(ChildrenSelector)}, {nameof(ChildrenProvider)} and {nameof(OnLoadChildren)} can be used at a time; " +
+                $"the grid uses {(ChildrenSelector is not null ? nameof(ChildrenSelector) : nameof(OnLoadChildren))} and ignores the rest.");
+        }
     }
 
     // ------------------------------------------------------- Lifecycle
@@ -1187,36 +1352,13 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         if (!OnViewChange.HasDelegate) _lastViewItems = null;
         else if (_lastViewItems is null) _viewMayHaveChanged = true;
 
-        // Server mode (OnRead) and infinite-scrolling mode (OnLoadMore) drive paging, total count and
-        // ARIA state in mutually exclusive ways. Allowing both would let RefreshAsync behave like
-        // infinite loading while TotalCount/TotalPages still report server paging, so reject the
-        // ambiguous configuration up-front and force callers to pick a single data mode.
-        if (OnRead is not null && OnLoadMore is not null)
-        {
-            throw new InvalidOperationException(
-                $"{nameof(BitDataGrid<TItem>)} cannot use both {nameof(OnRead)} (server mode) and " +
-                $"{nameof(OnLoadMore)} (infinite-scrolling mode) at the same time. Provide only one data callback.");
-        }
-
-        // Tree mode flattens the bound Items via ProcessTreeData and never calls the remote data
-        // callbacks, so combining it with OnRead/OnLoadMore would let RefreshAsync bypass tree
-        // processing and present a flat remote list under a tree UI. Reject the ambiguous config.
-        if (IsTreeMode && (OnRead is not null || OnLoadMore is not null))
-        {
-            throw new InvalidOperationException(
-                $"{nameof(BitDataGrid<TItem>)} cannot combine tree mode ({nameof(ChildrenSelector)}/{nameof(ChildrenProvider)}/{nameof(OnLoadChildren)}) with " +
-                $"{nameof(OnRead)} (server mode) or {nameof(OnLoadMore)} (infinite-scrolling mode). " +
-                $"Tree data must be provided through {nameof(Items)}.");
-        }
-
-        // Two children sources would be ambiguous: the synchronous selector and the async lazy
-        // providers resolve children in incompatible ways, so exactly one may drive tree mode.
-        if ((ChildrenSelector is null ? 0 : 1) + (ChildrenProvider is null ? 0 : 1) + (OnLoadChildren is null ? 0 : 1) > 1)
-        {
-            throw new InvalidOperationException(
-                $"{nameof(BitDataGrid<TItem>)} can use only one of {nameof(ChildrenSelector)}, {nameof(ChildrenProvider)} and " +
-                $"{nameof(OnLoadChildren)} at a time. Provide only one children source.");
-        }
+        // Server mode (OnRead) and infinite-scrolling mode (OnLoadMore) drive paging, total count and ARIA state in
+        // mutually exclusive ways, tree mode flattens the bound Items and never calls the remote callbacks, and the
+        // synchronous selector and the async lazy providers resolve children in incompatible ways. A grid given more
+        // than one of them does not throw: IsServerMode/IsInfiniteMode/IsTreeMode/IsLazyTreeMode pick one (OnRead,
+        // then OnLoadMore, then the tree; ChildrenSelector, then OnLoadChildren, then ChildrenProvider), and the
+        // developer is told once.
+        ReportConflictingDataModes();
 
         // The parent owns the quick-search term while it binds SearchText, so an actual parameter
         // change is applied like a user edit. _lastSearchParameter shadows the parameter (not the
@@ -1483,7 +1625,20 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
             else
             {
                 var rest = await ReadServerWindowAsync(restStart, end - restStart, request.CancellationToken);
-                result = rest is null ? null : new BitDataGridReadResult<TItem>([.. fromHead, .. rest.Items], rest.TotalCount) { Aggregates = rest.Aggregates };
+                // The later read is the one that counts: rows deleted since the window was read leave a total that
+                // can no longer hold every row the two reads returned, so the rows past it go rather than make a
+                // result that is larger than its own total.
+                if (rest is null)
+                {
+                    result = null;
+                }
+                else
+                {
+                    List<TItem> merged = [.. fromHead, .. rest.Items];
+                    var room = Math.Max(0, rest.TotalCount - request.StartIndex);
+                    if (rest.TotalCount > 0 && merged.Count > room) merged.RemoveRange(room, merged.Count - room);
+                    result = new BitDataGridReadResult<TItem>(merged, rest.TotalCount) { Aggregates = rest.Aggregates };
+                }
             }
         }
 
@@ -1818,7 +1973,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
             return;
         }
 
-        var searched = BitDataGridDataProcessor.Search(source, _search, _columns);
+        var searched = BitDataGridDataProcessor.Search(WithoutNullRows(source), _search, _columns);
         var filtered = BitDataGridDataProcessor.Filter(searched, _filters, _columnsById);
         _view = _sortCache.Sort(filtered, _sorts, _columnsById);
         _footerAggregates = BitDataGridDataProcessor.Aggregate(_view, _columns);
@@ -1842,6 +1997,20 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         RebuildRowIndexMap(_viewGroups is not null ? ViewInDisplayOrder : _pageItems,
             _groups.Count == 0 && Pageable ? (_currentPage - 1) * _effectivePageSize : 0);
         ReconcileEditState();
+    }
+
+    // A null entry of Items is no row: it has no value to show, sort, filter, search or export, and a row the grid cannot
+    // render must not be counted by TotalCount, aria-rowcount, paging or SelectAll either. So it is left out before any of
+    // them sees it, as the tree walk leaves out a null node. The list comes back as it is when it holds none, so the sort
+    // cache keeps recognizing it.
+    private static IReadOnlyList<TItem> WithoutNullRows(IEnumerable<TItem> source)
+    {
+        var rows = source as IReadOnlyList<TItem> ?? source.ToList();
+        for (int i = 0; i < rows.Count; i++)
+        {
+            if (rows[i] is null) return rows.Where(row => row is not null).ToList();
+        }
+        return rows;
     }
 
     /// <summary>
@@ -2242,7 +2411,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// </summary>
     private async Task<bool> LoadNextBatchAsync()
     {
-        if (OnLoadMore is null || _infiniteLoading || !_infiniteHasMore) return false;
+        if (!IsInfiniteMode || _infiniteLoading || !_infiniteHasMore) return false;
 
         _infiniteLoading = true;
         StateHasChanged();
@@ -2263,7 +2432,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         try
         {
-            var result = await OnLoadMore(read);
+            var result = await OnLoadMore!(read);
             // A newer request superseded this one (e.g. sort/filter changed mid-flight); drop the stale response.
             if (version != _loadVersion) return false;
 
@@ -2371,6 +2540,9 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        // The columns this render added, changed or removed are all where they belong now.
+        SettleColumns();
+
         // What the script does on the page's keys and pointer it does as it loads, called by nothing: with the lazy scripts
         // on (BitBlazorUIScripts), the grid loads it before anything else of it is called.
         if (firstRender) await JS.EnsureScriptAsync("Bit.BlazorUI.Extras", "BitDataGrid");
@@ -2749,15 +2921,26 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         // than in the shared BitDataGridReadResult constructor: a single page can never legitimately
         // hold more rows than the reported grand total, and accepting that would feed paging math an
         // inconsistent _pageItems/_totalCount pair. The constructor stays lenient so the infinite-
-        // scrolling (OnLoadMore) path can keep returning batches with an unknown (0) total.
-        if (result.Items.Count > result.TotalCount)
-            throw new InvalidOperationException(
-                $"{nameof(OnRead)} returned a page with more items ({result.Items.Count}) than the reported " +
-                $"{nameof(BitDataGridReadResult<TItem>.TotalCount)} ({result.TotalCount}).");
+        // scrolling (OnLoadMore) path can keep returning batches with an unknown (0) total. A page that
+        // breaks it is shown with the total raised to the rows it proves there are - the ones the pages
+        // before it skipped as well as its own, so the page it was read for stays in range rather than
+        // clamping back to the first - and reported, never thrown.
+        var totalCount = result.TotalCount;
+        if (result.Items.Count > totalCount)
+        {
+            totalCount = request.Skip + result.Items.Count;
+            if (!_reportedShortTotal)
+            {
+                _reportedShortTotal = true;
+                BitDiagnostics.ReportMisuse(_serviceProvider, GetType(),
+                    $"{nameof(OnRead)} returned a page with more items ({result.Items.Count}) than the reported " +
+                    $"{nameof(BitDataGridReadResult<TItem>.TotalCount)} ({result.TotalCount}); the grid counts the items it was given.");
+            }
+        }
 
         _pageItems = result.Items;
         _view = result.Items;
-        _totalCount = result.TotalCount;
+        _totalCount = totalCount;
         // Prefer aggregates the data source computed over the whole filtered dataset; falling back to a
         // local computation covers only the current page (a per-page number shown as if it were a total).
         _serverAggregates = result.Aggregates is not null;
@@ -3362,7 +3545,9 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     internal bool SelectionEnabled => SelectionMode != BitSelectionMode.None;
 
     /// <summary>True when the given row is allowed to be selected.</summary>
-    internal bool CanSelectRow(TItem item) => IsRowSelectionDisabled is null || !IsRowSelectionDisabled(item);
+    // A null entry of a page (OnRead, OnLoadMore) draws no row, so it is no row to select either: select-all, the header
+    // checkbox's state and a range skip it, and the app's IsRowSelectionDisabled is never asked about it.
+    internal bool CanSelectRow(TItem item) => item is not null && (IsRowSelectionDisabled is null || !IsRowSelectionDisabled(item));
 
     /// <summary>
     /// Records that <paramref name="item"/>'s checkbox took a <kbd>Shift</kbd>ed mousedown. Captured on
@@ -3788,6 +3973,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// </summary>
     public async Task BeginEditAsync(TItem item, string columnId)
     {
+        if (item is null || columnId is null) return;
         if (_columnsById.TryGetValue(columnId, out var column)) await BeginEditAtAsync(item, column);
     }
 
@@ -4339,7 +4525,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// </summary>
     public Task MoveColumnAsync(string columnId, int index)
     {
-        if (!_columnsById.TryGetValue(columnId, out var column)) return Task.CompletedTask;
+        if (columnId is null || !_columnsById.TryGetValue(columnId, out var column)) return Task.CompletedTask;
 
         var from = _columns.IndexOf(column);
         var to = Math.Clamp(index, 0, _columns.Count - 1);
@@ -4477,7 +4663,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     [JSInvokable]
     public async Task OnPointerColumnDropAsync(string fromId, string toId)
     {
-        if (!_columnsById.TryGetValue(fromId, out var from) || !_columnsById.TryGetValue(toId, out var to)) return;
+        if (fromId is null || toId is null || !_columnsById.TryGetValue(fromId, out var from) || !_columnsById.TryGetValue(toId, out var to)) return;
         StartColumnDrag(from);
         DropColumn(to);
         await Task.CompletedTask;
@@ -5176,7 +5362,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// </summary>
     public async Task SortByAsync(string columnId, BitDataGridSortDirection direction, bool additive = false)
     {
-        if (!_columnsById.TryGetValue(columnId, out var column)) return;
+        if (columnId is null || !_columnsById.TryGetValue(columnId, out var column)) return;
         if (direction != BitDataGridSortDirection.None && !HasSortKey(column)) return;
         if (!additive) _sorts.Clear();
         else _sorts.RemoveAll(s => s.ColumnId == columnId);
@@ -5201,7 +5387,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     /// <summary>Programmatically applies a filter to the given column, replacing any existing filter on it.</summary>
     public Task ApplyFilterAsync(string columnId, BitDataGridFilterOperator op, object? value)
-        => _columnsById.TryGetValue(columnId, out var column)
+        => columnId is not null && _columnsById.TryGetValue(columnId, out var column)
             ? SetFilterAsync(column, op, value)
             : Task.CompletedTask;
 
@@ -5216,7 +5402,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// </summary>
     public Task ApplyRangeFilterAsync(string columnId, object? from, object? toExclusive)
     {
-        if (!_columnsById.TryGetValue(columnId, out var column)) return Task.CompletedTask;
+        if (columnId is null || !_columnsById.TryGetValue(columnId, out var column)) return Task.CompletedTask;
         // The column's filter box shows the range's lower bound rather than whatever was typed into it.
         CancelFilterDebounce(columnId);
         _filterRaw.Remove(columnId);
@@ -5226,6 +5412,8 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// <summary>Removes the filter(s) applied to the given column.</summary>
     public async Task ClearFilterAsync(string columnId)
     {
+        // Checked before anything is touched: a null id would otherwise cancel every column's pending filter.
+        if (columnId is null) return;
         CancelFilterDebounce(columnId);
         _filterRaw.Remove(columnId);
         _filterOps.Remove(columnId);
@@ -5241,7 +5429,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     public async Task GroupByAsync(string columnId)
     {
         if (!GroupingAllowed) return;
-        if (!_columnsById.ContainsKey(columnId)) return;
+        if (columnId is null || !_columnsById.ContainsKey(columnId)) return;
         if (_groups.Any(g => g.ColumnId == columnId)) return;
         _groups.Add(new BitDataGridGroupDescriptor { ColumnId = columnId });
         ResetGroupExpansionState();
@@ -5252,7 +5440,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// <summary>Removes the given column's grouping level.</summary>
     public async Task UngroupAsync(string columnId)
     {
-        if (_groups.RemoveAll(g => g.ColumnId == columnId) == 0) return;
+        if (columnId is null || _groups.RemoveAll(g => g.ColumnId == columnId) == 0) return;
         ResetGroupExpansionState();
         await NotifyGroupChangeAsync();
         await RefreshAsync();
@@ -5297,11 +5485,20 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// </summary>
     public async Task ApplyStateAsync(BitDataGridState state)
     {
-        ArgumentNullException.ThrowIfNull(state);
+        // A null snapshot has nothing to restore: a no-op, as a public method of a component is on input it cannot use.
+        if (state is null) return;
 
-        if (state.Columns.Count > 0)
+        // A snapshot deserialized from JSON can carry a null list or a null entry: a null list restores nothing,
+        // and a null entry is skipped, like one naming a column that is not there.
+        var columnStates = state.Columns?.Where(c => c is not null).ToList() ?? [];
+        var sorts = state.Sorts?.Where(s => s is not null) ?? [];
+        var filters = state.Filters?.Where(f => f is not null) ?? [];
+        var groups = state.Groups?.Where(g => g is not null) ?? [];
+        var groupExpansionOverrides = state.GroupExpansionOverrides ?? [];
+
+        if (columnStates.Count > 0)
         {
-            foreach (var cs in state.Columns)
+            foreach (var cs in columnStates)
             {
                 if (string.IsNullOrEmpty(cs.ColumnId) || !_columnsById.TryGetValue(cs.ColumnId, out var col)) continue;
                 col.Visible = cs.Visible;
@@ -5309,7 +5506,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
             }
 
             var order = new Dictionary<string, int>(StringComparer.Ordinal);
-            foreach (var cs in state.Columns.OrderBy(c => c.Order))
+            foreach (var cs in columnStates.OrderBy(c => c.Order))
             {
                 if (!string.IsNullOrEmpty(cs.ColumnId)) order.TryAdd(cs.ColumnId, order.Count);
             }
@@ -5322,7 +5519,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         }
 
         _sorts.Clear();
-        foreach (var s in state.Sorts.OrderBy(s => s.Priority))
+        foreach (var s in sorts.OrderBy(s => s.Priority))
         {
             if (s.ColumnId is not null && _columnsById.TryGetValue(s.ColumnId, out var sortColumn) && HasSortKey(sortColumn)
                 && s.Direction != BitDataGridSortDirection.None)
@@ -5333,7 +5530,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         _filters.Clear();
         _filterOps.Clear();
         _filterRaw.Clear();
-        foreach (var f in state.Filters)
+        foreach (var f in filters)
         {
             if (f.ColumnId is null || !_columnsById.TryGetValue(f.ColumnId, out var filterColumn)) continue;
             // Unspecified is the omitted/invalid operator; such a descriptor carries no criteria, so
@@ -5366,7 +5563,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         // and wipe the state that was just restored.
         _lastGroupsInitiallyCollapsed = GroupsInitiallyCollapsed;
         _groupStateOverrides.Clear();
-        foreach (var path in state.GroupExpansionOverrides)
+        foreach (var path in groupExpansionOverrides)
         {
             if (!string.IsNullOrEmpty(path)) _groupStateOverrides.Add(path);
         }
@@ -5375,7 +5572,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         {
             // Skipped entirely in modes that don't support grouping, so a snapshot captured in a
             // groupable configuration can't reintroduce groups after e.g. OnRead was wired up.
-            foreach (var g in state.Groups)
+            foreach (var g in groups)
             {
                 if (g.ColumnId is not null && _columnsById.ContainsKey(g.ColumnId))
                     _groups.Add(new BitDataGridGroupDescriptor { ColumnId = g.ColumnId, Direction = g.Direction });
@@ -5522,9 +5719,15 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     }
 
     // ----------------------------------------------------------- Identity
-    private object GetKey(TItem item) => KeyField?.Invoke(item) ?? item!;
+    // A null entry of a source (Items, a page of OnRead or OnLoadMore) is no row and has no key: it is never handed to the
+    // app's KeyField, which would throw on it - in a prune of the row state, a drop, an @key.
+    private object GetKey(TItem item) => item is null ? null! : KeyField?.Invoke(item) ?? item;
     private bool KeyEquals(TItem a, TItem b)
-        => KeyField is not null ? Equals(KeyField(a), KeyField(b)) : EqualityComparer<TItem>.Default.Equals(a, b);
+    {
+        if (a is null || b is null) return a is null && b is null;
+
+        return KeyField is not null ? Equals(KeyField(a), KeyField(b)) : EqualityComparer<TItem>.Default.Equals(a, b);
+    }
 
     /// <summary>Finds the index of <paramref name="item"/> in <paramref name="list"/> using the grid's
     /// key-based identity (<see cref="KeyEquals"/>) so re-materialized rows still resolve when KeyField is set.</summary>
@@ -6042,7 +6245,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     /// actual fonts and templates; a no-op when JS is unavailable or the column isn't rendered.
     /// </summary>
     public Task AutoFitColumnAsync(string columnId)
-        => _columnsById.TryGetValue(columnId, out var column) ? AutoFitAsync(column) : Task.CompletedTask;
+        => columnId is not null && _columnsById.TryGetValue(columnId, out var column) ? AutoFitAsync(column) : Task.CompletedTask;
 
     /// <summary>Auto-fits every visible column to its widest rendered content.</summary>
     public async Task AutoFitAllColumnsAsync()

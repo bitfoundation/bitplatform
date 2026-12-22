@@ -14,9 +14,9 @@ namespace Bit.BlazorUI;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public partial class _BitFcBackgroundEvents
 {
-    [CascadingParameter] public BitFullCalendarState State { get; set; } = default!;
-    [CascadingParameter] internal BitFullCalendarColorScheme ColorScheme { get; set; } = default!;
-    [CascadingParameter] internal BitFcParts Parts { get; set; } = default!;
+    [CascadingParameter] public BitFullCalendarState? State { get; set; }
+    [CascadingParameter] internal BitFullCalendarColorScheme? ColorScheme { get; set; }
+    [CascadingParameter] internal BitFcParts? Parts { get; set; }
 
     /// <summary>True on the event-mode grids, which have no resource rows to tell apart.</summary>
     [Parameter] public bool AnyResource { get; set; } = true;

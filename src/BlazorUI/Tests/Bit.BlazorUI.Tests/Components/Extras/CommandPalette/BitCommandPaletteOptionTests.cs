@@ -20,10 +20,12 @@ public class BitCommandPaletteOptionTests : BunitTestContext
 {
     private IBitCommandPaletteService _service = default!;
     private BunitJSModuleInterop _jsHandle = default!;
+    private TestMisuseLog _log = default!;
 
     [TestInitialize]
     public void Initialize()
     {
+        _log = TestMisuseLog.AddTo(Services);
         Services.AddBitBlazorUIExtrasServices();
         Services.AddBitCommandPaletteInMemoryHistoryStore();
         Context.JSInterop.Mode = JSRuntimeMode.Loose;
@@ -33,12 +35,33 @@ public class BitCommandPaletteOptionTests : BunitTestContext
     }
 
     [TestMethod]
-    public void An_option_outside_of_a_palette_says_where_it_belongs()
+    public async Task An_option_outside_of_a_palette_renders_nothing()
     {
-        var error = Assert.ThrowsExactly<InvalidOperationException>(() =>
-            Context.Render<BitCommandPaletteOption>(p => p.Add(x => x.Title, "Lonely")));
+        // There is no palette to list it in: the option, and the options nested in it, render nothing rather than throw,
+        // and the option says where it belongs - once, however often it renders.
+        var cut = Context.Render<BitCommandPaletteOption>(p => p
+            .Add(x => x.Title, "Lonely")
+            .AddChildContent<BitCommandPaletteOption>(o => o.Add(x => x.Title, "Nested")));
 
-        StringAssert.Contains(error.Message, nameof(BitCommandPalette));
+        Assert.AreEqual(string.Empty, cut.Markup.Trim());
+        Assert.IsEmpty(cut.FindComponents<BitCommandPaletteOption>());
+
+        cut.Render(p => p.Add(x => x.Title, "Still lonely"));
+
+        var warning = _log.Warnings.Single(w => w.Contains(nameof(BitCommandPaletteOption), StringComparison.Ordinal));
+        StringAssert.Contains(warning, nameof(BitCommandPalette));
+
+        await Context.DisposeComponentsAsync();
+    }
+
+    [TestMethod]
+    public void An_option_without_a_title_is_not_listed()
+    {
+        var cut = RenderInline(p => p
+            .AddChildContent<BitCommandPaletteOption>(o => o.Add(x => x.Id, "untitled"))
+            .AddChildContent<BitCommandPaletteOption>(o => o.Add(x => x.Title, "Open")));
+
+        cut.WaitForAssertion(() => AssertSequence.AreEqual(["open"], Rows(cut).Select(r => r.GetAttribute("data-value"))));
     }
 
     [TestMethod]
@@ -281,6 +304,22 @@ public class BitCommandPaletteOptionTests : BunitTestContext
     }
 
     [TestMethod]
+    public void An_option_whose_shortcut_does_not_parse_is_listed_without_one()
+    {
+        // "Ctrl+A+B" names two keys in one chord: the option is listed as it is, with no shortcut, rather than throw.
+        var cut = RenderInline(p => p
+            .AddChildContent<BitCommandPaletteOption>(o => o.Add(x => x.Title, "Save").Add(x => x.Shortcut, "Ctrl+A+B"))
+            .AddChildContent<BitCommandPaletteOption>(o => o.Add(x => x.Title, "Plain")));
+
+        cut.WaitForAssertion(() =>
+        {
+            var rows = Rows(cut);
+            Assert.HasCount(2, rows);
+            Assert.IsNull(rows[0].QuerySelector("[data-bit-cpl=shortcut]"));
+        });
+    }
+
+    [TestMethod]
     public async Task An_option_is_found_by_its_keywords()
     {
         var cut = RenderInline(p => p
@@ -451,6 +490,52 @@ public class BitCommandPaletteOptionTests : BunitTestContext
 
         AssertSequence.AreEqual(["save"], runs);
         Assert.IsFalse(cut.Instance.IsOpen);
+    }
+
+    [TestMethod]
+    public async Task The_options_nested_in_an_option_without_a_title_go_with_it_and_come_back_with_its_title()
+    {
+        var runs = new List<string>();
+        var title = "";
+        RenderFragment options = b =>
+        {
+            b.OpenComponent<BitCommandPaletteOption>(0);
+            b.AddComponentParameter(1, nameof(BitCommandPaletteOption.Id), "theme");
+            b.AddComponentParameter(2, nameof(BitCommandPaletteOption.Title), title);
+            b.AddComponentParameter(3, nameof(BitCommandPaletteOption.ChildContent), (RenderFragment)(c =>
+            {
+                c.OpenComponent<BitCommandPaletteOption>(0);
+                c.AddComponentParameter(1, nameof(BitCommandPaletteOption.Title), "Dark");
+                c.AddComponentParameter(2, nameof(BitCommandPaletteOption.Shortcut), "Ctrl+Shift+D");
+                c.AddComponentParameter(3, nameof(BitCommandPaletteOption.OnExecute), EventCallback.Factory.Create<BitCommandPaletteCommandContext>(this, _ => runs.Add("dark")));
+                c.CloseComponent();
+            }));
+            b.CloseComponent();
+        };
+
+        var cut = Context.Render<BitCommandPalette>(p => p.Add(x => x.ChildContent, options));
+        var shortcut = BitCommandPaletteKeyboardShortcut.Parse("Ctrl+Shift+D").Normalized;
+
+        // The parent lists nothing, so neither does the option nested in it, and its shortcut runs nothing.
+        Assert.HasCount(1, cut.FindComponents<BitCommandPaletteOption>());
+        await cut.InvokeAsync(() => cut.Instance._OnGlobalShortcut(shortcut));
+        Assert.IsEmpty(runs);
+
+        title = "Theme";
+        cut.Render(p => p.Add(x => x.ChildContent, options));
+
+        Assert.HasCount(2, cut.FindComponents<BitCommandPaletteOption>());
+        Assert.AreEqual("theme.dark", cut.FindComponents<BitCommandPaletteOption>()[1].Instance.CommandId);
+        await cut.InvokeAsync(() => cut.Instance._OnGlobalShortcut(shortcut));
+        AssertSequence.AreEqual(["dark"], runs);
+
+        // Taking the title off again takes the nested option, and its shortcut, away with it.
+        title = "";
+        cut.Render(p => p.Add(x => x.ChildContent, options));
+
+        Assert.HasCount(1, cut.FindComponents<BitCommandPaletteOption>());
+        await cut.InvokeAsync(() => cut.Instance._OnGlobalShortcut(shortcut));
+        AssertSequence.AreEqual(["dark"], runs);
     }
 
     [TestMethod]

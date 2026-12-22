@@ -344,8 +344,7 @@ public static class BcrdtApiCatalog
                 Kind = isParameter ? "Parameter" : "Property",
                 Type = FriendlyName(property.PropertyType),
                 Default = DefaultValueOf(property, instance, twin),
-                Required = property.IsDefined(typeof(EditorRequiredAttribute), inherit: true)
-                           || property.IsDefined(typeof(System.Runtime.CompilerServices.RequiredMemberAttribute), inherit: false),
+                Required = property.IsDefined(typeof(System.Runtime.CompilerServices.RequiredMemberAttribute), inherit: false),
                 Protected = accessor!.IsPublic is false,
                 Summary = Documentation(property, BcrdtXmlDocs.GetSummary),
                 Remarks = Documentation(property, BcrdtXmlDocs.GetRemarks)

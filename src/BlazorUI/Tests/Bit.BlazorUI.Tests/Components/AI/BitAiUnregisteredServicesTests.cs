@@ -1,5 +1,4 @@
-﻿using System;
-using System.Linq;
+﻿using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Bit.BlazorUI.Tests.Components.AI.Core;
@@ -108,12 +107,146 @@ public class BitAiUnregisteredServicesTests : BunitTestContext
         Assert.IsTrue(transport.Requests[0].Tools.Any(t => t.Name == "get_weather"), "The page's tools were not offered to the model.");
     }
 
+    // A chat with nothing to talk to still renders, as an input with no form does: it tells the developer once, through
+    // the logger, and answers a prompt with an error in the transcript rather than an exception out of the page.
     [TestMethod]
-    public void AChatHandedNeitherASessionNorATransportShouldSaySo()
+    public async Task AChatHandedNeitherASessionNorATransportShouldSaySoWithoutThrowing()
     {
-        var exception = Assert.Throws<InvalidOperationException>(() => RenderComponent<BitAiChat>());
+        var log = TestMisuseLog.AddTo(Services);
 
-        StringAssert.Contains(exception.Message, "Services with a Transport");
+        var chat = RenderComponent<BitAiChat>();
+
+        Assert.HasCount(1, chat.FindComponents<BitAiPromptInput>());
+        Assert.HasCount(1, log.Warnings.Where(w => w.Contains("Services with a Transport")));
+
+        var session = chat.Instance.ActiveSession;
+        await chat.InvokeAsync(() => session.SubmitAsync("hello"));
+
+        chat.WaitForAssertion(() => Assert.HasCount(1, chat.FindAll(".bit-aimsl .bit-aierv")));
+        Assert.AreEqual("no_transport", session.LastError?.Code);
+
+        chat.Render();
+        Assert.HasCount(1, log.Warnings.Where(w => w.Contains("Services with a Transport")));
+    }
+
+    // AddBitBlazorUIAIServices without UseTransport registers the session factory all the same, whose activation asks the
+    // container for a transport: the chat takes the container's refusal for no factory, rather than let it throw at it.
+    [TestMethod]
+    public async Task AChatWithTheAiServicesRegisteredButNoTransportShouldSaySoWithoutThrowing()
+    {
+        Context.Services.AddBitBlazorUIAIServices();
+        var log = TestMisuseLog.AddTo(Services);
+
+        var chat = RenderComponent<BitAiChat>();
+
+        Assert.HasCount(1, chat.FindComponents<BitAiPromptInput>());
+        Assert.HasCount(1, log.Warnings.Where(w => w.Contains("Services with a Transport")));
+
+        var session = chat.Instance.ActiveSession;
+        await chat.InvokeAsync(() => session.SubmitAsync("hello"));
+
+        chat.WaitForAssertion(() => Assert.AreEqual("no_transport", session.LastError?.Code));
+    }
+
+    // A registration that fails for another reason than a missing transport - an approval policy over a service the app
+    // never registered - is the app's mistake to hear about: the chat still renders and talks to the transport, but says
+    // that it does so without the registered tools and policy, rather than swallow the container's error.
+    [TestMethod]
+    public async Task AChatWhoseSessionFactoryCannotBeCreatedShouldSaySo()
+    {
+        var transport = new BitAiFakeTransport(
+            new BitAiMessageStartedEvent(),
+            new BitAiTextDeltaEvent("Hello"),
+            new BitAiMessageCompletedEvent());
+
+        Context.Services.AddScoped<IBitAiToolApprovalPolicy>(sp => sp.GetRequiredService<IUnregisteredPolicyDependency>().Policy);
+        Context.Services.AddSingleton<IBitAiTransport>(transport);
+        Context.Services.AddBitBlazorUIAIServices();
+        var log = TestMisuseLog.AddTo(Services);
+
+        var chat = RenderComponent<BitAiChat>();
+
+        Assert.HasCount(1, log.Warnings.Where(w => w.Contains("cannot be created") && w.Contains(nameof(IUnregisteredPolicyDependency))));
+        Assert.IsFalse(log.Warnings.Any(w => w.Contains("Services with a Transport")));
+
+        var session = chat.Instance.ActiveSession;
+        await chat.InvokeAsync(() => session.SubmitAsync("hello"));
+
+        chat.WaitForAssertion(() => Assert.HasCount(1, transport.Requests));
+    }
+
+    private interface IUnregisteredPolicyDependency
+    {
+        IBitAiToolApprovalPolicy Policy { get; }
+    }
+
+    // A factory the app registered itself, over a transport of its own choosing - a keyed one, which is no IBitAiTransport
+    // of the container - is what the chat creates its session through, as it does the package's own.
+    [TestMethod]
+    public async Task AChatShouldCreateItsSessionThroughAFactoryTheAppRegisteredOverAKeyedTransport()
+    {
+        var transport = new BitAiFakeTransport(
+            new BitAiMessageStartedEvent(),
+            new BitAiTextDeltaEvent("Hello **there**"),
+            new BitAiMessageCompletedEvent());
+
+        Context.Services.AddKeyedSingleton<IBitAiTransport>("primary", transport);
+        Context.Services.AddScoped(sp => new BitAiChatSessionFactory(
+            sp,
+            sp.GetRequiredKeyedService<IBitAiTransport>("primary"),
+            WeatherTools(),
+            new BitAiDefaultToolApprovalPolicy(),
+            new BitAiChatSessionOptions { Pacing = null },
+            Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance));
+        Context.Services.AddBitBlazorUIAIServices();
+        var log = TestMisuseLog.AddTo(Services);
+
+        var chat = RenderComponent<BitAiChat>();
+
+        Assert.IsEmpty(log.Warnings);
+
+        var session = chat.Instance.ActiveSession;
+        await chat.InvokeAsync(() => session.SubmitAsync("hello"));
+
+        chat.WaitForAssertion(() => Assert.AreEqual("there", chat.Find(".bit-aimsl strong").TextContent));
+        Assert.IsNull(session.LastError);
+        Assert.HasCount(1, transport.Requests);
+        Assert.IsTrue(transport.Requests[0].Tools.Any(t => t.Name == "get_weather"), "The factory's tools were not offered to the model.");
+    }
+
+    // Services loaded after the first render (from a lazy-loaded assembly, say) reach a chat that started with nothing to
+    // talk to: the session that only answered with an error gives way to one over the transport, on the same conversation.
+    [TestMethod]
+    public async Task AChatHandedATransportAfterItsFirstRenderShouldMoveToIt()
+    {
+        var chat = RenderComponent<BitAiChat>();
+
+        var fallback = chat.Instance.ActiveSession;
+        await chat.InvokeAsync(() => fallback.SubmitAsync("hello"));
+        chat.WaitForAssertion(() => Assert.AreEqual("no_transport", fallback.LastError?.Code));
+
+        var conversation = chat.Instance.ActiveConversation;
+        var transport = new BitAiFakeTransport(
+            new BitAiMessageStartedEvent(),
+            new BitAiTextDeltaEvent("Hello **there**"),
+            new BitAiMessageCompletedEvent());
+
+        chat.Render(p => p
+            .Add(c => c.Services, new BitAiServices { Transport = transport })
+            .Add(c => c.UiOptions, BitAiUiOptions.Default with { SmoothStreaming = false }));
+
+        var session = chat.Instance.ActiveSession;
+        Assert.AreNotSame(fallback, session);
+        Assert.AreSame(conversation, session.Conversation);
+
+        await chat.InvokeAsync(() => session.SubmitAsync("again"));
+
+        chat.WaitForAssertion(() => Assert.AreEqual("there", chat.Find(".bit-aimsl strong").TextContent));
+        Assert.HasCount(1, transport.Requests);
+
+        // A later pass keeps the real session rather than create another.
+        chat.Render();
+        Assert.AreSame(session, chat.Instance.ActiveSession);
     }
 
     [TestMethod]

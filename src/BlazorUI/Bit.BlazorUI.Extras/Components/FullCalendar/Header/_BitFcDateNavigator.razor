@@ -1,5 +1,11 @@
 ﻿@namespace Bit.BlazorUI
 
+@* Without the calendar's state and strings there is nothing to navigate (the calendar always cascades them). *@
+@if (State is null || Strings is null)
+{
+    return;
+}
+
 <div class="bit-bfc-date-nav">
     @* A step that would leave the MinDate/MaxDate window is not offered, so the button state matches what
        State.NavigatePrevious/NavigateNext would actually do (nothing). The buttons are aria-disabled rather than

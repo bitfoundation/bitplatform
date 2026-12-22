@@ -81,7 +81,7 @@ public sealed partial class BitItemPropertyReadersContractTests
         return annotation is not null && annotation.MemberTypes.HasFlag(DynamicallyAccessedMemberTypes.PublicProperties);
     }
 
-    [GeneratedRegex(@"\b(GetValueFromProperty|SetValueToProperty)\b|BitDataGridPropertyAccessor<TItem>\.For\(")]
+    [GeneratedRegex(@"\b(GetValueFromProperty|SetValueToProperty)\b|BitDataGridPropertyAccessor<TItem>\.(Try)?For\(")]
     private static partial Regex ReadsByName();
 
     // "class Name<A, B>" with any attributes on the parameters; the names are what is counted.

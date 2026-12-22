@@ -253,11 +253,20 @@ public class BitFocusOnInvalidSubmitTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitFocusOnInvalidSubmitShouldRequireAnEditContext()
+    public void BitFocusOnInvalidSubmitShouldRenderNothingAndReportAMissingEditContext()
     {
-        var exception = Assert.Throws<InvalidOperationException>(() => RenderComponent<BitFocusOnInvalidSubmit>());
+        var log = TestMisuseLog.AddTo(Services);
 
-        StringAssert.Contains(exception.Message, "EditContext");
+        // Outside a form there is no submit to follow: the component renders nothing and says so, rather than throw.
+        var component = RenderComponent<BitFocusOnInvalidSubmit>();
+
+        Assert.AreEqual(string.Empty, component.Markup.Trim());
+        Assert.HasCount(1, log.Warnings);
+        StringAssert.Contains(log.Warnings[0], "EditContext");
+
+        component.Render();
+
+        Assert.HasCount(1, log.Warnings);
     }
 
     private IRenderedComponent<EditForm> RenderForm(FormModel model, Action? onValid = null, Action? onInvalid = null, bool helperFirst = false)

@@ -28,15 +28,15 @@
 }
 
 @code {
-    /// <summary>The form these fields belong to.</summary>
-    [Parameter, EditorRequired] public BormState State { get; set; } = default!;
+    /// <summary>The form these fields belong to. Without it the list renders nothing.</summary>
+    [Parameter] public BormState? State { get; set; }
 
     /// <summary>
     /// The fields to render, each paired with the absolute data path it binds to. Paths are supplied
     /// rather than derived because a wizard step names its fields by path and a nested field's name is
     /// only its last segment.
     /// </summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public IEnumerable<(BormFieldDefinition Field, string Path)> Items { get; set; } = [];
 
     private IReadOnlyList<FieldRun> _runs = [];
@@ -49,6 +49,15 @@
     // list, or one whose length changed under it, is grouped again.
     protected override void OnParametersSet()
     {
+        // No form, or no fields handed in: nothing to render.
+        if (State is null || Items is null)
+        {
+            _runs = [];
+            _runsFrom = null;
+            _runsCount = 0;
+            return;
+        }
+
         if (ReferenceEquals(_runsFrom, Items) && Items is IReadOnlyCollection<(BormFieldDefinition, string)> same && same.Count == _runsCount)
             return;
         _runs = BuildRuns();

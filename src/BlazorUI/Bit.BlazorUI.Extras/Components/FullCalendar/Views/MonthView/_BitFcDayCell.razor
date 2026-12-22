@@ -1,6 +1,14 @@
 ﻿@namespace Bit.BlazorUI
 
+@* Without the day it stands for, or the calendar's state, strings, notifier, parts and colors, there is nothing to draw
+   (the calendar always hands the one and cascades the others). *@
+@if (Cell is null || State is null || Strings is null || Notifier is null || Parts is null || ColorScheme is null)
+{
+    return;
+}
+
 @{
+    var cellDate = Cell.Date;
     var isToday = Cell.Date.Date == State.Today;
     var maxSlots = State.MaxEventsPerDayCell;
     var cellEvents = BitFullCalendarHelpers.GetMonthCellEvents(Cell.Date, Events, EventPositions, maxSlots);
@@ -60,7 +68,7 @@ else
                 aria-current="@(isToday ? "date" : null)"
                 aria-label="@($"{string.Format(State.Culture, Strings.NavLinkDayAriaLabelFormat, Cell.Date.ToString("D", State.Culture))}{(isRovingDay ? backgroundLabel : null)}")"
                 @onclick="GoToDayView"
-                @onkeydown="args => isRovingDay ? OnCellKeyDown.InvokeAsync((Cell.Date, args)) : Task.CompletedTask"
+                @onkeydown="args => isRovingDay ? OnCellKeyDown.InvokeAsync((cellDate, args)) : Task.CompletedTask"
                 @onclick:stopPropagation="true">@Cell.Day</button>
     }
     else if (isRovingDay)
@@ -71,7 +79,7 @@ else
                 aria-current="@(isToday ? "date" : null)"
                 aria-label="@($"{Cell.Date.ToString("D", State.Culture)}{backgroundLabel}")"
                 @onclick="() => OnCellClick()"
-                @onkeydown="args => OnCellKeyDown.InvokeAsync((Cell.Date, args))"
+                @onkeydown="args => OnCellKeyDown.InvokeAsync((cellDate, args))"
                 @onclick:stopPropagation="true">@Cell.Day</button>
     }
     else
@@ -92,7 +100,7 @@ else
                 aria-current="@(isToday ? "date" : null)"
                 aria-label="@($"{Strings.AddEventHoverHint}, {Cell.Date.ToString("D", State.Culture)}{backgroundLabel}")"
                 @onclick="() => OnCellClick()"
-                @onkeydown="args => OnCellKeyDown.InvokeAsync((Cell.Date, args))"
+                @onkeydown="args => OnCellKeyDown.InvokeAsync((cellDate, args))"
                 @onclick:stopPropagation="true">
             <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
             @Strings.AddEventHoverHint

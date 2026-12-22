@@ -20,8 +20,8 @@
         public int Index { get; set; }
     }
 
-    [Parameter, EditorRequired] public CardModel Card { get; set; } = default!;
-    [Parameter, EditorRequired] public int Index { get; set; }
+    [Parameter] public CardModel Card { get; set; } = default!;
+    [Parameter] public int Index { get; set; }
 
     /// <summary>Invoked with (dragIndex, hoverIndex) when a reorder should occur.</summary>
     [Parameter] public EventCallback<(int From, int To)> OnMove { get; set; }

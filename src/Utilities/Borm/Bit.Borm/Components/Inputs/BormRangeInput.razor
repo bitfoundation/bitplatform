@@ -1,6 +1,9 @@
 ﻿@namespace Bit.Borm
 @inherits BormInputBase
 
+@* Without a context there is no field to show (see BormInputBase.SetParametersAsync). *@
+@if (Context is null) { return; }
+
 <div class="bit-borm-range">
     @* Splat first so the renderer's own attributes below always win. *@
     <input @attributes="ExtraAttributes"

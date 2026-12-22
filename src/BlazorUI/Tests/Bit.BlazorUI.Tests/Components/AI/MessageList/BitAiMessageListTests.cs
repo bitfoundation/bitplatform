@@ -764,13 +764,13 @@ public class BitAiMessageListTests : BitAiTestBase
         private static int s_next;
         private readonly int _instance = Interlocked.Increment(ref s_next);
 
-        [Parameter] public BitAiMessage Message { get; set; } = default!;
+        [Parameter] public BitAiMessage? Message { get; set; }
 
         protected override void BuildRenderTree(RenderTreeBuilder builder)
         {
             builder.OpenElement(0, "div");
             builder.AddAttribute(1, "class", "probe");
-            builder.AddAttribute(2, "data-message", Message.MessageId);
+            builder.AddAttribute(2, "data-message", Message?.MessageId);
             builder.AddAttribute(3, "data-instance", _instance);
             builder.CloseElement();
         }

@@ -8,12 +8,12 @@ namespace Bit.BlazorUI;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public partial class _BitFcEventBlock
 {
-    [CascadingParameter] public BitFullCalendarState State { get; set; } = default!;
-    [CascadingParameter] internal BitFcParts Parts { get; set; } = default!;
-    [CascadingParameter] public BitFullCalendarStrings Strings { get; set; } = default!;
-    [CascadingParameter] internal BitFullCalendarColorScheme ColorScheme { get; set; } = default!;
-    [CascadingParameter] internal BitFullCalendarChangeNotifier Notifier { get; set; } = default!;
-    [Parameter] public BitFullCalendarEvent Event { get; set; } = default!;
+    [CascadingParameter] public BitFullCalendarState? State { get; set; }
+    [CascadingParameter] internal BitFcParts? Parts { get; set; }
+    [CascadingParameter] public BitFullCalendarStrings? Strings { get; set; }
+    [CascadingParameter] internal BitFullCalendarColorScheme? ColorScheme { get; set; }
+    [CascadingParameter] internal BitFullCalendarChangeNotifier? Notifier { get; set; }
+    [Parameter] public BitFullCalendarEvent? Event { get; set; }
     [Parameter] public RenderFragment<BitFullCalendarEvent>? EventTemplate { get; set; }
     [Parameter] public EventCallback<BitFullCalendarEvent> OnSelected { get; set; }
     /// <summary>
@@ -39,7 +39,7 @@ public partial class _BitFcEventBlock
     /// Minimum event length enforced by resize, and the interval the edges snap to: the calendar's
     /// configured slot duration, so a 15-minute grid resizes in 15-minute steps.
     /// </summary>
-    private int MinEventDurationMinutes => Math.Max(1, State.SlotDurationMinutes);
+    private int MinEventDurationMinutes => Math.Max(1, State?.SlotDurationMinutes ?? 1);
 
     /// <summary>
     /// Pointer movement below this (in minutes along the time axis) does not change start/end,
@@ -52,24 +52,24 @@ public partial class _BitFcEventBlock
     /// (<see cref="BitFullCalendarSettings.AllowDrag"/>), and the event itself not locked with
     /// <see cref="BitFullCalendarEvent.IsReadOnly"/>.
     /// </summary>
-    private bool CanMove => State.CanDrag(Event);
+    private bool CanMove => Event is not null && State is not null && State.CanDrag(Event);
 
     /// <summary>True while this block may be resized - the same rule with <see cref="BitFullCalendarSettings.AllowResize"/>.</summary>
-    private bool CanResize => State.CanResize(Event);
+    private bool CanResize => Event is not null && State is not null && State.CanResize(Event);
 
     private void OnDragStart()
     {
-        if (_isResizing)
+        if (_isResizing || Event is null || State is null)
             return;
 
         State.StartDrag(Event);
     }
 
-    private void OnDragEnd() => State.EndDrag();
+    private void OnDragEnd() => State?.EndDrag();
 
     private async Task OnClick()
     {
-        if (DateTime.UtcNow <= _suppressClickUntilUtc || _isResizing)
+        if (DateTime.UtcNow <= _suppressClickUntilUtc || _isResizing || Event is null)
             return;
 
         await OnSelected.InvokeAsync(Event);
@@ -77,7 +77,7 @@ public partial class _BitFcEventBlock
 
     private async Task OnKeyDown(KeyboardEventArgs e)
     {
-        if (_isResizing)
+        if (_isResizing || Event is null)
             return;
 
         // Ignore auto-repeat keydown events (matching the month badge logic) so holding
@@ -87,6 +87,10 @@ public partial class _BitFcEventBlock
             await OnSelected.InvokeAsync(Event);
             return;
         }
+
+        // Moving and resizing go by the calendar's rules, which there are none of without its state.
+        if (State is null)
+            return;
 
         // In the week grid, Alt+Left/Right moves the block to the neighbouring shown day, following the reading
         // direction - the keyboard's way of dragging it across columns.
@@ -122,6 +126,8 @@ public partial class _BitFcEventBlock
     /// </summary>
     private async Task ApplyKeyboardEditAsync(TimeSpan startDelta, TimeSpan endDelta, BitFullCalendarChangeSource source)
     {
+        if (Event is null || State is null || Notifier is null) return;
+
         var start = Event.StartDate + startDelta;
         var end = Event.EndDate + endDelta;
 
@@ -191,7 +197,7 @@ public partial class _BitFcEventBlock
         _previewStart = null;
         _previewEnd = null;
         _suppressClickUntilUtc = DateTime.UtcNow.AddMilliseconds(300);
-        State.EndDrag();
+        State?.EndDrag();
         _ = InvokeAsync(StateHasChanged);
     }
 
@@ -293,7 +299,7 @@ public partial class _BitFcEventBlock
         {
             // Never commit in read-only: the switch can land between the last move and the release,
             // which would otherwise persist a resize the calendar no longer allows.
-            if (CanResize && _resizeBaseEvent != null && _previewStart.HasValue && _previewEnd.HasValue)
+            if (CanResize && State is not null && Notifier is not null && _resizeBaseEvent != null && _previewStart.HasValue && _previewEnd.HasValue)
             {
                 var s = _previewStart.Value;
                 var e = _previewEnd.Value;

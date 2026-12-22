@@ -17,8 +17,59 @@ public abstract class BormInputBase : ComponentBase, IDisposable
     private string? _typed;
     private BormFieldContext? _typedInto;
 
-    /// <summary>The render context for the field being displayed.</summary>
-    [Parameter, EditorRequired] public BormFieldContext Context { get; set; } = default!;
+    /// <summary>
+    /// The render context for the field being displayed. The field view always hands one over; a control given none
+    /// renders nothing, and runs none of its lifecycle, until it has one (see <see cref="SetParametersAsync"/>), so a
+    /// renderer's lifecycle code never sees it missing. A control whose context is taken away renders once more,
+    /// without one, so its markup starts with <c>@if (Context is null) { return; }</c>, as the built-in ones do.
+    /// </summary>
+    [Parameter] public BormFieldContext Context { get; set; } = default!;
+
+    private bool _hasContext;
+
+    /// <summary>
+    /// Sets the parameters, and goes on to initialise and render only once there is a <see cref="Context"/>: without
+    /// one there is no field to show, read or write, and the control renders nothing rather than failing its render.
+    /// A context taken away is let go of and the control renders once more, empty: skipping that render left the old
+    /// control on the page, its handlers still wired to a field it no longer had.
+    /// </summary>
+    public override Task SetParametersAsync(ParameterView parameters)
+    {
+        parameters.SetParameterProperties(this);
+        if (Context is not null)
+        {
+            _hasContext = true;
+            return base.SetParametersAsync(ParameterView.Empty);
+        }
+
+        if (_hasContext)
+        {
+            _hasContext = false;
+            ReleaseContext();
+            StateHasChanged();
+        }
+
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Lets go of the field a context taken away was for: the keystrokes still waiting for it land there, as they do
+    /// when the control is handed another field, and the form stops sending focus to a control that shows nothing.
+    /// </summary>
+    private void ReleaseContext()
+    {
+        WritePendingNow();
+        _focusRegistration?.Dispose();
+        _focusRegistration = null;
+        _registeredPath = null;
+        _registeredState = null;
+        _focusRequested = false;
+        _partialPending = false;
+        _typed = null;
+        _typedInto = null;
+        _liveLength = null;
+        _lastCommitted = null;
+    }
 
     protected BormFieldDefinition Field => Context.Field;
 
@@ -116,6 +167,8 @@ public abstract class BormInputBase : ComponentBase, IDisposable
     /// </remarks>
     protected Task OnChange(ChangeEventArgs e)
     {
+        // An event already on its way when the context was taken away has no field left to write to.
+        if (Context is null) return Task.CompletedTask;
         if (!UpdatesOnInput) return Context.SetFromStringAsync(e.Value?.ToString());
         if (!_partialPending) return FlushAsync();
 
@@ -142,6 +195,7 @@ public abstract class BormInputBase : ComponentBase, IDisposable
     /// </summary>
     protected Task OnTyped(string? raw)
     {
+        if (Context is null) return Task.CompletedTask;
         _typed = raw ?? "";
         _typedInto = Context;
         _liveLength = raw?.Length ?? 0;
@@ -282,6 +336,7 @@ public abstract class BormInputBase : ComponentBase, IDisposable
 
     protected async Task OnBlur()
     {
+        if (Context is null) return;
         // A pending debounced write has to *land* before the field is judged. Dropping it would judge
         // the value as it stood one keystroke ago — and, worse, leave the user's last characters in the
         // box but never in the model.
@@ -403,7 +458,8 @@ public abstract class BormInputBase : ComponentBase, IDisposable
     /// </summary>
     protected override bool ShouldRender()
     {
-        if (!Context.State.RendersHeld) return true;
+        // Without a context there is nothing to hold: the render is the one that takes the control off the page.
+        if (Context is null || !Context.State.RendersHeld) return true;
         if (!_renderHeld)
         {
             _renderHeld = true;

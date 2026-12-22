@@ -1,6 +1,12 @@
 ﻿@namespace Bit.BlazorUI
 @inject IJSRuntime JS
 
+@* Without the calendar's state and strings there is no week to show (the calendar always cascades them). *@
+@if (State is null || Strings is null)
+{
+    return;
+}
+
 @{
     var inv = System.Globalization.CultureInfo.InvariantCulture;
     // The hidden weekdays are dropped from the column set, so a work-week configuration renders

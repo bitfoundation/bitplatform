@@ -8,8 +8,8 @@ namespace Bit.BlazorUI;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public partial class _BitFcBody
 {
-    [CascadingParameter] public BitFullCalendarState State { get; set; } = default!;
-    [CascadingParameter] internal BitFcParts Parts { get; set; } = default!;
+    [CascadingParameter] public BitFullCalendarState? State { get; set; }
+    [CascadingParameter] internal BitFcParts? Parts { get; set; }
 
     [Parameter] public RenderFragment<BitFullCalendarEvent>? DayEventTemplate { get; set; }
 
@@ -23,11 +23,11 @@ public partial class _BitFcBody
 
     // The tab strips render only with the toolbar, the view strip only with more than one view and the mode strip
     // only while Timeline is reachable - and the panel role is worth stating only when a tab actually controls it.
-    private bool _HasViewTabs => Parts.HideHeader is false && State.AvailableViews.Count > 1;
-    private bool _HasModeTabs => Parts.HideHeader is false && State.IsTimelineModeAvailable;
+    private bool _HasViewTabs => Parts?.HideHeader is false && State?.AvailableViews.Count > 1;
+    private bool _HasModeTabs => Parts?.HideHeader is false && State?.IsTimelineModeAvailable is true;
     private bool _IsTabPanel => _HasViewTabs || _HasModeTabs;
 
-    private string _LabelledBy => string.Join(' ', new[]
+    private string? _LabelledBy => State is null || Parts is null ? null : string.Join(' ', new[]
     {
         _HasModeTabs ? Parts.ModeTabId(State.Mode) : null,
         _HasViewTabs ? Parts.ViewTabId(State.View) : null,
@@ -39,6 +39,9 @@ public partial class _BitFcBody
 
     protected override void OnInitialized()
     {
+        if (State is null)
+            return;
+
         State.OnStateChanged += Refresh;
         ComputeEvents();
     }
@@ -51,6 +54,9 @@ public partial class _BitFcBody
 
     private void ComputeEvents()
     {
+        if (State is null)
+            return;
+
         // The split decides which surface renders an event: the hour grid, or the all-day row above
         // it. An event explicitly marked all-day joins the multi-day bucket even when it covers a
         // single date, so it is never placed on the time axis.
@@ -59,5 +65,9 @@ public partial class _BitFcBody
         _timelineEvents = State.Events.ToList();
     }
 
-    public void Dispose() => State.OnStateChanged -= Refresh;
+    public void Dispose()
+    {
+        if (State is not null)
+            State.OnStateChanged -= Refresh;
+    }
 }

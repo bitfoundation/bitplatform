@@ -294,8 +294,15 @@ public partial class BitSwipeTrap : BitComponentBase
             {
                 _setupFailed = true;
             }
+            catch (JSException)
+            {
+                // A script that failed to set up (the element taken out of the page meanwhile) is tried again on the
+                // next render, rather than thrown out of the render (a component never throws).
+                _setupFailed = true;
+            }
             catch
             {
+                // What is left is the cancellation of the interop call (its timeout), which goes on as it came.
                 _setupFailed = true;
                 throw;
             }

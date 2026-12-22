@@ -2,6 +2,12 @@
 @implements IDisposable
 @inject IJSRuntime JS
 
+@* Without the calendar's state, strings, parts and colors there is no agenda to list (the calendar always cascades them). *@
+@if (State is null || Strings is null || Parts is null || ColorScheme is null)
+{
+    return;
+}
+
 @{
     var monthEvents = BitFullCalendarHelpers.GetEventsForMonth(State.Events.ToList(), State.SelectedDate, State.Culture);
     if (!string.IsNullOrWhiteSpace(_search))

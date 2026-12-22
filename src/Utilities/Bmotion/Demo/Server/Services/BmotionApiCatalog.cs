@@ -207,7 +207,6 @@ public static class BmotionApiCatalog
                 Kind = isParameter ? "Parameter" : "Property",
                 Type = FriendlyName(property.PropertyType),
                 Default = DefaultValueOf(property, instance),
-                Required = property.IsDefined(typeof(EditorRequiredAttribute), inherit: true),
                 Summary = BmotionXmlDocs.GetSummary(DocumentationId(property)),
                 Remarks = BmotionXmlDocs.GetRemarks(DocumentationId(property)),
                 DeclaringType = property.DeclaringType?.FullName

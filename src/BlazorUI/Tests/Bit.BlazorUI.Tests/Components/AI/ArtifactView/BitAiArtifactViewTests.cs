@@ -306,6 +306,35 @@ public class BitAiArtifactViewTests : BitAiTestBase
         Context.JSInterop.VerifyInvoke("BitBlazorUI.Utils.watchEscapeClaim");
     }
 
+    // Without an artifact the panel renders no markup, the section it watched included: the one it renders once it has an
+    // artifact again is a new element, watched in its turn once expanded - else a press a part of it claims (a search box
+    // of a renderer clearing itself) would collapse the panel too.
+    [TestMethod]
+    public void APanelShownWithoutItsArtifactForAWhileWatchesItsNewSection()
+    {
+        var artifact = Completed(BitAiArtifactKind.Code, "Program", "x");
+        var view = RenderArtifact(artifact);
+
+        view.Find("button[aria-label='Expand']").Click();
+        Assert.HasCount(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.watchEscapeClaim"]);
+
+        view.Render(p => p.Add(c => c.Artifact, null));
+        Assert.AreEqual(string.Empty, view.Markup.Trim());
+
+        view.Render(p => p.Add(c => c.Artifact, artifact));
+        view.Find("button[aria-label='Expand']").Click();
+
+        var watches = Context.JSInterop.Invocations["BitBlazorUI.Utils.watchEscapeClaim"];
+        Assert.HasCount(2, watches);
+        Assert.AreNotEqual(((ElementReference)watches[0].Arguments[1]!).Id, ((ElementReference)watches[1].Arguments[1]!).Id);
+
+        // Collapsed and expanded again, the panel keeps the section it watches: it is not watched twice.
+        view.Find("button[aria-label='Collapse']").Click();
+        view.Find("button[aria-label='Expand']").Click();
+
+        Assert.HasCount(2, Context.JSInterop.Invocations["BitBlazorUI.Utils.watchEscapeClaim"]);
+    }
+
     [TestMethod]
     public void AClickOnTheOverlayCollapsesTheFullScreenPanel()
     {

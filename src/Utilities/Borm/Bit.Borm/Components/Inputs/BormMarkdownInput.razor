@@ -1,6 +1,9 @@
 ﻿@namespace Bit.Borm
 @inherits BormInputBase
 
+@* Without a context there is no field to show (see BormInputBase.SetParametersAsync). *@
+@if (Context is null) { return; }
+
 @* The text area is always there - labelled, validated and the thing focus goes to - and the preview sits under it,
    opened and closed by a disclosure button. A Write/Preview pair of tabs would take the text area out of the page
    while the preview showed, and with it the target of every "go to this error". *@

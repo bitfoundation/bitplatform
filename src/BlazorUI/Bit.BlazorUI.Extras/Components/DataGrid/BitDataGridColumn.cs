@@ -16,6 +16,8 @@ public class BitDataGridColumn<[DynamicallyAccessedMembers(DynamicallyAccessedMe
 {
     [CascadingParameter] internal BitDataGrid<TItem>? Grid { get; set; }
 
+    [Inject] private IServiceProvider _serviceProvider { get; set; } = default!;
+
     /// <summary>The built-in aggregate shown for the column in the footer and in each group header.</summary>
     [Parameter] public BitDataGridAggregateType Aggregate { get; set; } = BitDataGridAggregateType.None;
 
@@ -332,9 +334,9 @@ public class BitDataGridColumn<[DynamicallyAccessedMembers(DynamicallyAccessedMe
     /// <summary>Whether <see cref="Id"/> is the <see cref="ColumnId"/> the app gave the column.</summary>
     internal bool HasExplicitId => !string.IsNullOrWhiteSpace(ColumnId);
 
-    // The id this column is currently registered under in the grid. Tracked separately from Id so a
-    // later change to ColumnId/Field can re-register the column under its new id (and the old entry
-    // can be removed) rather than leaving a stale registry key behind.
+    // The id this column last gave the grid (null until it registers). Tracked separately from Id so a
+    // later change to ColumnId/Field tells the grid to re-key the column rather than leave a stale
+    // registry key behind.
     private string? _registeredId;
 
     // Snapshot of the parameters that affect the grid's computed view/aggregates. When any of these
@@ -384,7 +386,13 @@ public class BitDataGridColumn<[DynamicallyAccessedMembers(DynamicallyAccessedMe
 
     internal string DisplayTitle => Title ?? Humanize(EffectiveField) ?? Id;
 
-    internal bool HasField => !string.IsNullOrWhiteSpace(EffectiveField);
+    internal bool HasField => !string.IsNullOrWhiteSpace(EffectiveField) && _fieldUnresolved is false;
+
+    // Whether EffectiveField names no property of TItem: the column then has no field (its cells render empty)
+    // rather than throwing, and the selector or path is reported once (_reportedProperty, _reportedField).
+    private bool _fieldUnresolved;
+    private string? _reportedProperty;
+    private string? _reportedField;
 
     /// <summary>The effective sort key selector: <see cref="SortBy"/> when provided, otherwise the
     /// field accessor's value. Null when the column has neither (such a column cannot sort).</summary>
@@ -415,21 +423,23 @@ public class BitDataGridColumn<[DynamicallyAccessedMembers(DynamicallyAccessedMe
 
     protected override void OnInitialized()
     {
+        // A column is a declaration the grid it sits in reads; outside of one there is nothing to declare it to, so it
+        // does nothing (it renders no markup of its own either way) and says so once.
         if (Grid is null)
-            throw new InvalidOperationException($"{nameof(BitDataGridColumn<TItem>)} must be used inside a {nameof(BitDataGrid<TItem>)}.");
+        {
+            BitDiagnostics.ReportMisuse(_serviceProvider, GetType(),
+                $"{nameof(BitDataGridColumn<TItem>)} must be used inside a {nameof(BitDataGrid<TItem>)}; outside of one it does nothing.");
+            return;
+        }
 
         // Resolve the accessor before registering with the grid. AddColumn recomputes footer/aggregate
         // values immediately, so a field-bound aggregate column whose Accessor was still null at that
         // point would be skipped on first registration.
-        _propertyPath = Property is null ? null : BitDataGridPropertyAccessor<TItem>.ResolvePath(Property);
-        if (HasField)
-            Accessor = BitDataGridPropertyAccessor<TItem>.For(EffectiveField!);
+        ResolveField();
 
-        // Only record a registered id when the grid actually accepted this column. A duplicate-id
-        // column is skipped by AddColumn (returns false); treating it as registered would let
-        // OnParametersSet later re-key a column that was never in the grid, and would suppress the
-        // retry below once the id becomes unique.
-        _registeredId = Grid.AddColumn(this) ? Id : null;
+        // A column whose id another column holds waits in the grid until the id is its own (see BitDataGrid.AddColumn).
+        Grid.AddColumn(this);
+        _registeredId = Id;
         SnapshotSemanticParameters();
         _lastVisible = Visible;
         _lastFrozen = Frozen;
@@ -440,11 +450,9 @@ public class BitDataGridColumn<[DynamicallyAccessedMembers(DynamicallyAccessedMe
 
     protected override void OnParametersSet()
     {
-        _propertyPath = Property is null ? null : BitDataGridPropertyAccessor<TItem>.ResolvePath(Property);
-        if (HasField)
-            Accessor = BitDataGridPropertyAccessor<TItem>.For(EffectiveField!);
-        else
-            Accessor = null;
+        if (Grid is null) return;
+
+        ResolveField();
 
         // The grid caches its visible-column list, so a Visible change arriving as a parameter (not via
         // the grid's own column chooser) must invalidate that cache or the layout goes stale.
@@ -478,28 +486,16 @@ public class BitDataGridColumn<[DynamicallyAccessedMembers(DynamicallyAccessedMe
             if (_registeredId is not null) Grid?.NotifyColumnSortKeyChanged(this);
         }
 
-        // This column was skipped during initial registration because its id collided with another
-        // column (AddColumn returned false, leaving _registeredId null). Now that ColumnId/Field may
-        // have changed to a unique value, retry the registration so it can finally join the grid.
-        if (_registeredId is null)
-        {
-            if (Grid?.AddColumn(this) == true)
-            {
-                _registeredId = Id;
-                SnapshotSemanticParameters();
-            }
-            return;
-        }
-
         // ColumnId/Field are mutable parameters, so the resolved Id may have changed since the column
-        // was registered. Re-register under the new id (migrating any active descriptors) so grid
-        // lookups by id keep finding this column.
+        // was registered. The grid re-keys the column once the render is over - a column of a @foreach
+        // without @key may be taking the id of another one that changes or leaves in the same render -
+        // and keeps it out while another column holds the id.
         if (_registeredId is not null && _registeredId != Id)
         {
-            Grid?.UpdateColumnRegistration(this, _registeredId);
             _registeredId = Id;
-            // UpdateColumnRegistration already refreshes the grid; resync the snapshot so the change
-            // detection below doesn't trigger a second redundant refresh in the same parameter set.
+            Grid?.UpdateColumnRegistration(this);
+            // The grid refreshes once the columns settle; resync the snapshot so the change detection
+            // below doesn't trigger a second redundant refresh in the same parameter set.
             SnapshotSemanticParameters();
         }
         else if (_registeredId is not null && SemanticParametersChanged())
@@ -509,6 +505,42 @@ public class BitDataGridColumn<[DynamicallyAccessedMembers(DynamicallyAccessedMe
             // so ask it to recompute its view so the active state doesn't go stale.
             Grid?.NotifyColumnChanged();
             SnapshotSemanticParameters();
+        }
+    }
+
+    // Resolves Property/Field into the accessor the cells are read with. A selector that is not a property-access chain,
+    // or a path that names no property of TItem, leaves the column without a field - its cells render empty, it does not
+    // sort, filter or edit - and is reported once, never thrown.
+    private void ResolveField()
+    {
+        _propertyPath = null;
+        if (Property is not null)
+        {
+            if (BitDataGridPropertyAccessor<TItem>.TryResolvePath(Property, out var path)) _propertyPath = path;
+            else if (_reportedProperty != (_reportedProperty = Property.ToString()))
+            {
+                BitDiagnostics.ReportMisuse(_serviceProvider, GetType(),
+                    $"The {nameof(Property)} selector '{Property}' is not a property-access chain like 'x => x.Property' or 'x => x.Nested.Property'; it is ignored.");
+            }
+        }
+
+        _fieldUnresolved = false;
+        Accessor = null;
+
+        var field = EffectiveField;
+        if (string.IsNullOrWhiteSpace(field)) return;
+
+        if (BitDataGridPropertyAccessor<TItem>.TryFor(field, out var accessor))
+        {
+            Accessor = accessor;
+            return;
+        }
+
+        _fieldUnresolved = true;
+        if (_reportedField != (_reportedField = field))
+        {
+            BitDiagnostics.ReportMisuse(_serviceProvider, GetType(),
+                $"'{field}' names no property of {typeof(TItem).Name}; the column renders without a field.");
         }
     }
 
@@ -530,9 +562,7 @@ public class BitDataGridColumn<[DynamicallyAccessedMembers(DynamicallyAccessedMe
 
     public void Dispose()
     {
-        // Only unregister when this column was actually accepted by Grid.AddColumn (_registeredId set).
-        // A duplicate-id column that was skipped never owns a registry entry, so calling RemoveColumn
-        // for it would needlessly probe the grid for a column it never held.
+        // Only a column that registered with a grid (a waiting one included) has one to leave.
         if (_registeredId is not null)
             Grid?.RemoveColumn(this);
     }

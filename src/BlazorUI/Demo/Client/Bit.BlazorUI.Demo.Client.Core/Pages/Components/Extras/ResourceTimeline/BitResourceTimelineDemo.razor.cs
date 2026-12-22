@@ -299,9 +299,9 @@ public partial class BitResourceTimelineDemo
         new()
         {
             Name = "RemoveAllocationsAsync",
-            Type = "Func<IReadOnlyList<string>, Task>",
+            Type = "Func<IReadOnlyList<string>, Task<bool>>",
             DefaultValue = "",
-            Description = "Removes bars by id from the timeline, the selection and the focus; unknown ids are ignored. Config.Allocations is not changed.",
+            Description = "Removes bars by id from the timeline, the selection and the focus; unknown ids are ignored. Config.Allocations is not changed. Answers false when the engine failed to apply the batch (the timeline is then reloaded from the Config, and the failure logged), so the app can retry.",
         },
         new()
         {
@@ -348,9 +348,9 @@ public partial class BitResourceTimelineDemo
         new()
         {
             Name = "UpsertAllocationsAsync",
-            Type = "Func<IReadOnlyList<BitResourceTimelineAllocation>, Task>",
+            Type = "Func<IReadOnlyList<BitResourceTimelineAllocation>, Task<bool>>",
             DefaultValue = "",
-            Description = "Merges bars into the timeline by id (the last wins), keeping the selection and the focus. Config.Allocations is not changed.",
+            Description = "Merges bars into the timeline by id (the last wins), keeping the selection and the focus. Config.Allocations is not changed. Answers false when the engine failed to apply the batch (the timeline is then reloaded from the Config, which drops a merged bar the Config lacks, and the failure logged), so the app can retry.",
             LinkType = LinkType.Link,
             Href = "#timeline-allocation",
         },

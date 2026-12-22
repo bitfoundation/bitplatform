@@ -667,6 +667,67 @@ public class BitInfiniteScrollingTests : BunitTestContext
     }
 
     [TestMethod]
+    public async Task BitInfiniteScrollingItemEditsShouldLeaveTheListAloneWhenGivenNoItems()
+    {
+        // A public method of a component is a no-op on input it cannot use, never an ArgumentNullException.
+        var component = RenderComponent<BitInfiniteScrolling<int>>(parameters =>
+        {
+            parameters.Add(p => p.ItemsProvider, request => ValueTask.FromResult<IEnumerable<int>>(new List<int> { 1, 2 }));
+            parameters.Add(p => p.ItemTemplate, ItemTemplate());
+            parameters.Add(p => p.Preload, true);
+        });
+
+        component.WaitForAssertion(() => Assert.AreEqual(2, component.Instance.Items.Count));
+
+        await component.InvokeAsync(() => component.Instance.AppendItemsAsync(null!));
+        await component.InvokeAsync(() => component.Instance.PrependItemsAsync(null!));
+        await component.InvokeAsync(() => component.Instance.SetItemsAsync(null!));
+
+        CollectionAssert.AreEqual(new[] { 1, 2 }, component.Instance.Items.ToArray());
+    }
+
+    [TestMethod]
+    public async Task BitInfiniteScrollingMisuseReportShouldNameTheComponentAsWrittenInMarkup()
+    {
+        // A generic component is named the way the page writes it (BitInfiniteScrolling), never by its CLR type name
+        // (BitInfiniteScrolling`1).
+        var log = TestMisuseLog.AddTo(Services);
+        var component = RenderComponent<BitInfiniteScrolling<int>>(parameters =>
+        {
+            parameters.Add(p => p.ItemsProvider, request => ValueTask.FromResult<IEnumerable<int>>(new List<int> { 1, 2 }));
+            parameters.Add(p => p.ItemTemplate, ItemTemplate());
+        });
+
+        await component.InvokeAsync(() => component.Instance.AppendItemsAsync(null!));
+
+        var warning = log.Warnings.Single();
+        StringAssert.StartsWith(warning, "BitInfiniteScrolling: ");
+        Assert.IsFalse(warning.Contains('`'), warning);
+    }
+
+    [TestMethod]
+    public async Task BitInfiniteScrollingItemEditsShouldWorkWhenCalledOffTheDispatcher()
+    {
+        // A page pushing items in from a timer or a hub's handler calls them off the renderer's dispatcher; the list
+        // changes and renders on it rather than throw out of StateHasChanged.
+        var component = RenderComponent<BitInfiniteScrolling<int>>(parameters =>
+        {
+            parameters.Add(p => p.ItemsProvider, request => ValueTask.FromResult<IEnumerable<int>>(new List<int> { 1, 2 }));
+            parameters.Add(p => p.ItemTemplate, ItemTemplate());
+            parameters.Add(p => p.Preload, true);
+        });
+
+        component.WaitForAssertion(() => Assert.AreEqual(2, component.Instance.Items.Count));
+
+        await Task.Run(() => component.Instance.AppendItemsAsync([9]));
+        await Task.Run(() => component.Instance.PrependItemsAsync([0]));
+        CollectionAssert.AreEqual(new[] { 0, 1, 2, 9 }, component.Instance.Items.ToArray());
+
+        await Task.Run(() => component.Instance.SetItemsAsync([5]));
+        CollectionAssert.AreEqual(new[] { 5 }, component.Instance.Items.ToArray());
+    }
+
+    [TestMethod]
     public async Task BitInfiniteScrollingPrependItemsAsyncShouldPrependWithoutTheProvider()
     {
         var component = RenderComponent<BitInfiniteScrolling<int>>(parameters =>

@@ -4,6 +4,8 @@ using System.Globalization;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Threading.Tasks;
+using Bit.BlazorUI.Tests.Components.Inputs.DatePicker;
+using Bit.BlazorUI.Tests.Components.Inputs.NumberField;
 using Bit.BlazorUI.Tests.Components.Inputs.TextField;
 using Bit.BlazorUI.Tests.Components.Inputs.TimePicker;
 using Bunit;
@@ -17,7 +19,7 @@ namespace Bit.BlazorUI.Tests.Components.Inputs;
 /// Pins the members every input inherits from BitInputBase, through the two inputs that exercise them: BitTextField
 /// (a string, which never fails to parse) and BitTimePicker (a time typed as text, which does). The value and the
 /// default value, the binding that refuses a change, the change callbacks and their order, the EditContext the input
-/// reports to and the one it must never swap, the message a failed parse adds, and what the input leaves behind on
+/// reports to and the one it moves to, the message a failed parse adds, and what the input leaves behind on
 /// dispose.
 /// </summary>
 [TestClass]
@@ -231,37 +233,97 @@ public class BitInputBaseTests : BunitTestContext
     }
 
     [TestMethod]
-    public void ChangingTheEditContextShouldThrow()
+    public void ChangingTheEditContextShouldMoveTheInputToTheNewOne()
+    {
+        var model = new BitTimePickerTestModel();
+        var first = new EditContext(model);
+        var second = new EditContext(model);
+
+        var component = RenderInContext(first, builder => AddBoundTimePicker(builder, model));
+
+        component.Find(".bit-tpc-inp").Input("nonsense");
+
+        Assert.IsTrue(first.GetValidationMessages().Any());
+
+        // An input moved under another form takes its validation along to that form's EditContext, the way an input
+        // element moved to another form submits with that one, rather than throw: the message of its failed parse is
+        // taken out of the form it left...
+        component.Render(parameters =>
+        {
+            parameters.Add(p => p.Value, second);
+            parameters.Add(p => p.ChildContent, (RenderFragment)(builder => AddBoundTimePicker(builder, model)));
+        });
+
+        Assert.IsFalse(first.GetValidationMessages().Any());
+
+        // ...and the next failed parse is reported to the form it is in now.
+        component.Find(".bit-tpc-inp").Input("still nonsense");
+
+        Assert.IsFalse(first.GetValidationMessages().Any());
+        CollectionAssert.AreEqual(new[] { "The Time field is not valid." }, second.GetValidationMessages().ToArray());
+    }
+
+    [TestMethod]
+    public async Task ChangingTheEditContextAndItsModelShouldValidateTheNewModel()
+    {
+        var firstModel = new BitTextFieldTestModel();
+        var first = new EditContext(firstModel);
+        first.EnableDataAnnotationsValidation(Context.Services);
+
+        var component = RenderInContext(first, builder => AddBoundTextField(builder, firstModel));
+
+        var secondModel = new BitTextFieldTestModel();
+        var second = new EditContext(secondModel);
+        second.EnableDataAnnotationsValidation(Context.Services);
+
+        component.Render(parameters =>
+        {
+            parameters.Add(p => p.Value, second);
+            parameters.Add(p => p.ChildContent, (RenderFragment)(builder => AddBoundTextField(builder, secondModel)));
+        });
+
+        // The field is the new model's, so what the new form says of that model is what the input shows...
+        await component.InvokeAsync(() => second.Validate());
+
+        Assert.IsTrue(component.Find(".bit-tfl").ClassList.Contains("bit-inv"));
+        Assert.AreEqual("true", component.Find("input").GetAttribute("aria-invalid"));
+
+        // ...and a change is reported on the new model's field, never the old one's.
+        component.Find("input").Change("ada@bit.com");
+
+        Assert.AreEqual("ada@bit.com", secondModel.Value);
+        Assert.IsTrue(second.IsModified(second.Field(nameof(BitTextFieldTestModel.Value))));
+        Assert.IsFalse(second.IsModified(new FieldIdentifier(firstModel, nameof(BitTextFieldTestModel.Value))));
+        Assert.IsFalse(second.GetValidationMessages().Any());
+        Assert.IsFalse(component.Find(".bit-tfl").ClassList.Contains("bit-inv"));
+        Assert.IsFalse(component.Find("input").HasAttribute("aria-invalid"));
+    }
+
+    [TestMethod]
+    public void LeavingTheEditContextShouldTakeItsVerdictOff()
     {
         var model = new BitTextFieldTestModel();
+        var editContext = new EditContext(model);
+        editContext.EnableDataAnnotationsValidation(Context.Services);
 
-        var component = RenderInContext(new EditContext(model), builder => AddBoundTextField(builder, model));
+        var component = RenderInContext(editContext, builder => AddBoundTextField(builder, model));
 
-        Exception? thrown = null;
+        component.Find("input").Change("not an email");
 
-        try
+        Assert.IsTrue(component.Find(".bit-tfl").ClassList.Contains("bit-inv"));
+        Assert.IsTrue(component.Find(".bit-tfl").ClassList.Contains("invalid"));
+        Assert.AreEqual("true", component.Find("input").GetAttribute("aria-invalid"));
+
+        component.Render(parameters =>
         {
-            component.Render(parameters => parameters.Add(p => p.Value, new EditContext(model)));
-        }
-        catch (Exception exception)
-        {
-            thrown = exception;
-        }
+            parameters.Add(p => p.Value, (EditContext?)null);
+            parameters.Add(p => p.ChildContent, (RenderFragment)(builder => AddBoundTextField(builder, model)));
+        });
 
-        // Clearing up the state and the handlers of the previous context is messy and has no strong use case, so a
-        // swapped context is refused outright rather than half honored.
-        Assert.IsNotNull(thrown, "A swapped EditContext was accepted.");
-
-        // The renderer may hand the exception over wrapped, so the one the input threw is looked for down the chain.
-        InvalidOperationException? invalidOperation = null;
-
-        for (var exception = thrown; exception is not null && invalidOperation is null; exception = exception.InnerException)
-        {
-            invalidOperation = exception as InvalidOperationException;
-        }
-
-        Assert.IsNotNull(invalidOperation, $"Expected an InvalidOperationException, got {thrown.GetType().Name}: {thrown.Message}");
-        StringAssert.Contains(invalidOperation.Message, "does not support changing the EditContext dynamically.");
+        // Out of every form nothing validates the input, so what the form it left said of it is taken off with it.
+        Assert.IsFalse(component.Find(".bit-tfl").ClassList.Contains("bit-inv"));
+        Assert.IsFalse(component.Find(".bit-tfl").ClassList.Contains("invalid"));
+        Assert.IsFalse(component.Find("input").HasAttribute("aria-invalid"));
     }
 
     [TestMethod]
@@ -351,6 +413,332 @@ public class BitInputBaseTests : BunitTestContext
         component.Find(".bit-tpc-inp").Input("10:30");
 
         Assert.AreEqual(new TimeSpan(10, 30, 0), changed);
+    }
+
+    [TestMethod]
+    public void AModelSwappedForACopyShouldKeepTheRejectedTextAndItsMessage()
+    {
+        var model = new BitNumberFieldTestModel { Value = 7 };
+        var editContext = new EditContext(model);
+
+        var component = RenderInContext(editContext, builder => AddBoundNumberField(builder, model));
+
+        component.Find("input").Change(new ChangeEventArgs { Value = "12a" });
+
+        Assert.AreEqual("12a", component.Find("input").GetAttribute("value"));
+        Assert.IsTrue(editContext.GetValidationMessages().Any());
+
+        // The app replaces its model with a copy holding the same value (a record copied with `with`, a DTO fetched
+        // again): it is still the field the user is typing into, so the rejected text stays and the form goes on
+        // refusing it - now for the field of the new model.
+        var copy = new BitNumberFieldTestModel { Value = model.Value };
+
+        component.Render(parameters =>
+        {
+            parameters.Add(p => p.Value, editContext);
+            parameters.Add(p => p.ChildContent, (RenderFragment)(builder => AddBoundNumberField(builder, copy)));
+        });
+
+        Assert.AreEqual("12a", component.Find("input").GetAttribute("value"));
+        Assert.IsTrue(editContext.GetValidationMessages(new FieldIdentifier(copy, nameof(BitNumberFieldTestModel.Value))).Any());
+        Assert.IsFalse(editContext.GetValidationMessages(new FieldIdentifier(model, nameof(BitNumberFieldTestModel.Value))).Any());
+        Assert.IsTrue(component.Find(".bit-nfl").ClassList.Contains("bit-inv"));
+
+        // A model the app moved to another value takes the field back, as a value set from outside does.
+        var other = new BitNumberFieldTestModel { Value = 9 };
+
+        component.Render(parameters =>
+        {
+            parameters.Add(p => p.Value, editContext);
+            parameters.Add(p => p.ChildContent, (RenderFragment)(builder => AddBoundNumberField(builder, other)));
+        });
+
+        Assert.AreEqual("9", component.Find("input").GetAttribute("value"));
+        Assert.IsFalse(editContext.GetValidationMessages().Any());
+    }
+
+    [TestMethod]
+    public void ADatePickerWhoseModelIsSwappedForACopyShouldKeepItsParsingMessage()
+    {
+        var model = new BitDatePickerTestModel();
+        var editContext = new EditContext(model);
+
+        var component = RenderInContext(editContext, builder => AddBoundDatePicker(builder, model));
+
+        component.Find(".bit-dtp-inp").Input("not a date");
+
+        Assert.IsTrue(editContext.GetValidationMessages().Any());
+
+        var copy = new BitDatePickerTestModel { Value = model.Value };
+
+        component.Render(parameters =>
+        {
+            parameters.Add(p => p.Value, editContext);
+            parameters.Add(p => p.ChildContent, (RenderFragment)(builder => AddBoundDatePicker(builder, copy)));
+        });
+
+        // The form still refuses the text the picker shows, rather than validate the old date behind it.
+        Assert.AreEqual("not a date", component.Find(".bit-dtp-inp").GetAttribute("value"));
+        Assert.IsTrue(editContext.GetValidationMessages(new FieldIdentifier(copy, nameof(BitDatePickerTestModel.Value))).Any());
+        Assert.IsTrue(component.Find(".bit-dtp").ClassList.Contains("bit-inv"));
+    }
+
+    [TestMethod]
+    public void AValueExpressionWhoseOwnerBecomesNullShouldNotThrow()
+    {
+        var log = TestMisuseLog.AddTo(Services);
+        var holder = new ModelHolder { Current = new BitTextFieldTestModel { Value = "a@b.com" } };
+        var editContext = new EditContext(holder);
+
+        void AddField(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder builder)
+        {
+            builder.OpenComponent<BitTextField>(0);
+            builder.AddAttribute(1, nameof(BitTextField.Value), holder.Current?.Value);
+            builder.AddAttribute(2, nameof(BitTextField.ValueChanged), EventCallback.Factory.Create<string?>(this, v => { if (holder.Current is not null) holder.Current.Value = v; }));
+            builder.AddAttribute(3, nameof(BitTextField.ValueExpression), (Expression<Func<string?>>)(() => holder.Current!.Value));
+            builder.CloseComponent();
+        }
+
+        var component = RenderInContext(editContext, AddField);
+
+        holder.Current = null;
+
+        // The owner of the bound member is null on this pass, so the field cannot be identified: the input goes on with
+        // the one it had and says so once, rather than throw out of its parameters pass.
+        component.Render(parameters =>
+        {
+            parameters.Add(p => p.Value, editContext);
+            parameters.Add(p => p.ChildContent, (RenderFragment)(builder => AddField(builder)));
+        });
+        component.Render(parameters =>
+        {
+            parameters.Add(p => p.Value, editContext);
+            parameters.Add(p => p.ChildContent, (RenderFragment)(builder => AddField(builder)));
+        });
+
+        Assert.IsNotNull(component.Find(".bit-tfl"));
+        Assert.AreEqual(1, log.Warnings.Count(w => w.Contains("cannot be identified", StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
+    public async Task AnInputTakenAwayShouldTakeItsParsingMessageOutOfTheForm()
+    {
+        var model = new BitTimePickerTestModel();
+        var editContext = new EditContext(model);
+
+        var component = RenderInContext(editContext, builder => AddBoundTimePicker(builder, model));
+
+        component.Find(".bit-tpc-inp").Input("nonsense");
+
+        Assert.IsFalse(await component.InvokeAsync(() => editContext.Validate()));
+
+        // The input is no longer rendered: the form must not go on refusing a text nothing shows any more.
+        component.Render(parameters =>
+        {
+            parameters.Add(p => p.Value, editContext);
+            parameters.Add(p => p.ChildContent, (RenderFragment)(_ => { }));
+        });
+
+        Assert.IsFalse(editContext.GetValidationMessages().Any());
+        Assert.IsTrue(await component.InvokeAsync(() => editContext.Validate()));
+    }
+
+    [TestMethod]
+    public void TurningNoValidateOnShouldTakeTheParsingMessageOutOfTheForm()
+    {
+        var model = new BitTimePickerTestModel();
+        var editContext = new EditContext(model);
+
+        var component = RenderInContext(editContext, builder => AddBoundTimePicker(builder, model));
+
+        component.Find(".bit-tpc-inp").Input("nonsense");
+
+        Assert.IsTrue(editContext.GetValidationMessages().Any());
+
+        component.Render(parameters =>
+        {
+            parameters.Add(p => p.Value, editContext);
+            parameters.Add(p => p.ChildContent, (RenderFragment)(builder => AddBoundTimePicker(builder, model, noValidate: true)));
+        });
+
+        Assert.IsFalse(editContext.GetValidationMessages().Any());
+    }
+
+    [TestMethod]
+    public void NullValuesOfTheInputParametersShouldReadAsTheirDefaults()
+    {
+        // A DynamicComponent hands a null on as it is, which an unboxing cast of a bool or of a value type TValue
+        // would throw on.
+        var component = RenderComponent<DynamicComponent>(parameters =>
+        {
+            parameters.Add(p => p.Type, typeof(BitNumberField<int>));
+            parameters.Add(p => p.Parameters, new Dictionary<string, object?>
+            {
+                [nameof(BitNumberField<int>.Value)] = null,
+                [nameof(BitNumberField<int>.DefaultValue)] = null,
+                [nameof(BitNumberField<int>.NoValidate)] = null,
+                [nameof(BitNumberField<int>.ReadOnly)] = null,
+                [nameof(BitNumberField<int>.Required)] = null,
+                [nameof(BitNumberField<int>.OnChange)] = null,
+                [nameof(BitNumberField<int>.ValueChanged)] = null,
+            });
+        });
+
+        var field = component.FindComponent<BitNumberField<int>>().Instance;
+
+        Assert.AreEqual(0, field.Value);
+        Assert.IsFalse(field.ReadOnly);
+        Assert.IsFalse(field.Required);
+        Assert.IsFalse(field.NoValidate);
+    }
+
+    [TestMethod]
+    public void AFieldBoundThroughANestedOrIndexedPathShouldBeIdentifiedOnItsOwner()
+    {
+        var holder = new NestedModelHolder { Inner = new NestedModel { Line = new BitNumberFieldTestModel { Value = 1 } } };
+        var lines = new List<BitNumberFieldTestModel> { new() { Value = 2 } };
+        var array = new[] { new BitNumberFieldTestModel { Value = 3 } };
+        var index = 0;
+        var editContext = new EditContext(holder);
+
+        void Content(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder builder)
+        {
+            AddNumberFieldBoundTo(builder, () => holder.Inner.Line.Value);
+            AddNumberFieldBoundTo(builder, () => lines[index].Value);
+            AddNumberFieldBoundTo(builder, () => array[index].Value);
+        }
+
+        var component = RenderInContext(editContext, Content);
+
+        for (var i = 0; i < 3; i++)
+        {
+            component.FindAll("input")[i].Change(new ChangeEventArgs { Value = "12a" });
+        }
+
+        // The owner of each member is read off the binding - a property of a property, a list's indexer, an array's
+        // element - so each message is held under the model the input actually edits.
+        Assert.IsTrue(editContext.GetValidationMessages(new FieldIdentifier(holder.Inner.Line, nameof(BitNumberFieldTestModel.Value))).Any());
+        Assert.IsTrue(editContext.GetValidationMessages(new FieldIdentifier(lines[0], nameof(BitNumberFieldTestModel.Value))).Any());
+        Assert.IsTrue(editContext.GetValidationMessages(new FieldIdentifier(array[0], nameof(BitNumberFieldTestModel.Value))).Any());
+
+        // ... and read again on the next pass: a nested model the app replaced with a copy takes the message along.
+        var previous = holder.Inner.Line;
+        holder.Inner.Line = new BitNumberFieldTestModel { Value = previous.Value };
+
+        component.Render(parameters =>
+        {
+            parameters.Add(p => p.Value, editContext);
+            parameters.Add(p => p.ChildContent, (RenderFragment)(builder => Content(builder)));
+        });
+
+        Assert.IsTrue(editContext.GetValidationMessages(new FieldIdentifier(holder.Inner.Line, nameof(BitNumberFieldTestModel.Value))).Any());
+        Assert.IsFalse(editContext.GetValidationMessages(new FieldIdentifier(previous, nameof(BitNumberFieldTestModel.Value))).Any());
+    }
+
+    [TestMethod]
+    public void TurningNoValidateOnAndOffShouldNotKeepTheRejectedTextWithoutItsMessage()
+    {
+        var model = new BitNumberFieldTestModel { Value = 5 };
+        var editContext = new EditContext(model);
+
+        var component = RenderInContext(editContext, builder => AddNumberFieldBoundTo(builder, () => model.Value));
+
+        component.Find("input").Change(new ChangeEventArgs { Value = "12a" });
+
+        Assert.AreEqual("12a", component.Find("input").GetAttribute("value"));
+
+        foreach (var noValidate in new[] { true, false })
+        {
+            component.Render(parameters =>
+            {
+                parameters.Add(p => p.Value, editContext);
+                parameters.Add(p => p.ChildContent, (RenderFragment)(builder => AddNumberFieldBoundTo(builder, () => model.Value, noValidate)));
+            });
+        }
+
+        // The rejected text went with its message while nothing was validated: the input shows the value the form
+        // would submit, rather than text the form no longer refuses.
+        Assert.AreEqual("5", component.Find("input").GetAttribute("value"));
+        Assert.IsFalse(editContext.GetValidationMessages().Any());
+    }
+
+    [TestMethod]
+    public void MovingTheParsingMessageToACopyOfTheModelShouldNotNotifyTheForm()
+    {
+        var model = new BitNumberFieldTestModel { Value = 7 };
+        var editContext = new EditContext(model);
+        var notifications = 0;
+
+        var component = RenderInContext(editContext, builder => AddBoundNumberField(builder, model));
+
+        component.Find("input").Change(new ChangeEventArgs { Value = "12a" });
+
+        editContext.OnValidationStateChanged += (_, _) => notifications++;
+
+        // A page that builds its model on every render and re-renders whenever the validation state changes would
+        // never stop rendering if each move of the message were announced: the form holds the same message, so the
+        // move is not.
+        for (var i = 0; i < 3; i++)
+        {
+            var copy = new BitNumberFieldTestModel { Value = model.Value };
+
+            component.Render(parameters =>
+            {
+                parameters.Add(p => p.Value, editContext);
+                parameters.Add(p => p.ChildContent, (RenderFragment)(builder => AddBoundNumberField(builder, copy)));
+            });
+
+            Assert.IsTrue(editContext.GetValidationMessages(new FieldIdentifier(copy, nameof(BitNumberFieldTestModel.Value))).Any());
+        }
+
+        Assert.AreEqual(0, notifications);
+        Assert.AreEqual(1, editContext.GetValidationMessages().Count());
+        Assert.AreEqual("12a", component.Find("input").GetAttribute("value"));
+    }
+
+    private void AddNumberFieldBoundTo(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder builder, Expression<Func<int?>> valueExpression, bool noValidate = false)
+    {
+        builder.OpenComponent<BitNumberField<int?>>(0);
+        builder.AddAttribute(1, nameof(BitNumberField<int?>.Value), valueExpression.Compile()());
+        builder.AddAttribute(2, nameof(BitNumberField<int?>.ValueChanged), EventCallback.Factory.Create<int?>(this, _ => { }));
+        builder.AddAttribute(3, nameof(BitNumberField<int?>.ValueExpression), valueExpression);
+        builder.AddAttribute(4, nameof(BitNumberField<int?>.NoValidate), noValidate);
+        builder.CloseComponent();
+    }
+
+    private sealed class NestedModelHolder
+    {
+        public NestedModel Inner { get; set; } = new();
+    }
+
+    private sealed class NestedModel
+    {
+        public BitNumberFieldTestModel Line { get; set; } = new();
+    }
+
+    private sealed class ModelHolder
+    {
+        public BitTextFieldTestModel? Current { get; set; }
+    }
+
+    private void AddBoundNumberField(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder builder, BitNumberFieldTestModel model)
+    {
+        builder.OpenComponent<BitNumberField<int?>>(0);
+        builder.AddAttribute(1, nameof(BitNumberField<int?>.Value), model.Value);
+        builder.AddAttribute(2, nameof(BitNumberField<int?>.ValueChanged), EventCallback.Factory.Create<int?>(this, v => model.Value = v));
+        builder.AddAttribute(3, nameof(BitNumberField<int?>.ValueExpression), (Expression<Func<int?>>)(() => model.Value));
+        builder.CloseComponent();
+    }
+
+    private void AddBoundDatePicker(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder builder, BitDatePickerTestModel model)
+    {
+        builder.OpenComponent<BitDatePicker>(0);
+        builder.AddAttribute(1, nameof(BitDatePicker.Value), model.Value);
+        builder.AddAttribute(2, nameof(BitDatePicker.ValueChanged), EventCallback.Factory.Create<DateTimeOffset?>(this, v => model.Value = v));
+        builder.AddAttribute(3, nameof(BitDatePicker.ValueExpression), (Expression<Func<DateTimeOffset?>>)(() => model.Value));
+        builder.AddAttribute(4, nameof(BitDatePicker.AllowTextInput), true);
+        builder.AddAttribute(5, nameof(BitDatePicker.Culture), CultureInfo.GetCultureInfo("en-US"));
+        builder.CloseComponent();
     }
 
     [TestMethod]

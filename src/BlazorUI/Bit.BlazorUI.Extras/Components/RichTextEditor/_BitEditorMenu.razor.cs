@@ -18,8 +18,8 @@ public partial class _BitEditorMenu<TItem> : ComponentBase
     /// <summary>The root's classes: the editor's own and the app's.</summary>
     [Parameter] public string? Class { get; set; }
 
-    /// <summary>The classes of the menu's parts.</summary>
-    [Parameter, EditorRequired] public _BitEditorMenuClasses Classes { get; set; } = default!;
+    /// <summary>The classes of the menu's parts. Without them the parts are drawn unclassed.</summary>
+    [Parameter] public _BitEditorMenuClasses? Classes { get; set; }
 
     /// <summary>What the list says when nothing matches.</summary>
     [Parameter] public string? EmptyText { get; set; }
@@ -27,14 +27,17 @@ public partial class _BitEditorMenu<TItem> : ComponentBase
     /// <summary>The text in the filter box.</summary>
     [Parameter] public string? Filter { get; set; }
 
-    /// <summary>The prefix of the ids of the list (<c>{Id}-list</c>) and its items (<c>{Id}-item-{n}</c>).</summary>
-    [Parameter, EditorRequired] public string Id { get; set; } = default!;
+    /// <summary>
+    /// The prefix of the ids of the list (<c>{Id}-list</c>) and its items (<c>{Id}-item-{n}</c>). Without it the list and
+    /// its items have no ids, and the filter box points at neither.
+    /// </summary>
+    [Parameter] public string? Id { get; set; }
 
-    /// <summary>What matches the filter. A new list moves the highlight back to its first item.</summary>
-    [Parameter] public IReadOnlyList<TItem> Items { get; set; } = [];
+    /// <summary>What matches the filter. A new list moves the highlight back to its first item. Without it the list is empty.</summary>
+    [Parameter] public IReadOnlyList<TItem>? Items { get; set; }
 
-    /// <summary>What an item shows.</summary>
-    [Parameter, EditorRequired] public RenderFragment<TItem> ItemTemplate { get; set; } = default!;
+    /// <summary>What an item shows. Without it an item shows its text.</summary>
+    [Parameter] public RenderFragment<TItem>? ItemTemplate { get; set; }
 
     /// <summary>The accessible name of the filter box and the list.</summary>
     [Parameter] public string? Label { get; set; }
@@ -53,6 +56,12 @@ public partial class _BitEditorMenu<TItem> : ComponentBase
 
     /// <summary>The root's inline style.</summary>
     [Parameter] public string? Style { get; set; }
+
+    private IReadOnlyList<TItem> ShownItems => Items ?? [];
+
+    private string? ListId => Id is null ? null : $"{Id}-list";
+
+    private string? ItemId(int index) => Id is null ? null : $"{Id}-item-{index}";
 
     protected override void OnParametersSet()
     {
@@ -83,18 +92,20 @@ public partial class _BitEditorMenu<TItem> : ComponentBase
 
     private async Task HandleOnKeyDownAsync(KeyboardEventArgs e)
     {
+        var items = ShownItems;
+
         switch (e.Key)
         {
             case "ArrowDown":
-                if (Items.Count > 0) _index = (_index + 1) % Items.Count;
+                if (items.Count > 0) _index = (_index + 1) % items.Count;
                 break;
 
             case "ArrowUp":
-                if (Items.Count > 0) _index = (_index - 1 + Items.Count) % Items.Count;
+                if (items.Count > 0) _index = (_index - 1 + items.Count) % items.Count;
                 break;
 
             case "Enter":
-                if (_index >= 0 && _index < Items.Count) await OnPick.InvokeAsync(Items[_index]);
+                if (_index >= 0 && _index < items.Count) await OnPick.InvokeAsync(items[_index]);
                 break;
 
             // Only the plain key, the one the box claims (data-bit-esc): an Escape with a modifier is the surrounding

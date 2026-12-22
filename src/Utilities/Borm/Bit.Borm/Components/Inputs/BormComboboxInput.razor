@@ -1,6 +1,9 @@
 ﻿@namespace Bit.Borm
 @inherits BormInputBase
 
+@* Without a context there is no field to show (see BormInputBase.SetParametersAsync). *@
+@if (Context is null) { return; }
+
 @* A combobox built on the browser's own: <input list> plus a <datalist> is the platform's combobox,
    and it arrives with filtering, keyboard navigation, touch behaviour and screen-reader support that
    every hand-rolled ARIA implementation spends a thousand lines approximating and still gets wrong on

@@ -2,6 +2,9 @@
 @inherits BormInputBase
 @using System.Collections
 
+@* Without a context there is no field to show (see BormInputBase.SetParametersAsync). *@
+@if (Context is null) { return; }
+
 @* A list of short values, shown as chips. The same data an Array of strings holds, with the
    affordance a word deserves: a repeater gives every tag its own row with add, remove, duplicate and
    reorder buttons, which is the right shape for an invoice line and the wrong one for "urgent". *@

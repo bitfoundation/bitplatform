@@ -204,23 +204,57 @@ public class BitDataGridLoadChildrenTests : BunitTestContext
     [DataRow(nameof(BitDataGrid<Node>.ChildrenSelector))]
     [DataRow(nameof(BitDataGrid<Node>.ChildrenProvider))]
     [DataRow(nameof(BitDataGrid<Node>.OnRead))]
-    public void BitDataGridShouldNotTakeOnLoadChildrenBesideAnotherSourceOfRows(string other)
+    public void BitDataGridShouldPickOneSourceOfRowsWhenOnLoadChildrenIsGivenBesideAnother(string other)
     {
-        var exception = Assert.ThrowsExactly<InvalidOperationException>(() => RenderComponent<BitDataGrid<Node>>(parameters =>
+        // Two sources of rows are the app's mistake, not a reason to take the page down: the grid picks one -
+        // ChildrenSelector over the lazy sources, OnLoadChildren over ChildrenProvider, a remote callback over a tree -
+        // and reports the rest, once.
+        var log = TestMisuseLog.AddTo(Services);
+        var children = new PendingChildren();
+        var component = RenderComponent<BitDataGrid<Node>>(parameters =>
         {
             parameters.Add(p => p.Items, Roots("root"));
-            parameters.Add(p => p.OnLoadChildren, new PendingChildren().OnLoadChildren);
+            parameters.Add(p => p.KeyField, (Func<Node, object>)(n => n.Id));
+            parameters.Add(p => p.HasChildrenSelector, (Func<Node, bool>)(n => n.IsFolder));
+            parameters.Add(p => p.OnLoadChildren, children.OnLoadChildren);
             if (other == nameof(BitDataGrid<Node>.ChildrenSelector))
-                parameters.Add(p => p.ChildrenSelector, (Func<Node, IEnumerable<Node>?>)(_ => null));
+                parameters.Add(p => p.ChildrenSelector, (Func<Node, IEnumerable<Node>?>)(n =>
+                    n.IsFolder ? [new Node { Id = 100 + n.Id, Name = "selected child" }] : null));
             else if (other == nameof(BitDataGrid<Node>.ChildrenProvider))
                 parameters.Add(p => p.ChildrenProvider, (Func<Node, Task<IEnumerable<Node>?>>)(_ => Task.FromResult<IEnumerable<Node>?>(null)));
             else
                 parameters.Add(p => p.OnRead, (Func<BitDataGridReadRequest, Task<BitDataGridReadResult<Node>>>)(_ =>
-                    Task.FromResult(new BitDataGridReadResult<Node>([], 0))));
+                    Task.FromResult(new BitDataGridReadResult<Node>([new Node { Id = 9, Name = "remote" }], 1))));
             parameters.Add(p => p.ChildContent, Columns());
-        }));
+        });
 
-        StringAssert.Contains(exception.Message, nameof(BitDataGrid<Node>.OnLoadChildren));
-        StringAssert.Contains(exception.Message, other);
+        // Rendered again with the same parameters, the grid does not report the same mistake a second time.
+        component.Render();
+        var reported = other == nameof(BitDataGrid<Node>.OnRead)
+            ? "cannot be combined with OnRead or OnLoadMore"
+            : "Only one of ChildrenSelector, ChildrenProvider and OnLoadChildren can be used at a time";
+        Assert.AreEqual(1, log.Warnings.Count(w => w.Contains(reported, StringComparison.Ordinal)));
+
+        if (other == nameof(BitDataGrid<Node>.OnRead))
+        {
+            component.WaitForAssertion(() => CollectionAssert.AreEqual(new[] { "remote" }, RowTexts(component).ToArray()));
+            Assert.IsEmpty(component.FindAll(".bit-dtg-tree-toggle"));
+            return;
+        }
+
+        CollectionAssert.AreEqual(new[] { "root" }, RowTexts(component).ToArray());
+
+        Toggle(component).Click();
+        if (other == nameof(BitDataGrid<Node>.ChildrenProvider))
+        {
+            // OnLoadChildren is the one the grid loads the children through.
+            Assert.HasCount(1, children.All);
+        }
+        else
+        {
+            // ChildrenSelector is: the node opens on the child it names, and OnLoadChildren is never asked.
+            CollectionAssert.AreEqual(new[] { "root", "selected child" }, RowTexts(component).ToArray());
+            Assert.IsEmpty(children.All);
+        }
     }
 }

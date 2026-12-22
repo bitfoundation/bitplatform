@@ -27,10 +27,10 @@ namespace Bit.BlazorUI;
 public partial class _BitFcEventTemplateHost
 {
     /// <summary>The event drawn.</summary>
-    [Parameter, EditorRequired] public BitFullCalendarEvent Event { get; set; } = default!;
+    [Parameter] public BitFullCalendarEvent? Event { get; set; }
 
     /// <summary>The template that draws the event.</summary>
-    [Parameter, EditorRequired] public RenderFragment<BitFullCalendarEvent> Template { get; set; } = default!;
+    [Parameter] public RenderFragment<BitFullCalendarEvent>? Template { get; set; }
 
 
 

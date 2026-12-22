@@ -8,9 +8,9 @@ namespace Bit.BlazorUI;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public partial class _BitFcTimelineWeekView
 {
-    [CascadingParameter] public BitFullCalendarState State { get; set; } = default!;
-    [CascadingParameter] public BitFullCalendarStrings Strings { get; set; } = default!;
-    [CascadingParameter] internal BitFullCalendarChangeNotifier Notifier { get; set; } = default!;
+    [CascadingParameter] public BitFullCalendarState? State { get; set; }
+    [CascadingParameter] public BitFullCalendarStrings? Strings { get; set; }
+    [CascadingParameter] internal BitFullCalendarChangeNotifier? Notifier { get; set; }
     [CascadingParameter(Name = "OnAddClick")] public EventCallback<BitFullCalendarEvent?> OnAddClick { get; set; }
     [CascadingParameter(Name = "OnEventClick")] public EventCallback<BitFullCalendarEvent> OnEventClick { get; set; }
 
@@ -39,7 +39,7 @@ public partial class _BitFcTimelineWeekView
 
     // The slots exist only as add/drop targets, so a read-only timeline must not expose a focusable
     // no-op button per slot and resource. A null attribute value is omitted from the markup.
-    private string? _slotRole => State.CanAdd is false ? null : "button";
+    private string? _slotRole => State?.CanAdd is true ? "button" : null;
 
     // Roving tabindex: the whole grid is a single tab stop and the arrow keys move both the tabbable
     // slot and the focus. A resource row per day per slot would otherwise put a four-figure number of
@@ -59,7 +59,8 @@ public partial class _BitFcTimelineWeekView
     /// tab stop on a slot the grid no longer has - and the grid with no tab stop at all.
     /// </summary>
     private bool IsSlotInGrid((string RowKey, DateTime Day, int Hour, int Minute) slot)
-        => _rowKeys.Contains(slot.RowKey)
+        => State is not null
+           && _rowKeys.Contains(slot.RowKey)
            && _weekDays.Any(d => d.Date == slot.Day.Date)
            && slot.Hour >= State.VisibleStartHour
            && slot.Hour < State.VisibleEndHour
@@ -72,6 +73,9 @@ public partial class _BitFcTimelineWeekView
             if (_focusedSlot is { } slot && IsSlotInGrid(slot))
                 return slot;
 
+            if (State is null)
+                return default;
+
             return (
                 _rowKeys.Count > 0 ? _rowKeys[0] : _unassignedKey,
                 _weekDays.Length > 0 ? _weekDays[0] : State.SelectedDate.Date,
@@ -82,7 +86,7 @@ public partial class _BitFcTimelineWeekView
 
     private string? SlotTabIndex(string rowKey, DateTime day, int hour, int minute)
     {
-        if (State.CanAdd is false)
+        if (State is null || State.CanAdd is false)
             return null;
 
         var roving = RovingSlot;
@@ -98,6 +102,9 @@ public partial class _BitFcTimelineWeekView
     /// </summary>
     private void MoveRovingSlot(int rowDelta, int slotDelta)
     {
+        if (State is null)
+            return;
+
         var slots = State.SlotMinutes;
         var (rowKey, day, hour, minute) = RovingSlot;
 
@@ -133,7 +140,8 @@ public partial class _BitFcTimelineWeekView
     /// at a glance. Off unless the consumer asked for it.
     /// </summary>
     private string? OffHoursClass(DateTime day, int hour, int minute)
-        => State.HighlightBusinessHours
+        => State is not null
+           && State.HighlightBusinessHours
            && State.IsBusinessTime(day.Date.AddHours(hour).AddMinutes(minute)) is false
             ? "bit-bfc-slot-off"
             : null;
@@ -146,6 +154,9 @@ public partial class _BitFcTimelineWeekView
 
     private RenderFragment RenderLanes(List<List<BitFullCalendarEvent>> lanes, DateTime day, int dayOffsetPx) => builder =>
     {
+        if (State is null)
+            return;
+
         var inv = System.Globalization.CultureInfo.InvariantCulture;
         const int hourWidth = BitFullCalendarHelpers.TimelineHourWidthPx;
 
@@ -196,7 +207,7 @@ public partial class _BitFcTimelineWeekView
     private async Task OnSlotClickAsync(string resourceId, DateTime day, int hour, int minute)
     {
         // A day outside the date window is shown for context, never as an add target.
-        if (State.CanAdd is false || State.IsDateInAllowedRange(day) is false)
+        if (State is null || State.CanAdd is false || State.IsDateInAllowedRange(day) is false)
             return;
 
         if (OnAddClick.HasDelegate)
@@ -216,6 +227,9 @@ public partial class _BitFcTimelineWeekView
 
     private async Task OnSlotKeyDownAsync(KeyboardEventArgs e, string resourceId, DateTime day, int hour, int minute)
     {
+        if (State is null)
+            return;
+
         // The slot the key came from is the one the roving tabindex should sit on. The time axis runs
         // along the reading direction here, so left/right move in time and up/down between resources.
         switch (e.Key)
@@ -269,7 +283,7 @@ public partial class _BitFcTimelineWeekView
     private string? SlotAriaLabel(string rowKey, string rowLabel, DateTime day, int hour, int minute)
     {
         // The slot is inert in read-only mode, so it carries no label to announce.
-        if (State.CanAdd is false)
+        if (State is null || Strings is null || State.CanAdd is false)
             return null;
 
         var start = day.Date.AddHours(hour).AddMinutes(minute);
@@ -279,7 +293,7 @@ public partial class _BitFcTimelineWeekView
 
     private void OnDragEnter(string resourceId, DateTime day, int hour, int minute)
     {
-        if (!State.IsDragging) return;
+        if (State is null || !State.IsDragging) return;
         _dragResourceId = resourceId;
         _dragDay = day.Date;
         _dragHour = hour;
@@ -288,7 +302,7 @@ public partial class _BitFcTimelineWeekView
 
     private async Task OnDrop(string resourceId, DateTime day, int hour, int minute)
     {
-        if (!State.IsDragging) return;
+        if (State is null || Notifier is null || !State.IsDragging) return;
 
         _dragResourceId = null;
         _dragDay = null;
@@ -300,6 +314,10 @@ public partial class _BitFcTimelineWeekView
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        // Without the calendar's state nothing was rendered to focus or scroll.
+        if (State is null)
+            return;
+
         // The arrow keys only moved the tabbable slot; the focus has to follow it here, once the
         // new tabindex has actually been rendered.
         if (_pendingSlotFocus)

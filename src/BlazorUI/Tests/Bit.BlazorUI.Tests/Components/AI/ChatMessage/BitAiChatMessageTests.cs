@@ -910,6 +910,25 @@ public class BitAiChatMessageTests : BitAiTestBase
         Assert.AreEqual(expectedClass is not null, root.ClassList.Contains("bit-rtl"));
     }
 
+    // The transport's thread reports a change of a part while the renderer's may already have taken the message away from
+    // the view (Message set to null): the report is read off the message it came from, so it fails nothing - an
+    // exception out of it would fail the turn that reported it.
+    [TestMethod]
+    public void AChangeReportedAfterTheMessageWasTakenAwayIsReadOffTheMessageItCameFrom()
+    {
+        var call = new BitAiToolCallPart("c1", "get_weather");
+        var message = Assistant(call);
+
+        var component = RenderComponent<BitAiChatMessage>(p => p.Add(c => c.Message, message));
+        component.Render(p => p.Add(c => c.Message, null));
+
+        var onPartChanged = typeof(BitAiChatMessage).GetMethod("OnPartChanged", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+
+        onPartChanged.Invoke(component.Instance, [message, call]);
+
+        Assert.AreEqual(string.Empty, component.Markup.Trim());
+    }
+
 
 
     private sealed class SilentTransport : IBitAiTransport

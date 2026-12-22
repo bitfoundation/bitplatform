@@ -21,9 +21,10 @@ public partial class _BitAccordionListItem<[DynamicallyAccessedMembers(Dynamical
         }
     }
 
-    [Parameter] public BitAccordionList<TItem> AccordionList { get; set; } = default!;
+    // The list that renders the item, and the item itself; without either there is nothing to draw, and nothing is.
+    [Parameter] public BitAccordionList<TItem>? AccordionList { get; set; }
 
-    [Parameter] public TItem Item { get; set; } = default!;
+    [Parameter] public TItem? Item { get; set; }
 
 
 
@@ -63,7 +64,7 @@ public partial class _BitAccordionListItem<[DynamicallyAccessedMembers(Dynamical
     {
         // The list keeps a reference of every item it renders so that it can move the focus to it. The item
         // itself can be swapped for another one on a later render, so the old registration is dropped first.
-        if (ReferenceEquals(_registeredItem, Item) is false)
+        if (AccordionList is not null && Item is not null && ReferenceEquals(_registeredItem, Item) is false)
         {
             if (_registeredItem is not null)
             {
@@ -80,6 +81,8 @@ public partial class _BitAccordionListItem<[DynamicallyAccessedMembers(Dynamical
 
     private RenderFragment? BuildActions()
     {
+        if (AccordionList is null || Item is null) return null;
+
         var actions = AccordionList.GetItemActions(Item);
 
         if (actions is null) return null;
@@ -96,7 +99,9 @@ public partial class _BitAccordionListItem<[DynamicallyAccessedMembers(Dynamical
         };
     }
 
-    private Task<bool> HandleOnReveal() => AccordionList.HandleOnItemReveal(Item);
+    private Task<bool> HandleOnReveal() => AccordionList is null || Item is null ? Task.FromResult(false) : AccordionList.HandleOnItemReveal(Item);
+
+    private Task HandleOnClick() => AccordionList is null || Item is null ? Task.CompletedTask : AccordionList.HandleOnItemClick(Item);
 
     private async Task HandleOnKeyDown(KeyboardEventArgs e)
     {
@@ -106,7 +111,7 @@ public partial class _BitAccordionListItem<[DynamicallyAccessedMembers(Dynamical
         // own scroll. The stop inside it never sees them - they are fired on the box that holds the content
         // rather than inside it - so the navigation steps aside for as long as the panel holds the focus,
         // rather than moving the reader twice: once down the list and once down the panel.
-        if (Accordion?.IsContentFocused is true) return;
+        if (Accordion?.IsContentFocused is true || AccordionList is null || Item is null) return;
 
         await AccordionList.HandleOnItemKeyDown(e, Item);
     }

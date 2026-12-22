@@ -43,6 +43,7 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
 
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
+    [Inject] private IServiceProvider _serviceProvider { get; set; } = default!;
 
 
 
@@ -475,11 +476,11 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
 
     protected override void OnInitialized()
     {
-        // A group of options that never reach it is refused before it applies a value of its own, raises a change or
-        // renders: OnInitializedAsync does all of that, and a throw from the async method would only come after a render.
+        // Options that never reach the group leave it with none, which it renders the way a radio group with no radios
+        // is rendered: empty, rather than throw (a component never throws). The developer is told which options to use.
         if (_optionValueTypeMismatch is not null)
         {
-            throw new InvalidOperationException(_optionValueTypeMismatch);
+            BitDiagnostics.ReportMisuse(_serviceProvider, GetType(), _optionValueTypeMismatch);
         }
 
         base.OnInitialized();
@@ -648,8 +649,14 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
         }
     }
 
+    // The component never reads its value off a string, so a string handed to it is turned down as one that does not
+    // parse - with the message saying what to bind to - rather than with an exception: a component never throws.
     protected override bool TryParseValueFromString(string? value, [MaybeNullWhen(false)] out TValue result, [NotNullWhen(false)] out string? validationErrorMessage)
-        => throw new NotSupportedException($"This component does not parse string inputs. Bind to the '{nameof(CurrentValue)}' property, not '{nameof(CurrentValueAsString)}'.");
+    {
+        result = default;
+        validationErrorMessage = $"This component does not parse string inputs. Bind to the '{nameof(CurrentValue)}' property, not '{nameof(CurrentValueAsString)}'.";
+        return false;
+    }
 
 
 

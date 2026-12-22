@@ -7,7 +7,7 @@ namespace Bit.Bheadless;
 public class BitBhPaginationItem : BitBhPaginationTargetBase
 {
     /// <summary>The page (1-based).</summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public int Page { get; set; }
 
     protected override int? TargetPage => Pagination is { } p && Page >= 1 && Page <= p.TotalPages ? Page : null;

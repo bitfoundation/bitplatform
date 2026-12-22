@@ -2,6 +2,10 @@
 @typeparam TItem where TItem : class
 
 @{
+    // The item its navbar renders, never a component of its own: written without its navbar or its item there is
+    // nothing to draw, so it renders nothing rather than throw.
+    if (NavBar is null || Item is null) return;
+
     var url = NavBar.GetUrl(Item);
     var text = NavBar.GetText(Item);
     var title = NavBar.GetTitle(Item);

@@ -261,14 +261,25 @@ public class BitListBoxApisTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitListBoxShouldRefuseOptionsOfAnotherValueType()
+    public void BitListBoxShouldRenderEmptyAndReportOptionsOfAnotherValueType()
     {
-        // An option finds its list box through a cascade typed by its own value type, so options of another one would
-        // never reach it: the list box says so rather than render an empty list.
-        var exception = Assert.ThrowsExactly<InvalidOperationException>(() =>
-            RenderComponent<BitListBox<BitListBoxOption<int>, string>>());
+        var log = TestMisuseLog.AddTo(Services);
 
-        StringAssert.Contains(exception.Message, "BitListBoxOption");
+        // An option finds its list box through a cascade typed by its own value type, so options of another one never
+        // reach it: the list box renders the empty list it is, and says why rather than throw.
+        var com = RenderComponent<BitListBox<BitListBoxOption<int>, string>>(parameters =>
+        {
+            parameters.AddChildContent<BitListBoxOption<int>>(o => o.Add(p => p.Text, "One").Add(p => p.Value, 1));
+        });
+
+        Assert.IsEmpty(com.FindAll("[role=option]"));
+        Assert.HasCount(1, log.Warnings);
+        StringAssert.Contains(log.Warnings[0], "BitListBoxOption");
+
+        // The misuse is reported once, not on every render.
+        com.Render();
+
+        Assert.HasCount(1, log.Warnings);
     }
 
     private static string[] MarkerIds<T>(IRenderedComponent<T> com) where T : IComponent =>

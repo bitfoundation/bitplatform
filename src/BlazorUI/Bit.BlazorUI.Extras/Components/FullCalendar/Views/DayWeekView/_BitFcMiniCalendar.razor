@@ -1,6 +1,12 @@
 ﻿@namespace Bit.BlazorUI
 @inject IJSRuntime JS
 
+@* Without the calendar's state and strings there is no month to show (the calendar always cascades them). *@
+@if (State is null || Strings is null)
+{
+    return;
+}
+
 @{
     var cells = BitFullCalendarHelpers.GetCalendarCells(_displayMonth, State.Culture, State.FirstDayOfWeekOverride, State.HiddenDays);
     // The cell list and the column count are what the roving tabindex walks.

@@ -64,7 +64,7 @@
     <table class="bb-table">
         <thead><tr><th>Parameter</th><th>Type</th><th>Purpose</th></tr></thead>
         <tbody>
-            <tr><td>Path <em>(required)</em></td><td>string</td><td>The route template. Empty string on a child = the index route (matches the parent exactly).</td></tr>
+            <tr><td>Path</td><td>string ("")</td><td>The route template. Empty string on a child = the index route (matches the parent exactly); a root route without one matches nothing.</td></tr>
             <tr><td>Component</td><td>Type?</td><td>Component type to render; route values bind to its <code>[Parameter]</code> properties by name.</td></tr>
             <tr><td>Content</td><td>RenderFragment&lt;BrouterRouteParameters&gt;?</td><td>Inline markup instead; the context argument is the parameter bag.</td></tr>
             <tr><td>Routes / ChildContent</td><td>RenderFragment?</td><td>Child routes. Use <code>Routes</code> when the parent also has <code>Content</code>.</td></tr>
@@ -94,7 +94,7 @@
     <table class="bb-table">
         <thead><tr><th>Parameter</th><th>Type (default)</th><th>Purpose</th></tr></thead>
         <tbody>
-            <tr><td>Href <em>(required)</em></td><td>string ("/")</td><td>Destination. Route-relative forms (<code>./x</code>, <code>../x</code>) re-resolve after every navigation.</td></tr>
+            <tr><td>Href</td><td>string ("/")</td><td>Destination. Route-relative forms (<code>./x</code>, <code>../x</code>) re-resolve after every navigation.</td></tr>
             <tr><td>Match</td><td>BrouterLinkMatch (Prefix)</td><td>Active detection. <code>Prefix</code> is segment-boundary aware; <code>All</code> is exact. Root <code>/</code> always matches exactly.</td></tr>
             <tr><td>ActiveClass</td><td>string ("active")</td><td>Class added when active; also sets <code>aria-current="page"</code>.</td></tr>
             <tr><td>Class</td><td>string?</td><td>Base class list, always applied.</td></tr>
@@ -112,7 +112,7 @@
         <tbody>
             <tr><td>&lt;BrouterOutlet&gt;</td><td><code>Name</code> (string, "")</td><td>Placed in a parent's content to mark where matched children render. A name creates a secondary region.</td></tr>
             <tr><td>&lt;BrouterView&gt;</td><td><code>Name</code>, <code>ChildContent</code></td><td>Declared inside a child route's <code>&lt;Routes&gt;</code> to fill the same-named outlet of an ancestor.</td></tr>
-            <tr><td>&lt;BrouterAwait&lt;T&gt;&gt;</td><td><code>Task</code> <em>(required)</em>, <code>Pending</code>, <code>Resolved</code>, <code>Error</code></td><td>Renders an unawaited <code>Task&lt;T&gt;</code> returned by a loader as it resolves.</td></tr>
+            <tr><td>&lt;BrouterAwait&lt;T&gt;&gt;</td><td><code>Task</code>, <code>Pending</code>, <code>Resolved</code>, <code>Error</code></td><td>Renders an unawaited <code>Task&lt;T&gt;</code> returned by a loader as it resolves (shows <code>Pending</code> while there is no <code>Task</code>).</td></tr>
         </tbody>
     </table>
 </div>

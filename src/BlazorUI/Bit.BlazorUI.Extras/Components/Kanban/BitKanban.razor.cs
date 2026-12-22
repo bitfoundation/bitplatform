@@ -64,6 +64,7 @@ public partial class BitKanban<TItem> : BitComponentBase
     private (string ListId, int Index)? _focusAfterRender;
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
+    [Inject] private IServiceProvider _serviceProvider { get; set; } = default!;
 
 
 
@@ -297,9 +298,17 @@ public partial class BitKanban<TItem> : BitComponentBase
     /// person changes, and echoing a restore through them would hand a page that saves its state the state it just
     /// supplied. The board keeps the restored order until the page hands it other columns.
     /// </summary>
-    public async Task ApplyStateAsync(BitKanbanState state)
+    // A page may restore from anywhere (a timer, a hub's handler, work it ran on the thread pool), so the
+    // columns and lanes change and render on the renderer's dispatcher; called from it, it runs inline.
+    public Task ApplyStateAsync(BitKanbanState state) => InvokeAsync(() => ApplyState(state));
+
+    private void ApplyState(BitKanbanState state)
     {
-        ArgumentNullException.ThrowIfNull(state);
+        if (state is null)
+        {
+            BitDiagnostics.ReportMisuse(_serviceProvider, GetType(), $"{nameof(ApplyStateAsync)} was given no state; the board is left as it is.");
+            return;
+        }
 
         var order = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var key in state.ColumnOrder ?? [])
@@ -327,7 +336,7 @@ public partial class BitKanban<TItem> : BitComponentBase
         _search = NormalizeSearch(state.SearchText);
         Distribute();
         SyncSelection();
-        await InvokeAsync(StateHasChanged);
+        StateHasChanged();
     }
 
 

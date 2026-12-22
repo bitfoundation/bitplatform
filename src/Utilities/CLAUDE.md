@@ -103,3 +103,16 @@ The only exceptions:
 
 When you add or rename a type, also check the name against the rest of the library and update every place that spells
 it as text: docs, READMEs, MCP catalogs, demo code snippets, generator output and reflection lookups.
+
+## Never `[EditorRequired]`
+
+**`[EditorRequired]` is prohibited in this repo**, on every parameter of every component: the libraries, their demos,
+samples, tests and test hosts alike, public and internal components the same.
+
+- **No parameter is required.** A component works with any of its parameters left out, the way an HTML element works
+  with any of its attributes left out: a parameter without which there is nothing to show makes the component render
+  nothing (or its empty state), never a warning in the app's build (`RZ2012`, which fails an app that treats warnings
+  as errors).
+- **What a parameter needs to be useful goes into its doc comment**, not into an attribute, and no test asserts that a
+  parameter carries `[EditorRequired]`. The MCP servers' API catalogs never read it either: a member is reported as
+  required only when it is a C# `required` member.

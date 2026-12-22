@@ -10,7 +10,7 @@ namespace Bit.Bheadless;
 public class BitBhColorSwatch : BitBhComponentBase
 {
     /// <summary>The color.</summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public BitBhColor Color { get; set; }
 
     /// <summary>The swatch's accessible name ("Ocean blue"). Default: the hex code.</summary>

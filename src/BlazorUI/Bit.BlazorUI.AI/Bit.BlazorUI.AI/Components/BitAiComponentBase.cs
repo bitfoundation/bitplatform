@@ -198,7 +198,11 @@ public abstract class BitAiComponentBase : BitComponentBase
     {
         if (IsDisposing) return;
 
-        _scheduler ??= new BitAiRenderScheduler(() => InvokeAsync(StateHasChanged), Options.RenderInterval);
+        // An interval no timer can wait (a negative one, or one past what a delay takes) falls back to the default
+        // rather than failing every render that waits on it.
+        var interval = Options.RenderInterval;
+        _scheduler ??= new BitAiRenderScheduler(() => InvokeAsync(StateHasChanged),
+                                                interval >= TimeSpan.Zero && interval.TotalMilliseconds <= int.MaxValue ? interval : null);
         _scheduler.Request();
     }
 

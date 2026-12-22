@@ -15,7 +15,7 @@ public class BitBhRatingItem : BitBhComponentBase
     private BitBhRating? Rating { get; set; }
 
     /// <summary>The item's position (0-based).</summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public int Index { get; set; }
 
     /// <summary>The content (a star icon).</summary>

@@ -9,7 +9,7 @@ namespace Bit.Bswup.Demo.Client.Shared;
 public partial class Icon
 {
     /// <summary>One of the names in <see cref="Geometries"/>. An unknown name renders nothing.</summary>
-    [Parameter, EditorRequired] public string Name { get; set; } = string.Empty;
+    [Parameter] public string Name { get; set; } = string.Empty;
 
     /// <summary>
     /// Set only when the icon carries meaning that no neighbouring text already carries. Leaving
