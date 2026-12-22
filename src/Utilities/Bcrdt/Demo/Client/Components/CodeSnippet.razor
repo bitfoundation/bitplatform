@@ -26,7 +26,7 @@
 
 @code {
     /// <summary>The file of Demo\Samples to show, such as "Notes.razor". A .cs file is shown as C#, anything else as Razor.</summary>
-    [Parameter, EditorRequired] public string Sample { get; set; } = "";
+    [Parameter] public string Sample { get; set; } = "";
 
     // The toggle points at the block it opens, so a screen reader following aria-controls lands on
     // the code rather than on the next thing in the document. Generated per instance because a

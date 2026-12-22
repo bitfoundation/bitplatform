@@ -41,7 +41,7 @@ namespace Bit.Bmotion;
 public sealed partial class BmotionSplitText : ComponentBase
 {
     /// <summary>The text to split and animate.</summary>
-    [Parameter, EditorRequired] public string? Text { get; set; }
+    [Parameter] public string? Text { get; set; }
 
     /// <summary>Whether to animate per character (default), per word or per authored line.</summary>
     [Parameter] public BmotionSplitBy By { get; set; } = BmotionSplitBy.Chars;

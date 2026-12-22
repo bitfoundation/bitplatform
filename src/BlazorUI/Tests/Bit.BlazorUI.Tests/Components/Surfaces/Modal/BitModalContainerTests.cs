@@ -22,12 +22,44 @@ public class BitModalContainerTests : BunitTestContext
     private BitModalService ModalService => Services.GetRequiredService<BitModalService>();
 
     [TestMethod]
-    public void BitModalContainerShouldSayWhatIsMissingWhenItHasNoServiceToRenderFor()
+    public void BitModalContainerShouldRenderNothingAndSayWhatIsMissingWhenItHasNoServiceToRenderFor()
     {
-        var exception = Assert.ThrowsExactly<InvalidOperationException>(() => RenderComponent<BitModalContainer>());
+        var log = TestMisuseLog.AddTo(Services);
 
-        StringAssert.Contains(exception.Message, nameof(BitModalService));
-        StringAssert.Contains(exception.Message, "AddBitBlazorUIServices");
+        // A container with no service renders nothing, the way an empty element does, and tells the developer what
+        // is missing rather than throw.
+        var container = RenderComponent<BitModalContainer>();
+
+        Assert.AreEqual(string.Empty, container.Markup.Trim());
+        Assert.HasCount(1, log.Warnings);
+        StringAssert.Contains(log.Warnings[0], "AddBitBlazorUIServices");
+
+        container.Render();
+
+        Assert.HasCount(1, log.Warnings);
+    }
+
+    [TestMethod]
+    public async Task BitModalContainerShouldTakeUpAServiceHandedToItAfterItsFirstRender()
+    {
+        var log = TestMisuseLog.AddTo(Services);
+
+        var container = RenderComponent<BitModalContainer>();
+
+        Assert.HasCount(1, log.Warnings);
+
+        // The page creates its service after an await and hands it over then: the container attaches to it, so the
+        // modals shown through it are rendered rather than silently dropped.
+        var service = new BitModalService();
+
+        container.Render(parameters => parameters.Add(p => p.Service, service));
+
+        Assert.IsTrue(service.IsContainerAvailable);
+
+        await container.InvokeAsync(() => service.Show<TestModalContent>());
+
+        container.WaitForAssertion(() => Assert.HasCount(1, container.FindAll(".bit-mdl")));
+        Assert.HasCount(1, log.Warnings);
     }
 
     [TestMethod]

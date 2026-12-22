@@ -168,10 +168,10 @@ public partial class BitEmbed : BitComponentBase
     /// The title of the iframe, which is how a screen reader names the embedded content (e.g. "Getting started video").
     /// </summary>
     /// <remarks>
-    /// An iframe needs one to be accessible (WCAG 4.1.2), so the compiler warns about a BitEmbed written without it.
+    /// An iframe needs one to be accessible (WCAG 4.1.2), so always give a BitEmbed one.
     /// It also names the placeholder button through <see cref="PlaceholderAriaLabel"/>'s default.
     /// </remarks>
-    [Parameter, EditorRequired]
+    [Parameter]
     public string? Title { get; set; }
 
 

@@ -23,9 +23,10 @@ public class BitDataGridLegacyPropertyColumn<TGridItem, TProp> : BitDataGridLega
     [Parameter] public string? Format { get; set; }
 
     /// <summary>
-    /// Defines the value to be displayed in this column's cells.
+    /// Defines the value to be displayed in this column's cells. Without one the column has nothing to show or sort
+    /// by, and shows nothing.
     /// </summary>
-    [Parameter, EditorRequired] public Expression<Func<TGridItem, TProp>> Property { get; set; } = default!;
+    [Parameter] public Expression<Func<TGridItem, TProp>>? Property { get; set; }
 
     BitDataGridLegacySort<TGridItem>? IBitDataGridLegacySortBuilderColumn<TGridItem>.SortBuilder => _sortBuilder;
 
@@ -56,6 +57,16 @@ public class BitDataGridLegacyPropertyColumn<TGridItem, TProp> : BitDataGridLega
     /// <inheritdoc />
     protected override void OnParametersSet()
     {
+        // No property, nothing to show or sort by: the cells stay empty rather than the column throw.
+        if (Property is null)
+        {
+            _cellTextFunc = null;
+            _sortBuilder = null;
+            _lastAssignedProperty = null;
+            _lastAssignedFormat = null;
+            return;
+        }
+
         // We have to do a bit of pre-processing on the lambda expression. Only do that if the Property
         // or the Format has changed, so a Format-only change still rebuilds the cell formatter.
         if (_lastAssignedProperty != Property || _lastAssignedFormat != Format)
@@ -112,5 +123,5 @@ public class BitDataGridLegacyPropertyColumn<TGridItem, TProp> : BitDataGridLega
 
     /// <inheritdoc />
     protected internal override void CellContent(RenderTreeBuilder builder, TGridItem item)
-        => builder.AddContent(0, _cellTextFunc!(item));
+        => builder.AddContent(0, _cellTextFunc?.Invoke(item));
 }

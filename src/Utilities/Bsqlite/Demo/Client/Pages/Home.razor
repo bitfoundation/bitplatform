@@ -423,14 +423,14 @@
             _context = context;
             var persistent = Database.Resolution?.Provider.Capabilities.IsPersistent == true;
             _persist = persistent ? "persists across reload" : "gone when this tab closes";
-            _products = await _context.Products.CountAsync();
-            _customers = await _context.Customers.CountAsync();
+            _products = await _context.Products.CountAsync(cancellationToken);
+            _customers = await _context.Customers.CountAsync(cancellationToken);
             _openOrders = await _context.Orders.CountAsync(o =>
-                o.Status != OrderStatus.Shipped && o.Status != OrderStatus.Cancelled);
+                o.Status != OrderStatus.Shipped && o.Status != OrderStatus.Cancelled, cancellationToken);
 
             _live = _context.Products.AsNoTracking().OrderBy(p => p.Sku).Take(4).AsLiveQuery();
             _live.Changed += OnChanged;
-            _liveRows = await _live.RefreshAsync();
+            _liveRows = await _live.RefreshAsync(cancellationToken);
             _backend = Database.Resolution?.Provider.Name;
         }
         catch (Exception) when (cancellationToken.IsCancellationRequested)

@@ -998,15 +998,15 @@ public static class BlazorUIComponentCatalog
 
     /// <summary>
     /// The type whose API a nav entry documents. That is the type of the same name, except for a family of
-    /// components documented on one page - the eighteen loaders on Loading - whose name belongs to the shell they
-    /// all render through (<c>BitLoading</c>, a plain <c>ComponentBase</c> taking <c>This</c>): the family's
-    /// parameters, its base and its <c>BitParams</c> cascade are declared on its abstract <c>...Base</c> instead.
+    /// components documented on one page - the eighteen loaders on Loading - whose name is no component of its own
+    /// (the shell they all render through is the internal <c>_BitLoading</c>): the family's parameters, its base and
+    /// its <c>BitParams</c> cascade are declared on its abstract <c>...Base</c> instead.
     /// </summary>
     private static Type? FindComponentType(string name)
     {
         var type = FindType(name);
 
-        if (type is null || typeof(BitComponentBase).IsAssignableFrom(type)) return type;
+        if (type is not null && typeof(BitComponentBase).IsAssignableFrom(type)) return type;
 
         return FindType($"{name}Base") is { } family && typeof(BitComponentBase).IsAssignableFrom(family) ? family : type;
     }

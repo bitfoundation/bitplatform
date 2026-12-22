@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 
 namespace Bit.Bmotion.Tests.Mcp.Services;
 
@@ -289,27 +289,6 @@ public class ApiCatalogTests
                                    $"{type.Name} carries raw '{tag}' into its documentation: {text}");
                 }
             }
-        }
-    }
-
-    [TestMethod]
-    public void GetTypeDetails_MarksTheEditorRequiredParameters()
-    {
-        // Not every version of the library has one; when it does, the flag has to survive.
-        var required = BmotionApiCatalog.Types
-            .Select(type => BmotionApiCatalog.GetTypeDetails(type.Name)!)
-            .SelectMany(details => details.Members.Select(member => (details.Name, Member: member)))
-            .Where(entry => entry.Member.Required)
-            .ToArray();
-
-        foreach (var (owner, member) in required)
-        {
-            var property = Type.GetType($"Bit.Bmotion.{owner}, Bit.Bmotion")?.GetProperty(member.Name);
-
-            if (property is null) continue;
-
-            Assert.IsTrue(property.IsDefined(typeof(Microsoft.AspNetCore.Components.EditorRequiredAttribute), inherit: true),
-                          $"{owner}.{member.Name} is marked required but is not [EditorRequired].");
         }
     }
 }

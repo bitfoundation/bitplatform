@@ -2,6 +2,9 @@
 @inherits BormInputBase
 @using Microsoft.AspNetCore.Components.Forms
 
+@* Without a context there is no field to show (see BormInputBase.SetParametersAsync). *@
+@if (Context is null) { return; }
+
 @* tabindex="-1" so "take me to the first error" has somewhere to land, exactly as the radio and
    multi-select groups do. <InputFile> is a component rather than an element, so there is no
    ElementReference to bind to the control itself — and without one this was the single field type

@@ -1,6 +1,12 @@
 ﻿@namespace Bit.BevTools
 @using System.Reflection
 
+@if (Record is null || Host is null)
+{
+    @* Nothing to inspect without a record, nor anywhere to read it from outside a panel. *@
+    return;
+}
+
 <div class="bev-toolbar">
     <strong class="bev-mono">@Record.DisplayName</strong>
     <span class="bev-chip">#@Record.InstanceId</span>
@@ -325,7 +331,8 @@
 
     [CascadingParameter] public BevToolsPanel Host { get; set; } = default!;
 
-    [Parameter, EditorRequired] public BevToolsComponentRecord Record { get; set; } = default!;
+    /// <summary>The component to inspect; without one nothing is rendered.</summary>
+    [Parameter] public BevToolsComponentRecord? Record { get; set; }
 
     private BevToolsSession Session => Host.Session;
 
@@ -360,6 +367,11 @@
 
     protected override void OnParametersSet()
     {
+        if (Record is null || Host is null)
+        {
+            return;
+        }
+
         var component = Record.Component;
         _baseName = Record.Type.BaseType is { } b ? BevToolsTypeNames.Short(b) : "–";
         _sources = BevToolsSourceLocator.Of(Record.Type, Session.Options.Ui.EditorUrlTemplate);

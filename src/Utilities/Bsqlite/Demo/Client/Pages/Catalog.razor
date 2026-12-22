@@ -243,7 +243,7 @@
             }
 
             _context = context;
-            await RefreshAsync();
+            await RefreshAsync(cancellationToken);
         }
         catch (Exception) when (cancellationToken.IsCancellationRequested)
         {
@@ -267,19 +267,19 @@
         }
     }
 
-    private async Task RefreshAsync()
+    private async Task RefreshAsync(CancellationToken cancellationToken = default)
     {
         if (_context is null)
         {
             return;
         }
 
-        _categories = await _context.Categories.AsNoTracking().OrderBy(c => c.Name).ToListAsync();
+        _categories = await _context.Categories.AsNoTracking().OrderBy(c => c.Name).ToListAsync(cancellationToken);
         _products = await _context.Products
             .AsNoTracking()
             .Include(p => p.Category)
             .OrderBy(p => p.Sku)
-            .ToListAsync();
+            .ToListAsync(cancellationToken);
     }
 
     private void NewProduct()

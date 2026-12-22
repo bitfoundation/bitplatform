@@ -7,7 +7,8 @@
 /// <remarks>
 /// Supply a <see cref="Session"/> and it drives that one. Supply nothing and it creates one from the registered transport
 /// (<c>services.AddBitBlazorUIAIServices(ai => ai.UseTransport&lt;T&gt;())</c>), which is what makes a working AI chat
-/// three lines of markup. Every piece it composes - <see cref="BitAiMessageList"/>, <see cref="BitAiPromptInput"/>,
+/// three lines of markup. With no transport to create one from it still renders, logs a warning once and answers every
+/// prompt with an error. Every piece it composes - <see cref="BitAiMessageList"/>, <see cref="BitAiPromptInput"/>,
 /// <see cref="BitAiEmptyState"/>, <see cref="BitAiScrollToLatest"/> - is public, so anything this component does can
 /// also be assembled by hand.
 /// </remarks>
@@ -25,6 +26,13 @@ public partial class BitAiChat : BitAiComponentBase
     private bool _renderedGenerating;
     private BitAiReadAloud? _readAloud;
     private IBitAiTextToSpeech? _textToSpeech;
+    private bool _noTransportReported;
+    // Whether the session of this chat's own is the one that only answers with an error, created while there was no
+    // transport to talk to: it gives way to a real one as soon as one is there.
+    private bool _ownedIsFallback;
+    // The registered session factory, looked up once (see RegisteredFactory).
+    private BitAiChatSessionFactory? _factory;
+    private bool _factoryLookedUp;
 
 
 
@@ -270,7 +278,8 @@ public partial class BitAiChat : BitAiComponentBase
 
     /// <summary>
     /// The session to drive. When unset, one is created over the transport of the <see cref="Services"/> (or cascaded
-    /// ones), else the registered one.
+    /// ones), else through the registered <see cref="BitAiChatSessionFactory"/>, else over the registered
+    /// <see cref="IBitAiTransport"/> - and with none of them, one that answers every prompt with an error.
     /// </summary>
     [Parameter] public BitAiChatSession? Session { get; set; }
 
@@ -322,7 +331,7 @@ public partial class BitAiChat : BitAiComponentBase
     /// <summary>
     /// The session in use, whether supplied or created here.
     /// </summary>
-    public BitAiChatSession ActiveSession => Session ?? (_owned ??= CreateSession());
+    public BitAiChatSession ActiveSession => Session ?? (_owned ??= CreateSession(Conversation));
 
     /// <summary>
     /// The conversation in use.
@@ -392,6 +401,22 @@ public partial class BitAiChat : BitAiComponentBase
             _ = stale.DisposeAsync().AsTask();
         }
 
+        // A chat that had nothing to talk to when it first rendered (Services handed over once they were loaded, say)
+        // moves to a real session as soon as there is a transport, carrying on the conversation it shows.
+        if (_owned is not null && _ownedIsFallback && Session is null && HasTransport())
+        {
+            var fallback = _owned;
+            _owned = CreateSession(fallback.Conversation);
+
+            if (ReferenceEquals(_attached, fallback))
+            {
+                Detach(fallback);
+                _attached = null;
+            }
+
+            _ = fallback.DisposeAsync().AsTask();
+        }
+
         var session = ActiveSession;
 
         if (ReferenceEquals(_attached, session)) return;
@@ -415,34 +440,89 @@ public partial class BitAiChat : BitAiComponentBase
 
 
 
-    private BitAiChatSession CreateSession()
+    private bool HasTransport() => GetAiService<IBitAiTransport>() is not null || RegisteredFactory() is not null;
+
+    // The factory registered for the sessions of the app: the package's own (AddBitBlazorUIAIServices), or one the app
+    // registered itself - over a transport of its own choosing, a keyed one say, which is never an IBitAiTransport of the
+    // container. The package's own is registered with or without a transport, and resolving it without one throws out of
+    // the container: that is no factory to create a session with, so the chat goes on to the fallback of no transport
+    // (see CreateSession) rather than take the page down. Looked up once, as the registrations do not change.
+    private BitAiChatSessionFactory? RegisteredFactory()
     {
+        if (_factoryLookedUp) return _factory;
+
+        _factoryLookedUp = true;
+
+        try
+        {
+            _factory = GetAiService<BitAiChatSessionFactory>();
+        }
+        catch (InvalidOperationException exception)
+        {
+            // The package's own factory, registered without a transport to hand it, is the one failure expected here,
+            // and CreateSession reports the missing transport. Any other - a tool or an approval policy that cannot be
+            // created, a factory of the app's own over a service that is not there - is the app's registration gone
+            // wrong: the chat still renders, over what it can find, but says so rather than run without the tools and
+            // the approval policy the app registered as if nothing happened.
+            var missingTransport = GetAiService<IBitAiTransport>() is null &&
+                                   exception.Message.Contains(typeof(IBitAiTransport).FullName!, StringComparison.Ordinal);
+
+            if (missingTransport is false)
+            {
+                BitDiagnostics.ReportMisuse(_services, GetType(),
+                    $"The registered {nameof(BitAiChatSessionFactory)} cannot be created: {exception.Message} The chat " +
+                    "creates its session without the registered tools and approval policy. Register every service they need.");
+            }
+        }
+
+        return _factory;
+    }
+
+    private BitAiChatSession CreateSession(BitAiConversation? conversation)
+    {
+        _ownedIsFallback = false;
+
         // A transport handed over on the page wins over the registered one, with the tools and the approval policy handed
         // over beside it - else the registered ones, which is what the factory would have given the session.
         if (CascadedServices?.Transport is { } pageTransport)
         {
             return new BitAiChatSession(
                 pageTransport,
-                Conversation,
+                conversation,
                 WithUiOptions(SessionOptions ?? new BitAiChatSessionOptions()),
                 GetAiService<IBitAiToolRegistry>(),
                 GetAiService<IBitAiToolApprovalPolicy>(),
                 _services);
         }
 
-        if (_services.GetService(typeof(BitAiChatSessionFactory)) is BitAiChatSessionFactory factory)
+        // The registered factory comes first, as it gives the session the registered tools, approval policy and services
+        // beside its transport - then a registered transport without one.
+        if (RegisteredFactory() is { } factory)
         {
-            return factory.Create(Conversation, WithUiOptions(SessionOptions ?? factory.Defaults));
+            return factory.Create(conversation, WithUiOptions(SessionOptions ?? factory.Defaults));
         }
 
-        if (_services.GetService(typeof(IBitAiTransport)) is IBitAiTransport transport)
+        if (GetAiService<IBitAiTransport>() is { } transport)
         {
-            return new BitAiChatSession(transport, Conversation, WithUiOptions(SessionOptions ?? new BitAiChatSessionOptions()));
+            return new BitAiChatSession(transport, conversation, WithUiOptions(SessionOptions ?? new BitAiChatSessionOptions()));
         }
 
-        throw new InvalidOperationException(
-            "BitAiChat needs a session or a transport. Call services.AddBitBlazorUIAIServices(ai => ai.UseTransport<T>()) " +
-            "during startup, pass a Session parameter, or pass Services with a Transport.");
+        // With nothing to talk to the chat still renders, the way an input with no form still does: it is told once, and
+        // its session answers every prompt with an error in the transcript rather than taking the page down.
+        if (_noTransportReported is false)
+        {
+            _noTransportReported = true;
+            BitDiagnostics.ReportMisuse(_services, GetType(),
+                "BitAiChat needs a session or a transport. Call services.AddBitBlazorUIAIServices(ai => ai.UseTransport<T>()) " +
+                "during startup, pass a Session parameter, or pass Services with a Transport.");
+        }
+
+        var options = WithUiOptions(SessionOptions ?? new BitAiChatSessionOptions());
+        var error = new BitAiError((options.Strings ?? Strings).SomethingWentWrong) { Code = "no_transport" };
+
+        _ownedIsFallback = true;
+
+        return new BitAiChatSession(new NoTransport(error), conversation, options);
     }
 
     // A session of this chat's own follows the UI options in force here: the errors it writes read in their words, which
@@ -632,5 +712,21 @@ public partial class BitAiChat : BitAiComponentBase
         if (owned is not null) await owned.DisposeAsync();
 
         await base.DisposeAsync(disposing);
+    }
+
+
+
+    // What a chat with neither a session nor a transport talks to: every request ends at once with the error it is given,
+    // which the transcript shows under the prompt.
+    private sealed class NoTransport(BitAiError error) : IBitAiTransport
+    {
+        public IAsyncEnumerable<BitAiEvent> StreamAsync(BitAiRequest request, CancellationToken cancellationToken = default) => FailAsync();
+
+        private async IAsyncEnumerable<BitAiEvent> FailAsync()
+        {
+            await Task.Yield();
+
+            yield return new BitAiErrorEvent(error);
+        }
     }
 }

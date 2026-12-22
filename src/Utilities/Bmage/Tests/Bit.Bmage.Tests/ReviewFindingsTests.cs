@@ -462,6 +462,36 @@ public sealed class ReviewFindingsTests
         Assert.AreEqual(BmageOrientation.Normal, shown.Metadata?.Orientation ?? BmageOrientation.Normal);
     }
 
+    /// <summary>
+    /// Over a circuit the pixels are read into the server's memory, and a file of a few kilobytes can decode to hundreds
+    /// of megabytes: what the browser says about them is held against the limits before the first byte is asked for.
+    /// </summary>
+    [TestMethod]
+    public async Task AnImageTheBrowserDecodesPastTheLimitsIsRefusedBeforeItsPixelsAreRead()
+    {
+        using var small = BmageImageBuffer.Create(32, 24, BmageRgba32.White);
+        var png = (await new BmageImageProcessor().EncodeAsync(small, BmageImageExportOptions.Png)).Data;
+
+        async Task<(Exception Failure, bool Read)> DecodeAs(int width, int height, int length)
+        {
+            var handle = new FakeHandle(new BmageBrowserImageInfo { Width = width, Height = height }, new byte[length]);
+            var module = new FakeModule(_ => { }, respond: (identifier, _) => identifier == "decode" ? handle : null);
+            await using var interop = new BmageBrowserImageInterop(new ImportingJSRuntime(module), new BmageOptions());
+            var options = new BmageDecodeOptions { Limits = BmageImageLimits.Default with { MaxWidth = 100 } };
+            var failure = await Assert.ThrowsAsync<BmageImageException>(async () => (await new BmageBrowserImageDecoder(interop).DecodeAsync(png, options, BmagePooledPixelAllocator.Shared)).Dispose());
+            return (failure, handle.WasRead);
+        }
+
+        var tooWide = await DecodeAs(200, 3, 200 * 3 * 4);
+        Assert.IsInstanceOfType<BmageImageLimitExceededException>(tooWide.Failure);
+        Assert.IsFalse(tooWide.Read, "The pixels of an image over the limits were read before it was refused.");
+
+        // A payload that is not the size the descriptor says is not read either.
+        var mismatched = await DecodeAs(1, 1, 4096);
+        Assert.IsInstanceOfType<BmageImageDecodeException>(mismatched.Failure);
+        Assert.IsFalse(mismatched.Read, "A payload of the wrong size was read before it was refused.");
+    }
+
     [TestMethod]
     public void ADocumentNestingMasksDeeplyIsRefused_AChainBuiltAStepAtATimeIsNot()
     {
@@ -696,20 +726,26 @@ public sealed class ReviewFindingsTests
     /// </summary>
     private sealed class FakeHandle(object info, byte[] bytes) : IJSObjectReference
     {
+        /// <summary>Whether the payload's stream was opened, which is when it starts to cross.</summary>
+        public bool WasRead { get; private set; }
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) => InvokeAsync<TValue>(identifier, CancellationToken.None, args);
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) => identifier switch
         {
             "info" => ValueTask.FromResult(info is TValue typed ? typed : JsonSerializer.Deserialize<TValue>(JsonSerializer.Serialize(info))!),
-            "bytes" => ValueTask.FromResult((TValue)(object)new FakeStream(bytes)),
+            "bytes" => ValueTask.FromResult((TValue)(object)new FakeStream(bytes, () => WasRead = true)),
             _ => ValueTask.FromResult(default(TValue)!),
         };
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
-    private sealed class FakeStream(byte[] bytes) : IJSStreamReference
+    private sealed class FakeStream(byte[] bytes, Action opened) : IJSStreamReference
     {
         public long Length => bytes.Length;
-        public ValueTask<Stream> OpenReadStreamAsync(long maxAllowedSize = 512000, CancellationToken cancellationToken = default) => ValueTask.FromResult<Stream>(new MemoryStream(bytes));
+        public ValueTask<Stream> OpenReadStreamAsync(long maxAllowedSize = 512000, CancellationToken cancellationToken = default)
+        {
+            opened();
+            return ValueTask.FromResult<Stream>(new MemoryStream(bytes));
+        }
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 

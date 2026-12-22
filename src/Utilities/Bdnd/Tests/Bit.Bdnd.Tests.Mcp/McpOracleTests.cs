@@ -237,8 +237,7 @@ public partial class McpOracleTests
 
                 var documented = row.Groups["default"].Value.Trim();
 
-                if (documented == "(required)") Assert.IsTrue(parameter.Required, $"{context} is documented as required.");
-                else if (documented.Length > 0 && documented != "`null`") Assert.AreEqual(Unwrap(documented), parameter.Default, $"{context}: default");
+                if (documented.Length > 0 && documented != "`null`") Assert.AreEqual(Unwrap(documented), parameter.Default, $"{context}: default");
             }
 
             // AdditionalAttributes is the "(any other attribute)" row.

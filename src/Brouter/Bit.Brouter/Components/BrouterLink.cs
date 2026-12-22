@@ -39,7 +39,7 @@ public sealed partial class BrouterLink : ComponentBase, IAsyncDisposable
     /// rendered <c>href</c> is the resolved absolute path and is re-resolved after every
     /// navigation. Bare paths without a leading <c>.</c> keep their base-relative meaning.
     /// </summary>
-    [Parameter, EditorRequired] public string Href { get; set; } = "/";
+    [Parameter] public string Href { get; set; } = "/";
 
     /// <summary>Inner content of the link.</summary>
     [Parameter] public RenderFragment? ChildContent { get; set; }

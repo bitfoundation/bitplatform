@@ -101,7 +101,7 @@ public partial class BitEmbedDemo
             Name = "Title",
             Type = "string?",
             DefaultValue = "null",
-            Description = "The title of the iframe, which is how a screen reader names the embedded content. An iframe needs one to be accessible, so the parameter is EditorRequired: the compiler warns about a BitEmbed written without it.",
+            Description = "The title of the iframe, which is how a screen reader names the embedded content. An iframe needs one to be accessible, so always give a BitEmbed one.",
         },
     ];
 

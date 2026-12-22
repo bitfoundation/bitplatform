@@ -302,6 +302,7 @@
     { "kind": "type", "name": "BitDataGridItemsProviderResult", "use": "BitDataGridLegacyItemsProviderResult", "since": "10.6.0", "hint": "Use BitDataGridLegacyItemsProviderResult of the Bit.BlazorUI.Legacy package, or BitDataGrid's OnRead." },
     { "kind": "type", "name": "BitDataGridPaginationState", "use": "BitDataGridLegacyPaginationState", "since": "10.6.0", "hint": "Use BitDataGridLegacyPaginationState of the Bit.BlazorUI.Legacy package, or BitDataGrid's own paging." },
     { "kind": "type", "name": "BitDataGridRowTemplateArgs", "use": "BitDataGridLegacyRowTemplateArgs", "since": "10.6.0", "hint": "Use BitDataGridLegacyRowTemplateArgs of the Bit.BlazorUI.Legacy package." },
-    { "kind": "type", "name": "BitDataGridSort", "use": "BitDataGridLegacySort", "since": "10.6.0", "hint": "Use BitDataGridLegacySort of the Bit.BlazorUI.Legacy package." }
+    { "kind": "type", "name": "BitDataGridSort", "use": "BitDataGridLegacySort", "since": "10.6.0", "hint": "Use BitDataGridLegacySort of the Bit.BlazorUI.Legacy package." },
+    { "kind": "type", "name": "BitLoading", "component": true, "use": "_BitLoading", "since": "11.3.0", "hint": "A loader of your own (a BitLoadingBase subclass) renders its drawing into <_BitLoading This=\"this\">, as the built-in loaders do. Written on its own it draws nothing: remove it, or use one of the loaders, such as BitRingLoading, BitCircleLoading or BitSpinnerLoading." }
   ]
 }

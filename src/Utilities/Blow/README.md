@@ -1196,12 +1196,12 @@ so a custom edge usually only decides its colours:
 arrowheads, so a custom edge does not need to know the generated marker ids. Pass them on, as above, or the custom
 edge has no arrowheads.
 
-`BlowBaseEdge` takes `Path` (required), `Stroke`, `StrokeWidth` (1.5), `MarkerStart`, `MarkerEnd`,
-`InteractionWidth` (14), `Label`, `LabelX`, `LabelY` and `Class`. `BlowEdgeText` draws a label on its own plate at
-any point (`X`, `Y`, `Label`, `ShowBg`, `Style`, `BgStyle`, `PaddingX`, `PaddingY`, `BorderRadius`). Around your
-markup the canvas still draws the wide invisible click path - `BlowEdge.InteractionWidth` wide - and the focusable,
-selectable edge group, so `BlowBaseEdge.InteractionWidth` can widen an edge's hit area but not narrow it. Demo:
-`/examples/custom-edges`, `/custom-edges`.
+`BlowBaseEdge` takes `Path` (the SVG path data; without it the edge draws no line), `Stroke`, `StrokeWidth` (1.5),
+`MarkerStart`, `MarkerEnd`, `InteractionWidth` (14), `Label`, `LabelX`, `LabelY` and `Class`. `BlowEdgeText` draws a
+label on its own plate at any point (`X`, `Y`, `Label`, `ShowBg`, `Style`, `BgStyle`, `PaddingX`, `PaddingY`,
+`BorderRadius`). Around your markup the canvas still draws the wide invisible click path - `BlowEdge.InteractionWidth`
+wide - and the focusable, selectable edge group, so `BlowBaseEdge.InteractionWidth` can widen an edge's hit area but
+not narrow it. Demo: `/examples/custom-edges`, `/custom-edges`.
 
 ### HTML labels and edge toolbars
 

@@ -36,7 +36,7 @@ public partial class BitAiAgentStatusBadge : BitAiComponentBase
     /// <summary>
     /// The status to describe.
     /// </summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public BitAiAgentRunStatus Status { get; set; }
 
     /// <summary>

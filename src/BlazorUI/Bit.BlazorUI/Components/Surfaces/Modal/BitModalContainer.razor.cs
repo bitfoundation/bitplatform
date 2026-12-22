@@ -20,11 +20,9 @@ public partial class BitModalContainer
 
 
 
-    protected override BitModalServiceBase<BitModalReference, BitModalParameters> ModalService =>
-        Service ??
-        (_services.GetService(typeof(BitModalService)) as BitModalService) ??
-        throw new InvalidOperationException(
-            $"No {nameof(BitModalService)} is registered: call AddBitBlazorUIServices, or hand the container a {nameof(Service)} of its own.");
+    // Null when no service is registered and none is handed in, which the base reports and renders nothing for.
+    protected override BitModalServiceBase<BitModalReference, BitModalParameters>? ModalService =>
+        Service ?? _services.GetService(typeof(BitModalService)) as BitModalService;
 
     protected override BitModalParameters? MergeParameters(BitModalParameters? modalParameters, BitModalParameters? containerParameters)
     {

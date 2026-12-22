@@ -31,7 +31,7 @@
 </div>
 
 @code {
-    [Parameter, EditorRequired] public BlazeDbTable<int, Person> People { get; set; } = null!;
+    [Parameter] public BlazeDbTable<int, Person> People { get; set; } = null!;
 
     [Parameter] public int Max { get; set; } = 6;
 }

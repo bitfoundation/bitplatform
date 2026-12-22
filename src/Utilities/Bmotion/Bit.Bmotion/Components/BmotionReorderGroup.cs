@@ -42,8 +42,11 @@ public sealed partial class BmotionReorderGroup<TItem> : ComponentBase, IDisposa
     private BmotionAnimationEngine Engine { get; set; } = null!;
     private IBmotionInterop Interop { get; set; } = null!;
 
-    /// <summary>The list being reordered. Supports <c>@bind-Items</c>.</summary>
-    [Parameter, EditorRequired] public List<TItem> Items { get; set; } = null!;
+    /// <summary>
+    /// The list being reordered. Supports <c>@bind-Items</c>. Without it (null - a list still loading, say) the group
+    /// renders nothing, as for an empty list.
+    /// </summary>
+    [Parameter] public List<TItem>? Items { get; set; }
 
     /// <summary>Raised with the reordered list when a drag commits. Enables <c>@bind-Items</c>.</summary>
     [Parameter] public EventCallback<List<TItem>> ItemsChanged { get; set; }
@@ -130,7 +133,8 @@ public sealed partial class BmotionReorderGroup<TItem> : ComponentBase, IDisposa
 
     protected override void OnParametersSet()
     {
-        var items = Items ?? throw new InvalidOperationException("BmotionReorderGroup requires Items.");
+        // No list yet is an empty one: nothing to render, nothing to drag.
+        IReadOnlyList<TItem> items = Items ?? [];
         Func<TItem, object> keyOf = ItemKey ?? (static item => item!);
 
         var incoming = new Dictionary<object, TItem>(items.Count);
@@ -379,7 +383,7 @@ public sealed partial class BmotionReorderGroup<TItem> : ComponentBase, IDisposa
             {
                 await ItemsChanged.InvokeAsync(newItems);
             }
-            else
+            else if (Items is not null)
             {
                 Items.Clear();
                 Items.AddRange(newItems);

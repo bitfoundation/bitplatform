@@ -2,6 +2,10 @@
 @typeparam TItem where TItem : class
 
 @{
+    // The item its timeline renders, never a component of its own: written without its timeline or its item there
+    // is nothing to draw, so it renders nothing rather than throw.
+    if (Timeline is null || Item is null) return;
+
     var icon = Timeline.GetIcon(Item);
     var hideDot = Timeline.GetHideDot(Item);
     var iconName = Timeline.GetIconName(Item);

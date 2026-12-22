@@ -11,6 +11,12 @@ namespace Bit.BlazorUI;
 /// <c>System.Text.Json</c> refuses to serialize, an empty id that silently shadows another
 /// layer - into an exception at the call site that produced it.
 /// </para>
+/// <para>
+/// The <c>Check*</c> members say the same without throwing - they return what is wrong, or null - for the
+/// component itself, which never throws (see "A component never throws" in src/BlazorUI/CLAUDE.md): it reports
+/// the message and leaves the call undone. The <c>Validate*</c> members are for the plain C# types (providers,
+/// overlays, coordinates), which validate their arguments the .NET way.
+/// </para>
 /// </summary>
 internal static class BitMapValidation
 {
@@ -68,11 +74,18 @@ internal static class BitMapValidation
     /// </summary>
     public static void ValidateJsObjectName(string? jsObjectName)
     {
+        if (CheckJsObjectName(jsObjectName) is { } error) throw new InvalidOperationException(error);
+    }
+
+    /// <summary>What is wrong with <paramref name="jsObjectName"/> (see <see cref="ValidateJsObjectName"/>), or null.</summary>
+    public static string? CheckJsObjectName(string? jsObjectName)
+    {
         if (string.IsNullOrEmpty(jsObjectName) || _jsIdentifier.IsMatch(jsObjectName) is false)
         {
-            throw new InvalidOperationException(
-                "IBitMapProvider.JsObjectName must be a non-empty JavaScript identifier (letters, digits, '_' and '$' only, not starting with a digit).");
+            return "IBitMapProvider.JsObjectName must be a non-empty JavaScript identifier (letters, digits, '_' and '$' only, not starting with a digit).";
         }
+
+        return null;
     }
 
     /// <summary>
@@ -82,11 +95,12 @@ internal static class BitMapValidation
     /// </summary>
     public static void ValidateId(string? id, string propertyName)
     {
-        if (string.IsNullOrWhiteSpace(id))
-        {
-            throw new ArgumentException($"{propertyName} must be a non-empty, non-whitespace value.", propertyName);
-        }
+        if (CheckId(id, propertyName) is { } error) throw new ArgumentException(error, propertyName);
     }
+
+    /// <summary>What is wrong with <paramref name="id"/> (see <see cref="ValidateId"/>), or null.</summary>
+    public static string? CheckId(string? id, string propertyName)
+        => string.IsNullOrWhiteSpace(id) ? $"{propertyName} must be a non-empty, non-whitespace value." : null;
 
     /// <summary>
     /// Validates that a number is finite. NaN and ±Infinity are rejected by
@@ -95,20 +109,25 @@ internal static class BitMapValidation
     /// </summary>
     public static void ValidateFinite(double value, string propertyName)
     {
-        if (double.IsFinite(value) is false)
-        {
-            throw new ArgumentOutOfRangeException(propertyName, value, $"{propertyName} must be a finite number.");
-        }
+        if (CheckFinite(value, propertyName) is { } error) throw new ArgumentOutOfRangeException(propertyName, value, error);
     }
+
+    /// <summary>What is wrong with <paramref name="value"/> (see <see cref="ValidateFinite"/>), or null.</summary>
+    public static string? CheckFinite(double value, string propertyName)
+        => double.IsFinite(value) ? null : $"{propertyName} must be a finite number.";
 
     /// <summary>Validates a zoom level is finite and inside the range every supported backend accepts.</summary>
     public static void ValidateZoom(double zoom, string propertyName)
     {
-        ValidateFinite(zoom, propertyName);
-        if (zoom is < 0 or > 30)
-        {
-            throw new ArgumentOutOfRangeException(propertyName, zoom, $"{propertyName} must be between 0 and 30.");
-        }
+        if (CheckZoom(zoom, propertyName) is { } error) throw new ArgumentOutOfRangeException(propertyName, zoom, error);
+    }
+
+    /// <summary>What is wrong with <paramref name="zoom"/> (see <see cref="ValidateZoom"/>), or null.</summary>
+    public static string? CheckZoom(double zoom, string propertyName)
+    {
+        if (CheckFinite(zoom, propertyName) is { } error) return error;
+
+        return zoom is < 0 or > 30 ? $"{propertyName} must be between 0 and 30." : null;
     }
 
     /// <summary>Validates an optional zoom level; null means "keep the current zoom".</summary>
@@ -117,14 +136,19 @@ internal static class BitMapValidation
         if (zoom.HasValue) ValidateZoom(zoom.Value, propertyName);
     }
 
+    /// <summary>What is wrong with an optional <paramref name="zoom"/> (see <see cref="ValidateOptionalZoom"/>), or null.</summary>
+    public static string? CheckOptionalZoom(double? zoom, string propertyName)
+        => zoom.HasValue ? CheckZoom(zoom.Value, propertyName) : null;
+
     /// <summary>Validates a padding in pixels is finite and non-negative.</summary>
     public static void ValidatePadding(int paddingPixels, string propertyName)
     {
-        if (paddingPixels < 0)
-        {
-            throw new ArgumentOutOfRangeException(propertyName, paddingPixels, $"{propertyName} cannot be negative.");
-        }
+        if (CheckPadding(paddingPixels, propertyName) is { } error) throw new ArgumentOutOfRangeException(propertyName, paddingPixels, error);
     }
+
+    /// <summary>What is wrong with <paramref name="paddingPixels"/> (see <see cref="ValidatePadding"/>), or null.</summary>
+    public static string? CheckPadding(int paddingPixels, string propertyName)
+        => paddingPixels < 0 ? $"{propertyName} cannot be negative." : null;
 
     /// <summary>
     /// Validates a circle radius in meters. A non-finite radius would propagate NaN through every
@@ -132,11 +156,15 @@ internal static class BitMapValidation
     /// </summary>
     public static void ValidateRadius(double radiusMeters, string propertyName)
     {
-        ValidateFinite(radiusMeters, propertyName);
-        if (radiusMeters < 0)
-        {
-            throw new ArgumentOutOfRangeException(propertyName, radiusMeters, $"{propertyName} cannot be negative.");
-        }
+        if (CheckRadius(radiusMeters, propertyName) is { } error) throw new ArgumentOutOfRangeException(propertyName, radiusMeters, error);
+    }
+
+    /// <summary>What is wrong with <paramref name="radiusMeters"/> (see <see cref="ValidateRadius"/>), or null.</summary>
+    public static string? CheckRadius(double radiusMeters, string propertyName)
+    {
+        if (CheckFinite(radiusMeters, propertyName) is { } error) return error;
+
+        return radiusMeters < 0 ? $"{propertyName} cannot be negative." : null;
     }
 
     /// <summary>
@@ -146,11 +174,10 @@ internal static class BitMapValidation
     /// </summary>
     public static void ValidatePointCount(int count, int minimum, string propertyName, string geometryName)
     {
-        if (count < minimum)
-        {
-            throw new ArgumentException(
-                $"{propertyName} must contain at least {minimum} points to form a {geometryName} (got {count}).",
-                propertyName);
-        }
+        if (CheckPointCount(count, minimum, propertyName, geometryName) is { } error) throw new ArgumentException(error, propertyName);
     }
+
+    /// <summary>What is wrong with a geometry of <paramref name="count"/> points (see <see cref="ValidatePointCount"/>), or null.</summary>
+    public static string? CheckPointCount(int count, int minimum, string propertyName, string geometryName)
+        => count < minimum ? $"{propertyName} must contain at least {minimum} points to form a {geometryName} (got {count})." : null;
 }

@@ -4,6 +4,9 @@
 @inject BevToolsCircuitRegistry Registry
 @inject IEnumerable<CircuitHandler> Handlers
 
+@* Outside a panel there is no session to show (see BevToolsTab.SetParametersAsync). *@
+@if (Host is null) { return; }
+
 <div class="bev-stat-grid">
     <div class="bev-stat"><div class="bev-stat-value">@Registry.ActiveCount</div><div class="bev-stat-label">active circuits in this process (@Registry.ConnectedCount connected)</div></div>
     <div class="bev-stat"><div class="bev-stat-value">@Registry.TotalOpened / @Registry.TotalClosed</div><div class="bev-stat-label">opened / closed since start</div></div>

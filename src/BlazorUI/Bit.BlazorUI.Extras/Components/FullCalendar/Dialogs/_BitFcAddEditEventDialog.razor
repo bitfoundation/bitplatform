@@ -1,5 +1,12 @@
 ﻿@namespace Bit.BlazorUI
 
+@* Without the calendar's state, parts, strings, colors and notifier there is no event to add or save (the calendar
+   always cascades them). *@
+@if (State is null || Parts is null || Strings is null || ColorScheme is null || Notifier is null)
+{
+    return;
+}
+
 @* The overlay closes the dialog only for a press that also began on it: a text selection dragged out of a field
    and released over the overlay is not a request to throw away what was typed. *@
 <div class="bit-bfc-overlay" @onmousedown="() => _pressStartedOnOverlay = true" @onclick="OnOverlayClick">

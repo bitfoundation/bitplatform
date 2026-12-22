@@ -62,7 +62,8 @@ public partial class _BitNavChild<[DynamicallyAccessedMembers(DynamicallyAccesse
     // two items swapping places do not unregister each other's freshly registered element.
     private void RegisterItemElement(ElementReference element)
     {
-        if (Nav is null) return;
+        // No item, nothing to register: the nav keys its elements by item.
+        if (Nav is null || Item is null) return;
 
         if (_registeredItem is not null && ReferenceEquals(_registeredItem, Item) is false)
         {

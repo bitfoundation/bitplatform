@@ -105,7 +105,9 @@ public static class BelemetryConventions
 
     private static ConventionTable[] Load()
     {
-        return [.. Parse(BelemetrySourceCatalog.Readme, "README"), .. Parse(BelemetrySourceCatalog.Contracts, "CLAUDE.md contracts")];
+        // The label is what a caller reads in a hit's title and a table's heading, so it says what the tables are
+        // rather than which file holds them: an internal file's name tells a reader nothing and is no page of theirs.
+        return [.. Parse(BelemetrySourceCatalog.Readme, "README"), .. Parse(BelemetrySourceCatalog.Contracts, "wire contracts")];
     }
 
     /// <summary>Every pipe table in <paramref name="markdown"/>, labelled with the heading it sits under.</summary>

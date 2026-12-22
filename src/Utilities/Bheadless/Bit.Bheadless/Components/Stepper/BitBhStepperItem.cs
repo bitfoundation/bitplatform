@@ -7,7 +7,7 @@ namespace Bit.Bheadless;
 public class BitBhStepperItem : BitBhStepperStepPartBase
 {
     /// <summary>The step (0-based).</summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public int Index { get; set; }
 
     /// <summary>The step's parts.</summary>

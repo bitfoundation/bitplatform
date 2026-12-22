@@ -411,7 +411,7 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
 
                     case nameof(Disabled):
                         _assignedParameters |= BitComponentBaseParameter.Disabled;
-                        var disabled = (bool)parameter.Value;
+                        var disabled = parameter.Value is true;
                         if (Disabled != disabled) ClassBuilder.Reset();
                         Disabled = disabled;
                         parametersDictionary.Remove(parameter.Key);
@@ -419,7 +419,7 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
 
                     case nameof(ForceAnimation):
                         _assignedParameters |= BitComponentBaseParameter.ForceAnimation;
-                        var forceAnimation = (bool)parameter.Value;
+                        var forceAnimation = parameter.Value is true;
                         if (ForceAnimation != forceAnimation) ClassBuilder.Reset();
                         ForceAnimation = forceAnimation;
                         parametersDictionary.Remove(parameter.Key);
@@ -456,7 +456,7 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
 
                     case nameof(Visibility):
                         _assignedParameters |= BitComponentBaseParameter.Visibility;
-                        var visibility = (BitVisibility)parameter.Value;
+                        var visibility = parameter.Value is BitVisibility visibilityValue ? visibilityValue : default;
                         if (Visibility != visibility) StyleBuilder.Reset();
                         Visibility = visibility;
                         parametersDictionary.Remove(parameter.Key);

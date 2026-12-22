@@ -20,7 +20,7 @@ namespace Bit.Brouter;
 public sealed partial class BrouterAwait<TValue> : ComponentBase, IDisposable
 {
     /// <summary>The deferred task to await. A new task reference restarts the pending/resolved cycle.</summary>
-    [Parameter, EditorRequired] public Task<TValue>? Task { get; set; }
+    [Parameter] public Task<TValue>? Task { get; set; }
 
     /// <summary>Shown while the task is running (and when <see cref="Task"/> is null).</summary>
     [Parameter] public RenderFragment? Pending { get; set; }

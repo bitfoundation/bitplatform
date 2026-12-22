@@ -30,7 +30,7 @@ public partial class BlowCanvas : IBlowContext, IAsyncDisposable
     // ---- public API ----
 
     /// <summary>The nodes to render. Mutated in place during drag/select.</summary>
-    [Parameter, EditorRequired] public List<BlowNode> Nodes { get; set; } = [];
+    [Parameter] public List<BlowNode> Nodes { get; set; } = [];
 
     /// <summary>The edges to render.</summary>
     [Parameter] public List<BlowEdge> Edges { get; set; } = [];

@@ -29,7 +29,7 @@ else
 
 @code {
     /// <summary>The full, copy/paste-runnable source snippet to display for the sample.</summary>
-    [Parameter, EditorRequired] public string Code { get; set; } = "";
+    [Parameter] public string Code { get; set; } = "";
 
     /// <summary>The language, which also picks the highlighter: "Razor" and "C#" are tokenised, anything else
     /// (JSON, YAML, Shell, HTML) is shown as plain text. Collapsed snippets print it on their toggle.</summary>

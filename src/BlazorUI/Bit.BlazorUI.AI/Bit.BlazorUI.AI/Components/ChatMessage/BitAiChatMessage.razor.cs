@@ -74,7 +74,7 @@ public partial class BitAiChatMessage : BitAiComponentBase
     /// <summary>
     /// The message to render.
     /// </summary>
-    [Parameter, EditorRequired, ResetClassBuilder] public BitAiMessage Message { get; set; } = default!;
+    [Parameter, ResetClassBuilder] public BitAiMessage? Message { get; set; }
 
     /// <summary>
     /// The buttons of the app appended to the actions of the message, given the message: after copy, regenerate and
@@ -150,7 +150,7 @@ public partial class BitAiChatMessage : BitAiComponentBase
 
         // A user message offers its edit, and the newest reply its follow-ups, only while the session is free, so they hear
         // the session start and end its turns.
-        var session = Message.Role.IsUser || (Message.Role.IsAssistant && Latest) ? Session : null;
+        var session = Message is not null && (Message.Role.IsUser || (Message.Role.IsAssistant && Latest)) ? Session : null;
 
         if (ReferenceEquals(_subscribedSession, session) is false)
         {
@@ -167,6 +167,9 @@ public partial class BitAiChatMessage : BitAiComponentBase
 
         _toolCallStatuses.Clear();
         _subscribed = Message;
+
+        if (_subscribed is null) return;
+
         _subscribed.Changed += OnMessageChanged;
         _subscribed.PartChanged += OnPartChanged;
     }
@@ -189,18 +192,18 @@ public partial class BitAiChatMessage : BitAiComponentBase
     // stream open after the reply - and only where picking one goes somewhere; null when there are none to show. Read
     // once per render, since the transport's thread may take them away in the meantime.
     private IReadOnlyList<string>? _FollowUps => Latest
-                                                 && Message.Role.IsAssistant
-                                                 && Message.IsBusy is false
+                                                 && Message is { IsBusy: false } message
+                                                 && message.Role.IsAssistant
                                                  && Session is not { IsGenerating: true }
                                                  && (OnFollowUp.HasDelegate || Session is not null)
-                                                 && Message.FollowUps is { Count: > 0 } followUps
+                                                 && message.FollowUps is { Count: > 0 } followUps
                                                  ? followUps
                                                  : null;
 
     // The sources a reply cites are listed under it, unless one of its parts lists them already.
     private bool _ShowSourceList => Options.ShowSourceList
-                                    && Message.Citations.Count > 0
-                                    && Message.Parts.Any(p => p is BitAiSourcesPart) is false;
+                                    && Message is { Citations.Count: > 0 } message
+                                    && message.Parts.Any(p => p is BitAiSourcesPart) is false;
 
     // The glyph is not one of the core font's, so it is drawn from this package's own subset (see BitAiIconClasses),
     // and the button is handed the same classes while the app's own stay the same.
@@ -236,7 +239,9 @@ public partial class BitAiChatMessage : BitAiComponentBase
 
             _toolCallStatuses[call] = status;
 
-            if (Options.ToolCallDisplay is not null || IsAwaitingDecision() != _awaitingDecision)
+            // Read off the message the change came from rather than the Message parameter, which the renderer's thread
+            // may set to another message, or to none, while the transport's runs this.
+            if (Options.ToolCallDisplay is not null || IsAwaitingDecision(message) != _awaitingDecision)
             {
                 RequestRender();
             }
@@ -258,11 +263,11 @@ public partial class BitAiChatMessage : BitAiComponentBase
     // tool calls the options hide (BitAiUiOptions.ToolCallDisplay). A reasoning part, a code block, a tool call shown, an
     // image and the rest draw something of their own from the start, and so does an agent run, which shows its own
     // progress.
-    private bool IsAwaitingContent()
+    private bool IsAwaitingContent(BitAiMessage message)
     {
-        if (Message.IsBusy is false || Message.Run is not null) return false;
+        if (message.IsBusy is false || message.Run is not null) return false;
 
-        foreach (var part in Message.Parts)
+        foreach (var part in message.Parts)
         {
             if (part is BitAiToolCallPart call)
             {
@@ -284,11 +289,11 @@ public partial class BitAiChatMessage : BitAiComponentBase
     // Whether a tool call of the reply waits for the user's decision. The reply is still being generated then, but it
     // waits on its reader rather than on the model, so it is not drawn busy: a screen reader holding back the content of
     // a busy message would never announce the question it asks.
-    private bool IsAwaitingDecision()
+    private static bool IsAwaitingDecision(BitAiMessage message)
     {
-        if (Message.IsBusy is false) return false;
+        if (message.IsBusy is false) return false;
 
-        foreach (var part in Message.Parts)
+        foreach (var part in message.Parts)
         {
             if (part is BitAiToolCallPart { Status: BitAiToolCallStatus.AwaitingApproval }) return true;
         }
@@ -312,11 +317,11 @@ public partial class BitAiChatMessage : BitAiComponentBase
     }
 
     private Task OnFeedbackRecorded(BitAiFeedbackKind feedback) =>
-        OnFeedback.HasDelegate ? OnFeedback.InvokeAsync(new BitAiMessageFeedback(Message, feedback)) : Task.CompletedTask;
+        OnFeedback.HasDelegate && Message is not null ? OnFeedback.InvokeAsync(new BitAiMessageFeedback(Message, feedback)) : Task.CompletedTask;
 
     private void StartEdit()
     {
-        if (Disabled || Session is { IsGenerating: true }) return;
+        if (Disabled || Message is null || Session is { IsGenerating: true }) return;
 
         _draft = Message.GetText();
         _editing = true;
@@ -342,7 +347,7 @@ public partial class BitAiChatMessage : BitAiComponentBase
     {
         var text = _draft?.Trim() ?? string.Empty;
 
-        if (Disabled || Session is not { IsGenerating: false } session) return;
+        if (Disabled || Message is null || Session is not { IsGenerating: false } session) return;
         if (text.Length == 0 && Message.Attachments.Count == 0) return;
 
         _editing = false;

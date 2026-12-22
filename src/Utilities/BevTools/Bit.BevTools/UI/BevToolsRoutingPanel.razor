@@ -1,6 +1,9 @@
 ﻿@namespace Bit.BevTools
 @inherits BevToolsTab
 
+@* Outside a panel there is no session to show (see BevToolsTab.SetParametersAsync). *@
+@if (Host is null) { return; }
+
 <div class="bev-toolbar">
     <input type="text" aria-label="Filter routes" placeholder="Filter routes (template, page, policy)…" @bind:get="Query" @bind:set="OnQuery" @bind:event="oninput" />
     <span class="bev-muted bev-nowrap">@_visibleRoutes.Count / @_snapshot.Routes.Count routes</span>

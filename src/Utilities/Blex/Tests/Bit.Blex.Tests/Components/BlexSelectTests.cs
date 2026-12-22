@@ -130,4 +130,42 @@ public class BlexSelectTests : BunitContext
 
         Assert.AreEqual(1, renders);
     }
+
+    [TestMethod]
+    public void Without_a_store_or_a_selector_it_renders_nothing()
+    {
+        var store = new CounterStore();
+
+        var noStore = Render<BlexSelect<int>>(p => p
+            .Add(x => x.Selector, () => store.Count)
+            .Add(x => x.ChildContent, value => $"<b>{value}</b>"));
+        var noSelector = Render<BlexSelect<int>>(p => p
+            .Add(x => x.Store, store)
+            .Add(x => x.ChildContent, value => $"<b>{value}</b>"));
+
+        noStore.MarkupMatches(string.Empty);
+        noSelector.MarkupMatches(string.Empty);
+
+        store.Increment();
+        noSelector.MarkupMatches(string.Empty);
+    }
+
+    [TestMethod]
+    public void Losing_the_store_detaches_from_it_and_renders_nothing()
+    {
+        var store = new CounterStore();
+        var renders = 0;
+
+        var cut = Render<BlexSelect<int>>(p => p
+            .Add(x => x.Store, store)
+            .Add(x => x.Selector, () => store.Count)
+            .Add(x => x.ChildContent, (RenderFragment<int>)(_ => _ => renders++)));
+
+        cut.Render(p => p.Add(x => x.Store, null));
+        var rendersWithoutStore = renders;
+        store.Increment();
+
+        Assert.AreEqual(rendersWithoutStore, renders);
+        cut.MarkupMatches(string.Empty);
+    }
 }

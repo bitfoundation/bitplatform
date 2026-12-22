@@ -378,6 +378,7 @@
     {
         if (_api is null || _api.Files.Count == 0) return;
         await using var stream = await _api.OpenReadStreamAsync(_api.Files[^1]);
+        if (stream is null) { _apiStreamLength = "null"; return; }
         using var memory = new MemoryStream();
         await stream.CopyToAsync(memory);
         _apiStreamLength = memory.Length.ToString(CultureInfo.InvariantCulture);

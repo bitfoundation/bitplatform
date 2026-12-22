@@ -186,7 +186,7 @@
         <li><strong>1920 on the long edge</strong> covers a full-width hero on most screens; product thumbnails and avatars want far less.</li>
         <li><strong>WebP at 0.8</strong> is typically 25 to 35% smaller than JPEG at similar quality. Where this browser cannot write it, the format list above simply does not offer it - the list is the capability probe's answer.</li>
         <li><strong>Re-encoding can grow a file.</strong> A small or already heavily compressed upload may come out larger; the table says so in red rather than claiming a saving. A real pipeline would keep the original in that case.</li>
-        <li><strong>Decode smaller to begin with.</strong> <code>BmageDecodeOptions.MaxSize</code> lets a decoder that can do it cheaply - the browser's, or the JPEG decoder's DCT scaling - hand back a smaller image straight away, which saves memory and time on a 48 megapixel photo; the pipeline's <code>MaxSize</code> still makes the result exact.</li>
+        <li><strong>Decode smaller to begin with.</strong> <code>BmageDecodeOptions.MaxSize</code> lets the browser's decoders hand back a smaller image straight away, which saves memory and time on a 48 megapixel photo; the managed decoders ignore it, and the pipeline's <code>MaxSize</code> makes the result exact either way. Options you pass replace the configured limits, so set their <code>Limits</code> too.</li>
         <li><strong>Check before decoding on a server.</strong> <code>BmageImageProcessor.Identify</code> reads the dimensions from the header, so an oversized upload is refused before a byte of pixels is allocated - see <a href="/headless">the headless API</a>.</li>
     </ul>
 </div>
@@ -233,6 +233,7 @@
             {
                 FileName = file.Name,
                 MaxSize  = new Size(maxEdge, maxEdge),   // a hint: decode smaller where that is cheap
+                Limits   = options.Limits,               // the injected BmageOptions: these options replace them
             });
             using var processed = await pipeline.ExecuteAsync(source);
 

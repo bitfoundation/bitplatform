@@ -13,7 +13,7 @@ namespace Bit.BlazorUI.Tests.Components.Inputs.Dropdown;
 /// dropdown bound to a Guid? (ids are rarely nullable while the property a dropdown is bound to often is) works as a
 /// BitDropdownItem&lt;Guid?&gt; would, the values of other items are read the way the NameSelectors read them, the
 /// NameSelectors still decide how such items are read when they are given, and a dropdown of options of another TValue
-/// (which never reach it) fails before it does anything instead of rendering without a single option.
+/// (which never reach it) renders without a single option and reports the misuse instead of throwing.
 /// </summary>
 [TestClass]
 public class BitDropdownItemValueTypeTests : BunitTestContext
@@ -334,47 +334,63 @@ public class BitDropdownItemValueTypeTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitDropdownShouldThrowForOptionsOfAnotherTValue()
+    public void BitDropdownShouldRenderEmptyAndReportOptionsOfAnotherTValue()
     {
         Context.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        var log = TestMisuseLog.AddTo(Services);
 
         // An option reaches the dropdown through a cascade typed by its own TValue, so one of another TValue never
-        // registers with it at all - not even an option of the underlying type of a nullable TValue.
-        var exception = Assert.ThrowsExactly<InvalidOperationException>(() =>
-            RenderComponent<BitDropdown<BitDropdownOption<Guid>, Guid?>>());
+        // registers with it at all - not even an option of the underlying type of a nullable TValue. The dropdown renders
+        // without it, as a select with no options, and says why.
+        var component = RenderComponent<BitDropdown<BitDropdownOption<Guid>, Guid?>>(parameters =>
+        {
+            parameters.AddChildContent<BitDropdownOption<Guid>>(o => o.Add(p => p.Text, "One").Add(p => p.Value, _oneId));
+        });
 
-        StringAssert.Contains(exception.Message, "BitDropdownOption<Guid?>");
+        Assert.IsNotNull(component.Find(".bit-drp"));
+        Assert.IsEmpty(component.FindAll(".bit-drp-itm"));
+        Assert.HasCount(1, log.Warnings);
+        StringAssert.Contains(log.Warnings[0], "BitDropdownOption<Guid?>");
+
+        // The misuse is reported once, not on every render.
+        component.Render();
+
+        Assert.HasCount(1, log.Warnings);
     }
 
     [TestMethod]
-    public void BitDropdownShouldThrowForOptionsOfAnotherTValueWhateverTheNameSelectors()
+    public void BitDropdownShouldRenderEmptyForOptionsOfAnotherTValueWhateverTheNameSelectors()
     {
         Context.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        var log = TestMisuseLog.AddTo(Services);
 
         // NameSelectors say how items are read; they cannot make an option of another TValue reach the dropdown.
-        Assert.ThrowsExactly<InvalidOperationException>(() =>
-            RenderComponent<BitDropdown<BitDropdownOption<Guid>, Guid?>>(parameters =>
-            {
-                parameters.Add(p => p.NameSelectors, new());
-            }));
+        var component = RenderComponent<BitDropdown<BitDropdownOption<Guid>, Guid?>>(parameters =>
+        {
+            parameters.Add(p => p.NameSelectors, new());
+        });
+
+        Assert.IsEmpty(component.FindAll(".bit-drp-itm"));
+        Assert.HasCount(1, log.Warnings);
     }
 
     [TestMethod]
-    public void BitDropdownShouldRefuseOptionsOfAnotherTValueBeforeApplyingItsDefaultValues()
+    public void BitDropdownShouldNotThrowForOptionsOfAnotherTValueWithDefaultValues()
     {
         Context.JSInterop.Mode = JSRuntimeMode.Loose;
 
-        var changes = new List<IEnumerable<Guid?>?>();
+        var log = TestMisuseLog.AddTo(Services);
 
-        Assert.ThrowsExactly<InvalidOperationException>(() =>
-            RenderComponent<BitDropdown<BitDropdownOption<Guid>, Guid?>>(parameters =>
-            {
-                parameters.Add(p => p.MultiSelect, true);
-                parameters.Add(p => p.DefaultValues, new Guid?[] { _oneId });
-                parameters.Add(p => p.ValuesChanged, (IEnumerable<Guid?>? values) => changes.Add(values));
-            }));
+        var component = RenderComponent<BitDropdown<BitDropdownOption<Guid>, Guid?>>(parameters =>
+        {
+            parameters.Add(p => p.MultiSelect, true);
+            parameters.Add(p => p.DefaultValues, new Guid?[] { _oneId });
+        });
 
-        Assert.IsEmpty(changes);
+        Assert.IsNotNull(component.Find(".bit-drp"));
+        Assert.HasCount(1, log.Warnings);
     }
 
     [TestMethod]

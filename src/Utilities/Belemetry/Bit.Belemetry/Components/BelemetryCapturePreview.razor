@@ -8,6 +8,12 @@
     bit-belemetry-preview-* class to style it by. Every value is rendered as text.
 *@
 
+@if (Capture is null)
+{
+    @* Nothing to preview without a capture. *@
+    return;
+}
+
 <section class="bit-belemetry-preview" aria-labelledby="@_titleId">
     @if (Capture.Succeeded is false)
     {
@@ -142,8 +148,8 @@
 
     [Inject] private IBelemetryDiagnostics Diagnostics { get; set; } = default!;
 
-    /// <summary>The capture to preview.</summary>
-    [Parameter, EditorRequired] public BelemetryDiagnosticCapture Capture { get; set; } = default!;
+    /// <summary>The capture to preview. Without one the component renders nothing.</summary>
+    [Parameter] public BelemetryDiagnosticCapture? Capture { get; set; }
 
     /// <summary>
     /// Whether confirming downloads the bundle in the browser (<see cref="IBelemetryDiagnostics.DownloadAsync"/>).
@@ -181,7 +187,7 @@
     {
         if (ReferenceEquals(_bound, Capture)) return;
         _bound = Capture;
-        _description = Capture.Succeeded ? Capture.Description : null;
+        _description = Capture is { Succeeded: true } capture ? capture.Description : null;
         _status = null;
     }
 
@@ -189,16 +195,18 @@
 
     private void Toggle(BelemetryBundleSections section, bool include)
     {
-        if (include) Capture.IncludeSection(section);
-        else Capture.ExcludeSection(section);
+        if (include) Capture?.IncludeSection(section);
+        else Capture?.ExcludeSection(section);
     }
 
-    private void Exclude(BelemetryDiagnosticEvent e) => Capture.ExcludeEvent(e);
+    private void Exclude(BelemetryDiagnosticEvent e) => Capture?.ExcludeEvent(e);
 
-    private void ApplyDescription() => Capture.SetDescription(_description);
+    private void ApplyDescription() => Capture?.SetDescription(_description);
 
     private async Task ConfirmAsync()
     {
+        if (Capture is null) return;
+
         _busy = true;
         try
         {

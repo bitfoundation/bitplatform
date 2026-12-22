@@ -101,7 +101,7 @@ public class McpToolTests
         Assert.Contains("**MinZoom** : `double` = `0.2`", reference);
         Assert.Contains("**AriaLabel** : `string` = `\"Flow diagram\"`", reference);
         Assert.Contains("**HistoryEnabled** : `bool` = `false`", reference);
-        Assert.Contains("**Nodes** : `List<BlowNode>` = `[]` **(required)**", reference);
+        Assert.Contains("**Nodes** : `List<BlowNode>` = `[]`", reference);
         Assert.DoesNotContain("[truncated", reference, "The canvas's reference is the longest answer, and has to arrive whole.");
     }
 

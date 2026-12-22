@@ -580,9 +580,17 @@ public static class BlazorUISearchIndex
                     $"{type.Description} {string.Join(' ', type.Members.Select(m => m.Name))}".Trim(), string.Empty));
             }
 
-            foreach (var example in component.Examples)
+            // A multi-API component's tabs carry the same sections in another API (BitDropdown's Item, Option
+            // and Custom), and the call a hit names is keyed on the section's title alone, which answers with
+            // every tab's version of it. So such a section is one entry, read off its first tab: one per tab
+            // was the same hit and snippet three times over, pushing other hits out.
+            var multiApi = BlazorUIMarkdown.IsMultiApi(component.Examples);
+            var examples = multiApi ? component.Examples.DistinctBy(e => e.Title, StringComparer.Ordinal) : component.Examples;
+            var allTabs = multiApi ? $"{string.Join(", ", component.Examples.Select(e => e.Tab).Distinct())} tabs" : null;
+
+            foreach (var example in examples)
             {
-                entries.Add(new Entry("Example", $"{component.Name} · {example.Title}", example.Tab,
+                entries.Add(new Entry("Example", $"{component.Name} · {example.Title}", allTabs ?? example.Tab,
                     $"GetBitBlazorUIComponentExamples(name: \"{component.Name}\", example: \"{example.Title}\")",
                     example.Prose ?? string.Empty, string.Empty));
             }

@@ -179,8 +179,20 @@ public class McpControllerTests
         var text = _mcp.LookupBelemetryConventions("web_vital");
 
         StringAssert.Contains(text, "browser.web_vital");
-        StringAssert.Contains(text, "(CLAUDE.md contracts)");
+        StringAssert.Contains(text, "(wire contracts)");
         StringAssert.Contains(text, "BelemetrySemanticConventions.WebVitalName");
+    }
+
+    [TestMethod]
+    public void Conventions_NameNoInternalFileInATitle()
+    {
+        // The contracts' tables were labelled after the file that holds them, so a hit read "Semantic conventions
+        // emitted by the browser (CLAUDE.md contracts)" - a name that is no page or package a caller can open.
+        var hits = _mcp.SearchBelemetry("semantic conventions emitted by the browser", 50);
+
+        Assert.IsTrue(hits.Any(hit => hit.Kind == "convention"));
+        Assert.IsFalse(hits.Any(hit => hit.Title.Contains("CLAUDE", StringComparison.OrdinalIgnoreCase)), string.Join(" | ", hits.Select(hit => hit.Title)));
+        Assert.IsFalse(_mcp.LookupBelemetryConventions(null).Contains("CLAUDE", StringComparison.OrdinalIgnoreCase));
     }
 
     [TestMethod]

@@ -1,6 +1,9 @@
 ﻿@namespace Bit.Borm
 @inherits BormInputBase
 
+@* Without a context there is no field to show (see BormInputBase.SetParametersAsync). *@
+@if (Context is null) { return; }
+
 <label class="bit-borm-checkbox" for="@Context.ElementId">
     @* The splat comes first on purpose: Blazor applies duplicate attributes in source order and the
        last one wins, so anything the renderer sets below overrides what the schema supplied. That is

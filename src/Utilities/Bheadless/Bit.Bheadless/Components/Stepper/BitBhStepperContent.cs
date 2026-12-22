@@ -7,7 +7,7 @@ namespace Bit.Bheadless;
 public class BitBhStepperContent : BitBhStepperStepPartBase
 {
     /// <summary>The step (0-based).</summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public int Index { get; set; }
 
     /// <summary>Removes the content while its step isn't current (default: kept, hidden, so its state survives).</summary>

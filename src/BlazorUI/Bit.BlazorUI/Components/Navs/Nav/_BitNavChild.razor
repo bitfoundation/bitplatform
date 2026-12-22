@@ -1,6 +1,17 @@
 ﻿@namespace Bit.BlazorUI
 @typeparam TItem
 
+@{
+    // What this render leaves the keyboard to focus, read once it is in the DOM: reset ahead of everything, so a
+    // render that draws nothing registers nothing either.
+    _rendersHeader = false;
+    _rendersContainer = false;
+
+    // A child its nav renders, never a component of its own: written without its nav or its item there is nothing
+    // to draw, so it renders nothing rather than throw.
+    if (Nav is null || Item is null) return;
+}
+
 <li role="listitem" style="@Nav.GetStyle(Item)" class="@Nav.GetClass(Item)" @attributes="Nav.GetItemMarkerAttributes(Item)">
     @{
         var template = Nav.GetTemplate(Item);
@@ -110,9 +121,6 @@
         var rel = url.HasValue() ? BitNewTabUtils.AddNoOpener(Nav.GetRel(Item), target) : null;
         var newTabHint = href.HasValue() ? BitNewTabUtils.GetHint(target, Nav.NewTabHint, Nav.NoNewTabHint) : null;
         var hint = BitNewTabUtils.PlaceHint(newTabHint, ariaLabel, null, string.Empty);
-        // What this render leaves the keyboard to focus, read once it is in the DOM.
-        _rendersHeader = false;
-        _rendersContainer = false;
     }
 
     @if (isGroupHeader)

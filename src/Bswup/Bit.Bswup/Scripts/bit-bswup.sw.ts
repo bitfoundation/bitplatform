@@ -1,4 +1,4 @@
-(self as any)['bit-bswup.sw version'] = '11.2.0-pre-04';
+(self as any)['bit-bswup.sw version'] = '11.2.0';
 
 // This file (and bit-bswup.sw-cleanup.ts) is a classic service-worker script loaded via
 // importScripts - not an ES module - and is compiled against the "WebWorker" lib (see
@@ -1025,7 +1025,8 @@ async function serveAssetCore(e: any, req: Request, asset: any, start: string) {
     // version's. The cached copy only answers when the network does not - a failed connection or a
     // gateway status (isServerUnavailableStatus), as for serveServerDocument - as any copy left from
     // another version does (lastResort).
-    if (asset.reqUrl && reqMatchesAsset && requestsOtherVersion(req, asset)) {
+    const version = asset.reqUrl && reqMatchesAsset ? requestedVersion(req, asset) : 'own';
+    if (version === 'other') {
         const response = await tryFetch(req);
         if (response && !isServerUnavailableStatus((response as any).status)) {
             diagFetch('+++ serveAsset ended - the request names another version, served from the network:', start, asset, req.url);
@@ -1092,6 +1093,14 @@ async function serveAssetCore(e: any, req: Request, asset: any, start: string) {
             return await lastResort(bitBswupCache, req, asset);
         }
 
+        // The page's request carrying dotnet.js's `v` is not a request for this version, so its
+        // answer (unverified: integrity is off or the request is ranged) is not written under
+        // this version's key - during a deployment overlap it can be another version's bytes.
+        if (version === 'loader' && healRequest === req) {
+            diagFetch('+++ serveAsset ended - active-mode cache miss for a request with the loader\'s v, served from the network without caching:', start, asset);
+            return response;
+        }
+
         lazyFill(e, bitBswupCache, cacheUrl, response, asset, healRequest);
 
         diagFetch('+++ serveAsset ended - active-mode cache miss, lazily (re)caching asset:', start, asset);
@@ -1118,6 +1127,7 @@ async function serveAssetCore(e: any, req: Request, asset: any, start: string) {
         }
     }
     let response = await tryFetch(request);
+    let answered = request;
 
     // The versioned request carries a `?v=` buster and, with enableCacheControl, no-store
     // headers - either of which a fussy proxy or an offline-ish network can reject while the
@@ -1132,10 +1142,18 @@ async function serveAssetCore(e: any, req: Request, asset: any, start: string) {
     if (!response && asset.reqUrl && request !== req && reqMatchesAsset && !(request as any).integrity) {
         diagFetch('*** serveAsset - versioned request failed, retrying with the plain request:', start, asset);
         response = await tryFetch(req);
+        answered = req;
     }
 
     if (!response) {
         return await lastResort(bitBswupCache, req, asset);
+    }
+
+    // As on the active-mode path above: the page's request carrying dotnet.js's `v` (a ranged
+    // one, or the retry) does not fetch this version.
+    if (version === 'loader' && answered === req) {
+        diagFetch('+++ serveAsset ended - served a request with the loader\'s v from the network without caching:', start, asset);
+        return response;
     }
 
     lazyFill(e, bitBswupCache, cacheUrl, response, asset, request);
@@ -1145,40 +1163,87 @@ async function serveAssetCore(e: any, req: Request, asset: any, start: string) {
     return response;
 }
 
-// Whether the request's `v` query parameter is the content hash of a version of the asset other
-// than the one its SRI hash names. BitAssetVersion writes `sha256-<base64url>`, asp-append-version
-// the bare base64url SHA-256 and createNewAssetRequest the asset's own hash base64url-normalized;
-// padding, the base64 or base64url alphabet and a `+` decoded to a space all compare alike. Only a
-// value shaped like a digest of the asset's algorithm is compared - a bare one is a SHA-256 - so a
-// `v` an app writes for its own reasons (`?v=2`), or an asset without an SRI hash, keeps the cache.
-function requestsOtherVersion(req: Request, asset: any) {
+// Which version of the asset the request's `v` query parameter names: 'other' when it is the
+// content hash of a version other than the one the asset's SRI hash names. BitAssetVersion writes
+// `sha256-<base64url>`, asp-append-version the bare base64url SHA-256 and createNewAssetRequest the
+// asset's own hash base64url-normalized; padding, the base64 or base64url alphabet and a `+`
+// decoded to a space all compare alike. Only a value shaped like a digest of the asset's algorithm
+// is compared - a bare one is a SHA-256 - so a `v` an app writes for its own reasons (`?v=2`), or an
+// asset without an SRI hash, is 'own' and keeps the cache.
+// 'loader' when the `v` is dotnet.js's, passed on by dotnet.js: it imports dotnet.native.js and
+// dotnet.runtime.js with the query of the URL it was loaded from, and a dotnet.js this worker
+// answered was loaded from its versioned request, whose `v` is dotnet.js's own hash
+// (createNewAssetRequest). That `v` names no version of the module, so the cached copy answers -
+// but only when the request's referrer is that dotnet.js with that same query, which establishes
+// that dotnet.js supplied it. The same `v` written by anything else (server markup, a page whose
+// referrer policy hides the importing module) still names a version: a new deployment can give a
+// file the content, and so the hash, of another one. So does any other asset's hash.
+function requestedVersion(req: Request, asset: any): 'own' | 'other' | 'loader' {
     const sri = SRI_HASH.exec(String(asset.hash || ''));
-    if (!sri) return false;
+    if (!sri) return 'own';
 
-    let v: string | null;
+    let url: URL;
     try {
-        v = new URL(req.url).searchParams.get('v');
+        url = new URL(req.url);
     } catch {
-        return false;
+        return 'own';
     }
-    if (!v) return false;
+    const v = url.searchParams.get('v');
+    if (!v) return 'own';
 
     const prefixed = /^sha(256|384|512)-(.+)$/.exec(v);
-    if (prefixed ? prefixed[1] !== sri[1] : sri[1] !== '256') return false;
+    if (prefixed ? prefixed[1] !== sri[1] : sri[1] !== '256') return 'own';
 
-    // The padding is trimmed by a scan, not /=+$/: `v` comes from the URL, and that regex backtracks
-    // quadratically over a long run of '=' that does not end the value.
-    const normalize = (digest: string) => {
-        let end = digest.length;
-        while (end > 0 && digest.charCodeAt(end - 1) === 61 /* '=' */) end--;
-        return digest.slice(0, end).replace(/[+ ]/g, '-').replace(/\//g, '_');
-    };
-    const requested = normalize(prefixed ? prefixed[2] : v);
-    const cached = normalize(sri[2]);
+    const requested = normalizeDigest(prefixed ? prefixed[2] : v);
+    const cached = normalizeDigest(sri[2]);
 
-    if (!/^[A-Za-z0-9_-]+$/.test(requested) || requested.length !== cached.length) return false;
+    if (!/^[A-Za-z0-9_-]+$/.test(requested) || requested.length !== cached.length) return 'own';
 
-    return requested !== cached;
+    if (requested === cached) return 'own';
+
+    return JS_MODULE_PATH.test(url.pathname) && importedByLoader(req, url, `${sri[1]}-${requested}`) ? 'loader' : 'other';
+}
+
+// Whether the request comes from a dotnet.js of the manifest whose hash is `hash`
+// (`<bits>-<normalizeDigest>`), with the query of the URL that dotnet.js was loaded from.
+function importedByLoader(req: Request, url: URL, hash: string) {
+    let referrer: URL;
+    try {
+        referrer = new URL(req.referrer);
+    } catch {
+        return false; // no referrer ('' under a no-referrer policy) or 'about:client'
+    }
+    return referrer.search === url.search && loaderHashes().get(referrer.origin + referrer.pathname) === hash;
+}
+
+// The padding is trimmed by a scan, not /=+$/: `v` comes from the URL, and that regex backtracks
+// quadratically over a long run of '=' that does not end the value.
+function normalizeDigest(digest: string) {
+    let end = digest.length;
+    while (end > 0 && digest.charCodeAt(end - 1) === 61 /* '=' */) end--;
+    return digest.slice(0, end).replace(/[+ ]/g, '-').replace(/\//g, '_');
+}
+
+// The pathname of a JS module, and of the dotnet.js loader - `dotnet.js` or its fingerprinted
+// `dotnet.<fingerprint>.js`, not dotnet.native.js, dotnet.runtime.js or dotnet.boot.js.
+const JS_MODULE_PATH = /\.m?js$/i;
+const DOTNET_LOADER_PATH = /\/dotnet(\.(?!(native|runtime|boot)\.js$)[A-Za-z0-9]+)?\.js$/i;
+
+// The SRI hash, as `<bits>-<normalizeDigest>`, of each dotnet.js loader of the manifest by its URL
+// (origin and pathname). Built on the first request that needs it rather than at module
+// evaluation, where SRI_HASH is not yet initialized.
+let LOADER_HASHES: Map<string, string> | undefined;
+function loaderHashes() {
+    if (LOADER_HASHES) return LOADER_HASHES;
+    LOADER_HASHES = new Map<string, string>();
+    for (const asset of UNIQUE_ASSETS) {
+        if (!asset.reqUrl) continue;
+        const url = new URL(asset.reqUrl);
+        if (!DOTNET_LOADER_PATH.test(url.pathname)) continue;
+        const sri = SRI_HASH.exec(String(asset.hash || ''));
+        if (sri) LOADER_HASHES.set(url.origin + url.pathname, `${sri[1]}-${normalizeDigest(sri[2])}`);
+    }
+    return LOADER_HASHES;
 }
 
 // Writes a fetched response into the cache in the background while the page consumes it.

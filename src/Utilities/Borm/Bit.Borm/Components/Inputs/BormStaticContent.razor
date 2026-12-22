@@ -1,6 +1,9 @@
 ﻿@namespace Bit.Borm
 @inherits BormInputBase
 
+@* Without a context there is no field to show (see BormInputBase.SetParametersAsync). *@
+@if (Context is null) { return; }
+
 @* Presentational only: no input, no value, no validation. A long form reads as a set of titled
    sections rather than one undifferentiated column, without the host page having to interleave its
    own markup with the generated fields.

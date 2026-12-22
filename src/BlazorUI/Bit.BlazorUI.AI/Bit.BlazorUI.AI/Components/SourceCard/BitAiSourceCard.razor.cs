@@ -58,8 +58,8 @@ public partial class BitAiSourceCard : BitAiComponentBase
     /// <summary>
     /// The source to render.
     /// </summary>
-    [Parameter, EditorRequired]
-    public BitAiCitationSource Source { get; set; } = default!;
+    [Parameter]
+    public BitAiCitationSource? Source { get; set; }
 
     /// <summary>
     /// Custom CSS styles for different parts of the source card.

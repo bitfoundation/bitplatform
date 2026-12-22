@@ -228,7 +228,9 @@ public partial class BitPdfRangeViewerTests
                 Assert.IsFalse(print.IsCompleted, "Print must still await the held canvas paint.");
             }, TimeSpan.FromSeconds(5));
             handler.Problem = "changed";
-            await Assert.ThrowsAsync<IOException>(() => component.InvokeAsync(async () => { await component.Instance.GetBytesAsync(); }));
+            byte[]? copy = [];
+            await component.InvokeAsync(async () => { copy = await component.Instance.GetBytesAsync(); });
+            Assert.IsNull(copy);
             await print.WaitAsync(TimeSpan.FromSeconds(3));
             Assert.AreEqual(0, component.Instance.SearchMatchCount);
             Assert.AreEqual(0, component.Instance.SearchMatchIndex);

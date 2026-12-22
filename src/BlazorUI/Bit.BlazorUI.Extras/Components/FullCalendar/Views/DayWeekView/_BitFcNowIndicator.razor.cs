@@ -8,7 +8,7 @@ namespace Bit.BlazorUI;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public partial class _BitFcNowIndicator
 {
-    [CascadingParameter] public BitFullCalendarState State { get; set; } = default!;
+    [CascadingParameter] public BitFullCalendarState? State { get; set; }
 
     private double _offsetHours;
     private Timer? _timer;
@@ -16,6 +16,10 @@ public partial class _BitFcNowIndicator
 
     protected override void OnInitialized()
     {
+        // Without the calendar's state there is no clock to follow, so no timer is started.
+        if (State is null)
+            return;
+
         UpdatePosition();
 
         // Align the first tick to the next clock-minute boundary so the "now" marker doesn't lag
@@ -46,6 +50,9 @@ public partial class _BitFcNowIndicator
 
     private void UpdatePosition()
     {
+        if (State is null)
+            return;
+
         // Measured from the grid's first rendered hour, so a grid that starts at 08:00 puts the
         // marker where the clock time actually falls instead of an hour-height per skipped hour off.
         _offsetHours = BitFullCalendarHelpers.GetCurrentTimeLineOffsetHours(State.VisibleStartHour, State.Now);

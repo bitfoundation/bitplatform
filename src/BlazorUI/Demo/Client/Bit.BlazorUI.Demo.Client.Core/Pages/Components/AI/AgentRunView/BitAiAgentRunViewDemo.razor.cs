@@ -18,7 +18,7 @@ public partial class BitAiAgentRunViewDemo
             Name = "ClockInterval",
             Type = "TimeSpan",
             DefaultValue = "TimeSpan.FromSeconds(1)",
-            Description = "How often the elapsed time is refreshed while the run is active. The clock starts with the run and stops the moment it ends (completed, failed or cancelled), so a finished run costs nothing to keep on screen; a new interval takes effect at once, also while the run goes on. Each tick is one coalesced render of the view.",
+            Description = "How often the elapsed time is refreshed while the run is active. The clock starts with the run and stops the moment it ends (completed, failed or cancelled), so a finished run costs nothing to keep on screen; a new interval takes effect at once, also while the run goes on. Each tick is one coalesced render of the view. Zero, a negative interval or Timeout.InfiniteTimeSpan turns the clock off - the elapsed time then moves only as the run changes - and an interval shorter than a millisecond is kept as one.",
         },
         new()
         {

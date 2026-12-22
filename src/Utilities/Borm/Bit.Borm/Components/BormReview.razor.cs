@@ -4,8 +4,8 @@ namespace Bit.Borm;
 
 public partial class BormReview
 {
-    /// <summary>The form whose answers are shown.</summary>
-    [Parameter, EditorRequired] public BormState State { get; set; } = default!;
+    /// <summary>The form whose answers are shown. Without it the review renders nothing.</summary>
+    [Parameter] public BormState? State { get; set; }
 
     /// <summary>A step to leave out — the one the review itself sits on.</summary>
     [Parameter] public BormStep? ExcludeStep { get; set; }
@@ -21,4 +21,7 @@ public partial class BormReview
     /// view moves to it (and focus with it) by itself; set this to do something else.
     /// </summary>
     [Parameter] public EventCallback<int> OnEdit { get; set; }
+
+    // The form the render helpers read. They are only reached from the markup, which renders nothing without a State.
+    private BormState Form => State!;
 }

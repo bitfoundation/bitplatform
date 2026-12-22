@@ -104,7 +104,7 @@ public partial class BitAiContextMeter : BitAiComponentBase
     /// <param name="conversation">The conversation.</param>
     /// <returns>
     /// The tokens the next request will carry and the window size, either of which is <see langword="null"/> when the
-    /// conversation does not report it.
+    /// conversation does not report it - both of them without a conversation.
     /// </returns>
     /// <remarks>
     /// The right figure is the latest assistant message's prompt plus its output, because the next request sends the
@@ -114,7 +114,8 @@ public partial class BitAiContextMeter : BitAiComponentBase
     /// </remarks>
     public static (long? Used, long? Window) Measure(BitAiConversation conversation)
     {
-        ArgumentNullException.ThrowIfNull(conversation);
+        // No conversation reports nothing, as one with no messages does.
+        if (conversation is null) return (null, null);
 
         long? used = null;
         long? window = null;

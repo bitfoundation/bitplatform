@@ -35,7 +35,7 @@
 <DemoNotes TryIt="TryIt" HowItWorks="HowItWorks" />
 
 @code {
-    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter] public string Title { get; set; } = string.Empty;
     [Parameter] public string? Summary { get; set; }
     [Parameter] public RenderFragment? Toolbar { get; set; }
     [Parameter] public RenderFragment? Footer { get; set; }

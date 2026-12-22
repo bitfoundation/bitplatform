@@ -172,6 +172,24 @@ public class BitAiTextPartViewTests : BitAiTestBase
         Assert.HasCount(1, component.FindComponents<BitAiCitationMarker>());
     }
 
+    // An offset before the text starts - from a transport, or a conversation saved with one - addresses nothing in it: the
+    // citation is left to the source list, and the rest are woven in as ever.
+    [TestMethod]
+    public void ACitationEndingBeforeTheTextStartsIsLeftToTheSourceList()
+    {
+        var message = new BitAiMessage(BitAiRole.Assistant);
+        var part = message.AddPart(new BitAiTextPart("The sky is blue. Grass is green."));
+        message.AddCitation(new BitAiCitation("c1", new BitAiCitationSource("s1", "Before")) { PartId = part.PartId, StartIndex = -5, EndIndex = -1 });
+        message.AddCitation(new BitAiCitation("c2", new BitAiCitationSource("s2", "Sky")) { PartId = part.PartId, StartIndex = 0, EndIndex = 16 });
+
+        var component = RenderComponent<BitAiTextPartView>(p => p.Add(c => c.Part, part).Add(c => c.Message, message));
+
+        var marker = component.FindComponent<BitAiCitationMarker>();
+        Assert.HasCount(1, component.FindComponents<BitAiCitationMarker>());
+        Assert.AreEqual("Sky", marker.Instance.Citation.Source.Title);
+        StringAssert.StartsWith(component.Find(".bit-aimdv-par").TextContent, "The sky is blue.");
+    }
+
     [TestMethod]
     public void TheTextFollowsThePartAsItGrows()
     {
@@ -198,9 +216,9 @@ public class BitAiTextPartViewTests : BitAiTestBase
     {
         [Parameter] public BitAiUiOptions Options { get; set; } = BitAiUiOptions.Default;
 
-        [Parameter] public BitAiTextPart Part { get; set; } = default!;
+        [Parameter] public BitAiTextPart? Part { get; set; }
 
-        [Parameter] public BitAiMessage Message { get; set; } = default!;
+        [Parameter] public BitAiMessage? Message { get; set; }
 
         protected override void BuildRenderTree(RenderTreeBuilder builder)
         {

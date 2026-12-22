@@ -5358,6 +5358,11 @@ public class BitTagsInputTests : BunitTestContext
         await com.Instance.AddTagsAsync(["apple", null!, "banana"]);
 
         CollectionAssert.AreEqual(new[] { "apple", "banana" }, com.FindAll(".bit-tgi-ttx").Select(t => t.TextContent.Trim()).ToArray());
+
+        // A null list is no tags at all: the call does nothing rather than throw.
+        await com.Instance.AddTagsAsync(null!);
+
+        CollectionAssert.AreEqual(new[] { "apple", "banana" }, com.FindAll(".bit-tgi-ttx").Select(t => t.TextContent.Trim()).ToArray());
     }
 
     [TestMethod]

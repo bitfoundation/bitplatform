@@ -1,6 +1,13 @@
 ﻿@namespace Bit.BlazorUI
 @inherits BitAiComponentBase
 
+@* Without a call there is nothing to show: the component renders nothing rather than throw (see "A component
+   never throws" in src/BlazorUI/CLAUDE.md). *@
+@if (Call is null)
+{
+    return;
+}
+
 @* A group named by the question it asks, so the three buttons are announced as the answers to it. The role comes
    ahead of the splatted attributes, so a role the page passes itself is kept rather than replaced by this one. *@
 <div @ref="RootElement"

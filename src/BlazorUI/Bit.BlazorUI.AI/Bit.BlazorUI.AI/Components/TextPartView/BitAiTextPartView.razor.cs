@@ -40,9 +40,10 @@ public partial class BitAiTextPartView : BitAiComponentBase
     [Parameter, ResetClassBuilder] public BitAiTextPartViewClassStyles? Classes { get; set; }
 
     /// <summary>
-    /// The message the part belongs to, whose citations the markers of the text resolve against.
+    /// The message the part belongs to, whose citations the markers of the text resolve against. Without one the text
+    /// is shown with no citation markers.
     /// </summary>
-    [Parameter, EditorRequired] public BitAiMessage Message { get; set; } = default!;
+    [Parameter] public BitAiMessage? Message { get; set; }
 
     /// <summary>
     /// The callback for when the user activates an inline citation marker.
@@ -52,7 +53,7 @@ public partial class BitAiTextPartView : BitAiComponentBase
     /// <summary>
     /// The part to render.
     /// </summary>
-    [Parameter, EditorRequired] public BitAiTextPart Part { get; set; } = default!;
+    [Parameter] public BitAiTextPart? Part { get; set; }
 
     /// <summary>
     /// Custom CSS styles for different parts of the text part view.
@@ -86,18 +87,20 @@ public partial class BitAiTextPartView : BitAiComponentBase
         // (the view reused for another one, whose version may well be the same number) and the inline citations turned on
         // or off change it too.
         var weave = Options.InlineCitations;
-        if (ReferenceEquals(_sourcePart, Part) is false
-            || ReferenceEquals(_sourceMessage, Message) is false
-            || _sourceVersion != Part.Version
-            || _citationCount != Message.Citations.Count
-            || _sourceWoven != weave)
+        var citationCount = Message?.Citations.Count ?? 0;
+        if (Part is not null
+            && (ReferenceEquals(_sourcePart, Part) is false
+                || ReferenceEquals(_sourceMessage, Message) is false
+                || _sourceVersion != Part.Version
+                || _citationCount != citationCount
+                || _sourceWoven != weave))
         {
             _sourcePart = Part;
             _sourceMessage = Message;
             _sourceVersion = Part.Version;
-            _citationCount = Message.Citations.Count;
+            _citationCount = citationCount;
             _sourceWoven = weave;
-            _source = weave ? WithCitationMarkers(Part, Message) : Part.Text;
+            _source = weave && Message is not null ? WithCitationMarkers(Part, Message) : Part.Text;
         }
 
         base.OnParametersSet();
@@ -110,7 +113,9 @@ public partial class BitAiTextPartView : BitAiComponentBase
     /// </summary>
     /// <remarks>
     /// Spans that reach past the text received so far are skipped: during streaming they will be
-    /// valid a moment later, and inserting them early would place a marker in the wrong sentence.
+    /// valid a moment later, and inserting them early would place a marker in the wrong sentence. A span ending
+    /// before the text starts (a negative offset, from a transport or a saved conversation) is never valid, and is
+    /// left to the source list.
     /// </remarks>
     private static string WithCitationMarkers(BitAiTextPart part, BitAiMessage message)
     {
@@ -118,7 +123,7 @@ public partial class BitAiTextPartView : BitAiComponentBase
 
         var anchored = message.Citations
             .Where(c => c.IsAnchored && (c.PartId is null || c.PartId == part.PartId))
-            .Where(c => c.EndIndex is { } end && end <= text.Length)
+            .Where(c => c.EndIndex is { } end && end >= 0 && end <= text.Length)
             .Where(c => IsInsideCode(text, c.EndIndex!.Value) is false)
             // From the end of the text back, so an insertion never moves an offset still to come; and the markers of one
             // offset from the highest number down, since each is inserted in front of the one before it, which leaves

@@ -465,9 +465,17 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
     /// The Skip of the next provider request is the number of the loaded items, so it grows along with what
     /// is pushed in here.
     /// </remarks>
-    public async Task AppendItemsAsync(IEnumerable<TItem> items)
+    // A page may call it from anywhere - a timer, a hub's handler - so what it changes and renders runs on the
+    // renderer's dispatcher; called from it (an event handler of the page), it runs inline.
+    public Task AppendItemsAsync(IEnumerable<TItem> items) => InvokeAsync(() => AppendItemsCoreAsync(items));
+
+    private async Task AppendItemsCoreAsync(IEnumerable<TItem> items)
     {
-        ArgumentNullException.ThrowIfNull(items);
+        if (items is null)
+        {
+            BitDiagnostics.ReportMisuse(_services, GetType(), $"{nameof(AppendItemsAsync)} was given no items; the list is left as it is.");
+            return;
+        }
 
         _items.AddRange(items);
 
@@ -499,9 +507,16 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
     /// The Skip of the next provider request is the number of the loaded items, so it grows along with what
     /// is pushed in here.
     /// </remarks>
-    public async Task PrependItemsAsync(IEnumerable<TItem> items)
+    // On the renderer's dispatcher, as AppendItemsAsync.
+    public Task PrependItemsAsync(IEnumerable<TItem> items) => InvokeAsync(() => PrependItemsCoreAsync(items));
+
+    private async Task PrependItemsCoreAsync(IEnumerable<TItem> items)
     {
-        ArgumentNullException.ThrowIfNull(items);
+        if (items is null)
+        {
+            BitDiagnostics.ReportMisuse(_services, GetType(), $"{nameof(PrependItemsAsync)} was given no items; the list is left as it is.");
+            return;
+        }
 
         await PrepareScrollAsync();
 
@@ -533,9 +548,16 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
     /// The Skip of the next provider request is the number of the loaded items, so a set that is shorter (or
     /// longer) than what was loaded moves the paging window along with it.
     /// </remarks>
-    public async Task SetItemsAsync(IEnumerable<TItem> items)
+    // On the renderer's dispatcher, as AppendItemsAsync.
+    public Task SetItemsAsync(IEnumerable<TItem> items) => InvokeAsync(() => SetItemsCoreAsync(items));
+
+    private async Task SetItemsCoreAsync(IEnumerable<TItem> items)
     {
-        ArgumentNullException.ThrowIfNull(items);
+        if (items is null)
+        {
+            BitDiagnostics.ReportMisuse(_services, GetType(), $"{nameof(SetItemsAsync)} was given no items; the list is left as it is.");
+            return;
+        }
 
         // Everything the list held is being replaced, so a page that is still on its way would land on top of
         // a set it knows nothing about.

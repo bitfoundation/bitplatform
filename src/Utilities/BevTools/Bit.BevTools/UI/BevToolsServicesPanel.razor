@@ -2,6 +2,9 @@
 @inherits BevToolsTab
 @using Microsoft.Extensions.DependencyInjection
 
+@* Outside a panel there is no session to show (see BevToolsTab.SetParametersAsync). *@
+@if (Host is null) { return; }
+
 <div class="bev-split">
     <div class="bev-left" style="flex-basis:50%">
         <div class="bev-toolbar">

@@ -583,7 +583,7 @@
     {
         await _markersMap.FitBoundsToMarkers(animate: false);
         var view = await _markersMap.GetView();
-        _fitZoom = view.Zoom.ToString("F1", CultureInfo.InvariantCulture);
+        _fitZoom = view is null ? "null" : view.Zoom.ToString("F1", CultureInfo.InvariantCulture);
     }
 
     private void ReplaceMarkersParameter()
@@ -594,12 +594,22 @@
     private async Task ReadView()
     {
         var view = await _cameraMap.GetView();
+        if (view is null)
+        {
+            _readView = "null";
+            return;
+        }
         _readView = $"{Fmt(view.Center)}|{view.Zoom.ToString("F1", CultureInfo.InvariantCulture)}|{(view.Bounds.SouthWest.Latitude < view.Center.Latitude && view.Bounds.NorthEast.Latitude > view.Center.Latitude)}";
     }
 
     private async Task ProjectCenter()
     {
         var view = await _cameraMap.GetView();
+        if (view is null)
+        {
+            _projected = "null";
+            return;
+        }
         var point = await _cameraMap.Project(view.Center);
         _projected = point is { } p ? string.Create(CultureInfo.InvariantCulture, $"{p.X:F0},{p.Y:F0}") : "null";
     }

@@ -1,5 +1,11 @@
 ﻿@namespace Bit.BlazorUI
 
+@* Without the calendar's state, strings and colors there is nothing to filter (the calendar always cascades them). *@
+@if (State is null || Strings is null || ColorScheme is null)
+{
+    return;
+}
+
 <div class="bit-bfc-filter-row">
     <select class="bit-bfc-filter-select" @onchange="HandleColorChange" value="@SelectedColorValue" aria-label="@Strings.FilterByColorAriaLabel">
         <option value="">@Strings.AllColorsOption</option>

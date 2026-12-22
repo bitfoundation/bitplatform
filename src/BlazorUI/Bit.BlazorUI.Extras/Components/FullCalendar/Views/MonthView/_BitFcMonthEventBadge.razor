@@ -1,5 +1,12 @@
 ﻿@namespace Bit.BlazorUI
 
+@* Without the event it stands for, or the calendar's state, parts, strings, colors and notifier, there is nothing to
+   draw (the calendar always hands the one and cascades the others). *@
+@if (Event is null || State is null || Parts is null || Strings is null || ColorScheme is null || Notifier is null)
+{
+    return;
+}
+
 @{
     var positionClass = Position switch
     {
@@ -54,7 +61,7 @@
      draggable="@(canDrag ? "true" : "false")"
      @ondragstart="OnDragStart"
      @ondragend="OnDragEnd"
-     @onclick="() => OnSelected.InvokeAsync(Event)"
+     @onclick="OnClick"
      @onkeydown="OnKeyDown"
      @onclick:stopPropagation="true"
      @onkeydown:stopPropagation="true">

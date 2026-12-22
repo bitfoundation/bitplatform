@@ -412,10 +412,14 @@ public partial class BitErrorBoundary : ErrorBoundaryBase, IBitCascadeTarget, IB
     /// This has to be called on the renderer's synchronization context, which is where a component's own
     /// code already runs. Call <see cref="CaptureAsync(Exception)"/> from anywhere else.
     /// </remarks>
-    /// <param name="exception">The exception the boundary should show.</param>
+    /// <param name="exception">The exception the boundary should show. A null one does nothing.</param>
     public void Capture(Exception exception)
     {
-        ArgumentNullException.ThrowIfNull(exception);
+        if (exception is null)
+        {
+            BitDiagnostics.ReportMisuse(_serviceProvider, typeof(BitErrorBoundary), $"{nameof(Capture)} was given no exception; there is nothing to show.");
+            return;
+        }
 
         if (_isDisposed) return;
 
@@ -432,10 +436,14 @@ public partial class BitErrorBoundary : ErrorBoundaryBase, IBitCascadeTarget, IB
     /// <summary>
     /// <see cref="Capture(Exception)"/> from a thread that is not the renderer's.
     /// </summary>
-    /// <param name="exception">The exception the boundary should show.</param>
+    /// <param name="exception">The exception the boundary should show. A null one does nothing.</param>
     public Task CaptureAsync(Exception exception)
     {
-        ArgumentNullException.ThrowIfNull(exception);
+        if (exception is null)
+        {
+            BitDiagnostics.ReportMisuse(_serviceProvider, typeof(BitErrorBoundary), $"{nameof(CaptureAsync)} was given no exception; there is nothing to show.");
+            return Task.CompletedTask;
+        }
 
         return _isDisposed ? Task.CompletedTask : InvokeAsync(() => Capture(exception));
     }

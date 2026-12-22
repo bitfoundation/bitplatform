@@ -29,10 +29,10 @@
 </li>
 
 @code {
-    [Parameter, EditorRequired] public Tree.Node Node { get; set; } = default!;
+    [Parameter] public Tree.Node Node { get; set; } = default!;
 
     /// <summary>The node this one is a child of (the tree's invisible root for a top-level node).</summary>
-    [Parameter, EditorRequired] public Tree.Node Parent { get; set; } = default!;
+    [Parameter] public Tree.Node Parent { get; set; } = default!;
 
     [Parameter] public int Index { get; set; }
 

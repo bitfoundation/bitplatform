@@ -55,8 +55,6 @@ public record BdndApiMemberDto
     /// <summary>The value the member has on a freshly created instance, when it could be determined.</summary>
     public string? Default { get; init; }
 
-    /// <summary>True for [EditorRequired] Blazor parameters.</summary>
-    public bool Required { get; init; }
 
     public string? Summary { get; init; }
 

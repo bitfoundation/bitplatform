@@ -8,8 +8,8 @@ namespace Bit.BlazorUI;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public partial class _BitFcYearView
 {
-    [CascadingParameter] public BitFullCalendarState State { get; set; } = default!;
-    [CascadingParameter] public BitFullCalendarStrings Strings { get; set; } = default!;
+    [CascadingParameter] public BitFullCalendarState? State { get; set; }
+    [CascadingParameter] public BitFullCalendarStrings? Strings { get; set; }
     [Parameter] public List<BitFullCalendarEvent> MultiDayEvents { get; set; } = [];
     [Parameter] public List<BitFullCalendarEvent> SingleDayEvents { get; set; } = [];
 
@@ -31,7 +31,7 @@ public partial class _BitFcYearView
         {
             if (_focusedDate is { } focused && _eventDays.Contains(focused))
                 return focused;
-            if (_eventDays.Contains(State.Today))
+            if (State is not null && _eventDays.Contains(State.Today))
                 return State.Today;
             return _eventDays.Count > 0 ? _eventDays[0] : null;
         }
@@ -43,6 +43,9 @@ public partial class _BitFcYearView
         // target moves to the nearest day inside the window rather than leaving the month title inert.
         // A month they put entirely out of reach clamps into a neighbouring one, and that is where the
         // navigation stops.
+        if (State is null)
+            return;
+
         var target = State.ClampToAllowedRange(month);
         var calendar = State.Culture.DateTimeFormat.Calendar;
         if (calendar.GetYear(target) != calendar.GetYear(month) || calendar.GetMonth(target) != calendar.GetMonth(month))
@@ -66,7 +69,7 @@ public partial class _BitFcYearView
     private void OnDayKeyDown(DateTime date, KeyboardEventArgs e)
     {
         var index = _eventDays.IndexOf(date);
-        if (index < 0)
+        if (State is null || index < 0)
             return;
 
         var calendar = State.Culture.DateTimeFormat.Calendar;

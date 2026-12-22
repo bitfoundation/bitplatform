@@ -67,8 +67,8 @@ public partial class BitAiAgentStepView : BitAiComponentBase
     /// <summary>
     /// The step to render.
     /// </summary>
-    [Parameter, EditorRequired]
-    public BitAiAgentStep Step { get; set; } = default!;
+    [Parameter]
+    public BitAiAgentStep? Step { get; set; }
 
     /// <summary>
     /// Custom CSS styles for different parts of the agent step view.
@@ -112,7 +112,7 @@ public partial class BitAiAgentStepView : BitAiComponentBase
         {
             if (_subscribed is not null) _subscribed.Changed -= OnStepChanged;
             _subscribed = Step;
-            _subscribed.Changed += OnStepChanged;
+            if (_subscribed is not null) _subscribed.Changed += OnStepChanged;
             _showErrorDetail = false;
         }
 

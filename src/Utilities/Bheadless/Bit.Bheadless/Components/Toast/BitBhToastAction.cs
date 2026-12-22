@@ -26,7 +26,7 @@ public class BitBhToastAction : BitBhComponentBase
         builder.AddMultipleAttributes(10, GetFinalAttributes());
         builder.AddAttribute(20, "onclick", On<MouseEventArgs>("onclick", () => Toast?.RunActionAsync() ?? Task.CompletedTask));
         if (ChildContent is not null) builder.AddContent(30, ChildContent);
-        else builder.AddContent(31, Toast?.Item.Options.ActionLabel);
+        else builder.AddContent(31, Toast?.Item?.Options.ActionLabel);
         builder.CloseElement();
     }
 

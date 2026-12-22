@@ -56,11 +56,11 @@
     private DemoReplica? _tracked;
 
     /// <summary>The replica this panel represents.</summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public DemoReplica Replica { get; set; } = default!;
 
     /// <summary>The editing surface for this replica.</summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public RenderFragment ChildContent { get; set; } = default!;
 
     /// <summary>Extra content below the body, such as a state read-out.</summary>

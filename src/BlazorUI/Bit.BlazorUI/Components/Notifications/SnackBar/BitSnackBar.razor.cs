@@ -609,10 +609,13 @@ public partial class BitSnackBar : BitComponentBase
     /// An item that does not fit under <see cref="MaxItems"/> is dealt with by <see cref="OverflowBehavior"/>:
     /// it may be held back until a slot frees up, or dropped, in which case the returned item never reaches the
     /// screen and no <see cref="OnShow"/> is reported for it.
+    /// <br />
+    /// A null item shows nothing, and null is what comes back.
     /// </remarks>
     public async Task<BitSnackBarItem> Show(BitSnackBarItem item)
     {
-        ArgumentNullException.ThrowIfNull(item);
+        // A public method of a component is a no-op on what it cannot use, never an exception (a component never throws).
+        if (item is null) return null!;
 
         // Every read of the item list happens on the renderer's synchronization context, so a Show called from a
         // background thread (a timer, a hub callback) cannot see it half-way through a change made by a countdown.
@@ -696,7 +699,8 @@ public partial class BitSnackBar : BitComponentBase
     /// identical item, so two calls tracking work under the same title each report their own outcome. A title
     /// callback that throws does not keep the item spinning or take the outcome away: the item is settled with a
     /// fallback title - the loading title on success, the exception's message on failure - and the task's own
-    /// result or exception still comes back.
+    /// result or exception still comes back. A title callback that is null falls back the same way, and a null task
+    /// shows nothing and completes at once with the default of <typeparamref name="T"/>.
     /// </remarks>
     /// <param name="task">The work to report on.</param>
     /// <param name="loadingTitle">The title while the task is running.</param>
@@ -710,9 +714,9 @@ public partial class BitSnackBar : BitComponentBase
         Func<Exception, string> errorTitle,
         string? body = null)
     {
-        ArgumentNullException.ThrowIfNull(task);
-        ArgumentNullException.ThrowIfNull(successTitle);
-        ArgumentNullException.ThrowIfNull(errorTitle);
+        // There is no work to report on, so there is nothing to show: a component never throws. A null title callback
+        // needs no check of its own, since BuildTitle falls back from it as from one that throws.
+        if (task is null) return default!;
 
         // The loading item is left without a color: it is drawn in Info, the default the --bit-SnackBar-* color
         // variables restyle, while the outcome it settles into is an explicit Success or Error.
@@ -742,7 +746,7 @@ public partial class BitSnackBar : BitComponentBase
         return result;
 
         // The callbacks are the caller's code, run in the middle of reporting an outcome that has already happened:
-        // one that throws must neither leave the item spinning for good nor replace that outcome with its own.
+        // one that throws (or is null) must neither leave the item spinning for good nor replace that outcome with its own.
         static string BuildTitle(Func<string> build, string fallback)
         {
             try
@@ -776,7 +780,8 @@ public partial class BitSnackBar : BitComponentBase
         Func<Exception, string> errorTitle,
         string? body = null)
     {
-        ArgumentNullException.ThrowIfNull(task);
+        // A null task is no work to report on, so the call shows nothing (a component never throws).
+        if (task is null) return Task.CompletedTask;
 
         return Track(AsResultTask(task), loadingTitle, _ => successTitle, errorTitle, body);
 

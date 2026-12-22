@@ -41,7 +41,7 @@ internal sealed class BitBhVirtualizer<TItem> : ComponentBase, IAsyncDisposable
     [Inject] private IJSRuntime JSRuntime { get; set; } = default!;
 
     /// <summary>The items.</summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public IReadOnlyList<TItem> Items { get; set; } = [];
 
     /// <summary>The height (px) assumed for an item until it has rendered and been measured.</summary>
@@ -57,7 +57,7 @@ internal sealed class BitBhVirtualizer<TItem> : ComponentBase, IAsyncDisposable
     public string SpacerElement { get; set; } = "div";
 
     /// <summary>Renders an item: one element per item, the runtime measures them in order.</summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public RenderFragment<BitBhIndexed<TItem>> ItemContent { get; set; } = default!;
 
     private BitBhInterop Interop => _interop ??= BitBhInterop.Resolve(Services, JSRuntime);

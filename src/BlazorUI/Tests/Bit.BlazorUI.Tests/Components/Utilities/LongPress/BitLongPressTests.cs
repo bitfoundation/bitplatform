@@ -157,6 +157,20 @@ public class BitLongPressTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitLongPressShouldNotThrowWhenItsScriptFailsToSetUp()
+    {
+        Context.JSInterop.SetupVoid(Setup, _ => true).SetException(new JSException("The element is gone."));
+        Context.JSInterop.SetupVoid(Dispose);
+
+        // The failure is tried again on the next render rather than thrown out of this one.
+        var component = RenderComponent<BitLongPress>();
+
+        component.Render();
+
+        Assert.HasCount(2, Setups());
+    }
+
+    [TestMethod]
     public void BitLongPressShouldSetUpItsScriptAgainAfterAFailedSetup()
     {
         Context.JSInterop.SetupVoid(Setup, _ => true).SetException(new JSDisconnectedException("Disconnected"));

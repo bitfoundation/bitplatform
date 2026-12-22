@@ -1,7 +1,10 @@
 name: CI Bsqlite
 
-# Build, ADO.NET/EF Core/storage tests, MCP server tests and the JavaScript that needs no browser. The browser suite
-# lives in ci.bsqlite.e2e.yml and runs on demand only.
+# Build, ADO.NET/EF Core/storage tests, MCP server tests, the JavaScript that needs no browser and a relinked browser
+# publish. The browser suite lives in ci.bsqlite.e2e.yml and runs on demand only.
+#
+# The relinked publish needs the wasm-tools workload, so it runs in a job of its own beside the build, tests and pack.
+# The last job, build Bit.Bsqlite, passes only when both do: it is the one check a pull request waits on.
 
 on:
   workflow_dispatch:
@@ -23,9 +26,9 @@ concurrency:
 jobs:
 
   # Its `if:` skips the job on Release/Prerelease/Version PRs.
-  build-Bsqlite:
+  test-Bsqlite:
     if: startsWith(github.event.pull_request.title, 'Prerelease') != true && startsWith(github.event.pull_request.title, 'Release') != true && startsWith(github.event.pull_request.title, 'Version') != true
-    name: build Bit.Bsqlite
+    name: test Bit.Bsqlite
     runs-on: ubuntu-26.04
 
     steps:
@@ -48,7 +51,7 @@ jobs:
     # Node runs the TypeScript build, so it has to be there before the first build.
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
-        node-version: 24
+        node-version: 26
 
     - name: dotnet workload restore
       run:  cd src/Utilities/Bsqlite && dotnet workload restore
@@ -78,4 +81,52 @@ jobs:
         for project in Bit.Bsqlite Bit.Bsqlite.Testing; do
           dotnet build src/Utilities/Bsqlite/$project/$project.csproj -c Release -p:GeneratePackageOnBuild=false -p:WarningLevel=0 -p:RunCodeAnalysis=false
           dotnet pack src/Utilities/Bsqlite/$project/$project.csproj --output ./packages --configuration Release
+        done
+
+  # A browser app that gets SQLitePCLRaw's native SQLite through a package and relinks its runtime: its publish fails
+  # if the bundle reaches the browser build.
+  browser-build-Bsqlite:
+    if: startsWith(github.event.pull_request.title, 'Prerelease') != true && startsWith(github.event.pull_request.title, 'Release') != true && startsWith(github.event.pull_request.title, 'Version') != true
+    name: Bit.Bsqlite browser build
+    runs-on: ubuntu-26.04
+
+    steps:
+
+    - name: Checkout source code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+          persist-credentials: false
+
+    - name: Setup .NET 11.0
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        global-json-file: src/global.json
+
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 26
+
+    - name: Install wasm-tools
+      run: cd src && dotnet workload install wasm-tools
+
+    - name: dotnet publish (no native SQLite in a relinked browser build)
+      run: dotnet publish src/Utilities/Bsqlite/Tests/Bit.Bsqlite.Tests.BrowserBuild/Bit.Bsqlite.Tests.BrowserBuild.csproj -c Release
+
+  build-Bsqlite:
+    if: ${{ !cancelled() && startsWith(github.event.pull_request.title, 'Prerelease') != true && startsWith(github.event.pull_request.title, 'Release') != true && startsWith(github.event.pull_request.title, 'Version') != true }}
+    name: build Bit.Bsqlite
+    needs: [test-Bsqlite, browser-build-Bsqlite]
+    runs-on: ubuntu-26.04
+
+    steps:
+
+    - name: Check the other jobs
+      env:
+        RESULTS: ${{ join(needs.*.result, ' ') }}
+      run: |
+        for result in $RESULTS; do
+          if [ "$result" != success ]; then
+            echo "A job of this run ended $result: $RESULTS"
+            exit 1
+          fi
         done

@@ -30,14 +30,16 @@ public class BitFocusOnInvalidSubmit : ComponentBase, IDisposable
     private bool _validationRequested;
     private bool _focusPending;
     private bool _disposed;
+    private bool _hasReportedMissingEditContext;
 
 
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
+    [Inject] private IServiceProvider _serviceProvider { get; set; } = default!;
 
     /// <summary>
-    /// The EditContext of the form the component sits in, cascaded by the <c>EditForm</c>. The component requires one: it
-    /// throws an <see cref="InvalidOperationException"/> when rendered outside a form.
+    /// The EditContext of the form the component sits in, cascaded by the <c>EditForm</c>. The component needs one to do
+    /// anything: rendered outside a form it renders nothing, and reports the misuse through the app's logging.
     /// </summary>
     [CascadingParameter] public EditContext? EditContext { get; set; }
 
@@ -47,7 +49,19 @@ public class BitFocusOnInvalidSubmit : ComponentBase, IDisposable
     {
         if (EditContext is null)
         {
-            throw new InvalidOperationException($"{nameof(BitFocusOnInvalidSubmit)} requires a cascading parameter of type {nameof(EditContext)}. For example, you can use {nameof(BitFocusOnInvalidSubmit)} inside an EditForm.");
+            // Outside a form there is no submit to follow: the component lets go of any form it followed before and
+            // renders nothing, rather than throw (a component never throws), and tells the developer once.
+            Untrack();
+
+            if (_hasReportedMissingEditContext is false)
+            {
+                _hasReportedMissingEditContext = true;
+
+                BitDiagnostics.ReportMisuse(_serviceProvider, typeof(BitFocusOnInvalidSubmit),
+                    $"{nameof(BitFocusOnInvalidSubmit)} needs a cascading parameter of type {nameof(EditContext)}, so outside one it does nothing. Put it inside an EditForm.");
+            }
+
+            return;
         }
 
         if (ReferenceEquals(EditContext, _editContext)) return;
@@ -63,6 +77,9 @@ public class BitFocusOnInvalidSubmit : ComponentBase, IDisposable
 
     protected override void BuildRenderTree(RenderTreeBuilder builder)
     {
+        // Outside a form there is no form for the marker to find.
+        if (_editContext is null) return;
+
         // Hidden, so it takes no place in the layout of the form - a grid or a flex row of fields included - and only
         // tells the script which form to look in.
         builder.OpenElement(0, "span");
@@ -86,6 +103,7 @@ public class BitFocusOnInvalidSubmit : ComponentBase, IDisposable
         }
         catch (JSDisconnectedException) { } // the circuit is gone (e.g. the user navigated away), there is nothing to focus
         catch (TaskCanceledException) { } // the same, while the call was on its way
+        catch (JSException) { } // a marker taken out of the page meanwhile has no form left to focus a field of
     }
 
 
