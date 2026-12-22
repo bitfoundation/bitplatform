@@ -159,20 +159,24 @@ public sealed class BitAiRendererRegistry
         _structured[schemaName] = renderer;
     }
 
+    // The lookups are asked about what a message carries as it renders, so a name or a kind that is not there - one a
+    // part built by hand left out - finds nothing rather than throwing out of the render.
+
     /// <summary>Finds a part renderer.</summary>
     /// <param name="kind">The part kind.</param>
     /// <returns>The renderer, or <see langword="null"/> to use the built-in one.</returns>
-    public BitAiMessagePartRenderer? FindPart(string kind) => _parts.GetValueOrDefault(kind);
+    public BitAiMessagePartRenderer? FindPart(string kind) => kind is null ? null : _parts.GetValueOrDefault(kind);
 
     /// <summary>Finds a tool renderer.</summary>
     /// <param name="toolName">The tool name.</param>
     /// <returns>The renderer, or <see langword="null"/> to use the built-in one.</returns>
-    public BitAiToolCallRenderer? FindTool(string toolName) => _tools.GetValueOrDefault(toolName);
+    public BitAiToolCallRenderer? FindTool(string toolName) => toolName is null ? null : _tools.GetValueOrDefault(toolName);
 
     /// <summary>Finds an artifact renderer.</summary>
     /// <param name="kind">The artifact kind.</param>
     /// <returns>The renderer, or <see langword="null"/> to use the built-in one.</returns>
-    public BitAiArtifactRenderer? FindArtifact(BitAiArtifactKind kind) => _artifacts.GetValueOrDefault(kind.Value);
+    public BitAiArtifactRenderer? FindArtifact(BitAiArtifactKind kind) =>
+        kind.Value is null ? null : _artifacts.GetValueOrDefault(kind.Value);
 
     /// <summary>Finds a structured-data renderer.</summary>
     /// <param name="schemaName">The schema name.</param>

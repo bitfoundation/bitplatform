@@ -8,9 +8,9 @@ namespace Bit.BlazorUI;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public partial class _BitFcDayBackgroundLabels
 {
-    [CascadingParameter] public BitFullCalendarState State { get; set; } = default!;
-    [CascadingParameter] internal BitFullCalendarColorScheme ColorScheme { get; set; } = default!;
-    [CascadingParameter] internal BitFcParts Parts { get; set; } = default!;
+    [CascadingParameter] public BitFullCalendarState? State { get; set; }
+    [CascadingParameter] internal BitFullCalendarColorScheme? ColorScheme { get; set; }
+    [CascadingParameter] internal BitFcParts? Parts { get; set; }
 
     /// <summary>The day whose header the labels sit in.</summary>
     [Parameter] public DateTime Day { get; set; }
@@ -23,5 +23,5 @@ public partial class _BitFcDayBackgroundLabels
     private List<BitFullCalendarEvent> _events = [];
 
     protected override void OnParametersSet()
-        => _events = Events.Count == 0 ? [] : State.GetWholeDayBackground(Day).Where(e => string.IsNullOrWhiteSpace(e.Title) is false).ToList();
+        => _events = Events.Count == 0 || State is null ? [] : State.GetWholeDayBackground(Day).Where(e => string.IsNullOrWhiteSpace(e.Title) is false).ToList();
 }

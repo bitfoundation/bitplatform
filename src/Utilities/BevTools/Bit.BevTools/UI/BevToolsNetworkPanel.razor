@@ -1,6 +1,9 @@
 ﻿@namespace Bit.BevTools
 @inherits BevToolsTab
 
+@* Outside a panel there is no session to show (see BevToolsTab.SetParametersAsync). *@
+@if (Host is null) { return; }
+
 @if (Ui.GetQuery("network-view") == "ws")
 {
     <div class="bev-split" style="flex-direction:column"><BevToolsTrafficView /></div>

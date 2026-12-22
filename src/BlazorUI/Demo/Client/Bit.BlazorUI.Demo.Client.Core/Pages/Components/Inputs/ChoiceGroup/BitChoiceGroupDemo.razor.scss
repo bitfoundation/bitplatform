@@ -31,7 +31,7 @@
     }
 
     .custom-class {
-        color: dodgerblue;
+        color: #0d5aa7;
         margin-inline: 16px;
         text-shadow: dodgerblue 0 0 8px;
     }
@@ -39,7 +39,7 @@
     // Kept in sync with the <style> block the LabelTemplate samples ship, so the rendered demo
     // actually shows the styling the copyable code claims.
     .custom-label {
-        color: red;
+        color: #c00000;
         font-size: 18px;
         font-weight: bold;
     }
@@ -101,7 +101,7 @@
         }
 
         &.selected {
-            color: #C66;
+            color: #B33;
 
             .custom-circle {
                 border-top: rem2(10px) solid #C66;

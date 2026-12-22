@@ -28,6 +28,7 @@ public partial class BitAiDataTable : BitAiComponentBase
     private bool _showAll;
     // The value the table was last built from: it is built again only when Rows is another element.
     private BitAiBuiltFrom _builtFrom;
+    private bool _unreadableReported;
 
 
 
@@ -35,6 +36,7 @@ public partial class BitAiDataTable : BitAiComponentBase
     private BitAiScrollBoxReport _scrollBox;
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
+    [Inject] private IServiceProvider _services { get; set; } = default!;
 
 
 
@@ -68,7 +70,7 @@ public partial class BitAiDataTable : BitAiComponentBase
     /// The JSON array of objects to render. Anything but an array renders an empty table, and an item of the array that
     /// is not an object renders an empty row.
     /// </summary>
-    [Parameter, EditorRequired] public JsonElement Rows { get; set; }
+    [Parameter] public JsonElement Rows { get; set; }
 
     /// <summary>
     /// Custom CSS styles for different parts of the data table.
@@ -105,7 +107,24 @@ public partial class BitAiDataTable : BitAiComponentBase
     {
         CascadingParameters?.UpdateParameters(this);
 
-        if (_builtFrom.Matches(Rows) is false) Build();
+        try
+        {
+            if (_builtFrom.Matches(Rows) is false) Build();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Rows of a document disposed of already cannot be read: the table is an empty one rather than an exception
+            // out of the render of the page, and the developer is told once.
+            Clear();
+
+            if (_unreadableReported is false)
+            {
+                _unreadableReported = true;
+                BitDiagnostics.ReportMisuse(_services, GetType(),
+                    "The Rows element belongs to a JsonDocument that has been disposed of. Pass an element that outlives " +
+                    "the render, such as one cloned with JsonElement.Clone().");
+            }
+        }
 
         var rowLook = (Styles?.Row, Classes?.Row, Styles?.Cell, Classes?.Cell);
         if (rowLook != _rowLook)
@@ -199,6 +218,18 @@ public partial class BitAiDataTable : BitAiComponentBase
         foreach (var row in rows) row.Cells = null;
     }
 
+    // An empty table, built from nothing.
+    private void Clear()
+    {
+        _builtFrom = default;
+        _rows.Clear();
+        _nextRows.Clear();
+        _columns.Clear();
+        _nextColumns.Clear();
+        _columnNames.Clear();
+        _headers = [];
+    }
+
     private static string[] KeysOf(JsonElement row)
     {
         if (row.ValueKind is not JsonValueKind.Object) return [];
@@ -222,17 +253,25 @@ public partial class BitAiDataTable : BitAiComponentBase
 
     private static string Cell(JsonElement row, string column)
     {
-        if (row.ValueKind is not JsonValueKind.Object) return string.Empty;
-        if (row.TryGetProperty(column, out var value) is false) return string.Empty;
-
-        return value.ValueKind switch
+        try
         {
-            JsonValueKind.String => value.GetString() ?? string.Empty,
-            JsonValueKind.Null or JsonValueKind.Undefined => string.Empty,
-            JsonValueKind.Object or JsonValueKind.Array => value.GetRawText(),
-            // A number or a boolean as the JSON it was written as: JsonElement.ToString() spells true as "True".
-            _ => value.GetRawText(),
-        };
+            if (row.ValueKind is not JsonValueKind.Object) return string.Empty;
+            if (row.TryGetProperty(column, out var value) is false) return string.Empty;
+
+            return value.ValueKind switch
+            {
+                JsonValueKind.String => value.GetString() ?? string.Empty,
+                JsonValueKind.Null or JsonValueKind.Undefined => string.Empty,
+                JsonValueKind.Object or JsonValueKind.Array => value.GetRawText(),
+                // A number or a boolean as the JSON it was written as: JsonElement.ToString() spells true as "True".
+                _ => value.GetRawText(),
+            };
+        }
+        catch (ObjectDisposedException)
+        {
+            // The document of the rows was disposed of after the table was built from it: its cells are empty.
+            return string.Empty;
+        }
     }
 
 

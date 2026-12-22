@@ -1163,9 +1163,14 @@ public class BitBasicListTests : BunitTestContext
         // A disabled button would drop the keyboard focus it holds, so a busy one is only marked busy.
         Assert.IsFalse(button.HasAttribute("disabled"));
         Assert.AreEqual("true", button.GetAttribute("aria-busy"));
-        Assert.AreEqual("Loading...", button.TextContent.Trim());
-        // The status says the page is loading, so the button keeps its own name rather than saying it again.
-        Assert.AreEqual("Load more", button.GetAttribute("aria-label"));
+        // The status says the page is loading, so the button keeps its own name rather than saying it again: a hidden
+        // copy of LoadMoreText, never an aria-label, which would leave the label it shows out of its name.
+        Assert.IsFalse(button.HasAttribute("aria-label"));
+        var shown = button.QuerySelector(".bit-bsl-lmt > span:not(.bit-bsl-spn):not(.bit-bsl-lmh)")!;
+        Assert.AreEqual("Loading...", shown.TextContent.Trim());
+        Assert.AreEqual("true", shown.GetAttribute("aria-hidden"));
+        Assert.AreEqual("Load more", button.QuerySelector(".bit-bsl-lmh")!.TextContent.Trim());
+        Assert.IsFalse(button.QuerySelector(".bit-bsl-lmh")!.HasAttribute("aria-hidden"));
         Assert.AreEqual("status", component.Find(".bit-bsl-sts").GetAttribute("role"));
         Assert.AreEqual("Loading...", component.Find(".bit-bsl-sts").TextContent.Trim());
         Assert.AreEqual(1, component.FindAll(".bit-bsl-sts .bit-bsl-stt").Count);

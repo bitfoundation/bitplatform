@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using AngleSharp.Dom;
 using Bunit;
 using Microsoft.AspNetCore.Components;
@@ -963,5 +964,27 @@ public class BitAiFormTests : BitAiTestBase
         {
             StringAssert.Contains(style, expected);
         }
+    }
+
+    [TestMethod]
+    public void TheJsonOfASubmitShouldSurviveTheAppTakingTheDefinitionAwayInOnSubmit()
+    {
+        var gate = new TaskCompletionSource();
+        JsonElement? json = null;
+
+        var form = RenderComponent<BitAiForm>(p => p
+            .Add(c => c.Definition, new BitAiFormDefinition { Fields = [new BitAiFormField("name")] })
+            .Add(c => c.OnSubmit, async _ => await gate.Task)
+            .Add(c => c.OnSubmitJson, j => json = j));
+
+        form.Find("input").Change("Ada");
+        Submit(form).Click();
+
+        // The app hides the form once its async OnSubmit is done: the parent re-renders it with no definition before the
+        // form's handler goes on to OnSubmitJson, which still describes what was submitted.
+        form.Render(p => p.Add(c => c.Definition, (BitAiFormDefinition?)null));
+        form.InvokeAsync(gate.SetResult);
+
+        form.WaitForAssertion(() => Assert.AreEqual("Ada", json?.GetProperty("name").GetString()));
     }
 }

@@ -34,7 +34,7 @@ public class BitHeaderE2ETests : E2ETestBase
         ("PrimaryForeground", "pfg", "--bit-clr-fg-pri", "--bit-clr-bg-pri"),
         ("SecondaryForeground", "sfg", "--bit-clr-fg-sec", "--bit-clr-bg-pri"),
         ("TertiaryForeground", "tfg", "--bit-clr-fg-ter", "--bit-clr-bg-pri"),
-        ("PrimaryBorder", "pbr", "--bit-clr-brd-pri", "--bit-clr-fg-pri"),
+        ("PrimaryBorder", "pbr", "--bit-clr-brd-pri", "--bit-clr-bg-pri"),
         ("SecondaryBorder", "sbr", "--bit-clr-brd-sec", "--bit-clr-fg-pri"),
         ("TertiaryBorder", "tbr", "--bit-clr-brd-ter", "--bit-clr-fg-pri"),
     ];

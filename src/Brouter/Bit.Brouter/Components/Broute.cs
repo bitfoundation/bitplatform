@@ -7,14 +7,15 @@ namespace Bit.Brouter;
 /// <summary>
 /// Declares a single route inside a <see cref="Brouter"/>.
 /// </summary>
-public class Broute : ComponentBase, IDisposable
+public partial class Broute : ComponentBase, IDisposable
 {
     /// <summary>
     /// The route path to match. Supports literal segments, parameter segments, constraints and wildcards.
     /// E.g. <c>"/users/{id:int}"</c>, <c>"/files/{**path}"</c>, <c>"/posts/{slug?}"</c>.
     /// For nested (child) routes, an empty string matches the parent path exactly (index route).
+    /// A root-level route (not a <see cref="Group"/>) without a path matches nothing and renders nothing.
     /// </summary>
-    [Parameter, EditorRequired] public string Path { get; set; } = string.Empty;
+    [Parameter] public string Path { get; set; } = string.Empty;
 
     /// <summary>
     /// Marks this as a pathless <em>grouping</em> route: it contributes no URL segments and never
@@ -274,10 +275,15 @@ public class Broute : ComponentBase, IDisposable
                 "A Group route must not declare a Path: it contributes no URL segments. " +
                 "Put the path on its child routes (or remove Group).");
 
+        // A root-level route without a Path has no URL to match: it is left out of matching (never registered, no
+        // renderer), so it matches nothing and renders nothing - its children included - rather than throwing.
         if (Group is false && Parent is null && string.IsNullOrWhiteSpace(Path))
-            throw new InvalidOperationException("A root-level Route must have a non-empty Path. " +
-                "Only nested (child) routes may use an empty path to act as an index route, and " +
-                "pathless grouping requires the Group flag.");
+        {
+            Brouter.ReportMisuse("A root-level Broute without a Path matches nothing and renders nothing. " +
+                "Give it a non-empty Path; only nested (child) routes may use an empty path to act as an index route, " +
+                "and pathless grouping requires the Group flag.");
+            return;
+        }
 
         // Compute and parse the template (and build the renderer) before registering with the
         // Brouter or attaching to the Parent. If parsing throws we don't want this Route to be

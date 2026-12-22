@@ -314,7 +314,7 @@ private void ResetColumns()
 
 <BitMenuButton TItem=""BitMenuButtonOption"">
     <HeaderTemplate>
-        <div style=""font-weight: bold; color: #d13438;"">
+        <div style=""font-weight: bold; color: var(--bit-clr-pri-text);"">
             Custom Header!
         </div>
     </HeaderTemplate>
@@ -2003,7 +2003,7 @@ private BitMenuButton<BitMenuButtonOption> contextMenuButton = default!;";
     }
 
     .custom-class > button {
-        color: tomato;
+        color: #b31b00;
         border-color: tomato;
         background: transparent;
     }
@@ -2015,17 +2015,17 @@ private BitMenuButton<BitMenuButtonOption> contextMenuButton = default!;";
 
     .custom-item {
         color: peachpuff;
-        background-color: tomato;
+        background-color: #b31b00;
     }
 
 
     .custom-button {
-        color: deepskyblue;
+        color: #007196;
         background: transparent;
     }
 
     .custom-opened .custom-button {
-        color: cornflowerblue;
+        color: #2f5fc4;
     }
 
     .custom-callout {
@@ -2065,12 +2065,12 @@ private BitMenuButton<BitMenuButtonOption> contextMenuButton = default!;";
 
 <BitMenuButton Text=""Non-Sticky"" TItem=""BitMenuButtonOption"" Variant=""BitVariant.Text"">
     <BitMenuButtonOption Text=""Option A (Default)"" Key=""A"" IconName=""@BitIconName.Emoji"" Style=""color: brown"" />
-    <BitMenuButtonOption Text=""Option B (Styled)"" Key=""B"" IconName=""@BitIconName.Emoji"" Style=""color: tomato; border-color: brown; background-color: peachpuff;"" />
+    <BitMenuButtonOption Text=""Option B (Styled)"" Key=""B"" IconName=""@BitIconName.Emoji"" Style=""color: #b31b00; border-color: brown; background-color: peachpuff;"" />
     <BitMenuButtonOption Text=""Option C (Classed)"" Key=""C"" IconName=""@BitIconName.Emoji2"" Class=""custom-item"" />
 </BitMenuButton>
 <BitMenuButton Text=""Sticky"" Sticky TItem=""BitMenuButtonOption"" Variant=""BitVariant.Text"">
     <BitMenuButtonOption Text=""Option A (Default)"" Key=""A"" IconName=""@BitIconName.Emoji"" Style=""color: brown"" />
-    <BitMenuButtonOption Text=""Option B (Styled)"" Key=""B"" IconName=""@BitIconName.Emoji"" Style=""color: tomato; border-color: brown; background-color: peachpuff;"" />
+    <BitMenuButtonOption Text=""Option B (Styled)"" Key=""B"" IconName=""@BitIconName.Emoji"" Style=""color: #b31b00; border-color: brown; background-color: peachpuff;"" />
     <BitMenuButtonOption Text=""Option C (Classed)"" Key=""C"" IconName=""@BitIconName.Emoji2"" Class=""custom-item"" />
 </BitMenuButton>
 
@@ -2086,8 +2086,8 @@ private BitMenuButton<BitMenuButtonOption> contextMenuButton = default!;";
 </BitMenuButton>
 
 <BitMenuButton Text=""Styles"" TItem=""BitMenuButtonOption"" IconName=""@BitIconName.Brush""
-               Styles=""@(new() { Root = ""--button-background: tomato; background: var(--button-background); border-color: var(--button-background); border-radius: 0.25rem;"",
-                                 Opened = ""--button-background: orangered;"",
+               Styles=""@(new() { Root = ""--button-background: #ce1f00; background: var(--button-background); border-color: var(--button-background); border-radius: 0.25rem;"",
+                                 Opened = ""--button-background: #b33000;"",
                                  OperatorButton = ""background: var(--button-background);"",
                                  ItemButton = ""background: lightcoral;"",
                                  Callout = ""border-radius: 0.25rem; box-shadow: lightgray 0 0 0.5rem;"" })"">

@@ -25,12 +25,21 @@ public class BitPanelContainerTests : BunitTestContext
     private BitPanelService PanelService => Services.GetRequiredService<BitPanelService>();
 
     [TestMethod]
-    public void BitPanelContainerShouldSayWhatIsMissingWhenItHasNoServiceToRenderFor()
+    public void BitPanelContainerShouldRenderNothingAndSayWhatIsMissingWhenItHasNoServiceToRenderFor()
     {
-        var exception = Assert.ThrowsExactly<InvalidOperationException>(() => RenderComponent<BitPanelContainer>());
+        var log = TestMisuseLog.AddTo(Services);
 
-        StringAssert.Contains(exception.Message, nameof(BitPanelService));
-        StringAssert.Contains(exception.Message, "AddBitBlazorUIServices");
+        // A container with no service renders nothing, the way an empty element does, and tells the developer what
+        // is missing rather than throw.
+        var container = RenderComponent<BitPanelContainer>();
+
+        Assert.AreEqual(string.Empty, container.Markup.Trim());
+        Assert.HasCount(1, log.Warnings);
+        StringAssert.Contains(log.Warnings[0], "AddBitBlazorUIServices");
+
+        container.Render();
+
+        Assert.HasCount(1, log.Warnings);
     }
 
     [TestMethod]

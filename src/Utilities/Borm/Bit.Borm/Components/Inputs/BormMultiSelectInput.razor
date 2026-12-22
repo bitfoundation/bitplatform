@@ -2,6 +2,9 @@
 @inherits BormInputBase
 @using System.Collections
 
+@* Without a context there is no field to show (see BormInputBase.SetParametersAsync). *@
+@if (Context is null) { return; }
+
 @* See BormRadioInput: the group is named by the rendered label when one exists, and inline
    otherwise, so suppressing the visible label never leaves the group without an accessible name. *@
 @* See BormRadioInput on the tabindex: the group is what focus aims at, because no single

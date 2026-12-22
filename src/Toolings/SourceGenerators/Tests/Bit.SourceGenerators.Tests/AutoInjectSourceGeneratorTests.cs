@@ -600,4 +600,24 @@ public class AutoInjectSourceGeneratorTests
         Assert.IsNotEmpty(reasons);
         Assert.IsTrue(reasons.All(reason => reason is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged), string.Join(", ", reasons));
     }
+
+    [TestMethod]
+    public void Class_named_with_a_keyword_gets_its_constructor()
+    {
+        var run = Run("""
+            namespace TestApp.@class
+            {
+                public partial class @struct
+                {
+                    [AutoInject] private ILog log = default!;
+
+                    public ILog Log => log;
+                }
+            }
+            """).AssertSucceeded();
+
+        Assert.IsNotEmpty(run.GeneratedSources);
+        var instance = Resolve(run.Load(), "TestApp.class.struct");
+        Assert.AreEqual("log", NameOf(instance.GetType().GetProperty("Log")!.GetValue(instance)));
+    }
 }

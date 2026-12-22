@@ -16,7 +16,7 @@ public partial class _BitButtonGroupItem<[DynamicallyAccessedMembers(Dynamically
     // are navigating the roving tabindex, and to give the focus away on AutoFocus and FocusAsync.
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (ButtonGroup is not null)
+        if (ButtonGroup is not null && Item is not null)
         {
             await ButtonGroup.RegisterItemElement(Item, _element);
         }

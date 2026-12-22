@@ -5,6 +5,12 @@
    marker is a vertical rule anchored with inset-inline-start - the same axis the row's cells and
    event blocks are placed on, so it lands on the right column in both writing directions. *@
 
+@* Without the calendar's state there is no time to mark (the calendar always cascades it). *@
+@if (State is null)
+{
+    return;
+}
+
 @if (_offsetPx is { } offset)
 {
     <div class="bit-bfc-tl-now"

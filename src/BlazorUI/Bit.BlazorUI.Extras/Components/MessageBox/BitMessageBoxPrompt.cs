@@ -205,21 +205,28 @@ internal sealed class BitMessageBoxPrompt : ComponentBase, IDisposable
 
 
 
-    [Parameter, EditorRequired] public BitMessageBoxPromptState State { get; set; } = default!;
+    // Only the service renders the prompt, always with a state; one written without renders nothing rather than throwing.
+    [Parameter] public BitMessageBoxPromptState? State { get; set; }
 
     [CascadingParameter] public BitMessageBox? MessageBox { get; set; }
 
 
 
-    public void Dispose() => State.Changed -= HandleStateChanged;
+    public void Dispose()
+    {
+        if (State is not null) State.Changed -= HandleStateChanged;
+    }
 
 
 
-    protected override void OnInitialized() => State.Changed += HandleStateChanged;
+    protected override void OnInitialized()
+    {
+        if (State is not null) State.Changed += HandleStateChanged;
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (_focusPending is false || _field is null || State.Validating) return;
+        if (_focusPending is false || _field is null || State is null || State.Validating) return;
 
         _focusPending = false;
 
@@ -228,6 +235,8 @@ internal sealed class BitMessageBoxPrompt : ComponentBase, IDisposable
 
     protected override void BuildRenderTree(RenderTreeBuilder builder)
     {
+        if (State is null) return;
+
         var parameters = State.Parameters;
 
         builder.OpenElement(0, "div");
@@ -309,6 +318,8 @@ internal sealed class BitMessageBoxPrompt : ComponentBase, IDisposable
 
     private void HandleValueChanged(string? value)
     {
+        if (State is null) return;
+
         State.Value = value;
 
         if (State.Revalidate())
@@ -325,7 +336,7 @@ internal sealed class BitMessageBoxPrompt : ComponentBase, IDisposable
     // sees it.
     private async Task HandleKeyDown(KeyboardEventArgs e)
     {
-        if (e.Key != "Enter" || MessageBox is null) return;
+        if (e.Key != "Enter" || MessageBox is null || State is null) return;
 
         // A second line of defence where the event carries the composition state.
         if (e.IsComposing) return;

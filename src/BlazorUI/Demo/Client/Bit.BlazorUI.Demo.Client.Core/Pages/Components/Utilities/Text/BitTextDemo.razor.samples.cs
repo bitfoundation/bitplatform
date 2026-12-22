@@ -23,7 +23,7 @@ public partial class BitTextDemo
 <BitText Typography=""BitTypography.Caption2"">Caption2. Hello world!</BitText>
 <BitText Typography=""BitTypography.Overline"">Overline. This is overline text</BitText>
 
-<div style=""font-style:italic;font-size:1.25rem;color:tomato"">
+<div style=""font-style:italic;font-size:1.25rem;color:#ce1f00"">
     <BitText Typography=""BitTypography.Inherit"">Inherit. Takes the size, the weight and the family of the element around it.</BitText>
 </div>";
 
@@ -215,7 +215,7 @@ private readonly BitTextParams[] textParams =
 <BitText Color=""BitColor.SevereWarning"">SevereWarning</BitText>
 <BitText Color=""BitColor.Error"">Error</BitText>
 
-<div style=""background:var(--bit-clr-fg-sec);padding:1rem"">
+<div style=""background:var(--bit-clr-bg-sec);padding:1rem"">
     <BitText Color=""BitColor.PrimaryBackground"">PrimaryBackground</BitText>
     <BitText Color=""BitColor.SecondaryBackground"">SecondaryBackground</BitText>
     <BitText Color=""BitColor.TertiaryBackground"">TertiaryBackground</BitText>
@@ -237,7 +237,7 @@ private readonly BitTextParams[] textParams =
     }
 </style>
 
-<BitText Style=""color: tomato; font-weight: bold;"">Styled through Style</BitText>
+<BitText Style=""color: #ce1f00; font-weight: bold;"">Styled through Style</BitText>
 <BitText Class=""custom-class"">Classed through Class</BitText>
 
 <BitText Align=""BitTextAlign.Center""

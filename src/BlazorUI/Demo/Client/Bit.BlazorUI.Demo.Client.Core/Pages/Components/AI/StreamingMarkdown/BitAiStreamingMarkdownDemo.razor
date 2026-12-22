@@ -91,7 +91,7 @@
 
         <DemoExample Title="Markdown options" RazorCode="@example4RazorCode" CsharpCode="@example4CsharpCode" Id="example4">
             <div>
-                The parser follows <b>BitAiUiOptions.Markdown</b> (a <BitLink Href="/components/ai/markdownview#markdown-options">BitAiMarkdownOptions</BitLink>),
+                The parser follows <b>BitAiUiOptions.Markdown</b> (a <BitLink Underlined Href="/components/ai/markdownview#markdown-options">BitAiMarkdownOptions</BitLink>),
                 and is built again when a different options instance is cascaded, so the parser and the renderer always agree.
                 Chat-tuned models often write one line per sentence and mean the line breaks: <b>SoftBreaksAsHardBreaks</b> keeps
                 them (the first text). <b>HideDanglingDelimiters</b>, on by default, keeps the opening <b>**</b> of a bold run that
@@ -138,12 +138,12 @@
                 <BitAiStreamingMarkdown Text="@styleMarkdown" Class="custom-class" />
                 <br />
                 <BitAiStreamingMarkdown Text="@styleMarkdown"
-                                        Styles="@(new() { Markdown = new() { Heading = "color: tomato;", ListItem = "font-style: italic;" } })" />
+                                        Styles="@(new() { Markdown = new() { Heading = "color: #b33a1a;", ListItem = "font-style: italic;" } })" />
                 <br />
                 <BitAiStreamingMarkdown Text="@styleMarkdown"
                                         Classes="@(new() { Root = "custom-root", Markdown = new() { Heading = "custom-heading" } })" />
                 <br />
-                <div style="--bit-AiMarkdownView-heading-color: mediumseagreen; --bit-AiMarkdownView-marker-color: mediumseagreen; --bit-AiMarkdownView-line-height: 2;">
+                <div style="--bit-AiMarkdownView-heading-color: #27764a; --bit-AiMarkdownView-marker-color: mediumseagreen; --bit-AiMarkdownView-line-height: 2;">
                     <BitAiStreamingMarkdown Text="@styleMarkdown" />
                 </div>
             </div>

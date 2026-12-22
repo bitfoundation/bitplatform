@@ -44,7 +44,7 @@
             small script of the panel's own after it, which only posts the panel an Escape the page left alone; copy and
             download act on the page as it was written. An SVG is shown through an <b>img</b>,
             which never runs a script inside it. An image or an SVG follows the image policy of the options
-            (<b>BitAiUiOptions.Images</b>, a <BitLink Href="/components/ai/markdownview#image-policy">BitAiImagePolicy</BitLink>),
+            (<b>BitAiUiOptions.Images</b>, a <BitLink Underlined Href="/components/ai/markdownview#image-policy">BitAiImagePolicy</BitLink>),
             as the images of a message do: one the policy loads only on request is a button that loads it, one it blocks is
             replaced by the title of the artifact, and a source of a scheme that can run script is never loaded.
         </BitText>
@@ -62,7 +62,7 @@
         <BitText>
             Its texts - Download, Expand, Collapse, the Version label and its "Version N" items, "Load image: ..." and the
             notice of a renderer that failed - come from the strings in force (<b>BitAiStrings</b>), which a
-            <BitLink Href="/components/ai/optionsprovider">BitAiOptionsProvider</BitLink> localizes; the copy button is a
+            <BitLink Underlined Href="/components/ai/optionsprovider">BitAiOptionsProvider</BitLink> localizes; the copy button is a
             <BitLink Href="/components/ai/copybutton">BitAiCopyButton</BitLink>.
         </BitText>
     </NotesTemplate>
@@ -99,7 +99,7 @@
             <div>
                 A <b>Json</b> artifact is shown as a collapsible tree. A <b>Table</b> written as CSV - or TSV, when its
                 <b>Language</b> is <b>tsv</b> - is shown as a table whose first row is the header, quoted fields and all; one
-                written as a JSON array of objects becomes a <BitLink Href="/components/ai/datatable">BitAiDataTable</BitLink>.
+                written as a JSON array of objects becomes a <BitLink Underlined Href="/components/ai/datatable">BitAiDataTable</BitLink>.
                 Each downloads in its own format.
             </div>
             <br />
@@ -118,7 +118,7 @@
                 address it has no text to copy or download, so those two buttons are off. An <b>Svg</b> written as markup is shown
                 as an image too, so a script inside it never runs (the badge below carries one), and downloads as an .svg file.
                 Both follow the image policy of the options in force (<b>BitAiUiOptions.Images</b>, set here for a panel through a
-                <BitLink Href="/components/ai/optionsprovider">BitAiOptionsProvider</BitLink>), as the images of a message do:
+                <BitLink Underlined Href="/components/ai/optionsprovider">BitAiOptionsProvider</BitLink>), as the images of a message do:
                 under <b>ClickToLoad</b> (the third panel) the body is a button, named after the artifact, that loads the image
                 - press it - and under <b>Block</b> (the last) it is the title alone, even for an SVG that is fetched from nowhere.
             </div>
@@ -158,12 +158,12 @@
                 version selector (draw the context's <b>Content</b>, never the artifact's, which is always the latest version's);
                 and <b>IsExpanded</b>, whether the panel is full screen - expand
                 the first panel and the chart grows. It runs inside a
-                <BitLink Href="/components/ai/rendererboundary">BitAiRendererBoundary</BitLink>, so a renderer that throws on a
+                <BitLink Underlined Href="/components/ai/rendererboundary">BitAiRendererBoundary</BitLink>, so a renderer that throws on a
                 spec it did not expect - the second chart has no data - is replaced by a notice rather than taking the page down.
                 An app registers its renderers once, at startup (<b>ConfigureRenderers</b> of <b>AddBitBlazorUIAIServices</b>);
                 that registry is app-wide, so this example cascades a registry of its own (a <b>CascadingValue</b> of a
                 <b>BitAiRendererRegistry</b>), which the panels inside it use in place of the registered one. The whole registry
-                is described on the <BitLink Href="/components/ai/messagepartview#renderer-registry">AiMessagePartView</BitLink> page.
+                is described on the <BitLink Underlined Href="/components/ai/messagepartview#renderer-registry">AiMessagePartView</BitLink> page.
             </div>
             <br />
             <CascadingValue Value="artifactRenderers" IsFixed="true">

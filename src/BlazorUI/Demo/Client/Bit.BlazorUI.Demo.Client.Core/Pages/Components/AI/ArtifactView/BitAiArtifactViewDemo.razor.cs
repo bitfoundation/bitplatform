@@ -748,7 +748,7 @@ public partial class BitAiArtifactViewDemo
 
     private readonly BitAiArtifactViewParams[] artifactViewParams =
     [
-        new() { Styles = new() { Panel = "border-radius: 1rem", Header = "background-color: var(--bit-clr-pri-light)", Title = "color: var(--bit-clr-pri)" } },
+        new() { Styles = new() { Panel = "border-radius: 1rem", Header = "background-color: var(--bit-clr-pri-light)", Title = "color: var(--bit-clr-pri-fg)" } },
     ];
 
     private readonly BitAiArtifact persianArtifact = Completed(BitAiArtifactKind.Document, "یادداشت انتشار", """

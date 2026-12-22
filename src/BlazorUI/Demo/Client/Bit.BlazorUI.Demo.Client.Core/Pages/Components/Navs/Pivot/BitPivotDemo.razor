@@ -82,7 +82,7 @@
 
     <DemoExample Title="Alignment, FullWidth & Gap" RazorCode="@example4RazorCode" Id="example4">
         <div>
-            <b>Alignment</b> places the headers along the header line (any <BitLink Href="#alignment-enum">BitAlignment</BitLink>),
+            <b>Alignment</b> places the headers along the header line (any <BitLink Underlined Href="#alignment-enum">BitAlignment</BitLink>),
             <b>FullWidth</b> stretches them to share it - a segmented control - and <b>Gap</b> sets the room between them.
         </div>
         <br />
@@ -298,7 +298,7 @@
         <BitPivot>
             <BitPivotItem>
                 <Header>
-                    <span style="color:red">Header #1</span>
+                    <span style="color:#d40000">Header #1</span>
                 </Header>
                 <Body>
                     <div>Pivot #1: given through the Body template.</div>
@@ -565,7 +565,7 @@
 
     <DemoExample Title="Color" RazorCode="@example17RazorCode" Id="example17" PreventRenderForMcpClient>
         <div>
-            <b>Color</b> (a <BitLink Href="#color-enum">BitColor</BitLink>) paints the indicator of a Link pivot, the
+            <b>Color</b> (a <BitLink Underlined Href="#color-enum">BitColor</BitLink>) paints the indicator of a Link pivot, the
             fill of a Tab pivot and the outer edge of an Outline one, as well as the focus ring.
         </div>
         <br />
@@ -660,7 +660,7 @@
 
         <div>PrimaryBackground:</div>
         <br />
-        <div class="box inverted-panel" style="background:var(--bit-clr-fg-sec)">
+        <div class="box inverted-panel" style="background:var(--bit-clr-bg-sec)">
             <BitPivot Color="BitColor.PrimaryBackground">
                 <BitPivotItem HeaderText="File"><div>Pivot #1: File</div></BitPivotItem>
                 <BitPivotItem HeaderText="Shared"><div>Pivot #2: Shared</div></BitPivotItem>
@@ -671,7 +671,7 @@
 
         <div>SecondaryBackground:</div>
         <br />
-        <div class="box inverted-panel" style="background:var(--bit-clr-fg-sec)">
+        <div class="box inverted-panel" style="background:var(--bit-clr-bg-sec)">
             <BitPivot Color="BitColor.SecondaryBackground">
                 <BitPivotItem HeaderText="File"><div>Pivot #1: File</div></BitPivotItem>
                 <BitPivotItem HeaderText="Shared"><div>Pivot #2: Shared</div></BitPivotItem>
@@ -682,7 +682,7 @@
 
         <div>TertiaryBackground:</div>
         <br />
-        <div class="box inverted-panel" style="background:var(--bit-clr-fg-sec)">
+        <div class="box inverted-panel" style="background:var(--bit-clr-bg-sec)">
             <BitPivot Color="BitColor.TertiaryBackground">
                 <BitPivotItem HeaderText="File"><div>Pivot #1: File</div></BitPivotItem>
                 <BitPivotItem HeaderText="Shared"><div>Pivot #2: Shared</div></BitPivotItem>
@@ -793,7 +793,7 @@
     <DemoExample Title="External Icons" RazorCode="@example18RazorCode" Id="example18">
         <div>
             <b>Icon</b> takes icons from external libraries such as FontAwesome and Bootstrap Icons. See
-            <BitLink Href="#bit-icon-info">BitIconInfo</BitLink> for usage.
+            <BitLink Underlined Href="#bit-icon-info">BitIconInfo</BitLink> for usage.
         </div>
         <br />
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.1/css/all.min.css" />
@@ -846,7 +846,7 @@
     <DemoExample Title="Style & Class" RazorCode="@example20RazorCode" CodeFiles="@example20CodeFiles" Id="example20">
         <div>
             <b>Style</b> and <b>Class</b> land on the root; <b>Styles</b> and <b>Classes</b> reach each part by name (see
-            <BitLink Href="#pivot-class-styles">BitPivotClassStyles</BitLink>). The public <b>--bit-Pivot-*</b> CSS variables
+            <BitLink Underlined Href="#pivot-class-styles">BitPivotClassStyles</BitLink>). The public <b>--bit-Pivot-*</b> CSS variables
             re-skin the indicator, divider, items, gap, dismiss button, panel and overflow menu, set on <code>:root</code>, an ancestor
             or one pivot's <b>Style</b>. They restyle the default, not a choice: an explicit <b>Color</b>, <b>Size</b> or
             <b>Gap</b> wins over the variables for what it sets.
@@ -885,8 +885,8 @@
         <div>CSS variables - pill tabs:</div>
         <br />
         <BitPivot HeaderType="BitPivotHeaderType.Tab"
-                  Style="--bit-Pivot-color: seagreen;
-                         --bit-Pivot-focus-color: seagreen;
+                  Style="--bit-Pivot-color: #27764a;
+                         --bit-Pivot-focus-color: #27764a;
                          --bit-Pivot-item-radius: 999px;
                          --bit-Pivot-item-padding-inline: 1rem;
                          --bit-Pivot-gap: 0.25rem;
@@ -898,8 +898,8 @@
         <br /><br />
         <div>CSS variables - edge-to-edge indicator on a divider, with long headers truncated:</div>
         <br />
-        <BitPivot Style="--bit-Pivot-color: tomato;
-                         --bit-Pivot-item-selected-color: tomato;
+        <BitPivot Style="--bit-Pivot-color: #ce1f00;
+                         --bit-Pivot-item-selected-color: #ce1f00;
                          --bit-Pivot-indicator-thickness: 4px;
                          --bit-Pivot-indicator-inset: 0;
                          --bit-Pivot-indicator-radius: 4px 4px 0 0;

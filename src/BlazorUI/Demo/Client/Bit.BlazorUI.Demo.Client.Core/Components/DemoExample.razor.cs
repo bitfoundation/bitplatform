@@ -85,10 +85,10 @@ public partial class DemoExample
     /// </summary>
     [CascadingParameter] public DemoPage? Page { get; set; }
 
-    [Parameter] public string Title { get; set; } = default!;
-    [Parameter] public string Id { get; set; } = default!;
-    [Parameter] public string RazorCode { get; set; } = default!;
-    [Parameter] public string CsharpCode { get; set; } = default!;
+    [Parameter] public string Title { get; set; } = string.Empty;
+    [Parameter] public string Id { get; set; } = string.Empty;
+    [Parameter] public string RazorCode { get; set; } = string.Empty;
+    [Parameter] public string CsharpCode { get; set; } = string.Empty;
 
     /// <summary>
     /// The files this example's source is spread over, each of them a tab of its own in the code
@@ -106,7 +106,7 @@ public partial class DemoExample
     /// examples that show files beside it. Never seen otherwise: a lone sample draws no tab strip.
     /// </summary>
     [Parameter] public string RazorCodeName { get; set; } = ".razor";
-    [Parameter] public RenderFragment ChildContent { get; set; } = default!;
+    [Parameter] public RenderFragment? ChildContent { get; set; }
     [CascadingParameter(Name = nameof(RenderForMcpClient))] public bool RenderForMcpClient { get; set; }
 
     [Parameter] public bool PreventRenderForMcpClient { get; set; }
@@ -165,7 +165,11 @@ public partial class DemoExample
         if (InPrerenderSession) return false;
         if (_previewElementId is null) return false;
         if (NavigationManager.Uri.Contains('#', StringComparison.Ordinal)) return false;
-        if (Page?.HasRendered is true) return false;
+        // Outside a DemoPage (the forms page, the AI scenarios) there is no backfill queue to build a held-back
+        // preview in the browser's idle time, so one the reader never scrolls to would stay a placeholder for the
+        // life of the page - and find-in-page would miss its words.
+        if (Page is null) return false;
+        if (Page.HasRendered) return false;
 
         // A page this app built, or a hybrid app that never prerenders anything: there is no copy of
         // this preview on screen for a placeholder to contradict.

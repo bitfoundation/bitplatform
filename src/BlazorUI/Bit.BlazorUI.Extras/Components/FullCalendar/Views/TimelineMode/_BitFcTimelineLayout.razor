@@ -12,6 +12,12 @@
   layout, sticky positioning, RTL flip, and the unassigned row.
 *@
 
+@* Without the calendar's state, strings and parts there are no resources to lay out (the calendar always cascades them). *@
+@if (State is null || Strings is null || Parts is null)
+{
+    return;
+}
+
 @{
     // Resources with empty Ids are treated as "unassigned" by the event grouping logic
     // (BitFullCalendarEvent.Resource contract), so they must not get their own rows here either.
@@ -59,7 +65,7 @@
                             }
                         </div>
                         <div class="bit-bfc-tl-row" style="height:@(rowHeight)px;width:@(totalContentWidth)px;">
-                            @RowContent(res)
+                            @(RowContent?.Invoke(res))
                         </div>
                     </div>
                 }

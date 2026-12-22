@@ -143,8 +143,10 @@ public class BitNavOptionTests : BunitTestContext
         Assert.AreEqual("Monthly summaries", description.TextContent.Trim());
         Assert.AreEqual(description.Id, item.GetAttribute("aria-describedby"));
 
-        // Named after its text alone, so the description is announced as one rather than as part of the name.
-        Assert.AreEqual("Reports", item.GetAttribute("aria-label"));
+        // Named by its content with the description hidden from it, so the description is announced as one rather
+        // than as part of the name, and no aria-label leaves the text it shows outside the name.
+        Assert.IsNull(item.GetAttribute("aria-label"));
+        Assert.AreEqual("true", description.GetAttribute("aria-hidden"));
     }
 
     [TestMethod]
@@ -167,7 +169,7 @@ public class BitNavOptionTests : BunitTestContext
         Assert.AreEqual(" (new)", alerts.QuerySelector(".bit-nav-vhd")!.TextContent);
 
         // An option named through an aria-label carries its badge in that name.
-        Assert.AreEqual("Sent mail (9)", Item(component, "Sent").GetAttribute("aria-label"));
+        Assert.AreEqual("Sent mail, 9", Item(component, "Sent").GetAttribute("aria-label"));
     }
 
     [TestMethod]

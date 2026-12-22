@@ -48,9 +48,10 @@ public partial class BitDataGridLegacyPaginator : IDisposable
     [Parameter] public RenderFragment<BitDataGridLegacyPaginationState>? TextTemplate { get; set; }
 
     /// <summary>
-    /// Specifies the associated <see cref="BitDataGridLegacyPaginationState"/>. This parameter is required.
+    /// Specifies the associated <see cref="BitDataGridLegacyPaginationState"/>. Without one there is nothing to page
+    /// through, and the paginator renders nothing.
     /// </summary>
-    [Parameter, EditorRequired] public BitDataGridLegacyPaginationState Value { get; set; } = default!;
+    [Parameter] public BitDataGridLegacyPaginationState? Value { get; set; }
 
     /// <summary>
     /// Constructs an instance of <see cref="BitDataGridLegacyPaginator" />.
@@ -66,19 +67,20 @@ public partial class BitDataGridLegacyPaginator : IDisposable
     }
 
     private Task GoFirstAsync() => GoToPageAsync(0);
-    private Task GoPreviousAsync() => GoToPageAsync(Value.CurrentPageIndex - 1);
-    private Task GoNextAsync() => GoToPageAsync(Value.CurrentPageIndex + 1);
-    private Task GoLastAsync() => GoToPageAsync(Value.LastPageIndex.GetValueOrDefault(0));
+    private Task GoPreviousAsync() => GoToPageAsync((Value?.CurrentPageIndex ?? 0) - 1);
+    private Task GoNextAsync() => GoToPageAsync((Value?.CurrentPageIndex ?? 0) + 1);
+    private Task GoLastAsync() => GoToPageAsync(Value?.LastPageIndex.GetValueOrDefault(0) ?? 0);
 
-    private bool CanGoBack => Value.CurrentPageIndex > 0;
-    private bool CanGoForwards => Value.CurrentPageIndex < Value.LastPageIndex;
+    private bool CanGoBack => Value?.CurrentPageIndex > 0;
+    private bool CanGoForwards => Value?.CurrentPageIndex < Value?.LastPageIndex;
 
+    // A paginator whose Value was taken away pages nothing, whatever a stale button still reports.
     private Task GoToPageAsync(int pageIndex)
-        => Value.SetCurrentPageIndexAsync(pageIndex);
+        => Value?.SetCurrentPageIndexAsync(pageIndex) ?? Task.CompletedTask;
 
     /// <inheritdoc />
     protected override void OnParametersSet()
-        => _totalItemCountChanged.SubscribeOrMove(Value.TotalItemCountChangedSubscribable);
+        => _totalItemCountChanged.SubscribeOrMove(Value?.TotalItemCountChangedSubscribable);
 
     /// <inheritdoc />
     public void Dispose()

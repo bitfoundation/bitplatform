@@ -21,7 +21,7 @@ namespace Bit.Bmotion;
 /// OLD item while it exits - unlike caching a plain <c>RenderFragment</c>, which would re-render
 /// with current state.
 /// </summary>
-public sealed class BmotionPresenceSwitch<TItem> : ComponentBase
+public sealed partial class BmotionPresenceSwitch<TItem> : ComponentBase
 {
     /// <summary>The current item. Changing it (by <see cref="EqualityComparer{T}"/>) triggers exit → enter.</summary>
     [Parameter] public TItem Item { get; set; } = default!;

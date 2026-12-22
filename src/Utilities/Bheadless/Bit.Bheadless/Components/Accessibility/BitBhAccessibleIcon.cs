@@ -15,7 +15,7 @@ namespace Bit.Bheadless;
 public sealed class BitBhAccessibleIcon : BitBhComponentBase
 {
     /// <summary>What the icon means, read by assistive technology.</summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public string Label { get; set; } = string.Empty;
 
     /// <summary>The icon.</summary>

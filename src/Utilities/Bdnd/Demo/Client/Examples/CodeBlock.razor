@@ -12,7 +12,7 @@
     private string? _language;
 
     /// <summary>The source to show.</summary>
-    [Parameter, EditorRequired] public string Code { get; set; } = "";
+    [Parameter] public string Code { get; set; } = "";
 
     /// <summary><c>razor</c> (the default) for markup and Razor, <c>csharp</c> for plain C#, <c>css</c> or <c>json</c>; any other value throws.</summary>
     [Parameter] public string Language { get; set; } = "razor";

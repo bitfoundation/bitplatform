@@ -49,7 +49,7 @@ jobs:
 
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
-        node-version: 24
+        node-version: 26
 
     - name: Build the harness host
       run: dotnet build src/Bswup/Tests/Bit.Bswup.Tests.Harness.Web/Bit.Bswup.Tests.Harness.Web.csproj -c Release -f ${{ matrix.framework }}
@@ -100,7 +100,7 @@ jobs:
 
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
-        node-version: 24
+        node-version: 26
 
     # TargetFrameworks=net11.0 on top of -f: -f alone does not reach project references, which then still
     # evaluate (and, without their SDKs installed, fail on) every framework they target.

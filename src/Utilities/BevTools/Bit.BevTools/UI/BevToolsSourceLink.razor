@@ -1,21 +1,24 @@
 ﻿@namespace Bit.BevTools
 
 @* A source location: "Counter.razor:12", a link into the editor when one is configured (BevToolsUiOptions.EditorUrlTemplate). *@
-@if (Location.Url is { } url)
+@if (Location is { } location)
 {
-    <a class="bev-link bev-mono" href="@url" title="@("Open " + Location.Path + " at line " + Location.Line + " in your editor" + Moved)">@Location.FileName:@Location.Line</a>
-}
-else
-{
-    <span class="bev-mono" title="@(Location.Path + Moved)">@Location.FileName:@Location.Line</span>
-}
-@if (Location.MayHaveMoved)
-{
-    <span class="bev-muted"> (before hot reload)</span>
+    var moved = location.MayHaveMoved ? " (as built: edited with hot reload since, so the line may have moved)" : "";
+    if (location.Url is { } url)
+    {
+        <a class="bev-link bev-mono" href="@url" title="@("Open " + location.Path + " at line " + location.Line + " in your editor" + moved)">@location.FileName:@location.Line</a>
+    }
+    else
+    {
+        <span class="bev-mono" title="@(location.Path + moved)">@location.FileName:@location.Line</span>
+    }
+    if (location.MayHaveMoved)
+    {
+        <span class="bev-muted"> (before hot reload)</span>
+    }
 }
 
 @code {
-    [Parameter, EditorRequired] public BevToolsSourceLocation Location { get; set; } = default!;
-
-    private string Moved => Location.MayHaveMoved ? " (as built: edited with hot reload since, so the line may have moved)" : "";
+    /// <summary>The location to show; without one nothing is rendered.</summary>
+    [Parameter] public BevToolsSourceLocation? Location { get; set; }
 }

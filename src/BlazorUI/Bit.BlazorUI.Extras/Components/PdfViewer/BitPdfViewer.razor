@@ -27,8 +27,12 @@
            move between its controls, and this bar holds a text box and three dropdowns
            whose own arrow keys must keep working. Claiming the pattern without
            implementing it tells assistive technology something untrue. A disabled viewer
-           makes it inert: nothing in it can be focused, clicked or typed into. *@
+           makes it inert: nothing in it can be focused, clicked or typed into. Until a document
+           is open its page and zoom controls are disabled, so the bar - which scrolls sideways
+           on a narrow screen - is a tab stop of its own then, or the keyboard could not scroll
+           it (WCAG 2.1.1). *@
         <div class="bit-pdv-toolbar @Classes?.Toolbar" style="@Styles?.Toolbar" role="group" aria-label="@ActiveStrings.ToolbarAriaLabel"
+             tabindex="@(NoPages && Disabled is false ? "0" : null)"
              inert="@(Disabled)">
             @if (ToolbarStartTemplate is not null)
             {

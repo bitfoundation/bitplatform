@@ -20,7 +20,7 @@ namespace Bit.BlazorUI;
 /// (<see cref="RecoverKeys"/>), and cascades itself to its content so that any descendant can hand it
 /// an exception.
 /// </remarks>
-public partial class BitErrorBoundary : ErrorBoundaryBase, IBitCascadeTarget, IDisposable
+public partial class BitErrorBoundary : ErrorBoundaryBase, IBitCascadeTarget, IBitParamsHostReader, IDisposable
 {
     private BitDir? _dir;
     private bool _copied;
@@ -40,6 +40,7 @@ public partial class BitErrorBoundary : ErrorBoundaryBase, IBitCascadeTarget, ID
     // boundary remembers of that object - the same engine every BitComponentBase puts back a dropped default with.
     private readonly HashSet<string> _setByMarkup = new(StringComparer.OrdinalIgnoreCase);
     private BitCascadeTracker? _cascadeTracker;
+    private BitParamsHostReader? _paramsHostReader;
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
 
@@ -63,6 +64,15 @@ public partial class BitErrorBoundary : ErrorBoundaryBase, IBitCascadeTarget, ID
     /// </remarks>
     [CascadingParameter(Name = BitErrorBoundaryParams.ParamName)]
     public BitErrorBoundaryParams? CascadingParameters { get; set; }
+
+    // Whatever is cascaded under the name the params object is read by: the scope of the nearest BitParams listing it,
+    // or a params object of the app's own - whichever of the two is nearer, as for a BitComponentBase.
+    [CascadingParameter(Name = BitErrorBoundaryParams.ParamName)]
+    private object? CascadingParametersCascade { get; set; }
+
+    // The host of the nearest BitParams, which the boundary takes its params object from when that BitParams cascades no
+    // scope under the name, as a BitComponentBase does.
+    [CascadingParameter] private BitParamsHost? CascadingParamsHost { get; set; }
 
 
 
@@ -402,10 +412,14 @@ public partial class BitErrorBoundary : ErrorBoundaryBase, IBitCascadeTarget, ID
     /// This has to be called on the renderer's synchronization context, which is where a component's own
     /// code already runs. Call <see cref="CaptureAsync(Exception)"/> from anywhere else.
     /// </remarks>
-    /// <param name="exception">The exception the boundary should show.</param>
+    /// <param name="exception">The exception the boundary should show. A null one does nothing.</param>
     public void Capture(Exception exception)
     {
-        ArgumentNullException.ThrowIfNull(exception);
+        if (exception is null)
+        {
+            BitDiagnostics.ReportMisuse(_serviceProvider, typeof(BitErrorBoundary), $"{nameof(Capture)} was given no exception; there is nothing to show.");
+            return;
+        }
 
         if (_isDisposed) return;
 
@@ -422,10 +436,14 @@ public partial class BitErrorBoundary : ErrorBoundaryBase, IBitCascadeTarget, ID
     /// <summary>
     /// <see cref="Capture(Exception)"/> from a thread that is not the renderer's.
     /// </summary>
-    /// <param name="exception">The exception the boundary should show.</param>
+    /// <param name="exception">The exception the boundary should show. A null one does nothing.</param>
     public Task CaptureAsync(Exception exception)
     {
-        ArgumentNullException.ThrowIfNull(exception);
+        if (exception is null)
+        {
+            BitDiagnostics.ReportMisuse(_serviceProvider, typeof(BitErrorBoundary), $"{nameof(CaptureAsync)} was given no exception; there is nothing to show.");
+            return Task.CompletedTask;
+        }
 
         return _isDisposed ? Task.CompletedTask : InvokeAsync(() => Capture(exception));
     }
@@ -473,7 +491,21 @@ public partial class BitErrorBoundary : ErrorBoundaryBase, IBitCascadeTarget, ID
             _setByMarkup.Add(parameter.Name);
         }
 
+        // A cascade that no longer reaches the boundary is absent from the ParameterView rather than passed as null.
+        CascadingParameters = null;
+        CascadingParametersCascade = null;
+        CascadingParamsHost = null;
+
         return base.SetParametersAsync(parameters);
+    }
+
+    void IBitParamsHostReader.RefreshParamsFromHost()
+    {
+        if (_isDisposed) return;
+
+        TakeCascadedParams();
+
+        StateHasChanged();
     }
 
     protected override void OnInitialized()
@@ -485,9 +517,7 @@ public partial class BitErrorBoundary : ErrorBoundaryBase, IBitCascadeTarget, ID
 
     protected override void OnParametersSet()
     {
-        RestoreDroppedCascadeParameters();
-
-        CascadingParameters?.UpdateParameters(this);
+        TakeCascadedParams();
 
         var keys = RecoverKeys?.ToArray();
 
@@ -587,6 +617,8 @@ public partial class BitErrorBoundary : ErrorBoundaryBase, IBitCascadeTarget, ID
         if (_isDisposed || disposing is false) return;
 
         _navigationManager.LocationChanged -= HandleLocationChanged;
+
+        _paramsHostReader?.Leave();
 
         _isDisposed = true;
     }
@@ -797,6 +829,29 @@ public partial class BitErrorBoundary : ErrorBoundaryBase, IBitCascadeTarget, ID
         builder.AddComponentParameter(1, nameof(_BitErrorBoundaryThrower.Exception), exception);
         builder.CloseComponent();
     };
+
+    /// <summary>
+    /// Takes the params object of the boundary - of what is cascaded under its name, the nearer of a
+    /// <see cref="BitParams"/> and a CascadingValue of the app's own, as a <see cref="BitComponentBase"/> takes it - puts
+    /// back what one before it supplied and it no longer does, and applies what it supplies.
+    /// </summary>
+    private void TakeCascadedParams()
+    {
+        if (CascadingParametersCascade is not null || CascadingParamsHost is not null || _paramsHostReader is not null)
+        {
+            CascadingParameters = (BitErrorBoundaryParams?)BitParamsHostReader.Take(ref _paramsHostReader,
+                                                                                     this,
+                                                                                     CascadingParamsHost,
+                                                                                     CascadingParametersCascade,
+                                                                                     CascadingParameters,
+                                                                                     BitErrorBoundaryParams.ParamName,
+                                                                                     static p => p is BitErrorBoundaryParams);
+        }
+
+        RestoreDroppedCascadeParameters();
+
+        CascadingParameters?.UpdateParameters(this);
+    }
 
     /// <summary>
     /// Puts back every parameter the params object a <see cref="BitParams"/> cascades supplied before and no longer

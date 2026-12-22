@@ -97,7 +97,8 @@
 
         try
         {
-            // WebP where this browser can write it; the editor's managed PNG encoder otherwise.
+            // WebP where the capabilities offer it: always where .NET runs outside the browser, as Bmage's own encoder
+            // writes it there, and in WebAssembly where the browser writes it. PNG otherwise.
             var caps = await Capabilities.GetAsync();
             var format = caps.ChooseEncodableFormat([BmageImageFormat.WebP, BmageImageFormat.Png], BmageImageFormat.Png);
             await _editor!.ExportAsync(new BmageImageExportOptions { Format = format, Quality = 0.9 });

@@ -92,7 +92,7 @@ public partial class _BitListBoxCustomDemo
 
     private readonly List<Produce> styleClassItems =
     [
-        new() { Name = "Apple", Code = "apple", Inline = "color: seagreen;" },
+        new() { Name = "Apple", Code = "apple", Inline = "color: #27764a;" },
         new() { Name = "Banana", Code = "banana", Css = "custom-item" },
         new() { Name = "Cherry", Code = "cherry" }
     ];

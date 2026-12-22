@@ -31,7 +31,7 @@
             <div>
                 <b>Required</b> only marks the field: enforcing the requirement is the job of the validator the picker
                 is bound through - see the
-                <BitLink Href="/components/circulartimepicker/behavior#example18">Validation</BitLink> sample.
+                <BitLink Underlined Href="/components/circulartimepicker/behavior#example18">Validation</BitLink> sample.
                 The picker needs no service of its own; like every input of the library it works inside or outside an
                 <b>EditForm</b>.
             </div>
@@ -114,7 +114,7 @@
                 <b>ShowSeconds</b> adds a third part: a second ring the dial moves on to after the minute, a third
                 read-out in the toolbar, and the seconds kept in the value instead of zeroed. <b>SecondStep</b> and
                 <b>AllowedSeconds</b> narrow it exactly as their minute counterparts do (see
-                <BitLink Href="#example6">Steps</BitLink> and <BitLink Href="#example7">Selectable range</BitLink>), and
+                <BitLink Underlined Href="#example6">Steps</BitLink> and <BitLink Underlined Href="#example7">Selectable range</BitLink>), and
                 the default <b>ValueFormat</b> grows a seconds part with it - a <b>ValueFormat</b> of your own is used as
                 given, so it needs an <code>ss</code> to show them. A picker left without the seconds still carries the
                 ones a bound value came with - it simply never offers a way to change them - and the
@@ -192,7 +192,7 @@
                 All three steps default to 1, and a value below 1 is treated as 1. A step is the granularity of the
                 dial, not a rule about which times exist: a bound value that is off the grid is shown as it is, with the
                 hand resting between two marks, and a time typed into the field is not held to it either. Use
-                <b>AllowedMinutes</b> and its siblings (see <BitLink Href="#example7">Selectable range</BitLink>) where
+                <b>AllowedMinutes</b> and its siblings (see <BitLink Underlined Href="#example7">Selectable range</BitLink>) where
                 an off-grid time must also fail validation.
             </div>
             <br />
@@ -351,11 +351,11 @@
                     nothing to it, and a format that disagrees with <b>TimeFormat</b> (<code>HH:mm</code> on a 12-hour
                     dial) writes the field the way the format says while the dial keeps its own face. The designators of
                     <code>tt</code> and the separators come from the <b>Culture</b> (see the
-                    <BitLink Href="#example12">Culture</BitLink> sample).</li>
+                    <BitLink Underlined Href="#example12">Culture</BitLink> sample).</li>
                 <li>The typed text is read as it is typed. Text that cannot be read, a time outside <b>MinTime</b> /
                     <b>MaxTime</b> and a time the <b>Allowed*</b> predicates rule out each fail validation with a message
                     of their own (see
-                    <BitLink Href="/components/circulartimepicker/behavior#example18">Validation</BitLink>); the steps
+                    <BitLink Underlined Href="/components/circulartimepicker/behavior#example18">Validation</BitLink>); the steps
                     are not applied to typed text. A time that reads correctly updates the dial at once, and an emptied
                     field sets the value to null.</li>
                 <li>An editable field keeps the focus when the callout opens, so the typing can go on; <b>Enter</b> and
@@ -386,7 +386,7 @@
                 zero, so the first hour picked on an empty picker is already a value. The seconds of a bound value are
                 kept on a picker that does not show them. <b>OnChange</b> follows the value; <b>OnSelectTime</b>,
                 described with the other callbacks under
-                <BitLink Href="/components/circulartimepicker/behavior#example19">Events</BitLink>, follows the dial.
+                <BitLink Underlined Href="/components/circulartimepicker/behavior#example19">Events</BitLink>, follows the dial.
             </div>
             <br />
             <div class="example-content">
@@ -421,7 +421,7 @@
             <div>
                 <b>Culture</b> is what the value is formatted and parsed with, and what the AM/PM designators of the
                 12-hour toolbar are taken from; left unset it follows <b>CultureInfo.CurrentUICulture</b>. Our
-                <BitLink Href="https://github.com/bitfoundation/bitplatform/blob/develop/src/BlazorUI/Demo/Client/Bit.BlazorUI.Demo.Client.Core/Helpers/CultureInfoHelper.cs"
+                <BitLink Underlined Href="https://github.com/bitfoundation/bitplatform/blob/develop/src/BlazorUI/Demo/Client/Bit.BlazorUI.Demo.Client.Core/Helpers/CultureInfoHelper.cs"
                          Target="_blank">
                     CultureInfoHelper
                 </BitLink> class shows how to build a custom one. The face itself is a deliberate choice rather than a
@@ -437,7 +437,7 @@
                 whatever the culture. On a 12-hour dial the keyboard switches the half of the day with <b>A</b> and
                 <b>P</b>, and also with the first letters of the culture's two designators where those differ. The
                 culture sets no direction: a right-to-left layout is <b>Dir</b>'s job (see
-                <BitLink Href="/components/circulartimepicker/styling#example25">RTL</BitLink>).
+                <BitLink Underlined Href="/components/circulartimepicker/styling#example25">RTL</BitLink>).
             </div>
             <br />
             <div class="example-content">
@@ -533,7 +533,7 @@
                 <BitCircularTimePicker Label="Custom left-handed icon" IconPlacement="BitPlacement.Start"
                                        Placeholder="Select a time">
                     <IconTemplate>
-                        <img src="https://img.icons8.com/fluency/2x/clock.png" width="24" height="24" />
+                        <img src="https://img.icons8.com/fluency/2x/clock.png" width="24" height="24" alt="" />
                     </IconTemplate>
                 </BitCircularTimePicker>
                 <br /><br /><br />
@@ -565,7 +565,7 @@
                 picker ignores it, and on a screen wider than the breakpoint it changes nothing. Both are off by
                 default. The size of the clock itself is the job of <b>Size</b> and the
                 <code>--bit-CircularTimePicker-clock-size</code> variable (see
-                <BitLink Href="/components/circulartimepicker/styling#example23">Size</BitLink>).
+                <BitLink Underlined Href="/components/circulartimepicker/styling#example23">Size</BitLink>).
             </div>
             <br />
             <div class="example-content-standalone">
@@ -919,7 +919,7 @@
                 <b>Style</b> and <b>Class</b> land on the root element, while <b>Styles</b> and <b>Classes</b> reach every
                 named part of the picker on their own - the toolbar, the face, the numbers, the hand and its thumb - so
                 the callout can be restyled without a single descendant selector. The parts are listed under
-                <BitLink Href="/components/circulartimepicker/api#timepicker-class-styles">BitCircularTimePickerClassStyles</BitLink>.
+                <BitLink Underlined Href="/components/circulartimepicker/api#timepicker-class-styles">BitCircularTimePickerClassStyles</BitLink>.
             </div>
             <br />
             <div>
@@ -933,15 +933,16 @@
             <div>Component's Style & Class:</div>
             <br />
             <div class="example-content">
-                <BitCircularTimePicker Style="margin: 1rem; box-shadow: dodgerblue 0 0 1rem;" />
+                <BitCircularTimePicker AriaLabel="Styled time" Style="margin: 1rem; box-shadow: dodgerblue 0 0 1rem;" />
                 <br />
-                <BitCircularTimePicker Class="custom-class" />
+                <BitCircularTimePicker AriaLabel="Classed time" Class="custom-class" />
             </div>
             <br /><br /><br />
             <div><b>Styles</b> & <b>Classes</b>:</div>
             <br />
             <div class="example-content">
-                <BitCircularTimePicker Styles="@(new()
+                <BitCircularTimePicker AriaLabel="Time"
+                                       Styles="@(new()
                                        {
                                            Root = "margin-inline: 1rem;",
                                            Focused = "--focused-background: #b2b2b25a;",
@@ -978,7 +979,7 @@
             <br /><br /><br />
             <div>
                 <b>CSS variables</b> (listed under
-                <BitLink Href="/components/circulartimepicker/api#css-variables-section">CSS variables</BitLink> on the
+                <BitLink Underlined Href="/components/circulartimepicker/api#css-variables-section">CSS variables</BitLink> on the
                 API page) restyle the picker without a selector. On <b>:root</b> they re-skin every picker of the app. They restyle the default, not a choice:
                 an explicit <b>Color</b> or <b>Size</b> wins over the variables for what it sets. The callout moves to the
                 end of the <b>body</b> while it is open, yet it keeps inheriting from the picker's ancestors, so a wrapper

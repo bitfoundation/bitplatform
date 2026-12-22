@@ -182,7 +182,7 @@ private int compactIndex;";
     }
 
     .custom-item .bit-str-txt {
-        color: dodgerblue;
+        color: #0067cb;
     }
 
     .custom-current .bit-str-ind {

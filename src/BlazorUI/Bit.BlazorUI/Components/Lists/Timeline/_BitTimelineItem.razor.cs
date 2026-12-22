@@ -37,6 +37,14 @@ public partial class _BitTimelineItem<[DynamicallyAccessedMembers(DynamicallyAcc
     // Notes what the item is drawn from now, and tells whether that is anything but what it was drawn from last.
     private bool NoteDrawn()
     {
+        // Without either nothing is drawn, which is noted too: the same item handed back after it draws again.
+        if (Timeline is null || Item is null)
+        {
+            _drawn = default;
+
+            return true;
+        }
+
         // A template may read anything of the page.
         if ((Timeline.GetTemplate(Item) ?? Timeline.ItemTemplate) is not null) return true;
         if ((Timeline.GetDotTemplate(Item) ?? Timeline.DotTemplate) is not null) return true;
@@ -71,7 +79,7 @@ public partial class _BitTimelineItem<[DynamicallyAccessedMembers(DynamicallyAcc
     {
         await base.OnAfterRenderAsync(firstRender);
 
-        if (Timeline.IsItemInteractive(Item) is false)
+        if (Timeline is null || Item is null || Timeline.IsItemInteractive(Item) is false)
         {
             _buttonKeysElementId = null;
             return;

@@ -3,6 +3,9 @@
 @typeparam TValue
 
 @{
+    // A TValue the field cannot count with (see the constructor) renders nothing rather than throw.
+    if (_isUnsupportedType) return;
+
     var icon = BitIconInfo.From(Icon, IconName);
     var incrementIcon = BitIconInfo.From(IncrementIcon, IncrementIconName ?? "ChevronDownSmall bit-ico-r180");
     var decrementIcon = BitIconInfo.From(DecrementIcon, DecrementIconName ?? "ChevronDownSmall");

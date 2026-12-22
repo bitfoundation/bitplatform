@@ -4,6 +4,16 @@
 @{
     JoinFrame();
     NoteDrawn();
+}
+
+@* Without a part and the message it is in there is nothing to show: the component renders nothing rather than throw (see "A component
+   never throws" in src/BlazorUI/CLAUDE.md). *@
+@if (Part is null || Message is null)
+{
+    return;
+}
+
+@{
     var builtIn = _custom is null ? BuiltInView() : null;
 }
 

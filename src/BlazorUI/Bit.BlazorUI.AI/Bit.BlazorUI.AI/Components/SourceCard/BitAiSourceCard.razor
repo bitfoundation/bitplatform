@@ -1,6 +1,13 @@
 ﻿@namespace Bit.BlazorUI
 @inherits BitAiComponentBase
 
+@* Without a source there is nothing to show: the component renders nothing rather than throw (see "A component
+   never throws" in src/BlazorUI/CLAUDE.md). *@
+@if (Source is null)
+{
+    return;
+}
+
 @{
     var number = Number is { } n && n != int.MaxValue ? n : (int?)null;
     @* The favicon follows the image policy, but is never worth a placeholder of its own: one the policy does not show

@@ -86,6 +86,16 @@ public partial class BitMarkdownViewerStylesheetTests
     }
 
     [TestMethod]
+    public void BitMarkdownViewerShouldDarkenTheWarningTitleOfAContainerOnItsTint()
+    {
+        var stylesheet = ReadStylesheet();
+
+        // A container is drawn on a tint, where the warning foreground alone falls under 4.5:1 over a secondary surface.
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n    .markdown-container-warning {"),
+                              "var(--bit-MarkdownViewer-warning-color, color-mix(in srgb, #{$clr-wrn-fg}, #{$clr-fg-pri} 15%))");
+    }
+
+    [TestMethod]
     public void BitMarkdownViewerShouldKeepWhatBackgroundsTellApartInForcedColors()
     {
         var stylesheet = ReadStylesheet();

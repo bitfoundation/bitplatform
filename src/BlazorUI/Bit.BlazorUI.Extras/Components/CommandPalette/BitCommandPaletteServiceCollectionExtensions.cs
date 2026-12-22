@@ -1,4 +1,6 @@
 ﻿using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -11,6 +13,10 @@ namespace Bit.BlazorUI;
 [BitAssetTrimmingRegistrar]
 public static class BitCommandPaletteServiceCollectionExtensions
 {
+    // The logger factories already told that the registered IBitCommandPaletteService cannot be resolved: one error per
+    // application rather than one per lookup.
+    private static readonly ConditionalWeakTable<ILoggerFactory, object?> _warnedUnresolvableService = new();
+
     /// <summary>
     /// Replaces where recents, pins and frecency are kept - by default the browser's <c>localStorage</c> -
     /// for example with per-user storage on the server.
@@ -68,6 +74,23 @@ public static class BitCommandPaletteServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
 
         // A registered IBitCommandPaletteService wins even without a BitCommandPaletteService behind it - a test double, or a decorator.
-        return services.GetService<IBitCommandPaletteService>() ?? BitCommandPaletteRuntime.Of(services).Service;
+        // One the container cannot activate leads to the registry the palette uses then, with the error logged once per
+        // application, so BitCommandPaletteCommands, which asks through here, never throws over it.
+        IBitCommandPaletteService? registered;
+        try
+        {
+            registered = services.GetService<IBitCommandPaletteService>();
+        }
+        catch (InvalidOperationException ex)
+        {
+            registered = null;
+
+            if (services.GetService<ILoggerFactory>() is { } loggers && _warnedUnresolvableService.TryAdd(loggers, null))
+            {
+                BitCommandPaletteLog.ServiceUnresolvable(loggers.CreateLogger(typeof(BitCommandPaletteServiceCollectionExtensions).FullName!), ex);
+            }
+        }
+
+        return registered ?? BitCommandPaletteRuntime.Of(services).Service;
     }
 }

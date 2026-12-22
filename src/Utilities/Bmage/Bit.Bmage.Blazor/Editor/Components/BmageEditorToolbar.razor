@@ -6,6 +6,12 @@
     every button here is one call a host can make itself.
 *@
 
+@if (Context is null)
+{
+    @* Nothing to act on without the editor's context. *@
+    return;
+}
+
 <div class="bmg-toolbar" role="toolbar" aria-label="@Context.Strings.ToolbarLabel" aria-orientation="horizontal">
 
     <div class="bmg-toolgroup" role="group" aria-label="@Context.Strings.Tools">
@@ -114,8 +120,8 @@
 </div>
 
 @code {
-    /// <summary>The editor context supplying state and actions.</summary>
-    [Parameter, EditorRequired] public BmageEditorContext Context { get; set; } = default!;
+    /// <summary>The editor context supplying state and actions. Without one the toolbar renders nothing.</summary>
+    [Parameter] public BmageEditorContext? Context { get; set; }
 
     /// <summary>Show the download button.</summary>
     [Parameter] public bool ShowExport { get; set; } = true;
@@ -128,33 +134,35 @@
     {
         get
         {
-            var all = Tools;
+            if (Context is null) return [];
+
+            var all = ToolsOf(Context);
             return Context.OfferedTools.SelectMany(kind => all.Where(t => t.Kind == kind));
         }
     }
 
-    private (BmageEditorToolKind Kind, string Label, string Icon)[] Tools =>
+    private static (BmageEditorToolKind Kind, string Label, string Icon)[] ToolsOf(BmageEditorContext context) =>
     [
-        (BmageEditorToolKind.Select, Context.Strings.Select, BmageIcons.Select),
-        (BmageEditorToolKind.Pan, Context.Strings.Pan, BmageIcons.Pan),
-        (BmageEditorToolKind.Crop, Context.Strings.Crop, BmageIcons.Crop),
-        (BmageEditorToolKind.Draw, Context.Strings.Draw, BmageIcons.Pen),
-        (BmageEditorToolKind.Arrow, Context.Strings.Arrow, BmageIcons.Arrow),
-        (BmageEditorToolKind.Line, Context.Strings.Line, BmageIcons.Line),
-        (BmageEditorToolKind.Rectangle, Context.Strings.Rectangle, BmageIcons.Rectangle),
-        (BmageEditorToolKind.Ellipse, Context.Strings.Ellipse, BmageIcons.Ellipse),
-        (BmageEditorToolKind.Text, Context.Strings.Text, BmageIcons.Text),
-        (BmageEditorToolKind.Step, Context.Strings.Step, BmageIcons.Step),
-        (BmageEditorToolKind.Highlight, Context.Strings.Highlight, BmageIcons.Highlight),
-        (BmageEditorToolKind.Redact, Context.Strings.Redact, BmageIcons.Redact),
-        (BmageEditorToolKind.Brush, Context.Strings.Brush, BmageIcons.Brush),
-        (BmageEditorToolKind.Eraser, Context.Strings.Eraser, BmageIcons.Eraser),
-        (BmageEditorToolKind.Fill, Context.Strings.Fill, BmageIcons.Fill),
-        (BmageEditorToolKind.MagicEraser, Context.Strings.MagicEraser, BmageIcons.MagicEraser),
-        (BmageEditorToolKind.Eyedropper, Context.Strings.Eyedropper, BmageIcons.Eyedropper),
-        (BmageEditorToolKind.SelectRectangle, Context.Strings.SelectRectangle, BmageIcons.SelectRectangle),
-        (BmageEditorToolKind.SelectEllipse, Context.Strings.SelectEllipse, BmageIcons.SelectEllipse),
-        (BmageEditorToolKind.Lasso, Context.Strings.Lasso, BmageIcons.Lasso),
-        (BmageEditorToolKind.MagicWand, Context.Strings.MagicWand, BmageIcons.MagicWand),
+        (BmageEditorToolKind.Select, context.Strings.Select, BmageIcons.Select),
+        (BmageEditorToolKind.Pan, context.Strings.Pan, BmageIcons.Pan),
+        (BmageEditorToolKind.Crop, context.Strings.Crop, BmageIcons.Crop),
+        (BmageEditorToolKind.Draw, context.Strings.Draw, BmageIcons.Pen),
+        (BmageEditorToolKind.Arrow, context.Strings.Arrow, BmageIcons.Arrow),
+        (BmageEditorToolKind.Line, context.Strings.Line, BmageIcons.Line),
+        (BmageEditorToolKind.Rectangle, context.Strings.Rectangle, BmageIcons.Rectangle),
+        (BmageEditorToolKind.Ellipse, context.Strings.Ellipse, BmageIcons.Ellipse),
+        (BmageEditorToolKind.Text, context.Strings.Text, BmageIcons.Text),
+        (BmageEditorToolKind.Step, context.Strings.Step, BmageIcons.Step),
+        (BmageEditorToolKind.Highlight, context.Strings.Highlight, BmageIcons.Highlight),
+        (BmageEditorToolKind.Redact, context.Strings.Redact, BmageIcons.Redact),
+        (BmageEditorToolKind.Brush, context.Strings.Brush, BmageIcons.Brush),
+        (BmageEditorToolKind.Eraser, context.Strings.Eraser, BmageIcons.Eraser),
+        (BmageEditorToolKind.Fill, context.Strings.Fill, BmageIcons.Fill),
+        (BmageEditorToolKind.MagicEraser, context.Strings.MagicEraser, BmageIcons.MagicEraser),
+        (BmageEditorToolKind.Eyedropper, context.Strings.Eyedropper, BmageIcons.Eyedropper),
+        (BmageEditorToolKind.SelectRectangle, context.Strings.SelectRectangle, BmageIcons.SelectRectangle),
+        (BmageEditorToolKind.SelectEllipse, context.Strings.SelectEllipse, BmageIcons.SelectEllipse),
+        (BmageEditorToolKind.Lasso, context.Strings.Lasso, BmageIcons.Lasso),
+        (BmageEditorToolKind.MagicWand, context.Strings.MagicWand, BmageIcons.MagicWand),
     ];
 }

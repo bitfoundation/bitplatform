@@ -1,0 +1,9 @@
+﻿// The classes handed to the viewer through Classes are reached from the example's own frame.
+.example-content ::deep .custom-header {
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.example-content ::deep .custom-text {
+    font-style: italic;
+}

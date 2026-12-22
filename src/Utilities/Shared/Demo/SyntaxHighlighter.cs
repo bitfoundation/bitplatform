@@ -419,7 +419,7 @@ public static partial class SyntaxHighlighter
         private int _generic;
         // The name just read was a type with its '<' right after it: that '<' opens type arguments.
         private bool _openGeneric;
-        // Inside an attribute's brackets at the start of a member, `[Parameter, EditorRequired]`.
+        // Inside an attribute's brackets at the start of a member, `[Parameter]`.
         private bool _attribute;
         // In the header of a type's declaration, from its name to its body: `record Note(string Text) : Base(Text), INote`.
         private bool _typeHeader;

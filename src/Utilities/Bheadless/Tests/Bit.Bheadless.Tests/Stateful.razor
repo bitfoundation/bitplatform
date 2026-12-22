@@ -5,7 +5,7 @@
 
 @code {
     [Parameter] public T? Initial { get; set; }
-    [Parameter, EditorRequired] public RenderFragment<Stateful<T>> ChildContent { get; set; } = default!;
+    [Parameter] public RenderFragment<Stateful<T>> ChildContent { get; set; } = default!;
 
     public T? Value { get; private set; }
     public int Changes { get; private set; }

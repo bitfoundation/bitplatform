@@ -149,13 +149,15 @@
     font-weight: $tg-fw-medium;
 }
 
+// The status is text of the header, so it takes the header's color (--bit-AiToolCallView-header-color) rather than a
+// quieter one of its own: the tertiary text color keeps its 4.5:1 only on the default surface, and a card an app tints
+// through --bit-AiToolCallView-background would leave the duration of the call unreadable.
 .bit-aitcv-sts {
     flex: 0 0 auto;
     display: inline-flex;
     gap: spacing(0.5);
     align-items: center;
     font-size: $tg-fs-xs;
-    color: $clr-fg-ter;
     font-variant-numeric: tabular-nums;
 }
 

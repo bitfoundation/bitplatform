@@ -68,9 +68,9 @@ public partial class BitAiMessageList : BitAiComponentBase
     [Parameter, ResetClassBuilder] public BitAiMessageListClassStyles? Classes { get; set; }
 
     /// <summary>
-    /// The conversation to render.
+    /// The conversation to render. Without one the list is empty.
     /// </summary>
-    [Parameter, EditorRequired] public BitAiConversation Conversation { get; set; } = default!;
+    [Parameter] public BitAiConversation? Conversation { get; set; }
 
     /// <summary>
     /// The content rendered instead of an empty list.
@@ -264,9 +264,13 @@ public partial class BitAiMessageList : BitAiComponentBase
             Detach();
 
             _subscribed = Conversation;
-            _subscribed.MessageAdded += OnMessageAdded;
-            _subscribed.MessageRemoved += OnMessageRemoved;
-            _subscribed.MessageUpdated += OnMessageUpdated;
+
+            if (_subscribed is not null)
+            {
+                _subscribed.MessageAdded += OnMessageAdded;
+                _subscribed.MessageRemoved += OnMessageRemoved;
+                _subscribed.MessageUpdated += OnMessageUpdated;
+            }
 
             Rebuild();
 
@@ -358,7 +362,8 @@ public partial class BitAiMessageList : BitAiComponentBase
         _listed.Clear();
         _appliedHideSystemMessages = HideSystemMessages;
 
-        foreach (var message in Conversation.Messages)
+        // A list handed no conversation is an empty one: it shows the EmptyTemplate, if there is one.
+        foreach (var message in Conversation?.Messages ?? [])
         {
             if (HideSystemMessages && message.Role.IsSystem) continue;
 

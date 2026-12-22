@@ -14,7 +14,7 @@ namespace Bit.Bdnd;
 /// a <see cref="BdndDragState"/> with the collected props (e.g. <c>IsDragging</c>).
 /// </summary>
 /// <typeparam name="TItem">The type of the dragged item payload.</typeparam>
-public sealed class BdndDraggable<TItem> : ComponentBase, IHandleEvent, IAsyncDisposable, IBdndDragSourceHandler
+public sealed partial class BdndDraggable<TItem> : ComponentBase, IHandleEvent, IAsyncDisposable, IBdndDragSourceHandler
 {
     [CascadingParameter] private BdndDragDropManager? Manager { get; set; }
     [CascadingParameter] private BdndDropTargetScope? TargetScope { get; set; }
@@ -24,8 +24,11 @@ public sealed class BdndDraggable<TItem> : ComponentBase, IHandleEvent, IAsyncDi
     // called AddBitBdndServices. GetBdndInterop decides where the interop comes from, for the drop target as well.
     private BdndInterop Interop => field ??= Services.GetBdndInterop();
 
-    /// <summary>Required. The item type used to match against drop-target <c>Accept</c> lists.</summary>
-    [Parameter, EditorRequired] public string Type { get; set; } = default!;
+    /// <summary>
+    /// The item type used to match against drop-target <c>Accept</c> lists. Without it (null or empty) nothing can
+    /// accept the source, so it does not drag: its content renders as with <see cref="CanDrag"/> false.
+    /// </summary>
+    [Parameter] public string? Type { get; set; }
 
     /// <summary>The item payload. Ignored when <see cref="ItemFactory"/> is supplied.</summary>
     [Parameter] public TItem? Item { get; set; }
@@ -170,7 +173,8 @@ public sealed class BdndDraggable<TItem> : ComponentBase, IHandleEvent, IAsyncDi
         _registration = new(RegisterAsync);
     }
 
-    private bool EffectiveCanDrag => CanDragPredicate?.Invoke() ?? CanDrag;
+    // A source without a type is one no drop target can take: it never drags.
+    private bool EffectiveCanDrag => string.IsNullOrEmpty(Type) is false && (CanDragPredicate?.Invoke() ?? CanDrag);
 
     // whether the mouse drags through the browser's native drag and drop
     private bool NativeDrag => PointerDrag != BdndPointerDrag.All;

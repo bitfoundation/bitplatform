@@ -60,7 +60,7 @@ public partial class BitAiForm : BitAiComponentBase
     /// <summary>
     /// The form to render.
     /// </summary>
-    [Parameter, EditorRequired] public BitAiFormDefinition Definition { get; set; } = default!;
+    [Parameter] public BitAiFormDefinition? Definition { get; set; }
 
     /// <summary>
     /// The callback raised when the user cancels. The cancel button is shown only while it is set (and the
@@ -457,13 +457,18 @@ public partial class BitAiForm : BitAiComponentBase
     private async Task HandleOnSubmitClick()
     {
         // A press that reaches a button while it is unavailable - a screen reader's click, a script - submits nothing.
-        if (Disabled || Busy || Submitted) return;
+        if (Disabled || Busy || Submitted || Definition is null) return;
 
         if (Validate() is false) return;
 
-        await OnSubmit.InvokeAsync(new Dictionary<string, string?>(_values, StringComparer.Ordinal));
+        // The form as it was submitted: the app's OnSubmit may take the definition away (or hand another one) before it
+        // returns, and the JSON still describes what the user submitted.
+        var definition = Definition;
+        var values = new Dictionary<string, string?>(_values, StringComparer.Ordinal);
 
-        if (OnSubmitJson.HasDelegate) await OnSubmitJson.InvokeAsync(Definition.ToJson(_values));
+        await OnSubmit.InvokeAsync(new Dictionary<string, string?>(values, StringComparer.Ordinal));
+
+        if (OnSubmitJson.HasDelegate) await OnSubmitJson.InvokeAsync(definition.ToJson(values));
     }
 
     private async Task HandleOnCancelClick()
@@ -478,7 +483,7 @@ public partial class BitAiForm : BitAiComponentBase
     private bool Validate()
     {
         _errors.Clear();
-        ValidateFields(Definition.Fields, null);
+        if (Definition is not null) ValidateFields(Definition.Fields, null);
         return _errors.Count == 0;
     }
 

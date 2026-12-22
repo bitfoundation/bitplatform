@@ -31,7 +31,7 @@ public partial class BitAiAttachmentChip : BitAiComponentBase
     /// <summary>
     /// The attachment to render.
     /// </summary>
-    [Parameter, EditorRequired] public BitAiAttachment Attachment { get; set; } = default!;
+    [Parameter] public BitAiAttachment? Attachment { get; set; }
 
     /// <summary>
     /// Custom CSS classes for different parts of the attachment chip.
@@ -92,7 +92,7 @@ public partial class BitAiAttachmentChip : BitAiComponentBase
 
 
 
-    private bool IsFailed => Attachment.Status is BitAiAttachmentStatus.Failed;
+    private bool IsFailed => Attachment?.Status is BitAiAttachmentStatus.Failed;
 
     // Only an image is drawn from its own content, and a thumbnail is preferred over the full picture. The address comes
     // from the transport as much as from the user (a file part of a reply), so it is read as every image source is
@@ -102,8 +102,8 @@ public partial class BitAiAttachmentChip : BitAiComponentBase
     {
         get
         {
-            if (Attachment.Kind is not BitAiAttachmentKind.Image) return null;
-            if ((Attachment.ThumbnailUrl ?? Attachment.Url) is not { } url) return null;
+            if (Attachment is not { Kind: BitAiAttachmentKind.Image } attachment) return null;
+            if ((attachment.ThumbnailUrl ?? attachment.Url) is not { } url) return null;
 
             var source = BitAiSafeUrls.Image(url);
 
@@ -113,7 +113,7 @@ public partial class BitAiAttachmentChip : BitAiComponentBase
 
     // The glyphs come from the icon font of this package, since the one of the core carries only the few its own
     // components draw.
-    private string IconClass => Attachment.Kind switch
+    private string IconClass => Attachment?.Kind switch
     {
         BitAiAttachmentKind.Image => "bit-icon-ai bit-icon-ai--Photo2",
         BitAiAttachmentKind.Audio => "bit-icon-ai bit-icon-ai--Microphone",
@@ -121,11 +121,13 @@ public partial class BitAiAttachmentChip : BitAiComponentBase
         _ => "bit-icon-ai bit-icon-ai--Page",
     };
 
-    private string? Details => Attachment.Status switch
+    private string? Details => Attachment switch
     {
-        BitAiAttachmentStatus.Uploading => $"{(Attachment.Progress ?? 0) * 100:0}%",
-        BitAiAttachmentStatus.Failed => Attachment.Error ?? Strings.UploadFailed,
-        _ => Attachment.Size is { } size ? Strings.FormatBytes(size) : null,
+        null => null,
+        { Status: BitAiAttachmentStatus.Uploading } attachment => $"{(attachment.Progress ?? 0) * 100:0}%",
+        { Status: BitAiAttachmentStatus.Failed } attachment => attachment.Error ?? Strings.UploadFailed,
+        { Size: { } size } => Strings.FormatBytes(size),
+        _ => null,
     };
 
     private async Task HandleOnRemove()

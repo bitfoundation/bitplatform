@@ -1,6 +1,17 @@
 ﻿@namespace Bit.BlazorUI
 @typeparam TItem
 
+@{
+    // What this render leaves the keyboard to focus, read once it is in the DOM: reset ahead of everything, so a
+    // render that draws nothing registers nothing either.
+    _rendersHeader = false;
+    _rendersContainer = false;
+
+    // A child its nav renders, never a component of its own: written without its nav or its item there is nothing
+    // to draw, so it renders nothing rather than throw.
+    if (Nav is null || Item is null) return;
+}
+
 <li role="listitem" style="@Nav.GetStyle(Item)" class="@Nav.GetClass(Item)" @attributes="Nav.GetItemMarkerAttributes(Item)">
     @{
         var template = Nav.GetTemplate(Item);
@@ -42,13 +53,20 @@
         // A collapsed or expanded item reports its state through aria-expanded; an item that can never be
         // toggled must not report one at all, so it is not announced as an expandable node.
         var ariaExpanded = isToggleable ? (isExpanded ? "true" : "false") : null;
-        var toggleAriaLabel = (isExpanded ? Nav.GetCollapseAriaLabel(Item) ?? Nav.CollapseAriaLabel
-                                          : Nav.GetExpandAriaLabel(Item) ?? Nav.ExpandAriaLabel) ?? text;
-        // The item is named after its text alone rather than after its content: an interactive chevron carries
-        // a name of its own that would otherwise be folded in and announced twice ("Fruits Fruits"), a
-        // description is announced as the description it is (aria-describedby) rather than as part of the
-        // name, and a rail item has no visible text left to be named after at all.
-        var ariaLabel = Nav.GetAriaLabel(Item) ?? ((isChevronInteractive || hasDescription || Nav.IconOnly) ? text : null);
+        var explicitToggleAriaLabel = isExpanded ? Nav.GetCollapseAriaLabel(Item) ?? Nav.CollapseAriaLabel
+                                                 : Nav.GetExpandAriaLabel(Item) ?? Nav.ExpandAriaLabel;
+        var toggleAriaLabel = explicitToggleAriaLabel ?? text;
+        // The item is named after its text alone rather than after its content where its content says more than
+        // its text: an interactive chevron carries a name of its own that would otherwise be folded in and
+        // announced twice ("Fruits Fruits"), and a rail item has no visible text left to be named after at all.
+        // A description is kept out of the name by being hidden from it (aria-hidden), and is still announced as
+        // the description it is through aria-describedby, which reads a hidden element it points at. Naming such
+        // an item through an aria-label as well would leave a visible text (the description) outside its name,
+        // which speech input users say to activate it (WCAG 2.5.3, Label in Name).
+        var ariaLabel = Nav.GetAriaLabel(Item) ?? ((isChevronInteractive || Nav.IconOnly) ? text : null);
+        // A group header is named after its content the same way, unless the nav names its toggle, or the rail
+        // leaves it no visible text.
+        var headerAriaLabel = Nav.GetAriaLabel(Item) ?? explicitToggleAriaLabel ?? (Nav.IconOnly ? text : null);
         // The end of an item holds its suffix template and its badge (or its dot), after the default content or a
         // template rendered in its place, so an item marked with a count keeps its icon, its text and its states.
         // Only an item that renders its own anchor (or button) has one: a group header, a separator and a template
@@ -68,12 +86,25 @@
         {
             if (ariaLabel is not null)
             {
-                ariaLabel = $"{ariaLabel} ({badgeLabel})";
+                // Set off with a comma rather than put in parentheses: the badge is text the item shows (the count
+                // pinned to the corner of a rail item is all the text it shows), and speech input, like the checks
+                // of Label in Name (WCAG 2.5.3), passes over what a name puts in parentheses as an aside.
+                ariaLabel = $"{ariaLabel}, {badgeLabel}";
             }
             else
             {
                 badgeHint = $" ({badgeLabel})";
             }
+        }
+        // An item the nav names after its text because of its interactive chevron still shows its description under
+        // that text, so the description goes into the name too, after the text and the badge in the order they are
+        // shown: a name that leaves out some of the text a control shows fails Label in Name (WCAG 2.5.3). It is then
+        // no longer pointed at as the description as well, which would read it twice. A name the app gave the item is
+        // left as it is.
+        var foldsDescription = isChevronInteractive && hasDescription && Nav.GetAriaLabel(Item) is null;
+        if (foldsDescription)
+        {
+            ariaLabel = $"{ariaLabel}, {description}";
         }
         var hasSuffix = suffixTemplate is not null || badge.HasValue() || dot;
         // The rail pins its badge to the corner of the item, which the item says with a class of its own.
@@ -90,9 +121,6 @@
         var rel = url.HasValue() ? BitNewTabUtils.AddNoOpener(Nav.GetRel(Item), target) : null;
         var newTabHint = href.HasValue() ? BitNewTabUtils.GetHint(target, Nav.NewTabHint, Nav.NoNewTabHint) : null;
         var hint = BitNewTabUtils.PlaceHint(newTabHint, ariaLabel, null, string.Empty);
-        // What this render leaves the keyboard to focus, read once it is in the DOM.
-        _rendersHeader = false;
-        _rendersContainer = false;
     }
 
     @if (isGroupHeader)
@@ -156,6 +184,7 @@
                             </div>
                             <div id="@descriptionId"
                                  title="@description"
+                                 aria-hidden="true"
                                  class="bit-nav-des @Nav.Classes?.Description"
                                  style="@((Nav.ReversedChevron || hasChevron is false) ? "padding-inline-start:0" : ""); @Nav.Styles?.Description">
                                 @description
@@ -197,7 +226,7 @@
                         class="bit-nav-gcb @(isSelectedAncestor ? "bit-nav-sca" : null) @Nav.Classes?.Header"
                         aria-expanded="@ariaExpanded"
                         aria-describedby="@descriptionId"
-                        aria-label="@(Nav.GetAriaLabel(Item) ?? toggleAriaLabel)">
+                        aria-label="@headerAriaLabel">
                     @{ RenderHeaderContent(); }
                 </button>
             }
@@ -264,7 +293,7 @@
                                       AriaExpanded="@ariaExpanded"
                                       AriaLabel="@hint.AriaLabel"
                                       NewTabHint="@hint.HintText"
-                                      AriaDescribedBy="@descriptionId"
+                                      AriaDescribedBy="@(foldsDescription ? null : descriptionId)"
                                       Title="@(title is not null ? title : text)"
                                       Class="@($"bit-nav-ict {GetItemContainerClasses(isDisabled, isSelected, isSelectedAncestor)}")"
                                       Style="@($"padding-inline-start:{padding}px;{GetItemContainerStyles(isSelected)}")"
@@ -324,7 +353,12 @@
                             @if (hasSuffix)
                             {
                                 @* The end of the item follows its content inside the item itself, so it keeps to the far
-                                   end of the row whichever side the chevron is on, and is drawn in the item's colors. *@
+                                   end of the row whichever side the chevron is on, and is drawn in the item's colors.
+                                   A space keeps its text apart from the text before it: Razor drops the whitespace
+                                   between the two, and a reader that runs them together ("Inbox12") finds a text the
+                                   name of the item does not contain (Label in Name, WCAG 2.5.3). A whitespace-only run
+                                   inside the flex row draws nothing. *@
+                                @(" ")
                                 <span style="@Nav.Styles?.ItemSuffix" class="bit-nav-sfx @Nav.Classes?.ItemSuffix">
                                     @if (suffixTemplate is not null)
                                     {
@@ -349,8 +383,12 @@
 
                     @if (hasDescription)
                     {
+                        @* A space between the row and the description under it, for the same reason as the one in
+                           front of the suffix. *@
+                        @(" ")
                         <div id="@descriptionId"
                              title="@description"
+                             aria-hidden="true"
                              class="bit-nav-des @Nav.Classes?.Description"
                              style="padding-inline-start:@(desPadding)px;@Nav.Styles?.Description">
                             @description

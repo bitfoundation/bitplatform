@@ -1,6 +1,12 @@
 ﻿@namespace Bit.BlazorUI
 @typeparam TItem where TItem : class
 
+@{
+    // The item its menu button renders, never a component of its own: written without its menu button or its item
+    // there is nothing to draw, so it renders nothing rather than throw.
+    if (MenuButton is null || Item is null) return;
+}
+
 @if (MenuButton.Sticky is false || Item != MenuButton.SelectedItem)
 {
     @if (MenuButton.GetIsSeparator(Item))

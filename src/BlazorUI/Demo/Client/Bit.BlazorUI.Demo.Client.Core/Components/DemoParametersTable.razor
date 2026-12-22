@@ -5,7 +5,9 @@
    with one class on it. Both classes are exactly what BitText emits for that typography, so the
    rendered HTML is unchanged. *@
 <BitText Element="h3" Typography="BitTypography.H6" Gutter Class="params-title"><b>@Name</b> @NameSuffix</BitText>
-<table class="table-view params-table">
+@* The table scrolls inside its own frame (a max height, and rows as wide as their content on a narrow screen),
+   so it takes the focus: a keyboard user scrolls it with the arrow keys once it has it. *@
+<table class="table-view params-table" tabindex="0" aria-label="@($"{Name} {NameSuffix}")">
     <tr class="th-row">
         <th class="th-cell"><span class="bit-txt-subtitle1 bit-txt">Name</span></th>
         <th class="th-cell"><span class="bit-txt-subtitle1 bit-txt">Type</span></th>

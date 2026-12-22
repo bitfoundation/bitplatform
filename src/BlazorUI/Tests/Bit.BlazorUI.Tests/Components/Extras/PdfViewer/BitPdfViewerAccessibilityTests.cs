@@ -206,6 +206,20 @@ public class BitPdfViewerAccessibilityTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitPdfViewerShouldMakeItsToolbarATabStopUntilADocumentIsOpen()
+    {
+        // With no document every page and zoom control is disabled, so the bar that scrolls sideways on a narrow screen
+        // takes the focus itself; once the pages are in, its controls are the tab stops.
+        var component = RenderComponent<BitPdfViewer>();
+
+        Assert.AreEqual("0", component.Find(".bit-pdv-toolbar").GetAttribute("tabindex"));
+
+        component.Render(parameters => parameters.Add(p => p.Source, BitPdfSource.FromBytes(TestPdf.MultiPage(2))));
+
+        component.WaitForAssertion(() => Assert.IsFalse(component.Find(".bit-pdv-toolbar").HasAttribute("tabindex")));
+    }
+
+    [TestMethod]
     public void BitPdfViewerShouldMarkABookmarkWithoutATargetAsDisabled()
     {
         var component = RenderComponent<BitPdfViewer>(parameters =>

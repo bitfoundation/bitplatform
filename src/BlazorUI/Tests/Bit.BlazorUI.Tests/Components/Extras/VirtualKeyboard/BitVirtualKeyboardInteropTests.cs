@@ -206,6 +206,28 @@ public class BitVirtualKeyboardInteropTests : BunitTestContext
     }
 
     [TestMethod]
+    public void AScrambledKeyboardWithALayoutThatDoesNotCompileShouldKeepItsFallbackKeysThroughARender()
+    {
+        // The built-in layout shown in place of the broken one is scrambled once: a render that changes nothing neither
+        // compiles the broken layout again nor scrambles the fallback anew, which would move the keys' version on and
+        // have the script hold every press back.
+        var log = TestMisuseLog.AddTo(Services);
+        SetupHandle();
+        BitVirtualKeyboardLayout broken = new() { Id = "", Name = "Broken", Layers = [new() { Id = "base", Rows = ["q w e"] }] };
+
+        var component = RenderComponent<BitVirtualKeyboard>(p => p.Add(c => c.Layout, broken).Add(c => c.Scramble, true));
+        var version = component.Find(".bit-vkb").GetAttribute("data-bit-vkb-v");
+        var keys = component.FindAll("[data-bit-vkb-k]").Select(k => k.TextContent).ToList();
+
+        component.Render(p => p.Add(c => c.Layout, broken));
+        component.Render(p => p.Add(c => c.Layout, broken with { }));
+
+        Assert.AreEqual(version, component.Find(".bit-vkb").GetAttribute("data-bit-vkb-v"), "the presses are not held back");
+        CollectionAssert.AreEqual(keys, component.FindAll("[data-bit-vkb-k]").Select(k => k.TextContent).ToList());
+        Assert.AreEqual(1, log.Warnings.Count(w => w.Contains("needs an Id", StringComparison.Ordinal)), "the misuse is reported once");
+    }
+
+    [TestMethod]
     public void AKeyPressHandlerShouldBeAskedAndItsAnswerReturned()
     {
         SetupHandle();

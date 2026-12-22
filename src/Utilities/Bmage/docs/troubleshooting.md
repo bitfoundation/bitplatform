@@ -119,7 +119,8 @@ Memory pressure. In order of effect:
 1. Lower `MaxInteractiveDimension` to 1200 or 1500.
 2. Set batch `MaxConcurrency` to 1.
 3. Dispose every `BmageImageBuffer` promptly; `using` is your friend.
-4. Use `BmageDecodeOptions.MaxSize` so the browser downscales during decoding, before the full-size pixels ever exist.
+4. Use `BmageDecodeOptions.MaxSize` so the browser downscales during decoding, before the full-size pixels ever exist. Set
+   its `Limits` too: decode options you pass replace the configured ones.
 5. Lower `BmageImageLimits.MaxPixels` so oversized uploads are refused with a clear message rather than attempted.
 
 ## Processing feels slow

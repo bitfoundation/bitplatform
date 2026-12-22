@@ -16,6 +16,15 @@ namespace Bit.BlazorUI.Tests.Components.Extras.Chart;
 [TestClass]
 public class BitChartSvgPrimitiveTests : BunitTestContext
 {
+    [TestMethod]
+    public void BitChartSvgPrimitiveShouldRenderNothingWithoutANode()
+    {
+        // A missing parameter renders nothing, never a NullReferenceException.
+        var component = RenderComponent<BitChartSvgPrimitive>();
+
+        Assert.AreEqual("", component.Markup.Trim());
+    }
+
     // What a culture writes into a number and no SVG attribute may carry: the bidi marks before a minus sign, the minus
     // sign itself (U+2212) and the Arabic decimal and group separators.
     private static readonly Regex CultureMarks = new("[‎‏؜−٫٬]");

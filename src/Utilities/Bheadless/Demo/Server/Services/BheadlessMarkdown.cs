@@ -328,7 +328,7 @@ public static partial class BheadlessMarkdown
 
         foreach (var parameter in rows)
         {
-            var name = parameter.Required ? $"`{parameter.Name}` (required)" : $"`{parameter.Name}`";
+            var name = $"`{parameter.Name}`";
             var defaultValue = parameter.Default is null ? "-" : $"`{parameter.Default}`";
 
             builder.AppendLine($"| {name} | `{parameter.TypeName}` | {defaultValue} | {Cell(parameter.Summary)} |");

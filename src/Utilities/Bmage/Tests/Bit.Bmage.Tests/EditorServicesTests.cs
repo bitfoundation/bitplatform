@@ -180,6 +180,18 @@ public sealed class EditorServicesTests
         // Sent straight to the browser, as a photo with a wide gamut colour profile is.
         Assert.AreEqual("browser", await DecodeWith([1, 2]));
         Assert.AreEqual(3, managed.Calls, "a file sent straight to the browser must not reach the managed decoder");
+
+        // Unless the browser cannot read it: muted colours are better than no image.
+        browser.Fails = new BmageImageDecodeException("the browser could not");
+        Assert.AreEqual("managed", await DecodeWith([1, 2]));
+        // Neither can: the error is the browser's, whose file it was.
+        var neither = await Assert.ThrowsExactlyAsync<BmageImageDecodeException>(() => DecodeWith([1, 2], new BmageImageDecodeException("unreadable")));
+        Assert.AreEqual("the browser could not", neither.Message);
+        // Refused for its size, it is not tried again.
+        var calls = managed.Calls;
+        browser.Fails = new BmageImageLimitExceededException("too large");
+        await Assert.ThrowsExactlyAsync<BmageImageLimitExceededException>(() => DecodeWith([1, 2]));
+        Assert.AreEqual(calls, managed.Calls);
     }
 
     private sealed class FakeDecoder(string name) : IBmageImageDecoder

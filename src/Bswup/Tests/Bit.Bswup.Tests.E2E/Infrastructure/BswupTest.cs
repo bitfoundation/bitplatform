@@ -20,7 +20,7 @@ public abstract partial class BswupTest
 {
     private readonly Lock _consoleLock = new();
     private readonly List<string> _consoleErrors = [];
-    private readonly List<string> _allowedConsoleErrors = [];
+    private readonly List<string[]> _allowedConsoleErrors = [];
 
     private readonly Dictionary<IPage, NetworkActivity> _networkActivity = [];
 
@@ -66,7 +66,7 @@ public abstract partial class BswupTest
         string[] unexpected;
         lock (_consoleLock)
         {
-            unexpected = [.. _consoleErrors.Where(error => _allowedConsoleErrors.Any(allowed => error.Contains(allowed, StringComparison.OrdinalIgnoreCase)) is false)];
+            unexpected = [.. _consoleErrors.Where(error => _allowedConsoleErrors.Any(allowed => allowed.All(fragment => error.Contains(fragment, StringComparison.OrdinalIgnoreCase))) is false)];
         }
 
         if (unexpected.Length > 0)
@@ -96,11 +96,19 @@ public abstract partial class BswupTest
         return page;
     }
 
-    /// <summary>Lets a test that provokes an error on purpose keep the console check for everything else.</summary>
-    protected void AllowConsoleError(string fragment)
+    /// <summary>
+    /// Lets a test that provokes an error on purpose keep the console check for everything else: an error is allowed
+    /// when it contains every one of <paramref name="fragments"/>.
+    /// </summary>
+    protected void AllowConsoleError(params string[] fragments)
     {
-        lock (_consoleLock) _allowedConsoleErrors.Add(fragment);
+        lock (_consoleLock) _allowedConsoleErrors.Add(fragments);
     }
+
+    /// <summary>
+    /// Allows the errors the worker and the page log for <paramref name="asset"/> failing to download, and for no other asset.
+    /// </summary>
+    protected void AllowAssetFetchFailure(string asset) => AllowConsoleError("Asset fetch failed", asset);
 
     /// <summary>Allows the errors a browser logs for requests that fail at the network level (a dropped connection).</summary>
     protected void AllowNetworkErrors()

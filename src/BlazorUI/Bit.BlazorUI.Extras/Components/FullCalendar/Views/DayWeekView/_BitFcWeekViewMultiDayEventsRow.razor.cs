@@ -8,7 +8,7 @@ namespace Bit.BlazorUI;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public partial class _BitFcWeekViewMultiDayEventsRow
 {
-    [CascadingParameter] public BitFullCalendarState State { get; set; } = default!;
+    [CascadingParameter] public BitFullCalendarState? State { get; set; }
     [CascadingParameter(Name = "OnEventClick")] public EventCallback<BitFullCalendarEvent> OnEventClick { get; set; }
     [Parameter] public DateTime Date { get; set; }
     [Parameter] public RenderFragment<BitFullCalendarEvent>? EventTemplate { get; set; }
@@ -23,6 +23,9 @@ public partial class _BitFcWeekViewMultiDayEventsRow
 
     protected override void OnParametersSet()
     {
+        if (State is null)
+            return;
+
         // The week shape has to come from the calendar's own culture, first-day override, and hidden
         // days - reading the ambient culture here would misalign this row against the grid below it
         // whenever the two differ.

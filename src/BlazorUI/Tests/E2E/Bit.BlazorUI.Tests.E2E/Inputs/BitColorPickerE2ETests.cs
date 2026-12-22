@@ -40,10 +40,12 @@ public class BitColorPickerE2ETests : E2ETestBase
 
     private ILocator Out(string id) => Page.Locator($"#{id}");
 
-    // By the end of its id: the rest of it is the picker's own id, which its root carries only when the page gave it one.
-    private Task<ILocator> FieldAsync(string scope, string name)
+    // A field's id is the picker's id followed by the field's name. A picker given no Id renders no id on its root, so its
+    // fields are found by that ending inside it.
+    private async Task<ILocator> FieldAsync(string scope, string name)
     {
-        return Task.FromResult(Root(scope).Locator($"[id$='-{name}']"));
+        var id = await Root(scope).GetAttributeAsync("id");
+        return id is null ? Root(scope).Locator($"[id$='-{name}']") : Page.Locator($"[id='{id}-{name}']");
     }
 
     private static Task<string> StyleOfAsync(ILocator locator, string property)

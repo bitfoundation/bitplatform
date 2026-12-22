@@ -12,7 +12,7 @@ namespace Bit.BlazorUI.Tests.Components.Inputs.ChoiceGroup;
 /// Covers a ChoiceGroup whose built-in items carry a value type other than its TValue: the BitChoiceGroupItem&lt;Guid&gt;
 /// of a group bound to a Guid? works as a BitChoiceGroupItem&lt;Guid?&gt; would, the values of other items are read the
 /// way the NameSelectors read them, the NameSelectors still decide how such items are read when they are given, and a
-/// group of options of another TValue (which never reach it) fails before it does anything instead of rendering empty.
+/// group of options of another TValue (which never reach it) renders empty and reports the misuse instead of throwing.
 /// </summary>
 [TestClass]
 public class BitChoiceGroupItemValueTypeTests : BunitTestContext
@@ -167,22 +167,40 @@ public class BitChoiceGroupItemValueTypeTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitChoiceGroupShouldThrowForOptionsOfAnotherTValue()
+    public void BitChoiceGroupShouldRenderEmptyAndReportOptionsOfAnotherTValue()
     {
-        var exception = Assert.ThrowsExactly<InvalidOperationException>(() =>
-            RenderComponent<BitChoiceGroup<BitChoiceGroupOption<Guid>, Guid?>>());
+        var log = TestMisuseLog.AddTo(Services);
 
-        StringAssert.Contains(exception.Message, "BitChoiceGroupOption<Guid?>");
+        // An option reaches the group through a cascade typed by its own TValue, so one of another TValue never
+        // registers with it: the group renders without it, as a radio group with no radios, and says why.
+        var component = RenderComponent<BitChoiceGroup<BitChoiceGroupOption<Guid>, Guid?>>(parameters =>
+        {
+            parameters.AddChildContent<BitChoiceGroupOption<Guid>>(o => o.Add(p => p.Text, "One").Add(p => p.Value, _oneId));
+        });
+
+        Assert.IsNotNull(component.Find(".bit-chg"));
+        Assert.IsEmpty(component.FindAll(".bit-chg-icn input"));
+        Assert.HasCount(1, log.Warnings);
+        StringAssert.Contains(log.Warnings[0], "BitChoiceGroupOption<Guid?>");
+
+        // The misuse is reported once, not on every render.
+        component.Render();
+
+        Assert.HasCount(1, log.Warnings);
     }
 
     [TestMethod]
-    public void BitChoiceGroupShouldThrowForOptionsOfAnotherTValueWhateverTheNameSelectors()
+    public void BitChoiceGroupShouldRenderEmptyForOptionsOfAnotherTValueWhateverTheNameSelectors()
     {
-        Assert.ThrowsExactly<InvalidOperationException>(() =>
-            RenderComponent<BitChoiceGroup<BitChoiceGroupOption<Guid>, Guid?>>(parameters =>
-            {
-                parameters.Add(p => p.NameSelectors, new());
-            }));
+        var log = TestMisuseLog.AddTo(Services);
+
+        var component = RenderComponent<BitChoiceGroup<BitChoiceGroupOption<Guid>, Guid?>>(parameters =>
+        {
+            parameters.Add(p => p.NameSelectors, new());
+        });
+
+        Assert.IsEmpty(component.FindAll(".bit-chg-icn input"));
+        Assert.HasCount(1, log.Warnings);
     }
 
     [TestMethod]

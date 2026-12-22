@@ -19,7 +19,7 @@ public static class IBlazorUILegacyServiceCollectionExtensions
     {
         services.AddBitBlazorUIServices(trySingleton);
 
-        services.TryAddScoped<BitMarkdownServiceLegacy>();
+        services.TryAddScoped(sp => new BitMarkdownServiceLegacy(sp.GetRequiredService<IJSRuntime>(), sp));
 
         return services;
     }

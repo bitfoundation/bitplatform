@@ -19,8 +19,8 @@ public partial class _BitFcRecurrenceScopeDialog : IAsyncDisposable
 {
     [Inject] private IJSRuntime JS { get; set; } = default!;
 
-    [CascadingParameter] public BitFullCalendarStrings Strings { get; set; } = default!;
-    [CascadingParameter] internal BitFcParts Parts { get; set; } = default!;
+    [CascadingParameter] public BitFullCalendarStrings? Strings { get; set; }
+    [CascadingParameter] internal BitFcParts? Parts { get; set; }
 
     [Parameter] public EventCallback OnCancel { get; set; }
 
@@ -43,12 +43,17 @@ public partial class _BitFcRecurrenceScopeDialog : IAsyncDisposable
     // The id of the dialog element: the focus trap and the focus it hands back as it closes are kept by it.
     private readonly string _dialogId = $"bfc-dlg-{BitShortId.NewId()}";
     private BitFullCalendarRecurrenceScope _scope;
+    private bool _setUp;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        // A modal of its own on top of the details dialog, so it takes focus and traps Tab the same way.
-        if (firstRender)
+        // A modal of its own on top of the details dialog, so it takes focus and traps Tab the same way. Without the
+        // calendar's cascades it is not drawn, so it is set up once the first render that draws it is done.
+        if (_setUp is false && Strings is not null && Parts is not null)
+        {
+            _setUp = true;
             await BitFcDialogInterop.SetupAsync(JS, _dialogId);
+        }
     }
 
     private async Task OnDialogKeyDown(KeyboardEventArgs e)

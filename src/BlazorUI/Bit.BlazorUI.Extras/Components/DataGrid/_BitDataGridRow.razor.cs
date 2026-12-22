@@ -37,6 +37,9 @@ public partial class _BitDataGridRow<[DynamicallyAccessedMembers(DynamicallyAcce
 
     private RowRenderState CurrentState()
     {
+        // Without either the markup draws nothing, which is what the default state stands for.
+        if (Grid is null || Item is null) return default;
+
         var tree = Grid.IsTreeMode
             ? (Grid.IsTreeRowExpanded(Item) ? 1 : 0) | (Grid.IsTreeNodeLoading(Item) ? 2 : 0) | (Grid.TreeHasChildren(Item) ? 4 : 0) | (Grid.TreeLevel(Item) << 3)
             : -1;

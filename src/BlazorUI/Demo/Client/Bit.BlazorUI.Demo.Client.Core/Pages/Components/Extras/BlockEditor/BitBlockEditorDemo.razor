@@ -73,7 +73,7 @@
             <br />
             <div class="example-content">
                 <BitBlockEditor @bind-Value="markdownDocument" />
-                <pre class="output">@markdownDocument?.ToMarkdown()</pre>
+                <pre class="output" tabindex="0" role="region" aria-label="Markdown output">@markdownDocument?.ToMarkdown()</pre>
             </div>
         </DemoExample>
 
@@ -116,7 +116,7 @@
                     <BitButton OnClick="() => formatEditor.ExecuteCommandAsync(BitBlockEditorCommand.RemoveFormat)" Variant="BitVariant.Outline">Clear formatting</BitButton>
                 </div>
                 <BitBlockEditor @ref="formatEditor" @bind-Value="formatDocument" />
-                <pre class="output">@formatDocument?.ToMarkdown()</pre>
+                <pre class="output" tabindex="0" role="region" aria-label="Markdown output">@formatDocument?.ToMarkdown()</pre>
             </div>
         </DemoExample>
 
@@ -147,7 +147,7 @@
                     <BitButton OnClick="() => blocksEditor.ExecuteCommandAsync(BitBlockEditorCommand.Delete)" Variant="BitVariant.Outline">Delete</BitButton>
                 </div>
                 <BitBlockEditor @ref="blocksEditor" @bind-Value="blocksDocument" />
-                <pre class="output">@blocksDocument?.ToMarkdown()</pre>
+                <pre class="output" tabindex="0" role="region" aria-label="Markdown output">@blocksDocument?.ToMarkdown()</pre>
             </div>
         </DemoExample>
 
@@ -166,7 +166,7 @@
             <br />
             <div class="example-content">
                 <BitBlockEditor @bind-Value="slashDocument" OnImageUpload="UploadImageAsync" MaxImageSize="2 * 1024 * 1024" />
-                <pre class="output">@slashDocument?.ToMarkdown()</pre>
+                <pre class="output" tabindex="0" role="region" aria-label="Markdown output">@slashDocument?.ToMarkdown()</pre>
             </div>
         </DemoExample>
 

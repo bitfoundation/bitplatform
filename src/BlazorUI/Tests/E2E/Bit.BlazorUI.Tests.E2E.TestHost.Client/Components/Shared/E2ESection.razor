@@ -5,9 +5,9 @@
 </section>
 
 @code {
-    [Parameter, EditorRequired] public string Id { get; set; } = default!;
+    [Parameter] public string Id { get; set; } = string.Empty;
 
-    [Parameter, EditorRequired] public string Title { get; set; } = default!;
+    [Parameter] public string Title { get; set; } = string.Empty;
 
     [Parameter] public RenderFragment? ChildContent { get; set; }
 

@@ -69,8 +69,8 @@ public partial class BitAiMessagePartView : BitAiComponentBase
     /// <summary>
     /// The message the part belongs to.
     /// </summary>
-    [Parameter, EditorRequired]
-    public BitAiMessage Message { get; set; } = default!;
+    [Parameter]
+    public BitAiMessage? Message { get; set; }
 
     /// <summary>
     /// Raised when the user activates a citation inside this part: a citation chip of a text part, or the card of a
@@ -84,8 +84,8 @@ public partial class BitAiMessagePartView : BitAiComponentBase
     /// <summary>
     /// The part to render.
     /// </summary>
-    [Parameter, EditorRequired]
-    public BitAiMessagePart Part { get; set; } = default!;
+    [Parameter]
+    public BitAiMessagePart? Part { get; set; }
 
     /// <summary>
     /// The session driving the conversation, when there is one. A tool call hands its approval decisions to it.
@@ -122,7 +122,10 @@ public partial class BitAiMessagePartView : BitAiComponentBase
 
         _parametersPassed = true;
 
-        _custom = Renderers.FindPart(Part.Kind)?.Invoke(new BitAiMessagePartContext(Part, Message, Conversation, Session));
+        // A part is drawn as a part of its message, so without either there is nothing to draw (see the razor file).
+        _custom = Part is null || Message is null
+            ? null
+            : Renderers.FindPart(Part.Kind)?.Invoke(new BitAiMessagePartContext(Part, Message, Conversation, Session));
 
         // The built-in view of a reasoning part follows the part itself, and this view draws nothing of it beyond hosting
         // it: listening too would draw the part twice per change, once through this view and once through its own render
@@ -199,6 +202,8 @@ public partial class BitAiMessagePartView : BitAiComponentBase
     // is added) or another list of ids (or the same one grown): handed the same list, the source list lists nothing again.
     private IReadOnlyList<BitAiCitation> GetCitations(BitAiSourcesPart part)
     {
+        if (Message is null) return [];
+
         var all = Message.Citations;
         if (part.CitationIds is not { Count: > 0 } ids) return all;
 
@@ -216,6 +221,8 @@ public partial class BitAiMessagePartView : BitAiComponentBase
     // text and its source list show too; the citation's own, if any, when the message does not hold it.
     private int? NumberOf(BitAiCitation citation)
     {
+        if (Message is null) return citation.Number;
+
         var all = Message.Citations;
         for (var i = 0; i < all.Count; i++)
         {

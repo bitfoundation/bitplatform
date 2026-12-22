@@ -9,6 +9,8 @@
 @* tabindex="-1" so a message about the list as a whole — "add at least one line" — has somewhere for
    the error summary's link, and focus-the-first-error, to put focus: on the group, where the legend and
    the message are read out together. *@
+@* Without a form, a field or a path there is no list to render. *@
+@if (State is null || Field is null || Path is null || _context is null) { return; }
 <fieldset class="bit-borm-array" id="@ElementId" disabled="@State.IsDisabled(Field, Path)" aria-describedby="@DescribedBy"
           tabindex="-1" @ref="_fieldset">
     <legend class="bit-borm-array__header">
@@ -154,34 +156,39 @@
 </fieldset>
 
 @code {
-    [Parameter, EditorRequired] public BormState State { get; set; } = default!;
-    [Parameter, EditorRequired] public BormFieldDefinition Field { get; set; } = default!;
-    [Parameter, EditorRequired] public string Path { get; set; } = default!;
+    /// <summary>The form the list belongs to. Without it (or a <see cref="Field"/> or a <see cref="Path"/>) nothing renders.</summary>
+    [Parameter] public BormState? State { get; set; }
 
-    private BormFieldDefinition Template => Field.ItemTemplate
+    /// <summary>The array field to render. Without it (or a <see cref="State"/> or a <see cref="Path"/>) nothing renders.</summary>
+    [Parameter] public BormFieldDefinition? Field { get; set; }
+
+    /// <summary>The data path the list binds to. Without it (or a <see cref="State"/> or a <see cref="Field"/>) nothing renders.</summary>
+    [Parameter] public string? Path { get; set; }
+
+    private BormFieldDefinition Template => Context.Field.ItemTemplate
         ?? throw new InvalidOperationException(
-            $"Array field '{Field.Name}' has no item template. Set {nameof(BormFieldDefinition.ItemTemplate)} " +
+            $"Array field '{Context.Field.Name}' has no item template. Set {nameof(BormFieldDefinition.ItemTemplate)} " +
             "or build the field with the fluent builder's Array(...) overload, which creates one for you.");
 
-    private int Count => State.ArrayCount(Path);
+    private int Count => Context.State.ArrayCount(Context.Path);
 
-    private string Title => State.LabelOf(Field, Path) ?? Field.Name;
+    private string Title => Context.State.LabelOf(Context.Field, Context.Path) ?? Context.Field.Name;
 
-    private string ItemNoun => Field.Attributes.TryGetValue("itemNoun", out var n) && n is string s && s.Length > 0
+    private string ItemNoun => Context.Field.Attributes.TryGetValue("itemNoun", out var n) && n is string s && s.Length > 0
         ? s
-        : State.Text(BormMessageKeys.ArrayItem);
+        : Context.State.Text(BormMessageKeys.ArrayItem);
 
-    private string EmptyText => Field.Attributes.TryGetValue("emptyText", out var t) && t is string s && s.Length > 0
+    private string EmptyText => Context.Field.Attributes.TryGetValue("emptyText", out var t) && t is string s && s.Length > 0
         ? s
-        : State.Text(BormMessageKeys.ArrayEmpty, ItemNoun);
+        : Context.State.Text(BormMessageKeys.ArrayEmpty, ItemNoun);
 
-    private string RemoveText => State.Text(BormMessageKeys.ArrayRemoveShort);
+    private string RemoveText => Context.State.Text(BormMessageKeys.ArrayRemoveShort);
 
     /// <summary>Whether the up/down buttons are offered — <c>Attr("reorderable", false)</c> hides them.</summary>
-    private bool Reorderable => Field.Attributes.TryGetValue("reorderable", out var r) ? r is not false : true;
+    private bool Reorderable => Context.Field.Attributes.TryGetValue("reorderable", out var r) ? r is not false : true;
 
     /// <summary>Whether a "duplicate this row" button is offered — <c>Attr("duplicable", true)</c>.</summary>
-    private bool Duplicable => Field.Attributes.TryGetValue("duplicable", out var d) && d is true;
+    private bool Duplicable => Context.Field.Attributes.TryGetValue("duplicable", out var d) && d is true;
 
     /// <summary>
     /// What the live region says. It changes with the count, which is what makes the region announce;
@@ -194,7 +201,7 @@
         get
         {
             if (_said is not null && _saidAtCount == Count) return _said;
-            return Count == 0 ? "" : State.Text(BormMessageKeys.ArrayCount, Count, ItemNoun);
+            return Count == 0 ? "" : Context.State.Text(BormMessageKeys.ArrayCount, Count, ItemNoun);
         }
     }
 
@@ -216,14 +223,14 @@
     }
 
     /// <summary>Whether messages about one row as a whole are showing yet.</summary>
-    private bool RowShowsMessages(string itemPath) => State.IsTouched(itemPath) || State.IsSubmitted;
+    private bool RowShowsMessages(string itemPath) => Context.State.IsTouched(itemPath) || Context.State.IsSubmitted;
 
     /// <summary>Id of a row's own message list — the id a field context for the row's path would give it.</summary>
     private string RowErrorId(int index) => $"{ElementId}_{index}_error";
 
     /// <summary>The row group's description: its own messages, when it has any showing.</summary>
     private string? RowDescribedBy(string itemPath, int index)
-        => Template.Type == BormFieldType.Object && RowShowsMessages(itemPath) && State.MessagesFor(itemPath).Count > 0
+        => Template.Type == BormFieldType.Object && RowShowsMessages(itemPath) && Context.State.MessagesFor(itemPath).Count > 0
             ? RowErrorId(index)
             : null;
 
@@ -231,23 +238,40 @@
     /// Read-only or conditionally-disabled arrays cannot be added to, removed from or reordered. Only a
     /// disabled one disables its fields as well; a read-only one leaves them to be read.
     /// </summary>
-    private bool Locked => State.IsDisabled(Field, Path) || _context.IsReadOnly;
+    private bool Locked => Context.State.IsDisabled(Context.Field, Context.Path) || Context.IsReadOnly;
 
-    private bool CanAdd => !Locked && State.CanAddArrayItem(Field, Path);
+    private bool CanAdd => !Locked && Context.State.CanAddArrayItem(Context.Field, Context.Path);
 
-    private bool CanRemove => !Locked && State.CanRemoveArrayItem(Field, Path);
+    private bool CanRemove => !Locked && Context.State.CanRemoveArrayItem(Context.Field, Context.Path);
 
-    private bool ShowMessages => State.IsTouched(Path) || State.IsSubmitted;
+    private bool ShowMessages => Context.State.IsTouched(Context.Path) || Context.State.IsSubmitted;
 
     private string HelpId => ElementId + "_help";
     private string ErrorId => ElementId + "_error";
 
     // Derived once per (field, path) rather than per access: it is read several times each render.
-    private BormFieldContext _context = default!;
-    private string ElementId => _context.ElementId;
+    private BormFieldContext? _context;
+    private string ElementId => Context.ElementId;
+
+    // The form, field and path the helpers read. Only read once there is a context: the markup renders nothing
+    // without one, and the lifecycle methods and handlers return first.
+    private BormFieldContext Context => _context!;
 
     protected override void OnParametersSet()
     {
+        // Without a form, a field or a path there is no list to render or to focus.
+        if (State is null || Field is null || Path is null)
+        {
+            _context = null;
+            _focusRegistration?.Dispose();
+            _focusRegistration = null;
+            _revealRegistration?.Dispose();
+            _revealRegistration = null;
+            _registeredPath = null;
+            _registeredState = null;
+            return;
+        }
+
         if (_context is null || !ReferenceEquals(_context.Field, Field) || _context.Path != Path
             || !ReferenceEquals(_context.State, State)
             || _context.IdPrefix != BormFieldContext.SafePrefix(State.IdPrefix))
@@ -300,8 +324,8 @@
     {
         get
         {
-            var hasHelp = !string.IsNullOrEmpty(State.HelpOf(Field, Path));
-            var hasErrors = ShowMessages && State.MessagesFor(Path).Count > 0;
+            var hasHelp = !string.IsNullOrEmpty(Context.State.HelpOf(Context.Field, Context.Path));
+            var hasErrors = ShowMessages && Context.State.MessagesFor(Context.Path).Count > 0;
             return (hasHelp, hasErrors) switch
             {
                 (true, true) => $"{HelpId} {ErrorId}",
@@ -332,7 +356,7 @@
 
         for (var i = first; i < end; i++)
         {
-            var item = State.GetValue(BormPath.Combine(Path, i));
+            var item = Context.State.GetValue(BormPath.Combine(Context.Path, i));
             keys[i - first] = item is null || item is string || item.GetType().IsValueType || !seen.Add(item)
                 ? i
                 : item;
@@ -344,11 +368,11 @@
 
     private int _page;
 
-    private int? PageSize => Field.PageSize is > 0 and var size ? size : null;
+    private int? PageSize => Context.Field.PageSize is > 0 and var size ? size : null;
 
     /// <summary>Whether the list is longer than a page.</summary>
     // Posted with no interactivity, every row is on the page: a row on a page not showing would not be posted, and lost.
-    private bool Paged => !State.RendersStatically && PageSize is { } size && Count > size;
+    private bool Paged => !Context.State.RendersStatically && PageSize is { } size && Count > size;
 
     private int PageCount => Paged ? (Count + PageSize!.Value - 1) / PageSize.Value : 1;
 
@@ -358,7 +382,11 @@
 
     private int PageOf(int row) => PageSize is { } size ? row / size : 0;
 
-    private void TurnTo(int page) => _page = Math.Clamp(page, 0, PageCount - 1);
+    private void TurnTo(int page)
+    {
+        if (_context is null) return;
+        _page = Math.Clamp(page, 0, PageCount - 1);
+    }
 
     private void OnPagePicked(ChangeEventArgs e)
     {
@@ -369,15 +397,15 @@
     private List<int> RowsElsewhereNeedingAttention()
     {
         var rows = new SortedSet<int>();
-        var prefix = Path + "[";
-        foreach (var message in State.AllMessages)
+        var prefix = Context.Path + "[";
+        foreach (var message in Context.State.AllMessages)
         {
             if (message.Severity != BormValidationSeverity.Error
                 || !message.FieldPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
             var close = message.FieldPath.IndexOf(']', prefix.Length);
             if (close < 0 || !int.TryParse(message.FieldPath.AsSpan(prefix.Length, close - prefix.Length), out var row)) continue;
             if (row >= First && row < End) continue;
-            if (State.IsSubmitted || State.IsTouched(message.FieldPath)) rows.Add(row);
+            if (Context.State.IsSubmitted || Context.State.IsTouched(message.FieldPath)) rows.Add(row);
         }
         return [.. rows];
     }
@@ -421,7 +449,8 @@
 
     private async Task Add()
     {
-        var index = State.AddArrayItem(Field, Path);
+        if (_context is null) return;
+        var index = Context.State.AddArrayItem(Context.Field, Context.Path);
         if (index >= 0) ShowRow(index);
         _said = null;
         await Dependents();
@@ -433,7 +462,7 @@
     /// one line per delivery" — has to be judged again; the input controls do this through the field
     /// context, and a repeater has no context to go through.
     /// </summary>
-    private ValueTask Dependents() => State.ValidateDependentsAsync(Path);
+    private ValueTask Dependents() => Context.State.ValidateDependentsAsync(Context.Path);
 
     /// <summary>
     /// Moves a row, ignoring a request that would take it past either end. The buttons at the ends are
@@ -442,21 +471,22 @@
     /// </summary>
     private async Task Move(int from, int to)
     {
-        if (Locked || to < 0 || to >= Count) return;
-        State.MoveArrayItem(Path, from, to);
+        if (_context is null || Locked || to < 0 || to >= Count) return;
+        Context.State.MoveArrayItem(Context.Path, from, to);
         // Past the edge of the page: the page follows the row, so the button that moved it is still under the hand.
         // Only the page - the row's keyed element, and the focus in it, come along by themselves. ShowRow sent the
         // focus into the row's first box, where the Enter that pressed the button again submitted the form.
         if (Paged && PageOf(to) != _page) TurnTo(PageOf(to));
         // The count has not changed, so on its own the region would say nothing: say where the row
         // landed instead — the one thing a user who cannot see the list moving needs to know.
-        Say(State.Text(BormMessageKeys.ArrayItemGroup, ItemNoun, to + 1));
+        Say(Context.State.Text(BormMessageKeys.ArrayItemGroup, ItemNoun, to + 1));
         await Dependents();
     }
 
     private async Task Duplicate(int index)
     {
-        var target = State.DuplicateArrayItem(Field, Path, index);
+        if (_context is null) return;
+        var target = Context.State.DuplicateArrayItem(Context.Field, Context.Path, index);
         if (target >= 0) ShowRow(target);
         _said = null;
         await Dependents();
@@ -464,7 +494,8 @@
 
     private async Task Remove(int index)
     {
-        State.RemoveArrayItem(Path, index);
+        if (_context is null) return;
+        Context.State.RemoveArrayItem(Context.Path, index);
 
         // The row that moved up into the gap is where the user was looking; when the list empties, the
         // only thing left to aim at is the button that refills it — and the region, which has no count
@@ -488,12 +519,13 @@
         // A page turned for a focus request has rendered: its rows' controls are registered now.
         _rendered?.TrySetResult();
         _rendered = null;
+        if (_context is null) return;
 
         if (_focusRow is { } row)
         {
             _focusRow = null;
             foreach (var path in RowFocusOrder(row))
-                if (await State.FocusAsync(path)) return;
+                if (await Context.State.FocusAsync(path)) return;
 
             // Nothing in the row would take focus — every field hidden, or all custom renderers with
             // no focusable element. Better the add button than nowhere at all.
@@ -515,7 +547,7 @@
     /// <summary>The paths to try when focusing a row, best first.</summary>
     private IEnumerable<string> RowFocusOrder(int row)
     {
-        var itemPath = BormPath.Combine(Path, row);
+        var itemPath = BormPath.Combine(Context.Path, row);
         if (Template.Type != BormFieldType.Object)
         {
             yield return itemPath;

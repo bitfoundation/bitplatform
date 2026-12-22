@@ -8,15 +8,15 @@ namespace Bit.BlazorUI;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public partial class _BitFcViewTabs
 {
-    [CascadingParameter] public BitFullCalendarState State { get; set; } = default!;
-    [CascadingParameter] public BitFullCalendarStrings Strings { get; set; } = default!;
-    [CascadingParameter] internal BitFcParts Parts { get; set; } = default!;
+    [CascadingParameter] public BitFullCalendarState? State { get; set; }
+    [CascadingParameter] public BitFullCalendarStrings? Strings { get; set; }
+    [CascadingParameter] internal BitFcParts? Parts { get; set; }
 
     private IReadOnlyList<BitFullCalendarView> _views = [];
     private bool _pendingFocus;
 
     // Derived from the calendar's id, so the body can name the tab that labels it.
-    private string TabId(BitFullCalendarView view) => Parts.ViewTabId(view);
+    private string? TabId(BitFullCalendarView view) => Parts?.ViewTabId(view);
 
     /// <summary>
     /// Arrow, Home, and End move the selection along the strip - the tab pattern every toolbar
@@ -25,7 +25,7 @@ public partial class _BitFcViewTabs
     /// </summary>
     private void OnKeyDown(KeyboardEventArgs e, BitFullCalendarView view)
     {
-        if (_views.Count == 0)
+        if (State is null || _views.Count == 0)
             return;
 
         var index = -1;
@@ -66,10 +66,10 @@ public partial class _BitFcViewTabs
     {
         // The selection moved the tab stop; the focus has to follow it here, once the new tabindex
         // has actually been rendered.
-        if (_pendingFocus is false)
+        if (_pendingFocus is false || State is null || TabId(State.View) is not { } tabId)
             return;
 
         _pendingFocus = false;
-        await BitFcFocusInterop.TryFocusAsync(JS, TabId(State.View));
+        await BitFcFocusInterop.TryFocusAsync(JS, tabId);
     }
 }

@@ -39,7 +39,7 @@ public partial class BitAiArtifactView : BitAiComponentBase
     private (string?, string?) _rowLook;
     private int? _selectedVersion;
     private BitAiArtifact? _subscribed;
-    private bool _watchingEscape;
+    private string? _watchedPanelId;
     private (int Count, int Version, BitAiStrings Strings)? _versionsKey;
     private BitAiIconClassesCache<BitButtonClassStyles> _downloadButtonClasses;
     private BitAiIconClassesCache<BitButtonClassStyles> _expandButtonClasses;
@@ -76,7 +76,7 @@ public partial class BitAiArtifactView : BitAiComponentBase
     /// <summary>
     /// The artifact to show.
     /// </summary>
-    [Parameter, EditorRequired] public BitAiArtifact Artifact { get; set; } = default!;
+    [Parameter] public BitAiArtifact? Artifact { get; set; }
 
     /// <summary>
     /// Custom CSS classes for different parts of the artifact view.
@@ -157,7 +157,7 @@ public partial class BitAiArtifactView : BitAiComponentBase
             if (_subscribed is not null) _subscribed.Changed -= HandleOnArtifactChanged;
 
             _subscribed = Artifact;
-            _subscribed.Changed += HandleOnArtifactChanged;
+            if (_subscribed is not null) _subscribed.Changed += HandleOnArtifactChanged;
             _selectedVersion = null;
             _versionsKey = null;
         }
@@ -169,6 +169,14 @@ public partial class BitAiArtifactView : BitAiComponentBase
             _rowEpoch++;
         }
 
+        // Without an artifact nothing is rendered, the full-screen panel included: it lets the keyboard go (see
+        // OnAfterRenderAsync) rather than hold it for a panel no longer on the page.
+        if (Artifact is null && _expanded)
+        {
+            _expanded = false;
+            ClassBuilder.Reset();
+        }
+
         base.OnParametersSet();
     }
 
@@ -177,10 +185,11 @@ public partial class BitAiArtifactView : BitAiComponentBase
         await base.OnAfterRenderAsync(firstRender);
 
         // The panel listens for the Escapes claimed inside it only once it has been expanded, the one state in which it
-        // acts on the key at all.
-        if (_expanded && _watchingEscape is false)
+        // acts on the key at all - and again on the section rendered in place of the one it watched: a panel shown
+        // without an artifact for a while renders no markup, and the section it renders once it has one again is new.
+        if (_expanded && _panel.Id != _watchedPanelId)
         {
-            _watchingEscape = true;
+            _watchedPanelId = _panel.Id;
             _escapeWatch ??= new(_js, this);
             await _escapeWatch.WatchAsync(_panel);
         }
@@ -245,19 +254,21 @@ public partial class BitAiArtifactView : BitAiComponentBase
     {
         get
         {
+            if (Artifact is not { } artifact) return 0;
+
             var wanted = _selectedVersion ?? InitialVersion;
 
-            return wanted is { } version && version != Artifact.Version && Snapshot(version) is not null
+            return wanted is { } version && version != artifact.Version && Snapshot(version) is not null
                 ? version
-                : Artifact.Version;
+                : artifact.Version;
         }
     }
 
-    private bool IsLive => ViewedVersion == Artifact.Version;
+    private bool IsLive => ViewedVersion == Artifact?.Version;
 
-    private bool IsStreaming => IsLive && Artifact.IsStreaming;
+    private bool IsStreaming => IsLive && Artifact is { IsStreaming: true };
 
-    private string? ViewedContent => IsLive ? Artifact.Content : Snapshot(ViewedVersion)?.Content;
+    private string? ViewedContent => IsLive ? Artifact?.Content : Snapshot(ViewedVersion)?.Content;
 
     // What copy and download act on: the viewed content, or nothing when it is empty - an image shown from its Url
     // carries no content of its own - so neither copies nothing nor saves an empty file.
@@ -363,7 +374,7 @@ public partial class BitAiArtifactView : BitAiComponentBase
 
     // The glyph beside the title, by the kind of the artifact, from this package's own icon font (none of them is in the
     // core's). Whole class names, which are what keeps each glyph in a trimmed icon stylesheet.
-    private string _KindIcon => Artifact.Kind.Value.ToLowerInvariant() switch
+    private string _KindIcon => Artifact?.Kind.ToString().ToLowerInvariant() switch
     {
         "code" or "html" or "json" => "bit-icon-ai bit-icon-ai--Code",
         "image" or "svg" or "chart" or "diagram" => "bit-icon-ai bit-icon-ai--Photo2",
@@ -497,7 +508,7 @@ public partial class BitAiArtifactView : BitAiComponentBase
 
     private async Task DownloadAsync()
     {
-        if (Disabled || _SavableContent is not { } content) return;
+        if (Disabled || Artifact is null || _SavableContent is not { } content) return;
 
         var (fileName, mimeType) = DownloadInfo(Artifact, content, IsLive ? null : ViewedVersion);
 
@@ -518,7 +529,7 @@ public partial class BitAiArtifactView : BitAiComponentBase
     {
         get
         {
-            var key = (Artifact.Versions.Count, Artifact.Version, Strings);
+            var key = (Artifact?.Versions.Count ?? 0, Artifact?.Version ?? 0, Strings);
             if (_versionsKey == key) return _versionItems;
 
             _versionsKey = key;
@@ -533,14 +544,16 @@ public partial class BitAiArtifactView : BitAiComponentBase
     /// </summary>
     private List<int> AvailableVersions()
     {
-        var versions = new List<int>(Artifact.Versions.Count + 1);
+        if (Artifact is not { } artifact) return [];
 
-        foreach (var snapshot in Artifact.Versions)
+        var versions = new List<int>(artifact.Versions.Count + 1);
+
+        foreach (var snapshot in artifact.Versions)
         {
             if (versions.Contains(snapshot.Version) is false) versions.Add(snapshot.Version);
         }
 
-        if (versions.Contains(Artifact.Version) is false) versions.Add(Artifact.Version);
+        if (versions.Contains(artifact.Version) is false) versions.Add(artifact.Version);
 
         versions.Sort();
 
@@ -549,7 +562,7 @@ public partial class BitAiArtifactView : BitAiComponentBase
 
     private BitAiArtifactVersion? Snapshot(int version)
     {
-        var versions = Artifact.Versions;
+        if (Artifact?.Versions is not { } versions) return null;
 
         for (var i = versions.Count - 1; i >= 0; i--)
         {

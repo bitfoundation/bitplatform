@@ -342,7 +342,15 @@ $clp-private-properties:
     touch-action: none;
     box-sizing: border-box;
     forced-color-adjust: none;
-    margin-bottom: var(--bit-ColorPicker-gap, #{spacing(1)});
+    // The hit area of the input overhangs the rail by half of what it is taller on either side (see .bit-clp-inp),
+    // so the next slider is held at least that whole difference off: a thin rail under the default gap would
+    // otherwise lay the bottom of one hit area over the top of the next, and the two pointer targets would cover
+    // each other (WCAG 2.2 Target Size (Minimum)). A gap wider than that is kept as it is.
+    margin-bottom: max(var(--bit-ColorPicker-gap, #{spacing(1)}),
+                       calc(max(var(--bit-clp-track-height-sz, var(--bit-ColorPicker-track-height, #{spacing(2.5)})),
+                                var(--bit-clp-thumb-size-sz, var(--bit-ColorPicker-thumb-size, #{spacing(2.5)})),
+                                #{spacing(3)})
+                            - var(--bit-clp-track-height-sz, var(--bit-ColorPicker-track-height, #{spacing(2.5)}))));
     height: var(--bit-clp-track-height-sz, var(--bit-ColorPicker-track-height, #{spacing(2.5)}));
     border-radius: var(--bit-ColorPicker-track-radius, #{$shp-radius-control});
     border: $shp-border-width $shp-border-style var(--bit-clp-brd);

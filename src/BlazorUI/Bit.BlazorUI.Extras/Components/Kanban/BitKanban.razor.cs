@@ -67,6 +67,7 @@ public partial class BitKanban<TItem> : BitComponentBase
     private int _cardsVersion;
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
+    [Inject] private IServiceProvider _serviceProvider { get; set; } = default!;
 
 
 
@@ -300,9 +301,17 @@ public partial class BitKanban<TItem> : BitComponentBase
     /// person changes, and echoing a restore through them would hand a page that saves its state the state it just
     /// supplied. The board keeps the restored order until the page hands it other columns.
     /// </summary>
-    public async Task ApplyStateAsync(BitKanbanState state)
+    // A page may restore from anywhere (a timer, a hub's handler, work it ran on the thread pool), so the
+    // columns and lanes change and render on the renderer's dispatcher; called from it, it runs inline.
+    public Task ApplyStateAsync(BitKanbanState state) => InvokeAsync(() => ApplyState(state));
+
+    private void ApplyState(BitKanbanState state)
     {
-        ArgumentNullException.ThrowIfNull(state);
+        if (state is null)
+        {
+            BitDiagnostics.ReportMisuse(_serviceProvider, GetType(), $"{nameof(ApplyStateAsync)} was given no state; the board is left as it is.");
+            return;
+        }
 
         var order = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var key in state.ColumnOrder ?? [])
@@ -330,7 +339,7 @@ public partial class BitKanban<TItem> : BitComponentBase
         _search = NormalizeSearch(state.SearchText);
         Distribute();
         SyncSelection();
-        await InvokeAsync(StateHasChanged);
+        StateHasChanged();
     }
 
 
@@ -409,6 +418,9 @@ public partial class BitKanban<TItem> : BitComponentBase
 
     // A read-only list (an array) can be shown, but no card of it moved.
     private bool IsReadOnly => Items is null || Items.IsReadOnly;
+
+    // The sortables of a disabled or read-only board make their cards no focus targets (see BitKanban.razor).
+    private bool CardsAreNoTabStops => Disabled || IsReadOnly;
 
     // The cards of the board, each drawn again only when it is another one or what it shows may have changed (the page gave
     // the board its parameters again, a drop changed the card), not with each render of the board or step of a drag.

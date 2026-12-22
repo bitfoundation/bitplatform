@@ -3,6 +3,10 @@
 @typeparam TValue
 
 @{
+    // The item its dropdown renders, never a component of its own: written without its dropdown or its item there
+    // is nothing to draw, so it renders nothing rather than throw.
+    if (Dropdown is null || Item is null) return;
+
     var itemType = Dropdown.GetItemType(Item);
 
     // The item a commit of the typed text would take, shown so that what Enter is about to select is

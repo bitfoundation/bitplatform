@@ -211,7 +211,7 @@
     {
         [CascadingParameter] public BitTheme? Theme { get; set; }
 
-        [Parameter] public string ReaderId { get; set; } = default!;
+        [Parameter] public string ReaderId { get; set; } = string.Empty;
 
         protected override void BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder builder)
         {

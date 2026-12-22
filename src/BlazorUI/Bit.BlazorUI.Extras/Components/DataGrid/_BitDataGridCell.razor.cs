@@ -20,7 +20,7 @@ public partial class _BitDataGridCell<[DynamicallyAccessedMembers(DynamicallyAcc
     // would render all of them for a change to the row alone (its selection, the focus moving along it). A cell renders
     // only when the version of what the rows read of the grid moved (BitDataGrid.RowsRenderVersion), or when what it draws
     // did: its item, its column, its place, its class, style and tooltip, its edit, its tab stop, the focus coming to it,
-    // and the tree node its first cell toggles (X1.1 of docs/plans/Performance/05-extras.md).
+    // the tree node its first cell toggles, and the detail's state it says (X1.1 of docs/plans/Performance/05-extras.md).
     protected override bool ShouldRender()
     {
         // The item is compared as a reference: an item whose Equals compares a key alone would hide a new one's data.
@@ -39,14 +39,17 @@ public partial class _BitDataGridCell<[DynamicallyAccessedMembers(DynamicallyAcc
 
     private CellRenderState CurrentState()
     {
+        // Without one of the three the markup draws nothing, which is what the default state stands for.
+        if (Grid is null || Column is null || Item is null) return default;
+
         var tree = Grid.IsTreeMode && ColIndex == 0
             ? (Grid.IsTreeRowExpanded(Item) ? 1 : 0) | (Grid.IsTreeNodeLoading(Item) ? 2 : 0) | (Grid.TreeHasChildren(Item) ? 4 : 0) | (Grid.TreeLevel(Item) << 3)
             : -1;
 
         return new(Grid.RowsRenderVersion, ColIndex, ColSpan, CssClass, Style, Title, Editing, Grid.IsEditing(Item) ? Grid.EditStateVersion : 0,
-                   Grid.CellNavigationActive ? Grid.CellTabIndex(Item, ColIndex) : 1, Grid.ShouldFocusCell(Item, ColIndex) ? Grid.FocusRequest : 0, tree);
+                   Grid.CellNavigationActive ? Grid.CellTabIndex(Item, ColIndex) : 1, Grid.ShouldFocusCell(Item, ColIndex) ? Grid.FocusRequest : 0, tree, Expanded);
     }
 
     private readonly record struct CellRenderState(int Version, int ColIndex, int ColSpan, string? CssClass, string? Style, string? Title, bool Editing,
-                                                   int EditState, int TabIndex, int FocusRequest, int Tree);
+                                                   int EditState, int TabIndex, int FocusRequest, int Tree, string? Expanded);
 }

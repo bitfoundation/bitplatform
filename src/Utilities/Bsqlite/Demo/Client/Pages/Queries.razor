@@ -180,7 +180,7 @@
                 .OrderByDescending(o => o.Id)
                 .AsLiveQuery();
             _live.Changed += OnChanged;
-            _liveRows = await _live.RefreshAsync();
+            _liveRows = await _live.RefreshAsync(cancellationToken);
         }
         catch (Exception) when (cancellationToken.IsCancellationRequested)
         {

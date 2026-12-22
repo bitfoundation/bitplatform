@@ -72,6 +72,11 @@ public abstract class BitLoadingBase : BitComponentBase
     [CascadingParameter(Name = BitLoadingParams.ParamName)]
     public BitLoadingParams? CascadingParameters { get; set; }
 
+    // Whatever is cascaded under the name the params object is read by: the scope of the nearest BitParams listing it,
+    // or a params object of the app's own - whichever of the two is nearer (see BitComponentBase.TakeParams).
+    [CascadingParameter(Name = BitLoadingParams.ParamName)]
+    private object? CascadingParametersCascade { get; set; }
+
 
 
     /// <summary>
@@ -285,6 +290,7 @@ public abstract class BitLoadingBase : BitComponentBase
 
         // A cascade that no longer reaches the loader is absent from the ParameterView rather than passed as null.
         CascadingParameters = null;
+        CascadingParametersCascade = null;
 
         var parametersDictionary = TakeParametersDictionary(parameters);
 
@@ -296,6 +302,10 @@ public abstract class BitLoadingBase : BitComponentBase
                 {
                     case nameof(CascadingParameters):
                         CascadingParameters = (BitLoadingParams?)parameter.Value;
+                        parametersDictionary.Remove(parameter.Key);
+                        break;
+                    case nameof(CascadingParametersCascade):
+                        CascadingParametersCascade = parameter.Value;
                         parametersDictionary.Remove(parameter.Key);
                         break;
                     case nameof(AriaLive):
@@ -337,12 +347,12 @@ public abstract class BitLoadingBase : BitComponentBase
                         break;
                     case nameof(Delay):
                         _assignedLoadingParameters |= BitLoadingBaseParameter.Delay;
-                        Delay = (int)parameter.Value!;
+                        Delay = parameter.Value is int delay ? delay : default;
                         parametersDictionary.Remove(parameter.Key);
                         break;
                     case nameof(Inline):
                         _assignedLoadingParameters |= BitLoadingBaseParameter.Inline;
-                        var inline = (bool)parameter.Value!;
+                        var inline = parameter.Value is true;
                         if (Inline != inline) ClassBuilder.Reset();
                         Inline = inline;
                         parametersDictionary.Remove(parameter.Key);
@@ -366,7 +376,7 @@ public abstract class BitLoadingBase : BitComponentBase
                         break;
                     case nameof(Paused):
                         _assignedLoadingParameters |= BitLoadingBaseParameter.Paused;
-                        var paused = (bool)parameter.Value!;
+                        var paused = parameter.Value is true;
                         if (Paused != paused) ClassBuilder.Reset();
                         Paused = paused;
                         parametersDictionary.Remove(parameter.Key);
@@ -437,6 +447,11 @@ public abstract class BitLoadingBase : BitComponentBase
 
     // Read straight off the property rather than through reflection, as the generated code of a component does.
     private protected override IBitComponentParams? CascadedParams => CascadingParameters;
+
+    private protected override void TakeParamsFromScope()
+    {
+        CascadingParameters = (BitLoadingParams?)TakeParams(CascadingParametersCascade, CascadingParameters, BitLoadingParams.ParamName, static p => p is BitLoadingParams);
+    }
 
     /// <summary>
     /// The role the root element ends up with: the parameter where it was given one, then a plain 'role'

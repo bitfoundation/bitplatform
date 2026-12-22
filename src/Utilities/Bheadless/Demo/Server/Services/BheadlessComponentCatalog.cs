@@ -6,7 +6,7 @@ using Bit.Bheadless.Demo.Client.Core.Shared;
 namespace Bit.Bheadless.Demo.Server.Services;
 
 /// <summary>One <c>[Parameter]</c> of a part, as its table row shows it.</summary>
-public sealed record ComponentParameter(string Name, string TypeName, string? Default, string? Summary, bool Required, Type DeclaringType, Type PropertyType);
+public sealed record ComponentParameter(string Name, string TypeName, string? Default, string? Summary, Type DeclaringType, Type PropertyType);
 
 /// <summary>One component of the library, read off its compiled type and its XML documentation.</summary>
 public sealed record ComponentPart(
@@ -359,7 +359,6 @@ public static partial class BheadlessComponentCatalog
                 BheadlessTypeNames.Of(property),
                 defaultValue,
                 BheadlessXmlDocs.GetPropertySummary(type, property),
-                Attribute.IsDefined(property, typeof(EditorRequiredAttribute), inherit: true),
                 declaring.IsGenericType ? declaring.GetGenericTypeDefinition() : declaring,
                 property.PropertyType);
         }

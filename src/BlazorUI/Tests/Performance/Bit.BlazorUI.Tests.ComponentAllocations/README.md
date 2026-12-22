@@ -30,9 +30,22 @@ dotnet build -c Release -p:GeneratePackageOnBuild=false
 dotnet bin/Release/net11.0/Bit.BlazorUI.Tests.ComponentAllocations.dll
 ```
 
-Options: `--instances N` (default 1000), `--samples N` (15), `--warmups N` (5), `--json <path>` to also write every
-median as JSON, and component names (`BitButton BitStack`) or group names (`items`, `extras`, below) to run only those.
-With no names it runs the 22 leaf components of `Scenario.cs`, exactly as before the groups were added.
+Options: `--instances N` (default 1000), `--samples N` (15), `--warmups N` (5), `--params` (below), `--json <path>` to also
+write every median as JSON, and component names (`BitButton BitStack`) or group names (`items`, `extras`, below) to run
+only those. With no names it runs the 22 leaf components of `Scenario.cs`, exactly as before the groups were added.
+
+`--params` renders the instances inside a `BitParams` holding one params object of every params type of the core package
+(`ParamsSet.cs`), the way an app's global one does, and adds two measures of what a change to it costs, the host
+rendering the `BitParams` again with its content the very same fragment, so the change reaches the instances through
+what the `BitParams` cascades alone:
+
+- **Other params: allocated / time** - the params object of a component the page does not render changes, which no
+  instance needs to render again for.
+- **Own params: allocated / time** - the params object the instances read changes, which every one of them renders
+  again for.
+
+It measures the components whose params type is one of those: a scenario of a generic or an Extras component stops the
+run with a message saying so.
 
 ## Item and Extras scenarios
 

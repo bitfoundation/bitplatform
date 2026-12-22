@@ -20,7 +20,7 @@ public enum BrouterLinkMatch
 /// when its <see cref="Href"/> matches the current URL. Equivalent to React Router's <c>NavLink</c>
 /// and Vue Router's <c>router-link</c>.
 /// </summary>
-public sealed class BrouterLink : ComponentBase, IAsyncDisposable
+public sealed partial class BrouterLink : ComponentBase, IAsyncDisposable
 {
     [Inject] private IBrouter Brouter { get; set; } = default!;
     [Inject] private IOptions<BrouterOptions> OptionsAccessor { get; set; } = default!;
@@ -39,7 +39,7 @@ public sealed class BrouterLink : ComponentBase, IAsyncDisposable
     /// rendered <c>href</c> is the resolved absolute path and is re-resolved after every
     /// navigation. Bare paths without a leading <c>.</c> keep their base-relative meaning.
     /// </summary>
-    [Parameter, EditorRequired] public string Href { get; set; } = "/";
+    [Parameter] public string Href { get; set; } = "/";
 
     /// <summary>Inner content of the link.</summary>
     [Parameter] public RenderFragment? ChildContent { get; set; }

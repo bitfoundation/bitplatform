@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Linq.Expressions;
+using System.Threading.Tasks;
 using AngleSharp.Dom;
 using Bunit;
 using Microsoft.AspNetCore.Components;
@@ -39,11 +40,159 @@ public class BitDataGridColumnTests : BunitTestContext
     ];
 
     [TestMethod]
-    public void BitDataGridColumnShouldRefuseToRenderOutsideOfAGrid()
+    public async Task BitDataGridColumnShouldRenderNothingOutsideOfAGrid()
     {
-        var error = Assert.ThrowsExactly<InvalidOperationException>(() => RenderComponent<BitDataGridColumn<Product>>());
+        // A column has no grid to declare itself to: it does nothing, says so once, and never takes the page down.
+        var log = TestMisuseLog.AddTo(Services);
+        var component = RenderComponent<BitDataGridColumn<Product>>(parameters => parameters.Add(p => p.Field, "Name"));
 
-        StringAssert.Contains(error.Message, "BitDataGrid");
+        Assert.AreEqual(string.Empty, component.Markup.Trim());
+
+        component.Render(parameters => parameters.Add(p => p.Field, "UnitsInStock"));
+        await Context.DisposeComponentsAsync();
+
+        Assert.AreEqual(1, log.Warnings.Count(w => w.Contains("must be used inside a BitDataGrid", StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
+    public void BitDataGridColumnShouldRenderEmptyCellsForAFieldTheItemDoesNotHave()
+    {
+        // A path that names no property is the app's typo: the column stays, its cells are empty and the other
+        // columns go on showing their values.
+        var component = RenderGrid(Columns(new Col { ["Field"] = "Nope" }, new Col { ["Field"] = "Name" }));
+
+        Assert.AreEqual(2, HeaderCells(component).Count);
+        CollectionAssert.AreEqual(new[] { "", "", "" }, ColumnTexts(component, 0));
+        CollectionAssert.AreEqual(new[] { "Chai", "Aniseed", "Boysenberry" }, ColumnTexts(component, 1));
+    }
+
+    [TestMethod]
+    public void BitDataGridColumnShouldIgnoreAPropertySelectorThatIsNotAPropertyChain()
+    {
+        Expression<Func<Product, object?>> property = p => p.Name.ToUpperInvariant();
+
+        var component = RenderGrid(Columns(new Col { ["Property"] = property, ["Title"] = "Upper" }, new Col { ["Field"] = "Name" }));
+
+        Assert.AreEqual(2, HeaderCells(component).Count);
+        CollectionAssert.AreEqual(new[] { "", "", "" }, ColumnTexts(component, 0));
+        CollectionAssert.AreEqual(new[] { "Chai", "Aniseed", "Boysenberry" }, ColumnTexts(component, 1));
+    }
+
+    [TestMethod]
+    public void BitDataGridColumnShouldLeaveTheGridWhenItsIdChangesToOneAnotherColumnHas()
+    {
+        // Renaming a column onto another's id would shadow that column: it leaves the grid instead of throwing, says
+        // so once, and joins it again - in its own place - once its id is its own.
+        var log = TestMisuseLog.AddTo(Services);
+        var secondId = "sku";
+        RenderFragment columns = builder =>
+        {
+            builder.OpenComponent<BitDataGridColumn<Product>>(0);
+            builder.AddComponentParameter(1, "Field", "Name");
+            builder.CloseComponent();
+            builder.OpenComponent<BitDataGridColumn<Product>>(2);
+            builder.AddComponentParameter(3, "Field", "SKUCode");
+            builder.AddComponentParameter(4, "ColumnId", secondId);
+            builder.AddComponentParameter(5, "Title", "SKU");
+            builder.CloseComponent();
+        };
+
+        var component = RenderGrid(columns);
+        CollectionAssert.AreEqual(new[] { "Name", "SKU" }, HeaderTitles(component));
+
+        secondId = "Name";
+        component.Render(parameters => parameters.Add(p => p.ChildContent, columns));
+
+        component.WaitForAssertion(() =>
+        {
+            CollectionAssert.AreEqual(new[] { "Name" }, HeaderTitles(component));
+            CollectionAssert.AreEqual(new[] { "Chai", "Aniseed", "Boysenberry" }, ColumnTexts(component, 0));
+        });
+
+        component.Render();
+        Assert.AreEqual(1, log.Warnings.Count(w => w.Contains("already has the id 'Name'", StringComparison.Ordinal)));
+
+        secondId = "sku-again";
+        component.Render(parameters => parameters.Add(p => p.ChildContent, columns));
+
+        component.WaitForAssertion(() =>
+        {
+            CollectionAssert.AreEqual(new[] { "Name", "SKU" }, HeaderTitles(component));
+            CollectionAssert.AreEqual(new[] { "CH-1", "AN-2", "BO-3" }, ColumnTexts(component, 1));
+        });
+    }
+
+    [TestMethod]
+    public async Task BitDataGridColumnsWithoutKeysShouldFollowTheFieldsWhenTheFirstIsRemoved()
+    {
+        // Columns of a @foreach without @key are reused by position: removing the first hands each later column the
+        // field of the one after it while the last one leaves. The grid keeps both remaining columns, in order, and
+        // the sort and the filter stay with the fields they were set on - only the removed field's sort goes.
+        var component = RenderGrid(Columns(Field("Name"), Field("UnitsInStock"), Field("SKUCode")));
+        await component.InvokeAsync(() => component.Instance.SortByAsync("UnitsInStock", BitDataGridSortDirection.Descending));
+        await component.InvokeAsync(() => component.Instance.SortByAsync("Name", BitDataGridSortDirection.Ascending, additive: true));
+        await component.InvokeAsync(() => component.Instance.ApplyFilterAsync("SKUCode", BitDataGridFilterOperator.DoesNotContain, "AN"));
+
+        component.Render(parameters => parameters.Add(p => p.ChildContent, Columns(Field("UnitsInStock"), Field("SKUCode"))));
+
+        component.WaitForAssertion(() =>
+        {
+            CollectionAssert.AreEqual(new[] { "Units In Stock", "SKU Code" }, HeaderTitles(component));
+            CollectionAssert.AreEqual(new[] { "120", "39" }, ColumnTexts(component, 0));
+            CollectionAssert.AreEqual(new[] { "BO-3", "CH-1" }, ColumnTexts(component, 1));
+        });
+        var sort = component.Instance.ActiveSorts.Single();
+        Assert.AreEqual("UnitsInStock", sort.ColumnId);
+        Assert.AreEqual(BitDataGridSortDirection.Descending, sort.Direction);
+        Assert.AreEqual("SKUCode", component.Instance.ActiveFilters.Single().ColumnId);
+    }
+
+    [TestMethod]
+    public async Task BitDataGridColumnsWithoutKeysShouldKeepTheirOwnStateWhenSwapped()
+    {
+        // Swapping the fields of two reused columns swaps their ids: both stay, in the new order, and each field keeps
+        // its own sort and filter rather than taking the other's.
+        var component = RenderGrid(Columns(Field("Name"), Field("SKUCode")));
+        await component.InvokeAsync(() => component.Instance.SortByAsync("Name", BitDataGridSortDirection.Descending));
+        await component.InvokeAsync(() => component.Instance.ApplyFilterAsync("SKUCode", BitDataGridFilterOperator.DoesNotContain, "AN"));
+
+        component.Render(parameters => parameters.Add(p => p.ChildContent, Columns(Field("SKUCode"), Field("Name"))));
+
+        component.WaitForAssertion(() =>
+        {
+            CollectionAssert.AreEqual(new[] { "SKU Code", "Name" }, HeaderTitles(component));
+            CollectionAssert.AreEqual(new[] { "CH-1", "BO-3" }, ColumnTexts(component, 0));
+            CollectionAssert.AreEqual(new[] { "Chai", "Boysenberry" }, ColumnTexts(component, 1));
+        });
+        var sort = component.Instance.ActiveSorts.Single();
+        Assert.AreEqual("Name", sort.ColumnId);
+        Assert.AreEqual(BitDataGridSortDirection.Descending, sort.Direction);
+        var filter = component.Instance.ActiveFilters.Single();
+        Assert.AreEqual("SKUCode", filter.ColumnId);
+        Assert.AreEqual(BitDataGridFilterOperator.DoesNotContain, filter.Operator);
+    }
+
+    [TestMethod]
+    public async Task BitDataGridColumnsWithoutKeysShouldFollowTheFieldsWhenTheyShiftAndOneIsAdded()
+    {
+        // The first field goes and a new one comes last: every reused column takes the next field, none of them is
+        // lost, the removed field's sort goes and the new field starts with none.
+        var component = RenderGrid(Columns(Field("Name"), Field("UnitsInStock"), Field("SKUCode")));
+        await component.InvokeAsync(() => component.Instance.SortByAsync("Name", BitDataGridSortDirection.Descending));
+        await component.InvokeAsync(() => component.Instance.ApplyFilterAsync("SKUCode", BitDataGridFilterOperator.DoesNotContain, "AN"));
+
+        component.Render(parameters => parameters.Add(p => p.ChildContent,
+            Columns(Field("UnitsInStock"), Field("SKUCode"), Field("Supplier.ContactName"))));
+
+        component.WaitForAssertion(() =>
+        {
+            CollectionAssert.AreEqual(new[] { "Units In Stock", "SKU Code", "Contact Name" }, HeaderTitles(component));
+            CollectionAssert.AreEqual(new[] { "39", "120" }, ColumnTexts(component, 0));
+            CollectionAssert.AreEqual(new[] { "CH-1", "BO-3" }, ColumnTexts(component, 1));
+            CollectionAssert.AreEqual(new[] { "Charlotte", "Regina" }, ColumnTexts(component, 2));
+        });
+        Assert.IsEmpty(component.Instance.ActiveSorts);
+        Assert.AreEqual("SKUCode", component.Instance.ActiveFilters.Single().ColumnId);
     }
 
     [TestMethod]
@@ -436,6 +585,52 @@ public class BitDataGridColumnTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitDataGridInternalPartsShouldRenderNothingWithoutTheGridThatRendersThem()
+    {
+        // The row, the cell and the cell editor are the grid's own; rendered on their own they render nothing rather
+        // than throw.
+        Assert.AreEqual(string.Empty, RenderComponent<_BitDataGridRow<Product>>().Markup.Trim());
+        Assert.AreEqual(string.Empty, RenderComponent<_BitDataGridCell<Product>>().Markup.Trim());
+        Assert.AreEqual(string.Empty, RenderComponent<_BitDataGridCellEditor<Product>>().Markup.Trim());
+    }
+
+    [TestMethod]
+    public void BitDataGridRowsAndCellsShouldDrawAnItemTakenAwayAndHandedBack()
+    {
+        var component = RenderGrid(Columns(new Col { ["Field"] = "Name" }));
+
+        // Neither renders for a pass that changes nothing it draws, and without an item it draws nothing: the item it drew
+        // before that is a change once it is back.
+        var cell = component.FindComponent<_BitDataGridCell<Product>>();
+        var item = cell.Instance.Item;
+        var text = item!.Name!;
+
+        cell.Render(parameters => parameters.Add(p => p.Item, null!));
+        Assert.AreEqual(string.Empty, cell.Markup.Trim());
+
+        cell.Render(parameters => parameters.Add(p => p.Item, item));
+        Assert.Contains(text, cell.Markup);
+
+        var row = component.FindComponent<_BitDataGridRow<Product>>();
+
+        row.Render(parameters => parameters.Add(p => p.Item, null!));
+        Assert.AreEqual(string.Empty, row.Markup.Trim());
+
+        row.Render(parameters => parameters.Add(p => p.Item, item));
+        Assert.Contains(text, row.Markup);
+    }
+
+    [TestMethod]
+    public async Task BitDataGridShouldIgnoreANullStateToApply()
+    {
+        var component = RenderGrid(Columns(new Col { ["Field"] = "Name" }));
+
+        await component.InvokeAsync(() => component.Instance.ApplyStateAsync(null!));
+
+        CollectionAssert.AreEqual(new[] { "Chai", "Aniseed", "Boysenberry" }, ColumnTexts(component, 0));
+    }
+
+    [TestMethod]
     public void BitDataGridColumnShouldRenderNoMarkupOfItsOwn()
     {
         var component = RenderGrid(Columns(new Col { ["Field"] = "Name" }));
@@ -478,6 +673,8 @@ public class BitDataGridColumnTests : BunitTestContext
 
     private static string[] ColumnTexts(IRenderedComponent<BitDataGrid<Product>> component, int columnIndex)
         => BodyCells(component, columnIndex).Select(c => c.TextContent.Trim()).ToArray();
+
+    private static Col Field(string field) => new() { ["Field"] = field };
 
     private sealed class Col : Dictionary<string, object?>;
 }

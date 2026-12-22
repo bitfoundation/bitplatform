@@ -77,13 +77,14 @@ public static class BmageRecipeCatalog
         {
             Id = "upload-optimise",
             Title = "Shrink an upload before it is sent",
-            Intent = "Resize and re-encode a photo on the user's device so the server never receives the full-size original.",
+            Intent = "Resize and re-encode a photo on the user's device, in WebAssembly or Blazor Hybrid, so the server never receives the full-size original.",
             Keywords = "upload optimise optimize compress shrink reduce smaller photo file size reencode before send httpclient multipart webp jpeg bandwidth maxsize maxfilesize byte limit kb mb strip metadata",
             RunsIn = "Browser",
             SeeAlso = "/optimize",
             Code = """
                 @inject BmageImageLoader Loader
                 @inject BmageImageExporter Exporter
+                @inject BmageOptions Options
                 @inject HttpClient Http
 
                 <InputFile OnChange="UploadAsync" accept="image/*" />
@@ -97,9 +98,10 @@ public static class BmageRecipeCatalog
                     private async Task UploadAsync(InputFileChangeEventArgs e)
                     {
                         // A hint to the browser decoder: it may downscale while decoding, so the
-                        // full 48 MP pixels of a large photo never exist in memory at all.
+                        // full 48 MP pixels of a large photo never exist in memory at all. Options passed
+                        // here replace the configured limits, so they are carried over.
                         using var image = await Loader.LoadAsync(e.File,
-                            new BmageDecodeOptions { MaxSize = new System.Drawing.Size(3840, 3840) });
+                            new BmageDecodeOptions { MaxSize = new System.Drawing.Size(3840, 3840), Limits = Options.Limits });
 
                         using var shrunk = await Shrink.ExecuteAsync(image);
 
@@ -120,7 +122,11 @@ public static class BmageRecipeCatalog
                     }
                 }
                 """,
-            Notes = "The server has to accept whichever format came back: EncodeWithFallbackAsync reports the one it " +
+            Notes = "It keeps the original off the server only where .NET runs on the user's device: InteractiveWebAssembly, " +
+                    "standalone WebAssembly or Blazor Hybrid. Under Interactive Server, and on InteractiveAuto's first visit, " +
+                    "LoadAsync streams the whole original, metadata included, to the server first; there, load what " +
+                    "e.File.RequestImageFileAsync(\"image/jpeg\", 1920, 1920) returns, which the browser shrinks before it is sent. " +
+                    "The server has to accept whichever format came back: EncodeWithFallbackAsync reports the one it " +
                     "used on encoded.Format, and the file name above carries the matching extension. Leave metadata on " +
                     "Remove for uploads - the phone wrote GPS into the original. MaxSize limits the width and height, not " +
                     "the bytes: when the upload has a byte limit (\"under 200 KB\"), set MaxFileSize on the same " +
@@ -248,8 +254,9 @@ public static class BmageRecipeCatalog
                 """,
             Notes = "BmageMetadataPolicy.Remove is the default and the right choice for anything public (avatars, uploads). " +
                     "StripSensitive is for galleries that want to show camera data. Preserve keeps EVERYTHING the format " +
-                    "can carry, GPS included - never use it on user photos. All three reset the orientation tag, because " +
-                    "the exported pixels are already upright. CompareBmageMetadataPolicies encodes a GPS-tagged photo " +
+                    "can carry, GPS included - never use it on user photos. Decoding turns the pixels upright and " +
+                    "resets the orientation tag, so no policy writes a stale one; with BmageDecodeOptions.AutoOrient off, " +
+                    "StripSensitive and Preserve carry the tag through. CompareBmageMetadataPolicies encodes a GPS-tagged photo " +
                     "under each policy with the real encoder and reads the file back, if you want to see it happen."
         },
         new()
@@ -401,39 +408,46 @@ public static class BmageRecipeCatalog
                         var files = e.GetMultipleFiles(maximumFileCount: 200);
                         _total = files.Count;
 
-                        var items = new List<BmageBatchItem>(files.Count);
-                        foreach (var file in files)
+                        try
                         {
-                            // IBrowserFile refuses anything over 500 KB unless told otherwise.
-                            await using var stream = file.OpenReadStream(maxAllowedSize: 64 * 1024 * 1024, _cts.Token);
-                            using var memory = new MemoryStream();
-                            await stream.CopyToAsync(memory, _cts.Token);
-                            items.Add(new BmageBatchItem(memory.ToArray(), file.Name));
-                        }
-
-                        // The browser's codecs are probed once, asynchronously, so the processor comes from a factory.
-                        var processor = await Processors.GetAsync(_cts.Token);
-
-                        var result = await processor.ProcessBatchAsync(items,
-                            BmageImagePipeline.Create().AutoOrient().MaxSize(1600, 1600),
-                            new BmageBatchOptions
+                            var items = new List<BmageBatchItem>(files.Count);
+                            foreach (var file in files)
                             {
-                                MaxConcurrency = 2,          // each worker holds a decoded image
-                                StopOnFirstError = false,    // one bad file must not lose the rest
-                                ExportOptions = new BmageImageExportOptions { Format = BmageImageFormat.Jpeg, Quality = 0.82 },
-                                Progress = new Progress<BmageBatchProgress>(p =>
-                                {
-                                    _completed = p.Completed;
-                                    InvokeAsync(StateHasChanged);
-                                }),
-                            }, _cts.Token);
+                                // IBrowserFile refuses anything over 500 KB unless told otherwise.
+                                await using var stream = file.OpenReadStream(maxAllowedSize: 64 * 1024 * 1024, _cts.Token);
+                                using var memory = new MemoryStream();
+                                await stream.CopyToAsync(memory, _cts.Token);
+                                items.Add(new BmageBatchItem(memory.ToArray(), file.Name));
+                            }
 
-                        foreach (var item in result.Failed) Console.WriteLine($"{item.FileName}: {item.Error!.Message}");
-                    }
-                    // Stop throws, as any cancelled call does, with what finished attached: the rest are Result.Cancelled.
-                    catch (BmageBatchCancelledException stopped)
-                    {
-                        Console.WriteLine($"Stopped with {stopped.Result.CancelledCount} not processed.");
+                            // The browser's codecs are probed once, asynchronously, so the processor comes from a factory.
+                            var processor = await Processors.GetAsync(_cts.Token);
+
+                            var result = await processor.ProcessBatchAsync(items,
+                                BmageImagePipeline.Create().AutoOrient().MaxSize(1600, 1600),
+                                new BmageBatchOptions
+                                {
+                                    MaxConcurrency = 2,          // each worker holds a decoded image
+                                    StopOnFirstError = false,    // one bad file must not lose the rest
+                                    ExportOptions = new BmageImageExportOptions { Format = BmageImageFormat.Jpeg, Quality = 0.82 },
+                                    Progress = new Progress<BmageBatchProgress>(p =>
+                                    {
+                                        _completed = p.Completed;
+                                        InvokeAsync(StateHasChanged);
+                                    }),
+                                }, _cts.Token);
+
+                            foreach (var item in result.Failed) Console.WriteLine($"{item.FileName}: {item.Error!.Message}");
+                        }
+                        // Stop throws, as any cancelled call does, with what finished attached: the rest are Result.Cancelled.
+                        catch (BmageBatchCancelledException stopped)
+                        {
+                            Console.WriteLine($"Stopped with {stopped.Result.CancelledCount} not processed.");
+                        }
+                        catch (OperationCanceledException)
+                        {
+                            Console.WriteLine("Stopped while the files were still being read.");
+                        }
                     }
 
                     public void Dispose()
@@ -602,14 +616,21 @@ public static class BmageRecipeCatalog
                     {
                         return Results.BadRequest("That file could not be read as an image.");
                     }
+                    catch (BmageImageLimitExceededException)
+                    {
+                        // Few enough pixels, but a side past MaxWidth or MaxHeight.
+                        return Results.BadRequest("Too large.");
+                    }
                 }).DisableAntiforgery();
 
                 app.Run();
                 """,
-            Notes = "Only the managed codecs exist on a server: PNG, JPEG, BMP and GIF decode; PNG, JPEG and BMP encode. " +
-                    "WebP and AVIF are browser codecs and throw BmageImageCapabilityException here - if the client wants WebP, " +
-                    "encode it in the browser before upload (recipe upload-optimise). An upload is attacker-chosen input to " +
-                    "your decoder: keep limits tight, Identify first, and treat BmageImageDecodeException as an expected outcome. " +
+            Notes = "Only the managed codecs exist on a server: PNG, JPEG, BMP, GIF, WebP, AVIF and ICO decode; PNG, " +
+                    "JPEG, BMP, GIF, WebP and ICO encode, so Format = BmageImageFormat.WebP works here too. Only a browser writes " +
+                    "AVIF: asking for it here throws BmageImageCapabilityException. An upload is attacker-chosen input to " +
+                    "your decoder: keep limits tight, Identify first, and treat BmageImageDecodeException and " +
+                    "BmageImageLimitExceededException as expected outcomes. DisableAntiforgery is right for an API whose callers " +
+                    "do not authenticate with cookies; where they do, leave it out and validate the antiforgery token. " +
                     "AddBitBmageHeadlessServices registers BmageImageProcessor directly; it registers none of the browser services."
         },
         new()
@@ -694,7 +715,7 @@ public static class BmageRecipeCatalog
             Notes = "Decode once and derive every size from the original, rather than shrinking the previous variant: each " +
                     "resample from already-downscaled pixels loses detail. BmageResizeMode.Contain pads to the exact canvas in " +
                     "one step; Cover would crop; Max never enlarges a small source. On a server swap BmageImageExporter for " +
-                    "BmageImageProcessor.EncodeAsync with JPEG or PNG - WebP is browser-only."
+                    "BmageImageProcessor.EncodeAsync and name one format: WebP, JPEG and PNG all encode there, and only AVIF needs a browser."
         },
         new()
         {
@@ -790,7 +811,7 @@ public static class BmageRecipeCatalog
                     protected override async Task OnAfterRenderAsync(bool firstRender)
                     {
                         // Never during prerendering: there the probe answers with the managed set
-                        // (Environment = Prerendering), which can write neither WebP nor AVIF.
+                        // (Environment = Prerendering), which says nothing about this browser and has no AVIF.
                         if (!firstRender || !RendererInfo.IsInteractive) return;
                         _capabilities = await Capabilities.GetAsync();
                         StateHasChanged();
@@ -813,8 +834,9 @@ public static class BmageRecipeCatalog
                 """,
             Notes = "Browsers asked to encode a format they cannot write silently hand back a PNG; Bmage detects that and " +
                     "throws BmageImageCapabilityException from EncodeAsync rather than mislabelling the bytes - so a plain " +
-                    "EncodeAsync with Format = WebP is a crash on a browser without WebP encoding. AVIF encoding is rarely " +
-                    "available; always pair it with a fallback. On a server neither exists. Exceeding the browser's canvas " +
+                    "EncodeAsync with Format = Avif fails on most browsers; always pair it with a fallback. WebP asked for by name " +
+                    "encodes everywhere, with Bmage's own encoder where the browser has none - in WebAssembly that holds the UI " +
+                    "thread, so there a fallback list passes it over. On a server WebP encodes and AVIF does not. Exceeding the browser's canvas " +
                     "limit (4096px on older iPhones) gives a silently blank canvas: cap at SuggestedMaxWorkingDimension."
         },
         new()
@@ -1015,8 +1037,8 @@ public static class BmageRecipeCatalog
             Notes = "Every built-in operation, mask, layer and annotation round-trips exactly; pixels are never embedded, which " +
                     "is why images go through ImageReferences and ImageResolver. A custom type needs a codec " +
                     "(BmageJsonOptions.Add<T>) or serialising throws rather than dropping a step. Malformed input throws " +
-                    "BmageImageDocumentFormatException naming the location. On the server keep to JPEG and PNG - WebP and AVIF " +
-                    "encode in the browser only - and give BmageDocumentRenderer a BmageFontTextRasterizer with fonts registered if " +
+                    "BmageImageDocumentFormatException naming the location. On the server JPEG, PNG and WebP all encode; only " +
+                    "AVIF needs a browser. Give BmageDocumentRenderer a BmageFontTextRasterizer with fonts registered if " +
                     "the edit has text."
         },
         new()

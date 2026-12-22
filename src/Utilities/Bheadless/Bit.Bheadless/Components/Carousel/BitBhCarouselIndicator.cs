@@ -10,7 +10,7 @@ namespace Bit.Bheadless;
 public class BitBhCarouselIndicator : BitBhCarouselButtonBase
 {
     /// <summary>The slide it goes to (0-based).</summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public int Index { get; set; }
 
     protected override bool IsDisabled => false;

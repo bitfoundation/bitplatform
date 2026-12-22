@@ -21,7 +21,7 @@
 }
 
 @code {
-    [Parameter, EditorRequired] public IReadOnlyList<BormValidationMessage> Messages { get; set; } = Array.Empty<BormValidationMessage>();
+    [Parameter] public IReadOnlyList<BormValidationMessage> Messages { get; set; } = Array.Empty<BormValidationMessage>();
 
     [Parameter] public bool Show { get; set; } = true;
 

@@ -58,7 +58,7 @@ public partial class BitAiStructuredDataView : BitAiComponentBase
     /// <summary>
     /// The structured part to render.
     /// </summary>
-    [Parameter, EditorRequired] public BitAiStructuredDataPart Part { get; set; } = default!;
+    [Parameter] public BitAiStructuredDataPart? Part { get; set; }
 
     /// <summary>
     /// Custom CSS styles for different parts of the structured data view.
@@ -87,8 +87,10 @@ public partial class BitAiStructuredDataView : BitAiComponentBase
     {
         CascadingParameters?.UpdateParameters(this);
 
-        _custom = Renderers.FindStructured(Part.SchemaName)
-                          ?.Invoke(new BitAiStructuredDataContext(Part, Message ?? (_fallbackMessage ??= new(BitAiRole.Assistant))));
+        _custom = Part is null
+            ? null
+            : Renderers.FindStructured(Part.SchemaName)
+                       ?.Invoke(new BitAiStructuredDataContext(Part, Message ?? (_fallbackMessage ??= new(BitAiRole.Assistant))));
 
         base.OnParametersSet();
     }

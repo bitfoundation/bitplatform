@@ -92,7 +92,7 @@ Plus R1.4, R1.11, R1.12, R1.28, R3.1, R3.2.
    - `ItemsInputs` decides when the caches reset, `ItemsRenderInputs` when the items render (with R2.1).
    - `RefreshItemsAsync()` re-reads `Items`/`Values`.
    - A `Values` that is not a collection is still re-read every pass.
-   - `BreakingChanges.md` 11.2.0 has the entry.
+   - `BreakingChanges.md` 11.3.0 has the entry.
    - Tests: `BitDropdownItemGateTests`.
 2. **Diacritics per render.** `GetHighlightIndex` (`:3140-3162`) calls `RemoveDiacritics` per visible item per render;
    `IsItemTextMatch` (`:3123`) per item per search. Cache the folded text per item per options version.

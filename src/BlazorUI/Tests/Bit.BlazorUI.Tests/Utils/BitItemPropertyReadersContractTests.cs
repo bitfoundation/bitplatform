@@ -83,7 +83,7 @@ public sealed partial class BitItemPropertyReadersContractTests
 
     // A read by name: the helpers of ObjectExtensions, the GetValue of a NameSelectors pair (which reads through them, with a
     // typed getter made off the same property), or a DataGrid column's accessor.
-    [GeneratedRegex(@"\b(GetValueFromProperty|SetValueToProperty)\b|(?:\bNameSelectors\??\.\w+|\bselector)\.GetValue\(|BitDataGridPropertyAccessor<TItem>\.For\(")]
+    [GeneratedRegex(@"\b(GetValueFromProperty|SetValueToProperty)\b|(?:\bNameSelectors\??\.\w+|\bselector)\.GetValue\(|BitDataGridPropertyAccessor<TItem>\.(Try)?For\(")]
     private static partial Regex ReadsByName();
 
     // "class Name<A, B>" with any attributes on the parameters; the names are what is counted.

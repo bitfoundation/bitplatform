@@ -26,7 +26,7 @@ namespace Bit.Bheadless;
 public sealed class BitBhHotkey : ComponentBase
 {
     /// <summary>One or more comma-separated shortcuts, e.g. <c>"mod+k"</c> or <c>"mod+k, /"</c>.</summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public string Keys { get; set; } = string.Empty;
 
     /// <summary>Invoked when the shortcut is pressed.</summary>

@@ -35,6 +35,19 @@ public class BitAiMessageListTests : BitAiTestBase
     }
 
     [TestMethod]
+    public void BitAiMessageListShouldBeATabStopSoTheKeyboardCanScrollIt()
+    {
+        // A transcript of plain text holds no control: the scroll container itself takes the focus the arrow keys need.
+        var component = RenderComponent<BitAiMessageList>(p => p.Add(c => c.Conversation, new BitAiConversation()));
+
+        Assert.AreEqual("0", component.Find(".bit-aimsl").GetAttribute("tabindex"));
+
+        component.Render(p => p.Add(c => c.TabIndex, "-1"));
+
+        Assert.AreEqual("-1", component.Find(".bit-aimsl").GetAttribute("tabindex"));
+    }
+
+    [TestMethod]
     public void BitAiMessageListShouldBeNamedByItsAriaLabel()
     {
         var component = RenderComponent<BitAiMessageList>(p => p
@@ -857,13 +870,13 @@ public class BitAiMessageListTests : BitAiTestBase
         private static int s_next;
         private readonly int _instance = Interlocked.Increment(ref s_next);
 
-        [Parameter] public BitAiMessage Message { get; set; } = default!;
+        [Parameter] public BitAiMessage? Message { get; set; }
 
         protected override void BuildRenderTree(RenderTreeBuilder builder)
         {
             builder.OpenElement(0, "div");
             builder.AddAttribute(1, "class", "probe");
-            builder.AddAttribute(2, "data-message", Message.MessageId);
+            builder.AddAttribute(2, "data-message", Message?.MessageId);
             builder.AddAttribute(3, "data-instance", _instance);
             builder.CloseElement();
         }

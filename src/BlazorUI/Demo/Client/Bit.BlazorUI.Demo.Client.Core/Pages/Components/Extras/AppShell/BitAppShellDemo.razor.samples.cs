@@ -4,7 +4,8 @@ public partial class BitAppShellDemo
 {
     private readonly string example1RazorCode = @"
 <BitAppShell>
-    <div class=""page"">
+    @* Plain text holds no control: a focusable region lets the keyboard scroll the shell's middle. *@
+    <div class=""page"" tabindex=""0"" role=""region"" aria-label=""Page content"">
         <div class=""page-head"">Header</div>
         <div class=""page-body"">
             @foreach (var i in Enumerable.Range(1, 12))
@@ -29,7 +30,7 @@ public partial class BitAppShellDemo
                  NoTopInset=""noTopInset""
                  NoStartInset=""noStartInset""
                  NoBottomInset=""noBottomInset"">
-        <div class=""page-body"">
+        <div class=""page-body"" tabindex=""0"" role=""region"" aria-label=""Page content"">
             @foreach (var i in Enumerable.Range(1, 12))
             {
                 <div class=""row"">Row @i</div>
@@ -96,7 +97,7 @@ private void HandleKeyboardInset(double inset) { keyboardInset = inset; StateHas
 
 <BitAppShell @ref=""scrollShell""
              ScrollBehavior=""@(instantScroll ? BitScrollBehavior.Instant : BitScrollBehavior.Smooth)"">
-    <div class=""page-body"">
+    <div class=""page-body"" tabindex=""0"" role=""region"" aria-label=""Page content"">
         @foreach (var i in Enumerable.Range(1, 30))
         {
             <div class=""row"" id=""@(i == 20 ? ""target-row"" : null)"">
@@ -152,7 +153,7 @@ private async Task ReadOffset()
              OnScrollEnd=""HandleScrollEnd""
              OnReachedTop=""HandleReachedTop""
              OnReachedBottom=""HandleReachedBottom"">
-    <div class=""page"">
+    <div class=""page"" tabindex=""0"" role=""region"" aria-label=""Page content"">
         <div class=""page-head headroom-head"">Header</div>
         <div class=""page-body"">
             @foreach (var i in Enumerable.Range(1, 40))
@@ -205,7 +206,7 @@ private void HandleReachedBottom() { reachedEdge = ""bottom""; StateHasChanged()
              Overscroll=""overscroll""
              Gutter=""@(stableGutter ? BitScrollbarGutter.Stable : null)""
              OverflowX=""@(clipOverflowX ? BitOverflow.Hidden : null)"">
-    <div class=""page-body"">
+    <div class=""page-body"" tabindex=""0"" role=""region"" aria-label=""Page content"">
         <div class=""row wide-row"">A row wider than the shell</div>
         @foreach (var i in Enumerable.Range(1, shortOverflowPage ? 1 : 20))
         {
@@ -228,7 +229,7 @@ private BitOverscroll overscroll = BitOverscroll.None;";
 <BitButton OnClick=""() => paddingShell?.GoToTop()"">GoToTop</BitButton>
 
 <BitAppShell @ref=""paddingShell"" ScrollPadding=""@paddingValue"">
-    <div class=""page"">
+    <div class=""page"" tabindex=""0"" role=""region"" aria-label=""Page content"">
         @* Stuck to the top of the scrolling middle, which is what the padding leaves room for. *@
         <div class=""page-head"">A sticky header</div>
         <div class=""page-body"">
@@ -258,7 +259,7 @@ private Task ScrollToPaddedRow() => paddingShell?.ScrollToElement(""padded-row""
 <BitButton OnClick=""() => feedShell?.Refresh()"">Refresh</BitButton>
 
 <BitAppShell @ref=""feedShell"" AutoScroll=""autoScroll"" PreserveScroll=""preserveScroll"">
-    <div class=""page-body"">
+    <div class=""page-body"" tabindex=""0"" role=""region"" aria-label=""Page content"">
         @foreach (var message in feed)
         {
             <div class=""row"">@message</div>
@@ -362,7 +363,7 @@ private readonly BitAppShellParams[] appShellParams =
 
     private readonly string example12RazorCode = @"
 <BitAppShell Classes=""shellClasses"" Styles=""shellStyles"">
-    <div class=""page-body"">
+    <div class=""page-body"" tabindex=""0"" role=""region"" aria-label=""Page content"">
         @foreach (var i in Enumerable.Range(1, 12))
         {
             <div class=""row"">Row @i</div>
@@ -385,7 +386,7 @@ private readonly BitAppShellClassStyles shellClasses = new()
 
     private readonly string example13RazorCode = @"
 <BitAppShell Dir=""BitDir.Rtl"" Style=""@rtlInsets"">
-    <div class=""page-body"">
+    <div class=""page-body"" tabindex=""0"" role=""region"" aria-label=""محتوای صفحه"">
         @foreach (var i in Enumerable.Range(1, 12))
         {
             <div class=""row"">سطر @i</div>

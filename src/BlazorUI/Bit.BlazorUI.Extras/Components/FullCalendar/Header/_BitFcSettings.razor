@@ -1,6 +1,12 @@
 ﻿@namespace Bit.BlazorUI
 @inject IJSRuntime JS
 
+@* Without the calendar's state and strings there is nothing to set (the calendar always cascades them). *@
+@if (State is null || Strings is null)
+{
+    return;
+}
+
 @* The panel is dismissed by Escape and by a click anywhere outside it, so it never stays stuck open
    behind the rest of the calendar. focusout is deferred so moving between the panel's own controls
    does not close it. It is a non-modal dialog of form controls - switches, a number, a select and a

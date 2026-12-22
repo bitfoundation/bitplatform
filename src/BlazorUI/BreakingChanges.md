@@ -16,7 +16,82 @@ to the bit BlazorUI MCP server gets the same list from `GetBitBlazorUIBreakingCh
 prompt walks it through an upgrade. What changed without a name changing - markup, CSS classes, defaults, behaviour - is
 only in this file.
 
-## 11.2.0
+## 11.3.0
+
+### `BitLoading` is `_BitLoading` ([#15739](https://github.com/bitfoundation/bitplatform/issues/15739))
+
+`BitLoading` is the shell every loader (`BitRingLoading`, `BitCircleLoading`, `BitSpinnerLoading`, ...) renders its
+drawing into. It takes the loader itself as a parameter and has nothing to draw without it, so it cannot be used on its
+own, and it was public only because a Razor component cannot be anything else: written on its own it failed with a
+`NullReferenceException`. It now carries the leading underscore of the library's other parts (`_BitDataGridRow`,
+`_BitDropdownItem`), is hidden from IntelliSense, and renders nothing when it is not given a loader.
+
+An app that only uses the loaders has nothing to change, and what they render is unchanged. `BitLoadingBase`,
+`BitLoadingParams` and `BitLoadingClassStyles`, the family's base, params and class-styles, keep their names. A loader
+of your own - a `BitLoadingBase` subclass that renders its drawing into `<BitLoading This="this">`, as the built-in
+loaders did - writes `<_BitLoading This="this">` instead, with the same content. A `<BitLoading>` written on its own,
+without a loader, never worked; remove it, or use one of the loaders instead.
+
+### Components report misuse through the logger instead of throwing ([#15739](https://github.com/bitfoundation/bitplatform/issues/15739))
+
+No component of the packages throws an exception of its own any more: a missing parameter renders nothing (or the
+empty state), a value it cannot use falls back, and a public method given input it cannot use does nothing and returns
+what says so. The misuse is reported as a warning through `ILogger` (a generic component is named as written in markup,
+`BitKanban`, not ``BitKanban`1``). Code that caught one of these exceptions should check the result or the log instead.
+
+Methods whose result changed:
+
+- `BitDashboard.ApplyLayoutAsync` and `ImportLayoutAsync` return `Task<bool>`: `true` when the layout was restored,
+  `false` when the widgets were left as they are (no layout, a newer version, JSON it cannot read, a missing or
+  read-only `Widgets`). They used to throw `JsonException` / `NotSupportedException`. `ApplyLayoutAsync` takes a
+  `BitDashboardLayout?`.
+- `BitResourceTimeline.UpsertAllocationsAsync` and `RemoveAllocationsAsync` return `Task<bool>`: `false` when the
+  engine fails to apply the batch (the timeline is then reloaded from the `Config` or the current window, which drops
+  an upserted allocation the `Config` lacks), when the timeline is not ready, or when the list is null.
+  `RemoveAllocationsAsync` skips null ids.
+- `BitFileInput.OpenReadStreamAsync` returns `Task<Stream?>`: `null`, with a warning, when the file cannot be read -
+  the input is disposed, the file is gone, or the interop call times out. `ReadContentAsync` leaves `Content` null in
+  the same cases. Only a cancellation of the token you pass still throws.
+- `BitMap.GetView` returns `ValueTask<BitMapViewState?>`: `null` before the map is ready and when the provider fails
+  to read the view (reported through `OnInteropError`); `IsLayerVisible` and `IsTileOverlayVisible` return
+  `false` for a null id.
+- `BitPdfViewer.GetBytesAsync`, `ExtractTextAsync`, `ExtractPageTextAsync`, `RenderPageHtmlAsync`,
+  `LoadDocumentDetailsAsync` and `GoToNamedDestination` no longer throw when the source cannot be read: they return
+  `null`, `""` or nothing and raise `OnError`, and the document stays open (an `OnError` handler that closes the
+  document should check whether `Document` is still set). A damaged page reads as empty text, as `ExtractText` and the
+  find box already read it, instead of failing the whole call.
+- `BitDataGrid` methods taking a column id (`SortByAsync`, `ApplyFilterAsync`, `ClearFilterAsync`, `GroupByAsync`,
+  ...) do nothing for a null id.
+
+Behaviour that changed:
+
+- **Inputs:** a null passed for `Value`, `DefaultValue`, `ValueChanged`, `OnChange`, `NoValidate`, `ReadOnly` or
+  `Required` (through a `DynamicComponent`, say) reads as the default. A `ValueExpression` whose owner is or becomes
+  null keeps the field it had and logs a warning. An input removed from the form, or switched to `NoValidate`, takes
+  its parse error out of the `EditContext`, as the framework's `InputBase` does, so the form can submit. An input whose
+  bound model is replaced by a copy holding the same value keeps the text the user typed and its parse error.
+- **BitFileUpload:** a file canceled, paused or removed while its request was being sent keeps that status when the
+  browser then fails the request, and `OnAllUploadsComplete` waits until every file of an `Upload()` call has started.
+- **BitDataGrid:** null entries of `Items` are no rows - not rendered and not counted in `TotalCount`, paging,
+  `aria-rowcount` or the selection. Columns whose ids change or clash, as in a `@foreach` without `@key`, are settled
+  once the render is over: they keep their place, their sort, filter and group state follows the field, and a column
+  whose id another one holds stays out until its id is unique. An `OnRead` page reported with a `TotalCount` smaller
+  than its items counts `Skip + Items.Count` and stays on that page.
+- **BitMap:** an out-of-range bound `Zoom` or `MarkerListZoom` is ignored (the current zoom is kept and a bound
+  `Center` still applies) and reported once through the log and `OnInteropError`. A provider change on a working map
+  whose scripts fail to load, or that needs WebGL the browser lacks, keeps the working map shown and is reported
+  through `OnInteropError` instead of switching `LoadState` to `Failed` / `Unsupported`.
+- **BitCommandPalette:** a partial registration of its services, or one the container cannot activate, no longer makes
+  the palette create services of its own beside the app's. The palette shows no registered commands, keeps no history
+  and logs an error with the container's exception: call `AddBitBlazorUIExtrasServices()` and replace parts after it.
+- **BitKanban** `ApplyStateAsync` and **BitInfiniteScrolling** `AppendItemsAsync`, `PrependItemsAsync` and
+  `SetItemsAsync` run on the renderer's dispatcher, so they can be called from any thread.
+- **BitAiAgentRunView:** a `ClockInterval` of zero, a negative one or `Timeout.InfiniteTimeSpan` turns the clock off;
+  one under a millisecond ticks every millisecond.
+- **BitFullCalendar:** of two resources with the same id only the first is shown.
+- Parameters such as `Part`, `Message`, `Artifact` and `Run` of the AI components, and the parameters of the internal
+  parts (`_BitEditorMenu`, `_BitFc*`, `_BitDataGrid*`), are nullable now: a nullable annotation only, but code reading
+  them gets nullable warnings.
 
 ### `BitDropdown` re-reads an item or a value edited in place only when asked to ([#15525](https://github.com/bitfoundation/bitplatform/issues/15525))
 
@@ -196,6 +271,36 @@ happen at another moment than they did:
 - A close made inside a key press - a field of the callout that closes it on Enter, which WebAssembly runs within the
   press - hands the focus back once the press is over, so the keypress of the same Enter does not activate the trigger
   and open the callout again.
+
+## 11.2.0
+
+### `BitParams` cascades the params objects of the packages through its scope ([#15895](https://github.com/bitfoundation/bitplatform/issues/15895))
+
+`BitParams` used to cascade every params object it holds as a cascading value of its type, named after it
+(`BitButtonParams.ParamName`, ...), each merged with the one of the `BitParams` around it on every render. Now it
+cascades a `BitParamsScope` under each of those names instead, and each component takes its own params object from it
+the first time it asks: an object no component reads is never merged, and one handed in a `BitDeferredParams` is never
+made.
+
+The components of the packages take theirs as before, and so does a component of your own reading a params type of your
+own (`[CascadingParameter(Name = MyParams.ParamName)] MyParams?`): a params object of a type of your own is still
+cascaded as its type, merged. Which of a `BitParams` and a `CascadingValue` of your own named after a params object a
+component takes it from is still decided by which of the two is nearer - except for a params object of the packages
+under a name the `BitParams` starts listing only after its content has rendered: that one reaches the components
+without building them again, so a `CascadingValue` of your own named after it comes first there, wherever it is. List
+the name from the first render (an empty params object will do) to keep the nearer one winning. Listing, or no longer
+listing, a params object of a type of your own builds the content of the `BitParams` again, as listing a new one always
+did: a `CascadingValue` of its type has to be there when a component is created to reach it.
+
+A component of your own that reads a params object of the packages through its cascading parameter
+(`[CascadingParameter(Name = BitButtonParams.ParamName)] BitButtonParams?`), or one handed in a `BitDeferredParams`,
+gets nothing from a `BitParams` now. Take the scope and ask it:
+
+```csharp
+[CascadingParameter] public BitParamsScope? ParamsScope { get; set; }
+
+private BitButtonParams? ButtonParams => ParamsScope?.Get<BitButtonParams>(BitButtonParams.ParamName);
+```
 
 ### `BitEmbed`'s placeholder is named by what its template says ([#15847](https://github.com/bitfoundation/bitplatform/issues/15847))
 

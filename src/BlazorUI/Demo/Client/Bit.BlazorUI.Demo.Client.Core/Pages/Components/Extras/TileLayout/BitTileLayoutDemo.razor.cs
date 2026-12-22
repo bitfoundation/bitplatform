@@ -295,7 +295,7 @@ public partial class BitTileLayoutDemo
     [
         new() { Id = 1, Title = "درآمد", Text = "۴۸٬۲۰۰ دلار در این ماه", Columns = 2 },
         new() { Id = 2, Title = "سفارش‌ها", Text = "۱٬۲۸۴ سفارش" },
-        new() { Id = 3, Title = "بازدیدکنندگان", Text = "۳۲٬۹۰۴ بازدیدکننده", Rows = 2 },
+        new() { Id = 3, Title = "بازدیدکنندگان", Text = "۳۲٬۹۰۴ بازدید", Rows = 2 },
         new() { Id = 4, Title = "کارها", Text = "۷ کار باز" },
     ];
 

@@ -228,6 +228,81 @@ public class BitAiAgentRunViewTests : BitAiTestBase
         Assert.IsEmpty(Context.JSInterop.Invocations["Blazor._internal.domWrapper.focus"]);
     }
 
+    // The focus an answer was to hand to the steps belongs to the run it answered: a run taken away while the answer was
+    // being handed on leaves none behind for the next run shown, whose steps would take it from wherever the user is.
+    [TestMethod]
+    public async Task AnAnswerToARunTakenAwayHandsNoFocusToTheNextRun()
+    {
+        var answered = new TaskCompletionSource();
+
+        var component = RenderComponent<BitAiAgentRunView>(p => p
+            .Add(c => c.Run, AskingRun("eu-west"))
+            .Add(c => c.OnRespond, _ => answered.Task));
+
+        var click = component.Find(".bit-aiarv-prm > .bit-btn").ClickAsync(new MouseEventArgs());
+
+        component.Render(p => p.Add(c => c.Run, null));
+        Assert.AreEqual(string.Empty, component.Markup.Trim());
+
+        answered.SetResult();
+        await click;
+
+        component.Render(p => p.Add(c => c.Run, RunningRun()));
+
+        Assert.HasCount(1, component.FindAll(".bit-aiarv-stl"));
+        Assert.IsEmpty(Context.JSInterop.Invocations["Blazor._internal.domWrapper.focus"]);
+    }
+
+    // Zero, a negative interval or Timeout.InfiniteTimeSpan turns the clock off: no timer runs, and none re-renders the view.
+    [TestMethod,
+        DataRow(0L),
+        DataRow(-10_000L), // Timeout.InfiniteTimeSpan
+        DataRow(-50_000_000L)]
+    public void AClockIntervalOfNoneTurnsTheClockOff(long ticks)
+    {
+        var component = RenderComponent<BitAiAgentRunView>(p => p
+            .Add(c => c.Run, RunningRun())
+            .Add(c => c.ClockInterval, TimeSpan.FromTicks(ticks)));
+
+        Assert.IsNull(Clock(component.Instance));
+    }
+
+    [TestMethod]
+    public void AClockTurnedOffWhileTheRunGoesOnStops()
+    {
+        var run = RunningRun();
+        var component = RenderComponent<BitAiAgentRunView>(p => p
+            .Add(c => c.Run, run)
+            .Add(c => c.ClockInterval, TimeSpan.FromMilliseconds(20)));
+
+        Assert.IsNotNull(Clock(component.Instance));
+
+        component.Render(p => p.Add(c => c.Run, run).Add(c => c.ClockInterval, Timeout.InfiniteTimeSpan));
+
+        Assert.IsNull(Clock(component.Instance));
+    }
+
+    // A timer counts whole milliseconds, and takes a period of none for a single tick: an interval shorter than one is kept
+    // as one, so the clock goes on ticking rather than stop after its first tick.
+    [TestMethod]
+    public void AClockIntervalShorterThanAMillisecondIsKeptAsOne()
+    {
+        var component = RenderComponent<BitAiAgentRunView>(p => p
+            .Add(c => c.Run, RunningRun())
+            .Add(c => c.ClockInterval, TimeSpan.FromTicks(5_000)));
+
+        Assert.IsNotNull(Clock(component.Instance));
+        Assert.AreEqual(TimeSpan.FromMilliseconds(1), typeof(BitAiAgentRunView)
+            .GetField("_clockInterval", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .GetValue(component.Instance));
+
+        var first = component.Find(".bit-aiarv-elp").TextContent;
+        component.WaitForAssertion(() => Assert.AreNotEqual(first, component.Find(".bit-aiarv-elp").TextContent), TimeSpan.FromSeconds(3));
+    }
+
+    private static object? Clock(BitAiAgentRunView view) =>
+        typeof(BitAiAgentRunView).GetField("_clock", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(view);
+
     [TestMethod]
     public void TheCountOfTheStepsComesFromTheStringTable()
     {

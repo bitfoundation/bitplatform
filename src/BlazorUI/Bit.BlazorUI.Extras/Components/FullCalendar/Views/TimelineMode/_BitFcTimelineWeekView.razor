@@ -7,6 +7,12 @@
   Two-row time header: top row spans each day, bottom row shows hourly slots.
 *@
 
+@* Without the calendar's state and strings there is no week to lay out (the calendar always cascades them). *@
+@if (State is null || Strings is null)
+{
+    return;
+}
+
 @{
     const int hourWidth = BitFullCalendarHelpers.TimelineHourWidthPx;
     const int laneHeight = 44;
@@ -151,22 +157,26 @@
 
 @code {
     // The background events of a day's stretch of a row, over the hours the row shows.
-    private RenderFragment<(string? ResourceId, DateTime Day, int DayOffsetPx)> Background => column =>
-        @<_BitFcBackgroundEvents Events="State.BackgroundEvents"
-                                AxisStart="column.Day.Date.AddHours(State.VisibleStartHour)"
-                                AxisEnd="column.Day.Date.AddHours(State.VisibleEndHour)"
-                                Horizontal
-                                OffsetPx="column.DayOffsetPx"
-                                PixelsPerHour="BitFullCalendarHelpers.TimelineHourWidthPx"
-                                ResourceId="@column.ResourceId"
-                                AnyResource="false" />;
+    private RenderFragment<(string? ResourceId, DateTime Day, int DayOffsetPx)> Background => column => @<text>
+        @if (State is not null)
+        {
+            <_BitFcBackgroundEvents Events="State.BackgroundEvents"
+                                    AxisStart="column.Day.Date.AddHours(State.VisibleStartHour)"
+                                    AxisEnd="column.Day.Date.AddHours(State.VisibleEndHour)"
+                                    Horizontal
+                                    OffsetPx="column.DayOffsetPx"
+                                    PixelsPerHour="BitFullCalendarHelpers.TimelineHourWidthPx"
+                                    ResourceId="@column.ResourceId"
+                                    AnyResource="false" />
+        }
+    </text>;
 
     // The "current time" rule of a day's stretch of a row. The component renders nothing unless the
     // day it is given is today and the clock falls inside the hours the row shows.
     private RenderFragment<(DateTime Day, int DayOffsetPx)> NowIndicator => column => @<text>
         @* Only today's stretch gets a marker: the component would render nothing for the other six
            days anyway, and skipping it here keeps a week from starting seven timers per row. *@
-        @if (State.ShowCurrentTimeIndicator && column.Day.Date == State.Today)
+        @if (State is not null && State.ShowCurrentTimeIndicator && column.Day.Date == State.Today)
         {
             <_BitFcTimelineNowIndicator Day="column.Day"
                                        ColumnOffsetPx="column.DayOffsetPx"
@@ -181,6 +191,9 @@
     private RenderFragment<(string Key, string Label, DateTime Day, int DayOffsetPx)> RowCells => row =>
         @<text>
             @{
+                if (State is null || Strings is null)
+                    return;
+
                 const int cellHourWidth = BitFullCalendarHelpers.TimelineHourWidthPx;
                 var inv = System.Globalization.CultureInfo.InvariantCulture;
                 var slots = State.SlotMinutes;

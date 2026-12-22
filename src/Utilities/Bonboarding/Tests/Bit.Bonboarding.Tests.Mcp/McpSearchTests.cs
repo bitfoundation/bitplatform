@@ -14,10 +14,13 @@ public partial class McpSearchTests
     private static readonly (string Query, string ExpectedTitle)[] _questions =
     [
         ("advance when the user clicks the button", "AdvanceOn"),
-        ("element not rendered yet", "Dynamic and async targets"),
+        // These two are answered by a sub-section ("Dynamic and async targets" > "Missing-target strategies",
+        // "Persistence" > "Resuming"): a section is searched by its own introduction, not by its sub-sections' text a
+        // second time.
+        ("element not rendered yet", "Missing-target strategies"),
         ("different steps for admins", "Conditional"),
         ("tour across several pages", "Multi-page tours"),
-        ("resume progress after reload", "Persistence"),
+        ("resume progress after reload", "Resuming"),
         ("dark theme colours", "Theme variable catalog"),
         ("spotlight padding", "SpotlightPadding"),
         ("custom popover markup headless", "Headless and custom rendering"),
@@ -34,6 +37,28 @@ public partial class McpSearchTests
             Assert.IsTrue(result.Hits.Any(hit => hit.Title.Contains(expected, StringComparison.OrdinalIgnoreCase)),
                 $"'{query}' did not find '{expected}' among: {string.Join(" | ", result.Hits.Select(hit => hit.Title))}");
         }
+    }
+
+    [TestMethod]
+    public async Task A_section_and_its_sub_section_never_quote_the_same_text()
+    {
+        // A section was searched with its sub-sections' text, so a question one of them answers found it twice -
+        // under the sub-section and under its parent, with the same snippet - and pushed another hit out.
+        var repeats = new List<string>();
+
+        foreach (var query in _questions.Select(question => question.Query).Concat(_firstHits.Select(question => question.Query)))
+        {
+            var result = await McpCall.StructuredAsync<BonboardingSearchResultDto>("SearchBonboarding", new() { ["query"] = query });
+
+            // Guide sections only: members that inherit one option's documentation quote it alike, and are still
+            // members of different types.
+            repeats.AddRange(result.Hits.Where(hit => hit.Kind == "Guide section" && hit.Snippet.Length > 0)
+                                        .GroupBy(hit => hit.Snippet, StringComparer.Ordinal)
+                                        .Where(group => group.Count() > 1)
+                                        .Select(group => $"'{query}': {string.Join(" | ", group.Select(hit => hit.Title))} all quote \"{group.Key}\""));
+        }
+
+        Assert.IsEmpty(repeats, string.Join(Environment.NewLine, repeats));
     }
 
     /// <summary>

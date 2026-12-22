@@ -57,6 +57,7 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
     private ElementReference _listRef;
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
+    [Inject] private IServiceProvider _serviceProvider { get; set; } = default!;
 
 
 
@@ -207,12 +208,12 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
 
     protected override void OnInitialized()
     {
-        // A list box of options that never reach it is refused before it renders an empty list.
+        // Options that never reach the list box leave it with none, which it renders as the empty list it is rather
+        // than throw (a component never throws). The developer is told which options to use.
         if (_optionValueTypeMismatch is not null)
         {
-            throw new InvalidOperationException(_optionValueTypeMismatch);
+            BitDiagnostics.ReportMisuse(_serviceProvider, GetType(), _optionValueTypeMismatch);
         }
-
 
         base.OnInitialized();
 
@@ -364,8 +365,14 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
         if (_activeIndex >= _items.Count) _activeIndex = -1;
     }
 
+    // The component never reads its value off a string, so a string handed to it is turned down as one that does not
+    // parse - with the message saying what to bind to - rather than with an exception: a component never throws.
     protected override bool TryParseValueFromString(string? value, [MaybeNullWhen(false)] out TValue result, [NotNullWhen(false)] out string? parsingErrorMessage)
-        => throw new NotSupportedException($"This component does not parse string inputs. Bind to the '{nameof(CurrentValue)}' property, not '{nameof(CurrentValueAsString)}'.");
+    {
+        result = default;
+        parsingErrorMessage = $"This component does not parse string inputs. Bind to the '{nameof(CurrentValue)}' property, not '{nameof(CurrentValueAsString)}'.";
+        return false;
+    }
 
     protected override void CreateFieldIdentifier()
     {

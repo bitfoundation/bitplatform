@@ -14,11 +14,11 @@ public partial class _BitFcAddEditEventDialog : IAsyncDisposable
 {
     [Inject] private IJSRuntime JS { get; set; } = default!;
 
-    [CascadingParameter] public BitFullCalendarState State { get; set; } = default!;
-    [CascadingParameter] internal BitFcParts Parts { get; set; } = default!;
-    [CascadingParameter] public BitFullCalendarStrings Strings { get; set; } = default!;
-    [CascadingParameter] internal BitFullCalendarColorScheme ColorScheme { get; set; } = default!;
-    [CascadingParameter] internal BitFullCalendarChangeNotifier Notifier { get; set; } = default!;
+    [CascadingParameter] public BitFullCalendarState? State { get; set; }
+    [CascadingParameter] internal BitFcParts? Parts { get; set; }
+    [CascadingParameter] public BitFullCalendarStrings? Strings { get; set; }
+    [CascadingParameter] internal BitFullCalendarColorScheme? ColorScheme { get; set; }
+    [CascadingParameter] internal BitFullCalendarChangeNotifier? Notifier { get; set; }
 
     private bool _pressStartedOnOverlay;
 
@@ -112,6 +112,7 @@ public partial class _BitFcAddEditEventDialog : IAsyncDisposable
         return null;
     }
 
+    private bool _setUp;
     private ElementReference _dialogRef;
     // The id of the dialog element: the focus trap and the focus it hands back as it closes are kept by it.
     private readonly string _dialogId = $"bfc-dlg-{BitShortId.NewId()}";
@@ -162,13 +163,17 @@ public partial class _BitFcAddEditEventDialog : IAsyncDisposable
     private int? _lastDurationMinutes;
     private string? _lastResource;
 
-    protected override void OnInitialized() => State.OnStateChanged += HandleStateChanged;
+    protected override void OnInitialized()
+    {
+        if (State is not null)
+            State.OnStateChanged += HandleStateChanged;
+    }
 
     // What the form may still save: an edit needs editing allowed, a new event adding allowed - either can be taken
     // away (read-only, a permission turned off) while the form is open.
     private BitFullCalendarEvent _draft = new();
 
-    private bool CanSubmit => _isEditing ? State.ReadOnly is false && State.AllowEdit : State.CanAdd;
+    private bool CanSubmit => State is not null && (_isEditing ? State.ReadOnly is false && State.AllowEdit : State.CanAdd);
 
     /// <summary>
     /// The calendar can be switched to read-only while this dialog is open - every entry point only
@@ -185,6 +190,10 @@ public partial class _BitFcAddEditEventDialog : IAsyncDisposable
 
     protected override void OnParametersSet()
     {
+        // Without the calendar's state and colors there is no form to fill (nothing is drawn either).
+        if (State is null || ColorScheme is null)
+            return;
+
         // Re-run initialization whenever the parameters that drive the form change, so a reused
         // dialog instance reflects the new ExistingEvent / start parameters instead of stale values.
         // State.SelectedDate is only the fallback base date for a NEW event when no explicit
@@ -274,7 +283,9 @@ public partial class _BitFcAddEditEventDialog : IAsyncDisposable
     // was removed.
     private (BitFullCalendarEvent Master, DateTime Date)? FollowingSeries()
     {
-        var occurrence = ExistingEvent!;
+        if (State is null || ExistingEvent is not { } occurrence)
+            return null;
+
         var master = State.AllEvents.FirstOrDefault(e => string.Equals(e.Id, occurrence.SeriesId, StringComparison.Ordinal));
         return master is null || occurrence.OccurrenceDate is not { } date ? null : (master, date);
     }
@@ -379,11 +390,14 @@ public partial class _BitFcAddEditEventDialog : IAsyncDisposable
     /// <summary>The seven weekdays in the order the calendar's own week runs.</summary>
     private IEnumerable<DayOfWeek> GetOrderedWeekDays()
     {
+        if (State is null)
+            return [];
+
         var first = (int)State.FirstDayOfWeek;
         return Enumerable.Range(0, 7).Select(i => (DayOfWeek)((first + i) % 7));
     }
 
-    private string GetIntervalUnit(BitFullCalendarRecurrenceFrequency frequency) => frequency switch
+    private string GetIntervalUnit(BitFullCalendarRecurrenceFrequency frequency) => Strings is null ? string.Empty : frequency switch
     {
         BitFullCalendarRecurrenceFrequency.Weekly => Strings.RepeatWeeksUnit,
         BitFullCalendarRecurrenceFrequency.Monthly => Strings.RepeatMonthsUnit,
@@ -393,7 +407,8 @@ public partial class _BitFcAddEditEventDialog : IAsyncDisposable
 
     /// <summary>The option that keeps a monthly or yearly series on the start date's own day.</summary>
     private string GetDayOfPeriodLabel(BitFullCalendarRecurrenceFrequency frequency)
-        => frequency is BitFullCalendarRecurrenceFrequency.Yearly
+        => State is null || Strings is null ? string.Empty
+        : frequency is BitFullCalendarRecurrenceFrequency.Yearly
             ? _startDate.ToString("M", State.Culture)
             : string.Format(State.Culture, Strings.RepeatOnDayOfMonthFormat, _startDate.Day);
 
@@ -432,6 +447,9 @@ public partial class _BitFcAddEditEventDialog : IAsyncDisposable
     /// </summary>
     private void OnAllDayChanged(ChangeEventArgs e)
     {
+        if (State is null)
+            return;
+
         _isAllDay = e.Value is bool value && value;
 
         if (_isAllDay)
@@ -471,9 +489,11 @@ public partial class _BitFcAddEditEventDialog : IAsyncDisposable
     {
         // Move focus into the dialog and trap Tab navigation once it has rendered; teardown in
         // DisposeAsync restores focus to the element that was focused before it opened. Mirrors
-        // _BitFcEventDetailsDialog so the add/edit dialog behaves like a true modal.
-        if (firstRender)
+        // _BitFcEventDetailsDialog so the add/edit dialog behaves like a true modal. Without the calendar's cascades
+        // the dialog is not drawn, so it is set up once the first render that draws it is done.
+        if (_setUp is false && State is not null && Parts is not null && Strings is not null && ColorScheme is not null && Notifier is not null)
         {
+            _setUp = true;
             await BitFcDialogInterop.SetupAsync(JS, _dialogId);
             await EscapeWatch.WatchAsync(_dialogRef);
         }
@@ -488,6 +508,9 @@ public partial class _BitFcAddEditEventDialog : IAsyncDisposable
 
     private void AddAttendee()
     {
+        if (Strings is null)
+            return;
+
         _errors.Remove("attendee");
 
         if (string.IsNullOrWhiteSpace(_newFirstName) && string.IsNullOrWhiteSpace(_newLastName))
@@ -535,6 +558,9 @@ public partial class _BitFcAddEditEventDialog : IAsyncDisposable
 
     private Task OnStartDateChanged(DateTime value)
     {
+        if (State is null)
+            return Task.CompletedTask;
+
         // Moving the start carries the end with it, the way every calendar editor behaves: the user
         // is rescheduling the event, not silently shortening it (or inverting the range and being
         // told so only on save). The end picker still sets the length independently.
@@ -555,6 +581,10 @@ public partial class _BitFcAddEditEventDialog : IAsyncDisposable
 
     private async Task Submit()
     {
+        // Without the calendar's cascades there is nothing to save into, nor a form it came from.
+        if (State is null || Strings is null || Notifier is null)
+            return;
+
         // Last line of defense for every host of this dialog (add entry points and the details
         // dialog's edit overlay): read-only may have been switched on after the dialog opened, so
         // refuse the save rather than mutating state the calendar no longer allows to change - and say so, the way
@@ -677,6 +707,9 @@ public partial class _BitFcAddEditEventDialog : IAsyncDisposable
 
     private async Task<bool> SaveEventAsync(string? resourceId)
     {
+        if (State is null || Notifier is null)
+            return false;
+
         var oldSnapshot = _isEditing && ExistingEvent is not null
             ? BitFullCalendarChangeNotifier.CloneEvent(ExistingEvent)
             : null;
@@ -726,6 +759,9 @@ public partial class _BitFcAddEditEventDialog : IAsyncDisposable
     /// </summary>
     private async Task<bool> SaveOccurrenceAsync(string? resourceId)
     {
+        if (State is null || Notifier is null)
+            return false;
+
         var occurrence = ExistingEvent!;
         var master = State.AllEvents.FirstOrDefault(e => string.Equals(e.Id, occurrence.SeriesId, StringComparison.Ordinal));
         // The series was removed while the dialog was open, so there is no occurrence left to change.
@@ -749,6 +785,9 @@ public partial class _BitFcAddEditEventDialog : IAsyncDisposable
     /// </summary>
     private async Task<bool> SaveFollowingAsync(string? resourceId)
     {
+        if (State is null || Notifier is null)
+            return false;
+
         // The series was removed while the dialog was open, so there is nothing left to change.
         if (FollowingSeries() is not { } series)
             return true;
@@ -799,7 +838,8 @@ public partial class _BitFcAddEditEventDialog : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        State.OnStateChanged -= HandleStateChanged;
+        if (State is not null)
+            State.OnStateChanged -= HandleStateChanged;
         await EscapeWatch.DisposeAsync();
         await BitFcDialogInterop.TeardownAsync(JS, _dialogId);
     }

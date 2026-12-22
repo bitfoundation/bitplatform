@@ -46,7 +46,7 @@
                     is never touched: what you develop and debug against is always the full set.
                 </BitText>
 
-                <div class="tr-table-wrap">
+                <div class="tr-table-wrap" tabindex="0" role="region" aria-label="At a glance">
                     <table class="tr-table">
                         <thead>
                             <tr>
@@ -98,7 +98,7 @@ Bit.BlazorUI: _content/Bit.BlazorUI.Legacy/pdf.js/ -> left out (2 files): nothin
             <DocSection Id="turning-it-on" Title="Turning it on"
                         Description="Where the .NET trimmer runs, it is on already. Elsewhere it is one property in the project you publish.">
 
-                <div class="tr-table-wrap">
+                <div class="tr-table-wrap" tabindex="0" role="region" aria-label="Turning it on">
                     <table class="tr-table">
                         <thead>
                             <tr>
@@ -146,7 +146,7 @@ Bit.BlazorUI: _content/Bit.BlazorUI.Legacy/pdf.js/ -> left out (2 files): nothin
             <DocSection Id="switches" Title="Switches"
                         Description="They decide whether to trim, one kind of file each. What to trim to is the next section's question.">
 
-                <div class="tr-table-wrap">
+                <div class="tr-table-wrap" tabindex="0" role="region" aria-label="Switches">
                     <table class="tr-table">
                         <thead>
                             <tr>
@@ -310,7 +310,7 @@ Bit.BlazorUI: _content/Bit.BlazorUI.Legacy/pdf.js/ -> left out (2 files): nothin
     &lt;BitBlazorUIScanFile Include="..\Host\wwwroot\index.html" /> &lt;!-- a file to read like the app's own -->
 &lt;/ItemGroup></BitCodeBlock>
 
-                <div class="tr-table-wrap">
+                <div class="tr-table-wrap" tabindex="0" role="region" aria-label="Keeping what the publish cannot see">
                     <table class="tr-table">
                         <thead>
                             <tr>
@@ -528,7 +528,7 @@ Bit.BlazorUI: Bit.BlazorUI/scripts/bit.blazorui.boot.js -> 3 of 5 pieces, 101 of
                 </DocSection>
 
                 <DocSection Level="3" Id="lazy-compare" Title="Bundles or lazy scripts">
-                    <div class="tr-table-wrap">
+                    <div class="tr-table-wrap" tabindex="0" role="region" aria-label="Bundles or lazy scripts">
                         <table class="tr-table">
                             <thead>
                                 <tr>
@@ -727,7 +727,7 @@ var lazy = BitBlazorUIScripts.LazyScriptsEnabled;</BitCodeBlock>
                         (a <code>BitAiModelSelector</code> beside the chat). Each service it sets is read ahead of a
                         registered one, and each it leaves unset falls back to the built-in behaviour:
                     </BitText>
-                    <div class="tr-table-wrap">
+                    <div class="tr-table-wrap" tabindex="0" role="region" aria-label="No services at startup">
                         <table class="tr-table">
                             <thead>
                                 <tr>
@@ -797,6 +797,28 @@ var lazy = BitBlazorUIScripts.LazyScriptsEnabled;</BitCodeBlock>
                     </BitText>
                 </DocSection>
 
+                <DocSection Level="3" Id="lazy-ai-params" Title="Its params at startup">
+                    <BitText Element="p">
+                        A <code>BitParams</code> the app starts with sets the defaults of the AI components too, without
+                        loading the package, when it lists their params object in a <code>BitDeferredParams</code> by its
+                        name alone: <code>BitAiChatParams.ParamName</code> is a constant the compiler writes in place, and the
+                        factory's body runs only once a chat renders, when its assemblies are loaded. A
+                        <code>BitAiChatParams</code> listed as it is, or in a <code>BitDeferredParams&lt;BitAiChatParams&gt;</code>,
+                        names the type in the method listing it, and loads the assembly there.
+                    </BitText>
+                    <BitCodeBlock Language="razor" ShowLanguage="false">&lt;BitParams Parameters="_params">
+    &lt;Router AppAssembly="typeof(App).Assembly" ...>...&lt;/Router>
+&lt;/BitParams>
+
+@@code {
+    private readonly IBitComponentParams[] _params =
+    [
+        new BitButtonParams { Variant = BitVariant.Outline },
+        new BitDeferredParams(BitAiChatParams.ParamName, () => new BitAiChatParams { Class = "app-chat" }),
+    ];
+}</BitCodeBlock>
+                </DocSection>
+
                 <DocSection Level="3" Id="lazy-ai-assets" Title="Its stylesheet and scripts">
                     <ul>
                         <li><b>The stylesheet</b> stays linked in the host page: <code>_content/Bit.BlazorUI.AI/styles/bit.blazorui.ai.css</code>. It is small, trimmed to the components the app can render, and keeps the chat from drawing unstyled for a moment as it opens. A page that would rather fetch it with the chat links it from a <code>&lt;HeadContent&gt;</code> of its own.</li>
@@ -812,7 +834,7 @@ var lazy = BitBlazorUIScripts.LazyScriptsEnabled;</BitCodeBlock>
                         publish compresses it); its run records the same figures each time, in
                         <code>trimmed-bundle-sizes.json</code>:
                     </BitText>
-                    <div class="tr-table-wrap">
+                    <div class="tr-table-wrap" tabindex="0" role="region" aria-label="What it costs">
                         <table class="tr-table">
                             <thead>
                                 <tr>
@@ -904,7 +926,7 @@ var lazy = BitBlazorUIScripts.LazyScriptsEnabled;</BitCodeBlock>
                     the assemblies the scan read.
                 </BitText>
 
-                <div class="tr-table-wrap">
+                <div class="tr-table-wrap" tabindex="0" role="region" aria-label="Warnings and errors">
                     <table class="tr-table">
                         <thead>
                             <tr>
@@ -1023,7 +1045,7 @@ var lazy = BitBlazorUIScripts.LazyScriptsEnabled;</BitCodeBlock>
             <DocSection Id="reference" Title="Reference"
                         Description="Every property and item, in one place.">
 
-                <div class="tr-table-wrap">
+                <div class="tr-table-wrap" tabindex="0" role="region" aria-label="MSBuild properties">
                     <table class="tr-table">
                         <thead>
                             <tr>
@@ -1092,7 +1114,7 @@ var lazy = BitBlazorUIScripts.LazyScriptsEnabled;</BitCodeBlock>
                     </table>
                 </div>
 
-                <div class="tr-table-wrap">
+                <div class="tr-table-wrap" tabindex="0" role="region" aria-label="MSBuild items">
                     <table class="tr-table">
                         <thead>
                             <tr>

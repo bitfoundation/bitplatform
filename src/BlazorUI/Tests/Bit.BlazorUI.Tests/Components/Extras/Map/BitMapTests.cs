@@ -353,14 +353,102 @@ public class BitMapTests : BunitTestContext
     public void BitMapShouldRejectInvalidJsObjectName()
     {
         // A provider whose JsObjectName breaks out of the JS identifier shape would be a
-        // potential injection vector. Validation must throw before any interop call.
+        // potential injection vector. The map is never built from it - it shows its error state
+        // before any interop call, rather than throwing.
         Context.JSInterop.SetupVoid(INIT_STYLESHEETS);
         Context.JSInterop.SetupVoid(INIT_SCRIPTS);
 
-        Assert.Throws<InvalidOperationException>(() =>
+        var component = RenderComponent<BitMap<MaliciousJsObjectNameProvider>>();
+
+        Assert.AreEqual(BitMapLoadState.Failed, component.Instance.LoadState);
+        Assert.IsInstanceOfType<InvalidOperationException>(component.Instance.LoadError);
+        Assert.IsFalse(Context.JSInterop.Invocations.Any(i => i.Identifier.EndsWith(".init", StringComparison.Ordinal)
+                                                              && i.Identifier.Contains("malicious", StringComparison.Ordinal)));
+        Assert.IsFalse(component.Instance.IsReady);
+    }
+
+    [TestMethod]
+    public void BitMapShouldShowItsErrorStateForAProviderWhoseOptionsDoNotValidate()
+    {
+        // A provider is a plain C# type and rejects a bad option the .NET way; the map that builds
+        // from it catches that and fails to load, rather than letting it escape its first render.
+        SetupSuccessfulMount();
+
+        var component = RenderComponent<BitMap<BitLeafletMapProvider>>(parameters =>
         {
-            RenderComponent<BitMap<MaliciousJsObjectNameProvider>>();
+            parameters.Add(p => p.Provider, new BitLeafletMapProvider { TileUrl = "https://example.com/no-placeholders.png" });
         });
+
+        Assert.AreEqual(BitMapLoadState.Failed, component.Instance.LoadState);
+        Assert.IsInstanceOfType<ArgumentException>(component.Instance.LoadError);
+        Assert.AreEqual(0, Context.JSInterop.Invocations.Count(i => i.Identifier == INIT));
+    }
+
+    [TestMethod]
+    public void BitMapShouldReportTheSameRejectedProviderOptionsOnce()
+    {
+        // A parent that builds its provider inline hands over a new instance on every render, and one that handles
+        // OnInteropError is re-rendered by it: reporting the same bad options again each time would never end. The same
+        // failure is reported once, until a provider is applied again.
+        SetupSuccessfulMount();
+        var log = TestMisuseLog.AddTo(Services);
+        var errors = new List<BitMapInteropErrorArgs>();
+        var onError = Microsoft.AspNetCore.Components.EventCallback.Factory.Create<BitMapInteropErrorArgs>(this, e => errors.Add(e));
+
+        var component = RenderComponent<BitMap<BitLeafletMapProvider>>(parameters =>
+        {
+            parameters.Add(p => p.Provider, new BitLeafletMapProvider { Zoom = 10 });
+            parameters.Add(p => p.OnInteropError, onError);
+        });
+
+        Assert.IsTrue(component.Instance.IsReady);
+
+        for (var i = 0; i < 3; i++)
+        {
+            component.Render(parameters =>
+            {
+                parameters.Add(p => p.Provider, new BitLeafletMapProvider { TileUrl = "https://example.com/no-placeholders.png" });
+                parameters.Add(p => p.OnInteropError, onError);
+            });
+        }
+
+        Assert.HasCount(1, errors);
+        Assert.HasCount(1, log.Warnings.Where(w => w.Contains("Provider:")));
+
+        // A valid provider applied clears it, so the same bad options handed over again are news again.
+        component.Render(parameters =>
+        {
+            parameters.Add(p => p.Provider, new BitLeafletMapProvider { Zoom = 12 });
+            parameters.Add(p => p.OnInteropError, onError);
+        });
+        component.Render(parameters =>
+        {
+            parameters.Add(p => p.Provider, new BitLeafletMapProvider { TileUrl = "https://example.com/no-placeholders.png" });
+            parameters.Add(p => p.OnInteropError, onError);
+        });
+
+        Assert.HasCount(2, errors);
+        Assert.HasCount(2, log.Warnings.Where(w => w.Contains("Provider:")));
+    }
+
+    [TestMethod]
+    public void BitMapShouldLeaveOutADeclarativeMarkerItCannotDraw()
+    {
+        // A null marker, or one with a blank id, is skipped; the rest of the set still lands.
+        SetupSuccessfulMount();
+
+        var component = RenderComponent<BitMap<BitLeafletMapProvider>>(parameters =>
+        {
+            parameters.Add(p => p.Markers,
+            [
+                new BitMapMarker { Id = "a", Position = new(0, 0) },
+                null!,
+                new BitMapMarker { Id = "  ", Position = new(2, 2) },
+                new BitMapMarker { Id = "b", Position = new(1, 1) },
+            ]);
+        });
+
+        CollectionAssert.AreEquivalent(new[] { "a", "b" }, component.Instance.MarkerIds.ToArray());
     }
 
     [TestMethod]
@@ -569,10 +657,43 @@ public class BitMapTests : BunitTestContext
         Assert.AreEqual(invocations, Context.JSInterop.Invocations.Count, "Nothing reaches the browser before the map is ready");
         Assert.IsEmpty(map.MarkerIds);
 
-        // Only the read with no answer throws, and a call that is wrong whenever it is made still says so.
-        await Assert.ThrowsAsync<InvalidOperationException>(async () => await map.GetView());
-        await Assert.ThrowsAsync<ArgumentNullException>(async () => await map.AddMarker(null!));
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () => await map.SetZoom(double.NaN));
+        // The read with no answer returns none.
+        Assert.IsNull(await map.GetView());
+        Assert.AreEqual(invocations, Context.JSInterop.Invocations.Count);
+    }
+
+    [TestMethod]
+    public async Task BitMapShouldReportAMisusedCallOnAReadyMapAndChangeNothing()
+    {
+        // A call that is wrong whenever it is made is not held back by a map that is not ready yet: on a ready one it
+        // still reaches nothing, and the developer is told what was wrong with it.
+        SetupSuccessfulMount();
+        var log = TestMisuseLog.AddTo(Services);
+
+        var component = RenderComponent<BitMap<BitLeafletMapProvider>>();
+        var map = component.Instance;
+        Assert.IsTrue(map.IsReady);
+        var invocations = Context.JSInterop.Invocations.Count;
+
+        await map.AddMarker(null!);
+        await map.SetZoom(double.NaN);
+
+        Assert.AreEqual(invocations, Context.JSInterop.Invocations.Count, "A rejected call reaches nothing");
+        Assert.IsEmpty(map.MarkerIds);
+        Assert.HasCount(1, log.Warnings.Where(w => w.Contains("AddMarker:")));
+        Assert.HasCount(1, log.Warnings.Where(w => w.Contains("SetZoom:")));
+    }
+
+    [TestMethod]
+    public void BitMapShouldAnswerFalseForTheVisibilityOfANullLayerOrOverlayId()
+    {
+        // Unknown ids report false, and a null one is as unknown as any.
+        SetupSuccessfulMount();
+
+        var map = RenderComponent<BitMap<BitLeafletMapProvider>>().Instance;
+
+        Assert.IsFalse(map.IsLayerVisible(null!));
+        Assert.IsFalse(map.IsTileOverlayVisible(null!));
     }
 
     [TestMethod]
@@ -600,6 +721,77 @@ public class BitMapTests : BunitTestContext
         Assert.AreEqual(0, Context.JSInterop.Invocations.Count(i => i.Identifier == INIT),
             "The map must not be initialized when its library failed to load");
         Assert.IsTrue(errors.Any(e => e.Source == BitMapInteropErrorSource.ScriptLoad));
+    }
+
+    [TestMethod]
+    public void BitMapShouldKeepAWorkingMapShownWhenANewProviderScriptCannotBeLoaded()
+    {
+        // The old map is left running when the new provider's library fails to load, so covering it with the error
+        // state would hide a map that still works. The failure is reported, and the map stays as it is.
+        SetupSuccessfulMount();
+        var errors = new List<BitMapInteropErrorArgs>();
+        var onError = Microsoft.AspNetCore.Components.EventCallback.Factory.Create<BitMapInteropErrorArgs>(this, e => errors.Add(e));
+
+        var component = RenderComponent<BitMap<SharedAssetProviderA>>(parameters =>
+        {
+            parameters.Add(p => p.Provider, new SharedAssetProviderA());
+            parameters.Add(p => p.OnInteropError, onError);
+        });
+        Assert.AreEqual(BitMapLoadState.Ready, component.Instance.LoadState);
+
+        // Registered later, so it wins over Loose mode's default for the swap's load.
+        Context.JSInterop.SetupVoid(INIT_SCRIPTS, _ => true).SetException(new Microsoft.JSInterop.JSException("Failed to fetch"));
+
+        component.Render(parameters =>
+        {
+            parameters.Add(p => p.Provider, new SharedAssetProviderB());
+            parameters.Add(p => p.OnInteropError, onError);
+        });
+
+        Assert.AreEqual(BitMapLoadState.Ready, component.Instance.LoadState);
+        Assert.IsTrue(component.Instance.IsReady);
+        Assert.IsEmpty(component.FindAll(".bit-map-status"), "The working map is not covered by the error state");
+        Assert.IsTrue(errors.Any(e => e.Source == BitMapInteropErrorSource.ScriptLoad));
+        Assert.AreEqual(0, Context.JSInterop.Invocations.Count(i => i.Identifier == "BitBlazorUI.SharedAssetProviderA.dispose"));
+        Assert.AreEqual(0, Context.JSInterop.Invocations.Count(i => i.Identifier == "BitBlazorUI.SharedAssetProviderB.init"));
+    }
+
+    [TestMethod]
+    public void BitMapShouldKeepAWorkingMapShownWhenANewProviderNeedsWebGlTheBrowserLacks()
+    {
+        // The swap is refused before the working map is torn down, so the Unsupported state - for a map with nothing
+        // to show - would cover one that still runs. It is reported like any other provider the live map cannot take.
+        SetupSuccessfulMount();
+        var log = TestMisuseLog.AddTo(Services);
+        var errors = new List<BitMapInteropErrorArgs>();
+        var onError = Microsoft.AspNetCore.Components.EventCallback.Factory.Create<BitMapInteropErrorArgs>(this, e => errors.Add(e));
+
+        var component = RenderComponent<BitMap<SwitchableWebGlProvider>>(parameters =>
+        {
+            parameters.Add(p => p.Provider, new SwitchableWebGlProvider { Name = "PlainProvider" });
+            parameters.Add(p => p.OnInteropError, onError);
+        });
+        Assert.AreEqual(BitMapLoadState.Ready, component.Instance.LoadState);
+
+        // Registered later, so it wins over the mount's answer.
+        Context.JSInterop.Setup<bool>(CHROME_HAS_WEBGL, _ => true).SetResult(false);
+
+        for (var i = 0; i < 2; i++)
+        {
+            component.Render(parameters =>
+            {
+                parameters.Add(p => p.Provider, new SwitchableWebGlProvider { Name = "GlProvider", Requirement = BitMapWebGlRequirement.WebGl });
+                parameters.Add(p => p.OnInteropError, onError);
+            });
+        }
+
+        Assert.AreEqual(BitMapLoadState.Ready, component.Instance.LoadState);
+        Assert.IsTrue(component.Instance.IsReady);
+        Assert.IsEmpty(component.FindAll(".bit-map-status"), "The working map is not covered by the Unsupported state");
+        Assert.AreEqual(0, Context.JSInterop.Invocations.Count(i => i.Identifier == "BitBlazorUI.PlainProvider.dispose"));
+        Assert.AreEqual(0, Context.JSInterop.Invocations.Count(i => i.Identifier == "BitBlazorUI.GlProvider.init"));
+        Assert.IsInstanceOfType<NotSupportedException>(errors.Single().Exception);
+        Assert.HasCount(1, log.Warnings.Where(w => w.Contains("Provider:")));
     }
 
     [TestMethod]
@@ -1229,8 +1421,10 @@ public class BitMapTests : BunitTestContext
 
         var component = RenderComponent<BitMap<BitLeafletMapProvider>>();
 
-        await Assert.ThrowsAsync<ArgumentException>(async () =>
-            await component.Instance.AddMarker(new BitMapMarker { Id = "  ", Position = new(0, 0) }));
+        await component.Instance.AddMarker(new BitMapMarker { Id = "  ", Position = new(0, 0) });
+
+        Assert.AreEqual(0, Context.JSInterop.Invocations.Count(i => i.Identifier == ADD_MARKER));
+        Assert.IsEmpty(component.Instance.MarkerIds);
     }
 
     [TestMethod]
@@ -1240,10 +1434,11 @@ public class BitMapTests : BunitTestContext
 
         var component = RenderComponent<BitMap<BitLeafletMapProvider>>();
 
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
-            await component.Instance.AddCircle("c", new(0, 0), double.NaN));
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
-            await component.Instance.AddCircle("c", new(0, 0), -1));
+        await component.Instance.AddCircle("c", new(0, 0), double.NaN);
+        await component.Instance.AddCircle("c", new(0, 0), -1);
+
+        Assert.IsFalse(Context.JSInterop.Invocations.Any(i => i.Identifier.EndsWith(".addCircle", StringComparison.Ordinal)));
+        Assert.IsEmpty(component.Instance.LayerIds);
     }
 
     [TestMethod]
@@ -1253,10 +1448,12 @@ public class BitMapTests : BunitTestContext
 
         var component = RenderComponent<BitMap<BitLeafletMapProvider>>();
 
-        await Assert.ThrowsAsync<ArgumentException>(async () =>
-            await component.Instance.AddPolyline("l", [new(0, 0)]));
-        await Assert.ThrowsAsync<ArgumentException>(async () =>
-            await component.Instance.AddPolygon("p", [new(0, 0), new(1, 1)]));
+        await component.Instance.AddPolyline("l", [new(0, 0)]);
+        await component.Instance.AddPolygon("p", [new(0, 0), new(1, 1)]);
+
+        Assert.AreEqual(0, Context.JSInterop.Invocations.Count(i => i.Identifier == ADD_POLYLINE));
+        Assert.IsFalse(Context.JSInterop.Invocations.Any(i => i.Identifier.EndsWith(".addPolygon", StringComparison.Ordinal)));
+        Assert.IsEmpty(component.Instance.LayerIds);
     }
 
     [TestMethod]
@@ -1266,10 +1463,10 @@ public class BitMapTests : BunitTestContext
 
         var component = RenderComponent<BitMap<BitLeafletMapProvider>>();
 
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
-            await component.Instance.SetView(new(0, 0), double.NaN));
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
-            await component.Instance.SetView(new(0, 0), 99));
+        await component.Instance.SetView(new(0, 0), double.NaN);
+        await component.Instance.SetView(new(0, 0), 99);
+
+        Assert.AreEqual(0, Context.JSInterop.Invocations.Count(i => i.Identifier == SET_VIEW));
     }
 
     [TestMethod]
@@ -1279,8 +1476,9 @@ public class BitMapTests : BunitTestContext
 
         var component = RenderComponent<BitMap<BitLeafletMapProvider>>();
 
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
-            await component.Instance.FitBoundsToMarkers(-1));
+        await component.Instance.FitBoundsToMarkers(-1);
+
+        Assert.AreEqual(0, Context.JSInterop.Invocations.Count(i => i.Identifier == FIT_BOUNDS_TO_MARKERS));
     }
 
     [TestMethod]
@@ -2167,10 +2365,14 @@ public class BitMapTests : BunitTestContext
 
         var component = RenderComponent<BitMap<BitLeafletMapProvider>>();
 
-        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await component.Instance.SetLayerVisible("nope", false));
-        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await component.Instance.SetLayerStyle("nope", null));
+        var invocations = Context.JSInterop.Invocations.Count;
+
+        await component.Instance.SetLayerVisible("nope", false);
+        await component.Instance.SetLayerStyle("nope", null);
+
+        Assert.AreEqual(invocations, Context.JSInterop.Invocations.Count);
+        Assert.IsFalse(component.Instance.IsLayerVisible("nope"));
+        Assert.IsEmpty(component.Instance.LayerIds);
     }
 
     [TestMethod]
@@ -3352,8 +3554,9 @@ public class BitMapTests : BunitTestContext
         SetupSuccessfulMount();
         var component = RenderComponent<BitMap<BitLeafletMapProvider>>();
 
-        await Assert.ThrowsExactlyAsync<ArgumentOutOfRangeException>(
-            async () => await component.Instance.FitBounds(BitMapLatLngBounds.World, 0, 99));
+        await component.Instance.FitBounds(BitMapLatLngBounds.World, 0, 99);
+
+        Assert.AreEqual(0, Context.JSInterop.Invocations.Count(i => i.Identifier == FIT_BOUNDS));
     }
 
     [TestMethod]
@@ -3420,6 +3623,76 @@ public class BitMapTests : BunitTestContext
 
         var call = Context.JSInterop.Invocations.Last(i => i.Identifier == SET_VIEW);
         Assert.AreEqual(9d, call.Arguments[3]);
+    }
+
+    [TestMethod]
+    public void BitMapShouldReportAnOutOfRangeBoundZoomOnceAndStillApplyTheBoundCentre()
+    {
+        // A bound Zoom no backend accepts is told to the developer - through the log and OnInteropError, like a
+        // rejected provider configuration - once, and is no reason to drop the valid Center bound beside it.
+        SetupSuccessfulMount();
+        var log = TestMisuseLog.AddTo(Services);
+        var errors = new List<BitMapInteropErrorArgs>();
+        var onError = Microsoft.AspNetCore.Components.EventCallback.Factory.Create<BitMapInteropErrorArgs>(this, e => errors.Add(e));
+
+        var component = RenderComponent<BitMap<BitLeafletMapProvider>>(parameters =>
+        {
+            parameters.Bind(p => p.Center, new BitMapLatLng(48.8566, 2.3522), _ => { });
+            parameters.Bind(p => p.Zoom, 40d, _ => { });
+            parameters.Add(p => p.OnInteropError, onError);
+        });
+
+        var call = Context.JSInterop.Invocations.Single(i => i.Identifier == SET_VIEW);
+        Assert.AreEqual(48.8566, call.Arguments[1]);
+        Assert.IsNull(call.Arguments[3], "The bad zoom is left out and the current one kept");
+
+        Assert.HasCount(1, log.Warnings.Where(w => w.Contains("Zoom:")));
+        Assert.IsFalse(log.Warnings.Any(w => w.Contains("SetView:")), "The warning names the parameter, not the method it reached");
+        var error = errors.Single();
+        Assert.AreEqual(nameof(BitMap<BitLeafletMapProvider>.Zoom), error.Context);
+        Assert.IsInstanceOfType<ArgumentOutOfRangeException>(error.Exception);
+
+        // The same bad zoom on the next move is not news.
+        component.Render(parameters =>
+        {
+            parameters.Bind(p => p.Center, new BitMapLatLng(10, 20), _ => { });
+            parameters.Bind(p => p.Zoom, 40d, _ => { });
+            parameters.Add(p => p.OnInteropError, onError);
+        });
+
+        Assert.AreEqual(10d, Context.JSInterop.Invocations.Last(i => i.Identifier == SET_VIEW).Arguments[1]);
+        Assert.HasCount(1, log.Warnings);
+        Assert.HasCount(1, errors);
+    }
+
+    [TestMethod]
+    public async Task BitMapShouldStillPanFromAMarkerRowWithAnOutOfRangeMarkerListZoomAndReportItOnce()
+    {
+        SetupSuccessfulMount();
+        var log = TestMisuseLog.AddTo(Services);
+        var errors = new List<BitMapInteropErrorArgs>();
+
+        var component = RenderComponent<BitMap<BitLeafletMapProvider>>(parameters =>
+        {
+            parameters.Add(p => p.MarkerListMode, BitMapMarkerListMode.Visible);
+            parameters.Add(p => p.MarkerListZoom, 40d);
+            parameters.Add(p => p.OnInteropError,
+                Microsoft.AspNetCore.Components.EventCallback.Factory.Create<BitMapInteropErrorArgs>(this, e => errors.Add(e)));
+        });
+
+        await component.Instance.AddMarker(new BitMapMarker { Id = "kyiv", Position = new(50.45, 30.52), Alt = "Kyiv" });
+
+        component.Find(".bit-map-marker-table-action").Click();
+        component.Find(".bit-map-marker-table-action").Click();
+
+        var setViews = Context.JSInterop.Invocations.Where(i => i.Identifier == SET_VIEW).ToList();
+        Assert.HasCount(2, setViews, "Every row click still brings the marker into view");
+        Assert.AreEqual(50.45, setViews[0].Arguments[1]);
+        Assert.IsNull(setViews[0].Arguments[3], "At the current zoom, in place of the bad one");
+
+        Assert.HasCount(1, log.Warnings.Where(w => w.Contains("MarkerListZoom:")));
+        Assert.HasCount(1, log.Warnings);
+        Assert.AreEqual(nameof(BitMap<BitLeafletMapProvider>.MarkerListZoom), errors.Single().Context);
     }
 
     // ---------------------------------------------------------------- tile overlays
@@ -4084,6 +4357,16 @@ public class BitMapTests : BunitTestContext
         public override string Key => "webgl-test";
         public override string JsObjectName => "WebGlTestProvider";
         public override BitMapWebGlRequirement WebGlRequirement => BitMapWebGlRequirement.WebGl;
+        public override object BuildOptionsPayload() => GetCommonOptions();
+    }
+
+    private sealed class SwitchableWebGlProvider : BitMapProviderBase
+    {
+        public string Name { get; init; } = "PlainProvider";
+        public BitMapWebGlRequirement Requirement { get; init; }
+        public override string Key => "switchable-webgl";
+        public override string JsObjectName => Name;
+        public override BitMapWebGlRequirement WebGlRequirement => Requirement;
         public override object BuildOptionsPayload() => GetCommonOptions();
     }
 

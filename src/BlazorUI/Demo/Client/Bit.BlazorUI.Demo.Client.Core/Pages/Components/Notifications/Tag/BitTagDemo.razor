@@ -345,7 +345,7 @@
         <BitTag Text="Error" IconName="@BitIconName.Calendar" Color="BitColor.Error" Variant="BitVariant.Outline" />&nbsp;
         <BitTag Text="Error" IconName="@BitIconName.Calendar" Color="BitColor.Error" Variant="BitVariant.Text" />
         <br /><br />
-        <div style="background:var(--bit-clr-fg-sec);padding:1rem">
+        <div style="background:var(--bit-clr-bg-sec);padding:1rem">
             <BitTag Text="PrimaryBackground" IconName="@BitIconName.Calendar" Color="BitColor.PrimaryBackground" Variant="BitVariant.Fill" />&nbsp;
             <BitTag Text="PrimaryBackground" IconName="@BitIconName.Calendar" Color="BitColor.PrimaryBackground" Variant="BitVariant.Outline" />&nbsp;
             <BitTag Text="PrimaryBackground" IconName="@BitIconName.Calendar" Color="BitColor.PrimaryBackground" Variant="BitVariant.Text" />
@@ -394,7 +394,7 @@
         <BitTag Disabled Text="SevereWarning" IconName="@BitIconName.Calendar" Color="BitColor.SevereWarning" />&nbsp;
         <BitTag Disabled Text="Error" IconName="@BitIconName.Calendar" Color="BitColor.Error" />
         <br /><br />
-        <div style="background:var(--bit-clr-fg-sec);padding:1rem">
+        <div style="background:var(--bit-clr-bg-sec);padding:1rem">
             <BitTag Disabled Text="PrimaryBackground" IconName="@BitIconName.Calendar" Color="BitColor.PrimaryBackground" />&nbsp;
             <BitTag Disabled Text="SecondaryBackground" IconName="@BitIconName.Calendar" Color="BitColor.SecondaryBackground" />&nbsp;
             <BitTag Disabled Text="TertiaryBackground" IconName="@BitIconName.Calendar" Color="BitColor.TertiaryBackground" />
@@ -471,7 +471,7 @@
     <DemoExample Title="Style & Class" RazorCode="@example16RazorCode" CsharpCode="@example16CsharpCode" Id="example16">
         <div>
             <b>Style</b> and <b>Class</b> land on the root; <b>Styles</b> and <b>Classes</b> reach each part through
-            <BitLink Href="#tag-class-styles">BitTagClassStyles</BitLink>, including the selected state.
+            <BitLink Underlined Href="#tag-class-styles">BitTagClassStyles</BitLink>, including the selected state.
         </div>
         <br />
         <div class="example-content">
@@ -496,7 +496,7 @@
         </div>
         <br /><br />
         <div>
-            <BitLink Href="#css-variables-section">CSS variables</BitLink> restyle the default, not a choice: an explicit <b>Color</b>, <b>Size</b>
+            <BitLink Underlined Href="#css-variables-section">CSS variables</BitLink> restyle the default, not a choice: an explicit <b>Color</b>, <b>Size</b>
             or <b>Shape</b> wins over them for what it sets. They inherit, so one set on an ancestor restyles every tag inside it, and one set
             in <b>Style</b> restyles that tag and any tag nested in it.
         </div>

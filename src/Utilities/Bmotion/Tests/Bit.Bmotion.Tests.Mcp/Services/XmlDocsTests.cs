@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace Bit.Bmotion.Tests.Mcp.Services;
 
 /// <summary>
@@ -59,6 +61,27 @@ public class XmlDocsTests
                                $"A documentation id leaked into prose: {text}");
             }
         }
+    }
+
+    /// <summary>
+    /// A paramref reads as the parameter's bare name, so a sentence that leans on it the way IntelliSense's
+    /// styling lets it - "Grows in from <c>&lt;paramref name="from"/&gt;</c> of its size" - comes out as
+    /// "Grows in from from of its size". No sentence of the reference says a word twice in a row.
+    /// </summary>
+    [TestMethod]
+    public void GetSummary_NoSentenceRepeatsAWord()
+    {
+        var texts = BmotionApiCatalog.Types
+            .Select(type => BmotionApiCatalog.GetTypeDetails(type.Name)!)
+            .SelectMany(details => details.Members.SelectMany(member => new[] { member.Summary, member.Remarks }).Append(details.Summary).Append(details.Remarks))
+            .Where(text => text is not null)
+            .ToArray();
+
+        Assert.AreNotEqual(0, texts.Length);
+
+        var repeats = texts.Where(text => Regex.IsMatch(text!, @"\b(\w+)\s+\1\b", RegexOptions.IgnoreCase)).ToArray();
+
+        Assert.IsEmpty(repeats, string.Join(Environment.NewLine, repeats));
     }
 
     /// <summary>

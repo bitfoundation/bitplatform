@@ -34,11 +34,14 @@
 }
 
 // The head of a container - its chevron, its key and its brace - is the button that toggles it: nothing of a button's
-// own look is kept but the cursor and the focus ring, so the row reads as the line of JSON it is.
+// own look is kept but the cursor and the focus ring, so the row reads as the line of JSON it is. It is never shorter
+// than the 24px floor of WCAG 2.2's target-size minimum: a row of text alone is a few pixels short of it, and the heads
+// of two containers one under the other would otherwise crowd each other's pointer targets.
 .bit-aijsv-tgl {
     margin: 0;
     padding: 0;
     border: none;
+    min-height: 1.5rem;
     font: inherit;
     cursor: pointer;
     text-align: start;

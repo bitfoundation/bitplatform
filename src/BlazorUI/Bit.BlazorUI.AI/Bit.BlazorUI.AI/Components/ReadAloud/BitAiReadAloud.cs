@@ -192,9 +192,8 @@ public sealed class BitAiReadAloud : IAsyncDisposable
     /// <returns>A task that completes once the speech has started playing, or it is clear that nothing will.</returns>
     public async Task ReadAsync(BitAiMessage message)
     {
-        ArgumentNullException.ThrowIfNull(message);
-
-        if (_disposed) return;
+        // No reply is nothing to read, as it is for ReadNextAsync: the reading going on is left as it is.
+        if (message is null || _disposed) return;
 
         ClearFailure();
 

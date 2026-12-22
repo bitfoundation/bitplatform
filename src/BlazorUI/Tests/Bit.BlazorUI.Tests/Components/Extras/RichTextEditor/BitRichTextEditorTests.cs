@@ -14,6 +14,60 @@ namespace Bit.BlazorUI.Tests.Components.Extras.RichTextEditor;
 [TestClass]
 public class BitRichTextEditorTests : BunitTestContext
 {
+    [TestMethod]
+    public void BitEditorMenuShouldRenderUnclassedPartsWithoutItsClasses()
+    {
+        // A missing parameter draws the parts without classes, never a NullReferenceException.
+        var component = RenderComponent<_BitEditorMenu<string>>(parameters =>
+        {
+            parameters.Add(p => p.Id, "menu");
+            parameters.Add(p => p.EmptyText, "Nothing");
+        });
+
+        Assert.AreEqual(1, component.FindAll("input[role=combobox]").Count);
+        Assert.AreEqual("Nothing", component.Find("[role=status]").TextContent);
+    }
+
+    [TestMethod]
+    public void BitEditorMenuShouldTreatNoItemsAsAnEmptyList()
+    {
+        var component = RenderComponent<_BitEditorMenu<string>>(parameters =>
+        {
+            parameters.Add(p => p.Items, null);
+            parameters.Add(p => p.EmptyText, "Nothing");
+        });
+
+        Assert.IsEmpty(component.FindAll("[role=option]"));
+        Assert.AreEqual("Nothing", component.Find("[role=status]").TextContent);
+        Assert.IsFalse(component.Find("input").HasAttribute("aria-activedescendant"));
+
+        // The keys that move through the list and pick from it find nothing to act on.
+        component.Find("input").KeyDown(Key.Down);
+        component.Find("input").KeyDown(Key.Up);
+        component.Find("input").KeyDown(Key.Enter);
+    }
+
+    [TestMethod]
+    public void BitEditorMenuShouldShowAnItemsTextWithoutItsTemplateAndNoIdsWithoutItsId()
+    {
+        string? picked = null;
+        var component = RenderComponent<_BitEditorMenu<string>>(parameters =>
+        {
+            parameters.Add(p => p.Items, ["bold", "italic"]);
+            parameters.Add(p => p.OnPick, (string item) => picked = item);
+        });
+
+        var options = component.FindAll("[role=option]");
+        Assert.AreSequenceEqual(["bold", "italic"], options.Select(o => o.TextContent).ToList());
+        Assert.IsFalse(options.Any(o => o.HasAttribute("id")), "no Id, no ids that would collide with another menu's");
+        Assert.IsFalse(component.Find("[role=listbox]").HasAttribute("id"));
+        Assert.IsFalse(component.Find("input").HasAttribute("aria-controls"));
+
+        component.Find("input").KeyDown(Key.Down);
+        component.Find("input").KeyDown(Key.Enter);
+        Assert.AreEqual("italic", picked);
+    }
+
     private void SetupJsInterop()
     {
         Context.JSInterop.SetupVoid("BitBlazorUI.RichTextEditor.initialize");
@@ -598,6 +652,11 @@ public class BitRichTextEditorTests : BunitTestContext
         Assert.IsNotNull(component.Find(".bit-rte-err"));
     }
 
+    // A custom toolbar item the editor cannot use is left off the toolbar - never thrown on, which would take the page
+    // down - while the rest of the toolbar, a valid item next to it included, renders.
+    private static int CustomButtons(IRenderedComponent<BitRichTextEditor> component)
+        => component.FindAll(".bit-rte-btn").Count(b => b.TextContent.Trim() is "X" or "A" or "B" or "Ok");
+
     [TestMethod]
     [DataRow("")]
     [DataRow("   ")]
@@ -605,13 +664,21 @@ public class BitRichTextEditorTests : BunitTestContext
     {
         SetupJsInterop();
 
-        Assert.ThrowsExactly<ArgumentException>(() => RenderComponent<BitRichTextEditor>(parameters =>
+        var component = RenderComponent<BitRichTextEditor>(parameters =>
         {
+            parameters.Add(p => p.Toolbar, BitRichTextEditorToolbar.None);
             parameters.Add(p => p.ToolbarConfig, new BitRichTextEditorToolbarConfig
             {
-                CustomItems = [new() { Id = id, Label = "X", OnActivate = _ => Task.CompletedTask }]
+                CustomItems =
+                [
+                    new() { Id = id, Label = "X", OnActivate = _ => Task.CompletedTask },
+                    new() { Id = "ok", Label = "Ok", OnActivate = _ => Task.CompletedTask }
+                ]
             });
-        }));
+        });
+
+        Assert.AreEqual(1, CustomButtons(component));
+        Assert.IsNotNull(ButtonByLabel(component, "Ok"));
     }
 
     [TestMethod]
@@ -619,8 +686,9 @@ public class BitRichTextEditorTests : BunitTestContext
     {
         SetupJsInterop();
 
-        Assert.ThrowsExactly<ArgumentException>(() => RenderComponent<BitRichTextEditor>(parameters =>
+        var component = RenderComponent<BitRichTextEditor>(parameters =>
         {
+            parameters.Add(p => p.Toolbar, BitRichTextEditorToolbar.None);
             parameters.Add(p => p.ToolbarConfig, new BitRichTextEditorToolbarConfig
             {
                 CustomItems =
@@ -629,7 +697,12 @@ public class BitRichTextEditorTests : BunitTestContext
                     new() { Id = "DUP", Label = "B", OnActivate = _ => Task.CompletedTask }
                 ]
             });
-        }));
+        });
+
+        // The first of the id is kept, the later one left out.
+        Assert.AreEqual(1, CustomButtons(component));
+        Assert.IsNotNull(ButtonByLabel(component, "A"));
+        Assert.IsEmpty(component.FindAll("button[aria-label='B']"));
     }
 
     [TestMethod]
@@ -637,8 +710,9 @@ public class BitRichTextEditorTests : BunitTestContext
     {
         SetupJsInterop();
 
-        Assert.ThrowsExactly<ArgumentException>(() => RenderComponent<BitRichTextEditor>(parameters =>
+        var component = RenderComponent<BitRichTextEditor>(parameters =>
         {
+            parameters.Add(p => p.Toolbar, BitRichTextEditorToolbar.None);
             parameters.Add(p => p.ToolbarConfig, new BitRichTextEditorToolbarConfig
             {
                 CustomItems =
@@ -646,7 +720,9 @@ public class BitRichTextEditorTests : BunitTestContext
                     new() { Id = BitRichTextEditorToolbarConfig.GroupIds.History, Label = "X", OnActivate = _ => Task.CompletedTask }
                 ]
             });
-        }));
+        });
+
+        Assert.AreEqual(0, CustomButtons(component));
     }
 
     [TestMethod]
@@ -654,13 +730,21 @@ public class BitRichTextEditorTests : BunitTestContext
     {
         SetupJsInterop();
 
-        Assert.ThrowsExactly<ArgumentException>(() => RenderComponent<BitRichTextEditor>(parameters =>
+        var component = RenderComponent<BitRichTextEditor>(parameters =>
         {
+            parameters.Add(p => p.Toolbar, BitRichTextEditorToolbar.None);
             parameters.Add(p => p.ToolbarConfig, new BitRichTextEditorToolbarConfig
             {
-                CustomItems = [new() { Id = "x", OnActivate = _ => Task.CompletedTask }]
+                CustomItems =
+                [
+                    new() { Id = "x", OnActivate = _ => Task.CompletedTask },
+                    new() { Id = "ok", Label = "Ok", OnActivate = _ => Task.CompletedTask }
+                ]
             });
-        }));
+        });
+
+        Assert.IsEmpty(component.FindAll("button[aria-label='x']"));
+        Assert.IsNotNull(ButtonByLabel(component, "Ok"));
     }
 
 

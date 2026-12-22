@@ -93,7 +93,7 @@ public class BitComponentBaseSetParametersTests : BunitTestContext
         await Assert.ThrowsExactlyAsync<InvalidCastException>(() => component.InvokeAsync(() =>
             component.Instance.SetParametersAsync(ParameterView.FromDictionary(new Dictionary<string, object?>
             {
-                { nameof(BitTextField.ReadOnly), "not a bool" },
+                { nameof(BitTextField.DisplayName), 42 },
                 { nameof(BitTextField.Class), "stale" },
             }))));
 
@@ -106,7 +106,7 @@ public class BitComponentBaseSetParametersTests : BunitTestContext
         var root = component.Find(".bit-tfl");
 
         Assert.AreEqual("fresh", component.Instance.Class);
-        Assert.IsFalse(component.Instance.ReadOnly);
+        Assert.IsNull(component.Instance.DisplayName);
         Assert.AreEqual("fresh", root.GetAttribute("data-pass"));
     }
 
@@ -136,5 +136,41 @@ public class BitComponentBaseSetParametersTests : BunitTestContext
 
         Assert.AreEqual("two", root.GetAttribute("data-test"));
         Assert.IsFalse(component.Instance.ReadOnly);
+    }
+
+    [TestMethod]
+    public async Task NullForAValueTypedParameterOfTheBasesReadsAsItsDefault()
+    {
+        var textField = RenderComponent<BitTextField>();
+
+        // A DynamicComponent hands on a null it was given as it is: the hand-written bases take it as the default
+        // rather than unboxing it into a NullReferenceException out of SetParametersAsync.
+        await textField.InvokeAsync(() => textField.Instance.SetParametersAsync(ParameterView.FromDictionary(new Dictionary<string, object?>
+        {
+            { nameof(BitTextField.Disabled), null },
+            { nameof(BitTextField.ForceAnimation), null },
+            { nameof(BitTextField.Visibility), null },
+            { nameof(BitTextField.AutoFocus), null },
+            { nameof(BitTextField.DebounceTime), null },
+            { nameof(BitTextField.Immediate), null },
+            { nameof(BitTextField.ThrottleTime), null },
+        })));
+
+        Assert.IsFalse(textField.Instance.Disabled);
+        Assert.AreEqual(BitVisibility.Visible, textField.Instance.Visibility);
+        Assert.AreEqual(0, textField.Instance.DebounceTime);
+
+        var loading = RenderComponent<BitBarsLoading>();
+
+        await loading.InvokeAsync(() => loading.Instance.SetParametersAsync(ParameterView.FromDictionary(new Dictionary<string, object?>
+        {
+            { nameof(BitBarsLoading.Delay), null },
+            { nameof(BitBarsLoading.Inline), null },
+            { nameof(BitBarsLoading.Paused), null },
+        })));
+
+        Assert.AreEqual(0, loading.Instance.Delay);
+        Assert.IsFalse(loading.Instance.Inline);
+        Assert.IsFalse(loading.Instance.Paused);
     }
 }

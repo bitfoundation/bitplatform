@@ -204,6 +204,11 @@ $pdv-private-properties: scale;
     padding: spacing(0.8) spacing(1.2);
     background: var(--bit-PdfViewer-toolbar-background, #{$clr-bg-sec});
     border-bottom: $shp-border-width $shp-border-style $pdv-divider;
+
+    // A tab stop while no document is open (see BitPdfViewer.razor).
+    &:focus-visible {
+        @include focus-ring;
+    }
 }
 
 .bit-pdv-group {

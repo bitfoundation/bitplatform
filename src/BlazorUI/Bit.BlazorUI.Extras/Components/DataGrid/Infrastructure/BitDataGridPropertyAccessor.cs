@@ -191,6 +191,46 @@ internal sealed class BitDataGridPropertyAccessor<[DynamicallyAccessedMembers(Dy
         return string.Join('.', segments);
     }
 
+    /// <summary>
+    /// <see cref="ResolvePath"/> for a component, which never throws over a selector it is given: <c>false</c> for a
+    /// selector that is not a property-access chain.
+    /// </summary>
+    public static bool TryResolvePath(Expression<Func<TItem, object?>> property, [NotNullWhen(true)] out string? path)
+    {
+        try
+        {
+            path = ResolvePath(property);
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            path = null;
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// <see cref="For"/> for a component, which never throws over a path it is given: <c>false</c> for a path that
+    /// names no property of <typeparamref name="TItem"/>.
+    /// </summary>
+    public static bool TryFor(string? path, [NotNullWhen(true)] out BitDataGridPropertyAccessor<TItem>? accessor)
+    {
+        accessor = null;
+        if (string.IsNullOrWhiteSpace(path)) return false;
+
+        try
+        {
+            accessor = For(path);
+            return true;
+        }
+        catch (Exception ex) when (ex is ArgumentException or AmbiguousMatchException)
+        {
+            // AmbiguousMatchException: two properties whose names differ only in casing, which Build's
+            // case-insensitive lookup cannot tell apart.
+            return false;
+        }
+    }
+
     public static BitDataGridPropertyAccessor<TItem> For(string path)
     {
         if (string.IsNullOrWhiteSpace(path))

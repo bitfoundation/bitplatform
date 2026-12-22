@@ -379,6 +379,15 @@ public partial class BitPdfViewer : BitComponentBase
     /// <summary>
     /// The callback for when loading or rendering fails, with the error message.
     /// </summary>
+    /// <remarks>Not every failure ends the document. Besides a load that fails, it is raised for a page that
+    /// cannot render and for a source that cannot be read while the document is open - a stream that fails, a
+    /// Range server that stops answering - whether the viewer itself was reading it (a page, a thumbnail, the find
+    /// box, a download) or a helper was: <see cref="GetBytesAsync"/>, <see cref="ExtractTextAsync"/>,
+    /// <see cref="ExtractPageTextAsync"/>, <see cref="RenderPageHtmlAsync"/>, <see cref="LoadDocumentDetailsAsync"/>
+    /// and <see cref="GoToNamedDestination"/> report it here and return their empty result rather than throw. The
+    /// document stays open after such a failure (<see cref="Document"/> is still set) and a later read may succeed;
+    /// only a Range source whose content changed on the server retires the load. A damaged page is no failure of
+    /// a helper: it reads as empty, as it does in the find box.</remarks>
     [Parameter] public EventCallback<string> OnError { get; set; }
 
     /// <summary>
@@ -703,7 +712,17 @@ public partial class BitPdfViewer : BitComponentBase
         string mimeType = attachment.MimeType is { } declared && declared.Contains('/')
             ? declared
             : "application/octet-stream";
-        await _js.BitPdfViewerDownload(attachment.Name, streamRef, mimeType);
+        string? failure = null;
+        try
+        {
+            await _js.BitPdfViewerDownload(attachment.Name, streamRef, mimeType);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Reported as Download reports its own, never thrown at the caller.
+            failure = ex.Message;
+        }
+        if (failure is not null && IsDisposed is false) await OnError.InvokeAsync(failure);
     }
 
     /// <summary>
@@ -726,13 +745,13 @@ public partial class BitPdfViewer : BitComponentBase
     /// </summary>
     /// <remarks>Deferred Range information returns its empty/null value until loaded.
     /// Use <see cref="LoadDocumentDetailsAsync"/> to await all document details.</remarks>
-    public BitPdfMetadata? Metadata => _rangeSource is not null ? _rangeMetadata : _streamPreparation is { } stream ? stream.Metadata : _document?.Metadata;
+    public BitPdfMetadata? Metadata => _rangeSource is not null ? _rangeMetadata : _streamPreparation is { } stream ? stream.Metadata : ReadDocumentDetail(d => d.Metadata, null);
 
     /// <summary>
     /// The user access permissions of the loaded document. Every permission is
     /// granted for an unencrypted document, and for no document at all.
     /// </summary>
-    public BitPdfPermissions Permissions => _document?.Permissions ?? new BitPdfPermissions(-1, false);
+    public BitPdfPermissions Permissions => ReadDocumentDetail<BitPdfPermissions?>(d => d.Permissions, null) ?? new BitPdfPermissions(-1, false);
 
     /// <summary>
     /// The document-defined page labels (e.g. "i", "ii", "1", "A-1"), one per page
@@ -740,7 +759,7 @@ public partial class BitPdfViewer : BitComponentBase
     /// </summary>
     /// <remarks>Deferred Range information returns its empty/null value until loaded.
     /// Use <see cref="LoadDocumentDetailsAsync"/> to await all document details.</remarks>
-    public IReadOnlyList<string> PageLabels => _rangeSource is not null ? _rangeLabels : _streamPreparation is { } stream ? stream.PageLabels : _document?.PageLabels ?? [];
+    public IReadOnlyList<string> PageLabels => _rangeSource is not null ? _rangeLabels : _streamPreparation is { } stream ? stream.PageLabels : ReadDocumentDetail(d => d.PageLabels, null) ?? [];
 
     /// <summary>
     /// The interactive form fields (<c>/AcroForm</c>) of the loaded document as a
@@ -748,7 +767,7 @@ public partial class BitPdfViewer : BitComponentBase
     /// </summary>
     /// <remarks>Deferred stream or Range form fields return an empty list until loaded.
     /// Use <see cref="LoadDocumentDetailsAsync"/> to await all document details.</remarks>
-    public IReadOnlyList<BitPdfFormField> FormFields => _rangeSource is not null ? _rangeForms : _streamPreparation is { } stream ? stream.FormFields : _document?.FormFields ?? [];
+    public IReadOnlyList<BitPdfFormField> FormFields => _rangeSource is not null ? _rangeForms : _streamPreparation is { } stream ? stream.FormFields : ReadDocumentDetail(d => d.FormFields, null) ?? [];
 
     /// <summary>
     /// The tagged-PDF logical structure tree of the loaded document, or an empty
@@ -756,7 +775,17 @@ public partial class BitPdfViewer : BitComponentBase
     /// </summary>
     /// <remarks>Deferred stream or Range structure returns an empty list until loaded.
     /// Use <see cref="LoadDocumentDetailsAsync"/> to await all document details.</remarks>
-    public IReadOnlyList<BitPdfStructElement> StructureTree => _rangeSource is not null ? _rangeStructure : _streamPreparation is { } stream ? stream.StructureTree : _document?.StructureTree ?? [];
+    public IReadOnlyList<BitPdfStructElement> StructureTree => _rangeSource is not null ? _rangeStructure : _streamPreparation is { } stream ? stream.StructureTree : ReadDocumentDetail(d => d.StructureTree, null) ?? [];
+
+    /// <summary>Reads a detail of the loaded document for a getter of the viewer: a damaged part of the file (or a
+    /// document whose source has gone away) reads as the getter's empty value, never as an exception out of the
+    /// viewer - a component never throws (see "A component never throws" in src/BlazorUI/CLAUDE.md).</summary>
+    private T? ReadDocumentDetail<T>(Func<BitPdfDocument, T> read, T? empty)
+    {
+        if (_document is not { } document) return empty;
+        try { return read(document); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { return empty; }
+    }
 
     /// <summary>
     /// The PDF version the loaded document declares (e.g. "1.7"), or <c>null</c>.
@@ -978,7 +1007,12 @@ public partial class BitPdfViewer : BitComponentBase
         int index = pageNo - 1;
         if (_document is null || index < 0 || index >= _document.PageCount) return;
 
-        if (DestinationOffset(_document.Pages[index], destination) is not double points) return;
+        // The page's box is read off the file: a damaged page (or one of a non-buffered source whose bytes cannot be
+        // read now) leaves the reader at the page's top rather than failing the navigation.
+        double? offsetPoints;
+        try { offsetPoints = DestinationOffset(_document.Pages[index], destination); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { return; }
+        if (offsetPoints is not double points) return;
 
         double offset = points * Zoom;
         if (offset <= 0.5) return;
@@ -1018,10 +1052,13 @@ public partial class BitPdfViewer : BitComponentBase
     /// Navigates to a named destination (the <c>/Dests</c> entry a link or an
     /// external anchor refers to). Does nothing when the document does not declare it.
     /// </summary>
+    /// <remarks>A damaged name tree declares nothing. A source that cannot be read is reported through
+    /// <see cref="OnError"/> (the document stays open) and navigates nowhere; nothing is thrown.</remarks>
     public async Task GoToNamedDestination(string name)
     {
         if (_document is null || string.IsNullOrEmpty(name)) return;
 
+        int version = _loadVersion;
         BitPdfDestination? destination = null;
         try
         {
@@ -1031,6 +1068,12 @@ public partial class BitPdfViewer : BitComponentBase
         }
         catch (OperationCanceledException) { return; }
         catch (Exception ex) when (BitPdfByteSourceErrors.IsContentError(ex)) { /* a damaged name tree is not a navigation failure */ }
+        catch (Exception ex)
+        {
+            // A source that cannot be read is reported, never thrown at the caller.
+            await ReportHelperFailureAsync(ex, version);
+            return;
+        }
 
         await GoToDestination(destination);
     }
@@ -1325,8 +1368,8 @@ public partial class BitPdfViewer : BitComponentBase
     /// fetched for the current document are reused. Stream sources copy directly
     /// from their captured origin, without retaining a complete server buffer.
     /// <see cref="OnDownloading"/> runs first and may rename or cancel it.
-    /// Active stream-source download failures are reported through <see cref="OnError"/>.
-    /// Buffered download failures and <see cref="OnDownloading"/> exceptions propagate.
+    /// Active download failures are reported through <see cref="OnError"/>, never thrown;
+    /// <see cref="OnDownloading"/> exceptions are the host's and propagate.
     /// </summary>
     public async Task Download()
     {
@@ -1382,8 +1425,10 @@ public partial class BitPdfViewer : BitComponentBase
                 if (source is null) await download;
                 else await download.AsTask().WaitAsync(loadToken);
             }
-            catch (Exception ex) when (source is not null && ex is not OperationCanceledException)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
+                // The browser refusing the download is reported like any other failure of the viewer: a component
+                // never throws (see "A component never throws" in src/BlazorUI/CLAUDE.md).
                 failure = ex.Message;
             }
         }
@@ -1646,22 +1691,29 @@ public partial class BitPdfViewer : BitComponentBase
 
     /// <summary>
     /// Renders a single page (1-based) to self-contained HTML, or an
-    /// empty string when no document is loaded or the number is out of range.
+    /// empty string when no document is loaded, the number is out of range or the page cannot be rendered.
     /// </summary>
-    /// <exception cref="InvalidOperationException">An active non-buffered source requires <see cref="RenderPageHtmlAsync"/>.</exception>
+    /// <remarks>An active non-buffered source returns an empty string: use <see cref="RenderPageHtmlAsync"/> for it.</remarks>
     public string RenderPageHtml(int pageNumber)
     {
-        RequireBufferedHelper(nameof(RenderPageHtmlAsync));
+        if (IsBufferedHelperUnavailable(nameof(RenderPageHtml), nameof(RenderPageHtmlAsync))) return string.Empty;
         if (_document is null || pageNumber < 1 || pageNumber > _document.PageCount)
         {
             return string.Empty;
         }
-        return new BitPdfHtmlRenderer(_document.Pages[pageNumber - 1], _document.XRef, Rotation)
+        try
         {
-            TextCoalescing = TextCoalescing,
-            // The rendered fragment matches what the viewer is showing, layers included.
-            HiddenLayers = _hiddenLayersView,
-        }.Render();
+            return new BitPdfHtmlRenderer(_document.Pages[pageNumber - 1], _document.XRef, Rotation)
+            {
+                TextCoalescing = TextCoalescing,
+                // The rendered fragment matches what the viewer is showing, layers included.
+                HiddenLayers = _hiddenLayersView,
+            }.Render();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return string.Empty; // a page that cannot be built renders nothing, as it does in the viewer
+        }
     }
 
     /// <summary>
@@ -1699,15 +1751,23 @@ public partial class BitPdfViewer : BitComponentBase
     /// Extracts the visible text of a single page (1-based) for search or
     /// copy, or an empty string when unavailable.
     /// </summary>
-    /// <exception cref="InvalidOperationException">An active non-buffered source requires <see cref="ExtractPageTextAsync"/>.</exception>
+    /// <remarks>An active non-buffered source returns an empty string: use <see cref="ExtractPageTextAsync"/> for it.</remarks>
     public string ExtractPageText(int pageNumber)
     {
-        RequireBufferedHelper(nameof(ExtractPageTextAsync));
+        if (IsBufferedHelperUnavailable(nameof(ExtractPageText), nameof(ExtractPageTextAsync))) return string.Empty;
         if (_document is null || pageNumber < 1 || pageNumber > _document.PageCount)
         {
             return string.Empty;
         }
-        return _document.Pages[pageNumber - 1].ExtractText();
+        return ExtractPageTextOrEmpty(_document, pageNumber - 1);
+    }
+
+    /// <summary>The text of one page of a buffered document, or an empty string for a page whose content cannot
+    /// be read - the text a damaged page shows the reader.</summary>
+    private static string ExtractPageTextOrEmpty(BitPdfDocument document, int index)
+    {
+        try { return document.Pages[index].ExtractText(); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { return string.Empty; }
     }
 
     /// <summary>
@@ -1715,17 +1775,17 @@ public partial class BitPdfViewer : BitComponentBase
     /// returned sequence joined by <paramref name="pageSeparator"/>. Reuses the
     /// index the find box builds, so a second call after a search is free.
     /// </summary>
-    /// <exception cref="InvalidOperationException">An active non-buffered source requires <see cref="ExtractTextAsync"/>.</exception>
+    /// <remarks>An active non-buffered source returns an empty string: use <see cref="ExtractTextAsync"/> for it.</remarks>
     public string ExtractText(string pageSeparator = "\n\n")
     {
-        RequireBufferedHelper(nameof(ExtractTextAsync));
+        if (IsBufferedHelperUnavailable(nameof(ExtractText), nameof(ExtractTextAsync))) return string.Empty;
         if (_document is null) return string.Empty;
 
         _pageText ??= new string?[_document.PageCount];
         var builder = new System.Text.StringBuilder();
         for (int i = 0; i < _document.PageCount; i++)
         {
-            _pageText[i] ??= _document.Pages[i].ExtractText();
+            _pageText[i] ??= ExtractPageTextOrEmpty(_document, i);
             if (i > 0)
             {
                 builder.Append(pageSeparator);
@@ -4309,8 +4369,8 @@ public partial class BitPdfViewer : BitComponentBase
                 try
                 {
                     text = IsNonBuffered
-                        ? await ExtractPageTextAsync(i + 1)
-                        : _document.Pages[i].ExtractText();
+                        ? await ExtractPageTextCoreAsync(i + 1, default)
+                        : ExtractPageTextOrEmpty(_document, i);
                 }
                 catch (OperationCanceledException) when (IsDisposed || version != _loadVersion) { return; }
                 catch (BitPdfByteSourceIOException ex)
@@ -4323,6 +4383,22 @@ public partial class BitPdfViewer : BitComponentBase
                     if (IsDisposed || version != _loadVersion || generation + 1 != _searchGeneration) return;
                     StateHasChanged();
                     await OnError.InvokeAsync(ex.Message);
+                    return;
+                }
+                catch (Exception ex) when (BitPdfByteSourceErrors.IsContentError(ex))
+                {
+                    text = string.Empty; // a page whose content cannot be read has no text to match
+                }
+                catch (Exception)
+                {
+                    // Anything else (a source that went away under the search) abandons it, busy state included,
+                    // rather than escaping the find box's handler.
+                    if (IsDisposed || version != _loadVersion || generation != _searchGeneration) return;
+                    await ClearSearchAsync();
+                    // Re-render as the source-failure branch does: Search() and the refit after a render are no
+                    // event handler, so nothing else would take the progress bar and aria-busy back off.
+                    if (IsDisposed || version != _loadVersion || generation + 1 != _searchGeneration) return;
+                    StateHasChanged();
                     return;
                 }
                 if (IsDisposed || version != _loadVersion || generation != _searchGeneration) return;

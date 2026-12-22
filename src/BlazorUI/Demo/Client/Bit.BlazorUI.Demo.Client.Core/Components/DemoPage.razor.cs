@@ -88,7 +88,7 @@ public partial class DemoPage
     private string? _sourceUrl;
     private string? _sourceEditUrl;
 
-    [Parameter] public string Name { get; set; } = default!;
+    [Parameter] public string Name { get; set; } = string.Empty;
     [Parameter] public string[]? SecondaryNames { get; set; }
     [Parameter] public string? Description { get; set; }
     [Parameter] public RenderFragment? DescriptionTemplate { get; set; }

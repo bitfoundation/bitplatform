@@ -46,7 +46,7 @@ jobs:
 
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
-        node-version: 24
+        node-version: 26
 
     - name: dotnet workload restore
       run:  cd src/Utilities/Belemetry && dotnet workload restore
@@ -104,11 +104,11 @@ jobs:
     # The Xcode the .NET 11 iOS and Mac Catalyst workloads build against, as the release workflows select it.
     - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
       with:
-        xcode-version: '27.2'
+        xcode-version: '27.3'
 
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
-        node-version: 24
+        node-version: 26
 
     # Every workload the MAUI project's target frameworks need on macOS (Android, iOS, Mac Catalyst): restore evaluates
     # all of them, even for a build of one.

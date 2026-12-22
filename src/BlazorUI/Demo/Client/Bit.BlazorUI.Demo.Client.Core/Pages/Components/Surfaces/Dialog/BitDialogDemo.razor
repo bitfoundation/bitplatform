@@ -342,7 +342,7 @@
                        Title="The page is locked"
                        Message="The page behind this Dialog cannot be scrolled while it is open." />
 
-            <div class="relative-container">
+            <div class="relative-container" tabindex="0" role="region" aria-label="Scrolling box">
                 <BitDialog AbsolutePosition
                            AutoToggleScroll
                            ScrollerSelector=".relative-container"
@@ -582,7 +582,7 @@
         <DemoExample Title="External Icons" RazorCode="@example19RazorCode" CsharpCode="@example19CsharpCode" Id="example19">
             <div>
                 <b>CloseIconName</b> swaps the close glyph for another built-in one; <b>CloseIcon</b> takes a
-                <BitLink Href="#bit-icon-info">BitIconInfo</BitLink> from FontAwesome, Bootstrap Icons or any CSS icon font.
+                <BitLink Underlined Href="#bit-icon-info">BitIconInfo</BitLink> from FontAwesome, Bootstrap Icons or any CSS icon font.
                 <b>CloseButtonTitle</b> relabels the button for screen readers and its tooltip.
             </div>
             <br />

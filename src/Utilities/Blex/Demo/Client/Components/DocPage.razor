@@ -26,10 +26,10 @@
     private string? _section;
 
     /// <summary>Route of this page (without a leading slash), which locates it in <see cref="DocsCatalog"/>.</summary>
-    [Parameter, EditorRequired] public string Href { get; set; } = "";
+    [Parameter] public string Href { get; set; } = "";
 
     /// <summary>Page heading.</summary>
-    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string Title { get; set; } = "";
 
     /// <summary>Introductory paragraph under the heading.</summary>
     [Parameter] public string? Lead { get; set; }

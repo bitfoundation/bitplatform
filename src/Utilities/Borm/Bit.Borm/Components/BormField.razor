@@ -1,7 +1,7 @@
 ﻿@namespace Bit.Borm
 @implements IDisposable
 
-@if (_field is not null)
+@if (_field is not null && State is not null && Name is not null)
 {
     <BormFieldView State="State" Field="_field" Path="@Name" />
 }
@@ -19,14 +19,14 @@
     /// have to subscribe to <see cref="BormState.StateChanged"/> just to keep it current.
     /// </remarks>
 
-    /// <summary>The form the field belongs to.</summary>
-    [Parameter, EditorRequired] public BormState State { get; set; } = default!;
+    /// <summary>The form the field belongs to. Without it the component renders nothing.</summary>
+    [Parameter] public BormState? State { get; set; }
 
     /// <summary>
     /// The field's path — a top-level name (<c>Email</c>), a nested one (<c>Address.City</c>) or an
-    /// element of a repeater (<c>Lines[0].Product</c>).
+    /// element of a repeater (<c>Lines[0].Product</c>). Without it the component renders nothing.
     /// </summary>
-    [Parameter, EditorRequired] public string Name { get; set; } = default!;
+    [Parameter] public string? Name { get; set; }
 
     /// <summary>
     /// Whether an unknown path throws. Off by default, so a page that renders a field the current
@@ -50,7 +50,15 @@
         {
             Unsubscribe();
             _subscribed = State;
-            _subscribed.StateChanged += OnStateChanged;
+            if (_subscribed is not null) _subscribed.StateChanged += OnStateChanged;
+        }
+
+        // Without a form or a name there is no field to look up, which is not the unknown path ThrowIfMissing
+        // reports: the component renders nothing.
+        if (State is null || Name is null)
+        {
+            _field = null;
+            return;
         }
 
         _field = State.FindField(Name);

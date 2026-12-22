@@ -1,5 +1,11 @@
 ﻿@namespace Bit.BlazorUI
 
+@* Without the calendar's state, strings, parts and colors there is no list to show (the calendar always cascades them). *@
+@if (State is null || Parts is null || Strings is null || ColorScheme is null)
+{
+    return;
+}
+
 <div class="bit-bfc-overlay" @onclick="OnClose">
     @* Escape dismisses the dialog, the way every modal is expected to behave. data-bit-esc claims that press
        (see Utils.claimEscape), so a surface the calendar sits in (a BitModal, a BitPanel) does not close on it too. *@

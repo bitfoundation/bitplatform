@@ -33,6 +33,42 @@ public class BitVirtualKeyboardTests : BunitTestContext
     }
 
     [TestMethod]
+    public void ALayoutThatDoesNotCompileShouldFallBackToTheBuiltInOneInsteadOfThrowing()
+    {
+        // The compiler refuses a layout naming a key it does not know; the keyboard says why, once, and shows the
+        // built-in layout rather than throwing out of its lifecycle.
+        var log = TestMisuseLog.AddTo(Services);
+        var broken = Small() with { Layers = [new() { Id = "base", Rows = ["q {nope}"] }] };
+
+        var component = RenderComponent<BitVirtualKeyboard>(p => p.Add(c => c.Layout, broken));
+        component.Render(p => p.Add(c => c.Layout, broken));
+
+        Assert.IsNotEmpty(component.FindAll("button.bit-vkb-key"));
+        Assert.AreEqual("English (US)", component.Find(".bit-vkb").GetAttribute("aria-label"));
+        Assert.AreEqual(1, log.Warnings.Count(w => w.Contains("{nope}", System.StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
+    public void ALayoutThatFailedAndWasFixedInPlaceShouldBeCompiledAgain()
+    {
+        var log = TestMisuseLog.AddTo(Services);
+        var layout = Small() with { Layers = [new() { Id = "base", Rows = ["q {nope}"] }] };
+
+        var component = RenderComponent<BitVirtualKeyboard>(p => p.Add(c => c.Layout, layout));
+
+        Assert.AreEqual("English (US)", component.Find(".bit-vkb").GetAttribute("aria-label"));
+
+        // The app fixes the very instance that failed - its lists are mutable - and renders again: the keyboard compares
+        // what the layout holds, not which instance it is, and shows the fixed layout.
+        layout.Layers[0].Rows[0] = "q w";
+
+        component.Render(p => p.Add(c => c.Layout, layout));
+
+        Assert.AreEqual("Small", component.Find(".bit-vkb").GetAttribute("aria-label"));
+        Assert.AreEqual(1, log.Warnings.Count);
+    }
+
+    [TestMethod]
     public void EveryLayerShouldBeRenderedWithTheFirstMarkedAsShownBeforeTheScript()
     {
         var component = RenderComponent<BitVirtualKeyboard>(p => p.Add(c => c.Layout, Small()));
@@ -69,6 +105,19 @@ public class BitVirtualKeyboardTests : BunitTestContext
         Assert.AreEqual("?123, Symbols", keys[7].GetAttribute("aria-label"));
         Assert.AreEqual("Space", keys[8].GetAttribute("aria-label"));
         Assert.AreEqual("ABC, Letters", Name("[data-bit-vkb-layer=symbols] button:last-child"));
+    }
+
+    [TestMethod]
+    public void TheHintOfAKeyShouldBeInItsName()
+    {
+        var component = RenderComponent<BitVirtualKeyboard>(p => p.Add(c => c.Layout, BitVirtualKeyboardLayouts.Phone));
+
+        var two = component.FindAll("button.bit-vkb-key").Single(b => b.QuerySelector(".bit-vkb-hnt")?.TextContent == "ABC");
+
+        // The hint is text the key shows, so the name holds it after the label, in the order the key shows them
+        // (Label in Name, WCAG 2.5.3), and the two are kept apart in the text a reader collects off the key.
+        Assert.AreEqual("2 ABC", two.GetAttribute("aria-label"));
+        Assert.AreEqual("2 ABC", System.Text.RegularExpressions.Regex.Replace(two.TextContent, @"\s+", " ").Trim());
     }
 
     [TestMethod]

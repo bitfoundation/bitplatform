@@ -114,7 +114,9 @@ public class ComponentSourceGenerator : IIncrementalGenerator
             CallOnSetAsyncMethodName: callOnSetAsyncName,
             TracksSetByMarkup: tracksSetByMarkup,
             TakesParametersDictionary: takesParametersDictionary,
-            IsCascadedParams: isCascadedParams);
+            IsCascadedParams: isCascadedParams,
+            CascadedParamsTypeName: isCascadedParams ? prop.Type.WithNullableAnnotation(NullableAnnotation.NotAnnotated).ToDisplayString() : null,
+            CascadedParamsName: isCascadedParams ? GetCascadingName(prop) : null);
     }
 
     /// <summary>
@@ -164,6 +166,17 @@ public class ComponentSourceGenerator : IIncrementalGenerator
         return isCascading && prop.Type.AllInterfaces.Contains(paramsType, SymbolEqualityComparer.Default);
     }
 
+    /// <summary>
+    /// The Name of the property's CascadingParameter attribute, which together with its type is the key a BitParams scope
+    /// holds its params object by.
+    /// </summary>
+    private static string? GetCascadingName(IPropertySymbol prop)
+    {
+        var attribute = prop.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == "Microsoft.AspNetCore.Components.CascadingParameterAttribute");
+
+        return attribute?.NamedArguments.FirstOrDefault(a => a.Key == "Name").Value.Value as string;
+    }
+
     private static void Execute(SourceProductionContext spc, ImmutableArray<BlazorParameter> parameters)
     {
         foreach (var group in parameters.GroupBy(p => p.ContainingTypeFullName))
@@ -190,6 +203,15 @@ public class ComponentSourceGenerator : IIncrementalGenerator
         // class of the hierarchy moves, so a pass awaiting in a base class sees a newer one still awaiting in a derived
         // class; any other class keeps a counter of its own.
         var passCounter = takesParametersDictionary ? "SetParametersPass" : "__setParametersPass";
+        // A class reading one params object by a name also reads whatever else is cascaded under that name, through a
+        // property typed so that every value of the name reaches it: the scope a BitParams cascades under every name it
+        // lists, or a params object of the app's own. Being one cascading parameter, it gets the nearer of the two, which
+        // is how a BitParams and a CascadingValue of the app's own take turns by where they are, as two CascadingValues
+        // do. A class that reads more than one params object is left to the reflection of BitComponentBase, which then
+        // reads none of them.
+        var cascadedParams = parameters.Where(p => p.IsCascadedParams).ToArray();
+        BlazorParameter? paramsCascade = cascadedParams.Length == 1 && cascadedParams[0].CascadedParamsName is not null ? cascadedParams[0] : null;
+        var paramsCascadeName = paramsCascade is null ? null : $"__{paramsCascade.Value.PropertyName}Cascade";
 
         StringBuilder builder = new StringBuilder($@"using System;
 using System.Linq;
@@ -216,6 +238,11 @@ namespace {namespaceName}
         if (awaitsOnSet && takesParametersDictionary is false)
         {
             builder.AppendLine("        private int __setParametersPass;");
+        }
+        if (paramsCascade is { } cascade)
+        {
+            builder.AppendLine($"        [global::Microsoft.AspNetCore.Components.CascadingParameter(Name = {SymbolDisplay.FormatLiteral(cascade.CascadedParamsName!, quote: true)})]");
+            builder.AppendLine($"        private object? {paramsCascadeName} {{ get; set; }}");
         }
         builder.AppendLine("");
         foreach (var par in twoWayParameters)
@@ -246,6 +273,10 @@ namespace {namespaceName}
         {
             builder.AppendLine($"            {par.PropertyName} = default!;");
         }
+        if (paramsCascadeName is not null)
+        {
+            builder.AppendLine($"            {paramsCascadeName} = null;");
+        }
         // The dictionary is this pass's own, so it needs no copy to enumerate: removing an entry does not invalidate the
         // enumerator of a dictionary. It is filled from the view itself rather than cast from ToDictionary, whose
         // concrete type is no part of its contract.
@@ -266,6 +297,13 @@ namespace {namespaceName}
         builder.AppendLine("            {");
         builder.AppendLine($"                switch (parameter.{(walksView ? "Name" : "Key")})");
         builder.AppendLine("                {");
+        if (paramsCascadeName is not null)
+        {
+            builder.AppendLine($"                    case nameof({paramsCascadeName}):");
+            builder.AppendLine($"                       {paramsCascadeName} = parameter.Value;");
+            builder.AppendLine("                       parametersDictionary.Remove(parameter.Key);");
+            builder.AppendLine("                       break;");
+        }
         for (var index = 0; index < parameters.Count; index++)
         {
             var par = parameters[index];
@@ -415,16 +453,29 @@ namespace {namespaceName}
         }}");
         }
 
-        var cascadedParams = parameters.Where(p => p.IsCascadedParams).ToArray();
-
-        // A class that reads more than one params object is left to the reflection of BitComponentBase, which then
-        // reads none of them.
         if (cascadedParams.Length == 1)
         {
             builder.AppendLine("");
             builder.AppendLine($@"        [global::System.Diagnostics.DebuggerNonUserCode]
         [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
         private protected override global::Bit.BlazorUI.IBitComponentParams? CascadedParams => {cascadedParams[0].PropertyName};");
+        }
+
+        if (paramsCascade is { } taken)
+        {
+            // A BitParams is the nearer only when its scope came through that property, or nothing did: then the params
+            // object is the one in effect for the name under the nearest BitParams - which also covers a name it started
+            // listing after the component was created, and cascades no scope under - or, when none of its chain lists one
+            // this class can read, whatever CascadingValue of the app's own farther up the pass above assigned. Any other
+            // value there is the app's own, which the pass above assigned to the params property too (see
+            // BitComponentBase.TakeParams).
+            builder.AppendLine("");
+            builder.AppendLine($@"        [global::System.Diagnostics.DebuggerNonUserCode]
+        [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+        private protected override void TakeParamsFromScope()
+        {{
+            {taken.PropertyName} = ({taken.PropertyType})TakeParams({paramsCascadeName}, {taken.PropertyName}, {SymbolDisplay.FormatLiteral(taken.CascadedParamsName!, quote: true)}, static p => p is {taken.CascadedParamsTypeName});
+        }}");
         }
 
         if (twoWayParameters.Length > 0) builder.AppendLine("");

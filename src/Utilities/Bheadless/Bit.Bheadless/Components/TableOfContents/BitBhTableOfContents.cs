@@ -28,7 +28,7 @@ public class BitBhTableOfContents : BitBhComponentBase, IAsyncDisposable
     private string? _sentKey;
 
     /// <summary>The ids of the sections (headings) to watch, in page order.</summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public IReadOnlyList<string> Ids { get; set; } = [];
 
     /// <summary>Marks every section in view as current, not only the first. Default: false.</summary>

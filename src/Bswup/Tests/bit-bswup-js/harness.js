@@ -75,6 +75,7 @@ class FakeRequest {
         this.integrity = init.integrity;
         this.cache = init.cache;
         this.headers = init.headers;
+        this.referrer = init.referrer === undefined ? '' : String(init.referrer);
     }
 }
 
@@ -316,8 +317,8 @@ export function createServiceWorkerContext({ fetchHandler, cacheStorageError } =
          * all - when it does not, the browser performs its own default request and the worker
          * is entirely out of the failure path, which is the point of the sync router.
          */
-        async fetchEvent({ url, method = 'GET', mode = 'cors', headers } = {}) {
-            const request = new FakeRequest(url, { method, mode });
+        async fetchEvent({ url, method = 'GET', mode = 'cors', headers, referrer } = {}) {
+            const request = new FakeRequest(url, { method, mode, referrer });
             // Real Headers (host realm is fine - only .get() is called) so getRangeHeader and
             // friends behave as in a browser; plain-object headers stay for RequestInit tests.
             if (headers) request.headers = new Headers(headers);

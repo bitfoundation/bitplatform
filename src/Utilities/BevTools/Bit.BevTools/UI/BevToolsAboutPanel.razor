@@ -1,6 +1,9 @@
 ﻿@namespace Bit.BevTools
 @inherits BevToolsTab
 
+@* Outside a panel there is no session to show (see BevToolsTab.SetParametersAsync). *@
+@if (Host is null) { return; }
+
 <div class="bev-scroll" style="flex:1">
     @{ var o = Session.Overhead; }
     <div class="bev-stat-grid">

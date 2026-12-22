@@ -28,7 +28,8 @@ public partial class _BitDropdownItem<[DynamicallyAccessedMembers(DynamicallyAcc
     {
         if (Item is BitDropdownOption<TValue>) return true;
 
-        var version = Dropdown.ItemsRenderVersion;
+        // Without its dropdown the item draws nothing, whatever version it was drawn with last.
+        var version = Dropdown?.ItemsRenderVersion ?? -1;
 
         if (version == _renderedVersion &&
             ReferenceEquals(Item, _renderedItem) &&
@@ -44,7 +45,7 @@ public partial class _BitDropdownItem<[DynamicallyAccessedMembers(DynamicallyAcc
     // The first render takes place without ShouldRender being asked, so what it rendered with is noted here.
     protected override void OnInitialized()
     {
-        _renderedVersion = Dropdown.ItemsRenderVersion;
+        _renderedVersion = Dropdown?.ItemsRenderVersion ?? -1;
         _renderedItem = Item;
         _renderedItemCheckIconCss = ItemCheckIconCss;
     }

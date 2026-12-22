@@ -94,25 +94,25 @@ public abstract class BitTextInputBase<TValue> : BitInputBase<TValue>
 
                     case nameof(AutoFocus):
                         _assignedTextInputParameters |= BitTextInputBaseParameter.AutoFocus;
-                        AutoFocus = (bool)parameter.Value;
+                        AutoFocus = parameter.Value is true;
                         parametersDictionary.Remove(parameter.Key);
                         break;
 
                     case nameof(DebounceTime):
                         _assignedTextInputParameters |= BitTextInputBaseParameter.DebounceTime;
-                        DebounceTime = (int)parameter.Value;
+                        DebounceTime = parameter.Value is int debounceTime ? debounceTime : default;
                         parametersDictionary.Remove(parameter.Key);
                         break;
 
                     case nameof(Immediate):
                         _assignedTextInputParameters |= BitTextInputBaseParameter.Immediate;
-                        Immediate = (bool)parameter.Value;
+                        Immediate = parameter.Value is true;
                         parametersDictionary.Remove(parameter.Key);
                         break;
 
                     case nameof(ThrottleTime):
                         _assignedTextInputParameters |= BitTextInputBaseParameter.ThrottleTime;
-                        ThrottleTime = (int)parameter.Value;
+                        ThrottleTime = parameter.Value is int throttleTime ? throttleTime : default;
                         parametersDictionary.Remove(parameter.Key);
                         break;
                 }

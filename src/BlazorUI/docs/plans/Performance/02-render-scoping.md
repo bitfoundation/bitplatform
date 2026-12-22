@@ -165,7 +165,7 @@ after close: `BitCollapse.razor.cs:130`, `BitDialog.razor.cs:1374`, `BitModal.ra
 | R3.9 | Extras | NotificationCenter's closed panel (X7.9), PhoneInput's country list (X7.8), PopConfirm (negligible) | see `05-extras.md` | |
 
 **Behaviour change.** R3.6-R3.8 change a default: content of a closed DropMenu, Callout or Tooltip is not in the DOM;
-an input inside keeps no state across closes and `@ref`s are null while closed. Entry in `BreakingChanges.md` (11.2.0
+an input inside keeps no state across closes and `@ref`s are null while closed. Entry in `BreakingChanges.md` (11.3.0
 section, or the next major), maintainer sign-off (`PLAN.md`, open question 2). R3.1-R3.5 change no public default, but
 check every test that queries popup content while closed.
 

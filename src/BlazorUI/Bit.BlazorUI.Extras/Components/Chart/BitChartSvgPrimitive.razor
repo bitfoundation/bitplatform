@@ -64,7 +64,8 @@
 }
 
 @code {
-    [Parameter, EditorRequired] public BitChartSvgNode Node { get; set; } = default!;
+    // Without a node there is nothing to draw, and nothing is rendered.
+    [Parameter] public BitChartSvgNode? Node { get; set; }
 
     // The node last drawn. The chart builds a new node for every change of the scene, so a render of the chart that hands
     // every primitive the node it holds - a hover, a focus, a tooltip - draws none of them again: on a long line, ten

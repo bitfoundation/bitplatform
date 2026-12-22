@@ -45,6 +45,14 @@ public partial class _BitFileUploadItem : ComponentBase, IDisposable
     // Notes what the row is drawn from now, and tells whether that is anything but what it was drawn from last.
     private bool NoteDrawn()
     {
+        // Without either nothing is drawn, which is noted too: the same file handed back after it draws again.
+        if (FileUpload is null || Item is null)
+        {
+            _drawn = default;
+
+            return true;
+        }
+
         var drawn = new Drawn(FileUpload.ParametersVersion, Item, Item.Status, Item.TotalUploadedSize, Item.LastChunkUploadedSize, Item.Size,
                               Item.IsQueued, Item.IsPreloaded, Item.IsRemoving, Item.PreviewUrl, Item.Name, Item.ContentType, Item.Message);
 
@@ -62,6 +70,8 @@ public partial class _BitFileUploadItem : ComponentBase, IDisposable
 
     protected override void OnParametersSet()
     {
+        if (FileUpload is null || Item is null) return;
+
         // the item is keyed by the file it renders, so a file id it has not registered under yet is a
         // registration of its own rather than a second one of the same item.
         if (_registeredFileId == Item.FileId) return;
@@ -80,7 +90,7 @@ public partial class _BitFileUploadItem : ComponentBase, IDisposable
     {
         if (_registeredFileId is not null)
         {
-            FileUpload.UnregisterItem(_registeredFileId, this);
+            FileUpload?.UnregisterItem(_registeredFileId, this);
             _registeredFileId = null;
         }
     }

@@ -25,13 +25,13 @@
     private bool _open;
 
     /// <summary>File name or label shown over the code, e.g. <c>Pages/Catalog.razor</c>.</summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public string Title { get; set; } = string.Empty;
 
     [Parameter]
     public string Language { get; set; } = "csharp";
 
-    [Parameter, EditorRequired]
+    [Parameter]
     public string Code { get; set; } = string.Empty;
 
     /// <summary>Lets the reader fold long listings away. The block still starts open.</summary>

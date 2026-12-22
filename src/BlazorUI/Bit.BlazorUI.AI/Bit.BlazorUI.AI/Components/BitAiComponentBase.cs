@@ -201,7 +201,10 @@ public abstract class BitAiComponentBase : BitComponentBase
 
         // One clock for every component of the renderer that asks with the same interval, which draws them all at once
         // (see BitAiFrameClock). The interval is read per request, so options changed after the first one are followed.
+        // An interval no timer can wait (a negative one, or one past what a delay takes) falls back to the default
+        // rather than failing every render that waits on it.
         var interval = Options.RenderInterval;
+        if (interval < TimeSpan.Zero || interval.TotalMilliseconds > int.MaxValue) interval = BitAiRenderScheduler.DefaultInterval;
         var clock = _frameClock is { } current && current.Interval == interval ? current : BitAiFrameClock.For(_serviceProvider, interval);
         _frameClock = clock;
         clock.Request(this);

@@ -30,7 +30,7 @@ private readonly string unexpectedForecast = """{"city":"Lisbon","temperature":{
 
 @code {
     /// <summary>The forecast a model produced, as JSON.</summary>
-    [Parameter, EditorRequired] public string Json { get; set; } = default!;
+    [Parameter] public string? Json { get; set; }
 
     private string? city;
     private int degrees;
@@ -40,6 +40,8 @@ private readonly string unexpectedForecast = """{"city":"Lisbon","temperature":{
     // failure a BitAiRendererBoundary around the card contains.
     protected override void OnParametersSet()
     {
+        if (Json is null) return;
+
         using var document = JsonDocument.Parse(Json);
         var root = document.RootElement;
 

@@ -338,7 +338,7 @@ public partial class _BitMenuButtonItem<[DynamicallyAccessedMembers(DynamicallyA
             _dotnetObj = null;
         }
 
-        MenuButton.SubmenuClosed(this);
+        MenuButton?.SubmenuClosed(this);
 
         GC.SuppressFinalize(this);
     }

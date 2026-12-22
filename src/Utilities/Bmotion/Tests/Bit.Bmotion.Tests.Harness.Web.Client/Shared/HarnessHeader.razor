@@ -14,7 +14,7 @@
 @code {
     [Inject] private BmotionCapabilities Caps { get; set; } = default!;
 
-    [Parameter, EditorRequired] public string Title { get; set; } = default!;
+    [Parameter] public string Title { get; set; } = default!;
 
     [Parameter] public bool Ready { get; set; }
 

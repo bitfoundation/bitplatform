@@ -49,7 +49,7 @@ public partial class BitAiReasoningPartView : BitAiComponentBase
     /// <summary>
     /// The reasoning to render.
     /// </summary>
-    [Parameter, EditorRequired] public BitAiReasoningPart Part { get; set; } = default!;
+    [Parameter] public BitAiReasoningPart? Part { get; set; }
 
     /// <summary>
     /// Custom CSS styles for different parts of the reasoning panel.
@@ -59,7 +59,7 @@ public partial class BitAiReasoningPartView : BitAiComponentBase
 
 
     // "Reasoning" while the model thinks, "Thought for 12s" once it is done.
-    private string Title => Part.Duration is { } duration && Part.IsStreaming is false
+    private string Title(BitAiReasoningPart part) => part.Duration is { } duration && part.IsStreaming is false
         ? Strings.ReasonedFor(duration)
         : Strings.Reasoning;
 
@@ -101,13 +101,17 @@ public partial class BitAiReasoningPartView : BitAiComponentBase
             }
 
             _subscribed = Part;
-            _subscribed.Changed += OnPartChanged;
             _userDecided = false;
-            _wasStreaming = Part.IsStreaming;
-            _open = Part.IsStreaming || Options.CollapseReasoning is false;
+
+            if (_subscribed is { } part)
+            {
+                part.Changed += OnPartChanged;
+                _wasStreaming = part.IsStreaming;
+                _open = part.IsStreaming || Options.CollapseReasoning is false;
+            }
         }
 
-        ApplyAutoState();
+        ApplyAutoState(Part);
 
         base.OnParametersSet();
     }
@@ -127,20 +131,23 @@ public partial class BitAiReasoningPartView : BitAiComponentBase
 
 
 
+    // Raised on the transport's thread, while the renderer's may set Part to another part or to none: the part the change
+    // came from is the one read, and only while it is still the one shown.
     private void OnPartChanged(BitAiMessagePart part)
     {
-        ApplyAutoState();
+        if (part is BitAiReasoningPart reasoning && ReferenceEquals(reasoning, _subscribed)) ApplyAutoState(reasoning);
+
         RequestRender();
     }
 
-    private void ApplyAutoState()
+    private void ApplyAutoState(BitAiReasoningPart? part)
     {
-        if (_wasStreaming == Part.IsStreaming) return;
+        if (part is null || _wasStreaming == part.IsStreaming) return;
 
-        _wasStreaming = Part.IsStreaming;
+        _wasStreaming = part.IsStreaming;
 
         // Streaming just finished: collapse unless the host wants reasoning visible or the user already made a choice.
-        if (Part.IsStreaming is false && _userDecided is false && Options.CollapseReasoning)
+        if (part.IsStreaming is false && _userDecided is false && Options.CollapseReasoning)
         {
             _open = false;
         }

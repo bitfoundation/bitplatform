@@ -1,3 +1,9 @@
 ﻿@namespace Bit.BlazorUI
 
+@* Without the calendar's colors there is no color to draw (the calendar always cascades them). *@
+@if (ColorScheme is null)
+{
+    return;
+}
+
 <span class="bit-bfc-bullet" style="@ColorScheme.GetColorStyle(Color)"></span>

@@ -13,11 +13,12 @@ internal sealed class _BitSortableItem<TItem> : ComponentBase
     private static readonly EqualityComparer<TItem> Comparer = EqualityComparer<TItem>.Default;
 
     private bool _rendered;
-    private TItem _renderedItem = default!;
+    private TItem? _renderedItem;
     private RenderFragment<TItem>? _renderedTemplate;
     private int _renderedVersion;
 
-    [Parameter] public TItem Item { get; set; } = default!;
+    /// <summary>The item the template shows; left out, it is <c>default(TItem)</c>, which the template is handed as it is.</summary>
+    [Parameter] public TItem? Item { get; set; }
 
     [Parameter] public RenderFragment<TItem>? Template { get; set; }
 
@@ -33,6 +34,6 @@ internal sealed class _BitSortableItem<TItem> : ComponentBase
         _renderedItem = Item;
         _renderedTemplate = Template;
         _renderedVersion = Version;
-        if (Template is not null) builder.AddContent(0, Template(Item));
+        if (Template is not null) builder.AddContent(0, Template(Item!));
     }
 }

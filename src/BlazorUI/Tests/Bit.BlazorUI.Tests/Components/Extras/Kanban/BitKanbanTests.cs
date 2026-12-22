@@ -221,6 +221,35 @@ public class BitKanbanTests : BitSortableTestContext
     }
 
     [TestMethod]
+    public void ABoardWhoseCardsAreNoTabStops_IsOneItself_SoTheKeyboardCanScrollIt()
+    {
+        // A board the user can drag on has cards to tab to, and takes no tab stop of its own.
+        var enabled = RenderBoard(Cards());
+        Assert.IsFalse(enabled.Find(".bit-kbn").HasAttribute("tabindex"));
+
+        // Disabled, its cards are no tab stops: the board, which scrolls the columns sideways, takes one.
+        var disabled = RenderBoard(Cards(), p => p.Add(c => c.Disabled, true));
+        Assert.AreEqual("0", disabled.Find(".bit-kbn").GetAttribute("tabindex"));
+
+        // Under a search box the body is what scrolls, so the body takes it.
+        var searchable = RenderBoard(Cards(), p =>
+        {
+            p.Add(c => c.Disabled, true);
+            p.Add(c => c.ShowSearchBox, true);
+        });
+        Assert.IsFalse(searchable.Find(".bit-kbn").HasAttribute("tabindex"));
+        Assert.AreEqual("0", searchable.Find(".bit-kbn-bdy").GetAttribute("tabindex"));
+
+        // An app's TabIndex wins on the board.
+        var own = RenderBoard(Cards(), p =>
+        {
+            p.Add(c => c.Disabled, true);
+            p.Add(c => c.TabIndex, "-1");
+        });
+        Assert.AreEqual("-1", own.Find(".bit-kbn").GetAttribute("tabindex"));
+    }
+
+    [TestMethod]
     public async Task ADisabledBoard_OrAReadOnlyList_MovesNoCard()
     {
         var cards = Cards();
@@ -896,9 +925,40 @@ public class BitKanbanTests : BitSortableTestContext
         Assert.AreSequenceEqual(["b"], again.CollapsedSwimlanes);
         Assert.AreEqual("a", again.SearchText);
 
+        // No state at all leaves the board as it is, rather than throwing.
+        await board.InvokeAsync(() => board.Instance.ApplyStateAsync(null!));
+        Assert.AreSequenceEqual(["done", "todo", "doing"], board.Instance.GetState().ColumnOrder);
+
         // A page that hands the same columns again keeps the restored order.
         board.Render(p => p.Add(c => c.Strings, new BitKanbanStrings()));
         Assert.AreSequenceEqual(["done", "todo", "doing"], board.Instance.GetState().ColumnOrder);
+    }
+
+    [TestMethod]
+    public async Task ApplyState_CalledOffTheDispatcher_ChangesTheBoardOnTheDispatcherOnly()
+    {
+        var board = RenderLanes(LaneCards(), p => p.Add(c => c.Collapsible, true),
+                                columns: [.. Columns.Select(c => new BitKanbanColumn { Key = c.Key, Title = c.Title })],
+                                lanes: [.. Lanes.Select(l => new BitKanbanSwimlane { Key = l.Key, Title = l.Title })]);
+
+        // The dispatcher is busy with work of its own, so a restore from the thread pool waits for it, rather than
+        // change the columns under a render.
+        using var busy = new System.Threading.ManualResetEventSlim();
+        using var entered = new System.Threading.ManualResetEventSlim();
+        var holding = Task.Run(() => board.InvokeAsync(() => { entered.Set(); busy.Wait(); }));
+        entered.Wait();
+
+        var restore = Task.Run(() => board.Instance.ApplyStateAsync(new() { CollapsedColumns = ["doing"] }));
+        await Task.Delay(100);
+
+        Assert.IsEmpty(board.Instance.GetState().CollapsedColumns, "nothing changes while the dispatcher is busy");
+
+        busy.Set();
+        await holding;
+        await restore;
+
+        Assert.AreSequenceEqual(["doing"], board.Instance.GetState().CollapsedColumns);
+        board.WaitForAssertion(() => Assert.AreEqual("doing", board.Find(".bit-kbn-chd.bit-kbn-cps").GetAttribute("data-bit-kbn-column")));
     }
 
     [TestMethod]

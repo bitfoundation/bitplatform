@@ -1,5 +1,10 @@
 ﻿@namespace Bit.BlazorUI.Legacy
 
+@{
+    // Without a pagination state there is nothing to page through: the paginator renders nothing rather than throw.
+    if (Value is null) return;
+}
+
 <div class="bit-dgp">
     @if (Value.TotalItemCount.HasValue)
     {

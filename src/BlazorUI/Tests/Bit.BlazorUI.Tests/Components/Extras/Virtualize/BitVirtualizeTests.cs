@@ -403,6 +403,70 @@ public class BitVirtualizeTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitVirtualizeShouldGiveASetPositionOnlyToTheRolesThatTakeOne()
+    {
+        // An article of a feed is in a set...
+        var component = RenderList(10, 50, p =>
+        {
+            p.Add(x => x.Role, "feed");
+            p.Add(x => x.ItemRole, "article");
+        });
+        Assert.AreEqual("10", component.Find(".bit-vir-itm").GetAttribute("aria-setsize"));
+        Assert.AreEqual("1", component.Find(".bit-vir-itm").GetAttribute("aria-posinset"));
+
+        // ... a row of a grid is not (its aria-rowindex says where it is, against the grid's aria-rowcount) ...
+        component.Render(p =>
+        {
+            p.Add(x => x.Role, "grid");
+            p.Add(x => x.ItemRole, "row");
+        });
+        Assert.IsFalse(component.Find(".bit-vir-itm").HasAttribute("aria-setsize"));
+        Assert.IsFalse(component.Find(".bit-vir-itm").HasAttribute("aria-posinset"));
+
+        // ... and a row of a treegrid is.
+        component.Render(p => p.Add(x => x.Role, "treegrid"));
+        Assert.AreEqual("10", component.Find(".bit-vir-itm").GetAttribute("aria-setsize"));
+        Assert.AreEqual("1", component.Find(".bit-vir-itm").GetAttribute("aria-posinset"));
+    }
+
+    [TestMethod]
+    public void BitVirtualizeShouldGiveASetPositionByTheRoleTheItemAttributesWrite()
+    {
+        // A role the ItemAttributes write is the item's own: an option of a grid's ItemRole is in a set...
+        var component = RenderList(10, 50, p =>
+        {
+            p.Add(x => x.Role, "grid");
+            p.Add(x => x.ItemRole, "row");
+            p.Add(x => x.ItemAttributes, i => i == 0 ? new Dictionary<string, object> { ["role"] = "Option" } : null);
+        });
+        var items = component.FindAll(".bit-vir-itm");
+        Assert.AreEqual("option", items[0].GetAttribute("role")!.ToLowerInvariant());
+        Assert.AreEqual("10", items[0].GetAttribute("aria-setsize"));
+        Assert.AreEqual("1", items[0].GetAttribute("aria-posinset"));
+        Assert.IsFalse(items[1].HasAttribute("aria-setsize"));
+
+        // ... a row written over a listitem is not ...
+        component.Render(p =>
+        {
+            p.Add(x => x.Role, "list");
+            p.Add(x => x.ItemRole, "listitem");
+            p.Add(x => x.ItemAttributes, i => i == 0 ? new Dictionary<string, object> { ["role"] = "row" } : null);
+        });
+        items = component.FindAll(".bit-vir-itm");
+        Assert.IsFalse(items[0].HasAttribute("aria-setsize"));
+        Assert.IsFalse(items[0].HasAttribute("aria-posinset"));
+        Assert.AreEqual("10", items[1].GetAttribute("aria-setsize"));
+
+        // ... and a set position they write themselves stays theirs.
+        component.Render(p => p.Add(x => x.ItemAttributes, i => i == 0
+            ? new Dictionary<string, object> { ["aria-setsize"] = "-1", ["aria-posinset"] = "7" }
+            : null));
+        items = component.FindAll(".bit-vir-itm");
+        Assert.AreEqual("-1", items[0].GetAttribute("aria-setsize"));
+        Assert.AreEqual("7", items[0].GetAttribute("aria-posinset"));
+    }
+
+    [TestMethod]
     public void BitVirtualizeShouldHideSpacerAndBlockFromAssistiveTechnologies()
     {
         var component = RenderList(10, 50);
@@ -488,6 +552,34 @@ public class BitVirtualizeTests : BunitTestContext
         await component.InvokeAsync(() => component.Instance._KeyNavigate("ArrowUp", 5));
 
         Assert.AreEqual("0", component.Find("[data-bit-vir-index='4']").GetAttribute("tabindex"));
+    }
+
+    [TestMethod]
+    public async Task BitVirtualizeActivateIndexShouldMoveTheRovingItemIntoView_FocusingItOnlyWhenAsked()
+    {
+        SetupViewport(300);
+
+        var component = RenderList(100, 50);
+
+        // Below the viewport, so Nearest brings it to the bottom edge: 40 * 50 - (300 - 50).
+        await component.InvokeAsync(() => component.Instance.ActivateIndexAsync(40, focus: false));
+
+        Assert.AreEqual("0", component.Find("[data-bit-vir-index='40']").GetAttribute("tabindex"));
+        Assert.AreEqual(1750d, LastScrollToOffset());
+        Assert.AreEqual(0, Context.JSInterop.Invocations.Count(i => i.Identifier == FocusIndexFn));
+
+        await component.InvokeAsync(() => component.Instance.ActivateIndexAsync(2));
+
+        Assert.AreEqual("0", component.Find("[data-bit-vir-index='2']").GetAttribute("tabindex"));
+        Assert.AreEqual(2, Convert.ToInt32(Calls(FocusIndexFn)[^1].Arguments[1], CultureInfo.InvariantCulture));
+
+        // The arrow keys go on from it.
+        await component.InvokeAsync(() => component.Instance._KeyNavigate("ArrowDown"));
+        Assert.AreEqual("0", component.Find("[data-bit-vir-index='3']").GetAttribute("tabindex"));
+
+        // An index past the end is the last item.
+        await component.InvokeAsync(() => component.Instance.ActivateIndexAsync(500, focus: false, BitScrollAlignment.Start));
+        Assert.AreEqual("0", component.Find("[data-bit-vir-index='99']").GetAttribute("tabindex"));
     }
 
     [TestMethod]
@@ -2487,6 +2579,51 @@ public class BitVirtualizeTests : BunitTestContext
     }
 
     [TestMethod]
+    public async Task BitVirtualizeActivateIndexShouldFocusAProviderItemOnceItsLoadBringsIt()
+    {
+        SetupViewport(300);
+
+        var provider = new ControlledProvider();
+        var component = RenderProvider(provider);
+        await component.InvokeAsync(() => provider.Complete(0));
+
+        // Far from the loaded rows: the window moves onto placeholders, and the focus waits for the item.
+        var activation = component.InvokeAsync(() => component.Instance.ActivateIndexAsync(500));
+        Assert.AreEqual("0", component.Find("[data-bit-vir-index='500']").GetAttribute("tabindex"));
+        Assert.AreEqual(0, Context.JSInterop.Invocations.Count(i => i.Identifier == FocusIndexFn));
+
+        await component.InvokeAsync(() => provider.Complete(provider.Requests.Count - 1));
+        await activation;
+
+        Assert.AreEqual("Item 500", component.Find("[data-bit-vir-index='500']").TextContent);
+        Assert.AreEqual(500, Convert.ToInt32(Calls(FocusIndexFn)[^1].Arguments[1], CultureInfo.InvariantCulture));
+    }
+
+    [TestMethod]
+    public async Task BitVirtualizeActivateIndexShouldNotFocusAProviderItemANewerActivationTookOverFrom()
+    {
+        SetupViewport(300);
+
+        var provider = new ControlledProvider();
+        var component = RenderProvider(provider);
+        await component.InvokeAsync(() => provider.Complete(0));
+
+        _ = component.InvokeAsync(() => component.Instance.ActivateIndexAsync(500));
+        var first = provider.Requests.Count - 1;
+
+        // A newer move that keeps the focus where it is, made before the first one's load is answered.
+        _ = component.InvokeAsync(() => component.Instance.ActivateIndexAsync(502, focus: false));
+        for (var i = first; i < provider.Requests.Count; i++)
+        {
+            var request = i;
+            await component.InvokeAsync(() => provider.Complete(request));
+        }
+
+        Assert.AreEqual("0", component.Find("[data-bit-vir-index='502']").GetAttribute("tabindex"));
+        Assert.AreEqual(0, Context.JSInterop.Invocations.Count(i => i.Identifier == FocusIndexFn));
+    }
+
+    [TestMethod]
     public async Task BitVirtualizeProviderEndShouldGoToTheLastItemOfAShrunkCount()
     {
         SetupViewport(300);
@@ -2785,17 +2922,41 @@ public class BitVirtualizeTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitVirtualizeShouldThrowWhenBothItemsAndItemsProviderAreSet()
+    public void BitVirtualizeShouldShowItsItemsWhenBothItemsAndItemsProviderAreSet()
     {
-        Assert.ThrowsExactly<InvalidOperationException>(() =>
+        // Given both sources, the list shows the items in hand and never asks the provider - rather than throwing out of
+        // its lifecycle - and says so once.
+        SetupViewport(300);
+        var log = TestMisuseLog.AddTo(Services);
+        var calls = 0;
+
+        BitVirtualizeItemsProvider<int> provider = _ =>
         {
-            RenderComponent<BitVirtualize<int>>(parameters =>
-            {
-                parameters.Add(p => p.Items, new List<int> { 1, 2, 3 });
-                parameters.Add(p => p.ItemsProvider, _ => ValueTask.FromResult(new BitVirtualizeItemsProviderResult<int>([], 0)));
-                parameters.Add(p => p.ItemTemplate, itemTemplate);
-            });
+            calls++;
+            return ValueTask.FromResult(new BitVirtualizeItemsProviderResult<int>([42], 1));
+        };
+
+        var component = RenderComponent<BitVirtualize<int>>(parameters =>
+        {
+            parameters.Add(p => p.Items, new List<int> { 1, 2, 3 });
+            parameters.Add(p => p.ItemsProvider, provider);
+            parameters.Add(p => p.ItemTemplate, itemTemplate);
         });
+
+        Assert.AreEqual("height:150px", component.Find(".bit-vir-spc").GetAttribute("style"));
+        Assert.AreEqual("Item 1", component.Find("[data-bit-vir-index='0']").TextContent);
+
+        // Both handed in again, with other items: still the items, still no provider call, and no second warning.
+        component.Render(parameters =>
+        {
+            parameters.Add(p => p.Items, new List<int> { 4, 5 });
+            parameters.Add(p => p.ItemsProvider, provider);
+        });
+
+        Assert.AreEqual("height:100px", component.Find(".bit-vir-spc").GetAttribute("style"));
+        Assert.AreEqual("Item 4", component.Find("[data-bit-vir-index='0']").TextContent);
+        Assert.AreEqual(0, calls);
+        Assert.AreEqual(1, log.Warnings.Count(w => w.Contains(nameof(BitVirtualize<int>.ItemsProvider), StringComparison.Ordinal)));
     }
 
 

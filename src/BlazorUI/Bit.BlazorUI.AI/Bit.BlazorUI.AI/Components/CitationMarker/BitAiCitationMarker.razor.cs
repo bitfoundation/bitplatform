@@ -27,8 +27,8 @@ public partial class BitAiCitationMarker : BitAiComponentBase
     /// <summary>
     /// The citation this marker points at.
     /// </summary>
-    [Parameter, EditorRequired]
-    public BitAiCitation Citation { get; set; } = default!;
+    [Parameter]
+    public BitAiCitation? Citation { get; set; }
 
     /// <summary>
     /// Custom CSS classes for different parts of the citation marker.
@@ -76,9 +76,12 @@ public partial class BitAiCitationMarker : BitAiComponentBase
 
     // The title of the source, and the passage the claim rests on below it - cut short, since a native tooltip
     // has no scrolling and a whole paragraph in one covers the text being read.
-    private string _Tooltip => Citation.Quote is { Length: > 0 } quote
-        ? $"{Citation.Source.Title}\n\n{Truncate(quote)}"
-        : Citation.Source.Title;
+    private string _Tooltip => Citation switch
+    {
+        null => string.Empty,
+        { Quote: { Length: > 0 } quote } citation => $"{citation.Source.Title}\n\n{Truncate(quote)}",
+        { } citation => citation.Source.Title,
+    };
 
     private async Task HandleOnClick()
     {

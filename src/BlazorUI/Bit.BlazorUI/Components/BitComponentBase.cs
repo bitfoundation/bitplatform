@@ -319,9 +319,20 @@ public abstract partial class BitComponentBase : ComponentBase, IHandleEvent, IA
             parametersDictionary = [];
         }
 
+        // A host that no longer reaches the component is absent from the view rather than passed as null.
+        CascadingParamsHost = null;
+
         // Filled from the view itself rather than cast from ToDictionary, whose concrete type is no part of its contract.
+        // The host of a BitParams is taken here and kept out of the dictionary: every component under a BitParams gets
+        // it, and one entry more would grow the dictionary each component keeps to its next size for many of them.
         foreach (var parameter in parameters)
         {
+            if (parameter.Name is nameof(CascadingParamsHost))
+            {
+                CascadingParamsHost = (BitParamsHost?)parameter.Value;
+                continue;
+            }
+
             parametersDictionary[parameter.Name] = parameter.Value;
         }
 
@@ -416,7 +427,7 @@ public abstract partial class BitComponentBase : ComponentBase, IHandleEvent, IA
 
                     case nameof(Disabled):
                         _assignedParameters |= BitComponentBaseParameter.Disabled;
-                        var disabled = (bool)parameter.Value;
+                        var disabled = parameter.Value is true;
                         if (Disabled != disabled) ClassBuilder.Reset();
                         Disabled = disabled;
                         parametersDictionary.Remove(parameter.Key);
@@ -424,7 +435,7 @@ public abstract partial class BitComponentBase : ComponentBase, IHandleEvent, IA
 
                     case nameof(ForceAnimation):
                         _assignedParameters |= BitComponentBaseParameter.ForceAnimation;
-                        var forceAnimation = (bool)parameter.Value;
+                        var forceAnimation = parameter.Value is true;
                         if (ForceAnimation != forceAnimation) ClassBuilder.Reset();
                         ForceAnimation = forceAnimation;
                         parametersDictionary.Remove(parameter.Key);
@@ -461,7 +472,7 @@ public abstract partial class BitComponentBase : ComponentBase, IHandleEvent, IA
 
                     case nameof(Visibility):
                         _assignedParameters |= BitComponentBaseParameter.Visibility;
-                        var visibility = (BitVisibility)parameter.Value;
+                        var visibility = parameter.Value is BitVisibility visibilityValue ? visibilityValue : default;
                         if (Visibility != visibility) StyleBuilder.Reset();
                         Visibility = visibility;
                         parametersDictionary.Remove(parameter.Key);
@@ -482,6 +493,8 @@ public abstract partial class BitComponentBase : ComponentBase, IHandleEvent, IA
 
         // A pass that leaves the parameter out keeps the dictionary passed before, as it keeps every other parameter.
         AddMissingHtmlAttributes(_htmlAttributesParameter);
+
+        TakeParamsFromScope();
 
         var restore = RestoreDroppedCascadeParameters();
 
@@ -1246,6 +1259,9 @@ public abstract partial class BitComponentBase : ComponentBase, IHandleEvent, IA
     public async ValueTask DisposeAsync()
     {
         IsDisposing = true;
+
+        // The host of a BitParams the component took its params object from tells it of no change from now on.
+        _paramsHostReader?.Leave();
 
         try
         {

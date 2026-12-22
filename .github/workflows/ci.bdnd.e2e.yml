@@ -41,7 +41,7 @@ jobs:
 
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
-        node-version: 24
+        node-version: 26
 
     # No dotnet workload restore: neither project below needs a workload, and a restore over Bit.Bdnd.slnx would
     # install the Android workloads its MAUI sample needs.
@@ -91,7 +91,7 @@ jobs:
 
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
-        node-version: 24
+        node-version: 26
 
     # windows-2025 ships the Edge browser but not the WebView2 Runtime, which BlazorWebView needs.
     - name: Install the WebView2 Runtime
@@ -171,7 +171,7 @@ jobs:
 
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
-        node-version: 24
+        node-version: 26
 
     # In both legs, as cd.bdnd.demo.yml installs it: with it the trimmed publish relinks the runtime too, as the deployed
     # demo's does. Both from inside src, so src/global.json picks the SDK: the workload has to be installed for the SDK

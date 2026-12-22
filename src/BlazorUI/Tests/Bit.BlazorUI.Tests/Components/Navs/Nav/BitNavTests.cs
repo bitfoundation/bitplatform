@@ -138,6 +138,21 @@ public class BitNavTests : BunitTestContext
     #region rendering
 
     [TestMethod]
+    public void AChildWhoseItemBecomesNullShouldRenderNothingAndRegisterNothing()
+    {
+        var component = RenderNav([new BitNavItem { Text = "Home", Url = "/" }]);
+        var child = component.FindComponent<_BitNavChild<BitNavItem>>();
+
+        Assert.HasCount(1, component.FindAll("li"));
+
+        // The child that drew an item is handed none: it renders nothing, and what it drew last time is no reason to
+        // register an element under a null item, which the nav's dictionary would throw on.
+        child.Render(p => p.Add(c => c.Item, null!));
+
+        Assert.IsEmpty(component.FindAll("li"));
+    }
+
+    [TestMethod]
     public void BitNavShouldRenderTheExpectedRootStructure()
     {
         var component = RenderNav(BasicItems());
@@ -1564,10 +1579,43 @@ public class BitNavTests : BunitTestContext
         var item = component.Find(".bit-nav-ict");
         var description = component.Find(".bit-nav-des");
 
-        // The description is announced as the description it is rather than folded into the name.
-        Assert.AreEqual("Inbox", item.GetAttribute("aria-label"));
+        // The description is announced as the description it is rather than folded into the name: it is hidden from
+        // the name the item takes from its content, and no aria-label leaves it outside the name either.
+        Assert.IsNull(item.GetAttribute("aria-label"));
+        Assert.AreEqual("true", description.GetAttribute("aria-hidden"));
         Assert.IsFalse(string.IsNullOrEmpty(description.Id));
         Assert.AreEqual(description.Id, item.GetAttribute("aria-describedby"));
+    }
+
+    [TestMethod]
+    public void BitNavShouldFoldTheDescriptionIntoTheNameOfAnItemWithAnInteractiveChevron()
+    {
+        var items = LinkTreeItems();
+        items[0].Description = "some fruits";
+
+        var component = RenderNav(items);
+
+        var item = component.FindAll(".bit-nav-ict")[0];
+
+        // The item is named after its text because of its chevron, so the description it still shows goes into that
+        // name (Label in Name, WCAG 2.5.3) and is no longer pointed at as its description as well.
+        Assert.AreEqual("Fruits, some fruits", item.GetAttribute("aria-label"));
+        Assert.IsNull(item.GetAttribute("aria-describedby"));
+    }
+
+    [TestMethod]
+    public void BitNavShouldKeepTheTextOfAnItemApartFromItsDescriptionAndItsBadge()
+    {
+        var items = BasicItems();
+        items[1].Badge = "12";
+        items[1].Description = "All products";
+
+        var component = RenderNav(items);
+
+        // Razor drops the whitespace between elements, so the text a reader collects off the item would otherwise
+        // run the parts together ("Products12All products").
+        var text = System.Text.RegularExpressions.Regex.Replace(component.FindAll(".bit-nav-ict")[1].TextContent, @"\s+", " ").Trim();
+        Assert.AreEqual("Products 12 (12) All products", text);
     }
 
     [TestMethod]
@@ -3088,7 +3136,7 @@ public class BitNavTests : BunitTestContext
 
         var container = component.FindAll(".bit-nav-ict")[1];
 
-        Assert.AreEqual("Messages (12)", container.GetAttribute("aria-label"));
+        Assert.AreEqual("Messages, 12", container.GetAttribute("aria-label"));
         Assert.IsNull(container.QuerySelector(".bit-nav-vhd"));
     }
 
@@ -3101,7 +3149,12 @@ public class BitNavTests : BunitTestContext
 
         var component = RenderNav(items);
 
-        Assert.AreEqual("Products (12)", component.FindAll(".bit-nav-ict")[1].GetAttribute("aria-label"));
+        // An item named by its content: the description is hidden from that name and pointed at as the description,
+        // and the badge is read out of the visually hidden copy after the text.
+        var container = component.FindAll(".bit-nav-ict")[1];
+        Assert.IsNull(container.GetAttribute("aria-label"));
+        Assert.AreEqual("(12)", container.QuerySelector(".bit-nav-sfx .bit-nav-vhd")!.TextContent.Trim());
+        Assert.AreEqual(container.QuerySelector(".bit-nav-des")!.Id, container.GetAttribute("aria-describedby"));
     }
 
     [TestMethod]
@@ -3114,7 +3167,7 @@ public class BitNavTests : BunitTestContext
 
         var component = RenderNav(items);
 
-        Assert.AreEqual("Messages (12) (opens in a new tab)", component.FindAll(".bit-nav-ict")[1].GetAttribute("aria-label"));
+        Assert.AreEqual("Messages, 12 (opens in a new tab)", component.FindAll(".bit-nav-ict")[1].GetAttribute("aria-label"));
     }
 
     [TestMethod]
@@ -3135,7 +3188,9 @@ public class BitNavTests : BunitTestContext
         // The rail has no room for a suffix, so it keeps the badge alone, folded into the name the rail gives the item.
         Assert.AreEqual("12", container.QuerySelector(".bit-nav-bdg")!.TextContent);
         Assert.AreEqual(0, component.FindAll(".suffix").Count);
-        Assert.AreEqual("Products (12)", container.GetAttribute("aria-label"));
+        // Set off with a comma rather than parentheses, which speech input passes over as an aside: the badge is the
+        // one text the rail item shows (Label in Name, WCAG 2.5.3).
+        Assert.AreEqual("Products, 12", container.GetAttribute("aria-label"));
         Assert.AreEqual(1, component.FindAll(".bit-nav-sfx").Count);
         // The item that pins the badge to its corner says so itself, so the rule never reaches a nav inside a template.
         Assert.IsTrue(container.QuerySelector(".bit-nav-itm")!.ClassList.Contains("bit-nav-icb"));

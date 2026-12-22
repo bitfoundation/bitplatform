@@ -3,7 +3,7 @@
 @* An onboarding checklist. Rendered only once its progress is known, so it never shows every item unticked
    for a moment while the store is being read (or while prerendering, where it cannot be read at all). *@
 
-@if (_items is not null && !_dismissed && !(HideWhenComplete && AllDone))
+@if (Checklist is not null && _items is not null && !_dismissed && !(HideWhenComplete && AllDone))
 {
     <section class="@BonboardingCss.Classes("bit-bonboarding-checklist", "bit-bonboarding-themed", Class)"
              data-bonboarding-theme="@ThemeAttribute"

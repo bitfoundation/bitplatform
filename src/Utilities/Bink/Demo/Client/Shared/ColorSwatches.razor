@@ -18,7 +18,7 @@
 
 @code {
     /// <summary>The colours offered, as CSS hex strings.</summary>
-    [Parameter, EditorRequired] public IReadOnlyList<string> Colors { get; set; } = [];
+    [Parameter] public IReadOnlyList<string> Colors { get; set; } = [];
 
     /// <summary>The selected colour.</summary>
     [Parameter] public string? Value { get; set; }

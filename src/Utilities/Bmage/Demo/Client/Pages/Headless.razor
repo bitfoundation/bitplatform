@@ -97,7 +97,7 @@
     <h3 class="bb-card-title"><span class="bb-dot bb-dot-warning"></span> No browser at all</h3>
     <p>
         The same package works in an ASP.NET Core endpoint or a console app. Register the headless
-        services and you get the managed PNG, JPEG, BMP, GIF and WebP codecs and the AVIF decoder with
+        services and you get the managed PNG, JPEG, BMP, GIF, WebP and ICO codecs and the AVIF decoder with
         no JavaScript involved - and <code>BmageImageProcessor</code> directly, because the managed codecs
         need no probing. WebP is written lossy or, with <code>Lossless = true</code>, lossless. Asking
         to encode AVIF there throws <code>BmageImageCapabilityException</code> saying so.
@@ -217,13 +217,21 @@
             if (info is null) return Results.BadRequest("Not a supported image.");
             if ((long)info.Width * info.Height > 30_000_000) return Results.BadRequest("Too large.");
 
-            var thumb = await processor.ProcessAsync(
-                bytes,
-                BmageImagePipeline.Create().AutoOrient().MaxSize(400, 400),
-                new BmageImageExportOptions { Format = BmageImageFormat.Jpeg, Quality = 0.8 });
+            try
+            {
+                var thumb = await processor.ProcessAsync(
+                    bytes,
+                    BmageImagePipeline.Create().AutoOrient().MaxSize(400, 400),
+                    new BmageImageExportOptions { Format = BmageImageFormat.Jpeg, Quality = 0.8 });
 
-            return Results.File(thumb.Data, thumb.MimeType);
-        });
+                return Results.File(thumb.Data, thumb.MimeType);
+            }
+            catch (Exception ex) when (ex is BmageImageDecodeException or BmageImageLimitExceededException)
+            {
+                // Not a readable image, or a side past MaxWidth or MaxHeight.
+                return Results.BadRequest("That image could not be processed.");
+            }
+        }).DisableAntiforgery();   // for an API without cookie authentication; otherwise validate the token
         """;
 
     private const string CanvasSnippet = """

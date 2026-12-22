@@ -1,6 +1,10 @@
 ﻿@namespace Bit.BlazorUI
 
 @{
+    // The item its file upload renders, never a component of its own: written without its file upload or its file
+    // there is nothing to draw, so it renders nothing rather than throw.
+    if (FileUpload is null || Item is null) return;
+
     var fileUploadPercent = GetFileUploadPercent(Item);
 
     // which action buttons this render draws is worked out right here, before any of them is written out,

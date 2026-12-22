@@ -8,9 +8,9 @@ namespace Bit.BlazorUI;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public partial class _BitFcTimelineMonthView
 {
-    [CascadingParameter] public BitFullCalendarState State { get; set; } = default!;
-    [CascadingParameter] public BitFullCalendarStrings Strings { get; set; } = default!;
-    [CascadingParameter] internal BitFullCalendarChangeNotifier Notifier { get; set; } = default!;
+    [CascadingParameter] public BitFullCalendarState? State { get; set; }
+    [CascadingParameter] public BitFullCalendarStrings? Strings { get; set; }
+    [CascadingParameter] internal BitFullCalendarChangeNotifier? Notifier { get; set; }
     [CascadingParameter(Name = "OnAddClick")] public EventCallback<BitFullCalendarEvent?> OnAddClick { get; set; }
     [CascadingParameter(Name = "OnEventClick")] public EventCallback<BitFullCalendarEvent> OnEventClick { get; set; }
 
@@ -36,7 +36,7 @@ public partial class _BitFcTimelineMonthView
 
     // The day cells exist only as add/drop targets, so a read-only timeline must not expose a
     // focusable no-op button per day and resource. A null attribute value is omitted from the markup.
-    private string? _slotRole => State.CanAdd is false ? null : "button";
+    private string? _slotRole => State?.CanAdd is true ? "button" : null;
 
     // Roving tabindex: the whole grid is a single tab stop and the arrow keys move both the tabbable
     // cell and the focus - a resource row per day would otherwise flood the tab order.
@@ -59,13 +59,13 @@ public partial class _BitFcTimelineMonthView
 
             return (
                 _rowKeys.Count > 0 ? _rowKeys[0] : _unassignedKey,
-                _monthDays.Length > 0 ? _monthDays[0] : State.SelectedDate.Date);
+                _monthDays.Length > 0 ? _monthDays[0] : State?.SelectedDate.Date ?? default);
         }
     }
 
     private string? SlotTabIndex(string rowKey, DateTime day)
     {
-        if (State.CanAdd is false)
+        if (State is null || State.CanAdd is false)
             return null;
 
         var roving = RovingCell;
@@ -97,7 +97,7 @@ public partial class _BitFcTimelineMonthView
     /// a glance. Off unless the consumer asked for it.
     /// </summary>
     private string? OffDayClass(DateTime day)
-        => State.HighlightBusinessHours && State.IsBusinessDay(day.DayOfWeek) is false
+        => State is not null && State.HighlightBusinessHours && State.IsBusinessDay(day.DayOfWeek) is false
             ? "bit-bfc-slot-off"
             : null;
 
@@ -172,7 +172,7 @@ public partial class _BitFcTimelineMonthView
     private async Task OnSlotClickAsync(string resourceId, DateTime day)
     {
         // A day outside the date window is shown for context, never as an add target.
-        if (State.CanAdd is false || State.IsDateInAllowedRange(day) is false)
+        if (State is null || State.CanAdd is false || State.IsDateInAllowedRange(day) is false)
             return;
 
         if (OnAddClick.HasDelegate)
@@ -192,6 +192,9 @@ public partial class _BitFcTimelineMonthView
 
     private async Task OnSlotKeyDownAsync(KeyboardEventArgs e, string resourceId, DateTime day)
     {
+        if (State is null)
+            return;
+
         // The cell the key came from is the one the roving tabindex should sit on. The date axis runs
         // along the reading direction, so left/right move by a day and up/down between resources.
         switch (e.Key)
@@ -235,7 +238,7 @@ public partial class _BitFcTimelineMonthView
     private string? SlotAriaLabel(string rowKey, DateTime day, string rowLabel)
     {
         // The cell is inert in read-only mode, so it carries no label to announce.
-        if (State.CanAdd is false)
+        if (State is null || Strings is null || State.CanAdd is false)
             return null;
 
         return $"{Strings.AddEventHoverHint}, {rowLabel}, {day.ToString("D", State.Culture)}"
@@ -246,18 +249,18 @@ public partial class _BitFcTimelineMonthView
     // drag over the timeline - another app's, a file - rendered the whole timeline for each cell it crossed, to change
     // nothing. A callback with neither a receiver nor a delegate is left out of the markup; a null delegate is not.
     private EventCallback<DragEventArgs> WhileDragging(Action enter)
-        => State.IsDragging ? EventCallback.Factory.Create<DragEventArgs>(this, enter) : default;
+        => State?.IsDragging is true ? EventCallback.Factory.Create<DragEventArgs>(this, enter) : default;
 
     private void OnDragEnter(string resourceId, DateTime day)
     {
-        if (!State.IsDragging) return;
+        if (State is null || !State.IsDragging) return;
         _dragResourceId = resourceId;
         _dragDay = day.Date;
     }
 
     private async Task OnDrop(string resourceId, DateTime day)
     {
-        if (!State.IsDragging) return;
+        if (State is null || Notifier is null || !State.IsDragging) return;
 
         _dragResourceId = null;
         _dragDay = null;
@@ -269,6 +272,10 @@ public partial class _BitFcTimelineMonthView
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        // Without the calendar's state nothing was rendered to focus or scroll.
+        if (State is null)
+            return;
+
         // The arrow keys only moved the tabbable cell; the focus has to follow it here, once the
         // new tabindex has actually been rendered.
         if (_pendingCellFocus)

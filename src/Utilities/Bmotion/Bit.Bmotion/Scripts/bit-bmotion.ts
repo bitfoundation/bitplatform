@@ -2532,8 +2532,10 @@ export function coalesce<T>(send: (value: T) => Promise<unknown>, merge: (pendin
  * A pointer's velocity from where it was over the last <paramref name="windowMs"/> (motion.dev's 100 ms): the
  * average over that window, which ends when it is read - not the last two moves', which spikes when moves arrive
  * back to back (a busy main thread, a browser that doesn't align input to frames) and stays behind after the
- * pointer stops. A pointer that stood still for the whole window has none. The span it divides by is at least
- * <paramref name="minSpanMs"/>, one frame: no screen shows a move faster than that.
+ * pointer stops. Where the pointer was when the window began is where the last move before it left it, so a move
+ * inside the window counts even when it is the only one there - moves far apart, as on a busy main thread. A pointer
+ * that stood still for the whole window has none. The span it divides by is at least <paramref name="minSpanMs"/>,
+ * one frame: no screen shows a move faster than that.
  */
 export function pointerVelocity(windowMs = 100, minSpanMs = 16): {
     reset: (x: number, y: number, t: number) => void;
@@ -2541,7 +2543,8 @@ export function pointerVelocity(windowMs = 100, minSpanMs = 16): {
     read: (t: number, perMs: number) => { x: number; y: number };
 } {
     let points: Array<{ x: number; y: number; t: number }> = [];
-    const prune = (t: number) => { while (points.length && t - points[0].t > windowMs) points.shift(); };
+    // Keeps the last point at or before the window's start: where the pointer was when the window began.
+    const prune = (t: number) => { while (points.length > 1 && t - points[1].t >= windowMs) points.shift(); };
     return {
         reset: (x, y, t) => { points = [{ x, y, t }]; },
         add: (x, y, t) => { points.push({ x, y, t }); prune(t); },
@@ -2549,7 +2552,7 @@ export function pointerVelocity(windowMs = 100, minSpanMs = 16): {
             prune(t);
             if (points.length < 2) return { x: 0, y: 0 };
             const first = points[0], last = points[points.length - 1];
-            const span = Math.max(t - first.t, minSpanMs);
+            const span = Math.max(Math.min(t - first.t, windowMs), minSpanMs);
             return { x: (last.x - first.x) / span * perMs, y: (last.y - first.y) / span * perMs };
         },
     };

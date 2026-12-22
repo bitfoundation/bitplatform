@@ -107,6 +107,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
 
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
+    [Inject] private IServiceProvider _serviceProvider { get; set; } = default!;
 
 
 
@@ -1893,11 +1894,11 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     protected override void OnInitialized()
     {
-        // A dropdown of options that never reach it is refused before it applies a value of its own, raises a change or
-        // renders: OnInitializedAsync does all of that, and a throw from the async method would only come after a render.
+        // Options that never reach the dropdown leave it with none, which it renders the way a select with no options
+        // is rendered: empty, rather than throw (a component never throws). The developer is told which options to use.
         if (_optionValueTypeMismatch is not null)
         {
-            throw new InvalidOperationException(_optionValueTypeMismatch);
+            BitDiagnostics.ReportMisuse(_serviceProvider, GetType(), _optionValueTypeMismatch);
         }
 
         base.OnInitialized();
@@ -2089,8 +2090,14 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
 
+    // The component never reads its value off a string, so a string handed to it is turned down as one that does not
+    // parse - with the message saying what to bind to - rather than with an exception: a component never throws.
     protected override bool TryParseValueFromString(string? value, [MaybeNullWhen(false)] out TValue result, [NotNullWhen(false)] out string? parsingErrorMessage)
-        => throw new NotSupportedException($"This component does not parse string inputs. Bind to the '{nameof(CurrentValue)}' property, not '{nameof(CurrentValueAsString)}'.");
+    {
+        result = default;
+        parsingErrorMessage = $"This component does not parse string inputs. Bind to the '{nameof(CurrentValue)}' property, not '{nameof(CurrentValueAsString)}'.";
+        return false;
+    }
 
     protected override void CreateFieldIdentifier()
     {

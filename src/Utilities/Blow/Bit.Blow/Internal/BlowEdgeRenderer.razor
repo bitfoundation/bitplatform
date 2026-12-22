@@ -1,4 +1,11 @@
 ﻿@namespace Bit.Blow
+@if (Edge is null || Context is null)
+{
+    @* No edge, or no geometry to draw it along: nothing to draw. What was drawn last is gone, so the edge it comes
+       back with is drawn again even when nothing about it changed. *@
+    _renderedLook = null;
+    return;
+}
 @{
     _renderedLook = CurrentLook();
     var state = Settings.State?.Invoke(Edge);
@@ -67,11 +74,19 @@
 </g>
 
 @code {
-    [Parameter, EditorRequired] public BlowEdge Edge { get; set; } = default!;
-    [Parameter, EditorRequired] public BlowEdgeContext Context { get; set; } = default!;
+    /// <summary>The edge to draw; without one (or a <see cref="Context"/>) nothing is rendered.</summary>
+    [Parameter] public BlowEdge? Edge { get; set; }
+
+    /// <summary>The edge's geometry and markers; without one (or an <see cref="Edge"/>) nothing is rendered.</summary>
+    [Parameter] public BlowEdgeContext? Context { get; set; }
+
+    // The edge and context the helpers below read. They are only reached once both are set: from the markup, which
+    // renders nothing without them, from ShouldRender, which checks them first, and from the handlers the markup wires.
+    private BlowEdge Drawn => Edge!;
+    private BlowEdgeContext DrawnContext => Context!;
 
     /// <summary>What the canvas tells every edge alike: the template, its graph version, focus and labels.</summary>
-    [Parameter, EditorRequired] public BlowEdgeRenderSettings Settings { get; set; } = new();
+    [Parameter] public BlowEdgeRenderSettings Settings { get; set; } = new();
 
     /// <summary>The callbacks this edge raises into its canvas.</summary>
     [Parameter] public BlowEdgeCallbacks Callbacks { get; set; } = BlowEdgeCallbacks.None;
@@ -91,7 +106,8 @@
     private EventCallback<MouseEventArgs> OnMouseMove => Callbacks.MouseMove;
     private EventCallback<MouseEventArgs> OnMouseLeave => Callbacks.MouseLeave;
 
-    private Look _renderedLook;
+    // Null while nothing is drawn, so ShouldRender never takes a blank renderer for one showing an unchanged edge.
+    private Look? _renderedLook;
 
     /// <summary>
     /// What the edge is drawn from. <see cref="Context"/> is compared by reference: the canvas hands back the same
@@ -104,13 +120,13 @@
         string Source, string Target, BlowSameReference Data, object Settings);
 
     private Look CurrentLook() => new(
-        Context, Edge.Selected, Edge.Animated, Edge.Class, Edge.Style, Edge.Stroke, Edge.StrokeWidth,
-        Edge.Label, Edge.LabelStyle, Edge.LabelShowBg, Edge.LabelBgStyle, Edge.LabelBgPaddingX,
-        Edge.LabelBgPaddingY, Edge.LabelBgBorderRadius, Edge.InteractionWidth, Edge.Focusable,
-        Edge.Source, Edge.Target, new(Edge.Data), Settings);
+        DrawnContext, Drawn.Selected, Drawn.Animated, Drawn.Class, Drawn.Style, Drawn.Stroke, Drawn.StrokeWidth,
+        Drawn.Label, Drawn.LabelStyle, Drawn.LabelShowBg, Drawn.LabelBgStyle, Drawn.LabelBgPaddingX,
+        Drawn.LabelBgPaddingY, Drawn.LabelBgBorderRadius, Drawn.InteractionWidth, Drawn.Focusable,
+        Drawn.Source, Drawn.Target, new(Drawn.Data), Settings);
 
     /// <summary>Skips the render when neither the canvas's graph version nor anything the edge is drawn from changed.</summary>
-    protected override bool ShouldRender() => CurrentLook() != _renderedLook;
+    protected override bool ShouldRender() => Edge is null || Context is null || CurrentLook() != _renderedLook;
 
     private static int s_ids;
 
@@ -124,15 +140,15 @@
         if (string.IsNullOrEmpty(stateText)) return DescribedBy;
         return DescribedBy is null ? _stateId : $"{_stateId} {DescribedBy}";
     }
-    private BlowPathResult Geometry => Context.Geometry;
+    private BlowPathResult Geometry => DrawnContext.Geometry;
 
     private static string Inv(double v) => v.ToString(CultureInfo.InvariantCulture);
 
-    private string AriaLabel => string.IsNullOrWhiteSpace(Edge.Label)
-        ? AriaLabels.EdgeLabel(Settings.NodeName?.Invoke(Edge.Source) ?? Edge.Source, Settings.NodeName?.Invoke(Edge.Target) ?? Edge.Target)
-        : Edge.Label;
+    private string AriaLabel => string.IsNullOrWhiteSpace(Drawn.Label)
+        ? AriaLabels.EdgeLabel(Settings.NodeName?.Invoke(Drawn.Source) ?? Drawn.Source, Settings.NodeName?.Invoke(Drawn.Target) ?? Drawn.Target)
+        : Drawn.Label;
 
-    private string? TabIndex => Focusable && Edge.Focusable ? "0" : null;
+    private string? TabIndex => Focusable && Drawn.Focusable ? "0" : null;
 
     // Only attach the high-frequency move listener when someone is listening for it;
     // an empty EventCallback makes the renderer omit the attribute entirely.

@@ -48,7 +48,7 @@ jobs:
 
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
-        node-version: 24
+        node-version: 26
 
     - name: Install wasm-tools
       run: cd src && dotnet workload install wasm-tools
@@ -124,7 +124,7 @@ jobs:
 
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
-        node-version: 24
+        node-version: 26
 
     # From inside src, so src/global.json picks the SDK: the workload has to be installed for the SDK that publishes.
     - name: Install wasm-tools

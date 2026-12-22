@@ -258,6 +258,13 @@ internal static class BitDataGridDataProcessor
         IReadOnlyList<TItem> source,
         IEnumerable<BitDataGridColumn<TItem>> columns)
     {
+        // A null entry is no row (a page an OnRead or OnLoadMore handed over can hold one): it is neither counted nor read,
+        // by the built-in aggregates or by an AggregateBy of the app's.
+        if (source.Any(item => item is null))
+        {
+            source = source.Where(item => item is not null).ToList();
+        }
+
         var results = new List<BitDataGridAggregateResult>();
         foreach (var column in columns)
         {

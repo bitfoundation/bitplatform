@@ -427,7 +427,10 @@ public static class BlowSearchIndex
             // they are only kept out of the ranking.
             if (_metaSections.Contains(section.Key)) continue;
 
-            var body = BlowSourceCatalog.GetGuideSection(section.Key) ?? string.Empty;
+            // A section is searched by its own text, not its sub-sections': each of them is an entry of its
+            // own, and read with them a parent finds - and quotes - every child's text a second time, pushing
+            // other hits out. Its follow-up call still reads them all.
+            var body = BlowSourceCatalog.GetGuideSectionOwnText(section.Key) ?? string.Empty;
 
             // A sub-section is named by its parent as well as its own heading: "Resizing" is the section on
             // resizing nodes because it sits under "Nodes", and "resize a node" has to find it there rather

@@ -1,0 +1,283 @@
+﻿@page "/components/diffviewer"
+@page "/components/diff-viewer"
+
+<PageOutlet Url="components/diffviewer"
+            Title="DiffViewer"
+            Description="BitDiffViewer shows how one text became another, side by side or inline, with the changed lines and words marked." />
+
+<DemoPage Name="DiffViewer"
+          SecondaryNames="@(["DiffEditor", "Diff", "Compare"])"
+          Description="BitDiffViewer shows how one text became another: side by side or inline, highlighted in the language of the text, with the added, removed and changed lines marked and the changed words inside a changed line marked again. The comparison, the highlighting and the rows are made in .NET, and only the rows in view of a long text are drawn: a prerendered page shows the first rows of a long comparison, and the rest as the page turns interactive and is scrolled, while a page rendered by static SSR shows every row."
+          Parameters="componentParameters"
+          PublicMembers="componentPublicMembers"
+          CssVariables="componentCssVariables"
+          SubClasses="componentSubClasses"
+          SubEnums="componentSubEnums"
+          GitHubExtrasUrl="DiffViewer/BitDiffViewer.razor"
+          GitHubDemoUrl="Extras/DiffViewer/BitDiffViewerDemo.razor">
+    <NotesTemplate>
+        <BitText>
+            To use this component, you need to install the
+            <BitLink Href="https://www.nuget.org/packages/Bit.BlazorUI.Extras" Target="_blank">
+                <BitTag Reversed
+                        Text="Bit.BlazorUI.Extras"
+                        Color="BitColor.SecondaryBackground"
+                        IconName="@BitIconName.NavigateExternalInline" />
+            </BitLink>
+            nuget package, as described in the Optional steps of the
+            <BitLink Href="/getting-started">Getting started</BitLink> page.
+        </BitText>
+        <br />
+        <BitText>
+            The viewer shows the texts; it never takes typing. The comparison it draws is <b>BitDiff.Compare</b>'s, which an
+            app can call on its own too - to count the changes, to write them as a unified diff, or to decide whether to show
+            the viewer at all.
+        </BitText>
+    </NotesTemplate>
+    <Examples>
+        <DemoExample Title="Basic" RazorCode="@example1RazorCode" CsharpCode="@example1CsharpCode" Id="example1">
+            <div>
+                Hand the viewer the <b>Original</b> text and the <b>Modified</b> one: the removed lines are marked on the start
+                side, the added ones on the end side, and the words that changed inside a changed line are marked again.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitDiffViewer Original="@basicOriginal" Modified="@basicModified" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Language" RazorCode="@example2RazorCode" CsharpCode="@example2CsharpCode" Id="example2">
+            <div>
+                The <b>Language</b> of the texts highlights both sides in it, with the languages and the names of BitCodeBlock and
+                BitCodeEditor. Each side is highlighted whole, so a comment opened on one line still colors the lines after it.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitDiffViewer Original="@codeOriginal" Modified="@codeModified" Language="csharp" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Inline" RazorCode="@example3RazorCode" CsharpCode="@example3CsharpCode" Id="example3">
+            <div>
+                <b>View="BitDiffView.Inline"</b> lays the comparison out in one column: the removed lines of a change above its
+                added ones, with the line numbers of both texts beside them.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitDiffViewer Original="@codeOriginal" Modified="@codeModified" Language="csharp" View="BitDiffView.Inline" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Titles" RazorCode="@example4RazorCode" CsharpCode="@example4CsharpCode" Id="example4">
+            <div>
+                <b>OriginalTitle</b> and <b>ModifiedTitle</b> name the texts - a file name, a version - above their sides, and
+                name the comparison to a screen reader.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitDiffViewer Original="@codeOriginal"
+                               Modified="@codeModified"
+                               Language="csharp"
+                               OriginalTitle="a/Greeter.cs"
+                               ModifiedTitle="b/Greeter.cs" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="White space and case" RazorCode="@example5RazorCode" CsharpCode="@example5CsharpCode" Id="example5">
+            <div>
+                <b>Whitespace</b> ignores the trailing white space of the lines, the changes in its amount, or all of it, as git's
+                --ignore-space-at-eol, -b and -w do; <b>IgnoreCase</b> ignores the case of the letters. They change which lines
+                are the same, never the text shown.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitChoiceGroup @bind-Value="whitespace" Horizontal TItem="BitChoiceGroupOption<BitDiffWhitespace>" TValue="BitDiffWhitespace">
+                    <BitChoiceGroupOption Text="Compare" Value="BitDiffWhitespace.Compare" />
+                    <BitChoiceGroupOption Text="IgnoreTrailing" Value="BitDiffWhitespace.IgnoreTrailing" />
+                    <BitChoiceGroupOption Text="IgnoreChanges" Value="BitDiffWhitespace.IgnoreChanges" />
+                    <BitChoiceGroupOption Text="IgnoreAll" Value="BitDiffWhitespace.IgnoreAll" />
+                </BitChoiceGroup>
+                <BitCheckbox @bind-Value="ignoreCase" Label="IgnoreCase" />
+                <br />
+                <BitDiffViewer Original="@spacingOriginal" Modified="@spacingModified" Whitespace="whitespace" IgnoreCase="ignoreCase" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Line numbers" RazorCode="@example6RazorCode" CsharpCode="@example6CsharpCode" Id="example6">
+            <div>
+                <b>LineNumbers="false"</b> leaves the line numbers out (the + and - stay), and <b>LineHeight</b> sets the height
+                of a line in pixels, which every row of the viewer takes.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitDiffViewer Original="@basicOriginal" Modified="@basicModified" LineNumbers="false" LineHeight="26" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Empty and no changes" RazorCode="@example7RazorCode" CsharpCode="@example7CsharpCode" Id="example7">
+            <div>
+                Two empty texts show <b>EmptyText</b> (or <b>EmptyTemplate</b>) in place of the lines; two equal texts show all
+                their lines, and <b>NoChangesText</b> above them.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitDiffViewer EmptyText="Pick two versions to compare." />
+                <br />
+                <BitDiffViewer Original="@basicOriginal" Modified="@basicOriginal" NoChangesText="The two versions are the same." />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Long texts" RazorCode="@example8RazorCode" CsharpCode="@example8CsharpCode" Id="example8">
+            <div>
+                Only the rows in view are drawn, so a comparison of 10,000 lines scrolls as lightly as one of ten. Each side
+                scrolls sideways on its own, by the scroll bar under it (focused, by the arrow keys too) or a sideways wheel or
+                swipe over it. Texts this long (over 100,000 characters together) are compared and highlighted away from the
+                render, so the page stays responsive meanwhile: the viewer says <b>Comparing...</b> and keeps drawing what it drew
+                before, and newer texts cancel the comparison of older ones.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitDiffViewer Original="@longOriginal" Modified="@longModified" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Events" RazorCode="@example9RazorCode" CsharpCode="@example9CsharpCode" Id="example9">
+            <div>
+                <b>OnChangesComputed</b> hands the app the comparison the viewer has just drawn: its changes and the counts of the
+                added and removed lines, for a summary of its own.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitDiffViewer Original="@codeOriginal" Modified="@codeModified" Language="csharp" OnChangesComputed="r => summary = r" />
+                <br />
+                <div>@(summary is null ? "" : $"{summary.Changes.Count} changes: +{summary.AddedLines} -{summary.RemovedLines}")</div>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Summary and navigation" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" Id="example10">
+            <div>
+                The summary above the lines counts the changes and the added and removed lines, and its buttons go to the previous
+                and the next change, as Shift+F7 and F7 do while the viewer has the focus: the change is scrolled into view, its
+                first row becomes the current one, and a screen reader hears which change it is. <b>ShowSummary="false"</b>
+                leaves the summary out, and <b>GoToPreviousChangeAsync</b> and <b>GoToNextChangeAsync</b> go from buttons of the
+                app's own.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitButton Variant="BitVariant.Outline" OnClick="() => navViewer.GoToPreviousChangeAsync()">Previous change</BitButton>
+                <BitButton Variant="BitVariant.Outline" OnClick="() => navViewer.GoToNextChangeAsync()">Next change</BitButton>
+                <br /><br />
+                <BitDiffViewer @ref="navViewer" Original="@longOriginal" Modified="@longModified" ShowSummary="false" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Collapse unchanged" RazorCode="@example11RazorCode" CsharpCode="@example11CsharpCode" Id="example11">
+            <div>
+                <b>CollapseUnchanged</b> folds the runs of unchanged lines away, keeping <b>ContextLines</b> of them (3 by default)
+                next to each change. The row standing for the rest shows them all on a click or Enter, and 20 more at a time from
+                its arrows.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitCheckbox @bind-Value="collapse" Label="CollapseUnchanged" />
+                <br />
+                <BitDiffViewer Original="@longOriginal" Modified="@longModified" CollapseUnchanged="collapse" ContextLines="2" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Revert and take" RazorCode="@example12RazorCode" CsharpCode="@example12CsharpCode" Id="example12">
+            <div>
+                <b>Actions</b> puts buttons on the first row of each change: <b>Revert</b> gives the modified text the original's
+                lines back, and <b>Take</b> gives the original text the modified's. Bind the texts (<b>@@bind-Original</b>,
+                <b>@@bind-Modified</b>) to have the new ones, which are compared again. The buttons join the tab order while the
+                focus is on their row, so F7 to a change and Tab reach them; <b>RevertChangeAsync</b> and <b>TakeChangeAsync</b>
+                do the same from code.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitButton Variant="BitVariant.Outline" OnClick="ResetTexts">Reset the texts</BitButton>
+                <br /><br />
+                <BitDiffViewer @bind-Original="actionOriginal"
+                               @bind-Modified="actionModified"
+                               Actions="BitDiffActions.All"
+                               Language="csharp" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Copying a change" RazorCode="@example13RazorCode" CsharpCode="@example13CsharpCode" Id="example13">
+            <div>
+                A selection keeps to the side it starts in, so the lines copied from a side are that text alone, never the
+                other's beside them. <b>GetChangeText</b> hands the app the lines of a change on one side, for a copy button
+                of its own.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitButton Variant="BitVariant.Outline" OnClick="() => changeText = textViewer.GetChangeText(1)">The modified lines of change 2</BitButton>
+                <BitButton Variant="BitVariant.Outline" OnClick="() => changeText = textViewer.GetChangeText(1, original: true)">Its original lines</BitButton>
+                <br /><br />
+                <BitDiffViewer @ref="textViewer" Original="@codeOriginal" Modified="@codeModified" Language="csharp" />
+                <br />
+                <pre>@changeText</pre>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Word wrap" RazorCode="@example14RazorCode" CsharpCode="@example14CsharpCode" Id="example14">
+            <div>
+                <b>WordWrap</b> wraps a long line at the edge of its side rather than scrolling the side sideways: its row grows to
+                the longer of its two lines, and the list measures the rows it draws, so a long comparison still draws only the
+                rows in view.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitCheckbox @bind-Value="wordWrap" Label="WordWrap" />
+                <br />
+                <BitDiffViewer Original="@longOriginal" Modified="@longModified" WordWrap="wordWrap" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Limits" RazorCode="@example15RazorCode" CsharpCode="@example15CsharpCode" Id="example15">
+            <div>
+                <b>MaxCost</b> bounds the work of the comparison: two texts that differ too much to be compared in full within it
+                are shown with the rest of them as one changed block - still correct, though not the fewest changes - and a
+                notice saying so. Its default is sized for a WebAssembly client; a server, which compares long texts away from
+                the render, can afford more, and zero sets no limit. <b>MaxHighlightLength</b> draws a side longer than it as
+                plain text (2,000,000 characters by default).
+            </div>
+            <br />
+            <div class="example-content">
+                <BitDiffViewer Original="@scrambledOriginal" Modified="@scrambledModified" MaxCost="2000" />
+                <br />
+                <BitDiffViewer Original="@codeOriginal" Modified="@codeModified" Language="csharp" MaxHighlightLength="100" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Style & Class" RazorCode="@example16RazorCode" CsharpCode="@example16CsharpCode" Id="example16">
+            <div>
+                Restyle the viewer with its CSS variables, or with <b>Style</b>, <b>Class</b>, <b>Styles</b> and <b>Classes</b>.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitDiffViewer Original="@basicOriginal"
+                               Modified="@basicModified"
+                               Style="--bit-DiffViewer-added-background: rgb(0 120 212 / 0.14); --bit-DiffViewer-added-word-background: rgb(0 120 212 / 0.32); --bit-DiffViewer-added-marker-color: var(--bit-clr-pri);" />
+                <br />
+                <BitDiffViewer Original="@basicOriginal"
+                               Modified="@basicModified"
+                               OriginalTitle="before"
+                               ModifiedTitle="after"
+                               Classes="@(new() { Header = "custom-header", Text = "custom-text" })" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="RTL" RazorCode="@example17RazorCode" CsharpCode="@example17CsharpCode" Id="example17">
+            <div>
+                Use BitDiffViewer in right-to-left (RTL): the original stands on the start side, at the right, and the text of
+                each line, written left to right, stays so.
+            </div>
+            <br />
+            <div dir="rtl" class="example-content">
+                <BitDiffViewer Original="@rtlOriginal" Modified="@rtlModified" OriginalTitle="نسخه قبلی" ModifiedTitle="نسخه جدید" Dir="BitDir.Rtl" />
+            </div>
+        </DemoExample>
+    </Examples>
+</DemoPage>

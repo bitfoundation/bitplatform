@@ -90,7 +90,7 @@ private BitFullCalendarView[] SelectedViews => viewsPreset switch
 
 <BitFullCalendar Events=""events""
                  Settings=""settings""
-                 DefaultView=""BitFullCalendarView.Week""
+                 DefaultView=""BitFullCalendarView.Day""
                  OnSettingsChange=""HandleSettingsChange"" />";
     private readonly string example3CsharpCode = @"
 // Mutated in place: the calendar diffs it against the values it last applied.

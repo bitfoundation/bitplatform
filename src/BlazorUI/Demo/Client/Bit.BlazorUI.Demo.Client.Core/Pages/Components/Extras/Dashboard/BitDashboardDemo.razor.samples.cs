@@ -142,23 +142,15 @@ private void SaveLayout()
 
 private async Task RestoreLayout()
 {
-    await layoutDashboard.ApplyLayoutAsync(savedLayout!);
-    layoutMessage = ""Restored."";
+    layoutMessage = await layoutDashboard.ApplyLayoutAsync(savedLayout) ? ""Restored."" : ""Not restored: see the log."";
 }
 
 private void ExportLayout() => layoutJson = layoutDashboard.ExportLayout();
 
 private async Task ImportLayout()
 {
-    try
-    {
-        await layoutDashboard.ImportLayoutAsync(layoutJson ?? """");
-        layoutMessage = ""Imported."";
-    }
-    catch (Exception e) when (e is System.Text.Json.JsonException or NotSupportedException)
-    {
-        layoutMessage = $""Not imported: {e.Message}"";
-    }
+    // A string that is not a layout it can restore leaves the widgets as they are, answers false, and says why in the log.
+    layoutMessage = await layoutDashboard.ImportLayoutAsync(layoutJson ?? """") ? ""Imported."" : ""Not imported: see the log."";
 }";
 
     private readonly string example10RazorCode = @"

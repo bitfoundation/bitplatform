@@ -916,11 +916,12 @@ public partial class BitTagsInput : BitInputBase<ICollection<string>?>
     /// Adds several tags at once, exactly as pasting a separated list of them does. Each of them goes
     /// through the very same normalization and validation, so the ones that are rejected are reported
     /// through <see cref="OnInvalid"/> while the rest are still added. It does nothing while the
-    /// component is disabled or read-only.
+    /// component is disabled or read-only, nor when <paramref name="tags"/> is null.
     /// </summary>
     public Task AddTagsAsync(IEnumerable<string> tags)
     {
-        ArgumentNullException.ThrowIfNull(tags);
+        // A null list is no tags to add, not an exception (a component never throws).
+        if (tags is null) return Task.CompletedTask;
 
         return InvokeAsync(async () =>
         {

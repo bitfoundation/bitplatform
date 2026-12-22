@@ -31,6 +31,14 @@ public partial class _BitChoiceGroupItem<[DynamicallyAccessedMembers(Dynamically
     // Notes what the item is drawn from now, and tells whether that is anything but what it was drawn from last.
     private bool NoteDrawn()
     {
+        // Without either nothing is drawn, which is noted too: the same item handed back after it draws again.
+        if (ChoiceGroup is null || Item is null)
+        {
+            _drawn = default;
+
+            return true;
+        }
+
         // A template may read anything of the page.
         if (ChoiceGroup.HasItemTemplates || ChoiceGroup.GetTemplate(Item) is not null) return true;
 
@@ -57,6 +65,8 @@ public partial class _BitChoiceGroupItem<[DynamicallyAccessedMembers(Dynamically
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         await base.OnAfterRenderAsync(firstRender);
+
+        if (ChoiceGroup is null || Item is null) return;
 
         await ChoiceGroup.SetInputElement(Item, _inputElement);
     }

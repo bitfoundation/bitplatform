@@ -180,7 +180,7 @@ private readonly List<string> overflowTabs = [""File"", ""Shared with me"", ""Re
 <BitPivot>
     <BitPivotItem>
         <Header>
-            <span style=""color:red"">Header #1</span>
+            <span style=""color:#d40000"">Header #1</span>
         </Header>
         <Body>
             <div>Pivot #1: given through the Body template.</div>
@@ -437,13 +437,13 @@ private readonly BitPivotParams[] pivotParams =
 <BitPivot Color=""BitColor.SevereWarning"">...</BitPivot>
 <BitPivot Color=""BitColor.Error"">...</BitPivot>
 
-<div class=""inverted-panel"" style=""background:var(--bit-clr-fg-sec)"">
+<div class=""inverted-panel"" style=""background:var(--bit-clr-bg-sec)"">
     <BitPivot Color=""BitColor.PrimaryBackground"">...</BitPivot>
 </div>
-<div class=""inverted-panel"" style=""background:var(--bit-clr-fg-sec)"">
+<div class=""inverted-panel"" style=""background:var(--bit-clr-bg-sec)"">
     <BitPivot Color=""BitColor.SecondaryBackground"">...</BitPivot>
 </div>
-<div class=""inverted-panel"" style=""background:var(--bit-clr-fg-sec)"">
+<div class=""inverted-panel"" style=""background:var(--bit-clr-bg-sec)"">
     <BitPivot Color=""BitColor.TertiaryBackground"">...</BitPivot>
 </div>
 
@@ -526,8 +526,8 @@ private readonly BitPivotParams[] pivotParams =
 
 
 <BitPivot HeaderType=""BitPivotHeaderType.Tab""
-          Style=""--bit-Pivot-color: seagreen;
-                 --bit-Pivot-focus-color: seagreen;
+          Style=""--bit-Pivot-color: #27764a;
+                 --bit-Pivot-focus-color: #27764a;
                  --bit-Pivot-item-radius: 999px;
                  --bit-Pivot-item-padding-inline: 1rem;
                  --bit-Pivot-gap: 0.25rem;
@@ -537,8 +537,8 @@ private readonly BitPivotParams[] pivotParams =
     <BitPivotItem HeaderText=""Month""><div>Pivot #3: Month</div></BitPivotItem>
 </BitPivot>
 
-<BitPivot Style=""--bit-Pivot-color: tomato;
-                 --bit-Pivot-item-selected-color: tomato;
+<BitPivot Style=""--bit-Pivot-color: #ce1f00;
+                 --bit-Pivot-item-selected-color: #ce1f00;
                  --bit-Pivot-indicator-thickness: 4px;
                  --bit-Pivot-indicator-inset: 0;
                  --bit-Pivot-indicator-radius: 4px 4px 0 0;

@@ -140,13 +140,16 @@ public class BitDataGridDetailE2ETests : BitDataGridE2ETestBase
         const string id = "grid-detail-select";
         await Cell(id, 1, 2).ClickAsync();
 
+        // The expanded state is the toggle's: a row of a grid that is no treegrid cannot carry aria-expanded, and the toggle
+        // button is the control that opens and closes the detail anyway.
         await Expect(DataRow(id, 1)).ToHaveAttributeAsync("aria-selected", "true");
-        await Expect(DataRow(id, 1)).ToHaveAttributeAsync("aria-expanded", "true");
+        await Expect(DetailToggle(id, 1)).ToHaveAttributeAsync("aria-expanded", "true");
+        await Expect(DataRow(id, 1)).Not.ToHaveAttributeAsync("aria-expanded", new System.Text.RegularExpressions.Regex(".*"));
         await Expect(Text("detail-selected")).ToHaveTextAsync("Globex");
 
         await Cell(id, 1, 2).ClickAsync();
         await Expect(DataRow(id, 1)).ToHaveAttributeAsync("aria-selected", "true");
-        await Expect(DataRow(id, 1)).ToHaveAttributeAsync("aria-expanded", "false");
+        await Expect(DetailToggle(id, 1)).ToHaveAttributeAsync("aria-expanded", "false");
     }
 
     [TestMethod]

@@ -68,6 +68,9 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     private int _selfValueChangeVersion;
     private Task _pendingKeyDown = Task.CompletedTask;
     private readonly BitSpinPress _spinPress = new();
+    // Whether TValue is none of the numeric types the field counts with (a BitNumberField<DateTime>), which leaves it
+    // rendering nothing at all rather than throwing (a component never throws).
+    private readonly bool _isUnsupportedType;
 
 
 
@@ -82,14 +85,19 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
         _typeOfValue = typeof(TValue);
         _typeOfValue = Nullable.GetUnderlyingType(_typeOfValue) ?? _typeOfValue;
 
-        if (Array.IndexOf(_supportedTypes, _typeOfValue) < 0)
-        {
-            throw new InvalidOperationException($"BitNumberField does not support the type '{typeof(TValue)}'. " +
-                                                 "The supported types are byte, sbyte, short, ushort, int, uint, long, ulong, float, double and decimal (including their nullable variants).");
-        }
+        // The misuse is reported as the field is initialized, once the services it reports through are there. Nothing
+        // is converted to such a TValue either: the converter throws for a type it has no TypeConverter for.
+        _isUnsupportedType = Array.IndexOf(_supportedTypes, _typeOfValue) < 0;
 
-        BindConverter.TryConvertTo("1", CultureInfo.InvariantCulture, out _step!);
-        BindConverter.TryConvertTo("0", CultureInfo.InvariantCulture, out _zeroValue!);
+        if (_isUnsupportedType is false)
+        {
+            BindConverter.TryConvertTo("1", CultureInfo.InvariantCulture, out _step!);
+            BindConverter.TryConvertTo("0", CultureInfo.InvariantCulture, out _zeroValue!);
+        }
+        else
+        {
+            _zeroValue = default!;
+        }
 
         _min = GetTypeMinValue();
         _max = GetTypeMaxValue();
@@ -102,6 +110,7 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
 
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
+    [Inject] private IServiceProvider _serviceProvider { get; set; } = default!;
 
 
 
@@ -770,12 +779,12 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     /// without the consumer having to reimplement its arithmetic. It does nothing while the field is
     /// disabled or read-only, or when the value already sits at the <see cref="Max"/>.
     /// </summary>
-    public Task IncrementAsync() => SpinAsync(isIncrement: true);
+    public Task IncrementAsync() => _isUnsupportedType ? Task.CompletedTask : SpinAsync(isIncrement: true);
 
     /// <summary>
     /// Decrements the value by the <see cref="Step"/>, the mirror image of <see cref="IncrementAsync"/>.
     /// </summary>
-    public Task DecrementAsync() => SpinAsync(isIncrement: false);
+    public Task DecrementAsync() => _isUnsupportedType ? Task.CompletedTask : SpinAsync(isIncrement: false);
 
     /// <summary>
     /// Clears whatever the field is showing - a value or a string that failed to parse - and raises
@@ -785,7 +794,7 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     /// </summary>
     public Task ClearAsync() => InvokeAsync(async () =>
     {
-        if (Disabled || ReadOnly) return;
+        if (Disabled || ReadOnly || _isUnsupportedType) return;
 
         await ClearValue();
 
@@ -799,13 +808,15 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     /// <summary>
     /// Moves the focus into the field. In <see cref="HideInput"/> mode there is no input left to focus -
     /// a hidden one cannot take it - so the increment button does instead, it being the tab stop the
-    /// stepper is operated from.
+    /// stepper is operated from. A field of a TValue it does not support renders nothing, so there is nothing
+    /// to focus and the call does nothing.
     /// </summary>
-    public override ValueTask FocusAsync() => HideInput ? _buttonIncrement.FocusAsync() : base.FocusAsync();
+    public override ValueTask FocusAsync()
+        => _isUnsupportedType ? ValueTask.CompletedTask : HideInput ? _buttonIncrement.FocusAsync() : base.FocusAsync();
 
     /// <inheritdoc cref="FocusAsync()"/>
     public override ValueTask FocusAsync(bool preventScroll)
-        => HideInput ? _buttonIncrement.FocusAsync(preventScroll) : base.FocusAsync(preventScroll);
+        => _isUnsupportedType ? ValueTask.CompletedTask : HideInput ? _buttonIncrement.FocusAsync(preventScroll) : base.FocusAsync(preventScroll);
 
     /// <summary>
     /// The shared body of <see cref="IncrementAsync"/>/<see cref="DecrementAsync"/>. It is dispatched
@@ -909,6 +920,18 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
 
     protected override async Task OnInitializedAsync()
     {
+        if (_isUnsupportedType)
+        {
+            // A field that cannot count with its TValue renders nothing, the way an unknown element renders no control,
+            // and tells the developer once which types it takes; none of its own work below can run on such a value.
+            BitDiagnostics.ReportMisuse(_serviceProvider, GetType(), $"BitNumberField does not support the type '{typeof(TValue)}', so it renders nothing. " +
+                                                                     "The supported types are byte, sbyte, short, ushort, int, uint, long, ulong, float, double and decimal (including their nullable variants).");
+
+            await base.OnInitializedAsync();
+
+            return;
+        }
+
         OnValueChanged += HandleOnValueChanged;
 
         SetDefaultValue();
@@ -920,6 +943,13 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
 
     protected override void OnParametersSet()
     {
+        if (_isUnsupportedType)
+        {
+            base.OnParametersSet();
+
+            return;
+        }
+
         CascadingParameters?.UpdateParameters(this);
 
         // The digit normalization (built-in NormalizeDigits or a custom DigitsNormalizer) the Min/Max/Step
@@ -973,6 +1003,9 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         await base.OnAfterRenderAsync(firstRender);
+
+        // A field of a TValue it does not support rendered no input to register anything on.
+        if (_isUnsupportedType) return;
 
         // A step the component took itself has reached the input by now, so reading the live text is
         // meaningful again (see CommitPendingInputValue).
@@ -2609,6 +2642,9 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
 
     internal void OnSetMin()
     {
+        // A TValue the field does not support is never converted to (see the constructor).
+        if (_isUnsupportedType) return;
+
         var min = CleanValue(NormalizeNumericParameter(Min));
         if (TryConvertToValue(min, CultureInfo.InvariantCulture, out TValue? result) && result is not null)
         {
@@ -2627,6 +2663,9 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
 
     internal void OnSetMax()
     {
+        // A TValue the field does not support is never converted to (see the constructor).
+        if (_isUnsupportedType) return;
+
         var max = CleanValue(NormalizeNumericParameter(Max));
         if (TryConvertToValue(max, CultureInfo.InvariantCulture, out TValue? result) && result is not null)
         {
@@ -2642,6 +2681,9 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
 
     internal void OnSetStep()
     {
+        // A TValue the field does not support is never converted to (see the constructor).
+        if (_isUnsupportedType) return;
+
         var step = CleanValue(NormalizeNumericParameter(Step));
         if (TryConvertToValue(step, CultureInfo.InvariantCulture, out TValue? result) && result is not null)
         {
@@ -2662,6 +2704,9 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
 
     internal void OnSetPageStep()
     {
+        // A TValue the field does not support is never converted to (see the constructor).
+        if (_isUnsupportedType) return;
+
         var pageStep = CleanValue(NormalizeNumericParameter(PageStep));
         if (TryConvertToValue(pageStep, CultureInfo.InvariantCulture, out TValue? result) && result is not null)
         {

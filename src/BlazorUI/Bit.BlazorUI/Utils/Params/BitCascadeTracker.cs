@@ -92,7 +92,7 @@ internal sealed class BitCascadeTracker
 
             if (_cascadeSetByMarkup is { Count: > 0 })
             {
-                _cascadeSetByMarkup.RemoveWhere(name => IsSupplied(supplied, name) is false);
+                RemoveUnsupplied(_cascadeSetByMarkup, supplied);
             }
 
             foreach (var parameter in supplied)
@@ -275,5 +275,12 @@ internal sealed class BitCascadeTracker
                 (_cascadeOriginals ??= []).Add(name, map.Parameters[name].GetFromComponent(component));
             }
         }
+    }
+
+    // Apart from RestoreDropped, which runs on every render of every component under a BitParams: a lambda capturing its
+    // parameters would make the compiler allocate the closure as that method starts, whether this ever runs or not.
+    private static void RemoveUnsupplied(HashSet<string> names, BitCascadeMap.BitCascadeParameter[] supplied)
+    {
+        names.RemoveWhere(name => IsSupplied(supplied, name) is false);
     }
 }

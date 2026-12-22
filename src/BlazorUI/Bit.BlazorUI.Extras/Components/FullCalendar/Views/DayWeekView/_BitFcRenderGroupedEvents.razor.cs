@@ -8,7 +8,7 @@ namespace Bit.BlazorUI;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public partial class _BitFcRenderGroupedEvents
 {
-    [CascadingParameter] public BitFullCalendarState State { get; set; } = default!;
+    [CascadingParameter] public BitFullCalendarState? State { get; set; }
     [Parameter] public DateTime Day { get; set; }
     [Parameter] public RenderFragment<BitFullCalendarEvent>? EventTemplate { get; set; }
     [Parameter] public List<List<BitFullCalendarEvent>> GroupedEvents { get; set; } = [];
@@ -22,6 +22,8 @@ public partial class _BitFcRenderGroupedEvents
     private List<(BitFullCalendarEvent Event, double OffsetHours, double DurationHours)> VisibleBlocks(List<BitFullCalendarEvent> group)
     {
         var blocks = new List<(BitFullCalendarEvent, double, double)>(group.Count);
+        if (State is null)
+            return blocks;
 
         foreach (var ev in group)
         {

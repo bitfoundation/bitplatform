@@ -49,9 +49,9 @@ public class BitAiVoiceInputE2ETests : E2ETestBase
 
         var supported = await Page.EvaluateAsync<bool>("() => !!(window.SpeechRecognition || window.webkitSpeechRecognition)");
 
-        // Chromium transcribes; Firefox has no speech recognition at all.
+        // Chromium transcribes, and so does Firefox from version 160 on, on the device.
         if (IsChromium) Assert.IsTrue(supported, "Chromium has the speech API.");
-        if (IsFirefox) Assert.IsFalse(supported, "Firefox has no speech API.");
+        if (IsFirefox) Assert.IsTrue(supported, "Firefox has the speech API.");
 
         if (supported)
         {

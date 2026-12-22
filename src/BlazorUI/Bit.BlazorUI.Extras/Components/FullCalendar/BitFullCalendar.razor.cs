@@ -381,6 +381,11 @@ public partial class BitFullCalendar : BitComponentBase
     public BitFullCalendarState State { get; } = new();
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
+    [Inject] private IServiceProvider _serviceProvider { get; set; } = default!;
+
+    // Set once Resources has been reported for a resource the calendar left out, so a list re-rendered with the same
+    // duplicate does not log it again on every parameter pass.
+    private bool _unusableResourceReported;
 
     private BitFullCalendarChangeNotifier _changeNotifier = default!;
     private BitFullCalendarColorScheme _colorScheme = new(null);
@@ -547,7 +552,12 @@ public partial class BitFullCalendar : BitComponentBase
                 // calendar display reflects the empty state instead of keeping stale items.
                 State.SyncEvents([]);
 
-            State.SyncResources(Resources);
+            if (State.SyncResources(Resources) && _unusableResourceReported is false)
+            {
+                _unusableResourceReported = true;
+                BitDiagnostics.ReportMisuse(_serviceProvider, typeof(BitFullCalendar),
+                    $"{nameof(Resources)} holds a null resource or one whose Id an earlier one already has; resource ids must be unique, and only the first of an id is shown.");
+            }
             State.SyncViews(Views);
             // A disabled calendar cannot be edited either, so it takes the same presentation-only path.
             State.SetReadOnly(ReadOnly || Disabled);

@@ -1237,3 +1237,255 @@ describe('active mode lazily heals the cache', () => {
         expect(sw.caches.snapshot()[ASSET_CACHE]).toContain(CDN);
     });
 });
+
+// A server rendering a newer deployment's markup points each file at its new content hash
+// (BitAssetVersion's `?v=sha256-<base64url>`, asp-append-version's bare base64url) while the
+// worker still holds the previous version. Serving the cached copy for such a request runs the
+// new markup on the old files (issue #15896), so the worker compares the `v` with the hash of the
+// copy it holds and leaves another version to the network.
+describe('a request naming another version of a cached asset', () => {
+    const sha256 = text => createHash('sha256').update(text).digest('base64');
+    const base64Url = b64 => b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const OLD = sha256('old app.js');   // carries both '+' and '/', so both alphabets are exercised
+    const NEW = sha256('new app.js');
+    const asset = { url: 'app.js', hash: `sha256-${OLD}` };
+    const CACHE_KEY = `${ORIGIN}/app.js.sha256-${OLD}`;
+
+    async function bootCached({ config = {}, fetchHandler, assets = [asset], cacheKey = CACHE_KEY } = {}) {
+        const sw = boot({
+            config,
+            assets,
+            fetchHandler: fetchHandler || (async () => new FakeResponse('network bytes', { status: 200 })),
+        });
+        await (await openAssetCache(sw)).put(cacheKey, new FakeResponse('cached bytes', { status: 200 }));
+        return sw;
+    }
+
+    for (const isPassive of [false, true]) {
+        const mode = isPassive ? 'passive' : 'active';
+
+        it(`goes to the network with the page's own request for BitAssetVersion's v of another version (${mode})`, async () => {
+            const sw = await bootCached({ config: { isPassive } });
+            const url = `${ORIGIN}/app.js?v=sha256-${base64Url(NEW)}`;
+
+            const { handled, response } = await sw.fetchEvent({ url });
+            expect(handled).toBe(true);
+            expect(decodeBody(response)).toBe('network bytes');
+            expect(sw.fetchLog).toEqual([url]);
+            // Never written under this version's key, nor anywhere else.
+            expect(sw.caches.snapshot()[ASSET_CACHE]).toEqual([CACHE_KEY]);
+        });
+
+        it(`serves the cache for BitAssetVersion's v of the cached version (${mode})`, async () => {
+            const sw = await bootCached({ config: { isPassive } });
+
+            const { response } = await sw.fetchEvent({ url: `${ORIGIN}/app.js?v=sha256-${base64Url(OLD)}` });
+            expect(decodeBody(response)).toBe('cached bytes');
+            expect(sw.fetchLog.length).toBe(0);
+        });
+    }
+
+    it("compares asp-append-version's bare base64url SHA-256", async () => {
+        const sw = await bootCached();
+
+        const same = await sw.fetchEvent({ url: `${ORIGIN}/app.js?v=${base64Url(OLD)}` });
+        expect(decodeBody(same.response)).toBe('cached bytes');
+        expect(sw.fetchLog.length).toBe(0);
+
+        const other = await sw.fetchEvent({ url: `${ORIGIN}/app.js?v=${base64Url(NEW)}` });
+        expect(decodeBody(other.response)).toBe('network bytes');
+        expect(sw.fetchLog.length).toBe(1);
+    });
+
+    it('reads the base64 alphabet, padding and a + decoded to a space as the same digest', async () => {
+        const sw = await bootCached();
+
+        // Unescaped standard base64: URLSearchParams decodes its '+' to a space.
+        const { response } = await sw.fetchEvent({ url: `${ORIGIN}/app.js?v=sha256-${OLD}` });
+        expect(decodeBody(response)).toBe('cached bytes');
+        const escaped = await sw.fetchEvent({ url: `${ORIGIN}/app.js?v=sha256-${encodeURIComponent(OLD)}` });
+        expect(decodeBody(escaped.response)).toBe('cached bytes');
+        expect(sw.fetchLog.length).toBe(0);
+    });
+
+    it("serves the cache for the worker's own versioned request shape", async () => {
+        const sw = await bootCached();
+        const versioned = sw.fn('createNewAssetRequest')({ reqUrl: `${ORIGIN}/app.js`, hash: asset.hash });
+
+        const { response } = await sw.fetchEvent({ url: versioned.url });
+        expect(decodeBody(response)).toBe('cached bytes');
+        expect(sw.fetchLog.length).toBe(0);
+    });
+
+    // dotnet.js imports dotnet.native.js and dotnet.runtime.js with the query of the URL it was
+    // loaded from: when the worker answered it, that is the worker's own `?v=` of dotnet.js, and
+    // the import's referrer is that dotnet.js URL.
+    const DOTNET = { url: '_framework/dotnet.js', hash: `sha256-${sha256('dotnet.js')}` };
+    const RUNTIME = { url: '_framework/dotnet.runtime.er77secmon.js', hash: `sha256-${OLD}` };
+    const RUNTIME_KEY = `${ORIGIN}/${RUNTIME.url}.${RUNTIME.hash}`;
+    const fromLoader = (module, query, loader = DOTNET) => ({ url: `${ORIGIN}/${module.url}${query}`, referrer: `${ORIGIN}/${loader.url}${query}` });
+
+    it("serves the cache for a JS module dotnet.js imports with its own v, and still not for another version", async () => {
+        const sw = await bootCached({ assets: [DOTNET, RUNTIME], cacheKey: RUNTIME_KEY });
+        const dotnetQuery = new URL(sw.fn('createNewAssetRequest')({ reqUrl: `${ORIGIN}/${DOTNET.url}`, hash: DOTNET.hash }).url).search;
+
+        for (const query of [dotnetQuery, `?v=sha256-${sha256('dotnet.js')}`]) {
+            const { response } = await sw.fetchEvent(fromLoader(RUNTIME, query));
+            expect(decodeBody(response)).toBe('cached bytes');
+        }
+        expect(sw.fetchLog.length).toBe(0);
+
+        const other = await sw.fetchEvent(fromLoader(RUNTIME, `?v=sha256-${base64Url(NEW)}`));
+        expect(decodeBody(other.response)).toBe('network bytes');
+        expect(sw.fetchLog.length).toBe(1);
+    });
+
+    // Server markup can write the same `v` for a newer deployment's file whose bytes are those of
+    // the dotnet.js the worker holds: without dotnet.js as the referrer, nothing says dotnet.js
+    // passed the query on, so the request keeps naming a version.
+    it("goes to the network for dotnet.js's v when dotnet.js did not pass it on", async () => {
+        const sw = await bootCached({ assets: [DOTNET, RUNTIME], cacheKey: RUNTIME_KEY });
+        const query = `?v=sha256-${base64Url(sha256('dotnet.js'))}`;
+        const requests = [
+            { url: `${ORIGIN}/${RUNTIME.url}${query}` },                                          // no referrer
+            { url: `${ORIGIN}/${RUNTIME.url}${query}`, referrer: `${ORIGIN}/index.html` },         // the page
+            { url: `${ORIGIN}/${RUNTIME.url}${query}`, referrer: `${ORIGIN}/${DOTNET.url}` },       // dotnet.js without that query
+            { url: `${ORIGIN}/${RUNTIME.url}${query}`, referrer: `${ORIGIN}/app.js${query}` },      // another module
+        ];
+
+        for (const request of requests) {
+            const { response } = await sw.fetchEvent(request);
+            expect(decodeBody(response)).toBe('network bytes');
+        }
+        expect(sw.fetchLog.length).toBe(requests.length);
+    });
+
+    // The request names no version of the module, so a response fetched for it is not written under
+    // the version the cache key names: during a deployment overlap it can be another version's bytes.
+    it("does not cache the answer to a request with dotnet.js's v that missed the cache (active)", async () => {
+        const sw = boot({ assets: [DOTNET, RUNTIME], fetchHandler: async () => new FakeResponse('newer bytes', { status: 200 }) });
+
+        const { response } = await sw.fetchEvent(fromLoader(RUNTIME, `?v=sha256-${base64Url(sha256('dotnet.js'))}`));
+        expect(decodeBody(response)).toBe('newer bytes');
+        expect(sw.fetchLog.length).toBe(1);
+        expect(sw.caches.snapshot()[ASSET_CACHE] || []).not.toContain(RUNTIME_KEY);
+    });
+
+    // A new deployment can give a file the content, and so the hash, of another asset: that `v`
+    // names a new version of the file all the same. Only dotnet.js passes its query on.
+    it("goes to the network for a v that is the hash of an asset other than dotnet.js", async () => {
+        const favicon = { url: 'favicon.png', hash: `sha256-${OLD}` };
+        const icon = { url: 'icon-192.png', hash: `sha256-${sha256('icon-192.png')}` };
+        const sw = await bootCached({ assets: [favicon, icon], cacheKey: `${ORIGIN}/${favicon.url}.${favicon.hash}` });
+
+        const { response } = await sw.fetchEvent({ url: `${ORIGIN}/${favicon.url}?v=sha256-${base64Url(sha256('icon-192.png'))}` });
+        expect(decodeBody(response)).toBe('network bytes');
+        expect(sw.fetchLog.length).toBe(1);
+    });
+
+    it("goes to the network for an asset other than a JS module whose v is dotnet.js's hash", async () => {
+        const favicon = { url: 'favicon.png', hash: `sha256-${OLD}` };
+        const sw = await bootCached({ assets: [DOTNET, favicon], cacheKey: `${ORIGIN}/${favicon.url}.${favicon.hash}` });
+
+        const { response } = await sw.fetchEvent(fromLoader(favicon, `?v=sha256-${base64Url(sha256('dotnet.js'))}`));
+        expect(decodeBody(response)).toBe('network bytes');
+        expect(sw.fetchLog.length).toBe(1);
+    });
+
+    it("goes to the network for a JS module whose v is the hash of dotnet.runtime.js", async () => {
+        const runtime = { url: '_framework/dotnet.runtime.js', hash: `sha256-${sha256('dotnet.runtime.js')}` };
+        const native = { url: '_framework/dotnet.native.js', hash: `sha256-${OLD}` };
+        const sw = await bootCached({ assets: [runtime, native], cacheKey: `${ORIGIN}/${native.url}.${native.hash}` });
+
+        const { response } = await sw.fetchEvent(fromLoader(native, `?v=sha256-${base64Url(sha256('dotnet.runtime.js'))}`, runtime));
+        expect(decodeBody(response)).toBe('network bytes');
+        expect(sw.fetchLog.length).toBe(1);
+    });
+
+    it("serves the cache for a JS module a fingerprinted dotnet.js imports with its v", async () => {
+        const dotnet = { url: '_framework/dotnet.k3x9q2mzpl.js', hash: `sha256-${sha256('dotnet.js')}` };
+        const native = { url: '_framework/dotnet.native.8f2bd1c7xq.js', hash: `sha256-${OLD}` };
+        const sw = await bootCached({ assets: [dotnet, native], cacheKey: `${ORIGIN}/${native.url}.${native.hash}` });
+
+        const { response } = await sw.fetchEvent(fromLoader(native, `?v=sha256-${base64Url(sha256('dotnet.js'))}`, dotnet));
+        expect(decodeBody(response)).toBe('cached bytes');
+        expect(sw.fetchLog.length).toBe(0);
+    });
+
+    it('serves the cached version when the network fails', async () => {
+        const sw = await bootCached({ fetchHandler: NETWORK_DOWN });
+
+        const { handled, response } = await sw.fetchEvent({ url: `${ORIGIN}/app.js?v=sha256-${base64Url(NEW)}` });
+        expect(handled).toBe(true);
+        expect(decodeBody(response)).toBe('cached bytes');
+    });
+
+    for (const status of [502, 503, 504, 522, 530]) {
+        it(`serves the cached version when a gateway answers ${status}`, async () => {
+            const sw = await bootCached({ fetchHandler: async () => new FakeResponse('gateway error', { status }) });
+
+            const { handled, response } = await sw.fetchEvent({ url: `${ORIGIN}/app.js?v=sha256-${base64Url(NEW)}` });
+            expect(handled).toBe(true);
+            expect(decodeBody(response)).toBe('cached bytes');
+        });
+    }
+
+    it("answers the gateway's error page when a gateway answers 503 and nothing is cached", async () => {
+        const sw = boot({ assets: [asset], fetchHandler: async () => new FakeResponse('gateway error', { status: 503 }) });
+
+        const { handled, response } = await sw.fetchEvent({ url: `${ORIGIN}/app.js?v=sha256-${base64Url(NEW)}` });
+        expect(handled).toBe(true);
+        expect(response.status).toBe(503);
+        expect(decodeBody(response)).toBe('gateway error');
+    });
+
+    it("passes the app's own error status through, which is not a gateway's", async () => {
+        const sw = await bootCached({ fetchHandler: async () => new FakeResponse('not found', { status: 404 }) });
+
+        const { response } = await sw.fetchEvent({ url: `${ORIGIN}/app.js?v=sha256-${base64Url(NEW)}` });
+        expect(response.status).toBe(404);
+    });
+
+    it('answers a network error, never a rejection, when the network fails and nothing is cached', async () => {
+        const sw = boot({ assets: [asset], fetchHandler: NETWORK_DOWN });
+
+        const { handled, response } = await sw.fetchEvent({ url: `${ORIGIN}/app.js?v=sha256-${base64Url(NEW)}` });
+        expect(handled).toBe(true);
+        expect(response.type).toBe('error');
+    });
+
+    it("keeps the cache for a v that is not a digest (an app's own buster)", async () => {
+        const sw = await bootCached();
+
+        for (const v of ['2', 'abc123', 'sha256-short']) {
+            const { response } = await sw.fetchEvent({ url: `${ORIGIN}/app.js?v=${v}` });
+            expect(decodeBody(response)).toBe('cached bytes');
+        }
+        expect(sw.fetchLog.length).toBe(0);
+    });
+
+    it("keeps the cache, without backtracking, for a long run of '=' that does not end the v", async () => {
+        const sw = await bootCached();
+
+        const { response } = await sw.fetchEvent({ url: `${ORIGIN}/app.js?v=sha256-${'='.repeat(200_000)}a` });
+        expect(decodeBody(response)).toBe('cached bytes');
+        expect(sw.fetchLog.length).toBe(0);
+    });
+
+    it('keeps the cache for a digest of another algorithm, which cannot be compared', async () => {
+        const sha384 = createHash('sha384').update('new app.js').digest('base64');
+        const sw = await bootCached();
+
+        const { response } = await sw.fetchEvent({ url: `${ORIGIN}/app.js?v=sha384-${base64Url(sha384)}` });
+        expect(decodeBody(response)).toBe('cached bytes');
+        expect(sw.fetchLog.length).toBe(0);
+    });
+
+    it('keeps the cache for an asset without an SRI hash, which has nothing to compare', async () => {
+        const sw = await bootCached({ assets: [{ url: 'app.js', hash: 'h1' }], cacheKey: `${ORIGIN}/app.js.h1` });
+
+        const { response } = await sw.fetchEvent({ url: `${ORIGIN}/app.js?v=sha256-${base64Url(NEW)}` });
+        expect(decodeBody(response)).toBe('cached bytes');
+        expect(sw.fetchLog.length).toBe(0);
+    });
+});

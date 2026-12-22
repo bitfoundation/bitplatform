@@ -572,11 +572,26 @@ public class BitModalServiceTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitModalContainerShouldRefuseToChangeItsService()
+    public async Task BitModalContainerShouldKeepItsServiceWhenHandedAnother()
     {
-        var container = RenderComponent<BitModalContainer>(parameters => parameters.Add(p => p.Service, new BitModalService()));
+        var log = TestMisuseLog.AddTo(Services);
 
-        Assert.ThrowsExactly<InvalidOperationException>(() =>
-            container.Render(parameters => parameters.Add(p => p.Service, new BitModalService())));
+        var first = new BitModalService();
+        var second = new BitModalService();
+
+        var container = RenderComponent<BitModalContainer>(parameters => parameters.Add(p => p.Service, first));
+
+        // The container stays with the service it initialized with and says so once, rather than throw.
+        container.Render(parameters => parameters.Add(p => p.Service, second));
+        container.Render(parameters => parameters.Add(p => p.Service, second));
+
+        Assert.HasCount(1, log.Warnings);
+        StringAssert.Contains(log.Warnings[0], "@key");
+        Assert.IsTrue(first.IsContainerAvailable);
+        Assert.IsFalse(second.IsContainerAvailable);
+
+        await first.Show<TestModalContent>();
+
+        container.WaitForAssertion(() => Assert.AreEqual(1, container.FindAll(".bit-mdl").Count));
     }
 }

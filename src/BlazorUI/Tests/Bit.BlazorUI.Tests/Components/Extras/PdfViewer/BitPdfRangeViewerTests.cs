@@ -48,7 +48,7 @@ public partial class BitPdfRangeViewerTests : BunitTestContext
         Assert.AreEqual(0, progress);
         Assert.IsTrue(handler.Requests.Count < 10);
         Assert.IsFalse(component.Find("button[aria-label='Attachments']").HasAttribute("disabled"));
-        Assert.ThrowsExactly<InvalidOperationException>(() => component.Instance.ExtractPageText(1));
+        Assert.AreEqual(string.Empty, component.Instance.ExtractPageText(1));
         string? text = null;
         await component.InvokeAsync(async () =>
         {
@@ -104,10 +104,13 @@ public partial class BitPdfRangeViewerTests : BunitTestContext
         // Force a genuinely asynchronous response: cancellation must not hide the validator failure.
         handler.Pause = new(TaskCreationOptions.RunContinuationsAsynchronously);
         handler.Problem = "changed";
-        var work = component.InvokeAsync(async () => { await component.Instance.ExtractPageTextAsync(2); });
+        string? text = null;
+        var work = component.InvokeAsync(async () => { text = await component.Instance.ExtractPageTextAsync(2); });
         component.WaitForAssertion(() => Assert.IsTrue(handler.Requests.Count >= 3));
         handler.Pause.SetResult();
-        await Assert.ThrowsAsync<IOException>(() => work);
+        // The changed source retires the document and is reported once; the helper returns nothing rather than throw.
+        await work;
+        Assert.AreEqual(string.Empty, text);
         component.WaitForAssertion(() => Assert.AreEqual(1, errors.Count));
         Assert.AreEqual(0, component.Instance.PageCount);
         Assert.IsNull(component.Instance.Document);
@@ -162,8 +165,8 @@ public partial class BitPdfRangeViewerTests : BunitTestContext
         var work = LoadDetailsAsync();
         try
         {
-            if (trigger == "api") await Assert.ThrowsAsync<IOException>(() => work.WaitAsync(TimeSpan.FromSeconds(5)));
-            else await work.WaitAsync(TimeSpan.FromSeconds(5));
+            // The API trigger too reports the failure through OnError rather than throwing it.
+            await work.WaitAsync(TimeSpan.FromSeconds(5));
             Assert.IsTrue(recovered, "OnError could not await details from the replacement Range source.");
             Assert.AreEqual(1, errors.Count);
             StringAssert.Contains(errors[0], "changed");
@@ -193,13 +196,16 @@ public partial class BitPdfRangeViewerTests : BunitTestContext
         var component = RenderComponent<BitPdfViewer>(p => p.Add(v => v.Source, Definition()));
         component.WaitForPages(3);
         handler.Pause = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        var work = component.InvokeAsync(async () => { await component.Instance.ExtractPageTextAsync(2); });
+        string? text = null;
+        var work = component.InvokeAsync(async () => { text = await component.Instance.ExtractPageTextAsync(2); });
         component.WaitForAssertion(() => Assert.IsTrue(handler.Requests.Count >= 3));
         var gate = (SemaphoreSlim)typeof(BitPdfViewer).GetField("_renderGate", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(component.Instance)!;
         Assert.IsTrue(await gate.WaitAsync(TimeSpan.FromSeconds(2)), "HTTP awaited while holding the engine gate.");
         gate.Release();
         await component.InvokeAsync(() => component.Instance.OpenAsync(BitPdfSource.FromBytes(TestPdf.HelloWorld()))).WaitAsync(TimeSpan.FromSeconds(5));
-        await Assert.ThrowsAsync<OperationCanceledException>(() => work);
+        // A helper whose load was superseded returns nothing; only the caller's own cancellation is thrown.
+        await work.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.AreEqual(string.Empty, text);
         component.WaitForPages(1);
     }
 

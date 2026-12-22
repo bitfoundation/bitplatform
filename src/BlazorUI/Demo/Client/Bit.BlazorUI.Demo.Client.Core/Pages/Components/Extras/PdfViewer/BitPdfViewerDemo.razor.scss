@@ -36,5 +36,12 @@
 
     .custom-toolbar {
         font-weight: bold;
+
+        /* The page label and count are drawn in the secondary text color, which is for the default toolbar: on this
+           one's primary fill they take its text color instead. */
+        .bit-pdv-page-label,
+        .bit-pdv-page-total {
+            color: inherit;
+        }
     }
 }

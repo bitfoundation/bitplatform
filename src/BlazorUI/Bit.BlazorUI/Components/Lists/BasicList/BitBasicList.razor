@@ -180,10 +180,11 @@
             @* Loading a page only marks the button busy rather than disabling it: a disabled button drops the
                keyboard focus it holds, which would send a keyboard user back to the start of the page.
                The button keeps its own name while busy: the status region already says the page is loading,
-               and a button named after that as well would have it read out twice. *@
+               and a button named after that as well would have it read out twice. The name comes from a hidden
+               copy of LoadMoreText rather than an aria-label, which would leave the visible loading label out
+               of the name (WCAG 2.5.3, Label in Name); the visible label is hidden from the tree instead. *@
             <button id="@_LoadMoreId"
                     type="button"
-                    aria-label="@(_isLoadingMore ? LoadMoreText : null)"
                     aria-busy="@(_isLoadingMore ? "true" : null)"
                     disabled="@(Disabled)"
                     aria-disabled="@(Disabled ? "true" : null)"
@@ -195,7 +196,8 @@
                     @if (_isLoadingMore)
                     {
                         <span class="bit-bsl-spn" aria-hidden="true"></span>
-                        <span>@LoadingLabel</span>
+                        <span aria-hidden="true">@LoadingLabel</span>
+                        <span class="bit-bsl-lmh">@LoadMoreText</span>
                     }
                     else
                     {

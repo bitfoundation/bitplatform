@@ -1,0 +1,34 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+
+  <!-- A browser app that gets SQLitePCLRaw's native SQLite through a package - here Microsoft.EntityFrameworkCore.Sqlite,
+       as from a Razor class library it shares with a Blazor Hybrid app - and relinks its runtime. Publishing it fails
+       when the bundle reaches the browser build. Not in Bit.Bsqlite.slnx: relinking needs the wasm-tools workload. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <WasmBuildNative>true</WasmBuildNative>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="11.0.1" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="11.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Bit.Bsqlite\Bit.Bsqlite.csproj" />
+  </ItemGroup>
+
+  <!-- What the Bit.Bsqlite package imports into every app that references it, and a project reference does not. -->
+  <Import Project="..\..\Bit.Bsqlite\buildTransitive\Bit.Bsqlite.targets" />
+
+  <Target Name="_AssertNoBrowserNativeSqlite" AfterTargets="Publish">
+    <ItemGroup>
+      <!-- .wasm with webcil (the default), .dll without it. -->
+      <_PublishedNativeSqlite Include="$(PublishDir)wwwroot\_framework\SQLitePCLRaw.batteries_v2*.wasm;$(PublishDir)wwwroot\_framework\SQLitePCLRaw.provider.e_sqlite3*.wasm;$(PublishDir)wwwroot\_framework\SQLitePCLRaw.batteries_v2*.dll;$(PublishDir)wwwroot\_framework\SQLitePCLRaw.provider.e_sqlite3*.dll;$(PublishDir)**\e_sqlite3.a" />
+    </ItemGroup>
+    <Error Condition=" '@(_PublishedNativeSqlite)' != '' " Text="SQLitePCLRaw's native SQLite reached the browser build: @(_PublishedNativeSqlite->'%(Filename)%(Extension)', ', ')" />
+  </Target>
+
+</Project>

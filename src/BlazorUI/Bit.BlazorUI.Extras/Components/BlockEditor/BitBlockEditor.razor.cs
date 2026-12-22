@@ -437,8 +437,19 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
         catch (JSDisconnectedException) { } // the circuit dropped; the page goes with it
     }
 
-    // The document's JSON form, which is what a form posts for the editor (its Name) and what it reads back.
-    protected override string? FormatValueAsString(BitBlockDocument? value) => value?.ToJson();
+    // The document's JSON form, which is what a form posts for the editor (its Name) and what it reads back. A document
+    // nested past what the JSON form holds has none, and posts nothing rather than throwing out of the render.
+    protected override string? FormatValueAsString(BitBlockDocument? value)
+    {
+        try
+        {
+            return value?.ToJson();
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
 
     protected override bool TryParseValueFromString(string? value, [MaybeNullWhen(false)] out BitBlockDocument? result, [NotNullWhen(false)] out string? parsingErrorMessage)
     {

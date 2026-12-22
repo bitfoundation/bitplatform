@@ -89,7 +89,7 @@ floor, so once a new major ships, a range that starts at its preview or release 
 prerelease bound also makes nuget.org list the package as SemVer 2.0.0, which older clients' searches leave out. An
 EF Core range is the exception, see the EF Core rule below.
 
-**`Bit.*` self-references track the in-development version**, currently `11.2.0-pre-02`. Never read
+**`Bit.*` self-references track the in-development version**, currently `11.2.0`. Never read
 these off nuget.org — the published `latest` is behind the working tree by design, and unrelated
 higher-numbered lines exist there.
 
@@ -133,8 +133,8 @@ out.
 `Microsoft.Extensions.*` (the AI ones too), `Microsoft.AspNetCore.*`, `System.*` and `System.CommandLine`, whose
 2.0.x ships with .NET 10 and 3.x with .NET 11. A .NET 11 project takes their new major.
 
-**The `Xamarin.AndroidX.Camera.*` packages of `Bit.BbScanner.Maui` skip 1.6.2.** Its `Camera.View` pulls
-`Xamarin.AndroidX.Fragment` 1.9.0, which absorbed the ktx classes, while MAUI 11.0.10 still brings
+**The `Xamarin.AndroidX.Camera.*` packages of `Bit.BbScanner.Maui` skip 1.6.2 and 1.7.0.** Their `Camera.View` pulls
+`Xamarin.AndroidX.Fragment` 1.9.0 (1.9.1 in 1.7.0), which absorbed the ktx classes, while MAUI 11.0.20 still brings
 `Fragment.Ktx` 1.8.9.4 (through `Navigation.Fragment` 2.9.8.1). R8 then fails an app's Android build with
 `Type androidx.fragment.app.FragmentKt is defined multiple times`. Each newer Camera release, or a MAUI that
 brings `Fragment` 1.9.0 itself, is tried again.

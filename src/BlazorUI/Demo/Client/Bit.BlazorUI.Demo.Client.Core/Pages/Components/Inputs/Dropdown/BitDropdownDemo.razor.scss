@@ -92,15 +92,15 @@
         justify-content: flex-start;
 
         &.custom-drp-lbl {
-            color: dodgerblue;
+            color: #0d5aa7;
         }
 
         &.custom-drp-txt {
-            color: goldenrod;
+            color: #8b6914;
         }
 
         &.custom-drp-ph {
-            color: orangered;
+            color: #c03600;
         }
 
         &.custom-drp-item {
@@ -111,12 +111,12 @@
         &.custom-drp-header {
             width: 100%;
             padding: 5px 12px;
-            color: #ff4600;
+            color: #c03600;
             font-weight: bold;
         }
 
         &.custom-drp-empty {
-            color: orangered;
+            color: #c03600;
             padding: 5px 12px;
             justify-content: center;
         }
@@ -128,7 +128,7 @@
 
         &.custom-drp-des {
             gap: 4px;
-            color: dodgerblue;
+            color: #0d5aa7;
         }
     }
 

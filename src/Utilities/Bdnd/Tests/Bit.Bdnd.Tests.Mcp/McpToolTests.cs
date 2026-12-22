@@ -124,7 +124,7 @@ public class McpToolTests
         Assert.Contains("**DropEffect** : `string` = `\"move\"`", reference);
         Assert.Contains("**Tag** : `string` = `\"div\"`", reference);
         Assert.Contains("**UseHandle** : `bool` = `false`", reference);
-        Assert.Contains("**Type** : `string` **(required)**", reference);
+        Assert.Contains("**Type** : `string`", reference);
         Assert.Contains("**OnEnd** : `EventCallback<BdndDragEndContext<TItem>>` - ", reference);
     }
 

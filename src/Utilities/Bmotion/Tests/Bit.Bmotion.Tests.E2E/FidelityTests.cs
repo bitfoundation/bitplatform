@@ -161,31 +161,28 @@ public sealed partial class FidelityTests : BmotionPageTest
     {
         await ExpectEventAsync("armed:handoff");
 
-        // Send it right, and while it is still accelerating send it back - sampled across the change, in one go, so
-        // the moment the new animation takes over is among the frames.
-        await ClickAsync("handoff-right");
-        await WaitForStateAsync("#handoff", "s => s.x > 15");
-        await Page.EvaluateAsync("() => setTimeout(() => document.getElementById('handoff-left').click(), 120)");
-        var samples = await SampleOnTheTimelineAsync("#handoff", 900);
-
-        // Find where the rightward speed first drops below 80% of its peak: the retarget taking hold (the spring is
-        // still accelerating towards 300 when it is sent back, so nothing else slows it). A spring restarted from rest
-        // turns round right there - it never gets further right. One that inherits its velocity has only begun to slow
-        // down there: the soft spring (k 20, c 4) needs most of another 100 ms to stop it, 10-20 px further on.
-        // Distances, not per-frame rates, and caught early in the slowdown, so a suite running at 30 fps under load
-        // decides it the same way as one at 60.
-        var peakSpeed = 0.0;
-        var slowed = -1;
-        for (var i = 1; i < samples.Count && slowed < 0; i++)
+        // Send it right, and while it is still accelerating send it back. A retarget the engine takes up only once the
+        // element has passed its target (x 300), where the soft spring turns round, has little speed to carry - a slow
+        // runner can take that long - and is tried again.
+        IReadOnlyList<(double Time, double X)> takeover;
+        for (var attempt = 1; ; attempt++)
         {
-            var v = (samples[i].X - samples[i - 1].X) / Math.Max(samples[i].Time - samples[i - 1].Time, 1);
-            if (peakSpeed > 0.2 && v < peakSpeed * 0.8) slowed = i;
-            peakSpeed = Math.Max(peakSpeed, v);
+            await ClickAsync("handoff-right");
+            takeover = await RetargetAsync("#handoff", "handoff-left");
+            if (takeover[0].X < 300) break;
+            Assert.IsTrue(attempt < 3, $"The retarget took hold at x {takeover[0].X:0}, past the target, {attempt} times.");
+            await WaitForStateAsync("#handoff", "s => Math.abs(s.x) < 1");
         }
-        Assert.IsTrue(slowed > 0, $"The retarget never slowed it down: {Describe(samples)}");
-        var further = samples.Skip(slowed).Max(s => s.X) - samples[slowed].X;
-        var around = string.Join(" ", samples.Skip(Math.Max(0, slowed - 3)).Take(8).Select(s => $"{s.Time:0.0}:{s.X:0.##}"));
-        Assert.IsTrue(further > 4, $"It travelled only {further:0.##} px further after slowing [{around}]: {Describe(samples)}");
+
+        // The spring is still accelerating towards 300 when it is sent back, so one restarted from rest turns round at
+        // once: no keyframe of the animation that takes over lies further right than its first. One that inherits its
+        // velocity keeps going right first - the soft spring (k 20, c 4) needs 100-200 ms to stop it, tens of px on.
+        // Read off that animation's keyframes, not off the frames the page drew: on WebAssembly the engine records the
+        // new spring before the browser plays it from the moment it took over, and on a slow runner the page may draw
+        // no frame at all during most of the overshoot.
+        var further = takeover.Max(k => k.X) - takeover[0].X;
+        Assert.IsTrue(further > 4, $"It travelled only {further:0.##} px further after the retarget: " +
+                                   string.Join(" ", takeover.Take(16).Select(k => $"{k.Time:0}ms:{k.X:0.##}")));
         await WaitForStateAsync("#handoff", "s => Math.abs(s.x) < 1");
     }
 
@@ -222,6 +219,44 @@ public sealed partial class FidelityTests : BmotionPageTest
             }
             """, new object[] { selector, property, milliseconds });
         return [.. json.EnumerateArray().Select(s => (s.GetProperty("t").GetDouble(), s.GetProperty("v").GetString() ?? ""))];
+    }
+
+    // Clicks the button 120 ms after the element passes x 15 - timed in the page, so no round trip of the runner's can
+    // push the retarget late, where less speed is left to carry - and returns the x of each keyframe the animation that
+    // takes over moves the transform through, with the time it falls at. Only the keyframes the engine wrote: without
+    // a frame loop (Blazor Server) the browser starts from what is on screen, an implicit first keyframe, which can
+    // lie behind the engine's first value and would read as a move to the right.
+    private async Task<IReadOnlyList<(double Time, double X)>> RetargetAsync(string selector, string button)
+    {
+        var json = await Page.EvaluateAsync<System.Text.Json.JsonElement>("""
+            async ([sel, button, timeout]) => {
+                const el = document.querySelector(sel);
+                const xOf = transform => transform === 'none' ? 0 : new DOMMatrixReadOnly(transform).m41;
+                const frame = () => new Promise(r => requestAnimationFrame(r));
+                const end = performance.now() + timeout;
+                while (xOf(getComputedStyle(el).transform) <= 15) {
+                    if (performance.now() > end) return 'It never passed x 15.';
+                    await frame();
+                }
+                await new Promise(r => setTimeout(r, 120));
+                const before = new Set(el.getAnimations());
+                document.getElementById(button).click();
+                while (performance.now() <= end) {
+                    for (const a of el.getAnimations()) {
+                        if (before.has(a) || !(a.effect instanceof KeyframeEffect)) continue;
+                        const keyframes = a.effect.getKeyframes().filter(k => typeof k.transform === 'string' && k.transform);
+                        if (keyframes.length < 2) continue;
+                        const duration = Number(a.effect.getComputedTiming().duration) || 0;
+                        return keyframes.map(k => ({ t: k.computedOffset * duration, x: xOf(k.transform) }));
+                    }
+                    await frame();
+                }
+                return 'No animation took over.';
+            }
+            """, new object[] { selector, button, DefaultTimeout });
+        if (json.ValueKind is not System.Text.Json.JsonValueKind.Array)
+            throw new AssertFailedException($"{json.GetString()} ('{selector}' within {DefaultTimeout} ms on {RunHost})");
+        return [.. json.EnumerateArray().Select(k => (k.GetProperty("t").GetDouble(), k.GetProperty("x").GetDouble()))];
     }
 
     private Task WaitForStyleAsync(string selector, string property, string predicate)

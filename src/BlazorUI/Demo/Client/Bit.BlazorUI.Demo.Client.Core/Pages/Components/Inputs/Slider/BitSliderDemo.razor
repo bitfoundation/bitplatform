@@ -298,28 +298,28 @@
         <br />
         <div class="example-box">
             <div>Unconstrained (drag the thumbs past each other):</div>
-            <BitSlider Ranged Max="100" Step="5" @bind-RangeValue="freeRange" />
+            <BitSlider AriaLabel="Unconstrained range" Ranged Max="100" Step="5" @bind-RangeValue="freeRange" />
             <BitLabel>@freeRange.Lower - @freeRange.Upper</BitLabel>
             <br />
             <div>NoSwap:</div>
-            <BitSlider Ranged NoSwap Max="100" Step="5" DefaultLowerValue="30" DefaultUpperValue="70" />
+            <BitSlider AriaLabel="NoSwap range" Ranged NoSwap Max="100" Step="5" DefaultLowerValue="30" DefaultUpperValue="70" />
             <br />
             <div>MinRange of 20:</div>
-            <BitSlider Ranged MinRange="20" Max="100" Step="5" DefaultLowerValue="20" DefaultUpperValue="60" />
+            <BitSlider AriaLabel="Range of at least 20" Ranged MinRange="20" Max="100" Step="5" DefaultLowerValue="20" DefaultUpperValue="60" />
             <br />
             <div>MaxRange of 30:</div>
-            <BitSlider Ranged MaxRange="30" Max="100" Step="5" DefaultLowerValue="30" DefaultUpperValue="50" />
+            <BitSlider AriaLabel="Range of at most 30" Ranged MaxRange="30" Max="100" Step="5" DefaultLowerValue="30" DefaultUpperValue="50" />
             <br />
             <div>MinRange of 10 and MaxRange of 40 together:</div>
-            <BitSlider Ranged MinRange="10" MaxRange="40" Max="100" Step="5" DefaultLowerValue="30" DefaultUpperValue="50" />
+            <BitSlider AriaLabel="Range of 10 to 40" Ranged MinRange="10" MaxRange="40" Max="100" Step="5" DefaultLowerValue="30" DefaultUpperValue="50" />
             <br />
             <div>Pushable, on a range 20 wide (drag either thumb into the other):</div>
-            <BitSlider Ranged Pushable MinRange="20" Max="100" Step="5"
+            <BitSlider AriaLabel="Pushable range" Ranged Pushable MinRange="20" Max="100" Step="5"
                        @bind-RangeValue="pushableRange" />
             <BitLabel>@pushableRange.Lower - @pushableRange.Upper (@pushableRange.Length wide)</BitLabel>
             <br />
             <div>Pushable with NoSwap alone, so the thumbs may meet before they push:</div>
-            <BitSlider Ranged Pushable NoSwap Max="100" Step="5" DefaultLowerValue="30" DefaultUpperValue="70" />
+            <BitSlider AriaLabel="Pushable NoSwap range" Ranged Pushable NoSwap Max="100" Step="5" DefaultLowerValue="30" DefaultUpperValue="70" />
         </div>
     </DemoExample>
 
@@ -345,16 +345,16 @@
         <br />
         <div class="example-box">
             <div>Drag the band, not just the thumbs:</div>
-            <BitSlider Ranged DraggableTrack Max="100" Step="5" @bind-RangeValue="draggableRange" />
+            <BitSlider AriaLabel="Draggable range" Ranged DraggableTrack Max="100" Step="5" @bind-RangeValue="draggableRange" />
             <BitLabel>@draggableRange.Lower - @draggableRange.Upper (@draggableRange.Length wide)</BitLabel>
             <br />
             <div>A fixed-width window, MinRange and MaxRange both 20:</div>
-            <BitSlider Ranged DraggableTrack MinRange="20" MaxRange="20" Max="100" Step="5"
+            <BitSlider AriaLabel="Fixed-width window" Ranged DraggableTrack MinRange="20" MaxRange="20" Max="100" Step="5"
                        DefaultLowerValue="30"
                        DefaultUpperValue="50" />
             <br />
             <div>With marks, where the band lands on them:</div>
-            <BitSlider Ranged DraggableTrack RestrictToMarks ShowMarks ShowMarkLabels
+            <BitSlider AriaLabel="Hours" Ranged DraggableTrack RestrictToMarks ShowMarks ShowMarkLabels
                        Min="0" Max="24" Step="1" MarkStep="3"
                        ValueFormat="0'h'"
                        DefaultLowerValue="9"
@@ -568,7 +568,7 @@
                        ErrorMessageAriaLabel="No product is priced in this bracket.">
                 <ErrorMessageTemplate>
                     No product is priced in this bracket.
-                    <BitLink Href="https://bitplatform.dev" Target="_blank">See the catalog</BitLink>
+                    <BitLink Underlined Href="https://bitplatform.dev" Target="_blank">See the catalog</BitLink>
                 </ErrorMessageTemplate>
             </BitSlider>
         </div>
@@ -764,19 +764,19 @@
         <br />
         <div class="example-box">
             <div>Small:</div>
-            <BitSlider Size="BitSize.Small" ShowMarks DefaultValue="6" />
+            <BitSlider AriaLabel="Small" Size="BitSize.Small" ShowMarks DefaultValue="6" />
             <br />
             <div>Medium:</div>
-            <BitSlider Size="BitSize.Medium" ShowMarks DefaultValue="6" />
+            <BitSlider AriaLabel="Medium" Size="BitSize.Medium" ShowMarks DefaultValue="6" />
             <br />
             <div>Large:</div>
-            <BitSlider Size="BitSize.Large" ShowMarks DefaultValue="6" />
+            <BitSlider AriaLabel="Large" Size="BitSize.Large" ShowMarks DefaultValue="6" />
             <br />
             <div>Vertical, in all three:</div>
             <div class="row">
-                <BitSlider Size="BitSize.Small" Vertical DefaultValue="6" />
-                <BitSlider Size="BitSize.Medium" Vertical DefaultValue="6" />
-                <BitSlider Size="BitSize.Large" Vertical DefaultValue="6" />
+                <BitSlider AriaLabel="Small vertical" Size="BitSize.Small" Vertical DefaultValue="6" />
+                <BitSlider AriaLabel="Medium vertical" Size="BitSize.Medium" Vertical DefaultValue="6" />
+                <BitSlider AriaLabel="Large vertical" Size="BitSize.Large" Vertical DefaultValue="6" />
             </div>
         </div>
     </DemoExample>
@@ -821,7 +821,7 @@
         <br /><br />
         <div>
             Beside its parameters and parts, the slider reads a set of
-            <BitLink Href="#css-variables-section">CSS variables</BitLink> off its root: the geometry of the thumb
+            <BitLink Underlined Href="#css-variables-section">CSS variables</BitLink> off its root: the geometry of the thumb
             and the rail, every color of every state, the type of the labels, the room the mark labels and the
             floating one are given, and the look of that floating label. They
             inherit, so a value on <code>:root</code> or any ancestor re-skins every slider below it while one on

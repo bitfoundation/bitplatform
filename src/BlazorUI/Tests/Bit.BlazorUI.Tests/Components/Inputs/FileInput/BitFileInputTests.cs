@@ -1,11 +1,14 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.JSInterop;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Bit.BlazorUI.Tests.Components.Inputs.FileInput;
@@ -1449,11 +1452,159 @@ public class BitFileInputTests : BunitTestContext
     }
 
     [TestMethod]
-    public async Task BitFileInputOpenReadStreamShouldRejectANullFile()
+    public async Task BitFileInputOpenReadStreamShouldGiveNoStreamForANullFile()
     {
         var component = RenderComponent<BitFileInput>();
 
-        await Assert.ThrowsExactlyAsync<ArgumentNullException>(() => component.Instance.OpenReadStreamAsync(null!));
+        // A public method of a component is a no-op on what it cannot use: no file is no stream, not an exception.
+        var stream = await component.Instance.OpenReadStreamAsync(null!);
+
+        Assert.IsNull(stream);
+    }
+
+    [TestMethod]
+    public async Task BitFileInputOpenReadStreamShouldGiveNoStreamOnceDisposed()
+    {
+        // The browser would still hand a stream over, so no stream is the disposed component's own refusal.
+        var reference = new FakeStreamReference([1, 2, 3]);
+        Context.JSInterop.Setup<IJSStreamReference>("BitBlazorUI.FileInput.openReadStream", _ => true).SetResult(reference);
+
+        var component = RenderComponent<BitFileInput>();
+        var file = new BitFileInputInfo { FileId = "1", Name = "file.txt", Size = 3 };
+
+        await using (var before = await component.Instance.OpenReadStreamAsync(file))
+        {
+            Assert.IsNotNull(before);
+        }
+
+        await component.Instance.DisposeAsync();
+
+        var stream = await component.Instance.OpenReadStreamAsync(file);
+
+        Assert.IsNull(stream);
+        Assert.HasCount(1, Context.JSInterop.Invocations["BitBlazorUI.FileInput.openReadStream"]);
+    }
+
+    [TestMethod]
+    public async Task BitFileInputOpenReadStreamShouldGiveNoStreamAndSaySoWhenTheInteropCallTimesOut()
+    {
+        // The interop call is handed no token of the caller's, so its cancellation is the runtime's timeout.
+        var log = TestMisuseLog.AddTo(Services);
+        Context.JSInterop.Setup<IJSStreamReference>("BitBlazorUI.FileInput.openReadStream", _ => true)
+                         .SetException(new TaskCanceledException());
+
+        var component = RenderComponent<BitFileInput>();
+        var file = new BitFileInputInfo { FileId = "1", Name = "slow.txt", Size = 3 };
+
+        var stream = await component.Instance.OpenReadStreamAsync(file);
+
+        Assert.IsNull(stream);
+        Assert.AreEqual(1, log.Warnings.Count(w => w.Contains("slow.txt", StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
+    public async Task BitFileInputOpenReadStreamShouldGiveNoStreamWhenTheTransferTimesOutAndTheReleaseFails()
+    {
+        var log = TestMisuseLog.AddTo(Services);
+        var reference = new FakeStreamReference([1, 2, 3]) { OpenFailure = new TaskCanceledException(), DisposeFailure = new TaskCanceledException() };
+        Context.JSInterop.Setup<IJSStreamReference>("BitBlazorUI.FileInput.openReadStream", _ => true).SetResult(reference);
+
+        var component = RenderComponent<BitFileInput>();
+        var file = new BitFileInputInfo { FileId = "1", Name = "slow.txt", Size = 3 };
+
+        // A cancellation the caller's token never asked for is a failed read, and a release that fails too changes
+        // nothing about it.
+        var stream = await component.Instance.OpenReadStreamAsync(file);
+
+        Assert.IsNull(stream);
+        Assert.AreEqual(1, log.Warnings.Count(w => w.Contains("slow.txt", StringComparison.Ordinal)));
+
+        // The caller's own token still ends the call with its exception.
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        reference.OpenFailure = new TaskCanceledException(null, null, cts.Token);
+
+        await Assert.ThrowsExactlyAsync<TaskCanceledException>(() => component.Instance.OpenReadStreamAsync(file, cancellationToken: cts.Token));
+    }
+
+    [TestMethod]
+    public async Task BitFileInputOpenReadStreamShouldGiveNoStreamAndSaySoForAFileLargerThanAllowed()
+    {
+        // A file swapped on disk for a larger one after it was picked: the runtime's size guard refuses the stream.
+        var log = TestMisuseLog.AddTo(Services);
+        var reference = new FakeStreamReference(new byte[50]);
+        Context.JSInterop.Setup<IJSStreamReference>("BitBlazorUI.FileInput.openReadStream", _ => true).SetResult(reference);
+
+        var component = RenderComponent<BitFileInput>();
+        var file = new BitFileInputInfo { FileId = "1", Name = "swapped.txt", Size = 3 };
+
+        var stream = await component.Instance.OpenReadStreamAsync(file);
+
+        // never an empty stream, which an app would store as an empty file
+        Assert.IsNull(stream);
+        Assert.IsTrue(reference.Disposed);
+        Assert.AreEqual(1, log.Warnings.Count(w => w.Contains("swapped.txt", StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
+    public async Task BitFileInputOpenReadStreamShouldGiveAnEmptyStreamForAnEmptyFile()
+    {
+        var log = TestMisuseLog.AddTo(Services);
+        Context.JSInterop.Setup<IJSStreamReference>("BitBlazorUI.FileInput.openReadStream", _ => true)
+                         .SetResult(new FakeStreamReference([]));
+
+        var component = RenderComponent<BitFileInput>();
+        var file = new BitFileInputInfo { FileId = "1", Name = "empty.txt", Size = 0 };
+
+        await using var stream = await component.Instance.OpenReadStreamAsync(file);
+
+        Assert.IsNotNull(stream);
+        Assert.AreEqual(-1, stream.ReadByte());
+        Assert.IsEmpty(log.Warnings);
+    }
+
+    [TestMethod]
+    public async Task BitFileInputOpenReadStreamShouldGiveNoStreamAndSaySoWhenTheBrowserCannotHandTheFileOver()
+    {
+        var log = TestMisuseLog.AddTo(Services);
+        Context.JSInterop.Setup<IJSStreamReference>("BitBlazorUI.FileInput.openReadStream", _ => true)
+                         .SetException(new JSException("The file is no longer in the selection."));
+
+        var component = RenderComponent<BitFileInput>();
+        var file = new BitFileInputInfo { FileId = "1", Name = "gone.txt", Size = 3 };
+
+        var stream = await component.Instance.OpenReadStreamAsync(file);
+
+        Assert.IsNull(stream);
+        Assert.AreEqual(1, log.Warnings.Count(w => w.Contains("gone.txt", StringComparison.Ordinal)));
+    }
+
+    // Enforces maxAllowedSize the way the runtime's own stream reference does.
+    private sealed class FakeStreamReference(byte[] bytes) : IJSStreamReference
+    {
+        public bool Disposed { get; private set; }
+
+        public Exception? OpenFailure { get; set; }
+
+        public Exception? DisposeFailure { get; set; }
+
+        public long Length => bytes.Length;
+
+        public ValueTask<Stream> OpenReadStreamAsync(long maxAllowedSize = 512000, CancellationToken cancellationToken = default)
+        {
+            if (OpenFailure is not null) return ValueTask.FromException<Stream>(OpenFailure);
+
+            if (Length > maxAllowedSize) throw new ArgumentOutOfRangeException(nameof(maxAllowedSize), "The stream is larger than allowed.");
+
+            return ValueTask.FromResult<Stream>(new MemoryStream(bytes));
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            Disposed = true;
+
+            return DisposeFailure is null ? ValueTask.CompletedTask : ValueTask.FromException(DisposeFailure);
+        }
     }
 
     [TestMethod]
@@ -2652,6 +2803,54 @@ public class BitFileInputTests : BunitTestContext
 
         Assert.IsNull(component.Instance.Files[0].Content);
         Assert.IsEmpty(Context.JSInterop.Invocations["BitBlazorUI.FileInput.readContent"]);
+    }
+
+    [TestMethod]
+    public async Task BitFileInputReadContentShouldLeaveTheContentUnreadAndSaySoWhenTheBrowserCannotHandTheFileOver()
+    {
+        var log = TestMisuseLog.AddTo(Services);
+        SetupFiles([new() { Name = "a.txt", Size = 10, FileId = "1" }]);
+        Context.JSInterop.Setup<byte[]>("BitBlazorUI.FileInput.readContent", _ => true)
+                         .SetException(new JSException("The file is no longer in the selection."));
+
+        var component = RenderComponent<BitFileInput>();
+
+        component.Find(".bit-fin-fi").Change(string.Empty);
+
+        await component.InvokeAsync(() => component.Instance.ReadContentAsync());
+
+        Assert.IsNull(component.Instance.Files[0].Content);
+        Assert.AreEqual(1, log.Warnings.Count(w => w.Contains("a.txt", StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
+    public async Task BitFileInputReadContentShouldTakeOffWhatAnEarlierReadLoadedWhenTheBrowserCannotHandTheFileOverAgain()
+    {
+        var log = TestMisuseLog.AddTo(Services);
+        SetupFiles([new() { Name = "a.txt", Size = 10, FileId = "1" }]);
+
+        var gone = false;
+        Context.JSInterop.Setup<byte[]>("BitBlazorUI.FileInput.readContent", _ => gone is false).SetResult([1, 2, 3]);
+        Context.JSInterop.Setup<byte[]>("BitBlazorUI.FileInput.readContent", _ => gone)
+                         .SetException(new JSException("The file is no longer in the selection."));
+
+        var component = RenderComponent<BitFileInput>();
+
+        component.Find(".bit-fin-fi").Change(string.Empty);
+
+        var file = component.Instance.Files[0];
+
+        await component.InvokeAsync(() => component.Instance.ReadContentAsync(file));
+
+        CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }, file.Content);
+
+        gone = true;
+
+        await component.InvokeAsync(() => component.Instance.ReadContentAsync(file));
+
+        // The bytes of the earlier read would pass for what this one read: the failed read leaves nothing behind.
+        Assert.IsNull(file.Content);
+        Assert.AreEqual(1, log.Warnings.Count(w => w.Contains("a.txt", StringComparison.Ordinal)));
     }
 
     [TestMethod]

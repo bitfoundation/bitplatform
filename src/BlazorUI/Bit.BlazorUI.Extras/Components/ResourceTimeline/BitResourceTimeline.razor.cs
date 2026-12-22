@@ -107,6 +107,7 @@ public partial class BitResourceTimeline : BitComponentBase
 
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
+    [Inject] private IServiceProvider _serviceProvider { get; set; } = default!;
 
 
 
@@ -394,28 +395,42 @@ public partial class BitResourceTimeline : BitComponentBase
 
     /// <summary>
     /// Removes allocations by id from the current set, the selection and the keyboard focus. The other selected bars are
-    /// left alone, and unknown ids are ignored. The <see cref="BitResourceTimelineConfig.Allocations"/> list is not
-    /// changed. When the engine fails to apply the batch, the timeline is reloaded as by <see cref="ReloadAsync"/>, so
-    /// neither side is left holding a part of it, and the failure is rethrown.
+    /// left alone, and unknown ids (and null ones) are ignored. The <see cref="BitResourceTimelineConfig.Allocations"/>
+    /// list is not changed. When the engine fails to apply the batch, the timeline is reloaded as by
+    /// <see cref="ReloadAsync"/>, so neither side is left holding a part of it, the failure is logged rather than thrown,
+    /// and this answers false: the reload rebuilds the bars from the Config (or the current window), so the app can remove
+    /// them from there, or call this again.
     /// </summary>
-    public async Task RemoveAllocationsAsync(IReadOnlyList<string> ids)
+    /// <returns>
+    /// <see langword="true"/> when the engine applied the batch (an empty one included); <see langword="false"/> when the
+    /// timeline is not ready, no list is given, or the engine failed to apply it.
+    /// </returns>
+    public async Task<bool> RemoveAllocationsAsync(IReadOnlyList<string> ids)
     {
-        if (IsReady() is false || ids is null || ids.Count == 0) return;
+        if (IsReady() is false || ids is null) return false;
 
+        // A null id names no allocation: skipped, as an unknown one is, rather than handed to the map (which throws on it)
+        // or to the engine.
+        var known = new List<string>(ids.Count);
         foreach (var id in ids)
         {
+            if (id is null) continue;
+
             _allocationsById.Remove(id);
+            known.Add(id);
         }
+
+        if (known.Count == 0) return true;
 
         try
         {
-            await _js.BitResourceTimelineRemoveAllocations(UniqueId, ids);
+            await _js.BitResourceTimelineRemoveAllocations(UniqueId, known);
+            return true;
         }
         catch (Exception exception) when (exception is not JSDisconnectedException)
         {
-            await ResyncAfterFailedBatchAsync();
-
-            throw;
+            await ResyncAfterFailedBatchAsync(exception, nameof(RemoveAllocationsAsync));
+            return false;
         }
     }
 
@@ -490,11 +505,18 @@ public partial class BitResourceTimeline : BitComponentBase
     /// fine. The <see cref="BitResourceTimelineConfig.Allocations"/> list is not changed - a new <see cref="Config"/> (or
     /// a <see cref="ReloadAsync"/>) replaces everything. In the windowed mode only the current window is updated. When the
     /// engine fails to apply the batch, the timeline is reloaded as by <see cref="ReloadAsync"/>, so neither side is left
-    /// holding a part of it, and the failure is rethrown.
+    /// holding a part of it, the failure is logged rather than thrown, and this answers false. The reload rebuilds the bars
+    /// from the Config (or the current window), so an allocation of the batch that is not there is no longer shown: add it
+    /// to the Config, or call this again.
     /// </summary>
-    public async Task UpsertAllocationsAsync(IReadOnlyList<BitResourceTimelineAllocation> allocations)
+    /// <returns>
+    /// <see langword="true"/> when the engine applied the batch (an empty one included); <see langword="false"/> when the
+    /// timeline is not ready, no list is given, or the engine failed to apply it.
+    /// </returns>
+    public async Task<bool> UpsertAllocationsAsync(IReadOnlyList<BitResourceTimelineAllocation> allocations)
     {
-        if (IsReady() is false || allocations is null || allocations.Count == 0) return;
+        if (IsReady() is false || allocations is null) return false;
+        if (allocations.Count == 0) return true;
 
         foreach (var allocation in allocations)
         {
@@ -507,12 +529,12 @@ public partial class BitResourceTimeline : BitComponentBase
         try
         {
             await _js.BitResourceTimelineUpsertAllocations(UniqueId, allocations);
+            return true;
         }
         catch (Exception exception) when (exception is not JSDisconnectedException)
         {
-            await ResyncAfterFailedBatchAsync();
-
-            throw;
+            await ResyncAfterFailedBatchAsync(exception, nameof(UpsertAllocationsAsync));
+            return false;
         }
     }
 
@@ -1083,10 +1105,16 @@ public partial class BitResourceTimeline : BitComponentBase
     // Brings the engine and the allocations the ids resolve to back in step after an upsert or a removal it failed to
     // apply: the engine may have taken a part of the batch, and the map has taken all of it, so the data is loaded again
     // from where the app keeps it (the Config, or the current window) rather than either side being guessed back. The
-    // failure of the batch is what its caller is told about, so one of this reload is not thrown over it.
-    private async Task ResyncAfterFailedBatchAsync()
+    // caller of a batch is told through the false its method answers (a window the engine asked for has no caller), so a
+    // failure of this reload is not thrown over it either.
+    private async Task ResyncAfterFailedBatchAsync(Exception failure, string member)
     {
         if (IsDisposing) return;
+
+        // The failure of the component's own engine is not thrown at the caller (see "A component never throws" in
+        // src/BlazorUI/CLAUDE.md): the reload below is the recovery, and the developer is told what went wrong.
+        BitDiagnostics.ReportMisuse(_serviceProvider, typeof(BitResourceTimeline),
+            $"{member}: the engine failed to apply the allocations ({failure.Message}); the timeline is reloaded.");
 
         try
         {
@@ -1113,7 +1141,7 @@ public partial class BitResourceTimeline : BitComponentBase
     // (LoadAllocationsAsync documents that its calls can overlap), and only the applies are serialized. When the engine
     // fails to apply the window, the map has taken it all the same, so the timeline is reloaded as after a failed batch -
     // once the gate of the applies is released, since the reload applies an initial window of its own - and the failure
-    // is rethrown.
+    // is logged rather than thrown back into the engine's callback.
     private async Task FetchAndApplyWindowAsync(long session, long requestId, long startMs, long endMs)
     {
         var allocations = await FetchWindowAsync(session, requestId, startMs, endMs);
@@ -1126,9 +1154,7 @@ public partial class BitResourceTimeline : BitComponentBase
         }
         catch (Exception exception) when (exception is not JSDisconnectedException)
         {
-            await ResyncAfterFailedBatchAsync();
-
-            throw;
+            await ResyncAfterFailedBatchAsync(exception, nameof(LoadAllocationsAsync));
         }
     }
 

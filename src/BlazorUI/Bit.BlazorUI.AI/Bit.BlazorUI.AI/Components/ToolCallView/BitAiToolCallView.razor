@@ -1,11 +1,19 @@
 ﻿@namespace Bit.BlazorUI
 @inherits BitAiComponentBase
 
+@{ JoinFrame(); }
+
+@* Without a call there is nothing to show: the component renders nothing rather than throw (see "A component
+   never throws" in src/BlazorUI/CLAUDE.md). *@
+@if (Call is null)
+{
+    return;
+}
+
 @{
-    JoinFrame();
     @* The status of the call moves on between renders (it streams in from the transport), so the root classes and
        the expansion it drives are brought up to date with it here, before anything below reads them. *@
-    SyncState();
+    SyncState(Call);
 }
 
 @* A call the options hide (BitAiUiOptions.ToolCallDisplay) leaves no element behind, so it takes no room among the

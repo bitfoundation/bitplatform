@@ -288,6 +288,21 @@ the rest, never grouped by kind. Each parameter's doc comment and attributes sta
 `BitParameterOrderContractTests` fails on a run out of order, in a component or in a demo page, and names the two
 parameters to swap.
 
+## Never `[EditorRequired]`
+
+**`[EditorRequired]` is prohibited in this repo**, on every parameter of every component: the packages, the demo app,
+the tests, the E2E hosts and the samples alike, public and internal (`_Bit*`) components the same.
+
+- **No parameter is required.** A component works with any of its parameters left out, the way an HTML element works
+  with any of its attributes left out. A parameter without which there is nothing to show makes the component render
+  nothing (or its empty state), never a warning in the app's build (`RZ2012`, which fails an app that treats warnings
+  as errors) and never an exception (see [A component never throws](#a-component-never-throws)).
+- **Declare the property nullable or give it a default**, and handle the missing value where it is read - never
+  `= default!` to silence the compiler about a value that can still be missing.
+- **What a parameter needs to be useful goes into its doc comment** (`An iframe needs one to be accessible`), not into
+  an attribute.
+- **Never test for it.** No test asserts that a parameter carries `[EditorRequired]`, and none should start to.
+
 ## Every component has a root class of its own
 
 A component's `RootElementClass` (`bit-xxx`) is also the prefix of every class it renders and styles (`bit-xxx-*`)
@@ -299,7 +314,7 @@ BitNavPanel, which widened and shifted the panel's content.
 - **A new root is unique across every package** - core, Extras, AI and Legacy alike. Check it before using it: grep
   the packages for `bit-xxx` followed by `-`, `"`, a space or the end of the class, and for a
   `RootElementClass => "bit-xxx"`. A component written in markup rather than through `RootElementClass`
-  (`BitLoading`'s shell, `BitErrorBoundary`, the legacy data grid) follows the same rule, and is listed in the
+  (the loaders' `_BitLoading` shell, `BitErrorBoundary`, the legacy data grid) follows the same rule, and is listed in the
   contract test's `_markupRoots`.
 - **A Legacy twin is no exception.** It ships beside the component it predates, so it takes a prefix of its own
   (`bit-mel`, `bit-mvl`, `bit-rel`), never the other one's root behind a marker class that scopes its rules: the
@@ -345,12 +360,44 @@ components' markup, defaults and accessibility behaviour as well.
   `skeleton-background` / `-color`) in the stylesheet's header, and both in the demo page's
   `componentSubClasses` and `componentCssVariables` tables, which `BitComponentCssVariablesContractTests`
   pins to the stylesheet.
-- **Not covered**: a family's own internal shell (`BitLoading`, which every `Bit*Loading` renders its
+- **Not covered**: a family's own internal shell (`_BitLoading`, which every `Bit*Loading` renders its
   drawing into), plumbing that is not a visual component (`BitCascadingValueProvider`), and a service
   whose job is to render the component it serves (`BitModalService` opening a `BitModal`).
 - **`Bit.BlazorUI.Extras` is the composition layer**: its components are built out of core ones (BitMessageBox
   renders a BitTextField), which is exactly what keeps the core ones from having to be. `Bit.BlazorUI.AI` is one
   too (BitAiChat's actions are BitButtons), over the core package only - it never references Extras.
+
+## A component never throws
+
+**BlazorUI is an exception-free package.** Its components behave like the HTML elements they stand beside: an
+`<input>` given a `type` it does not know, a `<select>` with no options or an `<img>` with no `src` still renders
+something and never takes the page down. An exception thrown out of a component's lifecycle or render breaks the
+whole circuit on Blazor Server and the whole app on WebAssembly - the app's own error UI is all the user sees - so a
+component of this library never throws one of its own, whatever it is given. The rule holds for every package
+(core, Extras, AI) and for internal `_Bit*` components too.
+
+- **Bad or missing input renders something, or nothing.** A missing parameter, a value of the wrong type, an
+  unsupported `TValue`, a template that names an item no longer there, a parent or cascading value that is not
+  there (an internal component written on its own, an input outside the `EditForm` it expects): render the
+  component's empty state, a sensible fallback, or no markup at all - never an exception, in
+  `SetParametersAsync`, `OnInitialized{Async}`, `OnParametersSet{Async}`, `OnAfterRender{Async}`, the render
+  itself, an event handler, a `[JSInvokable]` callback or `Dispose{Async}`.
+- **Validate where the value is read, not by throwing at the door.** Fall back to the default for a value out of
+  range, skip the item that cannot be read, treat a null collection as an empty one - and keep the rest of the
+  component working.
+- **A public method of a component is a no-op on input it cannot use** (a null item, a disposed component, an index
+  past the end) and returns what says so (`false`, `null`, an empty result), never an `ArgumentException`.
+- **Tell the developer through the logger, not through an exception.** When the misuse is worth reporting, call
+  `BitDiagnostics.ReportMisuse` (an `[Inject] private IServiceProvider` passed in) once, naming the component and
+  what to do instead. It logs one warning through the app's `ILoggerFactory`, resolved optionally - an app without
+  logging still works - so the app's logging setup decides where it shows: the browser console in a development
+  WebAssembly app, the server log on Blazor Server. Report once per misuse, never on every render.
+- **What is not covered.** An exception the app's own code throws (its `OnClick`, its `ItemsProvider`, its
+  `OnChange`) is the app's, and may be let through as it is; cancellation (`OperationCanceledException` from a token
+  the component was handed, `ThrowIfCancellationRequested` inside the component's own async work it catches); the
+  overrides a base type forces (`Stream.Write` on a read-only stream); and plain C# APIs that are not components or
+  their members (services, theme utilities, `BitCascadingValue`'s constructors) - those validate their arguments the
+  .NET way. A test that wants a component to throw is a test to rewrite: assert on what it renders instead.
 
 ## The AI packages
 

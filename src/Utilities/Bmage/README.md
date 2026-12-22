@@ -25,8 +25,9 @@ That runs in the browser. The original file never leaves it, the phone's rotatio
 stripped, and the result is a WebP that fits the size budget you asked for.
 
 > Targets **.NET 10 and 11** · Everything works on **Blazor WebAssembly** and **Interactive Auto** once interactive.
-> **Interactive Server** works too: images are decoded and encoded on the server, while AVIF exports and editor previews
-> cross the circuit. So does **Blazor Hybrid** (MAUI, WPF, Windows Forms), the same way but inside the app.
+> **Interactive Server** works too: images are decoded and encoded on the server, while the pixels of AVIF exports, of
+> photos that need colour management, of files the managed decoder rejects (such as one over `Limits.MaxPixels`) and of
+> editor previews cross the circuit. So does **Blazor Hybrid** (MAUI, WPF, Windows Forms), the same way but inside the app.
 > Prerendering, ASP.NET Core and console hosts get the headless API with the managed codecs.
 
 Bmage's documentation website lives in [`Demo`](https://github.com/bitfoundation/bitplatform/tree/develop/src/Utilities/Bmage/Demo/) - run the
@@ -228,7 +229,7 @@ median filter 8.5×. In the browser, decoding and encoding run in Web Workers, o
 | Blazor WebAssembly | Everything |
 | Blazor Web App, Interactive WebAssembly | Everything |
 | Blazor Web App, Interactive Auto | Everything once interactive |
-| Blazor Web App, Interactive Server | Everything; images are coded on the server, AVIF exports and editor previews cross the circuit; see [docs/browser-support.md](https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bmage/docs/browser-support.md) |
+| Blazor Web App, Interactive Server | Everything; images are coded on the server; the pixels of AVIF exports, colour-managed photos, files the managed decoder rejects and editor previews cross the circuit; see [docs/browser-support.md](https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bmage/docs/browser-support.md) |
 | Blazor Hybrid (MAUI, WPF, Windows Forms) | Everything; as Interactive Server, but .NET runs in the app and reaches the WebView without a network; saving a file on Android and iOS is the app's job; see [docs/browser-support.md](https://github.com/bitfoundation/bitplatform/blob/develop/src/Utilities/Bmage/docs/browser-support.md#blazor-hybrid-maui-wpf-windows-forms) |
 | Prerendering | Managed codecs only, and capability detection reports `Prerendering`; call browser features from `OnAfterRenderAsync` |
 | ASP.NET Core, console, worker | Headless API with the managed codecs, no browser involved; `Bit.Bmage` alone, without Blazor |

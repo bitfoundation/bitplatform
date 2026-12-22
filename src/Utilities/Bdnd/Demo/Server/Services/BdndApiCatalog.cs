@@ -109,7 +109,6 @@ public static class BdndApiCatalog
                 builder.Append($"- **{member.Name}**{member.Signature}");
                 if (member.Type is not null) builder.Append($" : `{member.Type}`");
                 if (member.Default is not null) builder.Append($" = `{member.Default}`");
-                if (member.Required) builder.Append(" **(required)**");
                 if (member.Summary is not null) builder.Append($" - {member.Summary}");
                 builder.AppendLine();
 
@@ -246,7 +245,6 @@ public static class BdndApiCatalog
                 Kind = isParameter ? "Parameter" : "Property",
                 Type = FriendlyName(property.PropertyType),
                 Default = DefaultValueOf(property, instance, twin),
-                Required = property.IsDefined(typeof(EditorRequiredAttribute), inherit: true),
                 Summary = Documentation(property, BdndXmlDocs.GetSummary),
                 Remarks = Documentation(property, BdndXmlDocs.GetRemarks)
             };
@@ -283,6 +281,8 @@ public static class BdndApiCatalog
             if (method.IsSpecialName) continue;                                     // property/event accessors and operators
             if (method.Name.Contains('<', StringComparison.Ordinal)) continue;
             if (method.DeclaringType == typeof(object)) continue;
+            // SetParametersAsync and the other members a component overrides are the framework's, documented there.
+            if (method.GetBaseDefinition().DeclaringType?.Assembly == typeof(ComponentBase).Assembly) continue;
             // What the compiler writes for a record - Equals, GetHashCode, ToString, Deconstruct - is the
             // same on every record and documented nowhere; listing it on each of the library's many records
             // would bury the members someone wrote on purpose.

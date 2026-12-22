@@ -182,7 +182,7 @@ private async Task LoadReport()
     <div class=""content"">Try to scroll the page.</div>
 </BitOverlay>
 
-<div class=""scroller"">
+<div class=""scroller"" tabindex=""0"" role=""region"" aria-label=""Scrolling box"">
     <BitOverlay @bind-IsOpen=""boxScrollIsOpen""
                 Position=""BitPosition.Center""
                 ScrollerSelector="".scroller""

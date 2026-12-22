@@ -1792,10 +1792,11 @@ public partial class BitSortable<TItem> : BitComponentBase, IBitSortableZone
     /// <paramref name="newIndex"/>.
     /// </summary>
     /// <returns><c>true</c> when the item moved; <c>false</c> when there is no such list, the item is not in this
-    /// list, the index is out of range, a drag is in progress, or a rule refused the move.</returns>
+    /// list, the index is out of range, a drag is in progress, or a rule refused the move (a null
+    /// <paramref name="listId"/> names no list).</returns>
     public Task<bool> MoveToAsync(TItem item, string listId, int newIndex)
     {
-        ArgumentNullException.ThrowIfNull(listId);
+        if (listId is null) return Task.FromResult(false);
         var target = Service.Zones.FirstOrDefault(zone => string.Equals(zone.Id, listId, StringComparison.Ordinal));
         return target is null ? Task.FromResult(false) : MoveCoreAsync(item, target, newIndex);
     }

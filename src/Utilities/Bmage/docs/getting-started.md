@@ -38,7 +38,8 @@ var processor = await ProcessorFactory.GetAsync();
 ```
 
 `AddBitBmageHeadlessServices` has no such constraint and does register `BmageImageProcessor` directly, because the managed
-codecs need no probing. That is the one difference in the service graph between the two registrations.
+codecs need no probing. It registers no `BmageImageLoader`, `BmageImageExporter` or `BmageImageProcessorFactory`, which need a
+browser.
 
 With options:
 
@@ -155,7 +156,7 @@ trade-offs.
 
     private async Task OnChange(InputFileChangeEventArgs e)
     {
-        // Decode with the browser's codecs, honouring the phone's EXIF rotation.
+        // Decode, honouring the phone's EXIF rotation. In WebAssembly the browser's codecs do it.
         using var image = await Loader.LoadAsync(e.File);
 
         // Process on the decoded pixels.
@@ -215,7 +216,7 @@ The editor needs a height. It fills its container, and a container with no heigh
 ## Without a browser
 
 The same engine runs on a server or in a console application with no JavaScript at all. Only the managed codecs are
-available there: PNG, JPEG, BMP, GIF, WebP and AVIF for decoding, PNG, JPEG, BMP and WebP for encoding.
+available there: PNG, JPEG, BMP, GIF, WebP, AVIF and ICO for decoding, PNG, JPEG, BMP, GIF, WebP and ICO for encoding.
 
 ```csharp
 using Bit.Bmage;
@@ -229,14 +230,27 @@ app.MapPost("/upload", async (IFormFile file, BmageImageProcessor processor) =>
     using var buffer = new MemoryStream();
     await file.OpenReadStream().CopyToAsync(buffer);
 
-    var thumbnail = await processor.ProcessAsync(
-        buffer.ToArray(),
-        BmageImagePipeline.Create().AutoOrient().MaxSize(400, 400),
-        new BmageImageExportOptions { Format = BmageImageFormat.Jpeg, Quality = 0.8 });
+    try
+    {
+        var thumbnail = await processor.ProcessAsync(
+            buffer.ToArray(),
+            BmageImagePipeline.Create().AutoOrient().MaxSize(400, 400),
+            new BmageImageExportOptions { Format = BmageImageFormat.Jpeg, Quality = 0.8 });
 
-    return Results.File(thumbnail.Data, thumbnail.MimeType);
-});
+        return Results.File(thumbnail.Data, thumbnail.MimeType);
+    }
+    catch (Exception ex) when (ex is BmageImageDecodeException or BmageImageLimitExceededException)
+    {
+        return Results.BadRequest("That image could not be processed.");
+    }
+}).DisableAntiforgery();
 ```
+
+An endpoint that takes an `IFormFile` expects an antiforgery token, and most hosts answer with an error without one.
+`DisableAntiforgery()` is right for an API whose callers do not authenticate with cookies. Where they do, leave it out,
+call `app.UseAntiforgery()` and have the client send the token.
+
+[headless.md](headless.md) has the complete endpoint, with its size checks.
 
 ## When things run
 

@@ -20,4 +20,6 @@ internal readonly record struct BlazorParameter(
     // Whether the class sees the internal TakeParametersDictionary of BitComponentBase, and so hands its leftovers on
     // through ParametersCache rather than through a view built from them.
     bool TakesParametersDictionary,
-    bool IsCascadedParams);
+    bool IsCascadedParams,
+    string? CascadedParamsTypeName = null,
+    string? CascadedParamsName = null);

@@ -8,9 +8,9 @@ namespace Bit.BlazorUI;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public partial class _BitFcWeekView
 {
-    [CascadingParameter] public BitFullCalendarState State { get; set; } = default!;
-    [CascadingParameter] public BitFullCalendarStrings Strings { get; set; } = default!;
-    [CascadingParameter] internal BitFullCalendarChangeNotifier Notifier { get; set; } = default!;
+    [CascadingParameter] public BitFullCalendarState? State { get; set; }
+    [CascadingParameter] public BitFullCalendarStrings? Strings { get; set; }
+    [CascadingParameter] internal BitFullCalendarChangeNotifier? Notifier { get; set; }
     [CascadingParameter(Name = "OnAddClick")] public EventCallback<BitFullCalendarEvent?> OnAddClick { get; set; }
     [CascadingParameter(Name = "OnEventClick")] public EventCallback<BitFullCalendarEvent> OnEventClick { get; set; }
     [Parameter] public RenderFragment<BitFullCalendarEvent>? EventTemplate { get; set; }
@@ -34,7 +34,7 @@ public partial class _BitFcWeekView
     // The hour slots exist only as add/drop targets, so a read-only grid must not expose hundreds
     // of focusable no-op buttons to keyboard and assistive-technology users. A null attribute value
     // is omitted from the rendered markup.
-    private string? _slotRole => State.CanAdd is false ? null : "button";
+    private string? _slotRole => State?.CanAdd is true ? "button" : null;
 
     // Roving tabindex: the grid is a single tab stop, and the arrow keys move both the tabbable slot
     // and the focus. Without it a week would put hundreds of stops in the tab order - seven days
@@ -98,7 +98,8 @@ public partial class _BitFcWeekView
 
     /// <summary>True when the column at <paramref name="dayIndex"/> is inside the allowed date window.</summary>
     private bool IsColumnInRange(int dayIndex)
-        => dayIndex >= 0
+        => State is not null
+           && dayIndex >= 0
            && dayIndex < _weekDays.Length
            && State.IsDateInAllowedRange(_weekDays[dayIndex]);
 
@@ -112,7 +113,7 @@ public partial class _BitFcWeekView
         {
             for (var i = 0; i < _weekDays.Length; i++)
             {
-                if (State.IsDateInAllowedRange(_weekDays[i]))
+                if (State?.IsDateInAllowedRange(_weekDays[i]) is true)
                     return i;
             }
             return 0;
@@ -126,7 +127,8 @@ public partial class _BitFcWeekView
     /// with no tab stop at all.
     /// </summary>
     private bool IsSlotInGrid((int DayIndex, int Hour, int Minute) slot)
-        => IsColumnInRange(slot.DayIndex)
+        => State is not null
+           && IsColumnInRange(slot.DayIndex)
            && slot.Hour >= State.VisibleStartHour
            && slot.Hour < State.VisibleEndHour
            && Array.IndexOf(State.SlotMinutes, slot.Minute) >= 0;
@@ -134,13 +136,13 @@ public partial class _BitFcWeekView
     private (int DayIndex, int Hour, int Minute) RovingSlot =>
         _focusedSlot is { } slot && IsSlotInGrid(slot)
             ? slot
-            : (FirstInteractiveColumn, State.VisibleStartHour, State.SlotMinutes[0]);
+            : State is null ? default : (FirstInteractiveColumn, State.VisibleStartHour, State.SlotMinutes[0]);
 
     private string? SlotTabIndex(int dayIndex, int hour, int minute)
     {
         // A read-only grid exposes no add affordance at all, and a column the calendar may not
         // navigate to accepts nothing, so neither carries a tab stop.
-        if (State.CanAdd is false || IsColumnInRange(dayIndex) is false)
+        if (State is null || State.CanAdd is false || IsColumnInRange(dayIndex) is false)
             return null;
 
         return RovingSlot == (dayIndex, hour, minute) ? "0" : "-1";
@@ -151,7 +153,8 @@ public partial class _BitFcWeekView
     /// at a glance. Off unless the consumer asked for it.
     /// </summary>
     private string? OffHoursClass(DateTime day, int hour, int minute)
-        => State.HighlightBusinessHours
+        => State is not null
+           && State.HighlightBusinessHours
            && State.IsBusinessTime(day.Date.AddHours(hour).AddMinutes(minute)) is false
             ? "bit-bfc-slot-off"
             : null;
@@ -162,7 +165,7 @@ public partial class _BitFcWeekView
     /// </summary>
     private void GoToDayView(DateTime day)
     {
-        if (State.IsDateInAllowedRange(day) is false)
+        if (State is null || State.IsDateInAllowedRange(day) is false)
             return;
 
         State.SetSelectedDate(day);
@@ -177,6 +180,9 @@ public partial class _BitFcWeekView
     /// </summary>
     private void MoveRovingSlot(int dayDelta, int slotDelta)
     {
+        if (State is null)
+            return;
+
         var slots = State.SlotMinutes;
         var (dayIndex, hour, minute) = RovingSlot;
 
@@ -221,6 +227,9 @@ public partial class _BitFcWeekView
 
     private int SlotIndex(int hour, int minute)
     {
+        if (State is null)
+            return 0;
+
         var slots = State.SlotMinutes;
         var minuteIndex = Array.IndexOf(slots, minute);
         if (minuteIndex < 0) minuteIndex = 0;
@@ -229,13 +238,16 @@ public partial class _BitFcWeekView
 
     private (int Hour, int Minute) SlotAt(int index)
     {
+        if (State is null)
+            return default;
+
         var slots = State.SlotMinutes;
         var total = State.VisibleHourCount * slots.Length;
         index = Math.Clamp(index, 0, Math.Max(0, total - 1));
         return (State.VisibleStartHour + (index / slots.Length), slots[index % slots.Length]);
     }
 
-    private bool CanSelectRange => State.CanAdd && State.AllowRangeSelection;
+    private bool CanSelectRange => State is not null && State.CanAdd && State.AllowRangeSelection;
 
     private bool IsSlotSelected(int dayIndex, int hour, int minute)
     {
@@ -266,7 +278,7 @@ public partial class _BitFcWeekView
 
     private async Task OnSlotMouseUpAsync(int dayIndex, DateTime day, int hour, int minute)
     {
-        if (_selectionAnchor is not { } anchor || _selectionDayIndex != dayIndex)
+        if (State is null || _selectionAnchor is not { } anchor || _selectionDayIndex != dayIndex)
         {
             CancelRangeSelection();
             return;
@@ -294,7 +306,7 @@ public partial class _BitFcWeekView
 
     private async Task OpenAddForRangeAsync(DateTime day, int hour, int minute, int durationMinutes)
     {
-        if (State.CanAdd is false || State.IsDateInAllowedRange(day) is false)
+        if (State is null || State.CanAdd is false || State.IsDateInAllowedRange(day) is false)
             return;
 
         State.SetSelectedDate(day);
@@ -329,7 +341,7 @@ public partial class _BitFcWeekView
         // The slot is purely an add affordance, so a read-only grid leaves it inert - including the
         // date selection, which the user can still perform from the header and the mini calendar.
         // A day outside the allowed window is inert for the same reason.
-        if (State.CanAdd is false || State.IsDateInAllowedRange(day) is false)
+        if (State is null || State.CanAdd is false || State.IsDateInAllowedRange(day) is false)
             return;
 
         State.SetSelectedDate(day);
@@ -351,6 +363,9 @@ public partial class _BitFcWeekView
 
     private async Task OnHourKeyDownAsync(KeyboardEventArgs e, int dayIndex, DateTime day, int hour, int minute = 0)
     {
+        if (State is null)
+            return;
+
         // The slot the key came from is the one the roving tabindex should sit on, whatever the
         // previous arrow keys had selected.
         switch (e.Key)
@@ -404,7 +419,7 @@ public partial class _BitFcWeekView
     private string? HourSlotAriaLabel(DateTime day, int hour, int minute = 0)
     {
         // The slot is inert in read-only mode, so it carries no label to announce.
-        if (State.CanAdd is false)
+        if (State is null || Strings is null || State.CanAdd is false)
             return null;
 
         var start = day.Date.AddHours(hour).AddMinutes(minute);
@@ -418,6 +433,9 @@ public partial class _BitFcWeekView
         _dragHour = null;
         _dragMinute = null;
 
+        if (State is null || Notifier is null)
+            return;
+
         if (State.IsDateInAllowedRange(day) is false)
         {
             State.EndDrag();
@@ -430,7 +448,7 @@ public partial class _BitFcWeekView
 
     private void OnDragEnterSlot(DateTime day, int hour, int minute)
     {
-        if (!State.IsDragging)
+        if (State is null || !State.IsDragging)
             return;
 
         _dragDate = day.Date;
@@ -440,7 +458,7 @@ public partial class _BitFcWeekView
 
     private string GetWeekDropClass(DateTime day, int hour, int minute)
     {
-        if (!State.IsDragging)
+        if (State is null || !State.IsDragging)
             return string.Empty;
 
         // The first slot of an hour keeps the "hour" highlight; every later slot uses the plain one.
@@ -449,11 +467,15 @@ public partial class _BitFcWeekView
             : string.Empty;
     }
 
-    private string BuildTimeGridScrollSignature() =>
+    private string? BuildTimeGridScrollSignature() => State is null ? null :
         FormattableString.Invariant($"{State.SelectedDate:yyyy-MM-dd}|{State.StartOfDayHour}|{State.VisibleStartHour}|{State.VisibleEndHour}");
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        // Without the calendar's state nothing was rendered to focus or scroll.
+        if (State is null)
+            return;
+
         // The arrow keys only moved the tabbable slot; the focus has to follow it here, once the
         // new tabindex has actually been rendered.
         if (_pendingSlotFocus)

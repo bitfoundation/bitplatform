@@ -140,12 +140,12 @@ private readonly BitLabelParams[] labelParams =
     }
 
     .custom-optional {
-        color: mediumseagreen;
+        color: #27764a;
         font-style: italic;
     }
 </style>
 
-<BitLabel Style=""color: dodgerblue; font-weight: bold"">I'm a Label with Style</BitLabel>
+<BitLabel Style=""color: #0067cb; font-weight: bold"">I'm a Label with Style</BitLabel>
 <BitLabel Class=""custom-class"">I'm a Label with Class</BitLabel>
 
 <BitLabel Required Styles=""@(new() { Root = ""font-style: italic"", RequiredIndicator = ""color: blueviolet; font-size: 1rem"" })"">

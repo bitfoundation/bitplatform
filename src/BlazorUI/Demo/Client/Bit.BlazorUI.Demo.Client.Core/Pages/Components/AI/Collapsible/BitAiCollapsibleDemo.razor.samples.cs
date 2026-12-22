@@ -108,7 +108,7 @@ private readonly BitAiCollapsibleParams[] collapsibleParams =
 </BitAiCollapsible>
 
 <BitAiCollapsible Title=""Styles""
-                  Styles=""@(new() { Accordion = new() { Header = ""background-color: tomato; color: white;"",
+                  Styles=""@(new() { Accordion = new() { Header = ""background-color: #b33a1a; color: white;"",
                                                         Content = ""font-style: italic;"" } })"">
     The header and the content are styled apart.
 </BitAiCollapsible>
@@ -118,7 +118,7 @@ private readonly BitAiCollapsibleParams[] collapsibleParams =
     The root and the header carry classes of their own.
 </BitAiCollapsible>
 
-<div style=""--bit-Accordion-radius: 1rem; --bit-Accordion-border-color: mediumseagreen; --bit-Accordion-title-color: mediumseagreen;"">
+<div style=""--bit-Accordion-radius: 1rem; --bit-Accordion-border-color: mediumseagreen; --bit-Accordion-title-color: #27764a;"">
     <BitAiCollapsible Title=""Restyled by the --bit-Accordion-* variables of its container"">
         The variables inherit, so one container restyles every panel inside it.
     </BitAiCollapsible>

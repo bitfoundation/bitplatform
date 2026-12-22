@@ -88,7 +88,6 @@ public static class McpResources
                 builder.Append($"- **{member.Name}**{member.Signature}");
                 if (member.Type is not null) builder.Append($" : `{member.Type}`");
                 if (member.Default is not null) builder.Append($" = `{member.Default}`");
-                if (member.Required) builder.Append(" **(required)**");
                 if (member.Summary is not null) builder.Append($" - {member.Summary}");
                 builder.AppendLine();
             }

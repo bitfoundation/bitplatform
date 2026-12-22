@@ -416,7 +416,7 @@ private bool noWrap = true;";
                FloatAbsolute
                FloatPosition=""floatPosition""
                FloatOffset=""@floatOffset"" />
-    <div class=""float-container-content"">
+    <div class=""float-container-content"" tabindex=""0"" role=""region"" aria-label=""Scrolling story"">
         Every story starts with a blank canvas, a quiet space waiting to be filled with ideas, emotions, and dreams.
         ...
     </div>
@@ -642,8 +642,8 @@ private readonly BitButtonParams[] buttonParams =
 
 <BitButton Loading=""stylesLoading"" LoadingLabel=""Wait..."" OnClick=""LoadingStylesClick"" Styles=""@(new()
            {
-               Root = ""background-color: peachpuff; border-color: peachpuff; min-width: 6rem;"",
-               LoadingLabel = ""color: tomato; font-weight: bold;"",
+               Root = ""color: saddlebrown; background-color: peachpuff; border-color: peachpuff; min-width: 6rem;"",
+               LoadingLabel = ""color: #b33a1a; font-weight: bold;"",
                Spinner = ""border-color: tomato; border-top-color: goldenrod;""
            })"">
     Click me
@@ -733,7 +733,7 @@ private async Task LoadingClassesClick()
     }
 
     .custom-root {
-        color: aqua;
+        color: #007373;
         min-width: 7.2rem;
         font-weight: bold;
         border-radius: 1rem;
@@ -772,7 +772,7 @@ private async Task LoadingClassesClick()
     دکمه با آیکن
 </BitButton>
 
-<BitButton Loading Dir=""BitDir.Rtl"" LoadingLabel=""در حال بارگذاری"" Variant=""BitVariant.Fill"" />
-<BitButton Loading Dir=""BitDir.Rtl"" LoadingLabel=""در حال بارگذاری"" Variant=""BitVariant.Outline"" />
-<BitButton Loading Dir=""BitDir.Rtl"" LoadingLabel=""در حال بارگذاری"" Variant=""BitVariant.Text"" />";
+<BitButton Loading Dir=""BitDir.Rtl"" LoadingLabel=""در حال بارگذاری"" Variant=""BitVariant.Fill"">ذخیره</BitButton>
+<BitButton Loading Dir=""BitDir.Rtl"" LoadingLabel=""در حال بارگذاری"" Variant=""BitVariant.Outline"">ذخیره</BitButton>
+<BitButton Loading Dir=""BitDir.Rtl"" LoadingLabel=""در حال بارگذاری"" Variant=""BitVariant.Text"">ذخیره</BitButton>";
 }
