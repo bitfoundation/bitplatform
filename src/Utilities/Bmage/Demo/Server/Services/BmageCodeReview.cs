@@ -8,7 +8,7 @@ namespace Bit.Bmage.Demo.Server.Services;
 /// quietly produce the wrong file.
 /// <para>
 /// Image code goes wrong in ways no compiler sees. A capability probe in <c>OnInitializedAsync</c>
-/// compiles, runs during prerendering, and concludes that no browser can write WebP. An
+/// compiles, runs during prerendering, and concludes that no browser can write AVIF. An
 /// <c>BmageImageBuffer</c> nobody disposes is 48 MB of pooled memory that stays rented until the
 /// collector gets round to it - on a phone, the tab dies first. <c>BmageMetadataPolicy.Preserve</c>
 /// publishes the user's home address in the GPS block. <c>@inject BmageImageProcessor</c> in a browser
@@ -54,7 +54,7 @@ public static partial class BmageCodeReview
         new() { Id = "blazor-package-missing", Severity = "Error", Source = "getting-started",
                 Catches = "A browser project that references Bit.Bmage alone: AddBitBmageServices, BmageImageLoader, BmageImageExporter and BmageEditor ship in Bit.Bmage.Blazor." },
         new() { Id = "aot-not-enabled", Severity = "Warning", Source = "performance",
-                Catches = "A Blazor WebAssembly project using Bmage without RunAOTCompilation: pixel loops run 10 to 35 times slower." },
+                Catches = "A Blazor WebAssembly project using Bmage without RunAOTCompilation: pixel loops run 4 to 12 times slower." },
         new() { Id = "format-without-capability-check", Severity = "Warning", Source = "formats",
                 Catches = "Exporting AVIF in a browser with no capability check or fallback: most browsers cannot write it and throw BmageImageCapabilityException." },
         new() { Id = "browser-format-on-server", Severity = "Error", Source = "headless",
@@ -589,8 +589,8 @@ public static partial class BmageCodeReview
             Rule = "aot-not-enabled",
             Line = disabled.Success ? LineOf(text, disabled.Index) : Array.FindIndex(lines, line => line.Contains("Sdk=", StringComparison.Ordinal)) + 1,
             Message = "This browser project uses Bmage and does not compile ahead of time. Every pixel loop in Bmage is C#, and on " +
-                      "Blazor's IL interpreter it runs 10 to 35 times slower than compiled code (a 1920x1080 Lanczos resize: " +
-                      "505 ms interpreted, 56 ms with AOT).",
+                      "Blazor's IL interpreter it runs 4 to 12 times slower than compiled code (a 1920x1080 Lanczos resize to 1280: " +
+                      "105 ms interpreted, 23 ms with AOT).",
             Fix = "<RunAOTCompilation>true</RunAOTCompilation> in this project (needs `dotnet workload install wasm-tools`; only " +
                   "applies to dotnet publish). To keep `dotnet build -c Release` working without the workload, condition it on " +
                   "publishing as the Bmage demo's client project does."
@@ -686,8 +686,8 @@ public static partial class BmageCodeReview
                 Rule = "autoorient-off-without-rotation",
                 Line = i + 1,
                 Message = "With AutoOrient = false the pixels stay as the camera stored them, and only the EXIF tag says how to turn " +
-                          "them. Every metadata policy resets that tag on export (and Remove, the default, drops it), so a phone " +
-                          "photo is saved sideways with nothing left to correct it.",
+                          "them. Remove, the default metadata policy, drops that tag on export, so a phone photo is saved sideways " +
+                          "with nothing left to correct it; StripSensitive and Preserve keep it, and leave the turning to every viewer.",
                 Fix = "Leave BmageDecodeOptions.AutoOrient on, or add .AutoOrient() as the first step of the pipeline before exporting."
             });
 

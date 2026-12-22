@@ -17,7 +17,8 @@
 Everything works, because JavaScript interop works over the circuit. What changes is where the bytes travel. PNG, JPEG,
 BMP, GIF, WebP and ICO are decoded and encoded on the server by the managed codecs, and AVIF decoded, so only the file
 crosses the circuit. Encoding AVIF needs the browser, and so does decoding a photo whose colours need colour management
-(a non-sRGB colour profile, or a wide gamut or HDR AVIF): its pixels are streamed between the browser and the server,
+(a non-sRGB colour profile, or a wide gamut or HDR AVIF), or a file the managed decoder rejects, such as one over
+`Limits.MaxPixels`, which the browser scales down to it: the pixels are streamed between the browser and the server,
 which for a 4000 × 3000 photo is 48 MB. The editor's preview also has to be sent to the browser each time it changes, 12.6 MB
 for a 2048 pixel proxy.
 
@@ -27,7 +28,11 @@ If you are targeting Interactive Server and images are central to your applicati
 
 - Constrain the working size aggressively: `options.MaxInteractiveDimension = 1200`.
 - Use `BmageDecodeOptions.MaxSize`, so a photo the browser has to decode is scaled down before its pixels are sent. The
-  managed decoders ignore it, and the original file is sent whole either way.
+  managed decoders ignore it, and the original file is sent whole either way. Set `Limits` next to it, from an injected
+  `BmageOptions`: decode options you pass replace the configured limits, with the 64 megapixel default unless they carry
+  their own.
+- To send less, load what `e.File.RequestImageFileAsync("image/jpeg", 1600, 1600)` returns instead of `e.File`: Blazor has
+  the browser shrink the photo before the upload. Re-encoding it drops its metadata.
 - Prefer the headless API on the server for bulk work, and use the browser only for what needs a browser.
 - Consider whether the client project with WebAssembly is a better fit for the image-heavy pages.
 
@@ -39,8 +44,8 @@ The library does not pretend a browser API works where it does not: `IBmageImage
 Everything works. The components run in compiled .NET inside the app's own process and render into a WebView, which
 Bmage reaches over JavaScript interop - the same position as Interactive Server, so `IBmageImageCapabilityProvider` reports
 `BmageImageEnvironment.BrowserServer` and the codecs are chosen the same way. PNG, JPEG, BMP, GIF, WebP and ICO are
-decoded and encoded by the managed codecs in the app, and AVIF decoded; AVIF exports and photos whose colours need colour management go
-through the WebView.
+decoded and encoded by the managed codecs in the app, and AVIF decoded; AVIF exports, photos whose colours need colour
+management and files the managed decoder rejects go through the WebView.
 Nothing crosses a network, but those pixels, and the editor's previews, are copied through the WebView's message
 channel, so the managed formats are the cheaper ones here.
 
@@ -108,8 +113,8 @@ than an opaque interop error.
 | Browser | Decode | Encode | Notes |
 | --- | --- | --- | --- |
 | Chrome, Edge 90+ | PNG, JPEG, WebP, AVIF, GIF, BMP | PNG, JPEG, WebP | AVIF encoding is generally unavailable |
-| Firefox 93+ | PNG, JPEG, WebP, AVIF, GIF, BMP | PNG, JPEG, WebP | |
-| Safari 16+ | PNG, JPEG, WebP, AVIF, GIF, BMP | PNG, JPEG, WebP | Tighter canvas and memory limits, especially on iOS |
+| Firefox 93+ | PNG, JPEG, WebP, AVIF, GIF, BMP | PNG, JPEG, and WebP from 96 | |
+| Safari 16+ | PNG, JPEG, WebP, AVIF, GIF, BMP | PNG, JPEG | WebP is written by Bmage's own encoder. Tighter canvas and memory limits, especially on iOS |
 | Safari 14 to 15 | PNG, JPEG, WebP, GIF, BMP | PNG, JPEG | No AVIF |
 
 Do not rely on this table. It is a summary of a moving target, and the library probes the actual browser at runtime for

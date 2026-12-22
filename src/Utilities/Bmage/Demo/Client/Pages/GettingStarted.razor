@@ -78,8 +78,9 @@
 <div class="bb-card">
     <h3 class="bb-card-title"><span class="bb-dot bb-dot-primary"></span> Your first image</h3>
     <p>
-        Decode with the browser's codecs (honouring the phone's EXIF rotation), process the decoded
-        pixels, and encode - preferring WebP, falling back where it is unavailable.
+        Decode (with the browser's codecs in WebAssembly, with Bmage's own where .NET runs on a server or
+        in a Blazor Hybrid app), honouring the phone's EXIF rotation, process the decoded pixels, and
+        encode - preferring WebP, falling back where it is unavailable.
     </p>
     <CodeSnippet Code="@FirstImageSnippet" Language="Razor" Expanded="true" />
 
@@ -248,7 +249,7 @@
 
             private async Task OnChange(InputFileChangeEventArgs e)
             {
-                // Decode with the browser's codecs, honouring the phone's EXIF rotation.
+                // Decode, honouring the phone's EXIF rotation. In WebAssembly the browser's codecs do it.
                 using var image = await Loader.LoadAsync(e.File);
 
                 // Process on the decoded pixels.

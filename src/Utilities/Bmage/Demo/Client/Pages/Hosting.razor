@@ -60,8 +60,9 @@
     <h4>App.razor</h4>
     <p>
         The editor's stylesheet goes in the head, and the app renders in
-        <code>InteractiveWebAssembly</code> (or <code>InteractiveAuto</code>), so the image work
-        happens on the user's device.
+        <code>InteractiveWebAssembly</code>, so the image work happens on the user's device. With
+        <code>InteractiveAuto</code> the first visit runs on the server instead, and the original files
+        are sent there.
     </p>
     <CodeSnippet Code="@AppRazorSnippet" Language="Razor" Expanded="true" />
 </div>
@@ -90,15 +91,17 @@
         Everything works, because JavaScript interop works over the circuit. What changes is where the
         bytes travel: the managed codecs decode and encode on the server, so for most images only
         files cross the circuit. Encoding AVIF needs the browser, and so does decoding a photo whose
-        colours need colour management (a non-sRGB colour profile, or a wide gamut or HDR AVIF): its
-        pixels are streamed between the browser and the server, which for a 4000 &times; 3000 photo is
-        48 MB. The editor's preview is also sent to the browser each time it changes. That is
+        colours need colour management (a non-sRGB colour profile, or a wide gamut or HDR AVIF), or a
+        file the managed decoder rejects, such as one over <code>Limits.MaxPixels</code>, which the
+        browser scales down to it: the pixels are streamed between the browser and the server, which
+        for a 4000 &times; 3000 photo is 48 MB. The editor's preview is also sent to the browser each time it changes. That is
         unremarkable on a local network, not over a poor mobile connection. If images are central to
         an Interactive Server app:
     </p>
     <ul class="bb-detail-list">
         <li>Constrain the working size aggressively: <code>options.MaxInteractiveDimension = 1200</code>.</li>
-        <li>Use <code>BmageDecodeOptions.MaxSize</code>, so a photo the browser has to decode is scaled down before its pixels are sent. The managed decoders ignore it, and the original file is sent whole either way.</li>
+        <li>Use <code>BmageDecodeOptions.MaxSize</code>, so a photo the browser has to decode is scaled down before its pixels are sent. Set <code>Limits</code> next to it, from an injected <code>BmageOptions</code>: decode options you pass replace the configured limits. The managed decoders ignore <code>MaxSize</code>, and the original file is sent whole either way.</li>
+        <li>To send less, load what <code>e.File.RequestImageFileAsync("image/jpeg", 1600, 1600)</code> returns: Blazor has the browser shrink the photo before the upload. Re-encoding drops its metadata.</li>
         <li>Prefer the headless API on the server for bulk work, and use the browser only for what needs a browser.</li>
         <li>Consider whether the image-heavy pages belong in the client project, with WebAssembly.</li>
     </ul>
@@ -125,7 +128,8 @@
         into a WebView, which Bmage reaches over JavaScript interop - the same position as Interactive
         Server, so <code>IBmageImageCapabilityProvider</code> reports <code>BmageImageEnvironment.BrowserServer</code>
         and picks codecs the same way: images are decoded and encoded by .NET in the app, and AVIF
-        exports and photos whose colours need colour management by the WebView. Nothing crosses a network,
+        exports, photos whose colours need colour management and files the managed decoder rejects by
+        the WebView. Nothing crosses a network,
         but those pixels and the editor's previews are copied through the WebView's message channel.
     </p>
     <p>
@@ -420,6 +424,7 @@
         });
 
         // Then inject BmageImageProcessor wherever you need it.
-        app.MapPost("/thumbnail", async (IFormFile file, BmageImageProcessor processor) => { /* ... */ });
+        app.MapPost("/thumbnail", async (IFormFile file, BmageImageProcessor processor) => { /* ... */ })
+            .DisableAntiforgery();   // for an API without cookie authentication; otherwise validate the token
         """;
 }

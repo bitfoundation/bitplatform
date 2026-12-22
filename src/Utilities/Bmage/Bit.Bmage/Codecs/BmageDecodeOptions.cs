@@ -7,7 +7,11 @@ public sealed record BmageDecodeOptions
 {
     public static BmageDecodeOptions Default { get; } = new();
 
-    /// <summary>Safety limits. Decoders reject images exceeding them before allocating pixel memory.</summary>
+    /// <summary>
+    /// Safety limits. Decoders reject images exceeding them before allocating pixel memory. The limits an app configures
+    /// (<see cref="BmageOptions.Limits"/>) apply when no options are passed; options that are passed replace them, with
+    /// <see cref="BmageImageLimits.Default"/> unless this is set, so carry the configured ones over.
+    /// </summary>
     public BmageImageLimits Limits { get; init; } = BmageImageLimits.Default;
 
     /// <summary>Apply the EXIF orientation so pixels are upright (recommended). The stored orientation is then reset to normal.</summary>

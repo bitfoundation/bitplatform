@@ -114,7 +114,69 @@ public class SetupGuideTests
         }
     }
 
-    /// <summary>What a host without a browser reads and writes is what the registry holds, wherever it is listed.</summary>
+    /// <summary>
+    /// Decode options replace the configured limits, so a guide that suggests passing some has to carry the limits over:
+    /// without them, the tip for sending fewer pixels raises the pixel limit to the default.
+    /// </summary>
+    [TestMethod]
+    public void TheGuidesThatSuggestMaxSize_CarryTheConfiguredLimitsOver()
+    {
+        foreach (var mode in new[] { "server", "auto", "hybrid" })
+        {
+            StringAssert.Contains(BmageSetupGuide.Get(mode), "Limits = Options.Limits", mode);
+        }
+
+        StringAssert.Contains(BmageRecipeCatalog.Find("upload-optimise")!.Code, "Limits = Options.Limits");
+    }
+
+    /// <summary>
+    /// A page without a render mode is static HTML in an app that sets interactivity per page, and a HeadOutlet with one
+    /// the server does not map fails every request.
+    /// </summary>
+    [TestMethod]
+    [DataRow("server", "InteractiveServer")]
+    [DataRow("auto", "InteractiveAuto")]
+    [DataRow("wasm", "InteractiveWebAssembly")]
+    public void TheWebAppModes_GiveTheFirstPageTheirRenderMode_AndLeaveHeadOutletAlone(string mode, string renderMode)
+    {
+        var guide = BmageSetupGuide.Get(mode)!;
+
+        StringAssert.Contains(guide, $"@page \"/upload\"\n@rendermode {renderMode}");
+        Assert.IsFalse(guide.Contains("<HeadOutlet", StringComparison.Ordinal), $"The {mode} guide sets the render mode of the app's HeadOutlet.");
+    }
+
+    [TestMethod]
+    public void TheUploadEndpoints_HandleAntiforgeryAndTheLimits()
+    {
+        foreach (var (name, text) in new[]
+                 {
+                     ("headless setup guide", BmageSetupGuide.Get("headless")!),
+                     ("headless-upload-endpoint recipe", BmageRecipeCatalog.Find("headless-upload-endpoint")!.Code!),
+                     ("getting-started", BmageSourceCatalog.GetDocument("getting-started")!),
+                     ("headless", BmageSourceCatalog.GetDocument("headless")!),
+                 })
+        {
+            StringAssert.Contains(text, ".DisableAntiforgery()", name);
+            StringAssert.Contains(text, "BmageImageLimitExceededException", name);
+        }
+    }
+
+    /// <summary>The managed encoder writes WebP on a server: no recipe may say otherwise.</summary>
+    [TestMethod]
+    public void NoRecipe_SaysAServerCannotWriteWebP()
+    {
+        foreach (var recipe in BmageRecipeCatalog.All)
+        {
+            var text = System.Text.RegularExpressions.Regex.Replace(recipe.Notes + " " + recipe.Code, @"[\s/]+", " ");
+
+            foreach (var claim in new[] { "WebP is browser-only", "WebP and AVIF encode in the browser only", "neither WebP nor AVIF", "On a server neither exists", "browser without WebP encoding" })
+            {
+                Assert.IsFalse(text.Contains(claim, StringComparison.OrdinalIgnoreCase), $"The {recipe.Id} recipe says '{claim}'.");
+            }
+        }
+    }
+
+    /// <summary>What a host without a browser reads and writes is what the registry holds, in each text that lists it in full.</summary>
     [TestMethod]
     public void TheManagedCodecs_AreListedAsTheRegistryHasThem()
     {

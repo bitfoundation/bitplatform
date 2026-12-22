@@ -213,7 +213,8 @@ buffer and a typed array, with no 48 MB array allocated for the call. Over a Bla
 another process: a JS call returns a small handle object, .NET reads a tiny JSON descriptor from it and streams the
 payload, then releases it. On Server the managed codecs decode PNG, JPEG, BMP, GIF, WebP, AVIF and ICO and encode all
 but AVIF on the server itself, so those pixels never cross the network; the browser is used to write AVIF, for a photo
-whose colours need its colour management, and for a file the managed decoder rejects.
+whose colours need its colour management, and for a file the managed decoder rejects. The descriptor is checked against the
+limits before the payload is streamed, so an image refused for its size never reaches the server's memory.
 
 ## Memory
 
