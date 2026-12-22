@@ -642,8 +642,8 @@ public class BitMediaQueryTests : BunitTestContext
         component.Render();
 
         // The effective query of a ScreenQuery is resolved on the JS side from the live theme breakpoints, which the
-        // script watches for itself; setup runs again only for what .NET alone knows - another query, element,
-        // cascaded theme or breakpoints - rather than a call per render (J3.1).
+        // script watches for itself; setup runs again only for what .NET alone knows - another query, element, cascaded
+        // theme or breakpoints - rather than a call per render.
         Assert.AreEqual(1, Setups(Context.JSInterop).Count);
     }
 
@@ -970,7 +970,7 @@ public class BitMediaQueryTests : BunitTestContext
     }
 
     // Setup runs again for breakpoints that changed by value - a theme re-valued in place included - and not for a
-    // render that hands the same ones again (J3.1).
+    // render that hands the same ones again.
     [TestMethod]
     public void BitMediaQueryShouldSetUpAgainOnlyForBreakpointsThatChanged()
     {

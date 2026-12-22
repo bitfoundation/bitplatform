@@ -241,7 +241,7 @@ public class BitAiDataTableTests : BitAiTestBase
         Assert.AreEqual("Show all 12 rows", component.Find(".bit-aidtb-exb").TextContent.Trim());
     }
 
-    // A10.1: each row is drawn in a region of its own, kept with its cells while its JSON is what it was, so a frame of a
+    // Each row is drawn in a region of its own, kept with its cells while its JSON is what it was, so a frame of a
     // streaming table draws the rows it changed or added and no other.
     [TestMethod]
     public void BitAiDataTableShouldDrawAgainOnlyTheRowsThatChanged()

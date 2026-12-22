@@ -309,10 +309,9 @@
 
     private Task OnRowDoubleClick() => TheGrid.ClickOnCellControl ? Task.CompletedTask : TheGrid.HandleRowDoubleClickAsync(TheItem);
 
-    // The row's keydown acts only while the row is the keyboard control of its expansion, and a drop only while the rows
-    // can be reordered, so the handlers are bound only then (X1.2 of docs/plans/Performance/05-extras.md): every row
-    // would otherwise bind both, the drop through a lambda made on every render. A default EventCallback writes no
-    // attribute. The callbacks are made once per row.
+    // The row's keydown acts only while the row is the keyboard control of its expansion, and a drop only while the
+    // rows can be reordered, so the handlers are bound only then: every row would otherwise bind both, the drop through
+    // a lambda made on every render. A default EventCallback writes no attribute. The callbacks are made once per row.
     private EventCallback<KeyboardEventArgs> _rowKeyDown;
     private EventCallback<DragEventArgs> _drop;
 

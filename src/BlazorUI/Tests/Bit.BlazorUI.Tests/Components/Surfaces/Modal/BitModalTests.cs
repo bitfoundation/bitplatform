@@ -1975,8 +1975,7 @@ public class BitModalTests : BunitTestContext
         Assert.IsTrue(watch < order.IndexOf("BitBlazorUI.Utils.storeFocus"));
     }
 
-    // Opening takes its steps in one call to the script and closing in one, where each step was a round trip (J2 of
-    // docs/plans/Performance/03-js-interop-and-scripts.md).
+    // Opening takes its steps in one call to the script and closing in one, where each step was a round trip.
     [TestMethod]
     public void BitModalShouldOpenAndCloseInOneCallEach()
     {

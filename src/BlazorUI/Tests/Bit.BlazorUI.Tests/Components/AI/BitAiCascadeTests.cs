@@ -14,8 +14,8 @@ namespace Bit.BlazorUI.Tests.Components.AI;
 /// What the chat and the options provider cascade - the options, the services, what reads aloud - is told to the
 /// components reading it only when it is another instance (<c>BitAiCascade</c>), and a message draws a turn starting or
 /// ending only where it draws from it. Each render of the chat (a turn starting, a turn ending) handed the options to every
-/// AI component in it, and every finished reply drew itself again: in a browser running .NET, the two longest tasks of a
-/// turn (docs/plans/Performance/PROGRESS.md).
+/// AI component in it, and every finished reply drew itself again: in a browser running .NET, the two longest tasks of
+/// a turn, 130 and 75 ms with 60 messages in the chat as it started.
 /// </summary>
 [TestClass]
 public class BitAiCascadeTests : BitAiTestBase

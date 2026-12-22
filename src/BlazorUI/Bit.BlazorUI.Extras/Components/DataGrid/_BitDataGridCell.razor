@@ -65,11 +65,10 @@
 
     private ElementReference _el;
 
-    // Each handler is bound only where it has something to do (X1.2 of docs/plans/Performance/05-extras.md): a grid of
-    // rows x columns would otherwise bind five per cell, each a delegate made on every render and a handler the
-    // browser sends every event of to .NET, which then renders the cell for nothing. Left unbound, the attribute is
-    // not written at all (a default EventCallback, never a null handler, which is still bound). The callbacks are made
-    // once per cell.
+    // Each handler is bound only where it has something to do: a grid of rows x columns would otherwise bind five per
+    // cell, each a delegate made on every render and a handler the browser sends every event of to .NET, which then
+    // renders the cell for nothing. Left unbound, the attribute is not written at all (a default EventCallback, never a
+    // null handler, which is still bound). The callbacks are made once per cell.
     private EventCallback<MouseEventArgs> _click, _doubleClick, _contextMenu;
     private EventCallback<FocusEventArgs> _focusIn;
     private EventCallback<KeyboardEventArgs> _keyDown;

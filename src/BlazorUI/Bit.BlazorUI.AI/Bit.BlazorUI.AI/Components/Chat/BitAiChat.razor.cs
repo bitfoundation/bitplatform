@@ -645,8 +645,7 @@ public partial class BitAiChat : BitAiComponentBase
 
     // The pin shows in the scroll-to-latest button alone, so the button is told itself and the chat is not drawn again:
     // a render of the chat is a pass to the list, every message drawn and everything the cascades reach, twice per
-    // scroll away from the newest message and back (A1 of docs/plans/Performance). The next render of the chat hands the
-    // button the same value.
+    // scroll away from the newest message and back. The next render of the chat hands the button the same value.
     private void HandleOnPinnedChange(bool pinned)
     {
         _pinned = pinned;

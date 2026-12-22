@@ -10,8 +10,8 @@ namespace Bit.BlazorUI;
 /// <para>
 /// A component of its own scheduler drew on a timer of its own, so N components streaming at once - a reasoning part and
 /// the text after it, tool calls whose arguments stream side by side, an agent run and its steps - were N timers and N
-/// render batches every interval: on Blazor Server N messages down the circuit, and in the browser N patches of the page
-/// and N passes of the scripts watching it (A7 of docs/plans/Performance/06-ai.md).
+/// render batches every interval: on Blazor Server N messages down the circuit, and in the browser N patches of the
+/// page and N passes of the scripts watching it.
 /// </para>
 /// <para>
 /// So one clock serves every component of a renderer that asks with the same interval: the first request in a quiet

@@ -183,10 +183,9 @@ public partial class BitAiMessageActions : BitAiComponentBase
 
     // The text the copy button copies. A message of more than one part puts it together anew on each read, and the row
     // renders with every render of the message that holds it, so it is read again only once the message has changed -
-    // every change of a part or of the parts moves its Version (A11.1 of docs/plans/Performance/06-ai.md). The same
-    // string handed to the copy button again is also found unchanged at once, where a new one was compared with the old
-    // character by character. The version is read first, so a change made while the text is being put together is read
-    // on the next render.
+    // every change of a part or of the parts moves its Version. The same string handed to the copy button again is also
+    // found unchanged at once, where a new one was compared with the old character by character. The version is read
+    // first, so a change made while the text is being put together is read on the next render.
     private string _Text
     {
         get

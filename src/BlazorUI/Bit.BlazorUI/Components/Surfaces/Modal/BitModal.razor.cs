@@ -909,14 +909,14 @@ public partial class BitModal : BitComponentBase
 
         if (IsDisposed) return;
 
-        // The steps are taken in one call (Utils.openSurface; J2 of docs/plans/Performance/03-js-interop-and-scripts.md),
-        // where each was a round trip of its own: on a circuit the Modal opened after five of them. Each is decided here
-        // as its helper decides it (WatchEscape, StoreFocus, SetupFocusTrap, LockScroll, ForwardScroll, ToggleScroll,
-        // FocusContent) and recorded as taken before the call, so a close that comes while it is on its way takes back
-        // exactly what it does. In the script they run in the order they always did: the Escapes watched first - nothing
-        // stops a key at the Modal, so until the script tells its handler which presses a surface nested in it answered
-        // (see _OnEscapeVerdict), the handler would report theirs too - then the focus recorded while it is still on
-        // whatever opened the Modal, which it goes back to once the Modal closes.
+        // The steps are taken in one call (Utils.openSurface), where each was a round trip of its own: on a circuit the
+        // Modal opened after five of them. Each is decided here as its helper decides it (WatchEscape, StoreFocus,
+        // SetupFocusTrap, LockScroll, ForwardScroll, ToggleScroll, FocusContent) and recorded as taken before the call,
+        // so a close that comes while it is on its way takes back exactly what it does. In the script they run in the
+        // order they always did: the Escapes watched first - nothing stops a key at the Modal, so until the script
+        // tells its handler which presses a surface nested in it answered (see _OnEscapeVerdict), the handler would
+        // report theirs too - then the focus recorded while it is still on whatever opened the Modal, which it goes
+        // back to once the Modal closes.
         var watchEscape = _escapeWatched is false;
         if (watchEscape)
         {

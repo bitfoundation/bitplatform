@@ -5,11 +5,11 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Bit.BlazorUI.Tests.Performance;
 
 /// <summary>
-/// Pins fact A of <c>docs/plans/Performance/02-render-scoping.md</c>, which every "bind a handler only when it is needed"
-/// row of the plan relies on: a Razor event attribute bound as <c>cond ? Handler : null</c> is still written - it
-/// compiles to <c>EventCallback.Factory.Create(this, null)</c>, whose receiver is the component - so the browser still
-/// sends the event and the component still renders for it; bound as <c>cond ? EventCallback.Factory.Create(this, H) :
-/// default</c> nothing is written, and nothing reaches .NET.
+/// Pins how Blazor leaves a handler off an element, which every component binding one only when it is needed relies on:
+/// a Razor event attribute bound as <c>cond ? Handler : null</c> is still written - it compiles to
+/// <c>EventCallback.Factory.Create(this, null)</c>, whose receiver is the component - so the browser still sends the
+/// event and the component still renders for it; bound as <c>cond ? EventCallback.Factory.Create(this, H) : default</c>
+/// nothing is written, and nothing reaches .NET.
 /// </summary>
 [TestClass]
 public class EventCallbackBindingTests : BunitTestContext

@@ -856,12 +856,11 @@ public partial class BitDialog : BitComponentBase
         // has already stood down everything the steps below would otherwise go on to register.
         bool Overtaken() => _lifecycle != generation;
 
-        // The steps are taken in one call (Utils.openSurface; J2 of docs/plans/Performance/03-js-interop-and-scripts.md),
-        // where each was a round trip of its own. Each is decided as its helper decides it (SaveFocus, SetupEscape,
-        // ToggleScroll, SetupFocusTrap, FocusAutoTarget) and recorded as taken before the call, so a closing that comes
-        // while it is on its way takes back exactly what it does. The focus is remembered before anything moves it, so the
-        // element the Dialog hands it back to is the one that was carrying it when the Dialog appeared - the button that
-        // opened it, as a rule.
+        // The steps are taken in one call (Utils.openSurface), where each was a round trip of its own. Each is decided
+        // as its helper decides it (SaveFocus, SetupEscape, ToggleScroll, SetupFocusTrap, FocusAutoTarget) and recorded
+        // as taken before the call, so a closing that comes while it is on its way takes back exactly what it does. The
+        // focus is remembered before anything moves it, so the element the Dialog hands it back to is the one that was
+        // carrying it when the Dialog appeared - the button that opened it, as a rule.
         var storeFocus = RestoreFocus;
         if (storeFocus) _focusSaved = true;
 

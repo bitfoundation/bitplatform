@@ -48,8 +48,8 @@ public partial class BitPanel : BitComponentBase
     private DotNetObjectReference<BitPanel>? _dotnetObj;
     private DotNetObjectReference<BitPanel>? _swipesDotnetObj;
     // Whether the panel has opened once, which is when it sets up what it needs for the rest of its life - the end of its
-    // transition reported, its Escapes guarded and its swipe registered (see OpenSurface): a panel that never opens needs
-    // none of it, as a closed panel is inert and hears nothing (J2 of docs/plans/Performance/03-js-interop-and-scripts.md).
+    // transition reported, its Escapes guarded and its swipe registered (see OpenSurface): a panel that never opens
+    // needs none of it, as a closed panel is inert and hears nothing.
     private bool _prepared;
     // Whether the end of the transition is reported. A panel whose consumer listens to OnTransitionEnd sets it up as it first
     // renders, as every panel did: set up by the opening call, it would come a round trip after the render that starts the
@@ -1340,12 +1340,12 @@ public partial class BitPanel : BitComponentBase
         dotnetObj?.Dispose();
     }
 
-    // The steps of opening, taken in one call (Utils.openSurface; J2 of docs/plans/Performance/03-js-interop-and-scripts.md)
-    // where each was a round trip of its own: the focus remembered first - the element it was on when the panel opened
-    // rather than wherever it may have gone while the rest ran - the focus trapped, the page held or its gestures
-    // forwarded, the overflow of the scroller taken, the content focused. Each is decided as its helper decides it
-    // (StoreFocusOrigin, SetupFocusTrap, LockScroll, ForwardScroll, ToggleScroll, FocusPanel) and recorded as taken
-    // before the call, so the close takes back exactly what it does.
+    // The steps of opening, taken in one call (Utils.openSurface) where each was a round trip of its own: the focus
+    // remembered first - the element it was on when the panel opened rather than wherever it may have gone while the
+    // rest ran - the focus trapped, the page held or its gestures forwarded, the overflow of the scroller taken, the
+    // content focused. Each is decided as its helper decides it (StoreFocusOrigin, SetupFocusTrap, LockScroll,
+    // ForwardScroll, ToggleScroll, FocusPanel) and recorded as taken before the call, so the close takes back exactly
+    // what it does.
     private async Task OpenSurface()
     {
         // Reset first: a panel that no longer toggles the scroll would else be left with a stale top-offset from a

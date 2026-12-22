@@ -2169,8 +2169,8 @@ public class BitDialogTests : BunitTestContext
         }, TimeSpan.FromSeconds(5));
     }
 
-    // Opening takes its steps in one call to the script and closing in one, where each step was a round trip (J2 of
-    // docs/plans/Performance/03-js-interop-and-scripts.md); the Escape is set up as a surface's, which answers it itself.
+    // Opening takes its steps in one call to the script and closing in one, where each step was a round trip; the
+    // Escape is set up as a surface's, which answers it itself.
     [TestMethod]
     public void BitDialogShouldOpenAndCloseInOneCallEach()
     {
@@ -2198,9 +2198,9 @@ public class BitDialogTests : BunitTestContext
     {
         // On a circuit a closing waits on the browser, so an opening that lands while one is still waiting must not
         // be undone by the rest of that closing: the trap, the hold on the scroller and the focus all handed back on
-        // a Dialog that is on the screen, with nothing to take them again until it has been closed and opened a
-        // second time. The closing is one call (J2), which the script runs whole before the opening that follows it.
-        // The order the calls are made in, which bUnit's own record does not keep across identifiers.
+        // a Dialog that is on the screen, with nothing to take them again until it has been closed and opened a second
+        // time. The closing is one call, which the script runs whole before the opening that follows it. The order the
+        // calls are made in, which bUnit's own record does not keep across identifiers.
         var order = new System.Collections.Generic.List<string>();
         var parked = Context.JSInterop.SetupVoid("BitBlazorUI.Utils.closeSurface", _ => { order.Add("close"); return true; });
         Context.JSInterop.Setup<float>("BitBlazorUI.Utils.openSurface", _ => { order.Add("open"); return true; }).SetResult(0);
@@ -2315,8 +2315,8 @@ public class BitDialogTests : BunitTestContext
     {
         // On a circuit the opening waits on the browser. A closing that lands while it is still waiting must take back
         // everything the opening took, and the opening must not carry on afterwards and put anything back on a Dialog
-        // that is no longer on the screen. The opening is one call (J2), which the script runs whole before the
-        // closing that follows it, and the closing takes back exactly what the opening was recorded as taking.
+        // that is no longer on the screen. The opening is one call, which the script runs whole before the closing that
+        // follows it, and the closing takes back exactly what the opening was recorded as taking.
         // The order the calls are made in, which bUnit's own record does not keep across identifiers.
         var order = new System.Collections.Generic.List<string>();
         var opening = Context.JSInterop.Setup<float>("BitBlazorUI.Utils.openSurface", _ => { order.Add("open"); return true; });

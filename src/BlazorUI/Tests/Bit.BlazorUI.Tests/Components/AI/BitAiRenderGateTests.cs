@@ -12,9 +12,9 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Bit.BlazorUI.Tests.Components.AI;
 
 /// <summary>
-/// The views that render only when something they draw from changed (A1 of <c>docs/plans/Performance/06-ai.md</c>):
-/// a pass that changes nothing draws nothing, and every input still draws when it changes - the base's parameters and
-/// the attributes splatted on the view included, which the base copies into one dictionary on every pass.
+/// The views that render only when something they draw from changed: a pass that changes nothing draws nothing, and
+/// every input still draws when it changes - the base's parameters and the attributes splatted on the view included,
+/// which the base copies into one dictionary on every pass.
 /// </summary>
 [TestClass]
 public class BitAiRenderGateTests : BitAiTestBase
@@ -207,8 +207,9 @@ public class BitAiRenderGateTests : BitAiTestBase
         Assert.IsEmpty(host.FindAll(".bit-aicbv-hdr button"));
     }
 
-    // A2: the blocks of a streamed document are drawn each by a host of its own, which draws it again only when its block
-    // changed. The caret follows the text from block to block, leaving the one it was in, and goes once the text is done.
+    // The blocks of a streamed document are drawn each by a host of its own, which draws it again only when its block
+    // changed. The caret follows the text from block to block, leaving the one it was in, and goes once the text is
+    // done.
     [TestMethod]
     public void TheCaretLeavesABlockForTheNextAndGoesWhenTheTextIsDone()
     {
@@ -310,7 +311,7 @@ public class BitAiRenderGateTests : BitAiTestBase
         StringAssert.Contains(host.FindAll(".bit-aimdv-par")[0].TextContent, "[1]");
     }
 
-    // A3: the block still being written is parsed again on every frame, into new nodes, but a formula or a chip of it is
+    // The block still being written is parsed again on every frame, into new nodes, but a formula or a chip of it is
     // handed to the app's renderer again only when what the renderer is handed changed.
     [TestMethod]
     public void TheRenderersOfTheBlockBeingWrittenDrawWhatTheyAreHandedOnce()
@@ -402,8 +403,8 @@ public class BitAiRenderGateTests : BitAiTestBase
         StringAssert.Contains(component.Markup, "chart of 1 2 3");
     }
 
-    // A4: each item of a list is drawn by a host of its own, and the items the text has moved past are not drawn again.
-    // The caret still moves on to the item being written, and the checkboxes - nested ones included - are still numbered
+    // Each item of a list is drawn by a host of its own, and the items the text has moved past are not drawn again. The
+    // caret still moves on to the item being written, and the checkboxes - nested ones included - are still numbered
     // through the whole document.
     [TestMethod]
     public void TheCaretAndTheTaskIdsFollowTheItemsOfAStreamedList()
@@ -443,9 +444,9 @@ public class BitAiRenderGateTests : BitAiTestBase
         Assert.IsTrue(component.FindAll("li").All(li => li.ClassList.Contains("mine")));
     }
 
-    // A4: each block of a quote is drawn by a host of its own, as each list item is. The caret still moves on to the block
-    // being written, the checkboxes are still numbered through the whole document, and the markup is what a view drawing
-    // the document at once draws.
+    // Each block of a quote is drawn by a host of its own, as each list item is. The caret still moves on to the block
+    // being written, the checkboxes are still numbered through the whole document, and the markup is what a view
+    // drawing the document at once draws.
     [TestMethod]
     public void TheCaretAndTheTaskIdsFollowTheBlocksOfAStreamedQuote()
     {

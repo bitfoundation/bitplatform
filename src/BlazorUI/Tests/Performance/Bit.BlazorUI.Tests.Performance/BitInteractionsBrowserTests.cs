@@ -6,7 +6,7 @@ namespace Bit.BlazorUI.Tests.Performance;
 
 /// <summary>
 /// What a user's gestures over one component cost (/perf/interactions/{part}): the frames of the Blazor circuit on the
-/// server (most of what phases 2 and 3 of docs/plans/Performance remove is a round trip per gesture) and how busy the
+/// server (a handler bound for nothing, or a script call per step, is a round trip per gesture there) and how busy the
 /// browser's main thread was. Every number goes to the run's results file; only what cannot be measured fails a test.
 /// </summary>
 [TestClass]
@@ -49,8 +49,8 @@ public class BitInteractionsBrowserTests : PerformanceTestBase
     [TestMethod]
     public async Task BitNumberField_ShiftWheelSpinsTheFocusedField()
     {
-        // The wheel is listened to only while the field has the focus (R1.2): once the focus has reached it, Shift+wheel
-        // spins its value, and the page does not scroll sideways.
+        // The wheel is listened to only while the field has the focus: once the focus has reached it, Shift+wheel spins
+        // its value, and the page does not scroll sideways.
         await OpenPerformancePageAsync("/perf/interactions/number-field");
         var input = Page.Locator("#perf-target input").First;
         await input.ClickAsync();
@@ -89,8 +89,8 @@ public class BitInteractionsBrowserTests : PerformanceTestBase
     [TestMethod]
     public async Task BitCarousel_DragAndFlickFlipASlide()
     {
-        // The moves of a press are listened to only once its render has reached the browser (R1.1): a slow drag is
-        // decided by a move, a flick quicker than the round trip by its release. Both flip a slide.
+        // The moves of a press are listened to only once its render has reached the browser: a slow drag is decided by
+        // a move, a flick quicker than the round trip by its release. Both flip a slide.
         await OpenPerformancePageAsync("/perf/interactions/carousel");
         var box = await Page.Locator("#perf-target .bit-csl-cnt").BoundingBoxAsync();
         Assert.IsNotNull(box);

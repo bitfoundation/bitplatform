@@ -97,10 +97,10 @@ public class BitAiIncrementalRegressionTests
         Assert.IsTrue(parser.StableBlockCount >= 49, $"Only {parser.StableBlockCount} blocks became stable.");
     }
 
-    // A4: the items of a long list the text has moved past are taken again from the parse before, and an open fence reads
+    // The items of a long list the text has moved past are taken again from the parse before, and an open fence reads
     // only the text that arrived. At every prefix the document is still exactly a one-shot parse of it - the items that
-    // hold a heading, a nested list, a fence or a lazy line, a blank line that makes the list loose, and line endings of
-    // either kind included.
+    // hold a heading, a nested list, a fence or a lazy line, a blank line that makes the list loose, and line endings
+    // of either kind included.
     [TestMethod]
     [DataRow("\n")]
     [DataRow("\r\n")]
@@ -169,10 +169,10 @@ public class BitAiIncrementalRegressionTests
         Assert.AreSame(first.Items[1], second.Items[1]);
     }
 
-    // A4: the rows of a long table the text has moved past are taken again from the parse before, and a quote the text ends
+    // The rows of a long table the text has moved past are taken again from the parse before, and a quote the text ends
     // inside is read by a parser of its own. At every prefix the document is still exactly a one-shot parse of it: the
-    // delimiter row as it is typed, an escaped pipe, rows of fewer or more cells, a row that ends the table, a table inside
-    // a list item (whose lines are not the document's own), and line endings of either kind.
+    // delimiter row as it is typed, an escaped pipe, rows of fewer or more cells, a row that ends the table, a table
+    // inside a list item (whose lines are not the document's own), and line endings of either kind.
     [TestMethod]
     [DataRow("\n")]
     [DataRow("\r\n")]

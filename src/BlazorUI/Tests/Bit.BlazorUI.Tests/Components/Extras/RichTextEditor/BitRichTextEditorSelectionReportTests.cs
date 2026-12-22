@@ -9,9 +9,9 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Bit.BlazorUI.Tests.Components.Extras.RichTextEditor;
 
 /// <summary>
-/// What the editor renders for what its script reports of the selection, and for the keys typed into its panels (X7.2 of
-/// docs/plans/Performance/05-extras.md): the script reports a snapshot only when it changed, and the editor renders and
-/// tells the host only for one that says something new; a key a panel does not act on renders nothing.
+/// What the editor renders for what its script reports of the selection, and for the keys typed into its panels: the
+/// script reports a snapshot only when it changed, and the editor renders and tells the host only for one that says
+/// something new; a key a panel does not act on renders nothing.
 /// </summary>
 [TestClass]
 public class BitRichTextEditorSelectionReportTests : BunitTestContext

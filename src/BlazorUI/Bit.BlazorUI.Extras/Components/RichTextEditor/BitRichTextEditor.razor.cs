@@ -699,8 +699,8 @@ public partial class BitRichTextEditor : BitComponentBase
     }
 
     // A key a panel does not act on draws nothing: every key typed into a field of a panel reached its own keydown and
-    // the panel's, and each rendered the whole editor - its toolbar of some fifty buttons - for nothing (X7.2 of
-    // docs/plans/Performance/05-extras.md). What the field binds still renders through its own event.
+    // the panel's, and each rendered the whole editor - its toolbar of some fifty buttons - for nothing. What the field
+    // binds still renders through its own event.
     private void SkipPanelKeyRender() => SkipEventRender();
 
     /// <summary>Sends the focus back to the text on the next render (a panel or a menu is closing under it).</summary>

@@ -5,8 +5,8 @@ namespace Bit.BlazorUI.Tests.Performance;
 
 /// <summary>
 /// A page of the leaf and layout components a page has the most of (/perf/mixed): 84 rows of a BitStack holding a BitText,
-/// a BitIcon, a BitButton, a BitLink and a BitBadge - 504 components - rendered, and rendered again with nothing changed.
-/// What phase 1 of docs/plans/Performance (the base class, the generated parameter code) changes shows here first.
+/// a BitIcon, a BitButton, a BitLink and a BitBadge - 504 components - rendered, and rendered again with nothing
+/// changed. A change to what every component runs - the base class, the generated parameter code - shows here first.
 /// </summary>
 [TestClass]
 [TestCategory("Performance")]

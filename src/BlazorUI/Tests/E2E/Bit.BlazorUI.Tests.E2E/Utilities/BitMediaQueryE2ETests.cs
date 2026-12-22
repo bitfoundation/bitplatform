@@ -115,7 +115,7 @@ public class BitMediaQueryE2ETests : E2ETestBase
 
     // A scope around the query switched to another theme in place - its bit-theme attribute set, no render of the query
     // following - moves the breakpoints the query is built from; the script watches the attribute and re-resolves it,
-    // since .NET no longer sets the query up again on every render (J3.1).
+    // since .NET no longer sets the query up again on every render.
     [TestMethod]
     public async Task Breakpoints_AScopeSwitchedInPlaceReResolvesTheQueryInside()
     {

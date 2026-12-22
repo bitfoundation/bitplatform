@@ -13,7 +13,7 @@ namespace Bit.BlazorUI.Tests.Performance;
 /// <summary>
 /// What the core components and the data grid build once and keep - the patterns of a nav, the initials of a persona, the
 /// pieces of a code block, the operands of a filter, the row numbers of an infinite grid - says what building it again
-/// would (C2-C4 and X1 of docs/plans/Performance).
+/// would.
 /// </summary>
 [TestClass]
 public class BitComponentCacheTests : BunitTestContext

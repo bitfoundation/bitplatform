@@ -7,11 +7,10 @@ namespace Bit.BlazorUI;
 /// a tab stop while they have something to scroll.
 /// </summary>
 /// <remarks>
-/// The script watches the page for those boxes only once one is on it, rather than every page of the app from the moment
-/// it loads (A11.3 of docs/plans/Performance/06-ai.md). It starts the watch itself for a box already on the page as it
-/// loads; a box rendered interactively is reported here by its component after the render that drew it, once per
-/// <see cref="IJSRuntime"/> - once per WebAssembly app, Server circuit or WebView page - and every later box of that
-/// runtime is found by the watch.
+/// The script watches the page for those boxes only once one is on it, rather than every page of the app from the
+/// moment it loads. It starts the watch itself for a box already on the page as it loads; a box rendered interactively
+/// is reported here by its component after the render that drew it, once per <see cref="IJSRuntime"/> - once per
+/// WebAssembly app, Server circuit or WebView page - and every later box of that runtime is found by the watch.
 /// </remarks>
 internal static class BitAiScrollStops
 {

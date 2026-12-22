@@ -3239,9 +3239,8 @@ public class BitCalloutTests : BunitTestContext
         Assert.AreEqual(component.Find(".bit-clo-acn").Id, close[3]);
     }
 
-    // J2 of docs/plans/Performance/03-js-interop-and-scripts.md: on a circuit every call is a round trip the next one waits
-    // for, so the callout opens in one call (Callouts.open) and closes in one (Callouts.close), the steps each used to be a
-    // call of their own taken in the script.
+    // On a circuit every call is a round trip the next one waits for, so the callout opens in one call (Callouts.open)
+    // and closes in one (Callouts.close), the steps each used to be a call of their own taken in the script.
     [TestMethod]
     public void BitCalloutShouldOpenAndCloseInOneCallEach()
     {

@@ -3,8 +3,8 @@
 /// <summary>
 /// Whether the content of a component's popup - a picker's grids, a menu's items - is in the markup: while the popup is
 /// open, and for a moment after it closes, but not while it stays closed, where a parent re-render would otherwise
-/// rebuild and diff the whole of it for nothing (R3 of docs/plans/Performance/02-render-scoping.md). The popup element
-/// itself stays, with its id, so the scripts set up on it and the aria references to it hold.
+/// rebuild and diff the whole of it for nothing. The popup element itself stays, with its id, so the scripts set up on
+/// it and the aria references to it hold.
 /// </summary>
 /// <remarks>
 /// <para>

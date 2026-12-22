@@ -378,7 +378,7 @@ public class BitAiMessagePartViewTests : BitAiTestBase
         component.WaitForAssertion(() => StringAssert.Contains(component.Markup, "Allow search to run?"), TimeSpan.FromSeconds(2));
     }
 
-    // A6: the reasoning view follows its part itself, so the part view leaves it to that view rather than draw every change
+    // The reasoning view follows its part itself, so the part view leaves it to that view rather than draw every change
     // a second time - and the change is still drawn.
     [TestMethod]
     public void AReasoningPartIsFollowedByItsOwnViewAlone()

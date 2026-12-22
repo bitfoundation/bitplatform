@@ -6,10 +6,10 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Bit.BlazorUI.Tests.Components;
 
 /// <summary>
-/// An image, a link, a button and a persona bind an event only where something answers it (R1.19-R1.22 of
-/// docs/plans/Performance/02-render-scoping.md): a click of a plain link or a button of no handler, or the load of an
-/// avatar nothing waits on, is otherwise one dispatch and one render each. What Blazor's preventDefault and
-/// stopPropagation need a bound handler for keeps one, and so does a subclass overriding the protected handler.
+/// An image, a link, a button and a persona bind an event only where something answers it: a click of a plain link or a
+/// button of no handler, or the load of an avatar nothing waits on, is otherwise one dispatch and one render each. What
+/// Blazor's preventDefault and stopPropagation need a bound handler for keeps one, and so does a subclass overriding
+/// the protected handler.
 /// </summary>
 [TestClass]
 public class BitHandlerBindingTests : BunitTestContext

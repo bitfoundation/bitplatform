@@ -11,9 +11,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Bit.BlazorUI.Tests.Performance;
 
 /// <summary>
-/// The items, rows and lists of the Extras components are drawn again only when something they show has changed, and the
-/// events that change nothing render nothing (X4, X5 and X7 of docs/plans/Performance/05-extras.md). What is edited in
-/// place still shows with the next render of the page.
+/// The items, rows and lists of the Extras components are drawn again only when something they show has changed, and
+/// the events that change nothing render nothing. What is edited in place still shows with the next render of the page.
 /// </summary>
 [TestClass]
 public class BitExtrasRenderGateTests : BunitTestContext
@@ -41,7 +40,7 @@ public class BitExtrasRenderGateTests : BunitTestContext
         return drawn;
     }
 
-    // ------------------------------------------------------------------ X4 InfiniteScrolling
+    // ------------------------------------------------------------------ InfiniteScrolling
 
     // Equal by its number alone, as an item loaded again may be: what it shows is not part of its equality.
     private sealed class Item(int number)
@@ -107,7 +106,7 @@ public class BitExtrasRenderGateTests : BunitTestContext
         Assert.AreEqual(0, log.Root);
     }
 
-    // ------------------------------------------------------------------ X5.5, X7.8 The pickers
+    // ------------------------------------------------------------------ The pickers
 
     private static readonly BitCountry[] FiveCountries =
     [
@@ -247,7 +246,7 @@ public class BitExtrasRenderGateTests : BunitTestContext
         Assert.AreEqual(0, log.Root);
     }
 
-    // ------------------------------------------------------------------ X5.1 CommandPalette
+    // ------------------------------------------------------------------ CommandPalette
 
     [TestMethod]
     [DataRow(false)]
@@ -271,7 +270,7 @@ public class BitExtrasRenderGateTests : BunitTestContext
         Assert.AreEqual("true", palette.Find("[data-value=b]").GetAttribute("aria-selected"));
     }
 
-    // ------------------------------------------------------------------ X7.6, X7.7, X7.9
+    // ------------------------------------------------------------------ ContextMenu and ImageViewer
 
     [TestMethod]
     public void TheKeysTypedInsideAContextMenusAreaShouldRenderNothing()
@@ -298,7 +297,7 @@ public class BitExtrasRenderGateTests : BunitTestContext
         Assert.IsFalse(viewer.Instance.FullScreen);
     }
 
-    // ------------------------------------------------------------------ X6.5.6 CodeEditor
+    // ------------------------------------------------------------------ CodeEditor
 
     // Each of the texts beside what the edits make of it one after another.
     [TestMethod]

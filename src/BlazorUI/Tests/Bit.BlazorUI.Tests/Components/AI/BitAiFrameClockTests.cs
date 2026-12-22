@@ -12,9 +12,9 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Bit.BlazorUI.Tests.Components.AI;
 
 /// <summary>
-/// The frame clock every component asking for a render waits on (A7 of <c>docs/plans/Performance/06-ai.md</c>): the
-/// components that ask within an interval are drawn together, in one render batch. Driven through a renderer of its own,
-/// which counts the batches - what a Blazor Server circuit sends one message for.
+/// The frame clock every component asking for a render waits on: the components that ask within an interval are drawn
+/// together, in one render batch. Driven through a renderer of its own, which counts the batches - what a Blazor Server
+/// circuit sends one message for.
 /// </summary>
 [TestClass]
 public class BitAiFrameClockTests : BitAiTestBase

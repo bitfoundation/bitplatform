@@ -50,7 +50,7 @@ public class BitCircularTimePickerParamsTests : BunitTestContext
         });
     }
 
-    // Open, for the tests that read the dial and the toolbar, which a closed picker leaves out of the markup (R3.5).
+    // Open, for the tests that read the dial and the toolbar, which a closed picker leaves out of the markup.
     private IRenderedComponent<BitParams> RenderOpenCascaded(BitCircularTimePickerParams @params)
         => RenderCascaded(@params, builder => builder.AddAttribute(100, nameof(BitCircularTimePicker.IsOpen), true));
 

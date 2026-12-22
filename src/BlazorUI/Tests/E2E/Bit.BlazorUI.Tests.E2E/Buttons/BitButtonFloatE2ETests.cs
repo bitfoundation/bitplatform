@@ -203,9 +203,9 @@ public class BitButtonFloatE2ETests : E2ETestBase
         var x = before.X + before.Width / 2;
         var y = before.Y + before.Height / 2;
 
-        // A drag the browser takes away: pointerdown and the moves, then a pointercancel and no pointerup. The script ends
-        // the drag itself and tells .NET nothing - a drag is no round trip at all (J1.2 of docs/plans/Performance) - so
-        // every call of a .NET reference (each is a DotNet.DotNetObject) is followed here to check none is made.
+        // A drag the browser takes away: pointerdown and the moves, then a pointercancel and no pointerup. The script
+        // ends the drag itself and tells .NET nothing - a drag is no round trip at all - so every call of a .NET
+        // reference (each is a DotNet.DotNetObject) is followed here to check none is made.
         var dragCalls = await Page.EvaluateAsync<int>(@"async ([x, y]) => {
             const button = document.querySelector('#float-btn');
             const fire = (target, type, px, py) => target.dispatchEvent(new PointerEvent(type,

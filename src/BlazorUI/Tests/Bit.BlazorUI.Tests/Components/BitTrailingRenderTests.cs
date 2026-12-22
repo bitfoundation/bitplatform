@@ -7,10 +7,9 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Bit.BlazorUI.Tests.Components;
 
 /// <summary>
-/// A handler of a component's own event that awaits an app's callback is rendered when it completes, as every event is
-/// (R5.12 of docs/plans/Performance/02-render-scoping.md): the StateHasChanged some of them called at their end rendered
-/// it once more right before that. The app's callbacks here yield, as one that does anything asynchronous does; one
-/// that completes at once never showed the extra render.
+/// A handler of a component's own event that awaits an app's callback is rendered when it completes, as every event is:
+/// the StateHasChanged some of them called at their end rendered it once more right before that. The app's callbacks
+/// here yield, as one that does anything asynchronous does; one that completes at once never showed the extra render.
 /// </summary>
 [TestClass]
 public class BitTrailingRenderTests : BunitTestContext

@@ -9,11 +9,11 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Bit.BlazorUI.Tests.Components.Inputs.Dropdown;
 
 /// <summary>
-/// A dropdown of the Items API keeps its item caches over a parameter pass that changes none of their inputs, and an item
-/// renders only when what it draws changed (C1.1 and R2.1 of docs/plans/Performance). These pin that nothing an item
-/// shows goes stale for it: a new or longer collection, the selection, the class and style parts changed in place, a
-/// template reading the page - and that an item or a value edited in place in a collection that kept its count is
-/// picked up by RefreshItemsAsync, as the decision on in-place edits says.
+/// A dropdown of the Items API keeps its item caches over a parameter pass that changes none of their inputs, and an
+/// item renders only when what it draws changed (_BitDropdownItem.ShouldRender). These pin that nothing an item shows
+/// goes stale for it: a new or longer collection, the selection, the class and style parts changed in place, a template
+/// reading the page - and that an item or a value edited in place in a collection that kept its count is picked up by
+/// RefreshItemsAsync, since reading every item on every pass to find such an edit is the cost the caches save.
 /// </summary>
 [TestClass]
 public class BitDropdownItemGateTests : BunitTestContext
@@ -55,7 +55,7 @@ public class BitDropdownItemGateTests : BunitTestContext
         items[1].Text = "Edited";
         component.Render(p => p.Add(x => x.Items, items));
 
-        // The decision on in-place edits: the same collection with the same count is taken as unchanged by a pass...
+        // By design, the same collection with the same count is taken as unchanged by a pass...
         CollectionAssert.AreEqual(new[] { "Item 1", "Item 2", "Item 3" }, Texts(component));
 
         // ...and RefreshItemsAsync is what re-reads it.

@@ -127,7 +127,7 @@ public class BitAiModelTests
         Assert.AreEqual(0, updates);
     }
 
-    // A8: a provider may report the same usage with every chunk; a merge that changes nothing raises nothing.
+    // A provider may report the same usage with every chunk; a merge that changes nothing raises nothing.
     [TestMethod]
     public void AMetadataMergeThatChangesNothingRaisesNothing()
     {

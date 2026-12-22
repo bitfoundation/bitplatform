@@ -46,8 +46,8 @@ public class BitDateRangePickerPrerenderTests
         StringAssert.Contains(html, "value=\"2026-01-15 - 2026-01-20\"");
         StringAssert.Contains(html, "bit-dtrp-cal");
 
-        // The calendar is built while initializing, but a closed picker leaves it out of its callout (R3.2): only an
-        // open one carries it.
+        // The calendar is built while initializing, but a closed picker leaves it out of its callout: only an open one
+        // carries it.
         Assert.AreEqual(isOpen, html.Contains("January 2026"));
         Assert.AreEqual(isOpen, html.Contains("bit-dtrp-dss"));
         Assert.AreEqual(isOpen, html.Contains("bit-dtrp-dse"));

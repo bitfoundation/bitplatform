@@ -10,8 +10,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Bit.BlazorUI.Tests.Performance;
 
 /// <summary>
-/// The calls into the browser a component leaves out where nothing they would find has changed (J1.5, J3.3, J3.5, J3.6 of
-/// docs/plans/Performance/03-js-interop-and-scripts.md): on Blazor Server each of them is a round trip.
+/// The calls into the browser a component leaves out where nothing they would find has changed: on Blazor Server each
+/// of them is a round trip.
 /// </summary>
 [TestClass]
 public class BitInteropSavingsTests : BunitTestContext
@@ -25,7 +25,7 @@ public class BitInteropSavingsTests : BunitTestContext
 
     private int Calls(string identifier) => Context.JSInterop.Invocations[identifier].Count;
 
-    // ------------------------------------------------------------------ J3.3 Pivot
+    // ------------------------------------------------------------------ Pivot
 
     private IRenderedComponent<BitPivot> RenderPivot(BitPivotOverflowBehavior behavior, string text = "A", RenderFragment? header = null)
     {
@@ -124,7 +124,7 @@ public class BitInteropSavingsTests : BunitTestContext
         Assert.AreEqual(0, Calls("BitBlazorUI.Pivot.refresh"));
     }
 
-    // ------------------------------------------------------------------ J3.6 Carousel
+    // ------------------------------------------------------------------ Carousel
 
     [TestMethod]
     public async Task ACarouselShouldLayItsSlidesOutAgainOnlyForAnotherWidth()
@@ -174,7 +174,7 @@ public class BitInteropSavingsTests : BunitTestContext
         }
     };
 
-    // ------------------------------------------------------------------ J1.5 NumberField
+    // ------------------------------------------------------------------ NumberField
 
     [TestMethod]
     public void ANumberFieldShouldRegisterItsKeysAndItsWheelWithOneCall()
@@ -197,7 +197,7 @@ public class BitInteropSavingsTests : BunitTestContext
         Assert.IsEmpty((string[])Context.JSInterop.Invocations[register].Last().Arguments[1]!);
     }
 
-    // ------------------------------------------------------------------ J3.5 TextField
+    // ------------------------------------------------------------------ TextField
 
     [TestMethod]
     public void ATextTypedIntoAnAutoHeightTextFieldShouldNotBeMeasuredAgain()

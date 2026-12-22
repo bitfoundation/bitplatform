@@ -7,10 +7,9 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Bit.BlazorUI.Tests.Components.Inputs.Slider;
 
 /// <summary>
-/// The marks and the width the value labels hold open are built from the scale, its formatting and the marks handed in
-/// (C1 of docs/plans/Performance/04-core-components.md): a parent render that changes none of them builds no series and
-/// measures no labels again, while a scale changed, or a mark edited in place and handed back in the same list, shows at
-/// once. The formatter's calls tell what was built.
+/// The marks and the width the value labels hold open are built from the scale, its formatting and the marks handed in:
+/// a parent render that changes none of them builds no series and measures no labels again, while a scale changed, or a
+/// mark edited in place and handed back in the same list, shows at once. The formatter's calls tell what was built.
 /// </summary>
 [TestClass]
 public class BitSliderMarksCacheTests : BunitTestContext

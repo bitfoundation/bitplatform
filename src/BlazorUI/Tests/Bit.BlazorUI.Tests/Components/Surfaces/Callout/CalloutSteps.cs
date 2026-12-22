@@ -7,9 +7,9 @@ namespace Bit.BlazorUI.Tests.Components.Surfaces.Callout;
 
 /// <summary>
 /// The JS interop calls a test saw, with the calls that open and close a BitCallout in one (Callouts.open,
-/// Callouts.close; J2 of docs/plans/Performance/03-js-interop-and-scripts.md) expanded into the steps the script takes for
-/// them - the calls those steps were before, with the arguments they were made with - so a test reads which step a callout
-/// took, in what order and with what, as it did. Every other call is passed on as it was made.
+/// Callouts.close) expanded into the steps the script takes for them - the calls those steps were before, with the
+/// arguments they were made with - so a test reads which step a callout took, in what order and with what, as it did.
+/// Every other call is passed on as it was made.
 /// What the script decides from the page is not expanded: whether the focus was inside the callout, and so whether the
 /// close forgets the focus origin or hands the focus back (<c>Callouts.disposeKeyboard</c> is taken with the callout's id
 /// alone); a test of that reads the close call's own arguments (<see cref="Closes"/>).

@@ -9,10 +9,10 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Bit.BlazorUI.Tests.Components.Buttons.MenuButton;
 
 /// <summary>
-/// The rows drawn as current (C2 of docs/plans/Performance/04-core-components.md): one walk of the menu finds the current
-/// items and the way to them for all the rows, where each submenu row walked everything below it on every render. The
-/// walk is made again whenever the answer may have moved - a navigation, the menu's render (an item edited in place),
-/// an option coming or going, or one given new parameters.
+/// The rows drawn as current: one walk of the menu finds the current items and the way to them for all the rows, where
+/// each submenu row walked everything below it on every render. The walk is made again whenever the answer may have
+/// moved - a navigation, the menu's render (an item edited in place), an option coming or going, or one given new
+/// parameters.
 /// </summary>
 [TestClass]
 public class BitMenuButtonCurrentRowTests : BunitTestContext

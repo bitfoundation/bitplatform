@@ -12,9 +12,9 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Bit.BlazorUI.Tests.Performance;
 
 /// <summary>
-/// An item of a component renders only when something it draws has changed (R2 of
-/// docs/plans/Performance/02-render-scoping.md): a render of the parent hands it the parent and the item, references
-/// Blazor always takes for changed ones. An item edited in place still shows with the parent's next render.
+/// An item of a component renders only when something it draws has changed: a render of the parent hands it the parent
+/// and the item, references Blazor always takes for changed ones. An item edited in place still shows with the parent's
+/// next render.
 /// </summary>
 [TestClass]
 public class BitItemRenderGateTests : BunitTestContext
@@ -37,7 +37,7 @@ public class BitItemRenderGateTests : BunitTestContext
     private static Task RenderAlone(IRenderedComponent<IComponent> component)
         => component.InvokeAsync(() => typeof(ComponentBase).GetMethod("StateHasChanged", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(component.Instance, null));
 
-    // ------------------------------------------------------------------ R2.2 Nav
+    // ------------------------------------------------------------------ Nav
 
     private static List<BitNavItem> NavItems(bool expanded = true) =>
         [.. Enumerable.Range(0, 4).Select(i => new BitNavItem
@@ -235,7 +235,7 @@ public class BitItemRenderGateTests : BunitTestContext
         Assert.IsNull(selected[^1]);
     }
 
-    // ------------------------------------------------------------------ R5.2 NavBar
+    // ------------------------------------------------------------------ NavBar
 
     [TestMethod]
     public void ANavigationThatKeepsTheNavBarSelectionShouldRenderNothing()
@@ -254,7 +254,7 @@ public class BitItemRenderGateTests : BunitTestContext
         Assert.Contains("B", component.Find(".bit-nbr-sel").TextContent);
     }
 
-    // ------------------------------------------------------------------ R2.3 ChoiceGroup
+    // ------------------------------------------------------------------ ChoiceGroup
 
     private static List<BitChoiceGroupItem<string>> Choices() => [.. Enumerable.Range(0, 5).Select(i => new BitChoiceGroupItem<string> { Text = $"Item {i}", Value = $"v{i}" })];
 
@@ -334,7 +334,7 @@ public class BitItemRenderGateTests : BunitTestContext
         Assert.AreEqual(references[1], component.Instance.InputElement.Id);
     }
 
-    // ------------------------------------------------------------------ R2.5 Timeline
+    // ------------------------------------------------------------------ Timeline
 
     [TestMethod]
     public void ATimelineShouldRenderOnlyTheItemsThatChanged()
@@ -373,7 +373,7 @@ public class BitItemRenderGateTests : BunitTestContext
         Assert.Contains("three", component.Markup);
     }
 
-    // ------------------------------------------------------------------ R2.9 slides
+    // ------------------------------------------------------------------ Slides
 
     private RenderFragment Slides<TSlide>(object value) where TSlide : IComponent => builder =>
     {

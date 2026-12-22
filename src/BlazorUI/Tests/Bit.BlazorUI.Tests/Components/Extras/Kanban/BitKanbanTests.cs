@@ -115,7 +115,8 @@ public class BitKanbanTests : BitSortableTestContext
         Assert.AreSequenceEqual(["1", "3", "0"], board.FindAll(".bit-kbn-cnt").Select(t => t.TextContent).ToList());
     }
 
-    // X6.1 of docs/plans/Performance/05-extras.md.
+    // Each card is drawn behind a gate of its own, so a render of the board - a column collapsed or a drag that ends
+    // where it started - no longer draws the app's template again for every card of it.
     [TestMethod]
     public async Task TheCardsAreDrawnAgain_OnlyWhenThePageOrADropMayHaveChangedThem()
     {

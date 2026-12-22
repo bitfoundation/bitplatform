@@ -112,8 +112,8 @@ public sealed class BitAiMessage : IBitAiMessage
     public int Version => _version;
 
     // Moves with every change Changed is raised for except a merge of metadata, so a view drawing none of the metadata
-    // can tell a merge - which a provider may report with every chunk - from a change it draws (A8 of
-    // docs/plans/Performance). Read on the thread Changed is raised on.
+    // can tell a merge - which a provider may report with every chunk - from a change it draws. Read on the thread
+    // Changed is raised on.
     internal int StructureVersion => Volatile.Read(ref _structureVersion);
 
     /// <summary><see langword="true"/> while the message is pending or streaming.</summary>

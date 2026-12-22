@@ -17,8 +17,8 @@ public class BitDatePickerCultureTests : BunitTestContext
     private const string NEXT_MONTH = "button[aria-label='Go to next month']";
     private const string PREV_MONTH = "button[aria-label='Go to previous month']";
 
-    // The tests open the picker, since a closed one leaves its calendar out of the markup (R3.1), and an opening fits
-    // the month and time pickers to the viewport: a wide one keeps them beside the days.
+    // The tests open the picker, since a closed one leaves its calendar out of the markup, and an opening fits the
+    // month and time pickers to the viewport: a wide one keeps them beside the days.
     [TestInitialize]
     public void SetupViewportWidth()
     {
@@ -397,7 +397,7 @@ public class BitDatePickerCultureTests : BunitTestContext
     {
         return RenderComponent<BitDatePicker>(parameters =>
         {
-            // Open, since a closed picker leaves its calendar out of the markup (R3.1).
+            // Open, since a closed picker leaves its calendar out of the markup.
             parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Culture, culture);
             parameters.Add(p => p.TimeZone, TimeZoneInfo.Utc);

@@ -167,9 +167,9 @@ public partial class BitAiCodeBlockView : BitAiComponentBase
 
     // A block of a finished answer keeps its code, but every render of the Markdown view that hosts it - each frame of the
     // answer it is part of while that streams - hands it a parameter pass (the options and the class parts are
-    // references), which drew every line and token of it again (A1 of docs/plans/Performance). It is drawn again only
-    // when something it draws from changed: the code, the file name, the language, the header, whether it streams, the
-    // class and style parts, a params cascade, or a parameter, attribute or option of the base.
+    // references), which drew every line and token of it again. It is drawn again only when something it draws from
+    // changed: the code, the file name, the language, the header, whether it streams, the class and style parts, a
+    // params cascade, or a parameter, attribute or option of the base.
     // A step of the highlighting of a block that has just closed is drawn too.
     protected override bool ShouldRender() => base.ShouldRender() && (_highlightStepDue || CurrentInputs() != _renderedFrom || DrawnBaseChanged());
 
@@ -241,14 +241,13 @@ public partial class BitAiCodeBlockView : BitAiComponentBase
     }
 
     // A long block highlighted at once as it closes was the longest task of a streamed answer: the 300 lines of the
-    // performance scenario (13.7 KB) took 34-45 ms to tokenize and some 320 ms more to draw their 3,300 token spans in a
-    // browser running .NET, in one task, as the last of the answer arrived (docs/plans/Performance/PROGRESS.md, "The
-    // WebAssembly long tasks"). So a block longer than a few lines that streamed into an interactive page - prerendered,
-    // it has no frames to come - is drawn as it streamed, a line at a time, each line behind a host of its own (see
-    // BitAiMarkdownBlockHost) that draws it once, and highlighted over the next frames: the code tokenized in one, then a
-    // slice of lines in each, about SliceTokens tokens' worth, from the top. Each step is a render of its own on the frame
-    // clock (RequestRender), and only the lines it highlights are drawn again. A short block, or one handed in whole, is
-    // highlighted at once.
+    // performance scenario (13.7 KB) took 34-45 ms to tokenize and some 320 ms more to draw their 3,300 token spans in
+    // a browser running .NET, in one task, as the last of the answer arrived. So a block longer than a few lines that
+    // streamed into an interactive page - prerendered, it has no frames to come - is drawn as it streamed, a line at a
+    // time, each line behind a host of its own (see BitAiMarkdownBlockHost) that draws it once, and highlighted over
+    // the next frames: the code tokenized in one, then a slice of lines in each, about SliceTokens tokens' worth, from
+    // the top. Each step is a render of its own on the frame clock (RequestRender), and only the lines it highlights
+    // are drawn again. A short block, or one handed in whole, is highlighted at once.
     private bool HighlightLater()
     {
         if ((_streamed || _lines is not null) is false) return false;
@@ -384,11 +383,11 @@ public partial class BitAiCodeBlockView : BitAiComponentBase
         while (start < code.Length);
     }
 
-    // While the block streams, its code grows at its end on every frame, and drawn as one text node it would be sent whole
-    // each time (to the browser, under Server: what a long block costs grew with its length on every frame - A4 of
-    // docs/plans/Performance/06-ai.md). So it is drawn a line at a time, and the diff finds every line before the last as
-    // it was and sends only the line being written and the new ones. The lines are kept from one render to the next, so a
-    // render splits only the code that arrived since.
+    // While the block streams, its code grows at its end on every frame, and drawn as one text node it would be sent
+    // whole each time (to the browser, under Server: what a long block costs grew with its length on every frame). So
+    // it is drawn a line at a time, and the diff finds every line before the last as it was and sends only the line
+    // being written and the new ones. The lines are kept from one render to the next, so a render splits only the code
+    // that arrived since.
     private void BuildStreamedLines(RenderTreeBuilder builder, string code)
     {
         if (_streamedFrom is null || code.Length < _streamedLength || string.CompareOrdinal(code, 0, _streamedFrom, 0, _streamedLength) != 0)

@@ -17,9 +17,8 @@ public partial class _BitDataGridRow<[DynamicallyAccessedMembers(DynamicallyAcce
 
     // The grid and the item are references, so every render of the grid hands each row a parameter pass, which would render
     // all of them - and every cell of each - for a selection click or an arrow key. A row renders only when the version of
-    // what the rows read of the grid moved (BitDataGrid.RowsRenderVersion), or when its own state did: another item, its
-    // selection, its edit, its detail or tree node, its position, the focus on it (X1.1 of
-    // docs/plans/Performance/05-extras.md).
+    // what the rows read of the grid moved (BitDataGrid.RowsRenderVersion), or when its own state did: another item,
+    // its selection, its edit, its detail or tree node, its position, the focus on it.
     protected override bool ShouldRender()
     {
         // The item is compared as a reference: an item whose Equals compares a key alone would hide a new one's data.

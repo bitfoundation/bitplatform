@@ -1,12 +1,11 @@
 ﻿namespace BitBlazorUI {
     export namespace Utils {
 
-        // The steps of opening a surface that holds the page - a modal, a panel, a dialog - in one call, and of closing it in
-        // one, rather than a round trip each (J2 of docs/plans/Performance/03-js-interop-and-scripts.md): on a circuit every
-        // step waited for the one before it, so a surface opened after four or five of them. Each step is the function it
-        // was, in the order it was taken; the component decides which ones a surface takes, as it did, and passes the rest
-        // as null or false. Drag stays a call of its own: few surfaces are dragged, and naming it here would keep its script
-        // in every app that opens one.
+        // The steps of opening a surface that holds the page - a modal, a panel, a dialog - in one call, and of closing
+        // it in one, rather than a round trip each: on a circuit every step waited for the one before it, so a surface
+        // opened after four or five of them. Each step is the function it was, in the order it was taken; the component
+        // decides which ones a surface takes, as it did, and passes the rest as null or false. Drag stays a call of its
+        // own: few surfaces are dragged, and naming it here would keep its script in every app that opens one.
 
         // Opens a surface: watches its Escapes, records the focus it takes over, traps the focus, holds the page or forwards
         // the gestures that land on it, takes the overflow of the scroller it is laid out in, and focuses its content.

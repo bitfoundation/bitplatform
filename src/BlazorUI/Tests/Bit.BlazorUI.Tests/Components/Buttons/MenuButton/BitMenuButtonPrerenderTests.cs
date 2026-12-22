@@ -7,7 +7,7 @@ namespace Bit.BlazorUI.Tests.Components.Buttons.MenuButton;
 /// <summary>
 /// What a menu button sends before the page is interactive: its key guard is set up in the after-render pass, which
 /// never runs on a prerender, so the header and the menu have to come out whole without it - the menu empty while it is
-/// closed (R3.4), and with its items while it is open.
+/// closed, and with its items while it is open.
 /// </summary>
 [TestClass]
 public class BitMenuButtonPrerenderTests
@@ -30,7 +30,7 @@ public class BitMenuButtonPrerenderTests
         StringAssert.Contains(html, "aria-expanded=\"false\"");
         StringAssert.Contains(html, "role=\"menu\"");
 
-        // A closed menu leaves its items out of the markup (R3.4).
+        // A closed menu leaves its items out of the markup.
         Assert.IsFalse(html.Contains("Item A"));
         Assert.IsFalse(html.Contains("Item B"));
         Assert.IsFalse(html.Contains("bit-mnb-omn"));

@@ -8,12 +8,12 @@
 /// <remarks>
 /// The block still being written is parsed again on every frame, into new nodes, so without a gate every formula and
 /// chip of it is handed to its renderer again per frame - an app's KaTeX or Mermaid component re-rendering, and usually
-/// calling into JS, for a value it has already drawn (A3 of docs/plans/Performance/06-ai.md). The contexts the renderers
-/// are handed are records, so an unchanged formula is an equal context. The content is the view's own fragment, a new
-/// one on every render, so it is never compared; what it draws from is handed beside it - the renderer, its context,
-/// and the version the view moves whenever anything else it draws from changed (its options and strings, the renderer
-/// registry, its base parameters; see BitAiMarkdownView.NoteRenderInputs). Content that failed is tried again whenever
-/// the gate draws it, which is whenever what its renderer is handed changes.
+/// calling into JS, for a value it has already drawn. The contexts the renderers are handed are records, so an
+/// unchanged formula is an equal context. The content is the view's own fragment, a new one on every render, so it is
+/// never compared; what it draws from is handed beside it - the renderer, its context, and the version the view moves
+/// whenever anything else it draws from changed (its options and strings, the renderer registry, its base parameters;
+/// see BitAiMarkdownView.NoteRenderInputs). Content that failed is tried again whenever the gate draws it, which is
+/// whenever what its renderer is handed changes.
 /// </remarks>
 internal sealed class BitAiRendererGate : ComponentBase
 {

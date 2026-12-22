@@ -7,8 +7,8 @@ namespace Bit.BlazorUI.Tests.Utils;
 /// <summary>
 /// How the item-based components read an app's item type by the name a NameSelectors pair holds: through a typed getter
 /// the pair makes once for the item's type where the property is of the pair's type, and through ObjectExtensions'
-/// cached reflection - which converts a property of another type - otherwise (F4 of docs/plans/Performance/01-foundation.md).
-/// Both are internal, so they are reached through reflection.
+/// cached reflection - which converts a property of another type - otherwise. Both are internal, so they are reached
+/// through reflection.
 /// </summary>
 [TestClass]
 public class BitItemPropertyReaderTests

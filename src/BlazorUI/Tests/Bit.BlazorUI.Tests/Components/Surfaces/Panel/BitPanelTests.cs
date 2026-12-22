@@ -1316,8 +1316,7 @@ public class BitPanelTests : BunitTestContext
         CollectionAssert.AreEqual(new[] { true, false }, settled);
     }
 
-    // Opening takes its steps in one call to the script and closing in one, where each step was a round trip (J2 of
-    // docs/plans/Performance/03-js-interop-and-scripts.md).
+    // Opening takes its steps in one call to the script and closing in one, where each step was a round trip.
     [TestMethod]
     public void BitPanelShouldOpenAndCloseInOneCallEach()
     {
@@ -1354,7 +1353,7 @@ public class BitPanelTests : BunitTestContext
             parameters.Add(p => p.OnTransitionEnd, (bool v) => log.Add($"OnTransitionEnd:{v}"));
         });
 
-        // The open sequence is held on its round trip - the one call that opens the panel (J2) - when the transition ends.
+        // The open sequence is held on its round trip - the one call that opens the panel - when the transition ends.
         com.Render(p => p.Add(x => x.IsOpen, true));
         com.WaitForAssertion(() => Assert.AreEqual(1, ToggleHolds().Count));
         Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.setupTransitionEnd"].Count);
@@ -2565,9 +2564,9 @@ public class BitPanelTests : BunitTestContext
         Assert.AreEqual(0, dismissed);
     }
 
-    // A panel sets up the end of its transition, the guard of its Escapes and its swipe as it first opens, rather than as
-    // it first renders: a closed panel is inert and hears nothing, and one that never opens needs none of the three (J2 of
-    // docs/plans/Performance/03-js-interop-and-scripts.md). The first two ride on the call that opens it.
+    // A panel sets up the end of its transition, the guard of its Escapes and its swipe as it first opens, rather than
+    // as it first renders: a closed panel is inert and hears nothing, and one that never opens needs none of the three.
+    // The first two ride on the call that opens it.
     [TestMethod]
     public void BitPanelShouldSetUpNothingUntilItFirstOpens()
     {

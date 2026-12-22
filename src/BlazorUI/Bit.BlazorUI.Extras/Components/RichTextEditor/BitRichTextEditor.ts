@@ -3200,10 +3200,9 @@
         }
 
         // The selection is reported once a frame, and only when what is reported changed: every selectionchange (every
-        // character typed, every arrow key, many a drag) sent the whole state to .NET, which re-rendered the editor and its
-        // toolbar for it, though the formatting under a caret moving through a word is the same (X7.2 of
-        // docs/plans/Performance/05-extras.md). The rectangle of the selection is part of what is compared, so the
-        // selection toolbar still follows it.
+        // character typed, every arrow key, many a drag) sent the whole state to .NET, which re-rendered the editor and
+        // its toolbar for it, though the formatting under a caret moving through a word is the same. The rectangle of
+        // the selection is part of what is compared, so the selection toolbar still follows it.
         private static reportState(editor: any) {
             if (!editor._dotNetRef) return;
             // A report asked for while the selection was in the editor is of that selection: by the frame it is made in,

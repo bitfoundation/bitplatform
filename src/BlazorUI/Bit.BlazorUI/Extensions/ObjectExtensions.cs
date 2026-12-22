@@ -97,7 +97,7 @@ internal static class ObjectExtensions
     /// <remarks>
     /// The delegate is made from the property's own getter through <c>CreateDelegate</c>, whose type is known where it is
     /// called, so no code is made at run time and Native AOT is no different; a getter it cannot bind falls back to the
-    /// reflection of <see cref="GetValueFromProperty"/> (F4 of docs/plans/Performance/01-foundation.md).
+    /// reflection of <see cref="GetValueFromProperty"/>.
     /// </remarks>
     internal static Func<TItem, TProp?>? TypedGetter<TItem, TProp>(Type type, string propertyName) =>
         TypedGetters<TItem, TProp>.Made.GetOrAdd((type, propertyName), static key => MakeTypedGetter<TItem, TProp>(key.Type, key.Name));

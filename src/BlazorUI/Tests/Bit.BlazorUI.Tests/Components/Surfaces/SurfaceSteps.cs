@@ -7,9 +7,9 @@ namespace Bit.BlazorUI.Tests.Components.Surfaces;
 
 /// <summary>
 /// The JS interop calls a test saw, with the calls that open and close a surface in one (Utils.openSurface,
-/// Utils.closeSurface; J2 of docs/plans/Performance/03-js-interop-and-scripts.md) expanded into the steps the script
-/// takes for them - the calls those steps were before, with the arguments they were made with - so a test reads which
-/// step a surface took, in what order and with what, as it did. Every other call is passed on as it was made.
+/// Utils.closeSurface) expanded into the steps the script takes for them - the calls those steps were before, with the
+/// arguments they were made with - so a test reads which step a surface took, in what order and with what, as it did.
+/// Every other call is passed on as it was made.
 /// Mirrors Scripts/Utils.Surfaces.ts: a step added there is added here.
 /// </summary>
 internal sealed class SurfaceSteps(BunitJSInterop jsInterop) : IEnumerable<JSRuntimeInvocation>

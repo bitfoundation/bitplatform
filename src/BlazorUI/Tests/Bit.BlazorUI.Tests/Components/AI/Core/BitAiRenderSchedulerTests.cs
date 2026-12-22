@@ -99,8 +99,8 @@ public class BitAiRenderSchedulerTests
         Assert.AreEqual(2, Volatile.Read(ref flushes));
     }
 
-    // A7: a flush that overtakes a pending timer ends it without an OperationCanceledException, which was thrown and
-    // caught once per stream end per component.
+    // A flush that overtakes a pending timer ends it without an OperationCanceledException, which was thrown and caught
+    // once per stream end per component.
     [TestMethod, DoNotParallelize]
     public async Task AFlushThatOvertakesATimerThrowsNothing()
     {
@@ -132,7 +132,7 @@ public class BitAiRenderSchedulerTests
         Assert.AreEqual(0, thrown);
     }
 
-    // A7: the scheduler of a component reads BitAiUiOptions.RenderInterval for every render it spaces, so a change of the
+    // The scheduler of a component reads BitAiUiOptions.RenderInterval for every render it spaces, so a change of the
     // options after its first request is followed.
     [TestMethod]
     public async Task TheIntervalIsReadForEveryRender()

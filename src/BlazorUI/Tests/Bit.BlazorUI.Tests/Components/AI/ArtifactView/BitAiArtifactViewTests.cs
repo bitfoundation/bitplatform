@@ -833,8 +833,8 @@ public class BitAiArtifactViewTests : BitAiTestBase
 
     private static readonly System.Type Region = typeof(BitAiArtifactView).Assembly.GetType("Bit.BlazorUI.BitAiKeyedRegion")!;
 
-    // A10.3: the rows of a CSV table are split once per content, and while it streams in the rows that ended in a line
-    // break are kept, each drawn in a region of its own, so a delta draws the rows it changed or added and no other.
+    // The rows of a CSV table are split once per content, and while it streams in the rows that ended in a line break
+    // are kept, each drawn in a region of its own, so a delta draws the rows it changed or added and no other.
     [TestMethod]
     public void ACsvTableDrawsAgainOnlyTheRowsADeltaChangedOrAdded()
     {

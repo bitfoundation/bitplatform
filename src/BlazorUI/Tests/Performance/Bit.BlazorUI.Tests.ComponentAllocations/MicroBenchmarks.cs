@@ -10,10 +10,10 @@ using Microsoft.JSInterop;
 namespace Bit.BlazorUI.Tests.ComponentAllocations;
 
 /// <summary>
-/// The micro-benchmarks of docs/plans/Performance, phase 0 (<c>micro</c>): reading an item's property through
-/// <c>ObjectExtensions.GetValueFromProperty</c> against a compiled getter and a direct lambda (F4), and one parameter pass
-/// of BitButton through its generated <c>SetParametersAsync</c> against a plain <see cref="ComponentBase"/> with the same
-/// parameters (F2).
+/// The micro-benchmarks (<c>micro</c>) of what every component pays per item and per render: reading an item's property
+/// through <c>ObjectExtensions.GetValueFromProperty</c> against a compiled getter and a direct lambda, and one
+/// parameter pass of BitButton through its generated <c>SetParametersAsync</c> against a plain
+/// <see cref="ComponentBase"/> with the same parameters.
 /// </summary>
 /// <remarks>
 /// A Stopwatch loop rather than BenchmarkDotNet: BenchmarkDotNet builds and runs a project of its own per benchmark,

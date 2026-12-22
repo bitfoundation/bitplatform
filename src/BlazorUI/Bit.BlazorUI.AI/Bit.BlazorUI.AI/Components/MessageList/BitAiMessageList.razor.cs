@@ -36,8 +36,8 @@ public partial class BitAiMessageList : BitAiComponentBase
     private bool _initialised;
     private bool _observing;
     private bool _observedAutoScroll;
-    // Moved by every render of the list a token did not ask for, which draws every MessageTemplate again (A5): a
-    // template is markup of the app's and may read state of the page. Read and written on the dispatcher only.
+    // Moved by every render of the list a token did not ask for, which draws every MessageTemplate again: a template is
+    // markup of the app's and may read state of the page. Read and written on the dispatcher only.
     private int _epoch;
     // The index in the list of the first message drawn: every message from it on is, and the ones before it are not.
     private int _windowStart;

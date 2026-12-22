@@ -18,8 +18,8 @@
 
         // Starts watching the page for boxes: once one is on it - found as the page loads, or reported by the first
         // component to render one (BitAiScrollStops.StartAsync) - and never before, so a page of an app that shows no
-        // such box is not watched at all (A11.3 of docs/plans/Performance/06-ai.md). The page is then watched for boxes
-        // coming and going alone; what changes inside a box is watched on the box (see watch).
+        // such box is not watched at all. The page is then watched for boxes coming and going alone; what changes
+        // inside a box is watched on the box (see watch).
         public static start() {
             if (AiScrollStops._boxes) return;
 

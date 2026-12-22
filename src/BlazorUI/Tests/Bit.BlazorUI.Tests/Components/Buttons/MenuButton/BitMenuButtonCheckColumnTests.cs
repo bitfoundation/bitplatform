@@ -6,10 +6,9 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Bit.BlazorUI.Tests.Components.Buttons.MenuButton;
 
 /// <summary>
-/// Whether a menu reserves the check column (C2 of docs/plans/Performance/04-core-components.md): the menu's own render
-/// asks each item once, rather than every item asking all of them, and the options keep the answer until one of them
-/// changes - which an option turned checkable through its parameters alone, or one coming or going, still does, and the
-/// others render again to line up with it.
+/// Whether a menu reserves the check column: the menu's own render asks each item once, rather than every item asking
+/// all of them, and the options keep the answer until one of them changes - which an option turned checkable through
+/// its parameters alone, or one coming or going, still does, and the others render again to line up with it.
 /// </summary>
 [TestClass]
 public class BitMenuButtonCheckColumnTests : BunitTestContext

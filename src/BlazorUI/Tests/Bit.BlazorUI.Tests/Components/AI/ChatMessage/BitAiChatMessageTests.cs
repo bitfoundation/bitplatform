@@ -774,8 +774,8 @@ public class BitAiChatMessageTests : BitAiTestBase
         Assert.AreEqual("Show more", session.Conversation.Messages[2].GetText());
     }
 
-    // A8: the usage a provider reports while the reply streams is drawn by the actions, which a busy reply has none of -
-    // so nothing renders for it until the reply ends, and the reply's end draws the last of it.
+    // The usage a provider reports while the reply streams is drawn by the actions, which a busy reply has none of - so
+    // nothing renders for it until the reply ends, and the reply's end draws the last of it.
     [TestMethod]
     public async Task UsageReportedWhileTheReplyStreamsIsDrawnOnceItEnds()
     {

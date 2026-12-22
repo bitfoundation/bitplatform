@@ -399,7 +399,7 @@ public class BitModalChromeTests : BunitTestContext
     [TestMethod]
     public void BitModalAbsolutePositionShouldBePushedDownByTheScrollOffsetOfTheScrollerItTook()
     {
-        // The offset of the scroller whose overflow is taken comes back from the call that opens the Modal (J2).
+        // The offset of the scroller whose overflow is taken comes back from the call that opens the Modal.
         Context.JSInterop.Setup<float>("BitBlazorUI.Utils.openSurface", _ => true).SetResult(120);
 
         var com = RenderComponent<BitModal>(parameters =>

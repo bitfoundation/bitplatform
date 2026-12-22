@@ -19,8 +19,8 @@ public partial class _BitDataGridCell<[DynamicallyAccessedMembers(DynamicallyAcc
     // A row that renders hands each of its cells a parameter pass, with content that is a new fragment every time, which
     // would render all of them for a change to the row alone (its selection, the focus moving along it). A cell renders
     // only when the version of what the rows read of the grid moved (BitDataGrid.RowsRenderVersion), or when what it draws
-    // did: its item, its column, its place, its class, style and tooltip, its edit, its tab stop, the focus coming to it,
-    // the tree node its first cell toggles, and the detail's state it says (X1.1 of docs/plans/Performance/05-extras.md).
+    // did: its item, its column, its place, its class, style and tooltip, its edit, its tab stop, the focus coming to
+    // it, the tree node its first cell toggles, and the detail's state it says.
     protected override bool ShouldRender()
     {
         // The item is compared as a reference: an item whose Equals compares a key alone would hide a new one's data.

@@ -7,11 +7,11 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Bit.BlazorUI.Tests.Components;
 
 /// <summary>
-/// The popups of the pickers and menus leave their content out of the markup while they are closed (R3 of
-/// docs/plans/Performance/02-render-scoping.md, through the internal BitPopupContent): a parent re-render of a closed one
-/// would otherwise rebuild and diff every cell or item of it. The popup element stays with its id; an opening shows and
-/// places it only once the render that puts the content back is in; a closed one keeps its content for a moment, for an
-/// exit transition, and drops it with the first render after that.
+/// The popups of the pickers and menus leave their content out of the markup while they are closed (through the
+/// internal BitPopupContent): a parent re-render of a closed one would otherwise rebuild and diff every cell or item of
+/// it. The popup element stays with its id; an opening shows and places it only once the render that puts the content
+/// back is in; a closed one keeps its content for a moment, for an exit transition, and drops it with the first render
+/// after that.
 /// </summary>
 [TestClass]
 public class BitClosedPopupContentTests : BunitTestContext

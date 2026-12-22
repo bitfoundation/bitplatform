@@ -15,10 +15,10 @@ namespace Bit.BlazorUI;
 /// </remarks>
 public class BitIconInfo : IEquatable<BitIconInfo>
 {
-    // The classes of the built-in glyph of each name asked for (GetCss): a component asks for the same few names on every
-    // render, and the pickers some twenty a render, each an instance and a string before (F5.1 of
-    // docs/plans/Performance/01-foundation.md). The names are a set the app's markup spells, so the table stays small;
-    // past MaxCachedNames (a name put together at run time from data) the classes are made as they were.
+    // The classes of the built-in glyph of each name asked for (GetCss): a component asks for the same few names on
+    // every render, and the pickers some twenty a render, each an instance and a string before. The names are a set the
+    // app's markup spells, so the table stays small; past MaxCachedNames (a name put together at run time from data)
+    // the classes are made as they were.
     private const int MaxCachedNames = 2048;
     private static readonly ConcurrentDictionary<string, string> _builtInCss = new(StringComparer.Ordinal);
 

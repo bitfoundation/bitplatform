@@ -386,7 +386,9 @@ public sealed class BitDiffTests
         Assert.IsTrue(full.AddedLines + full.RemovedLines < capped.AddedLines + capped.RemovedLines);
     }
 
-    // X6.6.1 of docs/plans/Performance/05-extras.md.
+    // MaxCost bounds the word comparisons of all the changes together, beside the work of the lines. With a limit for
+    // each change alone, the total grew with the number of changes. The changes left once it is spent have no word
+    // ranges.
     [TestMethod]
     public void TheWordsOfAllTheChanges_ShareOneBudget()
     {

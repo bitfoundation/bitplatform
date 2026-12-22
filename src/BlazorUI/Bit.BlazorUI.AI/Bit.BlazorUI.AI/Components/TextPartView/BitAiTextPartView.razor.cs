@@ -119,10 +119,10 @@ public partial class BitAiTextPartView : BitAiComponentBase
     /// before the text starts (a negative offset, from a transport or a saved conversation) is never valid, and is
     /// left to the source list.
     /// <br />
-    /// A streamed part is woven again for every frame its text grows in, so this is one pass (A11.2 of
-    /// docs/plans/Performance/06-ai.md): a part that none of the citations anchor in is handed back as it is, with
-    /// nothing allocated; else the citations it anchors are put in the order of their offsets, the text is read for code
-    /// once, up to the last of them, and the woven text is written straight into a string of its final length.
+    /// A streamed part is woven again for every frame its text grows in, so this is one pass: a part that none of the
+    /// citations anchor in is handed back as it is, with nothing allocated; else the citations it anchors are put in
+    /// the order of their offsets, the text is read for code once, up to the last of them, and the woven text is
+    /// written straight into a string of its final length.
     /// </remarks>
     private static string WithCitationMarkers(BitAiTextPart part, BitAiMessage message)
     {

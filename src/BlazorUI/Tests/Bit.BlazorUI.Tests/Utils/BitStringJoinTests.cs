@@ -7,9 +7,9 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Bit.BlazorUI.Tests.Utils;
 
 /// <summary>
-/// The joiner of the parts of an attribute value (F5.2 of docs/plans/Performance/01-foundation.md): the ids of an
-/// aria-describedby, the classes of a class attribute, the declarations of a style, read on every render of most
-/// components and once per item of many, without the array, the iterator and the delegate calls of a LINQ join.
+/// The joiner of the parts of an attribute value: the ids of an aria-describedby, the classes of a class attribute, the
+/// declarations of a style, read on every render of most components and once per item of many, without the array, the
+/// iterator and the delegate calls of a LINQ join.
 /// </summary>
 [TestClass]
 public sealed class BitStringJoinTests

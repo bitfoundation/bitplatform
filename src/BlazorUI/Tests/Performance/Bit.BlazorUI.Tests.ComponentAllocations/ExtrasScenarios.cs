@@ -3,11 +3,11 @@
 namespace Bit.BlazorUI.Tests.ComponentAllocations;
 
 /// <summary>
-/// A reference for Bit.BlazorUI.Extras (docs/plans/Performance, phase 0): a BitDataGrid of <see cref="GridRows"/> rows
-/// by 6 columns and a line BitChart of <see cref="ChartPoints"/> points. The rebuild pass hands every instance the same
-/// Items / Data again with a new Class and Style: for the grid a parent re-render with the same items (X1.1, X1.4), for
-/// the chart a recompute of the whole scene (X2.1). They run only when named (<c>extras</c>, or one of them), with
-/// <see cref="Instances"/> instances unless <c>--instances</c> says otherwise.
+/// A reference for Bit.BlazorUI.Extras: a BitDataGrid of <see cref="GridRows"/> rows by 6 columns and a line BitChart
+/// of <see cref="ChartPoints"/> points. The rebuild pass hands every instance the same Items / Data again with a new
+/// Class and Style: for the grid a parent re-render with the same items, for the chart a recompute of the whole scene.
+/// They run only when named (<c>extras</c>, or one of them), with <see cref="Instances"/> instances unless
+/// <c>--instances</c> says otherwise.
 /// </summary>
 internal static class ExtrasScenarios
 {

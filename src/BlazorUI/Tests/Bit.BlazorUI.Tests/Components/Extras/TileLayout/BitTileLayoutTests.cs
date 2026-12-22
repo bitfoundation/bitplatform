@@ -71,7 +71,8 @@ public class BitTileLayoutTests : BitSortableTestContext
         Assert.IsTrue(layout.FindAll(".bit-tly-til").All(t => t.GetAttribute("style")!.StartsWith("grid-column:span 1;", StringComparison.Ordinal)));
     }
 
-    // X6.3 of docs/plans/Performance/05-extras.md.
+    // Each tile is drawn behind a gate of its own, so a render of the layout - every step of a resize, or a drag that
+    // ends where it started - no longer draws the header, the app's template and the resize handle of every tile again.
     [TestMethod]
     public async Task ATileIsDrawnAgain_OnlyWhenItsSpansThePageOrADropMayHaveChangedIt()
     {

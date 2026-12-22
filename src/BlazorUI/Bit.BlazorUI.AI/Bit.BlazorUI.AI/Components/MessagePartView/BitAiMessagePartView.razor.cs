@@ -127,10 +127,10 @@ public partial class BitAiMessagePartView : BitAiComponentBase
             ? null
             : Renderers.FindPart(Part.Kind)?.Invoke(new BitAiMessagePartContext(Part, Message, Conversation, Session));
 
-        // The built-in view of a reasoning part follows the part itself, and this view draws nothing of it beyond hosting
-        // it: listening too would draw the part twice per change, once through this view and once through its own render
-        // (A6 of docs/plans/Performance). Every other part is listened to - a renderer of the app's, and a view that is
-        // handed the part again by this one.
+        // The built-in view of a reasoning part follows the part itself, and this view draws nothing of it beyond
+        // hosting it: listening too would draw the part twice per change, once through this view and once through its
+        // own render. Every other part is listened to - a renderer of the app's, and a view that is handed the part
+        // again by this one.
         var follow = _custom is null && Part is BitAiReasoningPart ? null : Part;
 
         if (ReferenceEquals(_subscribed, follow) is false)
@@ -152,8 +152,8 @@ public partial class BitAiMessagePartView : BitAiComponentBase
     }
 
     // A render the part asked for, of a tool call drawn by its built-in view, goes ahead only when the change hides the
-    // call or shows it again: the card follows the call itself, so drawing it through this view as well would draw every
-    // change twice (A6). Every other render goes ahead as before.
+    // call or shows it again: the card follows the call itself, so drawing it through this view as well would draw
+    // every change twice. Every other render goes ahead as before.
     protected override bool ShouldRender()
     {
         if (base.ShouldRender() is false) return false;

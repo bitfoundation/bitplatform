@@ -8,12 +8,12 @@
 /// A streamed document keeps the blocks the text has moved on from as the same instances (see
 /// <see cref="BitAiIncrementalMarkdownParser"/>), so with each block behind a host of its own only the block still being
 /// written is drawn per frame, rather than the whole answer - work that grew with the length of the answer on every
-/// frame (A2 of docs/plans/Performance/06-ai.md). A list item is drawn the same way, since a list still being written
-/// keeps the items the text has moved past as the same instances too, a table its rows and a quote its blocks (A4, see
-/// <see cref="BitAiBlockReuse"/>). The content is the view's own fragment: the view hands a new one on every render, so it
-/// is never compared, and what it draws from is handed beside it - the block, the node of it the streaming caret follows,
-/// the task-list items before it (which number its checkbox ids), and a version the view moves whenever anything else
-/// every block reads changed (its options, parts, citations, base parameters, loaded images).
+/// frame. A list item is drawn the same way, since a list still being written keeps the items the text has moved past
+/// as the same instances too, a table its rows and a quote its blocks (see <see cref="BitAiBlockReuse"/>). The content
+/// is the view's own fragment: the view hands a new one on every render, so it is never compared, and what it draws
+/// from is handed beside it - the block, the node of it the streaming caret follows, the task-list items before it
+/// (which number its checkbox ids), and a version the view moves whenever anything else every block reads changed (its
+/// options, parts, citations, base parameters, loaded images).
 /// </remarks>
 internal sealed class BitAiMarkdownBlockHost : ComponentBase
 {

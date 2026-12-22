@@ -1,11 +1,12 @@
 ﻿namespace Bit.BlazorUI.Tests.E2E.Utilities;
 
 /// <summary>
-/// The looping animations moved by translate or transform rather than an inset, a size or a background position
-/// (S1 of docs/plans/Performance/07-css.md), on <c>/e2e/css-animations</c>: each one, paused at the start and the end of
-/// its cycle, is where the keyframes it replaced put it - the progress sweep across the track and down a vertical one, in
-/// either direction; the bars of the loader, scaled about their centers; the calendar's loading sweep in either
-/// direction; the grid placeholder's shimmer band; the OTP input's loading sweep; and the progress bar's moving stripes.
+/// The looping animations moved by translate or transform rather than an inset, a size or a background position - which
+/// the browser would lay out or paint again on every frame - on <c>/e2e/css-animations</c>: each one, paused at the
+/// start and the end of its cycle, is where the keyframes it replaced put it - the progress sweep across the track and
+/// down a vertical one, in either direction; the bars of the loader, scaled about their centers; the calendar's loading
+/// sweep in either direction; the grid placeholder's shimmer band; the OTP input's loading sweep; and the progress
+/// bar's moving stripes.
 /// </summary>
 /// <remarks>
 /// A pseudo-element has no box to read, so where the animation is on one its offset is read off its computed translate

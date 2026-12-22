@@ -212,8 +212,8 @@ public class BitAiPartialJsonTests
     private const string StreamedPayload =
         """{"title":"Report \"Q3\" é 😀","rows":[{"id":1,"score":-1.5e3,"ok":true,"note":null},{"id":2,"tags":["a","b\\c"],"nested":{"deep":[[1],[2,{"x":"y"}]]}}],"done":false}""";
 
-    // A9: a payload streaming in is parsed from its repair at once, rather than handed to the parser as it is to fail
-    // first - which threw a JsonException (and two more inside the parser) on nearly every read.
+    // A payload streaming in is parsed from its repair at once, rather than handed to the parser as it is to fail first
+    // - which threw a JsonException (and two more inside the parser) on nearly every read.
     [TestMethod, DoNotParallelize]
     public void AStreamingPayloadIsParsedWithoutAnException()
     {
@@ -242,7 +242,7 @@ public class BitAiPartialJsonTests
         Assert.IsTrue(parsed > StreamedPayload.Length / 2, $"Only {parsed} of {StreamedPayload.Length} prefixes parsed.");
     }
 
-    // A9: the repair is closed in the buffer it is parsed from, so it is checked against the text Repair writes.
+    // The repair is closed in the buffer it is parsed from, so it is checked against the text Repair writes.
     [TestMethod]
     public void EveryPrefixParsesAsItsRepair()
     {
@@ -267,7 +267,7 @@ public class BitAiPartialJsonTests
         Assert.AreEqual(2, value!.Value.GetArrayLength());
     }
 
-    // A9: the scan does not read comments, which the parser skips, so a bracket in one leaves a frame open and a repair
+    // The scan does not read comments, which the parser skips, so a bracket in one leaves a frame open and a repair
     // that does not parse; the text is parsed as it is then, as it was parsed first before.
     [TestMethod]
     public void ValidJsonTheScanMisreadsStillParses()

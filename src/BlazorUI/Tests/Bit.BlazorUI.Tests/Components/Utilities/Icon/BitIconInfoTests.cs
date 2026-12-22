@@ -598,7 +598,7 @@ public class BitIconInfoTests
     private static string? GetCss(BitIconInfo? icon, string? name) =>
         (string?)typeof(BitIconInfo).GetMethod("GetCss", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.Invoke(null, [icon, name]);
 
-    // F5.1: the classes a component draws for an icon given as an instance or a name are read without an instance for a
+    // The classes a component draws for an icon given as an instance or a name are read without an instance for a
     // built-in name, and are what From(icon, name)?.GetCssClasses() gives in every case.
     [TestMethod]
     [DataRow(null, null)]

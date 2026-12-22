@@ -152,13 +152,13 @@ public partial class BitAiChatMessage : BitAiComponentBase
     }
 
     // Every render of the list or the chat hands each message a parameter pass - the message, the session and the class
-    // parts are references - which redrew every finished message of the transcript several times a turn (A1 of
-    // docs/plans/Performance). A pass renders the message only when something it draws from changed: the message itself
-    // (another one, or its Version - a part added, its status, its error), whether it is the latest, whether the session
-    // is generating, the options, the conversation, which callbacks are bound, the class and style parts, a params cascade
-    // or a parameter of the base. A pass while a template is set always renders: a template written on a page is a
-    // delegate equal to the one before whatever it reads. Every other render - the message's own changes it hears of, an
-    // event of its controls - goes ahead as before.
+    // parts are references - which redrew every finished message of the transcript several times a turn. A pass renders
+    // the message only when something it draws from changed: the message itself (another one, or its Version - a part
+    // added, its status, its error), whether it is the latest, whether the session is generating, the options, the
+    // conversation, which callbacks are bound, the class and style parts, a params cascade or a parameter of the base.
+    // A pass while a template is set always renders: a template written on a page is a delegate equal to the one before
+    // whatever it reads. Every other render - the message's own changes it hears of, an event of its controls - goes
+    // ahead as before.
     protected override bool ShouldRender()
     {
         if (base.ShouldRender() is false) return false;
@@ -294,9 +294,9 @@ public partial class BitAiChatMessage : BitAiComponentBase
         TextDir is null || string.IsNullOrWhiteSpace(_draft) ? null : AutoDirAttributes;
 
     // Raised on the transport's thread. A merge of the generation metadata alone changes nothing a busy message draws: the
-    // usage and the model name are drawn by its actions, which it has none of until it is done - and a provider may report
-    // its usage with every chunk, which re-rendered the message with every part of it (A8 of docs/plans/Performance). The
-    // render the message's end asks for draws the metadata merged until then.
+    // usage and the model name are drawn by its actions, which it has none of until it is done - and a provider may
+    // report its usage with every chunk, which re-rendered the message with every part of it. The render the message's
+    // end asks for draws the metadata merged until then.
     private void OnMessageChanged(BitAiMessage message)
     {
         var structure = message.StructureVersion;
@@ -346,8 +346,8 @@ public partial class BitAiChatMessage : BitAiComponentBase
 
     // Whether the message draws anything from the session's generating state: a user message its edit (the button, or the
     // save of its editor), the newest message its follow-ups, and an app's actions template or content whatever they read.
-    // A reply the conversation has moved on from draws nothing of it, so a turn starting or ending - which every message
-    // hears - draws none of them again (docs/plans/Performance/PROGRESS.md, "A turn's start and end").
+    // A reply the conversation has moved on from draws nothing of it, so a turn starting or ending - which every
+    // message hears - draws none of them again.
     private bool DrawsGenerating() =>
         Session is not null
         && (Latest

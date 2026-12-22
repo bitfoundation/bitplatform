@@ -53,7 +53,7 @@ public class BitDateRangePickerParamsTests : BunitTestContext
         });
     }
 
-    // Open, for the tests that read the calendar, which a closed picker leaves out of the markup (R3.2).
+    // Open, for the tests that read the calendar, which a closed picker leaves out of the markup.
     private IRenderedComponent<BitParams> RenderOpenWithParams(BitDateRangePickerParams pickerParams, Action<RenderTreeBuilder>? extraAttributes = null)
         => RenderWithParams(pickerParams, extraAttributes, open: true);
 

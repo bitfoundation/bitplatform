@@ -683,7 +683,7 @@ public class BitAiMessageListTests : BitAiTestBase
         component.WaitForAssertion(() => Assert.AreEqual("Once more", component.Find(".templated").TextContent));
     }
 
-    // A5: a token draws the template of the message it changed, and none of the others.
+    // A token draws the template of the message it changed, and none of the others.
     [TestMethod]
     public void ATokenDrawsTheTemplateOfTheMessageItChangedAlone()
     {

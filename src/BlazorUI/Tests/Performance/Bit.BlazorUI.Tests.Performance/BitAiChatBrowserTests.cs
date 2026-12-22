@@ -6,9 +6,8 @@ namespace Bit.BlazorUI.Tests.Performance;
 /// <summary>
 /// A long chat while one more answer streams in (/perf/ai): 60 finished messages of about 2 KB of Markdown each, then a
 /// turn whose transport streams a 20 KB answer - a numbered list of 150 items and 300 lines of code - in chunks of 64
-/// characters every 16 ms (docs/plans/Performance/06-ai.md, "Measurement"). Measures the time to the first token on the
-/// screen, the time to the last, the circuit's frames per second of streaming on the server and the main thread's long
-/// tasks per second of it in the browser.
+/// characters every 16 ms. Measures the time to the first token on the screen, the time to the last, the circuit's
+/// frames per second of streaming on the server and the main thread's long tasks per second of it in the browser.
 /// </summary>
 [TestClass]
 [TestCategory("Performance")]

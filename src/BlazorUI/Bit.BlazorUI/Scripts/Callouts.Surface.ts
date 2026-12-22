@@ -1,11 +1,11 @@
 ﻿namespace BitBlazorUI {
     export namespace Callouts {
 
-        // A BitCallout's open in one call, and its close in one, rather than a round trip per step (J2 of
-        // docs/plans/Performance/03-js-interop-and-scripts.md): on a circuit every step waited for the one before it, so a
-        // callout opened by a click was shown, focused and announced only after four or five of them. Each step is the
-        // function it was, in the order it was taken; the component decides which ones an open or a close takes, as it did,
-        // and passes the rest as null or false. The arguments of the toggle come last, as Callouts.toggle takes them.
+        // A BitCallout's open in one call, and its close in one, rather than a round trip per step: on a circuit every
+        // step waited for the one before it, so a callout opened by a click was shown, focused and announced only after
+        // four or five of them. Each step is the function it was, in the order it was taken; the component decides
+        // which ones an open or a close takes, as it did, and passes the rest as null or false. The arguments of the
+        // toggle come last, as Callouts.toggle takes them.
 
         // Hands the keyboard over (setupKeyboard: the focus origin remembered first, before anything moves the focus), shows
         // and places the callout (toggle), holds the page under a modal one, moves the focus - into the content, or onto the

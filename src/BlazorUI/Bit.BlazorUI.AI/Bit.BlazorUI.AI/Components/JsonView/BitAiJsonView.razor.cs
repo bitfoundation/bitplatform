@@ -113,10 +113,9 @@ public partial class BitAiJsonView : BitAiComponentBase
     }
 
     // A tree in a finished tool call or result keeps its value, but every render of the view hosting it hands it a
-    // parameter pass - a JsonElement parameter always counts as changed - which drew every node of it again (A10.4 of
-    // docs/plans/Performance/06-ai.md). It is drawn again only when something it draws from changed: another element, a
-    // toggle, how much of a tree starts open, the class and style parts, a params cascade, or a parameter, attribute or
-    // option of the base.
+    // parameter pass - a JsonElement parameter always counts as changed - which drew every node of it again. It is
+    // drawn again only when something it draws from changed: another element, a toggle, how much of a tree starts open,
+    // the class and style parts, a params cascade, or a parameter, attribute or option of the base.
     protected override bool ShouldRender() => base.ShouldRender() && (CurrentInputs() != _renderedFrom || _toggles != _drawnToggles ||
                                                                       (Value is { } value && _drawnValue.Matches(value) is false) || DrawnBaseChanged());
 

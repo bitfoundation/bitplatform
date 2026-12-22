@@ -3,10 +3,11 @@ using System.Text;
 
 namespace Bit.BlazorUI;
 
-// The Cyrillic and right-to-left language layouts, from layout-data.md (docs/plans/BitVirtualKeyboard), and the dead-key
-// tables. The grid of a right-to-left layout is never mirrored: it keeps the places of the keys, as the hardware layouts
-// do, and its paired brackets are already swapped in the data. A combining mark is written as its shorthand escape
-// ("\\u{64E}"), so the source shows which mark it is.
+// The Cyrillic and right-to-left language layouts, and the dead-key tables. The layouts are from the tables of the
+// Windows keyboards (the KBD name each one carries; kbdlayout.info/KBDRU shows the first), but for Persian, which is
+// from the ISIRI 9147 standard. The grid of a right-to-left layout is never mirrored: it keeps the places of the keys,
+// as the hardware layouts do, and its paired brackets are already swapped in the data. A combining mark is written as
+// its shorthand escape ("\\u{64E}"), so the source shows which mark it is.
 public static partial class BitVirtualKeyboardLayouts
 {
     /// <summary>
@@ -111,7 +112,8 @@ public static partial class BitVirtualKeyboardLayouts
     };
 
     // Arabic 101 (KBDA1), ANSI. Its digits are European, as on the hardware; the symbol layers of the Compact form type
-    // the Arabic-Indic ones.
+    // the Arabic-Indic ones. The one AltGr key of recent Windows builds, the Saudi riyal sign (U+20C1) on S, is left
+    // out: few fonts have it yet.
     private static BitVirtualKeyboardLanguage ArabicData() => new()
     {
         Id = "ar",

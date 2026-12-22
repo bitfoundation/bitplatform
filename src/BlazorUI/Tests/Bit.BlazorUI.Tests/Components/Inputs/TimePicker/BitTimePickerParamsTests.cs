@@ -27,7 +27,7 @@ public class BitTimePickerParamsTests : BunitTestContext
         };
     }
 
-    // Open, for the tests that read the callout's time inputs, which a closed picker leaves out of the markup (R3.5).
+    // Open, for the tests that read the callout's time inputs, which a closed picker leaves out of the markup.
     private static void Open(RenderTreeBuilder builder) => builder.AddAttribute(100, nameof(BitTimePicker.IsOpen), true);
 
     [TestMethod]

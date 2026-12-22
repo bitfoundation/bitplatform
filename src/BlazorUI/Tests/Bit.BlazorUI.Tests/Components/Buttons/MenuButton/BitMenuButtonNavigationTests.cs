@@ -46,7 +46,7 @@ public class BitMenuButtonNavigationTests : BunitTestContext
     {
         return RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
-            // Open, for the tests that read the items, which a closed menu leaves out of the markup (R3.4).
+            // Open, for the tests that read the items, which a closed menu leaves out of the markup.
             if (open)
             {
                 parameters.Add(p => p.IsOpen, true);

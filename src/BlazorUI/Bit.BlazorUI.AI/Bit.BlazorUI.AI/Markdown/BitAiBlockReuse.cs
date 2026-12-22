@@ -7,8 +7,8 @@
 /// </summary>
 /// <remarks>
 /// A list, a table or a quote is one block, so one still being written is parsed again whole on every frame (see
-/// <see cref="BitAiIncrementalMarkdownParser"/>), into new items, rows and blocks, which the view then draws again - work
-/// that grew with the length of the block on every frame (A4 of docs/plans/Performance/06-ai.md).
+/// <see cref="BitAiIncrementalMarkdownParser"/>), into new items, rows and blocks, which the view then draws again -
+/// work that grew with the length of the block on every frame.
 /// <list type="bullet">
 /// <item>An item or a row the text has moved past is built from lines that can no longer change: the text only grows,
 /// and an item is built from its own lines alone, a row from its own line. So each is known by where its lines start and

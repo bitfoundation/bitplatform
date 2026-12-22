@@ -1,8 +1,8 @@
 ﻿namespace Bit.BlazorUI;
 
 /// <summary>
-/// The column definitions of a <see cref="BitDataGrid{TItem}"/>, which draw nothing: rendered again when the grid is given
-/// its parameters, not with every render of the grid (X1.6 of docs/plans/Performance/05-extras.md).
+/// The column definitions of a <see cref="BitDataGrid{TItem}"/>, which draw nothing: rendered again when the grid is
+/// given its parameters, not with every render of the grid.
 /// </summary>
 internal sealed class _BitDataGridColumnsGate : IComponent
 {

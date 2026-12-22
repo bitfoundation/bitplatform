@@ -187,7 +187,7 @@ public class BitMenuButtonTests : BunitTestContext
 
         var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
-            // Open, since a closed menu leaves its items out of the markup (R3.4), and bound, so the item click closes it.
+            // Open, since a closed menu leaves its items out of the markup, and bound, so the item click closes it.
             parameters.Bind(p => p.IsOpen, true, _ => { });
             parameters.Add(p => p.Items, items);
             parameters.Add(p => p.Sticky, isSticky);

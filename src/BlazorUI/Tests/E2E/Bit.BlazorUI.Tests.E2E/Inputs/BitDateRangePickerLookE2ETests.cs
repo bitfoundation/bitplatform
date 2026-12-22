@@ -62,7 +62,7 @@ public class BitDateRangePickerLookE2ETests : BitDatePickersE2ETestBase
     {
         await OpenAsync(Route);
 
-        // Each picker is opened to be read, since a closed one leaves its days out of the page (R3.2).
+        // Each picker is opened to be read, since a closed one leaves its days out of the page.
         var unset = await OpenPickerAsync("drp-color-none");
         await Expect(Day(unset, 2024, 6, 10)).ToHaveCSSAsync("background-color", await ResolveColorAsync("var(--bit-clr-pri)"));
         await Page.Keyboard.PressAsync("Escape");

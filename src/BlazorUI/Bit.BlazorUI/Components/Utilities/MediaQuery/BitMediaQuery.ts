@@ -27,9 +27,9 @@
         // stylesheet added to or removed from the head, or loaded (a page's HeadContent under enhanced
         // navigation). Only alive while a ScreenQuery listener exists to re-resolve.
         private static _themeObserver: MutationObserver | null = null;
-        // Watches the bit-theme attribute of every element below the root: a scope of another theme switched in place moves the
-        // breakpoints of the queries inside it, which .NET no longer sets up again on every render to pick up (J3.1). One
-        // attribute across the document, so the records are only those of a theme switched.
+        // Watches the bit-theme attribute of every element below the root: a scope of another theme switched in place
+        // moves the breakpoints of the queries inside it, which .NET no longer sets up again on every render to pick
+        // up. One attribute across the document, so the records are only those of a theme switched.
         private static _scopeObserver: MutationObserver | null = null;
         // The body the observer watches, attached once there is one: a listener can be set up before it exists.
         private static _observedBody: HTMLElement | null = null;

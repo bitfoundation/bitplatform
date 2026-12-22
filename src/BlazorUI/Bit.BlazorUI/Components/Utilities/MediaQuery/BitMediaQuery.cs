@@ -345,12 +345,11 @@ public partial class BitMediaQuery : BitComponentBase
             // stylesheet loaded, a bit-theme attribute anywhere - the script watches itself and
             // re-resolves; what only .NET knows is the breakpoints and the theme a BitThemeProvider
             // cascades, so setup runs again when those change (by value, and the theme by reference)
-            // rather than on every render, which was a call per render of every screen query (J3.1 of
-            // docs/plans/Performance/03-js-interop-and-scripts.md). A custom Query is verbatim, so the
-            // key comparison suffices - plus the
-            // element, which is where the focus is kept across a flip: a new Id, a NoWrapper toggle
-            // or content that appears later changes it, and the JS side takes the new one in without
-            // rebuilding the listener. The listener itself is keyed by the component's unique id.
+            // rather than on every render, which was a call per render of every screen query. A
+            // custom Query is verbatim, so the key comparison suffices - plus the element, which is
+            // where the focus is kept across a flip: a new Id, a NoWrapper toggle or content that
+            // appears later changes it, and the JS side takes the new one in without rebuilding the
+            // listener. The listener itself is keyed by the component's unique id.
             var breakpoints = screenQuery is null ? null : _ThemeBreakpoints;
             var theme = screenQuery is null ? null : CascadingTheme;
 

@@ -3,8 +3,7 @@
 public class BitNameSelectorPair<TItem, TProp>(string name)
 {
     // The getter of the property the Name names, typed, made for the type of item last read (see GetValue): a component
-    // reads a dozen of these for every item of its own type on every render, each a reflective read by name before (F4
-    // of docs/plans/Performance/01-foundation.md).
+    // reads a dozen of these for every item of its own type on every render, each a reflective read by name before.
     private ItemGetter? _getter;
 
 

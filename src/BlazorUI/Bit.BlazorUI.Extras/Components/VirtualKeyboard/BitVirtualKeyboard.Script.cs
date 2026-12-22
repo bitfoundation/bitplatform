@@ -375,8 +375,8 @@ public partial class BitVirtualKeyboard
 
         // The Value is the script's to take only when it is not the one the script last reported (a Value set from code, or
         // one the parent held back), so only then is it, and the sequence it answers, part of what the script is told: in
-        // value mode every key the script reports moved the sequence, which told the script everything again - the whole
-        // key table, some 24 KB a key over a Blazor Server circuit (X7.1 of docs/plans/Performance/05-extras.md).
+        // value mode every key the script reports moved the sequence, which told the script everything again - the
+        // whole key table, some 24 KB a key over a Blazor Server circuit.
         var setValue = Value != _lastJsValue;
         var state = new ScriptState(
             _compiled, scriptStrings, Mode is BitVirtualKeyboardMode.Docked, Open, IsValueMode, FollowFocus, TargetSelector, EnterBehavior,

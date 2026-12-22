@@ -821,7 +821,7 @@ public partial class BitToggleButton : BitComponentBase
 
     private string? GetCheckMarkIconCss() => BitIconInfo.GetCss(CheckMarkIcon, CheckMarkIconName ?? "Accept");
 
-    // The classes of the icon shown: the one of the state, else the common one (BitIconInfo.GetCss, F5.1).
+    // The classes of the icon shown: the one of the state, else the common one (BitIconInfo.GetCss).
     private string? GetIconCss() =>
         (Checked ? BitIconInfo.GetCss(OnIcon, OnIconName) : BitIconInfo.GetCss(OffIcon, OffIconName)) ?? BitIconInfo.GetCss(Icon, IconName);
 

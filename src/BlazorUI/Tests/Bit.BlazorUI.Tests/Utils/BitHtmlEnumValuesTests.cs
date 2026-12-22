@@ -7,9 +7,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Bit.BlazorUI.Tests.Utils;
 
 /// <summary>
-/// The attribute values of the enums the components write into their markup (F5.3 of
-/// docs/plans/Performance/01-foundation.md), read off tables instead of the members' lowered names: every member keeps
-/// the value its lowered name gave it.
+/// The attribute values of the enums the components write into their markup, read off tables instead of the members'
+/// lowered names: every member keeps the value its lowered name gave it.
 /// </summary>
 [TestClass]
 public sealed class BitHtmlEnumValuesTests

@@ -955,7 +955,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     internal BitDataGridColumn<TItem>? RowHeaderColumn
         => _rowHeaderColumn ??= VisibleColumns.FirstOrDefault(c => c.RowHeader) ?? VisibleColumns.FirstOrDefault();
 
-    // ------------------------------------------------- What the rows draw (X1.1 of docs/plans/Performance/05-extras.md)
+    // ------------------------------------------------- What the rows draw
 
     // The rows and cells are handed the grid and their item, references, so every render of the grid gave each of them a
     // parameter pass and rendered all of them: a selection click, an arrow key or a page render with nothing new for the
@@ -1566,13 +1566,13 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         // Only (re)load data when an external input that affects it actually changes.
         // Refreshing on every parameter set would cause an infinite loop in server mode:
         // OnRead -> caller StateHasChanged -> parent re-render -> OnParametersSetAsync -> OnRead...
-        // In client mode there is no such loop, but working the view out again - search, filter, sort, aggregates, groups,
-        // the row map - on a parent render that changed nothing of it cost a pass over every item (X1.4 of
-        // docs/plans/Performance/05-extras.md). So it is worked out again when the Items reference or count changes, or a
-        // parameter the view is made with (ClientViewInputs); an item edited in place, the count kept, shows after
-        // RefreshAsync. A sequence whose count cannot be read without enumerating it is worked out again every time.
-        // A queryable source is treated like server mode: every refresh re-executes the query against
-        // the provider (a database round trip), so only a genuinely changed input may trigger one.
+        // In client mode there is no such loop, but working the view out again - search, filter, sort, aggregates,
+        // groups, the row map - on a parent render that changed nothing of it cost a pass over every item. So it is
+        // worked out again when the Items reference or count changes, or a parameter the view is made with
+        // (ClientViewInputs); an item edited in place, the count kept, shows after RefreshAsync. A sequence whose count
+        // cannot be read without enumerating it is worked out again every time.
+        // A queryable source is treated like server mode: every refresh re-executes the query against the provider (a
+        // database round trip), so only a genuinely changed input may trigger one.
         // Noted on every pass, whatever else changed, so the next pass compares against this one.
         var clientViewChanged = !IsServerMode && !IsInfiniteMode && Items is not IQueryable<TItem> && ClientViewInputsChanged();
         var inputsChanged = !ReferenceEquals(Items, _lastItems)
@@ -3419,7 +3419,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         _filterRaw[column.Id] = raw;
 
         // The box shows what was typed already (see RenderTypedBox), so neither the keystroke nor a wait a later one
-        // superseded renders the grid: SetFilterAsync renders it when the filter applies (X1.5).
+        // superseded renders the grid: SetFilterAsync renders it when the filter applies.
         SkipEventRender();
 
         CancelFilterDebounce(column.Id);
@@ -3587,8 +3587,8 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
         _searchBoxText = text ?? string.Empty;
 
         // The box shows what was typed already (see RenderTypedBox), so neither the keystroke nor a wait a later one
-        // superseded renders the grid: SearchAsync renders it when the term applies (X1.5 of
-        // docs/plans/Performance/05-extras.md). Each part of the handler asks for it, as each part would render.
+        // superseded renders the grid: SearchAsync renders it when the term applies. Each part of the handler asks for
+        // it, as each part would render.
         SkipEventRender();
 
         if (SearchDebounce <= 0)

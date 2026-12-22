@@ -285,8 +285,8 @@ TRX, or `TestResults` beside the test app otherwise. No threshold reads it: it i
   - `*.framesSent`, `*.framesReceived`, `*.bytesSent` and `*.bytesReceived`: what crossed the Blazor Server circuit's
     WebSocket while a gesture ran and until the circuit had been quiet for 250 ms (`CountFramesAsync`) - the events, interop
     results and acknowledgements the browser sent, the render batches and interop calls it received - with SignalR's
-    keep-alive pings left out. Zero in wasm mode, where there is no circuit. Most of what docs/plans/Performance removes
-    is a round trip per gesture, so this is the number its items are measured by.
+    keep-alive pings left out. Zero in wasm mode, where there is no circuit. A handler bound for nothing, or a
+    script call per step, is a round trip per gesture, so this is the number to compare for either.
   - `*.elapsed`, `*.longTasks` and `*.longTaskTime` of a gesture (`WatchMainThreadAsync`): the time from its start to
     250 ms after it, and the main thread's tasks of 50 ms or more in that window (Chromium only) - in wasm mode the .NET
     work the gesture set off is in them.

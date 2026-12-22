@@ -163,10 +163,10 @@ public partial class BitAiMarkdownView : BitAiComponentBase
     // A finished message keeps its document (BitAiStreamingMarkdown parses again only when the text changes), but every
     // render of the chat, the list or the message hands the view a parameter pass - the options, the citations and the
     // class parts are references - which redrew its whole tree, in every finished message of the transcript, several
-    // times a turn (A1 of docs/plans/Performance). It is drawn again only when something it draws from changed: the
-    // document, the caret, the citations (another list or another count) and the callback their markers are handed, the
-    // options and with them the strings, the renderer registry, the class and style parts, a params cascade, a parameter
-    // or attribute of the base, or the images the user loaded.
+    // times a turn. It is drawn again only when something it draws from changed: the document, the caret, the citations
+    // (another list or another count) and the callback their markers are handed, the options and with them the strings,
+    // the renderer registry, the class and style parts, a params cascade, a parameter or attribute of the base, or the
+    // images the user loaded.
     protected override bool ShouldRender() => base.ShouldRender() && (CurrentInputs() != _renderedFrom || DrawnBaseChanged());
 
     private RenderInputs CurrentInputs() => new(Document, ShowCaret, Citations, Citations?.Count ?? -1, OnCitationClick, Classes, Styles,

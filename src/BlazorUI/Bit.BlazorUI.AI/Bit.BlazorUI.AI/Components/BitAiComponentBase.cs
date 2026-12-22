@@ -241,12 +241,12 @@ public abstract class BitAiComponentBase : BitComponentBase
 
 
 
-    // A view that renders only when something it draws from changed (a ShouldRender over its inputs, A1 of
-    // docs/plans/Performance) notes what it drew of this base as each render starts (NoteDrawnBase) and asks whether any
-    // of it moved since (DrawnBaseChanged): the root's classes and styles as built - which take in Class, Style,
-    // Visibility, Dir, Disabled, ForceAnimation and the view's own root parts -, its id, name and tab index, the direction,
-    // the disabled state, the options and the renderer registry in force, and the attributes splatted on it. The attributes
-    // are copied in to one dictionary on every pass (HtmlAttributes), so they are compared by their entries.
+    // A view that renders only when something it draws from changed (a ShouldRender over its inputs) notes what it drew
+    // of this base as each render starts (NoteDrawnBase) and asks whether any of it moved since (DrawnBaseChanged): the
+    // root's classes and styles as built - which take in Class, Style, Visibility, Dir, Disabled, ForceAnimation and
+    // the view's own root parts -, its id, name and tab index, the direction, the disabled state, the options and the
+    // renderer registry in force, and the attributes splatted on it. The attributes are copied in to one dictionary on
+    // every pass (HtmlAttributes), so they are compared by their entries.
     private DrawnBase _drawnBase;
     private KeyValuePair<string, object>[]? _drawnAttributes;
 

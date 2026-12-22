@@ -194,8 +194,8 @@ public class BitDataGridTests : BunitTestContext
         return component;
     }
 
-    // The page renders again with the list it changed in place, and asks the grid for its view again: a grid works its view
-    // out again on its own only for another list or another count (X1.4 of docs/plans/Performance/05-extras.md).
+    // The page renders again with the list it changed in place, and asks the grid for its view again: a grid works its
+    // view out again on its own only for another list or another count.
     private static void RenderAndRefresh(IRenderedComponent<BitDataGrid<TestRow>> component, List<TestRow> items)
     {
         component.Render(parameters => parameters.Add(p => p.Items, items));
@@ -257,8 +257,8 @@ public class BitDataGridTests : BunitTestContext
         Assert.AreEqual("Cherry (new)", FirstCellTexts(component)[^1]);
     }
 
-    // A client grid works its view out again for another list or another count, not on every parent render (X1.4 of
-    // docs/plans/Performance/05-extras.md): an item edited in place, the count kept, shows once the grid is refreshed.
+    // A client grid works its view out again for another list or another count, not on every parent render: an item
+    // edited in place, the count kept, shows once the grid is refreshed.
     [TestMethod]
     public async Task AnItemEditedInPlaceShowsOnRefreshNotOnAParentRender()
     {
@@ -329,8 +329,8 @@ public class BitDataGridTests : BunitTestContext
         }
     }
 
-    // A cell writes its value in the culture of the moment, so the rows render again for another culture, even where the
-    // view is not worked out again (a server grid reads again only for another request) (X1.1).
+    // A cell writes its value in the culture of the moment, so the rows render again for another culture, even where
+    // the view is not worked out again (a server grid reads again only for another request).
     [TestMethod, DoNotParallelize]
     public void AServerGridsCellsFollowTheCultureOnAParentRender()
     {
@@ -363,7 +363,7 @@ public class BitDataGridTests : BunitTestContext
         }
     }
 
-    // A template may read anything of the page, so a parent render renders the rows of a grid that has one (X1.1).
+    // A template may read anything of the page, so a parent render renders the rows of a grid that has one.
     [TestMethod]
     public void ATemplateColumnFollowsThePageOnAParentRender()
     {
@@ -384,7 +384,7 @@ public class BitDataGridTests : BunitTestContext
         Assert.AreEqual("Bananab", FirstCellTexts(component)[0]);
     }
 
-    // A move of the focus renders the two rows, and the two cells, it moves between (X1.1).
+    // A move of the focus renders the two rows, and the two cells, it moves between.
     [TestMethod]
     public void AnArrowKeyRendersOnlyTheRowsAndCellsTheFocusMovesBetween()
     {
@@ -1228,8 +1228,8 @@ public class BitDataGridTests : BunitTestContext
         Assert.AreEqual("Alp", component.Find("input.bit-dtg-search-input").GetAttribute("value"));
     }
 
-    // A box typed into shows what was typed without the grid, so a keystroke - and a wait a later keystroke superseded -
-    // renders nothing; the grid renders when the term or the filter applies (X1.5 of docs/plans/Performance/05-extras.md).
+    // A box typed into shows what was typed without the grid, so a keystroke - and a wait a later keystroke superseded
+    // - renders nothing; the grid renders when the term or the filter applies.
     [TestMethod]
     public async Task TypingIntoTheSearchBoxRendersTheGridOnlyWhenTheTermApplies()
     {
@@ -2248,7 +2248,7 @@ public class BitDataGridTests : BunitTestContext
         var navRow = withCellNav.Find(".bit-dtg-body > .bit-dtg-row");
         Assert.IsNull(navRow.GetAttribute("tabindex"));
 
-        // ...and the row binds no keydown there (X1.2), so the cell's Enter can't toggle twice.
+        // ...and the row binds no keydown there, so the cell's Enter can't toggle twice.
         Assert.IsFalse(navRow.HasAttribute("blazor:onkeydown"));
         Assert.AreEqual(0, withCellNav.FindAll(".bit-dtg-detail-row").Count);
 
@@ -2281,7 +2281,7 @@ public class BitDataGridTests : BunitTestContext
         Assert.IsNull(editedRow.GetAttribute("aria-expanded"));
         Assert.IsFalse(editedRow.ClassList.Contains("bit-dtg-row-expandable"));
 
-        // Nor does it bind a keydown (X1.2), so an Enter on it cannot reach the toggle.
+        // Nor does it bind a keydown, so an Enter on it cannot reach the toggle.
         Assert.IsFalse(editedRow.HasAttribute("blazor:onkeydown"));
         Assert.AreEqual(0, component.FindAll(".bit-dtg-detail-row").Count, "expanding would shift the editors mid-edit");
     }
@@ -4491,8 +4491,8 @@ public class BitDataGridTests : BunitTestContext
         Assert.AreEqual(1, contextMenus);
     }
 
-    // A cell and a row bind each handler only where it has something to do (X1.2 of docs/plans/Performance/05-extras.md):
-    // five per cell and two per row otherwise, each one an event the browser sends to .NET for nothing.
+    // A cell and a row bind each handler only where it has something to do: five per cell and two per row otherwise,
+    // each one an event the browser sends to .NET for nothing.
     [TestMethod]
     public void CellsAndRowsBindNoHandlerTheyHaveNothingToDoWith()
     {
@@ -5637,7 +5637,7 @@ public class BitDataGridTests : BunitTestContext
         component.Find(".bit-dtg-filter-input:not([inputmode=decimal])").Input("err");
         Assert.AreEqual(5, FirstCellTexts(component).Count);
 
-        // A keystroke renders nothing (X1.5): the browser's box shows what was typed. A render that comes along keeps it.
+        // A keystroke renders nothing: the browser's box shows what was typed. A render that comes along keeps it.
         component.Render();
         Assert.AreEqual("err", component.Find(".bit-dtg-filter-input:not([inputmode=decimal])").GetAttribute("value"), "the box keeps what was typed");
 
@@ -6352,8 +6352,8 @@ public class BitDataGridTests : BunitTestContext
             Assert.AreEqual("High", CellTexts(component)[0]);
             Assert.AreEqual("Kind: High", GroupTitles(component)[0]);
 
-            // A resource answers in the UI culture of the moment, so the name is read again when the culture changes: the
-            // cells (whose rows render again for another culture, X1.1), the options and the group headers alike.
+            // A resource answers in the UI culture of the moment, so the name is read again when the culture changes:
+            // the cells (whose rows render again for another culture), the options and the group headers alike.
             TideTexts.High = "Hoch";
             var uiCulture = CultureInfo.CurrentUICulture;
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("de-DE");

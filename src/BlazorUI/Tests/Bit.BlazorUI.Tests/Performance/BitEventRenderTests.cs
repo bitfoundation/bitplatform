@@ -11,9 +11,9 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Bit.BlazorUI.Tests.Performance;
 
 /// <summary>
-/// An event reaches .NET only where something answers it, and renders only where it changed something on screen (R1.3-R1.29
-/// of docs/plans/Performance/02-render-scoping.md). On Blazor Server an event that does neither is still a message each
-/// way, and in every hosting model a render of the component and its content.
+/// An event reaches .NET only where something answers it, and renders only where it changed something on screen. On
+/// Blazor Server an event that does neither is still a message each way, and in every hosting model a render of the
+/// component and its content.
 /// </summary>
 [TestClass]
 public class BitEventRenderTests : BunitTestContext
@@ -38,7 +38,7 @@ public class BitEventRenderTests : BunitTestContext
         return log.Root;
     }
 
-    // ------------------------------------------------------------------ R1.3, R1.4 spin buttons
+    // ------------------------------------------------------------------ Spin buttons
 
     private IRenderedComponent<IComponent> RenderSpinButtons(string name) => name switch
     {
@@ -94,7 +94,7 @@ public class BitEventRenderTests : BunitTestContext
         await press;
     }
 
-    // ------------------------------------------------------------------ R1.8-R1.11 inputs
+    // ------------------------------------------------------------------ The events of a field
 
     private static readonly string[] FieldEvents = ["onclick", "onkeydown", "onkeyup", "onfocus", "onblur"];
 
@@ -256,7 +256,7 @@ public class BitEventRenderTests : BunitTestContext
         }
     }
 
-    // ------------------------------------------------------------------ R1.12-R1.14, R1.23, R1.28
+    // ------------------------------------------------------------------ Hover, wheel and focus of the other inputs
 
     [TestMethod]
     public void TheDaysOfADateRangePickerShouldRenderOncePerDayPointedAt()
@@ -387,7 +387,7 @@ public class BitEventRenderTests : BunitTestContext
         }));
     }
 
-    // ------------------------------------------------------------------ R1.5-R1.7, R1.15-R1.17 surfaces
+    // ------------------------------------------------------------------ Surfaces
 
     private static RenderFragment Markup(string markup) => builder => builder.AddMarkupContent(0, markup);
 
@@ -588,7 +588,7 @@ public class BitEventRenderTests : BunitTestContext
         answer.SetResult();
     }
 
-    // ------------------------------------------------------------------ R1.18, R1.24-R1.26, R1.29 lists and navs
+    // ------------------------------------------------------------------ Lists and navs
 
     [TestMethod]
     [DataRow(false, true, true, false, false)]

@@ -93,8 +93,7 @@ public class BitVirtualKeyboardInteropTests : BunitTestContext
     }
 
     // In value mode every key the script reports moved the sequence the state carried, so each key told the script
-    // everything again - every key of every layer (X7.1 of docs/plans/Performance/05-extras.md). A value the script
-    // reported itself tells it nothing.
+    // everything again - every key of every layer. A value the script reported itself tells it nothing.
     [TestMethod]
     public void KeysTheScriptReportsShouldSendItNothing()
     {

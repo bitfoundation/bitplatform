@@ -8,8 +8,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Bit.BlazorUI.Tests.Performance;
 
 /// <summary>
-/// What a component keeps from one render to the next instead of working it out again follows everything it is made of
-/// (C1 of docs/plans/Performance/04-core-components.md).
+/// What a component keeps from one render to the next instead of working it out again follows everything it is made of.
 /// </summary>
 [TestClass]
 public class BitRenderCacheTests : BunitTestContext

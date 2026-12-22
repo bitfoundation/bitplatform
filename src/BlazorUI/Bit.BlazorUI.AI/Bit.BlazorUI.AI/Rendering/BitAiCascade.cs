@@ -12,7 +12,7 @@
 /// - as a turn starts and as it ends - handed its options to every AI component in it, and each of them that draws on
 /// every pass rendered: with 60 messages in the chat, some 30 part views, 30 message actions, 90 copy buttons and 190
 /// buttons twice a turn, most of the two long tasks a turn started and ended with in a browser running .NET (130 and 75
-/// ms as it started, 50-70 ms left; docs/plans/Performance/PROGRESS.md, "A turn's start and end").
+/// ms as it started, 50-70 ms left).
 /// </para>
 /// <para>
 /// The values cascaded through this are immutable (<see cref="BitAiUiOptions"/>, a record whose properties are set as
