@@ -631,8 +631,9 @@ public static class BmageSetupGuide
     private const string HeadlessHeader = """
         # Bit.Bmage without a browser - ASP.NET Core, console, worker
 
-        The same engine with no JavaScript at all. Only the managed codecs exist: PNG, JPEG, BMP, WebP, AVIF and GIF
-        (first frame) for decoding; PNG, JPEG, BMP and WebP (lossy, or lossless with `Lossless = true`) for encoding.
+        The same engine with no JavaScript at all. Only the managed codecs exist: PNG, JPEG, BMP, GIF (first
+        frame), WebP, AVIF and ICO for decoding; PNG, JPEG, BMP, GIF, WebP and ICO for encoding, WebP lossy or, with
+        `Lossless = true`, lossless.
         **AVIF is encoded only by browsers**: asking for it here throws `BmageImageCapabilityException` ("No encoder is
         registered for Avif in this environment").
         """;
@@ -726,9 +727,9 @@ public static class BmageSetupGuide
 
         | Feature | Status |
         |---|---|
-        | PNG, JPEG, BMP, WebP, GIF (first frame) decode | Managed |
+        | PNG, JPEG, BMP, GIF (first frame), WebP, ICO decode | Managed |
         | AVIF decode | Managed, without colour management: wide gamut and HDR files decode with muted colours |
-        | PNG, JPEG, BMP, WebP encode | Managed; WebP lossy or lossless |
+        | PNG, JPEG, BMP, GIF, WebP, ICO encode | Managed; WebP lossy or lossless, GIF one frame of up to 256 colours |
         | AVIF encode | **Not available** - browser codecs only; throws `BmageImageCapabilityException` |
         | SVG | Refused everywhere with `BmageImageDecodeException` (untrusted SVG can run scripts) |
         | Pipelines, `BmageImageCanvas` drawing, annotations, `BmageDocumentRenderer`, metadata, analysis | Full |

@@ -215,7 +215,7 @@ The editor needs a height. It fills its container, and a container with no heigh
 ## Without a browser
 
 The same engine runs on a server or in a console application with no JavaScript at all. Only the managed codecs are
-available there: PNG, JPEG, BMP, GIF, WebP and AVIF for decoding, PNG, JPEG, BMP and WebP for encoding.
+available there: PNG, JPEG, BMP, GIF, WebP, AVIF and ICO for decoding, PNG, JPEG, BMP, GIF, WebP and ICO for encoding.
 
 ```csharp
 using Bit.Bmage;

@@ -69,8 +69,8 @@ app.MapPost("/upload", async (IFormFile file, BmageImageProcessor processor) =>
 });
 ```
 
-Only the managed codecs exist here: PNG, JPEG, BMP, GIF, WebP and AVIF for decoding, PNG, JPEG, BMP and WebP for
-encoding. Asking to encode AVIF throws `BmageImageCapabilityException` with a message saying so.
+Only the managed codecs exist here: PNG, JPEG, BMP, GIF, WebP, AVIF and ICO for decoding, PNG, JPEG, BMP, GIF, WebP
+and ICO for encoding. Asking to encode AVIF throws `BmageImageCapabilityException` with a message saying so.
 
 ### WebP on a server
 

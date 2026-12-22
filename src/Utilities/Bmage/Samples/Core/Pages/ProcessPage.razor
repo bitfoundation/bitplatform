@@ -11,7 +11,8 @@
     Load an image with <code>BmageImageLoader</code>, run it through an <code>BmageImagePipeline</code>, encode it with
     <code>BmageImageExporter</code> - WebP where this browser can write it, JPEG otherwise - and preview it through an
     object URL or download it. Under Interactive WebAssembly every codec is the browser's; under Interactive Server
-    and in the MAUI app, PNG, JPEG, BMP and GIF are coded by .NET and only WebP and AVIF go through the browser.
+    and in the MAUI app, the images are coded by .NET, and only AVIF exports and photos whose colours need colour management go through the
+    browser.
 </p>
 
 <div class="card">

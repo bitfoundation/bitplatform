@@ -606,9 +606,9 @@ public static class BmageRecipeCatalog
 
                 app.Run();
                 """,
-            Notes = "Only the managed codecs exist on a server: PNG, JPEG, BMP and GIF decode; PNG, JPEG and BMP encode. " +
-                    "WebP and AVIF are browser codecs and throw BmageImageCapabilityException here - if the client wants WebP, " +
-                    "encode it in the browser before upload (recipe upload-optimise). An upload is attacker-chosen input to " +
+            Notes = "Only the managed codecs exist on a server: PNG, JPEG, BMP, GIF, WebP, AVIF and ICO decode; PNG, " +
+                    "JPEG, BMP, GIF, WebP and ICO encode, so Format = BmageImageFormat.WebP works here too. Only a browser writes " +
+                    "AVIF: asking for it here throws BmageImageCapabilityException. An upload is attacker-chosen input to " +
                     "your decoder: keep limits tight, Identify first, and treat BmageImageDecodeException as an expected outcome. " +
                     "AddBitBmageHeadlessServices registers BmageImageProcessor directly; it registers none of the browser services."
         },

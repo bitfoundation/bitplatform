@@ -114,6 +114,35 @@ public class SetupGuideTests
         }
     }
 
+    /// <summary>What a host without a browser reads and writes is what the registry holds, wherever it is listed.</summary>
+    [TestMethod]
+    public void TheManagedCodecs_AreListedAsTheRegistryHasThem()
+    {
+        var registry = BmageImageCodecRegistry.CreateDefault();
+        BmageImageFormat[] encoded = [BmageImageFormat.Png, BmageImageFormat.Jpeg, BmageImageFormat.Bmp, BmageImageFormat.Gif, BmageImageFormat.WebP, BmageImageFormat.Ico];
+
+        foreach (var format in Enum.GetValues<BmageImageFormat>())
+        {
+            Assert.AreEqual(encoded.Contains(format), registry.CanEncode(format), $"Encoding {format}: update the lists below, and the guides.");
+            Assert.AreEqual(encoded.Contains(format) || format == BmageImageFormat.Avif, registry.CanDecode(format), $"Decoding {format}: update the lists below, and the guides.");
+        }
+
+        foreach (var (name, text) in new[]
+                 {
+                     ("headless setup guide", BmageSetupGuide.Get("headless")!),
+                     ("getting-started", BmageSourceCatalog.GetDocument("getting-started")!),
+                     ("headless", BmageSourceCatalog.GetDocument("headless")!),
+                 })
+        {
+            var flat = System.Text.RegularExpressions.Regex.Replace(text, @"\s+", " ");
+
+            StringAssert.Contains(flat, "WebP, AVIF and ICO for decoding", name);
+            StringAssert.Contains(flat, "PNG, JPEG, BMP, GIF, WebP and ICO for encoding", name);
+        }
+
+        StringAssert.Contains(BmageRecipeCatalog.Find("headless-upload-endpoint")!.Notes, "JPEG, BMP, GIF, WebP and ICO encode");
+    }
+
     [TestMethod]
     [DataRow("InteractiveWebAssembly", "wasm")]
     [DataRow("WebAssembly", "wasm")]

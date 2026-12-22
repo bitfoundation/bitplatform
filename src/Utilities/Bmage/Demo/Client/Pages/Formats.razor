@@ -12,8 +12,8 @@
 <div class="bb-intro">
     <h1>Formats</h1>
     <p class="bb-subtitle">
-        PNG, JPEG, BMP, GIF, WebP and AVIF are decoded by C# that runs anywhere, and PNG, JPEG, BMP and
-        WebP encoded by it; AVIF is written only by the browser's own codecs. Support varies by browser, version and platform, so Bmage <strong>probes instead of
+        PNG, JPEG, BMP, GIF, WebP, AVIF and ICO are decoded by C# that runs anywhere, and all of them but
+        AVIF encoded by it; AVIF is written only by the browser's own codecs. Support varies by browser, version and platform, so Bmage <strong>probes instead of
         assuming</strong> - and refuses to pass off a substitute as the format you asked for.
     </p>
 </div>
@@ -84,9 +84,10 @@
                 <tr><th scope="row">PNG</th><td>yes</td><td>yes</td><td>yes</td><td>yes</td></tr>
                 <tr><th scope="row">JPEG</th><td>yes</td><td>yes</td><td>yes</td><td>yes</td></tr>
                 <tr><th scope="row">BMP</th><td>yes</td><td>yes</td><td>yes</td><td>via managed</td></tr>
-                <tr><th scope="row">GIF</th><td>first frame</td><td>no</td><td>first frame</td><td>no</td></tr>
+                <tr><th scope="row">GIF</th><td>first frame</td><td>yes, one frame, up to 256 colours</td><td>first frame</td><td>via managed</td></tr>
                 <tr><th scope="row">WebP</th><td>yes; first frame of an animation</td><td>lossy and lossless</td><td>yes</td><td>usually, lossy only</td></tr>
                 <tr><th scope="row">AVIF</th><td>yes; no colour management</td><td>no</td><td>usually</td><td>rarely</td></tr>
+                <tr><th scope="row">ICO</th><td>largest image; PNG or bitmap</td><td>yes, PNG images</td><td>usually</td><td>via managed</td></tr>
                 <tr><th scope="row">SVG</th><td>refused</td><td>no</td><td>refused</td><td>no</td></tr>
             </tbody>
         </table>

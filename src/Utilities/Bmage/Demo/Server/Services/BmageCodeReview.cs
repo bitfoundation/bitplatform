@@ -618,7 +618,7 @@ public static partial class BmageCodeReview
                 Rule = "browser-format-on-server",
                 Line = line + 1,
                 Message = $"{format} is encoded only by a browser. With no browser - AddBitBmageHeadlessServices, new BmageImageProcessor(), " +
-                          "a server endpoint - only the managed codecs exist (PNG, JPEG, BMP and WebP encode), and asking for " +
+                          "a server endpoint - only the managed codecs exist (PNG, JPEG, BMP, GIF, WebP and ICO encode), and asking for " +
                           $"{format} throws BmageImageCapabilityException: \"No encoder is registered for {format} in this environment\".",
                 Fix = "Encode WebP on the server instead: lossy for photos and transparency (Quality), lossless for originals " +
                       "(Lossless = true). If the file must be AVIF, encode it in the browser before upload with " +
