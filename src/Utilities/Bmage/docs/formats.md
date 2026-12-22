@@ -10,7 +10,7 @@
 | GIF | first frame | yes, one frame, up to 256 colours | first frame | via managed |
 | WebP | yes; first frame of an animation | lossy and lossless | yes | usually, lossy only |
 | AVIF | yes; no colour management | no | usually | rarely |
-| ICO | largest image; PNG or bitmap | yes, PNG images | usually | via managed |
+| ICO | largest image; PNG or bitmap | yes, PNG images | via managed | via managed |
 | SVG | refused | no | refused | no |
 
 "Managed" means pure C#, working anywhere including a server. "Browser" means the platform's own codecs, which is the

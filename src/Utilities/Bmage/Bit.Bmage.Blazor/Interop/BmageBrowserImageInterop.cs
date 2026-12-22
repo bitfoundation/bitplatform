@@ -132,7 +132,16 @@ public sealed class BmageBrowserImageInterop : IAsyncDisposable
     /// Invokes a module function that returns a byte result handle, reads its metadata and payload, then releases the
     /// browser-side buffer.
     /// </summary>
-    public async ValueTask<BmageBrowserBytes<TInfo>> InvokeForBytesAsync<[DynamicallyAccessedMembers(JsonMembers)] TInfo>(string identifier, CancellationToken cancellationToken = default, params object?[] args)
+    public ValueTask<BmageBrowserBytes<TInfo>> InvokeForBytesAsync<[DynamicallyAccessedMembers(JsonMembers)] TInfo>(string identifier, CancellationToken cancellationToken = default, params object?[] args)
+        where TInfo : class
+        => InvokeForCheckedBytesAsync<TInfo>(identifier, null, cancellationToken, args);
+
+    /// <summary>
+    /// As <see cref="InvokeForBytesAsync{TInfo}"/>, with a check that sees the result's metadata and the payload's length before
+    /// any of the payload is read. A check that throws keeps the payload out of .NET memory, which over a circuit is the
+    /// server's.
+    /// </summary>
+    internal async ValueTask<BmageBrowserBytes<TInfo>> InvokeForCheckedBytesAsync<[DynamicallyAccessedMembers(JsonMembers)] TInfo>(string identifier, Action<TInfo?, long>? check, CancellationToken cancellationToken, params object?[] args)
         where TInfo : class
     {
         var module = await GetModuleAsync(cancellationToken).ConfigureAwait(false);
@@ -142,7 +151,7 @@ public sealed class BmageBrowserImageInterop : IAsyncDisposable
             handle = await module.InvokeAsync<IJSObjectReference?>(identifier, cancellationToken, args).ConfigureAwait(false);
             if (handle is null) return BmageBrowserBytes<TInfo>.Empty;
             var info = await handle.InvokeAsync<TInfo>("info", cancellationToken).ConfigureAwait(false);
-            var bytes = await ReadBytesAsync(handle, cancellationToken).ConfigureAwait(false);
+            var bytes = await ReadBytesAsync(handle, check is null ? null : length => check(info, length), cancellationToken).ConfigureAwait(false);
             return new BmageBrowserBytes<TInfo>(info, bytes);
         }
         finally
@@ -165,9 +174,11 @@ public sealed class BmageBrowserImageInterop : IAsyncDisposable
     /// Reads a byte handle's payload directly into a pooled buffer, avoiding the intermediate array a plain
     /// <c>byte[]</c> return would allocate.
     /// </summary>
-    private async ValueTask<BmagePooledBytes> ReadBytesAsync(IJSObjectReference handle, CancellationToken cancellationToken)
+    private async ValueTask<BmagePooledBytes> ReadBytesAsync(IJSObjectReference handle, Action<long>? check, CancellationToken cancellationToken)
     {
+        // Only a reference to the payload: none of it is transferred until the stream is opened.
         await using var reference = await handle.InvokeAsync<IJSStreamReference>("bytes", cancellationToken).ConfigureAwait(false);
+        check?.Invoke(reference.Length);
         if (reference.Length > MaxStreamBytes)
             throw new BmageImageLimitExceededException($"The browser returned {reference.Length} bytes, which exceeds the {MaxStreamBytes} byte interop limit. Raise BmageBrowserImageInterop.MaxStreamBytes if this is expected.");
         // A single .NET buffer cannot exceed int.MaxValue, so refuse here rather than truncating the cast and

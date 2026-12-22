@@ -27,7 +27,10 @@ Nothing in this library requires a component. The editor is one consumer of the 
 ```
 
 This is the shape most applications need: shrink an upload before it is sent, so the network and the server never see the
-full-resolution original.
+full-resolution original. That holds where .NET runs on the user's device: Interactive WebAssembly, standalone WebAssembly
+or Blazor Hybrid. Under Interactive Server, and on Interactive Auto's first visit, `LoadAsync` streams the whole original
+to the server first; there, load what `file.RequestImageFileAsync("image/jpeg", 1600, 1600)` returns, which the browser
+shrinks before it is sent.
 
 ## On a server, with no browser at all
 
@@ -60,17 +63,33 @@ app.MapPost("/upload", async (IFormFile file, BmageImageProcessor processor) =>
     if (info is null) return Results.BadRequest("Not a supported image.");
     if ((long)info.Width * info.Height > 30_000_000) return Results.BadRequest("Too large.");
 
-    var thumbnail = await processor.ProcessAsync(
-        bytes,
-        BmageImagePipeline.Create().AutoOrient().MaxSize(400, 400),
-        new BmageImageExportOptions { Format = BmageImageFormat.Jpeg, Quality = 0.8 });
+    try
+    {
+        var thumbnail = await processor.ProcessAsync(
+            bytes,
+            BmageImagePipeline.Create().AutoOrient().MaxSize(400, 400),
+            new BmageImageExportOptions { Format = BmageImageFormat.Jpeg, Quality = 0.8 });
 
-    return Results.File(thumbnail.Data, thumbnail.MimeType);
-});
+        return Results.File(thumbnail.Data, thumbnail.MimeType);
+    }
+    catch (BmageImageDecodeException)
+    {
+        return Results.BadRequest("That file could not be read as an image.");
+    }
+    catch (BmageImageLimitExceededException)
+    {
+        // Few enough pixels, but a side past MaxWidth or MaxHeight.
+        return Results.BadRequest("Too large.");
+    }
+}).DisableAntiforgery();
 ```
 
-Only the managed codecs exist here: PNG, JPEG, BMP, GIF, WebP and AVIF for decoding, PNG, JPEG, BMP and WebP for
-encoding. Asking to encode AVIF throws `BmageImageCapabilityException` with a message saying so.
+An endpoint that takes an `IFormFile` expects an antiforgery token, and most hosts answer with an error without one.
+`DisableAntiforgery()` is right for an API whose callers do not authenticate with cookies. Where they do, leave it out,
+call `app.UseAntiforgery()` and have the client send the token.
+
+Only the managed codecs exist here: PNG, JPEG, BMP, GIF, WebP, AVIF and ICO for decoding, PNG, JPEG, BMP, GIF, WebP
+and ICO for encoding. Asking to encode AVIF throws `BmageImageCapabilityException` with a message saying so.
 
 ### WebP on a server
 
@@ -361,7 +380,7 @@ app.MapPost("/thumbnail", async (IFormFile file) =>
     var budget = new BmageBudgetedPixelAllocator(200L * 1024 * 1024);
     var processor = new BmageImageProcessor(BmageImageCodecRegistry.CreateDefault(), budget);
     // ... decode, process and encode as above ...
-});
+}).DisableAntiforgery();
 ```
 
 `BmageImagePipeline.EstimateMemory(size)` gives the expected peak beforehand, from the dimensions alone, so a request can be

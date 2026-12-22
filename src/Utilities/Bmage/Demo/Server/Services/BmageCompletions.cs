@@ -102,7 +102,7 @@ public static class BmageCompletions
         "id" => [.. BmageRecipeCatalog.All.Select(recipe => recipe.Id)],
         "renderMode" => BmageSetupGuide.RenderModes,
         "source" => BmagePipelineLab.Sources,
-        "format" => ["jpeg", "png", "bmp", "webp", "avif"],
+        "format" => ["jpeg", "png", "bmp", "gif", "webp", "avif"],
         "symptom" => _symptoms,
         "request" => _requests,
         "goal" => _goals,
