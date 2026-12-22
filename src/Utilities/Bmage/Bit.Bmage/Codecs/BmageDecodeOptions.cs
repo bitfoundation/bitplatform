@@ -17,8 +17,9 @@ public sealed record BmageDecodeOptions
     public bool ReadMetadata { get; init; } = true;
 
     /// <summary>
-    /// Optional hint: the decoder may produce an image no larger than this (keeping aspect ratio) when it can do so cheaply
-    /// (e.g. browser decoders, JPEG DCT scaling). The result may still be larger; callers must resize if exactness matters.
+    /// Optional hint: the decoder may produce an image no larger than this (keeping aspect ratio) when it can do so cheaply.
+    /// The browser decoders do; the managed ones, which also decode most images over a Blazor Server circuit, ignore it.
+    /// The result may still be larger; callers must resize if exactness matters.
     /// </summary>
     public Size? MaxSize { get; init; }
 

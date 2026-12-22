@@ -225,7 +225,7 @@ public static class BmageSetupGuide
 
             private async Task OnChange(InputFileChangeEventArgs e)
             {
-                // Decoded by the browser, upright (EXIF rotation applied), and yours to dispose.
+                // Decoded, upright (EXIF rotation applied), and yours to dispose.
                 using var image = await Loader.LoadAsync(e.File);
 
                 using var processed = await BmageImagePipeline.Create()
@@ -233,7 +233,7 @@ public static class BmageSetupGuide
                     .Sharpen(0.3f)
                     .ExecuteAsync(image);
 
-                // WebP where this browser can write it, JPEG where it cannot.
+                // WebP where it can be written, JPEG where it cannot.
                 var encoded = await Exporter.EncodeWithFallbackAsync(
                     processed, [BmageImageFormat.WebP, BmageImageFormat.Jpeg],
                     new BmageImageExportOptions { Quality = 0.85 });
@@ -356,10 +356,21 @@ public static class BmageSetupGuide
     private const string ServerHeader = """
         # Bit.Bmage in a Blazor Web App - InteractiveServer
 
-        Everything works, because JavaScript interop works over the circuit - but the pixels travel. The browser
-        decodes an image and the decoded pixels are streamed to the server for processing, then streamed back to be
-        encoded: a 4000 x 3000 photo is 48 MB in each direction. On a local network that is unremarkable; over a
-        poor mobile connection it is not, and every user's pixels share the server's memory.
+        Everything works, because JavaScript interop works over the circuit - but the work happens on the server. The
+        original file is sent there whole, and the managed codecs decode it and encode the result, so for most images
+        only files cross the circuit, never their pixels. Nothing is shrunk on the user's device before it is
+        uploaded: that takes WebAssembly.
+
+        Pixels cross the circuit in three cases:
+
+        - A photo whose colours need colour management (a colour profile other than sRGB, such as the Display P3 many
+          phones shoot in, or a wide gamut or HDR AVIF), or a file the managed decoder rejects, such as one over
+          `Limits.MaxPixels`. The browser decodes it and streams the pixels to the server: 48 MB for a 4000 x 3000 photo.
+        - An AVIF export, which only a browser can write: the pixels are sent to it to be encoded.
+        - The editor's preview, sent to the browser each time it changes.
+
+        On a local network that is unremarkable; over a poor mobile connection it is not. Every user's decoded images
+        share the server's memory.
         """;
 
     private const string ServerRegistration = """
@@ -375,7 +386,7 @@ public static class BmageSetupGuide
 
         builder.Services.AddBitBmageServices(options =>
         {
-            // Work small: every pixel crosses the circuit twice.
+            // Work small: the editor's preview crosses the circuit each time it changes.
             options.MaxInteractiveDimension = 1200;
             options.Limits = BmageImageLimits.Default with { MaxPixels = 30_000_000 };
             options.MaxSourceBytes = 20 * 1024 * 1024;
@@ -411,8 +422,10 @@ public static class BmageSetupGuide
     private const string ServerCapabilities = """
         ## Writing for this mode
 
-        1. Shrink before the pixels travel: `Loader.LoadAsync(file, new BmageDecodeOptions { MaxSize = new Size(1600, 1600) })`
-           lets the browser downscale while decoding, so the full-size pixels never cross the circuit.
+        1. Pass `new BmageDecodeOptions { MaxSize = new Size(1600, 1600) }` to `Loader.LoadAsync`: a photo the browser
+           has to decode is then scaled down before its pixels cross the circuit. It is a hint only the browser's
+           decoders take. The original file is still sent whole, and what the server decodes comes out at full size, so
+           cap the size in the pipeline too: `.MaxSize(1600, 1600)`.
         2. Keep `MaxInteractiveDimension` low (1200) - the editor's proxy is what crosses the circuit on every edit.
         3. Prefer the headless API in a controller or minimal API for bulk work (`GetBmageSetupGuide("headless")`),
            and use the browser only for what needs one.
@@ -428,8 +441,9 @@ public static class BmageSetupGuide
 
         The same component runs in both modes: on the server over a circuit on the first visit, and on WebAssembly
         once the runtime has been downloaded and cached. Bmage works in both, so nothing breaks - but the first
-        visit has the Interactive Server cost (decoded pixels crossing the circuit) and the later ones have the
-        WebAssembly one (the interpreter, unless the client is compiled ahead of time).
+        visit has the Interactive Server cost (the original file is sent to the server and processed there, and the
+        editor's previews cross the circuit) and the later ones have the WebAssembly one (the interpreter, unless the
+        client is compiled ahead of time).
         """;
 
     private const string AutoRegistration = """
@@ -465,7 +479,9 @@ public static class BmageSetupGuide
 
         - Never decide anything from capabilities read during prerendering; read them in `OnAfterRenderAsync`, and
           expect `Environment` to be `BrowserServer` on a first visit and `BrowserWebAssembly` afterwards.
-        - Use `BmageDecodeOptions.MaxSize` when loading, so a first visit does not stream full-size pixels to the server.
+        - Use `BmageDecodeOptions.MaxSize` when loading, so a photo the browser decodes on a first visit, such as one in
+          Display P3, does not stream full-size pixels to the server. The managed decoders ignore it, so cap the size in
+          the pipeline too.
         - Use `EncodeWithFallbackAsync` for AVIF: the browser does the encoding in both modes, and few browsers can
           write it. WebP needs no fallback: what the browser cannot write, the managed encoder does.
         """;
@@ -603,8 +619,8 @@ public static class BmageSetupGuide
            Android System WebView, Safari's in WKWebView on iOS and Mac Catalyst, with its tighter canvas limits. Use
            `EncodeWithFallbackAsync` or `ChooseEncodableFormat`.
         2. Prefer PNG, JPEG and WebP for work that stays in the app: the managed codecs code them, so their pixels never
-           cross the WebView's bridge. Load with `BmageDecodeOptions.MaxSize` when the full size is not needed, so an AVIF is
-           scaled down by the WebView before its pixels cross.
+           cross the WebView's bridge. Load with `BmageDecodeOptions.MaxSize` when the full size is not needed, so a photo
+           the WebView decodes for its colours, such as one in Display P3, is scaled down before its pixels cross.
         3. The WebView is there from the first render, so the probe always answers for it. Components shared with a Web
            App still do their browser work in `OnAfterRenderAsync`, which works in both.
         4. The editor works unchanged; `MaxInteractiveDimension` caps the previews it copies to the WebView.

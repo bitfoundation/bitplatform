@@ -7,7 +7,7 @@
 | Blazor WebAssembly | Everything | The intended home. Processing runs on the user's device with no network involved. |
 | Blazor Web App, `InteractiveWebAssembly` | Everything | Same as above once the component is interactive. |
 | Blazor Web App, `InteractiveAuto` | Everything once interactive | The first visit runs on the server while the runtime downloads; see the Server row. |
-| Blazor Web App, `InteractiveServer` | Everything | Works, but pixels cross the circuit. See below. |
+| Blazor Web App, `InteractiveServer` | Everything | Images are decoded and encoded on the server, so the original file crosses the circuit, and sometimes pixels do. See below. |
 | Blazor Hybrid (MAUI, WPF, Windows Forms) | Everything | .NET runs in the app and reaches the WebView over its interop bridge; no network involved. See below. |
 | Prerendering | Managed codecs only | No browser exists yet. Call browser features from `OnAfterRenderAsync`. |
 | ASP.NET Core, console, worker | Headless API | `AddBitBmageHeadlessServices`. Managed codecs only, no JavaScript. |
@@ -26,7 +26,8 @@ On a local network this is unremarkable; over a poor mobile connection it is not
 If you are targeting Interactive Server and images are central to your application:
 
 - Constrain the working size aggressively: `options.MaxInteractiveDimension = 1200`.
-- Use `BmageDecodeOptions.MaxSize` so the browser downscales before the pixels are sent at all.
+- Use `BmageDecodeOptions.MaxSize`, so a photo the browser has to decode is scaled down before its pixels are sent. The
+  managed decoders ignore it, and the original file is sent whole either way.
 - Prefer the headless API on the server for bulk work, and use the browser only for what needs a browser.
 - Consider whether the client project with WebAssembly is a better fit for the image-heavy pages.
 

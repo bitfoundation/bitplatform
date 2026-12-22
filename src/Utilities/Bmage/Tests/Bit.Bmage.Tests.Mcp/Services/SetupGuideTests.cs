@@ -88,6 +88,32 @@ public class SetupGuideTests
         Assert.IsFalse(guide.Contains("<RunAOTCompilation>true", StringComparison.Ordinal), "The hybrid guide turns on WebAssembly AOT, which does not apply.");
     }
 
+    /// <summary>
+    /// Over a circuit the server's codecs go first, as BmageImageProcessorFactory registers them, and the guide has to
+    /// say what the formats and browser support documents say.
+    /// </summary>
+    [TestMethod]
+    public void TheServerMode_DecodesAndEncodesOnTheServer_AsTheDocumentsSay()
+    {
+        var guide = BmageSetupGuide.Get("server")!;
+
+        StringAssert.Contains(guide, "the managed codecs decode it and encode the result");
+        StringAssert.Contains(guide, "only files cross the circuit");
+        StringAssert.Contains(guide, "It is a hint only the browser's");
+        StringAssert.Contains(BmageSourceCatalog.GetDocument("formats"), "the managed codecs handle every format they can on the server");
+        StringAssert.Contains(BmageSourceCatalog.GetDocument("browser-support"), "decoded and encoded on the server by the managed codecs");
+
+        foreach (var mode in new[] { "server", "auto" })
+        {
+            var text = BmageSetupGuide.Get(mode)!;
+
+            Assert.IsFalse(text.Contains("Decoded by the browser", StringComparison.Ordinal), $"The {mode} guide's sample has the browser decode every image.");
+            Assert.IsFalse(text.Contains("in each direction", StringComparison.Ordinal), $"The {mode} guide sends every image's pixels both ways.");
+            Assert.IsFalse(text.Contains("decoded pixels crossing the circuit", StringComparison.Ordinal), $"The {mode} guide sends every image's pixels over the circuit.");
+            Assert.IsFalse(text.Contains("never cross the circuit.", StringComparison.Ordinal), $"The {mode} guide has MaxSize keep every image's pixels off the circuit.");
+        }
+    }
+
     [TestMethod]
     [DataRow("InteractiveWebAssembly", "wasm")]
     [DataRow("WebAssembly", "wasm")]

@@ -26,7 +26,7 @@
                 <tr><th scope="row">Blazor WebAssembly</th><td>Everything</td><td>The intended home. Processing runs on the user's device with no network involved.</td></tr>
                 <tr><th scope="row">Blazor Web App, <code>InteractiveWebAssembly</code></th><td>Everything</td><td>Same as above once the component is interactive. This site.</td></tr>
                 <tr><th scope="row">Blazor Web App, <code>InteractiveAuto</code></th><td>Everything once interactive</td><td>The first visit runs on the server while the runtime downloads - see Interactive Server.</td></tr>
-                <tr><th scope="row">Blazor Web App, <code>InteractiveServer</code></th><td>Everything</td><td>Works, but pixels cross the circuit.</td></tr>
+                <tr><th scope="row">Blazor Web App, <code>InteractiveServer</code></th><td>Everything</td><td>Images are decoded and encoded on the server, so the original file crosses the circuit, and sometimes pixels do - see below.</td></tr>
                 <tr><th scope="row">Blazor Hybrid (MAUI, WPF, Windows Forms)</th><td>Everything</td><td>.NET runs in the app and reaches the WebView over its interop bridge; no network involved. Saving a file on Android and iOS is the app's job.</td></tr>
                 <tr><th scope="row">Prerendering</th><td>Managed codecs only</td><td>No browser exists yet. Call browser features from <code>OnAfterRenderAsync</code>.</td></tr>
                 <tr><th scope="row">ASP.NET Core, console, worker</th><td>Headless API</td><td><code>AddBitBmageHeadlessServices</code>. Managed codecs only, no JavaScript.</td></tr>
@@ -88,14 +88,17 @@
     <h3 class="bb-card-title"><span class="bb-dot bb-dot-primary"></span> Interactive Server</h3>
     <p>
         Everything works, because JavaScript interop works over the circuit. What changes is where the
-        bytes travel: the browser decodes an image and the pixels are streamed to the server for
-        processing, then the result is streamed back to be encoded. For a 4000 &times; 3000 photo that
-        is 48 MB in each direction - unremarkable on a local network, not over a poor mobile
-        connection. If images are central to an Interactive Server app:
+        bytes travel: the managed codecs decode and encode on the server, so for most images only
+        files cross the circuit. Encoding AVIF needs the browser, and so does decoding a photo whose
+        colours need colour management (a non-sRGB colour profile, or a wide gamut or HDR AVIF): its
+        pixels are streamed between the browser and the server, which for a 4000 &times; 3000 photo is
+        48 MB. The editor's preview is also sent to the browser each time it changes. That is
+        unremarkable on a local network, not over a poor mobile connection. If images are central to
+        an Interactive Server app:
     </p>
     <ul class="bb-detail-list">
         <li>Constrain the working size aggressively: <code>options.MaxInteractiveDimension = 1200</code>.</li>
-        <li>Use <code>BmageDecodeOptions.MaxSize</code> so the browser downscales before the pixels are sent at all.</li>
+        <li>Use <code>BmageDecodeOptions.MaxSize</code>, so a photo the browser has to decode is scaled down before its pixels are sent. The managed decoders ignore it, and the original file is sent whole either way.</li>
         <li>Prefer the headless API on the server for bulk work, and use the browser only for what needs a browser.</li>
         <li>Consider whether the image-heavy pages belong in the client project, with WebAssembly.</li>
     </ul>
