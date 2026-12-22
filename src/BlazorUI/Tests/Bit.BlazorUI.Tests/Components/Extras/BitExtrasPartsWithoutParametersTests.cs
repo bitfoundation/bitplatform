@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Linq;
 using Bunit;
+using Microsoft.JSInterop;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Bit.BlazorUI.Tests.Components.Extras;
@@ -33,6 +34,45 @@ public class BitExtrasPartsWithoutParametersTests : BunitTestContext
         });
 
         Assert.AreEqual("", component.Markup.Trim());
+    }
+
+    [TestMethod]
+    public void EveryFullCalendarPartWrittenOnItsOwnShouldRenderWithoutThrowing()
+    {
+        // The parts of BitFullCalendar read the calendar's state, strings, parts and notifier from its cascades. Written
+        // without the calendar around them, none of those is there, and each part renders nothing (or what it can) rather
+        // than throw out of its lifecycle or its render.
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        var parts = typeof(BitFullCalendar).Assembly.GetTypes()
+            .Where(t => t.Name.StartsWith("_BitFc", StringComparison.Ordinal) && typeof(Microsoft.AspNetCore.Components.IComponent).IsAssignableFrom(t))
+            .Where(t => t.IsAbstract is false && t.IsGenericTypeDefinition is false)
+            .OrderBy(t => t.Name)
+            .ToList();
+
+        Assert.IsNotEmpty(parts);
+
+        var failures = parts
+            .Select(partType =>
+            {
+                try
+                {
+                    Context.Render(builder =>
+                    {
+                        builder.OpenComponent(0, partType);
+                        builder.CloseComponent();
+                    });
+                    return null;
+                }
+                catch (Exception exception)
+                {
+                    return $"{partType.Name}: {exception.GetType().Name} {exception.Message}";
+                }
+            })
+            .Where(failure => failure is not null)
+            .ToList();
+
+        Assert.IsEmpty(failures, string.Join(Environment.NewLine, failures));
     }
 
     [TestMethod]

@@ -8,6 +8,6 @@ namespace Bit.BlazorUI;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public partial class _BitFcTodayButton
 {
-    [CascadingParameter] public BitFullCalendarState State { get; set; } = default!;
-    [CascadingParameter] public BitFullCalendarStrings Strings { get; set; } = default!;
+    [CascadingParameter] public BitFullCalendarState? State { get; set; }
+    [CascadingParameter] public BitFullCalendarStrings? Strings { get; set; }
 }

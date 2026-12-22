@@ -1,6 +1,12 @@
 ﻿@namespace Bit.BlazorUI
 @inject IJSRuntime JS
 
+@* Without the calendar's state and strings there is no year to show (the calendar always cascades them). *@
+@if (State is null || Strings is null)
+{
+    return;
+}
+
 @{
     var allEvents = MultiDayEvents.Concat(SingleDayEvents).ToList();
     var cal = State.Culture.DateTimeFormat.Calendar;

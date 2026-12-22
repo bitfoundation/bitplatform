@@ -5133,6 +5133,50 @@ public class BitDataGridTests : BunitTestContext
     }
 
     [TestMethod]
+    public async Task NullEntriesAreNeverHandedToTheKeyFieldOrTheAggregates()
+    {
+        // A KeyField such as r => r.Id throws on a null, and so does a property read for an aggregate: a null entry is no
+        // row, so neither is ever asked about one - not by the prune of the selection when Items is replaced, nor by the
+        // footer of a page an OnRead returned.
+        using var culture = UseInvariantCulture();
+        Func<TestRow, object> keyOf = row => row.Id;
+        var withNull = CreateRows();
+        withNull.Insert(1, null!);
+
+        var client = RenderGrid(configure: parameters =>
+        {
+            parameters.Add(p => p.KeyField, keyOf);
+            parameters.Add(p => p.SelectionMode, BitSelectionMode.Multiple);
+        });
+        await client.InvokeAsync(() => client.Instance.SelectAllAsync());
+
+        client.Render(parameters => parameters.Add(p => p.Items, withNull));
+
+        Assert.AreEqual(5, FirstCellTexts(client).Count);
+
+        RenderFragment columns = builder =>
+        {
+            builder.OpenComponent<BitDataGridColumn<TestRow>>(0);
+            builder.AddComponentParameter(1, "Field", "Name");
+            builder.CloseComponent();
+            builder.OpenComponent<BitDataGridColumn<TestRow>>(2);
+            builder.AddComponentParameter(3, "Field", "Price");
+            builder.AddComponentParameter(4, "Aggregate", BitDataGridAggregateType.Count);
+            builder.CloseComponent();
+        };
+        var server = RenderComponent<BitDataGrid<TestRow>>(parameters =>
+        {
+            parameters.Add(p => p.KeyField, keyOf);
+            parameters.Add(p => p.ChildContent, columns);
+            parameters.Add(p => p.OnRead, (Func<BitDataGridReadRequest, Task<BitDataGridReadResult<TestRow>>>)(_ =>
+                Task.FromResult(new BitDataGridReadResult<TestRow>(withNull, withNull.Count))));
+        });
+
+        server.WaitForAssertion(() => Assert.AreEqual(5, FirstCellTexts(server).Count));
+        Assert.IsTrue(server.Instance.FooterAggregates.Any(a => a.ColumnId == "Price" && Equals(a.Value, 5)), "the null entry is not counted");
+    }
+
+    [TestMethod]
     public async Task ColumnMethodsIgnoreANullColumnId()
     {
         // A null column id names no column: every method taking one is a no-op on it, checked before it touches

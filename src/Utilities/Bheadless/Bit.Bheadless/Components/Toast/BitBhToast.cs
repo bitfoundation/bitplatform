@@ -62,11 +62,13 @@ public class BitBhToast : BitBhComponentBase, IDisposable
         }
         if (Item is null)
         {
-            // Nothing to show, so nothing to time out or announce: a toast given later starts afresh.
+            // Nothing to show, so nothing to time out, announce or close: a toast given later starts afresh - open, and
+            // timed - rather than inherit the closing state of the one taken away mid-exit.
             _timer?.Cancel();
             _clock.Reset();
             _version = -1;
             _announce = false;
+            _closing = false;
             return;
         }
         if (_version == Item.Version) return;

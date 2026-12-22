@@ -1,5 +1,11 @@
 ﻿@namespace Bit.BlazorUI
 
+@* Without the calendar's state there are no hours to label (the calendar always cascades it). *@
+@if (State is null)
+{
+    return;
+}
+
 <div class="bit-bfc-time-column">
     @foreach (var hour in State.VisibleHours)
     {

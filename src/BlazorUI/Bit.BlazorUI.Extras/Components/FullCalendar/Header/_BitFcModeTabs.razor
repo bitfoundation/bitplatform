@@ -7,6 +7,12 @@
   lay out - because a lone Event tab adds no value.
 *@
 
+@* Without the calendar's state, strings and parts there is no mode to switch (the calendar always cascades them). *@
+@if (State is null || Strings is null || Parts is null)
+{
+    return;
+}
+
 @if (State.IsTimelineModeAvailable)
 {
     @* A tab strip is a single tab stop the arrow keys move within, per the ARIA tabs pattern:

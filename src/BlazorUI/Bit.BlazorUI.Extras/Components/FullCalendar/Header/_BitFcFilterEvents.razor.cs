@@ -8,22 +8,28 @@ namespace Bit.BlazorUI;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public partial class _BitFcFilterEvents
 {
-    [CascadingParameter] public BitFullCalendarState State { get; set; } = default!;
-    [CascadingParameter] public BitFullCalendarStrings Strings { get; set; } = default!;
-    [CascadingParameter] internal BitFullCalendarColorScheme ColorScheme { get; set; } = default!;
+    [CascadingParameter] public BitFullCalendarState? State { get; set; }
+    [CascadingParameter] public BitFullCalendarStrings? Strings { get; set; }
+    [CascadingParameter] internal BitFullCalendarColorScheme? ColorScheme { get; set; }
 
-    private string SelectedColorValue => State.SelectedColors.Count == 1
-        ? State.SelectedColors[0]
+    private string SelectedColorValue => State?.SelectedColors is { Count: 1 } selectedColors
+        ? selectedColors[0]
         : string.Empty;
 
     private void HandleColorChange(ChangeEventArgs e)
     {
+        if (State is null)
+            return;
+
         var value = e.Value?.ToString();
         State.SetColorFilter(string.IsNullOrWhiteSpace(value) ? null : value);
     }
 
     private void HandleAttendeeChange(ChangeEventArgs e)
     {
+        if (State is null)
+            return;
+
         var value = e.Value?.ToString();
         State.SetAttendeeFilter(string.IsNullOrWhiteSpace(value) ? null : value);
     }

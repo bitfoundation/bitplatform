@@ -8,12 +8,12 @@ namespace Bit.BlazorUI;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public partial class _BitFcAgendaEvents
 {
-    [CascadingParameter] public BitFullCalendarState State { get; set; } = default!;
-    [CascadingParameter] internal BitFcParts Parts { get; set; } = default!;
+    [CascadingParameter] public BitFullCalendarState? State { get; set; }
+    [CascadingParameter] internal BitFcParts? Parts { get; set; }
 
     private readonly string _resultsId = $"bit-bfc-agenda-results-{BitShortId.NewId()}";
-    [CascadingParameter] public BitFullCalendarStrings Strings { get; set; } = default!;
-    [CascadingParameter] internal BitFullCalendarColorScheme ColorScheme { get; set; } = default!;
+    [CascadingParameter] public BitFullCalendarStrings? Strings { get; set; }
+    [CascadingParameter] internal BitFullCalendarColorScheme? ColorScheme { get; set; }
     [CascadingParameter(Name = "OnEventClick")] public EventCallback<BitFullCalendarEvent> OnEventClick { get; set; }
 
     private string _search = "";
@@ -31,15 +31,29 @@ public partial class _BitFcAgendaEvents
         => events
             .OrderByDescending(e => e.IsAllDayOrMultiDay)
             .ThenBy(e => e.StartDate)
-            .ThenBy(e => e.Title, StringComparer.Create(State.Culture, ignoreCase: true))
+            .ThenBy(e => e.Title, StringComparer.Create(State?.Culture ?? System.Globalization.CultureInfo.CurrentCulture, ignoreCase: true))
             .ToList();
 
-    protected override void OnInitialized() => State.OnStateChanged += Refresh;
+    protected override void OnInitialized()
+    {
+        if (State is not null)
+            State.OnStateChanged += Refresh;
+    }
+
     private void Refresh() => InvokeAsync(StateHasChanged);
-    public void Dispose() => State.OnStateChanged -= Refresh;
+
+    public void Dispose()
+    {
+        if (State is not null)
+            State.OnStateChanged -= Refresh;
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        // Without the calendar's state nothing was rendered to scroll.
+        if (State is null)
+            return;
+
         var nonce = State.AgendaScrollToTodayNonce;
         if (nonce == _lastAgendaScrollNonce)
             return;

@@ -1,5 +1,11 @@
 ﻿@namespace Bit.BlazorUI
 
+@* Without the calendar's state and strings there is no today to go to (the calendar always cascades them). *@
+@if (State is null || Strings is null)
+{
+    return;
+}
+
 @{ var outOfRange = State.IsDateInAllowedRange(State.Today) is false; }
 
 <button type="button" class="bit-bfc-btn bit-bfc-btn-sm" @onclick="State.GoToToday" disabled="@outOfRange" aria-disabled="@(outOfRange ? "true" : null)">@Strings.TodayButton</button>

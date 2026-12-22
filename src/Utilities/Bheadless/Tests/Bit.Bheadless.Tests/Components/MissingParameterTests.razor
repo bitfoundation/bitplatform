@@ -12,6 +12,30 @@
     }
 
     [TestMethod]
+    public void A_toast_whose_item_is_taken_away_mid_exit_shows_the_next_one_open()
+    {
+        var module = JSInterop.SetupModule(BitBhInterop.ModulePath);
+        module.Mode = JSRuntimeMode.Loose;
+        // The exit animation never ends, so the first toast stays closing until its item is taken away.
+        module.SetupVoid("presence.waitForExit", _ => true);
+        var toaster = new BitBhToaster();
+        toaster.Show("First");
+        toaster.Show("Second");
+        var first = toaster.Toasts.Single(t => t.Title == "First");
+        var second = toaster.Toasts.Single(t => t.Title == "Second");
+
+        var cut = Render<BitBhToast>(p => p.Add(x => x.Item, first));
+        _ = cut.InvokeAsync(() => cut.Instance.DismissAsync());
+        cut.WaitForAssertion(() => Assert.AreEqual("closed", cut.Find("li").GetAttribute("data-state")));
+
+        cut.Render(p => p.Add(x => x.Item, (BitBhToastItem?)null));
+        cut.Render(p => p.Add(x => x.Item, second));
+
+        // The toast given after nothing starts afresh, rather than inherit the closing state of the one before it.
+        Assert.AreEqual("open", cut.Find("li").GetAttribute("data-state"));
+    }
+
+    [TestMethod]
     public void Toast_without_an_item_inside_a_viewport_renders_nothing()
     {
         var cut = Render(@<BitBhToastViewport Toaster="new BitBhToaster()"><BitBhToast><BitBhToastAction /></BitBhToast></BitBhToastViewport>);

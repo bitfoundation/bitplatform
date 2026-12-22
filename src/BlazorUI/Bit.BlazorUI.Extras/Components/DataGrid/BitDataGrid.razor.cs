@@ -5717,9 +5717,15 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     }
 
     // ----------------------------------------------------------- Identity
-    private object GetKey(TItem item) => KeyField?.Invoke(item) ?? item!;
+    // A null entry of a source (Items, a page of OnRead or OnLoadMore) is no row and has no key: it is never handed to the
+    // app's KeyField, which would throw on it - in a prune of the row state, a drop, an @key.
+    private object GetKey(TItem item) => item is null ? null! : KeyField?.Invoke(item) ?? item;
     private bool KeyEquals(TItem a, TItem b)
-        => KeyField is not null ? Equals(KeyField(a), KeyField(b)) : EqualityComparer<TItem>.Default.Equals(a, b);
+    {
+        if (a is null || b is null) return a is null && b is null;
+
+        return KeyField is not null ? Equals(KeyField(a), KeyField(b)) : EqualityComparer<TItem>.Default.Equals(a, b);
+    }
 
     /// <summary>Finds the index of <paramref name="item"/> in <paramref name="list"/> using the grid's
     /// key-based identity (<see cref="KeyEquals"/>) so re-materialized rows still resolve when KeyField is set.</summary>
