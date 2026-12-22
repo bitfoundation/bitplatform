@@ -137,6 +137,13 @@
         <NotMatchedTemplate><i>xs</i></NotMatchedTemplate>
     </BitMediaQuery>
     <span id="doc-gtxs">@_docGtXs</span>
+    @* A scope whose bit-theme attribute is switched in place, which no render of the query follows: the script watches
+       the attribute itself (J3.1). *@
+    <style>[bit-theme="e2e-wide-md"] { --bit-bp-md: 1100px; }</style>
+    <div id="mdq-attr-scope">
+        <BitMediaQuery Id="mdq-attr-gtsm" ScreenQuery="BitScreenQuery.GtSm" OnChange="v => _attrGtSm = v.ToString()">wide</BitMediaQuery>
+    </div>
+    <span id="attr-gtsm">@_attrGtSm</span>
 </E2ESection>
 
 <E2ESection Id="cascade" Title="BitParams cascade">
@@ -202,6 +209,7 @@
 
     private string _scopedMd = "unset";
     private string _providerGtSm = "unset";
+    private string _attrGtSm = "unset";
     private string _docGtXs = "unset";
     private readonly BitTheme _providerTheme = new() { Layout = new() { Breakpoints = new() { Md = "1100px" } } };
 

@@ -28,8 +28,14 @@ public class BitThemeSwitcherBehaviorTests : BunitTestContext
     private static string SelectedDesignSystem(IRenderedComponent<BitThemeSwitcher> component)
         => component.Find(".bit-ths-dds .bit-drp-tdp").TextContent.Trim();
 
+    // The items are in the page only while the picker is open.
     private static List<AngleSharp.Dom.IElement> Items(IRenderedComponent<BitThemeSwitcher> component)
-        => [.. component.FindAll(".bit-drp-itm")];
+    {
+        var trigger = component.Find(".bit-ths-dds .bit-drp-wrp");
+        if (trigger.GetAttribute("aria-expanded") is not "true") trigger.Click();
+
+        return [.. component.FindAll(".bit-drp-itm")];
+    }
 
     private void SetupState(string theme, string light, string dark, string configuredLight, string configuredDark)
     {

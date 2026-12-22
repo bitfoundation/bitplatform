@@ -199,6 +199,27 @@ public class BitAiMessageListTests : BitAiTestBase
         component.WaitForAssertion(() => Assert.HasCount(21, component.FindAll("article.bit-aicms")));
     }
 
+    // The list keeps the set of the messages it lists beside them, which a message removed leaves and one added joins: a
+    // message removed and then added again is listed again, at the end, and only once.
+    [TestMethod]
+    public void AMessageRemovedAndAddedAgainIsListedAgain()
+    {
+        var conversation = new BitAiConversation();
+        var first = conversation.AddMessage(BitAiRole.User, "one");
+        var second = conversation.AddMessage(BitAiRole.User, "two");
+
+        var component = RenderComponent<BitAiMessageList>(p => p.Add(c => c.Conversation, conversation));
+
+        conversation.RemoveMessage(first.MessageId);
+        component.WaitForAssertion(() => Assert.HasCount(1, component.FindAll("article.bit-aicms")));
+
+        conversation.AddMessage(first);
+
+        component.WaitForAssertion(() => CollectionAssert.AreEqual(
+            new[] { second, first },
+            component.FindComponents<BitAiChatMessage>().Select(c => c.Instance.Message).ToArray()));
+    }
+
     // Ported from LifecycleAndSafetyTests.RemovingAMessageKeepsTheComponentsOfTheOthers.
     [TestMethod]
     public void RemovingAMessageKeepsTheComponentsOfTheOthers()
@@ -647,6 +668,91 @@ public class BitAiMessageListTests : BitAiTestBase
 
         // The template is the app's markup, which only the list draws: it is drawn again as the reply streams.
         component.WaitForAssertion(() => Assert.AreEqual("Once more", component.Find(".templated").TextContent));
+    }
+
+    // A5: a token draws the template of the message it changed, and none of the others.
+    [TestMethod]
+    public void ATokenDrawsTheTemplateOfTheMessageItChangedAlone()
+    {
+        var conversation = new BitAiConversation();
+        var question = conversation.AddMessage(BitAiRole.User, "question");
+        var reply = new BitAiMessage(BitAiRole.Assistant);
+        var text = reply.AddPart(new BitAiTextPart("Once"));
+        conversation.AddMessage(reply);
+
+        var drawn = new Dictionary<BitAiMessage, int>(ReferenceEqualityComparer.Instance);
+        var component = RenderComponent<BitAiMessageList>(p => p
+            .Add(c => c.Conversation, conversation)
+            .Add(c => c.MessageTemplate, message => builder =>
+            {
+                drawn[message] = drawn.GetValueOrDefault(message) + 1;
+                builder.AddContent(0, message.GetText());
+            }));
+
+        var questionDraws = drawn[question];
+        var replyDraws = drawn[reply];
+
+        text.Append(" more");
+        component.WaitForAssertion(() => StringAssert.Contains(component.Markup, "Once more"));
+        text.Append(" and more");
+        component.WaitForAssertion(() => StringAssert.Contains(component.Markup, "Once more and more"));
+
+        Assert.AreEqual(questionDraws, drawn[question], "The question's template is not drawn again for the reply's tokens.");
+        Assert.IsGreaterThan(replyDraws, drawn[reply]);
+    }
+
+    // A template may read state of the page: a render of the component around the list draws every one again.
+    [TestMethod]
+    public void ARenderOfTheComponentAroundTheListDrawsEveryTemplateAgain()
+    {
+        var conversation = new BitAiConversation();
+        conversation.AddMessage(BitAiRole.User, "question");
+        conversation.AddMessage(BitAiRole.Assistant, "answer");
+
+        var label = "before";
+        var component = RenderComponent<BitAiMessageList>(p => p
+            .Add(c => c.Conversation, conversation)
+            .Add(c => c.MessageTemplate, message => builder =>
+            {
+                builder.OpenElement(0, "p");
+                builder.AddAttribute(1, "class", "templated");
+                builder.AddContent(2, $"{label}: {message.GetText()}");
+                builder.CloseElement();
+            }));
+
+        label = "after";
+        component.Render();
+
+        CollectionAssert.AreEqual(new[] { "after: question", "after: answer" }, component.FindAll(".templated").Select(p => p.TextContent).ToArray());
+    }
+
+    // The list asks for a render on the tokens of the newest message alone, but a template whose message changed is
+    // drawn again with the next render the list makes, whatever asked for it.
+    [TestMethod]
+    public void AnOlderMessageThatChangedIsDrawnAgainWithTheNextRender()
+    {
+        var conversation = new BitAiConversation();
+        var older = new BitAiMessage(BitAiRole.Assistant);
+        var olderText = older.AddPart(new BitAiTextPart("old"));
+        conversation.AddMessage(older);
+        var reply = new BitAiMessage(BitAiRole.Assistant);
+        var text = reply.AddPart(new BitAiTextPart("Once"));
+        conversation.AddMessage(reply);
+
+        var component = RenderComponent<BitAiMessageList>(p => p
+            .Add(c => c.Conversation, conversation)
+            .Add(c => c.MessageTemplate, message => builder =>
+            {
+                builder.OpenElement(0, "p");
+                builder.AddAttribute(1, "class", "templated");
+                builder.AddContent(2, message.GetText());
+                builder.CloseElement();
+            }));
+
+        olderText.Append(" edited");
+        text.Append(" more");
+
+        component.WaitForAssertion(() => CollectionAssert.AreEqual(new[] { "old edited", "Once more" }, component.FindAll(".templated").Select(p => p.TextContent).ToArray()));
     }
 
     [TestMethod]

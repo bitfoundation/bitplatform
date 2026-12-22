@@ -1,11 +1,14 @@
 ﻿@* A picker that takes everything from the cascade next to one that writes a parameter of its own. *@
 <BitParams Parameters="@Parameters">
-    <BitDateRangePicker />
+    <BitDateRangePicker IsOpen="@FirstIsOpen" />
 
     <BitDateRangePicker Color="BitColor.Success" />
 </BitParams>
 
 @code {
+    // Whether the first picker is open, for a test reading its calendar, which a closed picker leaves out (R3.2).
+    [Parameter] public bool FirstIsOpen { get; set; }
+
     [Parameter]
     public IEnumerable<IBitComponentParams> Parameters { get; set; } =
     [

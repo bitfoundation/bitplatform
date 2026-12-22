@@ -1762,6 +1762,48 @@ public class BitRichTextEditorE2ETests : E2ETestBase
         await Expect(Page.Locator("#blur-count")).ToHaveTextAsync("1");
     }
 
+    // The selection is reported once a frame and only when what it says changed: a caret moving through text formatted
+    // alike reports nothing (each move reported the same snapshot and rendered the editor for it), while one reaching
+    // other formatting reports it once.
+    [TestMethod]
+    public async Task Events_ACaretMovingThroughTextFormattedAlike_ReportsNothing()
+    {
+        await OpenAsync(Route);
+
+        await SelectTextAsync("rte-events", "events");
+        await Expect(Page.Locator("#selection-state")).ToHaveTextAsync(new Regex("^bold:False\\|italic:False\\|block:p\\|"));
+        await Page.Keyboard.PressAsync("ArrowLeft");
+        await Page.WaitForTimeoutAsync(300);
+        var reports = await Page.Locator("#selection-reports").TextContentAsync();
+
+        // What the script sends .NET, counted on the reference it calls: not even sent, rather than sent and dropped.
+        await Surface("rte-events").EvaluateAsync("""
+            el => {
+                const ref = el._dotNetRef;
+                const call = ref.invokeMethodAsync.bind(ref);
+                window.__rteSelectionCalls = 0;
+                ref.invokeMethodAsync = (method, ...args) => {
+                    if (method === 'OnSelectionChanged') window.__rteSelectionCalls++;
+                    return call(method, ...args);
+                };
+            }
+            """);
+
+        for (var i = 0; i < 4; i++) await Page.Keyboard.PressAsync("ArrowRight");
+        await Page.WaitForTimeoutAsync(300);
+
+        await Expect(Page.Locator("#selection-reports")).ToHaveTextAsync(reports!);
+        Assert.AreEqual(0, await Page.EvaluateAsync<int>("() => window.__rteSelectionCalls"), "the script sent the same snapshot again");
+
+        await SelectTextAsync("rte-events", "bold");
+        await Expect(Page.Locator("#selection-state")).ToHaveTextAsync(new Regex("^bold:True\\|"));
+        await Expect(Page.Locator("#selection-reports")).ToHaveTextAsync((int.Parse(reports!) + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+        // The colors are read off the selection too: the highlight of what is marked.
+        await SelectTextAsync("rte-events", "marked");
+        await Expect(Page.Locator("#selection-state")).ToHaveTextAsync(new Regex("^bold:False\\|.*\\|back:#ffff00$"));
+    }
+
     [TestMethod]
     public async Task Localization_TheLocalizerReplacesTheStringsItKnows()
     {

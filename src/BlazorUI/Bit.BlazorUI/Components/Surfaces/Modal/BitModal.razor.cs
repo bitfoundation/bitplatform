@@ -695,8 +695,11 @@ public partial class BitModal : BitComponentBase
         });
         _onEscapeKeyDown = EventCallback.Factory.Create<KeyboardEventArgs>(this, async (KeyboardEventArgs e) =>
         {
+            // An event of the Modal's own, which being told about the key gives nothing to render (see HandleOnKeyDown).
+            SkipEventRender();
             await OnEscapeKeyDown.InvokeAsync(e);
             await ModalParameters!.OnEscapeKeyDown.InvokeAsync(e);
+            SkipEventRender();
         });
         _onOpen = EventCallback.Factory.Create(this, async () =>
         {
@@ -904,45 +907,85 @@ public partial class BitModal : BitComponentBase
         // already stood down everything the steps below would otherwise go on to register.
         bool Overtaken() => _lifecycle != generation;
 
-        // The Escapes are watched first: nothing stops a key at the Modal, so until the script tells its handler
-        // which presses a surface nested in it answered (see _OnEscapeVerdict), the handler would report theirs too.
-        await WatchEscape();
-        if (Overtaken()) return;
+        if (IsDisposed) return;
 
-        // The focus is recorded before anything is done with it, while it is still on whatever opened the
-        // Modal: this is the element it goes back to once the Modal closes.
-        await StoreFocus();
-        if (Overtaken()) return;
+        // The steps are taken in one call (Utils.openSurface; J2 of docs/plans/Performance/03-js-interop-and-scripts.md),
+        // where each was a round trip of its own: on a circuit the Modal opened after five of them. Each is decided here
+        // as its helper decides it (WatchEscape, StoreFocus, SetupFocusTrap, LockScroll, ForwardScroll, ToggleScroll,
+        // FocusContent) and recorded as taken before the call, so a close that comes while it is on its way takes back
+        // exactly what it does. In the script they run in the order they always did: the Escapes watched first - nothing
+        // stops a key at the Modal, so until the script tells its handler which presses a surface nested in it answered
+        // (see _OnEscapeVerdict), the handler would report theirs too - then the focus recorded while it is still on
+        // whatever opened the Modal, which it goes back to once the Modal closes.
+        var watchEscape = _escapeWatched is false;
+        if (watchEscape)
+        {
+            _escapeWatched = true;
+            _dotnetObj ??= DotNetObjectReference.Create(this);
+            _escapeId = _Id;
+        }
 
-        await SetupFocusTrap();
-        if (Overtaken()) return;
+        var storeFocus = (_params.NoRestoreFocus ?? false) is false && _focusStored is false;
+        if (storeFocus) _focusStored = true;
 
-        await LockScroll();
-        if (Overtaken()) return;
+        var trapFocus = ShouldTrapFocus && _focusTrapped is false;
+        if (trapFocus) _focusTrapped = true;
 
-        await ForwardScroll();
+        var element = ScrollerElementTarget;
+        object? scroller = element.HasValue ? element.Value : _params.ScrollerSelector;
+
+        var lockScroll = ShouldLockScroll && _scrollLocked is false;
+        if (lockScroll)
+        {
+            _scrollLocked = true;
+            _lockedScrollerSelector = _params.ScrollerSelector;
+            _lockedScrollerElement = element;
+        }
+
+        var forwardScroll = ShouldForwardScroll && _scrollForwarded is false;
+        if (forwardScroll)
+        {
+            _scrollForwarded = true;
+            _forwardedScrollerSelector = _params.ScrollerSelector;
+            _forwardedScrollerElement = element;
+        }
+
+        // Reset before the scroll is toggled: a Modal that no longer toggles it would else be left with a stale
+        // top-offset from a previous opening. The decision is snapshot at open time; the close reuses it instead of
+        // re-reading AutoToggleScroll, which may have changed since. The Modal has always let the scroller shift by the
+        // width of the scrollbar it takes away, so the room is not given back as padding.
+        _offsetTop = 0;
+        _scrollToggledOnOpen = _params.AutoToggleScroll ?? false;
+        object? overflowScroller = element.HasValue ? element.Value : (_params.ScrollerSelector ?? "body");
+
+        // An absolutely positioned Modal renders again for the top-offset before its content takes the focus, so its
+        // focus is a call of its own after that render, as it was; any other takes it in the same call.
+        var absolute = _params.AbsolutePosition ?? false;
+        var focusContent = absolute is false && CanFocusContent();
+        if (focusContent) _contentFocused = true;
+
+        try
+        {
+            _offsetTop = await _js.BitUtilsOpenSurface(_ContainerId, watchEscape ? _escapeId : null, watchEscape ? _dotnetObj : null, false, storeFocus, null,
+                                                       trapFocus ? _Id : null, lockScroll, scroller, forwardScroll ? _Id : null, scroller,
+                                                       _scrollToggledOnOpen, overflowScroller, focusContent);
+        }
+        catch (JSDisconnectedException) { } // we can ignore this exception here
         if (Overtaken()) return;
 
         await SetupDrag();
         if (Overtaken()) return;
 
-        // Reset before ToggleScroll: a Modal that no longer toggles the scroll returns early from it and
-        // would else be left with a stale top-offset from a previous opening.
-        _offsetTop = 0;
-
-        await ToggleScroll(true);
-        if (Overtaken()) return;
-
         // The top-offset only means anything to an absolutely positioned Modal, so only that one is asked to
-        // render again for the style ToggleScroll may just have changed.
-        if (_params.AbsolutePosition ?? false)
+        // render again for the style the toggled scroll may just have changed.
+        if (absolute)
         {
             StyleBuilder.Reset();
             StateHasChanged();
-        }
 
-        await FocusContent();
-        if (Overtaken()) return;
+            await FocusContent();
+            if (Overtaken()) return;
+        }
 
         await _params.OnOpen.InvokeAsync();
     }
@@ -951,13 +994,51 @@ public partial class BitModal : BitComponentBase
     {
         _contentFocused = false;
 
-        await UnwatchEscape();
+        // What the opening took is taken back in one call (Utils.closeSurface), each step decided as its helper decides
+        // it (UnwatchEscape, DisposeFocusTrap, UnlockScroll, StopForwardScroll, ToggleScroll, RestoreFocus) and given up
+        // whether or not the call goes through, so a Modal can never end up holding what it has already let go of.
+        string? escapeId = null;
+        if (_escapeWatched)
+        {
+            _escapeWatched = false;
+            _escapeVerdict.Reset();
+            escapeId = _escapeId ?? _Id;
+        }
 
-        await DisposeFocusTrap();
+        var disposeTrap = _focusTrapped;
+        _focusTrapped = false;
 
-        await UnlockScroll();
+        var unlockScroll = _scrollLocked;
+        _scrollLocked = false;
+        _lockedScrollerSelector = null;
+        _lockedScrollerElement = null;
 
-        await StopForwardScroll();
+        var stopForward = _scrollForwarded;
+        _scrollForwarded = false;
+        _forwardedScrollerSelector = null;
+        _forwardedScrollerElement = null;
+
+        // The hold the toggled scroll took is registered under the key, against the scroller it was taken on, so
+        // releasing the key hands back that scroller even if ScrollerElement / ScrollerSelector changed since.
+        var giveOverflowBack = _scrollToggledOnOpen;
+        _scrollToggledOnOpen = false;
+
+        // Only what was recorded is handed back, so a Modal that never took the focus over never places it either. The
+        // Modal is closed by now, which drops the focus it was holding on the body: that is the state the restore is
+        // for. A focus that has since moved somewhere else - a close handler that placed it deliberately - belongs to
+        // whoever moved it, so it is left alone. A Modal playing its exit animation is still in the page, inert, and the
+        // browser only moves the focus out of it at its next focus fixup, so a focus still inside it is lost as well.
+        var restoreFocus = _focusStored && IsDisposed is false;
+        _focusStored = false;
+
+        if (escapeId is not null || disposeTrap || unlockScroll || stopForward || giveOverflowBack || restoreFocus)
+        {
+            try
+            {
+                await _js.BitUtilsCloseSurface(_ContainerId, escapeId, false, disposeTrap, unlockScroll, stopForward, giveOverflowBack, restoreFocus, _Id);
+            }
+            catch (JSDisconnectedException) { } // we can ignore this exception here
+        }
 
         // The drag handlers put a dragged Modal back where it was laid out as they go, so a Modal still playing
         // its way out keeps them until it has (FinishLeaving) rather than jumping back to the middle mid-fade.
@@ -965,10 +1046,6 @@ public partial class BitModal : BitComponentBase
         {
             await RemoveDrag();
         }
-
-        await ToggleScroll(false);
-
-        await RestoreFocus();
     }
 
     // Takes the Modal out of the page once its exit animation has played. Everything else a close does has
@@ -1034,8 +1111,13 @@ public partial class BitModal : BitComponentBase
     // No key is stopped from bubbling on to the page's handlers around the Modal, so the Escape of a surface nested
     // inside it - a Modal opened from inside this one, a dialog, a panel, an open callout's anchor - reaches this
     // handler too; that one is the nested surface's to report, never this Modal's (see _OnEscapeVerdict).
+    // Reporting is all it does - the script dismisses the Modal itself (see _OnEscape) - so the keys are only listened to
+    // while somebody is told about them, and what is told changes nothing the Modal renders: every key typed in a form
+    // of the content would otherwise re-render the Modal around it.
     private async Task HandleOnKeyDown(KeyboardEventArgs e)
     {
+        SkipEventRender();
+
         if (e.Key is not "Escape") return;
 
         // Taken before anything is decided, and whether or not the Modal goes on to report it, so the answer that
@@ -1045,7 +1127,12 @@ public partial class BitModal : BitComponentBase
         if (nested || _params.Disabled is true) return;
 
         await _params.OnEscapeKeyDown.InvokeAsync(e);
+
+        SkipEventRender();
     }
+
+    // Read off the two callbacks themselves: the one of _params is composed of both, so it always has a delegate.
+    private bool ReportsEscape => OnEscapeKeyDown.HasDelegate || ModalParameters?.OnEscapeKeyDown.HasDelegate is true;
 
     // Sent by the script as an Escape goes down inside the Modal, ahead of the keydown Blazor then dispatches,
     // saying whether it was pressed inside a surface nested in it that has spoken for it first (see
@@ -1397,13 +1484,12 @@ public partial class BitModal : BitComponentBase
     // while it is already open, so that a Modal opened out of view still starts with the keyboard in it once
     // it appears - and a Modal that already placed the focus is not made to place it a second time by an
     // unrelated parameter change.
+    // Whether the content takes the focus now: not told not to, not focused yet in this opening, on the screen.
+    private bool CanFocusContent() => (_params.NoAutoFocus ?? false) is false && _contentFocused is false && IsShown && IsDisposed is false;
+
     private async Task FocusContent()
     {
-        if (_params.NoAutoFocus ?? false) return;
-
-        if (_contentFocused || IsShown is false) return;
-
-        if (IsDisposed) return;
+        if (CanFocusContent() is false) return;
 
         _contentFocused = true;
 

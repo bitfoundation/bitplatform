@@ -375,7 +375,7 @@ public sealed partial class BitChartRenderer
         double x1 = r.X, y1 = r.Y, x2 = r.X + r.Width, y2 = r.Y + r.Height;
         var sb = new StringBuilder();
         void Edge(double ax, double ay, double bx, double by)
-            => sb.Append($"M {BitChartSvg.N(ax)} {BitChartSvg.N(ay)} L {BitChartSvg.N(bx)} {BitChartSvg.N(by)} ");
+            => sb.Append($"M {BitChartSvg.V(ax)} {BitChartSvg.V(ay)} L {BitChartSvg.V(bx)} {BitChartSvg.V(by)} ");
         if (skip != BitChartBorderSkipped.Top) Edge(x1, y1, x2, y1);
         if (skip != BitChartBorderSkipped.Right) Edge(x2, y1, x2, y2);
         if (skip != BitChartBorderSkipped.Bottom) Edge(x2, y2, x1, y2);
@@ -422,28 +422,28 @@ public sealed partial class BitChartRenderer
             _ => -1
         };
 
-        string Cmd(int seg)
+        void Cmd(StringBuilder path, int seg)
         {
             var end = pts[(seg + 1) % 8];
-            return isArc[seg] && arcR[seg] > 0
-                ? $"A {BitChartSvg.N(arcR[seg])} {BitChartSvg.N(arcR[seg])} 0 0 1 {BitChartSvg.N(end.X)} {BitChartSvg.N(end.Y)} "
-                : $"L {BitChartSvg.N(end.X)} {BitChartSvg.N(end.Y)} ";
+            _ = isArc[seg] && arcR[seg] > 0
+                ? path.Append($"A {BitChartSvg.V(arcR[seg])} {BitChartSvg.V(arcR[seg])} 0 0 1 {BitChartSvg.V(end.X)} {BitChartSvg.V(end.Y)} ")
+                : path.Append($"L {BitChartSvg.V(end.X)} {BitChartSvg.V(end.Y)} ");
         }
 
         var sb = new StringBuilder();
         if (skipSeg < 0)
         {
             // No skipped edge: closed rounded outline.
-            sb.Append($"M {BitChartSvg.N(pts[0].X)} {BitChartSvg.N(pts[0].Y)} ");
-            for (int i = 0; i < 8; i++) sb.Append(Cmd(i));
+            sb.Append($"M {BitChartSvg.V(pts[0].X)} {BitChartSvg.V(pts[0].Y)} ");
+            for (int i = 0; i < 8; i++) Cmd(sb, i);
             sb.Append('Z');
             return sb.ToString().Trim();
         }
 
         // Open path: start just after the skipped edge and walk the remaining seven segments.
         int start = (skipSeg + 1) % 8;
-        sb.Append($"M {BitChartSvg.N(pts[start].X)} {BitChartSvg.N(pts[start].Y)} ");
-        for (int k = 0; k < 7; k++) sb.Append(Cmd((start + k) % 8));
+        sb.Append($"M {BitChartSvg.V(pts[start].X)} {BitChartSvg.V(pts[start].Y)} ");
+        for (int k = 0; k < 7; k++) Cmd(sb, (start + k) % 8);
         return sb.ToString().Trim();
     }
 
@@ -526,7 +526,7 @@ public sealed partial class BitChartRenderer
                     _ => Math.Clamp(0, Math.Min(vScale.Min, vScale.Max), Math.Max(vScale.Min, vScale.Max))
                 };
                 double baseY = vScale.PixelFor(baseVal);
-                fillD = d + $" L {BitChartSvg.N(xy[^1].x)} {BitChartSvg.N(baseY)} L {BitChartSvg.N(xy[0].x)} {BitChartSvg.N(baseY)} Z";
+                fillD = d + $" L {BitChartSvg.V(xy[^1].x)} {BitChartSvg.V(baseY)} L {BitChartSvg.V(xy[0].x)} {BitChartSvg.V(baseY)} Z";
             }
 
             scene.Series.Add(new BitChartSvgPath { D = fillD, Fill = fillPaint, Stroke = null, AnimateFade = progressive, DatasetIndex = dsIndex });
@@ -548,7 +548,7 @@ public sealed partial class BitChartRenderer
                     scene.Series.Add(new BitChartSvgPath
                     {
                         DatasetIndex = dsIndex,
-                        D = $"M {BitChartSvg.N(a.x)} {BitChartSvg.N(a.y)} L {BitChartSvg.N(b.x)} {BitChartSvg.N(b.y)}",
+                        D = $"M {BitChartSvg.V(a.x)} {BitChartSvg.V(a.y)} L {BitChartSvg.V(b.x)} {BitChartSvg.V(b.y)}",
                         Fill = "none", Stroke = color, StrokeWidth = width,
                         Dash = dash is null ? "" : BitChartSvg.Dash(dash),
                         DashOffset = ds.BorderDashOffset,
@@ -649,7 +649,7 @@ public sealed partial class BitChartRenderer
         var sb = new StringBuilder(BuildPath(top, tension, stepped));
         var rev = new List<(double x, double y)>(bottom);
         rev.Reverse();
-        sb.Append(' ').Append('L').Append(' ').Append(BitChartSvg.N(rev[0].x)).Append(' ').Append(BitChartSvg.N(rev[0].y));
+        sb.Append(' ').Append('L').Append(' ').Append($"{BitChartSvg.V(rev[0].x)} {BitChartSvg.V(rev[0].y)}");
         var tail = BuildPath(rev, tension, stepped);
         // Replace leading "M" of the tail with "L" so it connects.
         if (tail.StartsWith('M')) tail = "L" + tail[1..];
@@ -925,7 +925,7 @@ public sealed partial class BitChartRenderer
     {
         if (p.Count == 0) return "";
         var sb = new StringBuilder();
-        sb.Append($"M {BitChartSvg.N(p[0].x)} {BitChartSvg.N(p[0].y)}");
+        sb.Append($"M {BitChartSvg.V(p[0].x)} {BitChartSvg.V(p[0].y)}");
         if (p.Count == 1) return sb.ToString();
 
         if (stepped != BitChartSteppedLine.False)
@@ -936,14 +936,14 @@ public sealed partial class BitChartRenderer
                 switch (stepped)
                 {
                     case BitChartSteppedLine.Before:
-                        sb.Append($" L {BitChartSvg.N(a.x)} {BitChartSvg.N(b.y)} L {BitChartSvg.N(b.x)} {BitChartSvg.N(b.y)}");
+                        sb.Append($" L {BitChartSvg.V(a.x)} {BitChartSvg.V(b.y)} L {BitChartSvg.V(b.x)} {BitChartSvg.V(b.y)}");
                         break;
                     case BitChartSteppedLine.After:
-                        sb.Append($" L {BitChartSvg.N(b.x)} {BitChartSvg.N(a.y)} L {BitChartSvg.N(b.x)} {BitChartSvg.N(b.y)}");
+                        sb.Append($" L {BitChartSvg.V(b.x)} {BitChartSvg.V(a.y)} L {BitChartSvg.V(b.x)} {BitChartSvg.V(b.y)}");
                         break;
                     default: // middle
                         double mx = (a.x + b.x) / 2;
-                        sb.Append($" L {BitChartSvg.N(mx)} {BitChartSvg.N(a.y)} L {BitChartSvg.N(mx)} {BitChartSvg.N(b.y)} L {BitChartSvg.N(b.x)} {BitChartSvg.N(b.y)}");
+                        sb.Append($" L {BitChartSvg.V(mx)} {BitChartSvg.V(a.y)} L {BitChartSvg.V(mx)} {BitChartSvg.V(b.y)} L {BitChartSvg.V(b.x)} {BitChartSvg.V(b.y)}");
                         break;
                 }
             }
@@ -956,7 +956,7 @@ public sealed partial class BitChartRenderer
         if (tension <= 0)
         {
             for (int i = 1; i < p.Count; i++)
-                sb.Append($" L {BitChartSvg.N(p[i].x)} {BitChartSvg.N(p[i].y)}");
+                sb.Append($" L {BitChartSvg.V(p[i].x)} {BitChartSvg.V(p[i].y)}");
             return sb.ToString();
         }
 
@@ -971,7 +971,7 @@ public sealed partial class BitChartRenderer
             double c1y = p1.y + (p2.y - p0.y) / 6 * tension;
             double c2x = p2.x - (p3.x - p1.x) / 6 * tension;
             double c2y = p2.y - (p3.y - p1.y) / 6 * tension;
-            sb.Append($" C {BitChartSvg.N(c1x)} {BitChartSvg.N(c1y)}, {BitChartSvg.N(c2x)} {BitChartSvg.N(c2y)}, {BitChartSvg.N(p2.x)} {BitChartSvg.N(p2.y)}");
+            sb.Append($" C {BitChartSvg.V(c1x)} {BitChartSvg.V(c1y)}, {BitChartSvg.V(c2x)} {BitChartSvg.V(c2y)}, {BitChartSvg.V(p2.x)} {BitChartSvg.V(p2.y)}");
         }
         return sb.ToString();
     }
@@ -1011,14 +1011,14 @@ public sealed partial class BitChartRenderer
         }
 
         var sb = new StringBuilder();
-        sb.Append($"M {BitChartSvg.N(p[0].x)} {BitChartSvg.N(p[0].y)}");
+        sb.Append($"M {BitChartSvg.V(p[0].x)} {BitChartSvg.V(p[0].y)}");
         for (int i = 0; i < n - 1; i++)
         {
             double c1x = p[i].x + dx[i] / 3;
             double c1y = p[i].y + m[i] * dx[i] / 3;
             double c2x = p[i + 1].x - dx[i] / 3;
             double c2y = p[i + 1].y - m[i + 1] * dx[i] / 3;
-            sb.Append($" C {BitChartSvg.N(c1x)} {BitChartSvg.N(c1y)}, {BitChartSvg.N(c2x)} {BitChartSvg.N(c2y)}, {BitChartSvg.N(p[i + 1].x)} {BitChartSvg.N(p[i + 1].y)}");
+            sb.Append($" C {BitChartSvg.V(c1x)} {BitChartSvg.V(c1y)}, {BitChartSvg.V(c2x)} {BitChartSvg.V(c2y)}, {BitChartSvg.V(p[i + 1].x)} {BitChartSvg.V(p[i + 1].y)}");
         }
         return sb.ToString();
     }
@@ -1031,10 +1031,10 @@ public sealed partial class BitChartRenderer
         double tr = Math.Clamp(c.TopRight, 0, max);
         double br = Math.Clamp(c.BottomRight, 0, max);
         double bl = Math.Clamp(c.BottomLeft, 0, max);
-        return $"M {BitChartSvg.N(x + tl)} {BitChartSvg.N(y)} " +
-               $"L {BitChartSvg.N(x + w - tr)} {BitChartSvg.N(y)} A {BitChartSvg.N(tr)} {BitChartSvg.N(tr)} 0 0 1 {BitChartSvg.N(x + w)} {BitChartSvg.N(y + tr)} " +
-               $"L {BitChartSvg.N(x + w)} {BitChartSvg.N(y + h - br)} A {BitChartSvg.N(br)} {BitChartSvg.N(br)} 0 0 1 {BitChartSvg.N(x + w - br)} {BitChartSvg.N(y + h)} " +
-               $"L {BitChartSvg.N(x + bl)} {BitChartSvg.N(y + h)} A {BitChartSvg.N(bl)} {BitChartSvg.N(bl)} 0 0 1 {BitChartSvg.N(x)} {BitChartSvg.N(y + h - bl)} " +
-               $"L {BitChartSvg.N(x)} {BitChartSvg.N(y + tl)} A {BitChartSvg.N(tl)} {BitChartSvg.N(tl)} 0 0 1 {BitChartSvg.N(x + tl)} {BitChartSvg.N(y)} Z";
+        return $"M {BitChartSvg.V(x + tl)} {BitChartSvg.V(y)} " +
+               $"L {BitChartSvg.V(x + w - tr)} {BitChartSvg.V(y)} A {BitChartSvg.V(tr)} {BitChartSvg.V(tr)} 0 0 1 {BitChartSvg.V(x + w)} {BitChartSvg.V(y + tr)} " +
+               $"L {BitChartSvg.V(x + w)} {BitChartSvg.V(y + h - br)} A {BitChartSvg.V(br)} {BitChartSvg.V(br)} 0 0 1 {BitChartSvg.V(x + w - br)} {BitChartSvg.V(y + h)} " +
+               $"L {BitChartSvg.V(x + bl)} {BitChartSvg.V(y + h)} A {BitChartSvg.V(bl)} {BitChartSvg.V(bl)} 0 0 1 {BitChartSvg.V(x)} {BitChartSvg.V(y + h - bl)} " +
+               $"L {BitChartSvg.V(x)} {BitChartSvg.V(y + tl)} A {BitChartSvg.V(tl)} {BitChartSvg.V(tl)} 0 0 1 {BitChartSvg.V(x + tl)} {BitChartSvg.V(y)} Z";
     }
 }

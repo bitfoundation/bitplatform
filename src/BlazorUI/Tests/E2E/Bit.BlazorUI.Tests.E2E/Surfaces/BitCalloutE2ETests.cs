@@ -221,6 +221,10 @@ public class BitCalloutE2ETests : E2ETestBase
         await Expect(callout).ToBeHiddenAsync();
         await Expect(El("bind-value")).ToHaveTextAsync("False");
 
+        // The focus was on Done, inside the callout the page closed: it is handed back to the trigger rather than left on
+        // an element that is no longer shown.
+        await Expect(El("clo-bind-trigger")).ToBeFocusedAsync();
+
         await El("clo-bind-trigger").ClickAsync();
         await Expect(callout).ToBeVisibleAsync();
         await Expect(El("bind-value")).ToHaveTextAsync("True");
@@ -228,6 +232,28 @@ public class BitCalloutE2ETests : E2ETestBase
         await Page.Mouse.ClickAsync(5, 5);
         await Expect(callout).ToBeHiddenAsync();
         await Expect(El("bind-value")).ToHaveTextAsync("False");
+    }
+
+    // A field inside that closes the callout on Enter, in its keydown: the focus goes back to the trigger, and the keypress
+    // of the same Enter - which would activate that button - opens nothing again. On WebAssembly the close runs inside the
+    // press, so the focus is handed back once it is over.
+    [TestMethod]
+    public async Task Binding_AnEnterThatClosesTheCalloutFromAFieldInside_HandsTheFocusBackWithoutReopeningIt()
+    {
+        await OpenAsync(Url);
+
+        await El("clo-bind-trigger").ClickAsync();
+        var callout = Cal("clo-bind-body");
+        await Expect(callout).ToBeVisibleAsync();
+
+        await El("bind-field").FocusAsync();
+        await Page.Keyboard.PressAsync("Enter");
+
+        await Expect(callout).ToBeHiddenAsync();
+        await Expect(El("clo-bind-trigger")).ToBeFocusedAsync();
+        await NextFramesAsync();
+        await Expect(El("bind-value")).ToHaveTextAsync("False");
+        await Expect(callout).ToBeHiddenAsync();
     }
 
     [TestMethod]
@@ -767,6 +793,35 @@ public class BitCalloutE2ETests : E2ETestBase
         await Expect(El("inner-dismissed")).ToHaveTextAsync("1");
         await Expect(El("mid-dismissed")).ToHaveTextAsync("1");
         await Expect(El("outer-dismissed")).ToHaveTextAsync("1");
+    }
+
+    // On a Server app the render that takes the claim of a closed callout off its anchor arrives after the call that hid
+    // it, and the next Escape does not wait for it.
+    [TestMethod]
+    public async Task Nesting_AnEscapePressedAsTheInnerCalloutHides_ClosesTheOneAroundIt()
+    {
+        await OpenAsync(Url);
+
+        var outer = await OpenCalloutAsync("clo-outer-trigger", "clo-outer-body");
+        var mid = await OpenCalloutAsync("clo-mid-trigger", "clo-mid-body");
+        var inner = await OpenCalloutAsync("clo-inner-trigger", "clo-inner-body");
+
+        await inner.EvaluateAsync(@"callout => {
+            const observer = new MutationObserver(() => {
+                if (getComputedStyle(callout).display !== 'none') return;
+                observer.disconnect();
+                document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+            });
+            observer.observe(callout, { attributes: true, attributeFilter: ['style'] });
+        }");
+        await Page.Keyboard.PressAsync("Escape");
+
+        await Expect(inner).ToBeHiddenAsync();
+        await Expect(mid).ToBeHiddenAsync();
+        await Expect(outer).ToBeVisibleAsync();
+        await Expect(El("inner-dismissed")).ToHaveTextAsync("1");
+        await Expect(El("mid-dismissed")).ToHaveTextAsync("1");
+        await Expect(El("outer-dismissed")).ToHaveTextAsync("0");
     }
 
     [TestMethod]

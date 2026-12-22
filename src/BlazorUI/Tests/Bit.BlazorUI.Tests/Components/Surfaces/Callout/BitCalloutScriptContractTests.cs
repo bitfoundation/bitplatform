@@ -29,8 +29,12 @@ public class BitCalloutScriptContractTests
                               .Select(m => m.Groups[1].Value)
                               .ToArray();
 
-        var call = Regex.Match(bridge, @"""BitBlazorUI\.Callouts\.toggle"",(?<args>.*?)\);", RegexOptions.Singleline);
-        Assert.IsTrue(call.Success, "The call of BitBlazorUI.Callouts.toggle was not found in CalloutsJsRuntimeExtensions.cs.");
+        // The toggle and the calls that toggle as one of their steps (Callouts.open, Callouts.close) all send the arguments
+        // BitCalloutToggleArgs puts together.
+        StringAssert.Contains(bridge, "\"BitBlazorUI.Callouts.toggle\",\n            BitCalloutToggleArgs(");
+
+        var call = Regex.Match(bridge, @"object\?\[\] BitCalloutToggleArgs<.*?return\s*\[(?<args>.*?)\];", RegexOptions.Singleline);
+        Assert.IsTrue(call.Success, "BitCalloutToggleArgs was not found in CalloutsJsRuntimeExtensions.cs.");
 
         // An enum crosses as its number, cast where the bridge passes it.
         var arguments = call.Groups["args"].Value.Split(',').Select(a => Regex.Replace(a.Trim(), @"^\(int\)", "")).ToArray();
@@ -38,6 +42,31 @@ public class BitCalloutScriptContractTests
         // A JS function binds its arguments by position: one added on a side alone, or two swapped, shifts every
         // value after it onto the wrong parameter - the rootId the chain copies the root by among them.
         CollectionAssert.AreEqual(parameters, arguments);
+    }
+
+    [TestMethod]
+    [DataRow("open")]
+    [DataRow("close")]
+    public void CalloutsOpenAndCloseShouldTakeTheirArgumentsInTheOrderTheBridgeSendsThem(string name)
+    {
+        var script = StripComments(ReadFile("Bit.BlazorUI", "Scripts", "Callouts.Surface.ts"));
+        var bridge = StripComments(ReadFile("Bit.BlazorUI", "Extensions", "JsInterop", "CalloutsJsRuntimeExtensions.cs"));
+
+        var signature = Regex.Match(script, $@"export function {name}\((?<params>.*?)\)\s*:\s*number\s*\{{", RegexOptions.Singleline);
+        Assert.IsTrue(signature.Success, $"Callouts.{name} was not found in Callouts.Surface.ts.");
+
+        var parameters = Regex.Matches(signature.Groups["params"].Value, @"^\s*(\.\.\.)?(\w+)\s*:", RegexOptions.Multiline)
+                              .Select(m => m.Groups[1].Value + m.Groups[2].Value)
+                              .ToArray();
+
+        var call = Regex.Match(bridge, $@"""BitBlazorUI\.Callouts\.{name}"",\s*\[(?<args>.*?)\]\);", RegexOptions.Singleline);
+        Assert.IsTrue(call.Success, $"The call of BitBlazorUI.Callouts.{name} was not found in CalloutsJsRuntimeExtensions.cs.");
+
+        // The arguments of the toggle are spread in last, where the script gathers them up again.
+        var arguments = call.Groups["args"].Value.Split(',').Select(a => Regex.Replace(a.Trim(), @"^\.\.\s*", "...")).ToArray();
+
+        CollectionAssert.AreEqual(parameters, arguments);
+        Assert.AreEqual("...toggleArgs", parameters[^1]);
     }
 
     [TestMethod]

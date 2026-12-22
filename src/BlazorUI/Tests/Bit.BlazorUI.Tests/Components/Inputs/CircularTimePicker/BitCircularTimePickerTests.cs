@@ -354,6 +354,7 @@ public class BitCircularTimePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitCircularTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.TimeFormat, BitTimeFormat.TwelveHours);
             parameters.Add(p => p.DefaultValue, new TimeSpan(12, 0, 0));
         });
@@ -373,6 +374,7 @@ public class BitCircularTimePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitCircularTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.TimeFormat, BitTimeFormat.TwelveHours);
             parameters.Add(p => p.DefaultValue, new TimeSpan(hour, 0, 0));
         });
@@ -392,6 +394,7 @@ public class BitCircularTimePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitCircularTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.TimeFormat, BitTimeFormat.TwelveHours);
             parameters.Add(p => p.DefaultValue, new TimeSpan(hour, 0, 0));
         });
@@ -406,6 +409,7 @@ public class BitCircularTimePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitCircularTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.TimeFormat, BitTimeFormat.TwelveHours);
         });
 
@@ -487,6 +491,7 @@ public class BitCircularTimePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitCircularTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.StartView, BitCircularTimePickerView.Minute);
         });
 
@@ -547,6 +552,7 @@ public class BitCircularTimePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitCircularTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.HourStep, 3);
         });
 
@@ -566,6 +572,7 @@ public class BitCircularTimePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitCircularTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.MinuteStep, 15);
             parameters.Add(p => p.EditMode, BitCircularTimePickerEditMode.OnlyMinutes);
         });
@@ -606,6 +613,7 @@ public class BitCircularTimePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitCircularTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.MinTime, new TimeSpan(8, 30, 0));
             parameters.Add(p => p.MaxTime, new TimeSpan(17, 15, 0));
         });
@@ -712,6 +720,7 @@ public class BitCircularTimePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitCircularTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.TimeFormat, BitTimeFormat.TwelveHours);
             parameters.Add(p => p.MinTime, new TimeSpan(14, 0, 0));
         });
@@ -734,6 +743,7 @@ public class BitCircularTimePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitCircularTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.MinTime, new TimeSpan(8, 30, 0));
             parameters.Add(p => p.EditMode, BitCircularTimePickerEditMode.OnlyMinutes);
             parameters.Add(p => p.DefaultValue, new TimeSpan(8, 30, 0));
@@ -752,6 +762,7 @@ public class BitCircularTimePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitCircularTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.AllowedHours, h => h is >= 9 and <= 11);
         });
 
@@ -769,6 +780,7 @@ public class BitCircularTimePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitCircularTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.AllowedHours, h => h == 9);
         });
 
@@ -813,6 +825,7 @@ public class BitCircularTimePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitCircularTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.ShowSeconds, true);
             parameters.Add(p => p.DefaultValue, new TimeSpan(9, 30, 15));
             parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
@@ -834,6 +847,7 @@ public class BitCircularTimePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitCircularTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.DefaultValue, new TimeSpan(9, 30, 15));
             parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
         });
@@ -917,6 +931,7 @@ public class BitCircularTimePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitCircularTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.SecondStep, 15);
             parameters.Add(p => p.EditMode, BitCircularTimePickerEditMode.OnlySeconds);
         });
@@ -950,6 +965,7 @@ public class BitCircularTimePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitCircularTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.AllowedSeconds, s => s is 0 or 30);
             parameters.Add(p => p.EditMode, BitCircularTimePickerEditMode.OnlySeconds);
         });
@@ -967,6 +983,7 @@ public class BitCircularTimePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitCircularTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.MinTime, new TimeSpan(8, 30, 20));
             parameters.Add(p => p.EditMode, BitCircularTimePickerEditMode.OnlySeconds);
             parameters.Add(p => p.DefaultValue, new TimeSpan(8, 30, 20));
@@ -1167,6 +1184,7 @@ public class BitCircularTimePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitCircularTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.ShowSeconds, true);
             parameters.Add(p => p.SecondButtonTitle, "Pick a second");
             parameters.Add(p => p.StartView, BitCircularTimePickerView.Second);
@@ -1533,14 +1551,17 @@ public class BitCircularTimePickerTests : BunitTestContext
         var clock = component.Find(".bit-ctp-clf");
 
         // scrolling the page over a dial nobody is using must not change the time
-        await component.InvokeAsync(() => clock.Wheel(new WheelEventArgs { DeltaY = -1, ShiftKey = true }));
-        Assert.AreEqual(9, component.Instance.Value!.Value.Hours);
+        clock.AssertDoesNotHear("onwheel");
 
         await component.InvokeAsync(() => clock.Focus());
 
         // nor must a plain scroll over a focused one
-        await component.InvokeAsync(() => clock.Wheel(new WheelEventArgs { DeltaY = -1 }));
+        await component.InvokeAsync(() => component.Find(".bit-ctp-clf").Wheel(new WheelEventArgs { DeltaY = -1 }));
         Assert.AreEqual(9, component.Instance.Value!.Value.Hours);
+
+        // and once the focus has moved on, neither does the shifted one
+        await component.InvokeAsync(() => component.Find(".bit-ctp-clf").Blur());
+        component.Find(".bit-ctp-clf").AssertDoesNotHear("onwheel");
     }
 
     [TestMethod]
@@ -1559,9 +1580,7 @@ public class BitCircularTimePickerTests : BunitTestContext
         Assert.IsFalse(clock.HasAttribute("data-bit-wheel"));
 
         await component.InvokeAsync(() => clock.Focus());
-        await component.InvokeAsync(() => clock.Wheel(new WheelEventArgs { DeltaY = -1, ShiftKey = true }));
-
-        Assert.AreEqual(9, component.Instance.Value!.Value.Hours);
+        component.Find(".bit-ctp-clf").AssertDoesNotHear("onwheel");
     }
 
     [TestMethod]
@@ -1601,9 +1620,7 @@ public class BitCircularTimePickerTests : BunitTestContext
         Assert.IsFalse(clock.HasAttribute("data-bit-wheel"));
 
         await component.InvokeAsync(() => clock.Focus());
-        await component.InvokeAsync(() => clock.Wheel(new WheelEventArgs { DeltaY = -1, ShiftKey = true }));
-
-        Assert.AreEqual(9, component.Instance.Value!.Value.Hours);
+        component.Find(".bit-ctp-clf").AssertDoesNotHear("onwheel");
     }
 
     [TestMethod]
@@ -1823,6 +1840,7 @@ public class BitCircularTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitCircularTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.ShowClearButton, true);
             parameters.Add(p => p.OnClear, () => cleared++);
             parameters.Bind(p => p.Value, value, v => value = v);
@@ -1844,6 +1862,7 @@ public class BitCircularTimePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitCircularTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Standalone, standalone);
             parameters.Add(p => p.ShowClearButton, true);
             parameters.Add(p => p.DefaultValue, new TimeSpan(10, 30, 0));
@@ -1965,7 +1984,7 @@ public class BitCircularTimePickerTests : BunitTestContext
     [TestMethod]
     public void BitCircularTimePickerShouldRenderTheActionsOnlyWhenAsked()
     {
-        var component = RenderComponent<BitCircularTimePicker>();
+        var component = RenderComponent<BitCircularTimePicker>(parameters => parameters.Add(p => p.IsOpen, true));
 
         Assert.AreEqual(0, component.FindAll(".bit-ctp-act").Count);
 
@@ -2003,6 +2022,7 @@ public class BitCircularTimePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitCircularTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.ShowClearButton, true);
         });
 
@@ -2209,6 +2229,7 @@ public class BitCircularTimePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitCircularTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.DefaultValue, new TimeSpan(9, 30, 0));
             parameters.Add(p => p.HourButtonTitle, "Pick an hour");
         });
@@ -2554,6 +2575,7 @@ public class BitCircularTimePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitCircularTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.TimeFormat, BitTimeFormat.TwelveHours);
             parameters.Add(p => p.DefaultValue, new TimeSpan(21, 45, 0));
         });
@@ -2619,6 +2641,7 @@ public class BitCircularTimePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitCircularTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.ShowClearButton, true);
             parameters.Add(p => p.DefaultValue, new TimeSpan(9, 0, 0));
             parameters.Add(p => p.AllowedHours, h => h == 9);
@@ -2650,6 +2673,7 @@ public class BitCircularTimePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitCircularTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Styles, new BitCircularTimePickerClassStyles
             {
                 ClockPointer = "opacity:0.5"
@@ -2664,6 +2688,7 @@ public class BitCircularTimePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitCircularTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.AmPmInClock, true);
             parameters.Add(p => p.ShowNowButton, true);
             parameters.Add(p => p.TimeFormat, BitTimeFormat.TwelveHours);
@@ -2992,6 +3017,7 @@ public class BitCircularTimePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitCircularTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.TimeFormat, BitTimeFormat.TwelveHours);
             parameters.Add(p => p.DefaultValue, new TimeSpan(0, 5, 0));
         });
@@ -3388,6 +3414,7 @@ public class BitCircularTimePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitCircularTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.TimeFormat, BitTimeFormat.TwelveHours);
             parameters.Add(p => p.MinTime, new TimeSpan(14, 0, 0));
         });
@@ -3403,6 +3430,7 @@ public class BitCircularTimePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitCircularTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.TimeFormat, BitTimeFormat.TwelveHours);
             parameters.Add(p => p.AllowedHours, h => h is >= 13 and <= 15);
             parameters.Add(p => p.DefaultValue, new TimeSpan(14, 0, 0));
@@ -3437,6 +3465,7 @@ public class BitCircularTimePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitCircularTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.ShowNowButton, true);
             parameters.Add(p => p.ShowClearButton, true);
             parameters.Add(p => p.NowButtonText, "Maintenant");
@@ -3454,6 +3483,7 @@ public class BitCircularTimePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitCircularTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.DefaultValue, new TimeSpan(5, 0, 0));
         });
 
@@ -3468,6 +3498,7 @@ public class BitCircularTimePickerTests : BunitTestContext
 
         var afternoon = RenderComponent<BitCircularTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.DefaultValue, new TimeSpan(21, 0, 0));
         });
 
@@ -3496,6 +3527,7 @@ public class BitCircularTimePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitCircularTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.TimeFormat, BitTimeFormat.TwelveHours);
         });
 
@@ -3516,6 +3548,7 @@ public class BitCircularTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitCircularTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.TimeFormat, BitTimeFormat.TwelveHours);
             parameters.Add(p => p.Culture, culture);
         });

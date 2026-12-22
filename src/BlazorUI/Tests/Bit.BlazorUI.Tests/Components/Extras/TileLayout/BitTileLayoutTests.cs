@@ -71,6 +71,45 @@ public class BitTileLayoutTests : BitSortableTestContext
         Assert.IsTrue(layout.FindAll(".bit-tly-til").All(t => t.GetAttribute("style")!.StartsWith("grid-column:span 1;", StringComparison.Ordinal)));
     }
 
+    // X6.3 of docs/plans/Performance/05-extras.md.
+    [TestMethod]
+    public async Task ATileIsDrawnAgain_OnlyWhenItsSpansThePageOrADropMayHaveChangedIt()
+    {
+        var tiles = Tiles();
+        var spans = tiles.ToDictionary(t => t.Title, t => t.Columns);
+        var drawn = new List<string>();
+        string[] Take() { string[] all = [.. drawn]; drawn.Clear(); return all; }
+        var layout = Render<BitTileLayout<Tile>>(p =>
+        {
+            p.Add(c => c.Items, tiles);
+            p.Add(c => c.Resizable, true);
+            p.Add(c => c.ColumnSpan, t => spans[t.Title]);
+            p.Add(c => c.SetSpans, (t, columns, _) => spans[t.Title] = columns);
+            p.Add(c => c.ItemTemplate, t => _ => drawn.Add(t.Title));
+        });
+        CollectionAssert.AreEqual(new[] { "A", "B", "C", "D", "E" }, Take());
+
+        // Only the tile resized, whose handle carries its new spans.
+        Assert.AreEqual("3,1", await layout.InvokeAsync(() => layout.Instance._ResizeTile(1, 3, 1, "keyboard")));
+        CollectionAssert.AreEqual(new[] { "B" }, Take());
+        Assert.AreEqual("3", layout.FindAll(".bit-tly-rsz")[1].GetAttribute("data-bit-tly-cols"));
+        StringAssert.Contains(layout.Find(".bit-tly-liv").TextContent, "3");
+
+        // A drag that ends where it started draws nothing; one that moves a tile may have changed what any shows.
+        await DragStartAsync(List(layout), "A");
+        await EndAsync(List(layout), "cancel");
+        Assert.IsEmpty(Take());
+
+        await DragStartAsync(List(layout), "A");
+        await DragOverAsync(List(layout), 2);
+        Take();
+        await DropAsync(List(layout));
+        Assert.HasCount(5, Take().Distinct().ToArray());
+
+        layout.Render(p => p.Add(c => c.AriaLabel, "again"));
+        Assert.HasCount(5, Take());
+    }
+
     [TestMethod]
     public void ThePlaces_AreTheGridsAutoPlacement_SparseAndDense()
     {

@@ -15,6 +15,7 @@ public partial class BitAiChat : BitAiComponentBase
 {
     private BitAiMessageList? _list;
     private BitAiPromptInput? _composer;
+    private BitAiScrollToLatest? _scrollToLatest;
     private BitAiChatSession? _owned;
     private BitAiChatSession? _attached;
     private bool _pinned = true;
@@ -457,6 +458,29 @@ public partial class BitAiChat : BitAiComponentBase
         return options;
     }
 
+    // The options in force, the services handed over on the page and what reads the replies aloud, cascaded to everything
+    // the chat composes - each through a BitAiCascade, which tells the components reading it of another instance only, so
+    // a render of the chat (a turn starting or ending) does not hand them to every AI component in it again.
+    private RenderFragment Cascaded(RenderFragment content) => builder =>
+    {
+        builder.OpenComponent<BitAiCascade<BitAiUiOptions>>(0);
+        builder.AddComponentParameter(1, nameof(BitAiCascade<BitAiUiOptions>.Value), Options);
+        builder.AddComponentParameter(2, nameof(BitAiCascade<BitAiUiOptions>.ChildContent), (RenderFragment)(services =>
+        {
+            services.OpenComponent<BitAiCascade<BitAiServices>>(0);
+            services.AddComponentParameter(1, nameof(BitAiCascade<BitAiServices>.Value), CascadedServices);
+            services.AddComponentParameter(2, nameof(BitAiCascade<BitAiServices>.ChildContent), (RenderFragment)(readAloud =>
+            {
+                readAloud.OpenComponent<BitAiCascade<BitAiReadAloud>>(0);
+                readAloud.AddComponentParameter(1, nameof(BitAiCascade<BitAiReadAloud>.Value), _readAloud);
+                readAloud.AddComponentParameter(2, nameof(BitAiCascade<BitAiReadAloud>.ChildContent), content);
+                readAloud.CloseComponent();
+            }));
+            services.CloseComponent();
+        }));
+        builder.CloseComponent();
+    };
+
     // The session raises this on every event of a stream. What a stream changes is drawn by the views of the messages and
     // their parts, each following its own changes; what the chat itself hands down from the session is whether a turn is
     // in flight (the composer's Stop, the actions of the messages), so it re-renders when that flips rather than per
@@ -539,11 +563,24 @@ public partial class BitAiChat : BitAiComponentBase
         if (reader is not null) _ = reader.DisposeAsync().AsTask();
     }
 
+    // The pin shows in the scroll-to-latest button alone, so the button is told itself and the chat is not drawn again:
+    // a render of the chat is a pass to the list, every message drawn and everything the cascades reach, twice per
+    // scroll away from the newest message and back (A1 of docs/plans/Performance). The next render of the chat hands the
+    // button the same value.
     private void HandleOnPinnedChange(bool pinned)
     {
         _pinned = pinned;
 
-        RequestRender();
+        SkipEventRender();
+
+        if (_scrollToLatest is not null)
+        {
+            _scrollToLatest.SetVisible(pinned is false);
+        }
+        else
+        {
+            RequestRender();
+        }
     }
 
     // The button goes as the transcript reaches the newest message, and the focus would go with it to the page: the

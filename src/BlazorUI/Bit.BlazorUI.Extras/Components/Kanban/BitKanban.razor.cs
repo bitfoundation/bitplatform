@@ -62,6 +62,9 @@ public partial class BitKanban<TItem> : BitComponentBase
     private readonly Dictionary<Cell, int> _more = [];
     private int? _pageSize;
     private (string ListId, int Index)? _focusAfterRender;
+    // The template of the cards' sortables, made once, and the version of what the cards show (see CardTemplate).
+    private RenderFragment<TItem>? _cardTemplate;
+    private int _cardsVersion;
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
 
@@ -352,9 +355,15 @@ public partial class BitKanban<TItem> : BitComponentBase
         parts.Add(Styles?.Root);
     }
 
+    // The board renders where an event changes what it shows (StateHasChanged) rather than after each of its sortables'
+    // events, most of which - a card picked, a drag that moved nothing - change nothing of it.
+    private protected override bool RendersAfterEvents => false;
+
     protected override void OnParametersSet()
     {
         base.OnParametersSet();
+
+        _cardsVersion++;
 
         _sortableClasses = new() { Item = $"bit-kbn-itm {Classes?.Item}", Empty = $"bit-kbn-emp {Classes?.Empty}" };
         _sortableStyles = Styles is null ? null : new() { Item = Styles.Item, Empty = Styles.Empty };
@@ -401,30 +410,36 @@ public partial class BitKanban<TItem> : BitComponentBase
     // A read-only list (an array) can be shown, but no card of it moved.
     private bool IsReadOnly => Items is null || Items.IsReadOnly;
 
-    private RenderFragment<TItem> CardTemplate => ItemTemplate ?? (item => builder => builder.AddContent(0, LabelOf(item)));
+    // The cards of the board, each drawn again only when it is another one or what it shows may have changed (the page gave
+    // the board its parameters again, a drop changed the card), not with each render of the board or step of a drag.
+    private RenderFragment<TItem> CardTemplate
+        => _cardTemplate ??= item => BitItemGate.Render(new BitItemState<TItem>(item, _cardsVersion), CardFragment);
 
     // A disabled sortable makes none of its cards focusable, so on a read-only board with ItemsPerColumn each card's
     // content sits in a target the focus can be moved to (out of the tab order, and no handle of a drag) when Show more
     // draws it.
     private bool HasFocusTargets => IsReadOnly && PageSize is not null;
 
-    private RenderFragment<TItem> EffectiveItemTemplate
+    private RenderFragment CardFragment(BitItemState<TItem> card) => builder =>
     {
-        get
+        if (HasFocusTargets is false)
         {
-            var template = CardTemplate;
-            if (HasFocusTargets is false) return template;
-
-            return item => builder =>
-            {
-                builder.OpenElement(0, "div");
-                builder.AddAttribute(1, "class", "bit-kbn-fcs");
-                builder.AddAttribute(2, "tabindex", "-1");
-                builder.AddContent(3, template(item));
-                builder.CloseElement();
-            };
+            AddContent(0);
+            return;
         }
-    }
+
+        builder.OpenElement(1, "div");
+        builder.AddAttribute(2, "class", "bit-kbn-fcs");
+        builder.AddAttribute(3, "tabindex", "-1");
+        AddContent(4);
+        builder.CloseElement();
+
+        void AddContent(int sequence)
+        {
+            if (ItemTemplate is null) builder.AddContent(sequence, LabelOf(card.Item));
+            else builder.AddContent(sequence, ItemTemplate, card.Item);
+        }
+    };
 
     private string LabelOf(TItem item) => ItemLabel?.Invoke(item) ?? item?.ToString() ?? "";
 
@@ -780,7 +795,13 @@ public partial class BitKanban<TItem> : BitComponentBase
         }
 
         var next = target.Skip(first).Where(c => taken.Contains(c) is false).Select(c => IndexIn(Items, c)).FirstOrDefault(-1);
-        var previous = target.Take(first).Where(c => taken.Contains(c) is false).Select(c => IndexIn(Items, c)).LastOrDefault(-1);
+        var previous = -1;
+        for (int i = first - 1; next < 0 && i >= 0; i--)
+        {
+            if (taken.Contains(target[i])) continue;
+            previous = IndexIn(Items, target[i]);
+            break;
+        }
         var index = next >= 0 ? next : previous >= 0 ? previous + 1 : old;
         if (index < 0 || index > Items.Count) index = Items.Count;
         for (int i = 0; i < block.Count; i++) Items.Insert(index + i, block[i]);
@@ -820,6 +841,8 @@ public partial class BitKanban<TItem> : BitComponentBase
         {
             // A cell a card was dropped into draws it, wherever in the cell it landed.
             if (PageSize is not null) _pages[to] = Math.Max(PageOf(to), landed);
+            // The keys the drop changed may be shown on the cards.
+            _cardsVersion++;
             Distribute(reconcile: true);
             StateHasChanged();
         }
@@ -843,6 +866,8 @@ public partial class BitKanban<TItem> : BitComponentBase
     {
         var startedOn = _columnDragOn;
         _columnDragOn = null;
+        // The order the drag left the columns in, or put back, is that of every swimlane's cells as well.
+        StateHasChanged();
         if (startedOn != _columnsList || e.Canceled || e.OldIndex == e.NewIndex) return;
 
         // The columns the page last handed stay what they were: a page that does not bind them hands the same ones again,
@@ -856,6 +881,7 @@ public partial class BitKanban<TItem> : BitComponentBase
     {
         if (Disabled) return;
         column.Collapsed = column.Collapsed is false;
+        StateHasChanged();
         await OnColumnToggle.InvokeAsync(column);
     }
 
@@ -869,6 +895,7 @@ public partial class BitKanban<TItem> : BitComponentBase
         Distribute();
         SyncSelection();
         _focusAfterRender = (ListId(cell), drawn);
+        StateHasChanged();
     }
 
     // The board's search box: what is typed is searched for at once, and the page hears of it.
@@ -879,6 +906,7 @@ public partial class BitKanban<TItem> : BitComponentBase
         _search = search;
         Distribute();
         SyncSelection();
+        StateHasChanged();
         await SearchTextChanged.InvokeAsync(_search);
     }
 
@@ -887,6 +915,7 @@ public partial class BitKanban<TItem> : BitComponentBase
     {
         if (Disabled) return;
         lane.Collapsed = lane.Collapsed is false;
+        StateHasChanged();
         await OnSwimlaneToggle.InvokeAsync(lane);
     }
 }

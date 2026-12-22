@@ -72,7 +72,7 @@
 
 @if (Inline)
 {
-    <span @ref="RootElement" @attributes="@HtmlAttributes"
+    <span @ref="RootElement" @attributes="@SplattedHtmlAttributes"
           id="@_RootId"
           style="@StyleBuilder.Value"
           class="@ClassBuilder.Value"
@@ -83,7 +83,7 @@
 }
 else
 {
-    <div @ref="RootElement" @attributes="@HtmlAttributes"
+    <div @ref="RootElement" @attributes="@SplattedHtmlAttributes"
          id="@_RootId"
          style="@StyleBuilder.Value"
          class="@ClassBuilder.Value"

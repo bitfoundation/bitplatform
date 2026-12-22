@@ -50,6 +50,10 @@ public class BitCircularTimePickerParamsTests : BunitTestContext
         });
     }
 
+    // Open, for the tests that read the dial and the toolbar, which a closed picker leaves out of the markup (R3.5).
+    private IRenderedComponent<BitParams> RenderOpenCascaded(BitCircularTimePickerParams @params)
+        => RenderCascaded(@params, builder => builder.AddAttribute(100, nameof(BitCircularTimePicker.IsOpen), true));
+
     // What a BitParams cascade does to a picker on a parameters-set, without the render plumbing in the way:
     // the values it carries are cascaded as fixed, so a change to them only reaches an already rendered
     // picker through this call - which is also the one that has to re-run the [CallOnSet] hooks it bypassed.
@@ -99,7 +103,7 @@ public class BitCircularTimePickerParamsTests : BunitTestContext
     [TestMethod]
     public void BitCircularTimePickerShouldApplyTheCascadedParameters()
     {
-        var component = RenderCascaded(new BitCircularTimePickerParams
+        var component = RenderOpenCascaded(new BitCircularTimePickerParams
         {
             Size = BitSize.Large,
             Color = BitColor.Success,

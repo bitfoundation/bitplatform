@@ -1817,11 +1817,11 @@ public class BitTextFieldTests : BunitTestContext
     {
         var component = RenderComponent<BitTextField>();
 
-        component.Find(".bit-tfl-inp").Focus();
+        component.Find(".bit-tfl-inp").FocusIn();
 
         Assert.IsTrue(component.Find(".bit-tfl").ClassList.Contains("bit-tfl-fcs"));
 
-        component.Find(".bit-tfl-inp").Blur();
+        component.Find(".bit-tfl-inp").FocusOut();
 
         Assert.IsFalse(component.Find(".bit-tfl").ClassList.Contains("bit-tfl-fcs"));
     }
@@ -4238,7 +4238,7 @@ public class BitTextFieldTests : BunitTestContext
             parameters.Add(p => p.OnClear, () => clearCount++);
         });
 
-        component.Find(".bit-tfl-inp").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        component.Find(".bit-tfl-inp").AssertDoesNotHear("onkeydown");
 
         Assert.AreEqual("hello", component.Instance.Value);
         Assert.AreEqual(0, clearCount);
@@ -4305,7 +4305,7 @@ public class BitTextFieldTests : BunitTestContext
         var input = component.Find(".bit-tfl-inp");
         Assert.IsFalse(input.HasAttribute("data-bit-esc"));
 
-        input.KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        input.AssertDoesNotHear("onkeydown");
 
         Assert.AreEqual("hello", component.Instance.Value);
         Assert.AreEqual(0, clearCount);
@@ -4474,7 +4474,7 @@ public class BitTextFieldTests : BunitTestContext
             parameters.Add(p => p.DefaultValue, "hello");
         });
 
-        component.Find(".bit-tfl-inp").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        component.Find(".bit-tfl-inp").AssertDoesNotHear("onkeydown");
 
         Assert.AreEqual("hello", component.Instance.Value);
     }

@@ -51,6 +51,23 @@ public class BitVirtualKeyboardE2ETests : E2ETestBase
         await AssertNoAxeViolationsAsync("#value");
     }
 
+    // A value set from code and an option changed reach the script without the key table, which it keeps: once it has
+    // taken them (the option marked on its root), the keys type on from the value set.
+    [TestMethod]
+    public async Task ValueMode_AValueSetFromCodeAndAnOptionChanged_LeaveTheKeysTyping()
+    {
+        await OpenAsync(Route);
+
+        await PressAsync("vkb-value", "q");
+        await Expect(Page.Locator("#value-out")).ToHaveTextAsync("q");
+
+        await Page.Locator("#btn-value-set").ClickAsync();
+        await Expect(Page.Locator("#vkb-value[data-bit-vkb-sec]")).ToHaveCountAsync(1);
+
+        await PressAsync("vkb-value", "w", "e", "Backspace", "r");
+        await Expect(Page.Locator("#value-out")).ToHaveTextAsync("setwr");
+    }
+
     [TestMethod]
     public async Task AnInput_IsTypedIntoAtTheCaret_AndKeepsTheFocus()
     {

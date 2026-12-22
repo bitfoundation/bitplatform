@@ -21,7 +21,9 @@
        of the callout still puts past the screen off the frame too. The panel inside it shrinks to that cap by its
        list alone, which is the one part that scrolls: a callout capped and scrolling on its own around a list
        scrolling inside it would be two scrollbars. A MaxHeight cascaded to every drop menu is kept off this one
-       for the same reason (its cap is the callout's, which would scroll around the list again), by setting it here. *@
+       for the same reason (its cap is the callout's, which would scroll around the list again), by setting it here.
+       The panel is in the page from its first opening on (LazyRender): until then a new notification renders the badge
+       alone, rather than a list nobody has looked at. *@
     <BitDropMenu IsOpen="IsOpen"
                  IsOpenChanged="HandleIsOpenChanged"
                  AriaLabel="@buttonAriaLabel"
@@ -30,6 +32,7 @@
                  Dir="Dir"
                  Variant="BitVariant.Text"
                  NoChevron
+                 LazyRender
                  TrapFocus
                  AutoFocus
                  MaxHeight="@null"

@@ -58,6 +58,9 @@ public static class BitDiff
         var spans = Collect(aChanged, bChanged);
         Slide(spans, a, b, aLines, bLines);
 
+        // What the words of all the changes may cost together: as much again as the lines.
+        var wordWorkLeft = options.MaxCost <= 0 ? long.MaxValue : options.MaxCost;
+
         var changes = new List<BitDiffChange>(spans.Count);
         foreach (var span in spans)
         {
@@ -68,7 +71,7 @@ public static class BitDiff
             {
                 (originalWords, modifiedWords) = BitDiffWords.Compare(aLines, span.OriginalStart, span.OriginalCount,
                                                                       bLines, span.ModifiedStart, span.ModifiedCount,
-                                                                      options, cancellationToken);
+                                                                      options, ref wordWorkLeft, cancellationToken);
             }
 
             changes.Add(new(span.OriginalStart, span.OriginalCount, span.ModifiedStart, span.ModifiedCount, originalWords, modifiedWords));

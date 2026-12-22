@@ -15,8 +15,11 @@ namespace Bit.BlazorUI.Tests.Components.Inputs.DatePicker;
 [TestClass]
 public class BitDatePickerPrerenderTests
 {
-    [TestMethod]
-    public async Task BitDatePickerShouldRenderTheFieldAndTheCalendarBeforeInteractivity()
+    [TestMethod,
+        DataRow(false),
+        DataRow(true)
+    ]
+    public async Task BitDatePickerShouldRenderTheFieldAndTheCalendarBeforeInteractivity(bool isOpen)
     {
         var html = await Prerenderer.RenderAsync<BitDatePicker>(new Dictionary<string, object?>
         {
@@ -27,6 +30,7 @@ public class BitDatePickerPrerenderTests
             [nameof(BitDatePicker.Value)] = new DateTimeOffset(new DateTime(2026, 1, 15), TimeSpan.Zero),
             [nameof(BitDatePicker.ShowTimePicker)] = true,
             [nameof(BitDatePicker.ShowWeekNumbers)] = true,
+            [nameof(BitDatePicker.IsOpen)] = isOpen,
         });
 
         StringAssert.Contains(html, "bit-dtp");
@@ -34,10 +38,13 @@ public class BitDatePickerPrerenderTests
         StringAssert.Contains(html, "role=\"combobox\"");
         StringAssert.Contains(html, "value=\"2026-01-15\"");
         StringAssert.Contains(html, "bit-dtp-cal");
-        StringAssert.Contains(html, "January 2026");
-        StringAssert.Contains(html, "bit-dtp-dbs");
-        StringAssert.Contains(html, "bit-dtp-wnm");
-        StringAssert.Contains(html, "bit-dtp-twp");
+
+        // The calendar is built while initializing, but a closed picker leaves it out of its callout (R3.1): only an
+        // open one carries it.
+        Assert.AreEqual(isOpen, html.Contains("January 2026"));
+        Assert.AreEqual(isOpen, html.Contains("bit-dtp-dbs"));
+        Assert.AreEqual(isOpen, html.Contains("bit-dtp-wnm"));
+        Assert.AreEqual(isOpen, html.Contains("bit-dtp-twp"));
     }
 
     [TestMethod,

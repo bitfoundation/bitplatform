@@ -53,7 +53,7 @@ public class BitChoiceGroupStyleClassTests : BunitTestContext
         var containers = component.FindAll(".bit-chg-icn");
 
         Assert.AreEqual("border:1px solid red", containers[0].GetAttribute("style"));
-        Assert.AreEqual(string.Empty, containers[1].GetAttribute("style"));
+        Assert.IsNull(containers[1].GetAttribute("style"));
     }
 
     [TestMethod]
@@ -299,7 +299,7 @@ public class BitChoiceGroupStyleClassTests : BunitTestContext
         var containers = component.FindAll(".bit-chg-icn");
 
         Assert.IsFalse(containers[0].ClassList.Contains("custom-disabled"));
-        Assert.AreEqual(string.Empty, containers[0].GetAttribute("style"));
+        Assert.IsNull(containers[0].GetAttribute("style"));
 
         Assert.IsTrue(containers[1].ClassList.Contains("custom-disabled"));
         Assert.IsTrue(containers[1].ClassList.Contains("bit-chg-ids"));

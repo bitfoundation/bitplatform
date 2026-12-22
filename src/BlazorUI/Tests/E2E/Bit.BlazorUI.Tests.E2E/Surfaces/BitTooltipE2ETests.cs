@@ -53,7 +53,7 @@ public class BitTooltipE2ETests : E2ETestBase
 
         Assert.IsTrue(response.Ok);
         StringAssert.Contains(html, "role=\"tooltip\"");
-        Assert.IsTrue(Regex.IsMatch(html, "id=\"ttp-basic\"[^>]*aria-describedby=\""), "The description is not prerendered.");
+        Assert.IsTrue(Regex.IsMatch(html, "<div(?=[^>]*id=\"ttp-basic\")[^>]*aria-describedby=\""), "The description is not prerendered.");
         StringAssert.Contains(html, "This is the tooltip text");
         StringAssert.Contains(html, "<span id=\"status\">Loading</span>");
     }

@@ -5,7 +5,7 @@
     var number = Number is { } n && n != int.MaxValue ? n : (int?)null;
     @* The favicon follows the image policy, but is never worth a placeholder of its own: one the policy does not show
        outright is left out. *@
-    var iconUrl = SafeIconUrl(Source.IconUrl) is { } icon
+    var iconUrl = _iconUrl is { } icon
                   && DecideImageSource(icon) == BitAiImageDecision.Show ? icon : null;
 
     @* A link when the source is addressable and nothing else is asked of the card, so the browser gives the user the
@@ -13,7 +13,7 @@
        it. Only a web address becomes an href (see SafeUrl). The card stretches the link or the button over itself and,
        with no title of its own to point at, names it after everything the card says: the number, the title and the
        site. An AriaLabel names it instead. *@
-    var href = OnActivate.HasDelegate ? null : SafeUrl(Source.Url);
+    var href = OnActivate.HasDelegate ? null : _url;
     var onClick = OnActivate.HasDelegate ? _onCardClick : default;
 }
 
@@ -50,7 +50,7 @@
                                  style="@Styles?.Favicon"
                                  class="bit-aisrc-fav @Classes?.Favicon" />
                         }
-                        <span>@(Source.SiteName ?? HostOf(Source.Url) ?? Source.Kind.ToString())</span>
+                        <span>@(Source.SiteName ?? _host ?? Source.Kind.ToString())</span>
                     </div>
                 </div>
             </div>

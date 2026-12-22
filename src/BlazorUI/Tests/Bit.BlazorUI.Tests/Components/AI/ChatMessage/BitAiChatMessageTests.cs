@@ -268,6 +268,33 @@ public class BitAiChatMessageTests : BitAiTestBase
         Assert.HasCount(1, component.FindComponents<BitAiMessagePartView>().Where(v => v.Instance.Part is BitAiSourcesPart).ToList());
     }
 
+    // Whether a part lists the sources is looked for once per list of parts, and a part added or removed is a new list.
+    [TestMethod]
+    public void ASourcesPartAddedOrRemovedLaterMovesTheListBetweenThePartAndTheMessage()
+    {
+        var message = Assistant(new BitAiTextPart("answer"));
+        message.AddCitation(new BitAiCitation("c1", new BitAiCitationSource("s1", "Reference Guide")));
+
+        var component = RenderComponent<BitAiChatMessage>(p => p.Add(c => c.Message, message));
+        var listUnderTheMessage = component.FindComponents<BitAiSourceList>().Single().Instance;
+
+        var sources = message.AddPart(new BitAiSourcesPart());
+
+        component.WaitForAssertion(() =>
+        {
+            var list = component.FindComponents<BitAiSourceList>().Single();
+            Assert.AreNotSame(listUnderTheMessage, list.Instance);
+        });
+
+        message.RemovePart(sources.PartId);
+
+        component.WaitForAssertion(() =>
+        {
+            Assert.HasCount(1, component.FindComponents<BitAiSourceList>());
+            Assert.IsEmpty(component.FindComponents<BitAiMessagePartView>().Where(v => v.Instance.Part is BitAiSourcesPart).ToList());
+        });
+    }
+
     // Ported from MessageRenderingTests.MessagePartsAreDispatchedByKind.
     [TestMethod]
     public void MessagePartsAreDispatchedByKind()
@@ -745,6 +772,33 @@ public class BitAiChatMessageTests : BitAiTestBase
 
         await WaitForAsync(() => session.Conversation.Messages.Count == 4 && session.IsGenerating is false);
         Assert.AreEqual("Show more", session.Conversation.Messages[2].GetText());
+    }
+
+    // A8: the usage a provider reports while the reply streams is drawn by the actions, which a busy reply has none of -
+    // so nothing renders for it until the reply ends, and the reply's end draws the last of it.
+    [TestMethod]
+    public async Task UsageReportedWhileTheReplyStreamsIsDrawnOnceItEnds()
+    {
+        var message = Assistant(new BitAiTextPart("Answer"));
+        message.SetStatus(BitAiMessageStatus.Streaming);
+
+        var component = RenderComponent<BitAiChatMessage>(p => p
+            .Add(c => c.Message, message)
+            .AddCascadingValue(new BitAiUiOptions { ShowUsage = true }));
+
+        var renders = component.RenderCount;
+
+        for (var i = 1; i <= 10; i++)
+        {
+            message.MergeMetadata(new BitAiGenerationMetadata { Usage = new BitAiTokenUsage { InputTokens = 10, OutputTokens = i } });
+        }
+
+        await Task.Delay(200);
+        Assert.AreEqual(renders, component.RenderCount, "A usage report renders nothing while the reply streams.");
+
+        message.SetStatus(BitAiMessageStatus.Complete);
+
+        component.WaitForAssertion(() => StringAssert.Contains(component.Find(".bit-aituv-tok").TextContent, "20"));
     }
 
     [TestMethod]

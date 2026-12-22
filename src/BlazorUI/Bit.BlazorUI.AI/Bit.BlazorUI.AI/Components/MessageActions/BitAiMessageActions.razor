@@ -1,8 +1,10 @@
 ﻿@namespace Bit.BlazorUI
 @inherits BitAiComponentBase
 
+@{ JoinFrame(); }
+
 <div @ref="RootElement"
-     @attributes="HtmlAttributes"
+     @attributes="SplattedHtmlAttributes"
      id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
@@ -10,7 +12,7 @@
     @if (Options.ShowMessageActions)
     {
         <div style="@Styles?.Actions" class="bit-aimac-act @Classes?.Actions">
-            @{ var text = Message.GetText(); }
+            @{ var text = _Text; }
 
             <BitAiCopyButton Content="@text" Disabled="Disabled" />
 

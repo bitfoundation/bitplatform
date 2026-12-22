@@ -412,7 +412,7 @@ public partial class BitSticky : BitComponentBase
         builder.OpenElement(0, element);
         // Written before the splatted attributes, so a role the page writes itself wins over it.
         builder.AddAttribute(1, "role", GetRole(element));
-        builder.AddMultipleAttributes(2, RuntimeHelpers.TypeCheck(HtmlAttributes));
+        builder.AddMultipleAttributes(2, RuntimeHelpers.TypeCheck(SplattedHtmlAttributes));
         builder.AddAttribute(3, "id", _RootId);
         // A null value here is not the same as nothing at all: the builder still records the name and
         // drops the attribute of the same name that came out of HtmlAttributes, so the two that are

@@ -30,23 +30,38 @@ public class BitDateRangePickerParamsTests : BunitTestContext
         nameof(BitDateRangePicker.IsOpen),
     ];
 
-    private static RenderFragment RenderDateRangePicker(Action<RenderTreeBuilder>? extraAttributes = null)
+    private static RenderFragment RenderDateRangePicker(Action<RenderTreeBuilder>? extraAttributes = null, bool open = false)
     {
         return builder =>
         {
             builder.OpenComponent<BitDateRangePicker>(0);
             extraAttributes?.Invoke(builder);
+            if (open)
+            {
+                builder.AddAttribute(100, nameof(BitDateRangePicker.IsOpen), true);
+            }
             builder.CloseComponent();
         };
     }
 
-    private IRenderedComponent<BitParams> RenderWithParams(BitDateRangePickerParams pickerParams, Action<RenderTreeBuilder>? extraAttributes = null)
+    private IRenderedComponent<BitParams> RenderWithParams(BitDateRangePickerParams pickerParams, Action<RenderTreeBuilder>? extraAttributes = null, bool open = false)
     {
         return RenderComponent<BitParams>(parameters =>
         {
             parameters.Add(p => p.Parameters, new List<IBitComponentParams> { pickerParams });
-            parameters.AddChildContent(RenderDateRangePicker(extraAttributes));
+            parameters.AddChildContent(RenderDateRangePicker(extraAttributes, open));
         });
+    }
+
+    // Open, for the tests that read the calendar, which a closed picker leaves out of the markup (R3.2).
+    private IRenderedComponent<BitParams> RenderOpenWithParams(BitDateRangePickerParams pickerParams, Action<RenderTreeBuilder>? extraAttributes = null)
+        => RenderWithParams(pickerParams, extraAttributes, open: true);
+
+    // An opening fits the months and the month picker to the viewport: a wide one keeps them as a closed one laid them out.
+    [TestInitialize]
+    public void SetupViewportWidth()
+    {
+        Context.JSInterop.Setup<decimal>("BitBlazorUI.Utils.getBodyWidth").SetResult(1920m);
     }
 
     [TestMethod]
@@ -283,7 +298,7 @@ public class BitDateRangePickerParamsTests : BunitTestContext
             Visibility = BitVisibility.Hidden,
         };
 
-        var component = RenderWithParams(@params);
+        var component = RenderOpenWithParams(@params);
 
         var instance = component.FindComponent<BitDateRangePicker>().Instance;
 
@@ -511,7 +526,7 @@ public class BitDateRangePickerParamsTests : BunitTestContext
     [TestMethod]
     public void BitDateRangePickerShouldKeepItsOwnValuesOverTheCascadedOnes()
     {
-        var component = RenderWithParams(new BitDateRangePickerParams
+        var component = RenderOpenWithParams(new BitDateRangePickerParams
         {
             Color = BitColor.Success,
             Size = BitSize.Large,
@@ -556,7 +571,7 @@ public class BitDateRangePickerParamsTests : BunitTestContext
     [TestMethod]
     public void BitDateRangePickerParamsShouldApplyTheCultureBeforeTheCalendarIsBuilt()
     {
-        var component = RenderWithParams(new BitDateRangePickerParams
+        var component = RenderOpenWithParams(new BitDateRangePickerParams
         {
             Culture = CultureInfo.GetCultureInfo("fa-IR"),
             TimeZone = TimeZoneInfo.Utc,
@@ -648,7 +663,7 @@ public class BitDateRangePickerParamsTests : BunitTestContext
     [TestMethod]
     public void BitDateRangePickerShouldNotBeAffectedByAnEmptyParamsObject()
     {
-        var component = RenderWithParams(new BitDateRangePickerParams());
+        var component = RenderOpenWithParams(new BitDateRangePickerParams());
 
         var instance = component.FindComponent<BitDateRangePicker>().Instance;
         var root = component.Find(".bit-dtrp");
@@ -732,6 +747,7 @@ public class BitDateRangePickerParamsTests : BunitTestContext
     {
         var component = RenderComponent<BitDateRangePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
             parameters.Add(p => p.Disabled, true);
         });

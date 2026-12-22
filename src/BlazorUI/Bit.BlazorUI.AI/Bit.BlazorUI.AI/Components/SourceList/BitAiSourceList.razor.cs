@@ -13,6 +13,12 @@ public partial class BitAiSourceList : BitAiComponentBase
 {
     private List<(int Number, BitAiCitationSource Source)> _sources = [];
 
+    // The citations the sources were listed from, and how many they were then: a pass handing the same list over lists
+    // nothing again. A message's citations are a new list each time one is added; a list of the app's own that is added
+    // to in place is listed again for its new count.
+    private IReadOnlyList<BitAiCitation>? _listedFrom;
+    private int _listedCount = -1;
+
 
 
     /// <summary>
@@ -80,11 +86,18 @@ public partial class BitAiSourceList : BitAiComponentBase
     {
         CascadingParameters?.UpdateParameters(this);
 
-        _sources = (Citations ?? [])
-            .GroupBy(c => c.Source.SourceId, StringComparer.Ordinal)
-            .Select(g => (Number: g.Min(c => c.Number ?? int.MaxValue), Source: g.First().Source))
-            .OrderBy(x => x.Number)
-            .ToList();
+        var count = Citations?.Count ?? 0;
+        if (ReferenceEquals(Citations, _listedFrom) is false || count != _listedCount)
+        {
+            _sources = (Citations ?? [])
+                .GroupBy(c => c.Source.SourceId, StringComparer.Ordinal)
+                .Select(g => (Number: g.Min(c => c.Number ?? int.MaxValue), Source: g.First().Source))
+                .OrderBy(x => x.Number)
+                .ToList();
+
+            _listedFrom = Citations;
+            _listedCount = count;
+        }
 
         base.OnParametersSet();
     }

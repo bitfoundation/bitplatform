@@ -48,7 +48,10 @@
                 the request is the transcript as the same message snapshots a saved conversation holds.
                 <code>BitAiWireSerializer</code> reads and writes both, through metadata generated at compile time, so it is
                 safe to trim and to compile ahead of time on both ends. A reader skips what it does not know - a property, or
-                a whole event of a newer type - so a server can be updated before its clients.
+                a whole event of a newer type - so a server can be updated before its clients. The transports read each event
+                straight from the UTF-8 bytes it arrived in, with no string made of them, and a transport of the app's own can
+                too: <code>BitAiWireSerializer.Deserialize</code> takes the bytes as well as a string or a
+                <code>JsonElement</code>.
             </p>
             <ol>
                 <li>

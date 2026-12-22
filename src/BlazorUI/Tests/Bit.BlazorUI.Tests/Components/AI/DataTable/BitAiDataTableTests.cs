@@ -172,6 +172,119 @@ public class BitAiDataTableTests : BitAiTestBase
         Assert.IsTrue(component.Find(".bit-aidtb-cel").ClassList.Contains("cascaded-cell"));
     }
 
+    private static JsonElement Releases(int count) =>
+        Json("[" + string.Join(",", Enumerable.Range(1, count).Select(i => $$"""{"version":"1.{{i}}"}""")) + "]");
+
+    [TestMethod]
+    public void BitAiDataTableShouldDrawItsFirstMaxRowsAndAButtonThatShowsTheRest()
+    {
+        var table = RenderComponent<BitAiDataTable>(p => p.Add(c => c.Rows, Releases(12)).Add(c => c.MaxRows, 5));
+
+        Assert.AreEqual(5, table.FindAll("tbody tr").Count);
+        Assert.IsTrue(table.Find("table").ClassList.Contains("bit-aidtb-cut"));
+        var button = table.Find(".bit-aidtb-exb");
+        Assert.AreEqual("Show all 12 rows", button.TextContent.Trim());
+        Assert.AreEqual("false", button.GetAttribute("aria-expanded"));
+        Assert.AreEqual(table.Find("tbody").Id, button.GetAttribute("aria-controls"));
+
+        button.Click();
+
+        Assert.AreEqual(12, table.FindAll("tbody tr").Count);
+        Assert.AreEqual("1.12", table.FindAll("tbody tr")[11].TextContent);
+        Assert.AreEqual("Show fewer rows", table.Find(".bit-aidtb-exb").TextContent.Trim());
+        Assert.AreEqual("true", table.Find(".bit-aidtb-exb").GetAttribute("aria-expanded"));
+
+        table.Find(".bit-aidtb-exb").Click();
+
+        Assert.AreEqual(5, table.FindAll("tbody tr").Count);
+        Assert.AreEqual("false", table.Find(".bit-aidtb-exb").GetAttribute("aria-expanded"));
+    }
+
+    [TestMethod,
+        DataRow(null),
+        DataRow(0),
+        DataRow(-1),
+        DataRow(12),
+        DataRow(20)]
+    public void BitAiDataTableShouldDrawEveryRowItsMaxRowsDoesNotCut(int? maxRows)
+    {
+        var table = RenderComponent<BitAiDataTable>(p => p.Add(c => c.Rows, Releases(12)).Add(c => c.MaxRows, maxRows));
+
+        Assert.AreEqual(12, table.FindAll("tbody tr").Count);
+        Assert.AreEqual(0, table.FindAll(".bit-aidtb-exb").Count);
+        Assert.IsFalse(table.Find("table").ClassList.Contains("bit-aidtb-cut"));
+    }
+
+    // While a cut table streams in, the rows past the cut are counted on the button rather than drawn.
+    [TestMethod]
+    public void BitAiDataTableShouldCountTheRowsPastItsCutAsTheyArrive()
+    {
+        var table = RenderComponent<BitAiDataTable>(p => p.Add(c => c.Rows, Releases(6)).Add(c => c.MaxRows, 5));
+        Assert.AreEqual("Show all 6 rows", table.Find(".bit-aidtb-exb").TextContent.Trim());
+
+        table.Render(p => p.Add(c => c.Rows, Releases(9)));
+
+        Assert.AreEqual(5, table.FindAll("tbody tr").Count);
+        Assert.AreEqual("Show all 9 rows", table.Find(".bit-aidtb-exb").TextContent.Trim());
+    }
+
+    [TestMethod]
+    public void BitAiDataTableShouldTakeMaxRowsFromTheCascade()
+    {
+        var component = RenderComponent<BitParams>(p =>
+        {
+            p.Add(x => x.Parameters, new List<IBitComponentParams> { new BitAiDataTableParams { MaxRows = 3 } });
+            p.AddChildContent<BitAiDataTable>(c => c.Add(x => x.Rows, Releases(12)));
+        });
+
+        Assert.AreEqual(3, component.FindAll("tbody tr").Count);
+        Assert.AreEqual("Show all 12 rows", component.Find(".bit-aidtb-exb").TextContent.Trim());
+    }
+
+    // A10.1: each row is drawn in a region of its own, kept with its cells while its JSON is what it was, so a frame of a
+    // streaming table draws the rows it changed or added and no other.
+    [TestMethod]
+    public void BitAiDataTableShouldDrawAgainOnlyTheRowsThatChanged()
+    {
+        var region = typeof(BitAiDataTable).Assembly.GetType("Bit.BlazorUI.BitAiKeyedRegion")!;
+        var table = RenderComponent<BitAiDataTable>(p => p.Add(c => c.Rows, Json("""[{"a":1},{"a":2},{"a":3}]""")));
+
+        using (var log = Performance.RenderLog.Start(Renderer, table))
+        {
+            table.Render(p => p.Add(c => c.Rows, Json("""[{"a":1},{"a":2},{"a":33},{"a":4}]""")));
+
+            Assert.AreEqual(1, log.Of(region), "The changed row.");
+            Assert.HasCount(1, log.Appeared(region), "The added row.");
+        }
+
+        CollectionAssert.AreEqual(new[] { "1", "2", "33", "4" }, table.FindAll("tbody td").Select(td => td.TextContent).ToArray());
+
+        using (var log = Performance.RenderLog.Start(Renderer, table))
+        {
+            table.Render(p => p.Add(c => c.Rows, Json("""[{"a":1},{"a":2},{"a":33},{"a":4}]""")));
+
+            Assert.AreEqual(0, log.Of(region), "Another document of the same rows.");
+        }
+    }
+
+    // A row kept from the frame before is drawn again when a later row brings a column, which it then has an empty cell
+    // for, and when the classes or styles of the rows change.
+    [TestMethod]
+    public void BitAiDataTableShouldDrawEveryRowAgainForANewColumnOrNewRowClasses()
+    {
+        var table = RenderComponent<BitAiDataTable>(p => p.Add(c => c.Rows, Json("""[{"a":1},{"a":2}]""")));
+
+        table.Render(p => p.Add(c => c.Rows, Json("""[{"a":1},{"a":2,"b":3}]""")));
+
+        CollectionAssert.AreEqual(new[] { "1", "" }, table.FindAll("tbody tr")[0].QuerySelectorAll("td").Select(td => td.TextContent).ToArray());
+        CollectionAssert.AreEqual(new[] { "2", "3" }, table.FindAll("tbody tr")[1].QuerySelectorAll("td").Select(td => td.TextContent).ToArray());
+
+        table.Render(p => p.Add(c => c.Classes, new() { Row = "c-row" }).Add(c => c.Styles, new() { Cell = "color:red" }));
+
+        Assert.IsTrue(table.FindAll("tbody tr").All(tr => tr.ClassList.Contains("c-row")));
+        Assert.IsTrue(table.FindAll("tbody td").All(td => td.GetAttribute("style") == "color:red"));
+    }
+
     [TestMethod]
     public void BitAiDataTableParamsShouldHaveCorrectParamName()
     {

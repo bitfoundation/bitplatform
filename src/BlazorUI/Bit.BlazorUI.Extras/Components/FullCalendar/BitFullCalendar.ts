@@ -156,10 +156,24 @@
                     el.setPointerCapture(e.pointerId);
                 } catch { /* older browsers */ }
 
+                // One report at a time, and none for a pointer that is where it was last reported to be: the newest place
+                // is reported once the one before has been taken.
+                let reported = 0;
+                let reporting = false;
+
                 const flushMove = () => {
                     rafId = null;
                     const deltaMinutes = Math.round((latestY - startY) * minPerPixel);
-                    return dotNetRef.invokeMethodAsync("OnResizeMove", direction, deltaMinutes);
+                    if (reporting || ended || deltaMinutes === reported) return;
+
+                    reporting = true;
+                    reported = deltaMinutes;
+                    dotNetRef.invokeMethodAsync("OnResizeMove", direction, deltaMinutes)
+                        .catch(() => { /* transient interop failure while reporting resize move; safe to ignore */ })
+                        .then(() => {
+                            reporting = false;
+                            flushMove();
+                        });
                 };
 
                 const onPointerMove = (ev: PointerEvent) => {
@@ -168,9 +182,7 @@
                     // Don't emit move events until resize-start has been acknowledged by Blazor.
                     if (!startSucceeded) return;
                     if (rafId == null) {
-                        rafId = requestAnimationFrame(() => {
-                            flushMove().catch(() => { /* transient interop failure while reporting resize move; safe to ignore */ });
-                        });
+                        rafId = requestAnimationFrame(flushMove);
                     }
                 };
 
@@ -287,10 +299,24 @@
 
                 try { el.setPointerCapture(e.pointerId); } catch { /* older browsers */ }
 
+                // One report at a time, and none for a pointer that is where it was last reported to be: the newest place
+                // is reported once the one before has been taken.
+                let reported = 0;
+                let reporting = false;
+
                 const flushMove = () => {
                     rafId = null;
                     const deltaPx = latestX - startX;
-                    return dotNetRef.invokeMethodAsync("OnResizeMove", direction, deltaPx);
+                    if (reporting || ended || deltaPx === reported) return;
+
+                    reporting = true;
+                    reported = deltaPx;
+                    dotNetRef.invokeMethodAsync("OnResizeMove", direction, deltaPx)
+                        .catch(() => { /* transient interop failure while reporting resize move; safe to ignore */ })
+                        .then(() => {
+                            reporting = false;
+                            flushMove();
+                        });
                 };
 
                 const onPointerMove = (ev: PointerEvent) => {
@@ -299,7 +325,7 @@
                     // Don't emit move events until resize-start has been acknowledged by Blazor.
                     if (!startSucceeded) return;
                     if (rafId == null) {
-                        rafId = requestAnimationFrame(() => { flushMove().catch(() => { /* transient interop failure while reporting resize move; safe to ignore */ }); });
+                        rafId = requestAnimationFrame(flushMove);
                     }
                 };
 

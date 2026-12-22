@@ -1989,7 +1989,7 @@ public class BitFullCalendarTests : BunitTestContext
             BitFullCalendarView.Day);
 
         Slots(component)[0].MouseDown();
-        Slots(component)[2].MouseEnter();
+        Assert.IsFalse(Slots(component)[2].HasAttribute("blazor:onmouseenter"), "The press started no range, so nothing listens for the pointer.");
 
         Assert.AreEqual(0, component.FindAll(".bit-bfc-slot-selected").Count);
     }
@@ -2005,7 +2005,7 @@ public class BitFullCalendarTests : BunitTestContext
         });
 
         Slots(component)[0].MouseDown();
-        Slots(component)[2].MouseEnter();
+        Assert.IsFalse(Slots(component)[2].HasAttribute("blazor:onmouseenter"), "The press started no range, so nothing listens for the pointer.");
 
         Assert.AreEqual(0, component.FindAll(".bit-bfc-slot-selected").Count);
     }

@@ -1314,4 +1314,56 @@ public class BitParamsTests : BunitTestContext
             builder.CloseComponent();
         }
     }
+
+    [TestMethod]
+    public void AMergedParamsObject_ShouldBeReadForEveryComponentTypeItIsCascadedTo_AndPutBackOnceItIsDropped()
+    {
+        // The parameters a merged copy supplies are kept with it, and the setters they come with are of one closed type.
+        RenderFragment fields = builder =>
+        {
+            for (var i = 0; i < 2; i++)
+            {
+                builder.OpenComponent<BitNumberField<int>>(0);
+                builder.CloseComponent();
+                builder.OpenComponent<BitNumberField<double>>(1);
+                builder.CloseComponent();
+            }
+        };
+
+        RenderFragment inner(BitNumberFieldParams parameters) => builder =>
+        {
+            builder.OpenComponent<BitParams>(0);
+            builder.AddAttribute(1, nameof(BitParams.Parameters), new IBitComponentParams[] { parameters });
+            builder.AddAttribute(2, nameof(BitParams.ChildContent), fields);
+            builder.CloseComponent();
+        };
+
+        var component = RenderComponent<BitParams>(parameters =>
+        {
+            parameters.Add(p => p.Parameters, [new BitNumberFieldParams { IncrementAriaLabel = "outer" }]);
+            parameters.Add(p => p.ChildContent, inner(new() { AriaLabel = "inner" }));
+        });
+
+        AssertFields("outer", "inner");
+
+        component.Render(parameters =>
+        {
+            parameters.Add(p => p.Parameters, [new BitNumberFieldParams()]);
+            parameters.Add(p => p.ChildContent, inner(new() { AriaLabel = "changed" }));
+        });
+
+        AssertFields(null, "changed");
+
+        void AssertFields(string? label, string? ariaLabel)
+        {
+            var ints = component.FindComponents<BitNumberField<int>>();
+            var doubles = component.FindComponents<BitNumberField<double>>();
+
+            Assert.HasCount(2, ints);
+            Assert.HasCount(2, doubles);
+
+            foreach (var field in ints) Assert.AreEqual((label, ariaLabel), (field.Instance.IncrementAriaLabel, field.Instance.AriaLabel));
+            foreach (var field in doubles) Assert.AreEqual((label, ariaLabel), (field.Instance.IncrementAriaLabel, field.Instance.AriaLabel));
+        }
+    }
 }

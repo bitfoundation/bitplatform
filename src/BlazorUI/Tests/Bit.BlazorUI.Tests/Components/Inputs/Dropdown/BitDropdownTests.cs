@@ -645,6 +645,7 @@ public class BitDropdownTests : BunitTestContext
         var component = RenderComponent<BitDropdownMultiSelectValidationTest>(parameters =>
         {
             parameters.Add(p => p.Disabled, false);
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.IsMultiSelect, true);
             parameters.Add(p => p.Items, items);
             parameters.Add(p => p.TestModel, new BitDropdownMultiSelectTestModel { Values = _bitDropdownValues });
@@ -737,6 +738,7 @@ public class BitDropdownTests : BunitTestContext
         var component = RenderComponent<BitDropdownMultiSelectValidationTest>(parameters =>
         {
             parameters.Add(p => p.Disabled, false);
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.IsMultiSelect, true);
             parameters.Add(p => p.Items, items);
             parameters.Add(p => p.TestModel, new BitDropdownMultiSelectTestModel { Values = _bitDropdownValues });
@@ -2003,6 +2005,7 @@ public class BitDropdownTests : BunitTestContext
 
         var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, BitDropdownTests.GetDropdownItems());
         });
 
@@ -2033,6 +2036,7 @@ public class BitDropdownTests : BunitTestContext
         };
         var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, items);
         });
 
@@ -2103,6 +2107,7 @@ public class BitDropdownTests : BunitTestContext
 
         var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.StickyHeaders, stickyHeaders);
             parameters.Add(p => p.Items, BitDropdownTests.GetDropdownItems());
         });
@@ -2125,6 +2130,7 @@ public class BitDropdownTests : BunitTestContext
         };
         var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, items);
         });
 
@@ -2164,6 +2170,7 @@ public class BitDropdownTests : BunitTestContext
         var items = GetShortDropdownItems();
         var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, items);
             parameters.Add(p => p.MultiSelect, true);
             parameters.Add(p => p.DefaultValues, Array.Empty<string>());
@@ -2187,6 +2194,7 @@ public class BitDropdownTests : BunitTestContext
         var items = GetDropdownItems();
         var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, items);
             parameters.Add(p => p.MultiSelect, true);
             parameters.Add(p => p.HideSelectedItems, true);
@@ -2227,6 +2235,7 @@ public class BitDropdownTests : BunitTestContext
         };
         var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, items);
             parameters.Add(p => p.MultiSelect, true);
             parameters.Add(p => p.HideSelectedItems, true);
@@ -2259,6 +2268,7 @@ public class BitDropdownTests : BunitTestContext
 
         var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, items);
             parameters.Add(p => p.MultiSelect, true);
             parameters.Add(p => p.DefaultValues, Array.Empty<string>());
@@ -2686,7 +2696,11 @@ public class BitDropdownTests : BunitTestContext
         var focused = Context.JSInterop.Invocations["Blazor._internal.domWrapper.focus"].ToList();
 
         Assert.AreEqual(1, focused.Count);
-        focused[0].Arguments[0].ShouldBeElementReferenceTo(component.Find(".bit-drp-sin"));
+        Assert.HasCount(1, component.FindAll(".bit-drp-sin"));
+
+        // The same element the dropdown itself takes for its search box.
+        component.InvokeAsync(() => component.Instance.FocusSearchInputAsync().AsTask());
+        Assert.AreEqual(Context.JSInterop.Invocations["Blazor._internal.domWrapper.focus"].Last().Arguments[0], focused[0].Arguments[0]);
     }
 
     [TestMethod]
@@ -3079,6 +3093,7 @@ public class BitDropdownTests : BunitTestContext
         };
         var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, items);
             parameters.Add(p => p.HeaderTemplate, (BitDropdownItem<string> item) =>
                 builder => builder.AddContent(0, item.Text));
@@ -3234,6 +3249,7 @@ public class BitDropdownTests : BunitTestContext
         };
         var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, items);
             parameters.Add(p => p.Styles, new BitDropdownClassStyles { ItemButton = "color:red" });
         });
@@ -3597,6 +3613,7 @@ public class BitDropdownTests : BunitTestContext
 
         var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.MultiSelect, true);
             parameters.Add(p => p.Items, GetShortDropdownItems());
             parameters.Add(p => p.ValueComparer, StringComparer.OrdinalIgnoreCase);
@@ -3680,6 +3697,7 @@ public class BitDropdownTests : BunitTestContext
 
         var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.MultiSelect, true);
             parameters.Add(p => p.MaxSelectedItems, 2);
             parameters.Add(p => p.Items, GetShortDropdownItems());
@@ -3727,6 +3745,7 @@ public class BitDropdownTests : BunitTestContext
         var selected = 0;
         var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.DefaultValue, "f-app");
             parameters.Add(p => p.Items, GetShortDropdownItems());
             parameters.Add(p => p.OnSelectItem, (BitDropdownItem<string> _) => selected++);
@@ -4041,6 +4060,7 @@ public class BitDropdownTests : BunitTestContext
 
         var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, GetDropdownItems());
         });
 
@@ -4624,6 +4644,7 @@ public class BitDropdownTests : BunitTestContext
 
         var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, items);
             parameters.Add(p => p.Value, "f-ban");
         });
@@ -5517,6 +5538,7 @@ public class BitDropdownTests : BunitTestContext
     {
         var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Placeholder, "Pick");
             parameters.Add(p => p.PlaceholderTemplate, (BitDropdown<BitDropdownItem<string>, string> d) => builder => builder.AddMarkupContent(0, $"<em class=\"my-placeholder\">{d.Placeholder}?</em>"));
             parameters.Add(p => p.TextTemplate, (BitDropdown<BitDropdownItem<string>, string> d) => builder => builder.AddMarkupContent(0, $"<em class=\"my-text\">{d.SelectedItem?.Text}!</em>"));
@@ -5696,6 +5718,7 @@ public class BitDropdownTests : BunitTestContext
     {
         var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, GetShortDropdownItems());
             parameters.Add(p => p.ItemTemplate, (BitDropdownItem<string> item) => builder => builder.AddMarkupContent(0, $"<b class=\"my-item\">{item.Text!.ToUpperInvariant()}</b>"));
         });
@@ -5714,6 +5737,7 @@ public class BitDropdownTests : BunitTestContext
     {
         var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.MultiSelect, true);
             parameters.Add(p => p.ShowSelectAll, true);
             parameters.Add(p => p.SelectAllText, "Everything");
@@ -5897,6 +5921,7 @@ public class BitDropdownTests : BunitTestContext
 
         var component = RenderComponent<BitDropdown<Fruit, string>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, fruits);
             parameters.Add(p => p.NameSelectors, new BitDropdownNameSelectors<Fruit, string>
             {
@@ -6048,6 +6073,7 @@ public class BitDropdownTests : BunitTestContext
 
         var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Classes, classes);
             parameters.Add(p => p.Styles, styles);
             parameters.Add(p => p.Label, "Fruit");
@@ -6117,6 +6143,7 @@ public class BitDropdownTests : BunitTestContext
 
         var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Classes, classes);
             parameters.Add(p => p.Styles, styles);
             parameters.Add(p => p.MultiSelect, true);
@@ -6206,6 +6233,7 @@ public class BitDropdownTests : BunitTestContext
 
         var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, items);
         });
 

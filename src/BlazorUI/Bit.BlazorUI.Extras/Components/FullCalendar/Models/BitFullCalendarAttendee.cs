@@ -19,8 +19,7 @@ public class BitFullCalendarAttendee
     public string? Id { get; set; }
 
     /// <summary>The first and the last name, trimmed and joined by a space.</summary>
-    public string FullName => string.Join(' ', new[] { FirstName?.Trim(), LastName?.Trim() }
-        .Where(part => !string.IsNullOrEmpty(part)));
+    public string FullName => BitStringJoin.Join(' ', FirstName?.Trim(), LastName?.Trim()) ?? string.Empty;
 
     /// <summary>The first letters of the first and the last name, in upper case: the text of the attendee's
     /// avatar.</summary>

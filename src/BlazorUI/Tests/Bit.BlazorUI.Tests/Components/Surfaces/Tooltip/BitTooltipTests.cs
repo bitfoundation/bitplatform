@@ -880,13 +880,13 @@ public class BitTooltipTests : BunitTestContext
             parameters.Add(p => p.Shown, false);
         });
 
-        component.Find(".bit-ttp").TriggerEvent("onpointerenter", Mouse());
+        component.Find(".bit-ttp").AssertDoesNotHear("onpointerenter", "onpointerleave", "onpointerdown", "onpointerup", "onfocusin", "onfocusout", "onkeydown");
         Assert.IsFalse(component.Find(".bit-ttp-wrp").ClassList.Contains("bit-ttp-vis"));
 
         component.Render(parameters => parameters.Add(p => p.Shown, true));
         Assert.IsTrue(component.Find(".bit-ttp-wrp").ClassList.Contains("bit-ttp-vis"));
 
-        component.Find(".bit-ttp").TriggerEvent("onpointerleave", Mouse());
+        component.Find(".bit-ttp").AssertDoesNotHear("onpointerenter", "onpointerleave", "onpointerdown", "onpointerup", "onfocusin", "onfocusout", "onkeydown");
         Assert.IsTrue(component.Find(".bit-ttp-wrp").ClassList.Contains("bit-ttp-vis"));
     }
 
@@ -2182,7 +2182,7 @@ public class BitTooltipTests : BunitTestContext
             parameters.Add(p => p.ShowOnClick, true);
         });
 
-        component.Find(".bit-ttp").TriggerEvent("onkeydown", new KeyboardEventArgs { Key = "Enter" });
+        component.Find(".bit-ttp").AssertDoesNotHear("onkeydown");
 
         // The page owns the state, so nothing that happens on the anchor changes it.
         Assert.IsFalse(component.Find(".bit-ttp-wrp").ClassList.Contains("bit-ttp-vis"));

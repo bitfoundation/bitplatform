@@ -43,7 +43,7 @@ public partial class BitDataGridDemo
         new() { Name = "Height", Type = "string?", DefaultValue = "null", Description = "Height of the scroll viewport, e.g. \"480px\". Required for virtualization and infinite scrolling." },
         new() { Name = "Hoverable", Type = "bool", DefaultValue = "true", Description = "Highlights the row under the pointer." },
         new() { Name = "IsRowSelectionDisabled", Type = "Func<TItem, bool>?", DefaultValue = "null", Description = "Returns true for the rows that may not be selected." },
-        new() { Name = "Items", Type = "IEnumerable<TItem>?", DefaultValue = "null", Description = "The client-side data source. An IQueryable<T> (e.g. an EF Core DbSet) has its filtering, sorting and paging executed at the source." },
+        new() { Name = "Items", Type = "IEnumerable<TItem>?", DefaultValue = "null", Description = "The client-side data source. An IQueryable<T> (e.g. an EF Core DbSet) has its filtering, sorting and paging executed at the source. The view is worked out again when another collection or another count is handed in; an item edited in place, the count kept, shows after RefreshAsync()." },
         new() { Name = "KeyField", Type = "Func<TItem, object>?", DefaultValue = "null", Description = "Key selector for row identity - the selection, the edit, tree nodes and OnViewChange - so a refresh with new instances of the same rows keeps them. Defaults to reference equality." },
         new() { Name = "Loading", Type = "bool", DefaultValue = "false", Description = "Shows a loading row (LoadingTemplate, or a spinner) in place of the rows and marks the grid aria-busy. A server grid (OnRead) needs it for neither: it marks itself aria-busy while it reads, and shows the loading row while it has no rows to show yet." },
         new() { Name = "LoadingTemplate", Type = "RenderFragment?", DefaultValue = "null", Description = "Custom content replacing the spinner while Loading, and while a server grid reads its first rows." },
@@ -112,7 +112,7 @@ public partial class BitDataGridDemo
 
     private readonly List<ComponentParameter> componentPublicMembers =
     [
-        new() { Name = "RefreshAsync", Type = "Task", DefaultValue = "", Description = "Recomputes the view (filter, sort, group, page) and re-renders." },
+        new() { Name = "RefreshAsync", Type = "Task", DefaultValue = "", Description = "Recomputes the view (filter, sort, group, page) and re-renders. Call it after editing an item of Items in place: the grid works its view out again on its own only for another collection or another count." },
         new() { Name = "SortByAsync", Type = "Task", DefaultValue = "", Description = "SortByAsync(columnId, direction, additive) - sorts by a column; BitDataGridSortDirection.None removes the sort." },
         new() { Name = "ClearSortsAsync", Type = "Task", DefaultValue = "", Description = "Removes all the sorts." },
         new() { Name = "ApplyFilterAsync", Type = "Task", DefaultValue = "", Description = "ApplyFilterAsync(columnId, operator, value) - applies a filter, replacing the column's existing one." },

@@ -113,6 +113,23 @@ public class BitMediaQueryE2ETests : E2ETestBase
         await Expect(Page.Locator("#custom-bound")).ToHaveTextAsync("False");
     }
 
+    // A scope around the query switched to another theme in place - its bit-theme attribute set, no render of the query
+    // following - moves the breakpoints the query is built from; the script watches the attribute and re-resolves it,
+    // since .NET no longer sets the query up again on every render (J3.1).
+    [TestMethod]
+    public async Task Breakpoints_AScopeSwitchedInPlaceReResolvesTheQueryInside()
+    {
+        await OpenAsync(Route);
+        await Page.SetViewportSizeAsync(1000, 800);
+        await Expect(Page.Locator("#attr-gtsm")).ToHaveTextAsync("True");
+
+        await Page.EvaluateAsync("() => document.getElementById('mdq-attr-scope').setAttribute('bit-theme', 'e2e-wide-md')");
+        await Expect(Page.Locator("#attr-gtsm")).ToHaveTextAsync("False");
+
+        await Page.EvaluateAsync("() => document.getElementById('mdq-attr-scope').removeAttribute('bit-theme')");
+        await Expect(Page.Locator("#attr-gtsm")).ToHaveTextAsync("True");
+    }
+
     [TestMethod]
     public async Task Query_ALeadingAtMediaIsDropped_AndNonViewportFeaturesAreFollowed()
     {

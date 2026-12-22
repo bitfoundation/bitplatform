@@ -24,7 +24,8 @@ public partial class BitTagsInput : BitInputBase<ICollection<string>?>
     // The OnInput of a field whose suggestions are fetched is one request per keystroke unless it is
     // rate limited, which is what DebounceTime and ThrottleTime are for. Only the callback is delayed:
     // the text itself is always tracked as it is typed, since the tag Enter commits is read from it.
-    private readonly BitInputRateLimiter<string> _rateLimiter = new();
+    // Made with the first text typed.
+    private BitInputRateLimiter<string>? _rateLimiter;
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
 
@@ -1277,7 +1278,7 @@ public partial class BitTagsInput : BitInputBase<ICollection<string>?>
 
         // A debounced OnInput still on the clock would otherwise run against a component that is no
         // longer there, for text that is no longer anywhere.
-        _rateLimiter.Reset();
+        _rateLimiter?.Reset();
 
         _dotnetObj?.Dispose();
 
@@ -1295,12 +1296,12 @@ public partial class BitTagsInput : BitInputBase<ICollection<string>?>
 
     internal void OnSetInputMode()
     {
-        _inputMode = InputMode?.ToString().ToLower();
+        _inputMode = InputMode.ToHtmlValue();
     }
 
     internal void OnSetEnterKeyHint()
     {
-        _enterKeyHint = EnterKeyHint?.ToString().ToLower();
+        _enterKeyHint = EnterKeyHint.ToHtmlValue();
     }
 
     internal void OnSetSeparators()
@@ -1441,7 +1442,7 @@ public partial class BitTagsInput : BitInputBase<ICollection<string>?>
         {
             // A set rather than a scan of the list per suggestion: both of them are drawn on every
             // render, and the product of the two is what a long list of either would otherwise cost.
-            var tags = new HashSet<string>(GetTags(), StringComparer.FromComparison(Comparison));
+            var tags = new HashSet<string>(CurrentValue, StringComparer.FromComparison(Comparison));
 
             suggestions = suggestions.Where(s => tags.Contains(s) is false);
         }
@@ -1659,16 +1660,12 @@ public partial class BitTagsInput : BitInputBase<ICollection<string>?>
         // What is drawn inside the field comes first - it is what a sighted user reads there, and it is
         // read in the order it is drawn - then the sentence explaining the field, then the count:
         // "To:, three characters at least, 2 of 5 tags" is the order the four are useful in.
-        var ids = string.Join(' ', new[]
-        {
+        return JoinTokenLists(
             custom,
             HasAffixText(Prefix, PrefixTemplate) ? _PrefixId : null,
             HasAffixText(Suffix, SuffixTemplate) ? _SuffixId : null,
             hasDescription ? _DescriptionId : null,
-            hasCount ? _CountId : null
-        }.Where(i => i.HasValue()));
-
-        return ids.HasValue() ? ids : null;
+            hasCount ? _CountId : null);
     }
 
     /// <summary>
@@ -1870,7 +1867,7 @@ public partial class BitTagsInput : BitInputBase<ICollection<string>?>
 
         var tagClass = InvokeTagStyling(GetTagClass, tag);
 
-        return string.Join(' ', new[] { "bit-tgi-tag", custom, focusedClass, fixedClass, dragClass, pickedClass, duplicateClass, editingClass, clickableClass, tagClass }.Where(c => c.HasValue()));
+        return BitStringJoin.Join(' ', "bit-tgi-tag", custom, focusedClass, fixedClass, dragClass, pickedClass, duplicateClass, editingClass, clickableClass, tagClass)!;
     }
 
     private string GetTagTabIndex(int index, int count)
@@ -2296,14 +2293,14 @@ public partial class BitTagsInput : BitInputBase<ICollection<string>?>
 
         if (immediate || (DebounceTime <= 0 && ThrottleTime <= 0))
         {
-            _rateLimiter.Reset();
+            _rateLimiter?.Reset();
 
             await OnInput.InvokeAsync(_inputText);
 
             return;
         }
 
-        await _rateLimiter.Run(_inputText, DebounceTime, ThrottleTime,
+        await (_rateLimiter ??= new()).Run(_inputText, DebounceTime, ThrottleTime,
                                text => InvokeAsync(() => OnInput.InvokeAsync(text)));
     }
 
@@ -2663,7 +2660,12 @@ public partial class BitTagsInput : BitInputBase<ICollection<string>?>
     /// </summary>
     private void HandleOnTagDragEnter(int index)
     {
-        if (_draggingTagIndex < 0) return;
+        // Fired for every element of a tag the pointer passes over, not only for the tag.
+        if (_draggingTagIndex < 0 || _dragOverTagIndex == index)
+        {
+            SkipEventRender();
+            return;
+        }
 
         _dragOverTagIndex = index;
     }

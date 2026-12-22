@@ -20,7 +20,7 @@
 <div @ref="RootElement"
      role="@_Role"
      aria-label="@(Feed ? null : AriaLabel)"
-     @attributes="HtmlAttributes"
+     @attributes="SplattedHtmlAttributes"
      id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
@@ -42,7 +42,7 @@
                 var item = _items[i];
                 <article @key="ItemKey?.Invoke(item)" class="@itemClass" style="@Styles?.Item" tabindex="0" aria-label="@ItemAriaLabel?.Invoke(item)"
                          aria-posinset="@(offset + i + 1)" aria-setsize="@setSize">
-                    @template(item)
+                    @GatedItem(item, template)
                 </article>
             }
         </div>
@@ -53,7 +53,7 @@
         {
             foreach (var item in _items)
             {
-                @template(item)
+                @GatedItem(item, template)
             }
         }
         else
@@ -63,7 +63,7 @@
                wrapper the key needs is laid out with display:contents, so it adds nothing to the layout. *@
             foreach (var item in _items)
             {
-                <div @key="ItemKey(item)" class="@GetKeyedItemClass()" style="@Styles?.Item">@template(item)</div>
+                <div @key="ItemKey(item)" class="@GetKeyedItemClass()" style="@Styles?.Item">@GatedItem(item, template)</div>
             }
         }
     }

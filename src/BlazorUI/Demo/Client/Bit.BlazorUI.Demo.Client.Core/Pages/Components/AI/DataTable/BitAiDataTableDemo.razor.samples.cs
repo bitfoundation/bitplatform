@@ -114,13 +114,23 @@ public static IBitAiTransport Structured() =>
     private readonly string example4CsharpCode = BenchmarksSampleCode;
 
     private readonly string example5RazorCode = """
+<BitAiDataTable Rows="releases" MaxRows="5" />
+""";
+    private readonly string example5CsharpCode = """"
+// Twelve releases, one row each.
+private readonly JsonElement releases = JsonDocument.Parse(
+    "[" + string.Join(",", Enumerable.Range(1, 12).Select(i =>
+        $$"""{ "version": "1.{{i}}.0", "released": "2026-{{i:00}}-01", "fixes": {{i * 3}} }""")) + "]").RootElement;
+"""";
+
+    private readonly string example6RazorCode = """
 <BitParams Parameters="dataTableParams">
     <BitAiDataTable Rows="models" />
 
     <BitAiDataTable Rows="models" Styles="@(new() { Cell = "font-style: italic" })" />
 </BitParams>
 """;
-    private readonly string example5CsharpCode = ModelsSampleCode + """
+    private readonly string example6CsharpCode = ModelsSampleCode + """
 
 private readonly BitAiDataTableParams[] dataTableParams =
 [
@@ -128,7 +138,7 @@ private readonly BitAiDataTableParams[] dataTableParams =
 ];
 """;
 
-    private readonly string example6RazorCode = """
+    private readonly string example7RazorCode = """
 <style>
     .custom-table {
         border: none;
@@ -151,16 +161,16 @@ private readonly BitAiDataTableParams[] dataTableParams =
     <BitAiDataTable Rows="models" />
 </div>
 """;
-    private readonly string example6CsharpCode = ModelsSampleCode;
+    private readonly string example7CsharpCode = ModelsSampleCode;
 
-    private readonly string example7RazorCode = """
+    private readonly string example8RazorCode = """
 <BitAiDataTable Dir="BitDir.Rtl" Rows="persianModels" />
 
 <div dir="rtl">
     <BitAiDataTable Rows="persianModels" />
 </div>
 """;
-    private readonly string example7CsharpCode = """"
+    private readonly string example8CsharpCode = """"
 private readonly JsonElement persianModels = JsonDocument.Parse("""
     [
       { "مدل": "دمو بزرگ", "پنجره زمینه": 200000, "قیمت": 15 },

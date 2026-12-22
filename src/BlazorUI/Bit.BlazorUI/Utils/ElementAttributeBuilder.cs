@@ -5,11 +5,15 @@ namespace Bit.BlazorUI;
 public class ElementStyleBuilder : ElementAttributeBuilder
 {
     protected override char Separator { get => ';'; }
+
+    private protected override void AddShared(BitComponentBase component, BitCssParts parts) => component.BuildSharedStyle(parts);
 }
 
 public class ElementClassBuilder : ElementAttributeBuilder
 {
     protected override char Separator { get => ' '; }
+
+    private protected override void AddShared(BitComponentBase component, BitCssParts parts) => component.BuildSharedClasses(parts);
 }
 
 public abstract class ElementAttributeBuilder
@@ -20,9 +24,13 @@ public abstract class ElementAttributeBuilder
 
     private bool _dirty = true;
     private string? _value;
-    // A registrar either returns its part or adds its parts through BitCssParts; both kinds share one list, so they run
-    // in the order they were registered.
-    private readonly List<Registrar> _registrars = new();
+    // What gives the parts, in the order it was registered: a function returning its part, one adding its parts through
+    // BitCssParts, or the component itself, for the parts every component shares. A component has two or three, kept right
+    // here, so its two builders need no list of them; only more than that makes one.
+    private object? _firstRegistrar;
+    private object? _secondRegistrar;
+    private object? _thirdRegistrar;
+    private List<object>? _moreRegistrars;
     // Actioned registrars are rarely used, so the list is created with the first one registered.
     private List<Func<Action<string?>, string?>>? _actionedRegistrars;
 
@@ -42,7 +50,7 @@ public abstract class ElementAttributeBuilder
 
     public ElementAttributeBuilder Register(Func<string?> registrar)
     {
-        _registrars.Add(new(registrar, null));
+        AddRegistrar(registrar);
         return this;
     }
 
@@ -50,9 +58,12 @@ public abstract class ElementAttributeBuilder
     // the final string however many parts the registrar has.
     internal ElementAttributeBuilder Register(BitCssPartsRegistrar registrar)
     {
-        _registrars.Add(new(null, registrar));
+        AddRegistrar(registrar);
         return this;
     }
+
+    // The parts every component shares, asked of the component itself at this place among the registrars.
+    internal void RegisterShared(BitComponentBase component) => AddRegistrar(component);
 
     public ElementAttributeBuilder Register(Func<Action<string?>, string?> actionedRegistrar)
     {
@@ -89,20 +100,13 @@ public abstract class ElementAttributeBuilder
             AddParts(parts, CollectionsMarshal.AsSpan(pushed));
         }
 
-        foreach (var registrar in _registrars)
+        Run(_firstRegistrar, parts);
+        Run(_secondRegistrar, parts);
+        Run(_thirdRegistrar, parts);
+
+        if (_moreRegistrars is not null)
         {
-            if (registrar.Value is { } value)
-            {
-                var part = value();
-                if (part.HasValue())
-                {
-                    parts.Add(part);
-                }
-            }
-            else
-            {
-                registrar.Parts!(new BitCssParts(parts));
-            }
+            foreach (var registrar in _moreRegistrars) Run(registrar, parts);
         }
 
         if (actionedResults is not null)
@@ -122,7 +126,40 @@ public abstract class ElementAttributeBuilder
         _sharedParts = parts;
     }
 
-    private readonly record struct Registrar(Func<string?>? Value, BitCssPartsRegistrar? Parts);
+    private void AddRegistrar(object registrar)
+    {
+        if (_firstRegistrar is null) _firstRegistrar = registrar;
+        else if (_secondRegistrar is null) _secondRegistrar = registrar;
+        else if (_thirdRegistrar is null) _thirdRegistrar = registrar;
+        else (_moreRegistrars ??= []).Add(registrar);
+    }
+
+    private void Run(object? registrar, List<string?> parts)
+    {
+        switch (registrar)
+        {
+            case null:
+                break;
+
+            case BitCssPartsRegistrar addParts:
+                addParts(new BitCssParts(parts));
+                break;
+
+            case BitComponentBase component:
+                AddShared(component, new BitCssParts(parts));
+                break;
+
+            default:
+                var part = ((Func<string?>)registrar)();
+                if (part.HasValue())
+                {
+                    parts.Add(part);
+                }
+                break;
+        }
+    }
+
+    private protected virtual void AddShared(BitComponentBase component, BitCssParts parts) { }
 
     private static void AddParts(List<string?> parts, ReadOnlySpan<string?> values)
     {

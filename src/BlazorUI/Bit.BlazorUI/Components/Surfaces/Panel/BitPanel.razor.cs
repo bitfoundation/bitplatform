@@ -47,6 +47,14 @@ public partial class BitPanel : BitComponentBase
     private MouseEventArgs? _dismissArgs;
     private DotNetObjectReference<BitPanel>? _dotnetObj;
     private DotNetObjectReference<BitPanel>? _swipesDotnetObj;
+    // Whether the panel has opened once, which is when it sets up what it needs for the rest of its life - the end of its
+    // transition reported, its Escapes guarded and its swipe registered (see OpenSurface): a panel that never opens needs
+    // none of it, as a closed panel is inert and hears nothing (J2 of docs/plans/Performance/03-js-interop-and-scripts.md).
+    private bool _prepared;
+    // Whether the end of the transition is reported. A panel whose consumer listens to OnTransitionEnd sets it up as it first
+    // renders, as every panel did: set up by the opening call, it would come a round trip after the render that starts the
+    // slide, which a slow link can take longer than the slide does, and the first OnTransitionEnd(true) would be lost.
+    private bool _transitionEndSet;
     // The id the Escape handling was set up under: the root is found by it, and it is torn down under the same id
     // even where the Id changed while it was up.
     private string? _escapeId;
@@ -755,8 +763,9 @@ public partial class BitPanel : BitComponentBase
 
         // The gesture is registered against the panel with the geometry it was set up with, and every input
         // of that geometry is a parameter that can change at runtime - the direction is even cascaded in - so
-        // it is registered again whenever any of them does.
-        if (GetSwipesKey() != _swipesKey)
+        // it is registered again whenever any of them does. A panel that has not opened yet registers it as it
+        // first opens, with the geometry it has then.
+        if (_prepared && GetSwipesKey() != _swipesKey)
         {
             await DisposeSwipes();
             await SetupSwipes();
@@ -817,13 +826,9 @@ public partial class BitPanel : BitComponentBase
     {
         await base.OnAfterRenderAsync(firstRender);
 
-        if (firstRender)
+        if (firstRender && OnTransitionEnd.HasDelegate && IsOpen is false)
         {
             await SetupTransitionEnd();
-
-            await SetupEscapeGuard();
-
-            await SetupSwipes();
         }
 
         await RegisterGrabberKeys();
@@ -853,31 +858,28 @@ public partial class BitPanel : BitComponentBase
         // consumer's callbacks are all dealt with once, in one place, and against a DOM that is up to date.
         if (IsOpen)
         {
-            // Remembered before anything else is done, so that what is stored is the element the focus was
-            // on when the panel opened rather than wherever it may have gone while the rest of this ran.
-            await StoreFocusOrigin();
+            var firstOpen = _prepared is false;
 
-            await LockScroll();
+            await OpenSurface();
 
-            await ForwardScroll();
-
-            await SetupFocusTrap();
-
-            // Reset before ToggleScroll: a panel that no longer toggles the scroll returns early from it and
-            // would else be left with a stale top-offset from a previous opening.
-            _offsetTop = 0;
-
-            await ToggleScroll(true);
+            // The swipe is the user's to make once the panel is in front of them, so its registration follows the call
+            // that opens the panel rather than delaying it; it lives in a script of its own (Swipes), which naming it in
+            // the open call would keep in every app that opens a surface.
+            if (firstOpen)
+            {
+                await SetupSwipes();
+            }
 
             // The top-offset only means anything to an absolutely positioned panel, so only that one is
-            // asked to render again for the style ToggleScroll may just have changed.
+            // asked to render again for the style the toggled scroll may just have changed - and its focus is placed
+            // after that render, as it was; any other panel's is placed in the call that opens it.
             if (AbsolutePosition)
             {
                 StyleBuilder.Reset();
                 StateHasChanged();
-            }
 
-            await FocusPanel();
+                await FocusPanel();
+            }
 
             await OnToggle.InvokeAsync(true);
 
@@ -885,15 +887,7 @@ public partial class BitPanel : BitComponentBase
         }
         else
         {
-            await DisposeFocusTrap();
-
-            await UnlockScroll();
-
-            await StopForwardScroll();
-
-            await ToggleScroll(false);
-
-            await RestoreFocusOrigin();
+            await CloseSurface();
 
             var args = _dismissArgs ?? new();
             _dismissArgs = null;
@@ -960,9 +954,17 @@ public partial class BitPanel : BitComponentBase
         StateHasChanged();
     }
 
+    // The keys are only heard while an Escape would do something: an open panel that it dismisses, or that reports it.
+    private bool ListensToKeyDown => IsOpen && Disabled is false && (NoDismissOnEscape is false || OnEscapeKeyDown.HasDelegate);
+
     private async Task HandleOnKeyDown(KeyboardEventArgs e)
     {
-        if (e.Key is not "Escape") return;
+        if (e.Key is not "Escape")
+        {
+            // Every key typed in the content of the panel gets here, and none of them changes the panel.
+            SkipEventRender();
+            return;
+        }
 
         // Taken before anything is awaited, and whether or not the panel goes on to act, so the answer that
         // was sent for this key is the one read and is gone before the next one's comes in.
@@ -982,8 +984,6 @@ public partial class BitPanel : BitComponentBase
         if (NoDismissOnEscape) return;
 
         await ClosePanel(BitPanelDismissReason.Escape);
-
-        StateHasChanged();
     }
 
     // The scroller the panel holds while it is open, as an element where one is to be had. A selector the
@@ -1046,7 +1046,10 @@ public partial class BitPanel : BitComponentBase
     // The snap points a bottom sheet reads: the positive ones of SnapPoints, on a panel at the bottom that is not full size.
     private List<double> _SnapPoints => EffectivePosition == BitPlacement.Bottom && FullSize is false && SnapPoints is { Count: > 0 }
                                             ? SnapPoints.Where(p => p > 0 && double.IsFinite(p)).ToList()
-                                            : [];
+                                            : _noSnapPoints;
+
+    // Shared by every panel that is not a bottom sheet, and never written to.
+    private static readonly List<double> _noSnapPoints = [];
 
     private bool _IsSnapping => _SnapPoints.Count > 0;
 
@@ -1252,7 +1255,19 @@ public partial class BitPanel : BitComponentBase
     // The geometry the swipe gesture was registered with, or null when there is no gesture to register.
     private string? GetSwipesKey()
     {
-        return NoSwipe ? null : $"{EffectivePosition}|{Dir}|{GetSwipeTrigger()}";
+        return NoSwipe ? null : $"{EffectivePosition}|{Dir}|{GetSwipeTrigger()}|{(int)GetSwipeReports()}";
+    }
+
+    // The steps of a swipe the script tells .NET of: only the ones a consumer listens to, since each is a round trip (a
+    // move a frame) that does nothing but forward. A handler bound or unbound later changes the key, which registers the
+    // swipe again with the new set.
+    private BitSwipeReports GetSwipeReports()
+    {
+        var reports = BitSwipeReports.None;
+        if (OnSwipeStart.HasDelegate) reports |= BitSwipeReports.Start;
+        if (OnSwipeMove.HasDelegate) reports |= BitSwipeReports.Move;
+        if (OnSwipeEnd.HasDelegate) reports |= BitSwipeReports.End;
+        return reports;
     }
 
     // A trigger outside of the range it can mean - a fraction of the size of the panel, so greater than zero
@@ -1297,7 +1312,8 @@ public partial class BitPanel : BitComponentBase
                 isRtl: ExplicitRtl,
                 orientationLock: position.ToSwipeOrientation(),
                 dotnetObj: _swipesDotnetObj,
-                isResponsive: false);
+                isResponsive: false,
+                reports: GetSwipeReports());
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1324,27 +1340,129 @@ public partial class BitPanel : BitComponentBase
         dotnetObj?.Dispose();
     }
 
-    private async Task SetupTransitionEnd()
+    // The steps of opening, taken in one call (Utils.openSurface; J2 of docs/plans/Performance/03-js-interop-and-scripts.md)
+    // where each was a round trip of its own: the focus remembered first - the element it was on when the panel opened
+    // rather than wherever it may have gone while the rest ran - the focus trapped, the page held or its gestures
+    // forwarded, the overflow of the scroller taken, the content focused. Each is decided as its helper decides it
+    // (StoreFocusOrigin, SetupFocusTrap, LockScroll, ForwardScroll, ToggleScroll, FocusPanel) and recorded as taken
+    // before the call, so the close takes back exactly what it does.
+    private async Task OpenSurface()
     {
-        if (IsDisposed) return;
+        // Reset first: a panel that no longer toggles the scroll would else be left with a stale top-offset from a
+        // previous opening.
+        _offsetTop = 0;
+        _scrollToggledOnOpen = false;
 
-        _dotnetObj = DotNetObjectReference.Create(this);
+        if (IsDisposed || IsRendered is false) return;
+
+        var storeFocus = (NoAutoFocus || NoRestoreFocus) is false;
+
+        var trapFocus = ShouldTrapFocus && _focusTrapped is false;
+        if (trapFocus) _focusTrapped = true;
+
+        var element = ScrollerElementTarget;
+        object? scroller = element.HasValue ? element.Value : ScrollerSelector;
+
+        var lockScroll = ShouldLockScroll && _scrollLocked is false;
+        if (lockScroll)
+        {
+            _scrollLocked = true;
+            // What the scrollbar was taken from, so that it is given back to the same element even when the
+            // parameters have changed in the meantime.
+            _lockedScrollerSelector = ScrollerSelector;
+            _lockedScrollerElement = element;
+        }
+
+        var forwardScroll = ShouldForwardScroll && _scrollForwarded is false;
+        if (forwardScroll)
+        {
+            _scrollForwarded = true;
+            _forwardedScrollerSelector = ScrollerSelector;
+            _forwardedScrollerElement = element;
+        }
+
+        // The decision is taken at open time; the close reuses it instead of re-reading AutoToggleScroll, which may have
+        // changed since. The panel has always let the scroller shift by the width of the scrollbar it takes away, so the
+        // room is not given back as padding.
+        _scrollToggledOnOpen = AutoToggleScroll;
+        object? overflowScroller = element.HasValue ? element.Value : (ScrollerSelector ?? "body");
+
+        // A panel that reports itself as a modal dialog has to hold the focus to trap it: leaving it outside would let
+        // the very first Tab out of the panel, since the trap only ever sees the keys pressed inside.
+        var focusPanel = NoAutoFocus is false && AbsolutePosition is false;
+
+        // The first opening sets up, in the same call, what the panel keeps for the rest of its life: the end of its
+        // transition reported (where a closed panel's content goes back out, and OnTransitionEnd is raised) and its
+        // Escapes guarded - set up before the focus moves in, so the first press inside finds the guard. The guard is
+        // set up under the id the root has then, and torn down under the same one.
+        var prepare = _prepared is false;
+        if (prepare)
+        {
+            _prepared = true;
+            _dotnetObj ??= DotNetObjectReference.Create(this);
+            _escapeId = _Id;
+        }
+
+        var setupTransitionEnd = _transitionEndSet is false;
+        _transitionEndSet = true;
 
         try
         {
-            await _js.BitUtilsSetupTransitionEnd(_ContainerId, _dotnetObj);
+            _offsetTop = await _js.BitUtilsOpenSurface(_ContainerId, null, prepare || setupTransitionEnd ? _dotnetObj : null, false, storeFocus, _ContainerId,
+                                                       trapFocus ? _Id : null, lockScroll, scroller, forwardScroll ? _Id : null, scroller,
+                                                       _scrollToggledOnOpen, overflowScroller, focusPanel,
+                                                       transitionEndId: setupTransitionEnd ? _ContainerId : null,
+                                                       escapeGuardId: prepare ? _escapeId : null);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
 
-    private async Task SetupEscapeGuard()
+    // What the opening took, taken back in one call (Utils.closeSurface), each step decided as its helper decides it
+    // (DisposeFocusTrap, UnlockScroll, StopForwardScroll, ToggleScroll, RestoreFocusOrigin) and given up whether or not
+    // the call goes through, so a panel can never end up holding what it has already let go of. The hold the toggled
+    // scroll took is registered under the key, against the scroller it was taken on, so releasing the key hands back
+    // that scroller even if ScrollerElement / ScrollerSelector changed since the panel was opened.
+    private async Task CloseSurface()
     {
-        if (IsDisposed || _dotnetObj is null) return;
+        var disposeTrap = _focusTrapped;
+        _focusTrapped = false;
+
+        var unlockScroll = _scrollLocked;
+        _scrollLocked = false;
+        _lockedScrollerSelector = null;
+        _lockedScrollerElement = null;
+
+        var stopForward = _scrollForwarded;
+        _scrollForwarded = false;
+        _forwardedScrollerSelector = null;
+        _forwardedScrollerElement = null;
+
+        var giveOverflowBack = _scrollToggledOnOpen;
+        _scrollToggledOnOpen = false;
+
+        // The container is the scope of the restore: a focus still inside the panel as it slides out - inert already -
+        // is as lost as one dropped on the body.
+        var restoreFocus = (NoAutoFocus || NoRestoreFocus || IsDisposed) is false;
+
+        if ((disposeTrap || unlockScroll || stopForward || giveOverflowBack || restoreFocus) is false) return;
 
         try
         {
-            _escapeId = _Id;
-            await _js.BitUtilsSetupEscapeGuard(_escapeId, _dotnetObj);
+            await _js.BitUtilsCloseSurface(_ContainerId, null, false, disposeTrap, unlockScroll, stopForward, giveOverflowBack, restoreFocus, _ContainerId);
+        }
+        catch (JSDisconnectedException) { } // we can ignore this exception here
+    }
+
+    private async Task SetupTransitionEnd()
+    {
+        if (IsDisposed || _transitionEndSet) return;
+
+        _transitionEndSet = true;
+        _dotnetObj ??= DotNetObjectReference.Create(this);
+
+        try
+        {
+            await _js.BitUtilsSetupTransitionEnd(_ContainerId, _dotnetObj);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1560,11 +1678,18 @@ public partial class BitPanel : BitComponentBase
 
         await DisposeSwipes();
 
+        // A panel that never opened set neither up (but a listened-to transition end, see _transitionEndSet).
         try
         {
-            await _js.BitUtilsDisposeTransitionEnd(_ContainerId);
+            if (_transitionEndSet)
+            {
+                await _js.BitUtilsDisposeTransitionEnd(_ContainerId);
+            }
 
-            await _js.BitUtilsDisposeEscapeGuard(_escapeId ?? _Id);
+            if (_prepared)
+            {
+                await _js.BitUtilsDisposeEscapeGuard(_escapeId ?? _Id);
+            }
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
 

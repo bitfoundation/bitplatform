@@ -51,6 +51,9 @@ public partial class BitTimeZonePicker<TValue> : BitInputBase<TValue>
     // keyboard is on and the type-ahead that moves it.
     private readonly BitTimeZoneList _list = new();
 
+    // How many times the page gave the field its parameters, any of which the rows of the list may show.
+    private int _parametersVersion;
+
     private string _LabelId => field ??= $"BitTimeZonePicker-{UniqueId}-label";
     private string _ErrorId => field ??= $"BitTimeZonePicker-{UniqueId}-error";
     private string _FieldId => field ??= $"BitTimeZonePicker-{UniqueId}-field";
@@ -553,6 +556,8 @@ public partial class BitTimeZonePicker<TValue> : BitInputBase<TValue>
 
         CascadingParameters?.UpdateParameters(this);
 
+        _parametersVersion++;
+
 
         _list.Update(TimeZones, PreferredTimeZones, ReferenceDate);
 
@@ -566,6 +571,8 @@ public partial class BitTimeZonePicker<TValue> : BitInputBase<TValue>
         // The cascade is read first, so that the time zone list and the classes below are computed from the parameters
         // the field ends up with rather than from the ones it was written with.
         CascadingParameters?.UpdateParameters(this);
+
+        _parametersVersion++;
 
         // The list is read on every render while the callout is open, so it is only built again when its source
         // actually changes, or when the hour its offsets were computed in has passed.
@@ -737,6 +744,30 @@ public partial class BitTimeZonePicker<TValue> : BitInputBase<TValue>
     // the field can be used again.
     private bool IsCalloutShown => IsOpen && CanOpen;
 
+    // The offsets the rows show are brought up to date as the list is opened, which is a new version of the list.
+    //
+    // The list is drawn again only when something it shows changed - what a search leaves, the active and the selected
+    // row, or anything the page set - and of its rows only those that did: the whole list is a few hundred of them, and
+    // the field renders with every key pressed in it.
+    private RenderFragment ListContent()
+        => BitItemGate.Render(new ListState(_list.View, _list.ActiveIndex, GetSelectedZone(), _parametersVersion + _list.Version), ListFragment);
+
+    private RenderFragment RowsFragment(ListState list) => builder =>
+    {
+        RenderFragment<RowState> content = RowFragment;
+
+        for (var i = 0; i < list.View.Count; i++)
+        {
+            var item = list.View[i];
+
+            BitItemGate.Open(builder, item.Id, new RowState(item, i, IsSelected(item), i == list.ActiveIndex, _list.IsLastPreferred(i), list.Version), content);
+        }
+    };
+
+    private readonly record struct ListState(List<BitTimeZone> View, int ActiveIndex, BitTimeZone? Selected, int Version);
+
+    private readonly record struct RowState(BitTimeZone Item, int Index, bool Selected, bool Active, bool LastPreferred, int Version);
+
     private bool IsSelected(BitTimeZone zone) => ReferenceEquals(zone, GetSelectedZone());
 
     private bool HasLabel => Label.HasValue() || LabelTemplate is not null;
@@ -780,14 +811,10 @@ public partial class BitTimeZonePicker<TValue> : BitInputBase<TValue>
         {
             if (HasErrorLine is false && HasDescription is false) return GetSplattedInputAttribute("aria-describedby");
 
-            var ids = string.Join(' ', new[]
-            {
+            return JoinTokenLists(
                 GetSplattedInputAttribute("aria-describedby"),
                 HasErrorLine ? _ErrorId : null,
-                HasDescription ? _DescriptionId : null
-            }.Where(id => id.HasValue()));
-
-            return ids.HasValue() ? ids : null;
+                HasDescription ? _DescriptionId : null);
         }
     }
 

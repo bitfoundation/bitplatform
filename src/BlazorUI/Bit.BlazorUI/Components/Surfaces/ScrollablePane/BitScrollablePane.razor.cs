@@ -1068,43 +1068,43 @@ public partial class BitScrollablePane : BitComponentBase
 
     protected override void RegisterCssStyles()
     {
+        // The overflow declarations come first in the style attribute.
+        StyleBuilder.Register(BuildOverflowStyle);
         StyleBuilder.Register(BuildCssStyle);
+    }
 
-        // Every overflow declaration is pushed from one registrar so that they land in the style attribute
-        // in the order they are written here, which is the order they override one another in: the axes a
-        // Horizontal pane picks first, then whatever the three overflow parameters say about either axis,
-        // and NoScroll over all of it. Both axes are always spelled out as longhands rather than folded
-        // into the shorthand, since the shorthand would also reset the axis it was not asked about.
-        StyleBuilder.Register(register =>
+    // Every overflow declaration is added by one registrar so that they land in the style attribute
+    // in the order they are written here, which is the order they override one another in: the axes a
+    // Horizontal pane picks first, then whatever the three overflow parameters say about either axis,
+    // and NoScroll over all of it. Both axes are always spelled out as longhands rather than folded
+    // into the shorthand, since the shorthand would also reset the axis it was not asked about.
+    private void BuildOverflowStyle(BitCssParts parts)
+    {
+        if (Horizontal)
         {
-            if (Horizontal)
-            {
-                register("overflow-x:auto");
-                register("overflow-y:hidden");
-            }
+            parts.Add("overflow-x:auto");
+            parts.Add("overflow-y:hidden");
+        }
 
-            if (Overflow.HasValue)
-            {
-                register($"overflow:{_OverflowMap[Overflow.Value]}");
-            }
+        if (Overflow.HasValue)
+        {
+            parts.Add($"overflow:{_OverflowMap[Overflow.Value]}");
+        }
 
-            if (OverflowX.HasValue)
-            {
-                register($"overflow-x:{_OverflowMap[OverflowX.Value]}");
-            }
+        if (OverflowX.HasValue)
+        {
+            parts.Add($"overflow-x:{_OverflowMap[OverflowX.Value]}");
+        }
 
-            if (OverflowY.HasValue)
-            {
-                register($"overflow-y:{_OverflowMap[OverflowY.Value]}");
-            }
+        if (OverflowY.HasValue)
+        {
+            parts.Add($"overflow-y:{_OverflowMap[OverflowY.Value]}");
+        }
 
-            if (NoScroll)
-            {
-                register("overflow:hidden");
-            }
-
-            return string.Empty;
-        });
+        if (NoScroll)
+        {
+            parts.Add("overflow:hidden");
+        }
     }
 
     private void BuildCssStyle(BitCssParts parts)

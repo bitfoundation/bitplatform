@@ -56,7 +56,7 @@ public sealed partial class BitItemPropertyReadersContractTests
 
         foreach (var file in roots.SelectMany(r => Directory.EnumerateFiles(r, "*.cs", SearchOption.AllDirectories)))
         {
-            if (file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") || file.EndsWith("ObjectExtensions.cs")) continue;
+            if (file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") || file.EndsWith("ObjectExtensions.cs") || file.EndsWith("BitNameSelectorPair.cs")) continue;
 
             var source = File.ReadAllText(file);
             if (ReadsByName().IsMatch(source) is false) continue;
@@ -81,7 +81,9 @@ public sealed partial class BitItemPropertyReadersContractTests
         return annotation is not null && annotation.MemberTypes.HasFlag(DynamicallyAccessedMemberTypes.PublicProperties);
     }
 
-    [GeneratedRegex(@"\b(GetValueFromProperty|SetValueToProperty)\b|BitDataGridPropertyAccessor<TItem>\.For\(")]
+    // A read by name: the helpers of ObjectExtensions, the GetValue of a NameSelectors pair (which reads through them, with a
+    // typed getter made off the same property), or a DataGrid column's accessor.
+    [GeneratedRegex(@"\b(GetValueFromProperty|SetValueToProperty)\b|(?:\bNameSelectors\??\.\w+|\bselector)\.GetValue\(|BitDataGridPropertyAccessor<TItem>\.For\(")]
     private static partial Regex ReadsByName();
 
     // "class Name<A, B>" with any attributes on the parameters; the names are what is counted.

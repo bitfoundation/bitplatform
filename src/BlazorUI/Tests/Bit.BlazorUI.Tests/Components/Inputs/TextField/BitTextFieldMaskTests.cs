@@ -83,6 +83,30 @@ public class BitTextFieldMaskTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitTextFieldShouldShowEveryNewValueLaidOut()
+    {
+        var component = RenderMasked("##/##/####", value: "12312025");
+
+        component.Render(parameters => parameters.Add(p => p.Value, "01022026"));
+        Assert.AreEqual("01/02/2026", component.Find(".bit-tfl-inp").GetAttribute("value"));
+
+        component.Render(parameters => parameters.Add(p => p.Value, "12312025"));
+        Assert.AreEqual("12/31/2025", component.Find(".bit-tfl-inp").GetAttribute("value"));
+    }
+
+    [TestMethod]
+    public void BitTextFieldShouldLayTheSameValueOutAgainWhenTheMaskChanges()
+    {
+        var component = RenderMasked("##/##/####", value: "12312025");
+
+        component.Render(parameters => parameters.Add(p => p.Mask, "####-##-##"));
+        Assert.AreEqual("1231-20-25", component.Find(".bit-tfl-inp").GetAttribute("value"));
+
+        component.Render(parameters => parameters.Add(p => p.Mask, (string?)null));
+        Assert.AreEqual("12312025", component.Find(".bit-tfl-inp").GetAttribute("value"), "with no mask the value is shown as it is");
+    }
+
+    [TestMethod]
     public void BitTextFieldShouldLayOutTheTextItCommitsOnChange()
     {
         var component = RenderMasked("(###) ###-####", immediate: false);

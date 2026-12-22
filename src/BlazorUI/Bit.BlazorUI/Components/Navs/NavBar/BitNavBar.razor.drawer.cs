@@ -17,6 +17,11 @@ public partial class BitNavBar<TItem>
     private bool _drawerTakenAway;
     // Whether the browser has been asked to report the screen (see SyncScreenListener).
     private bool _screenListened;
+    // What the listener was last set up with (see SyncScreenListener).
+    private string? _screenListenedId;
+    private BitTheme? _screenListenedTheme;
+    private BitScreenQuery _screenListenedQuery;
+    private Dictionary<string, string>? _screenListenedBreakpoints;
     private bool _scrollLocked;
     private bool _focusTrapped;
     private bool _focusTaken;
@@ -172,21 +177,30 @@ public partial class BitNavBar<TItem>
         ClassBuilder.Reset();
     }
 
-    // Asks the browser to report the screen the navbar renders on, on every render: the query is built from the live
-    // breakpoints, and the script keeps its listener while the query it resolves to is the same one. A drawer taken
-    // away stops listening.
+    // Asks the browser to report the screen the navbar renders on, again only for another query, id, cascaded theme or
+    // breakpoints (compared by value, so a theme re-valued in place counts): the script itself follows the breakpoints
+    // the page changes (see BitMediaQuery). A drawer taken away stops listening.
     private async Task SyncScreenListener()
     {
         if (IsDisposed) return;
 
         if (DrawerBreakpoint is { } query)
         {
+            var breakpoints = BitMediaQuery.ToScriptBreakpoints(CascadingTheme);
+
+            if (_screenListened && _screenListenedQuery == query && _screenListenedId == _DrawerId &&
+                ReferenceEquals(_screenListenedTheme, CascadingTheme) && BitMediaQuery.SameBreakpoints(_screenListenedBreakpoints, breakpoints)) return;
+
             _screenDotnetObj ??= DotNetObjectReference.Create(this);
             _screenListened = true;
+            _screenListenedId = _DrawerId;
+            _screenListenedQuery = query;
+            _screenListenedTheme = CascadingTheme;
+            _screenListenedBreakpoints = breakpoints;
 
             try
             {
-                await _js.BitMediaQuerySetup(_DrawerId!, null, null, query.ToString(), BitMediaQuery.ToScriptBreakpoints(CascadingTheme), _screenDotnetObj);
+                await _js.BitMediaQuerySetup(_DrawerId!, null, null, query.ToString(), breakpoints, _screenDotnetObj);
             }
             catch (JSDisconnectedException)
             {

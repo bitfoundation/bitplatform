@@ -420,7 +420,11 @@ public partial class BitDropMenu : BitComponentBase
     /// </summary>
     public async Task Open()
     {
+        var wasOpen = IsOpen;
+
         await OpenCallout();
+
+        if (IsOpen == wasOpen) return;
 
         await InvokeAsync(StateHasChanged);
     }
@@ -432,10 +436,9 @@ public partial class BitDropMenu : BitComponentBase
     {
         // A drop menu that is already closed has nothing to close, and going through with it would reach
         // the JS side to reposition a callout that is not shown.
-        if (IsOpen)
-        {
-            await CloseCallout();
-        }
+        if (IsOpen is false) return;
+
+        await CloseCallout();
 
         await InvokeAsync(StateHasChanged);
     }
@@ -766,7 +769,6 @@ public partial class BitDropMenu : BitComponentBase
             if (e.Key is "Tab" && _owner is BitDropMenuCalloutOwner.Pointer) return;
 
             await CloseCallout();
-            StateHasChanged();
         }
         else if (e.Key is "Enter" or " " or "Spacebar")
         {
@@ -796,7 +798,6 @@ public partial class BitDropMenu : BitComponentBase
             }
 
             await OpenCallout(focusCallout: true);
-            StateHasChanged();
         }
     }
 
@@ -805,15 +806,17 @@ public partial class BitDropMenu : BitComponentBase
         if (AutoClose is false || Disabled || IsOpen is false) return;
 
         await CloseCallout();
-
-        // The close runs on the callout's own event, which does not re-render the button, so refresh
-        // the open-state classes and aria-expanded here.
-        StateHasChanged();
     }
 
+    // The two hover handlers change what is on screen only by opening or closing the callout, so the renders around the
+    // wait for the delay are skipped, and an open or a close costs the one that follows it.
     private async Task HandleOnMouseEnter()
     {
-        if (HoverDriven is false) return;
+        if (HoverDriven is false)
+        {
+            SkipEventRender();
+            return;
+        }
 
         _hoverInside = true;
 
@@ -821,18 +824,30 @@ public partial class BitDropMenu : BitComponentBase
         // button scheduled, and coming back to the button cancels the close leaving the callout scheduled.
         CancelHover();
 
-        if (Disabled || Loading || IsOpen) return;
+        if (Disabled || Loading || IsOpen)
+        {
+            SkipEventRender();
+            return;
+        }
 
-        if (await DelayHover(HoverOpenDelay) is false) return;
+        if (HoverOpenDelay > 0) SkipEventRender();
+
+        if (await DelayHover(HoverOpenDelay) is false)
+        {
+            SkipEventRender();
+            return;
+        }
 
         await OpenCallout(byHover: true);
-
-        StateHasChanged();
     }
 
     private async Task HandleOnMouseLeave()
     {
-        if (HoverDriven is false) return;
+        if (HoverDriven is false)
+        {
+            SkipEventRender();
+            return;
+        }
 
         _hoverInside = false;
 
@@ -840,16 +855,22 @@ public partial class BitDropMenu : BitComponentBase
 
         // A callout the keyboard is in is the keyboard's to close: the pointer only drifting off the button must
         // not take it away from under the focus.
-        if (Disabled || IsOpen is false || _owner is BitDropMenuCalloutOwner.Keyboard) return;
+        if (Disabled || IsOpen is false || _owner is BitDropMenuCalloutOwner.Keyboard)
+        {
+            SkipEventRender();
+            return;
+        }
 
-        if (await DelayHover(HoverCloseDelay) is false) return;
+        if (HoverCloseDelay > 0) SkipEventRender();
 
         // The pointer came back before the delay was up, onto the button or into the callout.
-        if (_hoverInside) return;
+        if (await DelayHover(HoverCloseDelay) is false || _hoverInside)
+        {
+            SkipEventRender();
+            return;
+        }
 
         await CloseCallout();
-
-        StateHasChanged();
     }
 
     private async Task OpenCallout(bool focusCallout = false, bool byHover = false)

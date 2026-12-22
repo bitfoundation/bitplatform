@@ -1276,9 +1276,9 @@ public partial class BitImage : BitComponentBase
         }
 
         Set(attributes, "title", Title);
-        Set(attributes, "loading", Loading?.ToString().ToLowerInvariant());
-        Set(attributes, "decoding", Decoding?.ToString().ToLowerInvariant());
-        Set(attributes, "fetchpriority", FetchPriority?.ToString().ToLowerInvariant());
+        Set(attributes, "loading", Loading.ToHtmlValue());
+        Set(attributes, "decoding", Decoding.ToHtmlValue());
+        Set(attributes, "fetchpriority", FetchPriority.ToHtmlValue());
         Set(attributes, "crossorigin", CrossOrigin switch
         {
             BitImageCrossOrigin.Anonymous => "anonymous",

@@ -53,7 +53,7 @@ internal static class BitCascadeExtensions
                                                       Action<TComponent, T> set)
         where TComponent : BitComponentBase
     {
-        if (component.MayTakeFromCascade(name) is false) return MergeWithCascade(component, name, value, get, set);
+        if (component.MayTakeFromCascade(name, out var parameter) is false) return MergeWithCascade(component, name, parameter, value, get, set);
 
         var current = get(component);
 
@@ -71,7 +71,7 @@ internal static class BitCascadeExtensions
         // default - can leave the parameter exactly where it was, which is no change either.
         if (mayHaveChangedInPlace is false && AreSame(current, get(component))) return false;
 
-        component.OnTakenFromCascade(name);
+        component.OnTakenFromCascade(parameter);
 
         return true;
     }
@@ -107,7 +107,7 @@ internal static class BitCascadeExtensions
 
     // A value, a string or a delegate is never a class-style object, so a parameter holding one that the markup set
     // is left as it is before anything is asked about it, and never boxed to be asked.
-    private static bool MergeWithCascade<TComponent, T>(TComponent component, string name, T value, Func<TComponent, T> get, Action<TComponent, T> set)
+    private static bool MergeWithCascade<TComponent, T>(TComponent component, string name, BitCascadeMap.BitCascadeParameter? parameter, T value, Func<TComponent, T> get, Action<TComponent, T> set)
         where TComponent : BitComponentBase
     {
         if (IsImmutable(value)) return false;
@@ -116,7 +116,7 @@ internal static class BitCascadeExtensions
 
         set(component, merged);
 
-        component.OnTakenFromCascade(name);
+        component.OnTakenFromCascade(parameter);
 
         return true;
     }

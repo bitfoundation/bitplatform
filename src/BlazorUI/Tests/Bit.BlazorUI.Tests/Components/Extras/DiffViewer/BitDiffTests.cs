@@ -386,6 +386,37 @@ public sealed class BitDiffTests
         Assert.IsTrue(full.AddedLines + full.RemovedLines < capped.AddedLines + capped.RemovedLines);
     }
 
+    // X6.6.1 of docs/plans/Performance/05-extras.md.
+    [TestMethod]
+    public void TheWordsOfAllTheChanges_ShareOneBudget()
+    {
+        // Forty changes, each a line whose words are shuffled into another order around the ones that stay.
+        var random = new Random(57);
+        string Line(int i, bool shuffled)
+        {
+            var words = Enumerable.Range(0, 60).Select(w => $"w{i}x{w}").ToArray();
+            if (shuffled) for (var k = 0; k < 12; k++) { var a = random.Next(60); var b = random.Next(60); (words[a], words[b]) = (words[b], words[a]); }
+            return string.Join(' ', words);
+        }
+        var original = string.Join("\n", Enumerable.Range(0, 40).SelectMany(i => new[] { $"same {i}", Line(i, false) }));
+        var modified = string.Join("\n", Enumerable.Range(0, 40).SelectMany(i => new[] { $"same {i}", Line(i, true) }));
+        static int WithWords(BitDiffResult result) => result.Changes.Count(c => c.OriginalWordRanges.Count > 0 && c.ModifiedWordRanges.Count > 0);
+
+        var full = BitDiff.Compare(original, modified);
+        Assert.AreEqual(40, full.Changes.Count);
+        Assert.AreEqual(40, WithWords(full), "The default leaves every change its words.");
+        Assert.AreEqual(40, WithWords(BitDiff.Compare(original, modified, new() { MaxCost = 0 })), "No limit.");
+
+        // Enough for any one of them, and for the lines, but not for all: the first ones have their words, the last none.
+        var capped = BitDiff.Compare(original, modified, new() { MaxCost = 20_000 });
+        Assert.IsFalse(capped.Approximate);
+        Assert.AreEqual(40, capped.Changes.Count);
+        Assert.IsTrue(WithWords(capped) is > 0 and < 40, $"{WithWords(capped)} changes have their words");
+        Assert.IsNotEmpty(capped.Changes[0].OriginalWordRanges);
+        Assert.IsEmpty(capped.Changes[^1].OriginalWordRanges);
+        AssertValid(original, modified, new(), capped);
+    }
+
     [TestMethod]
     public void ACanceledComparison_Stops()
     {

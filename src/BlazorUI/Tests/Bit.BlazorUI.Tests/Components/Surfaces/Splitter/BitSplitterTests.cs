@@ -706,6 +706,9 @@ public class BitSplitterTests : BunitTestContext
 
         await component.InvokeAsync(() => component.Instance.SetPercent(40));
         await component.InvokeAsync(() => component.Instance.HandleResizeStart(40));
+
+        // The script put the class on as the drag began, so the start renders nothing; a render during it keeps the class.
+        component.Render();
         Assert.IsTrue(component.Find(".bit-spl").ClassList.Contains("bit-spl-drg"));
 
         await component.InvokeAsync(() => component.Instance.HandleResizeCancel(40));
@@ -895,6 +898,9 @@ public class BitSplitterTests : BunitTestContext
         var component = RenderComponent<BitSplitter>();
 
         await component.InvokeAsync(() => component.Instance.HandleResizeStart(10));
+
+        // The script put the class on as the drag began, so the start renders nothing; a render during it keeps the class.
+        component.Render();
         Assert.IsTrue(component.Find(".bit-spl").ClassList.Contains("bit-spl-drg"));
 
         await component.InvokeAsync(() => component.Instance.HandleResizeEnd(30, false));

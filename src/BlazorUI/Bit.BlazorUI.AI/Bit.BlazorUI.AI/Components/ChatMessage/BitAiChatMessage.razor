@@ -2,6 +2,8 @@
 @inherits BitAiComponentBase
 
 @{
+    JoinFrame();
+    NoteRenderInputs();
     _awaitingDecision = IsAwaitingDecision();
     _generating = Session is { IsGenerating: true };
 
@@ -15,7 +17,7 @@
    tool call, whose question a busy message would keep from being announced (_awaitingDecision). Its identifier and its
    role are written as data, so an app can find one message, or style the messages of a role of its own. *@
 <article @ref="RootElement"
-         @attributes="HtmlAttributes"
+         @attributes="SplattedHtmlAttributes"
          id="@_RootId"
          style="@StyleBuilder.Value"
          class="@ClassBuilder.Value"

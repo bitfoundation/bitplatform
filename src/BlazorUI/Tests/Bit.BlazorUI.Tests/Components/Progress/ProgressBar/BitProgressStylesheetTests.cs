@@ -147,13 +147,23 @@ public class BitProgressStylesheetTests
     }
 
     [TestMethod]
-    public void BitProgressHorizontalSweepShouldMoveAlongTheLogicalAxisOnly()
+    public void BitProgressHorizontalSweepShouldMoveByTranslateAndBeMirroredRightToLeft()
     {
-        var keyframes = SourceFiles.GetScssBlock(ReadStylesheet(), "@keyframes bit-prb-animation {");
+        var stylesheet = ReadStylesheet();
+        var keyframes = SourceFiles.GetScssBlock(stylesheet, "@keyframes bit-prb-animation {");
+        var mirrored = SourceFiles.GetScssBlock(stylesheet, "@keyframes bit-prb-rtl-animation {");
 
-        // A translateX is physical: in a right-to-left bar it would push the sweep off the edge it enters from.
-        StringAssert.Contains(keyframes, "inset-inline-start");
-        Assert.IsFalse(keyframes.Contains("translate"), "The horizontal sweep is moved by a physical transform.");
+        // An inset is laid out on every frame; a translate is the compositor's alone. A translate is physical, so a
+        // right-to-left bar runs the same travel mirrored, which CssAnimationsE2ETests reads in a browser.
+        Assert.IsFalse(keyframes.Contains("inset"), "The sweep is moved by a translate, not an inset.");
+        StringAssert.Contains(keyframes, "translate: -203% 0;");
+        StringAssert.Contains(keyframes, "translate: 303% 0;");
+        StringAssert.Contains(mirrored, "translate: 203% 0;");
+        StringAssert.Contains(mirrored, "translate: -303% 0;");
+
+        // Never on a vertical bar, which does not mirror, nor on a disabled one, which does not sweep.
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n.bit-prb:is(.bit-rtl, :dir(rtl)):not(.bit-prb-ver, .bit-dis) > .bit-prb-bcn > .bit-prb-ind {"),
+                              "animation-name: bit-prb-rtl-animation;");
     }
 
     [TestMethod]

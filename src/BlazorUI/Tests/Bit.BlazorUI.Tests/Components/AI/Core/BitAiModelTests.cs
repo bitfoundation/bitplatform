@@ -127,6 +127,31 @@ public class BitAiModelTests
         Assert.AreEqual(0, updates);
     }
 
+    // A8: a provider may report the same usage with every chunk; a merge that changes nothing raises nothing.
+    [TestMethod]
+    public void AMetadataMergeThatChangesNothingRaisesNothing()
+    {
+        var message = new BitAiMessage(BitAiRole.Assistant);
+        message.MergeMetadata(new BitAiGenerationMetadata { ModelId = "m1", Usage = new BitAiTokenUsage { OutputTokens = 4 } });
+
+        var changes = 0;
+        message.Changed += _ => changes++;
+        var version = message.Version;
+
+        message.MergeMetadata(new BitAiGenerationMetadata { Usage = new BitAiTokenUsage { OutputTokens = 4 } });
+        message.MergeMetadata(new BitAiGenerationMetadata { ModelId = "m1" });
+        message.MergeMetadata(new BitAiGenerationMetadata());
+
+        Assert.AreEqual(0, changes);
+        Assert.AreEqual(version, message.Version);
+
+        message.MergeMetadata(new BitAiGenerationMetadata { Usage = new BitAiTokenUsage { OutputTokens = 5 } });
+
+        Assert.AreEqual(1, changes);
+        Assert.AreEqual(5, message.Metadata!.Usage.OutputTokens);
+        Assert.AreEqual("m1", message.Metadata.ModelId);
+    }
+
     [TestMethod]
     public void TotalUsageSumsEveryAssistantMessage()
     {

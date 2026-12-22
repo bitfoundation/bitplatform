@@ -8,6 +8,9 @@
         // gives for free: a url that is visited again is re-inserted at the end by touch().
         private static STORE_MAX = 100;
 
+        // How long, in milliseconds, a change of the positions waits for the next ones before all are written.
+        private static WRITE_DELAY = 200;
+
         public static PreScroll: number = 0;
 
         // The key the scrolling of the page on screen is stored under: its url, or in the History mode its url
@@ -26,7 +29,7 @@
         // synchronous session storage write, so the position is only ever written once per animation frame
         // - and the final position of a gesture is caught by the flush listeners below, which run even
         // when the page is being torn down before that frame ever arrives.
-        private static _frame = 0;
+        private static _writeTimer = 0;
         private static _dirty = false;
 
         private static _flushBound = false;
@@ -158,7 +161,7 @@
             }
 
             AppShell._scrolls = {};
-            AppShell.cancelFrame();
+            AppShell.cancelWrite();
             AppShell._dirty = false;
 
             try {
@@ -341,26 +344,27 @@
         private static schedule() {
             AppShell._dirty = true;
 
-            if (AppShell._frame) return;
+            if (AppShell._writeTimer) return;
 
-            AppShell._frame = requestAnimationFrame(() => {
-                AppShell._frame = 0;
+            // Storage is written synchronously, so a write per frame of a scroll would be a cost in every one of them.
+            AppShell._writeTimer = setTimeout(() => {
+                AppShell._writeTimer = 0;
                 AppShell.write();
-            });
+            }, AppShell.WRITE_DELAY);
         }
 
-        // Writes whatever is pending right now, for the moments there is no next frame to wait for: the
+        // Writes whatever is pending right now, for the moments there is no later to wait for: the
         // page being hidden, the tab being closed, the navigation that is about to re-render the shell.
         private static flush() {
-            AppShell.cancelFrame();
+            AppShell.cancelWrite();
             AppShell.write();
         }
 
-        private static cancelFrame() {
-            if (AppShell._frame === 0) return;
+        private static cancelWrite() {
+            if (AppShell._writeTimer === 0) return;
 
-            cancelAnimationFrame(AppShell._frame);
-            AppShell._frame = 0;
+            clearTimeout(AppShell._writeTimer);
+            AppShell._writeTimer = 0;
         }
 
         private static write() {

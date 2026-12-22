@@ -2050,7 +2050,8 @@ public partial class BitMap<TMapProvider> : BitComponentBase
 
         // Past roughly half the set, one batched replace beats a stream of individual calls -
         // each of those is its own interop round-trip, and a SignalR message under Blazor Server.
-        if (desired.Count > 0 && stale.Count + changed.Count >= Math.Max(2, (desired.Count + 1) / 2))
+        // The clustering layer is handed the whole set whatever changed, so it is handed it once.
+        if (IsClustering || desired.Count > 0 && stale.Count + changed.Count >= Math.Max(2, (desired.Count + 1) / 2))
         {
             await SyncMarkers(desired);
         }

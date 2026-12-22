@@ -427,9 +427,7 @@ public partial class BitStepper<[DynamicallyAccessedMembers(DynamicallyAccessedM
             _ => null
         };
 
-        var style = string.Join(";", new[] { Styles?.Step, stateStyle, GetStyle(item) }.Where(s => s.HasValue()));
-
-        return style.HasValue() ? style : null;
+        return BitStringJoin.Join(';', Styles?.Step, stateStyle, GetStyle(item));
     }
 
     // An explicit key is matched by its value and an unkeyed step by its index, kept apart as a string and an int so
@@ -516,7 +514,7 @@ public partial class BitStepper<[DynamicallyAccessedMembers(DynamicallyAccessedM
 
         return selector.Selector is not null
             ? selector.Selector(item)
-            : item.GetValueFromProperty<T>(selector.Name);
+            : selector.GetValue(item);
     }
 
     private string? GetAriaLabel(TItem item) => Read(item, i => i.AriaLabel, o => o.AriaLabel, NameSelectors?.AriaLabel);

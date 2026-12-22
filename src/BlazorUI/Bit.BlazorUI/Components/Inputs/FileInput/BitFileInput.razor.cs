@@ -711,15 +711,11 @@ public partial class BitFileInput : BitInputBase<string?>
     {
         get
         {
-            var ids = string.Join(' ', new[]
-            {
+            return JoinTokenLists(
                 _HasErrorAriaLabel && (_HasErrorMessage || _ShownValidationMessage is null) ? _ErrorLabelId
                     : _HasErrorLine ? _ErrorId
                     : null,
-                _HasDescription ? _DescriptionId : null,
-            }.Where(id => id.HasValue()));
-
-            return ids.HasValue() ? ids : null;
+                _HasDescription ? _DescriptionId : null);
         }
     }
 
@@ -860,8 +856,6 @@ public partial class BitFileInput : BitInputBase<string?>
         if (index < 0) return;
 
         _focusAfterRemoveIndex = index;
-
-        StateHasChanged();
     }
 
     private async Task FocusAfterRemove()

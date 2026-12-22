@@ -26,6 +26,12 @@ namespace Bit.BlazorUI;
 public partial class BitInfiniteScrolling<TItem> : BitComponentBase
 {
     private List<TItem> _items = [];
+
+    // Bumped whenever what the items' template shows may have changed: the page gave the list its parameters again, or
+    // the items were replaced. The renders of the list's own - a page that starts loading or has arrived - leave the items
+    // already drawn alone (see GatedItem).
+    private int _itemsVersion;
+
     private Exception? _error;
     private bool _hasMore = true;
     private bool _endedByCap;
@@ -313,6 +319,10 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
     /// the loaded items reaches this value, and the last page it requests is narrowed down to what is still
     /// missing, so the list never grows beyond the cap.
     /// </summary>
+    /// <remarks>
+    /// Every item that is loaded stays in the page, so a list that can go on for thousands of them gets heavier with each
+    /// page: give it a cap, or show the items with a BitVirtualize instead.
+    /// </remarks>
     [Parameter] public int? MaxItems { get; set; }
 
     /// <summary>
@@ -434,6 +444,7 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
         CancelLoad();
 
         _items = [];
+        _itemsVersion++;
         _error = null;
         _hasMore = true;
         _endedByCap = false;
@@ -542,6 +553,7 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
         CancelLoad();
 
         _items = [.. items];
+        _itemsVersion++;
 
         TrimToMaxItems(fromStart: false);
 
@@ -690,6 +702,8 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
         // Before anything below reads the parameters it may fill in. A BitParams that has gone away takes what it
         // had cascaded with it, which the base class has already put back by now.
         CascadingParameters?.UpdateParameters(this);
+
+        _itemsVersion++;
 
         // A parent that writes its provider as a lambda hands over a new delegate instance on every render,
         // so only a change of the underlying method counts as a new data source. Comparing the delegates
@@ -998,6 +1012,10 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
             await OnEnd.InvokeAsync();
         }
     }
+
+    // An item's template, rendered again only for another item or another version of what it shows.
+    private RenderFragment GatedItem(TItem item, RenderFragment<TItem> template)
+        => BitItemGate.Render(new BitItemState<TItem>(item, _itemsVersion), state => template(state.Item));
 
     private bool IsMaxItemsReached() => _maxItems is int max && _items.Count >= max;
 

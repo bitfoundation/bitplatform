@@ -21,6 +21,10 @@ public partial class BitVirtualKeyboard
     private int _keysVersion;
     private int _sentVersion = -1;
 
+    // The version of the key table the script holds: an update carries the keys (the table, the dead keys) only when they
+    // are another table, and the script keeps the one it holds otherwise.
+    private int _sentKeysVersion = -1;
+
     // The Target parameter the script was last handed. AttachAsync and DetachAsync leave it alone, so the render they cause
     // never hands the script a Target that has not changed and takes their input away from it.
     private string? _sentTargetId;
@@ -230,9 +234,10 @@ public partial class BitVirtualKeyboard
                 _settingUp = true;
                 _dotnetObj ??= DotNetObjectReference.Create(this);
                 _sentVersion = _payloadVersion;
+                _sentKeysVersion = _keysVersion;
                 _sentTargetId = Target?.Id;
 
-                var handle = await _js.BitVirtualKeyboardSetup(RootElement, _dotnetObj, BuildOptions(), Target);
+                var handle = await _js.BitVirtualKeyboardSetup(RootElement, _dotnetObj, BuildOptions(withKeys: true), Target);
                 _settingUp = false;
 
                 // disposed while the script was being set up: it is let go of at once
@@ -247,8 +252,10 @@ public partial class BitVirtualKeyboard
 
             if (_sentVersion != _payloadVersion)
             {
+                var withKeys = _sentKeysVersion != _keysVersion;
                 _sentVersion = _payloadVersion;
-                await _handle.InvokeVoidAsync("update", BuildOptions());
+                _sentKeysVersion = _keysVersion;
+                await _handle.InvokeVoidAsync("update", BuildOptions(withKeys));
 
                 // disposed while the update was on its way: the handle is gone
                 if (IsDisposed || _handle is null) return;
@@ -366,11 +373,16 @@ public partial class BitVirtualKeyboard
         var scriptStrings = new ScriptStrings(strings.Alternates, strings.LayerAnnouncement, strings.ShiftOn, strings.ShiftLocked, strings.ShiftOff,
                                               strings.CapsLockOn, strings.CapsLockOff, string.Join('\u001F', _compiled.Layers.Select(GetLayerName)));
 
+        // The Value is the script's to take only when it is not the one the script last reported (a Value set from code, or
+        // one the parent held back), so only then is it, and the sequence it answers, part of what the script is told: in
+        // value mode every key the script reports moved the sequence, which told the script everything again - the whole
+        // key table, some 24 KB a key over a Blazor Server circuit (X7.1 of docs/plans/Performance/05-extras.md).
+        var setValue = Value != _lastJsValue;
         var state = new ScriptState(
             _compiled, scriptStrings, Mode is BitVirtualKeyboardMode.Docked, Open, IsValueMode, FollowFocus, TargetSelector, EnterBehavior,
             AllowedCharacters, MaxLength, IsSecure, ShowKeyPreview, Sound, Haptics, OnKeyPress.HasDelegate, OnInput.HasDelegate,
             LongPressDelay, MultiTapTimeout, RepeatDelay, RepeatInterval, Form is BitVirtualKeyboardForm.Auto, _compact,
-            CompactBreakpoint, ReserveSpace, Disabled, Value != _lastJsValue, Value, _lastJsSeq,
+            CompactBreakpoint, ReserveSpace, Disabled, setValue, setValue ? Value : null, setValue ? _lastJsSeq : 0,
             Classes?.ActiveKey, Styles?.ActiveKey, Classes?.PopupKey, Styles?.PopupKey);
 
         if (state == _scriptState) return;
@@ -380,7 +392,8 @@ public partial class BitVirtualKeyboard
         _payloadVersion++;
     }
 
-    private BitVirtualKeyboardJsOptions BuildOptions()
+    // What the script is told: the key table and the dead keys only with withKeys, the script keeping the ones it holds.
+    private BitVirtualKeyboardJsOptions BuildOptions(bool withKeys)
     {
         var state = _scriptState!;
         var compiled = state.Compiled;
@@ -395,7 +408,7 @@ public partial class BitVirtualKeyboard
             CapsLayer = compiled.CapsLayer,
             AltGrLayer = compiled.AltGrLayer,
             ShiftAltGrLayer = compiled.ShiftAltGrLayer,
-            Keys = [.. compiled.Layers.SelectMany(layer => layer.Keys.Select(key => new BitVirtualKeyboardJsKey
+            Keys = withKeys is false ? null : [.. compiled.Layers.SelectMany(layer => layer.Keys.Select(key => new BitVirtualKeyboardJsKey
             {
                 Id = key.KeyId,
                 Ly = layer.Id,
@@ -411,7 +424,7 @@ public partial class BitVirtualKeyboard
                 R = key.Repeat,
                 P = key.Preview,
             }))],
-            DeadKeys = compiled.DeadKeys,
+            DeadKeys = withKeys ? compiled.DeadKeys : null,
             Docked = state.Docked,
             Open = state.Open,
             ValueMode = state.ValueMode,

@@ -244,6 +244,111 @@ public class BitAiJsonViewTests : BitAiTestBase
     }
 
     [TestMethod]
+    public void TheSameValueAgainDrawsNothing()
+    {
+        var value = Json("""{"a":{"b":1}}""");
+        var view = RenderComponent<BitAiJsonView>(p => p.Add(c => c.Value, value));
+        var renders = view.RenderCount;
+
+        view.Render(p => p.Add(c => c.Value, value));
+        view.Render(p => p.Add(c => c.Value, value));
+
+        Assert.AreEqual(renders, view.RenderCount);
+
+        view.Render(p => p.Add(c => c.Value, Json("""{"a":{"b":2}}""")));
+
+        Assert.AreEqual(renders + 1, view.RenderCount);
+        Assert.AreEqual("2", view.Find(".bit-aijsv-num").TextContent);
+
+        view.Render(p => p.Add(c => c.Value, (JsonElement?)null));
+
+        Assert.AreEqual(0, view.Find(".bit-aijsv").ChildElementCount);
+    }
+
+    [TestMethod]
+    public void TheSameValueIsDrawnAgainForWhatElseItIsDrawnWith()
+    {
+        var value = Json("""{"a":{"b":1}}""");
+        var view = RenderComponent<BitAiJsonView>(p => p.Add(c => c.Value, value));
+
+        view.Render(p => p.Add(c => c.Value, value).Add(c => c.DefaultExpandDepth, 1));
+        CollectionAssert.AreEqual(new[] { "true", "false" }, ToggleStates(view));
+
+        view.Render(p => p.Add(c => c.Value, value).Add(c => c.DefaultExpandDepth, 1).Add(c => c.Classes, new() { Toggle = "c-toggle" }));
+        Assert.IsTrue(view.FindAll(".bit-aijsv-tgl").All(t => t.ClassList.Contains("c-toggle")));
+
+        view.Render(p => p.Add(c => c.Value, value).Add(c => c.DefaultExpandDepth, 1).Add(c => c.Classes, new() { Toggle = "c-toggle" }).Add(c => c.Disabled, true));
+        Assert.IsTrue(view.FindAll(".bit-aijsv-tgl").All(t => t.HasAttribute("disabled")));
+    }
+
+    [TestMethod]
+    public void AStreamedValueKeepsTheTogglesOfTheEntriesItHad()
+    {
+        var view = RenderComponent<BitAiJsonView>(p => p.Add(c => c.Value, BitAiPartialJson.TryParse("""{"a":{"x":1},"b":{"y":"Hel""")));
+        var handlers = Handlers(view);
+
+        Assert.AreEqual("\"Hel\"", view.Find(".bit-aijsv-str").TextContent);
+
+        view.Render(p => p.Add(c => c.Value, BitAiPartialJson.TryParse("""{"a":{"x":1},"b":{"y":"Hello"},"c":{"z":1""")));
+
+        // The button of every container the value had keeps its handler: the diff finds it as it was.
+        CollectionAssert.AreEqual(handlers, Handlers(view).Take(handlers.Length).ToArray());
+        Assert.HasCount(4, view.FindAll("button.bit-aijsv-tgl"));
+        Assert.AreEqual("\"Hello\"", view.FindAll(".bit-aijsv-str")[0].TextContent);
+        CollectionAssert.AreEqual(new[] { "\"a\"", "\"x\"", "\"b\"", "\"y\"", "\"c\"", "\"z\"" }, view.FindAll(".bit-aijsv-key").Select(k => k.TextContent).ToArray());
+
+        static string[] Handlers(IRenderedComponent<BitAiJsonView> view)
+            => view.FindAll("button.bit-aijsv-tgl").Select(b => b.GetAttribute("blazor:onclick")!).ToArray();
+    }
+
+    [TestMethod]
+    public void AnEntryOfAnotherNameOrKindAtAPlaceIsDrawnAsItself()
+    {
+        var view = RenderComponent<BitAiJsonView>(p => p
+            .Add(c => c.Value, Json("""{"a":{"x":1}}"""))
+            .Add(c => c.DefaultExpandDepth, 2));
+
+        view.FindAll("button.bit-aijsv-tgl")[1].Click();
+        CollectionAssert.AreEqual(new[] { "true", "false" }, ToggleStates(view));
+
+        // Another name at the place of "a" is another node, which follows the defaults rather than a's toggle.
+        view.Render(p => p.Add(c => c.Value, Json("""{"b":{"x":1}}""")).Add(c => c.DefaultExpandDepth, 2));
+        CollectionAssert.AreEqual(new[] { "true", "true" }, ToggleStates(view));
+        Assert.AreEqual("\"b\"", view.Find(".bit-aijsv-key").TextContent);
+
+        // An entry of an array at the place of a keyed one is named after its index.
+        view.Render(p => p.Add(c => c.Value, Json("""[{"x":1}]""")).Add(c => c.DefaultExpandDepth, 2));
+        Assert.AreEqual("Root [", view.FindAll("button.bit-aijsv-tgl")[0].GetAttribute("aria-label"));
+        Assert.AreEqual("[0] {", view.FindAll("button.bit-aijsv-tgl")[1].GetAttribute("aria-label"));
+
+        // A container of another kind at its place draws the braces of its kind.
+        view.Render(p => p.Add(c => c.Value, Json("""[[1]]""")).Add(c => c.DefaultExpandDepth, 2));
+        Assert.AreEqual("[0] [", view.FindAll("button.bit-aijsv-tgl")[1].GetAttribute("aria-label"));
+        Assert.AreEqual("1", view.Find(".bit-aijsv-num").TextContent);
+
+        view.Render(p => p.Add(c => c.Value, Json("""[1]""")).Add(c => c.DefaultExpandDepth, 2));
+        Assert.AreEqual("1", view.Find(".bit-aijsv-num").TextContent);
+
+        // A scalar of another kind at its place is drawn as that kind.
+        view.Render(p => p.Add(c => c.Value, Json("""["1"]""")).Add(c => c.DefaultExpandDepth, 2));
+        Assert.AreEqual("\"1\"", view.Find(".bit-aijsv-str").TextContent);
+    }
+
+    [TestMethod]
+    public void ACollapsedContainerCountsTheEntriesOfItsNewElement()
+    {
+        var view = RenderComponent<BitAiJsonView>(p => p
+            .Add(c => c.Value, Json("""{"items":[1,2,3,4]}"""))
+            .Add(c => c.LargeContainerSize, 3));
+
+        StringAssert.Contains(view.FindAll("button.bit-aijsv-tgl")[1].TextContent, "[ 4 ]");
+
+        view.Render(p => p.Add(c => c.Value, Json("""{"items":[1,2,3,4,5]}""")).Add(c => c.LargeContainerSize, 3));
+
+        StringAssert.Contains(view.FindAll("button.bit-aijsv-tgl")[1].TextContent, "[ 5 ]");
+    }
+
+    [TestMethod]
     public void BitAiJsonViewParamsShouldHaveCorrectParamName()
     {
         Assert.AreEqual("BitParams.BitAiJsonView", BitAiJsonViewParams.ParamName);

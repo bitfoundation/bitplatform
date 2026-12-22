@@ -15,6 +15,27 @@ public partial class BitAiJsonView : BitAiComponentBase
     // that has not been touched keeps following DefaultExpandDepth and LargeContainerSize when those change.
     private readonly HashSet<string> _collapsed = new(StringComparer.Ordinal);
     private readonly HashSet<string> _expanded = new(StringComparer.Ordinal);
+    // Held in a field rather than created per render, so the diff keeps being handed the same delegate.
+    private readonly RenderFragment _renderRoot;
+    // The node of the value, and the element it last read (see Root).
+    private Node? _root;
+    private BitAiBuiltFrom _rootFrom;
+    // A count of the toggles, which the tree is drawn again for (see ShouldRender).
+    private int _toggles;
+    // What the tree was last drawn from (see ShouldRender), noted as each render starts.
+    private RenderInputs _renderedFrom;
+    private BitAiBuiltFrom _drawnValue;
+    private int _drawnToggles;
+    // The classes of the parts, each the view's own joined with the one given for it, made once per parameter pass
+    // rather than once per node.
+    private PartClasses _classes = PartClasses.Of(null);
+
+
+
+    public BitAiJsonView()
+    {
+        _renderRoot = BuildRoot;
+    }
 
 
 
@@ -83,10 +104,59 @@ public partial class BitAiJsonView : BitAiComponentBase
     {
         CascadingParameters?.UpdateParameters(this);
 
+        if (ReferenceEquals(_classes.For, Classes) is false)
+        {
+            _classes = PartClasses.Of(Classes);
+        }
+
         base.OnParametersSet();
     }
 
+    // A tree in a finished tool call or result keeps its value, but every render of the view hosting it hands it a
+    // parameter pass - a JsonElement parameter always counts as changed - which drew every node of it again (A10.4 of
+    // docs/plans/Performance/06-ai.md). It is drawn again only when something it draws from changed: another element, a
+    // toggle, how much of a tree starts open, the class and style parts, a params cascade, or a parameter, attribute or
+    // option of the base.
+    protected override bool ShouldRender() => base.ShouldRender() && (CurrentInputs() != _renderedFrom || _toggles != _drawnToggles ||
+                                                                      (Value is { } value && _drawnValue.Matches(value) is false) || DrawnBaseChanged());
 
+    private RenderInputs CurrentInputs() => new(Value.HasValue, DefaultExpandDepth, LargeContainerSize, Classes, Styles, CascadingParameters);
+
+    // Called as each render starts, the first included, which ShouldRender is not asked about.
+    private void NoteRenderInputs()
+    {
+        _renderedFrom = CurrentInputs();
+        _drawnToggles = _toggles;
+
+        if (Value is { } value)
+        {
+            _drawnValue.Remember(value);
+        }
+
+        NoteDrawnBase();
+    }
+
+    // The class and style parts and the cascade are compared as references; the value by its element (BitAiBuiltFrom),
+    // the parameters of the base and the options are BitAiComponentBase's (DrawnBaseChanged).
+    private readonly record struct RenderInputs(bool HasValue, int DefaultExpandDepth, int LargeContainerSize,
+                                                object? Classes, object? Styles, object? CascadingParameters);
+
+
+
+    private void BuildRoot(RenderTreeBuilder builder)
+    {
+        if (Value is not { } value) return;
+
+        _root ??= new Node(this, null, null, "$", 0);
+
+        if (_rootFrom.Matches(value) is false)
+        {
+            _rootFrom.Remember(value);
+            _root.Read(value);
+        }
+
+        BuildNode(builder, _root);
+    }
 
     // One node of the tree: a container is a row whose button toggles it - the chevron, its key and its opening brace,
     // or the brace with its entry count while it is collapsed - then its entries, indented as a group, and the row of
@@ -94,34 +164,36 @@ public partial class BitAiJsonView : BitAiComponentBase
     // names the toggle for a screen reader, and aria-expanded is what says whether it is open. A container with no key
     // - the outermost one, an entry of an array - would be named by its brace alone, the same for every one of them,
     // so it is named after where it is (the root, its index) ahead of the brace it shows.
-    private RenderFragment RenderNode(JsonElement value, string? name, int? index, string path, int depth) => builder =>
+    private void BuildNode(RenderTreeBuilder builder, Node node)
     {
-        switch (value.ValueKind)
+        var classes = _classes;
+
+        switch (node.Kind)
         {
             case JsonValueKind.Object:
             case JsonValueKind.Array:
             {
-                var isObject = value.ValueKind is JsonValueKind.Object;
-                var count = isObject ? value.EnumerateObject().Count() : value.GetArrayLength();
-                var open = IsOpen(path, depth, count);
-                var (start, end) = isObject ? ("{", "}") : ("[", "]");
-                var braces = open ? start : $"{start} {count} {end}";
+                var open = IsOpen(node.Path, node.Depth, node.Count);
+                var braces = open ? node.OpenBrace : node.CollapsedBraces;
                 var disabled = Disabled;
-                var ariaLabel = name is not null ? null : $"{(index is { } i ? Strings.JsonArrayItem(i) : Strings.JsonRoot)} {braces}";
+
+                node.DrawnOpen = open;
 
                 builder.OpenElement(0, "span");
                 builder.AddAttribute(1, "style", Styles?.Row);
-                builder.AddAttribute(2, "class", Join("bit-aijsv-row", Classes?.Row));
+                builder.AddAttribute(2, "class", classes.Row);
 
                 builder.OpenElement(3, "button");
                 builder.AddAttribute(4, "type", "button");
                 builder.AddAttribute(5, "style", Styles?.Toggle);
-                builder.AddAttribute(6, "class", Join("bit-aijsv-tgl", Classes?.Toggle));
-                builder.AddAttribute(7, "aria-label", ariaLabel);
+                builder.AddAttribute(6, "class", classes.Toggle);
+                builder.AddAttribute(7, "aria-label", node.Label(open, Strings));
                 builder.AddAttribute(8, "aria-expanded", open ? "true" : "false");
                 builder.AddAttribute(9, "disabled", disabled);
                 builder.AddAttribute(10, "aria-disabled", disabled ? "true" : null);
-                builder.AddAttribute(11, "onclick", EventCallback.Factory.Create(this, () => Toggle(path, open)));
+                // The node's own handler, made once with the node, so the diff finds it unchanged and the button keeps
+                // its handler from one render to the next. It draws the tree again itself (Toggle).
+                builder.AddAttribute(11, "onclick", node.Toggle);
 
                 // A chevron pointing along the reading direction while collapsed (bit-aijsv-tcl), which the stylesheet
                 // mirrors in a right-to-left tree, and turned down while open (bit-aijsv-top) - the one glyph of BitNav's, which the
@@ -130,16 +202,15 @@ public partial class BitAiJsonView : BitAiComponentBase
                 builder.OpenElement(12, "i");
                 builder.AddAttribute(13, "aria-hidden", "true");
                 builder.AddAttribute(14, "style", Styles?.ToggleIcon);
-                builder.AddAttribute(15, "class", Join(open ? "bit-aijsv-tic bit-aijsv-top bit-icon bit-icon--ChevronRight"
-                                                            : "bit-aijsv-tic bit-aijsv-tcl bit-icon bit-icon--ChevronRight", Classes?.ToggleIcon));
+                builder.AddAttribute(15, "class", open ? classes.ToggleIconOpen : classes.ToggleIconCollapsed);
                 builder.CloseElement();
 
-                if (name is not null)
+                if (node.Key is { } key)
                 {
                     builder.OpenElement(16, "span");
                     builder.AddAttribute(17, "style", Styles?.Key);
-                    builder.AddAttribute(18, "class", Join("bit-aijsv-key", Classes?.Key));
-                    builder.AddContent(19, Quote(name));
+                    builder.AddAttribute(18, "class", classes.Key);
+                    builder.AddContent(19, key);
                     builder.CloseElement();
                     builder.AddContent(20, ": ");
                 }
@@ -152,31 +223,21 @@ public partial class BitAiJsonView : BitAiComponentBase
                 {
                     builder.OpenElement(22, "span");
                     builder.AddAttribute(23, "style", Styles?.Group);
-                    builder.AddAttribute(24, "class", Join("bit-aijsv-grp", Classes?.Group));
+                    builder.AddAttribute(24, "class", classes.Group);
 
-                    if (isObject)
+                    foreach (var child in node.Children())
                     {
-                        foreach (var property in value.EnumerateObject())
-                        {
-                            builder.AddContent(25, RenderNode(property.Value, property.Name, null, $"{path}.{property.Name.Length}:{property.Name}", depth + 1));
-                        }
-                    }
-                    else
-                    {
-                        var position = 0;
-                        foreach (var item in value.EnumerateArray())
-                        {
-                            builder.AddContent(26, RenderNode(item, null, position, $"{path}[{position}]", depth + 1));
-                            position++;
-                        }
+                        builder.OpenRegion(25);
+                        BuildNode(builder, child);
+                        builder.CloseRegion();
                     }
 
                     builder.CloseElement();
 
-                    builder.OpenElement(27, "span");
-                    builder.AddAttribute(28, "style", Styles?.Row);
-                    builder.AddAttribute(29, "class", Join("bit-aijsv-row", Classes?.Row));
-                    builder.AddContent(30, end);
+                    builder.OpenElement(26, "span");
+                    builder.AddAttribute(27, "style", Styles?.Row);
+                    builder.AddAttribute(28, "class", classes.Row);
+                    builder.AddContent(29, node.CloseBrace);
                     builder.CloseElement();
                 }
 
@@ -185,33 +246,39 @@ public partial class BitAiJsonView : BitAiComponentBase
 
             default:
             {
-                builder.OpenElement(31, "span");
-                builder.AddAttribute(32, "style", Styles?.Row);
-                builder.AddAttribute(33, "class", Join("bit-aijsv-row", Classes?.Row));
+                builder.OpenElement(30, "span");
+                builder.AddAttribute(31, "style", Styles?.Row);
+                builder.AddAttribute(32, "class", classes.Row);
 
-                if (name is not null)
+                if (node.Key is { } key)
                 {
-                    builder.OpenElement(34, "span");
-                    builder.AddAttribute(35, "style", Styles?.Key);
-                    builder.AddAttribute(36, "class", Join("bit-aijsv-key", Classes?.Key));
-                    builder.AddContent(37, Quote(name));
+                    builder.OpenElement(33, "span");
+                    builder.AddAttribute(34, "style", Styles?.Key);
+                    builder.AddAttribute(35, "class", classes.Key);
+                    builder.AddContent(36, key);
                     builder.CloseElement();
-                    builder.AddContent(38, ": ");
+                    builder.AddContent(37, ": ");
                 }
 
-                var (scalarClass, scalarStyle) = ScalarPart(value.ValueKind);
+                var (scalarClass, scalarStyle) = node.Kind switch
+                {
+                    JsonValueKind.String => (classes.String, Styles?.String),
+                    JsonValueKind.Number => (classes.Number, Styles?.Number),
+                    JsonValueKind.True or JsonValueKind.False => (classes.Boolean, Styles?.Boolean),
+                    _ => (classes.Null, Styles?.Null),
+                };
 
-                builder.OpenElement(39, "span");
-                builder.AddAttribute(40, "style", scalarStyle);
-                builder.AddAttribute(41, "class", scalarClass);
-                builder.AddContent(42, Scalar(value));
+                builder.OpenElement(38, "span");
+                builder.AddAttribute(39, "style", scalarStyle);
+                builder.AddAttribute(40, "class", scalarClass);
+                builder.AddContent(41, node.Scalar);
                 builder.CloseElement();
 
                 builder.CloseElement();
                 break;
             }
         }
-    };
+    }
 
     private bool IsOpen(string path, int depth, int count)
     {
@@ -221,11 +288,13 @@ public partial class BitAiJsonView : BitAiComponentBase
         return depth < DefaultExpandDepth && count <= LargeContainerSize;
     }
 
-    private void Toggle(string path, bool wasOpen)
+    private void Toggle(Node node)
     {
         if (Disabled) return;
 
-        if (wasOpen)
+        var path = node.Path;
+
+        if (node.DrawnOpen)
         {
             _expanded.Remove(path);
             _collapsed.Add(path);
@@ -235,23 +304,10 @@ public partial class BitAiJsonView : BitAiComponentBase
             _collapsed.Remove(path);
             _expanded.Add(path);
         }
+
+        _toggles++;
+        StateHasChanged();
     }
-
-    private (string Class, string? Style) ScalarPart(JsonValueKind kind) => kind switch
-    {
-        JsonValueKind.String => (Join("bit-aijsv-str", Classes?.String), Styles?.String),
-        JsonValueKind.Number => (Join("bit-aijsv-num", Classes?.Number), Styles?.Number),
-        JsonValueKind.True or JsonValueKind.False => (Join("bit-aijsv-bln", Classes?.Boolean), Styles?.Boolean),
-        _ => (Join("bit-aijsv-nul", Classes?.Null), Styles?.Null),
-    };
-
-    private static string Scalar(JsonElement value) => value.ValueKind switch
-    {
-        JsonValueKind.String => Quote(value.GetString()),
-        JsonValueKind.Null or JsonValueKind.Undefined => "null",
-        // A number or a boolean as the JSON it was written as: JsonElement.ToString() spells true as "True".
-        _ => value.GetRawText(),
-    };
 
     // A key or a string drawn the way JSON writes it: between quotes, with a quote, a backslash and a control character
     // escaped, so a value holding a quote still reads as one string and a line break in it does not break its row. What
@@ -276,7 +332,7 @@ public partial class BitAiJsonView : BitAiComponentBase
                 default:
                     // The other control characters, and the line and paragraph separators that break a row the way a
                     // line feed does.
-                    if (char.IsControl(c) || c is '\u2028' or '\u2029')
+                    if (char.IsControl(c) || c is (char)0x2028 or (char)0x2029)
                     {
                         builder.Append("\\u").Append(((int)c).ToString("x4", System.Globalization.CultureInfo.InvariantCulture));
                     }
@@ -292,4 +348,194 @@ public partial class BitAiJsonView : BitAiComponentBase
     }
 
     private static string Join(string own, string? custom) => custom.HasValue() ? $"{own} {custom}" : own;
+
+
+
+    // The classes of the parts for one set of custom classes.
+    private sealed record PartClasses(BitAiJsonViewClassStyles? For, string Row, string Toggle, string ToggleIconOpen, string ToggleIconCollapsed,
+                                      string Key, string Group, string String, string Number, string Boolean, string Null)
+    {
+        public static PartClasses Of(BitAiJsonViewClassStyles? classes) => new(
+            classes,
+            Join("bit-aijsv-row", classes?.Row),
+            Join("bit-aijsv-tgl", classes?.Toggle),
+            Join("bit-aijsv-tic bit-aijsv-top bit-icon bit-icon--ChevronRight", classes?.ToggleIcon),
+            Join("bit-aijsv-tic bit-aijsv-tcl bit-icon bit-icon--ChevronRight", classes?.ToggleIcon),
+            Join("bit-aijsv-key", classes?.Key),
+            Join("bit-aijsv-grp", classes?.Group),
+            Join("bit-aijsv-str", classes?.String),
+            Join("bit-aijsv-num", classes?.Number),
+            Join("bit-aijsv-bln", classes?.Boolean),
+            Join("bit-aijsv-nul", classes?.Null));
+    }
+
+    // One node of the tree, kept from one render to the next with what drawing it takes that does not change while its
+    // element does not: its path, its key as JSON writes it, its entry count, its collapsed braces, its scalar as drawn,
+    // its entries and its toggle's handler. A value streamed in is a new element on every frame, so the node reads its new
+    // element (Read) and its entries are read again when it is next drawn open; an entry at the place, and with the name,
+    // of one read from the element before keeps its node - its path, key and handler - and reads its new element in turn.
+    private sealed class Node
+    {
+        private readonly BitAiJsonView _view;
+        private List<Node> _children = [];
+        private List<Node> _nextChildren = [];
+        private bool _childrenRead;
+        private string? _scalar;
+        private string? _scalarString;
+        private string? _collapsedBraces;
+        private string? _labelOpen;
+        private string? _labelCollapsed;
+        private BitAiStrings? _labelStrings;
+
+        public Node(BitAiJsonView view, string? name, int? index, string path, int depth)
+        {
+            _view = view;
+            Name = name;
+            Key = name is null ? null : Quote(name);
+            Index = index;
+            Path = path;
+            Depth = depth;
+            Toggle = () => view.Toggle(this);
+        }
+
+        public string? Name { get; }
+
+        public string? Key { get; }
+
+        public int? Index { get; }
+
+        public string Path { get; }
+
+        public int Depth { get; }
+
+        public Action Toggle { get; }
+
+        // Whether the node was drawn open, which its toggle turns around.
+        public bool DrawnOpen { get; set; }
+
+        public JsonValueKind Kind { get; private set; }
+
+        public int Count { get; private set; }
+
+        private JsonElement Element { get; set; }
+
+        public string OpenBrace => Kind is JsonValueKind.Object ? "{" : "[";
+
+        public string CloseBrace => Kind is JsonValueKind.Object ? "}" : "]";
+
+        public string CollapsedBraces => _collapsedBraces ??= Kind is JsonValueKind.Object ? $"{{ {Count} }}" : $"[ {Count} ]";
+
+        // A number or a boolean as the JSON it was written as: JsonElement.ToString() spells true as "True".
+        public string Scalar => _scalar ??= Kind switch
+        {
+            JsonValueKind.String => Quote(_scalarString = Element.GetString()),
+            JsonValueKind.Null or JsonValueKind.Undefined => "null",
+            _ => Element.GetRawText(),
+        };
+
+        public void Read(JsonElement element)
+        {
+            var kind = element.ValueKind;
+            var count = kind switch
+            {
+                JsonValueKind.Object => CountProperties(element),
+                JsonValueKind.Array => element.GetArrayLength(),
+                _ => 0,
+            };
+
+            if (kind != Kind || count != Count)
+            {
+                _collapsedBraces = null;
+                _labelOpen = _labelCollapsed = null;
+            }
+
+            // A string streamed in grows at its end, but the ones before it keep their text, so their quoted text is kept.
+            if (kind is not JsonValueKind.String || Kind is not JsonValueKind.String || _scalarString is null || element.ValueEquals(_scalarString) is false)
+            {
+                _scalar = null;
+                _scalarString = null;
+            }
+
+            Element = element;
+            Kind = kind;
+            Count = count;
+            _childrenRead = false;
+        }
+
+        // A container with no key - the root, an entry of an array - is named after where it is ahead of its braces; one
+        // with a key is named by its head as it reads.
+        public string? Label(bool open, BitAiStrings strings)
+        {
+            if (Name is not null) return null;
+
+            if (ReferenceEquals(strings, _labelStrings) is false)
+            {
+                _labelStrings = strings;
+                _labelOpen = _labelCollapsed = null;
+            }
+
+            return open ? _labelOpen ??= Make(OpenBrace) : _labelCollapsed ??= Make(CollapsedBraces);
+
+            string Make(string braces) => $"{(Index is { } i ? strings.JsonArrayItem(i) : strings.JsonRoot)} {braces}";
+        }
+
+        public List<Node> Children()
+        {
+            if (_childrenRead) return _children;
+
+            _childrenRead = true;
+
+            var previous = _children;
+            var next = _nextChildren;
+            var position = 0;
+
+            next.Clear();
+
+            if (Kind is JsonValueKind.Object)
+            {
+                foreach (var property in Element.EnumerateObject())
+                {
+                    var node = position < previous.Count && previous[position].Name is { } name && property.NameEquals(name)
+                        ? previous[position]
+                        : new Node(_view, property.Name, null, $"{Path}.{property.Name.Length}:{property.Name}", Depth + 1);
+
+                    node.Read(property.Value);
+                    next.Add(node);
+                    position++;
+                }
+            }
+            else if (Kind is JsonValueKind.Array)
+            {
+                foreach (var item in Element.EnumerateArray())
+                {
+                    var node = position < previous.Count && previous[position].Index == position
+                        ? previous[position]
+                        : new Node(_view, null, position, $"{Path}[{position}]", Depth + 1);
+
+                    node.Read(item);
+                    next.Add(node);
+                    position++;
+                }
+            }
+
+            previous.Clear();
+            _nextChildren = previous;
+            _children = next;
+
+            return next;
+        }
+
+        // Counted by hand, as Enumerable.Count() would box the enumerator.
+        private static int CountProperties(JsonElement element)
+        {
+            var count = 0;
+
+            foreach (var _ in element.EnumerateObject())
+            {
+                count++;
+            }
+
+            return count;
+        }
+    }
 }

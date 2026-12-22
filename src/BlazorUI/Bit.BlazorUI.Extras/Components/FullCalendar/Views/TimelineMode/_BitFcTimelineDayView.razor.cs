@@ -241,6 +241,12 @@ public partial class _BitFcTimelineDayView
                + State.DescribeBackground(start, start.AddMinutes(State.SlotDurationMinutes), rowKey == _unassignedKey ? null : rowKey, anyResource: false);
     }
 
+    // A cell hears the pointer enter only while an event is being dragged, which renders the view as it starts: every
+    // drag over the timeline - another app's, a file - rendered the whole timeline for each cell it crossed, to change
+    // nothing. A callback with neither a receiver nor a delegate is left out of the markup; a null delegate is not.
+    private EventCallback<DragEventArgs> WhileDragging(Action enter)
+        => State.IsDragging ? EventCallback.Factory.Create<DragEventArgs>(this, enter) : default;
+
     private void OnDragEnter(string resourceId, int hour, int minute)
     {
         if (!State.IsDragging) return;

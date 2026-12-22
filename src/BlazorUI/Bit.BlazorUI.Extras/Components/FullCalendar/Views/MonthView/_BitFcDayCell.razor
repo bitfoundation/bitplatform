@@ -3,7 +3,7 @@
 @{
     var isToday = Cell.Date.Date == State.Today;
     var maxSlots = State.MaxEventsPerDayCell;
-    var cellEvents = BitFullCalendarHelpers.GetMonthCellEvents(Cell.Date, Events, EventPositions, maxSlots);
+    var cellEvents = CellEvents ?? BitFullCalendarHelpers.GetMonthCellEvents(Cell.Date, Events, EventPositions, maxSlots);
     // A date the calendar is not allowed to navigate to is shown for context but never accepts a
     // click, a drop, or the add affordance.
     var isOutOfRange = State.IsDateInAllowedRange(Cell.Date) is false;
@@ -27,7 +27,6 @@
 else
 {
 <div class="bit-bfc-month-cell @(!Cell.CurrentMonth ? "other-month" : "") @(isOutOfRange ? "bit-bfc-out-of-range" : "") @(isOffDay ? "bit-bfc-day-off" : "") @(LastColumn ? "bit-bfc-month-cell-last-col" : "") @(dayBackground.Count > 0 ? "bit-bfc-month-cell-has-bg" : null) bit-bfc-droppable"
-     @ondragover="OnDragOver"
      @ondragover:preventDefault="true"
      @ondrop="OnDrop"
      @onclick="() => OnCellClick()">

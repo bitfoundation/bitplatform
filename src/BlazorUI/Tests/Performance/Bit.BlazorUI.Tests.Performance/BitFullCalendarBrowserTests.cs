@@ -101,6 +101,52 @@ public class BitFullCalendarBrowserTests : PerformanceTestBase
     }
 
     // Opens the page and renders its calendar in a view, untimed: the start of the tests that time what comes after.
+    [TestMethod]
+    [TestCategory("Interactions")]
+    public async Task BitFullCalendar_WeekView_SlotSweep_5kEvents()
+    {
+        await OpenPerformancePageAsync($"/perf/full-calendar/{EventCount}");
+        await Page.Locator("#btn-render-week").ClickAsync(new() { Timeout = (float)Wait.TotalMilliseconds });
+        await WaitForRenderComplete();
+
+        // The pointer over 48 slots in turn, no button pressed: a sweep across the week grid. Forced, since an event
+        // block or the sticky header lies over some slots - the pointer then passes over those, as a user's does.
+        var slots = Page.Locator("#perf-calendar .bit-bfc-droppable");
+        await Expect(slots.First).ToBeVisibleAsync();
+        var count = Math.Min(48, await slots.CountAsync());
+
+        await MeasureGestureAsync("weekSlotSweep", async () =>
+        {
+            for (var i = 0; i < count; i++) await slots.Nth(i).HoverAsync(new() { Force = true });
+        }, count, Wait);
+    }
+
+    [TestMethod]
+    [TestCategory("Interactions")]
+    public async Task BitFullCalendar_MonthView_DragAnEvent_5kEvents()
+    {
+        await RenderAsync("#btn-render-month");
+
+        // An event of a day of the first week dragged to a day cell of the last week: the drag passes over the cells
+        // between them, as a user's does.
+        var badge = Page.Locator("#perf-calendar .bit-bfc-event-badge[draggable=true]").First;
+        var target = Page.Locator("#perf-calendar .bit-bfc-month-cell.bit-bfc-droppable").Nth(30);
+        await Expect(badge).ToBeVisibleAsync();
+        var from = await badge.BoundingBoxAsync();
+        var to = await target.BoundingBoxAsync();
+        Assert.IsNotNull(from);
+        Assert.IsNotNull(to);
+
+        // Pressed on the badge and moved to the cell in 30 steps, so the drag crosses the cells between them.
+        await MeasureGestureAsync("monthDrag", async () =>
+        {
+            await Page.Mouse.MoveAsync(from.X + from.Width / 2, from.Y + from.Height / 2);
+            await Page.Mouse.DownAsync();
+            await Page.Mouse.MoveAsync(to.X + to.Width / 2, to.Y + to.Height / 2, new() { Steps = 30 });
+            await Page.Mouse.UpAsync();
+        }, timeout: Wait);
+    }
+
     private async Task RenderAsync(string trigger)
     {
         await OpenPerformancePageAsync($"/perf/full-calendar/{EventCount}");

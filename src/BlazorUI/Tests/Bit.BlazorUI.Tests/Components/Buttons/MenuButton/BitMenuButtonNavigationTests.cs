@@ -41,10 +41,16 @@ public class BitMenuButtonNavigationTests : BunitTestContext
 
     private IRenderedComponent<BitMenuButton<BitMenuButtonItem>> RenderNav(List<BitMenuButtonItem>? items = null,
                                                                            BitMenuButtonClassStyles? classes = null,
-                                                                           BitMenuButtonClassStyles? styles = null)
+                                                                           BitMenuButtonClassStyles? styles = null,
+                                                                           bool open = false)
     {
         return RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
+            // Open, for the tests that read the items, which a closed menu leaves out of the markup (R3.4).
+            if (open)
+            {
+                parameters.Add(p => p.IsOpen, true);
+            }
             parameters.Add(p => p.Text, "Menu");
             parameters.Add(p => p.Items, items ?? NavItems());
             parameters.Add(p => p.Classes, classes);
@@ -89,7 +95,7 @@ public class BitMenuButtonNavigationTests : BunitTestContext
     [TestMethod]
     public void BitMenuButtonShouldRenderTheDescriptionOfAnItemUnderItsText()
     {
-        var com = RenderNav();
+        var com = RenderNav(open: true);
 
         var item = RootItem(com, 0);
         var label = item.QuerySelector(".bit-mnb-ilb");
@@ -121,7 +127,7 @@ public class BitMenuButtonNavigationTests : BunitTestContext
         [
             new() { Text = "Save", Key = "save", Description = "Writes the file", SecondaryText = "Ctrl+S" },
             new() { Text = "Open", Key = "open", Description = "Reads a file", AriaLabel = "Open a file" }
-        ]);
+        ], open: true);
 
         Assert.AreEqual("Save Ctrl+S", RootItem(com, 0).GetAttribute("aria-label"));
         Assert.AreEqual("Open a file", RootItem(com, 1).GetAttribute("aria-label"));
@@ -132,6 +138,7 @@ public class BitMenuButtonNavigationTests : BunitTestContext
     {
         var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, [new() { Text = "Platform", Key = "platform", Description = "Build apps faster" }]);
             parameters.Add(p => p.ItemTemplate, item => builder => builder.AddContent(0, item?.Text));
         });
@@ -144,7 +151,7 @@ public class BitMenuButtonNavigationTests : BunitTestContext
     public void BitMenuButtonShouldApplyTheItemDescriptionClassStyles()
     {
         var com = RenderNav(classes: new() { ItemDescription = "custom-description" },
-                            styles: new() { ItemDescription = "color: red;" });
+                            styles: new() { ItemDescription = "color: red;" }, open: true);
 
         var description = RootItem(com, 0).QuerySelector(".bit-mnb-ids")!;
 
@@ -157,7 +164,7 @@ public class BitMenuButtonNavigationTests : BunitTestContext
     {
         NavigateTo("/platform");
 
-        var com = RenderNav(classes: new() { Current = "custom-current" }, styles: new() { Current = "font-weight: 700" });
+        var com = RenderNav(classes: new() { Current = "custom-current" }, styles: new() { Current = "font-weight: 700" }, open: true);
 
         var current = RootItem(com, 0);
         Assert.AreEqual("page", current.GetAttribute("aria-current"));
@@ -179,7 +186,7 @@ public class BitMenuButtonNavigationTests : BunitTestContext
     {
         NavigateTo("/platform");
 
-        var com = RenderNav();
+        var com = RenderNav(open: true);
 
         Assert.AreEqual("page", RootItem(com, 0).GetAttribute("aria-current"));
 
@@ -243,6 +250,7 @@ public class BitMenuButtonNavigationTests : BunitTestContext
 
         var com = RenderComponent<BitMenuButton<CustomNavItem>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items,
             [
                 new() { Name = "A", Url = "/a", Summary = "First", UrlMatch = BitNavMatch.Prefix },
@@ -543,7 +551,7 @@ public class BitMenuButtonNavigationTests : BunitTestContext
     [TestMethod]
     public void BitMenuButtonShouldNotNameAnItemWithNoTextAfterItsText()
     {
-        var com = RenderNav([new() { IconName = "Home", Key = "home", Href = "/", Description = "Go to start" }]);
+        var com = RenderNav([new() { IconName = "Home", Key = "home", Href = "/", Description = "Go to start" }], open: true);
 
         // An empty aria-label would take the name its content gives it.
         Assert.IsNull(RootItem(com, 0).GetAttribute("aria-label"));
@@ -556,6 +564,7 @@ public class BitMenuButtonNavigationTests : BunitTestContext
 
         var com = RenderComponent<BitMenuButton<OtherMatchItem>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, [new() { Text = "A", Href = "/a", Match = "exact" }]);
         });
 
@@ -565,7 +574,7 @@ public class BitMenuButtonNavigationTests : BunitTestContext
     [TestMethod]
     public void BitMenuButtonShouldNotListenToThePointerOutsideTheHoverMode()
     {
-        var com = RenderNav([new() { Text = "Products", Key = "products", ChildItems = [new() { Text = "A", Key = "a" }] }]);
+        var com = RenderNav([new() { Text = "Products", Key = "products", ChildItems = [new() { Text = "A", Key = "a" }] }], open: true);
 
         Assert.IsFalse(HasHandler(com.Find(".bit-mnb"), "onmouseenter"));
         Assert.IsFalse(HasHandler(com.Find(".bit-mnb"), "onmouseleave"));

@@ -1,5 +1,6 @@
 ﻿@typeparam TItem
 @namespace Bit.BlazorUI
+@{ NoteRendered(); }
 
 <div class="@RowClass" role="row" style="@RowStyle" @onclick="OnRowClick" @ondblclick="OnRowDoubleClick"
      aria-rowindex="@Grid.AriaRowIndex(Item)"
@@ -8,9 +9,9 @@
      aria-level="@TreeLevel"
      aria-expanded="@RowExpandedState"
      tabindex="@(RowKeyboardToggle ? 0 : (int?)null)"
-     @onkeydown="HandleRowKeyDown"
+     @onkeydown="RowKeyDownCallback"
      @ondragover:preventDefault="@(Grid.RowReorderEnabled && !Editing)"
-     @ondrop="() => Grid.DropRowAsync(Item)">
+     @ondrop="DropCallback">
 
     @{ var specialColIndex = 0; }
     @if (Grid.HasRowNumberColumn)
@@ -85,7 +86,7 @@
         var colIndex = slot.ColIndex;
         var span = Grid.ResolveColSpan(column, Item);
         if (span > 1) skip = span - 1;
-        var cellStyle = AppendStyle(AppendStyle(Grid.FrozenStyle(column) + (span > 1 ? $"grid-column:span {span};" : ""), Grid.Styles?.Cell),
+        var cellStyle = AppendStyle(AppendStyle(Grid.CellFrozenStyle(column) + (span > 1 ? $"grid-column:span {span};" : ""), Grid.Styles?.Cell),
                                     column.CellStyleSelector?.Invoke(Item));
 
         <_BitDataGridCell TItem="TItem" Grid="Grid" Item="Item" Column="column" ColIndex="colIndex" ColSpan="span"
@@ -171,9 +172,7 @@
     {
         get
         {
-            var cols = Grid.VisibleColumns;
-            var header = cols.FirstOrDefault(c => c.RowHeader) ?? (cols.Count > 0 ? cols[0] : null);
-            var context = header?.GetFormattedValue(Item);
+            var context = Grid.RowHeaderColumn?.GetFormattedValue(Item);
             return string.IsNullOrWhiteSpace(context) ? Grid.Strings.SelectRowLabel : string.Format(Grid.Strings.SelectRowFormat, context);
         }
     }
@@ -283,6 +282,21 @@
     private Task OnRowClick() => Grid.ClickOnCellControl ? Task.CompletedTask : Grid.HandleRowClickAsync(Item);
 
     private Task OnRowDoubleClick() => Grid.ClickOnCellControl ? Task.CompletedTask : Grid.HandleRowDoubleClickAsync(Item);
+
+    // The row's keydown acts only while the row is the keyboard control of its expansion, and a drop only while the rows
+    // can be reordered, so the handlers are bound only then (X1.2 of docs/plans/Performance/05-extras.md): every row
+    // would otherwise bind both, the drop through a lambda made on every render. A default EventCallback writes no
+    // attribute. The callbacks are made once per row.
+    private EventCallback<KeyboardEventArgs> _rowKeyDown;
+    private EventCallback<DragEventArgs> _drop;
+
+    private EventCallback<KeyboardEventArgs> RowKeyDownCallback => RowKeyboardToggle
+        ? (_rowKeyDown.HasDelegate ? _rowKeyDown : _rowKeyDown = EventCallback.Factory.Create<KeyboardEventArgs>(this, HandleRowKeyDown))
+        : default;
+
+    private EventCallback<DragEventArgs> DropCallback => Grid.RowReorderEnabled
+        ? (_drop.HasDelegate ? _drop : _drop = EventCallback.Factory.Create<DragEventArgs>(this, () => Grid.DropRowAsync(Item)))
+        : default;
 
     // Keyboard activation of the row-as-toggle: Enter and Space do exactly what a click does (so the
     // edit guard, the single-selection and the expansion all stay in one place, and aria-expanded keeps

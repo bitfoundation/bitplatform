@@ -1016,7 +1016,16 @@ public class BitImageTests : BunitTestContext
         });
 
         var image = component.Find(".bit-img > img");
-        image.Click();
+
+        if (isEnabled)
+        {
+            image.Click();
+        }
+        else
+        {
+            // A disabled image hears no click at all.
+            Assert.IsFalse(image.HasAttribute("blazor:onclick"));
+        }
 
         var expected = isEnabled ? 1 : 0;
         Assert.AreEqual(expected, clickedValue);
@@ -1123,9 +1132,9 @@ public class BitImageTests : BunitTestContext
 
         var image = component.Find(".bit-img-img");
 
-        image.KeyDown(new KeyboardEventArgs { Key = "Enter" });
-        image.KeyUp(new KeyboardEventArgs { Key = " " });
-
+        // A disabled image hears no key at all.
+        Assert.IsFalse(image.HasAttribute("blazor:onkeydown"));
+        Assert.IsFalse(image.HasAttribute("blazor:onkeyup"));
         Assert.AreEqual(0, clicked);
     }
 

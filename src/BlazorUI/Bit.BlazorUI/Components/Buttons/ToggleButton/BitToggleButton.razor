@@ -33,7 +33,7 @@
     var ariaControls = AriaControls ?? GetSplattedAttribute("aria-controls");
     var ariaLabelledBy = AriaLabelledBy ?? GetSplattedAttribute("aria-labelledby");
     // aria-describedby is a list of ids, so the author's are kept beside the component's rather than replaced by it.
-    var describedBy = string.Join(' ', new[] { GetSplattedAttribute("aria-describedby"), descriptionId }.Where(id => id.HasValue()));
+    var describedBy = JoinTokenLists(GetSplattedAttribute("aria-describedby"), descriptionId);
     // The toggle button pattern is a button unless AriaMode asks for a switch, but a page that gave it a role of its
     // own - a menuitemcheckbox in a menu, an option in a listbox - means that one and keeps it.
     var pageRole = GetSplattedAttribute("role");
@@ -63,20 +63,20 @@
         }
         else
         {
-            var icon = GetIcon();
+            var iconCss = GetIconCss();
             var text = GetText();
 
             if (ShowCheckMark && (Checked || FixedCheckMark))
             {
-                var checkMark = GetCheckMarkIcon();
+                var checkMarkCss = GetCheckMarkIconCss();
                 <i aria-hidden="true"
                    style="@Styles?.CheckMark"
-                   class="bit-tgb-chm @(Checked ? null : "bit-tgb-chmh") @checkMark?.GetCssClasses() @Classes?.CheckMark" />
+                   class="bit-tgb-chm @(Checked ? null : "bit-tgb-chmh") @checkMarkCss @Classes?.CheckMark" />
             }
 
-            if (icon is not null)
+            if (iconCss is not null)
             {
-                <i aria-hidden="true" style="@Styles?.Icon" class="bit-tgb-ico @icon.GetCssClasses() @Classes?.Icon" />
+                <i aria-hidden="true" style="@Styles?.Icon" class="bit-tgb-ico @iconCss @Classes?.Icon" />
             }
 
             if (IconOnly is false && text.HasValue())
@@ -109,7 +109,7 @@
         aria-busy="@ariaBusy"
         aria-disabled="@ariaDisabled"
         aria-labelledby="@ariaLabelledBy"
-        aria-describedby="@(describedBy.HasValue() ? describedBy : null)">
+        aria-describedby="@describedBy">
     @if (_showLoading is false)
     {
         @content

@@ -8,10 +8,13 @@
         <Nullable>enable</Nullable>
         <!-- Points the harness at the core project of another worktree, so a baseline is measured by the same code. -->
         <BlazorUIProject Condition=" '$(BlazorUIProject)' == '' ">../../../Bit.BlazorUI/Bit.BlazorUI.csproj</BlazorUIProject>
+        <!-- The same for the Extras project the extras scenarios measure; point both at the same worktree. -->
+        <BlazorUIExtrasProject Condition=" '$(BlazorUIExtrasProject)' == '' ">../../../Bit.BlazorUI.Extras/Bit.BlazorUI.Extras.csproj</BlazorUIExtrasProject>
     </PropertyGroup>
 
     <ItemGroup>
         <ProjectReference Include="$(BlazorUIProject)" />
+        <ProjectReference Include="$(BlazorUIExtrasProject)" />
         <FrameworkReference Include="Microsoft.AspNetCore.App" />
     </ItemGroup>
 

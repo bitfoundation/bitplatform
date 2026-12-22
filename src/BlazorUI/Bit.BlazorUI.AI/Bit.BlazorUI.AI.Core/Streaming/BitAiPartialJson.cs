@@ -1,4 +1,6 @@
-﻿using System.Text;
+﻿using System.Buffers;
+using System.Text;
+using System.Text.Unicode;
 
 namespace Bit.BlazorUI;
 
@@ -28,20 +30,7 @@ public static class BitAiPartialJson
     public static JsonElement? TryParseComplete(string? json)
     {
         if (string.IsNullOrWhiteSpace(json)) return null;
-        try
-        {
-            using var document = JsonDocument.Parse(json, DocumentOptions);
-            return document.RootElement.Clone();
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-        catch (ArgumentException)
-        {
-            // Text cut between the halves of a surrogate pair cannot be transcoded to UTF-8.
-            return null;
-        }
+        return Parse(json, null, 0, closeString: false);
     }
 
     /// <summary>
@@ -51,10 +40,25 @@ public static class BitAiPartialJson
     /// <returns>
     /// The parsed value, or <see langword="null"/> when nothing usable has arrived yet.
     /// </returns>
+    /// <remarks>
+    /// The text is scanned once, which tells a complete document from a truncated one, and then
+    /// parsed once: as it is, or as its repair, closed in the buffer it is parsed from. A truncated
+    /// document - nearly every read while a payload streams - is never handed to the parser first
+    /// to fail, which costs exceptions, dearer on WebAssembly than anywhere else.
+    /// </remarks>
     public static JsonElement? TryParse(string? json)
     {
         if (string.IsNullOrWhiteSpace(json)) return null;
-        return TryParseComplete(json) ?? TryParseComplete(Repair(json));
+
+        var frames = new List<Frame>(8);
+        var cut = Scan(json, frames);
+        if (cut.Whole) return Parse(json, null, 0, closeString: false);
+        if (cut.Length < 0) return null;
+
+        // A scan misled by the text (a comment holding a quote or a bracket) leaves a repair that
+        // does not parse, while the text itself may still be valid.
+        return Parse(json.AsSpan(0, cut.Length), frames, cut.Depth, cut.CloseString)
+            ?? Parse(json, null, 0, closeString: false);
     }
 
     /// <summary>
@@ -67,6 +71,21 @@ public static class BitAiPartialJson
         ArgumentNullException.ThrowIfNull(json);
 
         var frames = new List<Frame>(8);
+        var cut = Scan(json, frames);
+        if (cut.Length < 0) return null;
+        return Close(json.AsSpan(0, cut.Length), frames, cut.Depth, cut.CloseString);
+    }
+
+    /// <summary>
+    /// Finds where the text stops being usable and which containers are still open there.
+    /// </summary>
+    /// <remarks>
+    /// The repaired document is the text up to <see cref="Cut.Length"/>, a quote when
+    /// <see cref="Cut.CloseString"/> is set, and the closers of the first <see cref="Cut.Depth"/>
+    /// frames, innermost first.
+    /// </remarks>
+    private static Cut Scan(string json, List<Frame> frames)
+    {
         var lastGood = -1;
         var lastGoodDepth = 0;
         var inString = false;
@@ -156,11 +175,46 @@ public static class BitAiPartialJson
         if (inString && !stringIsKey)
         {
             var text = TrimDanglingEscape(json.AsSpan());
-            return Close(text, frames, frames.Count, closeString: true);
+            return new(text.Length, frames.Count, CloseString: true, Whole: false);
         }
 
-        if (lastGood < 0) return null;
-        return Close(json.AsSpan(0, lastGood), frames, lastGoodDepth, closeString: false);
+        if (lastGood < 0) return new(-1, 0, CloseString: false, Whole: false);
+
+        // Nothing open and nothing after the last complete value but white space: the text is a
+        // whole document, and its repair would be the text itself.
+        var whole = frames.Count == 0 && json.AsSpan(lastGood).IsWhiteSpace();
+        return new(lastGood, lastGoodDepth, CloseString: false, whole);
+    }
+
+    /// <summary>
+    /// Parses the text, closed as <see cref="Scan"/> found it open, from a pooled UTF-8 buffer.
+    /// </summary>
+    /// <returns>The parsed value, or <see langword="null"/> when the text is not valid JSON.</returns>
+    private static JsonElement? Parse(ReadOnlySpan<char> text, List<Frame>? frames, int depth, bool closeString)
+    {
+        var buffer = ArrayPool<byte>.Shared.Rent(Encoding.UTF8.GetByteCount(text) + depth + 1);
+        try
+        {
+            // Text cut between the halves of a surrogate pair cannot be transcoded, and is no JSON.
+            if (Utf8.FromUtf16(text, buffer, out _, out var written, replaceInvalidSequences: false) is not OperationStatus.Done)
+            {
+                return null;
+            }
+
+            if (closeString) buffer[written++] = (byte)'"';
+            for (var i = depth - 1; i >= 0; i--) buffer[written++] = frames![i].IsObject ? (byte)'}' : (byte)']';
+
+            using var document = JsonDocument.Parse(buffer.AsMemory(0, written), DocumentOptions);
+            return document.RootElement.Clone();
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
     }
 
     private static string Close(ReadOnlySpan<char> text, List<Frame> frames, int depth, bool closeString)
@@ -263,4 +317,7 @@ public static class BitAiPartialJson
     };
 
     private readonly record struct Frame(bool IsObject, bool AfterColon);
+
+    /// <summary>Where <see cref="Scan"/> cut the text, and whether it was whole to begin with.</summary>
+    private readonly record struct Cut(int Length, int Depth, bool CloseString, bool Whole);
 }

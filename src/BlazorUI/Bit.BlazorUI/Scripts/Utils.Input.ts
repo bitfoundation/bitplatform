@@ -112,27 +112,36 @@
             Utils._preventedKeys.delete(elementId);
         }
 
-        // Registers a wheel listener on the element that suppresses the browser's default scrolling
-        // while the Shift key is held (used by spin controls that turn Shift+wheel into a value
-        // change; without it a scrollable ancestor would also scroll horizontally). Passing active =
-        // false turns the suppression off in place; the listener itself is garbage-collected with the
-        // element. The listener must be registered non-passive to be allowed to call preventDefault.
-        export function registerPreventShiftWheel(element: HTMLElement, active: boolean) {
+        // Suppresses what the browser does with the keys and the Shift+wheel a spin control (BitNumberField) turns into
+        // value changes: the keys through registerPreventKeys, and with active the horizontal scroll a scrollable
+        // ancestor would make of the wheel. The control only spins while it has the focus, and the listener has to be
+        // a non-passive one to be allowed to call preventDefault, which costs the browser every scroll over the
+        // element - so it is only there while the element has the focus. Calling it again updates both in place, and
+        // the listeners are garbage-collected with the element itself.
+        export function registerSpinInput(element: HTMLElement, keys: string[], active: boolean) {
             if (!element) return;
+
+            Utils.registerPreventKeys(element, keys);
 
             try {
                 const el = element as any;
                 el.__bitPreventShiftWheel = active;
 
-                if (el.__bitPreventShiftWheelRegistered) return;
+                if (active === false || el.__bitPreventShiftWheelRegistered) return;
                 el.__bitPreventShiftWheelRegistered = true;
 
-                element.addEventListener('wheel', (e: WheelEvent) => {
-                    if ((element as any).__bitPreventShiftWheel && e.shiftKey) {
+                const onWheel = (e: WheelEvent) => {
+                    if (el.__bitPreventShiftWheel && e.shiftKey) {
                         e.preventDefault();
                     }
-                }, { passive: false });
-            } catch (e) { console.error("BitBlazorUI.Utils.registerPreventShiftWheel:", e); }
+                };
+                const listen = () => element.addEventListener('wheel', onWheel, { passive: false });
+
+                element.addEventListener('focus', listen);
+                element.addEventListener('blur', () => element.removeEventListener('wheel', onWheel));
+
+                if (document.activeElement === element) listen();
+            } catch (e) { console.error("BitBlazorUI.Utils.registerSpinInput:", e); }
         }
 
         // Selects the whole text of an input as it takes the focus, so that typing replaces what it holds. It is
@@ -231,7 +240,7 @@
         // ones of the components sitting inside the element. Calling it again updates the flags in
         // place, so no separate unregister call is needed - the listeners are garbage-collected with
         // the element itself.
-        // While it is active, the native drag of a link (or of anything else draggable) inside the
+        // While it is active, a press shows the grabbing cursor for as long as it lasts, and the native drag of a link (or of anything else draggable) inside the
         // element is cancelled too, since it would swallow the pointer events of the drag the element
         // performs itself. And with a positive clickThreshold, the click that ends a drag which
         // travelled further than that is swallowed before anything else sees it, so letting go of a
@@ -257,7 +266,14 @@
                     const el = element as any;
                     el.__bitPointerDownX = e.clientX;
                     el.__bitPointerDownY = e.clientY;
+
+                    if (el.__bitPreventPointerDown) element.style.cursor = 'grabbing';
                 }, true);
+
+                const release = () => { element.style.cursor = ''; };
+                element.addEventListener('pointerup', release, true);
+                element.addEventListener('pointercancel', release);
+                element.addEventListener('pointerleave', release);
 
                 element.addEventListener('pointerdown', (e: PointerEvent) => {
                     if (!(element as any).__bitPreventPointerDown) return;

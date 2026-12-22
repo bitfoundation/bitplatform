@@ -2,6 +2,7 @@
 using System.Globalization;
 using System.Linq.Expressions;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Diagnostics.CodeAnalysis;
 
 namespace Bit.BlazorUI;
@@ -208,6 +209,7 @@ internal sealed class BitDataGridPropertyAccessor<[DynamicallyAccessedMembers(Dy
         Expression body = param;
         PropertyInfo? lastProp = null;
         Expression? nullGuard = null;
+        var properties = new List<PropertyInfo>();
         // Tracks whether the path is written through a value-type (struct) intermediate. A property
         // getter returns a *copy* of a struct, so Expression.Assign on e.g. "Address.City" (where
         // Address is a struct) would mutate that throwaway copy and never write back to the item.
@@ -248,17 +250,29 @@ internal sealed class BitDataGridPropertyAccessor<[DynamicallyAccessedMembers(Dy
                 ?? throw new ArgumentException($"Property '{segment}' not found on type '{owner.Type.Name}'.");
             body = Expression.Property(owner, prop);
             lastProp = prop;
+            properties.Add(prop);
         }
 
         var propertyType = body.Type;
 
-        // Getter: x => (object)x.Path, returning null early if any intermediate property is null.
-        Expression getterBody = Expression.Convert(body, typeof(object));
-        if (nullGuard is not null)
+        // Getter: x => (object)x.Path, returning null early if any intermediate property is null. With no code generated
+        // at run time (Native AOT) the compiled expression would be interpreted at every read, which costs two to six
+        // times what reading the properties one after another does, and allocates.
+        Func<TItem, object?> getter;
+        if (RuntimeFeature.IsDynamicCodeSupported)
         {
-            getterBody = Expression.Condition(nullGuard, Expression.Constant(null, typeof(object)), getterBody);
+            Expression getterBody = Expression.Convert(body, typeof(object));
+            if (nullGuard is not null)
+            {
+                getterBody = Expression.Condition(nullGuard, Expression.Constant(null, typeof(object)), getterBody);
+            }
+
+            getter = Expression.Lambda<Func<TItem, object?>>(getterBody, param).Compile();
         }
-        var getter = Expression.Lambda<Func<TItem, object?>>(getterBody, param).Compile();
+        else
+        {
+            getter = ReadThrough([.. properties]);
+        }
 
         // Setter (only for a simple, writable, single-level-or-nested property)
         Action<TItem, object?>? setter = null;
@@ -284,6 +298,21 @@ internal sealed class BitDataGridPropertyAccessor<[DynamicallyAccessedMembers(Dy
 
         return new BitDataGridPropertyAccessor<TItem>(path, canWrite, getter, setter, param, body, nullGuard);
     }
+
+    // A null on the way is the answer, as in the compiled getter, and what a property throws is thrown as it is.
+    internal static Func<TItem, object?> ReadThrough(PropertyInfo[] properties)
+        => item =>
+        {
+            object? value = item;
+            foreach (var property in properties)
+            {
+                value = property.GetValue(value, BindingFlags.DoNotWrapExceptions, binder: null, index: null, culture: null);
+
+                if (value is null) return null;
+            }
+
+            return value;
+        };
 
     [RequiresDynamicCode(BitDataGridQueryableProcessor.RequiresDynamicCodeMessage)]
     private LambdaExpression BuildPropertyLambda()

@@ -9,8 +9,12 @@ namespace Bit.BlazorUI;
 public partial class BitIcon : BitComponentBase
 {
     private BitIconInfo? _icon;
+    private string? _builtInIconName;
+    private BitIconInfo? _builtInIcon;
     private bool _spacePressed;
     private bool _preventKeysRegistered;
+    // Whether the classes were last built for an icon with a handler (see OnParametersSet).
+    private bool _interactive;
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
 
@@ -225,7 +229,7 @@ public partial class BitIcon : BitComponentBase
     /// when the set names its glyphs with a class list rather than with a name, since "fa-solid
     /// fa-heart, button" reads worse than "button".
     /// </remarks>
-    [Parameter, ResetClassBuilder]
+    [Parameter]
     public EventCallback<MouseEventArgs> OnClick { get; set; }
 
     /// <summary>
@@ -323,7 +327,21 @@ public partial class BitIcon : BitComponentBase
         // know - leaves the name where it started, in the built-in set.
         var resolved = IconResolver?.Invoke(IconName!);
 
-        _icon = resolved is not null && resolved.IsEmpty is false ? resolved : BitIconInfo.Bit(IconName!);
+        if (resolved is not null && resolved.IsEmpty is false)
+        {
+            _icon = resolved;
+
+            return;
+        }
+
+        // The glyph of a name is the same one for as long as the name is.
+        if (_builtInIconName != IconName)
+        {
+            _builtInIconName = IconName;
+            _builtInIcon = BitIconInfo.Bit(IconName!);
+        }
+
+        _icon = _builtInIcon;
     }
 
     // One registrar each for the class and the style, which add their parts in the order they always had (BitCssParts),
@@ -442,6 +460,14 @@ public partial class BitIcon : BitComponentBase
 
         // After the cascaded parameters, since the resolver is one of the things they carry.
         ResolveIcon();
+
+        // The classes only tell whether there is a handler. A lambda of the page is a new handler on every render of it,
+        // which would build them again each time if the parameter reset them itself.
+        if (_interactive != OnClick.HasDelegate)
+        {
+            _interactive = OnClick.HasDelegate;
+            ClassBuilder.Reset();
+        }
 
         // An icon that has stopped answering - disabled, or handed a handler no longer there - has
         // nothing left to activate, so a Space it was already holding is forgotten rather than left

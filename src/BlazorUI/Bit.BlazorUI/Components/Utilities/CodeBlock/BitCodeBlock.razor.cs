@@ -60,6 +60,11 @@ public partial class BitCodeBlock : BitComponentBase
     private string? _contentText;
     // The highlighted spans of the code, and the normalized code (null for a content) and the Language they were made of.
     private List<BitCodeToken> _tokens = [];
+    // The pieces the code is drawn in, in the order they are drawn, cut once per code: a render of the block for anything
+    // else (a copy confirmed, the page around it) hands the same strings again.
+    private readonly List<string> _pieces = [];
+    private int _nextPiece;
+    private bool _piecesOfTerminal;
     private string? _tokensCode;
     private string? _tokensLanguage;
 
@@ -358,6 +363,7 @@ public partial class BitCodeBlock : BitComponentBase
 
         if (ReferenceEquals(_tokensCode, code) && string.Equals(_tokensLanguage, Language, StringComparison.Ordinal)) return;
 
+        _pieces.Clear();
         _tokensCode = code;
         _tokensLanguage = Language;
         _tokens = BitCodeHighlighter.Highlight(code, Language);
@@ -367,6 +373,15 @@ public partial class BitCodeBlock : BitComponentBase
     {
         var code = _code;
         var next = 0;
+
+        // A terminal cuts the code at its lines as well.
+        if (_piecesOfTerminal != Terminal)
+        {
+            _piecesOfTerminal = Terminal;
+            _pieces.Clear();
+        }
+
+        _nextPiece = 0;
 
         if (Terminal is false)
         {
@@ -386,7 +401,7 @@ public partial class BitCodeBlock : BitComponentBase
 
             if (code.AsSpan(start, end - start).IsWhiteSpace())
             {
-                builder.AddContent(0, code[start..end]);
+                builder.AddContent(0, GetPiece(code, start, end));
             }
             else
             {
@@ -398,6 +413,13 @@ public partial class BitCodeBlock : BitComponentBase
 
             start = end;
         }
+    }
+
+    private string GetPiece(string code, int start, int end)
+    {
+        if (_nextPiece == _pieces.Count) _pieces.Add(code[start..end]);
+
+        return _pieces[_nextPiece++];
     }
 
     // Draws the code from start to end: the highlighted spans that fall in it, cut at its edges (a comment of several
@@ -415,14 +437,14 @@ public partial class BitCodeBlock : BitComponentBase
 
             if (from > position)
             {
-                builder.AddContent(10, code[position..from]);
+                builder.AddContent(10, GetPiece(code, position, from));
             }
 
             if (to > from)
             {
                 builder.OpenElement(11, "span");
                 builder.AddAttribute(12, "class", _tokenClasses[token.Kind]);
-                builder.AddContent(13, code[from..to]);
+                builder.AddContent(13, GetPiece(code, from, to));
                 builder.CloseElement();
 
                 position = to;
@@ -436,7 +458,7 @@ public partial class BitCodeBlock : BitComponentBase
 
         if (position < end)
         {
-            builder.AddContent(14, code[position..end]);
+            builder.AddContent(14, GetPiece(code, position, end));
         }
     }
 

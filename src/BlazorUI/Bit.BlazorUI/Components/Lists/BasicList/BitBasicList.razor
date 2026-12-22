@@ -9,7 +9,7 @@
    over it would remove it. A root named either way is a named group, since a generic div drops its name. *@
 <div @ref="RootElement"
      role="@(_RootNamed ? "group" : null)"
-     @attributes="HtmlAttributes"
+     @attributes="SplattedHtmlAttributes"
      id="@_RootId"
      aria-label="@(_LabelOnRoot ? AriaLabel : GetSplattedAttribute("aria-label"))"
      tabindex="@(TabIndex ?? (_focusHandedToRoot ? "-1" : null))"
@@ -68,6 +68,7 @@
                 if (_VirtualizeProvider is false)
                 {
                     <_BitBasicListVirtualize Items="_viewItems"
+                                             ItemKey="ItemKey"
                                              ItemSize="@ItemSize"
                                              EmptyTemplate="_EmptyContent"
                                              OverscanCount="@OverscanCount">
@@ -77,6 +78,7 @@
                 else
                 {
                     <_BitBasicListVirtualize @ref="_bitBasicListVirtualizeRef"
+                                             ItemKey="ItemKey"
                                              ItemSize="@ItemSize"
                                              EmptyTemplate="_EmptyContent"
                                              OverscanCount="@OverscanCount"
@@ -98,7 +100,14 @@
                     {
                         foreach (var item in _viewItems.Take(windowCount))
                         {
-                            @_EffectiveRowTemplate(item)
+                            if (ItemKey is null)
+                            {
+                                @_EffectiveRowTemplate(item)
+                            }
+                            else
+                            {
+                                <_BitBasicListRow @key="ItemKey(item)">@_EffectiveRowTemplate(item)</_BitBasicListRow>
+                            }
                         }
 
                         if (_viewItems.Count > windowCount)
@@ -121,9 +130,18 @@
             }
             else if (_viewItems.Count > 0)
             {
+                @* A key is matched among siblings only, and a fragment is a region of its own, so the row of a keyed
+                   list is a component around the fragment: it carries the key without an element in the page. *@
                 foreach (var item in _viewItems)
                 {
-                    @_EffectiveRowTemplate(item)
+                    if (ItemKey is null)
+                    {
+                        @_EffectiveRowTemplate(item)
+                    }
+                    else
+                    {
+                        <_BitBasicListRow @key="ItemKey(item)">@_EffectiveRowTemplate(item)</_BitBasicListRow>
+                    }
                 }
             }
             else

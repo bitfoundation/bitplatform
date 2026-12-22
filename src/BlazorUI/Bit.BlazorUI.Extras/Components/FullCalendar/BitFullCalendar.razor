@@ -7,7 +7,7 @@
     <div @ref="RootElement"
          role="@_Role"
          aria-label="@AriaLabel"
-         @attributes="HtmlAttributes"
+         @attributes="SplattedHtmlAttributes"
          id="@_RootId"
          style="@StyleBuilder.Value"
          class="@ClassBuilder.Value @(State.ReadOnly ? "bit-bfc-readonly" : null) @(State.CanAdd ? null : "bit-bfc-no-add") @(State.IsRtl ? "bit-bfc-rtl" : null)"

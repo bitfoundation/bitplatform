@@ -38,7 +38,7 @@ public partial class BitNav<TItem>
             return NameSelectors.AriaCurrent.Selector!(item) ?? BitNavAriaCurrent.Page;
         }
 
-        return item.GetValueFromProperty(NameSelectors.AriaCurrent.Name, BitNavAriaCurrent.Page);
+        return NameSelectors.AriaCurrent.GetValue(item, BitNavAriaCurrent.Page) ?? BitNavAriaCurrent.Page;
     }
 
     internal string? GetAriaLabel(TItem item)
@@ -60,7 +60,7 @@ public partial class BitNav<TItem>
             return NameSelectors.AriaLabel.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.AriaLabel.Name);
+        return NameSelectors.AriaLabel.GetValue(item);
     }
 
     internal string? GetBadge(TItem item)
@@ -82,7 +82,7 @@ public partial class BitNav<TItem>
             return NameSelectors.Badge.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Badge.Name);
+        return NameSelectors.Badge.GetValue(item);
     }
 
     internal string? GetBadgeAriaLabel(TItem item)
@@ -104,7 +104,7 @@ public partial class BitNav<TItem>
             return NameSelectors.BadgeAriaLabel.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.BadgeAriaLabel.Name);
+        return NameSelectors.BadgeAriaLabel.GetValue(item);
     }
 
     internal string? GetClass(TItem item)
@@ -126,7 +126,7 @@ public partial class BitNav<TItem>
             return NameSelectors.Class.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Class.Name);
+        return NameSelectors.Class.GetValue(item);
     }
 
     internal List<TItem> GetChildItems(TItem item)
@@ -148,7 +148,7 @@ public partial class BitNav<TItem>
             return NameSelectors.ChildItems.Selector!(item) ?? [];
         }
 
-        return item.GetValueFromProperty<List<TItem>>(NameSelectors.ChildItems.Name, [])!;
+        return NameSelectors.ChildItems.GetValue(item, [])!;
     }
 
     internal string? GetCollapseAriaLabel(TItem item)
@@ -170,7 +170,7 @@ public partial class BitNav<TItem>
             return NameSelectors.CollapseAriaLabel.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.CollapseAriaLabel.Name);
+        return NameSelectors.CollapseAriaLabel.GetValue(item);
     }
 
     internal object? GetData(TItem item)
@@ -192,7 +192,7 @@ public partial class BitNav<TItem>
             return NameSelectors.Data.Selector!(item);
         }
 
-        return item.GetValueFromProperty<object?>(NameSelectors.Data.Name);
+        return NameSelectors.Data.GetValue(item);
     }
 
     internal string? GetDescription(TItem item)
@@ -214,7 +214,7 @@ public partial class BitNav<TItem>
             return NameSelectors.Description.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Description.Name);
+        return NameSelectors.Description.GetValue(item);
     }
 
     internal bool GetDot(TItem item)
@@ -236,7 +236,7 @@ public partial class BitNav<TItem>
             return NameSelectors.Dot.Selector!(item) ?? false;
         }
 
-        return item.GetValueFromProperty(NameSelectors.Dot.Name, false);
+        return NameSelectors.Dot.GetValue(item, false) ?? false;
     }
 
     internal string? GetExpandAriaLabel(TItem item)
@@ -258,7 +258,7 @@ public partial class BitNav<TItem>
             return NameSelectors.ExpandAriaLabel.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.ExpandAriaLabel.Name);
+        return NameSelectors.ExpandAriaLabel.GetValue(item);
     }
 
     internal bool GetForceAnchor(TItem item)
@@ -280,7 +280,7 @@ public partial class BitNav<TItem>
             return NameSelectors.ForceAnchor.Selector!(item) ?? false;
         }
 
-        return item.GetValueFromProperty(NameSelectors.ForceAnchor.Name, false);
+        return NameSelectors.ForceAnchor.GetValue(item, false) ?? false;
     }
 
     internal BitIconInfo? GetIcon(TItem item)
@@ -304,7 +304,7 @@ public partial class BitNav<TItem>
         }
         else
         {
-            icon = item.GetValueFromProperty<BitIconInfo?>(NameSelectors.Icon.Name);
+            icon = NameSelectors.Icon.GetValue(item);
         }
 
         string? iconName = null;
@@ -314,7 +314,7 @@ public partial class BitNav<TItem>
         }
         else
         {
-            iconName = item.GetValueFromProperty<string?>(NameSelectors.IconName.Name);
+            iconName = NameSelectors.IconName.GetValue(item);
         }
 
         return BitIconInfo.From(icon, iconName);
@@ -339,7 +339,7 @@ public partial class BitNav<TItem>
             return NameSelectors.IconName.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.IconName.Name);
+        return NameSelectors.IconName.GetValue(item);
     }
 
     internal bool GetIsDisabled(TItem item)
@@ -361,7 +361,7 @@ public partial class BitNav<TItem>
             return NameSelectors.IsDisabled.Selector!(item) ?? false;
         }
 
-        return item.GetValueFromProperty(NameSelectors.IsDisabled.Name, false);
+        return NameSelectors.IsDisabled.GetValue(item, false) ?? false;
     }
 
     internal bool? GetIsExpanded(TItem item)
@@ -389,7 +389,7 @@ public partial class BitNav<TItem>
         // instead would leave every branch of it collapsed for good, since there is nothing to write a toggle to.
         if (item.HasProperty(NameSelectors.IsExpanded.Name) is false) return null;
 
-        return item.GetValueFromProperty(NameSelectors.IsExpanded.Name, false);
+        return NameSelectors.IsExpanded.GetValue(item, false);
     }
 
     internal bool GetIsSeparator(TItem item)
@@ -411,7 +411,7 @@ public partial class BitNav<TItem>
             return NameSelectors.IsSeparator.Selector!(item) ?? false;
         }
 
-        return item.GetValueFromProperty(NameSelectors.IsSeparator.Name, false);
+        return NameSelectors.IsSeparator.GetValue(item, false) ?? false;
     }
 
     internal string? GetKey(TItem item)
@@ -433,7 +433,7 @@ public partial class BitNav<TItem>
             return NameSelectors.Key.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Key.Name);
+        return NameSelectors.Key.GetValue(item);
     }
 
     internal BitLinkRels? GetRel(TItem item)
@@ -455,7 +455,7 @@ public partial class BitNav<TItem>
             return NameSelectors.Rel.Selector!(item);
         }
 
-        return item.GetValueFromProperty<BitLinkRels?>(NameSelectors.Rel.Name);
+        return NameSelectors.Rel.GetValue(item);
     }
 
     internal string? GetStyle(TItem item)
@@ -477,7 +477,7 @@ public partial class BitNav<TItem>
             return NameSelectors.Style.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Style.Name);
+        return NameSelectors.Style.GetValue(item);
     }
 
     internal RenderFragment<TItem>? GetSuffixTemplate(TItem item)
@@ -499,7 +499,7 @@ public partial class BitNav<TItem>
             return NameSelectors.SuffixTemplate.Selector!(item);
         }
 
-        return item.GetValueFromProperty<RenderFragment<TItem>?>(NameSelectors.SuffixTemplate.Name);
+        return NameSelectors.SuffixTemplate.GetValue(item);
     }
 
     internal string? GetTarget(TItem item)
@@ -521,7 +521,7 @@ public partial class BitNav<TItem>
             return NameSelectors.Target.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Target.Name);
+        return NameSelectors.Target.GetValue(item);
     }
 
     internal RenderFragment<TItem>? GetTemplate(TItem item)
@@ -543,7 +543,7 @@ public partial class BitNav<TItem>
             return NameSelectors.Template.Selector!(item);
         }
 
-        return item.GetValueFromProperty<RenderFragment<TItem>?>(NameSelectors.Template.Name);
+        return NameSelectors.Template.GetValue(item);
     }
 
     internal BitNavItemTemplateRenderMode GetTemplateRenderMode(TItem item)
@@ -565,7 +565,7 @@ public partial class BitNav<TItem>
             return NameSelectors.TemplateRenderMode.Selector!(item) ?? BitNavItemTemplateRenderMode.Normal;
         }
 
-        return item.GetValueFromProperty(NameSelectors.TemplateRenderMode.Name, BitNavItemTemplateRenderMode.Normal);
+        return NameSelectors.TemplateRenderMode.GetValue(item, BitNavItemTemplateRenderMode.Normal) ?? BitNavItemTemplateRenderMode.Normal;
     }
 
     internal string? GetText(TItem item)
@@ -587,7 +587,7 @@ public partial class BitNav<TItem>
             return NameSelectors.Text.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Text.Name);
+        return NameSelectors.Text.GetValue(item);
     }
 
     internal string? GetTitle(TItem item)
@@ -609,7 +609,7 @@ public partial class BitNav<TItem>
             return NameSelectors.Title.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Title.Name);
+        return NameSelectors.Title.GetValue(item);
     }
 
     internal string? GetUrl(TItem item)
@@ -631,7 +631,7 @@ public partial class BitNav<TItem>
             return NameSelectors.Url.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Url.Name);
+        return NameSelectors.Url.GetValue(item);
     }
 
     internal IEnumerable<string>? GetAdditionalUrls(TItem item)
@@ -653,7 +653,7 @@ public partial class BitNav<TItem>
             return NameSelectors.AdditionalUrls.Selector!(item);
         }
 
-        return item.GetValueFromProperty<IEnumerable<string>?>(NameSelectors.AdditionalUrls.Name);
+        return NameSelectors.AdditionalUrls.GetValue(item);
     }
 
     internal BitNavMatch? GetMatch(TItem item)
@@ -675,6 +675,6 @@ public partial class BitNav<TItem>
             return NameSelectors.Match.Selector!(item);
         }
 
-        return item.GetValueFromProperty<BitNavMatch?>(NameSelectors.Match.Name);
+        return NameSelectors.Match.GetValue(item);
     }
 }

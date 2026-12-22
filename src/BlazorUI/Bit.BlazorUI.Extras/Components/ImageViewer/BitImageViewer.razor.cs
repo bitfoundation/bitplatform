@@ -382,7 +382,12 @@ public partial class BitImageViewer : BitComponentBase
 
     private async Task HandleOnRootKeyDown(KeyboardEventArgs e)
     {
-        if (CanLeaveFullScreen is false || e.IsPlainEscape() is false) return;
+        // The keys that zoom and pan are the script's, and pass here as well.
+        if (CanLeaveFullScreen is false || e.IsPlainEscape() is false)
+        {
+            SkipEventRender();
+            return;
+        }
 
         await AssignFullScreen(false);
     }

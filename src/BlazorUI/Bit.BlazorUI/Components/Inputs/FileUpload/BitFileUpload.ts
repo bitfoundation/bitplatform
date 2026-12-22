@@ -406,7 +406,14 @@
             document.addEventListener('dragleave', onDragLeave);
             document.addEventListener('drop', onDrop);
             document.addEventListener('dragend', onDragCancel);
-            document.addEventListener('paste', onPaste);
+            // the drag listeners stay with the drop turned off, since a file let go over the zone has to be kept from
+            // opening in the page all the same; a paste nobody takes needs none.
+            function listenForPaste() {
+                document.removeEventListener('paste', onPaste);
+                if (allowPaste) document.addEventListener('paste', onPaste);
+            }
+
+            listenForPaste();
             // the window listener only cleans the state up, it never prevents the default,
             // so a drop landing anywhere else on the page keeps behaving as it did.
             window.addEventListener('dragend', onDragCancel);
@@ -427,6 +434,7 @@
 
                     allowDrop = newAllowDrop;
                     allowPaste = newAllowPaste;
+                    listenForPaste();
                     expandDirectories = newExpandDirectories;
                     // what a drag is judged against only applies to the next one; the one in flight keeps
                     // the verdict it entered with.

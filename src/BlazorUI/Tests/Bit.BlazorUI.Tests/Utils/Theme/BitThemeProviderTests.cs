@@ -1,4 +1,6 @@
 ﻿using System;
+using System.Collections.Generic;
+using System.Linq;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
@@ -298,6 +300,250 @@ public sealed class BitThemeProviderTests : BunitTestContext
         Assert.AreEqual("#111111", component.Find("span").GetAttribute("data-primary"));
     }
 
+    [TestMethod]
+    public void EveryTokenChangedInPlaceIsNoticed()
+    {
+        var theme = new BitTheme();
+        theme.Color.Primary.Main = "#111111";
+        var component = RenderComponent<BitThemeProvider>(parameters => parameters.Add(p => p.Theme, theme));
+
+        var missed = new List<string>();
+        var tokens = Tokens(theme, nameof(BitTheme)).ToList();
+        foreach (var (name, set) in tokens)
+        {
+            var before = component.Find("div").GetAttribute("style");
+            set("12px");
+            component.Render(parameters => parameters.Add(p => p.Theme, theme));
+            if (component.Find("div").GetAttribute("style") == before) missed.Add(name);
+        }
+
+        Assert.IsGreaterThan(200, tokens.Count);
+        Assert.IsEmpty(missed, $"Changed in place and not noticed: {string.Join(", ", missed)}");
+    }
+
+    [TestMethod]
+    public void AParentThemeChangedInPlaceIsNoticed_AndSoIsOneThatComesOrGoes()
+    {
+        var parent = new BitTheme();
+        parent.Color.Secondary.Main = "#222222";
+        var theme = new BitTheme();
+        theme.Color.Primary.Main = "#111111";
+
+        var component = RenderComponent<BitThemeProviderParentHost>(parameters => parameters.Add(p => p.Theme, theme));
+        Assert.AreEqual("(none)", component.Find("span").GetAttribute("data-secondary"));
+
+        component.Render(parameters => parameters.Add(p => p.Parent, parent));
+        Assert.AreEqual("#222222", component.Find("span").GetAttribute("data-secondary"));
+
+        parent.Color.Secondary.Main = "#333333";
+        component.Render(parameters => parameters.Add(p => p.Parent, parent));
+        Assert.AreEqual("#333333", component.Find("span").GetAttribute("data-secondary"));
+        StringAssert.Contains(component.Find("div").GetAttribute("style"), "--bit-clr-sec:#333333");
+
+        component.Render(parameters => parameters.Add(p => p.Parent, (BitTheme?)null));
+        Assert.AreEqual("(none)", component.Find("span").GetAttribute("data-secondary"));
+        Assert.DoesNotContain("--bit-clr-sec:", component.Find("div").GetAttribute("style")!);
+    }
+
+    [TestMethod]
+    public void BothThemesChangedAtOnceAreBothRead()
+    {
+        var parent = new BitTheme();
+        parent.Color.Secondary.Main = "#222222";
+        var theme = new BitTheme();
+        theme.Color.Primary.Main = "#111111";
+        var component = RenderComponent<BitThemeProviderParentHost>(parameters => parameters
+            .Add(p => p.Fixed, true)
+            .Add(p => p.Theme, theme)
+            .Add(p => p.Parent, parent));
+
+        // A pass that changes nothing reads both.
+        component.Render(parameters => parameters.Add(p => p.Theme, theme));
+
+        theme.Color.Primary.Main = "#444444";
+        parent.Color.Secondary.Main = "#555555";
+        component.Render(parameters => parameters.Add(p => p.Theme, theme));
+
+        // Back to what the parent's was: found only if the pass above took both themes' values.
+        parent.Color.Secondary.Main = "#222222";
+        component.Render(parameters => parameters.Add(p => p.Theme, theme));
+
+        StringAssert.Contains(component.Find("div").GetAttribute("style"), "--bit-clr-sec:#222222");
+    }
+
+    [TestMethod]
+    public void AValuePutBackIsNoticed()
+    {
+        var theme = new BitTheme();
+        theme.Color.Primary.Main = "#111111";
+        var component = RenderComponent<BitThemeProvider>(parameters => parameters.Add(p => p.Theme, theme));
+
+        foreach (var color in new[] { "#222222", "#111111", "#222222" })
+        {
+            theme.Color.Primary.Main = color;
+            component.Render(parameters => parameters.Add(p => p.Theme, theme));
+
+            StringAssert.Contains(component.Find("div").GetAttribute("style"), $"--bit-clr-pri:{color}");
+        }
+    }
+
+    [TestMethod]
+    public void AThemeMissingAnyOneBranchIsReadLikeAnEmptyBranch()
+    {
+        var branches = Branches(new BitTheme(), nameof(BitTheme)).ToList();
+        Assert.IsGreaterThan(50, branches.Count);
+
+        for (var i = 0; i < branches.Count; i++)
+        {
+            var theme = new BitTheme();
+            var (name, clear) = Branches(theme, nameof(BitTheme)).ElementAt(i);
+            clear();
+
+            var component = Context.Render<BitThemeProvider>(parameters => parameters.Add(p => p.Theme, theme));
+            Assert.AreEqual("display:contents;", component.Find("div").GetAttribute("style"), name);
+        }
+    }
+
+    [TestMethod]
+    public void AnUnchangedThemeCostsAboutWhatAFrozenOneDoes()
+    {
+        var theme = BitThemeFactory.CreateLightThemeFromSeed("#0066ff");
+
+        var frozen = BytesOfRenders(true);
+        var read = BytesOfRenders(false);
+
+        // It was about 145 KB a render when every one of them merged the theme and built its variables.
+        Assert.IsLessThan(frozen + 2048, read);
+
+        long BytesOfRenders(bool isFrozen)
+        {
+            var component = Context.Render<BitThemeProvider>(parameters => parameters.Add(p => p.Theme, theme).Add(p => p.Frozen, isFrozen));
+            const int renders = 20;
+            var bytes = long.MaxValue;
+
+            // The least of a few runs: a first one also pays for what is made once.
+            for (var run = 0; run < 3; run++)
+            {
+                var before = GC.GetAllocatedBytesForCurrentThread();
+                for (var i = 0; i < renders; i++) component.Render(parameters => parameters.Add(p => p.Theme, theme));
+                bytes = Math.Min(bytes, (GC.GetAllocatedBytesForCurrentThread() - before) / renders);
+            }
+
+            return bytes;
+        }
+    }
+
+    [TestMethod]
+    public void ABranchTakenOutInPlaceIsNoticed()
+    {
+        var theme = new BitTheme();
+        theme.Color.Primary.Main = "#111111";
+        theme.Color.Secondary.Main = "#222222";
+        var component = RenderComponent<BitThemeProvider>(parameters => parameters.Add(p => p.Theme, theme));
+
+        theme.Color.Primary = null!;
+        component.Render(parameters => parameters.Add(p => p.Theme, theme));
+
+        var style = component.Find("div").GetAttribute("style")!;
+        Assert.DoesNotContain("--bit-clr-pri:", style);
+        StringAssert.Contains(style, "--bit-clr-sec:#222222");
+        Assert.IsNull(theme.Color.Primary, "The caller's theme was filled in.");
+    }
+
+    [TestMethod]
+    public void AChangeMadeWhileFrozenIsNoticedOnceItIsNot()
+    {
+        var first = new BitTheme();
+        first.Color.Primary.Main = "#111111";
+        var second = new BitTheme();
+        second.Color.Primary.Main = "#222222";
+
+        var component = RenderComponent<BitThemeProvider>(parameters => parameters.Add(p => p.Theme, first));
+        component.Render(parameters => parameters.Add(p => p.Frozen, true).Add(p => p.Theme, second));
+
+        // The values the provider last looked at are the first theme's: the second takes them on, and is what is shown now.
+        second.Color.Primary.Main = "#111111";
+        component.Render(parameters => parameters.Add(p => p.Frozen, false).Add(p => p.Theme, second));
+
+        StringAssert.Contains(component.Find("div").GetAttribute("style"), "--bit-clr-pri:#111111");
+    }
+
+    [TestMethod]
+    public void AnUnchangedThemeKeepsWhatItCascades()
+    {
+        var theme = new BitTheme();
+        theme.Color.Primary.Main = "#111111";
+        var component = RenderComponent<BitThemeProvider>(parameters => parameters.Add(p => p.Theme, theme).AddChildContent<ThemeProbeConsumer>());
+        var cascaded = component.FindComponent<ThemeProbeConsumer>().Instance.Theme;
+
+        component.Render(parameters => parameters.Add(p => p.Theme, theme));
+        Assert.AreSame(cascaded, component.FindComponent<ThemeProbeConsumer>().Instance.Theme);
+
+        theme.Color.Primary.Main = "#222222";
+        component.Render(parameters => parameters.Add(p => p.Theme, theme));
+        Assert.AreNotSame(cascaded, component.FindComponent<ThemeProbeConsumer>().Instance.Theme);
+    }
+
+    [TestMethod]
+    public void TheUsersStyleAndAttributesFollowEveryRender()
+    {
+        var theme = new BitTheme();
+        theme.Opacity.Disabled = "0.1";
+        var component = RenderComponent<BitThemeProvider>(parameters => parameters.Add(p => p.Theme, theme));
+        Assert.AreEqual("display:contents;--bit-opa-dis:0.1", component.Find("div").GetAttribute("style"));
+
+        component.Render(parameters => parameters.AddUnmatched("STYLE", "color:red").AddUnmatched("class", "one"));
+        Assert.AreEqual("display:contents;--bit-opa-dis:0.1;color:red", component.Find("div").GetAttribute("style"));
+        Assert.AreEqual("one", component.Find("div").GetAttribute("class"));
+
+        component.Render(parameters => parameters.AddUnmatched("style", "color:blue"));
+        Assert.AreEqual("display:contents;--bit-opa-dis:0.1;color:blue", component.Find("div").GetAttribute("style"));
+
+        theme.Opacity.Disabled = "0.2";
+        component.Render(parameters => parameters.AddUnmatched("style", "color:blue"));
+        Assert.AreEqual("display:contents;--bit-opa-dis:0.2;color:blue", component.Find("div").GetAttribute("style"));
+    }
+
+    [TestMethod]
+    public void TheContentFollowsEveryRender()
+    {
+        var theme = new BitTheme();
+        theme.Color.Primary.Main = "#111111";
+        var component = RenderComponent<BitThemeProvider>(parameters => parameters.Add(p => p.Theme, theme).AddChildContent("<p>one</p>"));
+
+        component.Render(parameters => parameters.AddChildContent("<p>two</p>"));
+
+        Assert.AreEqual("two", component.Find("p").TextContent);
+    }
+
+    private static IEnumerable<(string Name, Action Clear)> Branches(object node, string path)
+    {
+        foreach (var property in node.GetType().GetProperties().Where(p => p.PropertyType.Namespace == "Bit.BlazorUI"))
+        {
+            var name = $"{path}.{property.Name}";
+            yield return (name, () => property.SetValue(node, null));
+
+            if (property.GetValue(node) is not { } branch) continue;
+            foreach (var inner in Branches(branch, name)) yield return inner;
+        }
+    }
+
+    private static IEnumerable<(string Name, Action<string> Set)> Tokens(object node, string path)
+    {
+        foreach (var property in node.GetType().GetProperties())
+        {
+            var name = $"{path}.{property.Name}";
+            if (property.PropertyType == typeof(string))
+            {
+                yield return (name, value => property.SetValue(node, value));
+            }
+            else if (property.GetValue(node) is { } branch && property.PropertyType.Namespace == "Bit.BlazorUI")
+            {
+                foreach (var token in Tokens(branch, name)) yield return token;
+            }
+        }
+    }
+
     /// <summary>
     /// Test host that nests two providers without depending on a shared bunit fixture builder for
     /// CascadingParameter wiring. The outer provider casts its theme; the inner provider receives
@@ -316,6 +562,34 @@ public sealed class BitThemeProviderTests : BunitTestContext
             {
                 b1.OpenComponent<BitThemeProvider>(0);
                 b1.AddAttribute(1, nameof(BitThemeProvider.Theme), InnerTheme);
+                b1.AddAttribute(2, nameof(BitThemeProvider.ChildContent), (RenderFragment)(b2 =>
+                {
+                    b2.OpenComponent<ThemeProbeConsumer>(0);
+                    b2.CloseComponent();
+                }));
+                b1.CloseComponent();
+            }));
+            builder.CloseComponent();
+        }
+    }
+
+    /// <summary>A provider under a theme an app cascades itself: the very instance it holds, and may change in place.</summary>
+    public sealed class BitThemeProviderParentHost : ComponentBase
+    {
+        /// <summary>A fixed cascade does not tell the provider of the parent a second time in a pass.</summary>
+        [Parameter] public bool Fixed { get; set; }
+        [Parameter] public BitTheme? Parent { get; set; }
+        [Parameter] public BitTheme? Theme { get; set; }
+
+        protected override void BuildRenderTree(RenderTreeBuilder builder)
+        {
+            builder.OpenComponent<CascadingValue<BitTheme?>>(0);
+            builder.AddAttribute(1, nameof(CascadingValue<BitTheme?>.Value), Parent);
+            builder.AddAttribute(2, nameof(CascadingValue<BitTheme?>.IsFixed), Fixed);
+            builder.AddAttribute(3, nameof(CascadingValue<BitTheme?>.ChildContent), (RenderFragment)(b1 =>
+            {
+                b1.OpenComponent<BitThemeProvider>(0);
+                b1.AddAttribute(1, nameof(BitThemeProvider.Theme), Theme);
                 b1.AddAttribute(2, nameof(BitThemeProvider.ChildContent), (RenderFragment)(b2 =>
                 {
                     b2.OpenComponent<ThemeProbeConsumer>(0);

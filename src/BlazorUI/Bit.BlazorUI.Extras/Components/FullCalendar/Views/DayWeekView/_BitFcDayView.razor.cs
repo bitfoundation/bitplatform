@@ -45,6 +45,51 @@ public partial class _BitFcDayView : IDisposable
 
     private string SlotElementId(int hour, int minute) => $"{_scrollContainerId}-slot-{hour}-{minute}";
 
+    // The handlers of every slot, kept from one render to the next: a lambda written in the markup is a new delegate on
+    // every render, which the renderer takes for a new handler - seven per slot, registered again and sent to the
+    // browser with every render of the view. A slot's handlers read the day the view shows when they run.
+    private readonly Dictionary<(int Hour, int Minute), SlotHandlers> _slotHandlers = [];
+    private string[] _slotTops = [];
+
+    private sealed class SlotHandlers(_BitFcDayView view, int hour, int minute)
+    {
+        public Action DragEnter { get; } = () => view.OnDragEnterHour(hour, minute);
+        public Func<Task> Drop { get; } = () => view.OnDropHour(hour, minute);
+        public Action MouseDown { get; } = () => view.OnSlotMouseDown(hour, minute);
+        public Action MouseEnter { get; } = () => view.OnSlotMouseEnter(hour, minute);
+        public Func<Task> MouseUp { get; } = () => view.OnSlotMouseUpAsync(hour, minute);
+        public Func<Task> Click { get; } = () => view.OnHourClickAsync(hour, minute);
+        public Func<KeyboardEventArgs, Task> KeyDown { get; } = e => view.OnHourKeyDownAsync(e, hour, minute);
+    }
+
+    // The pointer entering a slot is heard only while a range is being picked. A callback with neither a receiver nor a
+    // delegate is left out of the markup; a lambda or a null delegate is not - the renderer still registers it with the
+    // view as its receiver, and the browser still sends every entry.
+    private EventCallback<MouseEventArgs> MouseEnterOf(SlotHandlers handlers)
+        => _selectionAnchor is null ? default : EventCallback.Factory.Create<MouseEventArgs>(this, handlers.MouseEnter);
+
+    // The grid's own release and exit end a range being picked, and are heard only then: with none, the pointer leaving
+    // the grid rendered the whole view to cancel nothing.
+    private EventCallback<MouseEventArgs> RangeSelectionCancel
+        => _selectionAnchor is null ? default : EventCallback.Factory.Create<MouseEventArgs>(this, CancelRangeSelection);
+
+    private SlotHandlers SlotHandlersOf(int hour, int minute)
+    {
+        if (_slotHandlers.TryGetValue((hour, minute), out var handlers)) return handlers;
+
+        return _slotHandlers[(hour, minute)] = new(this, hour, minute);
+    }
+
+    // Where each slot of an hour starts, as a percentage of the hour: the same in every hour.
+    private string[] SlotTops(int slots)
+    {
+        if (_slotTops.Length == slots) return _slotTops;
+
+        var tops = new string[slots];
+        for (var i = 0; i < slots; i++) tops[i] = (i * 100.0 / slots).ToString("F4", System.Globalization.CultureInfo.InvariantCulture);
+        return _slotTops = tops;
+    }
+
     /// <summary>
     /// Shades a slot that falls outside the business hours, so the schedulable part of the day reads
     /// at a glance. Off unless the consumer asked for it.

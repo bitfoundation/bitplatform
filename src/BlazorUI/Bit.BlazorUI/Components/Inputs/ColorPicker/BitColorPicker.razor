@@ -342,7 +342,7 @@
                 var index = i;
                 var preset = presets[index];
                 var isSelected = IsPresetSelected(preset.Color);
-                var presetStyle = $"--bit-clp-prt-clr:{preset.Css};{Styles?.Preset}";
+                var presetStyle = preset.Style + Styles?.Preset;
 
                 if (isSelected && Styles?.SelectedPreset is not null)
                 {
@@ -357,7 +357,7 @@
                         disabled="@disabled"
                         aria-disabled="@((disabled || readOnly) ? "true" : null)"
                         style="@presetStyle"
-                        aria-label="@string.Format(strings.PresetLabelFormat, preset.Color.ColorDescription, preset.Value)"
+                        aria-label="@string.Format(strings.PresetLabelFormat, preset.Description, preset.Value)"
                         tabindex="@(disabled || index != tabStop ? "-1" : TabIndex ?? "0")"
                         aria-pressed="@(isSelected ? "true" : "false")"
                         class="bit-clp-prt @(isSelected ? "bit-clp-prt-sel" : null) @Classes?.Preset @(isSelected ? Classes?.SelectedPreset : null)">

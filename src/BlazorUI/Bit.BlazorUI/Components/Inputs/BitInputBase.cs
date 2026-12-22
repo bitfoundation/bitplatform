@@ -39,6 +39,11 @@ public abstract class BitInputBase<TValue> : BitComponentBase
     // The messages the cascading EditContext holds for the field (FieldValidationMessage), as last read.
     private string? _fieldValidationMessage;
 
+    // Set where something the input draws from the validation state changes - whether it is invalid, its message, its
+    // field classes, the aria-invalid it adds - so a change of the validation state renders only the inputs it reached
+    // (OnValidateStateChanged).
+    private bool _validationStateMoved;
+
     // What an input that arrives at its value on its own (PublishValueAsync) last wrote into the Value or was last
     // handed from outside, which is how a value the app pushed in is told apart from the one the binding hands back.
     private TValue? _knownValue;
@@ -59,7 +64,23 @@ public abstract class BitInputBase<TValue> : BitComponentBase
     // generator writes only ever holds the parameters that the component itself declares. A cascade filling
     // in what a consumer left unset therefore has no way of telling the two apart without this third set,
     // and would overwrite a ReadOnly or a Required that was written on the component by hand.
-    private readonly HashSet<string> _assignedInputParameters = [];
+    private BitInputBaseParameter _assignedInputParameters;
+
+    private static BitInputBaseParameter AssignedInputParameterOf(string name) => name switch
+    {
+        nameof(DefaultValue) => BitInputBaseParameter.DefaultValue,
+        nameof(DisplayName) => BitInputBaseParameter.DisplayName,
+        nameof(InputHtmlAttributes) => BitInputBaseParameter.InputHtmlAttributes,
+        nameof(Name) => BitInputBaseParameter.Name,
+        nameof(NoValidate) => BitInputBaseParameter.NoValidate,
+        nameof(OnChange) => BitInputBaseParameter.OnChange,
+        nameof(ReadOnly) => BitInputBaseParameter.ReadOnly,
+        nameof(Required) => BitInputBaseParameter.Required,
+        nameof(Value) => BitInputBaseParameter.Value,
+        nameof(ValueChanged) => BitInputBaseParameter.ValueChanged,
+        nameof(ValueExpression) => BitInputBaseParameter.ValueExpression,
+        _ => BitInputBaseParameter.None
+    };
 
 
 
@@ -178,7 +199,8 @@ public abstract class BitInputBase<TValue> : BitComponentBase
     /// <inheritdoc cref="FocusAsync()" path="/remarks"/>
     public virtual ValueTask FocusAsync(bool preventScroll) => InputElement.FocusAsync(preventScroll);
 
-    private protected override bool IsSetByMarkup(string name) => _assignedInputParameters.Contains(name) || base.IsSetByMarkup(name);
+    private protected override bool IsSetByMarkup(string name)
+        => (_assignedInputParameters & AssignedInputParameterOf(name)) != BitInputBaseParameter.None || base.IsSetByMarkup(name);
 
 
 
@@ -187,7 +209,7 @@ public abstract class BitInputBase<TValue> : BitComponentBase
         ValueHasBeenSet = false;
         DefaultValueHasBeenSet = false;
 
-        _assignedInputParameters.Clear();
+        _assignedInputParameters = BitInputBaseParameter.None;
 
         var parametersDictionary = TakeParametersDictionary(parameters);
 
@@ -198,13 +220,13 @@ public abstract class BitInputBase<TValue> : BitComponentBase
                 switch (parameter.Key)
                 {
                     case nameof(NoValidate):
-                        _assignedInputParameters.Add(nameof(NoValidate));
+                        _assignedInputParameters |= BitInputBaseParameter.NoValidate;
                         NoValidate = (bool)parameter.Value;
                         parametersDictionary.Remove(parameter.Key);
                         break;
 
                     case nameof(DefaultValue):
-                        _assignedInputParameters.Add(nameof(DefaultValue));
+                        _assignedInputParameters |= BitInputBaseParameter.DefaultValue;
                         DefaultValueHasBeenSet = true;
                         DefaultValue = (TValue?)parameter.Value;
                         parametersDictionary.Remove(parameter.Key);
@@ -216,32 +238,32 @@ public abstract class BitInputBase<TValue> : BitComponentBase
                         break;
 
                     case nameof(DisplayName):
-                        _assignedInputParameters.Add(nameof(DisplayName));
+                        _assignedInputParameters |= BitInputBaseParameter.DisplayName;
                         DisplayName = (string?)parameter.Value;
                         parametersDictionary.Remove(parameter.Key);
                         break;
 
                     case nameof(InputHtmlAttributes):
-                        _assignedInputParameters.Add(nameof(InputHtmlAttributes));
+                        _assignedInputParameters |= BitInputBaseParameter.InputHtmlAttributes;
                         InputHtmlAttributes = (Dictionary<string, object>?)parameter.Value;
                         _hasAddedAriaInvalid = false;
                         parametersDictionary.Remove(parameter.Key);
                         break;
 
                     case nameof(Name):
-                        _assignedInputParameters.Add(nameof(Name));
+                        _assignedInputParameters |= BitInputBaseParameter.Name;
                         Name = (string?)parameter.Value;
                         parametersDictionary.Remove(parameter.Key);
                         break;
 
                     case nameof(OnChange):
-                        _assignedInputParameters.Add(nameof(OnChange));
+                        _assignedInputParameters |= BitInputBaseParameter.OnChange;
                         OnChange = (EventCallback<TValue?>)parameter.Value;
                         parametersDictionary.Remove(parameter.Key);
                         break;
 
                     case nameof(ReadOnly):
-                        _assignedInputParameters.Add(nameof(ReadOnly));
+                        _assignedInputParameters |= BitInputBaseParameter.ReadOnly;
                         var readOnly = (bool)parameter.Value;
                         if (ReadOnly != readOnly) ClassBuilder.Reset();
                         ReadOnly = readOnly;
@@ -249,7 +271,7 @@ public abstract class BitInputBase<TValue> : BitComponentBase
                         break;
 
                     case nameof(Required):
-                        _assignedInputParameters.Add(nameof(Required));
+                        _assignedInputParameters |= BitInputBaseParameter.Required;
                         var required = (bool)parameter.Value;
                         if (Required != required) ClassBuilder.Reset();
                         Required = required;
@@ -257,20 +279,20 @@ public abstract class BitInputBase<TValue> : BitComponentBase
                         break;
 
                     case nameof(Value):
-                        _assignedInputParameters.Add(nameof(Value));
+                        _assignedInputParameters |= BitInputBaseParameter.Value;
                         ValueHasBeenSet = true;
                         Value = (TValue?)parameter.Value;
                         parametersDictionary.Remove(parameter.Key);
                         break;
 
                     case nameof(ValueChanged):
-                        _assignedInputParameters.Add(nameof(ValueChanged));
+                        _assignedInputParameters |= BitInputBaseParameter.ValueChanged;
                         ValueChanged = (EventCallback<TValue>)parameter.Value;
                         parametersDictionary.Remove(parameter.Key);
                         break;
 
                     case nameof(ValueExpression):
-                        _assignedInputParameters.Add(nameof(ValueExpression));
+                        _assignedInputParameters |= BitInputBaseParameter.ValueExpression;
                         ValueExpression = (Expression<Func<TValue>>?)parameter.Value;
                         parametersDictionary.Remove(parameter.Key);
                         break;
@@ -363,6 +385,7 @@ public abstract class BitInputBase<TValue> : BitComponentBase
             if (valueInvalid == value) return;
 
             valueInvalid = value;
+            _validationStateMoved = true;
 
             ClassBuilder.Reset();
         }
@@ -402,6 +425,7 @@ public abstract class BitInputBase<TValue> : BitComponentBase
             if (string.Equals(_fieldValidationMessage, value, StringComparison.Ordinal)) return;
 
             _fieldValidationMessage = value;
+            _validationStateMoved = true;
 
             ClassBuilder.Reset();
         }
@@ -693,9 +717,16 @@ public abstract class BitInputBase<TValue> : BitComponentBase
 
 
 
+    // A change of the validation state of the form reaches every input of it: a field change validates the whole model
+    // with DataAnnotationsValidator, so a form of 30 inputs heard it 30 times a keystroke and rendered all of them. Each
+    // renders only when what it draws from the state moved for its own field (_validationStateMoved).
     private void OnValidateStateChanged(object? sender, ValidationStateChangedEventArgs eventArgs)
     {
+        _validationStateMoved = false;
+
         UpdateValidationAttributes();
+
+        if (_validationStateMoved is false) return;
 
         StateHasChanged();
     }
@@ -708,16 +739,25 @@ public abstract class BitInputBase<TValue> : BitComponentBase
 
         UpdateFieldCssClass();
 
+        // Every message, in the order the validators added them, as the framework's ValidationMessage lists them all:
+        // each one is a sentence of its own, so they read on from one another. Read in one pass, which also says whether
+        // there is any message at all (an empty one included).
+        var hasMessages = false;
+        string? message = null;
+        foreach (var each in EditContext.GetValidationMessages(FieldIdentifier))
+        {
+            hasMessages = true;
+            if (each.HasNoValue()) continue;
+
+            message = message is null ? each : string.Concat(message, " ", each);
+        }
+
         // The dictionary is the app's own, possibly shared by several inputs, so the attribute is added to and taken off
         // a copy of it, never the dictionary itself.
-        if (EditContext.GetValidationMessages(FieldIdentifier).Any())
+        if (hasMessages)
         {
             ValueInvalid = true;
-
-            // Every message, in the order the validators added them, as the framework's ValidationMessage lists them
-            // all: each one is a sentence of its own, so they read on from one another.
-            var message = string.Join(' ', EditContext.GetValidationMessages(FieldIdentifier).Where(m => m.HasValue()));
-            FieldValidationMessage = message.HasValue() ? message : null;
+            FieldValidationMessage = message;
 
             if (_hasAddedAriaInvalid) return;
 
@@ -729,6 +769,7 @@ public abstract class BitInputBase<TValue> : BitComponentBase
             // value must be "true" see https://www.w3.org/TR/wai-aria-1.1/#aria-invalid
             InputHtmlAttributes = new(InputHtmlAttributes ?? []) { ["aria-invalid"] = "true" };
             _hasAddedAriaInvalid = true;
+            _validationStateMoved = true;
         }
         else
         {
@@ -743,6 +784,7 @@ public abstract class BitInputBase<TValue> : BitComponentBase
 
             InputHtmlAttributes = inputHtmlAttributes.Count == 0 ? null : inputHtmlAttributes;
             _hasAddedAriaInvalid = false;
+            _validationStateMoved = true;
         }
     }
 
@@ -768,6 +810,7 @@ public abstract class BitInputBase<TValue> : BitComponentBase
         if (string.Equals(_fieldCssClass, fieldCssClass, StringComparison.Ordinal)) return;
 
         _fieldCssClass = fieldCssClass;
+        _validationStateMoved = true;
 
         ClassBuilder.Reset();
     }

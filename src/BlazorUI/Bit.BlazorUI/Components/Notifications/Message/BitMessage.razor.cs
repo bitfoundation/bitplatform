@@ -1494,7 +1494,7 @@ public partial class BitMessage : BitComponentBase
         return Color is BitColor.Warning or BitColor.SevereWarning or BitColor.Error ? "alert" : "status";
     }
 
-    private BitIconInfo? GetIcon() => BitIconInfo.From(Icon, GetIconName());
+    private string? GetIconCss() => BitIconInfo.GetCss(Icon, GetIconName());
 
     private string GetIconName() => IconName ?? _IconMap[Color ?? BitColor.Info];
 

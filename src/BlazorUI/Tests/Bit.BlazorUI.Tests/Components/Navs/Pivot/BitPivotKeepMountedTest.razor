@@ -1,0 +1,15 @@
+﻿@using Bit.BlazorUI
+
+@* Kept-mounted panels, each holding a count of its own, and a first tab that can go away: what is kept in a panel
+   belongs to its tab, wherever the tab ends up among the others. *@
+<BitPivot KeepMounted>
+    @if (ShowFirst)
+    {
+        <BitPivotItem Key="one" HeaderText="One"><BitPivotPanelCounter Name="one" /></BitPivotItem>
+    }
+    <BitPivotItem Key="two" HeaderText="Two"><BitPivotPanelCounter Name="two" /></BitPivotItem>
+</BitPivot>
+
+@code {
+    [Parameter] public bool ShowFirst { get; set; } = true;
+}

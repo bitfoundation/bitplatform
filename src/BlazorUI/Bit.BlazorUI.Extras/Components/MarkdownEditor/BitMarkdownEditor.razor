@@ -168,7 +168,7 @@
         </div>
     }
 
-    <div class="bit-mde-bdy bit-mde-@Mode.ToString().ToLowerInvariant()">
+    <div class="bit-mde-bdy @ModeClass">
         <div class="bit-mde-pne bit-mde-epn">
             @* The Preview mode hides the textarea, and a browser refuses to submit a form over a required control it
                cannot focus without saying why, so only aria-required stays on it there.
@@ -199,8 +199,8 @@
                       autocomplete="off"
                       autocapitalize="off"
                       autocorrect="off"
-                      @onfocus="() => OnFocus.InvokeAsync()"
-                      @onblur="() => OnBlur.InvokeAsync()"></textarea>
+                      @onfocus="HandleFocusAsync"
+                      @onblur="HandleBlurAsync"></textarea>
         </div>
 
         @* The preview pane scrolls on its own, so it needs to be reachable by keyboard

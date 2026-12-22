@@ -26,7 +26,7 @@
     // early once the markup is parsed, as a prerendered page is.
     private RenderFragment RenderNotice(Exception exception) => __builder =>
     {
-        <span @ref="RootElement" @attributes="HtmlAttributes"
+        <span @ref="RootElement" @attributes="SplattedHtmlAttributes"
               id="@_RootId"
               style="@StyleBuilder.Value"
               class="@ClassBuilder.Value"

@@ -34,16 +34,38 @@ public partial class BitAiMarkdownView : BitAiComponentBase
     private string? _focusImageSource;
     private ElementReference _imageToFocus;
 
-    // Where the streaming caret is drawn in the render under way (see CaretHost): a paragraph, a heading or a list item
-    // of the document, the document itself for after its blocks, or null for nowhere.
+    // Where the streaming caret is drawn in the block being drawn (see CaretHost): a paragraph, a heading or a list item
+    // of it, or null for nowhere. Each block's host sets it as it draws (RenderTopBlock).
     private BitAiMarkdownNode? _caretHost;
 
-    // The task-list items drawn so far in the render under way, which numbers the ids their checkboxes are named by.
+    // The task-list items drawn so far, which numbers the ids their checkboxes are named by: each block's host starts it
+    // at the items before its block (RenderTopBlock), and the footnotes at all of the document's.
     private int _taskItemCount;
 
     private BitAiIconClassesCache<BitActionButtonClassStyles> _imagePlaceholderClasses;
 
+    // What the view was last drawn from (see ShouldRender), noted as each render starts, and a version of the view's own
+    // state (the images the user loaded), which a change of it moves.
+    private RenderInputs _renderedFrom;
+    private int _stateVersion;
 
+    // A version of everything the blocks read but their own content (see BitAiMarkdownBlockHost): moved by each render
+    // whose inputs changed in anything but the document and the caret.
+    private int _blockContext;
+
+    // The top-level blocks last counted for their task-list items, and the items before each of them (one more entry: all
+    // of them), which number the checkbox ids each block's host goes on from (see CountTaskItems).
+    private readonly List<BitAiMarkdownBlock> _countedBlocks = [];
+    private readonly List<int> _tasksBefore = [0];
+
+    // Set as a table is drawn, whose container is a box the table scrolls in (data-bit-ai-scroll, see RenderTable), and
+    // reported after that render (OnAfterRenderAsync).
+    private bool _drewScrollBox;
+
+
+
+    // Whether the scrolling box this view draws has been reported to the page's watch (BitAiScrollStops).
+    private BitAiScrollBoxReport _scrollBox;
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
 
@@ -138,9 +160,44 @@ public partial class BitAiMarkdownView : BitAiComponentBase
         base.OnParametersSet();
     }
 
+    // A finished message keeps its document (BitAiStreamingMarkdown parses again only when the text changes), but every
+    // render of the chat, the list or the message hands the view a parameter pass - the options, the citations and the
+    // class parts are references - which redrew its whole tree, in every finished message of the transcript, several
+    // times a turn (A1 of docs/plans/Performance). It is drawn again only when something it draws from changed: the
+    // document, the caret, the citations (another list or another count) and the callback their markers are handed, the
+    // options and with them the strings, the renderer registry, the class and style parts, a params cascade, a parameter
+    // or attribute of the base, or the images the user loaded.
+    protected override bool ShouldRender() => base.ShouldRender() && (CurrentInputs() != _renderedFrom || DrawnBaseChanged());
+
+    private RenderInputs CurrentInputs() => new(Document, ShowCaret, Citations, Citations?.Count ?? -1, OnCitationClick, Classes, Styles,
+                                                CascadingParameters, _stateVersion);
+
+    // Called as each render starts, the first included, which ShouldRender is not asked about. A change of anything but
+    // the document and the caret reaches every block, so it moves the version their hosts are handed.
+    private void NoteRenderInputs()
+    {
+        var current = CurrentInputs();
+
+        if (DrawnBaseChanged() || (current with { Document = null, ShowCaret = false }) != (_renderedFrom with { Document = null, ShowCaret = false }))
+        {
+            _blockContext++;
+        }
+
+        _renderedFrom = current;
+        NoteDrawnBase();
+    }
+
+    // The references are compared as references (the records of the package do not override equality of these types);
+    // the parameters of the base, the options and the renderer registry are BitAiComponentBase's (DrawnBaseChanged).
+    private readonly record struct RenderInputs(BitAiMarkdownDocument? Document, bool ShowCaret, object? Citations, int CitationCount,
+                                                EventCallback<BitAiCitation> OnCitationClick, object? Classes, object? Styles,
+                                                object? CascadingParameters, int StateVersion);
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         await base.OnAfterRenderAsync(firstRender);
+
+        if (_drewScrollBox) await _scrollBox.ReportAsync(_js);
 
         // An image the user loaded takes the focus once it has replaced the button that loaded it (see LoadImage).
         if (_focusImageSource is not null)
@@ -215,6 +272,48 @@ public partial class BitAiMarkdownView : BitAiComponentBase
         return document;
     }
 
+    // The checkbox of a task-list item is named by an id numbered in the order of the items in the document, so a block's
+    // host is handed the number of items before it. A streamed document keeps the blocks before its tail as the same
+    // instances, so only the blocks from the first one that is not the one counted last time are counted again.
+    private void CountTaskItems(List<BitAiMarkdownBlock> blocks)
+    {
+        var kept = 0;
+        while (kept < blocks.Count && kept < _countedBlocks.Count && ReferenceEquals(blocks[kept], _countedBlocks[kept])) kept++;
+
+        _countedBlocks.RemoveRange(kept, _countedBlocks.Count - kept);
+        _tasksBefore.RemoveRange(kept + 1, _tasksBefore.Count - kept - 1);
+
+        for (var i = kept; i < blocks.Count; i++)
+        {
+            _countedBlocks.Add(blocks[i]);
+            _tasksBefore.Add(_tasksBefore[i] + TaskItemsIn(blocks[i]));
+        }
+    }
+
+    private static int TaskItemsIn(BitAiMarkdownBlock block)
+    {
+        switch (block)
+        {
+            case BitAiListBlock list:
+                var count = 0;
+                foreach (var item in list.Items) count += TaskItemsIn(item);
+                return count;
+
+            case BitAiListItemBlock item:
+                var inItem = item.IsChecked is null ? 0 : 1;
+                foreach (var child in item.Blocks) inItem += TaskItemsIn(child);
+                return inItem;
+
+            case BitAiQuoteBlock quote:
+                var inQuote = 0;
+                foreach (var child in quote.Blocks) inQuote += TaskItemsIn(child);
+                return inQuote;
+
+            default:
+                return 0;
+        }
+    }
+
     // The button that loaded the image is gone once the image is shown, and the focus it held with it - to the body of the
     // document, from where the keyboard and a screen reader start over at the top of the page. So the image takes it,
     // programmatically focusable for that (tabindex="-1") and named by its alternative text.
@@ -223,6 +322,7 @@ public partial class BitAiMarkdownView : BitAiComponentBase
         _loadedImages.Add(source);
         _focusImageSource = source;
         _imageToFocus = default;
+        _stateVersion++;
     }
 
     private void CaptureLoadedImage(string source, ElementReference image)

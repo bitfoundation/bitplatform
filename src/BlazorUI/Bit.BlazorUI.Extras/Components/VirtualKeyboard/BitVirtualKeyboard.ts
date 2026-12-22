@@ -70,6 +70,12 @@
         strings: BitVirtualKeyboardStringsOptions;
     }
 
+    // What an update carries: the options, the key table and the dead keys left out (null) when they are the ones held.
+    interface BitVirtualKeyboardUpdate extends Omit<BitVirtualKeyboardOptions, 'keys' | 'deadKeys'> {
+        keys: BitVirtualKeyboardKeyOptions[] | null;
+        deadKeys: Record<string, Record<string, string>> | null;
+    }
+
     interface BitVirtualKeyboardKeyPressResult {
         cancel: boolean;
         text?: string | null;
@@ -192,8 +198,15 @@
 
         // ---------------------------------------------------------------- options
 
-        public update(next: BitVirtualKeyboardOptions) {
+        // An update carries the key table and the dead keys only when they are another table (its keysVersion moved): one
+        // that does not keeps the ones held, so a value or an option changing never sends every key of every layer again.
+        public update(options: BitVirtualKeyboardUpdate) {
             const previous = this.opts;
+            const next: BitVirtualKeyboardOptions = {
+                ...options,
+                keys: options.keys ?? previous.keys,
+                deadKeys: options.deadKeys ?? previous.deadKeys,
+            };
             this.opts = next;
 
             if (next.layoutId !== previous.layoutId || this.hasLayer(this.selected) === false) {

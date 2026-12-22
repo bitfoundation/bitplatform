@@ -1890,6 +1890,30 @@ public class BitNavTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitNavShouldRenderNothingForANavigationThatLeavesTheSelectionWhereItWas()
+    {
+        Navigate("/home");
+        var component = RenderNav(BasicItems());
+        var renders = component.RenderCount;
+
+        // The same page again, the selected item with it.
+        Navigate("/home");
+        Assert.AreEqual(renders, component.RenderCount, "The selection stayed where it was.");
+
+        // An address no item matches, twice: the second time nothing was selected before it and nothing is after.
+        Navigate("/unknown");
+        var afterUnknown = component.RenderCount;
+        Assert.IsTrue(afterUnknown > renders, "Leaving the selected item renders.");
+        Navigate("/unknown?again");
+        Assert.AreEqual(afterUnknown, component.RenderCount, "Nothing it draws changed.");
+
+        Navigate("/contact");
+
+        Assert.IsTrue(component.RenderCount > afterUnknown);
+        Assert.AreEqual("Contact", component.Find(".bit-nav-sel .bit-nav-itx").TextContent);
+    }
+
+    [TestMethod]
     public void BitNavShouldNotFollowTheUrlInTheManualMode()
     {
         Navigate("/products");

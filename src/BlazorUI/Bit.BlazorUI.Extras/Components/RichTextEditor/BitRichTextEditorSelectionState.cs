@@ -85,4 +85,22 @@ public sealed class BitRichTextEditorSelectionState
 
     /// <summary>Width in pixels the selected image was given, or null when it keeps its natural size or no image is selected.</summary>
     public int? ImageWidth { get; set; }
+
+
+
+    // Whether the other snapshot says the same of the selection, every property of it compared (a property added here is
+    // added there too; BitRichTextEditorSelectionStateTests fails on one that is not).
+    internal bool SameAs(BitRichTextEditorSelectionState? other) =>
+        other is not null
+        && Bold == other.Bold && Italic == other.Italic && Underline == other.Underline && StrikeThrough == other.StrikeThrough
+        && OrderedList == other.OrderedList && UnorderedList == other.UnorderedList
+        && JustifyLeft == other.JustifyLeft && JustifyCenter == other.JustifyCenter && JustifyRight == other.JustifyRight
+        && JustifyFull == other.JustifyFull && Block == other.Block && Subscript == other.Subscript && Superscript == other.Superscript
+        && ForeColor == other.ForeColor && BackColor == other.BackColor && FontName == other.FontName && FontSize == other.FontSize
+        && Direction == other.Direction && InLink == other.InLink && LinkHref == other.LinkHref && LinkNewTab == other.LinkNewTab
+        && InlineCode == other.InlineCode && TaskList == other.TaskList && InTable == other.InTable && HasSelection == other.HasSelection
+        && SelectionTop.Equals(other.SelectionTop) && SelectionLeft.Equals(other.SelectionLeft)
+        && SelectionWidth.Equals(other.SelectionWidth) && SelectionHeight.Equals(other.SelectionHeight)
+        && ImageSelected == other.ImageSelected && ImageAlign == other.ImageAlign && ImageSrc == other.ImageSrc
+        && ImageAlt == other.ImageAlt && ImageWidth == other.ImageWidth;
 }

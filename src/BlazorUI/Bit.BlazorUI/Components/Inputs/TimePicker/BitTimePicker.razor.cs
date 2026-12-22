@@ -36,6 +36,8 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
     private CultureInfo _culture = CultureInfo.CurrentUICulture;
     private readonly BitSpinPress _spinPress = new();
     private DotNetObjectReference<BitTimePicker> _dotnetObj = default!;
+    // Whether the time inputs are in the callout: only while it is open (BitPopupContent).
+    private readonly BitPopupContent _calloutContent = new();
     private int? _typedDigit;
     private int _typedDigitCount;
     private BitTimePickerTimeUnit? _focusedUnit;
@@ -1082,6 +1084,8 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
     {
         await base.OnAfterRenderAsync(firstRender);
 
+        _calloutContent.AfterRender();
+
         if (firstRender is false) return;
 
         _dotnetObj = DotNetObjectReference.Create(this);
@@ -1264,6 +1268,15 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
     {
         if (Standalone) return;
         if (Disabled || IsDisposed) return;
+
+        // The callout is shown and placed around the time inputs, which a closed picker leaves out of its markup, so an
+        // opening waits for the render that puts them back in.
+        if (IsOpen)
+        {
+            await _calloutContent.RenderAsync(StateHasChanged);
+
+            if (IsDisposed) return;
+        }
 
         await _js.BitCalloutToggleCallout(
             dotnetObj: _dotnetObj,
@@ -1834,6 +1847,10 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
     // to cancel the browser's own Shift+wheel scrolling reads the current state straight off the element.
     private bool IsWheelSpinEnabled => IsInteractive && NoMouseWheel is false;
 
+    // The wheel only moves the input that has the focus, so only that one listens to it: a page scrolled over an open
+    // picker sends nothing to .NET. The focus handlers render, which is what binds and unbinds it.
+    private bool ListensToWheel(BitTimePickerTimeUnit unit) => _focusedUnit == unit && IsWheelSpinEnabled;
+
     // How many steps PageUp and PageDown move a time input by: the larger move of the spin button pattern.
     private const int PAGE_STEPS = 5;
 
@@ -2078,8 +2095,12 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
         _ => _second
     };
 
+    // The press is over and nothing on screen says so, so the event renders nothing: every pass of the pointer over a
+    // spin button ends here.
     private void HandleOnPointerUpOrOut()
     {
+        SkipEventRender();
+
         _spinPress.Release();
     }
 
@@ -2135,8 +2156,7 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
         {
             var hasField = Standalone is false;
 
-            var ids = string.Join(' ', new[]
-            {
+            return JoinTokenLists(
                 // A label stands in for the template on focus as well, which may well be a bare icon with
                 // no text to describe the field with at all. The forced state's label gives way to a message of
                 // the EditContext on screen, which is the text the reader can see.
@@ -2146,10 +2166,7 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
                 HasDescription ? _descriptionId : null,
                 AriaDescription.HasValue() ? _ariaDescriptionId : null,
                 hasField && PrefixTemplate is null && Prefix.HasValue() ? _prefixId : null,
-                hasField && SuffixTemplate is null && Suffix.HasValue() ? _suffixId : null
-            }.Where(id => id.HasValue()));
-
-            return ids.HasValue() ? ids : null;
+                hasField && SuffixTemplate is null && Suffix.HasValue() ? _suffixId : null);
         }
     }
 
@@ -2394,6 +2411,7 @@ public partial class BitTimePicker : BitInputBase<TimeSpan?>
         await base.DisposeAsync(disposing);
 
         _spinPress.Dispose();
+        _calloutContent.Release();
         OnValueChanged -= HandleOnValueChanged;
 
         try

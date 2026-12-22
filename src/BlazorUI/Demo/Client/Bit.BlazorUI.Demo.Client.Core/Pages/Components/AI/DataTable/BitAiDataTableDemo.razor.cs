@@ -18,6 +18,13 @@ public partial class BitAiDataTableDemo
         },
         new()
         {
+            Name = "MaxRows",
+            Type = "int?",
+            DefaultValue = "null",
+            Description = "The most rows the table draws until the user asks for all of them. A table with more rows draws its first MaxRows and a button under them that shows the rest, and cuts the table again. Null, or a value below 1, draws every row.",
+        },
+        new()
+        {
             Name = "Rows",
             Type = "JsonElement",
             DefaultValue = "default",
@@ -83,6 +90,13 @@ public partial class BitAiDataTableDemo
                     Type = "string?",
                     DefaultValue = "null",
                     Description = "Custom CSS classes/styles for each body cell of the BitAiDataTable."
+                },
+                new()
+                {
+                    Name = "ExpandButton",
+                    Type = "BitButtonClassStyles?",
+                    DefaultValue = "null",
+                    Description = "Custom CSS classes/styles for the button under a BitAiDataTable cut to its MaxRows, which shows every row and cuts the table again."
                 },
             ]
         },
@@ -153,6 +167,11 @@ public partial class BitAiDataTableDemo
           { "model": "Local Small", "contextWindow": 32000, "maxOutput": 4000, "inputPrice": 0, "outputPrice": 0, "latencyMs": 120, "tokensPerSecond": 95, "vision": false, "tools": false, "jsonMode": true, "region": "on-device", "released": "2025-11-30" }
         ]
         """);
+
+    // Twelve releases, one row each.
+    private readonly JsonElement releases = Parse(
+        "[" + string.Join(",", Enumerable.Range(1, 12).Select(i =>
+            $$"""{ "version": "1.{{i}}.0", "released": "2026-{{i:00}}-01", "fixes": {{i * 3}} }""")) + "]");
 
     private readonly BitAiDataTableParams[] dataTableParams =
     [

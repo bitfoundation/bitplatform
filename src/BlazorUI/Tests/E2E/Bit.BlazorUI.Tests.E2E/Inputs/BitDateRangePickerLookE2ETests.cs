@@ -62,19 +62,22 @@ public class BitDateRangePickerLookE2ETests : BitDatePickersE2ETestBase
     {
         await OpenAsync(Route);
 
-        var unset = await PickerIdAsync("drp-color-none");
+        // Each picker is opened to be read, since a closed one leaves its days out of the page (R3.2).
+        var unset = await OpenPickerAsync("drp-color-none");
         await Expect(Day(unset, 2024, 6, 10)).ToHaveCSSAsync("background-color", await ResolveColorAsync("var(--bit-clr-pri)"));
+        await Page.Keyboard.PressAsync("Escape");
 
         foreach (var (name, suffix, token, wash) in Colors)
         {
             var rootId = $"drp-color-{name}";
-            var pid = await PickerIdAsync(rootId);
+            var pid = await OpenPickerAsync(rootId);
 
             await Expect(Page.Locator($"#{rootId}")).ToHaveClassAsync(HasClass($"bit-dtrp-{suffix}"));
             await Expect(Callout(pid)).ToHaveClassAsync(HasClass($"bit-dtrp-{suffix}"));
             await Expect(Day(pid, 2024, 6, 10)).ToHaveCSSAsync("background-color", await ResolveColorAsync($"var({token})"));
             await Expect(Day(pid, 2024, 6, 14)).ToHaveCSSAsync("background-color", await ResolveColorAsync($"var({token})"));
             await Expect(Day(pid, 2024, 6, 11)).ToHaveCSSAsync("background-color", await ResolveColorAsync($"color-mix(in srgb, var({wash}) 25%, transparent)"));
+            await Page.Keyboard.PressAsync("Escape");
         }
 
         var classes = await Page.Locator("#drp-color-none").GetAttributeAsync("class");

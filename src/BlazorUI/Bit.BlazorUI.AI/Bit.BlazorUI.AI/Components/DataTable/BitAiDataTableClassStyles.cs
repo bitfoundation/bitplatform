@@ -31,4 +31,10 @@ public class BitAiDataTableClassStyles
     /// Custom CSS classes/styles for each body cell of the BitAiDataTable.
     /// </summary>
     public string? Cell { get; set; }
+
+    /// <summary>
+    /// Custom CSS classes/styles for the button under a BitAiDataTable cut to its MaxRows, which shows every row and
+    /// cuts the table again.
+    /// </summary>
+    public BitButtonClassStyles? ExpandButton { get; set; }
 }

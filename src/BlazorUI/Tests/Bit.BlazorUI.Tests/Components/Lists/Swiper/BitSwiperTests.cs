@@ -1392,9 +1392,7 @@ public class BitSwiperTests : BunitTestContext
             parameters.Add(p => p.NoKeyboard, true);
         });
 
-        component.Find(".bit-swp").KeyDown(new KeyboardEventArgs { Key = "ArrowRight" });
-
-        Assert.AreEqual(0, Context.JSInterop.Invocations.Count(i => i.Identifier == "BitBlazorUI.Swiper.go"));
+        component.Find(".bit-swp").AssertDoesNotHear("onkeydown");
     }
 
     [TestMethod]

@@ -1,0 +1,16 @@
+﻿@* Fact A of docs/plans/Performance/02-render-scoping.md: the two ways a component writes "bind this handler only when
+   it is needed". The first one, a null in a conditional, still writes the attribute; the second, a default
+   EventCallback, writes nothing. The handlers count, so a test can tell an event that reached .NET from one that did
+   not. (The ! only keeps the nullable warning the null form draws out of the build.) *@
+
+<button id="null-handler" @onclick="@(Bound ? HandleClick : null!)">null</button>
+
+<button id="default-callback" @onclick="@(Bound ? EventCallback.Factory.Create<MouseEventArgs>(this, HandleClick) : default)">default</button>
+
+@code {
+    [Parameter] public bool Bound { get; set; }
+
+    public int Clicks { get; private set; }
+
+    private void HandleClick(MouseEventArgs e) => Clicks++;
+}

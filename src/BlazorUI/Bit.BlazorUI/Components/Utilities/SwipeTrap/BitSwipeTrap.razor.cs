@@ -22,6 +22,7 @@ public partial class BitSwipeTrap : BitComponentBase
     private bool _appliedTouchOnly;
     private string? _appliedSkipSelector;
     private bool _appliedKeyboardTrigger;
+    private BitSwipeReports _appliedReports;
     private bool _setupFailed;
 
 
@@ -141,6 +142,18 @@ public partial class BitSwipeTrap : BitComponentBase
 
 
 
+    // The steps of a gesture the script tells .NET of: only the ones a consumer listens to, since each only forwards and
+    // is a round trip on the server (a move a frame). A handler bound or unbound later sets the trap up again with the new
+    // set (OnAfterRenderAsync). OnTrigger and OnKeyTrigger, which act, are always called.
+    private BitSwipeReports GetReports()
+    {
+        var reports = BitSwipeReports.None;
+        if (OnStart.HasDelegate) reports |= BitSwipeReports.Start;
+        if (OnMove.HasDelegate) reports |= BitSwipeReports.Move;
+        if (OnEnd.HasDelegate) reports |= BitSwipeReports.End;
+        return reports;
+    }
+
     [JSInvokable("OnStart")]
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BitSwipeTrapEventArgs))]
     public async Task _OnStart(decimal startX, decimal startY, string? pointerType = null)
@@ -233,6 +246,7 @@ public partial class BitSwipeTrap : BitComponentBase
         var touchOnly = TouchOnly;
         var skipSelector = SkipSelector;
         var keyboardTrigger = KeyboardTrigger;
+        var reports = GetReports();
 
         if (firstRender ||
             _setupFailed ||
@@ -243,7 +257,8 @@ public partial class BitSwipeTrap : BitComponentBase
             _appliedOrientationLock != orientationLock ||
             _appliedTouchOnly != touchOnly ||
             _appliedSkipSelector != skipSelector ||
-            _appliedKeyboardTrigger != keyboardTrigger)
+            _appliedKeyboardTrigger != keyboardTrigger ||
+            _appliedReports != reports)
         {
             // What is remembered is what the trap is being set up with, before the calls below are awaited, so a
             // render that lands while they are in flight does not set it up all over again. A setup that failed
@@ -256,6 +271,7 @@ public partial class BitSwipeTrap : BitComponentBase
             _appliedTouchOnly = touchOnly;
             _appliedSkipSelector = skipSelector;
             _appliedKeyboardTrigger = keyboardTrigger;
+            _appliedReports = reports;
             _setupFailed = false;
 
             try
@@ -282,7 +298,8 @@ public partial class BitSwipeTrap : BitComponentBase
                         touchOnly,
                         skipSelector,
                         keyboardTrigger,
-                        dotnetObj);
+                        dotnetObj,
+                        reports);
                 }
                 catch
                 {

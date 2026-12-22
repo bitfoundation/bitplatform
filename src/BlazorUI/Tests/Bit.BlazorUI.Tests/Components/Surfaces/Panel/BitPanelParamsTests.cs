@@ -235,7 +235,7 @@ public class BitPanelParamsTests : BunitTestContext
             builder.AddAttribute(2, nameof(BitPanel.IsOpenChanged), EventCallback.Factory.Create<bool>(this, v => isOpen = v));
         });
 
-        component.Find(".bit-pnl").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        component.Find(".bit-pnl").AssertDoesNotHear("onkeydown");
         Assert.IsTrue(isOpen);
 
         component.Find(".bit-pnl-ovl").Click();
@@ -246,11 +246,12 @@ public class BitPanelParamsTests : BunitTestContext
     [TestMethod]
     public void BitPanelShouldRegisterTheSwipeGestureWithTheCascadedGeometry()
     {
-        var component = RenderWithParams(new BitPanelParams { Placement = BitPlacement.Top, SwipeTrigger = 0.6m, Dir = BitDir.Rtl });
+        var component = RenderWithParams(new BitPanelParams { Placement = BitPlacement.Top, SwipeTrigger = 0.6m, Dir = BitDir.Rtl },
+                                         builder => builder.AddAttribute(1, nameof(BitPanel.IsOpen), true));
 
-        component.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Swipes.setup"].Count));
+        component.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Swipes.setup"].Count));
 
-        var arguments = Context.JSInterop.Invocations["BitBlazorUI.Swipes.setup"][^1].Arguments;
+        var arguments = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Swipes.setup"][^1].Arguments;
 
         Assert.AreEqual(0.6m, arguments[1]);
         Assert.AreEqual("top", arguments[2]);
@@ -261,9 +262,12 @@ public class BitPanelParamsTests : BunitTestContext
     [TestMethod]
     public void BitPanelShouldRegisterNoSwipeGestureWhenTheCascadeTurnsItOff()
     {
-        RenderWithParams(new BitPanelParams { NoSwipe = true });
+        // Opened, which is when a panel registers its swipe.
+        var component = RenderWithParams(new BitPanelParams { NoSwipe = true }, builder => builder.AddAttribute(1, nameof(BitPanel.IsOpen), true));
 
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Swipes.setup"].Count);
+        component.WaitForAssertion(() => Assert.HasCount(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.openSurface"]));
+
+        Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Swipes.setup"].Count);
     }
 
     [TestMethod]

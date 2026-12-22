@@ -217,6 +217,24 @@ public sealed class BitLazyScriptsTests
     }
 
     [TestMethod]
+    public void EachPageShouldLoadAComponentsScriptForItself_AndOnce()
+    {
+        BitBlazorUIScripts.UseLazyScripts();
+
+        // The second page's runtime has loaded nothing, whatever is known of the script by then.
+        for (var page = 0; page < 2; page++)
+        {
+            using var context = new BunitContext();
+            context.JSInterop.Mode = JSRuntimeMode.Loose;
+
+            var tag = context.Render<BitTag>(parameters => parameters.Add(p => p.OnDismiss, EventCallback.Factory.Create<MouseEventArgs>(this, () => { })));
+            tag.Render(parameters => parameters.Add(p => p.Text, "Again"));
+
+            Assert.AreEqual(1, context.JSInterop.Invocations.Count(i => i.Identifier == "import" && $"{i.Arguments[0]}".EndsWith("/BitTag.js", StringComparison.Ordinal)));
+        }
+    }
+
+    [TestMethod]
     public void ATimelineShouldLoadItsKeysScriptOnceAnItemIsClickable()
     {
         BitBlazorUIScripts.UseLazyScripts();

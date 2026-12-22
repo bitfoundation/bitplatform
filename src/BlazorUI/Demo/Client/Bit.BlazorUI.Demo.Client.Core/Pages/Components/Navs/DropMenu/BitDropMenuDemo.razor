@@ -150,7 +150,8 @@
             <b>Loading</b> swaps the icon for a spinner, closes an open callout and keeps it from opening until the
             content is ready. The button keeps the focus and is announced as busy and unavailable.
             <b>LazyRender</b> keeps the content out of the page until the first opening - worth it for heavy content
-            or a drop menu repeated down a list - and keeps it afterwards, so its state survives a close.
+            or a drop menu repeated down a list - and keeps it afterwards, so its state survives a close. A
+            <b>BitDropMenuParams</b> in a <b>BitParams</b> around the list, or around the whole app, sets it for all.
         </div>
         <br />
         <BitToggle @bind-Value="isLoading" Label="Loading" />

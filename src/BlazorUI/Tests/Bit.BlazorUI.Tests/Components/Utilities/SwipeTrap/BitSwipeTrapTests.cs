@@ -577,7 +577,7 @@ public class BitSwipeTrapTests : BunitTestContext
 
         var invocation = Context.JSInterop.VerifyInvoke("BitBlazorUI.SwipeTrap.setup");
 
-        Assert.AreEqual(11, invocation.Arguments.Count);
+        Assert.AreEqual(12, invocation.Arguments.Count);
         Assert.AreEqual(component.Instance.UniqueId.ToString(), invocation.Arguments[0]);
         Assert.IsInstanceOfType<DotNetObjectReference<BitSwipeTrap>>(invocation.Arguments[10]);
     }

@@ -532,12 +532,12 @@ public partial class BitSplitter : BitComponentBase
     [JSInvokable(nameof(HandleResizeStart))]
     public async Task HandleResizeStart(double percent)
     {
+        // The script puts the dragging class on the root itself, so nothing is rendered for it: it is noted for a render
+        // that comes in the middle of the drag, which would otherwise take the class away.
         _isDragging = true;
         ClassBuilder.Reset();
 
         await OnResizeStart.InvokeAsync(percent);
-
-        await InvokeAsync(StateHasChanged);
     }
 
     [JSInvokable(nameof(HandleResize))]

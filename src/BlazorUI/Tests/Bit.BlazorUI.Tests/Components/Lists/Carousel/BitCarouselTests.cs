@@ -1063,7 +1063,8 @@ public partial class BitCarouselTests : BunitTestContext
 
         var container = component.Find(".bit-csl-cnt");
 
-        container.Wheel(new Microsoft.AspNetCore.Components.Web.WheelEventArgs { DeltaY = 100 });
+        // Not even listened to, so a page scrolled over the carousel sends nothing to .NET.
+        Assert.ThrowsExactly<MissingEventHandlerException>(() => container.Wheel(new Microsoft.AspNetCore.Components.Web.WheelEventArgs { DeltaY = 100 }));
 
         Assert.AreEqual(0, component.Instance.Carousel.CurrentPage);
     }
@@ -1275,14 +1276,34 @@ public partial class BitCarouselTests : BunitTestContext
         component.WaitForAssertion(() => Assert.AreEqual(3, component.FindAll(".bit-csl-dot").Count));
 
         var carousel = component.Instance.Carousel;
+        var release = HoldBoundingClientRect();
 
-        // The second move starts while the first one is still animating, so it is dropped rather than
-        // applied on top of the half-applied state of the first one.
-        await component.InvokeAsync(() => Task.WhenAll(carousel.GoNext(), carousel.GoNext()));
+        // The second move starts while the first one still waits for the browser to have laid its starting frame out, so
+        // it is dropped rather than applied on top of the half-applied state of the first one.
+        Task moves = Task.CompletedTask;
+        await component.InvokeAsync(() => { moves = Task.WhenAll(carousel.GoNext(), carousel.GoNext()); });
+
+        Assert.IsFalse(moves.IsCompleted);
+        Assert.AreEqual(0, carousel.CurrentPage);
+
+        release();
+        await moves;
 
         component.WaitForAssertion(() => Assert.AreEqual(1, carousel.CurrentPage));
+    }
 
-        Assert.AreEqual(1, carousel.CurrentPage);
+    // Leaves the measurements asked for from now on unanswered until the returned action is called. The rect the script
+    // answers with is internal, so its handler is made through reflection.
+    private Action HoldBoundingClientRect()
+    {
+        var rect = typeof(BitCarousel).Assembly.GetType("Bit.BlazorUI.BoundingClientRect")!;
+        InvocationMatcher matcher = invocation => invocation.Identifier == "BitBlazorUI.Utils.getBoundingClientRect";
+        var setup = typeof(BunitJSInteropSetupExtensions).GetMethods()
+                                                         .Single(m => m.Name == nameof(BunitJSInteropSetupExtensions.Setup)
+                                                                   && m.GetParameters() is [_, { ParameterType: var second }, _] && second == typeof(InvocationMatcher));
+        var handler = setup.MakeGenericMethod(rect).Invoke(null, [Context.JSInterop, matcher, false])!;
+
+        return () => handler.GetType().GetMethod("SetResult")!.Invoke(handler, [Activator.CreateInstance(rect)]);
     }
 
     [TestMethod]
@@ -1467,7 +1488,8 @@ public partial class BitCarouselTests : BunitTestContext
         // carousel not being ready yet.
         component.WaitForAssertion(() => Assert.AreEqual(3, carousel.PagesCount));
 
-        container.Wheel(new Microsoft.AspNetCore.Components.Web.WheelEventArgs { DeltaY = 100 });
+        // A disabled carousel does not listen to the wheel.
+        Assert.ThrowsExactly<MissingEventHandlerException>(() => component.Find(".bit-csl-cnt").Wheel(new Microsoft.AspNetCore.Components.Web.WheelEventArgs { DeltaY = 100 }));
 
         Assert.AreEqual(0, carousel.CurrentPage);
     }
@@ -2200,12 +2222,12 @@ public partial class BitCarouselTests : BunitTestContext
         var carousel = component.Instance.Carousel;
 
         await container.PointerDownAsync(new PointerEventArgs { ClientX = 200, ClientY = 100 });
-        await container.PointerMoveAsync(new PointerEventArgs { ClientX = 100, ClientY = 100 });
+        await container.PointerMoveAsync(new PointerEventArgs { ClientX = 100, ClientY = 100, Buttons = 1 });
 
         component.WaitForAssertion(() => Assert.AreEqual(1, carousel.CurrentPage));
 
         await container.PointerDownAsync(new PointerEventArgs { ClientX = 100, ClientY = 100 });
-        await container.PointerMoveAsync(new PointerEventArgs { ClientX = 200, ClientY = 100 });
+        await container.PointerMoveAsync(new PointerEventArgs { ClientX = 200, ClientY = 100, Buttons = 1 });
 
         component.WaitForAssertion(() => Assert.AreEqual(0, carousel.CurrentPage));
     }
@@ -2223,7 +2245,7 @@ public partial class BitCarouselTests : BunitTestContext
         var container = component.Find(".bit-csl-cnt");
 
         await container.PointerDownAsync(new PointerEventArgs { ClientX = 200, ClientY = 100 });
-        await container.PointerMoveAsync(new PointerEventArgs { ClientX = 150, ClientY = 100 });
+        await container.PointerMoveAsync(new PointerEventArgs { ClientX = 150, ClientY = 100, Buttons = 1 });
 
         Assert.AreEqual(0, component.Instance.Carousel.CurrentPage);
     }
@@ -2240,7 +2262,7 @@ public partial class BitCarouselTests : BunitTestContext
         // A drag that travels further up and down than sideways is a scroll of the page that happens to
         // pass over the carousel, so it is left alone.
         await container.PointerDownAsync(new PointerEventArgs { ClientX = 200, ClientY = 100 });
-        await container.PointerMoveAsync(new PointerEventArgs { ClientX = 160, ClientY = 300 });
+        await container.PointerMoveAsync(new PointerEventArgs { ClientX = 160, ClientY = 300, Buttons = 1 });
 
         Assert.AreEqual(0, component.Instance.Carousel.CurrentPage);
     }
@@ -2258,8 +2280,51 @@ public partial class BitCarouselTests : BunitTestContext
         var container = component.Find(".bit-csl-cnt");
 
         await container.PointerDownAsync(new PointerEventArgs { ClientX = 200, ClientY = 100 });
-        await container.PointerMoveAsync(new PointerEventArgs { ClientX = 100, ClientY = 100 });
 
+        // The press grabbed nothing, so the moves after it are not even listened to.
+        await Assert.ThrowsExactlyAsync<MissingEventHandlerException>(() => component.Find(".bit-csl-cnt").PointerMoveAsync(new PointerEventArgs { ClientX = 100, ClientY = 100, Buttons = 1 }));
+
+        Assert.AreEqual(0, component.Instance.Carousel.CurrentPage);
+    }
+
+    [TestMethod]
+    public async Task BitCarouselShouldDecideAFlickWithNoMoveFromItsRelease()
+    {
+        // On the server the moves of a press are listened to a round trip after it, so a flick quicker than that brings
+        // the press and the release alone: the release decides it, as a move there would have.
+        var component = RenderComponent<BitCarouselTest>();
+
+        component.WaitForAssertion(() => Assert.AreEqual(3, component.FindAll(".bit-csl-dot").Count));
+
+        await component.Find(".bit-csl-cnt").PointerDownAsync(new PointerEventArgs { ClientX = 200, ClientY = 100 });
+        await component.Find(".bit-csl-cnt").PointerUpAsync(new PointerEventArgs { ClientX = 100, ClientY = 100 });
+
+        component.WaitForAssertion(() => Assert.AreEqual(1, component.Instance.Carousel.CurrentPage));
+
+        // A release short of the threshold is a click, which flips nothing.
+        await component.Find(".bit-csl-cnt").PointerDownAsync(new PointerEventArgs { ClientX = 200, ClientY = 100 });
+        await component.Find(".bit-csl-cnt").PointerUpAsync(new PointerEventArgs { ClientX = 195, ClientY = 100 });
+
+        Assert.AreEqual(1, component.Instance.Carousel.CurrentPage);
+        Assert.IsFalse(component.Find(".bit-csl-cnt").HasAttribute("blazor:onpointermove"));
+    }
+
+    [TestMethod]
+    public async Task BitCarouselShouldListenToMovesOnlyWhileItsSlidesArePressed()
+    {
+        var component = RenderComponent<BitCarouselTest>();
+
+        component.WaitForAssertion(() => Assert.AreEqual(3, component.FindAll(".bit-csl-dot").Count));
+
+        // A pointer passing over the slides without pressing them sends nothing to .NET.
+        Assert.IsFalse(component.Find(".bit-csl-cnt").HasAttribute("blazor:onpointermove"));
+
+        await component.Find(".bit-csl-cnt").PointerDownAsync(new PointerEventArgs { ClientX = 200, ClientY = 100 });
+        Assert.IsTrue(component.Find(".bit-csl-cnt").HasAttribute("blazor:onpointermove"));
+
+        // A move with no button held is a release the carousel never heard: the drag is over, and so is the listening.
+        await component.Find(".bit-csl-cnt").PointerMoveAsync(new PointerEventArgs { ClientX = 190, ClientY = 100, Buttons = 0 });
+        Assert.IsFalse(component.Find(".bit-csl-cnt").HasAttribute("blazor:onpointermove"));
         Assert.AreEqual(0, component.Instance.Carousel.CurrentPage);
     }
 
@@ -2321,9 +2386,25 @@ public partial class BitCarouselTests : BunitTestContext
 
         component.WaitForAssertion(() => Assert.IsTrue(carousel.IsPlaying));
 
-        await component.Find(".bit-csl").MouseEnterAsync(new MouseEventArgs());
+        // The hover is not even listened to where it pauses nothing.
+        await Assert.ThrowsExactlyAsync<MissingEventHandlerException>(() => component.Find(".bit-csl").MouseEnterAsync(new MouseEventArgs()));
 
         Assert.IsTrue(carousel.IsPlaying);
+    }
+
+    [TestMethod]
+    public void BitCarouselShouldListenToTheHoverOnlyWhereItPausesTheRotation()
+    {
+        // Without AutoPlay there is no rotation for the hover to pause, so a pointer passing over sends nothing to .NET.
+        var component = RenderComponent<BitCarouselTest>();
+
+        Assert.IsFalse(component.Find(".bit-csl").HasAttribute("blazor:onmouseenter"));
+        Assert.IsFalse(component.Find(".bit-csl").HasAttribute("blazor:onmouseleave"));
+
+        component.Render(parameters => parameters.Add(p => p.AutoPlay, true));
+
+        Assert.IsTrue(component.Find(".bit-csl").HasAttribute("blazor:onmouseenter"));
+        Assert.IsTrue(component.Find(".bit-csl").HasAttribute("blazor:onmouseleave"));
     }
 
     [TestMethod]
@@ -2583,7 +2664,7 @@ public partial class BitCarouselTests : BunitTestContext
 
         // The next slide of a right-to-left carousel sits on its left, so it is pulled in to the right.
         await container.PointerDownAsync(new PointerEventArgs { ClientX = 100, ClientY = 100 });
-        await container.PointerMoveAsync(new PointerEventArgs { ClientX = 200, ClientY = 100 });
+        await container.PointerMoveAsync(new PointerEventArgs { ClientX = 200, ClientY = 100, Buttons = 1 });
 
         component.WaitForAssertion(() => Assert.AreEqual(1, carousel.CurrentPage));
     }
@@ -2935,8 +3016,9 @@ public partial class BitCarouselTests : BunitTestContext
         await container.PointerDownAsync(new PointerEventArgs { ClientX = 200, ClientY = 100 });
         await container.TriggerEventAsync("onpointercancel", new PointerEventArgs());
 
-        // A pointer that is no longer pressed does not drag the carousel when it moves on.
-        await container.PointerMoveAsync(new PointerEventArgs { ClientX = 50, ClientY = 100 });
+        // A pointer that is no longer pressed does not drag the carousel when it moves on: its moves are not even
+        // listened to any more.
+        await Assert.ThrowsExactlyAsync<MissingEventHandlerException>(() => component.Find(".bit-csl-cnt").PointerMoveAsync(new PointerEventArgs { ClientX = 50, ClientY = 100, Buttons = 1 }));
 
         Assert.AreEqual(0, component.Instance.Carousel.CurrentPage);
     }

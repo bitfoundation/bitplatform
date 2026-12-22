@@ -5,10 +5,16 @@
     height: var(--bit-ldn-size);
 }
 
+// Each bar keeps the box of its tallest frame and is scaled down to half of it about its center, which the compositor
+// animates alone: moving its top and its height laid the loader out on every frame. The center is where both ends of
+// the old keyframes put it (8 + 64 / 2 = 24 + 32 / 2), so the bars move exactly as they did.
 .bit-ldn-bar-chl {
     position: absolute;
     display: inline-block;
     width: calc(16 * var(--bit-ldn-unit));
+    top: calc(8 * var(--bit-ldn-unit));
+    height: calc(64 * var(--bit-ldn-unit));
+    transform-origin: center;
     background: var(--bit-ldn-color);
     animation: bit-ldn-bar-anm calc(1.2s * var(--bit-ldn-mot-factor, 1)) cubic-bezier(0, 0.5, 0.5, 1) infinite;
 }
@@ -30,12 +36,10 @@
 
 @keyframes bit-ldn-bar-anm {
     0% {
-        top: calc(8 * var(--bit-ldn-unit));
-        height: calc(64 * var(--bit-ldn-unit));
+        transform: scaleY(1);
     }
 
     50%, 100% {
-        top: calc(24 * var(--bit-ldn-unit));
-        height: calc(32 * var(--bit-ldn-unit));
+        transform: scaleY(0.5);
     }
 }

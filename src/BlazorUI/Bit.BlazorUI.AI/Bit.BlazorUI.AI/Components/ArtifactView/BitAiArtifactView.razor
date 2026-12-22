@@ -1,7 +1,9 @@
 ﻿@namespace Bit.BlazorUI
 @inherits BitAiComponentBase
 
-<div @ref="RootElement" @attributes="HtmlAttributes"
+@{ JoinFrame(); }
+
+<div @ref="RootElement" @attributes="SplattedHtmlAttributes"
      id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
@@ -173,7 +175,7 @@
         }
         else if (kind == BitAiArtifactKind.Table)
         {
-            @RenderDelimited(ParseDelimited(content, IsTabSeparated(Artifact.Language) ? '\t' : ','))
+            @RenderDelimited(DelimitedRows(content, IsTabSeparated(Artifact.Language) ? '\t' : ','))
         }
         else
         {
@@ -185,11 +187,11 @@
     };
 
     // A CSV or TSV table: the first row is the header, every other one a row of the body.
-    private RenderFragment RenderDelimited(List<List<string>> rows) => __builder =>
+    private RenderFragment RenderDelimited(List<DelimitedRow> rows) => __builder =>
     {
         if (rows.Count == 0) return;
 
-        var header = rows[0];
+        var header = rows[0].Cells;
 
         <div style="@Styles?.Table" class="bit-aiatv-tbw @Classes?.Table">
             <table class="bit-aiatv-tbl">
@@ -202,18 +204,21 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @for (var i = 1; i < rows.Count; i++)
-                    {
-                        <tr class="bit-aiatv-trw">
-                            @foreach (var cell in rows[i])
-                            {
-                                <td style="@Styles?.Cell" class="bit-aiatv-tdc @Classes?.Cell">@cell</td>
-                            }
-                        </tr>
-                    }
+                    @{ RenderBodyRows(__builder, rows); }
                 </tbody>
             </table>
         </div>
+    };
+
+    // A body row of a CSV or TSV table, the content of its region (see RenderBodyRows).
+    private RenderFragment RenderDelimitedRow(DelimitedRow row) => __builder =>
+    {
+        <tr class="bit-aiatv-trw">
+            @foreach (var cell in row.Cells)
+            {
+                <td style="@Styles?.Cell" class="bit-aiatv-tdc @Classes?.Cell">@cell</td>
+            }
+        </tr>
     };
 
     // An image or an SVG artifact as the image policy decides, as the images of a message are: shown, a button that

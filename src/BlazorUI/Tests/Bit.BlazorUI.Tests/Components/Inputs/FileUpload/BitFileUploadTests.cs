@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
+using Bit.BlazorUI.Tests.Performance;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Bunit;
 
@@ -942,6 +943,29 @@ public class BitFileUploadTests : BunitTestContext
         SelectFiles(com);
 
         Assert.AreEqual(100, com.Instance.TotalSize);
+    }
+
+    [TestMethod]
+    public async Task ATickOfTheProgressShouldRenderTheRowOfItsFileAlone()
+    {
+        SetupFiles([.. Enumerable.Range(0, 4).Select(i => new BitFileInfo { Name = $"{i}.txt", Size = 100, FileId = $"{i}", Index = i })]);
+
+        var com = RenderComponent<BitFileUpload>(p => p.Add(c => c.Multiple, true));
+
+        SelectFiles(com);
+
+        await com.InvokeAsync(() => com.Instance.Upload());
+
+        using var log = RenderLog.Start(Renderer, com);
+
+        await com.InvokeAsync(() => com.Instance.__HandleChunkUploadProgress(2, 40));
+
+        Assert.AreEqual(1, log.Of<_BitFileUploadItem>());
+        Assert.HasCount(1, com.FindAll("[aria-valuenow='40']"));
+
+        // What the rows draw of the component.
+        com.Render(p => p.Add(c => c.Disabled, true));
+        Assert.AreEqual(5, log.Of<_BitFileUploadItem>());
     }
 
     [TestMethod]

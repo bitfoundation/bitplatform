@@ -20,6 +20,7 @@ public partial class BitBasicList<TItem> : BitComponentBase
     private bool _virtualizeTookOver;
     private int _internalLoadMoreSize = 20;
     private ICollection<TItem> _viewItems = [];
+    private List<TItem>? _loadedItems;
     private CancellationTokenSource? _globalCts;
     private ICollection<TItem>? _internalItems = null;
     private ElementReference _itemsElement = default!;
@@ -253,6 +254,16 @@ public partial class BitBasicList<TItem> : BitComponentBase
     /// </remarks>
     [Parameter, ResetClassBuilder]
     public bool Horizontal { get; set; }
+
+    /// <summary>
+    /// The function that returns a stable key for each item, which is rendered as the @key of its row.
+    /// A keyed row is matched by its key instead of by its position, so an item inserted, removed or moved
+    /// takes its row with it - along with whatever state the row holds - rather than rewriting every row below it.
+    /// </summary>
+    /// <remarks>
+    /// The key adds nothing to the markup. The keys have to be unique among the items of the list.
+    /// </remarks>
+    [Parameter] public Func<TItem, object>? ItemKey { get; set; }
 
     /// <summary>
     /// The list of items to render.
@@ -707,6 +718,18 @@ public partial class BitBasicList<TItem> : BitComponentBase
 
     private bool _IsHorizontal => Horizontal && Virtualize is false;
 
+    // The pages go into one list of the component's own: a copy of everything loaded so far per page is the square of the
+    // feed's length. The first page is what makes it, since until then the view can be the collection of the app itself.
+    private void AppendToView(IEnumerable<TItem> page)
+    {
+        if (_loadedItems is null || ReferenceEquals(_viewItems, _loadedItems) is false)
+        {
+            _viewItems = _loadedItems = [.. _viewItems];
+        }
+
+        _loadedItems.AddRange(page);
+    }
+
     private async Task LoadMoreItems(bool reset)
     {
         // Whether the LoadMore element is on the page right now, which is the only case it can hold the focus in.
@@ -755,7 +778,7 @@ public partial class BitBasicList<TItem> : BitComponentBase
 
                     if (localCts.IsCancellationRequested is false)
                     {
-                        _viewItems = [.. _viewItems, .. page];
+                        AppendToView(page);
 
                         // The skip advances by what was actually appended, so a provider (or a collection)
                         // that returns a short page does not leave a hole in the next one.
@@ -778,7 +801,7 @@ public partial class BitBasicList<TItem> : BitComponentBase
 
                     if (localCts.IsCancellationRequested is false)
                     {
-                        _viewItems = [.. _viewItems, .. page];
+                        AppendToView(page);
 
                         _loadMoreSkip += page.Count;
                         _loadMoreFinished = finished;

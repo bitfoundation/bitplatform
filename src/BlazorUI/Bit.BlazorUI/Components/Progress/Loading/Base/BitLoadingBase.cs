@@ -15,7 +15,28 @@ public abstract class BitLoadingBase : BitComponentBase
     // themselves declare no parameters for the source generator to track. A cascade filling in what a
     // consumer left unset therefore needs this set of its own to tell the two apart, or it would overwrite
     // a Color or a Size that was written on the loader by hand.
-    private readonly HashSet<string> _assignedLoadingParameters = [];
+    private BitLoadingBaseParameter _assignedLoadingParameters;
+
+    private static BitLoadingBaseParameter AssignedLoadingParameterOf(string name) => name switch
+    {
+        nameof(AriaLive) => BitLoadingBaseParameter.AriaLive,
+        nameof(Classes) => BitLoadingBaseParameter.Classes,
+        nameof(Color) => BitLoadingBaseParameter.Color,
+        nameof(CustomColor) => BitLoadingBaseParameter.CustomColor,
+        nameof(CustomSize) => BitLoadingBaseParameter.CustomSize,
+        nameof(Delay) => BitLoadingBaseParameter.Delay,
+        nameof(Inline) => BitLoadingBaseParameter.Inline,
+        nameof(Label) => BitLoadingBaseParameter.Label,
+        nameof(LabelPlacement) => BitLoadingBaseParameter.LabelPlacement,
+        nameof(LabelTemplate) => BitLoadingBaseParameter.LabelTemplate,
+        nameof(Paused) => BitLoadingBaseParameter.Paused,
+        nameof(Role) => BitLoadingBaseParameter.Role,
+        nameof(Size) => BitLoadingBaseParameter.Size,
+        nameof(Speed) => BitLoadingBaseParameter.Speed,
+        nameof(Styles) => BitLoadingBaseParameter.Styles,
+        nameof(Thickness) => BitLoadingBaseParameter.Thickness,
+        _ => BitLoadingBaseParameter.None
+    };
 
 
 
@@ -260,7 +281,7 @@ public abstract class BitLoadingBase : BitComponentBase
 
     public override Task SetParametersAsync(ParameterView parameters)
     {
-        _assignedLoadingParameters.Clear();
+        _assignedLoadingParameters = BitLoadingBaseParameter.None;
 
         // A cascade that no longer reaches the loader is absent from the ParameterView rather than passed as null.
         CascadingParameters = null;
@@ -278,33 +299,33 @@ public abstract class BitLoadingBase : BitComponentBase
                         parametersDictionary.Remove(parameter.Key);
                         break;
                     case nameof(AriaLive):
-                        _assignedLoadingParameters.Add(nameof(AriaLive));
+                        _assignedLoadingParameters |= BitLoadingBaseParameter.AriaLive;
                         AriaLive = (string?)parameter.Value;
                         parametersDictionary.Remove(parameter.Key);
                         break;
                     case nameof(Classes):
-                        _assignedLoadingParameters.Add(nameof(Classes));
+                        _assignedLoadingParameters |= BitLoadingBaseParameter.Classes;
                         var classes = (BitLoadingClassStyles?)parameter.Value;
                         if (Classes != classes) ClassBuilder.Reset();
                         Classes = classes;
                         parametersDictionary.Remove(parameter.Key);
                         break;
                     case nameof(Color):
-                        _assignedLoadingParameters.Add(nameof(Color));
+                        _assignedLoadingParameters |= BitLoadingBaseParameter.Color;
                         var color = (BitColor?)parameter.Value;
                         if (Color != color) StyleBuilder.Reset();
                         Color = color;
                         parametersDictionary.Remove(parameter.Key);
                         break;
                     case nameof(CustomColor):
-                        _assignedLoadingParameters.Add(nameof(CustomColor));
+                        _assignedLoadingParameters |= BitLoadingBaseParameter.CustomColor;
                         var customColor = (string?)parameter.Value;
                         if (CustomColor != customColor) StyleBuilder.Reset();
                         CustomColor = customColor;
                         parametersDictionary.Remove(parameter.Key);
                         break;
                     case nameof(CustomSize):
-                        _assignedLoadingParameters.Add(nameof(CustomSize));
+                        _assignedLoadingParameters |= BitLoadingBaseParameter.CustomSize;
                         var customSize = (int?)parameter.Value;
                         if (CustomSize != customSize)
                         {
@@ -315,48 +336,48 @@ public abstract class BitLoadingBase : BitComponentBase
                         parametersDictionary.Remove(parameter.Key);
                         break;
                     case nameof(Delay):
-                        _assignedLoadingParameters.Add(nameof(Delay));
+                        _assignedLoadingParameters |= BitLoadingBaseParameter.Delay;
                         Delay = (int)parameter.Value!;
                         parametersDictionary.Remove(parameter.Key);
                         break;
                     case nameof(Inline):
-                        _assignedLoadingParameters.Add(nameof(Inline));
+                        _assignedLoadingParameters |= BitLoadingBaseParameter.Inline;
                         var inline = (bool)parameter.Value!;
                         if (Inline != inline) ClassBuilder.Reset();
                         Inline = inline;
                         parametersDictionary.Remove(parameter.Key);
                         break;
                     case nameof(Label):
-                        _assignedLoadingParameters.Add(nameof(Label));
+                        _assignedLoadingParameters |= BitLoadingBaseParameter.Label;
                         Label = (string?)parameter.Value;
                         parametersDictionary.Remove(parameter.Key);
                         break;
                     case nameof(LabelPlacement):
-                        _assignedLoadingParameters.Add(nameof(LabelPlacement));
+                        _assignedLoadingParameters |= BitLoadingBaseParameter.LabelPlacement;
                         var labelPlacement = (BitPlacement?)parameter.Value;
                         if (LabelPlacement != labelPlacement) ClassBuilder.Reset();
                         LabelPlacement = labelPlacement;
                         parametersDictionary.Remove(parameter.Key);
                         break;
                     case nameof(LabelTemplate):
-                        _assignedLoadingParameters.Add(nameof(LabelTemplate));
+                        _assignedLoadingParameters |= BitLoadingBaseParameter.LabelTemplate;
                         LabelTemplate = (RenderFragment?)parameter.Value;
                         parametersDictionary.Remove(parameter.Key);
                         break;
                     case nameof(Paused):
-                        _assignedLoadingParameters.Add(nameof(Paused));
+                        _assignedLoadingParameters |= BitLoadingBaseParameter.Paused;
                         var paused = (bool)parameter.Value!;
                         if (Paused != paused) ClassBuilder.Reset();
                         Paused = paused;
                         parametersDictionary.Remove(parameter.Key);
                         break;
                     case nameof(Role):
-                        _assignedLoadingParameters.Add(nameof(Role));
+                        _assignedLoadingParameters |= BitLoadingBaseParameter.Role;
                         Role = (string?)parameter.Value;
                         parametersDictionary.Remove(parameter.Key);
                         break;
                     case nameof(Size):
-                        _assignedLoadingParameters.Add(nameof(Size));
+                        _assignedLoadingParameters |= BitLoadingBaseParameter.Size;
                         var size = (BitSize?)parameter.Value;
                         if (Size != size)
                         {
@@ -367,21 +388,21 @@ public abstract class BitLoadingBase : BitComponentBase
                         parametersDictionary.Remove(parameter.Key);
                         break;
                     case nameof(Speed):
-                        _assignedLoadingParameters.Add(nameof(Speed));
+                        _assignedLoadingParameters |= BitLoadingBaseParameter.Speed;
                         var speed = (double?)parameter.Value;
                         if (Speed != speed) StyleBuilder.Reset();
                         Speed = speed;
                         parametersDictionary.Remove(parameter.Key);
                         break;
                     case nameof(Styles):
-                        _assignedLoadingParameters.Add(nameof(Styles));
+                        _assignedLoadingParameters |= BitLoadingBaseParameter.Styles;
                         var styles = (BitLoadingClassStyles?)parameter.Value;
                         if (Styles != styles) StyleBuilder.Reset();
                         Styles = styles;
                         parametersDictionary.Remove(parameter.Key);
                         break;
                     case nameof(Thickness):
-                        _assignedLoadingParameters.Add(nameof(Thickness));
+                        _assignedLoadingParameters |= BitLoadingBaseParameter.Thickness;
                         var thickness = (int?)parameter.Value;
                         if (Thickness != thickness) StyleBuilder.Reset();
                         Thickness = thickness;
@@ -411,7 +432,8 @@ public abstract class BitLoadingBase : BitComponentBase
 
     internal new ElementStyleBuilder StyleBuilder => base.StyleBuilder;
 
-    private protected override bool IsSetByMarkup(string name) => _assignedLoadingParameters.Contains(name) || base.IsSetByMarkup(name);
+    private protected override bool IsSetByMarkup(string name)
+        => (_assignedLoadingParameters & AssignedLoadingParameterOf(name)) != BitLoadingBaseParameter.None || base.IsSetByMarkup(name);
 
     // Read straight off the property rather than through reflection, as the generated code of a component does.
     private protected override IBitComponentParams? CascadedParams => CascadingParameters;

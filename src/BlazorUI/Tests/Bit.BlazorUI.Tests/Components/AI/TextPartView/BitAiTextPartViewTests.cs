@@ -1,6 +1,8 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Text;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
@@ -17,6 +19,60 @@ public class BitAiTextPartViewTests : BitAiTestBase
         (bool)typeof(BitAiTextPartView)
             .GetMethod("IsInsideCode", BindingFlags.Static | BindingFlags.NonPublic)!
             .Invoke(null, [text, index])!;
+
+    private static string WithCitationMarkers(BitAiTextPart part, BitAiMessage message) =>
+        (string)typeof(BitAiTextPartView)
+            .GetMethod("WithCitationMarkers", BindingFlags.Static | BindingFlags.NonPublic)!
+            .Invoke(null, [part, message])!;
+
+    // The weaving as it was first written: each citation's offset read for code from the start of the text, and its
+    // marker inserted from the end of the text back. A citation ending before the text starts is left out here, where it
+    // used to throw.
+    private static string InsertedOneByOne(BitAiTextPart part, BitAiMessage message)
+    {
+        var text = part.Text;
+
+        var anchored = message.Citations
+            .Where(c => c.IsAnchored && (c.PartId is null || c.PartId == part.PartId))
+            .Where(c => c.EndIndex is { } end && end >= 0 && end <= text.Length)
+            .Where(c => InsideCodeFromTheStart(text, c.EndIndex!.Value) is false)
+            .OrderByDescending(c => c.EndIndex)
+            .ThenByDescending(c => c.Number)
+            .ToArray();
+
+        var builder = new StringBuilder(text);
+        foreach (var citation in anchored)
+        {
+            builder.Insert(citation.EndIndex!.Value, $"[{citation.Number}]");
+        }
+
+        return builder.ToString();
+    }
+
+    private static bool InsideCodeFromTheStart(string text, int index)
+    {
+        var fenceOpen = false;
+        var inlineOpen = false;
+        var i = 0;
+        while (i < index && i < text.Length)
+        {
+            if (text[i] == '`')
+            {
+                var run = 0;
+                while (i + run < text.Length && text[i + run] == '`') run++;
+                var atLineStart = i == 0 || text[i - 1] == '\n';
+                if (run >= 3 && atLineStart) fenceOpen = fenceOpen is false;
+                else if (fenceOpen is false) inlineOpen = inlineOpen is false;
+                i += run;
+                continue;
+            }
+
+            if (text[i] == '\n' && inlineOpen && i + 1 < text.Length && text[i + 1] == '\n') inlineOpen = false;
+            i++;
+        }
+
+        return fenceOpen || inlineOpen;
+    }
 
 
 
@@ -170,6 +226,69 @@ public class BitAiTextPartViewTests : BitAiTestBase
         StringAssert.Contains(code.TextContent, "dotnet build");
         Assert.IsFalse(code.TextContent.Contains("[1]"));
         Assert.HasCount(1, component.FindComponents<BitAiCitationMarker>());
+    }
+
+    // The text is read for code once for all the citations of a part, each question going on from where the one before
+    // stopped; whatever the text and the offsets, it weaves what inserting one marker per citation, each found by reading
+    // the text from its start, wove.
+    [TestMethod]
+    public void TheWovenTextIsWhatOneInsertionPerCitationWove()
+    {
+        var random = new Random(15525);
+        string[] pieces = ["word ", "`", "``", "```", "\n", "\n\n", "```\n", "\n```\n", "x", ". ", "`code` "];
+
+        for (var round = 0; round < 400; round++)
+        {
+            var text = new StringBuilder();
+            var size = random.Next(0, 40);
+            for (var i = 0; i < size; i++) text.Append(pieces[random.Next(pieces.Length)]);
+
+            var message = new BitAiMessage(BitAiRole.Assistant);
+            var part = message.AddPart(new BitAiTextPart(text.ToString()));
+            var other = message.AddPart(new BitAiTextPart("other"));
+
+            var citations = random.Next(0, 8);
+            for (var c = 0; c < citations; c++)
+            {
+                var end = random.Next(-2, text.Length + 4);
+                var partId = random.Next(5) switch { 0 => other.PartId, 1 => null, _ => part.PartId };
+                // Some cite a source cited before, and share its number.
+                var source = random.Next(4);
+                message.AddCitation(new BitAiCitation("c" + c, new BitAiCitationSource("s" + source, "Source " + source))
+                {
+                    PartId = partId,
+                    StartIndex = end - random.Next(-1, 6),
+                    EndIndex = end,
+                });
+            }
+
+            var index = random.Next(0, text.Length + 2);
+            Assert.AreEqual(InsideCodeFromTheStart(text.ToString(), index), IsInsideCode(text.ToString(), index), $"Round {round} at {index}: {text}");
+            Assert.AreEqual(InsertedOneByOne(part, message), WithCitationMarkers(part, message), $"Round {round}: {text}");
+        }
+    }
+
+    // A part that no citation is woven into - none cites it, or they reach past its text, or they end in code - is
+    // handed on as the very string it is, rather than a copy of it.
+    [TestMethod]
+    public void APartWithNoMarkerToWeaveIsHandedOnAsItIs()
+    {
+        var message = new BitAiMessage(BitAiRole.Assistant);
+        var part = message.AddPart(new BitAiTextPart("Run `dotnet build` first."));
+        var other = message.AddPart(new BitAiTextPart("other"));
+
+        Assert.AreSame(part.Text, WithCitationMarkers(part, message));
+
+        message.AddCitation(new BitAiCitation("c1", new BitAiCitationSource("s1", "Other")) { PartId = other.PartId, StartIndex = 0, EndIndex = 5 });
+        message.AddCitation(new BitAiCitation("c2", new BitAiCitationSource("s2", "Later")) { PartId = part.PartId, StartIndex = 20, EndIndex = 40 });
+        message.AddCitation(new BitAiCitation("c3", new BitAiCitationSource("s3", "Code")) { PartId = part.PartId, StartIndex = 5, EndIndex = 11 });
+        message.AddCitation(new BitAiCitation("c4", new BitAiCitationSource("s4", "Before")) { PartId = part.PartId, StartIndex = -5, EndIndex = -1 });
+
+        Assert.AreSame(part.Text, WithCitationMarkers(part, message));
+
+        message.AddCitation(new BitAiCitation("c5", new BitAiCitationSource("s5", "Docs")) { PartId = part.PartId, StartIndex = 19, EndIndex = 25 });
+
+        Assert.AreEqual("Run `dotnet build` first.[5]", WithCitationMarkers(part, message));
     }
 
     [TestMethod]

@@ -53,6 +53,18 @@
     border-bottom: none;
 }
 
+// The button under a table cut to its MaxRows. The table above it ends without a rule, so a cut table draws the one between
+// them itself; the button sticks to the start of the box, so it stays in view however far a wide table is scrolled sideways.
+.bit-aidtb-exb {
+    position: sticky;
+    inset-inline-start: 0;
+    margin: spacing(0.5);
+}
+
+.bit-aidtb-cut {
+    border-bottom: $siz-divider $shp-border-style var(--bit-AiDataTable-divider-color, #{$clr-brd-sec});
+}
+
 // A forced palette removes the header's background, so the frame and the rules are what keep the grid readable.
 @media (forced-colors: active) {
     .bit-aidtb {
@@ -60,7 +72,8 @@
     }
 
     .bit-aidtb-hcl,
-    .bit-aidtb-cel {
+    .bit-aidtb-cel,
+    .bit-aidtb-cut {
         border-bottom-color: CanvasText;
     }
 }

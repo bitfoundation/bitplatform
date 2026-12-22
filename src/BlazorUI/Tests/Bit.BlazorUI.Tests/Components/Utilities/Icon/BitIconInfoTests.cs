@@ -593,4 +593,54 @@ public class BitIconInfoTests
         Assert.AreSame(empty, BitIconInfo.From(empty, null));
         Assert.AreSame(empty, BitIconInfo.From(empty, ""));
     }
+
+    // The internal GetCss, which the components of the package call (the tests see the public API alone).
+    private static string? GetCss(BitIconInfo? icon, string? name) =>
+        (string?)typeof(BitIconInfo).GetMethod("GetCss", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.Invoke(null, [icon, name]);
+
+    // F5.1: the classes a component draws for an icon given as an instance or a name are read without an instance for a
+    // built-in name, and are what From(icon, name)?.GetCssClasses() gives in every case.
+    [TestMethod]
+    [DataRow(null, null)]
+    [DataRow(null, "")]
+    [DataRow(null, "Add")]
+    [DataRow(null, "ChevronRight bit-ico-r90")]
+    [DataRow("fa-solid fa-house", null)]
+    [DataRow("fa-solid fa-house", "Add")]
+    [DataRow("", "Add")]
+    [DataRow("", null)]
+    public void GetCssShouldGiveWhatFromGives(string? css, string? name)
+    {
+        var icon = css is null ? null : BitIconInfo.Css(css);
+
+        Assert.AreEqual(BitIconInfo.From(icon, name)?.GetCssClasses(), GetCss(icon, name));
+
+        var ligature = BitIconInfo.Mi("home");
+        Assert.AreEqual(BitIconInfo.From(ligature, name)?.GetCssClasses(), GetCss(ligature, name));
+    }
+
+    [TestMethod]
+    public void GetCssShouldReadABuiltInNameOffItsTable()
+    {
+        Assert.AreSame(GetCss(null, "Accept"), GetCss(null, "Accept"));
+        Assert.AreEqual("bit-icon bit-icon--Accept", GetCss(null, "Accept"));
+    }
+
+    // An instance keeps the classes it was asked for, and makes them again after a property they are made of is set.
+    [TestMethod]
+    public void GetCssClassesShouldFollowThePropertiesItIsMadeOf()
+    {
+        var icon = new BitIconInfo("house", "fa", "fa-");
+        Assert.AreSame(icon.GetCssClasses(), icon.GetCssClasses());
+        Assert.AreEqual("fa fa-house", icon.GetCssClasses());
+
+        icon.Name = "gear";
+        Assert.AreEqual("fa fa-gear", icon.GetCssClasses());
+
+        icon.Prefix = "fa-solid fa-";
+        Assert.AreEqual("fa fa-solid fa-gear", icon.GetCssClasses());
+
+        icon.BaseClass = null;
+        Assert.AreEqual("fa-solid fa-gear", icon.GetCssClasses());
+    }
 }

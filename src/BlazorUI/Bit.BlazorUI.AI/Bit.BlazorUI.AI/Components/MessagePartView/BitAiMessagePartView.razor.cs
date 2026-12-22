@@ -6,8 +6,12 @@
 /// </summary>
 /// <remarks>
 /// This component is where the streaming performance of a conversation comes from. It subscribes to the part rather
-/// than to the message, so a token arriving in the last paragraph of a long answer re-renders one paragraph, not the
+/// than to the message, so a token arriving in the last paragraph of a long answer re-renders that part alone, not the
 /// tool cards, code blocks and citations above it - and at most once per <see cref="BitAiUiOptions.RenderInterval"/>.
+/// Inside the part, the <see cref="BitAiMarkdownView"/> draws each block of its text apart, so only the block still
+/// being written is drawn again. The built-in views of a reasoning part and of a tool call follow their part themselves,
+/// so this view leaves their changes to them - a tool call's only until the options hide the call or show it again - and
+/// each change is drawn once.
 /// <br />
 /// A renderer registered for the kind of the part with
 /// <see cref="BitAiRendererRegistry.RegisterPart(string, BitAiMessagePartRenderer)"/> replaces the built-in view,
@@ -23,6 +27,15 @@ public partial class BitAiMessagePartView : BitAiComponentBase
 {
     private RenderFragment? _custom;
     private BitAiMessagePart? _subscribed;
+    // Whether a parameter pass asked for the render about to be decided on (see ShouldRender).
+    private bool _parametersPassed;
+    // Whether the tool call drawn last was hidden by the options, null for any other part.
+    private bool? _drawnHidden;
+    // The citations a sources part lists (GetCitations), and the citations and the list of ids they were picked from.
+    private IReadOnlyList<BitAiCitation> _picked = [];
+    private IReadOnlyList<BitAiCitation>? _pickedFrom;
+    private IReadOnlyList<string>? _pickedBy;
+    private int _pickedByCount;
 
 
 
@@ -107,20 +120,50 @@ public partial class BitAiMessagePartView : BitAiComponentBase
     {
         CascadingParameters?.UpdateParameters(this);
 
-        if (ReferenceEquals(_subscribed, Part) is false)
+        _parametersPassed = true;
+
+        _custom = Renderers.FindPart(Part.Kind)?.Invoke(new BitAiMessagePartContext(Part, Message, Conversation, Session));
+
+        // The built-in view of a reasoning part follows the part itself, and this view draws nothing of it beyond hosting
+        // it: listening too would draw the part twice per change, once through this view and once through its own render
+        // (A6 of docs/plans/Performance). Every other part is listened to - a renderer of the app's, and a view that is
+        // handed the part again by this one.
+        var follow = _custom is null && Part is BitAiReasoningPart ? null : Part;
+
+        if (ReferenceEquals(_subscribed, follow) is false)
         {
             if (_subscribed is not null)
             {
                 _subscribed.Changed -= OnPartChanged;
             }
 
-            _subscribed = Part;
-            _subscribed.Changed += OnPartChanged;
+            _subscribed = follow;
+
+            if (_subscribed is not null)
+            {
+                _subscribed.Changed += OnPartChanged;
+            }
         }
 
-        _custom = Renderers.FindPart(Part.Kind)?.Invoke(new BitAiMessagePartContext(Part, Message, Conversation, Session));
-
         base.OnParametersSet();
+    }
+
+    // A render the part asked for, of a tool call drawn by its built-in view, goes ahead only when the change hides the
+    // call or shows it again: the card follows the call itself, so drawing it through this view as well would draw every
+    // change twice (A6). Every other render goes ahead as before.
+    protected override bool ShouldRender()
+    {
+        if (base.ShouldRender() is false) return false;
+
+        // Asked as the pass requests its render, so it is cleared here whatever the answer: a skipped render must not
+        // leave a later change's render taken for a pass.
+        if (_parametersPassed)
+        {
+            _parametersPassed = false;
+            return true;
+        }
+
+        return _custom is not null || Part is not BitAiToolCallPart call || IsHidden(call) != _drawnHidden;
     }
 
     protected override async ValueTask DisposeAsync(bool disposing)
@@ -142,13 +185,43 @@ public partial class BitAiMessagePartView : BitAiComponentBase
     // other change of the same frame interval.
     private void OnPartChanged(BitAiMessagePart part) => RequestRender();
 
-    private IReadOnlyList<BitAiCitation> GetCitations(BitAiSourcesPart part) =>
-        part.CitationIds is { Count: > 0 } ids
-            ? Message.Citations.Where(c => ids.Contains(c.CitationId)).ToArray()
-            : Message.Citations;
+    // Called as each render starts, the first included, which ShouldRender is not asked about - so the pass that asked for
+    // it is done with here too.
+    private void NoteDrawn()
+    {
+        _parametersPassed = false;
+        _drawnHidden = _custom is null && Part is BitAiToolCallPart call ? IsHidden(call) : null;
+    }
+
+    private bool IsHidden(BitAiToolCallPart call) => BitAiToolCallDisplays.Resolve(Options, call) is BitAiToolCallDisplay.Hidden;
+
+    // The citations a sources part lists, picked again only for other citations of the message (a new list each time one
+    // is added) or another list of ids (or the same one grown): handed the same list, the source list lists nothing again.
+    private IReadOnlyList<BitAiCitation> GetCitations(BitAiSourcesPart part)
+    {
+        var all = Message.Citations;
+        if (part.CitationIds is not { Count: > 0 } ids) return all;
+
+        if (ReferenceEquals(all, _pickedFrom) && ReferenceEquals(ids, _pickedBy) && ids.Count == _pickedByCount) return _picked;
+
+        _picked = all.Where(c => ids.Contains(c.CitationId)).ToArray();
+        _pickedFrom = all;
+        _pickedBy = ids;
+        _pickedByCount = ids.Count;
+
+        return _picked;
+    }
 
     // The number the message gave the citation when it was added to it (BitAiMessage.AddCitation), which the chips of its
     // text and its source list show too; the citation's own, if any, when the message does not hold it.
-    private int? NumberOf(BitAiCitation citation) =>
-        Message.Citations.FirstOrDefault(c => c.CitationId == citation.CitationId)?.Number ?? citation.Number;
+    private int? NumberOf(BitAiCitation citation)
+    {
+        var all = Message.Citations;
+        for (var i = 0; i < all.Count; i++)
+        {
+            if (all[i].CitationId == citation.CitationId) return all[i].Number ?? citation.Number;
+        }
+
+        return citation.Number;
+    }
 }

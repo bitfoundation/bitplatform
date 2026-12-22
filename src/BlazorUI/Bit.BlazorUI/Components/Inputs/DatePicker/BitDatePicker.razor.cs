@@ -49,8 +49,11 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
     private bool _showMonthPickerAsOverlayInternal;
     private TimeZoneInfo _timeZone = TimeZoneInfo.Local;
     private CultureInfo _culture = CultureInfo.CurrentUICulture;
+    private readonly BitDayCells _dayCells = new();
     private readonly BitSpinPress _spinPress = new();
     private DotNetObjectReference<BitDatePicker>? _dotnetObj;
+    // Whether the grids are in the callout: only while it is open (BitPopupContent).
+    private readonly BitPopupContent _calloutContent = new();
     private DateTime?[][,] _daysOfMonths = [new DateTime?[DEFAULT_WEEK_COUNT, DEFAULT_DAY_COUNT_PER_WEEK]];
 
     private bool _focusDayOnOpen;
@@ -1386,6 +1389,8 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
     {
         await base.OnAfterRenderAsync(firstRender);
 
+        _calloutContent.AfterRender();
+
         if (firstRender)
         {
             _dotnetObj = DotNetObjectReference.Create(this);
@@ -1651,8 +1656,7 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
     // pattern a typed date is read with - or, in its place, whatever description the app splatted itself.
     private string? GetDescribedBy(string? formatDescription)
     {
-        var ids = string.Join(' ', new[]
-        {
+        return JoinTokenLists(
             // A label stands in for the template on focus as well, which may well be a bare icon with no
             // text to describe the field with at all. The forced state's label gives way to a message of the
             // EditContext on screen, which is the text the reader can see.
@@ -1661,10 +1665,7 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
                 : null,
             HasDescription ? _descriptionId : null,
             AriaDescription.HasValue() ? _ariaDescriptionId : null,
-            formatDescription.HasValue() ? _formatHintId : GetSplattedInputAttribute("aria-describedby")
-        }.Where(id => id.HasValue()));
-
-        return ids.HasValue() ? ids : null;
+            formatDescription.HasValue() ? _formatHintId : GetSplattedInputAttribute("aria-describedby"));
     }
 
     // The pattern of the time of day, in the clock format of the component, built out of the patterns
@@ -2935,81 +2936,69 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
         GenerateMonthData(_currentYear, _currentMonth);
     }
 
-    private (string style, string klass) GetDayButtonCss(DateTime date)
+    private (string? style, string? klass) GetDayButtonCss(DateTime date, DateTime today, bool isSelected)
     {
-        StringBuilder klass = new StringBuilder();
-        StringBuilder style = new StringBuilder();
+        // Most days have neither, so nothing is put together for them.
+        string? klass = null;
+        string? style = null;
 
-        if (CurrentValue.HasValue && date == GetDateTime(CurrentValue.Value).Date)
+        if (isSelected)
         {
-            klass.Append(" bit-dtp-dbs");
+            klass += " bit-dtp-dbs";
 
             if (Classes?.SelectedDayButton is not null)
             {
-                klass.Append(' ').Append(Classes?.SelectedDayButton);
+                klass = $"{klass} {Classes?.SelectedDayButton}";
             }
 
-            AppendStyle(style, Styles?.SelectedDayButton);
+            style = JoinStyles(style, Styles?.SelectedDayButton);
         }
 
+        var isInRenderedMonths = IsInRenderedMonths(date);
+
         //Isn't in one of the months on screen
-        if (IsInRenderedMonths(date) is false)
+        if (isInRenderedMonths is false)
         {
-            klass.Append(" bit-dtp-dbo");
+            klass += " bit-dtp-dbo";
         }
 
         //Is highlighted
         if (_highlightedDates.Contains(date.Date))
         {
-            klass.Append(" bit-dtp-dhl");
+            klass += " bit-dtp-dhl";
 
             if (Classes?.HighlightedDayButton is not null)
             {
-                klass.Append(' ').Append(Classes?.HighlightedDayButton);
+                klass = $"{klass} {Classes?.HighlightedDayButton}";
             }
 
-            AppendStyle(style, Styles?.HighlightedDayButton);
+            style = JoinStyles(style, Styles?.HighlightedDayButton);
         }
 
         //Is today
-        if (HighlightToday && IsInRenderedMonths(date) && date == GetToday().Date)
+        if (HighlightToday && isInRenderedMonths && date == today.Date)
         {
-            klass.Append(" bit-dtp-dtd");
+            klass += " bit-dtp-dtd";
 
             if (Classes?.TodayDayButton is not null)
             {
-                klass.Append(' ').Append(Classes?.TodayDayButton);
+                klass = $"{klass} {Classes?.TodayDayButton}";
             }
 
-            AppendStyle(style, Styles?.TodayDayButton);
+            style = JoinStyles(style, Styles?.TodayDayButton);
         }
 
         var customClass = GetDayClass?.Invoke(GetDateTimeOfDayCell(date));
         if (customClass.HasValue())
         {
-            klass.Append(' ').Append(customClass);
+            klass = $"{klass} {customClass}";
         }
 
         // The style of every day comes last so it wins over the state specific ones, and it goes
         // through the same appender so it is separated from them by a semicolon.
-        AppendStyle(style, Styles?.DayButton);
+        style = JoinStyles(style, Styles?.DayButton);
 
-        return (style.ToString(), klass.ToString());
-    }
-
-    // The styles of a day come from more than one state at a time (a selected day that is also today),
-    // so each one is closed with a semicolon before the next is appended - without it the last
-    // declaration of one and the first of the next would run together into a single invalid one.
-    private static void AppendStyle(StringBuilder builder, string? style)
-    {
-        if (style.HasNoValue()) return;
-
-        if (builder.Length > 0 && builder[^1] != ';')
-        {
-            builder.Append(';');
-        }
-
-        builder.Append(style);
+        return (style, klass);
     }
 
     private string GetMonthCellCssClass(int monthIndex, int todayYear, int todayMonth)
@@ -3065,7 +3054,7 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
     // by a background alone.
     private string GetDayAriaLabel(DateTime date)
     {
-        var label = date.ToString(_culture.DateTimeFormat.LongDatePattern, _culture);
+        var label = _dayCells.GetTexts(date, _DatePickerId, _culture).Name;
 
         if (HighlightedDateAriaLabel.HasNoValue()) return label;
 
@@ -3152,7 +3141,7 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
 
     private string GetDayButtonId(DateTime date)
     {
-        return FormattableString.Invariant($"{_DatePickerId}-day-{date.Year:D4}-{date.Month:D2}-{date.Day:D2}");
+        return _dayCells.GetTexts(date, _DatePickerId, _culture).Id;
     }
 
     private string GetMonthButtonId(int month)
@@ -3567,17 +3556,29 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
 
     private DateTime GetDateTime(DateTimeOffset dateTimeOffset)
     {
-        return TimeZoneInfo.ConvertTimeFromUtc(dateTimeOffset.UtcDateTime, _timeZone);
+        return _dayCells.ToZone(dateTimeOffset, _timeZone);
     }
 
     // A new edit of the field starts as it takes the focus, so an edit left uncommitted - typed and then typed
     // back - does not count towards it. Its text is selected by the script as the focus lands (see Calendars.ts)
     // rather than from here a round trip later, when the focus may already have moved on.
-    private void HandleOnTimeHourFocus() => _hourInputCount = 0;
+    private void HandleOnTimeHourFocus()
+    {
+        SkipEventRender(); // nothing on screen shows the count
+        _hourInputCount = 0;
+    }
 
-    private void HandleOnTimeMinuteFocus() => _minuteInputCount = 0;
+    private void HandleOnTimeMinuteFocus()
+    {
+        SkipEventRender(); // nothing on screen shows the count
+        _minuteInputCount = 0;
+    }
 
-    private void HandleOnTimeSecondFocus() => _secondInputCount = 0;
+    private void HandleOnTimeSecondFocus()
+    {
+        SkipEventRender(); // nothing on screen shows the count
+        _secondInputCount = 0;
+    }
 
     private async Task HandleOnAmClick()
     {
@@ -3723,8 +3724,12 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
         }
     }
 
+    // The press is over and nothing on screen says so, so the event renders nothing: every pass of the pointer over a
+    // spin button ends here.
     private void HandleOnPointerUpOrOut()
     {
+        SkipEventRender();
+
         _spinPress.Release();
     }
 
@@ -4172,6 +4177,15 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
         // The reference is created on the first render, so nothing can toggle the callout before it.
         if (_dotnetObj is null) return false;
 
+        // The callout is shown and placed around the grids, which a closed picker leaves out of its markup, so an opening
+        // waits for the render that puts them back in.
+        if (IsOpen)
+        {
+            await _calloutContent.RenderAsync(StateHasChanged);
+
+            if (IsDisposed) return false;
+        }
+
         return await _js.BitCalloutToggleCallout(
             dotnetObj: _dotnetObj,
             componentId: _DatePickerId,
@@ -4317,6 +4331,7 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
         await base.DisposeAsync(disposing);
 
         _spinPress.Dispose();
+        _calloutContent.Release();
         OnValueChanged -= HandleOnValueChanged;
 
         try

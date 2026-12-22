@@ -28,8 +28,10 @@ internal static class BitDiffWords
     internal static (IReadOnlyList<BitDiffRange> Original, IReadOnlyList<BitDiffRange> Modified) Compare(
         IReadOnlyList<string> originalLines, int originalStart, int originalCount,
         IReadOnlyList<string> modifiedLines, int modifiedStart, int modifiedCount,
-        BitDiffOptions options, CancellationToken cancellationToken)
+        BitDiffOptions options, ref long workLeft, CancellationToken cancellationToken)
     {
+        if (workLeft <= 0) return ([], []);
+
         if (BlockLength(originalLines, originalStart, originalCount) > MaxBlockLength ||
             BlockLength(modifiedLines, modifiedStart, modifiedCount) > MaxBlockLength)
         {
@@ -46,8 +48,11 @@ internal static class BitDiffWords
 
         var aChanged = new bool[aSequence.Length];
         var bChanged = new bool[bSequence.Length];
-        var budget = new BitDiffBudget(options.MaxCost <= 0 ? MaxCost : Math.Min(MaxCost, options.MaxCost), cancellationToken);
-        if (BitDiffMyers.Compare(aSequence, bSequence, ids.Count, aChanged, bChanged, budget) is false) return ([], []);
+        var cost = Math.Min(MaxCost, workLeft);
+        var budget = new BitDiffBudget(cost, cancellationToken);
+        var compared = BitDiffMyers.Compare(aSequence, bSequence, ids.Count, aChanged, bChanged, budget);
+        workLeft -= cost - budget.Left;
+        if (compared is false) return ([], []);
 
         // Each token's state: null when it takes no part in the comparison (white space the options ignore).
         var aState = State(aTokens.Count, aMap, aChanged);

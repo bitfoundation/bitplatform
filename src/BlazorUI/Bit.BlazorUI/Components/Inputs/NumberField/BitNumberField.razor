@@ -28,6 +28,10 @@
     // then doing nothing - the same reasoning that keeps the clear button hidden while read-only.
     var spinDisabled = Disabled || ReadOnly;
 
+    // What the field shows and the number it stands for, formatted once for all that is made of them.
+    var display = GetDisplayValueAsString();
+    var valueNow = GetAriaValueNow();
+
     // A value sitting on an explicit bound cannot be spun any further in that direction. The button is
     // marked aria-disabled (and styled accordingly) rather than given the disabled attribute, so that it
     // stays in the accessibility tree and keeps its focus - which matters in HideInput mode, where the
@@ -107,7 +111,7 @@
         {
             <button @ref="_buttonDecrement"
                     @onpointerup="HandleOnPointerUpOrOut"
-                    @onpointerout="HandleOnPointerUpOrOut"
+                    @onpointerleave="HandleOnPointerUpOrOut"
                     @onpointercancel="HandleOnPointerUpOrOut"
                     @onpointerdown="(e) => HandleOnPointerDown(e, false)"
                     @onpointerdown:preventDefault
@@ -153,15 +157,15 @@
                data-bit-focus-value is the plain number a NumberFormat is edited as, which the browser swaps in as
                the focus comes in (see GetInputValueAsString). *@
             <input @ref="InputElement" @attributes="@InputHtmlAttributes"
-                   @onblur="HandleOnBlur"
-                   @onclick="HandleOnClick"
-                   @onfocus="HandleOnFocus"
-                   @onkeyup="HandleOnKeyUp"
+                   @onblur="@(OnBlur.HasDelegate ? EventCallback.Factory.Create<FocusEventArgs>(this, HandleOnBlur) : default)"
+                   @onclick="@(OnClick.HasDelegate ? EventCallback.Factory.Create<MouseEventArgs>(this, HandleOnClick) : default)"
+                   @onfocus="@(OnFocus.HasDelegate ? EventCallback.Factory.Create<FocusEventArgs>(this, HandleOnFocus) : default)"
+                   @onkeyup="@(OnKeyUp.HasDelegate ? EventCallback.Factory.Create<KeyboardEventArgs>(this, HandleOnKeyUp) : default)"
                    @onkeydown="HandleOnKeyDown"
                    @onfocusin="HandleOnFocusIn"
                    @onfocusout="HandleOnFocusOut"
-                   @onwheel="HandleOnMouseWheel"
-                   @bind-value:get="@GetInputValueAsString()"
+                   @onwheel="WheelCallback"
+                   @bind-value:get="@GetInputValueAsString(display)"
                    @bind-value:set="@HandleOnStringValueSet"
                    @bind-value:event="@(Immediate ? "oninput" : "onchange")"
                    name="@Name"
@@ -186,8 +190,8 @@
                    aria-valuemin="@GetAriaValueMin()"
                    aria-valuemax="@GetAriaValueMax()"
                    aria-describedby="@AriaDescribedBy"
-                   aria-valuenow="@GetAriaValueNow()"
-                   aria-valuetext="@GetAriaValueText()"
+                   aria-valuenow="@valueNow"
+                   aria-valuetext="@GetAriaValueText(display, valueNow)"
                    aria-invalid="@AriaInvalid"
                    aria-busy="@AriaBusy"
                    spellcheck="@SpellCheck"
@@ -198,7 +202,7 @@
                    aria-required="@AriaRequired"
                    aria-disabled="@AriaDisabled" />
 
-            @if (ShowClearButton && ReadOnly is false && HasVisibleText())
+            @if (ShowClearButton && ReadOnly is false && display.HasValue())
             {
                 <button @onclick="HandleOnClearButtonClick"
                         style="@Styles?.ClearButton"
@@ -244,7 +248,7 @@
             <span style="@Styles?.ButtonsContainer" class="bit-nfl-act @Classes?.ButtonsContainer">
                 <button @ref="_buttonIncrement"
                         @onpointerup="HandleOnPointerUpOrOut"
-                        @onpointerout="HandleOnPointerUpOrOut"
+                        @onpointerleave="HandleOnPointerUpOrOut"
                         @onpointercancel="HandleOnPointerUpOrOut"
                         @onpointerdown="(e) => HandleOnPointerDown(e, true)"
                         @onpointerdown:preventDefault
@@ -268,7 +272,7 @@
 
                 <button @ref="_buttonDecrement"
                         @onpointerup="HandleOnPointerUpOrOut"
-                        @onpointerout="HandleOnPointerUpOrOut"
+                        @onpointerleave="HandleOnPointerUpOrOut"
                         @onpointercancel="HandleOnPointerUpOrOut"
                         @onpointerdown="(e) => HandleOnPointerDown(e, false)"
                         @onpointerdown:preventDefault
@@ -294,7 +298,7 @@
         {
             <button @ref="_buttonDecrement"
                     @onpointerup="HandleOnPointerUpOrOut"
-                    @onpointerout="HandleOnPointerUpOrOut"
+                    @onpointerleave="HandleOnPointerUpOrOut"
                     @onpointercancel="HandleOnPointerUpOrOut"
                     @onpointerdown="(e) => HandleOnPointerDown(e, false)"
                     @onpointerdown:preventDefault
@@ -317,7 +321,7 @@
 
             <button @ref="_buttonIncrement"
                     @onpointerup="HandleOnPointerUpOrOut"
-                    @onpointerout="HandleOnPointerUpOrOut"
+                    @onpointerleave="HandleOnPointerUpOrOut"
                     @onpointercancel="HandleOnPointerUpOrOut"
                     @onpointerdown="(e) => HandleOnPointerDown(e, true)"
                     @onpointerdown:preventDefault
@@ -343,7 +347,7 @@
         {
             <button @ref="_buttonIncrement"
                     @onpointerup="HandleOnPointerUpOrOut"
-                    @onpointerout="HandleOnPointerUpOrOut"
+                    @onpointerleave="HandleOnPointerUpOrOut"
                     @onpointercancel="HandleOnPointerUpOrOut"
                     @onpointerdown="(e) => HandleOnPointerDown(e, true)"
                     @onpointerdown:preventDefault

@@ -23,4 +23,8 @@ public partial class _BitButtonGroupItem<[DynamicallyAccessedMembers(Dynamically
 
         await base.OnAfterRenderAsync(firstRender);
     }
+
+    private Task HandleOnClick() => ButtonGroup.HandleOnItemClick(Item);
+
+    private void HandleOnFocus() => ButtonGroup.HandleOnItemFocus(Item);
 }

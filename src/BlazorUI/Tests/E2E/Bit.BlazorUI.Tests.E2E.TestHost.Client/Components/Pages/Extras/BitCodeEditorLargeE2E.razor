@@ -17,6 +17,10 @@
     <BitCodeEditor Id="cde-mb" Value="@_mb" Language="csharp" />
 </E2ESection>
 
+<E2ESection Id="wrapped" Title="500 wrapped lines">
+    <BitCodeEditor Id="cde-wrapped" Value="@_wrapped" Language="csharp" WordWrap Style="--bit-CodeEditor-height: 20rem; width: 24rem;" />
+</E2ESection>
+
 <E2EStatus />
 
 @code {
@@ -25,6 +29,9 @@
 
     // 100,000 short statements, about 1 MB (under MaxHighlightLength, so the whole file is highlighted).
     private readonly string _huge = string.Join('\n', Enumerable.Range(0, 100_000).Select(i => FormattableString.Invariant($"n{i % 100} = {i % 10};")));
+
+    // 50 methods of 10 lines (500 lines), the comment of each long enough to wrap in a box 24rem wide.
+    private readonly string _wrapped = Methods(50).Replace("// Adds the numbers up to k.", "// Adds the numbers up to k, one after the other, starting from zero and ending one short of k itself.");
 
     private string? _mb = "";
 

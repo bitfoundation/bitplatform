@@ -106,6 +106,13 @@ public partial class BitBasicListDemo
         },
         new()
         {
+            Name = "ItemKey",
+            Type = "Func<TItem, object>?",
+            DefaultValue = "null",
+            Description = "The function that returns a stable key for each item, which is rendered as the @key of its row. A keyed row is matched by its key instead of by its position, so an item inserted, removed or moved takes its row with it, along with whatever state the row holds. The keys have to be unique among the items of the list.",
+        },
+        new()
+        {
             Name = "Items",
             Type = "ICollection<TItem>?",
             DefaultValue = "null",

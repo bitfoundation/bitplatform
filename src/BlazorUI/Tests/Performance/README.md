@@ -19,7 +19,10 @@ Performance/
 │   ├── Components/
 │   │   ├── ClientRoutes.razor                              # Their router in the browser
 │   │   └── Pages/                                          # BitActionButtonPerf.razor, BitDropdownPerf.razor,
-│   │                                                       # BitDataGridPerf.razor, BitFullCalendarPerf.razor
+│   │                                                       # BitDataGridPerf.razor, BitFullCalendarPerf.razor,
+│   │                                                       # BitMixedPerf.razor, BitInteractionsPerf.razor,
+│   │                                                       # BitChartPerf.razor, BitAiPerf.razor
+│   ├── PerfAiTransport.cs                                  # The scripted stream of BitAiPerf.razor
 │   ├── Program.cs
 │   └── Bit.BlazorUI.Tests.Performance.TestHost.Client.csproj
 │
@@ -28,7 +31,9 @@ Performance/
 │   ├── RequiresBrowserAttribute.cs                         # Makes every class opt-in (RUN_BROWSER_TESTS=1)
 │   ├── Bit*BrowserTests.cs                                 # The performance tests (BitActionButtonBrowserTests,
 │   │                                                       # BitDropdownBrowserTests, BitDataGridBrowserTests,
-│   │                                                       # BitFullCalendarBrowserTests) and the browser regression tests
+│   │                                                       # BitFullCalendarBrowserTests, BitMixedComponentsBrowserTests,
+│   │                                                       # BitInteractionsBrowserTests, BitChartBrowserTests,
+│   │                                                       # BitAiChatBrowserTests) and the browser regression tests
 │   └── Bit.BlazorUI.Tests.Performance.csproj
 │
 ├── Bit.BlazorUI.Tests.ComponentAllocations/                # A console benchmark of what component instances allocate (see below)
@@ -92,6 +97,10 @@ Then navigate to:
 - http://localhost:5280/perf/dropdown - BitDropdown performance test
 - http://localhost:5280/perf/data-grid/100000 - BitDataGrid over 100,000 rows
 - http://localhost:5280/perf/full-calendar/5000 - BitFullCalendar over 5,000 events
+- http://localhost:5280/perf/mixed/84 - 84 rows of six leaf and layout components (504)
+- http://localhost:5280/perf/interactions/text-field - one component to drive by hand (see below for the parts)
+- http://localhost:5280/perf/chart/10000 - BitChart over a line of 10,000 points
+- http://localhost:5280/perf/ai/60 - BitAiChat with 60 finished messages and a 20 KB answer to stream
 
 ### Test Page Controls
 
@@ -115,7 +124,32 @@ timed. The page exposes:
 - `#btn-next` - Go to the next month ("Navigated")
 
 The calendar renders after its state has changed, so the tests end their browser timing on a day it labels: January 31
-for a render, February 16 (which January's grid does not show) for the next month.
+for a render, February 16 (which January's grid does not show) for the next month. `#btn-render-week` renders the week
+of January 15 instead ("Rendered"), whose slots the week-view sweep hovers.
+
+`/perf/data-grid/{rows}` also has `#btn-parent-render`, which re-renders the page and hands the grid the same rows
+("Re-rendered"), and with `?interactive=true` the grid has its toolbar's search box, resizable columns and single
+selection, for the tests that type, drag and click.
+
+`/perf/mixed/{rows}` renders that many rows of a BitStack holding a BitText, a BitIcon, a BitButton, a BitLink and a
+BitBadge (six components a row): `#btn-render` ("Rendered") and `#btn-rerender`, a render of the page that changes
+nothing ("Re-rendered").
+
+`/perf/interactions/{part}` shows one component as `#perf-target`, for the tests of what a user's gestures over it cost:
+`text-field`, `number-field` (a form of 20, taller than the window), `carousel`, `date-range-picker`, `modal` (opened by
+`#btn-open-modal`, closed by `#btn-close-modal`), `dropdown` (1,000 items; "Opened" once it is open),
+`rich-text-editor` and `virtual-keyboard` (value mode). `#btn-parent-render` re-renders the page without changing what
+it passes ("Re-rendered"), `#perf-elsewhere` is a button to move the focus to, and `#perf-value` shows the bound value.
+
+`/perf/chart/{points}` renders a BitChart line of that many labelled points with the tooltip, the X zoom and
+`OnElementHover` bound (`#hover-count` counts the hovers): `#btn-render` ("Rendered") and `#btn-rerender`, a page render
+with the same data ("Re-rendered"). Past 1,000 indexes the chart draws no hit bands across the plot, so what a pointer
+hovers there is a point's marker.
+
+`/perf/ai/{messages}` renders a BitAiChat over a conversation of that many finished messages of about 2 KB of Markdown;
+`#btn-ask` starts a turn whose transport (`PerfAiTransport`) streams a 20 KB answer - a numbered list of 150 items and
+300 lines of code - 64 characters every 16 ms. The answer's first chunk holds a link to `#perf-first-token` and its
+last one a link to `#perf-last-token`; the status reads "Answered" once the turn is over.
 
 Metrics are exposed via DOM elements:
 - `#render-time` - Initial render time in milliseconds
@@ -155,6 +189,9 @@ RUN_BROWSER_TESTS=1 dotnet test --filter "TestCategory=Stress"
 
 # Scroll tests only (BitDataGrid's)
 RUN_BROWSER_TESTS=1 dotnet test --filter "TestCategory=Scroll"
+
+# Gesture tests only: frames of the circuit and main-thread time per gesture
+RUN_BROWSER_TESTS=1 dotnet test --filter "TestCategory=Interactions"
 ```
 
 ### Run with Specific Browser
@@ -245,6 +282,21 @@ TRX, or `TestResults` beside the test app otherwise. No threshold reads it: it i
   - `jsHeap` and `jsHeapIncrease`: BitActionButton's JS heap after rendering, also Chromium only.
   - `serverHeapGrowth.early` and `.late`: BitDropdown's mount and unmount windows; `serverHeapGrowth` alone, its heap
     growth after the count of cycles.
+  - `*.framesSent`, `*.framesReceived`, `*.bytesSent` and `*.bytesReceived`: what crossed the Blazor Server circuit's
+    WebSocket while a gesture ran and until the circuit had been quiet for 250 ms (`CountFramesAsync`) - the events, interop
+    results and acknowledgements the browser sent, the render batches and interop calls it received - with SignalR's
+    keep-alive pings left out. Zero in wasm mode, where there is no circuit. Most of what docs/plans/Performance removes
+    is a round trip per gesture, so this is the number its items are measured by.
+  - `*.elapsed`, `*.longTasks` and `*.longTaskTime` of a gesture (`WatchMainThreadAsync`): the time from its start to
+    250 ms after it, and the main thread's tasks of 50 ms or more in that window (Chromium only) - in wasm mode the .NET
+    work the gesture set off is in them.
+  - The gesture tests' own: `textField.focus`, `.type10` and `.blur`; `numberField.wheel20`; `carousel.sweep40`;
+    `dateRangePicker.sweep`; `modal.open`, `.close` and `modal.msToFocus` (from the click to the focus landing inside);
+    `dropdown1000.parentRender` and `.open`; `richTextEditor.type20`; `virtualKeyboard.keys20`; BitDataGrid's
+    `parentRender`, `searchType10`, `columnResizeDrag` and `selectionClick`; BitChart's `render`, `parentRender`,
+    `hoverSweep60` (with `.hoverCallbacks`) and `wheelZoom10`; BitFullCalendar's `weekSlotSweep` and `monthDrag`; and
+    BitAiChat's `stream` with `stream.msToFirstToken`, `.framesReceivedPerSecond`, `.bytesReceivedPerSecond` and
+    `.longTaskTimePerSecond`.
 - **What it was measured on**:
   - the OS, the CPU model and its cores, the memory, and whether it ran on CI;
   - the browser and its version;

@@ -13,9 +13,11 @@ internal static class BitSwipeTrapJsRuntimeExtensions
                                                      bool touchOnly,
                                                      string? skipSelector,
                                                      bool keyboardTrigger,
-                                                     DotNetObjectReference<BitSwipeTrap>? dotnetObjectReference)
+                                                     DotNetObjectReference<BitSwipeTrap>? dotnetObjectReference,
+                                                     BitSwipeReports reports)
     {
-        return js.InvokeVoid("BitBlazorUI.SwipeTrap.setup", id, element, trigger, triggerVelocity, threshold, throttle, (int)orientationLock, touchOnly, skipSelector, keyboardTrigger, dotnetObjectReference);
+        // The flags cross as a number: a Native AOT app cannot build the converter of an enum by reflection.
+        return js.InvokeVoid("BitBlazorUI.SwipeTrap.setup", id, element, trigger, triggerVelocity, threshold, throttle, (int)orientationLock, touchOnly, skipSelector, keyboardTrigger, dotnetObjectReference, (int)reports);
     }
 
     internal static ValueTask BitSwipeTrapDispose(this IJSRuntime jsRuntime, string id)

@@ -23,6 +23,9 @@ public partial class BitOtpInput : BitInputBase<string?>
     private string? _patternSource;
     private string _DescriptionId => field ??= $"BitOtpInput-{UniqueId}-description";
     private string?[] _inputIds = [];
+    // The names of the inputs, which only the length and the format of them change.
+    private string? _ariaLabelsFormat;
+    private string[] _ariaLabels = [];
     private string?[] _inputValues = [];
     private bool[] _inputFocusStates = [];
     private ElementReference[] _inputRefs = [];
@@ -610,6 +613,10 @@ public partial class BitOtpInput : BitInputBase<string?>
             ResizeInputs();
         }
 
+        // The focus is only followed while something is painted from it, so what was recorded before is stale by the
+        // time a Focused class or style comes back.
+        if (HasFocusedStyling is false) Array.Clear(_inputFocusStates);
+
         // The sentence that goes with the two states the component paints for a code that has left the
         // page - the wait of a code being checked and the rejection that may come back - put into the live
         // region while either of them is on and taken back out of it as they are cleared, so that the very
@@ -816,7 +823,7 @@ public partial class BitOtpInput : BitInputBase<string?>
     // The inputmode is what decides the virtual keyboard on a phone, which is where a one-time code is
     // typed most of the time, so every type maps to the keyboard that matches it, unless the InputMode
     // asks for another one.
-    private string GetInputMode() => InputMode?.ToString().ToLowerInvariant() ?? Type switch
+    private string GetInputMode() => InputMode.ToHtmlValue() ?? Type switch
     {
         BitInputType.Number => "numeric",
         BitInputType.Email => "email",
@@ -863,13 +870,24 @@ public partial class BitOtpInput : BitInputBase<string?>
         return TabIndex;
     }
 
-    private string GetInputAriaLabel(int index)
+    private string[] GetInputAriaLabels()
     {
-        // Formatted by hand rather than with string.Format so that a consumer supplied format can never
-        // throw in the middle of a render.
-        return (InputAriaLabelFormat.HasValue() ? InputAriaLabelFormat! : "{0} of {1}")
-                .Replace("{0}", (index + 1).ToString(), StringComparison.Ordinal)
-                .Replace("{1}", _length.ToString(), StringComparison.Ordinal);
+        var format = InputAriaLabelFormat.HasValue() ? InputAriaLabelFormat! : "{0} of {1}";
+
+        if (_ariaLabels.Length == _length && _ariaLabelsFormat == format) return _ariaLabels;
+
+        _ariaLabelsFormat = format;
+        _ariaLabels = new string[_length];
+
+        for (var index = 0; index < _length; index++)
+        {
+            // Formatted by hand rather than with string.Format so that a consumer supplied format can never
+            // throw in the middle of a render.
+            _ariaLabels[index] = format.Replace("{0}", (index + 1).ToString(), StringComparison.Ordinal)
+                                       .Replace("{1}", _length.ToString(), StringComparison.Ordinal);
+        }
+
+        return _ariaLabels;
     }
 
     private string? GetInputStyles(int index)
@@ -967,13 +985,11 @@ public partial class BitOtpInput : BitInputBase<string?>
     {
         if (Disabled || IsStaleIndex(index)) return;
 
-        _inputFocusStates[index] = true;
-        // Re-render so the Focused class/style is applied. This must not rely on the implicit
-        // re-render of EventCallback.InvokeAsync because that only happens when the consumer has
-        // attached an OnFocusIn delegate. Nothing else is painted from the focus state, so a component
-        // without a Focused class or style skips the render that the auto advancing focus would
-        // otherwise cause on every single keystroke.
-        if (HasFocusedStyling) StateHasChanged();
+        // Nothing but the Focused class and style is painted from the focus state, so a component without either skips
+        // the render that the auto advancing focus would otherwise cause on every single keystroke.
+        if (HasFocusedStyling) _inputFocusStates[index] = true;
+        else SkipEventRender();
+
         await OnFocusIn.InvokeAsync((e, index));
 
         // The pull back runs after the callback so that the consumer is told about the input the user
@@ -988,16 +1004,18 @@ public partial class BitOtpInput : BitInputBase<string?>
         if (emptyIndex < 0 || emptyIndex >= index) return;
 
         await _inputRefs[emptyIndex].FocusSafelyAsync();
+
+        // The input the focus was moved to reports it with an event of its own; this one changed nothing more.
+        SkipEventRender();
     }
 
     private async Task HandleOnFocusOut(FocusEventArgs e, int index)
     {
         if (Disabled || IsStaleIndex(index)) return;
 
-        _inputFocusStates[index] = false;
-        // Re-render so the Focused class/style is removed regardless of whether an OnFocusOut
-        // delegate is attached, and for the same reason as above only when there is one to remove.
-        if (HasFocusedStyling) StateHasChanged();
+        if (HasFocusedStyling) _inputFocusStates[index] = false;
+        else SkipEventRender();
+
         await OnFocusOut.InvokeAsync((e, index));
     }
 

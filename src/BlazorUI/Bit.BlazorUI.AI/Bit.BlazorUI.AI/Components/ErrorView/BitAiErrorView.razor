@@ -2,6 +2,7 @@
 @inherits BitAiComponentBase
 
 @{
+    JoinFrame();
     var detail = Error.Detail;
     var hasDetail = detail is { Length: > 0 };
     var showsRetry = Error.IsRetryable && OnRetry.HasDelegate;

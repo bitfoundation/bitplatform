@@ -6,9 +6,12 @@
 
 <E2ESection Id="value" Title="Value mode">
     <div style="width: 700px;">
-        <BitVirtualKeyboard Id="vkb-value" Form="BitVirtualKeyboardForm.Full" @bind-Value="_value" />
+        <BitVirtualKeyboard Id="vkb-value" Form="BitVirtualKeyboardForm.Full" Secure="_secure" @bind-Value="_value" />
     </div>
     <span id="value-out">@_value</span>
+    @* A value set from code and an option changed in one render: the script is told them without the key table, which it
+       keeps, and marks the option on its root (data-bit-vkb-sec) as it takes the update. *@
+    <button id="btn-value-set" type="button" @onclick="@(() => { _value = "set"; _secure = true; })">Set the value</button>
 </E2ESection>
 
 <E2ESection Id="target" Title="One input">
@@ -106,6 +109,7 @@
 
 @code {
     private string? _value;
+    private bool _secure;
 
     private ElementReference _target;
     private string? _targetValue;

@@ -115,6 +115,53 @@ public class BitKanbanTests : BitSortableTestContext
         Assert.AreSequenceEqual(["1", "3", "0"], board.FindAll(".bit-kbn-cnt").Select(t => t.TextContent).ToList());
     }
 
+    // X6.1 of docs/plans/Performance/05-extras.md.
+    [TestMethod]
+    public async Task TheCardsAreDrawnAgain_OnlyWhenThePageOrADropMayHaveChangedThem()
+    {
+        var cards = Cards();
+        var drawn = new List<string>();
+        string[] Take() { string[] all = [.. drawn]; drawn.Clear(); return all; }
+        var board = RenderBoard(cards, p =>
+        {
+            p.Add(c => c.Collapsible, true);
+            p.Add(c => c.ShowSearchBox, true);
+            p.Add(c => c.SetColumnKey, (card, key) => card.Status = key);
+            p.Add(c => c.ItemTemplate, card => builder => { drawn.Add(card.Title); builder.AddContent(0, $"{card.Title}/{card.Status}"); });
+        });
+        CollectionAssert.AreEquivalent(new[] { "A", "B", "C", "D" }, Take());
+
+        // A column collapsed: the board is drawn again, the cards that stay are not.
+        board.FindAll(".bit-kbn-tgl")[1].Click();
+        Assert.AreEqual("false", board.FindAll(".bit-kbn-tgl")[1].GetAttribute("aria-expanded"));
+        Assert.IsEmpty(Take());
+        board.FindAll(".bit-kbn-tgl")[1].Click();
+        CollectionAssert.AreEquivalent(new[] { "B", "D" }, Take(), "The column's cards are back.");
+
+        // A card picked up and put back where it was.
+        await DragStartAsync(Column(board, 0), "A/todo");
+        await EndAsync(Column(board, 0), "cancel");
+        Assert.IsEmpty(Take());
+
+        // A drop changes the card's key, which its template shows, bound by the page or not.
+        await DragStartAsync(Column(board, 0), "A/todo");
+        await DragOverAsync(Column(board, 1), 1);
+        await DropAsync(Column(board, 1));
+        CollectionAssert.IsSubsetOf(new[] { "A" }, Take());
+        StringAssert.Contains(board.Markup, "A/doing");
+        Assert.IsFalse(board.Markup.Contains("A/todo", StringComparison.Ordinal));
+
+        // A card edited in place shows with the page's next render.
+        cards.Single(c => c.Title == "D").Team = "x";
+        board.Render(p => p.Add(c => c.AriaLabel, "again"));
+        CollectionAssert.AreEquivalent(new[] { "A", "B", "C", "D" }, Take());
+
+        // A search draws the cards it brings back, once the typing pauses.
+        board.Find(".bit-kbn-sch input").Input("B");
+        board.WaitForAssertion(() => Assert.AreEqual("B/doing", Labels(Column(board, 1))));
+        Assert.IsEmpty(Take());
+    }
+
     [TestMethod]
     public async Task AMoveToTheEndOrIntoAnEmptyColumn_KeepsTheOtherCardsInOrder()
     {
@@ -765,9 +812,9 @@ public class BitKanbanTests : BitSortableTestContext
         Assert.AreEqual("Search cards", input.GetAttribute("aria-label"));
         Assert.AreEqual(3, board.FindAll(".bit-kbn-bdy > .bit-kbn-col").Count);
 
-        // Case ignored.
+        // Case ignored; searched for once the typing pauses.
         input.Input("b");
-        Assert.AreSequenceEqual(["b"], searched);
+        board.WaitForAssertion(() => Assert.AreSequenceEqual(["b"], searched));
         Assert.AreEqual("", Labels(Column(board, 0)));
         Assert.AreEqual("B", Labels(Column(board, 1)));
         Assert.IsNotNull(board.FindAll(".bit-kbn-col")[0].QuerySelector(".bit-kbn-nor"));
@@ -777,8 +824,8 @@ public class BitKanbanTests : BitSortableTestContext
         Assert.AreEqual("D", Labels(Column(board, 1)));
         // Cleared, every card is shown again.
         board.Find(".bit-kbn-sch input").Input("");
+        board.WaitForAssertion(() => Assert.IsNull(searched[^1]));
         Assert.AreEqual("A,C", Labels(Column(board, 0)));
-        Assert.IsNull(searched[^1]);
     }
 
     [TestMethod]
@@ -1038,5 +1085,21 @@ public class BitKanbanTests : BitSortableTestContext
         var cards = board.FindAll(".bit-kbn-itm");
         Assert.AreEqual(4, cards.Count);
         Assert.IsTrue(cards.All(c => c.ClassList.Contains("i") && (c.GetAttribute("style") ?? "").Contains("color: red;")));
+    }
+
+    [TestMethod]
+    public void TheCellsOfSwimlanes_TakeTheColumnsClassesAndStyles_AndTheirOwn()
+    {
+        var board = RenderLanes(LaneCards(), p =>
+        {
+            p.Add(c => c.Classes, new BitKanbanClassStyles { Column = "c", Cell = "e" });
+            p.Add(c => c.Styles, new BitKanbanClassStyles { Column = "color: red", Cell = "margin: 1px" });
+        });
+
+        var cells = board.FindAll(".bit-kbn-cel");
+        Assert.AreEqual(6, cells.Count);
+        // The column's class and the cell's are two classes, and its style and the cell's two declarations.
+        Assert.IsTrue(cells.All(c => c.ClassList.Contains("c") && c.ClassList.Contains("e")));
+        Assert.IsTrue(cells.All(c => c.GetAttribute("style") == "color: red;margin: 1px"));
     }
 }

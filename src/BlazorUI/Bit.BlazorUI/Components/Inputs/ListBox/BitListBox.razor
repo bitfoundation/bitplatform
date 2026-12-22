@@ -5,7 +5,8 @@
 
 @{
     var errorMessage = ShownErrorMessage;
-    var tabStop = TabStopIndex;
+    var selectedValues = GetSelectedValues();
+    var tabStop = GetTabStopIndex(selectedValues);
 }
 
 <div @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
@@ -51,7 +52,7 @@
         {
             var index = i;
             var item = _items[index];
-            var selected = IsSelected(item);
+            var selected = IsSelected(item, selectedValues);
             var disabled = Disabled || GetIsDisabled(item);
             var icon = GetIcon(item);
             var description = GetDescription(item);

@@ -15,6 +15,13 @@ public partial class BitAiSourceCard : BitAiComponentBase
 {
     private readonly EventCallback<MouseEventArgs> _onCardClick;
 
+    // What the card reads of its source's addresses, read once per source rather than on every render: the source is a
+    // record nobody changes once made, so another one is another reference.
+    private BitAiCitationSource? _readFrom;
+    private string? _url;
+    private string? _host;
+    private string? _iconUrl;
+
 
 
     public BitAiSourceCard()
@@ -89,6 +96,14 @@ public partial class BitAiSourceCard : BitAiComponentBase
     {
         CascadingParameters?.UpdateParameters(this);
 
+        if (Source is not null && ReferenceEquals(Source, _readFrom) is false)
+        {
+            _readFrom = Source;
+            _url = SafeUrl(Source.Url, out var uri);
+            _host = uri?.Host;
+            _iconUrl = SafeIconUrl(Source.IconUrl);
+        }
+
         base.OnParametersSet();
     }
 
@@ -102,11 +117,19 @@ public partial class BitAiSourceCard : BitAiComponentBase
     /// given, so a javascript: URL would run in the host page when clicked. Anything that is not
     /// http or https renders as a plain card instead of a link.
     /// </remarks>
-    internal static string? SafeUrl(string? url) =>
-        Uri.TryCreate(url?.Trim(), UriKind.Absolute, out var uri)
-        && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp)
-            ? url!.Trim()
+    internal static string? SafeUrl(string? url) => SafeUrl(url, out _);
+
+    // The address it parsed it as too, which the card names the site after when the source names none.
+    private static string? SafeUrl(string? url, out Uri? parsed)
+    {
+        var trimmed = url?.Trim();
+        parsed = Uri.TryCreate(trimmed, UriKind.Absolute, out var uri)
+                 && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp)
+            ? uri
             : null;
+
+        return parsed is null ? null : trimmed;
+    }
 
     /// <summary>
     /// Returns an icon URL only when it is a web address or an inline image, the two forms a
@@ -123,9 +146,6 @@ public partial class BitAiSourceCard : BitAiComponentBase
             ? trimmed
             : null;
     }
-
-    private static string? HostOf(string? url) =>
-        SafeUrl(url) is { } safe && Uri.TryCreate(safe, UriKind.Absolute, out var uri) ? uri.Host : null;
 
     private async Task HandleOnCardClick()
     {

@@ -34,7 +34,9 @@
 }
 
 // A ring pulses around the button while it listens, drawn by a layer of its own over the button rather than by the
-// button's box-shadow, which is its focus ring. The pulse loops, so its literal duration is multiplied by the loop
+// button's box-shadow, which is its focus ring. The ring is drawn once and faded in and out with a little growth: only
+// the opacity and the transform of the layer move, which the compositor does alone, where an animated spread of the
+// ring repainted it on every frame of the dictation. The pulse loops, so its literal duration is multiplied by the loop
 // factor.
 .bit-aivci-lsn > .bit-aivci-btn::after {
     content: "";
@@ -42,6 +44,7 @@
     inset: 0;
     border-radius: inherit;
     pointer-events: none;
+    box-shadow: 0 0 0 spacing(0.625) translucent(var(--bit-AiVoiceInput-pulse-color, var(--bit-AiVoiceInput-listening-background, #{$clr-err})), 35%);
     animation: bit-aivci-pls calc(1.6s * #{$mot-loop-factor}) $mot-easing infinite;
 }
 
@@ -59,11 +62,13 @@
 
 @keyframes bit-aivci-pls {
     0%, 100% {
-        box-shadow: 0 0 0 0 translucent(var(--bit-AiVoiceInput-pulse-color, var(--bit-AiVoiceInput-listening-background, #{$clr-err})), 35%);
+        opacity: 0;
+        transform: scale(0.8);
     }
 
     50% {
-        box-shadow: 0 0 0 spacing(0.625) translucent(var(--bit-AiVoiceInput-pulse-color, var(--bit-AiVoiceInput-listening-background, #{$clr-err})), 35%);
+        opacity: 1;
+        transform: scale(1);
     }
 }
 

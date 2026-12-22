@@ -52,6 +52,12 @@ public partial class BitMarkdownViewer : BitComponentBase
     private bool _rendererStandalone;
     private string? _renderedDocumentUrl;
     private bool _followsLocation;
+    // What the root and the document were last drawn with (ShouldRender), and the attributes splatted on the root then.
+    private RenderKey _renderedKey;
+    private readonly List<KeyValuePair<string, object>> _renderedAttributes = [];
+    // Moves with every parameters pass of a viewer drawing an app's template, which may read anything of its page, and
+    // after OnParsed, which may have rewritten the tree in place.
+    private int _drawVersion;
 
 
 
@@ -282,6 +288,10 @@ public partial class BitMarkdownViewer : BitComponentBase
             _wiredInteractiveTasks = interactiveTasks;
         }
 
+        // A template is a new delegate on every render of the page, and may draw what the page holds: Blazor renders a
+        // component handed one again on every pass, and so does the viewer.
+        if (HasTemplates) _drawVersion++;
+
         base.OnParametersSet();
     }
 
@@ -302,6 +312,7 @@ public partial class BitMarkdownViewer : BitComponentBase
                 await OnParsed.InvokeAsync(_document);
                 // The handler may have rewritten the tree, adding a link to the page or taking the last one out.
                 _hasInPageLinks = HoldsInPageLinks();
+                _drawVersion++;
             }
         }
     }
@@ -463,11 +474,43 @@ public partial class BitMarkdownViewer : BitComponentBase
         });
     }
 
+    // A render that would draw the root and the document as they were is skipped: a page rendering for its own reasons -
+    // the MarkdownEditor's, on every move of its caret, around its preview - walked the whole tree again for nothing.
+    protected override bool ShouldRender()
+    {
+        if (CurrentRenderKey() != _renderedKey) return true;
+
+        var attributes = HtmlAttributes;
+        if (attributes.Count != _renderedAttributes.Count) return true;
+
+        foreach (var (name, value) in _renderedAttributes)
+        {
+            if (attributes.TryGetValue(name, out var current) is false || Equals(current, value) is false) return true;
+        }
+
+        return false;
+    }
+
+    // Everything BuildRenderTree draws from but the splatted attributes: a new pipeline parses a new document, and Inline
+    // is in the class. A document with no in-page link has nothing to write against the page, so it keeps the shared
+    // renderer and is left alone when the address changes.
+    private RenderKey CurrentRenderKey()
+        => new(_document, _wiredInteractiveTasks, _drawVersion, HasTemplates, _hasInPageLinks ? ResolveDocumentUrl() : null,
+               _RootId, StyleBuilder.Value, ClassBuilder.Value, Dir, AriaLabel, TabIndex);
+
+    private readonly record struct RenderKey(BitMarkdownDocumentNode? Document, bool WiredTasks, int DrawVersion, bool HasTemplates,
+                                             string? DocumentUrl, string? RootId, string? Style, string? Class, BitDir? Dir,
+                                             string? AriaLabel, string? TabIndex);
+
+    private bool HasTemplates => CodeBlockTemplate is not null || ImageTemplate is not null || LinkTemplate is not null;
+
     protected override void BuildRenderTree(RenderTreeBuilder builder)
     {
-        // A document with no in-page link has nothing to write against the page, so it keeps the shared
-        // renderer and is left alone when the address changes.
-        _renderedDocumentUrl = _hasInPageLinks ? ResolveDocumentUrl() : null;
+        _renderedKey = CurrentRenderKey();
+        _renderedAttributes.Clear();
+        _renderedAttributes.AddRange(HtmlAttributes);
+
+        _renderedDocumentUrl = _renderedKey.DocumentUrl;
         var renderer = ResolveRenderer(_renderedDocumentUrl);
 
         // Inline mode wants a span, but a span may not legally hold a list or a table. A document
@@ -477,13 +520,13 @@ public partial class BitMarkdownViewer : BitComponentBase
 
         builder.OpenElement(0, asSpan ? "span" : "div");
 
-        builder.AddMultipleAttributes(1, HtmlAttributes);
+        builder.AddMultipleAttributes(1, SplattedHtmlAttributes);
         builder.AddAttribute(2, "id", _RootId);
         builder.AddAttribute(3, "style", StyleBuilder.Value);
         builder.AddAttribute(4, "class", ClassBuilder.Value);
         if (Dir is not null)
         {
-            builder.AddAttribute(5, "dir", Dir.Value.ToString().ToLower());
+            builder.AddAttribute(5, "dir", Dir.ToHtmlDir());
         }
         if (AriaLabel is not null)
         {
@@ -526,7 +569,7 @@ public partial class BitMarkdownViewer : BitComponentBase
     private BitMarkdownRenderer ResolveRenderer(string? documentUrl)
     {
         var pipeline = EffectivePipeline;
-        bool hasTemplates = CodeBlockTemplate is not null || ImageTemplate is not null || LinkTemplate is not null;
+        bool hasTemplates = HasTemplates;
         // One direction guessed for a whole document lays every block written in the other language out
         // backwards, so Auto is taken block by block, the way GitHub renders a comment.
         bool autoDirection = Dir == BitDir.Auto;

@@ -22,6 +22,9 @@ namespace Bit.BlazorUI.Tests.Components.Surfaces.Callout;
 [TestClass]
 public class BitCalloutParamsTests : BunitTestContext
 {
+    // The calls the callout made, its open and close expanded into the steps they take (see CalloutSteps).
+    private CalloutSteps Steps => CalloutSteps.Of(Context.JSInterop);
+
     // What a callout is about rather than how every callout behaves - its anchor, its content and the parts of it,
     // its open state, the role and the ids it is named by, and what it answers - is written per callout, so it has
     // no place on the params object.
@@ -179,8 +182,8 @@ public class BitCalloutParamsTests : BunitTestContext
         // key to whatever the anchor sits in.
         Assert.IsNull(component.Find(".bit-clo").GetAttribute("data-bit-esc"));
 
-        component.Find(".bit-clo").KeyDown(new KeyboardEventArgs { Key = "Escape" });
-        component.Find(".bit-clo-cal").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        component.Find(".bit-clo").AssertDoesNotHear("onkeydown");
+        component.Find(".bit-clo-cal").AssertDoesNotHear("onkeydown");
 
         Assert.IsTrue(component.FindComponent<BitCallout>().Instance.IsOpen);
     }
@@ -203,7 +206,7 @@ public class BitCalloutParamsTests : BunitTestContext
 
         component.Find(".bit-clo-acn").Click();
 
-        var arguments = Context.JSInterop.Invocations["BitBlazorUI.Callouts.toggle"][^1].Arguments;
+        var arguments = Steps["BitBlazorUI.Callouts.toggle"][^1].Arguments;
 
         Assert.AreEqual(component.Find(".bit-clo-arw").Id, arguments[18]);
         Assert.AreEqual(12, arguments[19]);

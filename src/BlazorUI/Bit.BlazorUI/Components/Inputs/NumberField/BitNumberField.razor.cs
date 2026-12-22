@@ -26,6 +26,8 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
 {
     private int? _precision;
     private bool _hasFocus;
+    // The wheel's callback, made the first time the field listens to the wheel (see WheelCallback).
+    private EventCallback<WheelEventArgs> _wheelCallback;
     private string? _displayValue;
     private TValue? _displayValueSource;
     private bool _displayValueIsTransient;
@@ -39,7 +41,7 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     private TValue _step = default!;
     private TValue _pageStep = default!;
     private bool _hasPageStep;
-    private string? _registeredPreventKeys;
+    private (bool, bool, bool, bool)? _registeredPreventKeys;
     private bool? _registeredSelectOnFocus;
     private bool _plainTextSwappedInBrowser;
     private string _inputMode;
@@ -1019,6 +1021,12 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
 
         var interactive = Disabled is false && ReadOnly is false && HideInput is false;
 
+        // Shift+wheel is handled as a value change, so the browser's (horizontal) scrolling has to be suppressed along
+        // with it. It mirrors the conditions of HandleOnMouseWheel, but for the focus, which the script reads itself.
+        var registration = (interactive, interactive && _hasExplicitMin, interactive && _hasExplicitMax, interactive && NoMouseWheel is false);
+
+        if (registration == _registeredPreventKeys) return;
+
         List<string> keys = [];
         if (interactive)
         {
@@ -1032,20 +1040,10 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
             if (_hasExplicitMax) keys.Add("End");
         }
 
-        // Shift+wheel is handled as a value change, so the browser's (horizontal) scrolling has to be
-        // suppressed along with it; the flag piggybacks on the same change detection as the key list.
-        // It mirrors the conditions of HandleOnMouseWheel exactly - notably the focus requirement, so
-        // that scrolling the page over a merely hovered field keeps its normal browser behavior.
-        var preventWheel = interactive && NoMouseWheel is false && _hasFocus;
-
-        var joinedKeys = $"{string.Join(',', keys)}|{interactive}|{preventWheel}";
-        if (string.Equals(joinedKeys, _registeredPreventKeys, StringComparison.Ordinal)) return;
-
         try
         {
-            await _js.BitUtilsRegisterPreventKeys(InputElement, [.. keys]);
-            await _js.BitUtilsRegisterPreventShiftWheel(InputElement, preventWheel);
-            _registeredPreventKeys = joinedKeys;
+            await _js.BitUtilsRegisterSpinInput(InputElement, [.. keys], registration.Item4);
+            _registeredPreventKeys = registration;
         }
         catch { } // JS is unavailable (e.g. a disconnected circuit); the keys still work, only with their browser default side effects.
     }
@@ -1296,17 +1294,15 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     /// only be present when the plain number would be ambiguous or incomplete - i.e. when the visible
     /// text (formatted or user-typed non-Latin digits) differs from the aria-valuenow number.
     /// </summary>
-    private string? GetAriaValueText()
+    private string? GetAriaValueText(string? display, string? valueNow)
     {
         if (AriaValueText.HasValue()) return AriaValueText;
-
-        var display = GetDisplayValueAsString();
 
         // An empty field has no value to describe, and an empty aria-valuetext is worse than none at all:
         // it is a text alternative, so a screen reader reads it in place of the (absent) number.
         if (display.HasNoValue()) return null;
 
-        return string.Equals(display, GetAriaValueNow(), StringComparison.Ordinal) ? null : display;
+        return string.Equals(display, valueNow, StringComparison.Ordinal) ? null : display;
     }
 
     /// <summary>
@@ -1332,7 +1328,7 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     /// typed are already in the input - writes nothing over them; swapped in by that render, the plain number would
     /// replace what was typed. The browser puts the formatted text back as the focus leaves untouched.
     /// </summary>
-    private string? GetInputValueAsString() => _plainTextSwappedInBrowser ? CurrentValueAsString : GetDisplayValueAsString();
+    private string? GetInputValueAsString(string? display) => _plainTextSwappedInBrowser ? CurrentValueAsString : display;
 
     /// <summary>
     /// The text of the committed value, which is what the input shows whenever nothing typed is
@@ -1480,8 +1476,7 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     {
         get
         {
-            var ids = string.Join(' ', new[]
-            {
+            return JoinTokenLists(
                 GetSplattedInputAttribute("aria-describedby"),
                 // A label stands in for the template on focus as well, which may well be a bare icon with no
                 // text to describe the field with at all. The forced state's label gives way to a message of the
@@ -1495,10 +1490,7 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
                 // this a screen reader reads out a bare number and never says what it is counted in. A
                 // template takes the whole slot over, id and all, so there is nothing left to point at.
                 PrefixTemplate is null && Prefix.HasValue() ? _PrefixId : null,
-                SuffixTemplate is null && Suffix.HasValue() ? _SuffixId : null
-            }.Where(id => id.HasValue()));
-
-            return ids.HasValue() ? ids : null;
+                SuffixTemplate is null && Suffix.HasValue() ? _SuffixId : null);
         }
     }
 
@@ -1977,12 +1969,8 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     {
         if (Disabled) return;
 
-        _hasFocus = true;
         _announceValue = false;
-        ClassBuilder.Reset();
-        StyleBuilder.Reset();
-        // The text is selected by the browser as the focus comes in (see RegisterSelectOnFocus), and what
-        // that means for a NumberFormat is decided in HandleOnFocus, which always accompanies this.
+        TakeFocus();
         await OnFocusIn.InvokeAsync(e);
     }
 
@@ -2013,6 +2001,13 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     {
         if (Disabled) return;
 
+        TakeFocus();
+        await OnFocus.InvokeAsync(e);
+    }
+
+    // The focusin always gets here; the focus, raised right before it, only while the page listens to it.
+    private void TakeFocus()
+    {
         _hasFocus = true;
         ClassBuilder.Reset();
         StyleBuilder.Reset();
@@ -2021,8 +2016,6 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
         // there too (see RegisterSelectOnFocus), which the render this focus causes must not do again; without the
         // listener (it is registered after the first render) that render is still what swaps it.
         _plainTextSwappedInBrowser = _registeredSelectOnFocus is true && GetPlainText() is not null;
-
-        await OnFocus.InvokeAsync(e);
     }
 
     private async Task HandleOnPointerDown(PointerEventArgs e, bool isIncrement)
@@ -2083,10 +2076,24 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
         _spinPress.Hold(ContinuousSpinDelay, token => InvokeAsync(() => ContinuousChangeValue(isIncrement, token)));
     }
 
+    // The press is over and nothing on screen says so, so the event renders nothing: every pass of the pointer over a
+    // spin button ends here.
     private void HandleOnPointerUpOrOut()
     {
+        SkipEventRender();
+
         _spinPress.Release();
     }
+
+    // The wheel spins only the value of a field the user is editing (see HandleOnMouseWheel), so it is listened to only
+    // then: a page scrolled over a form of number fields sends nothing to .NET for the fields it passes. The focus
+    // handlers that flip _hasFocus render, which binds and unbinds it. Unbound, the attribute is left out altogether
+    // (a default EventCallback), where a null handler would still be dispatched. Bound, it is the one callback made
+    // the first time (_wheelCallback).
+    private EventCallback<WheelEventArgs> WheelCallback
+        => _hasFocus && Disabled is false && ReadOnly is false && NoMouseWheel is false
+            ? (_wheelCallback.HasDelegate ? _wheelCallback : _wheelCallback = EventCallback.Factory.Create<WheelEventArgs>(this, HandleOnMouseWheel))
+            : default;
 
     private async Task HandleOnMouseWheel(WheelEventArgs e)
     {
@@ -2676,7 +2683,7 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
 
     internal void OnSetInputMode()
     {
-        _inputMode = InputMode?.ToString().ToLowerInvariant() ?? _defaultInputMode;
+        _inputMode = InputMode.ToHtmlValue() ?? _defaultInputMode;
     }
 
     private TValue Normalize(TValue value)

@@ -1770,7 +1770,11 @@ public partial class BitSnackBar : BitComponentBase
         // away a persistent notification the app is keeping on screen on purpose.
         // Only the plain key, the one the item claims (EscapeClaim): an Escape with a modifier is left to the surface
         // around the snack bar.
-        if (e.IsPlainEscape() is false || DismissesOnEscape(item) is false) return Task.CompletedTask;
+        if (e.IsPlainEscape() is false || DismissesOnEscape(item) is false)
+        {
+            SkipEventRender();
+            return Task.CompletedTask;
+        }
 
         return DismissAsync(item, animate: true, reason: BitSnackBarDismissReason.Escape, focusNext: true);
     }
@@ -1790,24 +1794,39 @@ public partial class BitSnackBar : BitComponentBase
         // the first the item hears of the keyboard.
         item._pointerInput = false;
 
-        if (e.Key is not ("Enter" or " " or "Spacebar")) return Task.CompletedTask;
-
-        if (item._activationPending is false) return Task.CompletedTask;
+        if (e.Key is not ("Enter" or " " or "Spacebar") || item._activationPending is false)
+        {
+            SkipEventRender();
+            return Task.CompletedTask;
+        }
 
         item._activationPending = false;
 
         return HandleItemClick(item);
     }
 
-    private static void HandlePointerDown(BitSnackBarItem item) => item._pointerInput = true;
+    // Listened to on every item, a clickable one or not: it is what tells a dismiss button that was clicked from one that
+    // was pressed from the keyboard, which decides where the focus goes. Nothing on screen shows it.
+    private void HandlePointerDown(BitSnackBarItem item)
+    {
+        SkipEventRender();
 
+        item._pointerInput = true;
+    }
+
+    // Where the pointer and the focus are shows only through the countdown they hold back, so these four render when
+    // that stops or goes on, and not otherwise.
     private void HandleHoverStart(BitSnackBarItem item)
     {
-        if (PauseOnHover is false) return;
+        if (PauseOnHover is false)
+        {
+            SkipEventRender();
+            return;
+        }
 
         item._hovered = true;
 
-        PauseItem(item);
+        if (PauseItem(item) is false) SkipEventRender();
     }
 
     private void HandleHoverEnd(BitSnackBarItem item)
@@ -1817,7 +1836,7 @@ public partial class BitSnackBar : BitComponentBase
         // nothing to let it go again. Resuming an item that is not paused is a no-op.
         item._hovered = false;
 
-        ResumeItem(item);
+        if (ResumeItem(item) is false) SkipEventRender();
     }
 
     // The pointer and the keyboard are tracked apart rather than through one flag: focus moving between the
@@ -1829,11 +1848,15 @@ public partial class BitSnackBar : BitComponentBase
         // on when it leaves.
         item._focusWithin = true;
 
-        if (PauseOnHover is false) return;
+        if (PauseOnHover is false)
+        {
+            SkipEventRender();
+            return;
+        }
 
         item._focused = true;
 
-        PauseItem(item);
+        if (PauseItem(item) is false) SkipEventRender();
     }
 
     private void HandleFocusEnd(BitSnackBarItem item)
@@ -1845,7 +1868,7 @@ public partial class BitSnackBar : BitComponentBase
         // dropped rather than answered by the next key-up the item happens to see.
         item._activationPending = false;
 
-        ResumeItem(item);
+        if (ResumeItem(item) is false) SkipEventRender();
     }
 
     private void HandleLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs args)

@@ -33,6 +33,10 @@ public partial class BitAiArtifactView : BitAiComponentBase
     private DotNetObjectReference<BitAiArtifactView>? _dotnetObj;
     private (string Page, string Document)? _frameDocument;
     private (string Content, JsonElement? Value)? _parsedJson;
+    private DelimitedTable? _delimited;
+    // Moves whenever every row of a CSV or TSV table is to be drawn again: the classes or styles of its cells changed.
+    private int _rowEpoch;
+    private (string?, string?) _rowLook;
     private int? _selectedVersion;
     private BitAiArtifact? _subscribed;
     private bool _watchingEscape;
@@ -156,6 +160,13 @@ public partial class BitAiArtifactView : BitAiComponentBase
             _subscribed.Changed += HandleOnArtifactChanged;
             _selectedVersion = null;
             _versionsKey = null;
+        }
+
+        var rowLook = (Styles?.Cell, Classes?.Cell);
+        if (rowLook != _rowLook)
+        {
+            _rowLook = rowLook;
+            _rowEpoch++;
         }
 
         base.OnParametersSet();
@@ -296,6 +307,58 @@ public partial class BitAiArtifactView : BitAiComponentBase
         _parsedJson = (content, value);
 
         return value;
+    }
+
+    // The rows of a CSV or TSV table, kept for the content they were split from, as the JSON of a table is: a panel
+    // rendered again splits nothing. While a table streams in, its content grows at the end, so the rows that ended in a
+    // line break are kept and only the text after them is split again - the row still being written, and the new ones. A
+    // kept row is the same object, which is what keeps its region from being drawn again (see RenderBodyRows).
+    private List<DelimitedRow> DelimitedRows(string content, char delimiter)
+    {
+        if (_delimited is { } table && table.Delimiter == delimiter)
+        {
+            if (ReferenceEquals(table.Content, content)) return table.Rows;
+
+            var end = table.CompleteEnd;
+            if (content.Length >= end && content.AsSpan(0, end).SequenceEqual(table.Content.AsSpan(0, end)))
+            {
+                table.Rows.RemoveRange(table.CompleteRows, table.Rows.Count - table.CompleteRows);
+                Split(table, content, end);
+
+                return table.Rows;
+            }
+        }
+
+        _delimited = table = new DelimitedTable(delimiter);
+        Split(table, content, 0);
+
+        return table.Rows;
+    }
+
+    private void Split(DelimitedTable table, string content, int start)
+    {
+        var (end, completed) = SplitDelimited(content, start, table.Delimiter, (this, table.Rows),
+                                              static (state, cells) => state.Rows.Add(new DelimitedRow(state.Item1, cells)));
+
+        table.Content = content;
+        table.CompleteEnd = end;
+        table.CompleteRows += completed;
+    }
+
+    // The body rows of a CSV or TSV table - every row but the first, the header -, each in a region of its own that is
+    // drawn again only for another row or a new epoch, so a streaming frame draws the rows it changed or added.
+    private void RenderBodyRows(RenderTreeBuilder builder, List<DelimitedRow> rows)
+    {
+        for (var i = 1; i < rows.Count; i++)
+        {
+            var row = rows[i];
+
+            builder.OpenComponent<BitAiKeyedRegion>(0);
+            builder.AddComponentParameter(1, nameof(BitAiKeyedRegion.ChildContent), row.Content);
+            builder.AddComponentParameter(2, nameof(BitAiKeyedRegion.Epoch), _rowEpoch);
+            builder.AddComponentParameter(3, nameof(BitAiKeyedRegion.Item), row);
+            builder.CloseComponent();
+        }
     }
 
     // The glyph beside the title, by the kind of the artifact, from this package's own icon font (none of them is in the
@@ -518,20 +581,29 @@ public partial class BitAiArtifactView : BitAiComponentBase
         : null;
 
     /// <summary>
-    /// Splits delimited text into rows of fields, honouring double-quoted fields.
+    /// Splits delimited text into rows of fields from <paramref name="start"/> on, honouring double-quoted fields, and
+    /// hands each row to <paramref name="add"/>.
     /// </summary>
+    /// <remarks>
+    /// A line break ends a row only outside quotes, so the text after one is split the same way whatever comes after it:
+    /// the rows that ended by then are final, and splitting longer text from that point on yields the rest.
+    /// </remarks>
     /// <param name="text">The text to split.</param>
+    /// <param name="start">Where to start, the start of a row.</param>
     /// <param name="delimiter">The field separator.</param>
-    /// <returns>The rows.</returns>
-    internal static List<List<string>> ParseDelimited(string text, char delimiter = ',')
+    /// <param name="state">What <paramref name="add"/> is handed with each row.</param>
+    /// <param name="add">Takes each row.</param>
+    /// <returns>Where the last row that ended in a line break ends, and how many rows had ended by then.</returns>
+    private static (int End, int Completed) SplitDelimited<TState>(string text, int start, char delimiter, TState state, Action<TState, List<string>> add)
     {
-        var rows = new List<List<string>>();
+        var end = start;
+        var completed = 0;
         var row = new List<string>();
         var field = new StringBuilder();
         var quoted = false;
         var fieldStarted = false;
 
-        for (var i = 0; i < text.Length; i++)
+        for (var i = start; i < text.Length; i++)
         {
             var c = text[i];
             if (quoted)
@@ -569,8 +641,10 @@ public partial class BitAiArtifactView : BitAiComponentBase
                 row.Add(field.ToString());
                 field.Clear();
                 fieldStarted = false;
-                rows.Add(row);
+                add(state, row);
                 row = [];
+                end = i + 1;
+                completed++;
             }
             else if (c != '\r')
             {
@@ -582,10 +656,10 @@ public partial class BitAiArtifactView : BitAiComponentBase
         if (fieldStarted || row.Count > 0)
         {
             row.Add(field.ToString());
-            rows.Add(row);
+            add(state, row);
         }
 
-        return rows;
+        return (end, completed);
     }
 
     /// <summary>
@@ -663,4 +737,31 @@ public partial class BitAiArtifactView : BitAiComponentBase
     private static bool IsWordChar(char c) =>
         char.IsLetterOrDigit(c) ||
         CharUnicodeInfo.GetUnicodeCategory(c) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark;
+
+
+
+    // A CSV or TSV table as it was split: the content and the delimiter it was split with, its rows, and where the last
+    // row that ended in a line break ends and how many rows had ended by then - the part that splitting longer content
+    // starting the same way keeps.
+    private sealed class DelimitedTable(char delimiter)
+    {
+        public char Delimiter { get; } = delimiter;
+
+        public string Content { get; set; } = string.Empty;
+
+        public List<DelimitedRow> Rows { get; } = [];
+
+        public int CompleteEnd { get; set; }
+
+        public int CompleteRows { get; set; }
+    }
+
+    // A row of a CSV or TSV table: its fields, and the content of its region, made once and reading the classes and
+    // styles of the cells as it is drawn.
+    private sealed class DelimitedRow(BitAiArtifactView view, List<string> cells)
+    {
+        public List<string> Cells { get; } = cells;
+
+        public RenderFragment Content => field ??= view.RenderDelimitedRow(this);
+    }
 }

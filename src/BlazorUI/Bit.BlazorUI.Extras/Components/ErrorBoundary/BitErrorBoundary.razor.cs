@@ -647,15 +647,13 @@ public partial class BitErrorBoundary : ErrorBoundaryBase, IBitCascadeTarget, ID
     /// A class the page put in the HtmlAttributes dictionary is merged in rather than left to the splat,
     /// which the class attribute the element writes itself would otherwise overwrite altogether.
     /// </remarks>
-    private string _RootClass => string.Join(' ', new[]
-    {
+    private string _RootClass => BitStringJoin.Join(' ',
         "bit-erb",
         _IsFocusAnchor ? "bit-erb-anc" : null,
         Dir == BitDir.Rtl ? "bit-rtl" : null,
         Classes?.Root,
         Class,
-        _Splat("class")
-    }.Where(c => c.HasValue()));
+        _Splat("class"))!;
 
     /// <summary>The style declarations of the error UI's root element.</summary>
     /// <remarks>

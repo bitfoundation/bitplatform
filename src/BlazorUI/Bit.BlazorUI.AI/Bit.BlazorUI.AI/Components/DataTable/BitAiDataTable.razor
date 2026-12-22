@@ -7,7 +7,7 @@
    see BitAiScrollStops.ts) - unless a tabindex written on the table says otherwise. A group rather than a region: a
    region is a landmark, and the tables of a page or a chat would be a run of landmarks of one name. Its name comes from
    the AriaLabel, an aria-label written on the table, or the string table. *@
-<div @ref="RootElement" @attributes="HtmlAttributes"
+<div @ref="RootElement" @attributes="SplattedHtmlAttributes"
      id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
@@ -16,25 +16,46 @@
      tabindex="@GetSplattedAttribute("tabindex")"
      data-bit-ai-scroll
      aria-label="@(ResolveAriaLabel() ?? Strings.Table)">
-    <table style="@Styles?.Table" class="bit-aidtb-tbl @Classes?.Table">
+    <table style="@Styles?.Table" class="bit-aidtb-tbl@(IsCut ? " bit-aidtb-cut" : null) @Classes?.Table">
         <thead>
             <tr style="@Styles?.HeaderRow" class="bit-aidtb-hrw @Classes?.HeaderRow">
-                @foreach (var column in _columns)
+                @foreach (var header in _headers)
                 {
-                    <th scope="col" style="@Styles?.HeaderCell" class="bit-aidtb-hcl @Classes?.HeaderCell">@BitAiStructuredDataView.Humanize(column)</th>
+                    <th scope="col" style="@Styles?.HeaderCell" class="bit-aidtb-hcl @Classes?.HeaderCell">@header</th>
                 }
             </tr>
         </thead>
-        <tbody>
-            @foreach (var row in _rows)
-            {
-                <tr style="@Styles?.Row" class="bit-aidtb-row @Classes?.Row">
-                    @foreach (var column in _columns)
-                    {
-                        <td style="@Styles?.Cell" class="bit-aidtb-cel @Classes?.Cell">@Cell(row, column)</td>
-                    }
-                </tr>
-            }
+        @* Each row is drawn in a region of its own that draws it again only for another row or a new epoch (see Build),
+           so a frame of a streaming table draws the rows it changed and no other. *@
+        <tbody id="@_BodyId">
+            @RenderRows
         </tbody>
     </table>
+
+    @* A table cut to MaxRows ends in a button that shows the rest and cuts it again. It stays where it is either way, so
+       the focus stays on it; it stays at the start of the box as the table is scrolled sideways (see the stylesheet). *@
+    @if (IsCut)
+    {
+        <BitButton ButtonType="BitButtonType.Button"
+                   Variant="BitVariant.Text"
+                   Size="BitSize.Small"
+                   Class="bit-btn-dft-ter bit-aidtb-exb"
+                   OnClick="ToggleShowAll"
+                   aria-expanded="@(_showAll ? "true" : "false")"
+                   aria-controls="@_BodyId"
+                   Styles="@Styles?.ExpandButton"
+                   Classes="@Classes?.ExpandButton">
+            @(_showAll ? Strings.ShowFewerRows : Strings.ShowAllRows(_rows.Count))
+        </BitButton>
+    }
 </div>
+
+@code {
+    private RenderFragment RowContent(Row row) =>
+        @<tr style="@Styles?.Row" class="bit-aidtb-row @Classes?.Row">
+            @foreach (var cell in CellsOf(row))
+            {
+                <td style="@Styles?.Cell" class="bit-aidtb-cel @Classes?.Cell">@cell</td>
+            }
+        </tr>;
+}

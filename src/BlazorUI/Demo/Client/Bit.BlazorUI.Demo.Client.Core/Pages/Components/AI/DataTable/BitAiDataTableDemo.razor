@@ -88,9 +88,21 @@
             <BitAiDataTable Rows="benchmarks" AriaLabel="Benchmark results" />
         </DemoExample>
 
-        <DemoExample Title="Cascading parameters" RazorCode="@example5RazorCode" CsharpCode="@example5CsharpCode" Id="example5">
+        <DemoExample Title="Long tables" RazorCode="@example5RazorCode" CsharpCode="@example5CsharpCode" Id="example5">
             <div>
-                <b>BitParams</b> with a <b>BitAiDataTableParams</b> sets the <b>Classes</b> and <b>Styles</b> of the parts - and the
+                A table draws every row unless <b>MaxRows</b> says otherwise. With more rows than that, it draws the first
+                <b>MaxRows</b> and a button under them that shows all of them, and cuts the table again - the ShowAllRows and
+                ShowFewerRows texts of the strings in force. The button stays where it is either way, so the focus does too.
+                While a table streams in, the rows past the cut are counted on the button rather than drawn.
+            </div>
+            <br />
+            <BitAiDataTable Rows="releases" MaxRows="5" />
+        </DemoExample>
+
+        <DemoExample Title="Cascading parameters" RazorCode="@example6RazorCode" CsharpCode="@example6CsharpCode" Id="example6">
+            <div>
+                <b>BitParams</b> with a <b>BitAiDataTableParams</b> sets the <b>Classes</b> and <b>Styles</b> of the parts and the
+                <b>MaxRows</b> - and the
                 parameters every component shares, such as <b>Dir</b> or <b>AriaLabel</b> - of every table inside it, rather than
                 the rows a single table shows. A table keeps what it sets itself: the second one gives <b>Styles</b> of its own,
                 so the cascaded ones do not reach it.
@@ -103,7 +115,7 @@
             </BitParams>
         </DemoExample>
 
-        <DemoExample Title="Style & Class" RazorCode="@example6RazorCode" CsharpCode="@example6CsharpCode" Id="example6">
+        <DemoExample Title="Style & Class" RazorCode="@example7RazorCode" CsharpCode="@example7CsharpCode" Id="example7">
             <div>
                 <b>Style</b> and <b>Class</b> reach the root - the box the table scrolls in - and <b>Styles</b> and
                 <b>Classes</b> each part. The public <b>--bit-AiDataTable-*</b> variables (see the CSS variables table)
@@ -124,7 +136,7 @@
             </div>
         </DemoExample>
 
-        <DemoExample Title="RTL" RazorCode="@example7RazorCode" CsharpCode="@example7CsharpCode" Id="example7">
+        <DemoExample Title="RTL" RazorCode="@example8RazorCode" CsharpCode="@example8CsharpCode" Id="example8">
             <div>
                 In right-to-left text the columns run from the right and every cell starts on its right edge, whether the
                 direction comes from <b>Dir</b> or from a <b>dir</b> attribute around the table.

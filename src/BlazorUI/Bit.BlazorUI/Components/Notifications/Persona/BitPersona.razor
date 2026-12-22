@@ -87,9 +87,13 @@
             else if (_hasError is false)
             {
                 var dimension = GetPersonaImageDimension();
+                // The load is heard only for what waits on it: the initials held until it lands, and the page's OnImageLoad.
+                var onLoad = ShowInitialsUntilImageLoads || OnImageLoad.HasDelegate
+                                 ? EventCallback.Factory.Create<ProgressEventArgs>(this, HandleOnLoad)
+                                 : default;
 
                 <img @attributes="ImageAttributes"
-                     @onload="HandleOnLoad"
+                     @onload="onLoad"
                      @onerror="HandleOnError"
                      src="@ImageUrl"
                      alt="@(ImageAlt ?? string.Empty)"
@@ -98,7 +102,7 @@
                      sizes="@ImageSizes"
                      srcset="@ImageSrcSet"
                      class="bit-prs-img @(ImageFadeIn ? "bit-prs-ifi" : null) @Classes?.Image"
-                     loading="@ImageLoading?.ToString().ToLower()"
+                     loading="@ImageLoading.ToHtmlValue()"
                      style="@Styles?.Image" />
             }
         }

@@ -22,7 +22,8 @@ internal sealed class BitParamsScope
     // Every merged copy a scope has made. Nothing but a scope ever holds one to change it, so the same copy always
     // carries the same values - down into its nested objects, since a change made to one of those in place makes
     // the next scope take a new copy. A component that is handed one can tell a change by the reference alone.
-    private static readonly ConditionalWeakTable<IBitComponentParams, object> _copies = new();
+    // What the copy supplies is kept with it (BitCascadeMap.SuppliedBy).
+    private static readonly ConditionalWeakTable<IBitComponentParams, BitParamsCopy> _copies = new();
 
     private readonly BitParamsScope? _parent;
 
@@ -162,6 +163,11 @@ internal sealed class BitParamsScope
     public static bool IsCopy(IBitComponentParams parameters) => _copies.TryGetValue(parameters, out _);
 
     /// <summary>
+    /// What is kept with a copy a scope merged (see <see cref="IsCopy"/>), or null for any other params object.
+    /// </summary>
+    public static BitParamsCopy? CopyOf(IBitComponentParams parameters) => _copies.TryGetValue(parameters, out var copy) ? copy : null;
+
+    /// <summary>
     /// Whether a scope created from the given ancestors' scope and params objects would carry exactly what this one
     /// does, parameter by parameter and down into every nested object, so that nothing would change for the
     /// components under it. Only the params objects listed are taken apart for it, and nothing is merged: the
@@ -221,7 +227,7 @@ internal sealed class BitParamsScope
 
         if (ReferenceEquals(result, overlay) is false)
         {
-            _copies.Add(result, result);
+            _copies.Add(result, new());
         }
 
         return result;
@@ -473,6 +479,24 @@ internal sealed class BitParamsScope
     private sealed record SequenceSnapshot(List<object?> Items);
 
     private sealed record DictionarySnapshot(List<KeyValuePair<object, object?>> Entries);
+}
+
+
+
+/// <summary>
+/// What is known of a merged copy of a params object, which never changes: the parameters it supplies, read off it once
+/// for all the components it is cascaded to rather than by each of them.
+/// </summary>
+internal sealed class BitParamsCopy
+{
+    // The map the parameters are of along with them, in one object, since circuits may share a copy: the components of
+    // one params type are nearly always of one type, and those of another one (a generic component of another item type)
+    // read theirs again.
+    private Tuple<BitCascadeMap, BitCascadeMap.BitCascadeParameter[]>? _supplied;
+
+    public BitCascadeMap.BitCascadeParameter[]? GetSupplied(BitCascadeMap map) => _supplied is { } supplied && ReferenceEquals(supplied.Item1, map) ? supplied.Item2 : null;
+
+    public void SetSupplied(BitCascadeMap map, BitCascadeMap.BitCascadeParameter[] supplied) => _supplied = new(map, supplied);
 }
 
 

@@ -24,6 +24,9 @@ public partial class BitTileLayout<TItem> : BitComponentBase
     private bool _resizingStarted;
     private string _announcement = "";
     private bool _announceTick;
+    // The template of the tiles' sortable, made once, and the version of what the tiles show (see TileTemplate).
+    private RenderFragment<TItem>? _tileTemplate;
+    private int _tilesVersion;
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
 
@@ -178,6 +181,8 @@ public partial class BitTileLayout<TItem> : BitComponentBase
     {
         base.OnParametersSet();
 
+        _tilesVersion++;
+
         _sortableClasses = new() { Item = $"bit-tly-til {Classes?.Tile}", Empty = $"bit-tly-emp {Classes?.Empty}" };
         _sortableStyles = Styles is null ? null : new() { Item = Styles.Tile, Empty = Styles.Empty };
         _sortableStrings ??= SortableStrings();
@@ -223,6 +228,13 @@ public partial class BitTileLayout<TItem> : BitComponentBase
     private string ListId => $"{_Id}-list";
 
     private string InstructionsId => $"{_Id}-rsz";
+
+    // The tiles, each drawn again only when it is another one, its spans changed or what it shows may have (the page gave
+    // the layout its parameters again, a tile was dropped), not with each render of the layout or step of a drag.
+    private RenderFragment<TItem> TileTemplate
+        => _tileTemplate ??= item => BitItemGate.Render(new TileState(new(item, _tilesVersion), ColumnSpanOf(item), RowSpanOf(item)), tile => TileFragment(tile.Item.Item));
+
+    private readonly record struct TileState(BitItemState<TItem> Item, int ColumnSpan, int RowSpan);
 
     // The spans a tile may be resized to: its own limits, within one cell and the grid's columns.
     private (int MinColumns, int MaxColumns, int MinRows, int MaxRows) LimitsOf(TItem item)
@@ -396,7 +408,13 @@ public partial class BitTileLayout<TItem> : BitComponentBase
     // A drag ended: the sortable reordered Items, which the page hears of.
     private async Task HandleEndAsync(BitSortableEventArgs<TItem> e)
     {
-        if (e.Canceled || e.IsClone || Items is null || e.OldIndex == e.NewIndex) return;
+        if (e.Canceled || e.IsClone || Items is null || e.OldIndex == e.NewIndex)
+        {
+            SkipEventRender();
+            return;
+        }
+
+        _tilesVersion++;
 
         await OnMove.InvokeAsync(new() { Item = e.Item, OldIndex = e.OldIndex, NewIndex = e.NewIndex, Input = e.Input });
         await ItemsChanged.InvokeAsync(Items);

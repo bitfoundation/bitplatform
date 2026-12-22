@@ -31,17 +31,65 @@ dotnet bin/Release/net11.0/Bit.BlazorUI.Tests.ComponentAllocations.dll
 ```
 
 Options: `--instances N` (default 1000), `--samples N` (15), `--warmups N` (5), `--json <path>` to also write every
-median as JSON, and component names (`BitButton BitStack`) to run only those.
+median as JSON, and component names (`BitButton BitStack`) or group names (`items`, `extras`, below) to run only those.
+With no names it runs the 22 leaf components of `Scenario.cs`, exactly as before the groups were added.
+
+## Item and Extras scenarios
+
+Two groups of heavier scenarios run only when they, or their group, are named:
+
+- **`items`** (`ItemScenarios.cs`): `BitDropdown[200]` (closed, one item selected), `BitNav[200]` and
+  `BitChoiceGroup[200]`, each instance with the same list of 200 items. The rebuild pass hands every instance that list
+  again with a new `Class` and `Style`, which is a parent re-render over the same items.
+- **`extras`** (`ExtrasScenarios.cs`): `BitDataGrid[200x6]` (200 rows, 6 `Field` columns, the same `Items` in the
+  rebuild pass, so a parent re-render with the same items) and `BitChart[line 3000]` (a line chart of 3,000 points, which
+  recomputes its whole scene in every parameter pass). These need `Bit.BlazorUI.Extras`, which the harness references
+  through `BlazorUIExtrasProject` (below), and run with its services registered.
+
+They are far heavier per instance than a button, so each group has an instance count of its own - 50 for `items`, 10
+for `extras` - and a row run with a count other than the run's says so (`BitNav[200] (x50)`). The figures are still per
+instance, so per 200 items, per grid or per chart. `--instances N` sets the count of every scenario of the run.
+
+```powershell
+dotnet bin/Release/net11.0/Bit.BlazorUI.Tests.ComponentAllocations.dll items
+dotnet bin/Release/net11.0/Bit.BlazorUI.Tests.ComponentAllocations.dll extras
+dotnet bin/Release/net11.0/Bit.BlazorUI.Tests.ComponentAllocations.dll BitDropdown[200] BitButton
+```
+
+## Micro-benchmarks
+
+`micro` runs the micro-benchmarks of `MicroBenchmarks.cs` instead of the scenarios:
+
+- reading an item's property by name through `ObjectExtensions.GetValueFromProperty` (internal to Bit.BlazorUI, called
+  through a delegate to it) and through the internal `GetValue` of a `BitNameSelectorPair` - what the components call,
+  over the typed getter it makes once for the item's type - against a getter compiled from an expression (typed, and
+  returning `object` as a cache of getters per type and name would) and a direct lambda - for a `string` property and a
+  `bool` one;
+- one parameter pass of `BitButton` through its generated `SetParametersAsync`: five parameters (`Class`, `Style`,
+  `ChildContent`, `Title`, `IconName`) handed to an attached instance, with `Class` changing between calls and with
+  nothing changing, against a plain `ComponentBase` with the same five parameters (the framework's reflection-based
+  pass). Each call includes the render the pass causes, as it does in an app.
+
+```powershell
+dotnet bin/Release/net11.0/Bit.BlazorUI.Tests.ComponentAllocations.dll micro [--iterations N] [--rounds N]
+```
+
+It is a Stopwatch loop rather than BenchmarkDotNet, which builds and runs a project of its own per benchmark and would
+build the library again beside the harness. Each benchmark runs a warm-up round and then `--rounds` rounds (default 9)
+of `--iterations` calls (default 1,000,000 for the getters, a fiftieth of that for the parameter passes) on one thread,
+and reports the median time and bytes allocated per call. The allocations (`GC.GetAllocatedBytesForCurrentThread`) are
+exact; the times are a guide, as above. They run on CoreCLR: the WebAssembly interpreter can rank them differently.
 
 ## Comparing two revisions
 
-`BlazorUIProject` points the harness at the core project of another checkout, so both revisions are measured by the
-same harness. Check the baseline out in a worktree outside this one, build each into a folder of its own, and run them
-one after the other, alternating the order:
+`BlazorUIProject` points the harness at the core project of another checkout, and `BlazorUIExtrasProject` at its
+Extras project, so both revisions are measured by the same harness. Point both at the same checkout: the Extras project
+references the core one beside it. Check the baseline out in a worktree outside this one, build each into a folder of
+its own, and run them one after the other, alternating the order:
 
 ```powershell
 git worktree add --detach C:/outside-checkout/baseline develop
-dotnet build -c Release -p:GeneratePackageOnBuild=false -p:BlazorUIProject=C:/outside-checkout/baseline/src/BlazorUI/Bit.BlazorUI/Bit.BlazorUI.csproj -o C:/outside-checkout/bench-baseline
+dotnet build -c Release -p:GeneratePackageOnBuild=false -p:BlazorUIProject=C:/outside-checkout/baseline/src/BlazorUI/Bit.BlazorUI/Bit.BlazorUI.csproj -p:BlazorUIExtrasProject=C:/outside-checkout/baseline/src/BlazorUI/Bit.BlazorUI.Extras/Bit.BlazorUI.Extras.csproj -o C:/outside-checkout/bench-baseline
 dotnet build -c Release -p:GeneratePackageOnBuild=false -o C:/outside-checkout/bench-after
 
 dotnet C:/outside-checkout/bench-baseline/Bit.BlazorUI.Tests.ComponentAllocations.dll --json C:/outside-checkout/baseline-1.json
@@ -53,5 +101,6 @@ git worktree remove C:/outside-checkout/baseline
 ```
 
 The first line of the output names the assembly that was measured; check that the two runs name different ones.
-The harness only uses what both revisions have (the components of `Scenario.cs` and their parameters), so a baseline
-that lacks a component or a parameter fails for that component alone and needs it taken out of the list.
+The harness only uses what both revisions have - the components of `Scenario.cs`, `ItemScenarios.cs` and
+`ExtrasScenarios.cs` and their parameters, and for `micro` the internal `ObjectExtensions.GetValueFromProperty` - so
+a baseline that lacks a component or a parameter fails for that component alone and needs it taken out of the list.

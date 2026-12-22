@@ -37,7 +37,11 @@ public class BitCascadingValue
     /// </summary>
     /// <param name="value">The value to be provided.</param>
     /// <param name="name">The optional name of the cascading value.</param>
-    /// <param name="isFixed">Determines that the value will not change.</param>
+    /// <param name="isFixed">
+    /// Determines that the value will not change. Pass true for a value that is created once: every component that
+    /// reads a value which is not fixed is subscribed to it, and is rendered again whenever its provider is, unless the
+    /// value is of a type known to be immutable and is still equal.
+    /// </param>
     /// <param name="valueType">
     /// The type to be used as the TValue of the underlying CascadingValue component.
     /// When not provided, the runtime type of the <paramref name="value"/> is used, so it must be

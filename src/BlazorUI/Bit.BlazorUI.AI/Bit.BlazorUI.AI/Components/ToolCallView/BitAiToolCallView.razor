@@ -2,6 +2,7 @@
 @inherits BitAiComponentBase
 
 @{
+    JoinFrame();
     @* The status of the call moves on between renders (it streams in from the transport), so the root classes and
        the expansion it drives are brought up to date with it here, before anything below reads them. *@
     SyncState();
@@ -11,7 +12,7 @@
    parts of its message. *@
 @if (_display is not BitAiToolCallDisplay.Hidden)
 {
-<div @ref="RootElement" @attributes="HtmlAttributes"
+<div @ref="RootElement" @attributes="SplattedHtmlAttributes"
      id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"

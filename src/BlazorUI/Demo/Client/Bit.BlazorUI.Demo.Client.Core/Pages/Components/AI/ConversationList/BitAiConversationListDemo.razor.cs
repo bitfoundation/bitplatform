@@ -49,6 +49,13 @@ public partial class BitAiConversationListDemo
         },
         new()
         {
+            Name = "PageSize",
+            Type = "int?",
+            DefaultValue = "null",
+            Description = "How many conversations the list draws at first, newest first, and how many more each press of the button under them draws. The open conversation is always drawn, with the pages up to it. Null, or a value below 1, draws every conversation.",
+        },
+        new()
+        {
             Name = "SelectedId",
             Type = "string?",
             DefaultValue = "null",
@@ -165,6 +172,15 @@ public partial class BitAiConversationListDemo
                     Type = "BitButtonClassStyles?",
                     DefaultValue = "null",
                     Description = "Custom CSS classes/styles for the delete button of each conversation of the BitAiConversationList.",
+                    LinkType = LinkType.Link,
+                    Href = "/components/button#button-class-styles"
+                },
+                new()
+                {
+                    Name = "ShowMoreButton",
+                    Type = "BitButtonClassStyles?",
+                    DefaultValue = "null",
+                    Description = "Custom CSS classes/styles for the button under a BitAiConversationList cut to its PageSize, which draws the next page.",
                     LinkType = LinkType.Link,
                     Href = "/components/button#button-class-styles"
                 }
@@ -380,6 +396,23 @@ public partial class BitAiConversationListDemo
             Styles = new() { GroupHeader = "color:var(--bit-clr-pri)", Root = "border:1px solid var(--bit-clr-brd-sec);border-radius:0.5rem" },
         }
     ];
+
+
+    private string? longSelectedId = "l0";
+    private readonly IReadOnlyList<BitAiConversationSummary> longSummaries = CreateLongSummaries();
+
+    private void HandleLongSelect(BitAiConversationSummary summary)
+    {
+        longSelectedId = summary.ConversationId;
+    }
+
+    // Forty conversations, one every other day, newest first.
+    private static IReadOnlyList<BitAiConversationSummary> CreateLongSummaries()
+    {
+        var now = DateTimeOffset.Now;
+
+        return [.. Enumerable.Range(0, 40).Select(i => new BitAiConversationSummary($"l{i}", $"Conversation {40 - i}", now.AddDays(-2 * i)))];
+    }
 
 
     private string? rtlSelectedId = "r1";

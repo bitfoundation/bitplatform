@@ -203,41 +203,39 @@ public class BitButtonFloatE2ETests : E2ETestBase
         var x = before.X + before.Width / 2;
         var y = before.Y + before.Height / 2;
 
-        // A drag the browser takes away: pointerdown and the moves, then a pointercancel and no pointerup. The script
-        // tells the button through an OnDragEnd call of its .NET reference, which is followed here (every reference is a
-        // DotNet.DotNetObject) and waited for: it settles once BitButton's handler has run to its end.
-        var dragEnds = await Page.EvaluateAsync<int>(@"async ([x, y]) => {
+        // A drag the browser takes away: pointerdown and the moves, then a pointercancel and no pointerup. The script ends
+        // the drag itself and tells .NET nothing - a drag is no round trip at all (J1.2 of docs/plans/Performance) - so
+        // every call of a .NET reference (each is a DotNet.DotNetObject) is followed here to check none is made.
+        var dragCalls = await Page.EvaluateAsync<int>(@"async ([x, y]) => {
             const button = document.querySelector('#float-btn');
             const fire = (target, type, px, py) => target.dispatchEvent(new PointerEvent(type,
                 { pointerId: 3, pointerType: 'touch', isPrimary: true, clientX: px, clientY: py, buttons: type === 'pointercancel' ? 0 : 1, bubbles: true, cancelable: type !== 'pointercancel', composed: true }));
             const frame = () => new Promise(resolve => setTimeout(resolve, 16));
 
-            fire(button, 'pointerdown', x, y);
-            await frame();
-            for (let i = 1; i <= 12; i++) {
-                fire(document, 'pointermove', x - 10 * i, y - 7.5 * i);
-                await frame();
-            }
-
             const proto = DotNet.DotNetObject.prototype;
             const invoke = proto.invokeMethodAsync;
-            const dragEnds = [];
+            const dragCalls = [];
             proto.invokeMethodAsync = function (method, ...args) {
-                const call = invoke.call(this, method, ...args);
-                if (method === 'OnDragEnd') dragEnds.push(call);
-                return call;
+                if (method.startsWith('OnDrag')) dragCalls.push(method);
+                return invoke.call(this, method, ...args);
             };
             try {
+                fire(button, 'pointerdown', x, y);
+                await frame();
+                for (let i = 1; i <= 12; i++) {
+                    fire(document, 'pointermove', x - 10 * i, y - 7.5 * i);
+                    await frame();
+                }
+
                 fire(document, 'pointercancel', x - 120, y - 90);
             } finally {
                 proto.invokeMethodAsync = invoke;
             }
 
-            await Promise.allSettled(dragEnds);
-            return dragEnds.length;
+            return dragCalls.length;
         }", new object[] { (double)x, (double)y }); // the box is in floats, which the argument serializer does not carry
 
-        Assert.AreEqual(1, dragEnds, "the cancel ends the drag, and the button hears it");
+        Assert.AreEqual(0, dragCalls, "a drag, cancelled or not, makes no call into .NET");
 
         var dragged = await FloatBtn.BoxAsync();
         ButtonsE2EHelpers.AreClose(before.X - 120, dragged.X, Tolerance, "dragged left before the cancel");
@@ -251,7 +249,7 @@ public class BitButtonFloatE2ETests : E2ETestBase
         ButtonsE2EHelpers.AreClose(dragged.Y, after.Y, Tolerance, "left where the cancelled drag put it");
         await Expect(FloatBtn).ToHaveCSSAsync("cursor", "grab");
 
-        // ...and the button heard it end (the OnDragEnd awaited above), so the next click is a click and not the end of a drag.
+        // ...and a cancelled pointer makes no click, so nothing is swallowed: the next click is a click.
         await FloatBtn.ClickAsync();
         await Expect(Page.Locator("#float-clicks")).ToHaveTextAsync("1");
     }

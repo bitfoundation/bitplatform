@@ -1149,15 +1149,11 @@ public partial class BitColorPicker : BitInputBase<string?>
     /// </remarks>
     private string? GetDescribedBy(bool withContrast)
     {
-        var describedBy = string.Join(' ', new[]
-        {
+        return JoinTokenLists(
             _HasErrorAriaLabel && (_HasErrorMessage || _ShownValidationMessage is null) ? _ErrorLabelId
                 : _HasErrorLine ? _ErrorId
                 : null,
-            withContrast && ShowContrast ? _ContrastId : null,
-        }.Where(id => id.HasValue()));
-
-        return describedBy.HasValue() ? describedBy : null;
+            withContrast && ShowContrast ? _ContrastId : null);
     }
 
     /// <summary>
@@ -1222,7 +1218,7 @@ public partial class BitColorPicker : BitInputBase<string?>
 
     private static string Percent(double value) => Rounded(value * 100);
 
-    private List<(string Value, string Css, BitInternalColor Color)> _presetItems = [];
+    private List<(string Value, string Style, string Description, BitInternalColor Color)> _presetItems = [];
     private ElementReference[] _presetRefs = [];
     private ElementReference _presetsRef;
     private bool _presetKeysRegistered;
@@ -1245,7 +1241,7 @@ public partial class BitColorPicker : BitInputBase<string?>
     /// is by content rather than by reference, so a palette rebuilt into a new list of the same colors -
     /// which an inline collection in the markup does on every render - is recognized as the same one.
     /// </remarks>
-    private List<(string Value, string Css, BitInternalColor Color)> _Presets
+    private List<(string Value, string Style, string Description, BitInternalColor Color)> _Presets
     {
         get
         {
@@ -1270,7 +1266,7 @@ public partial class BitColorPicker : BitInputBase<string?>
                 {
                     var color = new BitInternalColor(p);
 
-                    return (p, color.Rgba, color);
+                    return (p, $"--bit-clp-prt-clr:{color.Rgba};", color.ColorDescription, color);
                 }).ToList();
 
                 _presetRefs = new ElementReference[_presetItems.Count];
@@ -1575,8 +1571,6 @@ public partial class BitColorPicker : BitInputBase<string?>
             BitColorInputsMode.Hsl => BitColorInputsMode.Hsv,
             _ => BitColorInputsMode.HexRgb
         });
-
-        StateHasChanged();
     }
 
     /// <summary>

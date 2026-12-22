@@ -390,10 +390,12 @@
                     })
                     .filter(x => x.display !== 'none');
 
-                let total = 0;
-                shown.forEach(x => (total += this.outerSize(x.it)));
+                // Every size is read before anything below is written: a tab folded away makes the next read lay the
+                // whole header out again, once per folded tab.
+                const sizes = shown.map(x => this.outerSize(x.it));
+                const total = sizes.reduce((sum, size) => sum + size, 0);
 
-                let overflowIndexes: number[] = [];
+                const overflowIndexes: number[] = [];
 
                 if (total > containerSize + 1) {
                     if (this.moreButton) this.moreButton.style.display = '';
@@ -401,8 +403,8 @@
                     const available = containerSize - moreSize;
 
                     let used = 0;
-                    shown.forEach(x => {
-                        used += this.outerSize(x.it);
+                    shown.forEach((x, n) => {
+                        used += sizes[n];
                         if (used <= available) return;
 
                         // an invisible item is not something the menu can offer either, and folding it

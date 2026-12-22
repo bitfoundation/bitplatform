@@ -28,8 +28,9 @@ public class BitDiffOptions
     /// How much work the comparison of the lines may do before it settles for a simpler answer, counted in the steps of
     /// its search. A few edits in a long text cost little; two long texts with little in common cost the most. Past the
     /// limit, what is left to compare is reported as one changed block, which is correct but not the smallest set of
-    /// changes, and <see cref="BitDiffResult.Approximate"/> is true. Zero or less sets no limit. Defaults to
-    /// <see cref="DefaultMaxCost"/>.
+    /// changes, and <see cref="BitDiffResult.Approximate"/> is true. The words of the changes (<see cref="CompareWords"/>)
+    /// may cost as much again, all of them together: past that, the changes left are reported with no words of their own.
+    /// Zero or less sets no limit. Defaults to <see cref="DefaultMaxCost"/>.
     /// </summary>
     public long MaxCost { get; set; } = DefaultMaxCost;
 

@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
 
 namespace Bit.BlazorUI;
 
@@ -7,6 +8,14 @@ public partial class _BitNavChild<[DynamicallyAccessedMembers(DynamicallyAccesse
     private bool _disposed;
     private bool _rendersHeader;
     private bool _rendersContainer;
+    // Set by an event that changed nothing this child renders, and taken by the render Blazor asks for right after the
+    // handler's synchronous part, which is the one it skips.
+    private bool _skipRender;
+    // What the item was last drawn from (see ShouldRender), and the children it drew below it.
+    private Drawn _drawn;
+    private TItem[]? _drawnChildItems;
+    // The children rendered below this one out of the Items API, which a render this one skips asks in its place.
+    private List<_BitNavChild<TItem>>? _childComponents;
     private TItem? _registeredItem;
     private ElementReference _headerElement;
     private ElementReference _registeredElement;
@@ -28,9 +37,85 @@ public partial class _BitNavChild<[DynamicallyAccessedMembers(DynamicallyAccesse
 
     [Parameter] public TItem Item { get; set; } = default!;
 
-    [Parameter] public string? Key { get; set; }
 
 
+    protected override bool ShouldRender()
+    {
+        if (_skipRender)
+        {
+            _skipRender = false;
+
+            return false;
+        }
+
+        if (NoteDrawn()) return true;
+
+        // A skipped render hands nothing to the children, and one of them may have changed all the same: the item that
+        // was or is selected, one toggled, one edited in place. Each answers for itself.
+        if (_childComponents is not null)
+        {
+            foreach (var child in _childComponents)
+            {
+                child.StateHasChanged();
+            }
+        }
+
+        return false;
+    }
+
+    // The first render takes place without ShouldRender being asked, so what it draws is noted here.
+    protected override void OnInitialized()
+    {
+        if (Nav is not null && Item is not BitNavOption)
+        {
+            Parent?.AddChildComponent(this);
+        }
+
+        NoteDrawn();
+
+        base.OnInitialized();
+    }
+
+    private void AddChildComponent(_BitNavChild<TItem> child) => (_childComponents ??= []).Add(child);
+
+    // Notes what the item is drawn from now, and tells whether that is anything but what it was drawn from last. The nav
+    // and the item are references, so every render of the nav hands each item a parameter pass, which would render the
+    // whole tree for a selection that moved between two of its items. The item is read rather than only compared by
+    // reference, so one edited in place shows with the nav's next render, as it always has.
+    private bool NoteDrawn()
+    {
+        if (Nav is null) return true;
+
+        // A template may read anything of the page, and so may the options nested in this one.
+        if (ChildrenFragment is not null || Nav.HasItemTemplates || Nav.GetTemplate(Item) is not null || Nav.GetSuffixTemplate(Item) is not null) return true;
+
+        var childItems = Nav.GetChildItems(Item);
+        var isExpanded = Nav.IsItemOpen(Item);
+        var isSelected = Nav.IsSelected(Item);
+
+        var drawn = new Drawn(Nav.ItemsRenderVersion, Item, Depth, childItems.Count, isExpanded, isSelected,
+                              isSelected is false && isExpanded is false && childItems.Count > 0 && Nav.HasSelectedDescendant(Item),
+                              Nav.GetIsDisabled(Item), Nav.GetIsSeparator(Item), Nav.GetForceAnchor(Item), Nav.GetDot(Item), Nav.GetText(Item),
+                              Nav.GetTitle(Item), Nav.GetDescription(Item), Nav.GetUrl(Item), Nav.GetTarget(Item), Nav.GetRel(Item),
+                              Nav.GetIcon(Item), Nav.GetBadge(Item), Nav.GetBadgeAriaLabel(Item), Nav.GetAriaLabel(Item), Nav.GetAriaCurrent(Item),
+                              Nav.GetExpandAriaLabel(Item), Nav.GetCollapseAriaLabel(Item), Nav.GetClass(Item), Nav.GetStyle(Item));
+
+        var drawnChildItems = isExpanded ? CollectionsMarshal.AsSpan(childItems) : default;
+
+        if (drawn == _drawn && drawnChildItems.SequenceEqual(_drawnChildItems, ReferenceEqualityComparer.Instance)) return false;
+
+        _drawn = drawn;
+        _drawnChildItems = drawnChildItems.IsEmpty ? null : drawnChildItems.ToArray();
+
+        return true;
+    }
+
+    // Everything of an item (and of its place in the nav) that it draws.
+    private readonly record struct Drawn(int Version, TItem Item, int Depth, int ChildCount, bool IsExpanded, bool IsSelected,
+                                         bool IsSelectedAncestor, bool IsDisabled, bool IsSeparator, bool ForceAnchor, bool Dot, string? Text,
+                                         string? Title, string? Description, string? Url, string? Target, BitLinkRels? Rel,
+                                         BitIconInfo? Icon, string? Badge, string? BadgeAriaLabel, string? AriaLabel, BitNavAriaCurrent AriaCurrent,
+                                         string? ExpandAriaLabel, string? CollapseAriaLabel, string? Class, string? Style);
 
     protected override void OnAfterRender(bool firstRender)
     {
@@ -111,8 +196,11 @@ public partial class _BitNavChild<[DynamicallyAccessedMembers(DynamicallyAccesse
         }
     }
 
+    // Only remembered for the keyboard to move on from: rendering it would render the whole branch under this item.
     private void HandleOnFocusIn()
     {
+        _skipRender = true;
+
         Nav?.SetFocusedItem(Item);
     }
 
@@ -148,91 +236,47 @@ public partial class _BitNavChild<[DynamicallyAccessedMembers(DynamicallyAccesse
         await Nav.ToggleItem(Item);
     }
 
-    private string GetItemContainerClasses(bool isSelectedAncestor)
+    private string GetItemContainerClasses(bool isDisabled, bool isSelected, bool isSelectedAncestor)
     {
-        var classes = new List<string>();
+        var parts = Nav.Classes;
 
-        if (Nav.Disabled || Nav.GetIsDisabled(Item))
-        {
-            classes.Add("bit-nav-dis");
-        }
-
-        if (isSelectedAncestor)
-        {
-            classes.Add("bit-nav-sca");
-        }
-
-        if (Nav.IsSelected(Item))
-        {
-            classes.Add("bit-nav-sel");
-            if (Nav.Classes?.SelectedItemContainer is not null)
-            {
-                classes.Add(Nav.Classes?.SelectedItemContainer!);
-            }
-        }
-
-        if (Nav.Classes?.ItemContainer is not null)
-        {
-            classes.Add(Nav.Classes?.ItemContainer!);
-        }
-
-        return string.Join(" ", classes);
+        return Join(' ',
+                    isDisabled ? "bit-nav-dis" : null,
+                    isSelectedAncestor ? "bit-nav-sca" : null,
+                    isSelected ? "bit-nav-sel" : null,
+                    isSelected ? parts?.SelectedItemContainer : null,
+                    parts?.ItemContainer);
     }
 
-    private string GetItemContainerStyles()
+    // The fragments are declarations, so they are joined with a semicolon: a space would run two of them together into
+    // a single malformed declaration.
+    private string GetItemContainerStyles(bool isSelected)
     {
-        var styles = new List<string>();
+        var parts = Nav.Styles;
 
-        if (Nav.FitWidth && Nav.IconOnly is false)
-        {
-            styles.Add($"padding-inline-end:{Nav.IndentPadding}px");
-        }
-
-        if (Nav.Styles?.ItemContainer is not null)
-        {
-            styles.Add(Nav.Styles.ItemContainer);
-        }
-
-        if (Nav.IsSelected(Item) && Nav.Styles?.SelectedItemContainer is not null)
-        {
-            styles.Add(Nav.Styles?.SelectedItemContainer!);
-        }
-
-        // The fragments are declarations, so they are joined with a semicolon: a space would run two of
-        // them together into a single malformed declaration.
-        return string.Join(";", styles);
+        return Join(';',
+                    Nav.FitWidth && Nav.IconOnly is false ? $"padding-inline-end:{Nav.IndentPadding}px" : null,
+                    parts?.ItemContainer,
+                    isSelected ? parts?.SelectedItemContainer : null);
     }
 
-    private string GetItemClasses()
+    private string GetItemClasses(bool isSelected) => Join(' ', Nav.Classes?.Item, isSelected ? Nav.Classes?.SelectedItem : null);
+
+    private string GetItemStyles(bool isSelected) => Join(';', Nav.Styles?.Item, isSelected ? Nav.Styles?.SelectedItem : null);
+
+    // Most items have none of the parts or one of them, and take no string of their own for it.
+    private static string Join(char separator, params ReadOnlySpan<string?> parts)
     {
-        var classes = new List<string>();
-        if (Nav.Classes?.Item is not null)
+        string? result = null;
+
+        foreach (var part in parts)
         {
-            classes.Add(Nav.Classes?.Item!);
+            if (part is null) continue;
+
+            result = result is null ? part : $"{result}{separator}{part}";
         }
 
-        if (Nav.IsSelected(Item) && Nav.Classes?.SelectedItem is not null)
-        {
-            classes.Add(Nav.Classes?.SelectedItem!);
-        }
-
-        return string.Join(" ", classes);
-    }
-
-    private string GetItemStyles()
-    {
-        var styles = new List<string>();
-        if (Nav.Styles?.Item is not null)
-        {
-            styles.Add(Nav.Styles?.Item!);
-        }
-
-        if (Nav.IsSelected(Item) && Nav.Styles?.SelectedItem is not null)
-        {
-            styles.Add(Nav.Styles?.SelectedItem!);
-        }
-
-        return string.Join(";", styles);
+        return result ?? string.Empty;
     }
 
     private static readonly Dictionary<BitNavAriaCurrent, string> _AriaCurrentMap = new()
@@ -261,6 +305,8 @@ public partial class _BitNavChild<[DynamicallyAccessedMembers(DynamicallyAccesse
         {
             Nav?.UnregisterItemElement(_registeredItem, _registeredElement);
         }
+
+        Parent?._childComponents?.Remove(this);
 
         _disposed = true;
     }

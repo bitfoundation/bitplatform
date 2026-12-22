@@ -337,6 +337,14 @@ public class BitAiStrings
     /// </summary>
     public virtual string Table => "Table";
 
+    /// <summary>Label of the button under a data table cut to its MaxRows that shows every row.</summary>
+    /// <param name="count">The number of rows the table has.</param>
+    /// <returns>The label.</returns>
+    public virtual string ShowAllRows(int count) => $"Show all {count:N0} rows";
+
+    /// <summary>Label of the button under a data table showing every row that cuts it to its MaxRows again.</summary>
+    public virtual string ShowFewerRows => "Show fewer rows";
+
     /// <summary>Accessible name of the box the code of a code block scrolls in.</summary>
     /// <param name="fileName">The file name the block was given, if any.</param>
     /// <param name="language">The language of the code, if known.</param>
@@ -368,6 +376,9 @@ public class BitAiStrings
     /// <param name="date">A local date in the month.</param>
     /// <returns>The heading.</returns>
     public virtual string MonthGroup(DateTime date) => date.ToString("MMMM yyyy", CultureInfo.CurrentCulture);
+
+    /// <summary>Label of the button under a conversation list cut to its PageSize that draws the next page.</summary>
+    public virtual string ShowMoreConversations => "Show more conversations";
 
     /// <summary>Accessible name of an inline citation marker.</summary>
     /// <param name="number">The marker number, when the citation has one.</param>

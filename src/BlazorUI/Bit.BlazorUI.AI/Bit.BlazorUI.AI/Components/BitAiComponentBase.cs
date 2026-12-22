@@ -12,7 +12,8 @@
 /// </remarks>
 public abstract class BitAiComponentBase : BitComponentBase
 {
-    private BitAiRenderScheduler? _scheduler;
+    // The clock this component last asked for a render on (see BitAiFrameClock): its scope's, for its interval.
+    private BitAiFrameClock? _frameClock;
     private BitAiUiOptions? _registeredOptions;
     private BitAiRendererRegistry? _registeredRenderers;
     // What the registration gives this component, by service type: looked up once each, a miss as well as a hit.
@@ -198,8 +199,12 @@ public abstract class BitAiComponentBase : BitComponentBase
     {
         if (IsDisposing) return;
 
-        _scheduler ??= new BitAiRenderScheduler(() => InvokeAsync(StateHasChanged), Options.RenderInterval);
-        _scheduler.Request();
+        // One clock for every component of the renderer that asks with the same interval, which draws them all at once
+        // (see BitAiFrameClock). The interval is read per request, so options changed after the first one are followed.
+        var interval = Options.RenderInterval;
+        var clock = _frameClock is { } current && current.Interval == interval ? current : BitAiFrameClock.For(_serviceProvider, interval);
+        _frameClock = clock;
+        clock.Request(this);
     }
 
     /// <summary>
@@ -207,7 +212,70 @@ public abstract class BitAiComponentBase : BitComponentBase
     /// on a timer.
     /// </summary>
     /// <returns>A task that completes when the render has been requested.</returns>
-    protected Task RenderNowAsync() => _scheduler?.FlushAsync() ?? InvokeAsync(StateHasChanged);
+    protected Task RenderNowAsync()
+    {
+        _frameClock?.Remove(this);
+        return InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>
+    /// Draws, in the render batch under way, the other components the frame clock is drawing now, so the components that
+    /// asked for a render in the same interval go out in one batch rather than one each (see BitAiFrameClock). A
+    /// component that calls <see cref="RequestRender"/> calls this as its render starts - the first line of its markup.
+    /// </summary>
+    private protected void JoinFrame() => _frameClock?.JoinBatch();
+
+    // The frame clock's turn of this component: drawn on its own dispatcher - at once when the clock's tick, or the render
+    // it joined, runs there, as it does.
+    internal void DrawForFrame()
+    {
+        if (IsDisposing) return;
+
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    internal Task InvokeOnDispatcherAsync(Action action) => InvokeAsync(action);
+
+
+
+    // A view that renders only when something it draws from changed (a ShouldRender over its inputs, A1 of
+    // docs/plans/Performance) notes what it drew of this base as each render starts (NoteDrawnBase) and asks whether any
+    // of it moved since (DrawnBaseChanged): the root's classes and styles as built - which take in Class, Style,
+    // Visibility, Dir, Disabled, ForceAnimation and the view's own root parts -, its id, name and tab index, the direction,
+    // the disabled state, the options and the renderer registry in force, and the attributes splatted on it. The attributes
+    // are copied in to one dictionary on every pass (HtmlAttributes), so they are compared by their entries.
+    private DrawnBase _drawnBase;
+    private KeyValuePair<string, object>[]? _drawnAttributes;
+
+    private protected void NoteDrawnBase()
+    {
+        _drawnBase = CurrentBase();
+        _drawnAttributes = HtmlAttributes.Count == 0 ? null : [.. HtmlAttributes];
+    }
+
+    private protected bool DrawnBaseChanged() => CurrentBase() != _drawnBase || AttributesChanged();
+
+    private DrawnBase CurrentBase() => new(ClassBuilder.Value, StyleBuilder.Value, _RootId, AriaLabel, TabIndex, Dir, Disabled, Options, Renderers);
+
+    private bool AttributesChanged()
+    {
+        var drawn = _drawnAttributes;
+        var current = HtmlAttributes;
+
+        if ((drawn?.Length ?? 0) != current.Count) return true;
+        if (drawn is null) return false;
+
+        foreach (var (name, value) in drawn)
+        {
+            if (current.TryGetValue(name, out var now) is false || Equals(now, value) is false) return true;
+        }
+
+        return false;
+    }
+
+    // The options (a record) compare by value, the registry as a reference.
+    private readonly record struct DrawnBase(string? Class, string? Style, string? Id, string? AriaLabel, string? TabIndex, BitDir? Dir,
+                                             bool Disabled, BitAiUiOptions Options, object Renderers);
 
 
 
@@ -215,11 +283,8 @@ public abstract class BitAiComponentBase : BitComponentBase
     {
         if (IsDisposed || disposing is false) return;
 
-        if (_scheduler is not null)
-        {
-            await _scheduler.DisposeAsync();
-            _scheduler = null;
-        }
+        _frameClock?.Remove(this);
+        _frameClock = null;
 
         await base.DisposeAsync(disposing);
     }

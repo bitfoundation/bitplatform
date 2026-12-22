@@ -2,18 +2,18 @@
 @inherits BitComponentBase
 
 @{
-    var icon = BitIconInfo.From(Icon, IconName);
+    var iconCss = BitIconInfo.GetCss(Icon, IconName);
 
     @* The glyph that closes the tag rather than opening it: the chevron of a chip that drops a menu, the
        arrow of one that leads somewhere, the count of what it stands for. It sits after the label and
        before the dismiss button, and it mirrors with the rest of the row when the tag is reversed. *@
-    var secondaryIcon = BitIconInfo.From(SecondaryIcon, SecondaryIconName);
+    var secondaryIconCss = BitIconInfo.GetCss(SecondaryIcon, SecondaryIconName);
 
     @* The checkmark of a selected tag, which is what makes a filter chip readable as picked rather than
        as merely a different color - a state carried by color alone is one a reader cannot see. *@
-    var selectedIcon = Selected && HideSelectedIcon is false
-                     ? BitIconInfo.From(SelectedIcon, SelectedIconName ?? "Accept")
-                     : null;
+    var selectedIconCss = Selected && HideSelectedIcon is false
+                        ? BitIconInfo.GetCss(SelectedIcon, SelectedIconName ?? "Accept")
+                        : null;
 
     var hasLabel = Text.HasValue() || SecondaryText.HasValue();
 
@@ -103,9 +103,9 @@
 
     RenderFragment content =
         @<text>
-            @if (selectedIcon is not null)
+            @if (selectedIconCss is not null)
             {
-                <i aria-hidden="true" style="@Styles?.SelectedIcon" class="bit-tag-sic @selectedIcon.GetCssClasses() @Classes?.SelectedIcon" />
+                <i aria-hidden="true" style="@Styles?.SelectedIcon" class="bit-tag-sic @selectedIconCss @Classes?.SelectedIcon" />
             }
 
             @if (PrefixTemplate is not null)
@@ -117,9 +117,9 @@
                 @PrefixTemplate
             }
 
-            @if (icon is not null)
+            @if (iconCss is not null)
             {
-                <i aria-hidden="true" style="@Styles?.Icon" class="bit-tag-icn @icon.GetCssClasses() @Classes?.Icon" />
+                <i aria-hidden="true" style="@Styles?.Icon" class="bit-tag-icn @iconCss @Classes?.Icon" />
             }
             else if (IconUrl.HasValue())
             {
@@ -147,9 +147,9 @@
                 </span>
             }
 
-            @if (secondaryIcon is not null)
+            @if (secondaryIconCss is not null)
             {
-                <i aria-hidden="true" style="@Styles?.SecondaryIcon" class="bit-tag-sci @secondaryIcon.GetCssClasses() @Classes?.SecondaryIcon" />
+                <i aria-hidden="true" style="@Styles?.SecondaryIcon" class="bit-tag-sci @secondaryIconCss @Classes?.SecondaryIcon" />
             }
 
             @if (SuffixTemplate is not null)
@@ -231,7 +231,7 @@
                 tabindex="@tabIndex"
                 disabled="@nativeDisabled"
                 aria-disabled="@ariaDisabled"
-                aria-pressed="@(_isToggle ? Selected.ToString().ToLower() : null)"
+                aria-pressed="@(_isToggle ? (Selected ? "true" : "false") : null)"
                 aria-label="@label"
                 aria-labelledby="@controlLabelledBy"
                 aria-describedby="@describedBy">@content</button>
@@ -243,7 +243,7 @@
 
     @if (OnDismiss.HasDelegate)
     {
-        var dismissIcon = BitIconInfo.From(DismissIcon, DismissIconName ?? "Cancel");
+        var dismissIconCss = BitIconInfo.GetCss(DismissIcon, DismissIconName ?? "Cancel");
         var dismissLabel = GetDismissLabel(label);
 
         <button @ref="_dismissRef"
@@ -260,7 +260,7 @@
                 aria-disabled="@ariaDisabled"
                 aria-label="@dismissLabel"
                 aria-describedby="@rootDescribedBy">
-            <i aria-hidden="true" style="@Styles?.DismissIcon" class="bit-tag-dsi @dismissIcon?.GetCssClasses() @Classes?.DismissIcon" />
+            <i aria-hidden="true" style="@Styles?.DismissIcon" class="bit-tag-dsi @dismissIconCss @Classes?.DismissIcon" />
         </button>
     }
 

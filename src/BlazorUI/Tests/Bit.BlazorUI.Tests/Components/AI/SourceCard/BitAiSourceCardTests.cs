@@ -291,6 +291,24 @@ public class BitAiSourceCardTests : BitAiTestBase
         Assert.IsTrue(component.Find(".bit-aisrc-ttl").ClassList.Contains("cascaded-title"));
     }
 
+    // What the card reads of the source's addresses is read for each source it is handed, and kept for the same one.
+    [TestMethod]
+    public void AnotherSourceIsReadForItsOwnAddresses()
+    {
+        var component = RenderComponent<BitAiSourceCard>(p => p.Add(c => c.Source, Source()));
+
+        component.Render(p => p.Add(c => c.Source, Source("https://example.org/page") with { IconUrl = "https://example.org/favicon.ico" }));
+
+        Assert.AreEqual("example.org", component.Find(".bit-aisrc-sit").TextContent.Trim());
+        Assert.AreEqual("https://example.org/page", component.Find("a").GetAttribute("href"));
+        Assert.AreEqual("https://example.org/favicon.ico", component.Find(".bit-aisrc-fav").GetAttribute("src"));
+
+        component.Render(p => p.Add(c => c.Source, Source(null)));
+
+        Assert.IsEmpty(component.FindAll("a[href]"));
+        Assert.IsEmpty(component.FindAll(".bit-aisrc-fav"));
+    }
+
     [TestMethod]
     public void BitAiSourceCardParamsShouldHaveCorrectParamName()
     {

@@ -1746,6 +1746,29 @@ public class BitTextFieldE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task GhostText_ComesBackAfterAKeyThatReportsNothing()
+    {
+        await OpenAsync(Url);
+
+        // The field commits its value on blur alone, so nothing of the typing or the arrows is rendered.
+        var input = Input("tf-ghost-plain");
+        var overlay = Page.Locator("#tf-ghost-plain .bit-tfl-gho");
+        await input.FocusAsync();
+        await Page.Keyboard.PressAsync("Home");
+        await Expect(overlay).ToHaveTextAsync("hello world");
+
+        await input.PressSequentiallyAsync("a");
+        await Expect(overlay).ToHaveTextAsync("ahello world");
+
+        await Page.Keyboard.DownAsync("ArrowRight");
+        await Expect(overlay).ToHaveTextAsync("ahello");
+        await Page.Keyboard.UpAsync("ArrowRight");
+        await Expect(overlay).ToHaveTextAsync("ahello world");
+
+        await Expect(Text("ghost-plain-value")).ToHaveTextAsync("[hello]");
+    }
+
+    [TestMethod]
     public async Task GhostText_AClickAtTheEndAccepts_AndANonImmediateFieldStillCommits()
     {
         await OpenAsync(Url);

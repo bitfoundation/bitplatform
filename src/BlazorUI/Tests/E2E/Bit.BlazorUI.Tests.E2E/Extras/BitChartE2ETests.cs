@@ -565,6 +565,28 @@ public class BitChartE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task Zoom_WheelNotchesWithinAFrame_ZoomOnceByThemAll()
+    {
+        await OpenAsync(Route);
+
+        // Three notches dispatched in one task: the script hands .NET their sum in one call, so the chart is zoomed - and
+        // OnZoomChange raised - once, by the three steps of 15% (0.85 cubed of the span of 50).
+        await Page.Locator("#cht-zoom").ScrollIntoViewIfNeededAsync();
+        await Page.Locator("#cht-zoom .bit-cht-plot").EvaluateAsync(@"plot => {
+            const r = plot.getBoundingClientRect();
+            for (let k = 0; k < 3; k++) {
+                plot.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true, cancelable: true }));
+            }
+        }");
+
+        await Expect(Page.Locator("#zoom-count")).ToHaveTextAsync("1");
+        var (min, max) = Range(await Page.Locator("#zoom-range").InnerTextAsync());
+        Assert.AreEqual(50 * 0.85 * 0.85 * 0.85, max - min, 0.02);
+        await Page.WaitForTimeoutAsync(200);
+        await Expect(Page.Locator("#zoom-count")).ToHaveTextAsync("1");
+    }
+
+    [TestMethod]
     public async Task Zoom_DraggingAZoomedPlot_Pans()
     {
         await OpenAsync(Route);
@@ -602,14 +624,20 @@ public class BitChartE2ETests : E2ETestBase
         await Page.Mouse.MoveAsync((float)x0, (float)y);
         await Page.Mouse.DownAsync();
         await Page.Mouse.MoveAsync((float)x1, (float)(y + 20), new() { Steps = 5 });
-        await Expect(Page.Locator("#cht-zoom-drag g.bit-cht-hover rect[fill*='zoom-box']")).ToHaveCountAsync(1);
+        // The script draws the box on the rect the chart renders hidden for it, over the span the pointer has crossed.
+        var box = Page.Locator("#cht-zoom-drag g.bit-cht-hover rect.bit-cht-drg");
+        await Expect(box).ToHaveAttributeAsync("visibility", "visible");
+        StringAssert.Contains(await box.GetAttributeAsync("fill"), "zoom-box");
+        var drawn = await box.EvaluateAsync<double[]>(@"r => { const b = r.getBoundingClientRect(); return [b.left, b.width]; }");
+        Assert.AreEqual(x0, drawn[0], 2);
+        Assert.AreEqual(x1 - x0, drawn[1], 2);
         await Page.Mouse.UpAsync();
 
         await Expect(Page.Locator("#drag-range")).Not.ToHaveTextAsync("none");
         var (min, max) = Range(await Page.Locator("#drag-range").InnerTextAsync());
         Assert.AreEqual(10, min, 1);
         Assert.AreEqual(30, max, 1);
-        await Expect(Page.Locator("#cht-zoom-drag g.bit-cht-hover rect[fill*='zoom-box']")).ToHaveCountAsync(0);
+        await Expect(box).ToHaveAttributeAsync("visibility", "hidden");
     }
 
     [TestMethod]

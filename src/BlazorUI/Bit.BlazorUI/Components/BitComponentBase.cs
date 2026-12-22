@@ -3,7 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace Bit.BlazorUI;
 
-public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
+public abstract partial class BitComponentBase : ComponentBase, IHandleEvent, IAsyncDisposable
 {
     private BitDir? _dir;
     // Created the first time it is read rather than with the component: a component that is never asked for an id of
@@ -11,7 +11,8 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
     private string? _uniqueId;
     // The parameters of this class the markup set on the current pass (See BitComponentBaseParameter).
     private BitComponentBaseParameter _assignedParameters;
-    private readonly Dictionary<string, object> _htmlAttributes = [];
+    // Made with the first attribute, or the first read of HtmlAttributes: most instances are given none.
+    private Dictionary<string, object>? _htmlAttributes;
 
     private static BitComponentBaseParameter AssignedParameterOf(string name) => name switch
     {
@@ -213,15 +214,17 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
     [Parameter]
     public Dictionary<string, object> HtmlAttributes
     {
-        get => _htmlAttributes;
+        get => _htmlAttributes ??= [];
         set
         {
             // The component's own dictionary is cleared on every pass, so one handed to it is copied, never taken as it.
             if (ReferenceEquals(value, _htmlAttributes)) return;
 
-            _htmlAttributes.Clear();
+            _htmlAttributes?.Clear();
 
-            if (value is null) return;
+            if (value is null || value.Count == 0) return;
+
+            _htmlAttributes ??= new(value.Count);
 
             foreach (var attribute in value)
             {
@@ -229,6 +232,12 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
             }
         }
     }
+
+    /// <summary>
+    /// <see cref="HtmlAttributes"/> as a component's markup splats them: null while there are none, so an instance given
+    /// no attribute neither makes a dictionary for them nor walks an empty one on every render.
+    /// </summary>
+    internal Dictionary<string, object>? SplattedHtmlAttributes => _htmlAttributes is { Count: > 0 } ? _htmlAttributes : null;
 
     /// <summary>
     /// Gets or sets the unique identifier for the component's root element.
@@ -295,13 +304,15 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
 
         if (parametersDictionary is not null) return parametersDictionary;
 
-        // The component's own dictionary, filled again by every pass rather than one allocated for each of them: a pass
-        // of every component of a page comes through here. A pass that starts while another one still holds it - the
-        // earlier one awaiting a setup hook of a derived class - gets one of its own, so no two passes ever share one.
-        if (_isParametersScratchTaken is false)
+        // The dictionary the last pass on this thread was done with, filled again rather than one allocated for each pass,
+        // or kept by each instance for the rest of its life: a pass of every component of a page comes through here. While
+        // a pass holds it the thread has none to hand out, so one that starts meanwhile takes a new one, and a pass that
+        // starts while another one of the same component is still running - the earlier one awaiting a setup hook of a
+        // derived class - gets one of its own, so no two passes ever share one.
+        if (_passParameters is null)
         {
-            _isParametersScratchTaken = true;
-            parametersDictionary = _parametersScratch ??= [];
+            parametersDictionary = _passParameters = _spareParameters ?? [];
+            _spareParameters = null;
         }
         else
         {
@@ -318,15 +329,17 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
     }
 
     /// <summary>
-    /// Gives the component's own dictionary back once a pass is done with it (see <see cref="TakeParametersDictionary"/>),
-    /// emptied, so it holds on to none of the pass's values. A dictionary of a pass's own is simply left behind.
+    /// Gives the thread's dictionary back once a pass is done with it (see <see cref="TakeParametersDictionary"/>),
+    /// emptied, so it holds on to none of the pass's values. A dictionary of a pass's own, or one an app's own class
+    /// handed down, is simply left behind.
     /// </summary>
     private protected void ReleaseParametersDictionary(Dictionary<string, object?> parametersDictionary)
     {
-        if (ReferenceEquals(parametersDictionary, _parametersScratch) is false) return;
+        if (ReferenceEquals(parametersDictionary, _passParameters) is false) return;
 
+        _passParameters = null;
         parametersDictionary.Clear();
-        _isParametersScratchTaken = false;
+        _spareParameters = parametersDictionary;
     }
 
     /// <summary>
@@ -342,8 +355,11 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
     /// </remarks>
     private protected ushort SetParametersPass { get; set; }
 
-    private Dictionary<string, object?>? _parametersScratch;
-    private bool _isParametersScratchTaken;
+    // The dictionary the running pass took from the thread, null between the passes.
+    private Dictionary<string, object?>? _passParameters;
+
+    // The one dictionary a thread keeps for the passes run on it, null while one of them holds it.
+    [ThreadStatic] private static Dictionary<string, object?>? _spareParameters;
 
     // The arguments of the events Bit.BlazorUI.Events registers are filled in by System.Text.Json, through setters
     // nothing else calls, so a trimmed app would otherwise lose them and hand every handler empty fields. They are
@@ -353,7 +369,7 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
     public override Task SetParametersAsync(ParameterView parameters)
     {
         _assignedParameters = BitComponentBaseParameter.None;
-        _htmlAttributes.Clear();
+        _htmlAttributes?.Clear();
         // The dictionary is this pass's own, and removing an entry does not invalidate the enumerator of a dictionary.
         var parametersDictionary = TakeParametersDictionary(parameters);
         try
@@ -558,6 +574,76 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
         StateHasChanged();
     }
 
+
+
+    // The event handling ComponentBase.HandleEventAsync does - a render after the handler's synchronous part, and another
+    // once a handler that is still running completes - copied here so a handler can say its event changed nothing the
+    // component renders (SkipEventRender) and a component that renders where it needs to can turn the renders off
+    // (RendersAfterEvents). With neither, it is ComponentBase's own code (the same in .NET 10 and 11), which
+    // BitComponentBaseEventTests holds to what a ComponentBase does.
+    private bool _skipEventRender;
+
+    /// <summary>
+    /// Tells the event being handled that what this part of its handler did changes nothing the component renders, so the
+    /// render that follows it is skipped. The render after the synchronous part of a handler (up to its first await) and
+    /// the one after its completion are skipped apart: call it before the first await to skip the first, after the last
+    /// await to skip the second, and both times to skip both. A handler that finishes without awaiting has the first
+    /// only. Call it only when nothing the handler changed is read by the markup - not the component's, not its
+    /// <c>ChildContent</c>'s - or the change stays off the screen until the next render.
+    /// </summary>
+    private protected void SkipEventRender() => _skipEventRender = true;
+
+    /// <summary>
+    /// Whether the component renders after each event a handler of it handles, as a ComponentBase does (<see langword="true"/>,
+    /// the default). A component that calls <see cref="ComponentBase.StateHasChanged"/> wherever an event changes what it
+    /// renders overrides it with <see langword="false"/>, and then no event renders it on its own.
+    /// </summary>
+    private protected virtual bool RendersAfterEvents => true;
+
+    Task IHandleEvent.HandleEventAsync(EventCallbackWorkItem callback, object? arg)
+    {
+        // A skip asked for outside a handler (or left by one whose completion another event overtook) is no skip of this
+        // event's: the flag only says something about the part of a handler that ran since it was cleared.
+        _skipEventRender = false;
+
+        var task = callback.InvokeAsync(arg);
+        var shouldAwaitTask = task.Status != TaskStatus.RanToCompletion && task.Status != TaskStatus.Canceled;
+
+        if (TakeEventRender())
+        {
+            StateHasChanged();
+        }
+
+        return shouldAwaitTask ? RenderOnEventCompletion(task) : Task.CompletedTask;
+    }
+
+    private async Task RenderOnEventCompletion(Task task)
+    {
+        try
+        {
+            await task;
+        }
+        catch
+        {
+            if (task.IsCanceled) return;
+
+            throw;
+        }
+
+        if (TakeEventRender())
+        {
+            StateHasChanged();
+        }
+    }
+
+    // Whether the part of a handler that has just run renders the component, clearing the skip it asked for.
+    private bool TakeEventRender()
+    {
+        var render = RendersAfterEvents && _skipEventRender is false;
+        _skipEventRender = false;
+        return render;
+    }
+
     /// <summary>
     /// Adds every attribute of the given set the component does not hold yet - the HtmlAttributes parameter, the set a
     /// params object cascades - to its splatted attributes, which win over an entry of the same name however either of
@@ -568,12 +654,23 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
     {
         if (attributes is null) return;
 
-        foreach (var attribute in attributes)
+        // What an app passes is a dictionary nearly always, walked as one: through the interface every pass allocated an
+        // enumerator for it.
+        if (attributes is Dictionary<string, object> dictionary)
         {
-            if (TryFindAttribute(_htmlAttributes, attribute.Key, out _)) continue;
+            foreach (var attribute in dictionary) AddMissingHtmlAttribute(attribute);
 
-            _htmlAttributes[attribute.Key] = attribute.Value;
+            return;
         }
+
+        foreach (var attribute in attributes) AddMissingHtmlAttribute(attribute);
+    }
+
+    private void AddMissingHtmlAttribute(KeyValuePair<string, object> attribute)
+    {
+        if (TryFindAttribute(_htmlAttributes, attribute.Key, out _)) return;
+
+        (_htmlAttributes ??= [])[attribute.Key] = attribute.Value;
     }
 
     /// <summary>
@@ -646,18 +743,18 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
     {
         RegisterCssStyles();
 
-        // One registrar each for the parts every component shares, rather than one per part: every instance of every
-        // component allocated these delegates, and every build called them.
-        StyleBuilder.Register(BuildSharedStyle);
+        // The parts every component shares are asked of the component itself, at this place among the registrars: two
+        // delegates every instance of every component allocated.
+        StyleBuilder.RegisterShared(this);
 
         RegisterCssClasses();
 
-        ClassBuilder.Register(BuildSharedClasses);
+        ClassBuilder.RegisterShared(this);
 
         base.OnInitialized();
     }
 
-    private void BuildSharedStyle(BitCssParts parts)
+    internal void BuildSharedStyle(BitCssParts parts)
     {
         parts.Add(Style);
         parts.Add(Visibility switch
@@ -668,7 +765,7 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
         });
     }
 
-    private void BuildSharedClasses(BitCssParts parts)
+    internal void BuildSharedClasses(BitCssParts parts)
     {
         parts.Add(RootElementClass);
         parts.Add(Disabled, "bit-dis");
@@ -783,15 +880,15 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
     }
 
     /// <summary>
-    /// Splices two space-separated lists of tokens - the ids of an aria-owns, the keys of an aria-keyshortcuts - into
-    /// the single list the attribute holds, and null where neither has anything in it.
+    /// Splices space-separated lists of tokens - the ids of an aria-describedby or an aria-owns, the keys of an
+    /// aria-keyshortcuts - into the single list the attribute holds, in the order given and leaving out the parts with
+    /// nothing in them, and null where none has anything in it.
     /// </summary>
-    private protected static string? JoinTokenLists(string? list, string? extraList)
-    {
-        var joined = JoinClasses(list, extraList);
-
-        return joined.HasValue() ? joined : null;
-    }
+    /// <remarks>
+    /// Most inputs and every button read one on each render, so it allocates nothing but the list
+    /// (<see cref="BitStringJoin"/>).
+    /// </remarks>
+    private protected static string? JoinTokenLists(params ReadOnlySpan<string?> lists) => BitStringJoin.Join(' ', lists);
 
     /// <summary>
     /// The value of an attribute the page wrote as a plain HTML attribute rather than as a parameter of the component.
@@ -984,16 +1081,17 @@ public abstract partial class BitComponentBase : ComponentBase, IAsyncDisposable
     /// button, a tooltip on its anchor, a pane) keeps splatting <see cref="HtmlAttributes"/>, since what bubbles up
     /// to it there is an enabled control's own event.
     /// </remarks>
-    private protected Dictionary<string, object> DisabledAwareHtmlAttributes
+    private protected Dictionary<string, object>? DisabledAwareHtmlAttributes
     {
         get
         {
-            if (IsActivationDisabled is false || HtmlAttributes.Count == 0) return HtmlAttributes;
+            if (SplattedHtmlAttributes is not { } attributes) return null;
+            if (IsActivationDisabled is false) return attributes;
 
             // Read again on every render rather than cached: a component may replace a value of its own HtmlAttributes
             // in place between two renders (BitSlider's aria-label, a BitParams ancestor's attributes), which leaves
             // the dictionary and its count unchanged, and a copy kept from before would render the stale value.
-            return LeaveActivationHandlersOut(HtmlAttributes);
+            return LeaveActivationHandlersOut(attributes);
         }
     }
 

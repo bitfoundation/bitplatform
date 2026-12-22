@@ -6,7 +6,7 @@ namespace Bit.BlazorUI;
 /// The parameters for <see cref="BitBasicList{TItem}"/> component.
 /// </summary>
 /// <remarks>
-/// The item source (Items and ItemsProvider), the Loading state, the templates and the event callbacks are
+/// The item source (Items, ItemsProvider and ItemKey), the Loading state, the templates and the event callbacks are
 /// left out on purpose: they belong to a single list rather than to a group of them.
 /// <br />
 /// None of the parameters here depends on the type of the items, so the class is not generic: one instance

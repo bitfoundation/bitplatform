@@ -17,10 +17,10 @@ public class BitPanelTests : BunitTestContext
     // scrollbar took back as padding, and the one AutoToggleScroll takes on its scroller, which asks for no such
     // compensation - and that is what tells the two apart.
     private System.Collections.Generic.List<JSRuntimeInvocation> PageHolds() =>
-        Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Where(i => i.Arguments.Count == 2).ToList();
+        SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"].Where(i => i.Arguments.Count == 2).ToList();
 
     private System.Collections.Generic.List<JSRuntimeInvocation> ToggleHolds() =>
-        Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Where(i => i.Arguments.Count == 3 && i.Arguments[2] is false).ToList();
+        SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"].Where(i => i.Arguments.Count == 3 && i.Arguments[2] is false).ToList();
 
 
 
@@ -226,7 +226,7 @@ public class BitPanelTests : BunitTestContext
 
         Assert.IsTrue(com.Find(".bit-pnl-cnt").ClassList.Contains(expectedClass));
 
-        var setup = Context.JSInterop.Invocations.Last(i => i.Identifier == "BitBlazorUI.Swipes.setup");
+        var setup = SurfaceSteps.Of(Context.JSInterop).Last(i => i.Identifier == "BitBlazorUI.Swipes.setup");
         Assert.AreEqual(expectedEdge, setup.Arguments[2]);
     }
 
@@ -366,7 +366,7 @@ public class BitPanelTests : BunitTestContext
             parameters.Bind(p => p.IsOpen, isOpen, v => isOpen = v);
         });
 
-        com.Find(".bit-pnl").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        com.Find(".bit-pnl").AssertDoesNotHear("onkeydown");
 
         Assert.IsTrue(isOpen);
     }
@@ -398,7 +398,7 @@ public class BitPanelTests : BunitTestContext
         });
 
         com.Find(".bit-pnl-ovl").Click();
-        com.Find(".bit-pnl").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        com.Find(".bit-pnl").AssertDoesNotHear("onkeydown");
 
         Assert.IsTrue(isOpen);
         Assert.IsTrue(com.Find(".bit-pnl").ClassList.Contains("bit-dis"));
@@ -540,7 +540,7 @@ public class BitPanelTests : BunitTestContext
         com.WaitForAssertion(() =>
         {
             // A panel pointed at no scroller of its own names none: the script resolves that to the page.
-            var locked = Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"][^1];
+            var locked = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"][^1];
             Assert.IsNull(locked.Arguments[1]);
         });
 
@@ -548,7 +548,7 @@ public class BitPanelTests : BunitTestContext
 
         com.WaitForAssertion(() =>
         {
-            Assert.AreNotEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.unlockScroll"].Count);
+            Assert.AreNotEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.unlockScroll"].Count);
         });
     }
 
@@ -565,7 +565,7 @@ public class BitPanelTests : BunitTestContext
 
         com.WaitForAssertion(() =>
         {
-            var locked = Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"][^1];
+            var locked = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"][^1];
             Assert.AreEqual(".scroller", locked.Arguments[1]);
         });
     }
@@ -581,7 +581,7 @@ public class BitPanelTests : BunitTestContext
 
         com.Render(p => p.Add(x => x.IsOpen, true));
 
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count);
+        Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"].Count);
     }
 
     // A modeless panel leaves the page usable on purpose, so it never holds it.
@@ -594,7 +594,7 @@ public class BitPanelTests : BunitTestContext
             parameters.Add(p => p.IsOpen, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"].Count));
     }
 
     // A panel out of view carries none of the behaviours that only make sense for one the user can see.
@@ -607,7 +607,7 @@ public class BitPanelTests : BunitTestContext
             parameters.Add(p => p.IsOpen, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"].Count));
     }
 
     // AutoToggleScroll is the panel holding the scroller itself, so the hold it would else take is stood
@@ -647,7 +647,7 @@ public class BitPanelTests : BunitTestContext
         // Released by the key it was taken under, which is what hands back the scroller it was taken on.
         com.WaitForAssertion(() =>
         {
-            var released = Context.JSInterop.Invocations["BitBlazorUI.Utils.unlockScroll"];
+            var released = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.unlockScroll"];
             Assert.AreEqual(1, released.Count);
             Assert.AreEqual(ToggleHolds()[0].Arguments[0], released[0].Arguments[0]);
         });
@@ -668,13 +668,13 @@ public class BitPanelTests : BunitTestContext
 
         com.WaitForAssertion(() =>
         {
-            var forwarded = Context.JSInterop.Invocations["BitBlazorUI.Utils.forwardScroll"][^1];
+            var forwarded = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.forwardScroll"][^1];
             Assert.AreEqual(".scroller", forwarded.Arguments[2]);
         });
 
         com.Render(p => p.Add(x => x.IsOpen, false));
 
-        com.WaitForAssertion(() => Assert.AreNotEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.stopForwardScroll"].Count));
+        com.WaitForAssertion(() => Assert.AreNotEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.stopForwardScroll"].Count));
     }
 
     // One holding the page has nothing to forward, and one aimed at no scroller of its own cannot use it:
@@ -688,9 +688,9 @@ public class BitPanelTests : BunitTestContext
             parameters.Add(p => p.IsOpen, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreNotEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count));
+        com.WaitForAssertion(() => Assert.AreNotEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"].Count));
 
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.forwardScroll"].Count);
+        Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.forwardScroll"].Count);
     }
 
     // An absolutely positioned panel covers a container of the page rather than the page, so the page it
@@ -704,7 +704,7 @@ public class BitPanelTests : BunitTestContext
             parameters.Add(p => p.IsOpen, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"].Count));
     }
 
     // A scroller it was pointed at by hand is still held: that is how a contained panel holds the container
@@ -721,7 +721,7 @@ public class BitPanelTests : BunitTestContext
 
         com.WaitForAssertion(() =>
         {
-            var locked = Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"][^1];
+            var locked = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"][^1];
             Assert.AreEqual(".scroller", locked.Arguments[1]);
         });
     }
@@ -737,7 +737,7 @@ public class BitPanelTests : BunitTestContext
             parameters.Add(p => p.IsOpen, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.forwardScroll"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.forwardScroll"].Count));
     }
 
     [TestMethod]
@@ -749,7 +749,7 @@ public class BitPanelTests : BunitTestContext
             parameters.Add(p => p.IsOpen, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.forwardScroll"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.forwardScroll"].Count));
     }
 
     // A panel taken off the page while it was open would otherwise leave the page without its scrollbar.
@@ -761,12 +761,12 @@ public class BitPanelTests : BunitTestContext
             parameters.Add(p => p.IsOpen, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreNotEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count));
+        com.WaitForAssertion(() => Assert.AreNotEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"].Count));
 
         com.Instance.DisposeAsync().AsTask().GetAwaiter().GetResult();
 
-        var released = Context.JSInterop.Invocations["BitBlazorUI.Utils.unlockScroll"][^1];
-        Assert.AreEqual(Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"][^1].Arguments[0], released.Arguments[0]);
+        var released = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.unlockScroll"][^1];
+        Assert.AreEqual(SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"][^1].Arguments[0], released.Arguments[0]);
     }
 
     [TestMethod]
@@ -785,9 +785,9 @@ public class BitPanelTests : BunitTestContext
         // and the root is named to it as the anchor the press lands on.
         Assert.AreEqual("-1", com.Find(".bit-pnl").GetAttribute("tabindex"));
 
-        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.setupFocusTrap"].Count);
+        Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.setupFocusTrap"].Count);
 
-        var setup = Context.JSInterop.Invocations["BitBlazorUI.Utils.setupFocusTrap"][^1];
+        var setup = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.setupFocusTrap"][^1];
         Assert.AreEqual(com.Find(".bit-pnl-cnt").Id, setup.Arguments[0]);
         Assert.AreEqual(com.Find(".bit-pnl").Id, setup.Arguments[1]);
     }
@@ -819,26 +819,26 @@ public class BitPanelTests : BunitTestContext
 
         com.WaitForAssertion(() =>
         {
-            Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.setupFocusTrap"].Count);
-            Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"].Count);
-            Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.storeFocus"].Count);
+            Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.setupFocusTrap"].Count);
+            Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.focusFirstElement"].Count);
+            Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.storeFocus"].Count);
         });
 
         var containerId = com.Find(".bit-pnl-cnt").Id;
 
         // Stored under the container's id with the container as its scope: a focus already inside the panel is no origin.
-        CollectionAssert.AreEqual(new object?[] { containerId, containerId }, Context.JSInterop.Invocations["BitBlazorUI.Utils.storeFocus"][^1].Arguments.ToArray());
+        CollectionAssert.AreEqual(new object?[] { containerId, containerId }, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.storeFocus"][^1].Arguments.ToArray());
 
         com.Render(p => p.Add(x => x.IsOpen, false));
 
         com.WaitForAssertion(() =>
         {
-            Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.disposeFocusTrap"].Count);
-            Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.restoreFocus"].Count);
+            Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.disposeFocusTrap"].Count);
+            Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.restoreFocus"].Count);
         });
 
         // Handed back only while the focus is lost - on the body, or still inside the sliding-out container.
-        CollectionAssert.AreEqual(new object?[] { containerId, true, containerId }, Context.JSInterop.Invocations["BitBlazorUI.Utils.restoreFocus"][^1].Arguments.ToArray());
+        CollectionAssert.AreEqual(new object?[] { containerId, true, containerId }, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.restoreFocus"][^1].Arguments.ToArray());
     }
 
     [TestMethod]
@@ -852,10 +852,10 @@ public class BitPanelTests : BunitTestContext
 
         com.Render(p => p.Add(x => x.IsOpen, true));
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.focusFirstElement"].Count));
 
         // The page behind a modeless panel is meant to be reached, so the keyboard is left free to go there.
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.setupFocusTrap"].Count);
+        Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.setupFocusTrap"].Count);
     }
 
     [TestMethod]
@@ -870,9 +870,9 @@ public class BitPanelTests : BunitTestContext
 
         com.Render(p => p.Add(x => x.IsOpen, true));
 
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.setupFocusTrap"].Count);
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"].Count);
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.storeFocus"].Count);
+        Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.setupFocusTrap"].Count);
+        Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.focusFirstElement"].Count);
+        Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.storeFocus"].Count);
     }
 
     // The trap is registered against the open panel, so turning it off while the panel is open has to reach
@@ -885,11 +885,11 @@ public class BitPanelTests : BunitTestContext
             parameters.Add(p => p.IsOpen, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.setupFocusTrap"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.setupFocusTrap"].Count));
 
         com.Render(p => p.Add(x => x.NoFocusTrap, true));
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.disposeFocusTrap"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.disposeFocusTrap"].Count));
     }
 
     [TestMethod]
@@ -897,13 +897,15 @@ public class BitPanelTests : BunitTestContext
     {
         var com = RenderComponent<BitPanel>(parameters =>
         {
+            // Opened: a panel sets up what it keeps for the rest of its life as it first opens.
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Placement, BitPlacement.Bottom);
             parameters.Add(p => p.SwipeTrigger, 0.5m);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Swipes.setup"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Swipes.setup"].Count));
 
-        var arguments = Context.JSInterop.Invocations["BitBlazorUI.Swipes.setup"][^1].Arguments;
+        var arguments = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Swipes.setup"][^1].Arguments;
 
         Assert.AreEqual(0.5m, arguments[1]);
         Assert.AreEqual("bottom", arguments[2]);
@@ -912,26 +914,59 @@ public class BitPanelTests : BunitTestContext
         Assert.AreEqual((int)BitSwipeOrientation.Vertical, arguments[4]);
     }
 
+    // The start, the moves and the end of a swipe reach .NET only to be forwarded to OnSwipeStart, OnSwipeMove and
+    // OnSwipeEnd, so the script is told to report only the ones a consumer listens to (each move is a round trip on the
+    // server), and the gesture is registered again when that changes.
+    [TestMethod]
+    public void BitPanelShouldHaveTheSwipeReportOnlyTheStepsAConsumerListensTo()
+    {
+        var com = RenderComponent<BitPanel>(parameters =>
+        {
+            // Opened: a panel sets up what it keeps for the rest of its life as it first opens.
+            parameters.Add(p => p.IsOpen, true);
+            parameters.Add(p => p.Placement, BitPlacement.End);
+        });
+
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Swipes.setup"].Count));
+        Assert.AreEqual(0 /* none */, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Swipes.setup"][^1].Arguments[8]);
+
+        com.Render(p => p.Add(x => x.OnSwipeMove, (decimal _) => { }));
+
+        com.WaitForAssertion(() => Assert.AreEqual(2, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Swipes.setup"].Count));
+        Assert.AreEqual(2 /* the moves */, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Swipes.setup"][^1].Arguments[8]);
+
+        com.Render(p =>
+        {
+            p.Add(x => x.OnSwipeStart, (decimal _) => { });
+            p.Add(x => x.OnSwipeEnd, (decimal _) => { });
+        });
+
+        com.WaitForAssertion(() => Assert.AreEqual(3, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Swipes.setup"].Count));
+        Assert.AreEqual(1 | 2 | 4 /* start, moves, end */, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Swipes.setup"][^1].Arguments[8]);
+    }
+
     // Every input of the geometry the gesture was registered with is a parameter that can change at runtime.
     [TestMethod]
     public void BitPanelShouldRegisterTheSwipeGestureAgainWhenTheGeometryChanges()
     {
         var com = RenderComponent<BitPanel>(parameters =>
         {
+            // Opened: a panel sets up what it keeps for the rest of its life as it first opens.
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Placement, BitPlacement.End);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Swipes.setup"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Swipes.setup"].Count));
 
         com.Render(p => p.Add(x => x.Placement, BitPlacement.Top));
 
         com.WaitForAssertion(() =>
         {
-            Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Swipes.dispose"].Count);
-            Assert.AreEqual(2, Context.JSInterop.Invocations["BitBlazorUI.Swipes.setup"].Count);
+            Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Swipes.dispose"].Count);
+            Assert.AreEqual(2, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Swipes.setup"].Count);
         });
 
-        var arguments = Context.JSInterop.Invocations["BitBlazorUI.Swipes.setup"][^1].Arguments;
+        var arguments = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Swipes.setup"][^1].Arguments;
 
         Assert.AreEqual("top", arguments[2]);
         Assert.AreEqual((int)BitSwipeOrientation.Vertical, arguments[4]);
@@ -950,15 +985,17 @@ public class BitPanelTests : BunitTestContext
     {
         var com = RenderComponent<BitPanel>(parameters =>
         {
+            // Opened: a panel sets up what it keeps for the rest of its life as it first opens.
+            parameters.Add(p => p.IsOpen, true);
             if (trigger.HasValue)
             {
                 parameters.Add(p => p.SwipeTrigger, (decimal)trigger.Value);
             }
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Swipes.setup"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Swipes.setup"].Count));
 
-        Assert.AreEqual((decimal)expected, Context.JSInterop.Invocations["BitBlazorUI.Swipes.setup"][^1].Arguments[1]);
+        Assert.AreEqual((decimal)expected, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Swipes.setup"][^1].Arguments[1]);
     }
 
     [TestMethod]
@@ -969,7 +1006,7 @@ public class BitPanelTests : BunitTestContext
             parameters.Add(p => p.NoSwipe, true);
         });
 
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Swipes.setup"].Count);
+        Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Swipes.setup"].Count);
     }
 
     [TestMethod]
@@ -1218,7 +1255,7 @@ public class BitPanelTests : BunitTestContext
 
         com.WaitForAssertion(() =>
         {
-            var locked = Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"][^1];
+            var locked = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"][^1];
             Assert.AreEqual(2, locked.Arguments.Count);
             Assert.IsNotNull(locked.Arguments[0]);
             StringAssert.Contains(locked.Arguments[0]!.ToString(), "container");
@@ -1236,16 +1273,16 @@ public class BitPanelTests : BunitTestContext
             parameters.Add(p => p.IsOpen, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreNotEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count));
+        com.WaitForAssertion(() => Assert.AreNotEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"].Count));
 
         com.Render(p => p.Add(x => x.ScrollerSelector, ".second"));
 
         com.WaitForAssertion(() =>
         {
-            var invocations = Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"];
+            var invocations = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"];
 
             Assert.IsTrue(invocations.Any(i => Equals(i.Arguments[1], ".first")));
-            Assert.AreNotEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.unlockScroll"].Count);
+            Assert.AreNotEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.unlockScroll"].Count);
 
             var locked = invocations[^1];
             Assert.AreEqual(".second", locked.Arguments[1]);
@@ -1264,9 +1301,13 @@ public class BitPanelTests : BunitTestContext
             parameters.Add(p => p.OnTransitionEnd, (bool v) => settled.Add(v));
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.setupTransitionEnd"].Count));
+        // Listened to, the end of the transition is reported from the first render, ahead of the slide the first opening
+        // starts - and not set up again by that opening.
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.setupTransitionEnd"].Count));
 
         com.Render(p => p.Add(x => x.IsOpen, true));
+        com.WaitForAssertion(() => Assert.HasCount(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.openSurface"]));
+        Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.setupTransitionEnd"].Count);
         await com.InvokeAsync(() => com.Instance._OnTransitionEnd());
 
         com.Render(p => p.Add(x => x.IsOpen, false));
@@ -1275,13 +1316,34 @@ public class BitPanelTests : BunitTestContext
         CollectionAssert.AreEqual(new[] { true, false }, settled);
     }
 
+    // Opening takes its steps in one call to the script and closing in one, where each step was a round trip (J2 of
+    // docs/plans/Performance/03-js-interop-and-scripts.md).
+    [TestMethod]
+    public void BitPanelShouldOpenAndCloseInOneCallEach()
+    {
+        var com = RenderComponent<BitPanel>(parameters =>
+        {
+            parameters.Add(p => p.IsOpen, true);
+        });
+
+        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.openSurface"].Count));
+
+        com.Render(parameters => parameters.Add(p => p.IsOpen, false));
+
+        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.closeSurface"].Count));
+
+        string[] steps = ["storeFocus", "setupFocusTrap", "lockScroll", "focusFirstElement", "disposeFocusTrap", "unlockScroll", "restoreFocus"];
+        Assert.IsFalse(Context.JSInterop.Invocations.Any(i => steps.Contains(i.Identifier.Replace("BitBlazorUI.Utils.", ""))),
+                       "no step is a call of its own any more");
+    }
+
     // The open sequence makes round trips of its own before it calls OnToggle and OnOpen, and a short transition can
     // end in the browser while it is under way; its end is still reported after them.
     [TestMethod]
     public async Task BitPanelOnTransitionEndShouldComeAfterTheCallbacksOfTheChangeItEnds()
     {
         var log = new System.Collections.Generic.List<string>();
-        var toggleHold = Context.JSInterop.Setup<float>("BitBlazorUI.Utils.lockScroll", _ => true);
+        var toggleHold = Context.JSInterop.Setup<float>("BitBlazorUI.Utils.openSurface", _ => true);
 
         var com = RenderComponent<BitPanel>(parameters =>
         {
@@ -1292,11 +1354,10 @@ public class BitPanelTests : BunitTestContext
             parameters.Add(p => p.OnTransitionEnd, (bool v) => log.Add($"OnTransitionEnd:{v}"));
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.setupTransitionEnd"].Count));
-
-        // The open sequence is held on its round trip to toggle the page's overflow when the transition ends.
+        // The open sequence is held on its round trip - the one call that opens the panel (J2) - when the transition ends.
         com.Render(p => p.Add(x => x.IsOpen, true));
         com.WaitForAssertion(() => Assert.AreEqual(1, ToggleHolds().Count));
+        Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.setupTransitionEnd"].Count);
 
         var transitionEnd = com.InvokeAsync(() => com.Instance._OnTransitionEnd());
 
@@ -1358,15 +1419,17 @@ public class BitPanelTests : BunitTestContext
     {
         var com = RenderComponent<BitPanel>(parameters =>
         {
+            // Opened: a panel sets up what it keeps for the rest of its life as it first opens.
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Dir, BitDir.Rtl);
         });
 
         Assert.IsTrue(com.Find(".bit-pnl").ClassList.Contains("bit-rtl"));
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Swipes.setup"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Swipes.setup"].Count));
 
         // The gesture has to know the direction too, since the edge the panel slides in from is a logical one.
-        Assert.AreEqual(true, Context.JSInterop.Invocations["BitBlazorUI.Swipes.setup"][^1].Arguments[3]);
+        Assert.AreEqual(true, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Swipes.setup"][^1].Arguments[3]);
     }
 
     // A direction given explicitly is passed on as it is, so a left-to-right panel inside a right-to-left page
@@ -1376,12 +1439,14 @@ public class BitPanelTests : BunitTestContext
     {
         var com = RenderComponent<BitPanel>(parameters =>
         {
+            // Opened: a panel sets up what it keeps for the rest of its life as it first opens.
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Dir, BitDir.Ltr);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Swipes.setup"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Swipes.setup"].Count));
 
-        Assert.AreEqual(false, Context.JSInterop.Invocations["BitBlazorUI.Swipes.setup"][^1].Arguments[3]);
+        Assert.AreEqual(false, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Swipes.setup"][^1].Arguments[3]);
     }
 
     // Auto leaves the direction to the content, which only the browser resolves, so the gesture reads it off
@@ -1393,12 +1458,14 @@ public class BitPanelTests : BunitTestContext
     {
         var com = RenderComponent<BitPanel>(parameters =>
         {
+            // Opened: a panel sets up what it keeps for the rest of its life as it first opens.
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Dir, dir);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Swipes.setup"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Swipes.setup"].Count));
 
-        Assert.IsNull(Context.JSInterop.Invocations["BitBlazorUI.Swipes.setup"][^1].Arguments[3]);
+        Assert.IsNull(SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Swipes.setup"][^1].Arguments[3]);
     }
 
     // A panel given none of the header, the footer or the close button is the plain surface it has always
@@ -1743,7 +1810,7 @@ public class BitPanelTests : BunitTestContext
 
         com.WaitForAssertion(() =>
         {
-            var locked = Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"][^1];
+            var locked = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"][^1];
             Assert.AreEqual(shell, locked.Arguments[1]);
         });
     }
@@ -1763,7 +1830,7 @@ public class BitPanelTests : BunitTestContext
 
         com.WaitForAssertion(() =>
         {
-            var locked = Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"][^1];
+            var locked = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"][^1];
             Assert.AreEqual("#own-scroller", locked.Arguments[1]);
         });
     }
@@ -1785,7 +1852,7 @@ public class BitPanelTests : BunitTestContext
 
         com.WaitForAssertion(() =>
         {
-            var locked = Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"][^1];
+            var locked = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"][^1];
             Assert.AreEqual(own, locked.Arguments[1]);
         });
     }
@@ -1804,16 +1871,16 @@ public class BitPanelTests : BunitTestContext
             parameters.Add(p => p.IsOpen, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreNotEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count));
+        com.WaitForAssertion(() => Assert.AreNotEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"].Count));
 
         com.Render(p => p.Add(x => x.ScrollerElement, (ElementReference?)second));
 
         com.WaitForAssertion(() =>
         {
-            var invocations = Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"];
+            var invocations = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"];
 
             Assert.IsTrue(invocations.Any(i => Equals(i.Arguments[1], first)));
-            Assert.AreNotEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.unlockScroll"].Count);
+            Assert.AreNotEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.unlockScroll"].Count);
             Assert.AreEqual(second, invocations[^1].Arguments[1]);
         });
     }
@@ -1829,9 +1896,9 @@ public class BitPanelTests : BunitTestContext
             parameters.Add(p => p.IsOpen, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreNotEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.setupFocusTrap"].Count));
+        com.WaitForAssertion(() => Assert.AreNotEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.setupFocusTrap"].Count));
 
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.storeFocus"].Count);
+        Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.storeFocus"].Count);
     }
 
     [TestMethod]
@@ -1847,7 +1914,7 @@ public class BitPanelTests : BunitTestContext
 
         com.Render(p => p.Add(x => x.IsOpen, false));
 
-        com.WaitForAssertion(() => Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.restoreFocus"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.restoreFocus"].Count));
     }
 
     // The counterpart of OnOverlayClick for the keyboard: the place to react to a dismissal that was refused.
@@ -1918,7 +1985,7 @@ public class BitPanelTests : BunitTestContext
             parameters.Add(p => p.IsOpen, true);
         });
 
-        com.Find(".bit-pnl").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        com.Find(".bit-pnl").AssertDoesNotHear("onkeydown");
 
         Assert.AreEqual(0, escapes);
     }
@@ -2085,14 +2152,15 @@ public class BitPanelTests : BunitTestContext
 
         var com = RenderComponent<BitPanel>(parameters =>
         {
-            parameters.Add(p => p.Disabled, true);
+            parameters.Add(p => p.NoDismissOnEscape, true);
+            parameters.Add(p => p.OnEscapeKeyDown, () => { });
             parameters.Bind(p => p.IsOpen, isOpen, v => isOpen = v);
         });
 
         com.Instance._OnEscapeVerdict(true);
         com.Find(".bit-pnl").KeyDown(new KeyboardEventArgs { Key = "Escape" });
 
-        com.Render(p => p.Add(x => x.Disabled, false));
+        com.Render(p => p.Add(x => x.NoDismissOnEscape, false));
 
         com.Find(".bit-pnl").KeyDown(new KeyboardEventArgs { Key = "Escape" });
 
@@ -2102,13 +2170,13 @@ public class BitPanelTests : BunitTestContext
     [TestMethod]
     public void BitPanelShouldGuardTheEscapeOfItsRoot()
     {
-        var com = RenderComponent<BitPanel>();
+        var com = RenderComponent<BitPanel>(parameters => parameters.Add(p => p.IsOpen, true));
 
         var root = com.Find(".bit-pnl");
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.setupEscapeGuard"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.setupEscapeGuard"].Count));
 
-        var arguments = Context.JSInterop.Invocations["BitBlazorUI.Utils.setupEscapeGuard"].Single().Arguments;
+        var arguments = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.setupEscapeGuard"].Single().Arguments;
 
         Assert.AreEqual(root.Id, arguments[0]);
         // The guard answers each Escape through the panel itself, as it goes down.
@@ -2163,7 +2231,7 @@ public class BitPanelTests : BunitTestContext
     [TestMethod]
     public void BitPanelLaidOutInABoxShouldBePushedDownByTheRoomTheScrollbarGaveBack()
     {
-        Context.JSInterop.Setup<float>("BitBlazorUI.Utils.lockScroll", _ => true).SetResult(48);
+        Context.JSInterop.Setup<float>("BitBlazorUI.Utils.openSurface", _ => true).SetResult(48);
 
         var com = RenderComponent<BitPanel>(parameters =>
         {
@@ -2179,7 +2247,7 @@ public class BitPanelTests : BunitTestContext
     [TestMethod]
     public void BitPanelAnchoredToTheScreenShouldNotBePushedDownByTheScrollbar()
     {
-        Context.JSInterop.Setup<float>("BitBlazorUI.Utils.lockScroll", _ => true).SetResult(48);
+        Context.JSInterop.Setup<float>("BitBlazorUI.Utils.openSurface", _ => true).SetResult(48);
 
         var com = RenderComponent<BitPanel>(parameters =>
         {
@@ -2253,7 +2321,7 @@ public class BitPanelTests : BunitTestContext
         {
             Assert.AreEqual(1, ToggleHolds().Count);
             Assert.AreEqual(1, PageHolds().Count);
-            Assert.AreEqual(2, Context.JSInterop.Invocations["BitBlazorUI.Utils.unlockScroll"].Count);
+            Assert.AreEqual(2, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.unlockScroll"].Count);
         });
 
         // Opened with it off and turned on while open, there was nothing taken, so there is nothing to hand back:
@@ -2262,13 +2330,13 @@ public class BitPanelTests : BunitTestContext
         com.WaitForAssertion(() => Assert.AreEqual(2, PageHolds().Count));
 
         com.Render(p => p.Add(x => x.AutoToggleScroll, true));
-        com.WaitForAssertion(() => Assert.AreEqual(3, Context.JSInterop.Invocations["BitBlazorUI.Utils.unlockScroll"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(3, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.unlockScroll"].Count));
 
         com.Render(p => p.Add(x => x.IsOpen, false));
 
-        com.WaitForAssertion(() => Assert.AreNotEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.restoreFocus"].Count));
+        com.WaitForAssertion(() => Assert.AreNotEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.restoreFocus"].Count));
         Assert.AreEqual(1, ToggleHolds().Count);
-        Assert.AreEqual(3, Context.JSInterop.Invocations["BitBlazorUI.Utils.unlockScroll"].Count);
+        Assert.AreEqual(3, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.unlockScroll"].Count);
     }
 
     // Everything the panel registered on the page goes with it, under the ids it was registered with.
@@ -2288,15 +2356,15 @@ public class BitPanelTests : BunitTestContext
 
         com.Instance.DisposeAsync().AsTask().GetAwaiter().GetResult();
 
-        Assert.AreEqual(containerId, Context.JSInterop.Invocations["BitBlazorUI.Utils.disposeFocusTrap"][^1].Arguments[0]);
-        Assert.AreEqual(containerId, Context.JSInterop.Invocations["BitBlazorUI.Utils.forgetFocus"][^1].Arguments[0]);
-        Assert.AreEqual(containerId, Context.JSInterop.Invocations["BitBlazorUI.Swipes.dispose"][^1].Arguments[0]);
-        Assert.AreEqual(containerId, Context.JSInterop.Invocations["BitBlazorUI.Utils.disposeTransitionEnd"][^1].Arguments[0]);
-        Assert.AreEqual(rootId, Context.JSInterop.Invocations["BitBlazorUI.Utils.disposeEscapeGuard"][^1].Arguments[0]);
+        Assert.AreEqual(containerId, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.disposeFocusTrap"][^1].Arguments[0]);
+        Assert.AreEqual(containerId, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.forgetFocus"][^1].Arguments[0]);
+        Assert.AreEqual(containerId, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Swipes.dispose"][^1].Arguments[0]);
+        Assert.AreEqual(containerId, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.disposeTransitionEnd"][^1].Arguments[0]);
+        Assert.AreEqual(rootId, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.disposeEscapeGuard"][^1].Arguments[0]);
 
         // The overflow it took off its scroller is handed back too.
-        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.unlockScroll"].Count);
-        Assert.AreEqual(containerId, Context.JSInterop.Invocations["BitBlazorUI.Utils.unlockScroll"][^1].Arguments[0]);
+        Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.unlockScroll"].Count);
+        Assert.AreEqual(containerId, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.unlockScroll"][^1].Arguments[0]);
     }
 
     [TestMethod]
@@ -2307,7 +2375,7 @@ public class BitPanelTests : BunitTestContext
         com.Instance.DisposeAsync().AsTask().GetAwaiter().GetResult();
         com.Instance.DisposeAsync().AsTask().GetAwaiter().GetResult();
 
-        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.disposeEscapeGuard"].Count);
+        Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.disposeEscapeGuard"].Count);
     }
 
     // A native control rendered disabled writes both attributes, so :disabled and [aria-disabled="true"] each find it.
@@ -2346,6 +2414,7 @@ public class BitPanelTests : BunitTestContext
             builder.AddAttribute(3, nameof(BitPanel.Style), "margin:1px");
             builder.AddAttribute(4, nameof(BitPanel.Dir), (BitDir?)BitDir.Rtl);
             builder.AddAttribute(5, "data-test", "value");
+            builder.AddAttribute(6, nameof(BitPanel.IsOpen), true);
             builder.CloseComponent();
         });
 
@@ -2358,7 +2427,7 @@ public class BitPanelTests : BunitTestContext
         Assert.AreEqual("value", root.GetAttribute("data-test"));
 
         // The parts are named after the root, so a consumer who names the panel can find them.
-        Assert.AreEqual("the-panel", Context.JSInterop.Invocations["BitBlazorUI.Utils.setupEscapeGuard"][^1].Arguments[0]);
+        Assert.AreEqual("the-panel", SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.setupEscapeGuard"][^1].Arguments[0]);
     }
 
     [TestMethod,
@@ -2494,5 +2563,85 @@ public class BitPanelTests : BunitTestContext
         Assert.IsTrue(com.Instance.IsOpen);
         Assert.IsTrue(com.Find(".bit-pnl-cnt").ClassList.Contains("bit-pnl-opn"));
         Assert.AreEqual(0, dismissed);
+    }
+
+    // A panel sets up the end of its transition, the guard of its Escapes and its swipe as it first opens, rather than as
+    // it first renders: a closed panel is inert and hears nothing, and one that never opens needs none of the three (J2 of
+    // docs/plans/Performance/03-js-interop-and-scripts.md). The first two ride on the call that opens it.
+    [TestMethod]
+    public void BitPanelShouldSetUpNothingUntilItFirstOpens()
+    {
+        string[] setups = ["BitBlazorUI.Utils.setupTransitionEnd", "BitBlazorUI.Utils.setupEscapeGuard", "BitBlazorUI.Swipes.setup"];
+
+        var com = RenderComponent<BitPanel>(parameters =>
+        {
+            parameters.Add(p => p.Placement, BitPlacement.End);
+        });
+
+        // Not even when what the swipe would be registered with changes.
+        com.Render(p => p.Add(x => x.Placement, BitPlacement.Top));
+
+        foreach (var setup in setups)
+        {
+            Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)[setup].Count, $"{setup} was made for a closed panel.");
+        }
+
+        com.Render(p => p.Add(x => x.IsOpen, true));
+        com.WaitForAssertion(() => Assert.HasCount(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Swipes.setup"]));
+
+        var root = com.Find(".bit-pnl");
+        var open = Context.JSInterop.Invocations["BitBlazorUI.Utils.openSurface"][^1].Arguments;
+
+        Assert.IsInstanceOfType<DotNetObjectReference<BitPanel>>(open[2]);
+        Assert.AreEqual(root.QuerySelector(".bit-pnl-cnt")!.Id, open[16]);
+        Assert.AreEqual(root.Id, open[17]);
+        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.setupTransitionEnd"].Count);
+        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.setupEscapeGuard"].Count);
+        Assert.AreEqual("top", SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Swipes.setup"][^1].Arguments[2]);
+
+        // Once is enough: the next opening sets none of it up again.
+        com.Render(p => p.Add(x => x.IsOpen, false));
+        com.Render(p => p.Add(x => x.IsOpen, true));
+        com.WaitForAssertion(() => Assert.HasCount(2, Context.JSInterop.Invocations["BitBlazorUI.Utils.openSurface"]));
+
+        var reopen = Context.JSInterop.Invocations["BitBlazorUI.Utils.openSurface"][^1].Arguments;
+        Assert.IsNull(reopen[2]);
+        Assert.IsNull(reopen[16]);
+        Assert.IsNull(reopen[17]);
+        Assert.HasCount(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Swipes.setup"]);
+
+        // And from then on the swipe follows its geometry, open or closed.
+        com.Render(p => p.Add(x => x.IsOpen, false));
+        com.Render(p => p.Add(x => x.Placement, BitPlacement.Bottom));
+        com.WaitForAssertion(() => Assert.HasCount(2, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Swipes.setup"]));
+    }
+
+    [TestMethod]
+    public async Task BitPanelShouldTearDownNothingWhenItNeverOpened()
+    {
+        RenderComponent<BitPanel>();
+
+        await Context.DisposeComponentsAsync();
+
+        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.disposeTransitionEnd"].Count);
+        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.disposeEscapeGuard"].Count);
+        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Swipes.dispose"].Count);
+    }
+
+    [TestMethod]
+    public async Task BitPanelShouldTearDownWhatItSetUpWhenItOpened()
+    {
+        var com = RenderComponent<BitPanel>(parameters => parameters.Add(p => p.IsOpen, true));
+        com.WaitForAssertion(() => Assert.HasCount(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Swipes.setup"]));
+
+        var root = com.Find(".bit-pnl");
+        var containerId = root.QuerySelector(".bit-pnl-cnt")!.Id;
+        var rootId = root.Id;
+
+        await Context.DisposeComponentsAsync();
+
+        Assert.AreEqual(containerId, Context.JSInterop.Invocations["BitBlazorUI.Utils.disposeTransitionEnd"][^1].Arguments[0]);
+        Assert.AreEqual(rootId, Context.JSInterop.Invocations["BitBlazorUI.Utils.disposeEscapeGuard"][^1].Arguments[0]);
+        Assert.AreEqual(containerId, Context.JSInterop.Invocations["BitBlazorUI.Swipes.dispose"][^1].Arguments[0]);
     }
 }

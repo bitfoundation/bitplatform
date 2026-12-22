@@ -870,6 +870,23 @@ public class BitPivotTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitPivotShouldMarkThePanelOfADisabledTabBesideItsOwnClasses()
+    {
+        var component = RenderComponent<BitPivot>(parameters =>
+        {
+            parameters.Add(p => p.MountAll, true);
+            parameters.Add(p => p.Classes, new BitPivotClassStyles { Body = "all-bodies" });
+            parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.HeaderText, "A").Add(i => i.BodyClass, "own-a"));
+            parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.HeaderText, "B").Add(i => i.BodyClass, "own-b").Add(i => i.Disabled, true));
+        });
+
+        var panels = component.FindAll("[role=tabpanel]");
+
+        Assert.AreEqual("bit-pvt-cct all-bodies own-a", panels[0].GetAttribute("class"));
+        Assert.AreEqual("bit-pvt-cct disabled all-bodies own-b", panels[1].GetAttribute("class"));
+    }
+
+    [TestMethod]
     public void BitPivotShouldRenderTheHeaderStartAndHeaderEndContent()
     {
         var component = RenderComponent<BitPivot>(parameters =>
@@ -988,6 +1005,23 @@ public class BitPivotTests : BunitTestContext
         Assert.IsFalse(panels[1].HasAttribute("hidden"));
         Assert.IsTrue(panels[0].TextContent.Contains("first"));
         Assert.IsTrue(panels[1].TextContent.Contains("second"));
+    }
+
+    [TestMethod]
+    public void BitPivotKeepMountedShouldKeepWhatAPanelHoldsWithItsTabWhenATabBeforeItGoes()
+    {
+        var component = RenderComponent<BitPivotKeepMountedTest>();
+        component.FindAll("[role=tab]")[1].Click();
+        component.FindAll(".counter")[1].Click();
+        component.FindAll(".counter")[1].Click();
+        Assert.AreEqual("two:2", component.FindAll(".counter")[1].TextContent);
+
+        // The first tab's panel goes with it, and the one left is the second tab's, with its count: rendered by position, it
+        // would have been the first one's, its count with it.
+        component.Render(parameters => parameters.Add(p => p.ShowFirst, false));
+
+        Assert.AreEqual(1, component.FindAll("[role=tabpanel]").Count);
+        Assert.AreEqual("two:2", component.Find("[role=tabpanel] .counter").TextContent);
     }
 
     [TestMethod]

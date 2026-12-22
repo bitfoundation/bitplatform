@@ -27,7 +27,7 @@ public class BitInputRateLimiter<TValue>
     {
         if (debounceTime > 0)
         {
-            await _debouncer.Do(debounceTime, () => handler(value));
+            await _debouncer.Do(debounceTime, (handler, value), static s => s.handler(s.value));
         }
         else if (throttleTime > 0)
         {
@@ -46,10 +46,10 @@ public class BitInputRateLimiter<TValue>
             }
             else
             {
-                await _debouncer.Do(throttleTime, () =>
+                await _debouncer.Do(throttleTime, (limiter: this, handler, value), static s =>
                 {
-                    _lastThrottleRun = Environment.TickCount64;
-                    return handler(value);
+                    s.limiter._lastThrottleRun = Environment.TickCount64;
+                    return s.handler(s.value);
                 });
             }
         }

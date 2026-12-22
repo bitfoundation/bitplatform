@@ -8,6 +8,8 @@
         // so each of them owns its AbortController instead of sharing a single one.
         private static _abortControllers: { [key: string]: { [feature: string]: AbortController } } = {};
         private static _ghostTexts: { [key: string]: string } = {};
+        // The suggestion .NET pushed last, which is shown again once a key that hid it is over (see setupGhostText).
+        private static _pushedGhostTexts: { [key: string]: string } = {};
         // The suggestion Escape rejected, kept away until the field is typed into or a different one arrives.
         private static _rejectedGhostTexts: { [key: string]: string } = {};
         private static _maxRows: { [key: string]: number | null } = {};
@@ -371,6 +373,16 @@
                 syncScroll();
             };
 
+            // Puts back the suggestion a key press hid: a field with nothing to report of the key renders nothing for
+            // it, so no push of .NET would ever do it - after an arrow key, or a character of a field that only commits
+            // its value on blur.
+            let isKeyDown = false;
+            const restoreGhost = () => {
+                isKeyDown = false;
+                const pushed = TextField._pushedGhostTexts[id] ?? '';
+                if (pushed && !hasGhost()) TextField.setGhostText(id, pushed);
+            };
+
             // Accept the stored ghost text at the current caret position.
             const acceptGhost = () => {
                 if (inputElement.readOnly || inputElement.disabled) return;
@@ -408,7 +420,8 @@
                     }
                 }
 
-                // Clear ghost immediately after acceptance.
+                // Clear ghost immediately after acceptance, until .NET pushes one again.
+                delete TextField._pushedGhostTexts[id];
                 clearGhost();
 
                 // Both events are dispatched: the input one feeds an Immediate binding, and the change one
@@ -429,10 +442,17 @@
             inputElement.addEventListener('input', () => {
                 delete TextField._rejectedGhostTexts[id];
                 clearGhost();
+                // Text that no key press brought (a paste or a cut of the mouse, a dictation) has no keyup to wait for.
+                if (!isKeyDown) restoreGhost();
             }, { signal });
+
+            inputElement.addEventListener('keyup', restoreGhost, { signal });
+            inputElement.addEventListener('blur', restoreGhost, { signal });
 
             // Tab/Enter: accept the ghost suggestion.
             inputElement.addEventListener('keydown', e => {
+                isKeyDown = true;
+
                 // Tab and Enter belong to the input method editor while a composition session is running:
                 // they move through and commit its candidates, so the suggestion is left alone.
                 if (Utils.isComposingKey(e)) return;
@@ -457,8 +477,8 @@
                 // Escape rejects the suggestion and nothing else: the key is kept from the handlers of the
                 // component, so it neither clears what was typed (ClearOnEscape) nor closes a dialog around
                 // the field, the way an open list closes before anything around it hears the key.
-                // The suggestion stays rejected through the renders that follow (the keyup of the very press is one),
-                // which push it again for a field typed into (see setGhostText).
+                // The suggestion stays rejected through the keyup of the very press and the renders that follow, which
+                // push it again for a field typed into (see setGhostText).
                 if (e.key === 'Escape') {
                     e.stopPropagation();
                     TextField._rejectedGhostTexts[id] = TextField._ghostTexts[id];
@@ -502,6 +522,8 @@
         // A suggestion Escape rejected is not shown again by the renders that keep pushing the same one; a different
         // suggestion, or the same one after the field is typed into, is.
         public static setGhostText(id: string, ghostText: string) {
+            if (!ghostText) delete TextField._pushedGhostTexts[id];
+
             const rejected = TextField._rejectedGhostTexts[id];
             if (rejected !== undefined && rejected === (ghostText ?? '')) {
                 ghostText = '';
@@ -510,6 +532,7 @@
             }
 
             TextField._ghostTexts[id] = ghostText ?? '';
+            if (ghostText) TextField._pushedGhostTexts[id] = ghostText;
 
             const inputElement = TextField._inputElements[id];
             if (!inputElement) return;
@@ -731,6 +754,7 @@
 
             delete TextField._abortControllers[id];
             delete TextField._ghostTexts[id];
+            delete TextField._pushedGhostTexts[id];
             delete TextField._rejectedGhostTexts[id];
             delete TextField._maxRows[id];
             delete TextField._inputElements[id];

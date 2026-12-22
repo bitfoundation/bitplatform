@@ -1669,6 +1669,35 @@ public class BitMapTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitMapShouldPushTheChangesOfAClusteredSetOnce()
+    {
+        SetupSuccessfulMount();
+
+        BitMapMarker[] Markers(int from, double latitude) => [.. Enumerable.Range(from, 20).Select(i => new BitMapMarker { Id = $"m{i}", Position = new(i < 4 ? latitude : 0, i) })];
+
+        var component = RenderComponent<BitMap<BitLeafletMapProvider>>(parameters =>
+        {
+            parameters.Add(p => p.Clustering, new BitMapClustering());
+            parameters.Add(p => p.MarkerListMode, BitMapMarkerListMode.Visible);
+            parameters.Add(p => p.Markers, Markers(0, 0));
+        });
+        var pushed = Context.JSInterop.Invocations.Count(i => i.Identifier == CLUSTER_SET_MARKERS);
+
+        // Three of twenty gone, four moved and three new: the layer is handed the whole set, one time.
+        component.Render(p => p.Add(c => c.Markers, Markers(3, 5)));
+
+        var pushes = Context.JSInterop.Invocations.Where(i => i.Identifier == CLUSTER_SET_MARKERS).ToList();
+        Assert.AreEqual(pushed + 1, pushes.Count);
+        CollectionAssert.AreEqual(Enumerable.Range(3, 20).Select(i => $"m{i}").ToArray(), (string[])pushes[^1].Arguments[1]!);
+        CollectionAssert.AreEquivalent(Enumerable.Range(3, 20).Select(i => $"m{i}").ToArray(), component.Instance.MarkerIds.ToArray());
+        Assert.HasCount(20, component.FindAll(".bit-map-marker-table tbody tr"));
+
+        component.Render(p => p.Add(c => c.Markers, []));
+        Assert.IsEmpty(component.Instance.MarkerIds);
+        Assert.IsEmpty(component.FindAll(".bit-map-marker-table tbody tr"));
+    }
+
+    [TestMethod]
     public async Task BitMapShouldPushTheRemainingSetWhenAClusteredMarkerIsRemoved()
     {
         SetupSuccessfulMount();

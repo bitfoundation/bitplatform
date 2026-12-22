@@ -224,62 +224,67 @@
              aria-labelledby="@ListLabelledBy">
             @if (_hasOpened)
             {
-                var items = _list.View;
-
-                @for (var i = 0; i < items.Count; i++)
-                {
-                    var index = i;
-                    var country = items[index];
-                    var isSelected = IsSelected(country);
-                    var isActive = index == _list.ActiveIndex;
-                    var itemClass = $"bit-cnp-itm{(isSelected ? " bit-cnp-sel" : "")}{(isActive ? " bit-cnp-act" : "")}{(_list.IsLastPreferred(index) ? " bit-cnp-ilp" : "")}";
-                    <button @key="country.Iso2"
-                            id="@GetOptionId(index)"
-                            @onclick="() => HandleOnCountrySelect(country)"
-                            type="button"
-                            role="option"
-                            tabindex="-1"
-                            title="@country.Name"
-                            aria-selected="@(isSelected ? "true" : "false")"
-                            style="@Styles?.Item"
-                            class="@itemClass @Classes?.Item">
-                        @if (ItemTemplate is not null)
-                        {
-                            @ItemTemplate(country)
-                        }
-                        else
-                        {
-                            @if (NoFlags is false)
-                            {
-                                var flagUrl = GetFlagUrl(country);
-                                @if (flagUrl is not null)
-                                {
-                                    <img style="@Styles?.Flag" class="bit-cnp-flg @Classes?.Flag" src="@flagUrl" alt="" aria-hidden="true" loading="lazy" />
-                                }
-                                else
-                                {
-                                    <span style="@Styles?.Flag" class="bit-cnp-flg @Classes?.Flag" aria-hidden="true"></span>
-                                }
-                            }
-                            <span style="@Styles?.ItemName" class="bit-cnp-inm @Classes?.ItemName">@country.Name</span>
-                        }
-                    </button>
-                }
-
-                @if (items.Count == 0)
-                {
-                    <div style="@Styles?.NoResults" class="bit-cnp-nor @Classes?.NoResults">
-                        @if (NoResultsTemplate is not null)
-                        {
-                            @NoResultsTemplate
-                        }
-                        else
-                        {
-                            @(NoResultsText ?? BitStrings.Current.NoResultsFound)
-                        }
-                    </div>
-                }
+                @ListContent()
             }
         </div>
     </div>
 </div>
+
+@code {
+    // The rows of the list, or what it says when a search leaves none.
+    private RenderFragment ListFragment(ListState list) => __builder =>
+    {
+        @RowsFragment(list)
+
+        if (list.View.Count == 0)
+        {
+            <div style="@Styles?.NoResults" class="bit-cnp-nor @Classes?.NoResults">
+                @if (NoResultsTemplate is not null)
+                {
+                    @NoResultsTemplate
+                }
+                else
+                {
+                    @(NoResultsText ?? BitStrings.Current.NoResultsFound)
+                }
+            </div>
+        }
+    };
+
+    private RenderFragment RowFragment(RowState row) => __builder =>
+    {
+        var country = row.Item;
+        var itemClass = BitStringJoin.Join(' ', "bit-cnp-itm", row.Selected ? "bit-cnp-sel" : null, row.Active ? "bit-cnp-act" : null, row.LastPreferred ? "bit-cnp-ilp" : null);
+
+        <button id="@GetOptionId(row.Index)"
+                @onclick="() => HandleOnCountrySelect(country)"
+                type="button"
+                role="option"
+                tabindex="-1"
+                title="@country.Name"
+                aria-selected="@(row.Selected ? "true" : "false")"
+                style="@Styles?.Item"
+                class="@itemClass @Classes?.Item">
+            @if (ItemTemplate is not null)
+            {
+                @ItemTemplate(country)
+            }
+            else
+            {
+                @if (NoFlags is false)
+                {
+                    var flagUrl = GetFlagUrl(country);
+                    @if (flagUrl is not null)
+                    {
+                        <img style="@Styles?.Flag" class="bit-cnp-flg @Classes?.Flag" src="@flagUrl" alt="" aria-hidden="true" loading="lazy" />
+                    }
+                    else
+                    {
+                        <span style="@Styles?.Flag" class="bit-cnp-flg @Classes?.Flag" aria-hidden="true"></span>
+                    }
+                }
+                <span style="@Styles?.ItemName" class="bit-cnp-inm @Classes?.ItemName">@country.Name</span>
+            }
+        </button>
+    };
+}

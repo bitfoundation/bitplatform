@@ -93,6 +93,8 @@ public class BitPopConfirmParamsTests : BunitTestContext
 
         var instance = component.FindComponent<BitPopConfirm>().Instance;
 
+        component.Find(".bit-clo-acn").Click();
+
         Assert.IsTrue(component.Find(".bit-pcf").ClassList.Contains("cascaded-root"));
         Assert.AreEqual("Delete", component.Find(".bit-pcf-obt").TextContent.Trim());
         Assert.AreEqual("Keep", component.Find(".bit-pcf-cbt").TextContent.Trim());
@@ -110,6 +112,8 @@ public class BitPopConfirmParamsTests : BunitTestContext
         {
             builder.AddComponentParameter(3, nameof(BitPopConfirm.ConfirmText), "Remove");
         });
+
+        component.Find(".bit-clo-acn").Click();
 
         Assert.AreEqual("Remove", component.Find(".bit-pcf-obt").TextContent.Trim());
         Assert.AreEqual("Keep", component.Find(".bit-pcf-cbt").TextContent.Trim(), "the cascaded value is taken where the pop confirm sets none");

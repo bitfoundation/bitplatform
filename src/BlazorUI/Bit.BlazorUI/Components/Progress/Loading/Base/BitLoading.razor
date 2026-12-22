@@ -13,7 +13,7 @@
    element of a loader is a span, so that one written inside a paragraph, a button or a label - the
    places an inline loader goes - is still valid markup, which a prerendered div would not be: the
    HTML parser closes an open paragraph at a div and moves the rest of the sentence out of it. *@
-<span @ref="This!.RootElement" @attributes="This?.HtmlAttributes"
+<span @ref="This!.RootElement" @attributes="This?.SplattedHtmlAttributes"
      id="@This?._RootId"
      style="@This?.StyleBuilder.Value"
      class="@This?.ClassBuilder.Value"

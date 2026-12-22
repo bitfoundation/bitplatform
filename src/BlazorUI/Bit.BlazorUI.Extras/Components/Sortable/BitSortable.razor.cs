@@ -19,7 +19,7 @@ namespace Bit.BlazorUI;
 /// on Blazor Server), so nothing has to be registered for them.
 /// </remarks>
 /// <typeparam name="TItem">The type of the bound items.</typeparam>
-public partial class BitSortable<TItem> : BitComponentBase, IBitSortableZone, IHandleEvent
+public partial class BitSortable<TItem> : BitComponentBase, IBitSortableZone
 {
     private static readonly EqualityComparer<TItem> Comparer = EqualityComparer<TItem>.Default;
 
@@ -511,7 +511,7 @@ public partial class BitSortable<TItem> : BitComponentBase, IBitSortableZone, IH
     }
 
     // The component decides itself when to re-render instead of re-rendering after every handled DOM event.
-    Task IHandleEvent.HandleEventAsync(EventCallbackWorkItem callback, object? arg) => callback.InvokeAsync(arg);
+    private protected override bool RendersAfterEvents => false;
 
 
 

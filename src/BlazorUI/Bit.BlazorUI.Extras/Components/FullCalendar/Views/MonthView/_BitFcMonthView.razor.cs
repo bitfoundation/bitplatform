@@ -16,6 +16,39 @@ public partial class _BitFcMonthView
 
     private readonly string _gridId = "bit-bfc-month-grid-" + BitShortId.NewId();
 
+    // The events of every day of the grid, worked out once from the lists the calendar hands in (new ones on every change
+    // of its state), the month and the settings they are laid out by: every render of the month used to lay all the
+    // events out again, and each of its 42 cells to go through all of them for its own.
+    private static readonly List<(BitFullCalendarEvent Event, int Position, bool IsMultiDay)> NoCellEvents = [];
+    private (List<BitFullCalendarEvent> Multi, int MultiCount, List<BitFullCalendarEvent> Single, int SingleCount,
+             DateTime First, DateTime Last, DateTime Month, System.Globalization.CultureInfo Culture, int Max)? _cellEventsKey;
+    private Dictionary<DateTime, List<(BitFullCalendarEvent Event, int Position, bool IsMultiDay)>> _cellEvents = [];
+
+    private Dictionary<DateTime, List<(BitFullCalendarEvent Event, int Position, bool IsMultiDay)>> CellEventsOf(List<BitFullCalendarCell> cells)
+    {
+        if (cells.Count == 0) return [];
+
+        var culture = State.Culture;
+        (List<BitFullCalendarEvent> Multi, int MultiCount, List<BitFullCalendarEvent> Single, int SingleCount,
+         DateTime First, DateTime Last, DateTime Month, System.Globalization.CultureInfo Culture, int Max) key =
+            (MultiDayEvents, MultiDayEvents.Count, SingleDayEvents, SingleDayEvents.Count, cells[0].Date.Date, cells[^1].Date.Date,
+             BitFullCalendarHelpers.StartOfCulturalMonth(State.SelectedDate, culture), culture, State.MaxEventsPerDayCell);
+        if (_cellEventsKey is { } last
+            && ReferenceEquals(last.Multi, key.Multi) && last.MultiCount == key.MultiCount
+            && ReferenceEquals(last.Single, key.Single) && last.SingleCount == key.SingleCount
+            && last.First == key.First && last.Last == key.Last && last.Month == key.Month
+            && ReferenceEquals(last.Culture, key.Culture) && last.Max == key.Max)
+        {
+            return _cellEvents;
+        }
+
+        var positions = BitFullCalendarHelpers.CalculateMonthEventPositions(MultiDayEvents, SingleDayEvents, State.SelectedDate, culture, State.MaxEventsPerDayCell);
+        _cellEvents = BitFullCalendarHelpers.GetMonthCellEventsByDay(cells[0].Date, cells[^1].Date, [.. MultiDayEvents, .. SingleDayEvents],
+                                                                     positions, State.MaxEventsPerDayCell);
+        _cellEventsKey = key;
+        return _cellEvents;
+    }
+
     // Roving tabindex: the month grid is a single tab stop, and the arrow keys move both the
     // tabbable cell and the focus. Without it every one of the ~42 cells would sit in the tab order.
     private List<BitFullCalendarCell> _cells = [];

@@ -1,4 +1,6 @@
-﻿namespace Bit.BlazorUI;
+﻿using System.Runtime.InteropServices;
+
+namespace Bit.BlazorUI;
 
 /// <summary>
 /// BitAiDataTable renders a JSON array of objects as a table, one row per object and one column per key.
@@ -7,16 +9,32 @@
 /// The column set is the union of the keys seen, in the order they first appear. The union matters while streaming:
 /// early rows often have fewer fields than later ones, and a table built from the first row alone would drop columns
 /// as they appear. A nested object or array is shown as its JSON text, and a missing or null field as an empty cell.
+/// <br />
+/// While a table streams in, every frame hands it a new element holding everything that has arrived so far. A row whose
+/// JSON is what it was the frame before keeps its cells and is not drawn again, so a frame costs the rows it changed or
+/// added rather than the whole table.
 /// </remarks>
 public partial class BitAiDataTable : BitAiComponentBase
 {
-    private readonly List<string> _columns = [];
+    private List<string> _columns = [];
+    private List<string> _nextColumns = [];
     private readonly HashSet<string> _columnNames = new(StringComparer.Ordinal);
-    private JsonElement[] _rows = [];
-    // The value the table was last built from, and its kind as it was read then. Blazor takes a JsonElement for changed on
-    // every render of the parent, so the table is built again only when Rows is another element (see IsBuiltFrom).
-    private JsonElement _builtFrom;
-    private JsonValueKind _builtKind;
+    private string[] _headers = [];
+    private List<Row> _rows = [];
+    private List<Row> _nextRows = [];
+    // Moves whenever every row is to be drawn again: the columns, or the classes and styles of the rows, changed.
+    private int _epoch;
+    private (string?, string?, string?, string?) _rowLook;
+    private bool _showAll;
+    // The value the table was last built from: it is built again only when Rows is another element.
+    private BitAiBuiltFrom _builtFrom;
+
+
+
+    // Whether the scrolling box this view draws has been reported to the page's watch (BitAiScrollStops).
+    private BitAiScrollBoxReport _scrollBox;
+
+    [Inject] private IJSRuntime _js { get; set; } = default!;
 
 
 
@@ -38,6 +56,13 @@ public partial class BitAiDataTable : BitAiComponentBase
     /// Custom CSS classes for different parts of the data table.
     /// </summary>
     [Parameter, ResetClassBuilder] public BitAiDataTableClassStyles? Classes { get; set; }
+
+    /// <summary>
+    /// The most rows the table draws until the user asks for all of them. A table with more rows draws its first
+    /// <see cref="MaxRows"/> and a button under them that shows the rest, and cuts the table again. Null (the default), or
+    /// a value below 1, draws every row.
+    /// </summary>
+    [Parameter] public int? MaxRows { get; set; }
 
     /// <summary>
     /// The JSON array of objects to render. Anything but an array renders an empty table, and an item of the array that
@@ -68,35 +93,25 @@ public partial class BitAiDataTable : BitAiComponentBase
         parts.Add(Styles?.Root);
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        await base.OnAfterRenderAsync(firstRender);
+
+        // The table is a box its rows scroll in (data-bit-ai-scroll), which takes a tab stop while it has something to scroll.
+        await _scrollBox.ReportAsync(_js);
+    }
+
     protected override void OnParametersSet()
     {
         CascadingParameters?.UpdateParameters(this);
 
-        if (IsBuiltFrom(Rows) is false)
+        if (_builtFrom.Matches(Rows) is false) Build();
+
+        var rowLook = (Styles?.Row, Classes?.Row, Styles?.Cell, Classes?.Cell);
+        if (rowLook != _rowLook)
         {
-            _builtFrom = Rows;
-            _builtKind = Rows.ValueKind;
-            _columns.Clear();
-            _columnNames.Clear();
-
-            if (Rows.ValueKind is not JsonValueKind.Array)
-            {
-                _rows = [];
-            }
-            else
-            {
-                _rows = Rows.EnumerateArray().ToArray();
-
-                foreach (var row in _rows)
-                {
-                    if (row.ValueKind is not JsonValueKind.Object) continue;
-
-                    foreach (var property in row.EnumerateObject())
-                    {
-                        if (_columnNames.Add(property.Name)) _columns.Add(property.Name);
-                    }
-                }
-            }
+            _rowLook = rowLook;
+            _epoch++;
         }
 
         base.OnParametersSet();
@@ -104,20 +119,105 @@ public partial class BitAiDataTable : BitAiComponentBase
 
 
 
-    // Whether the table was built from this very element. JsonElement defines no equality of its own - its static
-    // DeepEquals walks the contents - so Equals falls to ValueType.Equals, which compares the two private fields of the
-    // struct, the document and the index into it, through reflection: the same element of the same document, which is
-    // what is wanted, since a document never changes once parsed. The kinds are compared first, which settles no rows at
-    // all (the default element) and rows of another kind without it. The kind of the element built from is the one read
-    // then, as its document may have been disposed of since.
-    private bool IsBuiltFrom(JsonElement rows)
+    private string _BodyId => $"{_Id}-bdy";
+
+    // How many rows are drawn: all of them, unless MaxRows cuts the table and the user has not asked for the rest.
+    private int DrawnRows => IsCut && _showAll is false ? MaxRows!.Value : _rows.Count;
+
+    // Whether the table has more rows than MaxRows lets it draw at once, which is when it has the button.
+    private bool IsCut => MaxRows is > 0 and var max && _rows.Count > max;
+
+    private void ToggleShowAll() => _showAll = _showAll is false;
+
+    private void RenderRows(RenderTreeBuilder builder)
     {
-        var kind = rows.ValueKind;
+        for (var i = 0; i < DrawnRows; i++)
+        {
+            var row = _rows[i];
 
-        if (kind != _builtKind) return false;
-        if (kind is JsonValueKind.Undefined) return true;
+            builder.OpenComponent<BitAiKeyedRegion>(0);
+            builder.AddComponentParameter(1, nameof(BitAiKeyedRegion.ChildContent), row.Content);
+            builder.AddComponentParameter(2, nameof(BitAiKeyedRegion.Epoch), _epoch);
+            builder.AddComponentParameter(3, nameof(BitAiKeyedRegion.Item), row);
+            builder.CloseComponent();
+        }
+    }
 
-        return rows.Equals(_builtFrom);
+    private void Build()
+    {
+        _builtFrom.Remember(Rows);
+
+        // A row is kept, cells and all, when its JSON is byte for byte what the row at its place was built from: the same
+        // row, as it is on every frame of a stream but the one it is being written in. Its element is swapped for the one
+        // of the new document, the old one may be disposed of.
+        var previous = _rows;
+        var rows = _nextRows;
+        rows.Clear();
+
+        if (Rows.ValueKind is JsonValueKind.Array)
+        {
+            foreach (var element in Rows.EnumerateArray())
+            {
+                var index = rows.Count;
+                var raw = JsonMarshal.GetRawUtf8Value(element);
+
+                if (index < previous.Count && previous[index].Raw.AsSpan().SequenceEqual(raw))
+                {
+                    var kept = previous[index];
+                    kept.Element = element;
+                    rows.Add(kept);
+                }
+                else
+                {
+                    rows.Add(new Row(this, raw.ToArray(), KeysOf(element), element));
+                }
+            }
+        }
+
+        _nextRows = previous;
+        _rows = rows;
+
+        var columns = _nextColumns;
+        columns.Clear();
+        _columnNames.Clear();
+        foreach (var row in rows)
+        {
+            foreach (var key in row.Keys)
+            {
+                if (_columnNames.Add(key)) columns.Add(key);
+            }
+        }
+
+        if (columns.SequenceEqual(_columns)) return;
+
+        _nextColumns = _columns;
+        _columns = columns;
+        _headers = [.. columns.Select(BitAiStructuredDataView.Humanize)];
+        _epoch++;
+
+        // The cells of a kept row are one per column it was built for.
+        foreach (var row in rows) row.Cells = null;
+    }
+
+    private static string[] KeysOf(JsonElement row)
+    {
+        if (row.ValueKind is not JsonValueKind.Object) return [];
+
+        var keys = new List<string>();
+        foreach (var property in row.EnumerateObject()) keys.Add(property.Name);
+
+        return [.. keys];
+    }
+
+    // The cells of a row, one per column, read once per row and set of columns rather than on every render.
+    private string[] CellsOf(Row row)
+    {
+        if (row.Cells is { } cells) return cells;
+
+        cells = new string[_columns.Count];
+        for (var i = 0; i < cells.Length; i++) cells[i] = Cell(row.Element, _columns[i]);
+
+        return row.Cells = cells;
     }
 
     private static string Cell(JsonElement row, string column)
@@ -133,5 +233,24 @@ public partial class BitAiDataTable : BitAiComponentBase
             // A number or a boolean as the JSON it was written as: JsonElement.ToString() spells true as "True".
             _ => value.GetRawText(),
         };
+    }
+
+
+
+    // A row as it was built: the JSON it was read from (a copy, which outlives the document), its keys, its element in
+    // the document the table was built from last, and its cells once drawn. The region it is drawn in compares it by
+    // reference, so a row kept from the frame before is not drawn again.
+    private sealed class Row(BitAiDataTable table, byte[] raw, string[] keys, JsonElement element)
+    {
+        public byte[] Raw { get; } = raw;
+
+        public string[] Keys { get; } = keys;
+
+        public JsonElement Element { get; set; } = element;
+
+        public string[]? Cells { get; set; }
+
+        // The content of the row's region, made once: it reads the cells and the classes when it is drawn.
+        public RenderFragment Content => field ??= table.RowContent(this);
     }
 }

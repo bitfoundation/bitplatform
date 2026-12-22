@@ -227,57 +227,62 @@
              aria-labelledby="@ListLabelledBy">
             @if (_hasOpened)
             {
-                var items = _list.View;
-
-                @for (var i = 0; i < items.Count; i++)
-                {
-                    var index = i;
-                    var zone = items[index];
-                    var isSelected = IsSelected(zone);
-                    var isActive = index == _list.ActiveIndex;
-                    var itemClass = $"bit-tzp-itm{(isSelected ? " bit-tzp-sel" : "")}{(isActive ? " bit-tzp-act" : "")}{(_list.IsLastPreferred(index) ? " bit-tzp-ilp" : "")}";
-                    <button @key="zone.Id"
-                            id="@GetOptionId(index)"
-                            @onclick="() => HandleOnTimeZoneSelect(zone)"
-                            type="button"
-                            role="option"
-                            tabindex="-1"
-                            title="@GetZoneText(zone)"
-                            aria-selected="@(isSelected ? "true" : "false")"
-                            style="@Styles?.Item"
-                            class="@itemClass @Classes?.Item">
-                        @if (ItemTemplate is not null)
-                        {
-                            @ItemTemplate(zone)
-                        }
-                        else
-                        {
-                            @if (NoOffset is false)
-                            {
-                                <span style="@Styles?.Offset" class="bit-tzp-ofs @Classes?.Offset">@GetOffsetText(zone)</span><span class="bit-tzp-sep">, </span>
-                            }
-                            <span style="@Styles?.ItemName" class="bit-tzp-inm @Classes?.ItemName">@zone.Name</span>@if (NoCountry is false && zone.CountryName.HasValue())
-                            {
-                                <span class="bit-tzp-sep">, </span><span style="@Styles?.ItemCountry" class="bit-tzp-icn @Classes?.ItemCountry">@zone.CountryName</span>
-                            }
-                        }
-                    </button>
-                }
-
-                @if (items.Count == 0)
-                {
-                    <div style="@Styles?.NoResults" class="bit-tzp-nor @Classes?.NoResults">
-                        @if (NoResultsTemplate is not null)
-                        {
-                            @NoResultsTemplate
-                        }
-                        else
-                        {
-                            @(NoResultsText ?? BitStrings.Current.NoResultsFound)
-                        }
-                    </div>
-                }
+                @ListContent()
             }
         </div>
     </div>
 </div>
+
+@code {
+    // The rows of the list, or what it says when a search leaves none.
+    private RenderFragment ListFragment(ListState list) => __builder =>
+    {
+        @RowsFragment(list)
+
+        if (list.View.Count == 0)
+        {
+            <div style="@Styles?.NoResults" class="bit-tzp-nor @Classes?.NoResults">
+                @if (NoResultsTemplate is not null)
+                {
+                    @NoResultsTemplate
+                }
+                else
+                {
+                    @(NoResultsText ?? BitStrings.Current.NoResultsFound)
+                }
+            </div>
+        }
+    };
+
+    private RenderFragment RowFragment(RowState row) => __builder =>
+    {
+        var zone = row.Item;
+        var itemClass = BitStringJoin.Join(' ', "bit-tzp-itm", row.Selected ? "bit-tzp-sel" : null, row.Active ? "bit-tzp-act" : null, row.LastPreferred ? "bit-tzp-ilp" : null);
+
+        <button id="@GetOptionId(row.Index)"
+                @onclick="() => HandleOnTimeZoneSelect(zone)"
+                type="button"
+                role="option"
+                tabindex="-1"
+                title="@GetZoneText(zone)"
+                aria-selected="@(row.Selected ? "true" : "false")"
+                style="@Styles?.Item"
+                class="@itemClass @Classes?.Item">
+            @if (ItemTemplate is not null)
+            {
+                @ItemTemplate(zone)
+            }
+            else
+            {
+                @if (NoOffset is false)
+                {
+                    <span style="@Styles?.Offset" class="bit-tzp-ofs @Classes?.Offset">@GetOffsetText(zone)</span><span class="bit-tzp-sep">, </span>
+                }
+                <span style="@Styles?.ItemName" class="bit-tzp-inm @Classes?.ItemName">@zone.Name</span>@if (NoCountry is false && zone.CountryName.HasValue())
+                {
+                    <span class="bit-tzp-sep">, </span><span style="@Styles?.ItemCountry" class="bit-tzp-icn @Classes?.ItemCountry">@zone.CountryName</span>
+                }
+            }
+        </button>
+    };
+}

@@ -381,6 +381,41 @@ public class BitAiTransportEndToEndTests
         Assert.IsFalse(broker.TrySubmit(new BitAiApprovalResponse("t1", "x", BitAiApprovalDecision.Approved)));
     }
 
+    [TestMethod]
+    public async Task TheSseTransportReadsEachEventFromTheBytesOfItsData()
+    {
+        // A comment and an item with no data are no events; an event's data over two lines is one JSON value, and one of
+        // more bytes than the parser reads at a time arrives whole, as do the characters of more than one byte.
+        var long1 = new string('x', 40_000) + "é€😀";
+        var body = string.Concat(
+            ": keep-alive\n\n",
+            "data:\n\n",
+            "event: text.delta\ndata: {\"type\":\"text.delta\",\n",
+            "data: \"delta\":\"Héllo \"}\n\n",
+            $"data: {BitAiWireSerializer.Serialize(new BitAiTextDeltaEvent(long1))}\n\n",
+            $"data: {BitAiWireSerializer.Serialize(new BitAiMessageCompletedEvent())}\n\n");
+
+        var transport = new BitAiSseTransport(new HttpClient(new EventStreamHandler(body)) { BaseAddress = new Uri("http://localhost/") });
+
+        var events = new List<BitAiEvent>();
+        await foreach (var evt in transport.StreamAsync(new BitAiRequest([]))) events.Add(evt);
+
+        Assert.HasCount(3, events);
+        Assert.AreEqual("Héllo ", ((BitAiTextDeltaEvent)events[0]).Delta);
+        Assert.AreEqual(long1, ((BitAiTextDeltaEvent)events[1]).Delta);
+        Assert.IsExactInstanceOfType<BitAiMessageCompletedEvent>(events[2]);
+    }
+
+    private sealed class EventStreamHandler(string body) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var content = new StringContent(body, Encoding.UTF8);
+            content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(BitAiSseTransport.EventStreamContentType);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
+        }
+    }
+
     internal static async Task AssertHeldCallIsDecided(IBitAiTransport transport)
     {
         await using var session = new BitAiChatSession(transport, null, Options);

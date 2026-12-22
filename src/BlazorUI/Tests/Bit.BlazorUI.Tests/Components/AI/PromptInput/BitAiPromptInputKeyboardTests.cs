@@ -320,6 +320,8 @@ public class BitAiPromptInputKeyboardTests : BitAiTestBase
     [TestMethod]
     public void ADraftIsRestoredSavedAndCleared()
     {
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
+        Context.Services.AddSingleton<System.TimeProvider>(clock);
         Context.JSInterop.Setup<string?>("BitBlazorUI.AiPromptInput.readDraft", _ => true).SetResult("saved text");
         var value = string.Empty;
 
@@ -331,6 +333,11 @@ public class BitAiPromptInputKeyboardTests : BitAiTestBase
         Assert.AreEqual("conversation-1", Context.JSInterop.VerifyInvoke("BitBlazorUI.AiPromptInput.readDraft").Arguments[0]);
 
         composer.Find("textarea").Input("saved text and more");
+
+        // Written once the interval of the keystroke is over, not as it is typed.
+        Context.JSInterop.VerifyNotInvoke("BitBlazorUI.AiPromptInput.writeDraft");
+        clock.Advance(System.TimeSpan.FromMilliseconds(500));
+        composer.WaitForAssertion(() => Context.JSInterop.VerifyInvoke("BitBlazorUI.AiPromptInput.writeDraft"));
         var saved = Context.JSInterop.VerifyInvoke("BitBlazorUI.AiPromptInput.writeDraft");
         Assert.AreEqual("conversation-1", saved.Arguments[0]);
         Assert.AreEqual("saved text and more", saved.Arguments[1]);
@@ -351,6 +358,7 @@ public class BitAiPromptInputKeyboardTests : BitAiTestBase
         Context.JSInterop.VerifyInvoke("BitBlazorUI.AiPromptInput.unregisterPaste");
         Context.JSInterop.VerifyInvoke("BitBlazorUI.AiPromptInput.unregisterDrop");
         Context.JSInterop.VerifyInvoke("BitBlazorUI.AiPromptInput.unregisterSubmitKey");
+        Context.JSInterop.VerifyInvoke("BitBlazorUI.AiPromptInput.unregisterAutoResize");
     }
 }
 

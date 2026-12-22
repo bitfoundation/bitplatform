@@ -10,6 +10,9 @@
     var visibleHours = State.VisibleHours.ToArray();
     var slotMinutes = State.SlotMinutes;
     var slotHeightPercent = 100.0 / slotMinutes.Length;
+    // The same for every column and hour, so written once per render rather than twice per slot.
+    var slotTops = SlotTops(slotMinutes.Length);
+    var slotHeight = slotHeightPercent.ToString("F4", inv);
     var weekNumber = BitFullCalendarHelpers.GetWeekNumberForRow(weekStart, State.Culture, State.FirstDayOfWeekOverride);
     // The rendered columns are what the roving tabindex walks and what decides which column can own
     // the grid's single tab stop, so they are captured for the key handler.
@@ -80,10 +83,10 @@
         <div class="bit-bfc-week-body">
             <_BitFcTimeColumn />
             @* A press that is released outside a slot has to end the range selection too, or the
-               highlight would stay latched to the pointer. *@
+               highlight would stay latched to the pointer. Heard only while a range is being picked. *@
             <div class="bit-bfc-timegrid-days" style="--bit-bfc-visible-hours:@(visibleHours.Length);"
-                 @onmouseleave="CancelRangeSelection"
-                 @onmouseup="CancelRangeSelection">
+                 @onmouseleave="RangeSelectionCancel"
+                 @onmouseup="RangeSelectionCancel">
                 @for (var wi = 0; wi < weekDays.Length; wi++)
                 {
                     var dayIndex = wi;
@@ -113,26 +116,27 @@
                                 {
                                     var slotIndex = si;
                                     var minute = slotMinutes[si];
-                                    var topPercent = (slotIndex * slotHeightPercent).ToString("F4", inv);
-                                    var heightPercent = slotHeightPercent.ToString("F4", inv);
+                                    var handlers = SlotHandlersOf(dayIndex, d, hour, minute);
                                     @* A column outside the allowed date window accepts nothing, so its
                                        slots also leave the tab order and the accessibility tree
-                                       instead of announcing an add affordance that does nothing. *@
+                                       instead of announcing an add affordance that does nothing. The pointer entering a slot
+                                       is heard only while a range is being picked: a pass over the grid rendered the
+                                       whole view for every slot it crossed, to change nothing. *@
                                     <div class="@(slotIndex == 0 ? "bit-bfc-hour-slot" : "bit-bfc-hour-row-half") bit-bfc-droppable @GetWeekDropClass(d, hour, minute) @OffHoursClass(d, hour, minute) @(IsSlotSelected(dayIndex, hour, minute) ? "bit-bfc-slot-selected" : null)"
                                          id="@SlotElementId(dayIndex, hour, minute)"
-                                         style="top:@(topPercent)%;height:@(heightPercent)%;bottom:auto;"
+                                         style="top:@(slotTops[slotIndex])%;height:@(slotHeight)%;bottom:auto;"
                                          role="@(isOutOfRange ? null : _slotRole)"
                                          data-bit-bfc-roving tabindex="@SlotTabIndex(dayIndex, hour, minute)"
                                          aria-label="@(isOutOfRange ? null : HourSlotAriaLabel(d, hour, minute))"
-                                         @ondragenter="() => OnDragEnterSlot(d, hour, minute)"
+                                         @ondragenter="handlers.DragEnter"
                                          @ondragover:preventDefault="true"
-                                         @ondrop="() => OnDrop(d, hour, minute)"
-                                         @onmousedown="() => OnSlotMouseDown(dayIndex, hour, minute)"
-                                         @onmouseenter="() => OnSlotMouseEnter(dayIndex, hour, minute)"
-                                         @onmouseup="() => OnSlotMouseUpAsync(dayIndex, d, hour, minute)"
+                                         @ondrop="handlers.Drop"
+                                         @onmousedown="handlers.MouseDown"
+                                         @onmouseenter="MouseEnterOf(handlers)"
+                                         @onmouseup="handlers.MouseUp"
                                          @onmouseup:stopPropagation="true"
-                                         @onclick="() => OnHourClickAsync(d, hour, minute)"
-                                         @onkeydown="e => OnHourKeyDownAsync(e, dayIndex, d, hour, minute)"></div>
+                                         @onclick="handlers.Click"
+                                         @onkeydown="handlers.KeyDown"></div>
                                 }
                                 @if (State.CanAdd && !isOutOfRange)
                                 {

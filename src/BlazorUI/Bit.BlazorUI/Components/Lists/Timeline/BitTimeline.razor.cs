@@ -9,6 +9,10 @@ namespace Bit.BlazorUI;
 public partial class BitTimeline<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TItem> : BitComponentBase where TItem : class
 {
     private List<TItem> _items = [];
+    // What the items draw of the timeline itself, as of the last parameter pass that changed it, and the version each change
+    // takes (see _BitTimelineItem.ShouldRender).
+    private (ItemParts Classes, ItemParts Styles) _itemsRenderInputs;
+    private int _itemsRenderVersion;
     private IEnumerable<TItem> _oldItems = default!;
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
@@ -291,11 +295,39 @@ public partial class BitTimeline<[DynamicallyAccessedMembers(DynamicallyAccessed
             }
         }
 
+        UpdateItemsRenderVersion();
+
         // Options render their items themselves and Blazor skips re-rendering them when only the
         // timeline's own parameters (Styles, Disabled, ...) change, so push a re-render to each one.
         RefreshOptions();
 
         return base.OnParametersSetAsync();
+    }
+
+    internal int ItemsRenderVersion => _itemsRenderVersion;
+
+    // Takes a new version when something the items draw of the timeline itself has changed: the class and style parts, by
+    // value, since they can be changed in place. What an item draws of its own it compares itself
+    // (_BitTimelineItem.ShouldRender), its disabled and clickable states, which the timeline has a part in, included.
+    private void UpdateItemsRenderVersion()
+    {
+        var inputs = (ItemParts.From(Classes), ItemParts.From(Styles));
+
+        if (inputs == _itemsRenderInputs) return;
+
+        _itemsRenderInputs = inputs;
+        _itemsRenderVersion++;
+    }
+
+    // The class or style parts an item renders with, by value.
+    private readonly record struct ItemParts(string? Item, string? PrimaryContent, string? PrimaryText,
+                                             string? SecondaryContent, string? SecondaryText, string? Divider,
+                                             string? Dot, string? Icon)
+    {
+        public static ItemParts From(BitTimelineClassStyles? parts) => parts is null
+            ? default
+            : new(parts.Item, parts.PrimaryContent, parts.PrimaryText, parts.SecondaryContent, parts.SecondaryText,
+                  parts.Divider, parts.Dot, parts.Icon);
     }
 
     private void RefreshOptions()
@@ -310,11 +342,8 @@ public partial class BitTimeline<[DynamicallyAccessedMembers(DynamicallyAccessed
     }
 
     // Honors the item's own Key when provided (stable identity across reordering) and otherwise falls
-    // back to a per-component, position-based key so that duplicate/equal items cannot collide.
-    private string GetItemKey(TItem item, string defaultKey)
-    {
-        return GetKey(item) ?? $"{UniqueId}-{defaultKey}";
-    }
+    // back to its position, so that duplicate/equal items cannot collide - a number, which is never the Key of another.
+    private object GetItemKey(TItem item, int index) => GetKey(item) ?? (object)index;
 
     private string? GetKey(TItem? item)
     {
@@ -337,7 +366,7 @@ public partial class BitTimeline<[DynamicallyAccessedMembers(DynamicallyAccessed
             return NameSelectors.Key.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Key.Name);
+        return NameSelectors.Key.GetValue(item);
     }
 
 
@@ -458,7 +487,7 @@ public partial class BitTimeline<[DynamicallyAccessedMembers(DynamicallyAccessed
             return NameSelectors.OnClick.Selector!(item) is not null;
         }
 
-        return item.GetValueFromProperty<Action<TItem>?>(NameSelectors.OnClick.Name) is not null;
+        return NameSelectors.OnClick.GetValue(item) is not null;
     }
 
     internal async Task HandleOnItemClick(TItem item)
@@ -487,7 +516,7 @@ public partial class BitTimeline<[DynamicallyAccessedMembers(DynamicallyAccessed
             }
             else
             {
-                item.GetValueFromProperty<Action<TItem>?>(NameSelectors.OnClick.Name)?.Invoke(item);
+                NameSelectors.OnClick.GetValue(item)?.Invoke(item);
             }
         }
     }
@@ -513,10 +542,10 @@ public partial class BitTimeline<[DynamicallyAccessedMembers(DynamicallyAccessed
             return NameSelectors.AriaLabel.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.AriaLabel.Name);
+        return NameSelectors.AriaLabel.GetValue(item);
     }
 
-    private string? GetClass(TItem? item)
+    internal string? GetClass(TItem? item)
     {
         if (item is null) return null;
 
@@ -537,7 +566,7 @@ public partial class BitTimeline<[DynamicallyAccessedMembers(DynamicallyAccessed
             return NameSelectors.Class.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Class.Name);
+        return NameSelectors.Class.GetValue(item);
     }
 
     internal BitIconInfo? GetIcon(TItem? item)
@@ -561,7 +590,7 @@ public partial class BitTimeline<[DynamicallyAccessedMembers(DynamicallyAccessed
             return NameSelectors.Icon.Selector!(item);
         }
 
-        return item.GetValueFromProperty<BitIconInfo?>(NameSelectors.Icon.Name);
+        return NameSelectors.Icon.GetValue(item);
     }
 
     internal string? GetIconName(TItem? item)
@@ -585,7 +614,7 @@ public partial class BitTimeline<[DynamicallyAccessedMembers(DynamicallyAccessed
             return NameSelectors.IconName.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.IconName.Name);
+        return NameSelectors.IconName.GetValue(item);
     }
 
     internal bool GetIsDisabled(TItem? item)
@@ -609,7 +638,7 @@ public partial class BitTimeline<[DynamicallyAccessedMembers(DynamicallyAccessed
             return NameSelectors.IsDisabled.Selector!(item);
         }
 
-        return item.GetValueFromProperty(NameSelectors.IsDisabled.Name, false);
+        return NameSelectors.IsDisabled.GetValue(item, false);
     }
 
     // Joins the style of the item with the one of the Styles object, so an item that carries neither of
@@ -625,7 +654,7 @@ public partial class BitTimeline<[DynamicallyAccessedMembers(DynamicallyAccessed
         return $"{itemStyle};{stylesItem}";
     }
 
-    private string? GetStyle(TItem? item)
+    internal string? GetStyle(TItem? item)
     {
         if (item is null) return null;
 
@@ -646,7 +675,7 @@ public partial class BitTimeline<[DynamicallyAccessedMembers(DynamicallyAccessed
             return NameSelectors.Style.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Style.Name);
+        return NameSelectors.Style.GetValue(item);
     }
 
     internal RenderFragment<TItem>? GetPrimaryContent(TItem? item)
@@ -670,7 +699,7 @@ public partial class BitTimeline<[DynamicallyAccessedMembers(DynamicallyAccessed
             return NameSelectors.PrimaryContent.Selector!(item);
         }
 
-        return item.GetValueFromProperty<RenderFragment<TItem>?>(NameSelectors.PrimaryContent.Name);
+        return NameSelectors.PrimaryContent.GetValue(item);
     }
 
     internal RenderFragment<TItem>? GetSecondaryContent(TItem? item)
@@ -694,7 +723,7 @@ public partial class BitTimeline<[DynamicallyAccessedMembers(DynamicallyAccessed
             return NameSelectors.SecondaryContent.Selector!(item);
         }
 
-        return item.GetValueFromProperty<RenderFragment<TItem>?>(NameSelectors.SecondaryContent.Name);
+        return NameSelectors.SecondaryContent.GetValue(item);
     }
 
     internal string? GetPrimaryText(TItem? item)
@@ -718,7 +747,7 @@ public partial class BitTimeline<[DynamicallyAccessedMembers(DynamicallyAccessed
             return NameSelectors.PrimaryText.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.PrimaryText.Name);
+        return NameSelectors.PrimaryText.GetValue(item);
     }
 
     internal string? GetSecondaryText(TItem? item)
@@ -742,7 +771,7 @@ public partial class BitTimeline<[DynamicallyAccessedMembers(DynamicallyAccessed
             return NameSelectors.SecondaryText.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.SecondaryText.Name);
+        return NameSelectors.SecondaryText.GetValue(item);
     }
 
     internal bool GetHideDot(TItem? item)
@@ -768,10 +797,10 @@ public partial class BitTimeline<[DynamicallyAccessedMembers(DynamicallyAccessed
             return NameSelectors.HideDot.Selector!(item);
         }
 
-        return item.GetValueFromProperty(NameSelectors.HideDot.Name, false);
+        return NameSelectors.HideDot.GetValue(item, false);
     }
 
-    private bool GetReversed(TItem? item)
+    internal bool GetReversed(TItem? item)
     {
         if (item is null) return false;
 
@@ -794,7 +823,7 @@ public partial class BitTimeline<[DynamicallyAccessedMembers(DynamicallyAccessed
             return NameSelectors.Reversed.Selector!(item);
         }
 
-        return item.GetValueFromProperty(NameSelectors.Reversed.Name, false);
+        return NameSelectors.Reversed.GetValue(item, false);
     }
 
     internal RenderFragment<TItem>? GetDotTemplate(TItem? item)
@@ -818,7 +847,7 @@ public partial class BitTimeline<[DynamicallyAccessedMembers(DynamicallyAccessed
             return NameSelectors.DotTemplate.Selector!(item);
         }
 
-        return item.GetValueFromProperty<RenderFragment<TItem>?>(NameSelectors.DotTemplate.Name);
+        return NameSelectors.DotTemplate.GetValue(item);
     }
 
     internal RenderFragment<TItem>? GetTemplate(TItem? item)
@@ -842,7 +871,7 @@ public partial class BitTimeline<[DynamicallyAccessedMembers(DynamicallyAccessed
             return NameSelectors.Template.Selector!(item);
         }
 
-        return item.GetValueFromProperty<RenderFragment<TItem>?>(NameSelectors.Template.Name);
+        return NameSelectors.Template.GetValue(item);
     }
 
     internal string? GetTitle(TItem? item)
@@ -866,10 +895,10 @@ public partial class BitTimeline<[DynamicallyAccessedMembers(DynamicallyAccessed
             return NameSelectors.Title.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Title.Name);
+        return NameSelectors.Title.GetValue(item);
     }
 
-    private BitSize? GetSize(TItem? item)
+    internal BitSize? GetSize(TItem? item)
     {
         if (item is null) return null;
 
@@ -890,10 +919,10 @@ public partial class BitTimeline<[DynamicallyAccessedMembers(DynamicallyAccessed
             return NameSelectors.Size.Selector!(item);
         }
 
-        return item.GetValueFromProperty<BitSize?>(NameSelectors.Size.Name, null);
+        return NameSelectors.Size.GetValue(item, null);
     }
 
-    private BitColor? GetColor(TItem? item)
+    internal BitColor? GetColor(TItem? item)
     {
         if (item is null) return null;
 
@@ -914,10 +943,10 @@ public partial class BitTimeline<[DynamicallyAccessedMembers(DynamicallyAccessed
             return NameSelectors.Color.Selector!(item);
         }
 
-        return item.GetValueFromProperty<BitColor?>(NameSelectors.Color.Name, null);
+        return NameSelectors.Color.GetValue(item, null);
     }
 
-    private BitVariant? GetVariant(TItem? item)
+    internal BitVariant? GetVariant(TItem? item)
     {
         if (item is null) return null;
 
@@ -938,10 +967,10 @@ public partial class BitTimeline<[DynamicallyAccessedMembers(DynamicallyAccessed
             return NameSelectors.Variant.Selector!(item);
         }
 
-        return item.GetValueFromProperty<BitVariant?>(NameSelectors.Variant.Name, null);
+        return NameSelectors.Variant.GetValue(item, null);
     }
 
-    private BitLineStyle? GetLineStyle(TItem? item)
+    internal BitLineStyle? GetLineStyle(TItem? item)
     {
         if (item is null) return null;
 
@@ -962,6 +991,6 @@ public partial class BitTimeline<[DynamicallyAccessedMembers(DynamicallyAccessed
             return NameSelectors.LineStyle.Selector!(item);
         }
 
-        return item.GetValueFromProperty<BitLineStyle?>(NameSelectors.LineStyle.Name, null);
+        return NameSelectors.LineStyle.GetValue(item, null);
     }
 }

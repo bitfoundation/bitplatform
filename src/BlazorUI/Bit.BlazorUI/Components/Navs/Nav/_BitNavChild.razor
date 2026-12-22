@@ -266,8 +266,8 @@
                                       NewTabHint="@hint.HintText"
                                       AriaDescribedBy="@descriptionId"
                                       Title="@(title is not null ? title : text)"
-                                      Class="@($"bit-nav-ict {GetItemContainerClasses(isSelectedAncestor)}")"
-                                      Style="@($"padding-inline-start:{padding}px;{GetItemContainerStyles()}")"
+                                      Class="@($"bit-nav-ict {GetItemContainerClasses(isDisabled, isSelected, isSelectedAncestor)}")"
+                                      Style="@($"padding-inline-start:{padding}px;{GetItemContainerStyles(isSelected)}")"
                                       AriaCurrent="@(isSelected ? _AriaCurrentMap[Nav.GetAriaCurrent(Item)] : null)"
                                       TabIndex="@(isDisabled ? "-1" : (renderLink && href.HasNoValue() ? "0" : null))"
                                       Rel="@rel">
@@ -303,8 +303,8 @@
                                    aria-hidden="true" />
                             </span>
                         }
-                        <div style="@GetItemStyles()"
-                             class="bit-nav-itm @cornerBadgeClass @GetItemClasses()">
+                        <div style="@GetItemStyles(isSelected)"
+                             class="bit-nav-itm @cornerBadgeClass @GetItemClasses(isSelected)">
                             @if (template is not null)
                             {
                                 @template(Item)
@@ -375,10 +375,10 @@
     {
         <ul role="list" class="bit-nav-lst" aria-label="@groupLabel">
             <CascadingValue Value="this" IsFixed="true">
-                @foreach (var (item, idx) in childItems.Select((item, idx) => (item, idx)))
+                @for (var i = 0; i < childItems.Count; i++)
                 {
-                    var key = Nav.GetItemKey(item, $"{Key}-{idx}");
-                    <_BitNavChild @key="@key" Key="@key" Item="item" Depth="Depth + 1" />
+                    var item = childItems[i];
+                    <_BitNavChild @key="Nav.GetRenderKey(item, i)" Item="item" Depth="Depth + 1" />
                 }
             </CascadingValue>
         </ul>

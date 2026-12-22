@@ -1,5 +1,6 @@
 ﻿@typeparam TItem
 @namespace Bit.BlazorUI
+@{ NoteRendered(); }
 
 @* A single data cell. Each cell owns one stable element with an unconditional @@ref so
    keyboard navigation can move DOM focus via Blazor's FocusAsync without conditional
@@ -18,11 +19,11 @@
      data-bit-dtg-typable="@(Grid.OpensEditorByTyping(Column) ? (Column.EffectiveDataType == BitDataGridColumnDataType.Number ? "number" : "text") : null)"
      data-bit-dtg-contextmenu="@(Grid.OnCellContextMenu.HasDelegate ? "true" : null)"
      data-bit-esc="@EscapeClaim"
-     @onclick="HandleClick"
-     @ondblclick="HandleDoubleClick"
-     @oncontextmenu="HandleContextMenu"
-     @onfocusin="HandleFocusIn"
-     @onkeydown="HandleKeyDown">
+     @onclick="ClickCallback"
+     @ondblclick="DoubleClickCallback"
+     @oncontextmenu="ContextMenuCallback"
+     @onfocusin="FocusInCallback"
+     @onkeydown="KeyDownCallback">
     @ChildContent
 </div>
 
@@ -45,6 +46,39 @@
     [Parameter] public string? Title { get; set; }
 
     private ElementReference _el;
+
+    // Each handler is bound only where it has something to do (X1.2 of docs/plans/Performance/05-extras.md): a grid of
+    // rows x columns would otherwise bind five per cell, each a delegate made on every render and a handler the
+    // browser sends every event of to .NET, which then renders the cell for nothing. Left unbound, the attribute is
+    // not written at all (a default EventCallback, never a null handler, which is still bound). The callbacks are made
+    // once per cell.
+    private EventCallback<MouseEventArgs> _click, _doubleClick, _contextMenu;
+    private EventCallback<FocusEventArgs> _focusIn;
+    private EventCallback<KeyboardEventArgs> _keyDown;
+
+    // A click and a right-click only tell the app, through OnCellClick and OnCellContextMenu.
+    private EventCallback<MouseEventArgs> ClickCallback => Grid.OnCellClick.HasDelegate
+        ? (_click.HasDelegate ? _click : _click = EventCallback.Factory.Create<MouseEventArgs>(this, HandleClick))
+        : default;
+
+    private EventCallback<MouseEventArgs> ContextMenuCallback => Grid.OnCellContextMenu.HasDelegate
+        ? (_contextMenu.HasDelegate ? _contextMenu : _contextMenu = EventCallback.Factory.Create<MouseEventArgs>(this, HandleContextMenu))
+        : default;
+
+    // A double-click tells the app, and opens the cell's editor in the Cell edit mode.
+    private EventCallback<MouseEventArgs> DoubleClickCallback => Grid.OnCellDoubleClick.HasDelegate || Grid.IsCellEditMode
+        ? (_doubleClick.HasDelegate ? _doubleClick : _doubleClick = EventCallback.Factory.Create<MouseEventArgs>(this, HandleDoubleClick))
+        : default;
+
+    // The focus is followed only to navigate the cells.
+    private EventCallback<FocusEventArgs> FocusInCallback => Grid.CellNavigationActive
+        ? (_focusIn.HasDelegate ? _focusIn : _focusIn = EventCallback.Factory.Create<FocusEventArgs>(this, HandleFocusIn))
+        : default;
+
+    // The keys navigate the cells, and Escape cancels an open edit (the same rule HandleKeyDown goes by).
+    private EventCallback<KeyboardEventArgs> KeyDownCallback => Grid.CellNavigationActive || CancelsEditOnEscape
+        ? (_keyDown.HasDelegate ? _keyDown : _keyDown = EventCallback.Factory.Create<KeyboardEventArgs>(this, HandleKeyDown))
+        : default;
 
     private string? TabIndex => Grid.CellNavigationActive ? Grid.CellTabIndex(Item, ColIndex).ToString(System.Globalization.CultureInfo.InvariantCulture) : null;
     // In Cell mode only the open cell is editing; its neighbours in the same row keep navigating.

@@ -16,7 +16,16 @@ public class BitAiModelSelectorTests : BitAiTestBase
         picker.Instance.Selected?.ModelId;
 
     private static IReadOnlyList<string> OptionTexts(IRenderedComponent<BitAiModelSelector> picker) =>
-        picker.FindAll(".bit-drp-itm").Select(o => o.TextContent.Trim()).ToList();
+        Open(picker).FindAll(".bit-drp-itm").Select(o => o.TextContent.Trim()).ToList();
+
+    // The options are in the page only while the dropdown is open.
+    private static IRenderedComponent<BitAiModelSelector> Open(IRenderedComponent<BitAiModelSelector> picker)
+    {
+        var trigger = picker.Find(".bit-drp-wrp");
+        if (trigger.GetAttribute("aria-expanded") is not "true") trigger.Click();
+
+        return picker;
+    }
 
     [TestMethod]
     public void BitAiModelSelectorShouldRenderItsRootClassClassStyleAndDir()
@@ -62,7 +71,7 @@ public class BitAiModelSelectorTests : BitAiTestBase
 
         Assert.AreEqual("The fast one", picker.FindComponent<BitDropdown<BitDropdownItem<string>, string>>().Instance.Title);
         Assert.AreEqual("Model", picker.FindComponent<BitDropdown<BitDropdownItem<string>, string>>().Instance.AriaLabel);
-        Assert.AreEqual("The fast one", picker.FindAll(".bit-drp-itm").Single(o => o.TextContent.Trim() == "Alpha").GetAttribute("title"));
+        Assert.AreEqual("The fast one", Open(picker).FindAll(".bit-drp-itm").Single(o => o.TextContent.Trim() == "Alpha").GetAttribute("title"));
     }
 
     [TestMethod]
@@ -146,7 +155,7 @@ public class BitAiModelSelectorTests : BitAiTestBase
         var loose = new BitAiModel("delta", "Delta");
         var picker = RenderComponent<BitAiModelSelector>(p => p.Add(c => c.Models, [Alpha, Beta, gamma, loose]));
 
-        var groups = picker.FindAll(".bit-drp-ihd").Select(g => g.TextContent.Trim()).ToList();
+        var groups = Open(picker).FindAll(".bit-drp-ihd").Select(g => g.TextContent.Trim()).ToList();
 
         CollectionAssert.AreEqual(new[] { "A series", "B series", "acme", "Other" }, groups);
     }
@@ -156,7 +165,7 @@ public class BitAiModelSelectorTests : BitAiTestBase
     {
         var picker = RenderComponent<BitAiModelSelector>(p => p.Add(c => c.Models, [new BitAiModel("one", "One"), new BitAiModel("two", "Two")]));
 
-        Assert.IsEmpty(picker.FindAll(".bit-drp-ihd"));
+        Assert.IsEmpty(Open(picker).FindAll(".bit-drp-ihd"));
         CollectionAssert.AreEqual(new[] { "One", "Two" }, OptionTexts(picker).ToArray());
     }
 
@@ -219,13 +228,13 @@ public class BitAiModelSelectorTests : BitAiTestBase
             .Add(c => c.CascadedOptions, BitAiUiOptions.Default with { Strings = strings }));
 
         Assert.Contains("Old (deprecated)", OptionTexts(picker));
-        Assert.Contains("Other", picker.FindAll(".bit-drp-ihd").Select(g => g.TextContent.Trim()).ToList());
+        Assert.Contains("Other", Open(picker).FindAll(".bit-drp-ihd").Select(g => g.TextContent.Trim()).ToList());
 
         strings.German = true;
         picker.Render(p => p.Add(c => c.ModelId, "alpha"));
 
         Assert.Contains("Old (veraltet)", OptionTexts(picker));
-        Assert.Contains("Andere", picker.FindAll(".bit-drp-ihd").Select(g => g.TextContent.Trim()).ToList());
+        Assert.Contains("Andere", Open(picker).FindAll(".bit-drp-ihd").Select(g => g.TextContent.Trim()).ToList());
     }
 
     [TestMethod]
@@ -274,7 +283,7 @@ public class BitAiModelSelectorTests : BitAiTestBase
             .Add(c => c.ModelIdChanged, id => bound = id)
             .Add(c => c.OnModelSelected, m => selected = m));
 
-        picker.FindAll(".bit-drp-itm").Single(o => o.TextContent.Trim() == "Beta").Click();
+        Open(picker).FindAll(".bit-drp-itm").Single(o => o.TextContent.Trim() == "Beta").Click();
 
         Assert.AreEqual("beta", bound);
         Assert.AreSame(Beta, selected);

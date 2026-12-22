@@ -148,9 +148,9 @@ public sealed class BitChartAnnotationPlugin : IBitChartPlugin
                 // Two half-turn arcs make a closed ellipse without needing a primitive of its own.
                 add(new BitChartSvgPath
                 {
-                    D = $"M {BitChartSvg.N(cx - rx)} {BitChartSvg.N(cy)} " +
-                        $"A {BitChartSvg.N(rx)} {BitChartSvg.N(ry)} 0 1 0 {BitChartSvg.N(cx + rx)} {BitChartSvg.N(cy)} " +
-                        $"A {BitChartSvg.N(rx)} {BitChartSvg.N(ry)} 0 1 0 {BitChartSvg.N(cx - rx)} {BitChartSvg.N(cy)} Z",
+                    D = $"M {BitChartSvg.V(cx - rx)} {BitChartSvg.V(cy)} " +
+                        $"A {BitChartSvg.V(rx)} {BitChartSvg.V(ry)} 0 1 0 {BitChartSvg.V(cx + rx)} {BitChartSvg.V(cy)} " +
+                        $"A {BitChartSvg.V(rx)} {BitChartSvg.V(ry)} 0 1 0 {BitChartSvg.V(cx - rx)} {BitChartSvg.V(cy)} Z",
                     Fill = a.FillColor ?? BitChartColorUtil.Translucent(a.Color, 0.15),
                     Stroke = a.Color, StrokeWidth = a.LineWidth,
                     Dash = BitChartSvg.Dash(a.Dash)

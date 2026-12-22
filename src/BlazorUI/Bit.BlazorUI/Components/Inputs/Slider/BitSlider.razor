@@ -12,6 +12,7 @@
     var fillStart = _FillStart;
     var fillEnd = _FillEnd;
     var marks = _Marks;
+    var markStyles = _MarkStyles;
     @* A template labels every mark; without one only the marks that carry a label of their own are labelled,
        and a slider with none of either - or with no marks for a template to label - draws no row at all. *@
     var hasMarkLabels = marks.Count > 0 && (MarkLabelTemplate is not null || marks.Exists(m => m.Label.HasValue()));
@@ -154,10 +155,11 @@
                         <span style="@GetSegmentStyle(fillStart, fillEnd);@Styles?.Fill" class="bit-sld-fil @Classes?.Fill"></span>
                     }
 
-                    @foreach (var mark in marks)
+                    @for (var i = 0; i < marks.Count; i++)
                     {
+                        var mark = marks[i];
                         <span aria-hidden="true"
-                              style="@GetPointStyle(GetPercent(mark.Value));@mark.Style;@Styles?.Mark"
+                              style="@(markStyles[i] + Styles?.Mark)"
                               class="@GetMarkClass(mark, fillStart, fillEnd) @mark.Class @Classes?.Mark">
                         </span>
                     }
@@ -379,12 +381,13 @@
             @if (hasMarkLabels)
             {
                 <div class="bit-sld-mks">
-                    @foreach (var mark in marks)
+                    @for (var i = 0; i < marks.Count; i++)
                     {
+                        var mark = marks[i];
                         @if (MarkLabelTemplate is not null || mark.Label.HasValue())
                         {
                             <span aria-hidden="true"
-                                  style="@GetPointStyle(GetPercent(mark.Value));@mark.Style;@Styles?.MarkLabel"
+                                  style="@(markStyles[i] + Styles?.MarkLabel)"
                                   class="bit-sld-mlb @mark.Class @Classes?.MarkLabel">
                                 @if (MarkLabelTemplate is not null)
                                 {

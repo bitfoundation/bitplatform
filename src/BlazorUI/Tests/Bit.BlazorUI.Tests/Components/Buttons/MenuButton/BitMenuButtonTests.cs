@@ -99,6 +99,7 @@ public class BitMenuButtonTests : BunitTestContext
     {
         var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, new List<BitMenuButtonItem>()
             {
                 new BitMenuButtonItem()
@@ -129,6 +130,7 @@ public class BitMenuButtonTests : BunitTestContext
 
         var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, items);
             parameters.Add(p => p.OnClick, (item) => clickedItem = item);
         });
@@ -185,6 +187,8 @@ public class BitMenuButtonTests : BunitTestContext
 
         var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
+            // Open, since a closed menu leaves its items out of the markup (R3.4), and bound, so the item click closes it.
+            parameters.Bind(p => p.IsOpen, true, _ => { });
             parameters.Add(p => p.Items, items);
             parameters.Add(p => p.Sticky, isSticky);
             parameters.Add(p => p.OnClick, (item) => clickedItem = item);
@@ -360,6 +364,7 @@ public class BitMenuButtonTests : BunitTestContext
 
         var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, stickyItems);
             parameters.Add(p => p.Sticky, true);
         });
@@ -395,6 +400,7 @@ public class BitMenuButtonTests : BunitTestContext
 
         var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, separatorItems);
         });
 
@@ -418,6 +424,7 @@ public class BitMenuButtonTests : BunitTestContext
 
         var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, linkItems);
         });
 
@@ -433,6 +440,7 @@ public class BitMenuButtonTests : BunitTestContext
     {
         var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, [new() { Text = "Link item", Key = "A", Href = "https://bitplatform.dev", Target = target, Rel = rel }]);
         });
 
@@ -445,6 +453,7 @@ public class BitMenuButtonTests : BunitTestContext
         // An aria-label replaces the content, so hidden text inside the item would never be read.
         var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, [new() { Text = "Docs", AriaLabel = "Documentation", Key = "A", Href = "https://bitplatform.dev", Target = "_blank" }]);
         });
 
@@ -461,6 +470,7 @@ public class BitMenuButtonTests : BunitTestContext
 
         var reworded = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, linkItems);
             parameters.Add(p => p.NewTabHint, "(new window)");
         });
@@ -468,6 +478,7 @@ public class BitMenuButtonTests : BunitTestContext
 
         var suppressed = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, linkItems);
             parameters.Add(p => p.NoNewTabHint, true);
         });
@@ -486,6 +497,7 @@ public class BitMenuButtonTests : BunitTestContext
 
         var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, linkItems);
         });
 
@@ -669,6 +681,7 @@ public class BitMenuButtonTests : BunitTestContext
     {
         var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, new List<BitMenuButtonItem>
             {
                 new() { Text = "Group", IsHeader = true },
@@ -704,6 +717,7 @@ public class BitMenuButtonTests : BunitTestContext
     {
         var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, new List<BitMenuButtonItem>
             {
                 new() { Text = "Save", Key = "save", SecondaryText = "Ctrl+S" }
@@ -718,6 +732,7 @@ public class BitMenuButtonTests : BunitTestContext
     {
         var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, new List<BitMenuButtonItem>
             {
                 new() { Text = "Checked", Key = "a", Checkable = true, IsChecked = true },
@@ -765,6 +780,7 @@ public class BitMenuButtonTests : BunitTestContext
 
         var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, checkableItems);
             parameters.Add(p => p.CloseOnItemClick, false);
         });
@@ -902,6 +918,7 @@ public class BitMenuButtonTests : BunitTestContext
     {
         var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, new List<BitMenuButtonItem>
             {
                 new() { Text = "Disabled", Key = "d", IsDisabled = true }
@@ -920,6 +937,7 @@ public class BitMenuButtonTests : BunitTestContext
     {
         var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, new List<BitMenuButtonItem>
             {
                 new() { Key = "share", IconName = "Share", AriaLabel = "Share this page" }
@@ -1294,6 +1312,7 @@ public class BitMenuButtonTests : BunitTestContext
     {
         var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, items);
             parameters.Add(p => p.FormId, "the-form");
         });
@@ -1323,6 +1342,7 @@ public class BitMenuButtonTests : BunitTestContext
         // An empty Items is a real state: a menu whose items are taken away has to lose them.
         var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, items);
         });
 
@@ -1340,6 +1360,7 @@ public class BitMenuButtonTests : BunitTestContext
         var live = new List<BitMenuButtonItem>();
         var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, live);
         });
 
@@ -1372,6 +1393,7 @@ public class BitMenuButtonTests : BunitTestContext
     {
         var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, new List<BitMenuButtonItem>
             {
                 new() { Text = "Name", Key = "name", RadioGroup = "sort", IsChecked = true },
@@ -1412,6 +1434,7 @@ public class BitMenuButtonTests : BunitTestContext
 
         var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, radioItems);
             parameters.Add(p => p.CloseOnItemClick, false);
         });
@@ -1442,6 +1465,7 @@ public class BitMenuButtonTests : BunitTestContext
 
         var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, items);
             parameters.Add(p => p.CloseOnItemClick, false);
         });
@@ -1463,6 +1487,7 @@ public class BitMenuButtonTests : BunitTestContext
 
         var com = RenderComponent<BitMenuButton<RadioModel>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.NameSelectors, new BitMenuButtonNameSelectors<RadioModel>
             {
                 Text = { Name = nameof(RadioModel.Label) },
@@ -1782,6 +1807,7 @@ public class BitMenuButtonTests : BunitTestContext
 
         var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, stickyItems);
             parameters.Add(p => p.Sticky, true);
             parameters.Add(p => p.DefaultSelectedItem, stickyItems[1]);
@@ -1852,6 +1878,7 @@ public class BitMenuButtonTests : BunitTestContext
 
         var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, templateItems);
             parameters.Add(p => p.ItemTemplate, (RenderFragment<BitMenuButtonItem?>)(item => builder => builder.AddMarkupContent(0, $"<strong class=\"shared\">{item?.Text}</strong>")));
         });
@@ -1869,6 +1896,7 @@ public class BitMenuButtonTests : BunitTestContext
     {
         var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, new List<BitMenuButtonItem>
             {
                 new() { Text = "Styled", Key = "s", Class = "item-class", Style = "color: red;" }
@@ -1926,6 +1954,7 @@ public class BitMenuButtonTests : BunitTestContext
 
         var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, new List<BitMenuButtonItem>
             {
                 new() { Text = "Group", IsHeader = true },
@@ -1974,6 +2003,7 @@ public class BitMenuButtonTests : BunitTestContext
     {
         var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, new List<BitMenuButtonItem>
             {
                 new() { Text = "Wrap", Key = "wrap", Checkable = true },
@@ -1994,6 +2024,7 @@ public class BitMenuButtonTests : BunitTestContext
         // an icon of an external library wins over the built-in name
         var external = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, new List<BitMenuButtonItem> { new() { Text = "Wrap", Key = "wrap", Checkable = true } });
             parameters.Add(p => p.CheckIcon, BitIconInfo.Fa("solid check"));
             parameters.Add(p => p.CheckIconName, "CheckMark");
@@ -2042,6 +2073,7 @@ public class BitMenuButtonTests : BunitTestContext
 
         var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, withSubmenu);
         });
 
@@ -2146,6 +2178,7 @@ public class BitMenuButtonTests : BunitTestContext
 
         var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, new List<BitMenuButtonItem>
             {
                 new() { Text = "More", Key = "more", ChildItems = [new() { Text = "Child", Key = "child" }] }
@@ -2179,6 +2212,7 @@ public class BitMenuButtonTests : BunitTestContext
 
         var com = RenderComponent<BitMenuButton<BitMenuButtonItem>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Items, new List<BitMenuButtonItem>
             {
                 new() { Text = "More", Key = "more", ChildItems = [new() { Text = "Child", Key = "child" }] }
@@ -2214,6 +2248,7 @@ public class BitMenuButtonTests : BunitTestContext
 
         var com = RenderComponent<BitMenuButton<MenuModel>>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.NameSelectors, new BitMenuButtonNameSelectors<MenuModel>
             {
                 Text = { Name = nameof(MenuModel.Label) },

@@ -21,7 +21,7 @@
      @onclick="HandleOnClick"
      @onfocusin="HandleOnFocusIn"
      @ondragstart="HandleOnDragStart"
-     @ondragenter="HandleOnDragEnter"
+     @ondragenter="@(_IsReorderable ? EventCallback.Factory.Create<DragEventArgs>(this, HandleOnDragEnter) : default)"
      @ondragend="HandleOnDragEnd"
      @ondragover:preventDefault="_IsReorderable"
      @ondrop="HandleOnDrop"
