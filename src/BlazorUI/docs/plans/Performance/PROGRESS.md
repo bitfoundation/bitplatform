@@ -714,7 +714,7 @@ R6 - cascades:
 
 - **Maintainer decision (open question 3, for BitDropdown):** gate on reference plus count. An item or a value edited
   in place in a collection that keeps its count is re-read by `RefreshItemsAsync()`, which now covers the `Items` API
-  as well as the `ItemsProvider` one. `BreakingChanges.md` 11.3.0 has the entry; the demo's member table is updated.
+  as well as the `ItemsProvider` one. `BreakingChanges.md` 12.0.0 has the entry; the demo's member table is updated.
 - **C1 item 1:** `OnParametersSet` resets the item caches only when `ItemsInputs` changes:
   - the `Items` reference or count, and `ItemsProvider`;
   - `SearchFunction`, `NameSelectors`, `HideSelectedItems`, `ValueComparer`;
@@ -1952,7 +1952,7 @@ R6 - cascades:
   through it): the selected text was walked about eleven times per report.
 - **.NET renders for a new snapshot only.** `_OnSelectionChanged` renders and raises `OnSelectionChange` only when the
   snapshot is not `SameAs` the one it holds (every property compared; a test fails on one left out). `OnSelectionChange`
-  is raised less often - only when the snapshot changes - which `BreakingChanges.md` (11.3.0) says, and its doc and the
+  is raised less often - only when the snapshot changes - which `BreakingChanges.md` (12.0.0) says, and its doc and the
   demo's row say.
 - **A key a panel does not act on renders nothing.** Every key typed into a field of the link, image, media, table or
   find panel reached the field's keydown and the panel's, and each rendered the whole editor; now they call F1's
@@ -2089,7 +2089,7 @@ R6 - cascades:
   listeners to it on the first render, and it points at no number (`aria-activedescendant`) while empty.
 - **R3.4 MenuButton:** the items of the Items API (with their submenus); the Options and ChildContent APIs keep their
   content, whose options register themselves from it.
-- **Behaviour change** in `BreakingChanges.md` (11.3.0): a script, a test or an `@ref` reading the content of a closed
+- **Behaviour change** in `BreakingChanges.md` (12.0.0): a script, a test or an `@ref` reading the content of a closed
   picker or menu finds nothing. About 300 unit tests read a closed one's content and now open it first (`IsOpen`, or
   `open:` on their helpers, with a wide `getBodyWidth` where the opening fits the panes to the viewport); the prerender
   tests of DatePicker and DateRangePicker run closed and open; four E2E tests open each picker before reading its days.
@@ -2159,7 +2159,7 @@ R6 - cascades:
   `ClientViewInputs` member (`Pageable`, `KeyField`, the tree's selectors and providers, the initial expansion and
   collapse, `Sortable`, `Filterable`, `Groupable`, `MultiSort`, `AllowUnsorted`, the cultures; delegates compared as
   `Equals` does); a sequence that is no collection is worked out again every time, as before. `Items` and
-  `RefreshAsync` say so in their XML docs and on the demo page; `BreakingChanges.md` (11.3.0) has the entry. The
+  `RefreshAsync` say so in their XML docs and on the demo page; `BreakingChanges.md` (12.0.0) has the entry. The
   per-item search-text cache was not done.
 - **Before / after (a temporary Release harness, deleted after: a grid of 100 rows x 8 Field columns, not paged or
   virtualized; a parent re-render with a changed `Class`, the mean of 50, two runs):**
@@ -2404,7 +2404,7 @@ R6 - cascades:
   `AriaLabel`, `TabIndex` and a copy of the splatted attributes with what the last render drew from; a new source or
   pipeline parses a new document, and `Inline` is in the class. A viewer with a template renders on every pass (a
   template is a new delegate each time and may read the page), and `OnParsed`, which may rewrite the tree after an await,
-  moves a version the key reads. `BreakingChanges.md` (11.3.0) says that a tree changed in place elsewhere shows with the
+  moves a version the key reads. `BreakingChanges.md` (12.0.0) says that a tree changed in place elsewhere shows with the
   next of those changes. Not done: the append path - every change still parses and draws the whole source.
 - **X7.3: the MarkdownEditor.** Its preview is gated by X5.6; the word and character counts are kept by the text they were
   counted in (read twice per render before, each enumerating every rune); the script config is built and compared once
@@ -2471,7 +2471,7 @@ R6 - cascades:
   included. It now keeps what the last scene was built from (`TakeInputs`): the `Config`, `Data`, `Options`, `Type` and
   `Strings` references and, of the data, the labels, the dataset list, each dataset with its `Hidden`, and each of its
   value lists, with their counts. A pass handing all of it back builds nothing; a change in place needs `Refresh()`, as
-  its documentation already said - in `BreakingChanges.md` (11.3.0).
+  its documentation already said - in `BreakingChanges.md` (12.0.0).
 - **X2.2 in part.** `BitChartSvgPrimitive` draws again only for another node (`ShouldRender` on the reference). The
   handlers of every element and hit band are made once per scene (`EnsureHandlers`): a lambda written in the markup is a
   new delegate on every render, which the renderer takes for a new handler, so every hover re-registered all of them and
