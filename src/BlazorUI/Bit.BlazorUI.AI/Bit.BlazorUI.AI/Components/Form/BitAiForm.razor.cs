@@ -461,9 +461,14 @@ public partial class BitAiForm : BitAiComponentBase
 
         if (Validate() is false) return;
 
-        await OnSubmit.InvokeAsync(new Dictionary<string, string?>(_values, StringComparer.Ordinal));
+        // The form as it was submitted: the app's OnSubmit may take the definition away (or hand another one) before it
+        // returns, and the JSON still describes what the user submitted.
+        var definition = Definition;
+        var values = new Dictionary<string, string?>(_values, StringComparer.Ordinal);
 
-        if (OnSubmitJson.HasDelegate) await OnSubmitJson.InvokeAsync(Definition.ToJson(_values));
+        await OnSubmit.InvokeAsync(new Dictionary<string, string?>(values, StringComparer.Ordinal));
+
+        if (OnSubmitJson.HasDelegate) await OnSubmitJson.InvokeAsync(definition.ToJson(values));
     }
 
     private async Task HandleOnCancelClick()

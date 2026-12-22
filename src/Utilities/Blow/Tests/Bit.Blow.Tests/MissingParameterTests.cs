@@ -30,6 +30,41 @@ public class MissingParameterTests : BunitContext
     }
 
     [TestMethod]
+    public void TheNodeRendererDrawsANodeThatComesBackUnchanged()
+    {
+        var node = new BlowNode { Id = "a" };
+        var cut = Render<BlowNodeRenderer>(p => p.Add(c => c.Node, node));
+        Assert.AreEqual(1, cut.FindAll(".bit-blow-node").Count);
+
+        cut.Render(p => p.Add(c => c.Node, (BlowNode?)null));
+        Assert.AreEqual(string.Empty, cut.Markup.Trim());
+
+        cut.Render(p => p.Add(c => c.Node, node));
+        Assert.AreEqual(1, cut.FindAll(".bit-blow-node").Count);
+    }
+
+    [TestMethod]
+    public void TheEdgeRendererDrawsAnEdgeThatComesBackUnchanged()
+    {
+        var edge = new BlowEdge { Id = "e", Source = "a", Target = "b" };
+        var context = new BlowEdgeContext { Edge = edge, Geometry = new BlowPathResult("M0,0 L10,10", 5, 5) };
+        var cut = Render<BlowEdgeRenderer>(p => p.Add(c => c.Edge, edge).Add(c => c.Context, context));
+        Assert.AreEqual(1, cut.FindAll("g.bit-blow-edge").Count);
+
+        cut.Render(p => p.Add(c => c.Edge, (BlowEdge?)null));
+        Assert.AreEqual(string.Empty, cut.Markup.Trim());
+
+        cut.Render(p => p.Add(c => c.Edge, edge));
+        Assert.AreEqual(1, cut.FindAll("g.bit-blow-edge").Count);
+
+        cut.Render(p => p.Add(c => c.Context, (BlowEdgeContext?)null));
+        Assert.AreEqual(string.Empty, cut.Markup.Trim());
+
+        cut.Render(p => p.Add(c => c.Context, context));
+        Assert.AreEqual(1, cut.FindAll("g.bit-blow-edge").Count);
+    }
+
+    [TestMethod]
     public void ThePortalHostWithoutASlotRendersNothing()
         => Assert.AreEqual(string.Empty, Render<BlowPortalHost>().Markup.Trim());
 

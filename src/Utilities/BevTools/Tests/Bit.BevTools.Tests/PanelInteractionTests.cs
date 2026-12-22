@@ -345,6 +345,39 @@ public class PanelInteractionTests : BunitContext
     }
 
     [TestMethod]
+    public void A_panel_part_whose_panel_is_taken_away_renders_nothing()
+    {
+        var host = RenderPanel().Instance;
+
+        // An application's own cascade, unlike the panel's fixed one, can take the panel away again.
+        // A CascadingValue drops the content it is not given again, so each render hands it the same content.
+        var palette = Render<CascadingValue<BevToolsPanel>>(parameters => parameters.Add(p => p.Value, host).AddChildContent<BevToolsCommandPalette>());
+        Assert.IsNotEmpty(palette.FindAll(".bev-palette"));
+        palette.Render(parameters => parameters.Add(p => p.Value, (BevToolsPanel?)null).AddChildContent<BevToolsCommandPalette>());
+        Assert.AreEqual(string.Empty, palette.Markup.Trim());
+
+        var tabs = typeof(BevToolsTab).Assembly.GetTypes()
+            .Where(t => t.IsPublic && !t.IsAbstract && t.IsSubclassOf(typeof(BevToolsTab)))
+            .ToList();
+        Assert.IsNotEmpty(tabs);
+
+        foreach (var tab in tabs)
+        {
+            RenderFragment content = builder =>
+            {
+                builder.OpenComponent(0, tab);
+                builder.CloseComponent();
+            };
+            var cut = Render<CascadingValue<BevToolsPanel>>(parameters => parameters.Add(p => p.Value, host).Add(p => p.ChildContent, content));
+            Assert.AreNotEqual(string.Empty, cut.Markup.Trim(), tab.Name);
+
+            cut.Render(parameters => parameters.Add(p => p.Value, (BevToolsPanel?)null).Add(p => p.ChildContent, content));
+
+            Assert.AreEqual(string.Empty, cut.Markup.Trim(), tab.Name);
+        }
+    }
+
+    [TestMethod]
     public void A_children_only_value_tree_shows_the_root_members_and_indents_nested_ones()
     {
         var cut = Render<BevToolsValueTree>(parameters => parameters

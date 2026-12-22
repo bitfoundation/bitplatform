@@ -2,7 +2,9 @@
 @using Microsoft.AspNetCore.Components.Rendering
 @if (Node is null)
 {
-    @* No node, nothing to draw. *@
+    @* No node, nothing to draw. What was drawn last is gone, so the node it comes back with is drawn again even
+       when nothing about it changed. *@
+    _renderedLook = null;
     return;
 }
 @{
@@ -174,7 +176,8 @@
 
     // ---- rendering only what changed ----
 
-    private Look _renderedLook;
+    // Null while nothing is drawn, so ShouldRender never takes a blank renderer for one showing an unchanged node.
+    private Look? _renderedLook;
 
     /// <summary>
     /// Everything the node's markup is drawn from: its geometry and the state the canvas maintains during a

@@ -87,6 +87,58 @@ public class MissingParameterTests : ComponentTestBase
     }
 
     [TestMethod]
+    public void A_field_view_given_its_state_field_and_path_late_shows_the_field()
+    {
+        var state = NewState();
+        var field = state.FindField("email")!;
+        var cut = Render<BormFieldView>();
+        Assert.AreEqual("", cut.Markup.Trim());
+
+        // The way a page hands them over once an await has built them: the view has already rendered once, empty.
+        cut.Render(p => p.Add(x => x.State, state).Add(x => x.Field, field).Add(x => x.Path, "email"));
+        Assert.IsNotEmpty(cut.FindAll("#borm_email"));
+
+        cut.Render(p => p.Add(x => x.State, null));
+        Assert.AreEqual("", cut.Markup.Trim());
+
+        cut.Render(p => p.Add(x => x.State, state));
+        Assert.IsNotEmpty(cut.FindAll("#borm_email"));
+    }
+
+    [TestMethod]
+    public void A_built_in_control_whose_context_is_taken_away_renders_nothing()
+    {
+        var state = NewState();
+        var context = new BormFieldContext(state, state.FindField("email")!, "email");
+        var cut = Render<BormTextInput>(p => p.Add(x => x.Context, context));
+        Assert.IsNotEmpty(cut.FindAll("#borm_email"));
+
+        cut.Render(p => p.Add(x => x.Context, null!));
+        Assert.AreEqual("", cut.Markup.Trim());
+
+        cut.Render(p => p.Add(x => x.Context, context));
+        Assert.IsNotEmpty(cut.FindAll("#borm_email"));
+    }
+
+    [TestMethod]
+    public void A_control_whose_context_is_taken_away_writes_what_was_typed_and_renders_nothing_afterwards()
+    {
+        var state = new BormState(BormBuilder.Create()
+            .Text("email", f => f.Label("Email").UpdateOnInput(debounceMilliseconds: 10_000))
+            .Build(), new BormDictionaryDataAccessor());
+        var context = new BormFieldContext(state, state.FindField("email")!, "email");
+        var cut = Render<BormTextInput>(p => p.Add(x => x.Context, context));
+        cut.Find("#borm_email").Input("a@b.c");
+
+        cut.Render(p => p.Add(x => x.Context, null!));
+        // A render asked for after the context went - the form releasing a held render, say - finds nothing to read.
+        cut.Render();
+
+        Assert.AreEqual("", cut.Markup.Trim());
+        Assert.AreEqual("a@b.c", state.GetValue("email"));
+    }
+
+    [TestMethod]
     public void An_array_field_view_without_a_state_a_field_or_a_path_renders_nothing()
     {
         var state = new BormState(BormBuilder.Create().Array("Items", item => item.Text("Product")).Build(), new BormDictionaryDataAccessor());

@@ -592,6 +592,130 @@ public class BitInputBaseTests : BunitTestContext
         Assert.IsFalse(field.NoValidate);
     }
 
+    [TestMethod]
+    public void AFieldBoundThroughANestedOrIndexedPathShouldBeIdentifiedOnItsOwner()
+    {
+        var holder = new NestedModelHolder { Inner = new NestedModel { Line = new BitNumberFieldTestModel { Value = 1 } } };
+        var lines = new List<BitNumberFieldTestModel> { new() { Value = 2 } };
+        var array = new[] { new BitNumberFieldTestModel { Value = 3 } };
+        var index = 0;
+        var editContext = new EditContext(holder);
+
+        void Content(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder builder)
+        {
+            AddNumberFieldBoundTo(builder, () => holder.Inner.Line.Value);
+            AddNumberFieldBoundTo(builder, () => lines[index].Value);
+            AddNumberFieldBoundTo(builder, () => array[index].Value);
+        }
+
+        var component = RenderInContext(editContext, Content);
+
+        for (var i = 0; i < 3; i++)
+        {
+            component.FindAll("input")[i].Change(new ChangeEventArgs { Value = "12a" });
+        }
+
+        // The owner of each member is read off the binding - a property of a property, a list's indexer, an array's
+        // element - so each message is held under the model the input actually edits.
+        Assert.IsTrue(editContext.GetValidationMessages(new FieldIdentifier(holder.Inner.Line, nameof(BitNumberFieldTestModel.Value))).Any());
+        Assert.IsTrue(editContext.GetValidationMessages(new FieldIdentifier(lines[0], nameof(BitNumberFieldTestModel.Value))).Any());
+        Assert.IsTrue(editContext.GetValidationMessages(new FieldIdentifier(array[0], nameof(BitNumberFieldTestModel.Value))).Any());
+
+        // ... and read again on the next pass: a nested model the app replaced with a copy takes the message along.
+        var previous = holder.Inner.Line;
+        holder.Inner.Line = new BitNumberFieldTestModel { Value = previous.Value };
+
+        component.Render(parameters =>
+        {
+            parameters.Add(p => p.Value, editContext);
+            parameters.Add(p => p.ChildContent, (RenderFragment)(builder => Content(builder)));
+        });
+
+        Assert.IsTrue(editContext.GetValidationMessages(new FieldIdentifier(holder.Inner.Line, nameof(BitNumberFieldTestModel.Value))).Any());
+        Assert.IsFalse(editContext.GetValidationMessages(new FieldIdentifier(previous, nameof(BitNumberFieldTestModel.Value))).Any());
+    }
+
+    [TestMethod]
+    public void TurningNoValidateOnAndOffShouldNotKeepTheRejectedTextWithoutItsMessage()
+    {
+        var model = new BitNumberFieldTestModel { Value = 5 };
+        var editContext = new EditContext(model);
+
+        var component = RenderInContext(editContext, builder => AddNumberFieldBoundTo(builder, () => model.Value));
+
+        component.Find("input").Change(new ChangeEventArgs { Value = "12a" });
+
+        Assert.AreEqual("12a", component.Find("input").GetAttribute("value"));
+
+        foreach (var noValidate in new[] { true, false })
+        {
+            component.Render(parameters =>
+            {
+                parameters.Add(p => p.Value, editContext);
+                parameters.Add(p => p.ChildContent, (RenderFragment)(builder => AddNumberFieldBoundTo(builder, () => model.Value, noValidate)));
+            });
+        }
+
+        // The rejected text went with its message while nothing was validated: the input shows the value the form
+        // would submit, rather than text the form no longer refuses.
+        Assert.AreEqual("5", component.Find("input").GetAttribute("value"));
+        Assert.IsFalse(editContext.GetValidationMessages().Any());
+    }
+
+    [TestMethod]
+    public void MovingTheParsingMessageToACopyOfTheModelShouldNotNotifyTheForm()
+    {
+        var model = new BitNumberFieldTestModel { Value = 7 };
+        var editContext = new EditContext(model);
+        var notifications = 0;
+
+        var component = RenderInContext(editContext, builder => AddBoundNumberField(builder, model));
+
+        component.Find("input").Change(new ChangeEventArgs { Value = "12a" });
+
+        editContext.OnValidationStateChanged += (_, _) => notifications++;
+
+        // A page that builds its model on every render and re-renders whenever the validation state changes would
+        // never stop rendering if each move of the message were announced: the form holds the same message, so the
+        // move is not.
+        for (var i = 0; i < 3; i++)
+        {
+            var copy = new BitNumberFieldTestModel { Value = model.Value };
+
+            component.Render(parameters =>
+            {
+                parameters.Add(p => p.Value, editContext);
+                parameters.Add(p => p.ChildContent, (RenderFragment)(builder => AddBoundNumberField(builder, copy)));
+            });
+
+            Assert.IsTrue(editContext.GetValidationMessages(new FieldIdentifier(copy, nameof(BitNumberFieldTestModel.Value))).Any());
+        }
+
+        Assert.AreEqual(0, notifications);
+        Assert.AreEqual(1, editContext.GetValidationMessages().Count());
+        Assert.AreEqual("12a", component.Find("input").GetAttribute("value"));
+    }
+
+    private void AddNumberFieldBoundTo(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder builder, Expression<Func<int?>> valueExpression, bool noValidate = false)
+    {
+        builder.OpenComponent<BitNumberField<int?>>(0);
+        builder.AddAttribute(1, nameof(BitNumberField<int?>.Value), valueExpression.Compile()());
+        builder.AddAttribute(2, nameof(BitNumberField<int?>.ValueChanged), EventCallback.Factory.Create<int?>(this, _ => { }));
+        builder.AddAttribute(3, nameof(BitNumberField<int?>.ValueExpression), valueExpression);
+        builder.AddAttribute(4, nameof(BitNumberField<int?>.NoValidate), noValidate);
+        builder.CloseComponent();
+    }
+
+    private sealed class NestedModelHolder
+    {
+        public NestedModel Inner { get; set; } = new();
+    }
+
+    private sealed class NestedModel
+    {
+        public BitNumberFieldTestModel Line { get; set; } = new();
+    }
+
     private sealed class ModelHolder
     {
         public BitTextFieldTestModel? Current { get; set; }

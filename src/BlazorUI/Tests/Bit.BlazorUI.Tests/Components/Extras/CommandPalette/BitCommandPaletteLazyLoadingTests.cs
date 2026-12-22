@@ -87,6 +87,32 @@ public sealed class BitCommandPaletteLazyLoadingTests : BunitTestContext
     }
 
     [TestMethod]
+    public async Task A_registered_IBitCommandPaletteService_the_container_cannot_create_is_logged_once_before_the_fallback()
+    {
+        var logs = new LogSink();
+        await using var app = new ServiceCollection()
+            .AddSingleton<IJSRuntime>(new NoJSRuntime())
+            .AddSingleton<ILoggerFactory>(new SinkLoggerFactory(logs))
+            .AddBitBlazorUIExtrasServices()
+            .AddScoped<IBitCommandPaletteService>(sp => sp.GetRequiredService<IUnregisteredDecoratorDependency>().Service)
+            .BuildServiceProvider();
+
+        // A decorator over a service nobody registered: the commands go to the palette's own registry, and the app is
+        // told so, once, with the container's error, rather than lose what the decorator adds without a word.
+        Assert.AreSame(app.GetRequiredService<BitCommandPaletteService>(), app.GetBitCommandPaletteService());
+        app.GetBitCommandPaletteService();
+
+        var error = logs.Entries.Single(e => e.Level == LogLevel.Error);
+        StringAssert.Contains(error.Message, "IBitCommandPaletteService cannot be resolved");
+        StringAssert.Contains(error.Exception?.Message, nameof(IUnregisteredDecoratorDependency));
+    }
+
+    private interface IUnregisteredDecoratorDependency
+    {
+        IBitCommandPaletteService Service { get; }
+    }
+
+    [TestMethod]
     public async Task Without_the_registration_the_command_palette_warns_once_per_app_rather_than_once_per_connection()
     {
         var logs = new LogSink();

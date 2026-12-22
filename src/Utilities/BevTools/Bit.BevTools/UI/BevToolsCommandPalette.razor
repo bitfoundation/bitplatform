@@ -1,6 +1,9 @@
 ﻿@namespace Bit.BevTools
 @implements IDisposable
 
+@* Outside a panel there is nothing to search or to run a command on (see SetParametersAsync). *@
+@if (Host is null) { return; }
+
 <div class="bev-palette-backdrop" @onclick="Close">
     @* Its keys are its own (Escape closes the palette, not the panel); Tab stays inside, as in a modal dialog. *@
     <div class="bev-palette" role="dialog" aria-modal="true" aria-label="Search and commands" @onclick:stopPropagation="true" @onkeydown="OnKeyDown" @onkeydown:stopPropagation="true">
@@ -39,13 +42,27 @@
 
     [Parameter] public string? Initial { get; set; }
 
+    private bool _hasHost;
+
     // Outside a panel there is no Host to search or to run a command on: the palette renders nothing, and runs none of
-    // its lifecycle, so the code below never sees Host missing.
+    // its lifecycle, so OnParametersSet never sees Host missing. A Host taken away renders it once more, empty: skipping
+    // that render left the palette on the page, its keys and clicks wired to a panel it no longer had.
     public override Task SetParametersAsync(ParameterView parameters)
     {
         parameters.SetParameterProperties(this);
-        if (Host is null) return Task.CompletedTask;
-        return base.SetParametersAsync(ParameterView.Empty);
+        if (Host is not null)
+        {
+            _hasHost = true;
+            return base.SetParametersAsync(ParameterView.Empty);
+        }
+
+        if (_hasHost)
+        {
+            _hasHost = false;
+            StateHasChanged();
+        }
+
+        return Task.CompletedTask;
     }
 
     private ElementReference _input;
@@ -77,6 +94,8 @@
 
     private void OnInput(string? value)
     {
+        // A key already on its way when the Host was taken away has nothing left to search.
+        if (Host is null) return;
         _text = value ?? "";
         _active = 0;
         Rebuild();
@@ -180,6 +199,7 @@
 
     private async Task Execute(Item item)
     {
+        if (Host is null) return;
         try
         {
             await item.Action();
@@ -198,6 +218,7 @@
 
     private void Close(bool afterCommand)
     {
+        if (Host is null) return;
         Host.Ui.CommandPaletteOpen = false;
         Host.Ui.Touch();
         Host.FocusAfterRender(afterCommand && Host.Ui.IsOpen ? ".bev-tab.bev-active" : "[data-bev-palette-opener]");

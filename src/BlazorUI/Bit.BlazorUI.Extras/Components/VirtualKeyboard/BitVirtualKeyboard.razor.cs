@@ -439,7 +439,9 @@ public partial class BitVirtualKeyboard : BitComponentBase
 
         if (customLayout is not null && _failedLayout is not null && _compiled is not null && options == _failedOptions && sameSeparators
             && ResolveBuiltInLayoutKey(form) == _builtInKey
-            && (ReferenceEquals(customLayout, _failedLayout) || customLayout.ToJson() == _failedLayoutJson))
+            // Compared by what it holds, never by reference: the layout's lists are mutable, so the very instance that
+            // failed may have been fixed in place, and is then compiled again.
+            && customLayout.ToJson() == _failedLayoutJson)
         {
             _failedLayout = customLayout;
             return;

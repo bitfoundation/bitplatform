@@ -40,6 +40,29 @@ public class BitModalContainerTests : BunitTestContext
     }
 
     [TestMethod]
+    public async Task BitModalContainerShouldTakeUpAServiceHandedToItAfterItsFirstRender()
+    {
+        var log = TestMisuseLog.AddTo(Services);
+
+        var container = RenderComponent<BitModalContainer>();
+
+        Assert.HasCount(1, log.Warnings);
+
+        // The page creates its service after an await and hands it over then: the container attaches to it, so the
+        // modals shown through it are rendered rather than silently dropped.
+        var service = new BitModalService();
+
+        container.Render(parameters => parameters.Add(p => p.Service, service));
+
+        Assert.IsTrue(service.IsContainerAvailable);
+
+        await container.InvokeAsync(() => service.Show<TestModalContent>());
+
+        container.WaitForAssertion(() => Assert.HasCount(1, container.FindAll(".bit-mdl")));
+        Assert.HasCount(1, log.Warnings);
+    }
+
+    [TestMethod]
     public void BitModalContainerShouldNeedNoRegisteredServiceWhenItIsHandedOne()
     {
         var service = new BitModalService();

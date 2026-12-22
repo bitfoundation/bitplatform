@@ -16,8 +16,8 @@ public abstract class BitModalContainerBase<TReference, TParameters> : Component
     private bool _disposed;
     private readonly List<TReference> _modalRefs = [];
 
-    // The service this container attached to when it initialized, which is the one it detaches from on dispose
-    // whatever ModalService answers by then.
+    // The service this container attached to - when it initialized, or the first one it was handed after that - which is
+    // the one it detaches from on dispose whatever ModalService answers by then.
     private BitModalServiceBase<TReference, TParameters>? _service;
 
     private TParameters? _lastModalParameters;
@@ -291,18 +291,25 @@ public abstract class BitModalContainerBase<TReference, TParameters> : Component
     {
         base.OnInitialized();
 
-        _service = ModalService;
-
-        if (_service is null)
+        if (ModalService is not { } service)
         {
             // No service to render the modals of: the container renders nothing, the way an empty element does, and
-            // tells the developer what is missing instead of throwing (a component never throws).
+            // tells the developer what is missing instead of throwing (a component never throws). A Service handed to
+            // it later is taken up then (OnParametersSet).
             BitDiagnostics.ReportMisuse(_serviceProvider, GetType(),
                 "The container has no service to render the modals of - none is registered and none is handed to it - so it " +
                 "renders nothing: call AddBitBlazorUIServices, or hand the container a Service of its own.");
 
             return;
         }
+
+        AttachService(service);
+    }
+
+    // Starts rendering the modals of the service: once, with the first service the container is given.
+    private void AttachService(BitModalServiceBase<TReference, TParameters> service)
+    {
+        _service = service;
 
         _service.InitContainer(this);
 
@@ -323,6 +330,14 @@ public abstract class BitModalContainerBase<TReference, TParameters> : Component
     protected override void OnParametersSet()
     {
         base.OnParametersSet();
+
+        // A container that had no service when it initialized (a Service the page creates after an await) takes up the
+        // first one it is handed, rather than drop every modal shown through it.
+        if (_service is null && _disposed is false && ModalService is { } service)
+        {
+            AttachService(service);
+            return;
+        }
 
         // The modals rendered here belong to the service they were shown through, and moving them to another one
         // halfway through their lives is not something either service could make sense of. So the container stays

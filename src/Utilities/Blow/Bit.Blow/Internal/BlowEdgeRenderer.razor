@@ -1,7 +1,9 @@
 ﻿@namespace Bit.Blow
 @if (Edge is null || Context is null)
 {
-    @* No edge, or no geometry to draw it along: nothing to draw. *@
+    @* No edge, or no geometry to draw it along: nothing to draw. What was drawn last is gone, so the edge it comes
+       back with is drawn again even when nothing about it changed. *@
+    _renderedLook = null;
     return;
 }
 @{
@@ -104,7 +106,8 @@
     private EventCallback<MouseEventArgs> OnMouseMove => Callbacks.MouseMove;
     private EventCallback<MouseEventArgs> OnMouseLeave => Callbacks.MouseLeave;
 
-    private Look _renderedLook;
+    // Null while nothing is drawn, so ShouldRender never takes a blank renderer for one showing an unchanged edge.
+    private Look? _renderedLook;
 
     /// <summary>
     /// What the edge is drawn from. <see cref="Context"/> is compared by reference: the canvas hands back the same

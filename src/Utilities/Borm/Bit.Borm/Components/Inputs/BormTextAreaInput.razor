@@ -1,6 +1,9 @@
 ﻿@namespace Bit.Borm
 @inherits BormInputBase
 
+@* Without a context there is no field to show (see BormInputBase.SetParametersAsync). *@
+@if (Context is null) { return; }
+
 @* Splat first so the renderer's own attributes below always win. A field written as the user types is
    bound on input (see BormInputBase.OnTyped); one written on change keeps its content, which does not
    change while the user types. *@

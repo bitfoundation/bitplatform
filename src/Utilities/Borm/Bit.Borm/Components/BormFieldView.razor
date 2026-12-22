@@ -117,6 +117,11 @@
     private RenderSignature _signature;
     private bool _hasRendered;
 
+    // Whether the render ComponentBase skips ShouldRender for is still to come. Not the same as having a context: a
+    // view given its form, field or path late has already rendered once, empty, and the one that shows its field goes
+    // through ShouldRender like any other.
+    private bool _firstRenderPending = true;
+
     /// <summary>
     /// The context is rebuilt only when the field it describes changes, not on every render — it is
     /// handed to the control, and a fresh instance per render would churn its parameters. Only read once there is
@@ -137,6 +142,9 @@
 
     protected override void OnParametersSet()
     {
+        var isFirstRender = _firstRenderPending;
+        _firstRenderPending = false;
+
         // Without a form, a field or a path there is nothing to render.
         if (State is null || Field is null || Path is null)
         {
@@ -152,11 +160,9 @@
             && _context.IdPrefix == BormFieldContext.SafePrefix(State.IdPrefix))
             return;
 
-        var isFirstContext = _context is null;
-
         _context = new BormFieldContext(State, Field, Path);
 
-        if (isFirstContext && !Field.IsContainer)
+        if (isFirstRender && !Field.IsContainer)
         {
             // Prime the signature for the render that is about to happen. ShouldRender is not called
             // for a component's first render, so without this the first change anywhere on the form
@@ -167,9 +173,10 @@
         else
         {
             // The field or the path changed under a component Blazor is reusing — the row that moved up
-            // when a repeater deleted the one above it. Priming the signature here would tell
-            // ShouldRender that nothing had changed and suppress the one render that applies the new
-            // path, leaving the row rendering (and writing to) the index it used to have.
+            // when a repeater deleted the one above it — or arrived after the view rendered empty without
+            // them. Priming the signature here would tell ShouldRender that nothing had changed and
+            // suppress the one render that applies them, leaving the row rendering (and writing to) the
+            // index it used to have, or the field never shown at all.
             _hasRendered = false;
         }
     }

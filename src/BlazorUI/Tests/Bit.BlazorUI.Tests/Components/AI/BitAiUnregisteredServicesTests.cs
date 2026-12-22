@@ -148,6 +148,38 @@ public class BitAiUnregisteredServicesTests : BunitTestContext
         chat.WaitForAssertion(() => Assert.AreEqual("no_transport", session.LastError?.Code));
     }
 
+    // A registration that fails for another reason than a missing transport - an approval policy over a service the app
+    // never registered - is the app's mistake to hear about: the chat still renders and talks to the transport, but says
+    // that it does so without the registered tools and policy, rather than swallow the container's error.
+    [TestMethod]
+    public async Task AChatWhoseSessionFactoryCannotBeCreatedShouldSaySo()
+    {
+        var transport = new BitAiFakeTransport(
+            new BitAiMessageStartedEvent(),
+            new BitAiTextDeltaEvent("Hello"),
+            new BitAiMessageCompletedEvent());
+
+        Context.Services.AddScoped<IBitAiToolApprovalPolicy>(sp => sp.GetRequiredService<IUnregisteredPolicyDependency>().Policy);
+        Context.Services.AddSingleton<IBitAiTransport>(transport);
+        Context.Services.AddBitBlazorUIAIServices();
+        var log = TestMisuseLog.AddTo(Services);
+
+        var chat = RenderComponent<BitAiChat>();
+
+        Assert.HasCount(1, log.Warnings.Where(w => w.Contains("cannot be created") && w.Contains(nameof(IUnregisteredPolicyDependency))));
+        Assert.IsFalse(log.Warnings.Any(w => w.Contains("Services with a Transport")));
+
+        var session = chat.Instance.ActiveSession;
+        await chat.InvokeAsync(() => session.SubmitAsync("hello"));
+
+        chat.WaitForAssertion(() => Assert.HasCount(1, transport.Requests));
+    }
+
+    private interface IUnregisteredPolicyDependency
+    {
+        IBitAiToolApprovalPolicy Policy { get; }
+    }
+
     // A factory the app registered itself, over a transport of its own choosing - a keyed one, which is no IBitAiTransport
     // of the container - is what the chat creates its session through, as it does the package's own.
     [TestMethod]

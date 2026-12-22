@@ -50,6 +50,11 @@
     private int _generation;
     private int _attachedGeneration = -1;
     private string? _attachedElementId;
+
+    // The generation at which the field was last taken away, and its textarea with it. A call to the module
+    // that is in flight for an older generation then lands on an element that is no longer in the page.
+    private int _unboundGeneration = -1;
+
     private Task? _initialization;
     private bool _pushing;
     private bool _isDisposed;
@@ -175,6 +180,7 @@
         _binding = null;
         _bound = null;
         _generation++;
+        _unboundGeneration = _generation;
         _heldEdits.Clear();
 
         // The caret published for the field is withdrawn with it.
@@ -256,13 +262,23 @@
                 // A textarea rendered anew - after the control had no field for a while - is attached
                 // afresh: the module knows nothing of it yet.
                 ElementReference element = _element;
-                if (_attachedGeneration < 0 || _attachedElementId != element.Id)
+                bool attaching = _attachedGeneration < 0 || _attachedElementId != element.Id;
+                if (attaching)
                 {
                     await _module.InvokeVoidAsync("attach", element, _self, generation, value);
                 }
                 else
                 {
                     await _module.InvokeVoidAsync("reset", element, generation, value);
+                }
+
+                // The field was taken away while the call was in flight, and the textarea with it. Unbind could
+                // only release an element already attached; one attached just now is released here instead of
+                // being recorded, or the module would hold on to it - and its document listeners - for good.
+                if (_unboundGeneration > generation)
+                {
+                    if (attaching) _ = DetachAsync(_module, element);
+                    continue;
                 }
 
                 // If the field changed again meanwhile, the loop goes round for the newer one.

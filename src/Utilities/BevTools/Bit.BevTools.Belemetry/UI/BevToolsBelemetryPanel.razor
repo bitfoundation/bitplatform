@@ -2,6 +2,9 @@
 @inherits BevToolsTab
 @inject IBelemetryDiagnostics Diagnostics
 
+@* Outside a panel there is no session to show (see BevToolsTab.SetParametersAsync). *@
+@if (Host is null) { return; }
+
 @* Belemetry's production diagnostics in BevTools: the timeline and exception groups of this session, a jump from a
    failure to its component in the tree and to the events of its trace, support bundles to preview and export, and
    bundles from elsewhere to import. Every value is Belemetry's, already sanitized; it is rendered as text, and BevTools'

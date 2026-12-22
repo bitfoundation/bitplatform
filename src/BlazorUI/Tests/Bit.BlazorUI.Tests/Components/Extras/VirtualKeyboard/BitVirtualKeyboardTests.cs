@@ -49,6 +49,26 @@ public class BitVirtualKeyboardTests : BunitTestContext
     }
 
     [TestMethod]
+    public void ALayoutThatFailedAndWasFixedInPlaceShouldBeCompiledAgain()
+    {
+        var log = TestMisuseLog.AddTo(Services);
+        var layout = Small() with { Layers = [new() { Id = "base", Rows = ["q {nope}"] }] };
+
+        var component = RenderComponent<BitVirtualKeyboard>(p => p.Add(c => c.Layout, layout));
+
+        Assert.AreEqual("English (US)", component.Find(".bit-vkb").GetAttribute("aria-label"));
+
+        // The app fixes the very instance that failed - its lists are mutable - and renders again: the keyboard compares
+        // what the layout holds, not which instance it is, and shows the fixed layout.
+        layout.Layers[0].Rows[0] = "q w";
+
+        component.Render(p => p.Add(c => c.Layout, layout));
+
+        Assert.AreEqual("Small", component.Find(".bit-vkb").GetAttribute("aria-label"));
+        Assert.AreEqual(1, log.Warnings.Count);
+    }
+
+    [TestMethod]
     public void EveryLayerShouldBeRenderedWithTheFirstMarkedAsShownBeforeTheScript()
     {
         var component = RenderComponent<BitVirtualKeyboard>(p => p.Add(c => c.Layout, Small()));

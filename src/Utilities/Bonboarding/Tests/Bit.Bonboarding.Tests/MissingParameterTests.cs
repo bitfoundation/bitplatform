@@ -47,6 +47,76 @@ public class MissingParameterTests : BunitContext
     }
 
     [TestMethod]
+    public void A_Tour_Given_An_Id_Later_Starts_By_Itself_Then()
+    {
+        var cut = Render<BonboardingTour>(parameters => parameters
+            .Add(tour => tour.AutoStart, BonboardingAutoStart.Once)
+            .AddChildContent<BonboardingStep>(step => step.Add(s => s.Id, "s1").Add(s => s.Title, "Step")));
+
+        Assert.IsNull(BonboardingService.Active);
+
+        cut.Render(parameters => parameters.Add(tour => tour.Id, "late"));
+
+        cut.WaitForAssertion(() => Assert.AreEqual("late", BonboardingService.Active?.Tour.Id));
+    }
+
+    [TestMethod]
+    public void A_Tour_Whose_Id_Is_Cleared_Is_Unregistered()
+    {
+        var cut = Render<BonboardingTour>(parameters => parameters
+            .Add(tour => tour.Id, "welcome")
+            .AddChildContent<BonboardingStep>(step => step.Add(s => s.Id, "s1").Add(s => s.Title, "Step")));
+
+        Assert.IsNotNull(BonboardingService.GetTour("welcome"));
+
+        cut.Render(parameters => parameters.Add(tour => tour.Id, null));
+
+        cut.MarkupMatches(string.Empty);
+        Assert.IsNull(BonboardingService.GetTour("welcome"));
+        Assert.IsEmpty(BonboardingService.RegisteredTours);
+    }
+
+    [TestMethod]
+    public async Task A_Tour_Whose_Id_Changes_Moves_Its_Registration_And_Leaves_With_The_Page()
+    {
+        var cut = Render<BonboardingTour>(parameters => parameters
+            .Add(tour => tour.Id, "first")
+            .AddChildContent<BonboardingStep>(step => step.Add(s => s.Id, "s1").Add(s => s.Title, "Step")));
+
+        var first = BonboardingService.GetTour("first");
+
+        cut.Render(parameters => parameters.Add(tour => tour.Id, "second"));
+
+        Assert.IsNull(BonboardingService.GetTour("first"));
+        Assert.AreEqual("first", first!.Id, "the definition registered under the old id is not rewritten");
+        var second = BonboardingService.GetTour("second");
+        Assert.IsNotNull(second);
+        Assert.HasCount(1, second.Steps);
+
+        await DisposeComponentsAsync();
+
+        Assert.IsEmpty(BonboardingService.RegisteredTours);
+    }
+
+    [TestMethod]
+    public async Task A_Running_Tour_Whose_Id_Is_Cleared_Ends_Its_Session()
+    {
+        var cut = Render<BonboardingTour>(parameters => parameters
+            .Add(tour => tour.Id, "welcome")
+            .AddChildContent<BonboardingStep>(step => step.Add(s => s.Id, "s1").Add(s => s.Title, "Step")));
+
+        var session = await cut.InvokeAsync(() => cut.Instance.StartAsync());
+        Assert.AreEqual(BonboardingTourStatus.Running, session.Status);
+
+        cut.Render(parameters => parameters.Add(tour => tour.Id, null));
+
+        cut.WaitForAssertion(() => Assert.AreEqual(BonboardingTourStatus.Cancelled, session.Status));
+        Assert.AreEqual("welcome", session.Tour.Id);
+        Assert.IsNull(BonboardingService.GetTour("welcome"));
+        Assert.IsNull(BonboardingService.Active);
+    }
+
+    [TestMethod]
     public void A_Checklist_Without_A_Definition_Renders_Nothing()
     {
         var cut = Render<BonboardingChecklist>();

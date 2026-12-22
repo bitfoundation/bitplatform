@@ -49,6 +49,51 @@ public class MissingParameterTests
     }
 
     [TestMethod]
+    public async Task A_text_area_whose_text_is_taken_away_while_it_attaches_releases_the_element_once_attached()
+    {
+        await using var host = await Host.CreateAsync();
+        using var doc = new BcrdtDocument();
+        BcrdtText text = doc.GetText("body");
+        TaskCompletionSource attached = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        host.Browser.HeldAttach = attached.Task;
+
+        int id = await host.RenderAsync<BcrdtTextArea>(new() { [nameof(BcrdtTextArea.Text)] = text });
+        await WaitUntilAsync(() => host.Browser.Count("attach") == 1);
+
+        await host.RerenderAsync(id, new() { [nameof(BcrdtTextArea.Text)] = null });
+        Assert.AreEqual(0, host.FrameCount(id));
+
+        attached.SetResult();
+        await WaitUntilAsync(() => host.Browser.Count("detach") == 1);
+
+        Assert.AreEqual(host.Browser.ElementOf("attach", 0), host.Browser.ElementOf("detach", 0), "the element attached late is the one let go of");
+        Assert.IsEmpty(host.Errors);
+    }
+
+    [TestMethod]
+    public async Task A_text_area_given_another_text_after_one_taken_away_mid_attach_releases_only_the_old_element()
+    {
+        await using var host = await Host.CreateAsync();
+        using var doc = new BcrdtDocument();
+        TaskCompletionSource attached = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        host.Browser.HeldAttach = attached.Task;
+
+        int id = await host.RenderAsync<BcrdtTextArea>(new() { [nameof(BcrdtTextArea.Text)] = doc.GetText("first") });
+        await WaitUntilAsync(() => host.Browser.Count("attach") == 1);
+
+        await host.RerenderAsync(id, new() { [nameof(BcrdtTextArea.Text)] = null });
+        await host.RerenderAsync(id, new() { [nameof(BcrdtTextArea.Text)] = doc.GetText("second") });
+
+        attached.SetResult();
+        await WaitUntilAsync(() => host.Browser.Count("attach") == 2);
+
+        Assert.AreEqual(1, host.Browser.Count("detach"));
+        Assert.AreEqual(host.Browser.ElementOf("attach", 0), host.Browser.ElementOf("detach", 0));
+        Assert.AreNotEqual(host.Browser.ElementOf("attach", 0), host.Browser.ElementOf("attach", 1), "the new textarea is attached afresh");
+        Assert.IsEmpty(host.Errors);
+    }
+
+    [TestMethod]
     public async Task A_presence_view_without_a_presence_renders_nothing()
     {
         await using var host = await Host.CreateAsync();
@@ -120,11 +165,28 @@ public class MissingParameterTests
     /// <summary>Records what the components ask of the browser, and answers nothing.</summary>
     private sealed class RecordingBrowser : IJSRuntime, IJSObjectReference
     {
+        private readonly List<object?[]?> _arguments = [];
+
         public List<string> Calls { get; } = [];
+
+        /// <summary>While set, every <c>attach</c> stays in flight until this completes.</summary>
+        public Task? HeldAttach { get; set; }
 
         public int Count(string identifier)
         {
             lock (Calls) return Calls.Count(call => call == identifier);
+        }
+
+        /// <summary>The id of the element the <paramref name="index"/>th call to <paramref name="identifier"/> was given.</summary>
+        public string? ElementOf(string identifier, int index)
+        {
+            lock (Calls)
+            {
+                return Calls.Select((call, i) => (call, i))
+                    .Where(entry => entry.call == identifier)
+                    .Select(entry => _arguments[entry.i] is [ElementReference element, ..] ? element.Id : null)
+                    .ElementAt(index);
+            }
         }
 
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
@@ -132,7 +194,14 @@ public class MissingParameterTests
 
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
         {
-            lock (Calls) Calls.Add(identifier);
+            lock (Calls)
+            {
+                Calls.Add(identifier);
+                _arguments.Add(args);
+            }
+
+            if (identifier == "attach" && HeldAttach is { } held) return new(held.ContinueWith(_ => default(TValue)!, TaskScheduler.Default));
+
             return ValueTask.FromResult(identifier == "import" ? (TValue)(object)this : default!);
         }
 

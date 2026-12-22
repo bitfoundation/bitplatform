@@ -457,7 +457,23 @@ public partial class BitAiChat : BitAiComponentBase
         {
             _factory = GetAiService<BitAiChatSessionFactory>();
         }
-        catch (InvalidOperationException) { } // the package's own factory, registered without a transport to hand it
+        catch (InvalidOperationException exception)
+        {
+            // The package's own factory, registered without a transport to hand it, is the one failure expected here,
+            // and CreateSession reports the missing transport. Any other - a tool or an approval policy that cannot be
+            // created, a factory of the app's own over a service that is not there - is the app's registration gone
+            // wrong: the chat still renders, over what it can find, but says so rather than run without the tools and
+            // the approval policy the app registered as if nothing happened.
+            var missingTransport = GetAiService<IBitAiTransport>() is null &&
+                                   exception.Message.Contains(typeof(IBitAiTransport).FullName!, StringComparison.Ordinal);
+
+            if (missingTransport is false)
+            {
+                BitDiagnostics.ReportMisuse(_services, GetType(),
+                    $"The registered {nameof(BitAiChatSessionFactory)} cannot be created: {exception.Message} The chat " +
+                    "creates its session without the registered tools and approval policy. Register every service they need.");
+            }
+        }
 
         return _factory;
     }

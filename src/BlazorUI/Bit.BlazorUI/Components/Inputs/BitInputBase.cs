@@ -1,4 +1,5 @@
-﻿using System.Linq.Expressions;
+﻿using System.Reflection;
+using System.Linq.Expressions;
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.AspNetCore.Components.Forms;
 
@@ -322,6 +323,12 @@ public abstract class BitInputBase<TValue> : BitComponentBase
                 UpdateFieldCssClass();
                 FieldValidationMessage = null;
                 ClearParsingMessages();
+
+                // The rejected text goes with its message: an input that validates nothing never holds one (a failed
+                // parse leaves it showing its value), and one that kept it would show text the model does not hold
+                // once validation is back, with no message left to stop the form from submitting the old value.
+                _parsingFailed = false;
+                _previousParsingAttemptFailed = false;
             }
         }
         catch
@@ -455,6 +462,12 @@ public abstract class BitInputBase<TValue> : BitComponentBase
 
 
 
+    /// <summary>
+    /// Identifies the field the input edits, from the binding as it is now. Called on every parameters pass of an input
+    /// that validates, so the field follows a model the app replaced: an override only identifies the field (through
+    /// <see cref="CreateFieldIdentifier{TField}(Expression{Func{TField}}?, Type)"/>) and does nothing it must not
+    /// repeat, such as subscribing to an event.
+    /// </summary>
     protected virtual void CreateFieldIdentifier()
     {
         CreateFieldIdentifier(ValueExpression, typeof(TValue));
@@ -466,7 +479,8 @@ public abstract class BitInputBase<TValue> : BitComponentBase
         {
             // An expression whose owner cannot be read (null on this pass, or a getter that fails) identifies nothing:
             // the field identified before is kept - none on the first pass - rather than throw out of the parameters pass.
-            if (TryCreateFieldIdentifier(valueExpression, out var fieldIdentifier))
+            if (TryReadFieldIdentifier(valueExpression, out var fieldIdentifier) ||
+                TryCreateFieldIdentifier(valueExpression, out fieldIdentifier))
             {
                 FieldIdentifier = fieldIdentifier;
             }
@@ -508,6 +522,113 @@ public abstract class BitInputBase<TValue> : BitComponentBase
             }
 
             return false;
+        }
+    }
+
+    /// <summary>
+    /// Identifies the field an accessor names the way <see cref="FieldIdentifier.Create{TField}"/> does, but reads the
+    /// model off the expression tree instead of compiling it. The framework caches only an owner that is a member of a
+    /// constant, and compiles every other one (<c>Model.Address.City</c>, <c>Lines[i].Qty</c>) each time - tens of
+    /// microseconds, paid by every bound input on every parameters pass, since the field follows the binding. Fields,
+    /// properties, indexers and array elements are read here; any other node is left to the framework (false).
+    /// </summary>
+    private static bool TryReadFieldIdentifier<TField>(Expression<Func<TField>> accessor, out FieldIdentifier fieldIdentifier)
+    {
+        fieldIdentifier = default;
+
+        var body = accessor.Body;
+
+        // A cast to object is unwrapped, as the framework unwraps it.
+        if (body is UnaryExpression { NodeType: ExpressionType.Convert } unary && unary.Type == typeof(object))
+        {
+            body = unary.Operand;
+        }
+
+        if (body is not MemberExpression { Expression: { } ownerExpression } member) return false;
+
+        // A model that cannot be read, is null or is a value type is left to the framework, which reports it as it does.
+        if (TryReadValue(ownerExpression, out var model) is false || model is null || model.GetType().IsValueType) return false;
+
+        fieldIdentifier = new FieldIdentifier(model, member.Member.Name);
+
+        return true;
+
+        static bool TryReadValue(Expression? expression, out object? value)
+        {
+            value = null;
+
+            try
+            {
+                switch (expression)
+                {
+                    case ConstantExpression constant:
+                        value = constant.Value;
+                        return true;
+
+                    case MemberExpression { Member: FieldInfo field } fieldAccess:
+                        {
+                            if (TryReadOwner(fieldAccess.Expression, out var owner) is false) return false;
+
+                            value = field.GetValue(owner);
+                            return true;
+                        }
+
+                    case MemberExpression { Member: PropertyInfo property } propertyAccess:
+                        {
+                            if (TryReadOwner(propertyAccess.Expression, out var owner) is false) return false;
+
+                            value = property.GetValue(owner);
+                            return true;
+                        }
+
+                    case MethodCallExpression { Method: { IsSpecialName: true, Name: "get_Item" } method } indexer:
+                        {
+                            if (TryReadOwner(indexer.Object, out var indexed) is false) return false;
+
+                            var arguments = new object?[indexer.Arguments.Count];
+                            for (var i = 0; i < arguments.Length; i++)
+                            {
+                                if (TryReadValue(indexer.Arguments[i], out arguments[i]) is false) return false;
+                            }
+
+                            value = method.Invoke(indexed, arguments);
+                            return true;
+                        }
+
+                    case BinaryExpression { NodeType: ExpressionType.ArrayIndex } arrayIndex:
+                        {
+                            if (TryReadValue(arrayIndex.Left, out var array) is false || array is not Array elements) return false;
+                            if (TryReadValue(arrayIndex.Right, out var index) is false) return false;
+
+                            value = index switch
+                            {
+                                int i => elements.GetValue(i),
+                                long l => elements.GetValue(l),
+                                _ => null
+                            };
+                            return index is int or long;
+                        }
+
+                    default:
+                        return false;
+                }
+            }
+            catch
+            {
+                // A getter that throws is left to the framework, which throws it as itself and so reports it as it is.
+                value = null;
+                return false;
+            }
+        }
+
+        // A static member has no owner; an instance member needs one that is not null.
+        static bool TryReadOwner(Expression? expression, out object? owner)
+        {
+            owner = null;
+
+            if (expression is null) return true;
+
+            return TryReadValue(expression, out owner) && owner is not null;
         }
     }
 
@@ -577,13 +698,16 @@ public abstract class BitInputBase<TValue> : BitComponentBase
         // on the input and its message moves over to the new field, so the form goes on refusing it.
         if (valueKept && _parsingFailed && IsSameMemberOfAnotherModel(previous, FieldIdentifier))
         {
+            // The form is told nothing: it holds the same messages as before, only under the new field, and whatever
+            // shows that field is re-rendered by the same parent render that handed the input its new model. Telling it
+            // would also never end for a page that re-renders on a change of the validation state and builds a new
+            // model on every render - each render would move the message again and tell the form again.
             if (_holdsParsingMessage && _parsingValidationMessages is not null)
             {
                 var messages = _parsingValidationMessages[previous].ToArray();
 
                 _parsingValidationMessages.Clear(previous);
                 _parsingValidationMessages.Add(FieldIdentifier, messages);
-                EditContext?.NotifyValidationStateChanged();
             }
 
             return;
