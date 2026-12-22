@@ -1,7 +1,8 @@
 ﻿@namespace Bit.BlazorUI
 
-@* Without the day it stands for there is nothing to draw (the calendar always hands one). *@
-@if (Cell is null)
+@* Without the day it stands for, or the calendar's state, strings, notifier, parts and colors, there is nothing to draw
+   (the calendar always hands the one and cascades the others). *@
+@if (Cell is null || State is null || Strings is null || Notifier is null || Parts is null || ColorScheme is null)
 {
     return;
 }

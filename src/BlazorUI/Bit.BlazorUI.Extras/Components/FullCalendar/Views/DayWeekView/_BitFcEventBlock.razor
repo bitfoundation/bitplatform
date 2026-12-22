@@ -2,8 +2,9 @@
 @inject IJSRuntime JS
 @implements IDisposable
 
-@* Without the event it stands for there is nothing to draw (the calendar always hands one). *@
-@if (Event is null)
+@* Without the event it stands for, or the calendar's state, parts, strings, colors and notifier, there is nothing to
+   draw (the calendar always hands the one and cascades the others). *@
+@if (Event is null || State is null || Parts is null || Strings is null || ColorScheme is null || Notifier is null)
 {
     return;
 }

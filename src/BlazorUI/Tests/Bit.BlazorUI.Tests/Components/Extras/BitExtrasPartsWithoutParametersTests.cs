@@ -36,6 +36,35 @@ public class BitExtrasPartsWithoutParametersTests : BunitTestContext
         Assert.AreEqual("", component.Markup.Trim());
     }
 
+    [TestMethod,
+        DataRow(typeof(_BitFcDayCell), nameof(_BitFcDayCell.Cell)),
+        DataRow(typeof(_BitFcDraggableEvent), nameof(_BitFcDraggableEvent.Event)),
+        DataRow(typeof(_BitFcEventBlock), nameof(_BitFcEventBlock.Event)),
+        DataRow(typeof(_BitFcEventDetailsDialog), nameof(_BitFcEventDetailsDialog.Event)),
+        DataRow(typeof(_BitFcMonthEventBadge), nameof(_BitFcMonthEventBadge.Event)),
+        DataRow(typeof(_BitFcTimelineEventBlock), nameof(_BitFcTimelineEventBlock.Event))]
+    public void AFullCalendarPartGivenItsItemButNoCascadesShouldRenderNothing(Type partType, string itemParameter)
+    {
+        // The item a part stands for is not all it needs: it also reads the calendar's state, strings, parts, colors and
+        // notifier from the calendar's cascades. Given the item but written outside a calendar, it renders nothing
+        // rather than throw a NullReferenceException on the first cascade it reads.
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        var day = new DateTime(2026, 3, 18);
+        object item = itemParameter == nameof(_BitFcDayCell.Cell)
+            ? new BitFullCalendarCell { Day = day.Day, CurrentMonth = true, Date = day }
+            : new BitFullCalendarEvent { Id = "standup", Title = "Standup", StartDate = day.AddHours(9), EndDate = day.AddHours(10) };
+
+        var component = Context.Render(builder =>
+        {
+            builder.OpenComponent(0, partType);
+            builder.AddAttribute(1, itemParameter, item);
+            builder.CloseComponent();
+        });
+
+        Assert.AreEqual("", component.Markup.Trim());
+    }
+
     [TestMethod]
     public void EveryFullCalendarPartWrittenOnItsOwnShouldRenderWithoutThrowing()
     {

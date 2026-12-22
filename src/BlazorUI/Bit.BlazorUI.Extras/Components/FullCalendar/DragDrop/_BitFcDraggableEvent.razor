@@ -1,7 +1,8 @@
 ﻿@namespace Bit.BlazorUI
 
-@* Without the event it stands for there is nothing to draw (the calendar always hands one). *@
-@if (Event is null)
+@* Without the event it stands for, or the calendar's state, there is nothing to drag (the calendar always hands the one
+   and cascades the other). *@
+@if (Event is null || State is null)
 {
     return;
 }

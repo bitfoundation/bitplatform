@@ -8,11 +8,11 @@ namespace Bit.BlazorUI;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public partial class _BitFcDayCell
 {
-    [CascadingParameter] public BitFullCalendarState State { get; set; } = default!;
-    [CascadingParameter] public BitFullCalendarStrings Strings { get; set; } = default!;
-    [CascadingParameter] internal BitFullCalendarChangeNotifier Notifier { get; set; } = default!;
-    [CascadingParameter] internal BitFcParts Parts { get; set; } = default!;
-    [CascadingParameter] internal BitFullCalendarColorScheme ColorScheme { get; set; } = default!;
+    [CascadingParameter] public BitFullCalendarState? State { get; set; }
+    [CascadingParameter] public BitFullCalendarStrings? Strings { get; set; }
+    [CascadingParameter] internal BitFullCalendarChangeNotifier? Notifier { get; set; }
+    [CascadingParameter] internal BitFcParts? Parts { get; set; }
+    [CascadingParameter] internal BitFullCalendarColorScheme? ColorScheme { get; set; }
     [CascadingParameter(Name = "OnAddClick")] public EventCallback<BitFullCalendarEvent?> OnAddClick { get; set; }
     [CascadingParameter(Name = "OnEventClick")] public EventCallback<BitFullCalendarEvent> OnEventClick { get; set; }
     /// <summary>DOM id of the cell's roving tab stop - its add button, or the day number of a read-only month - so the
@@ -52,7 +52,7 @@ public partial class _BitFcDayCell
     private bool _showEventList;
 
     private List<BitFullCalendarEvent> GetWholeDayBackground(bool isBlank)
-        => isBlank || Cell is null ? [] : State.GetWholeDayBackground(Cell.Date);
+        => isBlank || Cell is null || State is null ? [] : State.GetWholeDayBackground(Cell.Date);
     private bool _showAddDialog;
     private DateTime _addDraftStart;
     private BitFullCalendarEvent? _selectedEvent;
@@ -74,7 +74,7 @@ public partial class _BitFcDayCell
     /// </summary>
     private void GoToDayView()
     {
-        if (Cell is null || State.IsDateInAllowedRange(Cell.Date) is false)
+        if (Cell is null || State is null || State.IsDateInAllowedRange(Cell.Date) is false)
             return;
 
         State.SetSelectedDate(Cell.Date);
@@ -85,7 +85,7 @@ public partial class _BitFcDayCell
     private async Task OnCellClick()
     {
         // A date outside the allowed window is not navigable, so the whole click is inert there.
-        if (Cell is null || State.IsDateInAllowedRange(Cell.Date) is false)
+        if (Cell is null || State is null || State.IsDateInAllowedRange(Cell.Date) is false)
             return;
 
         State.SetSelectedDate(Cell.Date);
@@ -118,7 +118,7 @@ public partial class _BitFcDayCell
     /// </summary>
     private bool IsLeadSegment(BitFullCalendarEvent ev, string position)
     {
-        if (RowStart || position is "first" or "none" || Cell is null)
+        if (RowStart || position is "first" or "none" || Cell is null || State is null)
             return true;
 
         var previousShown = Cell.Date.Date.AddDays(-1);
@@ -143,6 +143,9 @@ public partial class _BitFcDayCell
 
     private async Task OnDrop()
     {
+        if (State is null || Notifier is null)
+            return;
+
         if (Cell is null)
         {
             State.EndDrag();

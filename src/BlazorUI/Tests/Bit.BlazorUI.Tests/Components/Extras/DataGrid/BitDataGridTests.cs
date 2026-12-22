@@ -5177,6 +5177,34 @@ public class BitDataGridTests : BunitTestContext
     }
 
     [TestMethod]
+    public async Task ANullEntryOfAServerPageIsNoRowToSelect()
+    {
+        // A page an OnRead returned may hold a null: it draws no row, so the header checkbox, select-all and the app's
+        // IsRowSelectionDisabled never count or ask about it - the predicate below would throw on it.
+        var withNull = CreateRows();
+        withNull.Insert(1, null!);
+        IReadOnlyList<TestRow> selected = [];
+
+        var server = RenderComponent<BitDataGrid<TestRow>>(parameters =>
+        {
+            parameters.Add(p => p.ChildContent, DefaultColumns());
+            parameters.Add(p => p.SelectionMode, BitSelectionMode.Multiple);
+            parameters.Add(p => p.IsRowSelectionDisabled, (Func<TestRow, bool>)(row => row.Name.Length == 0));
+            parameters.Add(p => p.SelectedItemsChanged, (IReadOnlyList<TestRow> items) => selected = items);
+            parameters.Add(p => p.OnRead, (Func<BitDataGridReadRequest, Task<BitDataGridReadResult<TestRow>>>)(_ =>
+                Task.FromResult(new BitDataGridReadResult<TestRow>(withNull, withNull.Count))));
+        });
+
+        server.WaitForAssertion(() => Assert.AreEqual(5, FirstCellTexts(server).Count));
+
+        await server.InvokeAsync(() => server.Instance.SelectAllAsync());
+
+        Assert.HasCount(5, selected);
+        Assert.IsFalse(selected.Any(item => item is null));
+        Assert.AreEqual((true, false), server.Instance.PageSelectionState);
+    }
+
+    [TestMethod]
     public async Task ColumnMethodsIgnoreANullColumnId()
     {
         // A null column id names no column: every method taking one is a no-op on it, checked before it touches

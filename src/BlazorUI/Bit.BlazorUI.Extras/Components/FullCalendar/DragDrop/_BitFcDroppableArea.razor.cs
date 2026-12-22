@@ -8,8 +8,8 @@ namespace Bit.BlazorUI;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public partial class _BitFcDroppableArea
 {
-    [CascadingParameter] public BitFullCalendarState State { get; set; } = default!;
-    [CascadingParameter] internal BitFullCalendarChangeNotifier Notifier { get; set; } = default!;
+    [CascadingParameter] public BitFullCalendarState? State { get; set; }
+    [CascadingParameter] internal BitFullCalendarChangeNotifier? Notifier { get; set; }
     [Parameter] public RenderFragment? ChildContent { get; set; }
     [Parameter] public string? Class { get; set; }
     [Parameter] public DateTime Date { get; set; }
@@ -44,6 +44,9 @@ public partial class _BitFcDroppableArea
         // from a prior dragover suppress it.
         _skipRender = false;
         _isOver = false;
+        if (Notifier is null)
+            return;
+
         await Notifier.HandleDropAsync(Date, Hour, Minute);
     }
 

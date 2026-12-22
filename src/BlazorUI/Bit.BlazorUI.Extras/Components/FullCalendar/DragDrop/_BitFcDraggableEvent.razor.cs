@@ -8,20 +8,20 @@ namespace Bit.BlazorUI;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public partial class _BitFcDraggableEvent
 {
-    [CascadingParameter] public BitFullCalendarState State { get; set; } = default!;
+    [CascadingParameter] public BitFullCalendarState? State { get; set; }
     [Parameter] public RenderFragment? ChildContent { get; set; }
     [Parameter] public string? Class { get; set; }
     [Parameter] public BitFullCalendarEvent? Event { get; set; }
     [Parameter] public EventCallback OnClick { get; set; }
 
-    private bool _isDragged => Event is not null && State.IsDragging && State.DraggedEvent?.Id == Event.Id;
+    private bool _isDragged => Event is not null && State is not null && State.IsDragging && State.DraggedEvent?.Id == Event.Id;
 
     private void OnDragStart()
     {
-        if (Event is not null) State.StartDrag(Event);
+        if (Event is not null && State is not null) State.StartDrag(Event);
     }
 
-    private void OnDragEnd() => State.EndDrag();
+    private void OnDragEnd() => State?.EndDrag();
 
     private async Task OnKeyDown(KeyboardEventArgs e)
     {

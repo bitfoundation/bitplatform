@@ -3545,7 +3545,9 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     internal bool SelectionEnabled => SelectionMode != BitSelectionMode.None;
 
     /// <summary>True when the given row is allowed to be selected.</summary>
-    internal bool CanSelectRow(TItem item) => IsRowSelectionDisabled is null || !IsRowSelectionDisabled(item);
+    // A null entry of a page (OnRead, OnLoadMore) draws no row, so it is no row to select either: select-all, the header
+    // checkbox's state and a range skip it, and the app's IsRowSelectionDisabled is never asked about it.
+    internal bool CanSelectRow(TItem item) => item is not null && (IsRowSelectionDisabled is null || !IsRowSelectionDisabled(item));
 
     /// <summary>
     /// Records that <paramref name="item"/>'s checkbox took a <kbd>Shift</kbd>ed mousedown. Captured on

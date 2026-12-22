@@ -8,11 +8,11 @@ namespace Bit.BlazorUI;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public partial class _BitFcMonthEventBadge
 {
-    [CascadingParameter] public BitFullCalendarState State { get; set; } = default!;
-    [CascadingParameter] internal BitFcParts Parts { get; set; } = default!;
-    [CascadingParameter] public BitFullCalendarStrings Strings { get; set; } = default!;
-    [CascadingParameter] internal BitFullCalendarColorScheme ColorScheme { get; set; } = default!;
-    [CascadingParameter] internal BitFullCalendarChangeNotifier Notifier { get; set; } = default!;
+    [CascadingParameter] public BitFullCalendarState? State { get; set; }
+    [CascadingParameter] internal BitFcParts? Parts { get; set; }
+    [CascadingParameter] public BitFullCalendarStrings? Strings { get; set; }
+    [CascadingParameter] internal BitFullCalendarColorScheme? ColorScheme { get; set; }
+    [CascadingParameter] internal BitFullCalendarChangeNotifier? Notifier { get; set; }
     [Parameter] public DateTime CellDate { get; set; }
 
     [Parameter] public BitFullCalendarEvent? Event { get; set; }
@@ -51,10 +51,10 @@ public partial class _BitFcMonthEventBadge
 
     private void OnDragStart()
     {
-        if (Event is not null) State.StartDrag(Event);
+        if (Event is not null && State is not null) State.StartDrag(Event);
     }
 
-    private void OnDragEnd() => State.EndDrag();
+    private void OnDragEnd() => State?.EndDrag();
 
     private Task OnClick() => Event is null ? Task.CompletedTask : OnSelected.InvokeAsync(Event);
 
@@ -71,7 +71,7 @@ public partial class _BitFcMonthEventBadge
         // Keyboard parity for dragging a badge across the month grid: Alt+Arrow moves it a day,
         // following the reading direction, under the same rules the drop path obeys.
         if (e.Key is not ("ArrowLeft" or "ArrowRight") || e.AltKey is false) return;
-        if (State.CanDrag(Event) is false) return;
+        if (State is null || Notifier is null || State.CanDrag(Event) is false) return;
 
         var forward = (e.Key == "ArrowRight") != State.IsRtl;
         var step = TimeSpan.FromDays(forward ? 1 : -1);

@@ -15,11 +15,11 @@ public partial class _BitFcEventDetailsDialog : IAsyncDisposable
 {
     [Inject] private IJSRuntime JS { get; set; } = default!;
 
-    [CascadingParameter] public BitFullCalendarState State { get; set; } = default!;
-    [CascadingParameter] internal BitFcParts Parts { get; set; } = default!;
-    [CascadingParameter] public BitFullCalendarStrings Strings { get; set; } = default!;
-    [CascadingParameter] internal BitFullCalendarColorScheme ColorScheme { get; set; } = default!;
-    [CascadingParameter] internal BitFullCalendarChangeNotifier Notifier { get; set; } = default!;
+    [CascadingParameter] public BitFullCalendarState? State { get; set; }
+    [CascadingParameter] internal BitFcParts? Parts { get; set; }
+    [CascadingParameter] public BitFullCalendarStrings? Strings { get; set; }
+    [CascadingParameter] internal BitFullCalendarColorScheme? ColorScheme { get; set; }
+    [CascadingParameter] internal BitFullCalendarChangeNotifier? Notifier { get; set; }
     [Parameter] public BitFullCalendarEvent? Event { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }
 
@@ -44,7 +44,7 @@ public partial class _BitFcEventDetailsDialog : IAsyncDisposable
     /// The master a generated occurrence was expanded from, or <c>null</c> when the event is not an
     /// occurrence (or its series has since been removed).
     /// </summary>
-    private BitFullCalendarEvent? SeriesMaster => Event?.SeriesId is { Length: > 0 } seriesId
+    private BitFullCalendarEvent? SeriesMaster => Event?.SeriesId is { Length: > 0 } seriesId && State is not null
         ? State.AllEvents.FirstOrDefault(e => string.Equals(e.Id, seriesId, StringComparison.Ordinal))
         : null;
 
@@ -58,10 +58,10 @@ public partial class _BitFcEventDetailsDialog : IAsyncDisposable
     /// True while the Edit action is offered: the calendar is editable, editing is allowed, and the event is not
     /// locked with <see cref="BitFullCalendarEvent.IsReadOnly"/>.
     /// </summary>
-    private bool CanEdit => LockHolder is { } holder && State.CanEdit(holder);
+    private bool CanEdit => LockHolder is { } holder && State is not null && State.CanEdit(holder);
 
     /// <summary>True while the Delete action is offered - the same rule with deleting allowed instead.</summary>
-    private bool CanDelete => LockHolder is { } holder && State.CanDelete(holder);
+    private bool CanDelete => LockHolder is { } holder && State is not null && State.CanDelete(holder);
 
     /// <summary>
     /// One-line description of the repeat rule behind this event, or <c>null</c> for a one-off.
@@ -75,6 +75,9 @@ public partial class _BitFcEventDetailsDialog : IAsyncDisposable
     {
         get
         {
+            if (State is null || Strings is null)
+                return null;
+
             var master = Event?.Recurrence is null ? SeriesMaster : Event;
             return master?.Recurrence is { } rule ? Strings.GetRecurrenceSummary(rule, State.Culture, master.StartDate) : null;
         }
@@ -85,6 +88,9 @@ public partial class _BitFcEventDetailsDialog : IAsyncDisposable
     {
         get
         {
+            if (State is null || Strings is null)
+                return string.Empty;
+
             if (Event is null || string.IsNullOrEmpty(Event.Resource))
                 return Strings.NoResourceLabel;
 
@@ -99,8 +105,9 @@ public partial class _BitFcEventDetailsDialog : IAsyncDisposable
     {
         // Move focus into the dialog and trap Tab navigation once it has rendered; teardown in
         // DisposeAsync restores focus to the element that was focused before it opened.
-        // Without an event the dialog is not drawn, so it is set up once the first render that draws it is done.
-        if (_setUp is false && Event is not null)
+        // Without an event, or the calendar's cascades, the dialog is not drawn, so it is set up once the first render
+        // that draws it is done.
+        if (_setUp is false && Event is not null && State is not null && Parts is not null && Strings is not null && ColorScheme is not null && Notifier is not null)
         {
             _setUp = true;
             await BitFcDialogInterop.SetupAsync(JS, _dialogId);
@@ -246,7 +253,7 @@ public partial class _BitFcEventDetailsDialog : IAsyncDisposable
     {
         // Guard against double invocation (rapid clicks / Enter while the async work is in flight):
         // keep the flag set through the notifier and OnClose so the delete only runs once.
-        if (_isDeleting)
+        if (_isDeleting || State is null || Notifier is null)
             return;
         _isDeleting = true;
 
@@ -301,7 +308,7 @@ public partial class _BitFcEventDetailsDialog : IAsyncDisposable
     /// </summary>
     private async Task ReplaceSeriesAsync(BitFullCalendarEvent master, BitFullCalendarEvent updated)
     {
-        if (_isDeleting)
+        if (_isDeleting || State is null || Notifier is null)
             return;
         _isDeleting = true;
 
