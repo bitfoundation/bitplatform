@@ -320,6 +320,7 @@ record Bit.Bsync.BsyncDocumentRevision
   System.Boolean Equals(Bit.Bsync.BsyncDocumentRevision? other)
   System.Int64 Revision { get; init; }
   System.String Id { get; init; }
+  System.String? Collection { get; init; }
   System.Void Deconstruct(out System.String Id, out System.Int64 Revision)
   ctor(System.String Id, System.Int64 Revision)
   virtual System.Boolean Equals(System.Object? obj)
@@ -414,6 +415,7 @@ record Bit.Bsync.BsyncGoal
   System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncDocumentRevision>? Documents { get; init; }
   System.Void Deconstruct(out System.Boolean CaughtUp, out System.Boolean AllPendingAccepted, out System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncDocumentRevision>? Documents)
   ctor(System.Boolean CaughtUp = false, System.Boolean AllPendingAccepted = false, System.Collections.Generic.IReadOnlyList<Bit.Bsync.BsyncDocumentRevision>? Documents = null)
+  static Bit.Bsync.BsyncGoal Accepted(System.String collection, System.String id, System.Int64 revision)
   static Bit.Bsync.BsyncGoal Accepted(System.String id, System.Int64 revision)
   static Bit.Bsync.BsyncGoal Background { get; }
   static Bit.Bsync.BsyncGoal Complete { get; }
@@ -499,8 +501,10 @@ sealed class Bit.Bsync.BsyncHybridLogicalClock
   Bit.Bsync.BsyncHlcTimestamp Now()
   Bit.Bsync.BsyncHlcTimestamp Update(Bit.Bsync.BsyncHlcTimestamp remote)
   System.String Node { get; }
+  System.String? Replica { get; }
   System.TimeSpan PhysicalOffset { get; set; }
   ctor(System.String node, Bit.Bsync.IBsyncPhysicalClock? physicalClock = null, Bit.Bsync.BsyncHlcTimestamp? highWaterMark = null, System.TimeSpan? maxForwardDrift = null)
+  static Bit.Bsync.BsyncHybridLogicalClock ForInstance(System.String replicaNode, Bit.Bsync.IBsyncPhysicalClock? physicalClock = null, System.TimeSpan? maxForwardDrift = null)
 static class Bit.Bsync.BsyncIds
   const System.Int32 MaxLength = 256
   static System.Boolean IsValid(System.String? id)
@@ -834,6 +838,7 @@ sealed class Bit.Bsync.BsyncLocalSyncCollection<TDocument> : Bit.Bsync.IBsyncCol
   System.Threading.Tasks.Task<Bit.Bsync.BsyncWriteResult> DeleteAsync(System.String id, System.Threading.CancellationToken cancellationToken = default)
   System.Threading.Tasks.Task<Bit.Bsync.BsyncWriteResult> ResolveConflictAsync(System.String id, TDocument resolved, System.Threading.CancellationToken cancellationToken = default)
   System.Threading.Tasks.Task<Bit.Bsync.BsyncWriteResult> RetryAsync(System.String id, System.Threading.CancellationToken cancellationToken = default)
+  System.Threading.Tasks.Task<Bit.Bsync.BsyncWriteResult> SaveAsync(TDocument document, Bit.Bsync.BsyncHlcTimestamp expected, System.Threading.CancellationToken cancellationToken = default)
   System.Threading.Tasks.Task<Bit.Bsync.BsyncWriteResult> SaveAsync(TDocument document, System.Threading.CancellationToken cancellationToken = default)
   System.Threading.Tasks.Task<System.Boolean> DiscardConflictAsync(System.String id, System.Threading.CancellationToken cancellationToken = default)
   System.Threading.Tasks.Task<System.Boolean> RevertAsync(System.String id, System.Threading.CancellationToken cancellationToken = default)
@@ -910,6 +915,9 @@ record Bit.Bsync.BsyncOfflineDiagnosticReport
   virtual System.Boolean Equals(System.Object? obj)
   virtual System.Int32 GetHashCode()
   virtual System.String ToString()
+static class Bit.Bsync.BsyncOperationFingerprint
+  static Bit.Bsync.BsyncPushRequest<TDocument> WithReceivedDocuments<TDocument>(System.Text.Json.JsonElement root, Bit.Bsync.BsyncPushRequest<TDocument> request) where TDocument : class, Bit.Bsync.IBsyncEntity
+  static System.String Compute<TDocument>(Bit.Bsync.BsyncPushOperation<TDocument> operation, System.Text.Json.Serialization.Metadata.JsonTypeInfo<TDocument> documentType) where TDocument : class, Bit.Bsync.IBsyncEntity
 sealed class Bit.Bsync.BsyncOptions<TDocument> where TDocument : class, Bit.Bsync.IBsyncEntity
   Bit.Bsync.BsyncKeptConflictView KeptConflictView { get; init; }
   Bit.Bsync.BsyncMode Mode { get; init; }
@@ -1061,6 +1069,7 @@ static class Bit.Bsync.BsyncPushErrorCodes
 record Bit.Bsync.BsyncPushOperation<TDocument> where TDocument : class, Bit.Bsync.IBsyncEntity
   System.Boolean Equals(Bit.Bsync.BsyncPushOperation<TDocument>? other)
   System.Int32 GroupSize { get; init; }
+  System.ReadOnlyMemory<System.Byte>? ReceivedDocument { get; }
   System.String? Group { get; init; }
   System.Void Deconstruct(out System.String OperationId, out System.String DocumentId, out System.Int64? BaseVersion, out TDocument Document)
   [JsonRequired] System.Int64? BaseVersion { get; init; }
@@ -1425,10 +1434,10 @@ sealed class Bit.Bsync.BsyncSession<TDocument> : System.IAsyncDisposable where T
   public event System.Action<Bit.Bsync.BsyncChange>? DocumentsChanged
   public event System.Action? Changed
 sealed class Bit.Bsync.BsyncStaleWriteException : System.InvalidOperationException, System.Runtime.Serialization.ISerializable
-  Bit.Bsync.BsyncHlcTimestamp Expected { get; }
   Bit.Bsync.BsyncHlcTimestamp? Actual { get; }
+  Bit.Bsync.BsyncHlcTimestamp? Expected { get; }
   System.String DocumentId { get; }
-  ctor(System.String documentId, Bit.Bsync.BsyncHlcTimestamp expected, Bit.Bsync.BsyncHlcTimestamp? actual)
+  ctor(System.String documentId, Bit.Bsync.BsyncHlcTimestamp? expected, Bit.Bsync.BsyncHlcTimestamp? actual)
 enum Bit.Bsync.BsyncState
   AttentionRequired = 5
   Follower = 4
@@ -1512,6 +1521,7 @@ class Bit.Bsync.BsyncSubscriptions
   System.Void Set(System.Collections.Generic.IEnumerable<Bit.Bsync.BsyncSubscription> subscriptions)
   System.Void Subscribe(System.String rule, System.String? parameter = null)
   System.Void Unsubscribe(System.String rule, System.String? parameter = null)
+  const System.Int32 MaxSubscriptions = 256
   ctor()
   public event System.Action? Changed
 sealed class Bit.Bsync.BsyncSubscriptions<TDocument> : Bit.Bsync.BsyncSubscriptions where TDocument : class, Bit.Bsync.IBsyncEntity
@@ -1589,6 +1599,7 @@ sealed class Bit.Bsync.BsyncWriteDecision<TDocument> where TDocument : class, Bi
   static Bit.Bsync.BsyncWriteDecision<TDocument> RetryLater(System.String errorCode, System.String? message = null)
 record Bit.Bsync.BsyncWriteResult
   Bit.Bsync.BsyncConfirmation Confirmation { get; init; }
+  Bit.Bsync.BsyncHlcTimestamp? UpdatedAt { get; init; }
   System.Boolean Equals(Bit.Bsync.BsyncWriteResult? other)
   System.Boolean Succeeded { get; }
   System.String Id { get; init; }
@@ -1630,6 +1641,7 @@ interface Bit.Bsync.IBsyncCollection<TDocument> where TDocument : class, Bit.Bsy
   virtual System.IDisposable Subscribe(System.Action<Bit.Bsync.BsyncChange> onChanged)
   virtual System.Threading.Tasks.Task<Bit.Bsync.BsyncGoalResult> SyncAsync(Bit.Bsync.BsyncGoal goal, System.TimeSpan budget, System.IProgress<Bit.Bsync.BsyncProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default)
   virtual System.Threading.Tasks.Task<Bit.Bsync.BsyncIssuePage> GetIssuesAsync(System.Int32 offset = 0, System.Int32 limit = 100, System.Threading.CancellationToken cancellationToken = default)
+  virtual System.Threading.Tasks.Task<Bit.Bsync.BsyncWriteResult> SaveAsync(TDocument document, Bit.Bsync.BsyncHlcTimestamp expected, System.Threading.CancellationToken cancellationToken = default)
   virtual System.Threading.Tasks.Task<System.Int32> CountAsync(Bit.Bsync.BsyncQuery<TDocument>? query = null, System.Threading.CancellationToken cancellationToken = default)
 interface Bit.Bsync.IBsyncCommitNotifier
   public abstract event System.Action<Bit.Bsync.BsyncAuthorityCommit>? Committed

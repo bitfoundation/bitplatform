@@ -54,7 +54,7 @@ internal sealed class BsyncIdbRecord
 
     public string? ConflictBase { get; set; }
 
-    /// <summary>Undecided local changes of earlier conflicts (<see cref="BsyncConflict{TDocument}.Earlier"/>): a JSON array of documents, or null.</summary>
+    /// <summary>Undecided local changes of earlier conflicts (<see cref="BsyncConflict{TDocument}.Earlier"/>): a JSON array of documents, or null (schema 6).</summary>
     public string? ConflictEarlier { get; set; }
 
     public string? GroupId { get; set; }
@@ -66,12 +66,12 @@ internal sealed class BsyncIdbRecord
     public int? PendingGroupSize { get; set; }
 
     /// <summary>
-    /// <see cref="BsyncRecord{TDocument}.SentGeneration"/>. Absent in records written before it (no version change): a pending
+    /// <see cref="BsyncRecord{TDocument}.SentGeneration"/>. Absent in records written before schema 6: a pending
     /// operation without it counts as sent.
     /// </summary>
     public string? SentGeneration { get; set; }
 
-    /// <summary><see cref="BsyncRecord{TDocument}.ConfirmedRevision"/>. Absent in records written before it (no version change).</summary>
+    /// <summary><see cref="BsyncRecord{TDocument}.ConfirmedRevision"/>. Absent in records written before schema 6.</summary>
     public string? ConfirmedRevision { get; set; }
 
     /// <summary>Encoded keys of the declared indexes (ADR-018), by index name.</summary>

@@ -439,6 +439,134 @@ public sealed class BlobRouteTests : IDisposable
         Assert.AreEqual<(int, long)?>((1, 600L), await host.Files.GetPartialUsageAsync("team-1"));
     }
 
+    [TestMethod(DisplayName = "B9: concurrent appends of one scope cannot pass the partial-upload bounds together: a running append holds its place and bytes until it is stored")]
+    [DataRow("bytes")]
+    [DataRow("count")]
+    public async Task ConcurrentAppendsCannotPassPartialBounds(string bound)
+    {
+        // Three new uploads at once whose bodies arrive only once every request was admitted or refused: each admission saw
+        // nothing stored yet, so without a reservation all three passed and the scope held 1,800 bytes or three uploads.
+        await using var host = await StartAsync(maxSize: 5000, maxPartials: bound == "count" ? 1 : 64, maxPartialBytes: bound == "bytes" ? 1000 : 1_000_000);
+        using var client = host.Client("team-1");
+        var shas = Enumerable.Range(0, 3).Select(i => Sha(Content(10_000, 90 + i))).ToList();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var requests = shas.Select((sha, i) => client.PutAsync($"sync/blobs/{sha}/uploads/0", new GatedContent(Content(600, 80 + i), release.Task))).ToList();
+
+        // Wait until every request was refused or is streaming into its upload file.
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (requests.Count(r => r.IsCompleted) + shas.Count(sha => File.Exists(host.Files.UploadFile(BsyncFileSystemBlobStore.UploadKey("team-1", sha)))) < shas.Count)
+        {
+            Assert.IsTrue(DateTime.UtcNow < deadline, "The requests were not admitted.");
+            await Task.Delay(20);
+        }
+
+        release.SetResult();
+        var responses = await Task.WhenAll(requests);
+        try
+        {
+            Assert.AreEqual(1, responses.Count(r => r.StatusCode == HttpStatusCode.OK));
+            foreach (var refused in responses.Where(r => r.StatusCode != HttpStatusCode.OK))
+            {
+                Assert.AreEqual(HttpStatusCode.TooManyRequests, refused.StatusCode);
+                Assert.Contains("blob-uploads-exceeded", await refused.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+            }
+
+            Assert.AreEqual<(int, long)?>((1, 600L), await host.Files.GetPartialUsageAsync("team-1"));
+
+            // The finished append freed its reservation: the stored upload resumes within the bounds.
+            var resumed = shas[responses.ToList().FindIndex(r => r.StatusCode == HttpStatusCode.OK)];
+            using var next = await client.PutAsync($"sync/blobs/{resumed}/uploads/600", new ByteArrayContent(Content(300, 99)));
+            Assert.AreEqual(HttpStatusCode.OK, next.StatusCode);
+        }
+        finally
+        {
+            foreach (var response in responses)
+            {
+                response.Dispose();
+            }
+        }
+    }
+
+    [TestMethod(DisplayName = "B9: a chunk without Content-Length is limited to what the scope's partial uploads may still hold")]
+    public async Task ChunkOfUnknownLengthIsLimitedToThePartialBudget()
+    {
+        await using var host = await StartAsync(maxSize: 5000, maxPartialBytes: 1000);
+        using var client = host.Client("team-1");
+        var first = Sha(Content(10_000, 60));
+        var second = Sha(Content(10_000, 61));
+        using var held = await client.PutAsync($"sync/blobs/{first}/uploads/0", new ByteArrayContent(Content(600, 1)));
+
+        using var within = await client.PutAsync($"sync/blobs/{second}/uploads/0", new GatedContent(Content(300, 2), Task.CompletedTask, knownLength: false));
+        using var beyond = await client.PutAsync($"sync/blobs/{second}/uploads/300", new GatedContent(Content(200, 3), Task.CompletedTask, knownLength: false));
+
+        Assert.AreEqual(HttpStatusCode.OK, held.StatusCode);
+        Assert.AreEqual(HttpStatusCode.OK, within.StatusCode);
+        Assert.AreEqual(HttpStatusCode.TooManyRequests, beyond.StatusCode);
+        Assert.Contains("blob-uploads-exceeded", await beyond.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.IsLessThanOrEqualTo(1000L, (await host.Files.GetPartialUsageAsync("team-1"))!.Value.Bytes);
+    }
+
+    /// <summary>A request body sent once <paramref name="gate"/> completes, with or without a <c>Content-Length</c>.</summary>
+    private sealed class GatedContent(byte[] bytes, Task gate, bool knownLength = true) : HttpContent
+    {
+        protected override async Task SerializeToStreamAsync(Stream stream, System.Net.TransportContext? context)
+        {
+            await gate;
+            await stream.WriteAsync(bytes);
+        }
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = bytes.Length;
+            return knownLength;
+        }
+    }
+
+    [TestMethod(DisplayName = "F1: when every object the touch cache remembers is recent, the one touched longest ago is forgotten, not all of them")]
+    public async Task FullTouchCacheForgetsTheOldestOnly()
+    {
+        var store = new TouchCountingStore();
+        var time = new FakeTimeProvider(DateTimeOffset.UnixEpoch);
+        var touches = new BsyncBlobEndpoints.Touches(store, TimeSpan.FromMinutes(5), time, capacity: 2);
+
+        foreach (var sha in new[] { "a", "b", "c", "b", "c", "a" })
+        {
+            Assert.IsTrue(await touches.TouchAsync(sha, CancellationToken.None));
+            time.Advance(TimeSpan.FromSeconds(1));
+        }
+
+        // a, b and c are touched; c pushes out a (touched longest ago) and keeps b; a pushes out b.
+        Assert.AreSequenceEqual(["a", "b", "c", "a"], store.Touched);
+    }
+
+    /// <summary>A store that only answers touches and existence, recording the touches.</summary>
+    private sealed class TouchCountingStore : IBsyncBlobStore
+    {
+        public List<string> Touched { get; } = [];
+
+        public Task<bool> TouchAsync(string sha256, CancellationToken cancellationToken = default)
+        {
+            Touched.Add(sha256);
+            return Task.FromResult(true);
+        }
+
+        public Task<bool> ExistsAsync(string sha256, CancellationToken cancellationToken = default) => Task.FromResult(true);
+
+        public Task<Stream?> OpenReadAsync(string sha256, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<long> GetReceivedAsync(string upload, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<long?> AppendAsync(string upload, long offset, Stream content, long limit, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<bool> CompleteAsync(string upload, string sha256, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public IAsyncEnumerable<(string Sha256, DateTimeOffset Stored)> ListAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task DeleteAsync(string sha256, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<int> PurgePartialsAsync(DateTimeOffset before, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+
     [TestMethod(DisplayName = "B9: a finish refused by the quota or the size limit discards the upload")]
     [DataRow(false, false)]
     [DataRow(true, false)]

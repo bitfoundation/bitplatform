@@ -68,6 +68,25 @@ public sealed class OperationFingerprintTests
         Assert.AreNotEqual(Canonical("{\"n\":1}"), Canonical("{\"n\":1.0}"));
     }
 
+    [TestMethod(DisplayName = "I04 §4.2: a member name or string that is not valid UTF-16 once unescaped keeps its text as written, is ordered by it, and never fails canonicalization")]
+    public void CanonicalJsonKeepsLoneSurrogatesAsWritten()
+    {
+        static string Canonical(string json) => Encoding.UTF8.GetString(BsyncCanonicalJson.ToArray(Encoding.UTF8.GetBytes(json)));
+
+        Assert.AreEqual("""{"\ud800x":"\udc00","a":{"\uDC00":1,"b":2}}""", Canonical("""{ "a" : { "b" : 2, "\uDC00" : 1 }, "\ud800x" : "\udc00" }"""));
+        Assert.AreNotEqual(Canonical("""{"\ud800":1}"""), Canonical("""{"\ud801":1}"""));
+    }
+
+    [TestMethod(DisplayName = "I04 §4.2: canonicalization reads as deep as the serializer's options allow, with their comments and trailing commas")]
+    public void CanonicalJsonUsesTheSerializersReaderOptions()
+    {
+        var json = Encoding.UTF8.GetBytes("[" + new string('[', 99) + new string(']', 99) + ", /* c */ 1,]");
+        var options = new JsonSerializerOptions { MaxDepth = 128, AllowTrailingCommas = true, ReadCommentHandling = JsonCommentHandling.Skip };
+
+        Assert.AreEqual("[" + new string('[', 99) + new string(']', 99) + ",1]", Encoding.UTF8.GetString(BsyncCanonicalJson.ToArray(json, BsyncCanonicalJson.DocumentOptions(options))));
+        Assert.Throws<JsonException>(() => BsyncCanonicalJson.ToArray(json, BsyncCanonicalJson.DocumentOptions(new JsonSerializerOptions())));
+    }
+
     [TestMethod(DisplayName = "I04: a fingerprint carries its format version and fits the 64-character receipt columns; it differs from the earlier upper-case format")]
     public void FingerprintIsVersioned()
     {

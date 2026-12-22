@@ -260,6 +260,8 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
     /// change set goes to the writer through <see cref="ForwardAsync"/>. The replica's turn is held throughout, so no read
     /// sees the speculative rows and no reload or takeover replaces the replica meanwhile. Throws
     /// <see cref="BsyncBlazeDbForwardConflictException"/> when this tab became the writer first: the write runs again there.
+    /// When the rollback fails, its exception propagates and the replica is marked stale, so the next
+    /// <see cref="EnsureFreshAsync"/> reloads it.
     /// </summary>
     public async Task<(T Result, BsyncBlazeDbChangeSet Changes)> SpeculateAsync<T>(
         Func<BlazeDbDatabase, List<BsyncBlazeDbChangeSet>, Task<T>> write,
@@ -292,6 +294,13 @@ internal sealed class BsyncBlazeDbTabHub : IAsyncDisposable
                 catch (ObjectDisposedException)
                 {
                     // The tab closed meanwhile: closing the replica rolled the transaction back already.
+                }
+                catch
+                {
+                    // The rollback could not undo every speculative write: the replica may still hold rows the writer
+                    // never wrote, so the next read reloads it from storage (which also ends BlazeDb's undo failure).
+                    _stale = true;
+                    throw;
                 }
             }
         }

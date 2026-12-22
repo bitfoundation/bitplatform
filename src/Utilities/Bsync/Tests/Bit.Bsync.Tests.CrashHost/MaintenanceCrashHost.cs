@@ -38,7 +38,8 @@ internal static class MaintenanceCrashHost
             await Task.Delay(Timeout.Infinite, cancellationToken);
             throw new InvalidOperationException("Unreachable.");
         }
-        public Task<BsyncPullResult<CrashNote>> PullAsync(BsyncPullRequest request, CancellationToken cancellationToken = default) => throw new InvalidOperationException();
+        // An empty feed: the engine pulls once before the first push of a replica that never pulled.
+        public Task<BsyncPullResult<CrashNote>> PullAsync(BsyncPullRequest request, CancellationToken cancellationToken = default) => Task.FromResult(new BsyncPullResult<CrashNote>([], new BsyncCheckpoint("0"), HasMore: false));
         public IAsyncEnumerable<BsyncStreamEvent<CrashNote>> StreamAsync(BsyncCheckpoint since, CancellationToken cancellationToken = default) => throw new InvalidOperationException();
     }
 }

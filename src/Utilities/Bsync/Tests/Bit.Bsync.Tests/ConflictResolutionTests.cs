@@ -357,4 +357,69 @@ public sealed class ConflictResolutionTests : IDisposable
             Fork: new Card { Views = 0, Title = "mine" }) { MayAlreadyBeApplied = true };
         Assert.AreEqual(("mine", 2), (merge.Resolve(fields).Resolved!.Title, merge.Resolve(fields).Resolved!.Views));
     }
+
+    [TestMethod(DisplayName = "I04 I11: a per-instance clock's own write is recognized after its receipt expired, even when the server's write handler adjusted it")]
+    public async Task OwnInstanceStampIsAnAcknowledgementWhenTheServerAdjustedTheContent()
+    {
+        var options = NoteJson.ServerOptions();
+        var server = new InMemorySyncServerRef(new BsyncInMemorySyncServer<Note>(new BsyncInMemorySyncServerOptions<Note>
+        {
+            Cloner = options.Cloner,
+            Fingerprint = options.Fingerprint,
+            PhysicalClock = options.PhysicalClock,
+            WriteHandler = new UpperCaseTitles(),
+        }));
+        BsyncConflictContext<Note>? seen = null;
+        var handler = new BsyncDelegateConflictHandler<Note>(context =>
+        {
+            seen = context;
+            return BsyncConflictResolution<Note>.Defer();
+        });
+        var transport = new FaultyTransport<Note>(new ServerRefTransport(server));
+        var clock = BsyncHybridLogicalClock.ForInstance("replica", new ManualClock(1_000));
+        var engine = new BsyncEngine<Note>(new BsyncInMemoryLocalStore<Note>(NoteJson.Clone), transport, clock, NoteJson.Clone, handler);
+        await engine.WriteAsync(new Note { Id = "d", Title = "mine" });
+        transport.LoseResponses = 1;
+        await Assert.ThrowsExactlyAsync<InjectedFaultException>(() => engine.PushAsync());
+        server.Server.PurgeReceipts(server.Server.HighestVersion);
+
+        var result = await engine.SyncAsync();
+
+        Assert.IsNull(seen, "The replica's own write, adjusted by the server, went to the conflict policy as someone else's.");
+        Assert.AreEqual((1, 0), (result.Pushed, result.Conflicts));
+        var record = (await engine.GetAsync("d"))!;
+        Assert.IsFalse(record.IsDirty);
+        Assert.IsNull(record.Conflict);
+        Assert.AreEqual("MINE", record.Current.Title);
+        Assert.AreEqual(1, record.ConfirmedRevision);
+    }
+
+    [TestMethod(DisplayName = "I04 I11: a bare node's write with the same timestamp but other content is still no acknowledgement")]
+    public void OnlyPerInstanceNodesProveAWriteByTheirTimestamp()
+    {
+        var instance = BsyncHybridLogicalClock.ForInstance("replica", new ManualClock(1_000));
+        var other = BsyncHybridLogicalClock.ForInstance("replica", new ManualClock(1_000));
+        var bare = new BsyncHybridLogicalClock("replica", new ManualClock(1_000));
+        Assert.IsTrue(instance.IssuedByAnInstance(other.Now()), "another instance of the replica (an earlier process)");
+        Assert.IsTrue(instance.IssuedByAnInstance(instance.Now()));
+        Assert.IsFalse(instance.IssuedByAnInstance(bare.Now()));
+        Assert.IsFalse(instance.IssuedByAnInstance(new BsyncHybridLogicalClock("replica.custom1", new ManualClock(1_000)).Now()));
+        Assert.IsFalse(bare.IssuedByAnInstance(instance.Now()), "a clock without a suffix proves nothing by timestamps");
+        var tooLong = new string('n', BsyncHlcTimestamp.MaxNodeLength - 8);
+        var unsuffixed = BsyncHybridLogicalClock.ForInstance(tooLong, new ManualClock(1_000));
+        Assert.IsFalse(unsuffixed.IssuedByAnInstance(unsuffixed.Now()), "no room for a suffix: two instances share the node");
+    }
+
+    private sealed class UpperCaseTitles : IBsyncWriteHandler<Note>
+    {
+        public ValueTask<BsyncWriteDecision<Note>> HandleAsync(BsyncWriteContext<Note> write, CancellationToken cancellationToken) =>
+            ValueTask.FromResult(BsyncWriteDecision<Note>.Accept(new Note
+            {
+                Id = write.Submitted.Id,
+                UpdatedAt = write.Submitted.UpdatedAt,
+                Deleted = write.Submitted.Deleted,
+                Title = write.Submitted.Title.ToUpperInvariant(),
+                Body = write.Submitted.Body,
+            }));
+    }
 }

@@ -120,23 +120,69 @@ public sealed class BsyncHybridLogicalClock
     public string Node { get; }
 
     /// <summary>
-    /// The stable id of the replica this clock stamps writes for, when <see cref="Node"/> is unique to one engine instance
-    /// (<see cref="ForInstance"/>); <see langword="null"/> when the node is the replica's id itself. Sent to the server as
-    /// the replica's identity, which must not change from one session to the next.
+    /// The stable id of the replica this clock stamps writes for when the clock was made by <see cref="ForInstance"/>, whose
+    /// <see cref="Node"/> is unique to one engine instance; <see langword="null"/> for a clock made with the constructor,
+    /// whose node is the replica's id itself. The engine sends it to the server as the replica's identity (the pull
+    /// request's <c>replica</c>), which must not change from one session to the next.
     /// </summary>
-    internal string? Replica { get; private init; }
+    public string? Replica { get; private init; }
 
     /// <summary>
-    /// A clock for one engine instance of the replica with node id <paramref name="replicaNode"/>: its node is the replica's
-    /// with a random suffix, so two engines writing to the same replica at once (tabs, processes) never issue the same
-    /// timestamp, and a timestamp identifies one write. When the suffix does not fit, the node stays the replica's.
+    /// Creates a clock for one engine instance of the replica with node id <paramref name="replicaNode"/> (for example its
+    /// store's <see cref="BsyncReplicaIdentity.Incarnation"/>): the clock's node is the replica's node id with a random
+    /// suffix (<c>.</c> and 8 hexadecimal digits), so engines writing to the same replica at once (tabs, processes sharing a
+    /// store) never issue the same timestamp, and the replica's identity sent to the server stays
+    /// <paramref name="replicaNode"/> (<see cref="Replica"/>). Sessions use it for every engine they create; use it for
+    /// explicit engines too.
     /// </summary>
-    internal static BsyncHybridLogicalClock ForInstance(string replicaNode)
+    /// <remarks>
+    /// A node id longer than <see cref="BsyncHlcTimestamp.MaxNodeLength"/> minus 9 characters leaves no room for the suffix:
+    /// the clock's node is then the replica's node id itself, and two instances may issue the same timestamp. The engine
+    /// then recognizes its own write in a conflict only by comparing contents (protocol section 5).
+    /// </remarks>
+    /// <param name="replicaNode">The replica's stable node id (see <see cref="BsyncHlcTimestamp.IsValidNode"/>).</param>
+    /// <param name="physicalClock">The physical time source; defaults to the system clock.</param>
+    /// <param name="maxForwardDrift">As for the constructor: the furthest a remote timestamp may be ahead of local time.</param>
+    /// <exception cref="ArgumentException"><paramref name="replicaNode"/> is not a valid node id.</exception>
+    public static BsyncHybridLogicalClock ForInstance(string replicaNode, IBsyncPhysicalClock? physicalClock = null, TimeSpan? maxForwardDrift = null)
     {
-        var node = BsyncHlcTimestamp.IsValidNode(replicaNode) && replicaNode.Length + 9 <= BsyncHlcTimestamp.MaxNodeLength
-            ? $"{replicaNode}.{System.Security.Cryptography.RandomNumberGenerator.GetHexString(8, lowercase: true)}"
+        var node = BsyncHlcTimestamp.IsValidNode(replicaNode) && replicaNode.Length + InstanceSuffixLength <= BsyncHlcTimestamp.MaxNodeLength
+            ? $"{replicaNode}.{System.Security.Cryptography.RandomNumberGenerator.GetHexString(InstanceSuffixLength - 1, lowercase: true)}"
             : replicaNode;
-        return new BsyncHybridLogicalClock(node) { Replica = replicaNode };
+        return new BsyncHybridLogicalClock(node, physicalClock, maxForwardDrift: maxForwardDrift) { Replica = replicaNode };
+    }
+
+    // The length of the suffix ForInstance appends: a dot and 8 lower-case hexadecimal digits.
+    private const int InstanceSuffixLength = 9;
+
+    /// <summary>
+    /// Whether <paramref name="timestamp"/> was issued by a per-instance clock of this clock's replica (<see cref="ForInstance"/>
+    /// with a suffix, in this process or an earlier one). Such a node belongs to one clock instance, whose timestamps are
+    /// strictly monotonic, so the timestamp identifies one write. <see langword="false"/> for a clock without a suffixed node:
+    /// a shared or bare node may issue the same timestamp from two writers.
+    /// </summary>
+    internal bool IssuedByAnInstance(BsyncHlcTimestamp timestamp)
+    {
+        if (Replica is not { } replica || Node.Length != replica.Length + InstanceSuffixLength)
+        {
+            return false;
+        }
+
+        var node = timestamp.Node;
+        if (node.Length != replica.Length + InstanceSuffixLength || !node.StartsWith(replica, StringComparison.Ordinal) || node[replica.Length] != '.')
+        {
+            return false;
+        }
+
+        foreach (var c in node.AsSpan(replica.Length + 1))
+        {
+            if (!char.IsAsciiHexDigitLower(c))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>The most recent state of the clock (the greatest timestamp issued or observed so far).</summary>

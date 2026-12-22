@@ -180,9 +180,11 @@ public sealed class BsyncRules<TDocument>
         ArgumentNullException.ThrowIfNull(caller);
         ArgumentNullException.ThrowIfNull(subscriptions);
         var buckets = new HashSet<string>(StringComparer.Ordinal);
+        var seen = new HashSet<BsyncSubscription>();
         foreach (var subscription in subscriptions)
         {
-            if (subscription is null)
+            // A subscription named twice is authorized once.
+            if (subscription is null || !seen.Add(subscription))
             {
                 continue;
             }
@@ -203,7 +205,16 @@ public sealed class BsyncRules<TDocument>
         return buckets;
     }
 
+    /// <summary>
+    /// The most distinct subscriptions a pull's <see cref="BsyncPullRequest.Also"/> may name (C1, protocol §8): each is
+    /// authorized for the caller at every pull, so the bound caps the application's authorization calls a request can cause.
+    /// More is refused (<c>invalid-request</c>) rather than ignored, since a subscription left out would let a document it
+    /// still holds be removed.
+    /// </summary>
+    internal const int MaxAlso = 256;
+
     /// <summary>Resolves a pull's subscriptions (C1): its bucket, the other buckets the caller holds, and whether it is leaving.</summary>
+    /// <exception cref="BsyncProtocolException"><see cref="BsyncPullRequest.Also"/> names more than <see cref="MaxAlso"/> distinct subscriptions.</exception>
     internal (string? Bucket, HashSet<string> Others) ResolvePull(BsyncCallContext caller, BsyncPullRequest request)
     {
         if (request.Subscription is not { } subscription)
@@ -212,13 +223,23 @@ public sealed class BsyncRules<TDocument>
             return (null, []);
         }
 
+        // Checked before anything is authorized; a subscription named twice counts and is authorized once.
+        var also = new HashSet<BsyncSubscription>();
+        foreach (var other in request.Also ?? [])
+        {
+            if (other is not null && !other.Equals(subscription) && also.Add(other) && also.Count > MaxAlso)
+            {
+                throw new BsyncProtocolException($"A pull names at most {MaxAlso} other subscriptions.");
+            }
+        }
+
         var bucket = Resolve(caller, subscription)
             ?? throw new BsyncTransportException(BsyncErrorCodes.Forbidden, "The caller may not hold this subscription.", isTransient: false, statusCode: 403);
         var others = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var other in request.Also ?? [])
+        foreach (var other in also)
         {
             // Unauthorized subscriptions are ignored: they must never keep a document the caller lost.
-            if (other is not null && Resolve(caller, other) is { } key && key != bucket)
+            if (Resolve(caller, other) is { } key && key != bucket)
             {
                 others.Add(key);
             }

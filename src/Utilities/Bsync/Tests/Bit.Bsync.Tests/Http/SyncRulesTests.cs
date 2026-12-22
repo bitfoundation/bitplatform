@@ -91,4 +91,50 @@ public sealed class SyncRulesTests
         await WaitUntil(async () => (await Local()).SequenceEqual(["later", "plan", "todo"]), "a later note of 'mine'");
         Assert.AreSequenceEqual([new BsyncSubscription("mine")], subscriptions.Current);
     }
+
+    [TestMethod(DisplayName = "C1: a pull authorizes a subscription its also names twice once, and refuses more distinct ones than it authorizes at a pull instead of ignoring some")]
+    public async Task PullAlsoIsDedupedAndBounded()
+    {
+        var authorized = 0;
+        var rules = new BsyncRules<Note>().Add("project", static note => note.Body.Split('|')[0].Split(','), (caller, project) =>
+        {
+            Interlocked.Increment(ref authorized);
+            return true;
+        });
+        var server = new BsyncInMemorySyncServer<Note>(NoteJsonServerOptions(rules));
+        var caller = BsyncCallContext.Anonymous;
+        var p1 = new BsyncSubscription("project", "p1");
+        BsyncPullRequest Pull(params BsyncSubscription[] also) => new(BsyncCheckpoint.Start, 10) { Features = [BsyncFeatures.Removals], Subscription = p1, Also = also };
+
+        await server.PullAsync(caller, Pull([.. Enumerable.Repeat(new BsyncSubscription("project", "p2"), 1000), p1, p1]));
+        var once = authorized;
+        await server.PullAsync(caller, Pull([.. Enumerable.Range(0, BsyncRules<Note>.MaxAlso).Select(i => new BsyncSubscription("project", $"q{i}"))]));
+        authorized = 0;
+        var refused = await Assert.ThrowsExactlyAsync<BsyncProtocolException>(() => server.PullAsync(caller, Pull([.. Enumerable.Range(0, BsyncRules<Note>.MaxAlso + 1).Select(i => new BsyncSubscription("project", $"q{i}"))])));
+
+        Assert.AreEqual(2, once); // p1 for the subscription itself, p2 once
+        Assert.AreEqual(0, authorized, "Nothing is authorized for a refused pull.");
+        Assert.Contains("256", refused.Message, StringComparison.Ordinal);
+    }
+
+    [TestMethod(DisplayName = "C1: a page stream's pull request names its distinct subscriptions; one naming more than the stream may still authorize names none")]
+    public void PageStreamSubscriptionsAreDedupedAndBounded()
+    {
+        static System.Text.Json.JsonElement Request(int distinct, int repeats) => System.Text.Json.JsonDocument.Parse(
+            "{\"checkpoint\":null,\"limit\":10,\"subscription\":{\"rule\":\"project\",\"parameter\":\"p1\"},\"also\":["
+            + string.Join(",", Enumerable.Range(0, repeats).SelectMany(_ => Enumerable.Range(0, distinct)).Select(i => $"{{\"rule\":\"project\",\"parameter\":\"q{i}\"}}"))
+            + "]}").RootElement;
+
+        Assert.HasCount(4, BsyncHintSubscriptions.FromPullRequest(Request(3, 500))!);
+        Assert.HasCount(64, BsyncHintSubscriptions.FromPullRequest(Request(63, 2))!);
+        Assert.IsNull(BsyncHintSubscriptions.FromPullRequest(Request(64, 1)));
+        Assert.IsNull(BsyncHintSubscriptions.FromPullRequest(Request(3, 1), budget: 3));
+    }
+
+    private static BsyncInMemorySyncServerOptions<Note> NoteJsonServerOptions(BsyncRules<Note> rules) => new()
+    {
+        Cloner = BsyncDocumentCloner.Json(NoteJsonContext.Default.Note),
+        Fingerprint = BsyncDocumentCloner.JsonFingerprint(NoteJsonContext.Default.Note),
+        Rules = rules,
+    };
 }

@@ -13,9 +13,19 @@
 /// <para>Each account's replica holds its own subscriptions. Changes, refusals, <see cref="Current"/> and
 /// <see cref="Refused"/> belong to the account whose replica is open; changes made while no replica is open apply to the
 /// next account whose replica opens, not to another account synced in the background meanwhile.</para>
+/// <para>A replica holds at most <see cref="MaxSubscriptions"/> subscriptions per collection: every pull names the others
+/// it holds, and the server refuses a pull that names more (protocol section 8).</para>
 /// </remarks>
 public class BsyncSubscriptions
 {
+    /// <summary>
+    /// The most distinct subscriptions a collection's replica may hold (<see cref="Current"/>). Each pull names the
+    /// subscription it pulls and, as <see cref="BsyncPullRequest.Also"/>, the others the replica holds; a pull that leaves a
+    /// dropped subscription names all of them, and the server refuses a pull whose <c>also</c> names more than 256 (protocol
+    /// section 8). <see cref="Subscribe"/> and <see cref="Set"/> refuse more at once instead of failing every later sync.
+    /// </summary>
+    public const int MaxSubscriptions = 256;
+
     private const string Unbound = "";
 
     private readonly Lock _gate = new();
@@ -58,20 +68,30 @@ public class BsyncSubscriptions
     }
 
     /// <summary>Holds <paramref name="rule"/> with <paramref name="parameter"/> (none for a rule bound to the caller).</summary>
+    /// <exception cref="InvalidOperationException">The replica would hold more than <see cref="MaxSubscriptions"/> subscriptions;
+    /// nothing changes.</exception>
     public void Subscribe(string rule, string? parameter = null) => Change(new BsyncSubscription(rule, parameter), add: true);
 
     /// <summary>Stops holding <paramref name="rule"/> with <paramref name="parameter"/>.</summary>
     public void Unsubscribe(string rule, string? parameter = null) => Change(new BsyncSubscription(rule, parameter), add: false);
 
     /// <summary>Holds exactly <paramref name="subscriptions"/>.</summary>
+    /// <exception cref="ArgumentException"><paramref name="subscriptions"/> names more than <see cref="MaxSubscriptions"/>
+    /// distinct subscriptions; nothing changes.</exception>
     public void Set(IEnumerable<BsyncSubscription> subscriptions)
     {
         ArgumentNullException.ThrowIfNull(subscriptions);
+        List<BsyncSubscription> distinct = [.. subscriptions.Distinct()];
+        if (distinct.Count > MaxSubscriptions)
+        {
+            throw new ArgumentException($"A collection's replica holds at most {MaxSubscriptions} subscriptions; {distinct.Count} were given.", nameof(subscriptions));
+        }
+
         var key = Active();
         bool changed;
         lock (_gate)
         {
-            changed = Of(key).Set([.. subscriptions.Distinct()]);
+            changed = Of(key).Set(distinct);
         }
 
         if (changed)
@@ -87,7 +107,13 @@ public class BsyncSubscriptions
         bool changed;
         lock (_gate)
         {
-            changed = Of(key).Change(subscription, add);
+            var pending = Of(key);
+            if (add && pending.Desired(null) is { Count: >= MaxSubscriptions } desired && !desired.Contains(subscription))
+            {
+                throw new InvalidOperationException($"A collection's replica holds at most {MaxSubscriptions} subscriptions; unsubscribe one first.");
+            }
+
+            changed = pending.Change(subscription, add);
         }
 
         if (changed)

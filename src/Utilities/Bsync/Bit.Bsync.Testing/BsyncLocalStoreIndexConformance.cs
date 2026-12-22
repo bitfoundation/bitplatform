@@ -85,6 +85,16 @@ public static class BsyncLocalStoreIndexConformance
             BsyncCheck.Equal(13, (await Ids(store, Title.All())).Length);
         }),
 
+        new("Index ADR-018: a limit of int.MaxValue (read everything) returns every entry without reserving room for the limit", async create =>
+        {
+            var store = await create();
+            await store.UpdateAsync([Clean("a", "b"), Clean("b", "a"), Edited("c", "c")]);
+
+            BsyncCheck.Sequence(["b", "a", "c"], await Ids(store, Title.All(), int.MaxValue));
+            BsyncCheck.Sequence(["c", "a", "b"], await Ids(store, Title.All().Descending(), int.MaxValue));
+            BsyncCheck.Sequence(["a", "c"], await Ids(store, Title.All(), int.MaxValue, BsyncLocalStoreIndexing.CursorOf(Title.All(), Document("b", "a"))));
+        }),
+
         new("Index ADR-018 I10: a changed document moves; deleted, hidden and purged documents leave the index", async create =>
         {
             var store = await create();

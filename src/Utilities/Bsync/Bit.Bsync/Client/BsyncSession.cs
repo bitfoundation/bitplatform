@@ -113,7 +113,8 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
 
                 var transport = new BsyncSessionTransport<TDocument>(() => _options.CreateTransport(account), stopping.Token, _replicationEnabled);
                 // Each engine instance stamps with a node of its own: several instances writing to one replica (tabs,
-                // processes) never issue the same timestamp. The replica's identity sent to the server stays its node id.
+                // processes) never issue the same timestamp (unless the node id is too long for the suffix). The replica's
+                // identity sent to the server stays its node id.
                 var engine = new BsyncEngine<TDocument>(
                     replica.Store,
                     transport,
@@ -349,6 +350,17 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
         ArgumentNullException.ThrowIfNull(goal);
         ArgumentOutOfRangeException.ThrowIfLessThan(budget, TimeSpan.Zero);
         goal = goal with { Documents = goal.Documents?.ToArray() };
+        foreach (var document in goal.Documents ?? [])
+        {
+            // A revision of another collection's document would never be accepted here, or worse, counted by a document of
+            // this collection with the same id.
+            ArgumentNullException.ThrowIfNull(document, nameof(goal));
+            if (document.Collection is { } collection && !string.Equals(collection, _options.Coordination?.Name, StringComparison.Ordinal))
+            {
+                throw new ArgumentException($"The revision of '{document.Id}' names the collection '{collection}', not this one.", nameof(goal));
+            }
+        }
+
         var observed = new BsyncGoalResult(false, false, 0, goal.Documents ?? [], default) { HasObservation = false };
         if (budget == TimeSpan.Zero)
         {
@@ -726,7 +738,8 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
 
     private static TimeSpan Min(TimeSpan a, TimeSpan b) => a < b ? a : b;
 
-    // caughtUp: the run's pull read everything the server had (uploads may remain).
+    // caughtUp: the run's pull read everything the server had (uploads may remain, or have failed). A caught-up run also
+    // answers the followers' waits that asked before it started (E1).
     private void SettleWaiters(Active active, int run, BsyncResult result, bool caughtUp)
     {
         lock (_waiters)
@@ -740,6 +753,12 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
                 // Coalesce notifications, not work counts. Evaluation and callbacks belong to the individual wait.
                 if (waiter.Wake.CurrentCount == 0) waiter.Wake.Release();
             }
+        }
+
+        if (caughtUp && active.PeerAnswers.Count > 0)
+        {
+            active.Peers?.Post(new BsyncPeerMessage(BsyncPeerSignal.Synced, [.. active.PeerAnswers]));
+            active.PeerAnswers.Clear();
         }
     }
 
@@ -790,9 +809,10 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
         {
             // Accepted at N or later: the server accepted revision N or a later one (the engine records it when an upload
             // settles as accepted). A clean record at a higher revision is no proof: a revert, or a conflict settled with the
-            // server's state, also leaves one, and neither was accepted.
+            // server's state, also leaves one, and neither was accepted. A document handed away by an accepted write (A4) has
+            // no record any more; the engine remembers its accepted revision.
             token.ThrowIfCancellationRequested();
-            if (await engine.GetAsync(wanted.Id, token).ConfigureAwait(false) is not { ConfirmedRevision: { } confirmed } || confirmed < wanted.Revision)
+            if (await engine.GetConfirmedRevisionAsync(wanted.Id, token).ConfigureAwait(false) is not { } confirmed || confirmed < wanted.Revision)
             {
                 unaccepted.Add(wanted);
             }
@@ -929,7 +949,17 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
                     {
                         var pulled = await active.Engine.PullAsync(token).ConfigureAwait(false);
                         caughtUp = !pulled.HasRemainingWork;
-                        return pulled + await active.Engine.PushAsync(token).ConfigureAwait(false);
+                        try
+                        {
+                            return pulled + await active.Engine.PushAsync(token).ConfigureAwait(false);
+                        }
+                        catch when (caughtUp)
+                        {
+                            // The pull read everything: an upload that fails (offline, unauthorized, refused) must not keep
+                            // the waits for the server's state, here or in a follower, waiting for a run that completes.
+                            SettleWaiters(active, run, pulled, caughtUp: true);
+                            throw;
+                        }
                     }
 
                     var result = await ExecuteSyncAsync(active, stopping, token => _options.Coordination is { } coordination
@@ -939,12 +969,6 @@ public sealed class BsyncSession<TDocument> : IAsyncDisposable, IBsyncCoordinate
                     _status = _status with { LastPulled = now, LastPushed = now };
                     var issues = await IssuesAsync(active).ConfigureAwait(false);
                     SettleWaiters(active, run, result, caughtUp);
-                    if (caughtUp && active.PeerAnswers.Count > 0)
-                    {
-                        active.Peers?.Post(new BsyncPeerMessage(BsyncPeerSignal.Synced, [.. active.PeerAnswers]));
-                        active.PeerAnswers.Clear();
-                    }
-
                     failures = 0;
                     renewed = false;
                     if (result.Rejected > 0 || issues.Total > 0)

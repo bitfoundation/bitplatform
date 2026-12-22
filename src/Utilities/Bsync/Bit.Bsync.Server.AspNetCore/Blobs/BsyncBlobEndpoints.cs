@@ -49,6 +49,7 @@ internal static class BsyncBlobEndpoints
             prefix.Trim('/'));
         var group = endpoints.MapGroup($"{prefix.Trim('/')}/{{sha256}}");
         var touches = new Touches(store, blobOptions.TouchInterval, options.TimeProvider);
+        var partials = new Partials(store, blobOptions);
 
         // Starts or resumes an upload: how much the server already holds, and a presigned upload URL when the store offers
         // one and nothing is held yet.
@@ -80,7 +81,7 @@ internal static class BsyncBlobEndpoints
             {
                 var upload = BsyncFileSystemBlobStore.UploadKey(caller.Scope, sha256);
                 var received = await store.GetReceivedAsync(upload, http.RequestAborted);
-                if (await PartialsExceededAsync(store, blobOptions, caller.Scope, received, size, http.RequestAborted))
+                if (await partials.ExceededAsync(caller.Scope, received, size, http.RequestAborted))
                 {
                     await RefuseAsync(http, "start", StatusCodes.Status429TooManyRequests, UploadsExceeded, PartialsRetryAfter);
                     return;
@@ -120,8 +121,10 @@ internal static class BsyncBlobEndpoints
                 return;
             }
 
-            // Asked at every chunk too, as the quota: a client may append without starting.
-            if (await PartialsExceededAsync(store, blobOptions, caller.Scope, offset, total, http.RequestAborted))
+            // Asked at every chunk too, as the quota: a client may append without starting. The reservation holds the bytes
+            // this chunk may still add until it is stored, so concurrent chunks of the scope cannot pass the bound together.
+            using var reservation = await partials.ReserveAsync(caller.Scope, offset, total, length is not null, http.RequestAborted);
+            if (reservation is null)
             {
                 await RefuseAsync(http, "append", StatusCodes.Status429TooManyRequests, UploadsExceeded, PartialsRetryAfter);
                 return;
@@ -129,8 +132,9 @@ internal static class BsyncBlobEndpoints
 
             try
             {
-                // Limited to the authorized size, so a body longer than its Content-Length stores no more.
-                if (await store.AppendAsync(upload, offset, http.Request.Body, total, http.RequestAborted) is { } received)
+                // Limited to the authorized size, so a body longer than its Content-Length stores no more; a body of unknown
+                // length is also limited to what the scope's partial uploads may still hold.
+                if (await store.AppendAsync(upload, offset, http.Request.Body, reservation.Limit, http.RequestAborted) is { } received)
                 {
                     Bytes.Add(received - offset, new KeyValuePair<string, object?>("bsync.direction", "upload"));
                     Requests.Add(1, Tag("append"), Ok);
@@ -140,6 +144,10 @@ internal static class BsyncBlobEndpoints
 
                 Requests.Add(1, Tag("append"), Result("offset-mismatch"));
                 await StatusAsync(http, StatusCodes.Status409Conflict, await store.GetReceivedAsync(upload, http.RequestAborted), complete: false);
+            }
+            catch (InvalidDataException) when (reservation.Limit < total)
+            {
+                await RefuseAsync(http, "append", StatusCodes.Status429TooManyRequests, UploadsExceeded, PartialsRetryAfter);
             }
             catch (InvalidDataException)
             {
@@ -308,26 +316,172 @@ internal static class BsyncBlobEndpoints
     private static readonly TimeSpan PartialsRetryAfter = TimeSpan.FromMinutes(1);
 
     /// <summary>
-    /// Whether an upload of the caller's scope that holds <paramref name="held"/> bytes may not grow to <paramref name="total"/>:
-    /// a new upload (nothing held) when the scope already holds <see cref="BsyncBlobEndpointOptions.MaxPartialUploadsPerScope"/>
-    /// partial uploads, or any upload that would take the bytes of the scope's partial uploads beyond
-    /// <see cref="BsyncBlobEndpointOptions.MaxPartialBytesPerScope"/> while others hold some. False when the store does not
-    /// report them.
+    /// The bounds on a scope's partial uploads (<see cref="BsyncBlobEndpointOptions.MaxPartialUploadsPerScope"/>,
+    /// <see cref="BsyncBlobEndpointOptions.MaxPartialBytesPerScope"/>) in this process. The store reports what the scope's
+    /// partial uploads hold (<see cref="IBsyncBlobStore.GetPartialUsageAsync"/>), but not what appends still streaming will
+    /// add: each append therefore holds a reservation, from its admission until the store returns, for the bytes it may still
+    /// write, and counts as a partial upload when it started one. Admissions of one scope run one at a time, so two concurrent
+    /// requests cannot both see room that only one of them may take. A reservation counts the bytes already written by its
+    /// append twice (once in the store's report), so concurrent appends are bounded conservatively; several server
+    /// processes still pass the bounds by the appends they admit at once.
     /// </summary>
-    private static async Task<bool> PartialsExceededAsync(IBsyncBlobStore store, BsyncBlobEndpointOptions options, string scope, long held, long total, CancellationToken cancellationToken)
+    private sealed class Partials(IBsyncBlobStore store, BsyncBlobEndpointOptions options)
     {
-        if (await store.GetPartialUsageAsync(scope, cancellationToken) is not { } usage)
+        private readonly Dictionary<string, ScopeState> _scopes = new(StringComparer.Ordinal);
+
+        /// <summary>Whether an upload holding <paramref name="held"/> bytes may not grow to <paramref name="total"/> (a start: nothing is reserved).</summary>
+        public async Task<bool> ExceededAsync(string scope, long held, long total, CancellationToken cancellationToken)
         {
-            return false;
+            using var reservation = await ReserveAsync(scope, held, total, lengthKnown: true, cancellationToken).ConfigureAwait(false);
+            return reservation is null;
         }
 
-        if (held == 0 && usage.Count >= options.MaxPartialUploadsPerScope)
+        /// <summary>
+        /// Admits an append to an upload holding <paramref name="held"/> bytes that grows it to at most <paramref name="total"/>,
+        /// or returns <see langword="null"/> when the scope's bounds refuse it: a new upload (nothing held) when the scope
+        /// already holds <see cref="BsyncBlobEndpointOptions.MaxPartialUploadsPerScope"/> partial uploads, or an upload that
+        /// would take the bytes of the scope's partial uploads beyond <see cref="BsyncBlobEndpointOptions.MaxPartialBytesPerScope"/>
+        /// while others hold or reserve some. A body of unknown length (<paramref name="lengthKnown"/> false, <paramref name="total"/>
+        /// the size limit) is admitted with a <see cref="Reservation.Limit"/> lowered to what the scope may still hold. Dispose
+        /// the reservation once the append returned. Unbounded when the store does not report partial uploads.
+        /// </summary>
+        public async Task<Reservation?> ReserveAsync(string scope, long held, long total, bool lengthKnown, CancellationToken cancellationToken)
         {
-            return true;
+            ScopeState state;
+            lock (_scopes)
+            {
+                if (_scopes.TryGetValue(scope, out var existing))
+                {
+                    state = existing;
+                }
+                else
+                {
+                    _scopes[scope] = state = new ScopeState();
+                }
+
+                state.Users++;
+            }
+
+            var admitted = false;
+            try
+            {
+                await state.Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    // Read under the gate: an append admitted earlier has either stored its bytes (they are in the report) or
+                    // still holds its reservation.
+                    if (await store.GetPartialUsageAsync(scope, cancellationToken).ConfigureAwait(false) is not { } usage)
+                    {
+                        admitted = true;
+                        return new Reservation(this, scope, state, total, isNew: false, growth: 0);
+                    }
+
+                    int starting;
+                    long reserved;
+                    lock (state)
+                    {
+                        starting = state.Starting;
+                        reserved = state.Reserved;
+                    }
+
+                    if (held == 0 && usage.Count + starting >= options.MaxPartialUploadsPerScope)
+                    {
+                        return null;
+                    }
+
+                    var others = Math.Max(0, usage.Bytes - held) + reserved;
+                    var limit = total;
+                    if (others > 0 && others + total > options.MaxPartialBytesPerScope)
+                    {
+                        limit = options.MaxPartialBytesPerScope - others;
+                        if (lengthKnown || limit <= held)
+                        {
+                            return null;
+                        }
+                    }
+
+                    admitted = true;
+                    return new Reservation(this, scope, state, limit, isNew: held == 0, growth: Math.Max(0, limit - held));
+                }
+                finally
+                {
+                    state.Gate.Release();
+                }
+            }
+            finally
+            {
+                if (!admitted)
+                {
+                    Leave(scope, state);
+                }
+            }
         }
 
-        var others = Math.Max(0, usage.Bytes - held);
-        return others > 0 && others + total > options.MaxPartialBytesPerScope;
+        private void Leave(string scope, ScopeState state)
+        {
+            lock (_scopes)
+            {
+                if (--state.Users == 0)
+                {
+                    _scopes.Remove(scope);
+                }
+            }
+        }
+
+        /// <summary>A scope's admission gate and the appends it admitted that are still running.</summary>
+        public sealed class ScopeState
+        {
+            public readonly SemaphoreSlim Gate = new(1, 1);
+
+            /// <summary>Admissions in progress and reservations not yet disposed; the state is dropped at zero.</summary>
+            public int Users;
+
+            /// <summary>Running appends that started a new upload.</summary>
+            public int Starting;
+
+            /// <summary>The bytes running appends may still add.</summary>
+            public long Reserved;
+        }
+
+        /// <summary>An admitted append: what it may grow its upload to, held against the scope's bounds until disposed.</summary>
+        public sealed class Reservation : IDisposable
+        {
+            private readonly Partials _owner;
+            private readonly string _scope;
+            private readonly ScopeState _state;
+            private readonly bool _isNew;
+            private readonly long _growth;
+            private int _disposed;
+
+            internal Reservation(Partials owner, string scope, ScopeState state, long limit, bool isNew, long growth)
+            {
+                (_owner, _scope, _state, Limit, _isNew, _growth) = (owner, scope, state, limit, isNew, growth);
+                lock (state)
+                {
+                    state.Starting += isNew ? 1 : 0;
+                    state.Reserved += growth;
+                }
+            }
+
+            /// <summary>The size the upload may reach with this append.</summary>
+            public long Limit { get; }
+
+            public void Dispose()
+            {
+                if (Interlocked.Exchange(ref _disposed, 1) != 0)
+                {
+                    return;
+                }
+
+                lock (_state)
+                {
+                    _state.Starting -= _isNew ? 1 : 0;
+                    _state.Reserved -= _growth;
+                }
+
+                _owner.Leave(_scope, _state);
+            }
+        }
     }
 
     /// <summary>The SHA-256 of empty content.</summary>
@@ -380,11 +534,11 @@ internal static class BsyncBlobEndpoints
     /// <summary>
     /// <see cref="IBsyncBlobStore.TouchAsync"/> at most once per <see cref="BsyncBlobEndpointOptions.TouchInterval"/> and
     /// object in this process; in between only <see cref="IBsyncBlobStore.ExistsAsync"/>. The objects touched recently are
-    /// remembered up to a fixed number: forgetting one only costs one more touch, never a missed one.
+    /// remembered up to <paramref name="capacity"/>: forgetting one only costs one more touch, never a missed one. When the
+    /// objects remembered are all recent, the one touched longest ago is forgotten, not all of them.
     /// </summary>
-    private sealed class Touches(IBsyncBlobStore store, TimeSpan interval, TimeProvider time)
+    internal sealed class Touches(IBsyncBlobStore store, TimeSpan interval, TimeProvider time, int capacity = 10_000)
     {
-        private const int Capacity = 10_000;
 
         private readonly ConcurrentDictionary<string, DateTimeOffset> _recent = new(StringComparer.Ordinal);
 
@@ -410,19 +564,24 @@ internal static class BsyncBlobEndpoints
 
             if (interval > TimeSpan.Zero)
             {
-                if (_recent.Count >= Capacity)
+                if (_recent.Count >= capacity && !_recent.ContainsKey(sha256))
                 {
+                    KeyValuePair<string, DateTimeOffset>? oldest = null;
                     foreach (var entry in _recent)
                     {
                         if (now - entry.Value >= interval || now < entry.Value)
                         {
                             _recent.TryRemove(entry);
                         }
+                        else if (oldest is null || entry.Value < oldest.Value.Value)
+                        {
+                            oldest = entry;
+                        }
                     }
 
-                    if (_recent.Count >= Capacity)
+                    if (_recent.Count >= capacity && oldest is { } evicted)
                     {
-                        _recent.Clear();
+                        _recent.TryRemove(evicted);
                     }
                 }
 

@@ -179,7 +179,33 @@ public sealed class BsyncLocalSyncCollection<TDocument> : IBsyncCollection<TDocu
         var engine = await EngineAsync(cancellationToken).ConfigureAwait(false);
         var receipt = await engine.WriteAsync(document, cancellationToken).ConfigureAwait(false);
         await _session.NotifyCommittedWriteAsync(cancellationToken).ConfigureAwait(false);
-        return new BsyncWriteResult(receipt.Id, BsyncConfirmation.SavedLocally);
+        return new BsyncWriteResult(receipt.Id, BsyncConfirmation.SavedLocally) { UpdatedAt = receipt.UpdatedAt };
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Checked atomically with the local commit (<see cref="BsyncEngine{TDocument}.WriteAsync(TDocument, BsyncHlcTimestamp, CancellationToken)"/>):
+    /// a pull, a conflict decision, a revert or another save that replaced the expected revision makes it
+    /// <see cref="BsyncConfirmation.Conflict"/> without writing. The server's acceptance of this replica's own edit keeps its
+    /// <see cref="IBsyncEntity.UpdatedAt"/>, so one editor's saves chain on <see cref="BsyncWriteResult.UpdatedAt"/> while they
+    /// upload in the background.
+    /// </remarks>
+    public async Task<BsyncWriteResult> SaveAsync(TDocument document, BsyncHlcTimestamp expected, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        var engine = await EngineAsync(cancellationToken).ConfigureAwait(false);
+        BsyncLocalWriteReceipt receipt;
+        try
+        {
+            receipt = await engine.WriteAsync(document, expected, cancellationToken).ConfigureAwait(false);
+        }
+        catch (BsyncStaleWriteException)
+        {
+            return new BsyncWriteResult(document.Id, BsyncConfirmation.Conflict, "The document changed since it was read. Reload it and apply the change again.");
+        }
+
+        await _session.NotifyCommittedWriteAsync(cancellationToken).ConfigureAwait(false);
+        return new BsyncWriteResult(receipt.Id, BsyncConfirmation.SavedLocally) { UpdatedAt = receipt.UpdatedAt };
     }
 
     /// <inheritdoc />
@@ -189,21 +215,20 @@ public sealed class BsyncLocalSyncCollection<TDocument> : IBsyncCollection<TDocu
         var engine = await EngineAsync(cancellationToken).ConfigureAwait(false);
         var receipts = await engine.WriteGroupAsync(documents, cancellationToken).ConfigureAwait(false);
         await _session.NotifyCommittedWriteAsync(cancellationToken).ConfigureAwait(false);
-        return [.. receipts.Select(static r => new BsyncWriteResult(r.Id, BsyncConfirmation.SavedLocally))];
+        return [.. receipts.Select(static r => new BsyncWriteResult(r.Id, BsyncConfirmation.SavedLocally) { UpdatedAt = r.UpdatedAt })];
     }
 
     /// <inheritdoc />
     public async Task<BsyncWriteResult> DeleteAsync(string id, CancellationToken cancellationToken = default)
     {
         var engine = await EngineAsync(cancellationToken).ConfigureAwait(false);
-        var receipt = await engine.DeleteAsync(id, cancellationToken).ConfigureAwait(false);
-        if (receipt is null)
+        if (await engine.DeleteAsync(id, cancellationToken).ConfigureAwait(false) is not { } receipt)
         {
             return new BsyncWriteResult(id, BsyncConfirmation.NotFound);
         }
 
         await _session.NotifyCommittedWriteAsync(cancellationToken).ConfigureAwait(false);
-        return new BsyncWriteResult(id, BsyncConfirmation.SavedLocally);
+        return new BsyncWriteResult(id, BsyncConfirmation.SavedLocally) { UpdatedAt = receipt.UpdatedAt };
     }
 
     /// <inheritdoc />
@@ -250,13 +275,13 @@ public sealed class BsyncLocalSyncCollection<TDocument> : IBsyncCollection<TDocu
     {
         ArgumentNullException.ThrowIfNull(resolved);
         var engine = await EngineAsync(cancellationToken).ConfigureAwait(false);
-        if (await engine.ResolveConflictAsync(id, resolved, cancellationToken).ConfigureAwait(false) is null)
+        if (await engine.ResolveConflictAsync(id, resolved, cancellationToken).ConfigureAwait(false) is not { } receipt)
         {
             return new BsyncWriteResult(id, BsyncConfirmation.NotFound);
         }
 
         await _session.NotifyCommittedWriteAsync(cancellationToken).ConfigureAwait(false);
-        return new BsyncWriteResult(id, BsyncConfirmation.SavedLocally);
+        return new BsyncWriteResult(id, BsyncConfirmation.SavedLocally) { UpdatedAt = receipt.UpdatedAt };
     }
 
     /// <inheritdoc />

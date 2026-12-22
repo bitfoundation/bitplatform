@@ -50,7 +50,38 @@ public interface IBsyncCollection<TDocument>
     Task<BsyncItemStatus?> GetItemStatusAsync(string id, CancellationToken cancellationToken = default);
 
     /// <summary>Creates or updates a document. The result says how far the write is confirmed.</summary>
+    /// <remarks>
+    /// What a save is checked against depends on the host. A local replica (<see cref="BsyncLocalSyncCollection{TDocument}"/>)
+    /// keeps last-writer-wins locally: the save replaces whatever the replica holds now, also a newer state pulled from another
+    /// device after the document was read, and conflicts are detected only when the upload reaches the server (against the
+    /// server state the replica knew). A server-connected collection bases an instance it returned on the version that
+    /// instance was read at and reports <see cref="BsyncConfirmation.Conflict"/> when the server has a newer one; see its
+    /// remarks for other instances. An editor that keeps a copy open while sync runs should use the conditional
+    /// <see cref="SaveAsync(TDocument, BsyncHlcTimestamp, CancellationToken)"/>, which refuses a stale save on every host.
+    /// </remarks>
     Task<BsyncWriteResult> SaveAsync(TDocument document, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Creates or updates a document only if it is still the revision the edit was made on (a conditional save for an
+    /// editor that keeps a copy open while sync runs). When the document changed since (another device's edit, a conflict
+    /// decision, a revert, another save), nothing is written and the result is <see cref="BsyncConfirmation.Conflict"/>:
+    /// read the document again and apply the edit to it.
+    /// </summary>
+    /// <param name="document">The edited document.</param>
+    /// <param name="expected">
+    /// The <see cref="IBsyncEntity.UpdatedAt"/> of the revision the edit was made on: the value the document had when it was
+    /// read, or <see cref="BsyncWriteResult.UpdatedAt"/> of the same editor's previous save. <see cref="BsyncHlcTimestamp.MinValue"/>
+    /// creates the document only if none is stored for its id (a deleted document still counts as stored).
+    /// </param>
+    /// <param name="cancellationToken">Cancels the save.</param>
+    /// <remarks>
+    /// A local replica checks the condition atomically with its local commit; the upload then follows like any other write.
+    /// A server-connected collection checks it against the authority's stored document and bases the write on that version,
+    /// so a change committed in between is refused by the authority too. The default implementation throws
+    /// <see cref="NotSupportedException"/>.
+    /// </remarks>
+    Task<BsyncWriteResult> SaveAsync(TDocument document, BsyncHlcTimestamp expected, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("This collection does not support conditional saves.");
 
     /// <summary>
     /// Saves several documents as one dependency group: the server applies them all or none (for example an order and its
@@ -71,7 +102,7 @@ public interface IBsyncCollection<TDocument>
 
     /// <summary>
     /// Waits until <paramref name="goal"/> is reached or <paramref name="budget"/> runs out (task C4), for example
-    /// <see cref="BsyncGoal.Complete"/> before signing out, or <see cref="BsyncGoal.Accepted"/> with a write's revision.
+    /// <see cref="BsyncGoal.Complete"/> before signing out, or <see cref="BsyncGoal.Accepted(string, long)"/> with a write's revision.
     /// Background replication continues either way; cancelling the wait never undoes a local write.
     /// </summary>
     Task<BsyncGoalResult> SyncAsync(BsyncGoal goal, TimeSpan budget, IProgress<BsyncProgress>? progress = null, CancellationToken cancellationToken = default) =>

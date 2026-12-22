@@ -1,4 +1,5 @@
 ﻿using System.Buffers;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 
@@ -13,12 +14,27 @@ namespace Bit.Bsync;
 /// keep their order. A string escapes only <c>"</c>, <c>\</c> and the characters below U+0020 (<c>\b</c>, <c>\t</c>,
 /// <c>\n</c>, <c>\f</c>, <c>\r</c>, otherwise <c>\u00xx</c> in lower case) and writes every other character as UTF-8. A
 /// number keeps its text: <c>1.0</c> and <c>1</c> stay different, since a resend carries the same text.</para>
+/// <para>A string or member name that is not valid UTF-16 once unescaped (a lone surrogate) keeps its text as written,
+/// escapes included, which a resend repeats; such a name is ordered by that text.</para>
 /// <para>The form does not depend on the order in which a serializer writes members or on how it escapes strings, so the JSON
 /// of the same document written by another client library, or by the server's own type, has the same form.</para>
 /// </remarks>
 internal static class BsyncCanonicalJson
 {
     private static readonly byte[] Hex = "0123456789abcdef"u8.ToArray();
+
+    /// <summary>
+    /// The options to parse JSON with that <paramref name="options"/> would deserialize: the same depth limit, trailing commas
+    /// and comments (skipped), so a request the serializer accepts is never refused for its canonical form.
+    /// </summary>
+    public static JsonDocumentOptions DocumentOptions(JsonSerializerOptions? options, int extraDepth = 0) => options is null
+        ? new JsonDocumentOptions { MaxDepth = extraDepth == 0 ? 0 : 64 + extraDepth }
+        : new JsonDocumentOptions
+        {
+            MaxDepth = (options.MaxDepth == 0 ? 64 : options.MaxDepth) + extraDepth,
+            AllowTrailingCommas = options.AllowTrailingCommas,
+            CommentHandling = options.ReadCommentHandling == JsonCommentHandling.Disallow ? JsonCommentHandling.Disallow : JsonCommentHandling.Skip,
+        };
 
     /// <summary>The canonical form of <paramref name="element"/>.</summary>
     public static byte[] ToArray(JsonElement element)
@@ -28,10 +44,10 @@ internal static class BsyncCanonicalJson
         return output.WrittenSpan.ToArray();
     }
 
-    /// <summary>The canonical form of the JSON value in <paramref name="utf8Json"/>.</summary>
-    public static byte[] ToArray(ReadOnlyMemory<byte> utf8Json)
+    /// <summary>The canonical form of the JSON value in <paramref name="utf8Json"/>, parsed with <paramref name="options"/>.</summary>
+    public static byte[] ToArray(ReadOnlyMemory<byte> utf8Json, JsonDocumentOptions options = default)
     {
-        using var document = JsonDocument.Parse(utf8Json);
+        using var document = JsonDocument.Parse(utf8Json, options);
         return ToArray(document.RootElement);
     }
 
@@ -41,32 +57,7 @@ internal static class BsyncCanonicalJson
         switch (element.ValueKind)
         {
             case JsonValueKind.Object:
-                var members = new List<JsonProperty>();
-                foreach (var member in element.EnumerateObject())
-                {
-                    members.Add(member);
-                }
-
-                // A stable sort: members with the same name keep their order.
-                var ordered = members.Select((member, index) => (member, index))
-                    .OrderBy(static m => m.member.Name, StringComparer.Ordinal)
-                    .ThenBy(static m => m.index);
-                output.Write("{"u8);
-                var first = true;
-                foreach (var (member, _) in ordered)
-                {
-                    if (!first)
-                    {
-                        output.Write(","u8);
-                    }
-
-                    first = false;
-                    WriteString(member.Name, output);
-                    output.Write(":"u8);
-                    Write(member.Value, output);
-                }
-
-                output.Write("}"u8);
+                WriteObject(element, output);
                 break;
 
             case JsonValueKind.Array:
@@ -87,6 +78,15 @@ internal static class BsyncCanonicalJson
                 break;
 
             case JsonValueKind.String:
+                // Without a backslash the text as written (quotes included) is already canonical: JSON allows no unescaped
+                // quote or control character in a string, and the reader checked that it is valid UTF-8.
+                var raw = JsonMarshal.GetRawUtf8Value(element);
+                if (!raw.Contains((byte)'\\'))
+                {
+                    output.Write(raw);
+                    break;
+                }
+
                 string text;
                 try
                 {
@@ -95,7 +95,7 @@ internal static class BsyncCanonicalJson
                 catch (InvalidOperationException)
                 {
                     // Not valid UTF-16 once unescaped (a lone surrogate): keep the text as written, which a resend repeats.
-                    output.Write(Encoding.UTF8.GetBytes(element.GetRawText()));
+                    output.Write(raw);
                     break;
                 }
 
@@ -104,8 +104,77 @@ internal static class BsyncCanonicalJson
 
             default:
                 // Numbers, true, false and null: exactly as written.
-                output.Write(Encoding.UTF8.GetBytes(element.GetRawText()));
+                output.Write(JsonMarshal.GetRawUtf8Value(element));
                 break;
+        }
+    }
+
+    private static void WriteObject(JsonElement element, IBufferWriter<byte> output)
+    {
+        var count = 0;
+        foreach (var _ in element.EnumerateObject())
+        {
+            count++;
+        }
+
+        var members = ArrayPool<Member>.Shared.Rent(Math.Max(count, 1));
+        try
+        {
+            var index = 0;
+            foreach (var property in element.EnumerateObject())
+            {
+                var raw = JsonMarshal.GetRawUtf8PropertyName(property);
+                string name;
+                var asWritten = false;
+                try
+                {
+                    name = property.Name;
+                }
+                catch (InvalidOperationException)
+                {
+                    // Not valid UTF-16 once unescaped (a lone surrogate): the name as written, escapes included, which a
+                    // resend repeats, both to order the member and in the output.
+                    name = Encoding.UTF8.GetString(raw);
+                    asWritten = true;
+                }
+
+                members[index] = new Member(name, index, asWritten || !raw.Contains((byte)'\\'), property);
+                index++;
+            }
+
+            // A stable order: members with the same name keep their order.
+            var span = members.AsSpan(0, count);
+            span.Sort(static (a, b) => string.CompareOrdinal(a.Name, b.Name) is var byName and not 0 ? byName : a.Index.CompareTo(b.Index));
+
+            output.Write("{"u8);
+            for (var i = 0; i < span.Length; i++)
+            {
+                if (i > 0)
+                {
+                    output.Write(","u8);
+                }
+
+                if (span[i].AsWritten)
+                {
+                    output.Write("\""u8);
+                    output.Write(JsonMarshal.GetRawUtf8PropertyName(span[i].Property));
+                    output.Write("\""u8);
+                }
+                else
+                {
+                    WriteString(span[i].Name, output);
+                }
+
+                output.Write(":"u8);
+                Write(span[i].Property.Value, output);
+            }
+
+            output.Write("}"u8);
+        }
+        finally
+        {
+            members.AsSpan(0, count).Clear();
+            ArrayPool<Member>.Shared.Return(members);
         }
     }
 
@@ -154,4 +223,10 @@ internal static class BsyncCanonicalJson
             output.Advance(Encoding.UTF8.GetBytes(chars, span));
         }
     }
+
+    /// <summary>
+    /// An object member to order: its unescaped name (or its name as written, when that is not valid UTF-16), its position,
+    /// and whether its name as written is already canonical (no escapes) or is kept as written.
+    /// </summary>
+    private readonly record struct Member(string Name, int Index, bool AsWritten, JsonProperty Property);
 }

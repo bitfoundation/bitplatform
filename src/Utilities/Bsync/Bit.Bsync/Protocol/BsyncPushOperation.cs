@@ -38,11 +38,14 @@ public sealed record BsyncPushOperation<TDocument>(
     public int GroupSize { get; init; }
 
     /// <summary>
-    /// The canonical JSON (<see cref="BsyncCanonicalJson"/>) of <see cref="Document"/> exactly as the server received it, set
-    /// by the HTTP endpoints; <see langword="null"/> for an operation that did not come over the wire. Operation fingerprints
-    /// hash it (<see cref="BsyncOperationFingerprint"/>), so a change of the server's document type or serializer does not
-    /// change the fingerprint of a resend.
+    /// The canonical JSON (protocol §4.2) of <see cref="Document"/> exactly as the server received it, set by the HTTP
+    /// endpoints (or by a custom endpoint through <see cref="BsyncOperationFingerprint.WithReceivedDocuments"/>);
+    /// <see langword="null"/> for an operation that did not come over the wire. Operation fingerprints hash it
+    /// (<see cref="BsyncOperationFingerprint.Compute{TDocument}(BsyncPushOperation{TDocument}, System.Text.Json.Serialization.Metadata.JsonTypeInfo{TDocument})"/>), so a change of the server's document type or serializer does not
+    /// change the fingerprint of a resend. Never serialized. Record equality compares it as <see cref="ReadOnlyMemory{T}"/>
+    /// does: by the memory it refers to, not by its bytes, so two operations read from separate requests are not equal even
+    /// when they carry the same JSON.
     /// </summary>
     [JsonIgnore]
-    internal byte[]? ReceivedDocument { get; init; }
+    public ReadOnlyMemory<byte>? ReceivedDocument { get; internal init; }
 }

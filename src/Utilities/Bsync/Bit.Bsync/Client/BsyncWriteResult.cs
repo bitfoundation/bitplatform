@@ -8,4 +8,12 @@ public sealed record BsyncWriteResult(string Id, BsyncConfirmation Confirmation,
 {
     /// <summary>Whether the write took effect (locally or on the server).</summary>
     public bool Succeeded => Confirmation is BsyncConfirmation.SavedLocally or BsyncConfirmation.AcceptedByServer;
+
+    /// <summary>
+    /// The <see cref="IBsyncEntity.UpdatedAt"/> the written revision was stamped with when the write took effect, otherwise
+    /// <see langword="null"/>. The caller's object is not modified: pass this value as the <c>expected</c> revision of the
+    /// same editor's next conditional save
+    /// (<see cref="IBsyncCollection{TDocument}.SaveAsync(TDocument, BsyncHlcTimestamp, CancellationToken)"/>).
+    /// </summary>
+    public BsyncHlcTimestamp? UpdatedAt { get; init; }
 }

@@ -113,7 +113,8 @@ public sealed class ConcurrencyAndRecoveryTests
         var durable = new BsyncInMemoryLocalStore<Note>(NoteJson.Clone);
         var first = new TestReplica(server, "a", store: durable);
         await first.Engine.WriteAsync(new Note { Id = "n1", Title = "x" });
-        first.Store.BeforeUpdate = (call, _, _) => call == 3 ? throw new InjectedFaultException("crash before ack") : Task.CompletedTask;
+        // Commits: the write, the pull the first push runs first, the sent mark, then the acknowledgement.
+        first.Store.BeforeUpdate = (call, _, _) => call == 4 ? throw new InjectedFaultException("crash before ack") : Task.CompletedTask;
         await Assert.ThrowsExactlyAsync<InjectedFaultException>(() => first.Engine.PushAsync());
         var committedVersion = server.Server.GetVersion("n1");
 

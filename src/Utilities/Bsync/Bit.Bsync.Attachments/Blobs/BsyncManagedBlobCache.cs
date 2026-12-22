@@ -15,7 +15,15 @@ public sealed partial class BsyncManagedBlobCache : IBsyncBlobCacheReplacement, 
 {
     /// <inheritdoc />
     public bool SupportsVerifiedReplacement => _inner is IBsyncBlobCacheReplacement { SupportsVerifiedReplacement: true };
-    long IBsyncBlobSizeLimit.MaximumBlobBytes => _inner is IBsyncBlobSizeLimit limit ? limit.MaximumBlobBytes : long.MaxValue;
+    // The hard budget bounds one blob too: its stored bytes (with the inner cache's overhead, when it reports one) must fit.
+    long IBsyncBlobSizeLimit.MaximumBlobBytes
+    {
+        get
+        {
+            var budget = _inner is IBsyncBlobStorageOverhead overhead ? LargestStoredWithin(overhead, _hard) : _hard;
+            return _inner is IBsyncBlobSizeLimit limit ? Math.Min(budget, limit.MaximumBlobBytes) : budget;
+        }
+    }
     private readonly IBsyncBlobCache _inner;
     private readonly IBsyncBlobCacheInventory _inventory;
     private readonly IBsyncOrchestrationStore _store;
@@ -39,6 +47,24 @@ public sealed partial class BsyncManagedBlobCache : IBsyncBlobCacheReplacement, 
         ArgumentOutOfRangeException.ThrowIfNegative(softBudgetBytes);
         if (hardBudgetBytes < softBudgetBytes || hardBudgetBytes <= 0) throw new ArgumentOutOfRangeException(nameof(hardBudgetBytes));
         _inner = inner; _store = store; _locks = locks; _soft = softBudgetBytes; _hard = hardBudgetBytes; _time = timeProvider ?? TimeProvider.System;
+    }
+    /// <summary>The most content bytes whose stored form (<see cref="IBsyncBlobStorageOverhead.StoredBytes"/>, which grows with the content) fits in <paramref name="budget"/>.</summary>
+    private static long LargestStoredWithin(IBsyncBlobStorageOverhead overhead, long budget)
+    {
+        bool Fits(long logical)
+        {
+            try { return overhead.StoredBytes(logical) <= budget; }
+            catch (OverflowException) { return false; }
+        }
+
+        if (!Fits(0)) return -1;
+        long low = 0, high = budget;
+        while (low < high)
+        {
+            var middle = high - (high - low) / 2; // rounds up, without overflowing at long.MaxValue
+            if (Fits(middle)) low = middle; else high = middle - 1;
+        }
+        return low;
     }
     private static string Key(string hash) { BsyncFileBlobCacheLock.ValidateName(hash); if (hash.Length != 64) throw new ArgumentException("Expected a hash.", nameof(hash)); return Prefix + hash; }
     private static BsyncBlobCacheEntry Decode(BsyncOrchestrationRecord record)

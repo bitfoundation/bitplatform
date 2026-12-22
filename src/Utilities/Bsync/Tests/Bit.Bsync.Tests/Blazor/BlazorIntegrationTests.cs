@@ -868,9 +868,12 @@ public sealed class BlazorIntegrationTests
         var conflict = await alice.SaveAsync(aliceCopy);
 
         Assert.AreEqual(BsyncConfirmation.Conflict, conflict.Confirmation);
-        Assert.AreEqual("bob", (await alice.GetAsync("n1"))!.Title);
-        aliceCopy.Title = "alice after reload";
-        Assert.AreEqual(BsyncConfirmation.AcceptedByServer, (await alice.SaveAsync(aliceCopy)).Confirmation);
+        var reloaded = (await alice.GetAsync("n1"))!;
+        Assert.AreEqual("bob", reloaded.Title);
+        // The stale instance stays stale after a reload; the edit is applied to the instance read again.
+        Assert.AreEqual(BsyncConfirmation.Conflict, (await alice.SaveAsync(aliceCopy)).Confirmation);
+        reloaded.Title = "alice after reload";
+        Assert.AreEqual(BsyncConfirmation.AcceptedByServer, (await alice.SaveAsync(reloaded)).Confirmation);
         Assert.IsTrue(alice.Capabilities.WritesConfirmedByServer);
         Assert.IsFalse(alice.Capabilities.DurableOfflineWrites);
     }

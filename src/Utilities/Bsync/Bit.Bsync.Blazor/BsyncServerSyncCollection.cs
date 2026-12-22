@@ -13,11 +13,19 @@ namespace Bit.Bsync;
 /// Register it per circuit or request (scoped). A write of a document instance this collection returned
 /// (<see cref="GetAsync"/>, <see cref="QueryAsync"/>, or a successful save of that instance) uses as its base the version
 /// that instance was read at, whatever was read since: an editor opened on an older version gets
-/// <see cref="BsyncConfirmation.Conflict"/> instead of overwriting a newer one. Any other instance (a copy, a new object)
-/// uses the version this collection last returned for the id, and a document it never returned is written as new, so a
-/// write never silently overwrites a version the user did not see. Counting returns no documents and changes no base.
-/// A conflict returns <see cref="BsyncConfirmation.Conflict"/> and unbinds the saved instance: reading the document again
-/// picks up the new version, also as the base of a retry of that instance.
+/// <see cref="BsyncConfirmation.Conflict"/> instead of overwriting a newer one. A save that conflicted keeps the instance
+/// bound to that version, so saving it again conflicts again: apply the edit to a document read again (or save it with the
+/// conditional <see cref="SaveAsync(TDocument, BsyncHlcTimestamp, CancellationToken)"/>).
+/// </para>
+/// <para>
+/// Only those returned instances are protected by the collection itself. Any other instance (a copy, a form model, a new
+/// object) and <see cref="DeleteAsync"/> use as their base the version this collection last returned for the id (by
+/// <see cref="GetAsync"/>, <see cref="QueryAsync"/>, a live query's refresh, or a successful save), and an id it never
+/// returned is written as new (a delete then uses the version it reads itself). So a copy is protected against versions
+/// no read showed, but not against a version a later read returned while the copy was open: save copies with the conditional
+/// <see cref="SaveAsync(TDocument, BsyncHlcTimestamp, CancellationToken)"/>, which compares the revision the edit was made on.
+/// Reads that return no document to the caller change no base: <see cref="CountAsync"/>, <see cref="GetItemStatusAsync"/> and
+/// the reads a live query makes to judge whether a change affects it.
 /// </para>
 /// <para>
 /// A query in the default order (by id, no <see cref="BsyncQuery{TDocument}.Order"/> or index) reads the authority's
@@ -32,7 +40,7 @@ namespace Bit.Bsync;
 /// </para>
 /// </remarks>
 /// <typeparam name="TDocument">The synchronized entity type.</typeparam>
-public sealed class BsyncServerSyncCollection<TDocument> : IBsyncCollection<TDocument>, IDisposable
+public sealed class BsyncServerSyncCollection<TDocument> : IBsyncCollection<TDocument>, IBsyncProbeReader<TDocument>, IDisposable
     where TDocument : class, IBsyncEntity
 {
     private readonly IBsyncAuthority<TDocument> _authority;
@@ -42,7 +50,8 @@ public sealed class BsyncServerSyncCollection<TDocument> : IBsyncCollection<TDoc
     private readonly Func<TDocument, TDocument> _clone;
     private readonly IBsyncCommitNotifier? _notifier;
     private readonly ConcurrentDictionary<string, long> _versions = new(StringComparer.Ordinal);
-    // The version each returned instance was read at: an editor's instance keeps its own base (by reference).
+    // The version each returned instance was read at: an editor's instance keeps its own base (by reference), also after a
+    // conflict.
     private readonly ConditionalWeakTable<TDocument, StrongBox<long>> _seen = [];
     private readonly List<Action<BsyncChange>> _subscribers = [];
     private readonly HashSet<string> _burst = new(StringComparer.Ordinal);
@@ -111,8 +120,19 @@ public sealed class BsyncServerSyncCollection<TDocument> : IBsyncCollection<TDoc
     }
 
     /// <inheritdoc />
+    /// <remarks>Returns no document, so it changes the base of no later write.</remarks>
     public async Task<BsyncItemStatus?> GetItemStatusAsync(string id, CancellationToken cancellationToken = default) =>
-        await GetAsync(id, cancellationToken).ConfigureAwait(false) is null ? null : new BsyncItemStatus(BsyncItemState.Synced);
+        await PeekAsync(id, cancellationToken).ConfigureAwait(false) is null ? null : new BsyncItemStatus(BsyncItemState.Synced);
+
+    /// <inheritdoc />
+    Task<TDocument?> IBsyncProbeReader<TDocument>.ProbeAsync(string id, CancellationToken cancellationToken) => PeekAsync(id, cancellationToken);
+
+    /// <summary>Reads a live document without making it the base of a later write.</summary>
+    private async Task<TDocument?> PeekAsync(string id, CancellationToken cancellationToken)
+    {
+        var context = await ContextAsync(cancellationToken).ConfigureAwait(false);
+        return await _reader.GetAsync(context, id, cancellationToken).ConfigureAwait(false) is { Document.Deleted: false } stored ? stored.Document : null;
+    }
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<TDocument>> QueryAsync(BsyncQuery<TDocument>? query = null, CancellationToken cancellationToken = default)
@@ -253,7 +273,31 @@ public sealed class BsyncServerSyncCollection<TDocument> : IBsyncCollection<TDoc
 
     /// <inheritdoc />
     /// <remarks>
-    /// Each document is based on the version it was read at, as with <see cref="SaveAsync"/>. If any of them
+    /// The stored document (a tombstone included) must still carry <paramref name="expected"/> as its
+    /// <see cref="IBsyncEntity.UpdatedAt"/>; the write is then based on the stored version, so a change the authority commits
+    /// between the check and the write makes it <see cref="BsyncConfirmation.Conflict"/> too. This works for any instance (a
+    /// copy, a form model), whatever this collection returned or read since. A successful save binds
+    /// <paramref name="document"/> to the written version, like <see cref="SaveAsync(TDocument, CancellationToken)"/>.
+    /// </remarks>
+    public async Task<BsyncWriteResult> SaveAsync(TDocument document, BsyncHlcTimestamp expected, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        BsyncIds.Validate(document.Id, nameof(document));
+        var context = await ContextAsync(cancellationToken).ConfigureAwait(false);
+        var stored = await _reader.GetAsync(context, document.Id, cancellationToken).ConfigureAwait(false);
+        if (stored is null ? expected != BsyncHlcTimestamp.MinValue : stored.Document.UpdatedAt != expected)
+        {
+            return new BsyncWriteResult(document.Id, BsyncConfirmation.Conflict, StaleMessage);
+        }
+
+        var copy = _clone(document);
+        copy.UpdatedAt = _clock.Now();
+        return await PushAsync(copy, stored?.Version, document, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Each document is based on the version it was read at, as with <see cref="SaveAsync(TDocument, CancellationToken)"/>. If any of them
     /// conflicts or is refused, none is written: that document reports its own result and the others report
     /// <see cref="BsyncConfirmation.Conflict"/> with a message naming the group.
     /// </remarks>
@@ -279,7 +323,7 @@ public sealed class BsyncServerSyncCollection<TDocument> : IBsyncCollection<TDoc
         }).ToList();
         var context = await ContextAsync(cancellationToken).ConfigureAwait(false);
         var outcomes = (await _authority.PushAsync(context, new BsyncPushRequest<TDocument>(operations), cancellationToken).ConfigureAwait(false)).Outcomes;
-        return [.. documents.Zip(outcomes).Select(pair => Result(pair.First.Id, pair.Second, pair.First))];
+        return [.. documents.Select((document, i) => Result(operations[i].Document, outcomes[i], document))];
     }
 
     /// <inheritdoc />
@@ -296,7 +340,8 @@ public sealed class BsyncServerSyncCollection<TDocument> : IBsyncCollection<TDoc
         tombstone.Deleted = true;
         tombstone.UpdatedAt = _clock.Now();
 
-        // Base on the version the user saw; fall back to the one just read only if this instance never read it.
+        // Base on the version last returned for the id; fall back to the one just read only if this collection never
+        // returned it. Reads that return nothing (counts, item status, live-query probes) never move it.
         var baseVersion = _versions.TryGetValue(id, out var seen) ? seen : stored.Version;
         return await PushAsync(tombstone, baseVersion, source: null, cancellationToken).ConfigureAwait(false);
     }
@@ -407,11 +452,15 @@ public sealed class BsyncServerSyncCollection<TDocument> : IBsyncCollection<TDoc
         var context = await ContextAsync(cancellationToken).ConfigureAwait(false);
         var operation = new BsyncPushOperation<TDocument>(Guid.CreateVersion7().ToString("N"), document.Id, baseVersion, document);
         var outcome = (await _authority.PushAsync(context, new BsyncPushRequest<TDocument>([operation]), cancellationToken).ConfigureAwait(false)).Outcomes[0];
-        return Result(document.Id, outcome, source);
+        return Result(document, outcome, source);
     }
 
-    private BsyncWriteResult Result(string id, BsyncPushOutcome<TDocument> outcome, TDocument? source)
+    private const string StaleMessage = "The document was changed by someone else. Reload it and try again.";
+
+    // written: the stamped copy that was sent; source: the caller's instance.
+    private BsyncWriteResult Result(TDocument written, BsyncPushOutcome<TDocument> outcome, TDocument? source)
     {
+        var id = written.Id;
         switch (outcome.Kind)
         {
             case BsyncPushOutcomeKind.Accepted:
@@ -421,17 +470,13 @@ public sealed class BsyncServerSyncCollection<TDocument> : IBsyncCollection<TDoc
                     _seen.AddOrUpdate(source, new StrongBox<long>(outcome.Version!.Value));
                 }
 
-                return new BsyncWriteResult(id, BsyncConfirmation.AcceptedByServer);
+                return new BsyncWriteResult(id, BsyncConfirmation.AcceptedByServer) { UpdatedAt = written.UpdatedAt };
             case BsyncPushOutcomeKind.Conflict:
-                // The conflict was reported for this instance: saving it again is based on the next read of the id (a
-                // retry after reloading), and without one it is written as new, which conflicts again.
+                // The saved instance stays bound to the version it was read at, so saving it again conflicts again however
+                // often the id is read meanwhile: its content predates the newer version. Copies fall back to the next read
+                // of the id, and without one are written as new, which conflicts again.
                 _versions.TryRemove(id, out _);
-                if (source is not null)
-                {
-                    _seen.Remove(source);
-                }
-
-                return new BsyncWriteResult(id, BsyncConfirmation.Conflict, "The document was changed by someone else. Reload it and try again.");
+                return new BsyncWriteResult(id, BsyncConfirmation.Conflict, StaleMessage);
             case BsyncPushOutcomeKind.RetryLater when outcome.ErrorCode == BsyncPushErrorCodes.GroupAborted:
                 return new BsyncWriteResult(id, BsyncConfirmation.Conflict, "Not saved: another document of the same group could not be saved.");
             default:

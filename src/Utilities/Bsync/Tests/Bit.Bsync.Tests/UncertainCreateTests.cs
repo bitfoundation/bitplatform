@@ -224,4 +224,187 @@ public sealed class UncertainCreateTests
         Assert.AreSequenceEqual([false], seen);
         Assert.IsNull((await a.RecordAsync("d")).SentGeneration);
     }
+
+    [TestMethod(DisplayName = "I04 I11: a group dropped unsent because a member was edited while preparing leaves no sent mark; its conflict is a first attempt")]
+    public async Task AGroupDroppedUnsentLeavesNoSentMark()
+    {
+        var server = InMemorySyncServerRef.Create();
+        var seen = new List<(string Id, bool MayAlreadyBeApplied)>();
+        var handler = new BsyncDelegateConflictHandler<Note>(context =>
+        {
+            seen.Add((context.Fork.Id, context.MayAlreadyBeApplied));
+            return BsyncConflictResolution<Note>.AcceptMaster();
+        });
+        BsyncEngine<Note>? engine = null;
+        var edited = false;
+        var a = new TestReplica(server, "a", handler, new BsyncOptions<Note>
+        {
+            // Shown "e", the check edits it: the group is prepared on the older revision of "e" and is not sent.
+            ReadyToPush = async (note, cancellationToken) =>
+            {
+                if (note.Id == "e" && !edited)
+                {
+                    edited = true;
+                    await engine!.WriteAsync(new Note { Id = "e", Title = "edited while preparing" }, cancellationToken);
+                }
+
+                return true;
+            },
+        });
+        engine = a.Engine;
+        var b = new TestReplica(server, "b");
+        await b.Engine.WriteAsync(new Note { Id = "d", Title = "v1" });
+        await b.Engine.SyncAsync();
+        await a.Engine.SyncAsync();
+        await b.Engine.WriteAsync(new Note { Id = "d", Title = "theirs" });
+        await b.Engine.SyncAsync();
+        await a.Engine.WriteGroupAsync([new Note { Id = "d", Title = "mine" }, new Note { Id = "e" }]);
+
+        await a.Engine.PushAsync();
+
+        Assert.IsTrue(edited);
+        Assert.AreEqual(1, a.Transport.PushLog.SelectMany(p => p.Operations).Count(o => o.DocumentId == "d"));
+        Assert.AreSequenceEqual([("d", false)], seen, "The group's first request was taken for a resend: an operation that never left kept its sent mark.");
+    }
+
+    [TestMethod(DisplayName = "I04 I10: the members parked with a lost create after a reset were never sent: they keep no operation and no sent mark")]
+    public async Task MembersParkedWithAnUncertainCreateCarryNoSentMark()
+    {
+        var (server, a, _) = await LostCreateDeletedAndPurgedAsync();
+        Assert.IsTrue((await a.Engine.PullAsync()).ResetPerformed);
+        await a.Engine.WriteGroupAsync([new Note { Id = "lost", Title = "edited" }, new Note { Id = "line" }]);
+
+        await a.Engine.PushAsync();
+
+        Assert.AreEqual(BsyncPushErrorCodes.OutcomeUnknown, (await a.RecordAsync("lost")).Rejection!.ErrorCode);
+        var line = await a.RecordAsync("line");
+        Assert.AreEqual(BsyncPushErrorCodes.GroupFailed, line.Rejection!.ErrorCode);
+        Assert.IsNull(line.Pending, "An operation that never left stayed pending.");
+        Assert.IsNull(line.SentGeneration, "A change that never left was marked sent.");
+        Assert.IsFalse(a.Transport.PushLog.SelectMany(p => p.Operations).Any(o => o.DocumentId == "line"));
+
+        // Retrying the create releases the member, sent for the first time with it.
+        Assert.IsNotNull(await a.Engine.RetryRejectedAsync("lost"));
+        Assert.IsTrue((await a.Engine.SyncAsync()).IsComplete);
+        Assert.IsFalse(server.Get("line").Deleted);
+        Assert.AreEqual("edited", server.Get("lost").Title);
+    }
+
+    [TestMethod(DisplayName = "I04 I19: a change refused as too large on its first attempt was never sent: made smaller, its conflict is a first attempt")]
+    public async Task ALocalPayloadTooLargeLeavesNoSentMark()
+    {
+        var server = InMemorySyncServerRef.Create();
+        var seen = new List<bool>();
+        var handler = new BsyncDelegateConflictHandler<Note>(context =>
+        {
+            seen.Add(context.MayAlreadyBeApplied);
+            return BsyncConflictResolution<Note>.AcceptMaster();
+        });
+        var a = new TestReplica(server, "a", handler);
+        a.Transport.BeforePush = request => request.Operations.Any(o => o.Document.Title.Length > 100)
+            ? throw new BsyncTransportException(BsyncErrorCodes.PayloadTooLarge, "The request is too large.", isTransient: false)
+            : Task.CompletedTask;
+        var b = new TestReplica(server, "b");
+        await b.Engine.WriteAsync(new Note { Id = "d", Title = "v1" });
+        await b.Engine.SyncAsync();
+        await a.Engine.SyncAsync();
+        await b.Engine.WriteAsync(new Note { Id = "d", Title = "theirs" });
+        await b.Engine.SyncAsync();
+        await a.Engine.WriteAsync(new Note { Id = "d", Title = new string('x', 200) });
+
+        Assert.AreEqual(1, (await a.Engine.PushAsync()).Rejected);
+        var parked = await a.RecordAsync("d");
+        Assert.AreEqual(BsyncPushErrorCodes.PayloadTooLarge, parked.Rejection!.ErrorCode);
+        Assert.IsNull(parked.SentGeneration, "A change the server never received was marked sent.");
+
+        await a.Engine.WriteAsync(new Note { Id = "d", Title = "smaller" });
+        await a.Engine.PushAsync();
+
+        Assert.AreSequenceEqual([false], seen);
+    }
+
+    [TestMethod(DisplayName = "I04 I10: a restore after an expiry reset does not erase it: a create sent before the expiry is parked, not resent")]
+    public async Task ARestoreAfterAnExpiryKeepsTheEarlierGeneration()
+    {
+        var (server, a, _) = await LostCreateDeletedAndPurgedAsync();
+        Assert.IsTrue((await a.Engine.PullAsync()).ResetPerformed); // expired: the create is not pushed in this generation yet
+        server.Restore(server.Server.CreateBackup());
+        Assert.IsTrue((await a.Engine.PullAsync()).ResetPerformed); // epoch
+
+        await a.Engine.SyncAsync();
+
+        Assert.IsFalse(server.Server.Snapshot().Any(n => n.Id == "lost" && !n.Deleted), "The restore erased the expiry: the create came back after its deletion was purged.");
+        Assert.AreEqual(BsyncPushErrorCodes.OutcomeUnknown, (await a.RecordAsync("lost")).Rejection!.ErrorCode);
+    }
+
+    [TestMethod(DisplayName = "I04 I10: a create parked with outcome-unknown stays parked across a restore, also after a later edit")]
+    public async Task AParkedUncertainCreateStaysParkedAcrossARestore()
+    {
+        var (server, a, _) = await LostCreateDeletedAndPurgedAsync();
+        await a.Engine.SyncAsync();
+        Assert.AreEqual(BsyncPushErrorCodes.OutcomeUnknown, (await a.RecordAsync("lost")).Rejection!.ErrorCode);
+        server.Restore(server.Server.CreateBackup());
+        Assert.IsTrue((await a.Engine.PullAsync()).ResetPerformed);
+
+        await a.Engine.WriteAsync(new Note { Id = "lost", Title = "edited" });
+        await a.Engine.SyncAsync();
+
+        Assert.IsFalse(server.Server.Snapshot().Any(n => n.Id == "lost" && !n.Deleted), "The edit un-parked the create after the restore carried its mark.");
+        Assert.AreEqual(BsyncPushErrorCodes.OutcomeUnknown, (await a.RecordAsync("lost")).Rejection!.ErrorCode);
+    }
+
+    [TestMethod(DisplayName = "I04 I10: a create parked in the generation a restore ends stays parked: the restore does not carry its mark, also after a later edit")]
+    public async Task ACreateParkedByTheHorizonStaysParkedAcrossARestore()
+    {
+        var server = InMemorySyncServerRef.Create();
+        var a = new TestReplica(server, "a");
+        var b = new TestReplica(server, "b");
+        await a.Engine.WriteAsync(new Note { Id = "lost" });
+        a.Transport.LoseResponses = 1;
+        await Assert.ThrowsExactlyAsync<InjectedFaultException>(() => a.Engine.PushAsync());
+        await b.Engine.SyncAsync();
+        await b.Engine.DeleteAsync("lost");
+        await b.Engine.SyncAsync();
+        await a.Engine.PullAsync();
+        server.Server.PurgeTombstones(server.Server.HighestVersion);
+        server.Server.PurgeReceipts(server.Server.HighestVersion);
+        Assert.IsFalse((await a.Engine.SyncAsync()).ResetPerformed);
+        var parked = await a.RecordAsync("lost");
+        Assert.AreEqual(BsyncPushErrorCodes.OutcomeUnknown, parked.Rejection!.ErrorCode); // in the generation the restore ends
+        server.Restore(server.Server.CreateBackup());
+        Assert.IsTrue((await a.Engine.PullAsync()).ResetPerformed);
+
+        await a.Engine.WriteAsync(new Note { Id = "lost", Title = "edited" });
+        await a.Engine.SyncAsync();
+
+        Assert.IsFalse(server.Server.Snapshot().Any(n => n.Id == "lost" && !n.Deleted), "The restore un-parked the create: it came back after its deletion was purged.");
+        Assert.AreEqual(BsyncPushErrorCodes.OutcomeUnknown, (await a.RecordAsync("lost")).Rejection!.ErrorCode);
+    }
+
+    [TestMethod(DisplayName = "I04 I10: a lost create whose live state the replica pulled is resent after the horizon passes it: the server answers with the document")]
+    public async Task ALostCreateWithALiveObservedStateIsResentNotParked()
+    {
+        var server = InMemorySyncServerRef.Create();
+        var a = new TestReplica(server, "a");
+        var b = new TestReplica(server, "b");
+        await a.Engine.WriteAsync(new Note { Id = "n", Title = "mine" });
+        a.Transport.LoseResponses = 1;
+        await Assert.ThrowsExactlyAsync<InjectedFaultException>(() => a.Engine.PushAsync());
+        await b.Engine.SyncAsync();
+        await b.Engine.WriteAsync(new Note { Id = "n", Title = "theirs" });
+        await b.Engine.SyncAsync();
+        await a.Engine.PullAsync();
+        Assert.IsFalse((await a.RecordAsync("n")).Observed!.Deleted);
+        server.Server.PurgeTombstones(server.Server.HighestVersion);
+        server.Server.PurgeReceipts(server.Server.HighestVersion);
+
+        var result = await a.Engine.SyncAsync();
+
+        Assert.IsFalse(result.ResetPerformed);
+        var record = await a.RecordAsync("n");
+        Assert.IsNull(record.Rejection, "Parked although the server state it saw is live: nothing deleted can come back.");
+        Assert.AreEqual(1, result.Conflicts);
+        Assert.AreEqual("theirs", record.Conflict!.Server.Title);
+        Assert.AreEqual("theirs", server.Get("n").Title);
+    }
 }

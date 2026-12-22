@@ -4,7 +4,12 @@ using Microsoft.AspNetCore.Routing;
 
 namespace Bit.Bsync;
 
-/// <summary>Additive, authenticated schema-1 multipart control routes. Existing blob routes are unchanged.</summary>
+/// <summary>
+/// Additive, authenticated schema-1 multipart control routes. Existing blob routes are unchanged. Every request must carry
+/// <c>Bsync-Protocol: 1</c> (A12, as the blob routes with <see cref="BsyncBlobEndpointOptions.RequireProtocolHeader"/>): the
+/// custom header makes every browser call CORS-preflighted, so a cross-site page cannot start, complete or abort an upload
+/// with the user's cookies. Without it the answer is <c>400 invalid-request</c>; another version is <c>400 upgrade-required</c>.
+/// </summary>
 internal static class BsyncMultipartEndpoints
 {
     /// <summary>
@@ -25,6 +30,13 @@ internal static class BsyncMultipartEndpoints
         {
             http.Response.Headers.CacheControl = "no-store";
             if (http.User.Identity?.IsAuthenticated != true) { http.Response.StatusCode = 401; return null; }
+            var protocol = http.Request.Headers["Bsync-Protocol"];
+            if (protocol.Count != 1 || protocol[0] != BsyncEndpoints.ProtocolVersion)
+            {
+                await RefuseAsync(http, protocol.Count == 0 ? BsyncErrorCodes.InvalidRequest : BsyncErrorCodes.UpgradeRequired);
+                return null;
+            }
+
             var hash = http.Request.RouteValues["sha256"]?.ToString();
             if (hash?.Length != 64 || hash.Any(c => !char.IsAsciiHexDigit(c) || char.IsUpper(c))) { http.Response.StatusCode = 400; return null; }
             var provider = await resolveAuthorizedProvider(http, http.RequestAborted);
@@ -32,6 +44,17 @@ internal static class BsyncMultipartEndpoints
             return provider;
         }
         static string Value(HttpContext http, string name) => http.Request.RouteValues[name]!.ToString()!;
+        static async Task RefuseAsync(HttpContext http, string code)
+        {
+            http.Response.StatusCode = StatusCodes.Status400BadRequest;
+            http.Response.ContentType = "application/problem+json";
+            await using var writer = new System.Text.Json.Utf8JsonWriter(http.Response.Body);
+            writer.WriteStartObject();
+            writer.WriteNumber("status", StatusCodes.Status400BadRequest);
+            writer.WriteString("title", code);
+            writer.WriteString("code", code);
+            writer.WriteEndObject();
+        }
         static async Task Gone(HttpContext http, Func<Task> call)
         {
             try { await call(); }

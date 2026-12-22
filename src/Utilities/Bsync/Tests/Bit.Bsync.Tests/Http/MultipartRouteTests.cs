@@ -37,9 +37,20 @@ public sealed class MultipartRouteTests
         var ticket = await protocol.AuthorizePartAsync(id, hash, 1, default); Assert.AreEqual(7, ticket.Length);
         Assert.IsTrue((await protocol.CompleteAsync(id, hash, default)).VerifiedComplete);
         await protocol.AbortAsync(id, hash, default); Assert.IsTrue(provider.Aborted);
+        Assert.AreEqual(5, calls);
+
+        // A12: a request without Bsync-Protocol (a simple cross-site POST could be one) or with another version never
+        // reaches the provider.
         using var response = await client.PostAsync($"sync/multipart/{hash}/start/{id}?size=7", null);
+        Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains(BsyncErrorCodes.InvalidRequest, await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
         Assert.IsTrue(response.Headers.CacheControl!.NoStore);
-        Assert.AreEqual(6, calls);
+        using var other = new HttpRequestMessage(HttpMethod.Post, $"sync/multipart/{hash}/{id}/abort");
+        other.Headers.Add("Bsync-Protocol", "2");
+        using var upgrade = await client.SendAsync(other);
+        Assert.AreEqual(HttpStatusCode.BadRequest, upgrade.StatusCode);
+        Assert.Contains(BsyncErrorCodes.UpgradeRequired, await upgrade.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.AreEqual(5, calls);
 
         // An operation or session the provider no longer holds is 410 Gone on every route, so the client starts over.
         provider.Collected = true;

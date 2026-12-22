@@ -23,9 +23,10 @@ In bitplatform every assembly is strong-named, so each entry needs the `PublicKe
 |---|---|---|---|
 | `Bsync` | `Bit.Bsync.Attachments` | 82 | `BsyncCooperativeDeadline` (`Token`, `Remaining`, `Expired`), the `BsyncDiagnostics.Meter` instrument factory |
 | `Bsync` | `Bit.Bsync.Offline` | 50 | `BsyncCooperativeDeadline`, `BsyncDiagnostics`, `BsyncOfflineDiagnosticJson` |
-| `Bsync` | `Bit.Bsync.Blazor` | 11 | `BsyncQueries`, `BsyncQuery<TDocument>` internals, `BsyncRecordUpdate<TDocument>`, `BsyncUnsubscriber` |
+| `Bsync` | `Bit.Bsync.Blazor` | 11 | `BsyncQueries`, `BsyncQuery<TDocument>` internals, `BsyncRecordUpdate<TDocument>`, `BsyncUnsubscriber`, `IBsyncProbeReader<TDocument>` (live-query probes that move no write base) |
 | `Bsync` | `Bit.Bsync.Server.SqlServer` | 21 | `BsyncOperationFailures`, `BsyncRules<TDocument>` checks (`CheckWrite`, `ResolvePull`, `ResolveHints`, `AcceptsHidden`), `BsyncAuthorityMetrics`, `BsyncReaderChanges` |
 | `Bsync` | `Bit.Bsync.Server.PostgreSql` | 22 | the same authority helpers as SQL Server |
+| `Bsync` | `Bit.Bsync.Server.AspNetCore` | 3 | `BsyncCanonicalJson.DocumentOptions`: push bodies are parsed for their canonical JSON (protocol §4.2) as the collection's serializer reads them (checked 2026-12-22; the fingerprint helpers it used before are public, `BsyncOperationFingerprint`) |
 | `Bsync` | `Bit.Bsync.Server.EntityFrameworkCore` | 23 | the same authority helpers as SQL Server (`BsyncOperationFailures`, `BsyncRules<TDocument>.CheckWrite`/`ResolvePull`/`ResolveHints`, `BsyncPushRequest<TDocument>.AcceptsHidden`, `BsyncCallContext.Bucket`, `BsyncAuthorityMetrics`, `BsyncReaderChanges`) for the EF Core authority |
 | `Bit.Bsync.Attachments` | `Bit.Bsync.Attachments.Browser` | 6 | `BsyncStreamingSha256` (the browser blob store hashes what it imports) |
 | `Bit.Bsync.Storage.IndexedDb` | `Bit.Bsync.Attachments.Browser` | 20 | `BsyncIndexedDbLocalStore<TDocument>.Call` (the browser blob store maps IndexedDB failures as the replica does) |

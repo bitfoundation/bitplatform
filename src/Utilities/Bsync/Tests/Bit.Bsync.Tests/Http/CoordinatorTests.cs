@@ -417,6 +417,41 @@ public sealed class CoordinatorTests
         Assert.IsFalse((await coordinator.SyncAsync(BsyncGoal.Background, TimeSpan.FromSeconds(1), [])).Reached);
     }
 
+    [TestMethod(DisplayName = "C4: a coordinator wait gives each collection only its own revisions; the same id in another collection never counts")]
+    public async Task GoalRevisionsNameTheirCollection()
+    {
+        var orders = Server();
+        var lines = Server();
+        await using var coordinator = new BsyncCoordinator();
+        await using var orderSession = new BsyncSession<Note>(SessionOptions(coordinator, "orders", () => new BsyncInProcessTransport<Note>(orders)) with
+        {
+            EngineOptions = new BsyncOptions<Note> { ReadyToPush = (_, _) => ValueTask.FromResult(false) }, // held: never uploaded
+        });
+        await using var lineSession = Session(coordinator, "lines", () => new BsyncInProcessTransport<Note>(lines));
+        var order = await (await orderSession.GetEngineAsync("alice")).WriteAsync(new Note { Id = "doc" });
+        var line = await (await lineSession.GetEngineAsync("alice")).WriteAsync(new Note { Id = "doc" });
+
+        var lineAccepted = await coordinator.SyncAsync(BsyncGoal.Accepted("lines", "doc", line.LocalRevision), TimeSpan.FromSeconds(5));
+        Assert.IsTrue(lineAccepted.Reached, "The orders collection evaluated the lines collection's revision.");
+        Assert.IsNotNull(lines.GetVersion("doc"));
+
+        var orderAccepted = await coordinator.SyncAsync(BsyncGoal.Accepted("orders", "doc", order.LocalRevision), TimeSpan.FromMilliseconds(300));
+        Assert.IsFalse(orderAccepted.Reached, "The lines collection's acceptance of its own 'doc' counted for the orders collection.");
+        Assert.AreSequenceEqual([new BsyncDocumentRevision("doc", order.LocalRevision) { Collection = "orders" }], orderAccepted.Unaccepted);
+
+        // A revision must name its collection when the wait covers several, and only a collection the wait covers.
+        await Assert.ThrowsExactlyAsync<ArgumentException>(() => coordinator.SyncAsync(BsyncGoal.Accepted("doc", line.LocalRevision), TimeSpan.FromSeconds(1)));
+        await Assert.ThrowsExactlyAsync<ArgumentException>(() => coordinator.SyncAsync(BsyncGoal.Accepted("lines", "doc", line.LocalRevision), TimeSpan.FromSeconds(1), ["orders"]));
+        Assert.IsTrue((await coordinator.SyncAsync(BsyncGoal.Accepted("doc", line.LocalRevision), TimeSpan.FromSeconds(5), ["lines"])).Reached);
+        var both = await coordinator.SyncAsync(BsyncGoal.Accepted("lines", "doc", line.LocalRevision).And(BsyncGoal.Accepted("orders", "doc", order.LocalRevision)), TimeSpan.FromMilliseconds(300));
+        Assert.IsFalse(both.Reached);
+        Assert.AreSequenceEqual([new BsyncDocumentRevision("doc", order.LocalRevision) { Collection = "orders" }], both.Unaccepted);
+
+        // A session's own wait refuses another collection's revision.
+        await Assert.ThrowsExactlyAsync<ArgumentException>(() => lineSession.SyncAsync("alice", BsyncGoal.Accepted("orders", "doc", order.LocalRevision), TimeSpan.FromSeconds(1)));
+        Assert.IsTrue((await lineSession.SyncAsync("alice", BsyncGoal.Accepted("lines", "doc", line.LocalRevision), TimeSpan.FromSeconds(5))).Reached);
+    }
+
     [TestMethod(DisplayName = "C3 I19: a failing collection does not starve the others, and the aggregate status names it")]
     public async Task FailingCollectionIsNamed()
     {

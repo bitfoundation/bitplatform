@@ -206,7 +206,11 @@ public sealed class BsyncLiveQuery<TDocument> : IAsyncDisposable
             // A document not shown matters only if it now matches the filter or index range (it may enter the page).
             foreach (var id in ids)
             {
-                if (await _collection.GetAsync(id).ConfigureAwait(false) is { } document && _query.Matches(document))
+                // A probe is not a read the user saw: it must not move a server-connected collection's write base.
+                var probed = _collection is IBsyncProbeReader<TDocument> probe
+                    ? await probe.ProbeAsync(id, CancellationToken.None).ConfigureAwait(false)
+                    : await _collection.GetAsync(id).ConfigureAwait(false);
+                if (probed is { } document && _query.Matches(document))
                 {
                     return true;
                 }

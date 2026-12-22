@@ -495,7 +495,8 @@ public sealed partial class BsyncSqliteLocalStore<TDocument> : IBsyncReplicaStor
         await using var command = IndexCommand(connection, transaction, query, "r.current", after);
         command.CommandText += BsyncSqliteStatements.IndexOrder(query.IsDescending);
         command.Parameters.AddWithValue("$limit", limit);
-        var documents = new List<TDocument>(limit);
+        // The limit can be int.MaxValue (read everything): reserve only a page's worth up front.
+        var documents = new List<TDocument>(Math.Min(limit, 1024));
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {

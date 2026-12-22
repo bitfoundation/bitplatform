@@ -232,13 +232,15 @@ IReadOnlyList&lt;Note&gt; notes = <span class="k">await</span> engine.QueryAsync
     AppJsonContext.Default.Note);
 
 <span class="k">var</span> identity = <span class="k">await</span> store.GetReplicaIdentityAsync();          <span class="c">// stable replica id + incarnation</span>
-<span class="k">var</span> clock = <span class="k">new</span> BsyncHybridLogicalClock(identity.Incarnation);      <span class="c">// a copied database gets a new incarnation</span>
+<span class="k">var</span> clock = BsyncHybridLogicalClock.ForInstance(identity.Incarnation); <span class="c">// a copied database gets a new incarnation</span>
 <span class="k">var</span> engine = <span class="k">new</span> BsyncEngine&lt;Note&gt;(store, transport, clock, BsyncDocumentCloner.Json(AppJsonContext.Default.Note));</pre>
     <p class="bb-card-desc">
-        When several engines write to the same store at once (processes sharing a file), give each its own node id, for example
-        the incarnation plus a suffix of its own, so no two of them stamp the same timestamp. A cloner made by
-        <code>BsyncDocumentCloner.Json</code> also lets the engine compare documents' contents, which it needs to recognize its own write
-        in a conflict after a lost answer.
+        <code>ForInstance</code> gives the clock a node of its own, the incarnation plus a random suffix, so engines writing to the same store
+        at once (processes sharing a file) never stamp the same timestamp, while the replica's identity sent to the server stays the
+        incarnation. Such a timestamp identifies one write, which the engine needs to recognize its own write in a conflict after a
+        lost answer. An incarnation longer than 55 characters leaves no room for the suffix: two engines may then issue the same
+        timestamp, and the engine recognizes its own write only by comparing contents, which a cloner made by
+        <code>BsyncDocumentCloner.Json</code> lets it do.
     </p>
     <p class="bb-card-desc">
         Every store update is one SQLite transaction (WAL, <code>synchronous=FULL</code> by default). Acknowledged local
@@ -288,7 +290,19 @@ builder.Services.AddBrowserSyncCollection&lt;Note&gt;(<span class="s">"notes"</s
     <pre class="bb-code"><span class="k">var</span> result = <span class="k">await</span> notes.SyncAsync(BsyncGoal.Complete, TimeSpan.FromSeconds(10));    <span class="c">// everything uploaded and pulled</span>
 <span class="k">var</span> receipt = <span class="k">await</span> engine.WriteAsync(order);
 <span class="k">await</span> coordinator.SyncAsync(BsyncGoal.Accepted(order.Id, receipt.LocalRevision), TimeSpan.FromSeconds(5), [<span class="s">"orders"</span>]);
+<span class="k">await</span> coordinator.SyncAsync(BsyncGoal.Accepted(<span class="s">"orders"</span>, order.Id, receipt.LocalRevision)
+    .And(BsyncGoal.Accepted(<span class="s">"lines"</span>, line.Id, lineReceipt.LocalRevision)), TimeSpan.FromSeconds(5));  <span class="c">// several collections</span>
 hub.On&lt;<span class="k">string</span>&gt;(<span class="s">"changed"</span>, coordinator.Hint);                                        <span class="c">// your own real-time hub as hints</span></pre>
+    <p class="bb-card-desc">
+        A coordinator wait gives each collection only the revisions that name it, so the same id in two collections never
+        counts the other's acceptance; a revision without a collection name is allowed only when the wait covers one collection.
+    </p>
+    <p class="bb-card-desc">
+        Editors that keep a document open while sync runs save conditionally, on every host: pass the <code>UpdatedAt</code> the document
+        had when it was read, and chain the next save on the result's <code>UpdatedAt</code> (<a href="guide#editors-and-conditional-saves">guide</a>):
+    </p>
+    <pre class="bb-code"><span class="k">var</span> result = <span class="k">await</span> Notes.SaveAsync(draft, expected: readAt);   <span class="c">// Conflict if it changed since; nothing is written</span>
+<span class="k">if</span> (result.Succeeded) readAt = result.UpdatedAt!.Value;</pre>
     <p class="bb-card-desc">
         Browser sessions sync after each local write, when the browser comes back online or the tab becomes visible,
         when the server announces a change over its Server-Sent Events hint stream, and on an interval as a safety

@@ -21,15 +21,19 @@ namespace Bit.Bsync;
 /// <para><see cref="Issued"/> tells a position parsed from a checkpoint the authority issued from the start of the feed
 /// (<see cref="BsyncCheckpoint.Start"/>, which parses to <see langword="default"/>). An issued <c>0</c> (a pull that found the
 /// feed empty) still covers only what existed then: a replica holding it may hold documents it wrote itself afterwards, so a
-/// purge past it must expire it like any other position.</para>
+/// purge past it must expire it like any other position, and a membership row revoked after it is a removal (<see cref="MayHold"/>).
+/// A pull from the start (<see cref="BsyncCheckpoint.Start"/>) claims to hold nothing: a replica that pushed before its first
+/// pull holds documents its first snapshot does not account for, so a revocation at or below the snapshot mark sends it no
+/// removal. A replica should therefore pull before its first push, as the reference engine does (docs/protocol.md section 3.2).</para>
 /// </remarks>
 internal readonly record struct BsyncFeedPosition(long Version, long Floor = 0, bool Leaving = false, long Snapshot = 0, bool Issued = false)
 {
     /// <summary>
     /// Whether a membership row revoked at <paramref name="version"/> may name a document the replica holds: false on the
-    /// first page of a snapshot and, on its later pages, for rows revoked before it began.
+    /// first page of a snapshot and, on its later pages, for rows revoked before it began. An issued position may hold
+    /// documents even at <c>0</c> (a pull that found the feed empty): the replica may since hold documents it wrote itself.
     /// </summary>
-    public bool MayHold(long version) => Version > 0 && version > Snapshot;
+    public bool MayHold(long version) => (Issued || Version > 0) && version > Snapshot;
 
     /// <summary>
     /// Whether the authority purged tombstones this position may still need (reason <c>expired</c>). A pull from the start

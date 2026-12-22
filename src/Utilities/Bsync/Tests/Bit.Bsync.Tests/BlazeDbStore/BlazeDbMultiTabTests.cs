@@ -62,6 +62,76 @@ public sealed class BlazeDbMultiTabTests
         Assert.Fail(because);
     }
 
+    [TestMethod(DisplayName = "O19 E1: a speculative write whose rollback fails leaves the replica stale, so the next read reloads it instead of seeing phantom rows")]
+    public async Task FailedSpeculativeRollbackReloadsTheReplica()
+    {
+        var environment = new TabEnvironment();
+        var comparer = new SwitchableComparer();
+        var probes = ProbeTable(comparer);
+        Task<BsyncBlazeDbTabHub> Open() => BsyncBlazeDbTabHub.OpenAsync(environment, "alice", TimeSpan.FromSeconds(2), (storage, _) => Task.FromResult(storage),
+            async (storage, readOnly, ct) => await BlazeDbDatabase.OpenAsync(new BlazeDbDatabaseOptions { Storage = storage, ReadOnly = readOnly }.AddTable(probes), ct),
+            CancellationToken.None);
+        await using var writer = await Open();
+        writer.Database.GetTable(probes).Insert(new Probe(1, 10));
+        await writer.Database.FlushAsync();
+        await using var follower = await Open();
+        Assert.IsFalse(follower.IsWriter);
+
+        // Undoing the speculative insert fails (an index comparer throws), so the row stays in the replica's memory.
+        var error = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => follower.SpeculateAsync((database, _) =>
+        {
+            database.GetTable(probes).Insert(new Probe(2, 20));
+            comparer.Refuse = true;
+            return Task.FromResult(0);
+        }, CancellationToken.None));
+        Assert.AreEqual("comparer refuses", error.Message);
+        comparer.Refuse = false;
+
+        await follower.EnsureFreshAsync(CancellationToken.None);
+        Assert.IsFalse(follower.Database.GetTable(probes).Contains(2), "The phantom row is gone after the reload.");
+        Assert.IsEmpty(follower.Database.VerifyIntegrity());
+        Assert.AreEqual(1, follower.Database.GetTable(probes).Count);
+    }
+
+    private sealed record Probe(int Id, int Age);
+
+    private sealed class SwitchableComparer : IComparer<int>
+    {
+        public bool Refuse { get; set; }
+
+        public int Compare(int x, int y) => Refuse ? throw new InvalidOperationException("comparer refuses") : x.CompareTo(y);
+    }
+
+    private static BlazeDbTableDescriptor<int, Probe> ProbeTable(SwitchableComparer comparer) => new(
+        "probes",
+        static p => p.Id,
+        static (writer, row) =>
+        {
+            writer.WriteTag(1, BlazeDbWireType.VarInt);
+            writer.WriteVarInt(row.Id);
+            writer.WriteTag(2, BlazeDbWireType.VarInt);
+            writer.WriteVarInt(row.Age);
+        },
+        static (ref BlazeDbBufferReader reader) =>
+        {
+            var (id, age) = (0, 0);
+            while (reader.Remaining > 0)
+            {
+                var (field, wireType) = reader.ReadTag();
+                switch (field)
+                {
+                    case 1: id = (int)reader.ReadVarInt(); break;
+                    case 2: age = (int)reader.ReadVarInt(); break;
+                    default: reader.SkipField(wireType); break;
+                }
+            }
+
+            return new Probe(id, age);
+        },
+        static (writer, key) => writer.WriteVarInt(key),
+        static (ref BlazeDbBufferReader reader) => (int)reader.ReadVarInt(),
+        [new BlazeDbOrderedIndexDefinition<Probe, int>("Age", static p => p.Age, comparer)]);
+
     [TestMethod(DisplayName = "O19 E1: the first tab writes; another tab reads a replica, and its writes go through the writer and back")]
     public async Task FollowerWritesThroughTheWriter()
     {

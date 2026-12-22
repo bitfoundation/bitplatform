@@ -111,6 +111,29 @@ public sealed class MembershipTests
         Assert.AreEqual("bob's unsent edit", (await bob.Engine.QueryAsync()).Single(n => n.Id == "draft").Title);
     }
 
+    [TestMethod(DisplayName = "C1 I14 protocol 3.2: a replica that never pulled pulls before its first push, so a later revocation reaches its pushed document as a removal")]
+    public async Task PushBeforeFirstPullStillGetsRemoval()
+    {
+        var server = Server();
+        var alice = Replica(server, "alice");
+        var bob = Replica(server, "bob");
+        await bob.Engine.WriteAsync(new Note { Id = "shared", Title = "x", Body = "alice,bob" });
+
+        var pushed = await bob.Engine.PushAsync(); // bob never pulled
+        Assert.AreEqual(1, pushed.Pushed);
+        Assert.IsFalse((await bob.Store.GetCursorAsync()).Checkpoint.IsStart); // the push pulled first
+
+        // Alice takes bob off the document before bob ever pulls.
+        await alice.Engine.SyncAsync();
+        await alice.Engine.WriteAsync(new Note { Id = "shared", Title = "x", Body = "alice" });
+        await alice.Engine.SyncAsync();
+        var result = await bob.Engine.SyncAsync();
+
+        Assert.AreEqual(1, result.Removed);
+        Assert.IsNull(await bob.Engine.GetAsync("shared")); // the copy left the device
+        Assert.IsNotNull(server.Server.GetVersion("shared"));
+    }
+
     [TestMethod(DisplayName = "C1 I10 I14: reverting an edit made after a revocation hid the draft keeps it hidden: no state of the revoked document is shown again")]
     public async Task RevertAfterRevocationStaysHidden()
     {
@@ -189,5 +212,45 @@ public sealed class MembershipTests
         Assert.AreSequenceEqual(["day08", "day09", "day10"], before);
         Assert.AreEqual(0, resets);
         Assert.AreSequenceEqual(["day12", "day13", "day14"], (await bob.Engine.QueryAsync()).Select(n => n.Id).Order());
+    }
+
+    [TestMethod(DisplayName = "A4 C4: the accepted revision of a write that handed the document away is still known after its record left the device")]
+    public async Task HandoverRevisionStaysConfirmed()
+    {
+        var server = Server();
+        var alice = Replica(server, "alice");
+        await alice.Engine.WriteAsync(new Note { Id = "task", Title = "report", Body = "alice,bob" });
+        await alice.Engine.SyncAsync();
+        var receipt = await alice.Engine.WriteAsync(new Note { Id = "task", Title = "report", Body = "bob" });
+
+        await alice.Engine.SyncAsync();
+
+        Assert.IsNull(await alice.Engine.GetAsync("task"));
+        Assert.AreEqual(receipt.LocalRevision, await alice.Engine.GetConfirmedRevisionAsync("task", CancellationToken.None));
+        Assert.IsNull(await alice.Engine.GetConfirmedRevisionAsync("never-written", CancellationToken.None));
+    }
+
+    [TestMethod(DisplayName = "A4 C4: a goal waiting for the acceptance of a write that hands the document away is reached")]
+    public async Task GoalForAHandoverIsReached()
+    {
+        var server = Server();
+        var store = new BsyncInMemoryLocalStore<Note>(NoteJson.Clone);
+        await using var session = new BsyncSession<Note>(new BsyncSessionOptions<Note>
+        {
+            Cloner = NoteJson.Clone,
+            OpenReplica = (_, _) => Task.FromResult(new BsyncLocalReplica<Note>(store, "alice-node")),
+            CreateTransport = _ => new BsyncInProcessTransport<Note>(server.Server, User("alice")),
+            Interval = TimeSpan.FromMinutes(10),
+        });
+        var engine = await session.GetEngineAsync("alice");
+        await engine.WriteAsync(new Note { Id = "task", Title = "report", Body = "alice,bob" });
+        Assert.IsTrue((await session.SyncAsync("alice", BsyncGoal.Complete, TimeSpan.FromSeconds(10))).Reached);
+        var receipt = await engine.WriteAsync(new Note { Id = "task", Title = "report", Body = "bob" });
+
+        var result = await session.SyncAsync("alice", BsyncGoal.Accepted("task", receipt.LocalRevision), TimeSpan.FromSeconds(3));
+
+        Assert.IsTrue(result.Reached, "The accepted handover was never reported accepted: its record left the device.");
+        Assert.IsNull(await engine.GetAsync("task"));
+        Assert.AreEqual("bob", (await server.Server.GetAsync(User("bob"), "task"))!.Document.Body);
     }
 }

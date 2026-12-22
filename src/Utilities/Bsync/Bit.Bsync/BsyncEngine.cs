@@ -55,6 +55,13 @@ public sealed class BsyncEngine<TDocument>
     // The retention horizon the last pull page reported (0: none). Valid while _resendNeedsPull is false.
     private long _retentionHorizon;
 
+    // A4: the confirmed revisions of documents whose accepted write took away the caller's read access and whose clean
+    // copies were purged since, so a goal waiting for such a revision (BsyncGoal.Documents) still sees it accepted. Kept in
+    // memory for the waits of this process, oldest dropped beyond MaxPurgedConfirmed.
+    private readonly Dictionary<string, long> _purgedConfirmed = new(StringComparer.Ordinal);
+    private readonly Queue<string> _purgedConfirmedOrder = new();
+    private const int MaxPurgedConfirmed = 1024;
+
     // Whether a create sent before (its answer lost) must wait for a pull before it is resent: set from the start (a
     // previous process may have left one) and whenever a push leaves an outcome unknown, cleared by a pull page. The pull
     // is what tells the engine whether the server's history moved past the point where the create was sent: a reset after
@@ -361,13 +368,16 @@ public sealed class BsyncEngine<TDocument>
     /// The <see cref="IBsyncEntity.UpdatedAt"/> of the revision the edit was made on: the value the document had when the app
     /// read it (<see cref="QueryAsync"/>, <see cref="GetAsync"/>), or <see cref="BsyncLocalWriteReceipt.UpdatedAt"/> of the
     /// previous save from the same editor. <see cref="BsyncHlcTimestamp.MinValue"/> creates the document only if this replica
-    /// stores no record for it.
+    /// stores no record for it (a refusal then reports <see cref="BsyncStaleWriteException.Expected"/> as <see langword="null"/>).
     /// </param>
     /// <param name="cancellationToken">Cancels the save.</param>
     /// <remarks>
     /// A revision is identified by its origin timestamp, which every local edit renews and every other device's edit carries
     /// as its own; the server's acceptance of this replica's own edit keeps it (even when the server's write handler adjusted
-    /// the document), so saves from one editor chain on their receipts while the edits upload in the background.
+    /// the document), so saves from one editor chain on their receipts while the edits upload in the background. The check
+    /// relies on the authority giving every other server state a new origin timestamp, including content it publishes
+    /// itself (the reference authorities stamp one when published content changes): a server state that changed content
+    /// under the timestamp the editor read cannot be told apart from the revision read.
     /// </remarks>
     /// <exception cref="ArgumentException">The document id is invalid.</exception>
     /// <exception cref="BsyncReadOnlyException">The replica is <see cref="BsyncMode.PullOnly"/>.</exception>
@@ -400,7 +410,7 @@ public sealed class BsyncEngine<TDocument>
 
         if (stale)
         {
-            throw new BsyncStaleWriteException(copy.Id, expected!.Value, found);
+            throw new BsyncStaleWriteException(copy.Id, expected == BsyncHlcTimestamp.MinValue ? null : expected, found);
         }
 
         return new BsyncLocalWriteReceipt(copy.Id, results[0].Record!.LocalRevision, copy.UpdatedAt);
@@ -540,7 +550,8 @@ public sealed class BsyncEngine<TDocument>
     /// <param name="resolved">The decided document.</param>
     /// <param name="expectedServer">
     /// The <see cref="IBsyncEntity.UpdatedAt"/> of the conflict's <see cref="BsyncConflict{TDocument}.Server"/> side as the
-    /// app read it (<see cref="GetConflictsAsync"/>, <see cref="GetAsync"/>).
+    /// app read it (<see cref="GetConflictsAsync"/>, <see cref="GetAsync"/>). Like the revision of a conditional save, a
+    /// server state is identified by its origin timestamp (see <see cref="WriteAsync(TDocument, BsyncHlcTimestamp, CancellationToken)"/>).
     /// </param>
     /// <param name="cancellationToken">Cancels the resolution.</param>
     /// <exception cref="BsyncReadOnlyException">The replica is <see cref="BsyncMode.PullOnly"/>.</exception>
@@ -996,13 +1007,23 @@ public sealed class BsyncEngine<TDocument>
     /// Accepted operations adopt the server's authoritative state unless the record was edited again in
     /// the meantime; conflicts are resolved by the configured <see cref="IBsyncConflictHandler{TDocument}"/>.
     /// </summary>
+    /// <remarks>
+    /// It may pull first, at most once per call (as <see cref="PullAsync"/> does), and its result then includes the pull's
+    /// counts. A replica that never pulled (its stored checkpoint is the start of the feed) and has pending work pulls
+    /// before it pushes, as <see cref="SyncAsync"/> does: a later pull from the start would claim the replica holds nothing,
+    /// so a document it pushed and then lost access to would never reach it as a removal (protocol section 3.2). A create
+    /// whose earlier attempt got no answer is resent only after a pull answered after that attempt (it tells whether the
+    /// server's history moved on, protocol section 5), so when such a create is due and no pull has run since, the push
+    /// runs one before it reads the queue again. Dependency groups also wait for the server's features, which a pull
+    /// reports: before this engine's first pull they are not sent.
+    /// </remarks>
     public async Task<BsyncResult> PushAsync(CancellationToken cancellationToken = default)
     {
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
         await _replicationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return await RunAsync("push", () => PushCoreAsync(cancellationToken)).ConfigureAwait(false);
+            return await RunAsync("push", () => PushCoreAsync(cancellationToken, pullIfNeverPulled: true)).ConfigureAwait(false);
         }
         finally
         {
@@ -1237,6 +1258,9 @@ public sealed class BsyncEngine<TDocument>
     /// documents of its restored history, and a create the restore lost is meant to be uploaded again (protocol section
     /// 6.1); after any other reset a create sent before it is parked instead (PrepareOperationsAsync), because the server's
     /// retention, not a restore, may have removed its receipt and a later deletion. Committed with the new cursor.
+    /// Only changes sent in the generation the restore ended are carried: one sent before an earlier reset of another kind
+    /// keeps that older generation (the earlier reset still parks it), and one already parked with
+    /// <see cref="BsyncPushErrorCodes.OutcomeUnknown"/> stays parked, also after a later edit.
     /// </summary>
     private async Task<List<BsyncRecordUpdate<TDocument>>> CarrySentAsync(long generation, CancellationToken cancellationToken)
     {
@@ -1247,8 +1271,10 @@ public sealed class BsyncEngine<TDocument>
         {
             if ((record.SentGeneration is not null || record.Pending is not null) && ids.Add(record.Current.Id))
             {
+                // An operation stored without the mark (by an earlier version) counts as sent in the generation that ended.
                 updates.Add(new BsyncRecordUpdate<TDocument>(record.Current.Id, existing =>
-                    existing is { IsDirty: true } && (existing.SentGeneration is { } sent ? sent < generation : existing.Pending is not null)
+                    existing is { IsDirty: true } && existing.Rejection?.ErrorCode != BsyncPushErrorCodes.OutcomeUnknown
+                    && (existing.SentGeneration is { } sent ? sent == generation - 1 : existing.Pending is not null)
                         ? existing with { SentGeneration = generation }
                         : null)
                 {
@@ -1546,19 +1572,31 @@ public sealed class BsyncEngine<TDocument>
             };
     }
 
-    private async Task<BsyncResult> PushCoreAsync(CancellationToken cancellationToken, bool afterRestamp = false)
+    private async Task<BsyncResult> PushCoreAsync(CancellationToken cancellationToken, bool afterRestamp = false, bool pullIfNeverPulled = false)
     {
         var skewed = new HashSet<string>(StringComparer.Ordinal); // documents rejected with clock-skew in this run
         var pushed = 0;
         var conflicts = 0;
         var rejected = 0;
         var deferred = 0;
-        var generation = (await _store.GetCursorAsync(cancellationToken).ConfigureAwait(false)).Generation;
+        var cursor = await _store.GetCursorAsync(cancellationToken).ConfigureAwait(false);
         var excluded = new HashSet<string>(StringComparer.Ordinal);
         var reissued = new HashSet<string>(StringComparer.Ordinal); // documents answered operation-id-reused in this run
         var conflictCounts = new Dictionary<string, int>(StringComparer.Ordinal);
-        BsyncResult pulledFirst = default; // the pull a resend of an uncertain create needed (PushAsync without a pull)
-        var pulledForResend = false;
+        BsyncResult pulledFirst = default; // the pull this push needed first (PushAsync without a pull)
+        var pulledThisRun = false;
+        if (pullIfNeverPulled && cursor.Checkpoint.IsStart && (await _store.GetPendingAsync(1, cancellationToken: cancellationToken).ConfigureAwait(false)).Count > 0)
+        {
+            // Protocol section 3.2: a pull from the start claims the replica holds nothing, so documents this replica pushed
+            // before its first pull are not accounted for by that pull's snapshot, and a revocation before the snapshot
+            // began would never reach them as a removal. A replica that never pulled therefore pulls first, as SyncAsync
+            // does. The pull also answers after any earlier attempt, so it serves the resend of an uncertain create below.
+            pulledThisRun = true;
+            pulledFirst = await PullCoreAsync(cancellationToken).ConfigureAwait(false);
+            cursor = await _store.GetCursorAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        var generation = cursor.Generation;
 
         for (var batch = 0; batch < _options.MaxPushBatches; batch++)
         {
@@ -1585,13 +1623,13 @@ public sealed class BsyncEngine<TDocument>
 
             if (_resendNeedsPull && candidates.Any(IsUncertainCreate))
             {
-                if (!pulledForResend)
+                if (!pulledThisRun)
                 {
                     // A create whose answer was lost is resent only after a pull answered after that attempt: the pull is
                     // what reports a reset (the server's retention passed the replica's position, so the create's receipt
                     // and a later deletion may be gone) or the retention horizon. SyncAsync pulls first; PushAsync alone
                     // pulls here, once, then reads the batch again.
-                    pulledForResend = true;
+                    pulledThisRun = true;
                     pulledFirst = await PullCoreAsync(cancellationToken).ConfigureAwait(false);
                     generation = (await _store.GetCursorAsync(cancellationToken).ConfigureAwait(false)).Generation;
                     batch--;
@@ -1625,7 +1663,7 @@ public sealed class BsyncEngine<TDocument>
                 excluded.Add(record.Current.Id);
                 if (record.Group is { } parkedGroup)
                 {
-                    await ParkGroupAsync(parkedGroup, BsyncPushErrorCodes.GroupFailed, $"Another change of the same group ('{record.Current.Id}') waits for a decision; resolve or retry it.", cancellationToken).ConfigureAwait(false);
+                    await ParkGroupAsync(parkedGroup, BsyncPushErrorCodes.GroupFailed, WaitsForDecision(record.Current.Id), cancellationToken).ConfigureAwait(false);
                     excluded.UnionWith(parkedGroup.Members);
                 }
             }
@@ -1685,12 +1723,12 @@ public sealed class BsyncEngine<TDocument>
 
                 if (outcome.Kind == BsyncPushOutcomeKind.Conflict && outcome.Document is { } current && IsOwnWrite(current, operation.Document))
                 {
-                    // A conflict with this very write: the server holds the state the operation carries, timestamp and
-                    // content (the authority never re-stamps the origin timestamp), so an earlier attempt was applied and its
-                    // receipt is gone (expired, or a resend the server serialized differently, or the operation was replaced
-                    // after its group changed). It is an acknowledgement: running the conflict policy would merge the write
-                    // into itself, and a counter would count its increment twice. The timestamp alone is no proof: another
-                    // engine writing to the same replica may have issued the same one for different content.
+                    // A conflict with this very write: the server holds the state the operation wrote (the authority never
+                    // re-stamps the origin timestamp), so an earlier attempt was applied and its receipt is gone (expired, or a
+                    // resend the server serialized differently, or the operation was replaced after its group changed). It is
+                    // an acknowledgement: running the conflict policy would merge the write into itself, and a counter would
+                    // count its increment twice. The timestamp alone proves it only when this replica's per-instance clock
+                    // issued it; another engine sharing a bare node may have issued the same one for different content.
                     outcome = BsyncPushOutcome<TDocument>.Accepted(operation.OperationId, outcome.Version!.Value, current);
                     outcomes[operation.OperationId] = outcome;
                 }
@@ -1746,9 +1784,10 @@ public sealed class BsyncEngine<TDocument>
                         break;
 
                     case BsyncPushOutcomeKind.Rejected:
+                        var firstAttempt = !resent.Contains(operation.OperationId);
                         acknowledgements.Add(new BsyncRecordUpdate<TDocument>(
                             operation.DocumentId,
-                            existing => ApplyRejected(existing, operation.OperationId, outcome))
+                            existing => ApplyRejected(existing, operation.OperationId, outcome, firstAttempt))
                         {
                             Pure = true,
                             ResultUnused = true,
@@ -1781,7 +1820,16 @@ public sealed class BsyncEngine<TDocument>
             await CommitAsync(BsyncChangeKind.Sync, acknowledgements, cancellationToken: cancellationToken).ConfigureAwait(false);
             if (hidden is { Count: > 0 })
             {
-                // A4: the caller can no longer read these documents; their clean copies leave the device.
+                // A4: the caller can no longer read these documents; their clean copies leave the device. Their accepted
+                // revisions are remembered first, since the records that held them go.
+                foreach (var id in hidden)
+                {
+                    if (await _store.GetAsync(id, cancellationToken).ConfigureAwait(false) is { IsDirty: false, ConfirmedRevision: { } confirmed })
+                    {
+                        RememberPurgedConfirmed(id, confirmed);
+                    }
+                }
+
                 await _store.PurgeAsync(hidden, generation + 1, cancellationToken).ConfigureAwait(false);
                 Notify(new BsyncChange(BsyncChangeKind.Remote, hidden));
                 hidden = null;
@@ -2057,6 +2105,11 @@ public sealed class BsyncEngine<TDocument>
     /// operation was made (then a new operation replaces it: an operation that may already have been applied carries an old
     /// base version, so resending under a new id conflicts and is never applied twice). An operation's change is marked sent
     /// (<see cref="BsyncRecord{TDocument}.SentGeneration"/>) in the same commit that persists it, before its first attempt.
+    /// A new operation that does not leave after all (its dependency group is incomplete because a member was edited,
+    /// regrouped or parked while preparing) is taken back in the next commit, with the mark it replaced: the server cannot
+    /// have applied it, and a mark left behind would make a later attempt look like a resend (a create parked after a reset,
+    /// a conflict told the change may already be applied). The members of a group parked because one of them was parked are
+    /// parked in that same commit.
     /// </summary>
     /// <remarks>
     /// A create (no base version) sent before is not resent when the server's history may have moved past the point where it
@@ -2074,9 +2127,9 @@ public sealed class BsyncEngine<TDocument>
         var groupSizes = candidates.Where(static c => c.Group is not null).GroupBy(static c => c.Group!.Id, StringComparer.Ordinal).ToDictionary(static g => g.Key, static g => g.Count(), StringComparer.Ordinal);
         var updates = new List<BsyncRecordUpdate<TDocument>>(candidates.Count);
         var prepared = new List<(string OperationId, string? Group, int Size)>(candidates.Count);
-        // Per candidate, from the transform's last run (the committed one): whether the change was sent before, and whether
-        // it was parked instead.
-        var marks = new (bool Resent, bool Parked)[candidates.Count];
+        // Per candidate, from the transform's last run (the committed one): whether the change was sent before, whether it
+        // was parked instead, and whether a new operation was persisted, with the operation and mark it replaced.
+        var marks = new (bool Resent, bool Parked, bool Created, BsyncPendingOperation<TDocument>? Replaced, long? ReplacedSent)[candidates.Count];
         var horizon = Interlocked.Read(ref _retentionHorizon);
         // ReadyToPush decided on the revision it was shown: an edit made since (even by the callback itself) is checked
         // again in the next batch rather than sent unchecked.
@@ -2109,10 +2162,13 @@ public sealed class BsyncEngine<TDocument>
                 // A generation above the replica's own (work moved from another store) counts as this one.
                 var sentIn = (existing.SentGeneration ?? (existing.Pending is not null ? generation : null)) is { } known ? Math.Min(known, generation) : (long?)null;
                 var baseVersion = resend ? existing.Pending!.BaseVersion : existing.BaseVersion;
+                // A live server state observed meanwhile is no reason: the document exists, so the server answers the resend
+                // with a conflict. A deletion observed at or below the horizon may have been purged with its tombstone.
                 if (sentIn is { } earlier && baseVersion is null
-                    && (earlier < generation || (existing.ObservedVersion is { } observed && existing.Generation == generation && observed <= horizon)))
+                    && (earlier < generation
+                        || (existing is { ObservedVersion: { } observed, Observed.Deleted: true } && existing.Generation == generation && observed <= horizon)))
                 {
-                    marks[index] = (true, true);
+                    marks[index] = (true, true, false, null, null);
                     return existing with
                     {
                         Pending = null,
@@ -2122,7 +2178,7 @@ public sealed class BsyncEngine<TDocument>
                     };
                 }
 
-                marks[index] = (sentIn is not null, false);
+                marks[index] = (sentIn is not null, false, false, null, null);
                 if (resend)
                 {
                     return existing.SentGeneration == sentIn ? null : existing with { SentGeneration = sentIn };
@@ -2131,6 +2187,7 @@ public sealed class BsyncEngine<TDocument>
                 // C5: a new operation carries the current shape. The payload is never upgraded again afterwards: a resend
                 // must carry the operation as it may already have been applied.
                 var payload = _options.Upgrade is { } upgrade ? upgrade(existing.Current) : existing.Current;
+                marks[index] = (sentIn is not null, false, true, existing.Pending, existing.SentGeneration);
                 return existing with
                 {
                     Pending = new BsyncPendingOperation<TDocument>(operationId, existing.LocalRevision, existing.BaseVersion, payload) { Group = group, GroupSize = size },
@@ -2166,8 +2223,78 @@ public sealed class BsyncEngine<TDocument>
         }
 
         // A group whose members changed while preparing is not sent incomplete.
-        return ([.. operations.Where(o => o.Group is null || operations.Count(other => other.Group == o.Group) == o.GroupSize)], resent, parked);
+        List<BsyncPushOperation<TDocument>> complete = [.. operations.Where(o => o.Group is null || operations.Count(other => other.Group == o.Group) == o.GroupSize)];
+        if (complete.Count < operations.Count)
+        {
+            await TakeBackUnsentAsync(candidates, prepared, marks, results, complete, parked, cancellationToken).ConfigureAwait(false);
+        }
+
+        return (complete, resent, parked);
     }
+
+    /// <summary>
+    /// Takes back the new operations PrepareOperationsAsync persisted that are not sent (their group is incomplete): each
+    /// record gets back the operation and the sent mark it had before, and the members of a group whose member was parked
+    /// are parked with it, in one commit.
+    /// </summary>
+    private async Task TakeBackUnsentAsync(
+        IReadOnlyList<BsyncRecord<TDocument>> candidates,
+        List<(string OperationId, string? Group, int Size)> prepared,
+        (bool Resent, bool Parked, bool Created, BsyncPendingOperation<TDocument>? Replaced, long? ReplacedSent)[] marks,
+        IReadOnlyList<BsyncRecordUpdateResult<TDocument>> results,
+        List<BsyncPushOperation<TDocument>> sending,
+        List<BsyncRecord<TDocument>> parked,
+        CancellationToken cancellationToken)
+    {
+        var sent = sending.Select(static o => o.OperationId).ToHashSet(StringComparer.Ordinal);
+        var parkedGroups = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var record in parked)
+        {
+            if (record.Group is { } group)
+            {
+                parkedGroups.TryAdd(group.Id, record.Current.Id);
+            }
+        }
+
+        var updates = new List<BsyncRecordUpdate<TDocument>>();
+        for (var i = 0; i < candidates.Count; i++)
+        {
+            var (_, _, created, replaced, replacedSent) = marks[i];
+            var operationId = prepared[i].OperationId;
+            if (!created || !results[i].Changed || sent.Contains(operationId))
+            {
+                continue;
+            }
+
+            var group = prepared[i].Group;
+            var parkedBy = group is not null && parkedGroups.TryGetValue(group, out var by) ? by : null;
+            updates.Add(new BsyncRecordUpdate<TDocument>(candidates[i].Current.Id, existing =>
+            {
+                if (existing?.Pending?.OperationId != operationId)
+                {
+                    return null;
+                }
+
+                var restored = existing with { Pending = replaced, SentGeneration = replacedSent };
+                return parkedBy is not null && restored is { IsDirty: true, Rejection: null } && restored.Group?.Id == group
+                    ? restored with { Rejection = new BsyncRejection(restored.LocalRevision, BsyncPushErrorCodes.GroupFailed, WaitsForDecision(parkedBy)) }
+                    : restored;
+            })
+            {
+                Pure = true,
+                ResultUnused = true,
+            });
+        }
+
+        if (updates.Count > 0)
+        {
+            await CommitAsync(BsyncChangeKind.Sync, updates, cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>The message that parks the other members of a group whose member <paramref name="id"/> waits for a decision.</summary>
+    private static string WaitsForDecision(string id) =>
+        $"Another change of the same group ('{id}') waits for a decision; resolve or retry it.";
 
     /// <summary>
     /// Protocol §4.1: the outcomes of a dependency group are applied together or not at all. When the answer lacks the
@@ -2210,11 +2337,16 @@ public sealed class BsyncEngine<TDocument>
 
     /// <summary>
     /// Whether <paramref name="server"/>, the server's state in a conflict answer, is the state <paramref name="payload"/>
-    /// wrote: the same origin timestamp and the same content. Content is compared as JSON when the engine knows the
-    /// document's JSON metadata; without it there is no evidence beyond the timestamp, and the conflict goes to the handler.
+    /// wrote. The authority never changes an origin timestamp, so the same timestamp is the evidence; it proves the write
+    /// alone when a per-instance clock of this replica issued it (<see cref="BsyncHybridLogicalClock.ForInstance"/>: one
+    /// clock instance never issues a timestamp twice), even when the server stored different content (a write handler that
+    /// adjusted the document, a newer server type that added members). A shared or bare node may issue the same timestamp
+    /// from two writers of the replica, so the content must match too: compared as JSON when the engine knows the document's
+    /// JSON metadata; without it there is no evidence beyond the timestamp, and the conflict goes to the handler.
     /// </summary>
     private bool IsOwnWrite(TDocument server, TDocument payload) =>
-        server.UpdatedAt == payload.UpdatedAt && server.Deleted == payload.Deleted && _sameContent is { } same && same(server, payload);
+        server.UpdatedAt == payload.UpdatedAt && server.Deleted == payload.Deleted
+        && (_clock.IssuedByAnInstance(payload.UpdatedAt) || (_sameContent is { } same && same(server, payload)));
 
     private static Dictionary<string, BsyncPushOutcome<TDocument>> CorrelateOutcomes(
         List<BsyncPushOperation<TDocument>> operations,
@@ -2299,11 +2431,55 @@ public sealed class BsyncEngine<TDocument>
             : rebased);
     }
 
+    /// <summary>
+    /// The newest local revision of <paramref name="id"/> the server accepted (<see cref="BsyncRecord{TDocument}.ConfirmedRevision"/>),
+    /// also for a document whose record was purged after an accepted write took away the caller's read access (A4), as
+    /// long as this engine instance remembers it; <see langword="null"/> when none is known. A record stored for the id
+    /// answers for itself.
+    /// </summary>
+    internal async Task<long?> GetConfirmedRevisionAsync(string id, CancellationToken cancellationToken)
+    {
+        if (await _store.GetAsync(id, cancellationToken).ConfigureAwait(false) is { } record)
+        {
+            return record.ConfirmedRevision;
+        }
+
+        lock (_purgedConfirmed)
+        {
+            return _purgedConfirmed.TryGetValue(id, out var confirmed) ? confirmed : null;
+        }
+    }
+
+    private void RememberPurgedConfirmed(string id, long confirmed)
+    {
+        lock (_purgedConfirmed)
+        {
+            if (_purgedConfirmed.TryAdd(id, confirmed))
+            {
+                _purgedConfirmedOrder.Enqueue(id);
+                while (_purgedConfirmedOrder.Count > MaxPurgedConfirmed)
+                {
+                    _purgedConfirmed.Remove(_purgedConfirmedOrder.Dequeue());
+                }
+            }
+            else
+            {
+                _purgedConfirmed[id] = confirmed; // the latest record's revisions (a document back in view starts again)
+            }
+        }
+    }
+
     /// <summary>The confirmed revision of <paramref name="existing"/> once the server accepted <paramref name="pending"/>.</summary>
     private static long Confirmed(BsyncRecord<TDocument> existing, BsyncPendingOperation<TDocument> pending) =>
         existing.ConfirmedRevision is { } confirmed && confirmed > pending.Revision ? confirmed : pending.Revision;
 
-    private static BsyncRecord<TDocument>? ApplyRejected(BsyncRecord<TDocument>? existing, string operationId, BsyncPushOutcome<TDocument> outcome)
+    /// <summary>
+    /// Parks a rejected change. A rejection is final for the operation: the server did not apply it. When it was the first
+    /// attempt of the change (no operation of it was sent before), nothing of the change reached the server, so the sent mark
+    /// is cleared: a later attempt (a retry, or an edit after a local <see cref="BsyncPushErrorCodes.PayloadTooLarge"/>, which
+    /// the server refused whole) is a first attempt too. After a resend the mark stays: an earlier attempt may be applied.
+    /// </summary>
+    private static BsyncRecord<TDocument>? ApplyRejected(BsyncRecord<TDocument>? existing, string operationId, BsyncPushOutcome<TDocument> outcome, bool firstAttempt)
     {
         if (existing?.Pending is not { } pending || pending.OperationId != operationId)
         {
@@ -2323,7 +2499,7 @@ public sealed class BsyncEngine<TDocument>
             };
         }
 
-        var forgotten = existing with { Pending = null };
+        var forgotten = existing with { Pending = null, SentGeneration = firstAttempt ? null : existing.SentGeneration };
         return existing.LocalRevision == pending.Revision
             ? forgotten with { Rejection = new BsyncRejection(pending.Revision, outcome.ErrorCode ?? "rejected", outcome.Message) { Arguments = outcome.Arguments } }
             : forgotten;

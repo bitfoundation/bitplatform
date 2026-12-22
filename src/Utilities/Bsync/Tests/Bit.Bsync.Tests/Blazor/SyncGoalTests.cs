@@ -262,6 +262,34 @@ public sealed class SyncGoalTests
         Assert.IsEmpty(server.Server.Snapshot());
     }
 
+    [TestMethod(DisplayName = "C4: a wait for the server's state completes after a full pull even when every upload that follows fails")]
+    public async Task CaughtUpWhileUploadsFail()
+    {
+        var server = InMemorySyncServerRef.Create(BsyncSystemPhysicalClock.Instance);
+        var other = new TestReplica(server, "other", physicalClock: BsyncSystemPhysicalClock.Instance);
+        await other.Engine.WriteAsync(new Note { Id = "theirs" });
+        await other.Engine.SyncAsync();
+        var transport = new FaultyTransport<Note>(new ServerRefTransport(server))
+        {
+            BeforePush = _ => throw new BsyncTransportException(BsyncErrorCodes.Unavailable, "uploads fail", isTransient: true),
+        };
+        await using var session = new BsyncSession<Note>(Options(server, transport) with
+        {
+            MinBackoff = TimeSpan.FromMilliseconds(20),
+            MaxBackoff = TimeSpan.FromMilliseconds(50),
+        });
+        var engine = await session.GetEngineAsync("alice");
+        await engine.WriteAsync(new Note { Id = "unsent" });
+
+        var background = await session.SyncAsync("alice", BsyncGoal.Background, TimeSpan.FromSeconds(5));
+
+        Assert.IsTrue(background.Reached, "A failing upload kept the wait for the server's state waiting.");
+        Assert.IsTrue(background.CaughtUp);
+        Assert.AreEqual(1, background.Pending);
+        Assert.IsNotNull(await engine.GetAsync("theirs"));
+        Assert.IsNull(server.Server.GetVersion("unsent"));
+    }
+
     [TestMethod(DisplayName = "C4 I01 I15: budget expiry returns an unreached result; cancelling a wait keeps the local write")]
     public async Task BudgetAndCancellation()
     {

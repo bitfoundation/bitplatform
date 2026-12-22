@@ -153,7 +153,10 @@ Editors that keep a copy open while sync runs save conditionally: `WriteAsync(do
 `ResolveConflictAsync(id, resolved, expectedServer)` take the origin timestamp of the revision (or of the conflict's server
 side) the user saw and, checked atomically in the store transform, refuse with `BsyncStaleWriteException` when a pull,
 decision, revert or other save replaced it; the server's acceptance of the replica's own edit keeps its timestamp, so saves
-chain on their receipts. The unconditional overloads keep last-writer-wins on the local replica. The default `Defer` adopts the server state and
+chain on their receipts. The check relies on every other server state carrying a new origin timestamp, including content an
+authority publishes itself (the reference authorities stamp one when published content changes): a server state that changed
+content under the timestamp the editor read cannot be told from that revision. Components reach the same check through `IBsyncCollection.SaveAsync(document, expected)`, which
+returns `Conflict` instead of throwing. The unconditional overloads keep last-writer-wins on the local replica. The default `Defer` adopts the server state and
 keeps the local change durably as a conflict until the app resolves or discards it. Alternatives: `ClientWins`,
 `ServerWins`, `LastWriteWins`, delegate, and `BsyncThreeWayMergeConflictHandler` (field-level JSON merge; sets and counters
 only when declared). Delete versus update is an ordinary conflict; server rejections are parked, not conflicts.
@@ -173,25 +176,37 @@ files aside (never deletes them), salvages rows with local work past damaged pag
 upgrades use `upgrade-required`; documents upgrade on read (`BsyncDocumentUpgrade.TryTake`). Limits: no salvage for IndexedDB
 (evicted data is lost); an upload in flight across a shape change gets `operation-id-reused`, and the replica resends the same
 operation (payload, base, group) under a new id, without parking it or failing its group; if the first attempt was applied, the answer is a
-conflict with the replica's own write (its origin timestamp and content), which the replica takes as the acceptance instead of running its conflict
-policy, so a later edit (a counter increment) is sent once on the confirmed state. The engine compares contents as JSON with the metadata of a
-`BsyncDocumentCloner.Json` cloner (or the client builder's document type); without it a timestamp is no proof, since two engines writing to one
-replica could issue the same one, and the conflict goes to the policy. Each session's engine also stamps with a node of its own (the replica's
-node id plus a random suffix; the replica's identity sent to the server stays the node id). A pending operation is never rewritten, not by
+conflict with the replica's own write (its origin timestamp), which the replica takes as the acceptance instead of running its conflict
+policy, so a later edit (a counter increment) is sent once on the confirmed state. Each session's engine stamps with a node of its own
+(`BsyncHybridLogicalClock.ForInstance`: the replica's node id plus a random suffix; the replica's identity sent to the server stays the node id),
+so a timestamp issued by such a node identifies one write and proves it alone, even when the server stored adjusted content (a write handler's
+canonical document, a newer type). A bare or shared node (a clock made with the constructor, or a node id too long for the suffix) may issue the
+same timestamp from two engines writing to one replica, so the content must match too: compared as JSON with the metadata of a
+`BsyncDocumentCloner.Json` cloner (or the client builder's document type); without it the conflict goes to the policy. A pending operation is never rewritten, not by
 `UpgradeStoredAsync` either: an upgrade applies to operations prepared after it, and a resend carries the first attempt's payload. A resend
 that meets a conflict that is not its own write may have been applied before later writes: the handler gets
 `BsyncConflictContext.MayAlreadyBeApplied`, and the three-way merge leaves a counter changed on both sides to its fallback instead of adding the
 increment again. Whether a change was sent is persisted with the record (`BsyncRecord.SentGeneration`: the replica generation of the first
 attempt, written in the same commit as the operation, before the request leaves), so it survives restarts and the replacement of an operation
-(a regrouped or released group) until the change settles; an operation stored by an earlier version without it counts as sent. A create
+(a regrouped or released group) until the change settles; an operation stored by an earlier version without it counts as sent. A new operation
+that does not leave after all (its group is incomplete because a member was edited, regrouped or parked while preparing) is taken back in the
+next commit with the mark it replaced, and a rejected first attempt (also a local `payload-too-large`) clears the mark: neither was applied.
+Narrowing `MayAlreadyBeApplied` further (to replaced or reissued operations) was considered and declined: a conflict on a resend of the same
+operation id proves the earlier attempt was not applied only while its receipt is kept, and authorities may expire receipts (protocol section 4)
+without the replica knowing; a missed flag counts a counter's increment twice, a spurious one only keeps the conflict for a decision. A create
 (no base) sent before is not resent once the server's history may have moved past it: after a reset other than `epoch` since its first attempt
-(a new generation; an `epoch` reset carries the mark into the new generation, since a restored history decides a resend with its own receipts),
-or when the last pull's retention horizon reached the server state the replica pulled of it meanwhile. The server could not tell the resend
+(a new generation; an `epoch` reset carries the mark of a change sent in the generation it ended into the new one, since a restored history
+decides a resend with its own receipts, but not an older mark nor a change already parked), or when the replica pulled a deletion of it
+meanwhile at or below the last pull's retention horizon (a live state is no reason: the server answers with a conflict). The server could not tell the resend
 from a new document and would bring back a document deleted and purged since, so the record is parked with `outcome-unknown`;
 `RetryRejectedAsync` re-creates it deliberately, `RevertAsync` discards it. The engine resends such a create only after a pull answered after
-the lost attempt: `SyncAsync` pulls first, and a `PushAsync` with one pulls once before it. Work imported into another store or salvaged by
-`BsyncSqliteStoreRecovery` counts as sent in the destination's current generation (generations of two stores do not compare), so a reset
-before the move is not detected there. **Status:** Accepted.
+the lost attempt: `SyncAsync` pulls first, and a `PushAsync` with one pulls once before it (as it does, once, for a replica that
+never pulled and has pending work: a later pull from the start would claim it holds nothing and miss removals of what it
+pushed, protocol section 3.2). Work imported into another store counts as sent
+in the destination's current generation (generations of two stores do not compare), so a reset before the move is not detected there.
+`BsyncSqliteStoreRecovery` rebuilds in a generation above both the salvaged records' and the damaged file's own: a change sent in the
+damaged file's generation counts as sent in the new one, and one sent before a reset the file went through keeps its older generation, so
+it stays parked; only when the damaged metadata cannot be read does every sent change count as sent in the new generation. **Status:** Accepted.
 
 ### ADR-017: Correcting a device clock that is ahead of the server
 
@@ -237,7 +252,8 @@ sees it and no reload or takeover replaces the replica meanwhile; the touched ro
 and the write) are taken before the rollback and applied by the writer in one transaction only if each is still as the
 follower read it, which keeps the write atomic and isolated across tabs (I03). A follower reloads after each change it
 hears of, and BlazeDb replays only the log records appended since (BlazeDb ADR-025), rebuilding from the snapshot only
-after a checkpoint, so neither a write nor a catch-up copies the database. Earlier, each follower write exported the
+after a checkpoint, so neither a write nor a catch-up copies the database. A rollback that fails to undo a speculative write
+marks the replica stale, so the next read reloads it instead of seeing rows the writer never wrote. Earlier, each follower write exported the
 replica into a private in-memory database and each reload rebuilt the whole replica.
 
 ### ADR-051: A smaller core, with attachments and offline orchestration as packages
@@ -639,8 +655,9 @@ availability. **Status:** Accepted; opt-in.
 every restart reconciles with server receipts. Parts are 5–16 MiB, at most 1,000, sent by a credential-free client
 without redirects; completion counts only after server-side verification, and removes the resume state so the operation
 is never replayed. An operation or session the authority no longer holds (404, or 410 from the routes) is dropped and
-the upload starts once more under a new operation id. Routes require authentication and a host
-resolver; a 501 at initiation is the only fallback. An S3 recipe ships in the Tasks sample. Real-provider evidence (R6)
+the upload starts once more under a new operation id. Routes require authentication, the `Bsync-Protocol: 1` header
+(so a cross-site page cannot send them as simple requests with the user's cookies; `BsyncHttpMultipartUploadProtocol`
+sends it) and a host resolver; a 501 at initiation is the only fallback. An S3 recipe ships in the Tasks sample. Real-provider evidence (R6)
 and large direct uploads (B3) are tracked in [implementation plan](implementation-plan.md). **Status:** Experimental.
 
 ### ADR-039: Atomic package sets
@@ -668,8 +685,14 @@ no runtime guessing. Prerendered state is never imported into a replica, so it c
 session owns its background work; account switch is a barrier. `BsyncServerSyncCollection` reads default-order queries page
 by page, streams counts, sorts at most 10,000 documents for a custom order or an index range, and coalesces commit
 notifications (P15). Its write base is bound to the returned snapshot: a document instance it returned is saved on the
-version that instance was read at, so a later read (a list refresh, a count) never moves an open editor's base; other
-instances use the version last returned for the id, and a conflict unbinds the saved instance. A live query judges a
+version that instance was read at, so a later read (a list refresh, a count) never moves an open editor's base, and a save
+that conflicted keeps the instance on that version (saving it again conflicts again). Other instances (copies, form models)
+and `DeleteAsync` use the version last returned for the id; reads that return no document (counts, item status, a live
+query's probes) never move it. Editors that work on copies save conditionally: `IBsyncCollection.SaveAsync(document,
+expected)` takes the `UpdatedAt` of the revision the edit was made on and returns `Conflict` when the document changed since,
+on every host (the local replica checks it atomically with its commit through `WriteAsync(document, expected)`; the server
+collection compares the stored document and bases the write on its version). `BsyncWriteResult.UpdatedAt` carries the
+written revision, so one editor's saves chain. A live query judges a
 change against published results only: a change that arrives while a run is in flight waits for that run to publish, so
 a deletion or a row leaving the filter is never dropped against results that do not show it yet. Builders, live queries and components (D2, D3, D5, D6) are tracked in [implementation plan](implementation-plan.md). **Status:** Accepted; every
 profile has a tested sample.
@@ -790,7 +813,8 @@ reopened without new evidence:
   the attachment, read-model and workflow runners do; a custom lease that needs fenced writes exposes its own.
 - **No `supersedes` field for group membership changes.** A replaced member operation that may already have applied
   carries a base version that no longer matches, so its replacement conflicts instead of applying twice (protocol
-  section 4.1), and a conflict against the replica's own write (timestamp and content) is recognized as an acknowledgement (section 5).
+  section 4.1), and a conflict against the replica's own write (a timestamp its own engine instance issued, or for a
+  shared node the timestamp and the content) is recognized as an acknowledgement (section 5).
 - **No `[Experimental]` markings.** Every package is pre-release and the API baselines (Public API baselines, below)
   already make every public change visible; per-member markings would add noise without protecting anyone.
 - **Server types stay in the core package.** The in-memory authority and the server contracts are used by tests,
@@ -875,8 +899,9 @@ Passing a finite suite is evidence, not proof.
 ### Local and server storage schemas
 
 - Each store versions its schema (SQLite: a `bs_meta` row, which the SQLite store mirrors in the `user_version` of the
-  file it owns and the Bsqlite store never writes, since the app shares its database; IndexedDB version, server `meta`
-  tables). Upgrades migrate
+  file it owns, again on open when a file comes back with another value, and the Bsqlite store never writes, since the app
+  shares its database; recovery reads the row and falls back to the mirror only when the metadata is damaged; IndexedDB
+  version, server `meta` tables). Upgrades migrate
   forward in place under a lock, keeping records, pending operations, groups, conflicts and rejections. Newer schemas are
   refused and left untouched; there is no automatic downgrade. Server upgrades that rewrite tables run without a command
   timeout (the first start waits for them: plan downtime for large tables); SQL Server rewrites each table in a

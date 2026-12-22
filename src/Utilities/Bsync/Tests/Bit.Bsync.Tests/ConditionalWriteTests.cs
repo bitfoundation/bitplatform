@@ -31,7 +31,7 @@ public sealed class ConditionalWriteTests
         var refused = await Assert.ThrowsExactlyAsync<BsyncStaleWriteException>(() => a.Engine.WriteAsync(draft, read));
         await a.Engine.SyncAsync();
 
-        Assert.AreEqual(("d", read), (refused.DocumentId, refused.Expected));
+        Assert.AreEqual(("d", (BsyncHlcTimestamp?)read), (refused.DocumentId, refused.Expected));
         Assert.AreEqual((await a.RecordAsync("d")).Current.UpdatedAt, refused.Actual);
         Assert.AreEqual(("other edit", ""), (server.Get("d").Title, server.Get("d").Body));
         Assert.IsFalse((await a.RecordAsync("d")).IsDirty);
@@ -64,7 +64,7 @@ public sealed class ConditionalWriteTests
         await Assert.ThrowsExactlyAsync<BsyncStaleWriteException>(() => a.Engine.WriteAsync(NoteOf("d", "stale"), first.UpdatedAt));
         var exists = await Assert.ThrowsExactlyAsync<BsyncStaleWriteException>(() => a.Engine.WriteAsync(NoteOf("d", "create"), BsyncHlcTimestamp.MinValue));
 
-        Assert.AreEqual(("d", BsyncHlcTimestamp.MinValue), (exists.DocumentId, exists.Expected));
+        Assert.AreEqual(("d", (BsyncHlcTimestamp?)null), (exists.DocumentId, exists.Expected)); // expected no document: no sentinel
         Assert.AreEqual(("another editor", 2L), ((await a.RecordAsync("d")).Current.Title, (await a.RecordAsync("d")).LocalRevision));
         await Assert.ThrowsExactlyAsync<BsyncStaleWriteException>(() => a.Engine.WriteAsync(NoteOf("absent"), first.UpdatedAt));
         Assert.IsNull(await a.Engine.GetAsync("absent"));
@@ -93,7 +93,7 @@ public sealed class ConditionalWriteTests
         var refused = await Assert.ThrowsExactlyAsync<BsyncStaleWriteException>(() => a.Engine.ResolveConflictAsync("d", resolution, seen));
         await a.Engine.SyncAsync();
 
-        Assert.AreEqual(("d", seen), (refused.DocumentId, refused.Expected));
+        Assert.AreEqual(("d", (BsyncHlcTimestamp?)seen), (refused.DocumentId, refused.Expected));
         Assert.AreEqual("later", server.Get("d").Title);
         var kept = (await a.RecordAsync("d")).Conflict!;
         Assert.AreEqual(("later", "us"), (kept.Server.Title, kept.Local.Title)); // still offered, against the newer state

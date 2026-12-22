@@ -167,6 +167,14 @@ internal static class BsyncSqliteSchema
 
         if (version == CurrentVersion && recorded)
         {
+            // A file the Bsqlite store upgraded (it leaves user_version to the application), or whose user_version was
+            // changed, mirrors the recorded version again: recovery falls back to the mirror when the metadata is damaged.
+            if (!sharedDatabase && await UserVersionAsync(connection, transaction, cancellationToken).ConfigureAwait(false) != CurrentVersion)
+            {
+                await ExecuteAsync(connection, transaction, $"PRAGMA user_version = {CurrentVersion}", cancellationToken).ConfigureAwait(false);
+                await transaction.CommitAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+
             return;
         }
 

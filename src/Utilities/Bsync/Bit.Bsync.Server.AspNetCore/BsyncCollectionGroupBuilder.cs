@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Routing;
+﻿using System.Text.Json;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Bit.Bsync;
@@ -28,6 +29,13 @@ public sealed class BsyncCollectionGroupBuilder
 
     internal Dictionary<string, BsyncEndpoints.BatchPull> Pushes { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// How a push batch is parsed: as deep as the deepest collection's serializer reads, plus the two levels the batch nests a
+    /// push request in (<c>collections</c>, then the collection's name), with trailing commas or comments when any
+    /// collection's serializer accepts them (each part is then deserialized by its own collection's serializer).
+    /// </summary>
+    internal JsonDocumentOptions PushDocumentOptions { get; private set; } = BsyncCanonicalJson.DocumentOptions(null, extraDepth: 2);
+
     /// <summary>Adds <paramref name="collection"/> served by <paramref name="authority"/>.</summary>
     /// <exception cref="ArgumentException">The collection was already added to this group.</exception>
     public BsyncCollectionGroupBuilder Add<TDocument>(string collection, IBsyncAuthority<TDocument> authority, BsyncJsonTypes<TDocument> json)
@@ -40,6 +48,13 @@ public sealed class BsyncCollectionGroupBuilder
         }
 
         BsyncEndpoints.MapCollection(_group, collection, authority, json, _options, prefix: string.Empty, multiplexedHints: true, batch: Pulls, pushBatch: Pushes);
+        var reads = BsyncCanonicalJson.DocumentOptions(json.PushRequest.Options, extraDepth: 2);
+        PushDocumentOptions = new JsonDocumentOptions
+        {
+            MaxDepth = Math.Max(PushDocumentOptions.MaxDepth, reads.MaxDepth),
+            AllowTrailingCommas = PushDocumentOptions.AllowTrailingCommas || reads.AllowTrailingCommas,
+            CommentHandling = PushDocumentOptions.CommentHandling == JsonCommentHandling.Skip || reads.CommentHandling == JsonCommentHandling.Skip ? JsonCommentHandling.Skip : JsonCommentHandling.Disallow,
+        };
         if (authority is IBsyncCommitNotifier notifier)
         {
             _notifiers[collection] = notifier;

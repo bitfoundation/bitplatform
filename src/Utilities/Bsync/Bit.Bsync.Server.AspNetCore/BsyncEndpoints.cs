@@ -320,7 +320,6 @@ public static class BsyncEndpoints
                 try
                 {
                     request = element.Deserialize(json.PushRequest);
-                    request = request is null ? null : BsyncOperationFingerprint.WithReceivedDocuments(element, request);
                 }
                 catch (JsonException)
                 {
@@ -333,6 +332,9 @@ public static class BsyncEndpoints
                         ? BatchPart.Problem(pushSite, StatusCodes.Status413PayloadTooLarge, BsyncErrorCodes.PayloadTooLarge, "The push carries more operations than this server accepts.")
                         : BatchPart.Problem(pushSite, StatusCodes.Status400BadRequest, BsyncErrorCodes.InvalidRequest, request is null ? "The push request is empty." : validatePush(request)!);
                 }
+
+                // Canonicalized once validated, as on the collection's own route.
+                request = BsyncOperationFingerprint.WithReceivedDocuments(element, request);
 
                 try
                 {
@@ -407,14 +409,15 @@ public static class BsyncEndpoints
         if (options.PullBatches)
         {
             var batchSite = new Site("*", "pull-batch", logger);
-            group.MapPost("pull", (RequestDelegate)(context => ObserveAsync(batchSite, () => PullBatchAsync(context, batchSite, options, pulls, "pull"))));
+            group.MapPost("pull", (RequestDelegate)(context => ObserveAsync(batchSite, () => PullBatchAsync(context, batchSite, options, pulls, "pull", default))));
         }
 
         if (options.PushBatches)
         {
             var pushBatchSite = new Site("*", "push-batch", logger);
             var pushes = builder.Pushes;
-            group.MapPost("push", (RequestDelegate)(context => ObserveAsync(pushBatchSite, () => PullBatchAsync(context, pushBatchSite, options, pushes, "push"))));
+            var pushDocumentOptions = builder.PushDocumentOptions;
+            group.MapPost("push", (RequestDelegate)(context => ObserveAsync(pushBatchSite, () => PullBatchAsync(context, pushBatchSite, options, pushes, "push", pushDocumentOptions))));
         }
 
         if (options.PullStream && options.Hints)
@@ -911,6 +914,12 @@ public static class BsyncEndpoints
         }
 
         TRequest? request;
+
+        // A push keeps the JSON of each document as received: operation fingerprints hash it (protocol §4.2). It is parsed
+        // as the request's serializer would read it (depth, comments, trailing commas), and canonicalized only once the
+        // request passed validation, so an oversized push costs no canonical copies.
+        JsonDocument? original = null;
+        var documentOptions = BsyncCanonicalJson.DocumentOptions(requestType.Options);
         try
         {
             // Enforced here as well as by the server feature: chunked bodies have no Content-Length and some
@@ -922,10 +931,8 @@ public static class BsyncEndpoints
             }
             else if (history is null)
             {
-                // A push keeps the JSON of each document as received: operation fingerprints hash it (protocol §4).
-                using var document = await JsonDocument.ParseAsync(body, cancellationToken: http.RequestAborted);
-                request = document.RootElement.Deserialize(requestType);
-                request = request is null ? default : received!(document.RootElement, request);
+                original = await JsonDocument.ParseAsync(body, documentOptions, http.RequestAborted);
+                request = original.RootElement.Deserialize(requestType);
             }
             else
             {
@@ -934,51 +941,62 @@ public static class BsyncEndpoints
                 using var bytes = new MemoryStream();
                 await body.CopyToAsync(bytes, http.RequestAborted);
                 var utf8 = bytes.GetBuffer().AsMemory(0, (int)bytes.Length);
-                using var original = received is null ? null : JsonDocument.Parse(utf8);
-                var node = System.Text.Json.Nodes.JsonNode.Parse(utf8.Span);
+                original = received is null ? null : JsonDocument.Parse(utf8, documentOptions);
+                var node = System.Text.Json.Nodes.JsonNode.Parse(utf8.Span, documentOptions: documentOptions);
                 if (node is not null && !await ProjectUpAsync(http, site, projection!, new BsyncCallContext(http.User, scope), history, schemaId, node))
                 {
+                    original?.Dispose();
                     return;
                 }
 
                 request = node is null ? default : node.Deserialize(requestType);
-                request = request is null || original is null ? request : received!(original.RootElement, request);
             }
         }
         catch (JsonException)
         {
+            original?.Dispose();
             await ProblemAsync(http, site, StatusCodes.Status400BadRequest, BsyncErrorCodes.InvalidRequest, "The request body is not a valid Bsync message.");
             return;
         }
         catch (BsyncLimitedReadStream.LimitExceededException)
         {
+            original?.Dispose();
             await ProblemAsync(http, site, StatusCodes.Status413PayloadTooLarge, BsyncErrorCodes.PayloadTooLarge, "The request body is too large.");
             return;
         }
         catch (BadHttpRequestException error) when (error.StatusCode == StatusCodes.Status413PayloadTooLarge)
         {
+            original?.Dispose();
             await ProblemAsync(http, site, StatusCodes.Status413PayloadTooLarge, BsyncErrorCodes.PayloadTooLarge, "The request body is too large.");
             return;
         }
 
-        if (request is null)
+        using (original)
         {
-            await ProblemAsync(http, site, StatusCodes.Status400BadRequest, BsyncErrorCodes.InvalidRequest, "The request body is empty.");
-            return;
-        }
-
-        if (validate(request) is { } invalid)
-        {
-            if (invalid == TooMany)
+            if (request is null)
             {
-                await ProblemAsync(http, site, StatusCodes.Status413PayloadTooLarge, BsyncErrorCodes.PayloadTooLarge, "The push carries more operations than this server accepts.");
-            }
-            else
-            {
-                await ProblemAsync(http, site, StatusCodes.Status400BadRequest, BsyncErrorCodes.InvalidRequest, invalid);
+                await ProblemAsync(http, site, StatusCodes.Status400BadRequest, BsyncErrorCodes.InvalidRequest, "The request body is empty.");
+                return;
             }
 
-            return;
+            if (validate(request) is { } invalid)
+            {
+                if (invalid == TooMany)
+                {
+                    await ProblemAsync(http, site, StatusCodes.Status413PayloadTooLarge, BsyncErrorCodes.PayloadTooLarge, "The push carries more operations than this server accepts.");
+                }
+                else
+                {
+                    await ProblemAsync(http, site, StatusCodes.Status400BadRequest, BsyncErrorCodes.InvalidRequest, invalid);
+                }
+
+                return;
+            }
+
+            if (original is not null)
+            {
+                request = received!(original.RootElement, request);
+            }
         }
 
         TResponse response;
@@ -1095,9 +1113,11 @@ public static class BsyncEndpoints
     /// <c>{ "results": { "name": { "status": 200, "result": pullResult } | { "status": 409, "problem": {...} } } }</c>.
     /// Each collection is pulled exactly as its own endpoint would, up to <see cref="BsyncEndpointOptions.MaxConcurrentBatchPulls"/>
     /// at a time; one collection's failure does not affect the others. A batch that repeats a name or has more parts than
-    /// the group maps is refused with <c>400 invalid-request</c> (A6). Parts are streamed in request order.
+    /// the group maps is refused with <c>400 invalid-request</c> (A6). Parts are streamed in request order. The body is parsed
+    /// with <paramref name="documentOptions"/>: for a push batch, what every collection's serializer accepts, nested in the
+    /// batch (<see cref="BsyncCollectionGroupBuilder.PushDocumentOptions"/>).
     /// </summary>
-    private static async Task PullBatchAsync(HttpContext http, Site site, BsyncEndpointOptions options, IReadOnlyDictionary<string, BatchPull> pulls, string kind)
+    private static async Task PullBatchAsync(HttpContext http, Site site, BsyncEndpointOptions options, IReadOnlyDictionary<string, BatchPull> pulls, string kind, JsonDocumentOptions documentOptions)
     {
         var scope = await AuthorizeAsync(http, site, options, requireJson: true);
         if (scope is null)
@@ -1116,7 +1136,7 @@ public static class BsyncEndpoints
         try
         {
             await using var body = new BsyncLimitedReadStream(http.Request.Body, options.MaxRequestBodyBytes);
-            document = await JsonDocument.ParseAsync(body, cancellationToken: http.RequestAborted);
+            document = await JsonDocument.ParseAsync(body, documentOptions, http.RequestAborted);
         }
         catch (JsonException)
         {
@@ -1314,14 +1334,23 @@ public static class BsyncEndpoints
             }
 
             // C1: a collection's pull request names the subscriptions its replica holds; with sync rules the stream listens for
-            // their buckets only. A collection named with null names none.
+            // their buckets only. A collection named with null names none, and so does one whose distinct subscriptions do not
+            // fit what the stream may still name: at most MaxSubscriptions in all, as a multiplexed hint request (each is
+            // authorized again at every wake).
             var context = new BsyncCallContext(http.User, scope);
             List<(string Collection, IReadOnlyCollection<BsyncSubscription>? Named, IReadOnlyCollection<string>? Principals)> listening;
             try
             {
+                var budget = BsyncHintSubscriptions.MaxSubscriptions;
                 listening = requests
                     .Where(r => notifiers.ContainsKey(r.Name))
-                    .Select(r => (Collection: r.Name, Named: r.Request is not { } request ? null : (IReadOnlyCollection<BsyncSubscription>?)BsyncHintSubscriptions.FromPullRequest(System.Text.Json.Nodes.JsonObject.Create(request)!)))
+                    .Select(r =>
+                    {
+                        var named = r.Request is { } request ? BsyncHintSubscriptions.FromPullRequest(request, budget) : null;
+                        budget -= named?.Count ?? 0;
+                        return (Collection: r.Name, Named: (IReadOnlyCollection<BsyncSubscription>?)named);
+                    })
+                    .ToList()
                     .Select(c => (c.Collection, c.Named, Principals: BsyncHintSubscriptions.Listen(notifiers[c.Collection], context, c.Named, options, site.Logger, c.Collection)))
                     .ToList();
                 foreach (var c in listening)
@@ -1437,8 +1466,10 @@ public static class BsyncEndpoints
                             break;
                         }
 
-                        // Continue from the page's checkpoint: read back only the two members the chain needs.
-                        var reader = new Utf8JsonReader(buffer.WrittenSpan);
+                        // Continue from the page's checkpoint: read back only the two members the chain needs. The page was
+                        // written by this server, its documents as deep as the collection's serializer allows (which may be
+                        // more than the reader's default), so no depth limit applies.
+                        var reader = new Utf8JsonReader(buffer.WrittenSpan, new JsonReaderOptions { MaxDepth = int.MaxValue });
                         using var page = JsonDocument.ParseValue(ref reader);
                         var result = page.RootElement.GetProperty("result");
                         current = WithCheckpoint(current, result.GetProperty("checkpoint"));

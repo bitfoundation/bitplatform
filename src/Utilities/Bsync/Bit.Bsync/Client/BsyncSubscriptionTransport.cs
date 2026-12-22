@@ -27,6 +27,13 @@ public sealed class BsyncSubscriptionTransport<TDocument>(IBsyncTransport<TDocum
     {
         var state = Decode(request.Since);
         var desired = subscriptions.Desired(Account, [.. state.Buckets.Where(b => !b.Leaving).Select(b => b.Subscription)]);
+        if (desired.Count > BsyncSubscriptions.MaxSubscriptions)
+        {
+            // Reached only through changes made while no replica was open and taken over by this account's replica (or a
+            // replica stored by an older version): the server would refuse the pull, so say why instead.
+            throw new InvalidOperationException($"The replica would hold {desired.Count} subscriptions; a collection's replica holds at most {BsyncSubscriptions.MaxSubscriptions}. Unsubscribe some first.");
+        }
+
         if (desired.Count == 0 && state.Buckets.Count == 0)
         {
             // An emptied state of this transport is not a checkpoint the server issued: pull unsubscribed, from the start.

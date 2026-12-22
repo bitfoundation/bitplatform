@@ -4,7 +4,10 @@ using System.Text.Json.Serialization.Metadata;
 
 namespace Bit.Bsync;
 
-/// <summary>Authenticated schema-1 multipart control requests; use a separate credential-free client for part PUTs.</summary>
+/// <summary>
+/// Authenticated schema-1 multipart control requests, each with <c>Bsync-Protocol: 1</c> (the routes refuse requests
+/// without it); use a separate credential-free client for part PUTs.
+/// </summary>
 public sealed class BsyncHttpMultipartUploadProtocol : IBsyncMultipartUploadProtocol
 {
     private readonly HttpClient _client;
@@ -19,9 +22,15 @@ public sealed class BsyncHttpMultipartUploadProtocol : IBsyncMultipartUploadProt
         Endpoint = new Uri(endpoint.AbsoluteUri.TrimEnd('/') + "/");
     }
     private static string Segment(string value) => Uri.EscapeDataString(value);
+    private HttpRequestMessage Request(string path)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, new Uri(Endpoint, path));
+        request.Headers.Add("Bsync-Protocol", BsyncHttpProblems.ProtocolVersion);
+        return request;
+    }
     private async Task<T?> Call<T>(string path, JsonTypeInfo<T> type, bool negotiate, CancellationToken ct)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(Endpoint, path));
+        using var request = Request(path);
         using var response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
         if (negotiate && response.StatusCode == HttpStatusCode.NotImplemented) return default;
         // A 404 may mean revoked scope/session. Only an explicit 501 negotiates legacy fallback.
@@ -50,7 +59,8 @@ public sealed class BsyncHttpMultipartUploadProtocol : IBsyncMultipartUploadProt
     /// <inheritdoc />
     public async Task AbortAsync(string sessionId, string sha256, CancellationToken cancellationToken)
     {
-        using var response = await _client.PostAsync(new Uri(Endpoint, $"{Segment(sha256)}/{Segment(sessionId)}/abort"), null, cancellationToken).ConfigureAwait(false);
+        using var request = Request($"{Segment(sha256)}/{Segment(sessionId)}/abort");
+        using var response = await _client.SendAsync(request, cancellationToken).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode) throw new HttpRequestException("Multipart abort refused; local state retained.", null, response.StatusCode);
     }
 }

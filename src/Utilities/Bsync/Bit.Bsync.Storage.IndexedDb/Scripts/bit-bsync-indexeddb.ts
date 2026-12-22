@@ -1,6 +1,6 @@
 // Bsync IndexedDB store: a deliberately small bridge. All protocol logic stays in .NET.
 //
-// Layout (schema version 5), one database per account namespace:
+// Layout (schema version 6), one database per account namespace:
 //   records: keyPath ["collection", "id"]; values carry serialized documents as strings and every 64-bit
 //            number as a decimal string (JavaScript numbers lose precision above 2^53).
 //            Sparse index keys (present only when the record qualifies):
@@ -15,6 +15,7 @@
 //                          only for live, visible records, and only while meta [collection, "indexes"] names the
 //                          writer's index set; a writer with another set stores "!" there and queries fall back.
 //            baseSame, payloadSame, observedSame (schema 5, P10): the field equals `current` and is not stored again.
+//            conflictEarlier, sentGeneration, confirmedRevision (schema 6): plain record fields (no index).
 //   meta:    keyPath ["collection", "key"]
 //            ["", "deleted:<collection>"] changes each time the collection's replica is deleted (deleteCollection);
 //            a handle refuses to write a collection whose mark changed since it opened (another tab deleted it).
@@ -22,7 +23,7 @@
 // Writes are optimistic: .NET reads records with their write stamps, computes new states, and commits in
 // one readwrite transaction that aborts if any stamp changed. No transaction spans a .NET await.
 
-const SCHEMA_VERSION = 5;
+const SCHEMA_VERSION = 6;
 const databases = new Map();
 let nextHandle = 1;
 
@@ -91,6 +92,10 @@ function openDatabase(name: any, blockedTimeoutMs: any) {
       // 4 -> 5: base, pending payload and observed copies equal to the current document are flagged instead of stored
       // (P10). No data changes; the version closes tabs of an older application, which would read a flagged base as
       // missing ("outdated").
+      // 5 -> 6: undecided earlier conflict changes (conflictEarlier), the generation a pending operation was sent in
+      // (sentGeneration) and the last confirmed revision (confirmedRevision) are plain record fields (no index). No data
+      // changes; the version closes tabs of an older application, which would drop the fields when writing (I17,
+      // "outdated").
     };
     req.onblocked = () => {
       if (blockedTimer) return;

@@ -93,12 +93,12 @@ public sealed class SessionPeerChannelTests
         }
     }
 
-    private BsyncSession<Note> Session(TimeSpan followerRefresh, bool peers = true)
+    private BsyncSession<Note> Session(TimeSpan followerRefresh, bool peers = true, Func<IBsyncTransport<Note>, IBsyncTransport<Note>>? transport = null)
     {
         var session = new BsyncSession<Note>(new()
         {
             OpenReplica = (_, _) => Task.FromResult(new BsyncLocalReplica<Note>(_store, "node")),
-            CreateTransport = _ => new BsyncInProcessTransport<Note>(_server.Server),
+            CreateTransport = _ => transport is null ? new BsyncInProcessTransport<Note>(_server.Server) : transport(new BsyncInProcessTransport<Note>(_server.Server)),
             Cloner = NoteJson.Clone,
             AcquireLease = (_, _) => Task.FromResult<IAsyncDisposable?>(
                 Interlocked.CompareExchange(ref _leased, 1, 0) == 0 ? new Lease(() => Volatile.Write(ref _leased, 0)) : null),
@@ -263,6 +263,25 @@ public sealed class SessionPeerChannelTests
         Assert.IsTrue(result.CaughtUp);
         Assert.AreEqual(0, result.Pending);
         Assert.IsNotNull(_server.Server.GetVersion("f2"));
+    }
+
+    [TestMethod(DisplayName = "E1 C4: a follower's wait for the server's state completes once the lease holder caught up, although its uploads fail")]
+    public async Task FollowerCaughtUpWhileUploadsFail()
+    {
+        await StartAsync(Session(TimeSpan.FromHours(1), transport: inner => new FaultyTransport<Note>(inner)
+        {
+            BeforePush = _ => throw new BsyncTransportException(BsyncErrorCodes.Unavailable, "uploads fail", isTransient: true),
+        }), BsyncState.Synced);
+        var follower = Session(TimeSpan.FromHours(1));
+        var engine = await StartAsync(follower, BsyncState.Follower);
+        await engine.WriteAsync(new Note { Id = "f4", Title = "cannot upload" });
+
+        var result = await follower.SyncAsync("account", BsyncGoal.Background, TimeSpan.FromSeconds(5));
+
+        Assert.IsTrue(result.Reached, "The lease holder never answered the follower's wait because its upload failed.");
+        Assert.IsTrue(result.CaughtUp);
+        Assert.AreEqual(1, result.Pending);
+        Assert.IsNull(_server.Server.GetVersion("f4"));
     }
 
     [TestMethod(DisplayName = "E1: a follower's wait for an accepted revision wakes on the lease holder's announcement")]

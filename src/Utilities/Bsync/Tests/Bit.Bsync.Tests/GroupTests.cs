@@ -166,7 +166,9 @@ public sealed class GroupTests
     public async Task PushBeforePullWaits()
     {
         var server = InMemorySyncServerRef.Create();
-        var client = new TestReplica(server, "client");
+        var store = new BsyncInMemoryLocalStore<Note>(NoteJson.Clone);
+        await new TestReplica(server, "client", store: store).Engine.SyncAsync();
+        var client = new TestReplica(server, "client", store: store); // restarted: it pulled before, so a push does not pull first
         await client.Engine.WriteGroupAsync([Doc("a", "1"), Doc("b", "2")]);
 
         var pushOnly = await client.Engine.PushAsync();
@@ -174,6 +176,20 @@ public sealed class GroupTests
         Assert.IsTrue(pushOnly.HasRemainingWork);
 
         Assert.AreEqual(2, (await client.Engine.SyncAsync()).Pushed);
+    }
+
+    [TestMethod(DisplayName = "I19 protocol 3.2: a replica that never pulled pulls before its first push, which then sends its groups")]
+    public async Task FirstPushPullsAndSendsGroups()
+    {
+        var server = InMemorySyncServerRef.Create();
+        var client = new TestReplica(server, "client");
+        await client.Engine.WriteGroupAsync([Doc("a", "1"), Doc("b", "2")]);
+
+        var pushOnly = await client.Engine.PushAsync();
+
+        Assert.AreEqual(2, pushOnly.Pushed);
+        Assert.IsFalse(pushOnly.HasRemainingWork);
+        Assert.AreEqual(1, client.Transport.PullCalls); // one pull, before the push
     }
 
     [TestMethod(DisplayName = "I04 I05: the authority applies a group all-or-nothing; aborted members get no receipt; incomplete groups are refused")]

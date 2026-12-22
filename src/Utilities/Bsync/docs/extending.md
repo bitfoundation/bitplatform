@@ -37,8 +37,9 @@ differently.
 contract plus `GetReplicaIdentityAsync`. The storage derives from `BsyncReplicaStorage` and opens one store per account and
 collection; the base class turns it into what a `BsyncSession<TDocument>` needs (it reads the identity and uses its
 incarnation as the replica's node id, wires deletion, reports the host), so you never touch `BsyncSessionOptions`. The
-session derives each engine instance's HLC node from that node id (with a random suffix), so tabs or processes writing to
-the same replica never issue the same timestamp.
+session derives each engine instance's HLC node from that node id (`BsyncHybridLogicalClock.ForInstance`: a random suffix),
+so tabs or processes writing to the same replica never issue the same timestamp. Keep the incarnation within 55 characters:
+a longer one leaves no room for the suffix, and the instances then share the bare node and may issue the same timestamp.
 
 ```csharp
 public sealed class MyStorage(string directory) : BsyncReplicaStorage
@@ -233,8 +234,14 @@ mid-commit, a restore from a real backup (see `Tests/Bit.Bsync.Tests.PostgreSql`
 **Pitfalls.** Version assignment and receipts must be atomic with the write, also under concurrent pushes to one feed. A
 repeated operation id must return the first outcome, never apply twice. Compare a resend with its receipt by a fingerprint
 of the request's canonical JSON (protocol §4.2) rather than your serializer's exact text, so it still matches after your
-serializer's output changes. Versions are 64-bit and must never go back, also
-after a restore (start a new epoch). Never trust the client's scope: take it from the call context.
+serializer's output changes: store `BsyncOperationFingerprint.Compute(operation, documentType)` with each receipt and
+compare a resend's with it. Behind the reference endpoints it hashes the document's JSON as the replica sent it
+(`BsyncPushOperation<T>.ReceivedDocument`); an endpoint of your own that reads push requests calls
+`BsyncOperationFingerprint.WithReceivedDocuments(body, request)` with the parsed body first, otherwise the fingerprint
+falls back to your serializer's output. Versions are 64-bit and must never go back, also
+after a restore (start a new epoch). A state your authority writes itself (a publisher, a write handler's change) needs a
+timestamp later than the one it replaces, or a conditional save takes it for the state the user read (protocol §2.3).
+Never trust the client's scope: take it from the call context.
 
 ## Server blob store
 

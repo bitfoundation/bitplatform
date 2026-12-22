@@ -128,6 +128,36 @@ public sealed class BackgroundDownloadInboxTests
         Assert.AreSequenceEqual(owners.Order(StringComparer.Ordinal).ToArray(), (await Cache().GetEntryAsync(Hash)).Owners.Order(StringComparer.Ordinal).ToArray());
     }
 
+    [TestMethod(DisplayName = "A receipt the inbox can no longer read (budget lowered by an update) is left out, still charged by its spool, reported by one drain, and forgettable")]
+    public async Task UnreadableReceiptDoesNotBlockTheInbox()
+    {
+        await using var store = new BsyncInMemoryOrchestrationStore();
+        var big = await Inbox(store).PrepareAsync(Hash, 500, "package/big");
+        await File.WriteAllBytesAsync(Path.Combine(_root, "spool", big + ".download"), new byte[100]);
+
+        // An update lowered the budget below the prepared size: the receipt no longer decodes.
+        var inbox = Inbox(store, 400);
+        await Assert.ThrowsExactlyAsync<InvalidDataException>(() => inbox.GetAsync(big));
+        Assert.IsEmpty(await inbox.ListAsync());
+        var id = await inbox.PrepareAsync(Hash, Bytes.Length, "package/one");
+        Assert.AreEqual(id, Assert.ContainsSingle(await inbox.ListAsync()).Id);
+        // The unreadable receipt reserves nothing, but its spool file is charged: 400 - 37 - 100 = 263 bytes remain.
+        await Assert.ThrowsExactlyAsync<BsyncBlobCapacityException>(() => inbox.PrepareAsync(Hash, 400 - Bytes.Length - 100 + 1, "package/two"));
+        await inbox.AcceptAsync(id, await Temporary(), 200);
+
+        var error = await Assert.ThrowsExactlyAsync<InvalidDataException>(() => inbox.DrainAsync(Open));
+        StringAssert.Contains(error.Message, big);
+        Assert.IsTrue((await inbox.GetAsync(id))!.Imported, "The readable download was imported despite the unreadable one.");
+        Assert.AreEqual(0, await inbox.DrainAsync(Open), "A later drain does not report the same receipt again.");
+        Assert.AreEqual(0, await Inbox(store, 400).DrainAsync(Open), "Nor does a drain of a new inbox instance.");
+
+        await inbox.ForgetAsync(big);
+        Assert.IsNull(await inbox.GetAsync(big));
+        Assert.IsFalse(File.Exists(Path.Combine(_root, "spool", big + ".download")));
+        Assert.AreSequenceEqual(["native-download/v1/" + id], (await store.ReadPageAsync("native-download/", null, 10)).Select(r => r.Key));
+        await inbox.ForgetAsync(big);
+    }
+
     [TestMethod]
     public async Task ReservationsAndUnknownFilesConsumeBoundedCapacity()
     {

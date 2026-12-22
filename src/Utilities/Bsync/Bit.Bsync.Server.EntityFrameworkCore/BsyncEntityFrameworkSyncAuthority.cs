@@ -663,7 +663,14 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
             return null;
         }
 
-        var json = Serialize(operation.Document);
+        if (TrySerialize(operation.Document) is not { } json)
+        {
+            // Raw JSON content the serializer cannot write back (a string or member name with a lone surrogate) can never be
+            // stored: refused like any malformed operation, so the rest of the push goes on.
+            rejection = BsyncPushOutcome<TDocument>.Rejected(opId, BsyncPushErrorCodes.Invalid, "The document cannot be serialized.");
+            return null;
+        }
+
         if (Encoding.UTF8.GetByteCount(json) > _options.MaxDocumentBytes)
         {
             // P2: decided by the payload alone, so a resend is answered the same way without a receipt.
@@ -671,7 +678,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
             return null;
         }
 
-        return new Slot(operation, json, BsyncOperationFingerprint.Compute(operation, operation.ReceivedDocument is null ? Encoding.UTF8.GetBytes(json) : []));
+        return new Slot(operation, json, BsyncOperationFingerprint.Compute(operation, operation.ReceivedDocument is null ? Encoding.UTF8.GetBytes(json) : [], _options.DocumentType.Options));
     }
 
     private async Task<FeedState> LoadAsync(TContext db, string scope, List<Slot> slots, CancellationToken cancellationToken)
@@ -1185,7 +1192,8 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
         return total;
     }
 
-    // Unchanged content (ignoring the timestamp) keeps its version, so rebuilding a projection adds no feed entries.
+    // Unchanged content (ignoring the timestamp) keeps its version, so rebuilding a projection adds no feed entries. Changed
+    // content gets a timestamp after the stored one (IBsyncPublisher): a read-modify-publish never keeps the old one.
     private async Task<BsyncPublishResult> PublishOneAsync(PublishScope write, TDocument document, CancellationToken cancellationToken)
     {
         BsyncIds.Validate(document.Id);
@@ -1193,17 +1201,17 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
         var stored = Deserialize(Serialize(document));
         if (current is not null)
         {
-            stored.UpdatedAt = Deserialize(current.Document).UpdatedAt;
+            var previous = Deserialize(current.Document).UpdatedAt;
+            stored.UpdatedAt = previous;
             if (Serialize(stored) == current.Document
                 && (_readers is not { } readers || (await ReadAccessAsync(write, document.Id, cancellationToken).ConfigureAwait(false)).Values.Where(a => a.Granted).Select(a => a.Principal).ToHashSet(StringComparer.Ordinal).SetEquals(readers(stored).Where(BsyncIds.IsValid))))
             {
                 return new BsyncPublishResult(0, 1, 0);
             }
 
-            stored.UpdatedAt = document.UpdatedAt;
+            stored.UpdatedAt = document.UpdatedAt > previous ? document.UpdatedAt : _publisherClock.Update(previous);
         }
-
-        if (stored.UpdatedAt == default)
+        else if (stored.UpdatedAt == default)
         {
             stored.UpdatedAt = _publisherClock.Now();
         }
@@ -1227,7 +1235,7 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
 
         var tombstone = Deserialize(current.Document);
         tombstone.Deleted = true;
-        tombstone.UpdatedAt = _publisherClock.Now();
+        tombstone.UpdatedAt = _publisherClock.Update(tombstone.UpdatedAt);
         await WriteDocumentAsync(write, id, current, tombstone, cancellationToken).ConfigureAwait(false);
         return new BsyncPublishResult(0, 0, 1);
     }
@@ -2120,6 +2128,18 @@ public sealed class BsyncEntityFrameworkSyncAuthority<TDocument, TContext> : IBs
             : outcome;
 
     private string Serialize(TDocument document) => JsonSerializer.Serialize(document, _options.DocumentType);
+
+    private string? TrySerialize(TDocument document)
+    {
+        try
+        {
+            return Serialize(document);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
 
     private TDocument Deserialize(string json) =>
         JsonSerializer.Deserialize(json, _options.DocumentType) ?? throw new InvalidOperationException("A stored document deserialized to null.");

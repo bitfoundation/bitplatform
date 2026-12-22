@@ -33,7 +33,7 @@ public sealed class FrozenIdentifierTests
         { "\"bsync-rules:\"", 1 },
 
         // Wire protocol headers.
-        { "\"Bsync-Protocol\"", 8 },
+        { "\"Bsync-Protocol\"", 10 },
         { "\"Bsync-Schema\"", 9 },
 
         // Local database, file and browser storage names.

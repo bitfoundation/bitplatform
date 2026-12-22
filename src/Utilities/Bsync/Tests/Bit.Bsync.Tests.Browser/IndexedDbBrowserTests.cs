@@ -504,7 +504,7 @@ public sealed class IndexedDbBrowserTests
             """, database);
 
         Assert.AreEqual("same|same|same|True", read);
-        Assert.AreEqual("5|none|true|none|true", stored);
+        Assert.AreEqual("6|none|true|none|true", stored);
     }
 
     [TestMethod(DisplayName = "P10: a local write and the pending count that follows it cost one interop call; a record another tab changed costs one more")]
@@ -1090,7 +1090,7 @@ public sealed class IndexedDbBrowserTests
         var newTab = await HarnessPage.OpenAsync(context, _fixture.BaseAddress);
         Assert.AreEqual("ok", await oldTab.CallAsync("OpenReplica", database, "old"));
 
-        // Any version above the current schema (5) stands in for a newer application.
+        // Any version above the current schema (6) stands in for a newer application.
         var upgrade = await newTab.Page.EvaluateAsync<string>(
             """
             name => new Promise(resolve => {
@@ -1107,7 +1107,7 @@ public sealed class IndexedDbBrowserTests
         Assert.AreEqual("error:store:outdated", await oldTab.CallAsync("OpenReplica", database, "old"));
     }
 
-    [TestMethod(DisplayName = "I01 I17: a schema 1 browser database with pending work upgrades to the current schema (5) and still uploads it once")]
+    [TestMethod(DisplayName = "I01 I17: a schema 1 browser database with pending work upgrades to the current schema (6) and still uploads it once")]
     [DynamicData(nameof(Browsers))]
     public async Task SchemaOneUpgradeKeepsPendingWork(string browser)
     {
@@ -1160,7 +1160,61 @@ public sealed class IndexedDbBrowserTests
         Assert.AreEqual(1, (await page.SyncAsync()).Pushed);
         Assert.AreEqual("written by schema 1", _fixture.Authority.Server.Snapshot().Single().Title);
         Assert.AreEqual(1, _fixture.Authority.Server.ReceiptCount);
-        Assert.AreEqual(5, await page.Page.EvaluateAsync<int>(
+        Assert.AreEqual(6, await page.Page.EvaluateAsync<int>(
+            "name => new Promise(ok => { const r = indexedDB.open(name); r.onsuccess = () => { const v = r.result.version; r.result.close(); ok(v); }; })",
+            database));
+    }
+
+    [TestMethod(DisplayName = "I17: opening a schema 5 database upgrades it to 6, so a 0.5.0 tab, which would drop conflictEarlier, sentGeneration and confirmedRevision when writing, is closed")]
+    [DynamicData(nameof(Browsers))]
+    public async Task SchemaFiveUpgradeClosesOlderTabs(string browser)
+    {
+        var database = Unique("schema5");
+        var (context, page) = await NewDeviceAsync(browser);
+        await using var _ = context;
+        Assert.AreEqual("ok", await page.CallAsync("OpenReplica", database, "s"));
+        Assert.AreEqual("1", await page.CallAsync("Write", "s1", "written before the upgrade"));
+        Assert.AreEqual("ok", await page.CallAsync("CloseReplica"));
+
+        // Rebuild the same data as a schema 5 database (the current layout under version 5) and keep it open the way a
+        // 0.5.0 tab does: it closes its connection on versionchange.
+        var oldTab = await HarnessPage.OpenAsync(context, _fixture.BaseAddress);
+        var rebuilt = await oldTab.Page.EvaluateAsync<string>(
+            """
+            async name => {
+              const done = r => new Promise((ok, fail) => { r.onsuccess = () => ok(r.result); r.onerror = () => fail(r.error); });
+              const current = await done(indexedDB.open(name));
+              const read = current.transaction(["records", "meta"]);
+              const store = read.objectStore("records");
+              const indexes = [...store.indexNames].map(index => store.index(index)).map(index => ({ name: index.name, keyPath: index.keyPath, multiEntry: index.multiEntry }));
+              const records = await done(store.getAll());
+              const meta = await done(read.objectStore("meta").getAll());
+              current.close();
+              await done(indexedDB.deleteDatabase(name));
+              const open = indexedDB.open(name, 5);
+              open.onupgradeneeded = () => {
+                const db = open.result;
+                const created = db.createObjectStore("records", { keyPath: ["collection", "id"] });
+                for (const index of indexes) created.createIndex(index.name, index.keyPath, { multiEntry: index.multiEntry });
+                db.createObjectStore("meta", { keyPath: ["collection", "key"] });
+              };
+              const v5 = await done(open);
+              const write = v5.transaction(["records", "meta"], "readwrite");
+              for (const record of records) write.objectStore("records").put(record);
+              for (const row of meta) write.objectStore("meta").put(row);
+              await new Promise((ok, fail) => { write.oncomplete = ok; write.onerror = () => fail(write.error); });
+              window.schema5 = { closed: "open" };
+              v5.onversionchange = event => { window.schema5.closed = `${event.oldVersion}->${event.newVersion}`; v5.close(); };
+              return `${v5.version}:${records.length}:${indexes.length}`;
+            }
+            """,
+            database);
+        Assert.AreEqual("5:1:7", rebuilt);
+
+        Assert.AreEqual("ok", await page.CallAsync("OpenReplica", database, "s"));
+        Assert.AreEqual("written before the upgrade", (await page.QueryAsync()).Single().Title);
+        Assert.AreEqual("5->6", await oldTab.Page.EvaluateAsync<string>("() => window.schema5.closed"));
+        Assert.AreEqual(6, await page.Page.EvaluateAsync<int>(
             "name => new Promise(ok => { const r = indexedDB.open(name); r.onsuccess = () => { const v = r.result.version; r.result.close(); ok(v); }; })",
             database));
     }

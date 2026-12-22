@@ -83,6 +83,12 @@ public sealed partial class BsyncCoordinator : IAsyncDisposable
     /// A name that is not coordinated throws <see cref="ArgumentException"/>. A goal that no collection evaluates (no
     /// collection named, or none coordinated yet) is not reached, and its result has no observation.
     /// </summary>
+    /// <remarks>
+    /// Each collection evaluates only the <see cref="BsyncGoal.Documents"/> that name it
+    /// (<see cref="BsyncDocumentRevision.Collection"/>, for example <see cref="BsyncGoal.Accepted(string, string, long)"/>), so
+    /// the same id in two collections never counts the other's acceptance. A revision without a name is allowed only when the
+    /// wait covers exactly one collection; otherwise, and for a name outside the wait, <see cref="ArgumentException"/> is thrown.
+    /// </remarks>
     public async Task<BsyncGoalResult> SyncAsync(BsyncGoal goal, TimeSpan budget, IReadOnlyCollection<string>? collections = null, IProgress<BsyncProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(goal);
@@ -99,7 +105,25 @@ public sealed partial class BsyncCoordinator : IAsyncDisposable
             return new BsyncGoalResult(false, false, 0, goal.Documents?.ToArray() ?? [], default) { HasObservation = false };
         }
 
-        var results = await Task.WhenAll(members.Select(m => m.Session.SyncActiveAsync(goal, budget, progress, cancellationToken))).ConfigureAwait(false);
+        var documents = goal.Documents?.ToArray() ?? [];
+        foreach (var document in documents)
+        {
+            ArgumentNullException.ThrowIfNull(document, nameof(goal));
+            if (document.Collection is null ? members.Count != 1 : !members.Any(m => string.Equals(m.Coordination.Name, document.Collection, StringComparison.Ordinal)))
+            {
+                throw new ArgumentException(document.Collection is null
+                    ? $"The revision of '{document.Id}' names no collection, but the wait covers {members.Count} collections: name it (BsyncGoal.Accepted(collection, id, revision))."
+                    : $"The revision of '{document.Id}' names '{document.Collection}', which this wait does not cover.", nameof(goal));
+            }
+        }
+
+        // Each collection gets only its own revisions: one collection cannot confirm (or wait forever for) another's ids.
+        var results = await Task.WhenAll(members.Select(m => m.Session.SyncActiveAsync(
+            goal.Documents is null ? goal : goal with
+            {
+                Documents = [.. documents.Where(d => d.Collection is null || string.Equals(d.Collection, m.Coordination.Name, StringComparison.Ordinal))],
+            },
+            budget, progress, cancellationToken))).ConfigureAwait(false);
         return BsyncGoalResult.Combine(results);
     }
 

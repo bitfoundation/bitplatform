@@ -53,8 +53,9 @@
         <code>IBsyncLocalStore&lt;TDocument&gt;</code> contract plus <code>GetReplicaIdentityAsync</code>. The storage derives from
         <code>BsyncReplicaStorage</code> and opens one store per account and collection; the base class reads the identity, uses its
         incarnation as the replica's node id, wires deletion and reports the host, so you never touch <code>BsyncSessionOptions</code>. The
-        session derives each engine instance's HLC node from that node id (with a random suffix), so tabs or processes writing to
-        the same replica never issue the same timestamp:
+        session derives each engine instance's HLC node from that node id (<code>BsyncHybridLogicalClock.ForInstance</code>: a random suffix),
+        so tabs or processes writing to the same replica never issue the same timestamp. Keep the incarnation within 55 characters:
+        a longer one leaves no room for the suffix, and the instances then share the bare node and may issue the same timestamp:
     </p>
     <pre class="bb-code"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> MyStorage(<span class="k">string</span> directory) : BsyncReplicaStorage
 {
@@ -169,7 +170,9 @@ builder.Services.AddBitBsyncServices(bsync =&gt; bsync
         same cases through <code>BsyncHttpAuthorityDriver</code>, and add drills the suite cannot run (several processes, a crash mid-commit,
         a restore). <strong>Pitfalls:</strong> versions and receipts are atomic with the write under concurrent pushes; a repeated operation id
         returns the first outcome (compare a resend with its receipt by a fingerprint of the request's canonical JSON, protocol §4.2, not
-        your serializer's exact text); versions never go back, also after a restore; never trust the client's scope.
+        your serializer's exact text: store <code>BsyncOperationFingerprint.Compute(operation, documentType)</code> with each receipt, and an
+        endpoint of your own calls <code>BsyncOperationFingerprint.WithReceivedDocuments(body, request)</code> first); versions never go back, also after a restore; a state the authority writes itself gets a timestamp later than the
+        one it replaces (protocol §2.3); never trust the client's scope.
     </p>
 </div>
 

@@ -534,10 +534,12 @@ public sealed class BsyncInMemorySyncServer<TDocument> : IBsyncAuthority<TDocume
         return Task.FromResult(result);
     }
 
-    // Unchanged content (ignoring the timestamp) keeps its version, so rebuilding a projection adds no feed entries.
+    // Unchanged content (ignoring the timestamp) keeps its version, so rebuilding a projection adds no feed entries. Changed
+    // content gets a timestamp after the stored one (IBsyncPublisher): a read-modify-publish never keeps the old one.
     private BsyncPublishResult PublishLocked(TDocument document)
     {
         BsyncIds.Validate(document.Id);
+        var stored = _clone(document);
         if (_documents.TryGetValue(document.Id, out var current))
         {
             var candidate = _clone(document);
@@ -546,10 +548,13 @@ public sealed class BsyncInMemorySyncServer<TDocument> : IBsyncAuthority<TDocume
             {
                 return new BsyncPublishResult(0, 1, 0);
             }
-        }
 
-        var stored = _clone(document);
-        if (stored.UpdatedAt == default)
+            if (stored.UpdatedAt <= current.Document.UpdatedAt)
+            {
+                stored.UpdatedAt = _publisherClock.Update(current.Document.UpdatedAt);
+            }
+        }
+        else if (stored.UpdatedAt == default)
         {
             stored.UpdatedAt = _publisherClock.Now();
         }
@@ -567,7 +572,7 @@ public sealed class BsyncInMemorySyncServer<TDocument> : IBsyncAuthority<TDocume
 
         var tombstone = _clone(current.Document);
         tombstone.Deleted = true;
-        tombstone.UpdatedAt = _publisherClock.Now();
+        tombstone.UpdatedAt = _publisherClock.Update(current.Document.UpdatedAt);
         Store(id, tombstone, ++_sequence);
         return new BsyncPublishResult(0, 0, 1);
     }
@@ -801,8 +806,20 @@ public sealed class BsyncInMemorySyncServer<TDocument> : IBsyncAuthority<TDocume
             return BsyncPushOutcome<TDocument>.Rejected(operation.OperationId, BsyncPushErrorCodes.Invalid, "A push may contain one operation per document.");
         }
 
+        long size;
+        try
+        {
+            size = SizeOf(operation.Document);
+        }
+        catch (JsonException)
+        {
+            // Raw JSON content the serializer cannot write back (a string or member name with a lone surrogate) can never be
+            // stored: refused like any malformed operation, so the rest of the push goes on.
+            return BsyncPushOutcome<TDocument>.Rejected(operation.OperationId, BsyncPushErrorCodes.Invalid, "The document cannot be serialized.");
+        }
+
         // P2: decided by the payload alone, so a resend is answered the same way without a receipt.
-        return _options.MaxDocumentBytes is { } max && SizeOf(operation.Document) > max
+        return _options.MaxDocumentBytes is { } max && size > max
             ? BsyncPushOutcome<TDocument>.Rejected(operation.OperationId, BsyncPushErrorCodes.PayloadTooLarge, $"The document is larger than {max} bytes.")
             : null;
     }

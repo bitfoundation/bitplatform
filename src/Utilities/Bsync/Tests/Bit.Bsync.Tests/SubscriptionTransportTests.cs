@@ -46,14 +46,14 @@ public sealed class SubscriptionTransportTests
     // A replica of alice's, whose permissions the test may change, over a shared local store.
     private sealed class Replica
     {
-        public Replica(BsyncInMemorySyncServer<Note> server, Func<BsyncCallContext> caller, IBsyncLocalStore<Note>? store = null, BsyncSubscriptions? subscriptions = null)
+        public Replica(BsyncInMemorySyncServer<Note> server, Func<BsyncCallContext> caller, IBsyncLocalStore<Note>? store = null, BsyncSubscriptions? subscriptions = null, List<int>? also = null)
         {
             Subscriptions = subscriptions ?? new BsyncSubscriptions();
             Node = new TestReplica(
                 new InMemorySyncServerRef(server),
                 "alice",
                 store: store,
-                transport: _ => new BsyncSubscriptionTransport<Note>(new CallerTransport(server, caller), Subscriptions));
+                transport: _ => new BsyncSubscriptionTransport<Note>(new CallerTransport(server, caller, also), Subscriptions));
         }
 
         public BsyncSubscriptions Subscriptions { get; }
@@ -65,10 +65,13 @@ public sealed class SubscriptionTransportTests
         public async Task<string[]> Local() => [.. (await Node.Engine.QueryAsync()).Select(n => n.Id).Order(StringComparer.Ordinal)];
     }
 
-    private sealed class CallerTransport(BsyncInMemorySyncServer<Note> server, Func<BsyncCallContext> caller) : IBsyncTransport<Note>
+    private sealed class CallerTransport(BsyncInMemorySyncServer<Note> server, Func<BsyncCallContext> caller, List<int>? also = null) : IBsyncTransport<Note>
     {
-        public Task<BsyncPullResult<Note>> PullAsync(BsyncPullRequest request, CancellationToken cancellationToken = default) =>
-            new BsyncInProcessTransport<Note>(server, caller()).PullAsync(request, cancellationToken);
+        public Task<BsyncPullResult<Note>> PullAsync(BsyncPullRequest request, CancellationToken cancellationToken = default)
+        {
+            also?.Add(request.Also?.Count ?? 0);
+            return new BsyncInProcessTransport<Note>(server, caller()).PullAsync(request, cancellationToken);
+        }
 
         public Task<BsyncPushResult<Note>> PushAsync(BsyncPushRequest<Note> request, CancellationToken cancellationToken = default) =>
             new BsyncInProcessTransport<Note>(server, caller()).PushAsync(request, cancellationToken);
@@ -102,6 +105,36 @@ public sealed class SubscriptionTransportTests
         await Seed(server, "later", "p1|bob");
         await restarted.Node.Engine.SyncAsync();
         CollectionAssert.AreEqual(new[] { "later", "plan" }, await restarted.Local());
+    }
+
+    [TestMethod(DisplayName = "C1 protocol 8: a replica holds at most MaxSubscriptions subscriptions; more is refused at once, and every pull at the cap is accepted")]
+    public async Task SubscriptionCapRefusedEarly()
+    {
+        var server = Server();
+        await Seed(server, "plan", "p1|bob");
+        var caller = Alice([.. Enumerable.Range(0, BsyncSubscriptions.MaxSubscriptions + 2).Select(i => $"p{i}")]);
+        var also = new List<int>(); // the size of every pull's also
+        var replica = new Replica(server, () => caller, also: also);
+        BsyncSubscription[] full = [.. Enumerable.Range(0, BsyncSubscriptions.MaxSubscriptions).Select(i => new BsyncSubscription("project", $"p{i}"))];
+        replica.Subscriptions.Set(full);
+
+        var extra = new BsyncSubscription("project", $"p{BsyncSubscriptions.MaxSubscriptions}");
+        Assert.ThrowsExactly<InvalidOperationException>(() => replica.Subscriptions.Subscribe(extra.Rule, extra.Parameter));
+        Assert.ThrowsExactly<ArgumentException>(() => replica.Subscriptions.Set([.. full, extra]));
+        Assert.HasCount(BsyncSubscriptions.MaxSubscriptions, replica.Subscriptions.Current);
+        replica.Subscriptions.Subscribe(full[0].Rule, full[0].Parameter); // already held: no change, no refusal
+
+        await replica.Node.Engine.SyncAsync();
+        Assert.AreEqual(BsyncSubscriptions.MaxSubscriptions - 1, also.Max());
+        also.Clear();
+
+        // Swapping one subscription pulls the dropped one as leaving, naming every subscription still held: the server's
+        // bound on also (BsyncRules.MaxAlso) accepts that too.
+        replica.Subscriptions.Unsubscribe(full[^1].Rule, full[^1].Parameter);
+        replica.Subscriptions.Subscribe(extra.Rule, extra.Parameter);
+        await replica.Node.Engine.SyncAsync();
+        Assert.AreEqual(BsyncSubscriptions.MaxSubscriptions, also[0]);
+        CollectionAssert.AreEqual(new[] { "plan" }, await replica.Local());
     }
 
     [TestMethod(DisplayName = "C1: leaving a subscription the caller may no longer hold still evicts its documents, through a reset")]

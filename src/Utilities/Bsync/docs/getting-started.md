@@ -209,14 +209,16 @@ var store = await BsyncSqliteLocalStore<Note>.OpenAsync(
     AppJsonContext.Default.Note);
 
 var identity = await store.GetReplicaIdentityAsync();          // stable replica id + incarnation
-var clock = new BsyncHybridLogicalClock(identity.Incarnation);      // a copied database gets a new incarnation
+var clock = BsyncHybridLogicalClock.ForInstance(identity.Incarnation); // a copied database gets a new incarnation
 var engine = new BsyncEngine<Note>(store, transport, clock, BsyncDocumentCloner.Json(AppJsonContext.Default.Note));
 ```
 
-When several engines write to the same store at once (processes sharing a file), give each its own node id, for example
-the incarnation plus a suffix of its own, so no two of them stamp the same timestamp. A cloner made by
-`BsyncDocumentCloner.Json` also lets the engine compare documents' contents, which it needs to recognize its own write
-in a conflict after a lost answer.
+`ForInstance` gives the clock a node of its own, the incarnation plus a random suffix, so engines writing to the same store
+at once (processes sharing a file) never stamp the same timestamp, while the replica's identity sent to the server stays the
+incarnation. Such a timestamp identifies one write, which the engine needs to recognize its own write in a conflict after a
+lost answer. An incarnation longer than 55 characters leaves no room for the suffix: two engines may then issue the same
+timestamp, and the engine recognizes its own write only by comparing contents, which a cloner made by
+`BsyncDocumentCloner.Json` lets it do.
 
 Every store update is one SQLite transaction (WAL, `synchronous=FULL` by default). Acknowledged local
 writes survive process termination (tested by killing a writer process); power loss is not tested. Call
@@ -266,7 +268,20 @@ held back by `ReadyToPush`, does not hold the child, so a server that needs the 
 var result = await notes.SyncAsync(BsyncGoal.Complete, TimeSpan.FromSeconds(10));    // everything uploaded and pulled
 var receipt = await engine.WriteAsync(order);
 await coordinator.SyncAsync(BsyncGoal.Accepted(order.Id, receipt.LocalRevision), TimeSpan.FromSeconds(5), ["orders"]);
+await coordinator.SyncAsync(BsyncGoal.Accepted("orders", order.Id, receipt.LocalRevision)
+    .And(BsyncGoal.Accepted("lines", line.Id, lineReceipt.LocalRevision)), TimeSpan.FromSeconds(5));  // several collections
 hub.On<string>("changed", coordinator.Hint);                                        // your own real-time hub as hints
+```
+
+A coordinator wait gives each collection only the revisions that name it, so the same id in two collections never
+counts the other's acceptance; a revision without a collection name is allowed only when the wait covers one collection.
+
+Editors that keep a document open while sync runs save conditionally, on every host: pass the `UpdatedAt` the document
+had when it was read, and chain the next save on the result's `UpdatedAt` ([guide](guide.md#editors-and-conditional-saves)):
+
+```csharp
+var result = await Notes.SaveAsync(draft, expected: readAt);   // Conflict if it changed since; nothing is written
+if (result.Succeeded) readAt = result.UpdatedAt!.Value;
 ```
 
 Browser sessions sync after each local write, when the browser comes back online or the tab becomes visible,

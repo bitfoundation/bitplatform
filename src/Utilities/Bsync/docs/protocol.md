@@ -64,6 +64,14 @@ order.
 The authoring replica stamps `updatedAt`. The authority MUST NOT change it. It is metadata for policies
 such as last-write-wins, not a version or a cursor.
 
+A state the authority writes itself (a server-originated change, a tombstone it publishes) carries a timestamp the
+authority stamps, and it MUST be later than the timestamp of the state it replaces: a replica that identifies the
+revision an edit was made on by its timestamp (a conditional save) must never take a new state for the one it read. An
+authority that keeps a timestamp its application supplied keeps it only when it is later; otherwise, for example when
+the application read the stored state, edited it and wrote it back with the timestamp it read, it stamps a later one.
+The reference publishers (`IBsyncPublisher`) do so, and ignore the timestamp when they decide whether the content
+changed at all.
+
 ### 2.4 Versions
 
 Each committed state of a document has a **version**: a positive 64-bit integer. Versions of one document
@@ -88,7 +96,7 @@ Replicas MUST store and return it verbatim and MUST NOT parse or construct it.
 | `checkpoint` | yes | The replica's stored checkpoint, or `null`. |
 | `limit` | yes | Maximum number of changes to return, ≥ 1. The authority MAY return fewer. |
 | `features` | no | Response features the replica understands, for example `["removals"]`. Authorities ignore unknown values. |
-| `replica` | no | An identifier of the replica (its clock node id). Servers MAY record which checkpoint each replica reached (an audit); they MUST NOT change the response because of it. |
+| `replica` | no | A stable identifier of the replica: the same across sessions and across the engine instances that share its store (the reference engine sends its replica id, without the per-instance suffix its timestamps' node may carry). Servers MAY record which checkpoint each replica reached (an audit); they MUST NOT change the response because of it. |
 
 ### 3.2 Pull response
 
@@ -125,7 +133,12 @@ Replicas MUST store and return it verbatim and MUST NOT parse or construct it.
   the replica already knew (it came back unchanged, for example when a subscription is rejoined). An authority that would
   need a removal for a request without `"removals"` MUST answer `reset-required` with reason `scope-changed` instead.
   A snapshot read in several pages needs no removal for a document whose access was revoked before the snapshot began
-  (the replica never got it); one revoked after an earlier page sent it does. Removals come from read membership only
+  (the replica never got it); one revoked after an earlier page sent it does. So does one revoked after any checkpoint
+  the authority issued, including one issued for an empty feed: the replica may since hold documents it wrote itself.
+  A pull from the start (`checkpoint: null`) claims that the replica holds nothing, so a replica that pushed before its
+  first pull holds documents of its own that its first snapshot does not account for: one revoked before that snapshot
+  began gets no removal. A replica SHOULD therefore pull before its first push (the reference engine does: its push pulls
+  first while its checkpoint is still the start and it has pending work). Removals come from read membership only
   (a revoked reader, a document that left a subscription). Other read rules of the authority (such as `CanRead` in the
   reference authorities) only filter: the authority cannot know whether a caller they refuse ever held the document,
   so it MUST NOT list such a document as a removal or answer `scope-changed` for it, since either would reveal a
@@ -182,8 +195,8 @@ For each operation, in request order, the authority MUST:
 1. Reject with `invalid` an operation whose ids are invalid, whose `documentId` differs from
    `document.id`, whose `baseVersion` is not `null` and < 1, or whose document already has an operation in
    the same request.
-2. If a receipt exists for `operationId`: if the stored request fingerprint (document id, base version and
-   canonical document, section 4.2) is equal, return the stored outcome with `duplicate: true` and change nothing;
+2. If a receipt exists for `operationId`: if the stored request fingerprint (document id, base version, `group`,
+   `groupSize` and canonical document, section 4.2) is equal, return the stored outcome with `duplicate: true` and change nothing;
    otherwise reject with `operation-id-reused` and change nothing.
 3. Reject with `clock-skew` if `document.updatedAt` is more than the configured skew ahead of authority
    time.
@@ -278,7 +291,13 @@ authorities compute it this way:
   escaping only `"`, `\` and the characters below U+0020 (as `\b`, `\t`, `\n`, `\f`, `\r`, otherwise `\u00xx` in lower
   case) and writing every other character as UTF-8; numbers, `true`, `false` and `null` exactly as written. Member order,
   whitespace and escaping are where serializers differ for the same content, so the form ignores them; a number keeps
-  its text, since a resend repeats it (`1.0` and `1` are different requests).
+  its text, since a resend repeats it (`1.0` and `1` are different requests). A string or member name that is not valid
+  UTF-16 once unescaped (an escaped lone surrogate such as `\ud800`) keeps its text as written, escapes included, and
+  such a name is ordered by that text. The request is read as the authority's serializer reads it (its depth limit,
+  comments and trailing commas), so a request the serializer accepts is never refused for its canonical form, and the
+  canonical form is computed only once the request passed the checks of its size and operation count. The reference
+  authorities cannot store content that keeps such a lone surrogate as raw JSON (their serializers cannot write it back)
+  and reject its operation with `invalid`; the rest of the request goes on.
 - The fingerprint is SHA-256 over the UTF-8 of `{n}:{documentId}|{baseVersion}|{group}|{groupSize}|` followed by the
   canonical JSON, where `n` is the length of `documentId` in UTF-16 code units, `baseVersion` and `group` are empty when
   absent and `groupSize` is `0` when absent. It is stored as `2:` followed by the first 62 lower-case hex digits of the
@@ -303,28 +322,36 @@ matches and is answered `operation-id-reused` (section 5).
 - On `accepted`, the replica adopts the returned version as its base. Its local state becomes clean only
   if no later local edit exists; a later edit stays pending on the new base (I02).
 - On `conflict`, the replica resolves with its policy using the returned state and version as the new base. A
-  conflict whose state carries the operation's own `updatedAt` and the operation's content (the authority never
-  changes origin timestamps) is the operation's own write, applied by an earlier attempt whose receipt is gone or did
-  not match: the replica treats it as `accepted` with that version and state, so a merge never applies the write to
-  itself (a counter would count its increment twice). The timestamp alone is no proof: two writers of one replica may
-  issue the same timestamp for different content. A replica that cannot compare contents runs its policy instead.
+  conflict whose state carries the operation's own `updatedAt` (the authority never changes origin timestamps) is the
+  operation's own write, applied by an earlier attempt whose receipt is gone or did not match: the replica treats it as
+  `accepted` with that version and state, so a merge never applies the write to itself (a counter would count its
+  increment twice). The timestamp proves it when the node that issued it belongs to one clock instance (the reference
+  replica stamps with its node id plus a random suffix per engine instance), even when the authority stored adjusted
+  content (a write handler's canonical document, a newer document type that added members). Writers sharing one node
+  may issue the same timestamp for different content: for such a node the operation's content must match too, and a
+  replica that cannot compare contents runs its policy instead.
 - A conflict for an operation that was sent before (a resend after a lost answer) that is not the operation's own
   write leaves open whether an earlier attempt was applied and later writes followed. The replica's policy is told
   so, and MUST NOT apply a change that is not idempotent (such as adding a counter's local increment) again; the
   reference merge keeps such a conflict for a decision instead. "Sent before" covers every operation of the same
   unconfirmed change: the reference replica persists the mark with the operation, before the first attempt, and keeps
-  it when the operation is replaced (section 4.1) or released after parking, until the change settles.
+  it when the operation is replaced (section 4.1) or released after parking, until the change settles. An operation
+  that never left (its group was not sent complete) or whose first attempt was rejected (also locally, as too large
+  even on its own) was not applied: it leaves no mark.
 - A create (`baseVersion: null`) that was sent before MUST NOT be resent once the authority's history may have moved
   past the point where it was sent: the authority cannot tell such a resend from a new document. If its receipt expired
   and another replica deleted the document and the tombstone was purged since, it would bring the deleted document back
   (an update or deletion is protected by `base-expired`, section 4; a create has no base). The replica learns it from a
   pull answered after the lost attempt: a reset other than `epoch` (for example `expired`, the retention horizon passed
-  its checkpoint), or a retention horizon (section 3.2) at or above the server state the replica pulled of that document
-  while the create waited. It then parks the change locally with `outcome-unknown` for a decision: retrying it creates
-  the document again deliberately, reverting discards it. The reference replica pulls before it resends such a create
-  (a full sync pulls first anyway). After an `epoch` reset (a restore), the restored history's receipts and documents
-  decide the resend as usual, and a create the restore lost is uploaded again (section 6.1). A purge between the pull
-  and the push of one run is not detected; retention measured in days makes that window negligible.
+  its checkpoint), or a deletion of that document the replica pulled while the create waited, at a version at or below
+  the retention horizon (section 3.2), so its tombstone may be purged. A live state pulled meanwhile is no reason: the
+  document exists, and the authority answers the resend with a conflict. It then parks the change locally with
+  `outcome-unknown` for a decision: retrying it creates the document again deliberately, reverting discards it. The
+  reference replica pulls before it resends such a create (a full sync pulls first anyway). After an `epoch` reset (a
+  restore), the restored history's receipts and documents decide the resend of a create first sent in the generation
+  the restore ended as usual, and a create the restore lost is uploaded again (section 6.1); a create sent before an
+  earlier reset of another kind, or already parked, stays parked. A purge between the pull and the push of one run is
+  not detected; retention measured in days makes that window negligible.
 - On `rejected`, the replica parks the record and MUST NOT resend it until a new local edit exists (I19).
   Two codes are exceptions. `base-expired` parks the record even when a later local edit exists, because that
   edit was made on the purged state too; recreating the document stays an explicit choice. `operation-id-reused`
@@ -490,8 +517,12 @@ start is an error and is not retried.
   subscriptions in `also`, and optionally `"leaving": true`. The server authorizes every subscription from the
   authenticated caller (a parameterized rule asks the application; a caller-bound rule takes its parameter from the
   caller, and a sent parameter must equal it) and answers an unauthorized one with `403` `forbidden`; unauthorized
-  entries of `also` are ignored. The checkpoint is a position in that subscription's view and is bound to it. A document
-  that leaves the subscription is a removal unless a subscription in `also` still holds it. A leaving pull sends the
+  entries of `also` are ignored. A subscription named twice counts once; a server MAY bound how many distinct
+  subscriptions `also` names and answer more with `400` `invalid-request` rather than ignore some, since a subscription
+  left out could not keep a document it holds (the reference server accepts 256, since it authorizes each one at every
+  pull; the reference client holds at most 256 subscriptions per collection, so even a pull that leaves one, which names
+  all the others in `also`, stays within it). The checkpoint is a position in that subscription's view and is bound to it.
+  A document that leaves the subscription is a removal unless a subscription in `also` still holds it. A leaving pull sends the
   subscription's last checkpoint (the start if it never pulled) and continues from the checkpoints it returns; it reads
   the subscription from the beginning and returns no changes and, as removals, the documents that are or were in the
   subscription and that no subscription in `also` holds, so a document that left it while the replica was away goes
@@ -512,8 +543,10 @@ start is an error and is not retried.
   cannot attribute. A value that is not such JSON is `400` `invalid-request`. A `GET` hint request names at most 64
   subscriptions in all (on the multiplexed route, summed over its collections); servers answer more with `400`
   `invalid-request`. Clients keep the percent-encoded value within 6 KiB, so the request line stays inside the 8 KiB
-  that servers and proxies commonly accept, and a client whose subscriptions exceed either limit names none; the page
-  stream, whose pull requests travel in the body, has neither limit. A stream that names none (a client without the
+  that servers and proxies commonly accept, and a client whose subscriptions exceed either limit names none. On the page
+  stream, whose pull requests travel in the body, the server bounds what it authorizes at every wake itself: the
+  reference server counts each collection's distinct subscriptions, in request order, against 64 in all, and listens for
+  a collection whose subscriptions do not fit as for one that names none. A stream that names none (a client without the
   feature, a collection named with `null` on the page stream, a client above the limits) wakes on every commit of the
   caller's scope, as before: its caller learns when anyone in the scope wrote, though never what. A server MAY instead
   treat a stream of a collection with `rules` that names none as one that names an empty list (the reference server's

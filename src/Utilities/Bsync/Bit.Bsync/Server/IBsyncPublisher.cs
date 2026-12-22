@@ -15,8 +15,12 @@ namespace Bit.Bsync;
 /// compared in insertion order.
 /// </para>
 /// <para>
-/// A document with a default <see cref="IBsyncEntity.UpdatedAt"/> is stamped with the authority's clock; otherwise its
-/// timestamp is kept.
+/// <b>Timestamps.</b> A new document with a default <see cref="IBsyncEntity.UpdatedAt"/> is stamped with the authority's
+/// clock; otherwise its timestamp is kept. A changed document keeps its timestamp only when it is later than the stored
+/// one; otherwise (a default one, or one read from the stored revision and written back after an edit) it is stamped
+/// with a timestamp after the stored one, so every new version has a newer timestamp than the one it replaces, and an
+/// editor holding the older revision's timestamp cannot mistake the new version for it (conditional saves compare
+/// timestamps). A tombstone is stamped the same way.
 /// </para>
 /// <para>
 /// <b>Transactions.</b> With a <see cref="DbTransaction"/>, the write enlists in the caller's transaction (for example the

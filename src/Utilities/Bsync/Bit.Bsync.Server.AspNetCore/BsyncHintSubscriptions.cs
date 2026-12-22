@@ -1,6 +1,5 @@
 ﻿using System.Runtime.CompilerServices;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
 
 namespace Bit.Bsync;
@@ -243,16 +242,27 @@ internal static class BsyncHintSubscriptions
     }
 
     /// <summary>
-    /// The subscriptions a page stream's pull request holds (<c>subscription</c>, unless it is being left, and <c>also</c>),
-    /// or null when the request is not well formed; the pull itself then answers it.
+    /// The distinct subscriptions a page stream's pull request holds (<c>subscription</c>, unless it is being left, and
+    /// <c>also</c>), or null when the request is not well formed (the pull itself then answers it) or holds more than
+    /// <paramref name="budget"/>: the stream then listens for that collection as for one that names none, as a client does
+    /// when its subscriptions exceed what a hint request may name (each subscription is authorized again at every wake).
     /// </summary>
-    public static List<BsyncSubscription>? FromPullRequest(JsonObject request)
+    public static List<BsyncSubscription>? FromPullRequest(JsonElement request, int budget = MaxSubscriptions)
+    {
+        var held = Held(request);
+        return held is null || held.Count > budget ? null : held;
+    }
+
+    private static List<BsyncSubscription>? Held(JsonElement root)
     {
         try
         {
             var subscriptions = new List<BsyncSubscription>();
-            using var document = JsonDocument.Parse(request.ToJsonString());
-            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return null;
+            }
+
             if (root.TryGetProperty("subscription", out var subscription) && subscription.ValueKind != JsonValueKind.Null
                 && !(root.TryGetProperty("leaving", out var leaving) && leaving.ValueKind == JsonValueKind.True))
             {
@@ -274,7 +284,7 @@ internal static class BsyncHintSubscriptions
                 subscriptions.AddRange(others);
             }
 
-            return subscriptions;
+            return [.. subscriptions.Distinct()];
         }
         catch (JsonException)
         {

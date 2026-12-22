@@ -235,6 +235,77 @@ public sealed class RecoveryTests(TestContext output) : IDisposable
         Assert.AreEqual(1, server.Server.Snapshot().Count(n => n.Id == "in-flight"));
     }
 
+    [TestMethod(DisplayName = "I04: a rebuild keeps a change sent before an earlier reset marked as sent before the history moved on; only changes sent in the damaged file's own generation count as sent in the new one")]
+    public async Task RebuildKeepsSendsBeforeAnEarlierReset()
+    {
+        var store = await _database.OpenAsync();
+        BsyncRecord<Note> Sent(string id, long? sent) =>
+            new(new Note { Id = id, Title = id }, null, true) { LocalRevision = 1, Generation = 1, Pending = new($"op-{id}", 1, null, new Note { Id = id, Title = id }), SentGeneration = sent };
+        await store.UpdateAsync([new("before-reset", _ => Sent("before-reset", 1)), new("current", _ => Sent("current", 3)), new("unsent", _ => Sent("unsent", null))]);
+        await using (var connection = new SqliteConnection($"Data Source={_database.Path};Pooling=False"))
+        {
+            // The replica went through two resets since the rows were written (generation 1 -> 3).
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = "INSERT OR REPLACE INTO bs_meta (collection, key, value) VALUES ('notes', 'generation', '3')";
+            await command.ExecuteNonQueryAsync();
+        }
+
+        var report = await BsyncSqliteStoreRecovery.RebuildAsync(_database.Path);
+
+        Assert.IsTrue(report.Complete);
+        var rebuilt = await _database.OpenAsync();
+        var generation = (await rebuilt.GetCursorAsync()).Generation;
+        Assert.AreEqual(4, generation);
+        Assert.AreEqual(1, (await rebuilt.GetAsync("before-reset"))!.SentGeneration);
+        Assert.AreEqual(generation, (await rebuilt.GetAsync("current"))!.SentGeneration);
+        Assert.IsNull((await rebuilt.GetAsync("unsent"))!.SentGeneration);
+    }
+
+    [TestMethod(DisplayName = "I01 I17: a rebuild reads the schema version from the metadata, not from a user_version the Bsqlite store left to the application")]
+    [DataRow(3)]
+    [DataRow(42)]
+    public async Task RebuildReadsTheRecordedSchemaVersion(int userVersion)
+    {
+        var store = await _database.OpenAsync();
+        await store.UpdateAsync([new("n1", _ => new BsyncRecord<Note>(new Note { Id = "n1", Title = "kept" }, null, true)
+        {
+            LocalRevision = 2, ConfirmedRevision = 1, Pending = new("op-1", 2, null, new Note { Id = "n1", Title = "kept" }), SentGeneration = 0,
+        })]);
+        await SetUserVersionAsync(userVersion);
+
+        var report = await BsyncSqliteStoreRecovery.RebuildAsync(_database.Path);
+
+        Assert.IsTrue(report.Complete, report.ReadError);
+        var record = (await (await _database.OpenAsync()).GetAsync("n1"))!;
+        Assert.AreEqual(("kept", 1L, 1L), (record.Current.Title, record.ConfirmedRevision, record.SentGeneration)); // schema 7 columns
+    }
+
+    [TestMethod(DisplayName = "I17: the SQLite store mirrors its recorded schema version in user_version again when a file comes back with another value")]
+    public async Task OpeningMirrorsTheSchemaVersionAgain()
+    {
+        await _database.OpenAsync();
+        BsyncSqliteStorePool.Release(_database.Path);
+        await SetUserVersionAsync(3);
+
+        await _database.OpenAsync();
+
+        await using var connection = new SqliteConnection($"Data Source={_database.Path};Pooling=False");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "PRAGMA user_version";
+        Assert.AreEqual(7L, (long)(await command.ExecuteScalarAsync())!);
+    }
+
+    private async Task SetUserVersionAsync(int version)
+    {
+        await using var connection = new SqliteConnection($"Data Source={_database.Path};Pooling=False");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"PRAGMA user_version = {version}";
+        await command.ExecuteNonQueryAsync();
+    }
+
     [TestMethod(DisplayName = "I01: a file that is no longer a database is reported, moved aside and replaced; nothing is invented")]
     public async Task RebuildUnreadableFile()
     {
@@ -286,12 +357,17 @@ public sealed class RecoveryTests(TestContext output) : IDisposable
         AssertEx.All(await rebuilt.QueryAsync(), n => Assert.AreEqual(300, n.Title.Length));
     }
 
-    [TestMethod(DisplayName = "I01: damaged metadata pages do not stop the record scan; pending edits are still salvaged")]
+    [TestMethod(DisplayName = "I01: damaged metadata pages do not stop the record scan; pending edits are still salvaged, sent ones as sent in the new generation")]
     public async Task RebuildDamagedMetadata()
     {
         var store = await _database.OpenAsync();
         await store.UpdateAsync(Enumerable.Range(0, 5)
-            .Select(i => new BsyncRecordUpdate<Note>($"n{i}", _ => new BsyncRecord<Note>(new Note { Id = $"n{i}", Title = $"t{i}" }, null, true) { LocalRevision = 1 }))
+            .Select(i => new BsyncRecordUpdate<Note>($"n{i}", _ => new BsyncRecord<Note>(new Note { Id = $"n{i}", Title = $"t{i}" }, null, true)
+            {
+                LocalRevision = 1,
+                Pending = i == 0 ? new($"op-{i}", 1, null, new Note { Id = $"n{i}", Title = $"t{i}" }) : null,
+                SentGeneration = i == 0 ? 7 : null,
+            }))
             .ToList());
         await CheckpointAsync();
         long pageSize;
@@ -330,6 +406,9 @@ public sealed class RecoveryTests(TestContext output) : IDisposable
         var rebuilt = await _database.OpenAsync();
         Assert.AreEqual(5, await rebuilt.CountDirtyAsync());
         Assert.AreSequenceEqual(["t0", "t1", "t2", "t3", "t4"], (await rebuilt.QueryAsync()).OrderBy(n => n.Id, StringComparer.Ordinal).Select(n => n.Title));
+
+        // The old generation is unreadable: the sent change counts as sent in the new generation.
+        Assert.AreEqual((await rebuilt.GetCursorAsync()).Generation, (await rebuilt.GetAsync("n0"))!.SentGeneration);
     }
 
     [TestMethod(DisplayName = "I01: a readable but damaged row is skipped and reported; the rebuilt store reads every record it has")]

@@ -41,9 +41,10 @@ public sealed class BsyncBlobEndpointOptions
     /// Starting or appending to one more answers <c>429 blob-uploads-exceeded</c> with a <c>Retry-After</c>; clients retry
     /// later, when uploads have finished or <see cref="BsyncBlobCollector"/> purged abandoned ones. Applied when the store
     /// reports the scope's partial uploads (<see cref="IBsyncBlobStore.GetPartialUsageAsync"/>, as
-    /// <see cref="BsyncFileSystemBlobStore"/> and <see cref="BsyncStagedBlobStore"/> do), before anything is stored;
-    /// concurrent requests can pass it by a few. Keep it above the uploads one scope runs at once (every device of every
-    /// user in it). Default 64.
+    /// <see cref="BsyncFileSystemBlobStore"/> and <see cref="BsyncStagedBlobStore"/> do), before anything is stored. An
+    /// append that starts an upload counts from its admission, before its first byte is stored, so concurrent requests to
+    /// one server process cannot pass the bound together; several server processes can, by the uploads they start at once.
+    /// Keep it above the uploads one scope runs at once (every device of every user in it). Default 64.
     /// </summary>
     public int MaxPartialUploadsPerScope
     {
@@ -54,8 +55,10 @@ public sealed class BsyncBlobEndpointOptions
     /// <summary>
     /// How many bytes the partial uploads of one scope may hold together, as <see cref="MaxPartialUploadsPerScope"/> bounds
     /// their number (same refusal, same conditions): an upload is refused when it would grow beyond this with the bytes the
-    /// scope's other partial uploads hold. An upload that is the scope's only one is bounded by <see cref="MaxSize"/> alone.
-    /// Default 2 GiB.
+    /// scope's other partial uploads hold, or that appends still running may add (each one counts the size its chunk may
+    /// reach from its admission until it is stored, so concurrent chunks to one server process cannot pass the bound
+    /// together). A chunk without <c>Content-Length</c> is limited to what the scope may still hold. An upload that is the
+    /// scope's only one is bounded by <see cref="MaxSize"/> alone. Default 2 GiB.
     /// </summary>
     public long MaxPartialBytesPerScope
     {

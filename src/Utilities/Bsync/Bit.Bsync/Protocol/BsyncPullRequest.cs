@@ -21,8 +21,9 @@ public readonly record struct BsyncPullRequest(
     public IReadOnlyList<string>? Features { get; init; }
 
     /// <summary>
-    /// Identifies the replica (its clock node id), so a server can record which content each replica reached
-    /// (optional, task H). Servers that do not audit ignore it.
+    /// Identifies the replica with a stable id, the same across sessions and across the engine instances that share its
+    /// store (the engine sends its replica id, without the per-instance suffix its timestamps' node may carry), so a server
+    /// can record which content each replica reached (optional, task H). Servers that do not audit ignore it.
     /// </summary>
     [JsonPropertyName("replica")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

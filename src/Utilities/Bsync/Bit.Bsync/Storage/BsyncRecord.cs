@@ -84,7 +84,9 @@ public sealed record BsyncRecord<TDocument>(TDocument Current, TDocument? Base, 
     /// before the request leaves: from then on the server may have applied the change even when no answer came. Kept while
     /// the change waits, also when its operation is replaced by a new one (a dependency group changed or was released) and
     /// across later local edits, and cleared when the change settles (accepted, reverted, decided after a conflict, answered
-    /// <see cref="BsyncPushErrorCodes.BaseExpired"/>, or retried after <see cref="BsyncPushErrorCodes.OutcomeUnknown"/>). The
+    /// <see cref="BsyncPushErrorCodes.BaseExpired"/>, or retried after <see cref="BsyncPushErrorCodes.OutcomeUnknown"/>) or when
+    /// its first attempt is rejected (also locally, <see cref="BsyncPushErrorCodes.PayloadTooLarge"/>). An operation persisted
+    /// for a request it then does not join (its dependency group was not sent complete) is taken back with its mark. The
     /// engine tells a conflict handler from it whether the change may already be applied
     /// (<see cref="BsyncConflictContext{TDocument}.MayAlreadyBeApplied"/>), and does not resend a create sent before the
     /// server's history moved on (<see cref="BsyncPushErrorCodes.OutcomeUnknown"/>). A store persists it as it is; records

@@ -788,6 +788,45 @@ public static class BsyncAuthorityConformance
             BsyncCheck.Equal("back office", stale.Document!.Title);
         }),
 
+        new("Authority B3 I05: a publisher write of changed content gets a timestamp after the stored one, also when it was given the stored or an older one", BsyncAuthorityCapabilities.Publisher, async driver =>
+        {
+            // A server read-modify-publish writes back the timestamp it read: the new version must not carry it, or an editor
+            // holding the old revision (conditional saves compare timestamps) would take the new version for its own base.
+            await using var authority = await CreateAsync(driver);
+            var client = authority.Connect(BsyncCallContext.Anonymous);
+            var publisher = authority.Publisher!;
+            var scope = BsyncCallContext.Anonymous.Scope;
+            await Push(client, Op("o1", "a", null, "replica", wall: Now + 10));
+            var read = Single(await PullAll(client)).Document;
+
+            async Task<BsyncHlcTimestamp> Stored() => Single(await PullAll(client)).Document.UpdatedAt;
+
+            var rewritten = await publisher.UpsertAsync(scope, new BsyncConformanceDocument { Id = "a", Title = "back office", UpdatedAt = read.UpdatedAt });
+            var afterRewrite = await Stored();
+            var older = await publisher.UpsertAsync(scope, Doc("a", "older stamp", wall: Now - 100));
+            var afterOlder = await Stored();
+            var unchanged = await publisher.UpsertAsync(scope, Doc("a", "older stamp", wall: Now - 200));
+            var afterUnchanged = await Stored();
+            var defaulted = await publisher.UpsertAsync(scope, new BsyncConformanceDocument { Id = "a", Title = "default stamp" });
+            var afterDefault = await Stored();
+            var later = new BsyncHlcTimestamp(Now + 60_000, 0, "n");
+            await publisher.UpsertAsync(scope, new BsyncConformanceDocument { Id = "a", Title = "later stamp", UpdatedAt = later });
+            var afterLater = await Stored();
+            await publisher.DeleteAsync(scope, "a");
+            var tombstone = await Stored();
+
+            BsyncCheck.Equal(new BsyncPublishResult(1, 0, 0), rewritten);
+            BsyncCheck.True(afterRewrite > read.UpdatedAt);
+            BsyncCheck.Equal(new BsyncPublishResult(1, 0, 0), older);
+            BsyncCheck.True(afterOlder > afterRewrite);
+            BsyncCheck.Equal(new BsyncPublishResult(0, 1, 0), unchanged); // the timestamp alone is no change
+            BsyncCheck.Equal(afterOlder, afterUnchanged);
+            BsyncCheck.Equal(new BsyncPublishResult(1, 0, 0), defaulted);
+            BsyncCheck.True(afterDefault > afterOlder);
+            BsyncCheck.Equal(later, afterLater); // a later timestamp is kept
+            BsyncCheck.True(tombstone > later);
+        }),
+
         new("Authority B3 I10: deleting writes one tombstone; deleting an absent or deleted document changes nothing", BsyncAuthorityCapabilities.Publisher, async driver =>
         {
             await using var authority = await CreateAsync(driver);
@@ -871,6 +910,25 @@ public static class BsyncAuthorityConformance
             BsyncCheck.Equal(BsyncResetReasons.ScopeChanged, legacy.Reason);
             BsyncCheck.Equal("y|alice", Single(alices.Changes).Document.Title);
             BsyncCheck.Equal(0, fresh.Changes.Count + (fresh.Removals?.Count ?? 0)); // a snapshot never mentions what bob cannot see
+        }),
+
+        new("Authority C1 I10 I14: a checkpoint issued for an empty feed still gets a removal for a document the replica wrote itself and then lost", BsyncAuthorityCapabilities.Membership, async driver =>
+        {
+            await using var authority = await CreateAsync(driver, membership: true);
+            var alice = authority.Connect(User("alice"));
+            var bob = authority.Connect(User("bob"));
+            var empty = await bob.PullAsync(WithRemovals(BsyncCheckpoint.Start, 10));
+            var v1 = (await Push(bob, Op("o1", "shared", null, "x|alice,bob")))[0].Version;
+
+            await Push(alice, Op("o2", "shared", v1, "y|alice"));
+            var removal = await bob.PullAsync(WithRemovals(empty.Checkpoint, 10));
+            var legacy = await Catch<BsyncResetRequiredException>(() => bob.PullAsync(new BsyncPullRequest(empty.Checkpoint, 10)));
+
+            BsyncCheck.Equal(0, empty.Changes.Count);
+            BsyncCheck.True(!empty.Checkpoint.IsStart);
+            BsyncCheck.Equal(0, removal.Changes.Count);
+            BsyncCheck.Sequence(["shared"], removal.Removals ?? []);
+            BsyncCheck.Equal(BsyncResetReasons.ScopeChanged, legacy.Reason);
         }),
 
         new("Authority C1 I07: with read membership CanRead only filters; a member it refuses learns nothing about a document it never held", BsyncAuthorityCapabilities.Membership, async driver =>

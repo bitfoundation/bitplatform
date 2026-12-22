@@ -1,4 +1,5 @@
-﻿using System.Security.Cryptography;
+﻿using System.Diagnostics.CodeAnalysis;
+using System.Security.Cryptography;
 using System.Text.Json;
 
 namespace Bit.Bsync;
@@ -11,6 +12,8 @@ namespace Bit.Bsync;
 public sealed class BsyncBackgroundDownloadInbox
 {
     private const string Prefix = "native-download/v1/";
+    // The revision of an unreadable receipt a drain already reported, by the receipt key's id part.
+    private const string ReportedPrefix = "native-download/unreadable/v1/";
     private readonly IBsyncOrchestrationStore _store;
     private readonly IBsyncBlobCacheLock _locks;
     private readonly string _directory;
@@ -46,10 +49,18 @@ public sealed class BsyncBackgroundDownloadInbox
         var receipt = JsonSerializer.Deserialize(record.Payload, BsyncDownloadInboxJson.Default.BsyncBackgroundDownloadReceipt)
             ?? throw new InvalidDataException("Missing download receipt.");
         if (receipt.SchemaVersion != 1 || receipt.AccountKey != Account.StorageKey || Key(receipt.Id) != record.Key ||
-            receipt.Size < 0 || receipt.Size > _budget || string.IsNullOrWhiteSpace(receipt.PinOwner) || receipt.PinOwner.Length > 256)
+            receipt.Size < 0 || receipt.Size > _budget || string.IsNullOrWhiteSpace(receipt.PinOwner) || receipt.PinOwner.Length > 256 ||
+            receipt.Sha256 is null)
             throw new InvalidDataException("Unsupported or mismatched download receipt; retained.");
         ValidateHash(receipt.Sha256);
         return receipt;
+    }
+    // A receipt this inbox cannot read (another format, another account, or a size above a budget lowered since) is
+    // retained for inspection and never blocks the others.
+    private bool TryDecode(BsyncOrchestrationRecord record, [NotNullWhen(true)] out BsyncBackgroundDownloadReceipt? receipt)
+    {
+        try { receipt = Decode(record); return true; }
+        catch (Exception error) when (error is InvalidDataException or JsonException or ArgumentException) { receipt = null; return false; }
     }
     private static void ValidateHash(string hash)
     {
@@ -77,7 +88,8 @@ public sealed class BsyncBackgroundDownloadInbox
         var known = new HashSet<string>(StringComparer.Ordinal);
         foreach (var record in records)
         {
-            var existing = Decode(record);
+            // An unreadable receipt reserves nothing itself; its spool file, if any, is charged below like any unknown file.
+            if (!TryDecode(record, out var existing)) continue;
             var path = FilePath(existing.Id); known.Add(path);
             reserved = checked(reserved + Math.Max(existing.Size, LengthOf(path)));
         }
@@ -103,12 +115,21 @@ public sealed class BsyncBackgroundDownloadInbox
     }
 
     /// <summary>The receipt of download <paramref name="id"/>, if any.</summary>
+    /// <exception cref="InvalidDataException">The receipt exists but cannot be read; it is retained (see <see cref="DrainAsync"/>).</exception>
     public async Task<BsyncBackgroundDownloadReceipt?> GetAsync(string id, CancellationToken ct = default) =>
         await _store.ReadAsync(Key(id), ct).ConfigureAwait(false) is { } record ? Decode(record) : null;
 
-    /// <summary>Every receipt (at most 100).</summary>
-    public async Task<IReadOnlyList<BsyncBackgroundDownloadReceipt>> ListAsync(CancellationToken ct = default) =>
-        (await Records(ct).ConfigureAwait(false)).Select(Decode).ToArray();
+    /// <summary>
+    /// Every readable receipt (at most 100). Receipts that cannot be read are left out; <see cref="DrainAsync"/> reports
+    /// them and <see cref="ForgetAsync"/> removes them.
+    /// </summary>
+    public async Task<IReadOnlyList<BsyncBackgroundDownloadReceipt>> ListAsync(CancellationToken ct = default)
+    {
+        var receipts = new List<BsyncBackgroundDownloadReceipt>();
+        foreach (var record in await Records(ct).ConfigureAwait(false))
+            if (TryDecode(record, out var receipt)) receipts.Add(receipt);
+        return receipts;
+    }
 
     /// <summary>Whether the OS delivered the bytes of <paramref name="id"/> to the spool.</summary>
     public bool HasStagedFile(string id) => File.Exists(FilePath(id));
@@ -132,11 +153,13 @@ public sealed class BsyncBackgroundDownloadInbox
     /// <summary>
     /// Run on launch/foreground or within an OS-granted budget. Locked keys, wrong accounts, quota errors and interrupted
     /// imports retain the receipt and spool. Replays after import use the same durable pin owner. No UI is required.
-    /// A download whose spooled bytes fail verification, or whose receipt is unreadable, does not stop the others: its
-    /// failure is recorded on the receipt (<see cref="BsyncBackgroundDownloadReceipt.Failure"/>), later drains skip it, and
-    /// once every other download was drained this throws <see cref="InvalidDataException"/> naming the newly failed ones.
+    /// A download whose spooled bytes fail verification, or whose receipt is unreadable (for example its size is above a
+    /// budget lowered by an update), does not stop the others: a verification failure is recorded on the receipt
+    /// (<see cref="BsyncBackgroundDownloadReceipt.Failure"/>), an unreadable receipt is retained unchanged and the drain
+    /// remembers which revision of it was reported, later drains skip both, and once every other download was drained this
+    /// throws <see cref="InvalidDataException"/> naming the newly failed ones. Remove either with <see cref="ForgetAsync"/>.
     /// </summary>
-    /// <exception cref="InvalidDataException">Downloads failed verification in this drain; the others were imported.</exception>
+    /// <exception cref="InvalidDataException">Downloads failed verification or have unreadable receipts that no earlier drain reported; the others were imported.</exception>
     public async Task<int> DrainAsync(Func<string, CancellationToken, Task<IBsyncBackgroundDownloadScope?>> openAccount, CancellationToken ct = default)
     {
         var imported = 0;
@@ -146,12 +169,15 @@ public sealed class BsyncBackgroundDownloadInbox
             await using var held = await _locks.AcquireAsync("metadata", ct).ConfigureAwait(false);
             var current = await _store.ReadAsync(candidate.Key, ct).ConfigureAwait(false);
             if (current is null) continue;
-            BsyncBackgroundDownloadReceipt receipt;
-            try { receipt = Decode(current); }
-            catch (Exception error) when (error is InvalidDataException or JsonException or ArgumentException)
+            if (!TryDecode(current, out var receipt))
             {
-                // Retained for inspection; it cannot be imported, nor may it block the others.
-                failed.Add(current.Key);
+                // Retained for inspection; it cannot be imported, nor may it block the others. Reported once per revision.
+                var name = current.Key[Prefix.Length..];
+                var reported = await _store.ReadAsync(ReportedPrefix + name, ct).ConfigureAwait(false);
+                if (reported?.Payload == current.Revision) continue;
+                if (!await _store.TryWriteAsync([new(ReportedPrefix + name, reported?.Revision, current.Revision)], cancellationToken: ct).ConfigureAwait(false))
+                    throw new IOException("Download catalog changed outside its lock.");
+                failed.Add(name);
                 continue;
             }
             var path = FilePath(receipt.Id);
@@ -187,15 +213,25 @@ public sealed class BsyncBackgroundDownloadInbox
         return imported;
     }
 
-    /// <summary>Only after the host cancels/joins this OS task. Does not release the application's content pin.</summary>
+    /// <summary>
+    /// Only after the host cancels/joins this OS task. Removes the receipt (also one that cannot be read) and its spool.
+    /// Does not release the application's content pin.
+    /// </summary>
     public async Task ForgetAsync(string id, CancellationToken ct = default)
     {
+        var key = Key(id);
         await using var held = await _locks.AcquireAsync("metadata", ct).ConfigureAwait(false);
-        var record = await _store.ReadAsync(Key(id), ct).ConfigureAwait(false);
-        if (record is null) return;
-        _ = Decode(record);
-        File.Delete(FilePath(id));
-        if (!await _store.TryWriteAsync([new(record.Key, record.Revision, null)], cancellationToken: ct).ConfigureAwait(false))
+        var record = await _store.ReadAsync(key, ct).ConfigureAwait(false);
+        var reported = await _store.ReadAsync(ReportedPrefix + id, ct).ConfigureAwait(false);
+        var mutations = new List<BsyncOrchestrationMutation>(2);
+        if (record is not null)
+        {
+            // By key alone: a receipt that cannot be read must still be removable.
+            File.Delete(FilePath(id));
+            mutations.Add(new(record.Key, record.Revision, null));
+        }
+        if (reported is not null) mutations.Add(new(reported.Key, reported.Revision, null));
+        if (mutations.Count > 0 && !await _store.TryWriteAsync(mutations, cancellationToken: ct).ConfigureAwait(false))
             throw new IOException("Download receipt changed outside its lock.");
     }
 }
