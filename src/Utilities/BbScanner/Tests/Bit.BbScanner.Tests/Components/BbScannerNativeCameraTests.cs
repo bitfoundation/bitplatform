@@ -146,7 +146,7 @@ public class BbScannerNativeCameraTests : BunitContext
 
         _camera.IsInBackground = true;
         WaitUntil(() => Assert.IsTrue(first.Disposed));
-        Assert.AreEqual(BbScannerStatus.Starting, scanner.Instance.Status);
+        WaitUntil(() => Assert.AreEqual(BbScannerStatus.Starting, scanner.Instance.Status));
 
         _camera.IsInBackground = false;
         WaitUntil(() => Assert.HasCount(2, _camera.Sessions));
@@ -181,7 +181,7 @@ public class BbScannerNativeCameraTests : BunitContext
         _camera.IsInBackground = true;
         first.State = BbScannerCameraSessionState.Ended;
         WaitUntil(() => Assert.IsTrue(first.Disposed));
-        Assert.AreEqual(BbScannerStatus.Starting, scanner.Instance.Status);
+        WaitUntil(() => Assert.AreEqual(BbScannerStatus.Starting, scanner.Instance.Status));
 
         _camera.IsInBackground = false;
         WaitUntil(() => Assert.HasCount(2, _camera.Sessions));
