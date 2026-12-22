@@ -31,6 +31,8 @@ public partial class BitCarousel : BitComponentBase
     private bool _focusOverridden;
     private bool _isPaused;
     private bool _navigating;
+    // Completed once a render has reached the page, for the move that waits for its incoming slides to be placed (see Go).
+    private TaskCompletionSource? _placementRendered;
     private bool _pageHidden;
     private bool _needsReset;
     private bool _needsRegister;
@@ -1036,6 +1038,8 @@ public partial class BitCarousel : BitComponentBase
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        ReleasePlacement();
+
         // The navigation state this render put on screen, which is the one OnNavigationStateChange may report below.
         var renderedNavigationState = NavigationState;
 
@@ -1887,7 +1891,16 @@ public partial class BitCarousel : BitComponentBase
             // frame and the slides land on their new places at once.
             if (AnimationDuration > 0)
             {
+                // The render is waited for rather than only asked for: inside an event handler it is queued until the
+                // handler first yields, and reading the layout yields nothing on WebAssembly, where it is a synchronous
+                // call - the slides would never be rendered where they are placed here.
+                var rendered = _placementRendered = new();
+
                 StateHasChanged();
+
+                await rendered.Task;
+
+                if (IsDisposing) return;
 
                 // Read after that render, the layout is worked out with the slides where it placed them, which is
                 // where their transition then starts from - rather than waiting for a frame that a timer guesses at.
@@ -1933,6 +1946,15 @@ public partial class BitCarousel : BitComponentBase
             // is where it is over, so it is asked for a render of its own to be picked up in.
             if (_needsReset || _pendingSelectedPage.HasValue) StateHasChanged();
         }
+    }
+
+    // Lets the move waiting for its placement to be rendered go on, if there is one.
+    private void ReleasePlacement()
+    {
+        var rendered = _placementRendered;
+        _placementRendered = null;
+
+        rendered?.TrySetResult();
     }
 
     private bool IsValidIndex(int index) => index >= 0 && index < _allItems.Count;
@@ -2522,6 +2544,9 @@ public partial class BitCarousel : BitComponentBase
         if (IsDisposed || disposing is false) return;
 
         _pageVisibility.OnChange -= PageVisibilityChange;
+
+        // No render comes any more to end the wait of a move.
+        ReleasePlacement();
 
         if (_autoPlayTimer is not null)
         {

@@ -149,12 +149,24 @@ editing writes (`OnRowSave` refreshes the view).
 
 A chart used to lay out and draw its whole scene again on every render of the page around it - the render its own
 `OnElementHover` and `OnZoomChange` cause included, on a long line thousands of elements each time. Now it builds the
-scene when the page hands in another `Config`, `Data`, `Options`, `Type` or `Strings`, another list of labels, datasets
-or values, or a list whose count changed, or a dataset's `Hidden` changes; and, as before, when the chart is resized,
-zoomed or panned, or a dataset or a slice is shown or hidden.
+scene when the page hands in another `Config`, `Data`, `Options`, `Type` or `Strings` (the `Config`'s own `Data`,
+`Options` and `Type` included), another list of labels, datasets or values, or a list whose count changed, or a
+dataset's `Hidden` changes; and, as before, when the chart is resized, zoomed or panned, or a dataset or a slice is
+shown or hidden.
 
 A value, a color or an option changed in place, with every list and count kept, shows once `Refresh()` is called, as its
 documentation has always asked. `BitChartSvgPrimitive` draws a node again only when it is handed another one.
+
+### `BitAiConversationList` re-reads a conversation replaced in place only when asked to ([#15525](https://github.com/bitfoundation/bitplatform/issues/15525))
+
+A conversation list used to sort, group and draw every conversation again on every render of the page around it - on a
+chat page, for every frame a reply streams in. Now it does so when the page hands in another `Conversations`
+collection, or a different number of conversations in the same one, when the day or the time zone changes, or when
+anything else it draws from does (`SelectedId`, `PageSize`, `Classes`, `Styles`, the options in force, ...).
+
+What it no longer notices on its own is a conversation replaced in a collection that kept its count (its `Title` or its
+`UpdatedAt` updated). After such an edit, call the new `RefreshAsync()` on the list (through `@ref`), which sorts, groups
+and draws the conversations again. Handing in a new collection (`_conversations = [.. _conversations]`) works as well.
 
 ### `BitMarkdownViewer` draws its document again only when what it draws from changes ([#15525](https://github.com/bitfoundation/bitplatform/issues/15525))
 

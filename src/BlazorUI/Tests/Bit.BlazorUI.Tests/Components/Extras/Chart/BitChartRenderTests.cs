@@ -101,6 +101,32 @@ public class BitChartRenderTests : BunitTestContext
     }
 
     [TestMethod]
+    [DataRow("Type")]
+    [DataRow("Options")]
+    [DataRow("Data")]
+    public void APartReplacedOnTheSameConfigShouldShowOnTheNextParentRender(string part)
+    {
+        static BitChartData Data(params double[] values) => new()
+        {
+            Labels = { "Jan", "Feb", "Mar" },
+            Datasets = { new BitChartDataset { Label = "Alpha", Data = [.. values.Select(v => (double?)v)] } }
+        };
+        var config = new BitChartConfig(BitChartType.Bar, Data(1, 2, 3));
+        var component = RenderComponent<BitChart>(p => p.Add(c => c.Config, config));
+        var before = component.Find("svg.bit-cht-svg").InnerHtml;
+
+        switch (part)
+        {
+            case "Type": config.Type = BitChartType.Line; break;
+            case "Options": config.Options = new BitChartOptions { IndexAxis = BitChartIndexAxis.Y }; break;
+            case "Data": config.Data = Data(3, 1, 2); break;
+        }
+        component.Render(p => p.Add(c => c.Config, config));
+
+        Assert.AreNotEqual(before, component.Find("svg.bit-cht-svg").InnerHtml);
+    }
+
+    [TestMethod]
     public void AValueChangedInPlaceShouldShowOnceRefreshIsCalled()
     {
         var data = TwoSeries();

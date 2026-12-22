@@ -39,8 +39,14 @@ public partial class _BitChoiceGroupItem<[DynamicallyAccessedMembers(Dynamically
             return true;
         }
 
-        // A template may read anything of the page.
-        if (ChoiceGroup.HasItemTemplates || ChoiceGroup.GetTemplate(Item) is not null) return true;
+        // A template may read anything of the page. What was drawn before it is forgotten, so the item draws again once the
+        // template is taken away.
+        if (ChoiceGroup.HasItemTemplates || ChoiceGroup.GetTemplate(Item) is not null)
+        {
+            _drawn = default;
+
+            return true;
+        }
 
         var drawn = new Drawn(ChoiceGroup.ItemsRenderVersion, Item, Index, ChoiceGroup.GetIsCheckedItem(Item), ChoiceGroup.GetIsItemDisabled(Item),
                               ChoiceGroup.IsInputTarget(Item), ChoiceGroup.GetId(Item), ChoiceGroup.GetValue(Item), ChoiceGroup.GetText(Item),

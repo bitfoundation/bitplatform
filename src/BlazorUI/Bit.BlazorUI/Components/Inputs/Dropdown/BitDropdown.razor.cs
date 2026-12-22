@@ -4496,11 +4496,13 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         var passed = _parametersPassed;
         _parametersPassed = false;
 
+        var hasTemplates = ItemTemplate is not null || HeaderTemplate is not null;
+
         var inputs = new ItemsRenderInputs(_itemsInputs, _optionsVersion, _selectionVersion, SearchText, GetCommitTarget(), CurrentValue,
                                            Values, CountOf(Values), MultiSelect, HighlightSearch, MaxSelectedItems, Disabled, ReadOnly,
-                                           ItemParts.From(Classes), ItemParts.From(Styles));
+                                           hasTemplates, ItemParts.From(Classes), ItemParts.From(Styles));
 
-        if (inputs == _itemsRenderInputs && (passed is false || (ItemTemplate is null && HeaderTemplate is null))) return;
+        if (inputs == _itemsRenderInputs && (passed is false || hasTemplates is false)) return;
 
         _itemsRenderInputs = inputs;
         _itemsRenderVersion++;
@@ -4523,11 +4525,12 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
                                                bool HideSelectedItems, object? ValueComparer, bool SearchIgnoreDiacritics,
                                                BitDropdownSearchMode SearchMode, int MinSearchLength, bool Combo, bool Dynamic);
 
-    // Everything the items draw from (UpdateItemsRenderVersion).
+    // Everything the items draw from (UpdateItemsRenderVersion). Of the templates it is whether there is one, so that the last
+    // one taken away is not left drawn.
     private readonly record struct ItemsRenderInputs(ItemsInputs Items, int OptionsVersion, int SelectionVersion, string? SearchText,
                                                      TItem? CommitTarget, TValue? Value, object? Values, int ValuesCount, bool MultiSelect,
                                                      bool HighlightSearch, int? MaxSelectedItems, bool Disabled, bool ReadOnly,
-                                                     ItemParts Classes, ItemParts Styles);
+                                                     bool HasTemplates, ItemParts Classes, ItemParts Styles);
 
     // The class or style parts an item renders with, by value.
     private readonly record struct ItemParts(string? ItemWrapper, string? ItemButton, string? ItemCheckBox, string? ItemCheckIcon, string? ItemDivider,

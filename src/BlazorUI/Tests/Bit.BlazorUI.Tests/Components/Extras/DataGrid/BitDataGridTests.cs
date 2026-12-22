@@ -2675,6 +2675,38 @@ public class BitDataGridTests : BunitTestContext
     }
 
     [TestMethod]
+    [DataRow("RowClass")]
+    [DataRow("RowStyle")]
+    [DataRow("IsRowSelectionDisabled")]
+    public void ASelectorTakenAwayLeavesNothingOfItselfOnTheRows(string selector)
+    {
+        void Set(ComponentParameterCollectionBuilder<BitDataGrid<TestRow>> parameters, bool on)
+        {
+            switch (selector)
+            {
+                case "RowClass": parameters.Add(p => p.RowClass, on ? _ => "taken-away" : null); break;
+                case "RowStyle": parameters.Add(p => p.RowStyle, on ? _ => "color:red" : null); break;
+                case "IsRowSelectionDisabled": parameters.Add(p => p.IsRowSelectionDisabled, on ? _ => true : null); break;
+            }
+        }
+        var columns = DefaultColumns();
+        var component = RenderGrid(configure: parameters =>
+        {
+            parameters.Add(p => p.ChildContent, columns);
+            parameters.Add(p => p.SelectionMode, BitSelectionMode.Multiple);
+        });
+        string Rows() => string.Join("|", component.FindAll(".bit-dtg-body > .bit-dtg-row").Select(r =>
+            $"{r.ClassName};{r.GetAttribute("style")};{r.QuerySelectorAll("input[disabled], [aria-disabled=true]").Length}"));
+        var plain = Rows();
+
+        component.Render(parameters => Set(parameters, true));
+        Assert.AreNotEqual(plain, Rows());
+
+        component.Render(parameters => Set(parameters, false));
+        Assert.AreEqual(plain, Rows());
+    }
+
+    [TestMethod]
     public void LoadingTemplateReplacesTheBuiltInSpinner()
     {
         var component = RenderGrid(configure: parameters =>

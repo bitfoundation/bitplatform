@@ -253,9 +253,10 @@ public partial class BitChart : BitComponentBase
     {
         var inputs = _inputs;
         inputs.Clear();
-        inputs.Add((Config, (int)Type));
-        inputs.Add((Data, 0));
-        inputs.Add((Options, 0));
+        // The type, the data and the options drawn are the Config's own once there is one, and can be replaced on it.
+        inputs.Add((Config, (int)(Config?.Type ?? Type)));
+        inputs.Add((Config is null ? Data : Config.Data, 0));
+        inputs.Add((Config is null ? Options : Config.Options, 0));
         inputs.Add((Strings, 0));
         if ((Config?.Data ?? Data) is { } data)
         {

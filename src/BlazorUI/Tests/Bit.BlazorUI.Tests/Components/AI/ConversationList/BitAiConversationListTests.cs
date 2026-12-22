@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
@@ -199,6 +200,24 @@ public class BitAiConversationListTests : BitAiTestBase
         component.Render(p => p.Add(c => c.Conversations, conversations).Add(c => c.SelectedId, "new"));
 
         Assert.AreEqual("Newest trip", component.FindAll(".bit-aicvl-ibt")[0].TextContent.Trim());
+    }
+
+    // A conversation replaced in place, the count kept, is the same list to a pass; RefreshAsync is what re-reads it.
+    [TestMethod]
+    public async Task AConversationReplacedInPlaceIsShownAfterRefreshAsync()
+    {
+        var conversations = Conversations().ToList();
+        var component = RenderComponent<BitAiConversationList>(p => p.Add(c => c.Conversations, conversations));
+        string[] Titles() => [.. component.FindAll(".bit-aicvl-ttl").Select(t => t.TextContent)];
+
+        conversations[0] = conversations[0] with { Title = "Renamed trip", UpdatedAt = DateTimeOffset.Now.AddSeconds(1) };
+        component.Render(p => p.Add(c => c.Conversations, conversations));
+        CollectionAssert.AreEqual(new[] { "New trip", "Untitled", "Old trip" }, Titles());
+
+        await component.Instance.RefreshAsync();
+
+        CollectionAssert.AreEqual(new[] { "Renamed trip", "New trip", "Untitled" }, Titles());
+        Assert.HasCount(1, component.FindAll(".bit-aicvl-grp"));
     }
 
     // What the groups are built from besides the list - the zone the days are counted in, the string table - builds them

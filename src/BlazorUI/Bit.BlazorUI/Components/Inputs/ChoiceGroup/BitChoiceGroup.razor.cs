@@ -908,19 +908,23 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
     // which are not compared at all. What an item draws of its own it compares itself (_BitChoiceGroupItem.ShouldRender).
     private void UpdateItemsRenderVersion()
     {
-        var inputs = new ItemsRenderInputs(Name, IsRequired, ReadOnly, IsSelectionLocked, Inline, NoCircle, AutoFocus, AutoReorderOptions,
-                                           OnFocus.HasDelegate, OnBlur.HasDelegate, GetInputAriaInvalid(), ItemParts.From(Classes), ItemParts.From(Styles));
+        var hasInputAttributes = InputHtmlAttributes is { Count: > 0 };
 
-        if (inputs == _itemsRenderInputs && InputHtmlAttributes is null or { Count: 0 }) return;
+        var inputs = new ItemsRenderInputs(Name, IsRequired, ReadOnly, IsSelectionLocked, Inline, NoCircle, AutoFocus, AutoReorderOptions,
+                                           OnFocus.HasDelegate, OnBlur.HasDelegate, GetInputAriaInvalid(), hasInputAttributes,
+                                           ItemParts.From(Classes), ItemParts.From(Styles));
+
+        if (inputs == _itemsRenderInputs && hasInputAttributes is false) return;
 
         _itemsRenderInputs = inputs;
         _itemsRenderVersion++;
     }
 
-    // Everything the items draw of the group itself, but the templates (HasItemTemplates).
+    // Everything the items draw of the group itself, but the templates (HasItemTemplates). Of the splatted attributes of the
+    // inputs it is whether there are any, so that the last ones taken away are not left drawn.
     private readonly record struct ItemsRenderInputs(string? Name, bool Required, bool ReadOnly, bool SelectionLocked, bool Inline, bool NoCircle,
                                                      bool AutoFocus, bool AutoReorderOptions, bool HearsFocus, bool HearsBlur, string? AriaInvalid,
-                                                     ItemParts Classes, ItemParts Styles);
+                                                     bool HasInputAttributes, ItemParts Classes, ItemParts Styles);
 
     // The class or style parts an item renders with, by value.
     private readonly record struct ItemParts(string? ItemChecked, string? ItemDisabled, string? ItemContainer,

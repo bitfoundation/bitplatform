@@ -18,7 +18,7 @@ public partial class BitAiConversationListDemo
             Name = "Conversations",
             Type = "IReadOnlyList<BitAiConversationSummary>?",
             DefaultValue = "null",
-            Description = "The conversations to list, in any order: they are sorted by UpdatedAt, newest first, and grouped into today, yesterday, the previous seven days, the previous thirty days, then by month - counted in the TimeZone, else in the TimeZone of the BitAiUiOptions in force, else in the browser's zone.",
+            Description = "The conversations to list, in any order: they are sorted by UpdatedAt, newest first, and grouped into today, yesterday, the previous seven days, the previous thirty days, then by month - counted in the TimeZone, else in the TimeZone of the BitAiUiOptions in force, else in the browser's zone. Another collection, or a different number of conversations in the same one, is noticed on its own; one replaced in place shows after RefreshAsync.",
             LinkType = LinkType.Link,
             Href = "#conversation-summary",
         },
@@ -83,6 +83,16 @@ public partial class BitAiConversationListDemo
             Type = "TimeZoneInfo?",
             DefaultValue = "null",
             Description = "The time zone the conversations are grouped by day in - what counts as today, yesterday, the previous seven and thirty days, and the month of an older one. While it is null, the TimeZone of the BitAiUiOptions in force, else the browser's: under Blazor Server the list is drawn in the zone of the server until the browser has said which zone it runs in.",
+        },
+    ];
+
+    private readonly List<ComponentParameter> componentPublicMembers =
+    [
+        new()
+        {
+            Name = "RefreshAsync",
+            Type = "Task RefreshAsync()",
+            Description = "Re-reads the Conversations, sorts and groups them again, and draws the list. The list notices on its own another collection, or a different number of conversations in the same one, but not a conversation replaced in a collection that kept its count (its title or its time updated) - call it after such an edit.",
         },
     ];
 

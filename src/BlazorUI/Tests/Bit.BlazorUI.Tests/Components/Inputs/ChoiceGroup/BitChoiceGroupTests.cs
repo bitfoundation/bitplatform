@@ -801,6 +801,39 @@ public class BitChoiceGroupTests : BunitTestContext
         Assert.IsTrue(component.FindAll(".bit-chg-icn input").All(i => i.GetAttribute("data-test") == "radio"));
     }
 
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void BitChoiceGroupShouldTakeTheInputHtmlAttributesOffTheInputsWithTheParameter(bool emptied)
+    {
+        var items = GetChoiceGroupItems();
+        var component = RenderComponent<BitChoiceGroup<BitChoiceGroupItem<string>, string>>(parameters =>
+        {
+            parameters.Add(p => p.Items, items);
+            parameters.Add(p => p.InputHtmlAttributes, new Dictionary<string, object> { ["data-test"] = "radio" });
+        });
+
+        component.Render(parameters => parameters.Add(p => p.InputHtmlAttributes, emptied ? new Dictionary<string, object>() : null));
+
+        Assert.IsTrue(component.FindAll(".bit-chg-icn input").All(i => i.HasAttribute("data-test") is false));
+    }
+
+    [TestMethod]
+    public void BitChoiceGroupShouldDrawItsItemsAgainOnceATemplateIsTakenAway()
+    {
+        RenderFragment<BitChoiceGroupItem<string>> template = item => builder => builder.AddMarkupContent(0, "<span class='passing-template'></span>");
+        var items = GetChoiceGroupItems();
+
+        // Drawn without the template first: what they draw after it is just what they drew before it.
+        var component = RenderComponent<BitChoiceGroup<BitChoiceGroupItem<string>, string>>(parameters => parameters.Add(p => p.Items, items));
+
+        component.Render(parameters => parameters.Add(p => p.ItemTemplate, template));
+        Assert.AreNotEqual(0, component.FindAll(".passing-template").Count);
+
+        component.Render(parameters => parameters.Add(p => p.ItemTemplate, (RenderFragment<BitChoiceGroupItem<string>>?)null));
+        Assert.AreEqual(0, component.FindAll(".passing-template").Count);
+    }
+
     /// <summary>
     /// A disabled group runs none of the page's activation handlers: the ones splatted onto it for a click are left
     /// off its root while it is disabled, and put back once it is enabled; a hover handler stays either way.

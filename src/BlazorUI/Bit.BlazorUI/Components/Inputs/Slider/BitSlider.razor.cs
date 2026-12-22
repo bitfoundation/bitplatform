@@ -737,6 +737,13 @@ public partial class BitSlider : BitInputBase<double>
             _markStyles = null;
             _valueChars = null;
         }
+        else if (GetValueText is not null)
+        {
+            // The texts it writes may read anything of the page, and it equals the one before whenever its method and target
+            // do, whatever it reads: the labels are written and measured again with every pass. Where the marks sit is not.
+            _marks = null;
+            _valueChars = null;
+        }
 
         if (Ranged)
         {

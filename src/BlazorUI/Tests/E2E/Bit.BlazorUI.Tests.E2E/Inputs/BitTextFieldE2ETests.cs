@@ -1769,6 +1769,32 @@ public class BitTextFieldE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task GhostText_IsNotPutBackOverATextItWasNotMadeFor()
+    {
+        await OpenAsync(Url);
+
+        var overlay = Page.Locator("#tf-ghost .bit-tfl-gho");
+        await Input("tf-ghost").PressSequentiallyAsync("app");
+        await Expect(overlay).ToHaveTextAsync("apple");
+
+        // A whole key press in one go, which is over before a server can have answered it.
+        var shown = await Page.EvaluateAsync<string>(@"() => {
+            const input = document.querySelector('#tf-ghost .bit-tfl-inp');
+            const overlay = document.querySelector('#tf-ghost .bit-tfl-gho');
+            input.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', bubbles: true }));
+            input.value = 'appl';
+            input.dispatchEvent(new InputEvent('input', { data: 'l', bubbles: true }));
+            input.dispatchEvent(new KeyboardEvent('keyup', { key: 'l', bubbles: true }));
+            return overlay.textContent;
+        }");
+        Assert.AreNotEqual("applle", shown);
+
+        // The answer brings the suggestion for the new text.
+        await Expect(overlay).ToHaveTextAsync("apple");
+        await Expect(Text("ghost-value")).ToHaveTextAsync("[appl]");
+    }
+
+    [TestMethod]
     public async Task GhostText_AClickAtTheEndAccepts_AndANonImmediateFieldStillCommits()
     {
         await OpenAsync(Url);

@@ -2834,6 +2834,22 @@ public class BitNavTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitNavShouldDrawItsItemsAgainOnceATemplateIsTakenAway()
+    {
+        // Drawn without the template first: what they draw after it is just what they drew before it.
+        var component = RenderNav(BasicItems());
+        var texts = component.FindAll(".bit-nav-itx").Select(t => t.TextContent.Trim()).ToArray();
+
+        component.Render(p =>
+            p.Add(c => c.ItemTemplate, (BitNavItem item) => builder => builder.AddMarkupContent(0, "<span class='passing-template'></span>")));
+        Assert.AreEqual(3, component.FindAll(".passing-template").Count);
+
+        component.Render(p => p.Add(c => c.ItemTemplate, (RenderFragment<BitNavItem>?)null));
+        Assert.AreEqual(0, component.FindAll(".passing-template").Count);
+        CollectionAssert.AreEqual(texts, component.FindAll(".bit-nav-itx").Select(t => t.TextContent.Trim()).ToArray());
+    }
+
+    [TestMethod]
     public void BitNavShouldReplaceTheItemWithTheItemTemplateInTheReplaceMode()
     {
         var component = RenderNav(BasicItems(), p =>

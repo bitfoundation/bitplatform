@@ -1292,6 +1292,52 @@ public partial class BitCarouselTests : BunitTestContext
         component.WaitForAssertion(() => Assert.AreEqual(1, carousel.CurrentPage));
     }
 
+    // In a browser on WebAssembly the layout is read by a synchronous call, as every call of this test context is, so
+    // nothing but the wait for the render lets the incoming slide be drawn where it starts from.
+    [TestMethod]
+    public void BitCarouselShouldDrawTheIncomingSlideOutsideTheViewBeforeItMoves()
+    {
+        var component = RenderComponent<BitCarouselTest>(parameters =>
+        {
+            parameters.Add(p => p.ItemsCount, 4);
+            parameters.Add(p => p.InfiniteScrolling, true);
+        });
+        component.WaitForAssertion(() => Assert.AreEqual(4, component.FindAll(".bit-csl-dot").Count));
+
+        var last = component.FindComponents<BitCarouselItem>()[^1];
+        var styles = new List<string>();
+        last.OnMarkupUpdated += (_, _) => styles.Add(last.Find(".bit-crsi").GetAttribute("style") ?? string.Empty);
+
+        // The slide before the first one of an endless carousel is its last one, which sits at the far end until then.
+        component.Find(".bit-csl-pbt").Click();
+        component.WaitForAssertion(() => Assert.AreEqual(3, component.Instance.Carousel.CurrentPage));
+
+        Assert.IsTrue(styles.Count >= 2, string.Join(" | ", styles));
+        StringAssert.Contains(styles[0], "-100%");
+        Assert.IsFalse(styles[0].Contains("transition"), styles[0]);
+        StringAssert.Contains(styles[^1], "transition");
+    }
+
+    [TestMethod]
+    public async Task BitCarouselShouldEndAMoveItIsDisposedInTheMiddleOf()
+    {
+        var component = RenderComponent<BitCarouselTest>();
+        component.WaitForAssertion(() => Assert.AreEqual(3, component.FindAll(".bit-csl-dot").Count));
+        var carousel = component.Instance.Carousel;
+        HoldBoundingClientRect();
+
+        // The first move takes the render it waits for; the disposal is asked for ahead of that render.
+        Task move = Task.CompletedTask;
+        await component.InvokeAsync(async () =>
+        {
+            move = carousel.GoNext();
+            await carousel.DisposeAsync();
+        });
+
+        Assert.AreEqual(0, carousel.CurrentPage);
+        Assert.IsFalse(move.IsFaulted);
+    }
+
     // Leaves the measurements asked for from now on unanswered until the returned action is called. The rect the script
     // answers with is internal, so its handler is made through reflection.
     private Action HoldBoundingClientRect()

@@ -149,6 +149,32 @@ public class BitDropdownItemGateTests : BunitTestContext
     }
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void ATemplateTakenAwayLeavesNothingOfItselfOnTheItems(bool header)
+    {
+        List<BitDropdownItem<string>> items = [new() { Text = "Group", ItemType = BitDropdownItemType.Header }, .. MakeItems(2)];
+        var page = new TemplatePage();
+        var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(p =>
+        {
+            p.Add(x => x.IsOpen, true);
+            p.Add(x => x.Items, items);
+            if (header) p.Add(x => x.HeaderTemplate, page.Template);
+            else p.Add(x => x.ItemTemplate, page.Template);
+        });
+        Assert.AreNotEqual(0, component.FindAll(".page-template").Count);
+
+        component.Render(p =>
+        {
+            if (header) p.Add(x => x.HeaderTemplate, (RenderFragment<BitDropdownItem<string>>?)null);
+            else p.Add(x => x.ItemTemplate, (RenderFragment<BitDropdownItem<string>>?)null);
+        });
+
+        Assert.AreEqual(0, component.FindAll(".page-template").Count);
+        CollectionAssert.AreEqual(new[] { "Item 1", "Item 2" }, Texts(component));
+    }
+
+    [TestMethod]
     public void AParentPassThatChangesNothingRendersNoItem()
     {
         var items = MakeItems(5);

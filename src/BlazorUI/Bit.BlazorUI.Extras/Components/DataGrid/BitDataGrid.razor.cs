@@ -1032,7 +1032,7 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
             SelectionMode, RowReorderEnabled, IsTreeMode, ShowDetailToggle, ExpandDetailOnRowClick, ShowRowNumbers, ShowCellTooltips,
             WrapCellText, Virtualize, RowHeight, OnCellClick.HasDelegate, OnCellDoubleClick.HasDelegate, OnCellContextMenu.HasDelegate,
             _editItem, _editVersion, _editColumnId, SelectStickyStyle, DetailStickyStyle, ReorderStickyStyle, CultureInfo.CurrentCulture,
-            CultureInfo.CurrentUICulture);
+            CultureInfo.CurrentUICulture, readsPage);
 
         if (inputs == _rowsRenderInputs && (passed is false || readsPage is false)) return;
 
@@ -1056,14 +1056,16 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
     internal int FocusRequestFor(TItem item) => _focusPending && _focusedRow is not null && KeyEquals(_focusedRow, item) ? _focusRequest : 0;
 
     // Everything of the grid the rows and cells read (UpdateRowsRenderVersion). References are compared as references. The cultures
-    // are among them: the cells write their values, and an enum its display name, in the culture of the moment.
+    // are among them: the cells write their values, and an enum its display name, in the culture of the moment. So is whether
+    // a template or a selector draws part of the rows, so that the last one taken away is not left drawn.
     private readonly record struct RowsRenderInputs(
         int DataVersion, object View, int ViewCount, object PageItems, int PageCount, object? PendingNew, object Columns, object Slots,
         int ColumnsVersion, string Frozen, bool Disabled, object? Strings, RowParts Classes, RowParts Styles, string CellRole,
         bool CellNavigation, bool Editable, BitDataGridEditMode EditMode, BitSelectionMode SelectionMode, bool Reorder, bool Tree,
         bool DetailToggle, bool ExpandOnClick, bool RowNumbers, bool Tooltips, bool Wrap, bool Virtualize, float RowHeight,
         bool OnCellClick, bool OnCellDoubleClick, bool OnCellContextMenu, object? EditItem, int EditVersion, string? EditColumn,
-        string SelectSticky, string DetailSticky, string ReorderSticky, CultureInfo Culture, CultureInfo UICulture);
+        string SelectSticky, string DetailSticky, string ReorderSticky, CultureInfo Culture, CultureInfo UICulture,
+        bool ReadsPage);
 
     // The class or style parts a row or a cell renders with, by value: the parts object can be changed in place.
     private readonly record struct RowParts(string? Row, string? SelectedRow, string? Cell, string? DetailRow)

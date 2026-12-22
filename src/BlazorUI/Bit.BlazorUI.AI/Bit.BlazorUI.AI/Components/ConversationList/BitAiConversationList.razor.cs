@@ -19,10 +19,12 @@ public partial class BitAiConversationList : BitAiComponentBase
     private TimeZoneInfo? _browserTimeZone;
     private bool _browserTimeZoneAsked;
     // The groups as drawn, each conversation a row with its own handlers, and what they were built from (see Groups):
-    // built again only for another list (or the same one with another count), zone, day, string table or id.
+    // built again only for another list (or the same one with another count, or refreshed), zone, day, string table or id.
     private Group[] _groups = [];
     private GroupsKey? _groupsFrom;
     private int _rowCount;
+    // Moved by RefreshAsync, which is what tells of a conversation replaced in a list that kept its count.
+    private int _conversationsVersion;
     // How many pages of PageSize conversations the user has asked to see, and the conversation the focus goes to once the
     // last page asked for is drawn: the first one of it, since the button pressed for it may go away.
     private int _pages = 1;
@@ -58,7 +60,8 @@ public partial class BitAiConversationList : BitAiComponentBase
     [Parameter, ResetClassBuilder] public BitAiConversationListClassStyles? Classes { get; set; }
 
     /// <summary>
-    /// The conversations to list.
+    /// The conversations to list. The list notices another collection, or another number of conversations in the same one,
+    /// on its own; a conversation replaced in place (a title or a time updated) shows after <see cref="RefreshAsync"/>.
     /// </summary>
     [Parameter] public IReadOnlyList<BitAiConversationSummary>? Conversations { get; set; }
 
@@ -111,6 +114,20 @@ public partial class BitAiConversationList : BitAiComponentBase
 
 
 
+    /// <summary>
+    /// Re-reads the <see cref="Conversations"/>, sorts and groups them again, and draws the list. The list notices on its
+    /// own another collection, or a different number of conversations in the same one, but not a conversation replaced in a
+    /// collection that kept its count (its title or its time updated), which this makes it pick up.
+    /// </summary>
+    public Task RefreshAsync() => InvokeAsync(() =>
+    {
+        _conversationsVersion++;
+
+        StateHasChanged();
+    });
+
+
+
     protected override string RootElementClass => "bit-aicvl";
 
     protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
@@ -156,7 +173,7 @@ public partial class BitAiConversationList : BitAiComponentBase
     {
         var zone = Zone();
 
-        return new(Conversations, Conversations?.Count ?? 0, SelectedId, ShowNewButton, OnDelete.HasDelegate, PageSize,
+        return new(Conversations, Conversations?.Count ?? 0, _conversationsVersion, SelectedId, ShowNewButton, OnDelete.HasDelegate, PageSize,
                    zone, Local(DateTimeOffset.UtcNow, zone).Date, Classes, Styles, CascadingParameters);
     }
 
@@ -171,8 +188,8 @@ public partial class BitAiConversationList : BitAiComponentBase
 
     // The references are compared as references, the zone too; the parameters of the base and the
     // options, the string table with them, are BitAiComponentBase's (DrawnBaseChanged).
-    private readonly record struct RenderInputs(object? Conversations, int Count, string? SelectedId, bool ShowNewButton, bool OnDelete,
-                                                int? PageSize, object? Zone, DateTime Today, object? Classes, object? Styles, object? CascadingParameters);
+    private readonly record struct RenderInputs(object? Conversations, int Count, int Version, string? SelectedId, bool ShowNewButton,
+                                                bool OnDelete, int? PageSize, object? Zone, DateTime Today, object? Classes, object? Styles, object? CascadingParameters);
 
 
 
@@ -239,7 +256,7 @@ public partial class BitAiConversationList : BitAiComponentBase
     {
         var zone = Zone();
         var today = Local(DateTimeOffset.UtcNow, zone).Date;
-        var key = new GroupsKey(Conversations, Conversations?.Count ?? 0, zone, today, Strings, _Id);
+        var key = new GroupsKey(Conversations, Conversations?.Count ?? 0, _conversationsVersion, zone, today, Strings, _Id);
 
         if (key == _groupsFrom) return _groups;
 
@@ -295,7 +312,7 @@ public partial class BitAiConversationList : BitAiComponentBase
     // the diff finds them unchanged from one render to the next.
     private sealed record Row(BitAiConversationSummary Summary, int Position, string Title, string DeleteLabel, Func<Task> Select, Func<Task> Delete);
 
-    private readonly record struct GroupsKey(object? Conversations, int Count, object? Zone, DateTime Today, object Strings, string Id);
+    private readonly record struct GroupsKey(object? Conversations, int Count, int Version, object? Zone, DateTime Today, object Strings, string Id);
 
     // How many of the conversations are drawn (Groups first): every one, unless PageSize pages the list; then the pages
     // the user asked for, and as many as it takes to draw the open conversation.

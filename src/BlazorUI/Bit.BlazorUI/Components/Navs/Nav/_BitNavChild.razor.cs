@@ -93,8 +93,15 @@ public partial class _BitNavChild<[DynamicallyAccessedMembers(DynamicallyAccesse
             return true;
         }
 
-        // A template may read anything of the page, and so may the options nested in this one.
-        if (ChildrenFragment is not null || Nav.HasItemTemplates || Nav.GetTemplate(Item) is not null || Nav.GetSuffixTemplate(Item) is not null) return true;
+        // A template may read anything of the page, and so may the options nested in this one. What was drawn before it is
+        // forgotten, so the item draws again once the template is taken away.
+        if (ChildrenFragment is not null || Nav.HasItemTemplates || Nav.GetTemplate(Item) is not null || Nav.GetSuffixTemplate(Item) is not null)
+        {
+            _drawn = default;
+            _drawnChildItems = null;
+
+            return true;
+        }
 
         var childItems = Nav.GetChildItems(Item);
         var isExpanded = Nav.IsItemOpen(Item);

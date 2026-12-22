@@ -45,10 +45,16 @@ public partial class _BitTimelineItem<[DynamicallyAccessedMembers(DynamicallyAcc
             return true;
         }
 
-        // A template may read anything of the page.
-        if ((Timeline.GetTemplate(Item) ?? Timeline.ItemTemplate) is not null) return true;
-        if ((Timeline.GetDotTemplate(Item) ?? Timeline.DotTemplate) is not null) return true;
-        if (Timeline.GetPrimaryContent(Item) is not null || Timeline.GetSecondaryContent(Item) is not null) return true;
+        // A template may read anything of the page. What was drawn before it is forgotten, so the item draws again once the
+        // template is taken away.
+        if ((Timeline.GetTemplate(Item) ?? Timeline.ItemTemplate) is not null ||
+            (Timeline.GetDotTemplate(Item) ?? Timeline.DotTemplate) is not null ||
+            Timeline.GetPrimaryContent(Item) is not null || Timeline.GetSecondaryContent(Item) is not null)
+        {
+            _drawn = default;
+
+            return true;
+        }
 
         var drawn = new Drawn(Timeline.ItemsRenderVersion, Item, Timeline.Disabled || Timeline.GetIsDisabled(Item), Timeline.IsItemInteractive(Item),
                               Timeline.GetHideDot(Item), Timeline.GetReversed(Item), BitIconInfo.From(Timeline.GetIcon(Item), Timeline.GetIconName(Item)),
