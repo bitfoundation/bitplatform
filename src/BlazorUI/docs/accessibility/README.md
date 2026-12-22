@@ -16,7 +16,7 @@ Nothing here claims WCAG conformance. A record says what was checked, on what, b
   combobox (`BitDropdown`, `BitSearchBox`), tabs (`BitPivot`), the disclosure navigation of `BitNav`, dialogs
   (`BitDialog`, `BitModal`, `BitPanel`, `BitCallout`), the editors (`BitRichTextEditor`, `BitMarkdownEditor`) and
   `BitPdfViewer`.
-- **Always** before a component is marked remediated in the accessibility work (W2 of the improvement plan).
+- **Always** before a component is marked remediated.
 - **Recommended** for any other change a user of AT would notice: a new accessible name, a new live-region
   announcement, a different focus target.
 - **Not needed** for a change with no rendered effect and no effect on the accessibility tree (refactoring, a test, a
