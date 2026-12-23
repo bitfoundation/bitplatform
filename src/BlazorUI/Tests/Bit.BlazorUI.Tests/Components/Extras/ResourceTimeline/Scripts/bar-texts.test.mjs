@@ -520,9 +520,10 @@ for (const sticky of [false, true]) {
         let height = 0;
         for (const pixelsPerHour of [20, 10, 4, 1]) {
             zoomTo(engine, pixelsPerHour);
-            // Away from the edges of the view, where a text may be clipped.
-            const bars = engine.buildScene().bars.filter(b => b.x > 250 && b.x + b.width < 1100);
-            if (pixelsPerHour > 1) assert.ok(bars.length > 5);
+            // Away from the edges of the view, where a text may be clipped - unless the whole two days are.
+            const all = engine.buildScene().bars;
+            const bars = pixelsPerHour > 4 ? all.filter(b => b.x > 250 && b.x + b.width < 1100) : all;
+            assert.ok(bars.length > 5);
             assert.ok(bars.every(b => b.labels.length === 8));
             assert.equal(collisions(engine, bars), 0, `${pixelsPerHour}px per hour`);
             assert.ok(engine._rowHeight(0) > height, 'the row grows as the zoom drops');

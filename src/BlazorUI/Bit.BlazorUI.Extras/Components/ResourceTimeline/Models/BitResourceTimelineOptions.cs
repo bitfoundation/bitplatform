@@ -86,9 +86,11 @@ public class BitResourceTimelineOptions
     /// also covers the vertical room each bar's labels and icons need, so their
     /// text stays readable instead of being drawn over the neighbouring bar -
     /// <see cref="BarMargin"/> on its own only keeps the bars themselves apart.
-    /// Rows grow to fit. The reserved room does not depend on the zoom level, so
-    /// rows do not reflow while zooming. Set to <c>false</c> for the tighter
-    /// stack of undecorated bars.
+    /// Rows grow to fit. The room between two lanes does not depend on the zoom
+    /// level, though the number of lanes does while
+    /// <see cref="StackOnLabelCollision"/> is on: rows then reflow while zooming,
+    /// most of all with <see cref="AlwaysShowBarTexts"/>. Set to <c>false</c> for
+    /// the tighter stack of undecorated bars.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? StackLabelClearance { get; set; }
@@ -186,8 +188,8 @@ public class BitResourceTimelineOptions
     /// </para>
     /// <para>
     /// Only the texts are forced: the icons of a bar narrower than <see cref="MinBarWidthForLabels"/> are still left
-    /// out, and an icon that leaves a section's text no room gives way to it. With
-    /// <see cref="CollapseMatchingEdgeLabels"/>, a merged label is still drawn once. Defaults to <c>false</c>.
+    /// out, and an icon that leaves a section's text no room, or that would cover one that is cut off, gives way to it.
+    /// With <see cref="CollapseMatchingEdgeLabels"/>, a merged label is still drawn once. Defaults to <c>false</c>.
     /// </para>
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -347,7 +349,8 @@ public class BitResourceTimelineOptions
     /// Maximum stacking lanes per overlapping cluster. Left unset (or <c>0</c>)
     /// it is unlimited; once a maximum was applied, <c>0</c> lifts it again
     /// (<c>null</c> keeps the maximum in force). Extra bars are hidden and a <c>+N</c>
-    /// label is drawn at the cluster's trailing edge; clicking it selects them,
+    /// label is drawn at the cluster's trailing edge, or at the end of the view
+    /// while that edge is past it; clicking it selects them,
     /// and hovering it lists what is hidden (requires
     /// <see cref="ShowTooltips"/>). Row height is capped at the max-lane stack.
     /// </summary>

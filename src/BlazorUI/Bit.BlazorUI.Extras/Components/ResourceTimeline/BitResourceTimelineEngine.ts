@@ -34,6 +34,10 @@
     // where an unbounded cache would grow without limit.
     const MAX_IMAGE_CACHE = 256;
 
+    // Room, in pixels, a resource's name takes from the height of its row while it
+    // is held in view (see _buildResourceAxisScene).
+    const ROW_NAME_HEIGHT = 20;
+
     // Pixels two texts of a bar may overlap by before they count as colliding, for
     // the rounding between times and pixels.
     const TEXT_TOLERANCE = 0.5;
@@ -296,6 +300,18 @@
         return Math.max(0, metrics.lineHeight - metrics.fontSize);
     }
 
+    // A right-to-left letter (Hebrew, Arabic and the scripts around them) ahead of
+    // any other letter or digit, and all that follows it up to the first
+    // left-to-right letter.
+    const RTL_OPENING = /^[^\p{L}\p{N}]*[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF](?:[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]|[^\p{L}])*/u;
+
+    // The part a text opens with that reads right to left: drawn as one block,
+    // which begins at its right end. Empty for a text that opens left to right.
+    function rtlOpening(text: string): string {
+        const match = RTL_OPENING.exec(text);
+        return match === null ? '' : match[0].replace(/[^\p{L}\p{N}]+$/u, '');
+    }
+
     // Whether a bar has any text to draw around it.
     function hasBarTexts(alloc: ResourceTimelineAllocation): boolean {
         return barTextLabel(alloc) !== '';
@@ -384,16 +400,26 @@
         // and their facing labels match). Independent of the zoom, so a zoom only
         // has to redo the rows that have one (see _syncLanesToScale).
         edgePairs?: boolean;
+        // Upper bound, in pixels, on how far the texts and icons of any bar of the
+        // row reach past its ends, and the decoration generation it was measured
+        // in (see _rowTextReach).
+        textReach?: number;
+        textReachGen?: number;
     }
 
     /** A run of transitively overlapping bars of a row, stacked in lanes. */
     export interface ResourceTimelineCluster {
+        // Tallest explicit bar height of each lane, 0 for none, and whether a bar
+        // of the lane has the default one (see _laneBarHeight).
         laneHeights: number[];
+        laneDefaults: boolean[];
         laneAbove: number[];
         laneBelow: number[];
         offsets: number[] | null;
         key: number | null;
         overflow: ResourceTimelineAllocation[];
+        // The times between which the drawn bars of the cluster claim their lanes.
+        leadStart: number;
         trailEnd: number;
     }
 
@@ -417,6 +443,9 @@
         // label itself, which collapseMatchingEdgeLabels may draw elsewhere.
         startIcons: number;
         endIcons: number;
+        // Tallest of those icons at each end.
+        startIconHeight: number;
+        endIconHeight: number;
         // Distance from the bar to its lines of top and bottom texts, past the
         // icons drawn above and below it.
         aboveRun: number;
@@ -466,6 +495,16 @@
         bottomEnd: number;
         start: number;
         end: number;
+    }
+
+    /** Where the scene anchors the top and bottom texts of a bar, in pixels from the bar's start. */
+    export interface ResourceTimelineTextAnchors {
+        topStart: number;
+        topCenter: number;
+        topEnd: number;
+        bottomStart: number;
+        bottomCenter: number;
+        bottomEnd: number;
     }
 
     /** The time a bar paints over beyond its own span, in milliseconds. */
@@ -579,6 +618,8 @@
         previewStart: number;
         previewEnd: number;
         previewResourceIndex: number;
+        /** The pointer's height, in content space, once the preview follows it. */
+        pointerY?: number;
         moved: boolean;
         companions?: ResourceTimelineEditCompanion[];
     }
@@ -599,6 +640,8 @@
         scrollY: number;
         rowId: string | null;
         rowOffset: number;
+        /** The row's height when it was captured, 0 without a row. */
+        rowHeight: number;
         leadTime?: number;
     }
 
@@ -786,6 +829,7 @@
         private _lineTextBoxes: number[];
         private _spanScratch: ResourceTimelineSpan;
         private _arrangeScratch: ResourceTimelineTextArrangement | null;
+        private _anchorScratch: ResourceTimelineTextAnchors | null;
         private _centeredSections: ResourceTimelineCenteredSection[];
         private _edgeLabels: WeakMap<ResourceTimelineAllocation, ResourceTimelineEdgeLabels>;
         private _laneScale: number | null;
@@ -819,6 +863,7 @@
         private _scrollScaleX: number;
         private _firstLoadDone: boolean;
         private _pendingScroll: ResourceTimelinePendingScroll | null;
+        private _pendingRowAnchor: ResourceTimelineViewAnchor | null;
         private _streamScroll: ResourceTimelinePendingScroll | null;
         private _measureCtx: CanvasRenderingContext2D;
         private _renderedResolvers: Array<() => void>;
@@ -1287,6 +1332,7 @@
             // Reused by the lane pass so measuring a painted span allocates nothing.
             this._spanScratch = { lead: 0, trail: 0 };
             this._arrangeScratch = null;
+            this._anchorScratch = null;
             this._centeredSections = [];
             // The bars collapseMatchingEdgeLabels draws an edge label of
             // differently, decided per row by the lane pass. Held weakly and off
@@ -1372,6 +1418,9 @@
             // by _relayout, the first point at which the new scale and scroll
             // extent are known (and which defers it while the wrapper has no size).
             this._pendingScroll = null;
+            // The row an options change holds at the top of the view, applied by
+            // the same layout (see _reconfigure).
+            this._pendingRowAnchor = null;
             // The same, held across a streaming load so endData can restore the
             // view again once the bars have settled the row heights.
             this._streamScroll = null;
@@ -1979,6 +2028,7 @@
             // A view queued by the last data load is applied here, where the scale
             // and the scroll extent it needs are finally known, and before the
             // frame below paints - so the timeline never shows the old position.
+            this._applyPendingRowAnchor();
             this._applyPendingScroll();
 
             // Paint in this turn. Canvas resize clears the backing store immediately;
@@ -2158,13 +2208,22 @@
             const heights = cluster.laneHeights;
             const count = heights.length;
             if (count === 0) return 0;
-            if (count === 1) return heights[0] || c.barHeight;
+            if (count === 1) return this._laneBarHeight(cluster, 0);
             let total = 0;
             for (let i = 0; i < count; i++) {
                 if (i > 0) total += c.barMargin + cluster.laneBelow[i - 1] + cluster.laneAbove[i];
-                total += heights[i] || c.barHeight;
+                total += this._laneBarHeight(cluster, i);
             }
             return total;
+        }
+
+        // Height of the tallest bar of a lane, the bars that inherit the default
+        // height included: a lane mixing them with shorter ones is as high as them.
+        private _laneBarHeight(cluster: ResourceTimelineCluster, lane: number): number {
+            const height = cluster.laneHeights[lane];
+            const barHeight = this.config.barHeight;
+            if (!height) return barHeight;
+            return cluster.laneDefaults[lane] && height < barHeight ? barHeight : height;
         }
 
         // Tallest overlapping stack on a resource row (0 when empty).
@@ -2302,10 +2361,13 @@
         // Rebuilds every row's lane records. Needed when what a lane records - its
         // membership or the room it reserves - depends on an option that changed,
         // as opposed to only the pixels those records are laid out into.
-        private _reassignAllLanes(): void {
+        // With `keepLanes`, bars stay on the lanes they are on (see
+        // _assignStackLanes), which only hold at the scale they were assigned for.
+        private _reassignAllLanes(keepLanes = false): void {
+            const keep = keepLanes && this._laneScale === this._pixelsPerMs;
             this._laneScale = this._pixelsPerMs;
             for (const row of this.allocationsByResource.values()) {
-                this._assignStackLanes(row.items, row);
+                this._assignStackLanes(row.items, row, keep);
             }
         }
 
@@ -3535,9 +3597,15 @@
                 seen.add(info.cluster);
                 const extra = info.cluster.overflow;
                 if (!extra || !extra.length) continue;
-                const x = this.getTimeToX(info.cluster.trailEnd);
-                if (x < startX || x > visibleEndX) continue;
-                const w = 22;
+                // Drawn after the last bar of the cluster, or held in at the end of
+                // the view while that is still further on: a zoomed-out row can be
+                // one cluster far wider than the view. Never before the cluster
+                // itself, where it would cover the bars of another one.
+                const w = this._overflowMarkerWidth(extra.length);
+                const endX = this.getTimeToX(info.cluster.trailEnd);
+                if (endX < startX) continue;
+                const x = Math.max(Math.min(endX, visibleEndX - w), startX, this.getTimeToX(info.cluster.leadStart));
+                if (x > visibleEndX) continue;
                 const h = 14;
                 const y = barCenterY - h / 2;
                 scene.overflow.push({ x, y, width: w, height: h, text: '+' + extra.length });
@@ -3549,6 +3617,12 @@
                     bars: extra
                 });
             }
+        }
+
+        // Width of the +N marker of `count` hidden bars: its text, 3px in from
+        // either side, as the renderers draw it.
+        private _overflowMarkerWidth(count: number): number {
+            return Math.max(22, Math.ceil(this._labelWidth('+' + count)) + 6);
         }
 
         // Resource-axis rows (labels/chevrons). Omitted entirely (null) when the
@@ -3567,11 +3641,15 @@
             let count = 0;
             for (let i = visibleStart; i < visibleEnd; i++) {
                 const y = this.getResourceToY(i);
-                if (y < startY || y > visibleEndY) continue;
+                const bottom = y + this._rowHeight(i);
+                if (bottom <= startY || y > visibleEndY) continue;
                 const row = this._rows[i];
                 let node = rows[count];
                 if (node === undefined) node = rows[count] = {};
-                node.midY = y + this._rowHeight(i) / 2;
+                // At the middle of the row, held within the part of it in view as
+                // far as the row allows, so a row higher than the view keeps its name.
+                const half = Math.min(ROW_NAME_HEIGHT, bottom - y) / 2;
+                node.midY = Math.min(Math.max(Math.min((y + bottom) / 2, visibleEndY - half), y + half, startY + half), bottom - half);
                 // Depth reserves room on the left; group rows get a chevron there.
                 node.leftPad = 8 + row.depth * indent;
                 node.name = row.resource.name;
@@ -3613,13 +3691,18 @@
                 // window instead of linearly skipping everything before it. Any
                 // candidate has startTime >= visStart - the row's widest span, so
                 // the scan starts there and breaks once startTime passes the window.
-                const firstIndex = this._firstVisibleAllocationIndex(row, visStart);
+                // The texts and icons of a bar reach past it, so one just out of view
+                // is still drawn while they are in view.
+                const reachMs = this._pixelsPerMs > 0 ? this._rowTextReach(row) / this._pixelsPerMs : 0;
+                const firstIndex = this._firstVisibleAllocationIndex(row, visStart - reachMs);
                 // The last bar of the row whose labels were laid out this frame.
                 let decorated: ResourceTimelineAllocation | null = null;
                 for (let i = firstIndex; i < resourceAllocations.length; i++) {
                     const alloc = resourceAllocations[i];
-                    const laneInfo = this._laneInfo.get(alloc);
-                    if (laneInfo && laneInfo.overflow) continue;
+                    // A bar hidden behind a +N marker is drawn while it has the
+                    // keyboard focus, on the row's center line and without its texts.
+                    const overflowed = this._isOverflow(alloc);
+                    if (overflowed && !this._isFocusedBar(alloc)) continue;
                     // The label the bar before shares with this one, when that bar
                     // drew nothing this frame - culled, scrolled out of view while
                     // the gap between them is not. This bar draws it instead, and
@@ -3641,9 +3724,9 @@
                     // edges. The list is sorted by startTime, so iteration can
                     // stop once even the longest possible start edge could no
                     // longer reach back into view.
-                    if (alloc.startTime - row.maxStartEdgeMs > visEnd && !carriesInView) break;
-                    if (this._effectiveEndTime(alloc) < visStart) continue;
-                    if (this._effectiveStartTime(alloc) > visEnd && !carriesInView) continue;
+                    if (alloc.startTime - row.maxStartEdgeMs - reachMs > visEnd && !carriesInView) break;
+                    if (this._effectiveEndTime(alloc) + reachMs < visStart) continue;
+                    if (this._effectiveStartTime(alloc) - reachMs > visEnd && !carriesInView) continue;
 
                     // Per-bar height (falls back to the configured default),
                     // centered on the row's center line - offset when the bar is
@@ -3662,7 +3745,21 @@
                     const endEdgeMs = alloc.endBar && alloc.endBar.duration > 0 ? alloc.endBar.duration : 0;
                     const drawStartX = startEdgeMs ? this.getTimeToX(alloc.startTime - startEdgeMs) : barX;
                     const drawEndX = endEdgeMs ? this.getTimeToX(alloc.endTime + endEdgeMs) : barEndX;
-                    if (drawEndX < startX || (drawStartX > visibleEndX && !carriesInView)) continue;
+
+                    // Per-bar labels and icons (only when present, to keep the
+                    // common path cheap). Level-of-detail: skip decorations for
+                    // bars too narrow to sit beside without overlapping their
+                    // neighbours, which also avoids a flood of unreadable,
+                    // overlapping text on dense timelines. The width test is the
+                    // one the lane pass makes, not one on the pixels above, so the
+                    // two never disagree at the threshold. alwaysShowBarTexts
+                    // draws the texts of a narrower bar all the same, without its
+                    // icons.
+                    const hasTexts = hasBarTexts(alloc);
+                    const carries = (hasTexts || !!alloc.icons?.length) && this._carriesLabels(alloc, this._pixelsPerMs);
+                    const decorates = !overflowed && (carries || (hasTexts && c.alwaysShowBarTexts));
+                    const reach = decorates && (drawEndX < startX || drawStartX > visibleEndX) ? this._textReach(alloc) : 0;
+                    if (drawEndX + reach < startX || (drawStartX - reach > visibleEndX && !carriesInView)) continue;
 
                     const barWidth = Math.max(c.minBarWidth, barEndX - barX);
                     const isSelected = this.selectedBars.has(alloc.id);
@@ -3709,7 +3806,7 @@
                     // Keyboard focus ring (dashed, distinct from the solid
                     // selection outline), only while the component holds focus so
                     // it never lingers after the user clicks away.
-                    if (this._hasFocus && this._focusAlloc && this._focusAlloc.id === alloc.id) {
+                    if (this._isFocusedBar(alloc)) {
                         const ring = node._focusRing;
                         ring.x = drawStartX - 2;
                         ring.y = barTop - 2;
@@ -3732,22 +3829,13 @@
                         node._labels.push(this._sharedEndLabel(carried, carriedState, stackCenterY));
                     }
 
-                    // Per-bar labels and icons (only when present, to keep the
-                    // common path cheap). Level-of-detail: skip decorations for
-                    // bars too narrow to sit beside without overlapping their
-                    // neighbours, which also avoids a flood of unreadable,
-                    // overlapping text on dense timelines. The width test is the
-                    // one the lane pass makes, not one on the pixels above, so the
-                    // two never disagree at the threshold. alwaysShowBarTexts
-                    // draws the texts of a narrower bar all the same, without its
-                    // icons.
-                    const hasTexts = hasBarTexts(alloc);
-                    if (alloc.icons?.length || hasTexts) {
-                        const carries = this._carriesLabels(alloc, this._pixelsPerMs);
-                        if (carries || (hasTexts && c.alwaysShowBarTexts)) {
-                            this._buildBarDecorations(alloc, node, barX, barEndX, drawStartX, drawEndX, barTop, stackCenterY, barHeight, c, carries);
-                            decorated = alloc;
-                        }
+                    if (decorates) {
+                        // Past the bar as drawn, which minBarWidth may have widened.
+                        const spanEndX = Math.max(drawEndX, barX + barWidth);
+                        this._buildBarDecorations(alloc, node, barX, barEndX, drawStartX, spanEndX, barTop, stackCenterY, barHeight, c, carries);
+                        // Out of view, and so is all that is drawn around it.
+                        if (reach > 0 && !carriesInView && !this._decorationsInView(node, startX, visibleEndX)) continue;
+                        decorated = alloc;
                     }
 
                     scene.bars.push(node);
@@ -3755,6 +3843,55 @@
 
                 this._emitOverflowLabels(scene, resourceAllocations, barCenterY, startX, visibleEndX);
             }
+        }
+
+        // Whether a bar is the one that shows the keyboard focus ring.
+        private _isFocusedBar(alloc: ResourceTimelineAllocation): boolean {
+            return !!this._hasFocus && !!this._focusAlloc && this._focusAlloc.id === alloc.id;
+        }
+
+        // Whether any text or icon of a bar node reaches into [startX, endX].
+        private _decorationsInView(node: any, startX: number, endX: number): boolean {
+            for (const icon of node._icons) {
+                if (icon.x + icon.width >= startX && icon.x <= endX) return true;
+            }
+            for (const label of node._labels) {
+                const width = this._labelWidth(label.text, label.font);
+                const left = label.x - (label.align === 'left' ? 0 : label.align === 'right' ? width : width / 2);
+                if (left + width >= startX && left <= endX) return true;
+            }
+            return false;
+        }
+
+        // Upper bound, in pixels, on how far a bar's texts and icons reach past its
+        // ends, wherever they are set: the widths of all of them side by side.
+        private _textReach(alloc: ResourceTimelineAllocation): number {
+            const { gap, iconSize } = this._labelMetrics();
+            let reach = 0;
+            if (alloc.texts) {
+                for (const position of BAR_TEXT_LABEL_ORDER) {
+                    const t = barText(alloc, position);
+                    if (t !== null) reach += gap + this._textWidth(t) + Math.abs(t.offsetX || 0);
+                }
+            }
+            if (alloc.icons) {
+                for (const icon of alloc.icons) {
+                    if (icon && icon.source && !icon.inside) reach += gap + (icon.size && icon.size > 0 ? icon.size : iconSize);
+                }
+            }
+            return reach;
+        }
+
+        // The widest _textReach of a row, measured once until its lanes are
+        // assigned again or the fonts change.
+        private _rowTextReach(row: ResourceTimelineRowIndex): number {
+            if (row.textReachGen !== this._decorGen) {
+                let reach = 0;
+                for (const alloc of row.items) reach = Math.max(reach, this._textReach(alloc));
+                row.textReach = reach;
+                row.textReachGen = this._decorGen;
+            }
+            return row.textReach!;
         }
 
         // Lays out the optional icons and texts around a single bar.
@@ -3805,10 +3942,7 @@
             // labels once it is. One wider than the bar stays at the center, and
             // does not stop the others from moving. The center icons, drawn on the
             // bar, move on a line of their own (see below).
-            // Under alwaysShowBarTexts, the texts of a bar with too little of it in
-            // view for them side by side stay on the bar instead, where they are
-            // clear of each other, as none of them may be left out.
-            const sticky = c.stickyBarLabels && !(c.alwaysShowBarTexts && this._crowdsVisiblePart(alloc, barX, barEndX));
+            const sticky = c.stickyBarLabels;
             let stickyIcons: any[] | null = null;
 
             // Center-anchored icons are measured in the loop below and placed
@@ -3845,20 +3979,22 @@
 
                     let x, y;
                     if (icon.inside) {
+                        x = pos === 'end' ? insideEndX - gap - w
+                            : pos === 'above' || pos === 'below' ? barCenterX - w / 2
+                            : insideStartX + gap;
+                        // It gives way to a section's text that alwaysShowBarTexts
+                        // draws cut off, which has nowhere else to go.
+                        if (c.alwaysShowBarTexts && this._coversCutOffText(node, x, x + w)) continue;
                         if (pos === 'end') {
-                            x = insideEndX - gap - w;
                             y = barCenterY - h / 2;
                             insideEndX = x;
                         } else if (pos === 'above') {
-                            x = barCenterX - w / 2;
                             y = insideTopY + gap;
                             insideTopY = y + h;
                         } else if (pos === 'below') {
-                            x = barCenterX - w / 2;
                             y = insideBottomY - gap - h;
                             insideBottomY = y;
                         } else { // 'start' (default)
-                            x = insideStartX + gap;
                             y = barCenterY - h / 2;
                             insideStartX = x + w;
                         }
@@ -3896,10 +4032,10 @@
             const topEnd = barText(alloc, 'topEnd');
             const bottomStart = barText(alloc, 'bottomStart');
             const bottomEnd = barText(alloc, 'bottomEnd');
-            const topStartX = topStart !== null ? this._stickyEdge(topStart, barX, barEndX, sticky, false) : 0;
-            const topEndX = topEnd !== null ? this._stickyEdge(topEnd, barX, barEndX, sticky, true) : 0;
-            const bottomStartX = bottomStart !== null ? this._stickyEdge(bottomStart, barX, barEndX, sticky, false) : 0;
-            const bottomEndX = bottomEnd !== null ? this._stickyEdge(bottomEnd, barX, barEndX, sticky, true) : 0;
+            let topStartX = topStart !== null ? this._stickyEdge(topStart, barX, barEndX, sticky, false) : 0;
+            let topEndX = topEnd !== null ? this._stickyEdge(topEnd, barX, barEndX, sticky, true) : 0;
+            let bottomStartX = bottomStart !== null ? this._stickyEdge(bottomStart, barX, barEndX, sticky, false) : 0;
+            let bottomEndX = bottomEnd !== null ? this._stickyEdge(bottomEnd, barX, barEndX, sticky, true) : 0;
 
             // Only what is on the line moves; a label wider than the bar keeps
             // the bar's center (see _stickyCenter).
@@ -3991,9 +4127,32 @@
             const labels = node._labels;
             if (alloc.texts) {
                 const edge = this._edgeLabelState(alloc);
-                const shifts = c.alwaysShowBarTexts
-                    ? this._arrangeTexts(alloc, barEndX - barX, withIcons, edge, barX - spanStartX, spanEndX - barEndX)
-                    : null;
+                let shifts: ResourceTimelineTextArrangement | null = null;
+                if (c.alwaysShowBarTexts) {
+                    const at = this._anchorScratch || (this._anchorScratch = {
+                        topStart: 0, topCenter: 0, topEnd: 0, bottomStart: 0, bottomCenter: 0, bottomEnd: 0
+                    });
+                    at.topStart = topStartX - barX;
+                    at.topCenter = aboveX - barX;
+                    at.topEnd = topEndX - barX;
+                    at.bottomStart = bottomStartX - barX;
+                    at.bottomCenter = belowX - barX;
+                    at.bottomEnd = bottomEndX - barX;
+                    // The texts of a line held in view by stickyBarLabels can end up
+                    // over each other where too little of the bar is in view for
+                    // them. None may be left out, so they go side by side instead.
+                    if (sticky && (barX < c.resourceAxisWidth + gap || barEndX > this._viewportW - gap)) {
+                        this._spreadStickyLine(alloc, at, true, barX, barEndX);
+                        this._spreadStickyLine(alloc, at, false, barX, barEndX);
+                    }
+                    topStartX = barX + at.topStart;
+                    aboveX = barX + at.topCenter;
+                    topEndX = barX + at.topEnd;
+                    bottomStartX = barX + at.bottomStart;
+                    belowX = barX + at.bottomCenter;
+                    bottomEndX = barX + at.bottomEnd;
+                    shifts = this._arrangeTexts(alloc, this._pixelsPerMs, withIcons, edge, at);
+                }
                 this._placeLineTexts(labels, aboveY, 'bottom', topCenter, aboveX, topStart, topStartX, topEnd, topEndX, shifts);
                 this._placeLineTexts(labels, belowY, 'top', bottomCenter, belowX, bottomStart, bottomStartX, bottomEnd, bottomEndX, shifts);
                 // A start text the bar before already draws, or an end text shared
@@ -4045,7 +4204,7 @@
         // drawn before it - on a bar too narrow for all three, the earlier one
         // in the order that names the bar is the one kept. A line of one text is
         // drawn without measuring it, and so is every line under
-        // alwaysShowBarTexts, which spaces them once the row is complete.
+        // alwaysShowBarTexts, which sets them apart instead (see _arrangeTexts).
         private _placeLineTexts(labels: any[], y: number, baseline: 'top' | 'bottom',
             center: ResourceTimelineBarText | null, centerX: number,
             start: ResourceTimelineBarText | null, startX: number,
@@ -4109,30 +4268,66 @@
             return edgeX < viewMin ? Math.min(viewMin, barEndX - width) : edgeX;
         }
 
-        // Whether the part of a bar in view is too narrow for the texts sharing a
-        // line above or below it, held in view side by side by stickyBarLabels.
-        // The centered texts of the two lines move together (see
-        // _buildBarDecorations), so both lines have to fit at once.
-        private _crowdsVisiblePart(alloc: ResourceTimelineAllocation, barX: number, barEndX: number): boolean {
-            const viewLeft = this.config.resourceAxisWidth;
-            const viewRight = this._viewportW;
-            if (barX >= viewLeft && barEndX <= viewRight) return false;
-            const start = this._widerText(alloc, 'topStart', 'bottomStart');
-            const center = this._widerText(alloc, 'topCenter', 'bottomCenter');
-            const end = this._widerText(alloc, 'topEnd', 'bottomEnd');
-            const count = (start > 0 ? 1 : 0) + (center > 0 ? 1 : 0) + (end > 0 ? 1 : 0);
-            if (count < 2) return false;
+        // Sets the texts of the line above (`onTop`) or below a bar side by side
+        // where the anchors stickyBarLabels gave them (`at`, from the bar's start)
+        // would draw one over another: as one run held in view like a centered text
+        // (see _stickyCenter), so it leaves the view with its bar. A run wider than
+        // the bar goes back to the bar's own edges and center, for _arrangeTexts to
+        // set apart.
+        private _spreadStickyLine(alloc: ResourceTimelineAllocation, at: ResourceTimelineTextAnchors, onTop: boolean, barX: number, barEndX: number): void {
+            const startKey = onTop ? 'topStart' : 'bottomStart';
+            const centerKey = onTop ? 'topCenter' : 'bottomCenter';
+            const endKey = onTop ? 'topEnd' : 'bottomEnd';
+            const start = barText(alloc, startKey);
+            const center = barText(alloc, centerKey);
+            const end = barText(alloc, endKey);
+            if (!this._textsMeet(start, at[startKey], 'left', center, at[centerKey], 'center')
+                && !this._textsMeet(center, at[centerKey], 'center', end, at[endKey], 'right')
+                && !this._textsMeet(start, at[startKey], 'left', end, at[endKey], 'right')) return;
+
             const gap = this.config.barLabelGap;
-            const left = Math.max(barX, barX < viewLeft ? viewLeft + gap : viewLeft);
-            const right = Math.min(barEndX, barEndX > viewRight ? viewRight - gap : viewRight);
-            return start + center + end + (count - 1) * gap > right - left;
+            const startWidth = start !== null ? this._textWidth(start) + gap : 0;
+            const centerWidth = center !== null ? this._textWidth(center) + gap : 0;
+            const endWidth = end !== null ? this._textWidth(end) + gap : 0;
+            const width = startWidth + centerWidth + endWidth - gap;
+            const room = barEndX - barX;
+            if (!this._fitsWithin(width, barX, barEndX)) {
+                at[startKey] = 0;
+                at[centerKey] = room / 2;
+                at[endKey] = room;
+                return;
+            }
+            const left = this._stickyCenter((barX + barEndX) / 2, width, barX, barEndX) - width / 2 - barX;
+            at[startKey] = left;
+            at[centerKey] = left + startWidth + (centerWidth - gap) / 2;
+            at[endKey] = left + width;
         }
 
-        // The width of the wider of two texts of a bar, 0 when it has neither.
-        private _widerText(alloc: ResourceTimelineAllocation, a: keyof ResourceTimelineBarTexts, b: keyof ResourceTimelineBarTexts): number {
-            const first = barText(alloc, a);
-            const second = barText(alloc, b);
-            return Math.max(first !== null ? this._textWidth(first) : 0, second !== null ? this._textWidth(second) : 0);
+        // Whether two texts of a line, anchored at `ax` and `bx`, come closer than
+        // the label gap. One moved off the line by its offset is out of the way.
+        private _textsMeet(a: ResourceTimelineBarText | null, ax: number, aAlign: 'left' | 'center' | 'right',
+            b: ResourceTimelineBarText | null, bx: number, bAlign: 'left' | 'center' | 'right'): boolean {
+            if (a === null || b === null) return false;
+            const metrics = this._labelMetrics();
+            const height = Math.max(this._textLineHeight(a, metrics), this._textLineHeight(b, metrics));
+            if (Math.abs((a.offsetY || 0) - (b.offsetY || 0)) >= height) return false;
+            const aLeft = this._textLeft(a, ax, aAlign);
+            const bLeft = this._textLeft(b, bx, bAlign);
+            const clear = metrics.gap - TEXT_TOLERANCE;
+            return aLeft < bLeft + this._textWidth(b) + clear && bLeft < aLeft + this._textWidth(a) + clear;
+        }
+
+        // Whether [left, right] on a bar covers a section's text drawn cut off (see
+        // _buildSectionContent), which stays whatever is in its way.
+        private _coversCutOffText(node: any, left: number, right: number): boolean {
+            for (const label of node._labels) {
+                const clip = label.clip;
+                if (!clip) continue;
+                const start = Math.max(clip.x, label.x);
+                const end = Math.min(clip.x + clip.width, label.x + this._labelWidth(label.text));
+                if (left < end && right > start) return true;
+            }
+            return false;
         }
 
         // Where stickyBarLabels draws content `width` pixels wide that is centered
@@ -4332,7 +4527,7 @@
                 lo = left;
                 hi = right;
             }
-            const cutOff = always && textWidth > hi - lo;
+            const cutOff = always && text !== null && textWidth > hi - lo;
             // Inside the section's border, where it has one with room within it.
             const inset = section.borderColor && right - left > 2 && height > 2 ? 1 : 0;
             const clip = text && (tooShort || cutOff) ? {
@@ -4370,7 +4565,11 @@
             if (cutOff) {
                 // It takes the whole section, so the bar's center icons have no
                 // side of it to go to (see _centeredTextsClear).
-                const placed = placeText(clip!.x, 'left');
+                // A text that opens right to left begins at the right end of that
+                // part, so that end is what the section shows.
+                const opening = rtlOpening(text!);
+                const hidden = opening ? Math.max(0, this._labelWidth(opening) - clip!.width) : 0;
+                const placed = placeText(clip!.x - hidden, 'left');
                 this._centeredSections.push({ icon: null, text: placed, width: right - left, center: (left + right) / 2, lo, hi });
                 return;
             }
@@ -4475,10 +4674,20 @@
 
             const c = this.config;
             const resourceY = this.getResourceToY(ed.previewResourceIndex);
+            const rowH = this._rowHeight(ed.previewResourceIndex);
             const barHeight = ed.alloc.height && ed.alloc.height > 0 ? ed.alloc.height : c.barHeight;
-            // The ghost keeps the bar's committed stack lane; lanes recompute on commit.
-            const barTop = resourceY + this._rowHeight(ed.previewResourceIndex) / 2
-                + this._stackOffset(ed.alloc) - barHeight / 2;
+            let centerY: number;
+            if (ed.mode === 'create' || ed.previewResourceIndex !== ed.origResourceIndex) {
+                // It has no lane on this row yet, so it follows the pointer, as far
+                // from the edges of the row as a row of a single bar keeps it.
+                const pad = Math.min(Math.max(c.resourceHeight, barHeight), rowH) / 2;
+                const pointerY = ed.pointerY === undefined ? rowH / 2 : ed.pointerY - this._rowContentTop(ed.previewResourceIndex);
+                centerY = resourceY + Math.max(pad, Math.min(pointerY, rowH - pad));
+            } else {
+                // The ghost keeps the bar's committed stack lane; lanes recompute on commit.
+                centerY = resourceY + rowH / 2 + this._stackOffset(ed.alloc);
+            }
+            const barTop = centerY - barHeight / 2;
             const x1 = this.getTimeToX(ed.previewStart);
             const x2 = this.getTimeToX(ed.previewEnd);
 
@@ -5283,14 +5492,7 @@
         private _scrollFocusIntoView(): void {
             const c = this.config;
             if (this._focusResource >= 0) {
-                const rowTop = this._rowContentTop(this._focusResource);
-                const rowBottom = rowTop + this._rowHeight(this._focusResource);
-                const viewH = Math.max(this._viewportH - c.timeAxisHeight, 0);
-                const viewTop = this.scrollY;
-                const viewBottom = viewTop + viewH;
-                let sy = this.scrollY;
-                if (rowTop < viewTop) sy = rowTop;
-                else if (rowBottom > viewBottom) sy = rowBottom - viewH;
+                let sy = this._rowScrollY(this._focusResource, this._focusAlloc);
                 const maxScrollTop = Math.max(0, this.wrapper.scrollHeight - this.wrapper.clientHeight);
                 sy = Math.max(0, Math.min(sy, maxScrollTop));
                 if (sy !== this.scrollY) { this.wrapper.scrollTop = sy; this.scrollY = sy; }
@@ -5509,7 +5711,7 @@
             let bestDx = Infinity;
             for (let i = firstIndex; i < list.length; i++) {
                 const alloc = list[i];
-                if (this._isOverflow(alloc)) continue;
+                if (this._isOverflow(alloc) && !this._isFocusedBar(alloc)) continue;
                 const barX = this.getTimeToX(alloc.startTime);
                 if (barX - row.maxStartEdgeMs * this._pixelsPerMs - tolerance > canvasX) break;
                 const startPx = this.getTimeToX(this._effectiveStartTime(alloc));
@@ -5525,6 +5727,12 @@
                 const dy = canvasY < barTop ? barTop - canvasY
                     : canvasY > barTop + barHeight ? canvasY - barTop - barHeight
                     : 0;
+                // Empty space of a row higher than usual belongs to no bar: one is
+                // hit as far as an ordinary row reaches around it, or its texts do.
+                if (dy > this.config.resourceHeight / 2) {
+                    const box = this._decorationBox(alloc);
+                    if (dy > (canvasY < barTop ? box.above : box.below)) continue;
+                }
                 const dx = Math.abs(canvasX - (barX + barEndX) / 2);
                 if (dy < bestDy || (dy === bestDy && dx < bestDx)) {
                     bestDy = dy;
@@ -5737,6 +5945,7 @@
             // Only called while an edit is in progress (handlePointerMove).
             const ed = this.edit!;
             const c = this.config;
+            ed.pointerY = content.y;
             const duration = ed.origEnd - ed.origStart;
             const deltaTime = this._pixelsPerMs > 0 ? (content.x - ed.grabX) / this._pixelsPerMs : 0;
             const minDuration = Math.max(1, Math.round((c.editMinDurationMinutes || 0) * 60000));
@@ -6809,11 +7018,12 @@
         // row below it, at a negative offset no larger than the separator, which
         // keeps its place whatever the rows above do.
         private _captureRowAnchor(): ResourceTimelineViewAnchor {
-            const anchor: ResourceTimelineViewAnchor = { scrollY: this.scrollY, rowId: null, rowOffset: 0 };
+            const anchor: ResourceTimelineViewAnchor = { scrollY: this.scrollY, rowId: null, rowOffset: 0, rowHeight: 0 };
             const topRow = this._rowIndexAtContentY(this.scrollY);
             if (topRow >= 0) {
                 anchor.rowId = this._rows[topRow].resource.id;
                 anchor.rowOffset = this.scrollY - this._rowContentTop(topRow);
+                anchor.rowHeight = this._rowHeight(topRow);
             }
             return anchor;
         }
@@ -6822,12 +7032,32 @@
         // gone falls back to the raw vertical offset, which is as close as anything
         // gets once the row is no longer there.
         private _restoreRowAnchor(anchor: ResourceTimelineViewAnchor): void {
-            let y = anchor.scrollY;
-            if (anchor.rowId !== null) {
-                const index = this._rowIndexById.get(anchor.rowId);
-                if (index !== undefined) y = this._rowContentTop(index) + anchor.rowOffset;
-            }
-            this._setScrollY(y);
+            this._setScrollY(this._rowAnchorY(anchor));
+        }
+
+        // The vertical offset an anchor stands for now. How far into the row the
+        // edge falls is taken as a share of the row's height, so a row that shrank
+        // is still the one at the top.
+        private _rowAnchorY(anchor: ResourceTimelineViewAnchor): number {
+            const index = anchor.rowId !== null ? this._rowIndexById.get(anchor.rowId) : undefined;
+            if (index === undefined) return anchor.scrollY;
+            const height = this._rowHeight(index);
+            const scale = anchor.rowOffset > 0 && anchor.rowHeight > 0 && height !== anchor.rowHeight ? height / anchor.rowHeight : 1;
+            return this._rowContentTop(index) + anchor.rowOffset * scale;
+        }
+
+        // Holds the row an options change found at the top of the view there, once
+        // the rows have their new heights. The scroll position is written only when
+        // it has to move, so a change that leaves the rows alone does not touch it.
+        // A timeline that was hidden can have been scrolled, or have reloaded, since
+        // the anchor was taken: a view scrolled elsewhere is left where it is.
+        private _applyPendingRowAnchor(): void {
+            const anchor = this._pendingRowAnchor;
+            if (!anchor) return;
+            this._pendingRowAnchor = null;
+            if (anchor.scrollY !== this.scrollY) return;
+            const y = this._rowAnchorY(anchor);
+            if (Math.abs(y - this.scrollY) > 0.5) this._setScrollY(y);
         }
 
         // Applies the view queued by _prepareLoadScroll against the layout that has
@@ -7010,7 +7240,8 @@
         // durations and widest effective span. Lists are sorted by startTime, but
         // effective start times (startTime minus the start edge) are not monotonic,
         // so scans that early-exit on startTime widen their window by these maxima.
-        private _indexAllocations(): void {
+        // `keepLanes` is passed on to _reassignAllLanes.
+        private _indexAllocations(keepLanes = false): void {
             // A host may hand back the same allocation objects with different labels,
             // so the measurements taken from them do not survive a re-index.
             this._decorBoxes = new WeakMap();
@@ -7028,7 +7259,7 @@
             this.allocationsByResource = index;
             // Each resource's list inherits global sort order, so it is already
             // sorted by startTime (which the lane assignment relies on).
-            this._reassignAllLanes();
+            this._reassignAllLanes(keepLanes);
             this._recomputeRowMetrics();
             this._reportResourceRows();
         }
@@ -7093,13 +7324,24 @@
         // once beside the first would say nothing about a bar on another line.
         // Only where that cannot be - the lane cap hid the first bar - is the
         // merge undone, before the second bar is placed, so one pass settles it.
-        private _assignStackLanes(list: ResourceTimelineAllocation[], row?: ResourceTimelineRowIndex | null): void {
+        //
+        // A bar the lane cap hides claims no room, so it neither holds a cluster
+        // open nor pushes its +N marker away from the bars drawn. The marker takes
+        // room instead: a cluster with hidden bars closes only where the next bar
+        // clears the marker drawn after its last one (see _emitOverflowLabels).
+        //
+        // With `keep`, a bar that already has a lane stays on it as long as it is
+        // free, and the others are placed around those: a window loaded on demand
+        // brings bars that start before the ones on screen, and placing them all
+        // afresh would move the bars in view to other lanes.
+        private _assignStackLanes(list: ResourceTimelineAllocation[], row?: ResourceTimelineRowIndex | null, keep = false): void {
             this._resolveSharedEdgeLabels(list, this._pixelsPerMs, row);
 
             let clusterStart = 0;
             let clusterMaxEnd = -Infinity;
             let laneEnds: number[] = [];
             let laneHeights: number[] = [];
+            let laneDefaults: boolean[] = [];
             let laneAbove: number[] = [];
             let laneBelow: number[] = [];
             // A lower bound on every lane's end time. Kept as a bound rather than
@@ -7111,7 +7353,12 @@
             // make lane assignment quadratic.
             let laneEndLowerBound = Infinity;
 
-            if (row) row.maxCluster = null;
+            let clusterMinStart = Infinity;
+
+            if (row) {
+                row.maxCluster = null;
+                row.textReachGen = 0;
+            }
 
             const c = this.config;
             const maxLanes = c.maxStackLanes > 0 ? c.maxStackLanes : 0;
@@ -7135,10 +7382,55 @@
             let overflow: ResourceTimelineAllocation[] = [];
 
             const laneInfo = this._laneInfo;
+            // The lanes to keep, by index in the list (-1 for none), and the bars
+            // that keep each lane, in the order they come.
+            const kept: number[] | null = keep ? [] : null;
+            const keepers: number[][] = [];
+            if (kept !== null) {
+                for (let i = 0; i < list.length; i++) {
+                    const info = laneInfo.get(list[i]);
+                    const lane = info && !info.overflow ? info.lane : -1;
+                    kept.push(lane);
+                    if (lane >= 0) (keepers[lane] || (keepers[lane] = [])).push(i);
+                }
+            }
+            // Whether bar `i`, claiming [start, end], leaves a lane to the bars
+            // still to come that keep it.
+            const clearsKeepers = (lane: number, i: number, end: number): boolean => {
+                const queue = keepers[lane];
+                if (!queue) return true;
+                while (queue.length && queue[0] <= i) queue.shift();
+                for (const j of queue) {
+                    if (list[j].startTime - maxLead >= end) return true;
+                    if (this._claimedStart(list[j], scale) < end) return false;
+                }
+                return true;
+            };
+            // Drops the lanes no bar of the cluster ended up on, which only keeping
+            // lanes can leave behind.
+            const dropEmptyLanes = (endIndex: number) => {
+                if (laneEnds.indexOf(-Infinity) < 0) return;
+                const to: number[] = [];
+                let count = 0;
+                for (let lane = 0; lane < laneEnds.length; lane++) {
+                    to.push(count);
+                    if (laneEnds[lane] !== -Infinity) count++;
+                }
+                const used = (_: unknown, lane: number) => laneEnds[lane] !== -Infinity;
+                for (let j = clusterStart; j < endIndex; j++) {
+                    const info = laneInfo.get(list[j]);
+                    if (info && !info.overflow) info.lane = to[info.lane];
+                }
+                laneHeights = laneHeights.filter(used);
+                laneDefaults = laneDefaults.filter(used);
+                laneAbove = laneAbove.filter(used);
+                laneBelow = laneBelow.filter(used);
+            };
             const closeCluster = (endIndex: number) => {
+                if (kept !== null) dropEmptyLanes(endIndex);
                 const cluster: ResourceTimelineCluster = {
-                    laneHeights, laneAbove, laneBelow, offsets: null, key: null,
-                    overflow, trailEnd: clusterMaxEnd
+                    laneHeights, laneDefaults, laneAbove, laneBelow, offsets: null, key: null,
+                    overflow, leadStart: clusterMinStart, trailEnd: clusterMaxEnd
                 };
                 for (let j = clusterStart; j < endIndex; j++) {
                     const info = laneInfo.get(list[j]);
@@ -7172,52 +7464,75 @@
                         // claim simply grows by its label.
                         this._unshareEdgeLabels(before, alloc);
                         const beforeEnd = before.endTime + (scale ? this._paintedSpan(before, scale, this._spanScratch, NO_EDGE).trail : 0);
-                        if (!info.overflow && beforeEnd > laneEnds[info.lane]) laneEnds[info.lane] = beforeEnd;
-                        if (beforeEnd > clusterMaxEnd) clusterMaxEnd = beforeEnd;
+                        if (!info.overflow) {
+                            if (beforeEnd > laneEnds[info.lane]) laneEnds[info.lane] = beforeEnd;
+                            if (beforeEnd > clusterMaxEnd) clusterMaxEnd = beforeEnd;
+                        }
                         start = this._claimedStart(alloc, scale);
                     }
                 }
                 const end = Math.max(alloc.endTime + (scale ? this._paintedSpan(alloc, scale, this._spanScratch, this._edgeLabelState(alloc)).trail : 0), start);
-                if (i > clusterStart && pairLane < 0 && alloc.startTime - maxLead >= clusterMaxEnd) {
+                const markerRoom = scale && overflow.length
+                    ? (this._overflowMarkerWidth(overflow.length) + c.barLabelGap) / scale
+                    : 0;
+                if (i > clusterStart && pairLane < 0 && alloc.startTime - maxLead >= clusterMaxEnd + markerRoom) {
                     closeCluster(i);
                     clusterStart = i;
                     laneEnds = [];
                     laneHeights = [];
+                    laneDefaults = [];
                     laneAbove = [];
                     laneBelow = [];
                     laneEndLowerBound = Infinity;
+                    clusterMaxEnd = -Infinity;
+                    clusterMinStart = Infinity;
                 }
                 let lane;
                 if (pairLane >= 0) {
                     lane = pairLane;
+                } else if (kept !== null) {
+                    lane = kept[i];
+                    if (lane < 0 || (lane < laneEnds.length && laneEnds[lane] > start)) {
+                        lane = 0;
+                        while ((lane < laneEnds.length && laneEnds[lane] > start) || !clearsKeepers(lane, i, end)) lane++;
+                    }
                 } else if (laneEndLowerBound > start) {
                     lane = laneEnds.length;
                 } else {
                     lane = 0;
                     while (lane < laneEnds.length && laneEnds[lane] > start) lane++;
                 }
-                if (maxLanes > 0 && lane === laneEnds.length && laneEnds.length >= maxLanes) {
+                if (maxLanes > 0 && lane >= maxLanes) {
                     overflow.push(alloc);
                     laneInfo.set(alloc, { cluster: null, lane: -1, overflow: true });
-                    if (end > clusterMaxEnd) clusterMaxEnd = end;
                     continue;
+                }
+                while (lane > laneEnds.length) {
+                    laneEnds.push(-Infinity);
+                    laneHeights.push(0);
+                    laneDefaults.push(false);
+                    laneAbove.push(0);
+                    laneBelow.push(0);
                 }
                 const height = alloc.height && alloc.height > 0 ? alloc.height : 0;
                 const clear = clearance ? this._decorationBox(alloc) : NO_CLEARANCE;
                 if (lane === laneEnds.length) {
                     laneEnds.push(end);
                     laneHeights.push(height);
+                    laneDefaults.push(height === 0);
                     laneAbove.push(clear.above);
                     laneBelow.push(clear.below);
                 } else {
                     laneEnds[lane] = end;
                     if (height > laneHeights[lane]) laneHeights[lane] = height;
+                    if (height === 0) laneDefaults[lane] = true;
                     if (clear.above > laneAbove[lane]) laneAbove[lane] = clear.above;
                     if (clear.below > laneBelow[lane]) laneBelow[lane] = clear.below;
                 }
                 if (end < laneEndLowerBound) laneEndLowerBound = end;
                 laneInfo.set(alloc, { cluster: null, lane });
                 if (end > clusterMaxEnd) clusterMaxEnd = end;
+                if (start < clusterMinStart) clusterMinStart = start;
             }
             closeCluster(list.length);
         }
@@ -7362,6 +7677,8 @@
             let centerHeight = 0;
             let centerWidth = 0;
             let centerGroup = 0;
+            let startIconHeight = 0;
+            let endIconHeight = 0;
 
             const start = barText(alloc, 'start');
             const end = barText(alloc, 'end');
@@ -7393,9 +7710,11 @@
                         centerGroup += centerGroup === 0 ? size : gap + size;
                     } else if (pos === 'end') {
                         centerHeight = Math.max(centerHeight, size);
+                        endIconHeight = Math.max(endIconHeight, size);
                         right += gap + size;
                     } else {
                         centerHeight = Math.max(centerHeight, size);
+                        startIconHeight = Math.max(startIconHeight, size);
                         left += gap + size;
                     }
                 }
@@ -7442,6 +7761,8 @@
                 width: Math.max(centerWidth, centerGroup),
                 startIcons,
                 endIcons,
+                startIconHeight,
+                endIconHeight,
                 aboveRun,
                 belowRun,
                 centerIcons: centerGroup,
@@ -7469,7 +7790,7 @@
             const width = (alloc.endTime - alloc.startTime) * scale;
             const carries = this._carriesLabels(alloc, scale);
             if (this.config.alwaysShowBarTexts && hasBarTexts(alloc)) {
-                const texts = this._arrangeTexts(alloc, width, carries, edge, startEdge * scale, endEdge * scale);
+                const texts = this._arrangeTexts(alloc, scale, carries, edge);
                 out.lead = Math.max(out.lead, texts.lead / scale);
                 // Clearly wider than the label gap a text keeps from its own bar,
                 // so the texts of the next bar on the lane do not read as this
@@ -7490,7 +7811,9 @@
             const leadText = Math.max(0, box.endAligned - width) / scale;
             const trailText = Math.max(0, box.startAligned - width) / scale;
             out.lead = Math.max(out.lead, startEdge + left / scale, overhang, leadText);
-            out.trail = Math.max(out.trail, endEdge + right / scale, overhang, trailText);
+            // The end icons and text are drawn past the bar as minBarWidth widens it.
+            const drawnEnd = right > 0 ? Math.max(endEdge, (this.config.minBarWidth - width) / scale) : endEdge;
+            out.trail = Math.max(out.trail, drawnEnd + right / scale, overhang, trailText);
             return out;
         }
 
@@ -7499,12 +7822,15 @@
         // the bar, the start ones move out before what is in their way and the end
         // ones past it. The lane pass takes the room a bar claims from here and the
         // scene the place of each text, so what is drawn fits what was claimed.
-        // Worked out relative to the bar's top start corner, for a bar `width`
-        // pixels wide with delay bars of `startEdge` and `endEdge` pixels; without
-        // `withIcons` its icons are not drawn and take no room. The result is
-        // reused by the next call.
-        private _arrangeTexts(alloc: ResourceTimelineAllocation, width: number, withIcons: boolean, edge: ResourceTimelineEdgeLabels,
-            startEdge: number, endEdge: number): ResourceTimelineTextArrangement {
+        // Worked out relative to the bar's top start corner, at the given scale in
+        // pixels per ms; without `withIcons` the bar's icons are not drawn and take
+        // no room. The scene passes the `anchors` it draws the top and bottom texts
+        // at, which stickyBarLabels may have moved along the bar, and has the texts'
+        // own offsets counted. The lane pass passes none: it goes by the anchors
+        // the texts have on a bar wholly in view and leaves the offsets out, as they
+        // move the drawing alone. The result is reused by the next call.
+        private _arrangeTexts(alloc: ResourceTimelineAllocation, scale: number, withIcons: boolean, edge: ResourceTimelineEdgeLabels,
+            anchors: ResourceTimelineTextAnchors | null = null): ResourceTimelineTextArrangement {
             const out = this._arrangeScratch || (this._arrangeScratch = {
                 lead: 0, trail: 0, topStart: 0, topEnd: 0, bottomStart: 0, bottomEnd: 0, start: 0, end: 0
             });
@@ -7513,39 +7839,55 @@
             boxes.length = 0;
             const c = this.config;
             const gap = c.barLabelGap;
+            const width = (alloc.endTime - alloc.startTime) * scale;
+            const startEdge = alloc.startBar && alloc.startBar.duration > 0 ? alloc.startBar.duration * scale : 0;
+            const endEdge = alloc.endBar && alloc.endBar.duration > 0 ? alloc.endBar.duration * scale : 0;
+            // Where the bar is drawn to, which minBarWidth may widen.
+            const drawnEnd = Math.max(width + endEdge, c.minBarWidth);
+            const offsets = anchors !== null;
             const height = alloc.height && alloc.height > 0 ? alloc.height : c.barHeight;
             const box = withIcons ? this._decorationBox(alloc) : null;
             const above = -(box !== null ? box.aboveRun : gap);
             const below = height + (box !== null ? box.belowRun : gap);
             const middle = height / 2;
 
-            this._arrangeText(out, boxes, barText(alloc, 'topCenter'), width, width / 2, above, 'center', 'bottom');
-            out.topStart = this._arrangeText(out, boxes, barText(alloc, 'topStart'), width, 0, above, 'left', 'bottom', -1);
-            out.topEnd = this._arrangeText(out, boxes, barText(alloc, 'topEnd'), width, width, above, 'right', 'bottom', 1);
-            this._arrangeText(out, boxes, barText(alloc, 'bottomCenter'), width, width / 2, below, 'center', 'top');
-            out.bottomStart = this._arrangeText(out, boxes, barText(alloc, 'bottomStart'), width, 0, below, 'left', 'top', -1);
-            out.bottomEnd = this._arrangeText(out, boxes, barText(alloc, 'bottomEnd'), width, width, below, 'right', 'top', 1);
+            // The icons beside the bar come first: one a good deal higher than the
+            // bar reaches the lines of the texts above and below it.
+            if (box !== null && box.startIcons > 0) {
+                boxes.push(-startEdge - box.startIcons, -startEdge - gap, middle - box.startIconHeight / 2, middle + box.startIconHeight / 2);
+            }
+            if (box !== null && box.endIcons > 0) {
+                boxes.push(drawnEnd + gap, drawnEnd + box.endIcons, middle - box.endIconHeight / 2, middle + box.endIconHeight / 2);
+            }
+
+            this._arrangeText(out, boxes, barText(alloc, 'topCenter'), width, anchors ? anchors.topCenter : width / 2, above, 'center', 'bottom', offsets);
+            out.topStart = this._arrangeText(out, boxes, barText(alloc, 'topStart'), width, anchors ? anchors.topStart : 0, above, 'left', 'bottom', offsets, -1);
+            out.topEnd = this._arrangeText(out, boxes, barText(alloc, 'topEnd'), width, anchors ? anchors.topEnd : width, above, 'right', 'bottom', offsets, 1);
+            this._arrangeText(out, boxes, barText(alloc, 'bottomCenter'), width, anchors ? anchors.bottomCenter : width / 2, below, 'center', 'top', offsets);
+            out.bottomStart = this._arrangeText(out, boxes, barText(alloc, 'bottomStart'), width, anchors ? anchors.bottomStart : 0, below, 'left', 'top', offsets, -1);
+            out.bottomEnd = this._arrangeText(out, boxes, barText(alloc, 'bottomEnd'), width, anchors ? anchors.bottomEnd : width, below, 'right', 'top', offsets, 1);
             const startX = -startEdge - (box !== null ? box.startIcons : 0) - gap;
-            const endX = width + endEdge + (box !== null ? box.endIcons : 0) + gap;
-            out.start = this._arrangeText(out, boxes, edge.hideStart ? null : barText(alloc, 'start'), width, startX, middle, 'right', 'middle', -1);
-            out.end = this._arrangeText(out, boxes, edge.shareEnd ? null : barText(alloc, 'end'), width, endX, middle, 'left', 'middle', 1);
+            const endX = drawnEnd + (box !== null ? box.endIcons : 0) + gap;
+            out.start = this._arrangeText(out, boxes, edge.hideStart ? null : barText(alloc, 'start'), width, startX, middle, 'right', 'middle', offsets, -1);
+            out.end = this._arrangeText(out, boxes, edge.shareEnd ? null : barText(alloc, 'end'), width, endX, middle, 'left', 'middle', offsets, 1);
             return out;
         }
 
-        // Puts one text of a bar beside the ones of `boxes` - the texts arranged so
-        // far, as left, right, top, bottom runs - moving it in `direction` from its
-        // anchor until it clears them by the label gap, and returns how far that
-        // is. Texts of neighbouring lines may share the blank leading between them.
+        // Puts one text of a bar beside the ones of `boxes` - the icons and texts
+        // arranged so far, as left, right, top, bottom runs - moving it in
+        // `direction` from its anchor until it clears them by the label gap, and
+        // returns how far that is. Texts of neighbouring lines may share the blank
+        // leading between them. The text's own offsets count only with `offsets`.
         private _arrangeText(out: ResourceTimelineTextArrangement, boxes: number[], t: ResourceTimelineBarText | null, barWidth: number,
-            x: number, y: number, align: 'left' | 'center' | 'right', baseline: 'top' | 'middle' | 'bottom', direction: -1 | 0 | 1 = 0): number {
+            x: number, y: number, align: 'left' | 'center' | 'right', baseline: 'top' | 'middle' | 'bottom', offsets: boolean, direction: -1 | 0 | 1 = 0): number {
             if (t === null) return 0;
             const metrics = this._labelMetrics();
             const gap = metrics.gap;
             const width = this._textWidth(t);
             const height = this._textLineHeight(t, metrics);
             const leading = textLeading(metrics);
-            const anchor = this._textLeft(t, x, align);
-            const top = y + (t.offsetY || 0) - (baseline === 'bottom' ? height : baseline === 'middle' ? height / 2 : 0);
+            const anchor = this._textLeft(t, x, align) - (offsets ? 0 : t.offsetX || 0);
+            const top = y + (offsets ? t.offsetY || 0 : 0) - (baseline === 'bottom' ? height : baseline === 'middle' ? height / 2 : 0);
             const bottom = top + height;
             let left = anchor;
             // Each move clears at least one box for good, so there are no more
@@ -7732,15 +8074,14 @@
             // frame, and building a string there allocated on the hottest path.
             const key = this._barLayoutGen;
             if (cluster.key !== key) {
-                const heights = cluster.laneHeights;
-                const count = heights.length;
+                const count = cluster.laneHeights.length;
                 const offsets = new Array(count);
                 // The stack is centered by its bars, not by its clearance: the row
                 // pads the outermost labels just as it pads a single bar's.
                 let y = -this._clusterStackHeight(cluster) / 2;
                 for (let i = 0; i < count; i++) {
                     if (i > 0) y += c.barMargin + cluster.laneBelow[i - 1] + cluster.laneAbove[i];
-                    const h = heights[i] || c.barHeight;
+                    const h = this._laneBarHeight(cluster, i);
                     offsets[i] = y + h / 2;
                     y += h;
                 }
@@ -8170,6 +8511,13 @@
             const prevLabelMinWidth = this.config.minBarWidthForLabels;
             const prevDisabled = !!this.config.disabled;
             const prevShowTooltips = !!this.config.showTooltips;
+            // The row heights can change here or in the layout below. An anchor
+            // still waiting for a layout was taken off the rows as they were, and
+            // stands unless the view was scrolled since.
+            const waiting = this._pendingRowAnchor;
+            if (this._hasTimeRange() && this._rows.length && (!waiting || waiting.scrollY !== this.scrollY)) {
+                this._pendingRowAnchor = this._captureRowAnchor();
+            }
             apply();
             this._rebuildDateFormatters();
             // Disabling takes effect at once: the gesture in progress is canceled
@@ -8505,7 +8853,8 @@
             }
             next.sort((a, b) => a.startTime - b.startTime);
             this.allocations = next;
-            this._indexAllocations();
+            // The bars already on screen stay on their lanes.
+            this._indexAllocations(true);
             this._loadedStart = loadedStart;
             this._loadedEnd = loadedEnd;
             this._hideTooltip();
@@ -8540,7 +8889,7 @@
             const alloc = this.allocations.find(a => a.id === id);
             if (!alloc) return false;
             const idx = this._rowIndexById.get(alloc.resourceId);
-            if (idx !== undefined) this._scrollRowIntoView(idx);
+            if (idx !== undefined) this._scrollRowIntoView(idx, alloc);
             this._scrollAllocStartIntoView(alloc);
             this.render();
             this._notifyViewIfChanged();
@@ -8556,17 +8905,35 @@
             return true;
         }
 
-        private _scrollRowIntoView(resourceIndex: number): void {
-            const c = this.config;
-            const rowTop = this._rowContentTop(resourceIndex);
-            const rowBottom = rowTop + this._rowHeight(resourceIndex);
-            const viewH = Math.max(this._viewportH - c.timeAxisHeight, 0);
+        private _scrollRowIntoView(resourceIndex: number, alloc: ResourceTimelineAllocation | null = null): void {
+            const sy = this._rowScrollY(resourceIndex, alloc);
+            if (sy !== this.scrollY) this._setScrollY(sy);
+        }
+
+        // The vertical scroll offset, nearest to the current one, that shows a row
+        // whole. A row higher than the view has no such offset: it shows the bar
+        // given, with its texts and icons, or else the top of the row unless the
+        // row fills the view already.
+        private _rowScrollY(resourceIndex: number, alloc: ResourceTimelineAllocation | null): number {
+            const viewH = Math.max(this._viewportH - this.config.timeAxisHeight, 0);
             const viewTop = this.scrollY;
             const viewBottom = viewTop + viewH;
-            let sy = this.scrollY;
-            if (rowTop < viewTop) sy = rowTop;
-            else if (rowBottom > viewBottom) sy = rowBottom - viewH;
-            if (sy !== this.scrollY) this._setScrollY(sy);
+            let top = this._rowContentTop(resourceIndex);
+            let bottom = top + this._rowHeight(resourceIndex);
+            if (bottom - top > viewH) {
+                if (!alloc) return top <= viewTop && bottom >= viewBottom ? viewTop : top;
+                const band = this._barContentBand(alloc, resourceIndex);
+                const box = this._decorationBox(alloc);
+                top = Math.max(top, band.top - box.above);
+                bottom = Math.min(bottom, band.bottom + box.below);
+                // Too high for the view even so: the bar itself is what has to show.
+                if (bottom - top > viewH) {
+                    top = band.top;
+                    bottom = Math.min(band.bottom, top + viewH);
+                }
+            }
+            if (top < viewTop) return top;
+            return bottom > viewBottom ? bottom - viewH : viewTop;
         }
 
         private _scrollAllocStartIntoView(alloc: ResourceTimelineAllocation): void {

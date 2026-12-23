@@ -542,11 +542,11 @@ public partial class BitResourceTimelineDemo
                 new() { Name = "DateRowHeight", Type = "int?", DefaultValue = "null", Description = "Height of the date row of the time axis in px (22). The row labels each day, and thins as the zoom drops so its labels never overlap: every other day, then weeks, months, quarters, half years and years." },
                 new() { Name = "BarHeight", Type = "int?", DefaultValue = "null", Description = "Height of a bar without a Height of its own in px (4)." },
                 new() { Name = "BarMargin", Type = "int?", DefaultValue = "null", Description = "Gap between bars stacked for overlapping in time, in px (2)." },
-                new() { Name = "StackLabelClearance", Type = "bool?", DefaultValue = "null", Description = "Whether stacked bars also keep room for their labels and icons (true). Independent of the zoom." },
+                new() { Name = "StackLabelClearance", Type = "bool?", DefaultValue = "null", Description = "Whether stacked bars also keep room for their labels and icons (true). The room between two lanes is the same at every zoom level; how many lanes there are follows StackOnLabelCollision." },
                 new() { Name = "StackOnLabelCollision", Type = "bool?", DefaultValue = "null", Description = "Whether bars whose labels, icons or edge bars would collide stack too, not only overlapping times (true)." },
                 new() { Name = "CollapseMatchingEdgeLabels", Type = "bool?", DefaultValue = "null", Description = "Whether neighbouring bars whose facing labels match (one's Texts.End, the next one's Texts.Start) draw that text once in the gap between them, without stacking for it, while the gap holds the word but is too narrow to show both clearly (false). Follows the zoom; the allocations keep both texts." },
                 new() { Name = "StickyBarLabels", Type = "bool?", DefaultValue = "null", Description = "Whether what is centered on a bar - its TopCenter and BottomCenter texts, the Above, Below and Center icons, a section's centered text and icon - follows the part of the bar in view, so a long bar keeps its labels on screen while it is scrolled, and its TopStart, TopEnd, BottomStart and BottomEnd texts are held in from the edge of the timeline the bar reaches past (false). They never leave their bar; they keep the BarLabelGap clear of the edge of the timeline, one wider than its bar stays centered without holding the others back, the Center icons stay between the icons inside the bar while a section's centered content steps aside for them, and the Start and End texts stay beside the bar." },
-                new() { Name = "AlwaysShowBarTexts", Type = "bool?", DefaultValue = "null", Description = "Whether to draw all bar texts at every zoom level, including on bars narrower than MinBarWidthForLabels (false). Each text stays at its own bar. Stacking follows its own options: with StackOnLabelCollision and StackLabelClearance (both on by default), bars whose texts would collide are moved apart, higher or lower in their row, so rows grow as the timeline is zoomed out and MaxStackLanes caps them; with either off, texts of different bars may overlap. The texts inside a bar (its Sections) are drawn too, cut off at the edges of their section where they do not fit. Narrow bars still omit icons. CollapseMatchingEdgeLabels still draws a merged label once." },
+                new() { Name = "AlwaysShowBarTexts", Type = "bool?", DefaultValue = "null", Description = "Whether to draw all bar texts at every zoom level, including on bars narrower than MinBarWidthForLabels (false). Each text stays at its own bar. Stacking follows its own options: with StackOnLabelCollision and StackLabelClearance (both on by default), bars whose texts would collide are moved apart, higher or lower in their row, so rows grow as the timeline is zoomed out and MaxStackLanes caps them; with either off, texts of different bars may overlap. The texts inside a bar (its Sections) are drawn too, cut off at the edges of their section where they do not fit. Narrow bars still omit icons, and an icon in the way of a section's text gives way to it. CollapseMatchingEdgeLabels still draws a merged label once." },
                 new() { Name = "MinBarWidth", Type = "int?", DefaultValue = "null", Description = "Minimum drawn width of a bar in px (2)." },
                 new() { Name = "MinBarWidthForLabels", Type = "int?", DefaultValue = "null", Description = "Minimum bar width for its labels and icons to be drawn, in px (24). AlwaysShowBarTexts draws the texts of a narrower bar all the same." },
                 new() { Name = "BarLabelFont", Type = "string?", DefaultValue = "null", Description = "CSS font of the bar labels (11px, theme font family)." },
@@ -568,7 +568,7 @@ public partial class BitResourceTimelineDemo
                 new() { Name = "NonWorkingDays", Type = "int[]?", DefaultValue = "null", Description = "Weekdays washed as non-working (0 = Sunday ... 6 = Saturday). Visual only." },
                 new() { Name = "WorkingHoursStart", Type = "int?", DefaultValue = "null", Description = "Start of the working hours in minutes from local midnight (540 = 09:00); hours outside are washed. Visual only." },
                 new() { Name = "WorkingHoursEnd", Type = "int?", DefaultValue = "null", Description = "End of the working hours in minutes from local midnight (1020 = 17:00). Visual only." },
-                new() { Name = "MaxStackLanes", Type = "int?", DefaultValue = "null", Description = "Maximum lanes a cluster of overlapping bars stacks into; 0 is unlimited (the default). The rest hide behind a +N marker." },
+                new() { Name = "MaxStackLanes", Type = "int?", DefaultValue = "null", Description = "Maximum lanes a cluster of overlapping bars stacks into; 0 is unlimited (the default). The rest hide behind a +N marker, drawn at the end of the cluster or, while that is past it, at the end of the view." },
                 new() { Name = "AllowDelete", Type = "bool?", DefaultValue = "null", Description = "Lets Delete/Backspace remove the selected bars of an editable timeline, once OnAllocationsDeleting agrees (false)." },
                 new() { Name = "PixelsPerHour", Type = "double?", DefaultValue = "null", Description = "Horizontal scale; unset fits one day into the viewport. Clamped to Min/MaxPixelsPerHour; a zoom overrides it until ResetZoomAsync." },
                 new() { Name = "MinPixelsPerHour", Type = "double?", DefaultValue = "null", Description = "Lower bound of the zoom in px per hour (0.25)." },
@@ -1598,14 +1598,15 @@ public partial class BitResourceTimelineDemo
     private bool alwaysShowTexts = true;
     private bool stackTextsOnCollision = true;
     private bool stackTextsClearance = true;
-    private BitResourceTimelineOptions visibleTextsOptions = CreateVisibleTextsOptions(true, true, true);
+    // Low enough for the two weeks to be in view at once: a three-hour flight is 9px wide.
+    private BitResourceTimelineOptions visibleTextsOptions = CreateVisibleTextsOptions(true, true, true, pixelsPerHour: 3);
 
+    // Without a PixelsPerHour, which would undo the zoom of the buttons: an option left null keeps its value.
     private void UpdateVisibleTextsOptions() => visibleTextsOptions = CreateVisibleTextsOptions(alwaysShowTexts, stackTextsOnCollision, stackTextsClearance);
 
-    private static BitResourceTimelineOptions CreateVisibleTextsOptions(bool alwaysShowTexts, bool stackOnLabelCollision, bool stackLabelClearance) => new()
+    private static BitResourceTimelineOptions CreateVisibleTextsOptions(bool alwaysShowTexts, bool stackOnLabelCollision, bool stackLabelClearance, double? pixelsPerHour = null) => new()
     {
-        // Low enough for the two weeks to be in view at once: a three-hour flight is 9px wide.
-        PixelsPerHour = 3,
+        PixelsPerHour = pixelsPerHour,
         BarHeight = 8,
         AlwaysShowBarTexts = alwaysShowTexts,
         StackOnLabelCollision = stackOnLabelCollision,

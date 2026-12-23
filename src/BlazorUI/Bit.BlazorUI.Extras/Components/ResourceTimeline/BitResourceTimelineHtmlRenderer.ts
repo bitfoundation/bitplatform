@@ -273,6 +273,7 @@
                 width: px(clip.width),
                 height: px(clip.height),
                 overflow: 'hidden',
+                textAlign: 'left',
                 textIndent: px(x - clip.x),
                 font: font,
                 color: color,

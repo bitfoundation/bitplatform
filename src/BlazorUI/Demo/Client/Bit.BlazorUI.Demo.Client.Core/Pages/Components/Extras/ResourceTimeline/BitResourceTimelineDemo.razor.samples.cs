@@ -936,14 +936,15 @@ private readonly BitResourceTimelineConfig visibleTextsConfig = CreateVisibleTex
 private bool alwaysShowTexts = true;
 private bool stackTextsOnCollision = true;
 private bool stackTextsClearance = true;
-private BitResourceTimelineOptions visibleTextsOptions = CreateVisibleTextsOptions(true, true, true);
+// Low enough for the two weeks to be in view at once: a three-hour flight is 9px wide.
+private BitResourceTimelineOptions visibleTextsOptions = CreateVisibleTextsOptions(true, true, true, pixelsPerHour: 3);
 
+// Without a PixelsPerHour, which would undo the zoom of the buttons: an option left null keeps its value.
 private void UpdateVisibleTextsOptions() => visibleTextsOptions = CreateVisibleTextsOptions(alwaysShowTexts, stackTextsOnCollision, stackTextsClearance);
 
-private static BitResourceTimelineOptions CreateVisibleTextsOptions(bool alwaysShowTexts, bool stackOnLabelCollision, bool stackLabelClearance) => new()
+private static BitResourceTimelineOptions CreateVisibleTextsOptions(bool alwaysShowTexts, bool stackOnLabelCollision, bool stackLabelClearance, double? pixelsPerHour = null) => new()
 {
-    // Low enough for the two weeks to be in view at once: a three-hour flight is 9px wide.
-    PixelsPerHour = 3,
+    PixelsPerHour = pixelsPerHour,
     BarHeight = 8,
     AlwaysShowBarTexts = alwaysShowTexts,
     StackOnLabelCollision = stackOnLabelCollision,

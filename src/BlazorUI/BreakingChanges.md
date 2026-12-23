@@ -93,6 +93,19 @@ Behaviour that changed:
   parts (`_BitEditorMenu`, `_BitFc*`, `_BitDataGrid*`), are nullable now: a nullable annotation only, but code reading
   them gets nullable warnings.
 
+### `BitResourceTimeline`'s `AlwaysShowBarTexts` stacks the bars for their texts ([#15949](https://github.com/bitfoundation/bitplatform/issues/15949))
+
+With `AlwaysShowBarTexts` on, the texts of bars narrower than `MinBarWidthForLabels` were drawn but not counted when the
+bars were stacked: they were moved to whatever room was left around them, away from their bar, or printed over each
+other. They count at every zoom level now. Every text stays at its own bar, those of a narrow bar side by side, and bars
+whose texts would collide go to separate lanes, so **a row grows as the timeline is zoomed out**, to several times its
+`ResourceHeight` on a busy one. A section's text that does not fit is cut off at the edges of its section instead of left
+out, and an icon in its way gives way to it.
+
+An app that leaves the option off has nothing to change. To keep the rows low with it on, cap the lanes with
+`MaxStackLanes`, or set `StackOnLabelCollision = false` to stack by time alone, where the texts of different bars may
+overlap.
+
 ## 11.2.0
 
 ### `BitParams` cascades the params objects of the packages through its scope ([#15895](https://github.com/bitfoundation/bitplatform/issues/15895))

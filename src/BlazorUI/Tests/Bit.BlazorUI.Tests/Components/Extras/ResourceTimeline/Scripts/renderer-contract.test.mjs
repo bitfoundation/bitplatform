@@ -276,6 +276,50 @@ for (const [name, Renderer] of Object.entries(renderers)) {
         });
     });
 
+    // The SVG one places the text by its attributes, which no font resets.
+    if (name === 'Html') test('the Html renderer keeps a cut off text on the middle of its box when only the font changes', () => {
+        const scene = makeSceneEngine([bar('a', 'r0', 1, 3)]).buildScene();
+        const withFont = (barLabelFont) => ({
+            ...scene, config: { ...scene.config, barLabelFont }, bars: [{
+                ...scene.bars[0], labels: [{
+                    text: 'Cut', x: 200, y: 110, align: 'left', baseline: 'middle', color: '#123456',
+                    clip: { x: 200, y: 100, width: 12, height: 20 }
+                }]
+            }]
+        });
+        withFakeDocument(() => {
+            const create = globalThis.document.createElement;
+            // As in a browser, the font shorthand resets the line height.
+            globalThis.document.createElement = (tag) => {
+                const node = create(tag);
+                let font = '';
+                Object.defineProperty(node.style, 'font', {
+                    get: () => font,
+                    set: (value) => { font = value; node.style.lineHeight = 'normal'; }
+                });
+                return node;
+            };
+            const wrapper = new FakeElement('div');
+            const host = { requestRender() { }, paintNow() { }, getImage() { return null; } };
+            const renderer = new Renderer(wrapper, host);
+            renderer.resize(1200, 600);
+            renderer.render(withFont('11px serif'));
+            renderer.render(withFont('14px serif'));
+
+            const cut = [];
+            const walk = (node) => {
+                if (node.style.textIndent !== undefined) cut.push(node.style);
+                for (const child of node.childNodes) walk(child);
+            };
+            walk(wrapper);
+            assert.equal(cut.length, 1);
+            assert.equal(cut[0].font, '14px serif');
+            assert.equal(cut[0].lineHeight, '20px');
+            assert.equal(cut[0].textAlign, 'left', 'whatever the page aligns its texts to');
+            renderer.dispose();
+        });
+    });
+
     test(`the ${name} renderer paints the local and the UTC hour labels each in a color of its own`, () => {
         const engine = makeSceneEngine([bar('a', 'r0', 1, 3)]);
         engine.config.timeZone = 'Europe/Berlin';

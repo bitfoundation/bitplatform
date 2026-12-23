@@ -160,17 +160,21 @@
         //
         // Callers must pass the same set of keys for a given element every frame;
         // a key that disappears is not cleared. The renderers' builders all do.
+        // The font shorthand resets the line height, so a lineHeight is written
+        // again after it, and has to come after it among the keys.
         public static applyStyle(node: ResourceTimelinePooledNode, next: { [key: string]: string }): void {
             let prev = node.__style;
             if (prev === undefined) prev = node.__style = {};
             // The keys are camelCase style properties (boxSizing, whiteSpace), written as properties of the
             // declaration rather than through setProperty, which takes the hyphenated names.
             const style = node.style as unknown as { [key: string]: string };
+            let fontWritten = false;
             for (const key in next) {
                 const value = next[key];
-                if (prev[key] !== value) {
+                if (prev[key] !== value || (fontWritten && key === 'lineHeight')) {
                     style[key] = value;
                     prev[key] = value;
+                    if (key === 'font') fontWritten = true;
                 }
             }
         }
