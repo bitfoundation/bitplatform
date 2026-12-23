@@ -78,7 +78,9 @@ public class BitResourceTimelineBarSection
     /// <summary>
     /// Optional text drawn within the section, in the bar-label font. Text that
     /// does not fit within the section (its width, or a bar shorter than the
-    /// font) is not drawn - it is never cut off or allowed to spill out.
+    /// font) is not drawn, or with
+    /// <see cref="BitResourceTimelineOptions.AlwaysShowBarTexts"/> is cut off at
+    /// the section's edges. It never spills out of the section.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Text { get; set; }
@@ -90,7 +92,9 @@ public class BitResourceTimelineBarSection
     /// Optional icon drawn within the section: an image URL or a data URI, like
     /// <see cref="BitResourceTimelineBarIcon.Source"/>. An icon sharing a
     /// position with the text is placed beside it, nearer the section's edge
-    /// (before the text when centered). An icon that does not fit is not drawn.
+    /// (before the text when centered). An icon that does not fit is not drawn, nor
+    /// is one that leaves the text no room while
+    /// <see cref="BitResourceTimelineOptions.AlwaysShowBarTexts"/> is on.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Icon { get; set; }

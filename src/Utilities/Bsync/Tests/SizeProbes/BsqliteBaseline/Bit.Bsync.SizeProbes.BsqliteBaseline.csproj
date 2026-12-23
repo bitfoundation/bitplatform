@@ -1,0 +1,21 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+
+  <!-- An app on Bit.Bsqlite with one EF Core DbContext and no Bsync: what the Bsqlite probe adds Bsync to
+       (Directory.Build.props). -->
+  <PropertyGroup>
+    <RootNamespace>Bit.Bsync.SizeProbes</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\ProbeItem.cs" Link="ProbeItem.cs" />
+    <Compile Include="..\Shared\ProbeDbContext.cs" Link="ProbeDbContext.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\Bsqlite\Bit.Bsqlite\Bit.Bsqlite.csproj" />
+  </ItemGroup>
+
+  <!-- What the Bit.Bsqlite package imports into every app that references it, and a project reference does not. -->
+  <Import Project="..\..\..\..\Bsqlite\Bit.Bsqlite\buildTransitive\Bit.Bsqlite.targets" />
+
+</Project>

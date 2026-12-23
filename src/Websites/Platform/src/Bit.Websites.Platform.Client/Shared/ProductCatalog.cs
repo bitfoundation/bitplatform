@@ -44,6 +44,7 @@ public static class ProductCatalog
         new("Blow", "Flowcharts, diagrams and visual editors in your app", Urls.Blow, External: true),
         new("Bdnd", "Drag and drop that feels natural on every screen", Urls.Bdnd, External: true),
         new("Bsqlite", "Your data on the device, so the app keeps working offline", Urls.Bsqlite, External: true),
+        new("Bsync", "Local-first sync: save offline, catch up online, never lose a change", Urls.Bsync, External: true),
         new("BlazeDb", "A fast database on the device, for apps that work offline", Urls.BlazeDb, External: true),
         new("Belemetry", "See errors and slow pages before your users report them", Urls.Belemetry, External: true),
         new("Bheadless", "Your own design system, accessible from day one", Urls.Bheadless, External: true),

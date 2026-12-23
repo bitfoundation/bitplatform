@@ -45,8 +45,8 @@
     "id": "csharp-version",
     "kind": "full",
     "files": ["*.cs"],
-    "regex": "(?:\\bVersion \\{ get; \\}|\\bBcrdtVersion) = \"{V}\"",
-    "why": "BlazorUI's Info.Version and the Bcrdt demo's install instructions"
+    "regex": "(?:\\bVersion \\{ get; \\}|\\bBcrdtVersion|\\bBsyncVersion) = \"{V}\"",
+    "why": "BlazorUI's Info.Version and the Bcrdt and Bsync demos' install instructions"
   },
   {
     "id": "dependency-update-agent",

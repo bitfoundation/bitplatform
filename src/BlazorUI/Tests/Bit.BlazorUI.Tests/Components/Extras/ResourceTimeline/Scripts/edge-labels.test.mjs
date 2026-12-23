@@ -497,17 +497,32 @@ test('the shared label stays when the first bar is scrolled out of view', () => 
         bar('a', 1, 3, { texts: { start: { text: 'XXX' }, end: { text: 'AAA' } } }),
         bar('b', 4, 6, { texts: { start: { text: 'AAA' }, end: { text: 'YYY' } } })
     ]);
-    // a ends 10px left of the content area; the gap's middle is 10px into it.
+    // a ends 10px left of the content area; the gap's middle is 10px into it. a is still drawn for its label.
     engine.scrollX = 130;
     engine.visibleTimeRange = engine.calculateVisibleTimeRange();
     const bars = engine.buildScene().bars;
 
+    assert.deepEqual(bars.map(n => n.id), ['a', 'b']);
+    const shared = bars.flatMap(n => n.labels).filter(l => l.text === 'AAA');
+    assert.equal(shared.length, 1);
+    assert.equal(shared[0].align, 'center');
+    assert.equal(shared[0].x, engine.getTimeToX(START + 3.5 * HOUR));
+});
+
+test('the next bar draws the shared label once the first one is too far out of view', () => {
+    const engine = makeSceneEngine([
+        bar('a', 1, 3, { texts: { end: { text: 'AAA' } } }),
+        bar('b', 4, 6, { texts: { start: { text: 'AAA' }, end: { text: 'YYY' } } })
+    ]);
+    // a ends 26px left of the content area, further than its text is wide; the label ends 4.5px into it.
+    engine.scrollX = 146;
+    engine.visibleTimeRange = engine.calculateVisibleTimeRange();
+    const bars = engine.buildScene().bars;
+
     assert.deepEqual(bars.map(n => n.id), ['b']);
-    const shared = bars[0].labels.find(l => l.text === 'AAA');
-    assert.ok(shared, 'the code is still drawn');
-    assert.equal(shared.align, 'center');
-    assert.equal(shared.x, engine.getTimeToX(START + 3.5 * HOUR));
-    assert.equal(bars[0].labels.filter(l => l.text === 'AAA').length, 1);
+    const shared = bars[0].labels.filter(l => l.text === 'AAA');
+    assert.equal(shared.length, 1);
+    assert.equal(shared[0].x, engine.getTimeToX(START + 3.5 * HOUR));
 });
 
 test('the shared label stays when both bars are out of view and only the gap is in it', () => {
@@ -522,8 +537,7 @@ test('the shared label stays when both bars are out of view and only the gap is 
     engine.visibleTimeRange = engine.calculateVisibleTimeRange();
     const bars = engine.buildScene().bars;
 
-    assert.deepEqual(bars.map(n => n.id), ['b']);
-    const shared = bars[0].labels.filter(l => l.text === 'AAA');
+    const shared = bars.flatMap(n => n.labels).filter(l => l.text === 'AAA');
     assert.equal(shared.length, 1);
     assert.equal(shared[0].x, engine.getTimeToX(START + 3.5 * HOUR));
 

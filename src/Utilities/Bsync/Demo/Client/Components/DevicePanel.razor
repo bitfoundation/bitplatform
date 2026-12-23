@@ -1,0 +1,149 @@
+﻿@implements IDisposable
+
+@* One simulated device: its connection, its conflict strategy, its sync button and its own notes. A local edit is
+   instant and works offline; Sync is the only thing that talks to the shared cloud. *@
+<section class="bb-demo device @(Device.IsOnline ? null : "device-offline")" style="--device-color:@DisplayHelpers.ColorFor(Device.NodeId)">
+    <header class="bb-demo-bar device-bar">
+        <span class="device-dot" aria-hidden="true"></span>
+        <span class="device-name">@Device.Name</span>
+        <span class="device-node" title="The node id of this device's hybrid logical clock">@DisplayHelpers.ShortNode(Device.NodeId)</span>
+        <label class="bb-check device-online" title="Take this device off the network, or bring it back">
+            <input type="checkbox" checked="@Device.IsOnline" @onchange="ToggleOnline" />
+            <span class="bb-badge @(Device.IsOnline ? "bb-badge-success" : "bb-badge-warn")">@(Device.IsOnline ? "online" : "offline")</span>
+        </label>
+    </header>
+
+    <div class="bb-toolbar device-controls">
+        <select aria-label="@($"How {Device.Name} resolves a conflict")" title="How this device resolves a conflict" @onchange="OnStrategyChanged">
+            @foreach (var strategy in Enum.GetValues<ConflictStrategy>())
+            {
+                <option value="@strategy" selected="@(strategy == Device.Strategy)">@DisplayHelpers.StrategyLabel(strategy)</option>
+            }
+        </select>
+        <button type="button" class="btn btn-primary btn-sm" disabled="@_busy" @onclick="SyncAsync">
+            @if (_busy)
+            {
+                <span class="bb-spinner" aria-hidden="true"></span>
+                <span>Syncing…</span>
+            }
+            else
+            {
+                <span>Sync</span>
+                @if (Device.PendingCount > 0)
+                {
+                    <span class="pending-count" title="Local changes waiting to be pushed">@Device.PendingCount</span>
+                }
+            }
+        </button>
+    </div>
+
+    <p class="device-status" role="status">@Device.Status</p>
+
+    <div class="note-list">
+        @if (_views.Count == 0)
+        {
+            <p class="bb-soft">No notes yet. Add one below - it is saved on this device at once, online or not.</p>
+        }
+        @foreach (var view in _views)
+        {
+            <NoteCard @key="view.Note.Id" Note="view.Note" IsDirty="view.IsDirty" OnSave="SaveNoteAsync" OnDelete="DeleteNoteAsync" />
+        }
+    </div>
+
+    <form class="add-note" @onsubmit="AddNoteAsync">
+        <input placeholder="New note title…" aria-label="@($"New note on {Device.Name}")" @bind="_newTitle" @bind:event="oninput" />
+        <button type="submit" class="btn btn-secondary btn-sm" disabled="@string.IsNullOrWhiteSpace(_newTitle)">Add</button>
+    </form>
+
+    <label class="bb-check device-show-deleted">
+        <input type="checkbox" checked="@_showDeleted" @onchange="ToggleShowDeleted" /> Show deleted notes
+    </label>
+</section>
+
+@code {
+    private IReadOnlyList<NoteView> _views = [];
+    private string _newTitle = string.Empty;
+    private bool _showDeleted;
+    private bool _busy;
+
+    /// <summary>The device this panel renders.</summary>
+    [Parameter, EditorRequired]
+    public DeviceContext Device { get; set; } = default!;
+
+    /// <summary>The shared workspace, used to tell the other panels that something changed.</summary>
+    [Parameter, EditorRequired]
+    public DemoWorkspace Workspace { get; set; } = default!;
+
+    protected override void OnInitialized() => Workspace.Changed += OnWorkspaceChanged;
+
+    protected override async Task OnInitializedAsync() => await ReloadAsync();
+
+    public void Dispose() => Workspace.Changed -= OnWorkspaceChanged;
+
+    private void OnWorkspaceChanged() => _ = InvokeAsync(async () =>
+    {
+        await ReloadAsync();
+        StateHasChanged();
+    });
+
+    private async Task ReloadAsync() => _views = await Device.GetViewsAsync(_showDeleted);
+
+    private void ToggleOnline(ChangeEventArgs e)
+    {
+        Device.IsOnline = (bool)e.Value!;
+        Workspace.NotifyChanged();
+    }
+
+    private void OnStrategyChanged(ChangeEventArgs e)
+    {
+        if (Enum.TryParse<ConflictStrategy>((string?)e.Value, out var strategy))
+        {
+            Device.Strategy = strategy;
+        }
+    }
+
+    private async Task ToggleShowDeleted(ChangeEventArgs e)
+    {
+        _showDeleted = (bool)e.Value!;
+        await ReloadAsync();
+    }
+
+    private async Task AddNoteAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_newTitle))
+        {
+            return;
+        }
+
+        await Device.CreateNoteAsync(_newTitle.Trim(), string.Empty, "General");
+        _newTitle = string.Empty;
+        Workspace.NotifyChanged();
+    }
+
+    private async Task SaveNoteAsync(DemoNote note)
+    {
+        await Device.UpdateNoteAsync(note);
+        Workspace.NotifyChanged();
+    }
+
+    private async Task DeleteNoteAsync(DemoNote note)
+    {
+        await Device.DeleteNoteAsync(note);
+        Workspace.NotifyChanged();
+    }
+
+    private async Task SyncAsync()
+    {
+        _busy = true;
+        try
+        {
+            await Device.SyncAsync();
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        Workspace.NotifyChanged();
+    }
+}

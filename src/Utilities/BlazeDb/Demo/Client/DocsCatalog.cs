@@ -150,7 +150,7 @@ public static class DocsCatalog
                 typeof(StorageBackends)),
             new("/tabs", "Multiple tabs",
                 "One writer tab, read-only replicas that reload on every checkpoint, and the IndexedDB fallback where OPFS cannot be written.",
-                "tabs replica read-only ReadOnly CreateReadOnlyAsync ReloadAsync BlazeDbTabSync BroadcastChannel OnCheckpoint IsReset web locks writer election IndexedDB IsOpfsAvailableAsync",
+                "tabs replica read-only ReadOnly CreateReadOnlyAsync ReloadAsync BlazeDbTabSync BroadcastChannel OnCheckpoint IsReset web locks writer election IndexedDB IsOpfsAvailableAsync incremental reload log tail BeginSpeculativeTransaction speculative IsSpeculative",
                 typeof(Tabs)),
             new("/encryption", "Encryption at rest",
                 "BlazeDbEncryptedStorage over any backend, WebCrypto in the browser, wrong keys, tampering, torn frames and key rotation.",

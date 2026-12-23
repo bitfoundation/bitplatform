@@ -32,6 +32,7 @@
         separators: HtmlNodePool;
         barShapes: HtmlNodePool;
         barIcons: HtmlNodePool;
+        barClippedLabels: HtmlNodePool;
         barLabels: HtmlNodePool;
         overflowShapes: HtmlNodePool;
         overflowLabels: HtmlNodePool;
@@ -180,6 +181,7 @@
                 separators: new ResourceTimelineNodePool(this._gridLayer),
                 barShapes: new ResourceTimelineNodePool(this._barsLayer, null, clearBarIdentity),
                 barIcons: new ResourceTimelineNodePool(this._barsLayer),
+                barClippedLabels: new ResourceTimelineNodePool(this._barsLayer),
                 barLabels: new ResourceTimelineNodePool(this._barsLayer),
                 overflowShapes: new ResourceTimelineNodePool(this._barsLayer),
                 overflowLabels: new ResourceTimelineNodePool(this._barsLayer),
@@ -254,6 +256,29 @@
                 color: color,
                 whiteSpace: 'nowrap',
                 lineHeight: '1'
+            });
+            ResourceTimelineNodePool.setText(node, content);
+            return node;
+        }
+
+        // A left-aligned text cut off at a box, vertically centered on it: the
+        // element is the box itself, one line as high as it is.
+        private _clippedText(pool: HtmlNodePool, content: string, x: number, clip: ResourceTimelineSceneRect,
+            font: string, color: string): HtmlPooledNode {
+            const node = pool.acquire('div');
+            ResourceTimelineNodePool.applyStyle(node, {
+                position: 'absolute',
+                left: px(clip.x),
+                top: px(clip.y),
+                width: px(clip.width),
+                height: px(clip.height),
+                overflow: 'hidden',
+                textAlign: 'left',
+                textIndent: px(x - clip.x),
+                font: font,
+                color: color,
+                whiteSpace: 'nowrap',
+                lineHeight: px(clip.height)
             });
             ResourceTimelineNodePool.setText(node, content);
             return node;
@@ -404,6 +429,11 @@
 
                 if (bar.labels) {
                     for (const label of bar.labels) {
+                        if (label.clip) {
+                            this._clippedText(p.barClippedLabels, label.text, label.x, label.clip,
+                                label.font || c.barLabelFont, label.color || c.colors.barLabel);
+                            continue;
+                        }
                         this._text(p.barLabels, label.text, label.x, label.y,
                             label.font || c.barLabelFont, label.color || c.colors.barLabel, label.align, label.baseline);
                     }

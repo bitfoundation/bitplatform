@@ -333,3 +333,57 @@ The transform emits the source itself and returns `BlazeDbGeneratedOutput` - hin
 equal when they say the same thing at the same place - instead of the reference-comparing models, so an edit that
 leaves a table's output unchanged stops at that step. Diagnostics keep their source locations, so the IDE still
 underlines the declaration at fault.
+
+## ADR-025 - A replica reload replays the log tail while the generation is unchanged
+
+**Context.** `ReloadAsync` re-ran recovery from scratch (decode the snapshot, rebuild every index, replay the whole
+log) to keep one code path with opening. A replica that reloads after every flush, rather than only after checkpoints
+(Bsync's multi-tab mode does), paid the size of the database for every commit it caught up with.
+
+**Decision.** A reload first reads the manifest, the current log and the manifest again. When both manifest reads are
+byte for byte the one memory was loaded from, and the record the last scan ended with is still intact at the same
+offset with the same checksum, the records behind it are scanned (same rules as on open: torn tail ends the log,
+damage with intact records after it is corruption, a record already seen is skipped) and replayed onto the tables
+as they stand, under the lock, after everything was read. Anything else - a new generation, a database deleted and
+created again (new id, LSNs from 1), a log shorter than what memory read, a record that differs, a failed undo since
+the last load, a tail decode that failed part-way - falls back to the full rebuild, which also clears a failed undo.
+A reload with a transaction open (a speculative one, ADR-026) is refused, also when the transaction opened while the
+reload was reading.
+
+**Why it is safe.** Within a generation the writer only appends whole records; the only bytes it removes are a torn
+tail behind the last intact record (`RepairWalAsync`, and the truncation at open), which a replica never applied.
+File names carry a random database id and the generation, so no other log can take the name. So with the manifest
+unchanged and the last applied record in place, the bytes behind it are exactly the commits memory lacks, applied
+once and in LSN order: reads only move forward. The storage interface reads whole files, so the log is still read
+whole; what is saved is decoding the snapshot and rebuilding the tables and indexes.
+
+**Consequences.** Rows no new record touched keep their objects, as on the writer; a row a replica's caller changed in
+place without a write (which nothing supports) stays changed until a record touches it or a checkpoint forces a full
+reload, where before every reload discarded it. Subscribers still hear of a reload as a reset.
+
+**Rejected.** Diffing the old and new snapshot after a checkpoint: a checkpoint is rare, and the rebuild is the open
+path every test exercises. Ranged reads of the log: a new storage member on every backend, for a read the WAL's size
+limit (`CheckpointWalSize`) already bounds.
+
+## ADR-026 - Speculative transactions on a read-only replica
+
+**Context.** A replica tab that wants to know what a write would change - Bsync's multi-tab mode sends a follower's
+rows to the writer tab, which applies them if nothing moved meanwhile - had to export the replica and import it into a
+private in-memory database for every write, because a replica refuses writes.
+
+**Decision.** `BeginSpeculativeTransaction()`, on a read-only replica only, opens an ordinary transaction marked
+speculative (`BlazeDbTransaction.IsSpeculative`) under which the replica accepts writes. They are applied to memory and
+recorded for undo like any transaction's, so reads, indexes, units and savepoints behave as usual, but the commit path
+is closed: `Commit` rolls back and throws, rollback and dispose undo the writes, and disposing the database rolls it
+back. Nothing reaches the log or storage, no change is announced (notifications are built at commit), the writer's
+LSNs are untouched, and reloads and exports are refused while it is open. On the writer it is refused: every write on
+the database would join it and be rolled back with it.
+
+**Why.** The transaction machinery already undoes every write exactly - rows, their sequence numbers and index entries -
+so the only new rule is the one that lets a replica write while such a transaction is open. A copy costs the whole
+database per write and allocates it all again.
+
+**Consequences.** Like every transaction it is ambient and unisolated: other readers of the replica see its writes
+until it ends, so the caller keeps them out (Bsync holds its gate for the whole run). An undo that fails leaves the
+replica refusing speculative transactions until a reload rebuilds it from storage (ADR-016's rule, with the reload in
+place of reopening).
