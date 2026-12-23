@@ -59,7 +59,7 @@ jobs:
     # Bit.BlazeDb's (Bit.Bsync.Storage.BlazeDb).
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
-        node-version: 24
+        node-version: 26
 
     # The solution has a Windows-only WPF sample; the test projects build the libraries and the samples they use, and
     # the MCP tests the demo (Demo/Server with Demo/Client).
@@ -115,7 +115,7 @@ jobs:
 
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
-        node-version: 24
+        node-version: 26
 
     - name: dotnet workload restore
       run: cd src/Utilities/Bsync/Bit.Bsync.Maui && dotnet workload restore

@@ -117,7 +117,7 @@ jobs:
 
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
-        node-version: 24
+        node-version: 26
 
     # Building the suite publishes the WebAssembly test host and the samples it drives (PublishBrowserHost).
     - name: Build the E2E suite
@@ -179,7 +179,7 @@ jobs:
 
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
-        node-version: 24
+        node-version: 26
 
     - name: dotnet test (PostgreSQL authority; net10.0/net11.0)
       run: cd src/Utilities/Bsync/Tests/Bit.Bsync.Tests.PostgreSql && dotnet test
@@ -220,7 +220,7 @@ jobs:
 
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
-        node-version: 24
+        node-version: 26
 
     - name: Wait for SQL Server
       run: |
@@ -257,7 +257,7 @@ jobs:
 
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
-        node-version: 24
+        node-version: 26
 
     # The consumers restore Bit.Bsync.* only from this local feed (Tests/PackageConsumers/nuget.config).
     - name: Pack the packages
@@ -326,7 +326,7 @@ jobs:
     # Node runs the TypeScript builds of Bit.Bsync.Blazor's, Bit.Bsync.Storage.IndexedDb's, Bit.Bsqlite's and Bit.BlazeDb's browser modules.
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
-        node-version: 24
+        node-version: 26
 
     - name: Install wasm-tools
       run: cd src && dotnet workload install wasm-tools
@@ -380,7 +380,7 @@ jobs:
     # Node runs the TypeScript build of Bit.Bsync.Blazor's, Bit.Bsync.Storage.IndexedDb's and Bit.Bsync.Attachments.Browser's browser modules.
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
-        node-version: 24
+        node-version: 26
 
     - name: dotnet build
       run: |
@@ -442,7 +442,7 @@ jobs:
 
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
-        node-version: 24
+        node-version: 26
 
     # The harness targets net10.0, so its AOT build needs the net10 WebAssembly tools of the .NET 11 SDK.
     - name: Install the WebAssembly workloads

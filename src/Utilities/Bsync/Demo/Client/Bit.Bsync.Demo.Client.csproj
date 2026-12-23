@@ -19,7 +19,7 @@
     <ItemGroup>
         <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="11.0.0" />
         <!-- The browser runs no EF Core (only the demo server does), so the client is minified like every other demo's. -->
-        <PackageReference Include="Bit.Minifier" Version="11.2.0-pre-04" PrivateAssets="all" />
+        <PackageReference Include="Bit.Minifier" Version="11.2.0" PrivateAssets="all" />
     </ItemGroup>
 
     <ItemGroup>
