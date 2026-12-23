@@ -62,8 +62,12 @@ public partial class BitKanban<TItem> : BitComponentBase
     private readonly Dictionary<Cell, int> _more = [];
     private int? _pageSize;
     private (string ListId, int Index)? _focusAfterRender;
-    // The template of the cards' sortables, made once, and the version of what the cards show (see CardTemplate).
-    private RenderFragment<TItem>? _cardTemplate;
+    // The templates of the cards' sortables, each made once, whether the cards are drawn behind gates, and the version of
+    // what the cards show (see CardTemplate).
+    private RenderFragment<TItem>? _labelTemplate;
+    private RenderFragment<TItem>? _focusTargetTemplate;
+    private RenderFragment<TItem>? _gatedTemplate;
+    private bool? _gatesCards;
     private int _cardsVersion;
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
@@ -422,36 +426,50 @@ public partial class BitKanban<TItem> : BitComponentBase
     // The sortables of a disabled or read-only board make their cards no focus targets (see BitKanban.razor).
     private bool CardsAreNoTabStops => Disabled || IsReadOnly;
 
-    // The cards of the board, each drawn again only when it is another one or what it shows may have changed (the page gave
-    // the board its parameters again, a drop changed the card), not with each render of the board or step of a drag.
+    // What draws the cards. Cards the app's template puts components in are each drawn behind a gate: again only when
+    // it is another card or what it shows may have changed (the page gave the board its parameters again, a drop
+    // changed the card), not with each render of the board or step of a drag. The gate is a component per card, which costs
+    // more than it saves on a card of elements and text, so such a card is drawn in its list. Decided once for every
+    // list, by the first card shown: a gate added or taken away later would make the components of every card anew.
     private RenderFragment<TItem> CardTemplate
-        => _cardTemplate ??= item => BitItemGate.Render(new BitItemState<TItem>(item, _cardsVersion), CardFragment);
+    {
+        get
+        {
+            if (ItemTemplate is not null)
+            {
+                if (_gatesCards is null && _lists.Values.FirstOrDefault(l => l.Count > 0) is { } cards)
+                {
+                    _gatesCards = BitRenderFragments.RendersComponent(ItemTemplate(cards[0]));
+                }
+
+                if (_gatesCards is true) return _gatedTemplate ??= item => BitItemGate.Render(new BitItemState<TItem>(item, _cardsVersion), card => CardFragment(card.Item));
+            }
+
+            if (HasFocusTargets) return _focusTargetTemplate ??= CardFragment;
+
+            return ItemTemplate ?? (_labelTemplate ??= item => builder => builder.AddContent(0, LabelOf(item)));
+        }
+    }
 
     // A disabled sortable makes none of its cards focusable, so on a read-only board with ItemsPerColumn each card's
     // content sits in a target the focus can be moved to (out of the tab order, and no handle of a drag) when Show more
     // draws it.
     private bool HasFocusTargets => IsReadOnly && PageSize is not null;
 
-    private RenderFragment CardFragment(BitItemState<TItem> card) => builder =>
+    private RenderFragment CardFragment(TItem item)
     {
-        if (HasFocusTargets is false)
-        {
-            AddContent(0);
-            return;
-        }
+        var content = ItemTemplate?.Invoke(item) ?? (builder => builder.AddContent(0, LabelOf(item)));
+        if (HasFocusTargets is false) return content;
 
-        builder.OpenElement(1, "div");
-        builder.AddAttribute(2, "class", "bit-kbn-fcs");
-        builder.AddAttribute(3, "tabindex", "-1");
-        AddContent(4);
-        builder.CloseElement();
-
-        void AddContent(int sequence)
+        return builder =>
         {
-            if (ItemTemplate is null) builder.AddContent(sequence, LabelOf(card.Item));
-            else builder.AddContent(sequence, ItemTemplate, card.Item);
-        }
-    };
+            builder.OpenElement(0, "div");
+            builder.AddAttribute(1, "class", "bit-kbn-fcs");
+            builder.AddAttribute(2, "tabindex", "-1");
+            builder.AddContent(3, content);
+            builder.CloseElement();
+        };
+    }
 
     private string LabelOf(TItem item) => ItemLabel?.Invoke(item) ?? item?.ToString() ?? "";
 

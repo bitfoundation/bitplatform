@@ -115,8 +115,8 @@ public class BitKanbanTests : BitSortableTestContext
         Assert.AreSequenceEqual(["1", "3", "0"], board.FindAll(".bit-kbn-cnt").Select(t => t.TextContent).ToList());
     }
 
-    // Each card is drawn behind a gate of its own, so a render of the board - a column collapsed or a drag that ends
-    // where it started - no longer draws the app's template again for every card of it.
+    // A card whose template renders a component is drawn behind a gate of its own, so a render of the board - a column
+    // collapsed or a drag that ends where it started - does not draw the app's template again for every card of it.
     [TestMethod]
     public async Task TheCardsAreDrawnAgain_OnlyWhenThePageOrADropMayHaveChangedThem()
     {
@@ -128,9 +128,11 @@ public class BitKanbanTests : BitSortableTestContext
             p.Add(c => c.Collapsible, true);
             p.Add(c => c.ShowSearchBox, true);
             p.Add(c => c.SetColumnKey, (card, key) => card.Status = key);
-            p.Add(c => c.ItemTemplate, card => builder => { drawn.Add(card.Title); builder.AddContent(0, $"{card.Title}/{card.Status}"); });
+            p.Add(c => c.ItemTemplate, card => builder => { drawn.Add(card.Title); builder.AddContent(0, $"{card.Title}/{card.Status}"); builder.OpenComponent<BitIcon>(1); builder.CloseComponent(); });
         });
-        CollectionAssert.AreEquivalent(new[] { "A", "B", "C", "D" }, Take());
+        // The first card's template is run once more, to find out whether it renders a component.
+        CollectionAssert.AreEquivalent(new[] { "A", "B", "C", "D" }, Take().Distinct().ToArray());
+        Assert.HasCount(4, board.FindComponents<_BitItemGate<BitItemState<Card>>>());
 
         // A column collapsed: the board is drawn again, the cards that stay are not.
         board.FindAll(".bit-kbn-tgl")[1].Click();
@@ -161,6 +163,31 @@ public class BitKanbanTests : BitSortableTestContext
         board.Find(".bit-kbn-sch input").Input("B");
         board.WaitForAssertion(() => Assert.AreEqual("B/doing", Labels(Column(board, 1))));
         Assert.IsEmpty(Take());
+    }
+
+    // A gate is a component per card, which costs more than it saves on a card of elements and text: such a card is drawn
+    // with its list, and shows what a drop or the page changed all the same.
+    [TestMethod]
+    public async Task CardsOfElementsAndText_AreDrawnWithoutAComponentEach()
+    {
+        Assert.IsEmpty(RenderBoard(Cards()).FindComponents<_BitItemGate<BitItemState<Card>>>());
+
+        var cards = Cards();
+        var board = RenderBoard(cards, p =>
+        {
+            p.Add(c => c.SetColumnKey, (card, key) => card.Status = key);
+            p.Add(c => c.ItemTemplate, card => builder => { builder.OpenElement(0, "b"); builder.AddContent(1, $"{card.Title}/{card.Status}{card.Team}"); builder.CloseElement(); });
+        });
+        Assert.IsEmpty(board.FindComponents<_BitItemGate<BitItemState<Card>>>());
+
+        await DragStartAsync(Column(board, 0), "A/todo");
+        await DragOverAsync(Column(board, 1), 1);
+        await DropAsync(Column(board, 1));
+        Assert.AreEqual("B/doing,A/doing,D/doing", Labels(Column(board, 1)));
+
+        cards.Single(c => c.Title == "D").Team = "+x";
+        board.Render(p => p.Add(c => c.AriaLabel, "again"));
+        Assert.AreEqual("B/doing,A/doing,D/doing+x", Labels(Column(board, 1)));
     }
 
     [TestMethod]
