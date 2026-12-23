@@ -136,6 +136,12 @@ $cht-side-steps: (lgd: 1, sub: 2, ttl: 3);
     position: relative;
 }
 
+// The browser's own pan and zoom would otherwise consume a gesture before it reaches the chart, which is why a touch
+// drag does nothing on a chart that has not opted out of it.
+.bit-cht-ges {
+    touch-action: none;
+}
+
 .bit-cht-svg {
     width: 100%;
     height: 100%;
@@ -172,9 +178,9 @@ $cht-side-steps: (lgd: 1, sub: 2, ttl: 3);
     opacity: var(--bit-Chart-inactive-opacity, 0.2);
 }
 
-// An element that enters with an opacity keyframe holds its final opacity:1 (fill-mode both), and an
-// animation outranks a normal declaration, so the fade has to be important to reach it. A transition
-// still outranks an important declaration, so the fade keeps its easing.
+// An animation outranks a normal declaration, so the fade has to be important to reach an element that is still
+// entering with an opacity keyframe. A transition still outranks an important declaration, so the fade keeps its
+// easing.
 .bit-cht-dim:is(.bit-cht-anim, .bit-cht-el-anim, .bit-cht-fade) {
     opacity: var(--bit-Chart-inactive-opacity, 0.2) !important;
 }
@@ -435,6 +441,10 @@ $cht-side-steps: (lgd: 1, sub: 2, ttl: 3);
 // ForceAnimation, or an app restoring the motion tokens, brings them back, with no query of the chart's own.
 // The element's two are reset on every part that reads them, since an inline declaration is inherited by what is
 // inside the element; the declaration on the element itself still wins.
+// The animations fill backwards only, which hides an element until its turn comes, and let go of it once it has
+// entered: every keyframe ends in the natural state of the element, so there is nothing to hold. An animation that
+// fills forwards stays in effect for good, and over thousands of markers it made every later paint of the chart, so
+// every hover, many times slower.
 $cht-el-private-properties: el-dur-full, el-del-full;
 
 .bit-cht-anim,
@@ -445,7 +455,7 @@ $cht-el-private-properties: el-dur-full, el-del-full;
 }
 
 .bit-cht-anim {
-    animation-fill-mode: both;
+    animation-fill-mode: backwards;
     animation-duration: mot-scaled-duration(var(--bit-cht-el-dur-full, var(--bit-cht-dur-full, 600ms)));
     animation-delay: mot-scaled-delay(var(--bit-cht-el-del-full, 0ms));
     animation-timing-function: var(--bit-cht-ease, #{$mot-easing-decelerate});
@@ -477,7 +487,7 @@ $cht-el-private-properties: el-dur-full, el-del-full;
 
 .bit-cht-el-anim {
     transform-box: fill-box;
-    animation-fill-mode: both;
+    animation-fill-mode: backwards;
     animation-duration: mot-scaled-duration(var(--bit-cht-el-dur-full, var(--bit-cht-dur-full, 600ms)));
     animation-delay: mot-scaled-delay(var(--bit-cht-el-del-full, 0ms));
     animation-timing-function: var(--bit-cht-ease, #{$mot-easing-decelerate});
@@ -490,11 +500,11 @@ $cht-el-private-properties: el-dur-full, el-del-full;
 
 .bit-cht-draw {
     stroke-dasharray: 1;
-    animation: bit-cht-draw mot-scaled-duration(var(--bit-cht-dur-full, 600ms)) var(--bit-cht-ease, #{$mot-easing-decelerate}) both;
+    animation: bit-cht-draw mot-scaled-duration(var(--bit-cht-dur-full, 600ms)) var(--bit-cht-ease, #{$mot-easing-decelerate}) backwards;
 }
 
 .bit-cht-fade {
-    animation: bit-cht-fade mot-scaled-duration(var(--bit-cht-dur-full, 600ms)) var(--bit-cht-ease, #{$mot-easing-decelerate}) both;
+    animation: bit-cht-fade mot-scaled-duration(var(--bit-cht-dur-full, 600ms)) var(--bit-cht-ease, #{$mot-easing-decelerate}) backwards;
 }
 
 // The keyboard position: a dashed outline traced around the data element the arrow keys have reached, while the

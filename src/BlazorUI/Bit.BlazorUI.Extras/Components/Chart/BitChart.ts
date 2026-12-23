@@ -84,11 +84,6 @@
             const contacts = new Map<number, { x: number, y: number }>();
             let pinchDistance = 0;
 
-            // The browser's own pan/zoom would otherwise consume the gesture before it reaches us,
-            // which is why a touch drag does nothing on a chart that has not opted out of it.
-            const previousTouchAction = element.style.touchAction;
-            if (opts.pan || opts.drag || opts.wheel) element.style.touchAction = 'none';
-
             function frac(e: { clientX: number, clientY: number }) {
                 const r = element.getBoundingClientRect();
                 return {
@@ -275,7 +270,6 @@
                     window.removeEventListener('pointerup', onUp);
                     window.removeEventListener('pointercancel', onUp);
                     element.removeEventListener('dblclick', onDouble);
-                    element.style.touchAction = previousTouchAction;
                 }
             };
         }

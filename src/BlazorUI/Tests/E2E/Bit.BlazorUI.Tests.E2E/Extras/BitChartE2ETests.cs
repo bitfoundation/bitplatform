@@ -587,6 +587,24 @@ public class BitChartE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task Zoom_ThePlotKeepsTheBrowsersGesturesOffThroughItsStylesheetAlone()
+    {
+        await OpenAsync(Route);
+
+        // One wheel step answered: the script's listeners are attached, and whatever they set on the plot is set.
+        await Page.Locator("#cht-zoom .bit-cht-plot").HoverAsync();
+        await Page.Mouse.WheelAsync(0, -100);
+        await Expect(Page.Locator("#zoom-count")).Not.ToHaveTextAsync("0");
+
+        Assert.AreEqual("none", await ComputedStyleAsync("#cht-zoom .bit-cht-plot", "touch-action"));
+        Assert.AreEqual("none", await ComputedStyleAsync("#cht-zoom-drag .bit-cht-plot", "touch-action"));
+        Assert.AreEqual("auto", await ComputedStyleAsync("#cht-line .bit-cht-plot", "touch-action"));
+
+        // Set by the script once the chart is drawn, it would have the browser restyle everything inside the plot again.
+        Assert.AreEqual("", await Page.Locator("#cht-zoom .bit-cht-plot").EvaluateAsync<string>("plot => plot.style.touchAction"));
+    }
+
+    [TestMethod]
     public async Task Zoom_DraggingAZoomedPlot_Pans()
     {
         await OpenAsync(Route);
@@ -985,6 +1003,34 @@ public class BitChartE2ETests : E2ETestBase
 
         // Without the animation the chart stands in its final state.
         await Expect(Page.Locator("#cht-animated g.bit-cht-data")).ToHaveCSSAsync("transform", new Regex(@"^(none|matrix\(1, 0, 0, 1, 0, 0\))$"));
+    }
+
+    [TestMethod]
+    [DataRow("cht-animated", "g.bit-cht-data.bit-cht-anim")]
+    [DataRow("cht-animated-staggered", "g.bit-cht-el.bit-cht-anim")]
+    [DataRow("cht-animated-progressive", "path.bit-cht-draw")]
+    [DataRow("cht-animated-progressive", "g.bit-cht-el.bit-cht-el-anim")]
+    [DataRow("cht-animated-progressive-dashed", "path.bit-cht-fade")]
+    public async Task Animation_LetsGoOfTheElementsOnceTheyHaveEntered(string id, string animated)
+    {
+        await OpenAsync(Route);
+
+        // getAnimations() leaves out a finished animation unless its fill still holds the element. One held for each of
+        // thousands of markers makes every later paint of the chart, so every hover, many times slower.
+        await Expect(Page.Locator($"#{id} {animated}").First).ToBeAttachedAsync();
+        await Page.WaitForFunctionAsync("id => document.querySelector(`#${id} svg.bit-cht-svg`).getAnimations({ subtree: true }).length === 0", id);
+    }
+
+    [TestMethod]
+    public async Task Animation_LeavesALineWithADashOffsetWhollyDrawn()
+    {
+        await OpenAsync(Route);
+
+        // The line draws itself in as one dash of its whole length: an offset left on it would hide a part of it.
+        var line = Page.Locator("#cht-animated-progressive path.bit-cht-draw");
+        await Expect(line).ToHaveCSSAsync("stroke-dashoffset", "0px");
+        await Page.WaitForFunctionAsync("() => document.querySelector('#cht-animated-progressive path.bit-cht-draw').getAnimations().length === 0");
+        await Expect(line).ToHaveCSSAsync("stroke-dashoffset", "0px");
     }
 
     [TestMethod]

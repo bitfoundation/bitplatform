@@ -202,6 +202,9 @@
 <E2ESection Id="motion" Title="Animation & reduced motion">
     <div class="box"><BitChart Id="cht-animated" Type="BitChartType.Bar" Data="_barData" /></div>
     <div class="box"><BitChart Id="cht-animated-forced" ForceAnimation Type="BitChartType.Bar" Data="_barData" /></div>
+    <div class="box"><BitChart Id="cht-animated-staggered" Type="BitChartType.Bar" Data="_barData" Options="Staggered()" /></div>
+    <div class="box"><BitChart Id="cht-animated-progressive" Type="BitChartType.Line" Data="_offsetLineData" Options="Progressive()" /></div>
+    <div class="box"><BitChart Id="cht-animated-progressive-dashed" Type="BitChartType.Line" Data="_dashedLineData" Options="Progressive()" /></div>
 </E2ESection>
 
 <E2ESection Id="responsive" Title="Responsive">
@@ -279,6 +282,19 @@
     {
         Labels = { "Jan", "Feb", "Mar", "Apr" },
         Datasets = { new BitChartDataset { Label = "Visits", Data = [10, 30, 20, 40], BorderColor = "rgb(0, 128, 0)" } }
+    };
+
+    // A solid line with an offset for dashes it does not have.
+    private readonly BitChartData _offsetLineData = new()
+    {
+        Labels = { "Mon", "Tue", "Wed", "Thu" },
+        Datasets = { new BitChartDataset { Label = "Visits", Data = [10, 30, 20, 40], BorderColor = "rgb(0, 128, 0)", BorderDashOffset = 0.5 } }
+    };
+
+    private readonly BitChartData _dashedLineData = new()
+    {
+        Labels = { "Mon", "Tue", "Wed", "Thu" },
+        Datasets = { new BitChartDataset { Label = "Visits", Data = [10, 30, 20, 40], BorderColor = "rgb(0, 128, 0)", BorderDash = [6, 3], BorderDashOffset = 2 } }
     };
 
     private readonly BitChartData _areaData = new()
@@ -457,6 +473,10 @@
     }
 
     private static BitChartOptions NoAnim() => new() { Animation = new() { Animate = false } };
+
+    private static BitChartOptions Staggered() => new() { Animation = new() { DelayBetween = 40 } };
+
+    private static BitChartOptions Progressive() => new() { Animation = new() { Progressive = true } };
 
     private static BitChartOptions Horizontal() => new() { IndexAxis = BitChartIndexAxis.Y, Animation = new() { Animate = false } };
 

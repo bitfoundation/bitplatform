@@ -30,7 +30,7 @@
 
     case BitChartSvgPath p:
         <path d="@p.D" fill="@p.Fill" stroke="@p.Stroke" stroke-width="@BitChartSvg.N(p.StrokeWidth)"
-              stroke-dasharray="@p.Dash" stroke-dashoffset="@(p.DashOffset != 0 ? BitChartSvg.N(p.DashOffset) : null)"
+              stroke-dasharray="@p.Dash" stroke-dashoffset="@DashOffset(p)"
               stroke-linecap="@p.LineCap" stroke-linejoin="@p.LineJoin"
               opacity="@BitChartSvg.N(p.Opacity)" transform="@p.Transform"
               class="@PathClass(p)"
@@ -82,6 +82,11 @@
         if (anim is null) return p.CssClass;
         return string.IsNullOrEmpty(p.CssClass) ? anim : $"{p.CssClass} {anim}";
     }
+
+    // A path that draws itself in is one dash as long as the path (bit-cht-draw), which an offset of its own would push
+    // off the line once the animation is over. It has no dashes for the offset to shift: a dashed path fades in instead.
+    private static string? DashOffset(BitChartSvgPath p)
+        => p.DashOffset != 0 && p.AnimateDraw is false ? BitChartSvg.N(p.DashOffset) : null;
 
     private static string PolyPoints(BitChartSvgPolygon p)
     {

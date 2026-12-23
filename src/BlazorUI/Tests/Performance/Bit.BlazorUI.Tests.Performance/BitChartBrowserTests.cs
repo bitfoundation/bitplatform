@@ -24,12 +24,24 @@ public class BitChartBrowserTests : PerformanceTestBase
     {
         await OpenPerformancePageAsync($"/perf/chart/{Points}");
 
+        // The render ends when the page reports it, with the chart drawn at its default size. The chart then draws itself
+        // again at the size of its container: "settled" is the time until that is on the screen, and the frames count it.
         BrowserTiming browser = null!;
-        var frames = await CountFramesAsync(async () => browser = await MeasureInBrowserAsync(Page.Locator("#btn-render"), "Rendered", TimeSpan.FromSeconds(60)));
+        double settled = 0;
+        var frames = await CountFramesAsync(async () =>
+        {
+            browser = await MeasureInBrowserAsync(Page.Locator("#btn-render"), "Rendered", TimeSpan.FromSeconds(60));
+            await WaitForDrawnAtItsSizeAsync();
+            settled = await Page.EvaluateAsync<double>("""
+                () => new Promise(resolve => requestAnimationFrame(() => setTimeout(
+                    () => resolve(performance.now() - performance.getEntriesByName('bit-perf:start')[0].startTime), 0)))
+                """);
+        });
         var renderTime = await GetRenderTime();
 
-        Console.WriteLine($"Render - {Points} points: {renderTime:F2} ms (browser {browser.Duration:F2} ms, {browser.DomNodes} elements), {frames.ReceivedBytes:N0} B received");
+        Console.WriteLine($"Render - {Points} points: {renderTime:F2} ms (browser {browser.Duration:F2} ms, settled {settled:F2} ms, {browser.DomNodes} elements), {frames.ReceivedBytes:N0} B received");
         RecordInteraction("render", Points, renderTime, browser);
+        Record("render.settled", settled, "ms", Points);
         RecordFrames("render", frames, Points);
         AssertWithinThreshold(renderTime, Threshold, $"Render time for {Points} points");
     }
@@ -88,11 +100,21 @@ public class BitChartBrowserTests : PerformanceTestBase
         }, 10, TimeSpan.FromSeconds(60));
     }
 
-    // Opens the page and renders its chart, untimed: the start of every test that times what comes after.
+    // Opens the page and renders its chart, untimed: the start of every test that times what comes after. The chart's
+    // second drawing, at the size of its container, is waited for as well: it would count towards what the test measures.
     private async Task RenderAsync()
     {
         await OpenPerformancePageAsync($"/perf/chart/{Points}");
         await Page.Locator("#btn-render").ClickAsync();
         await WaitForRenderComplete();
+        await WaitForDrawnAtItsSizeAsync();
     }
+
+    // A responsive chart is first drawn at a default size, and again once the script has reported its container's.
+    private Task WaitForDrawnAtItsSizeAsync() => Page.WaitForFunctionAsync("""
+        () => {
+            const svg = document.querySelector('#perf-chart svg.bit-cht-svg');
+            return svg !== null && svg.viewBox.baseVal.width === Math.round(svg.parentElement.getBoundingClientRect().width);
+        }
+        """, null, new() { Timeout = 60_000 });
 }

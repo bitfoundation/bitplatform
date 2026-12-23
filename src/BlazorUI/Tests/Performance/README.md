@@ -293,10 +293,10 @@ TRX, or `TestResults` beside the test app otherwise. No threshold reads it: it i
   - The gesture tests' own: `textField.focus`, `.type10` and `.blur`; `numberField.wheel20`; `carousel.sweep40`;
     `dateRangePicker.sweep`; `modal.open`, `.close` and `modal.msToFocus` (from the click to the focus landing inside);
     `dropdown1000.parentRender` and `.open`; `richTextEditor.type20`; `virtualKeyboard.keys20`; BitDataGrid's
-    `parentRender`, `searchType10`, `columnResizeDrag` and `selectionClick`; BitChart's `render`, `parentRender`,
-    `hoverSweep60` (with `.hoverCallbacks`) and `wheelZoom10`; BitFullCalendar's `weekSlotSweep` and `monthDrag`; and
-    BitAiChat's `stream` with `stream.msToFirstToken`, `.framesReceivedPerSecond`, `.bytesReceivedPerSecond` and
-    `.longTaskTimePerSecond`.
+    `parentRender`, `searchType10`, `columnResizeDrag` and `selectionClick`; BitChart's `render` (with `.settled`,
+    until the chart is drawn at its container's size), `parentRender`, `hoverSweep60` (with `.hoverCallbacks`) and
+    `wheelZoom10`; BitFullCalendar's `weekSlotSweep` and `monthDrag`; and BitAiChat's `stream` with
+    `stream.msToFirstToken`, `.framesReceivedPerSecond`, `.bytesReceivedPerSecond` and `.longTaskTimePerSecond`.
 - **What it was measured on**:
   - the OS, the CPU model and its cores, the memory, and whether it ran on CI;
   - the browser and its version;

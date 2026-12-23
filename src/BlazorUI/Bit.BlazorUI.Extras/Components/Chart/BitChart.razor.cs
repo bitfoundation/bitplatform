@@ -312,7 +312,7 @@ public partial class BitChart : BitComponentBase
         // switching between panning and drag-to-zoom) at runtime tears the old listeners down instead
         // of leaving the chart reacting to gestures it no longer offers.
         var z = _config.Options.Zoom;
-        bool wantZoom = z.Enabled && Disabled is false && !Loading && !_scene.IsRadialOrCircular;
+        bool wantZoom = TakesGestures;
         bool pan = z.Pan && !z.DragZoom;
         string signature = wantZoom ? $"{z.Wheel}|{pan}|{z.DragZoom}" : "";
         if (_zoomSignature == signature) return;
@@ -342,6 +342,14 @@ public partial class BitChart : BitComponentBase
             _zoomSignature = null;
         }
     }
+
+    /// <summary>Whether the script listens for the zoom and pan gestures over the plot.</summary>
+    private bool TakesGestures => _config.Options.Zoom.Enabled && Disabled is false && !Loading && !_scene.IsRadialOrCircular;
+
+    // Keeps the browser's own pan and zoom off a plot whose gestures are the chart's. Rendered with the plot rather than
+    // set by the script after it: the value reaches everything inside the plot, so changing it once the chart was drawn
+    // had the browser restyle every marker a second time.
+    private string? GestureClass => TakesGestures && _config.Options.Zoom is { Wheel: true } or { Pan: true } or { DragZoom: true } ? "bit-cht-ges" : null;
 
     /// <summary>Invoked by the ResizeObserver when the container's pixel size changes.</summary>
     [JSInvokable]
