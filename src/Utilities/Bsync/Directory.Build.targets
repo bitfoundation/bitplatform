@@ -1,0 +1,45 @@
+﻿<Project>
+
+  <!--
+    How each Bsync package depends on the other Bsync packages it references (pack only; nothing changes for builds):
+
+    - Exact version. Several packages read another's internals (InternalsVisibleTo, docs/engineering/internals-visible-to.md),
+      which carry no compatibility promise from one release to the next. NuGet turns a ProjectReference into a floating
+      ">=" dependency, so updating one package alone would restore cleanly and then fail at run time with a
+      MissingMethodException or TypeLoadException. The packages are released together; pinning makes a mismatch fail at
+      restore instead.
+    - All assets. A ProjectReference's dependency excludes the referenced package's analyzers and build assets by default,
+      so an application that installs only a leaf package (a store or an authority) would get no [BsyncDocument] source
+      generator from Bit.Bsync and no static web assets from Bit.Bsync.Blazor. NuGet takes that from the restore graph,
+      so the packages' references to each other say so themselves (paths as the packages' projects write them).
+  -->
+  <!--
+    Package validation (every package, the projects right below this folder; tests, samples and the demo are not
+    packages). A pack checks that each target framework's assembly is compatible with the others in the package (an API
+    of net10.0 missing from net11.0 fails it). No version of these packages has shipped yet, so there is no
+    PackageValidationBaselineVersion: once one has, set it to that version so a pack also fails on an unintended break
+    against it, as Bit.BlazorUI.PackageValidation.props does (with its CP0003 exception for the release key).
+  -->
+  <PropertyGroup Condition="'$([MSBuild]::NormalizeDirectory($(MSBuildProjectDirectory), `..`))' == '$(MSBuildThisFileDirectory)'">
+    <EnablePackageValidation>true</EnablePackageValidation>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Update="..\Bit.Bsync\Bit.Bsync.csproj" PrivateAssets="none" />
+    <ProjectReference Update="..\Bit.Bsync.Attachments\Bit.Bsync.Attachments.csproj" PrivateAssets="none" />
+    <ProjectReference Update="..\Bit.Bsync.Offline\Bit.Bsync.Offline.csproj" PrivateAssets="none" />
+    <ProjectReference Update="..\Bit.Bsync.Blazor\Bit.Bsync.Blazor.csproj" PrivateAssets="none" />
+    <ProjectReference Update="..\Bit.Bsync.Storage.IndexedDb\Bit.Bsync.Storage.IndexedDb.csproj" PrivateAssets="none" />
+  </ItemGroup>
+
+  <Target Name="BsyncPinSiblingPackages" AfterTargets="_GetProjectReferenceVersions">
+    <ItemGroup>
+      <_BsyncSiblingReference Include="@(_ProjectReferencesWithVersions)"
+                              Condition="$([System.String]::Copy('%(_ProjectReferencesWithVersions.Filename)').StartsWith('Bit.Bsync'))"
+                              ProjectVersion="[%(_ProjectReferencesWithVersions.ProjectVersion)]" />
+      <_ProjectReferencesWithVersions Remove="@(_BsyncSiblingReference)" />
+      <_ProjectReferencesWithVersions Include="@(_BsyncSiblingReference)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

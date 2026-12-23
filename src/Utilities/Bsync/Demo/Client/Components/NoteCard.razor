@@ -1,0 +1,85 @@
+﻿@* One editable note of a device. Edits are buffered here and committed through OnSave, which the device routes through
+   its engine: an instant local write, queued for the next push. *@
+<div class="note-card @(Note.Deleted ? "note-deleted" : null) @(IsDirty ? "note-dirty" : null)">
+    <div class="note-card-top">
+        <span class="bb-badge">@Note.Category</span>
+        @if (IsDirty)
+        {
+            <span class="bb-badge bb-badge-warn" title="A local change this device has not pushed yet">pending</span>
+        }
+        <HlcBadge Timestamp="Note.UpdatedAt" />
+    </div>
+
+    <input class="note-title" placeholder="Title" aria-label="Title" @bind="_title" @bind:event="oninput" disabled="@Note.Deleted" />
+    <textarea class="note-body" rows="2" placeholder="Body" aria-label="Body" @bind="_body" @bind:event="oninput" disabled="@Note.Deleted"></textarea>
+
+    <div class="note-card-actions">
+        <select aria-label="Category" @bind="_category" disabled="@Note.Deleted">
+            @foreach (var category in Categories)
+            {
+                <option value="@category">@category</option>
+            }
+        </select>
+        <span class="bb-spacer"></span>
+        @if (Note.Deleted)
+        {
+            <span class="bb-badge bb-badge-danger">deleted</span>
+        }
+        else
+        {
+            <button type="button" class="btn btn-primary btn-sm" disabled="@(HasChanges is false)" @onclick="SaveAsync">Save</button>
+            <button type="button" class="btn btn-secondary btn-sm" @onclick="DeleteAsync">Delete</button>
+        }
+    </div>
+</div>
+
+@code {
+    private static readonly string[] Categories = ["General", "Work", "Personal", "Ideas", "Urgent"];
+
+    private string _title = string.Empty;
+    private string _body = string.Empty;
+    private string _category = "General";
+    private BsyncHlcTimestamp _lastSeen;
+
+    /// <summary>The note to display and edit.</summary>
+    [Parameter, EditorRequired]
+    public DemoNote Note { get; set; } = default!;
+
+    /// <summary>Whether the note has a local change that is not pushed yet.</summary>
+    [Parameter]
+    public bool IsDirty { get; set; }
+
+    /// <summary>Invoked with the edited note when the user saves.</summary>
+    [Parameter]
+    public EventCallback<DemoNote> OnSave { get; set; }
+
+    /// <summary>Invoked with the note when the user deletes it.</summary>
+    [Parameter]
+    public EventCallback<DemoNote> OnDelete { get; set; }
+
+    private bool HasChanges => _title != Note.Title || _body != Note.Body || _category != Note.Category;
+
+    protected override void OnParametersSet()
+    {
+        // Refresh the edit buffer when the note itself changed (a sync pulled a newer version), and leave an edit in
+        // progress alone otherwise.
+        if (_lastSeen != Note.UpdatedAt)
+        {
+            _lastSeen = Note.UpdatedAt;
+            _title = Note.Title;
+            _body = Note.Body;
+            _category = Note.Category;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        var edited = Note.Clone();
+        edited.Title = _title;
+        edited.Body = _body;
+        edited.Category = _category;
+        await OnSave.InvokeAsync(edited);
+    }
+
+    private Task DeleteAsync() => OnDelete.InvokeAsync(Note);
+}

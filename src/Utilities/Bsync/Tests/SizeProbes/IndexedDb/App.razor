@@ -1,0 +1,17 @@
+﻿@using Bit.Bsync
+@inject IBsyncCollection<ProbeNote> Notes
+
+<p>@_notes notes, @Notes.Status.State</p>
+<button @onclick="AddAsync">Add</button>
+
+@code {
+    private int _notes;
+
+    protected override async Task OnInitializedAsync() => _notes = (await Notes.QueryAsync()).Count;
+
+    private async Task AddAsync()
+    {
+        await Notes.SaveAsync(new ProbeNote { Text = "probe" });
+        _notes++;
+    }
+}

@@ -25,7 +25,17 @@ public sealed class BlazeDbTransaction : IDisposable
     private bool _completed;
     private bool _endedByDispose;
 
-    internal BlazeDbTransaction(BlazeDbDatabase db) => _db = db;
+    internal BlazeDbTransaction(BlazeDbDatabase db, bool speculative = false)
+    {
+        _db = db;
+        IsSpeculative = speculative;
+    }
+
+    /// <summary>
+    /// Whether this is a speculative transaction on a read-only replica (<see cref="BlazeDbDatabase.BeginSpeculativeTransaction"/>):
+    /// its writes are applied to memory only and always rolled back.
+    /// </summary>
+    public bool IsSpeculative { get; }
 
     internal IReadOnlyList<IBlazeDbTxnOp> Ops => _ops;
 
@@ -151,7 +161,8 @@ public sealed class BlazeDbTransaction : IDisposable
     }
 
     /// <summary>
-    /// Commits the batch. If the commit cannot be journaled - or undoing part of the transaction earlier
+    /// Commits the batch. A speculative transaction never commits: it is rolled back and
+    /// <see cref="InvalidOperationException"/> is thrown. If the commit cannot be journaled - or undoing part of the transaction earlier
     /// (back to a savepoint, or a failed unit) could not take a write back, so the batch still holds writes
     /// that were meant to be gone - every write is undone and the exception propagates; either way the
     /// transaction is over, so disposing it afterwards does nothing.
