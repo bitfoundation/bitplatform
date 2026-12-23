@@ -136,6 +136,88 @@ test('the texts beside the center one clear the icons at the ends of the bar', (
     }
 });
 
+// The box of a label less the blank leading of its line: left, right, top, bottom.
+function glyphBox(engine, l) {
+    const { lineHeight, fontSize } = engine._labelMetrics();
+    const pad = (lineHeight - fontSize) / 2;
+    const top = l.y - (l.baseline === 'top' ? 0 : l.baseline === 'middle' ? lineHeight / 2 : lineHeight);
+    return [...span(l), top + pad, top + lineHeight - pad];
+}
+
+const iconBox = (i) => [i.x, i.x + i.width, i.y, i.y + i.height];
+const overlap = (p, q) => p[0] < q[1] - 0.5 && q[0] < p[1] - 0.5 && p[2] < q[3] - 0.5 && q[2] < p[3] - 0.5;
+
+test('the top and bottom texts clear the icons drawn on the bar where they are higher than it', () => {
+    const texts = { topCenter: 'KL1234', bottomCenter: 'D-ABYT' };
+    const cases = [
+        [{ source: 'i.png', position: 'center', size: 24 }],
+        [{ source: 'i.png', position: 'above', inside: true }, { source: 'j.png', position: 'above', inside: true }],
+        [{ source: 'i.png', position: 'below', inside: true }],
+        [{ source: 'i.png', position: 'start', inside: true, size: 24 }]
+    ];
+    for (const icons of cases) {
+        const engine = make([bar('a', 10, 11, texts, { icons }), bar('b', 10, 11, texts, { icons })]);
+        const nodes = engine.buildScene().bars;
+        const boxes = nodes.flatMap(n => n.icons.map(iconBox));
+        assert.equal(boxes.length, 2 * icons.length);
+        for (const l of nodes.flatMap(n => n.labels)) {
+            for (const box of boxes) assert.ok(!overlap(glyphBox(engine, l), box), `${l.text} over an icon of ${JSON.stringify(icons)}`);
+        }
+    }
+    // An icon no higher than its bar moves nothing.
+    const [node] = make([bar('a', 10, 11, texts, { height: 30, icons: cases[0] })]).buildScene().bars;
+    assert.equal(label(node, 'KL1234').y, node.y - GAP);
+    assert.equal(label(node, 'D-ABYT').y, node.y + 30 + GAP);
+});
+
+test('switching alwaysShowBarTexts redoes the clearance for the icons on the bars', () => {
+    const icons = [{ source: 'i.png', position: 'center', size: 24 }];
+    const engine = make([bar('a', 10, 11, { topCenter: 'A' }, { icons }), bar('b', 10, 11, { topCenter: 'B' }, { icons })],
+        { config: { stackOnLabelCollision: false } });
+    const apart = () => {
+        const [a, b] = engine.buildScene().bars;
+        return Math.abs(b.y - a.y);
+    };
+    const on = apart();
+    engine.setOptions({ alwaysShowBarTexts: false });
+    assert.ok(apart() < on);
+    engine.setOptions({ alwaysShowBarTexts: true });
+    assert.equal(apart(), on);
+});
+
+test('the texts of a bar clear each other and its icons whatever the shape of the images', () => {
+    const texts = { topStart: '08:00', topCenter: 'KL1234', topEnd: '09:00', bottomStart: 'Crew', bottomCenter: 'D-ABYT', bottomEnd: 'Ready', start: 'LAX', end: 'JFK' };
+    const icons = ['start', 'end', 'above', 'below', 'center'].map(position => ({ source: position, position, size: position === 'start' || position === 'end' ? 40 : 24 }));
+    const images = {
+        wide: { complete: true, naturalWidth: 80, naturalHeight: 10 },
+        tall: { complete: true, naturalWidth: 10, naturalHeight: 80 },
+        square: { complete: true, naturalWidth: 16, naturalHeight: 16 },
+        loading: { complete: false, naturalWidth: 0, naturalHeight: 0 }
+    };
+    for (const beside of Object.keys(images)) {
+        for (const over of Object.keys(images)) {
+            const engine = make([bar('a', 10, 11, texts, { icons })]);
+            engine._getImage = (source) => images[source === 'start' || source === 'end' ? beside : over];
+            const [node] = engine.buildScene().bars;
+            const what = `${beside} images beside the bar, ${over} ones over it`;
+            const boxes = node.labels.map(l => glyphBox(engine, l));
+            const sides = (node.icons || []).filter(i => i.source === 'start' || i.source === 'end').map(iconBox);
+            const others = (node.icons || []).filter(i => i.source !== 'start' && i.source !== 'end').map(iconBox);
+            node.labels.forEach((l, i) => {
+                for (let j = i + 1; j < boxes.length; j++) assert.ok(!overlap(boxes[i], boxes[j]), `${l.text} over ${node.labels[j].text}: ${what}`);
+                for (const box of others) assert.ok(!overlap(boxes[i], box), `${l.text} over an icon: ${what}`);
+                if (l.align === 'center') return; // centered on the bar, whatever is beside it
+                for (const box of sides) assert.ok(!overlap(boxes[i], box), `${l.text} over an icon beside the bar: ${what}`);
+            });
+            // The lanes have claimed all of it, whatever the images turn out to be.
+            const [alloc] = engine.allocations;
+            const claim = engine._paintedSpan(alloc, engine._pixelsPerMs, { lead: 0, trail: 0 }, engine._edgeLabelState(alloc));
+            assert.ok(Math.min(...boxes.map(b => b[0])) >= node.x - claim.lead * engine._pixelsPerMs - 0.01, `lead: ${what}`);
+            assert.ok(Math.max(...boxes.map(b => b[1])) <= node.x + node.width + claim.trail * engine._pixelsPerMs + 0.01, `trail: ${what}`);
+        }
+    }
+});
+
 test('the End text starts past a bar widened by minBarWidth, and the lanes count it from there', () => {
     const engine = make([bar('a', 10, 10.1, { end: 'AMS' }), bar('b', 10.9, 11, null)], { config: { minBarWidth: 20 } });
     const [a] = engine.buildScene().bars;

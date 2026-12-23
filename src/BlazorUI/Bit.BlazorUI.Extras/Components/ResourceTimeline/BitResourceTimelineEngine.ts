@@ -447,7 +447,8 @@
         startIconHeight: number;
         endIconHeight: number;
         // Distance from the bar to its lines of top and bottom texts, past the
-        // icons drawn above and below it.
+        // icons drawn above and below it - and, under alwaysShowBarTexts, past
+        // the ones drawn on the bar where they are higher than it.
         aboveRun: number;
         belowRun: number;
         // Width of the icon group drawn centered on the bar ('center' icons), which
@@ -497,8 +498,19 @@
         end: number;
     }
 
-    /** Where the scene anchors the top and bottom texts of a bar, in pixels from the bar's start. */
+    /**
+     * Where the scene anchors the texts of a bar: the top and bottom ones in
+     * pixels from the bar's start, and the room its icons take as they are drawn,
+     * fitted to their images, under the names ResourceTimelineDecorationBox gives
+     * the room their boxes take.
+     */
     export interface ResourceTimelineTextAnchors {
+        aboveRun: number;
+        belowRun: number;
+        startIcons: number;
+        endIcons: number;
+        startIconHeight: number;
+        endIconHeight: number;
         topStart: number;
         topCenter: number;
         topEnd: number;
@@ -3934,6 +3946,13 @@
             let insideTopY = barTop;
             let insideBottomY = barBottom;
 
+            // What the icons drawn on the bar reach, and the tallest ones beside
+            // each end of it: the texts alwaysShowBarTexts draws keep clear of them.
+            let onBarTop = barTop;
+            let onBarBottom = barBottom;
+            let startIconHeight = 0;
+            let endIconHeight = 0;
+
             // With stickyBarLabels, the labels and icons above and below the bar
             // are drawn on one vertical line, `lineX`, kept within the bars area
             // as far as the bar allows (see _stickyCenter). It is chosen once the
@@ -3998,10 +4017,13 @@
                             y = barCenterY - h / 2;
                             insideStartX = x + w;
                         }
+                        onBarTop = Math.min(onBarTop, y);
+                        onBarBottom = Math.max(onBarBottom, y + h);
                     } else if (pos === 'end') {
                         x = endEdgeX + gap;
                         y = barCenterY - h / 2;
                         endEdgeX = x + w;
+                        endIconHeight = Math.max(endIconHeight, h);
                     } else if (pos === 'above') {
                         x = barCenterX - w / 2;
                         y = aboveY - h;
@@ -4014,6 +4036,7 @@
                         x = startEdgeX - gap - w;
                         y = barCenterY - h / 2;
                         startEdgeX = x;
+                        startIconHeight = Math.max(startIconHeight, h);
                     }
                     const placed = { source: icon.source, x, y, width: w, height: h };
                     node.icons = node._icons;
@@ -4117,6 +4140,8 @@
                         x, y: barCenterY - icon.height / 2,
                         width: icon.width, height: icon.height
                     });
+                    onBarTop = Math.min(onBarTop, barCenterY - icon.height / 2);
+                    onBarBottom = Math.max(onBarBottom, barCenterY + icon.height / 2);
                     x += icon.width + gap;
                 }
                 if (centered.length && this._centeredSections.length && alloc.sections && alloc.sections.length) {
@@ -4129,9 +4154,20 @@
                 const edge = this._edgeLabelState(alloc);
                 let shifts: ResourceTimelineTextArrangement | null = null;
                 if (c.alwaysShowBarTexts) {
+                    // No text is left out, so the lines above and below the bar
+                    // move out past an icon on the bar that is higher than it.
+                    aboveY = Math.min(aboveY, onBarTop - gap);
+                    belowY = Math.max(belowY, onBarBottom + gap);
                     const at = this._anchorScratch || (this._anchorScratch = {
+                        aboveRun: 0, belowRun: 0, startIcons: 0, endIcons: 0, startIconHeight: 0, endIconHeight: 0,
                         topStart: 0, topCenter: 0, topEnd: 0, bottomStart: 0, bottomCenter: 0, bottomEnd: 0
                     });
+                    at.aboveRun = barTop - aboveY;
+                    at.belowRun = belowY - barBottom;
+                    at.startIcons = spanStartX - startEdgeX;
+                    at.endIcons = endEdgeX - spanEndX;
+                    at.startIconHeight = startIconHeight;
+                    at.endIconHeight = endIconHeight;
                     at.topStart = topStartX - barX;
                     at.topCenter = aboveX - barX;
                     at.topEnd = topEndX - barX;
@@ -7667,6 +7703,12 @@
             // that side is drawn, tracking the aboveY/belowY walk in the layout.
             let aboveRun = gap;
             let belowRun = gap;
+            // How far the icons drawn on the bar reach past its top and bottom, the
+            // inside ones stacked from the opposite edge.
+            let onBarAbove = 0;
+            let onBarBelow = 0;
+            let insideAboveRun = 0;
+            let insideBelowRun = 0;
             let above = 0;
             let below = 0;
             let left = 0;
@@ -7697,6 +7739,16 @@
                         else if (pos === 'below') above = Math.max(above, gap + size - barHeight);
                         else centerHeight = Math.max(centerHeight, size);
                         centerWidth = Math.max(centerWidth, size);
+                        if (pos === 'above') {
+                            insideAboveRun += gap + size;
+                            onBarBelow = Math.max(onBarBelow, insideAboveRun - barHeight);
+                        } else if (pos === 'below') {
+                            insideBelowRun += gap + size;
+                            onBarAbove = Math.max(onBarAbove, insideBelowRun - barHeight);
+                        } else {
+                            onBarAbove = Math.max(onBarAbove, (size - barHeight) / 2);
+                            onBarBelow = Math.max(onBarBelow, (size - barHeight) / 2);
+                        }
                     } else if (pos === 'above') {
                         above = Math.max(above, aboveRun + size);
                         aboveRun += size + gap;
@@ -7708,6 +7760,8 @@
                     } else if (pos === 'center') {
                         centerHeight = Math.max(centerHeight, size);
                         centerGroup += centerGroup === 0 ? size : gap + size;
+                        onBarAbove = Math.max(onBarAbove, (size - barHeight) / 2);
+                        onBarBelow = Math.max(onBarBelow, (size - barHeight) / 2);
                     } else if (pos === 'end') {
                         centerHeight = Math.max(centerHeight, size);
                         endIconHeight = Math.max(endIconHeight, size);
@@ -7718,6 +7772,13 @@
                         left += gap + size;
                     }
                 }
+            }
+
+            // The texts alwaysShowBarTexts draws clear the icons on the bar too (see
+            // _buildBarDecorations).
+            if (c.alwaysShowBarTexts) {
+                aboveRun = Math.max(aboveRun, onBarAbove + gap);
+                belowRun = Math.max(belowRun, onBarBelow + gap);
             }
 
             // The top texts share one line above the bar, past the icons there,
@@ -7825,10 +7886,14 @@
         // Worked out relative to the bar's top start corner, at the given scale in
         // pixels per ms; without `withIcons` the bar's icons are not drawn and take
         // no room. The scene passes the `anchors` it draws the top and bottom texts
-        // at, which stickyBarLabels may have moved along the bar, and has the texts'
-        // own offsets counted. The lane pass passes none: it goes by the anchors
-        // the texts have on a bar wholly in view and leaves the offsets out, as they
-        // move the drawing alone. The result is reused by the next call.
+        // at, which stickyBarLabels may have moved along the bar, with the room the
+        // icons take as drawn, and has the texts' own offsets counted. The lane pass
+        // passes none: it goes by the anchors the texts have on a bar wholly in view
+        // and by the boxes of the icons, and leaves the offsets out, as they move the
+        // drawing alone. An image that does not fill its box, or is not loaded yet,
+        // has the top and bottom texts drawn nearer the bar than its box would, so
+        // the lane pass counts them over all of that way. The result is reused by
+        // the next call.
         private _arrangeTexts(alloc: ResourceTimelineAllocation, scale: number, withIcons: boolean, edge: ResourceTimelineEdgeLabels,
             anchors: ResourceTimelineTextAnchors | null = null): ResourceTimelineTextArrangement {
             const out = this._arrangeScratch || (this._arrangeScratch = {
@@ -7846,10 +7911,12 @@
             const drawnEnd = Math.max(width + endEdge, c.minBarWidth);
             const offsets = anchors !== null;
             const height = alloc.height && alloc.height > 0 ? alloc.height : c.barHeight;
-            const box = withIcons ? this._decorationBox(alloc) : null;
+            const box = anchors !== null ? anchors : withIcons ? this._decorationBox(alloc) : null;
             const above = -(box !== null ? box.aboveRun : gap);
             const below = height + (box !== null ? box.belowRun : gap);
             const middle = height / 2;
+            const aboveSlack = offsets ? 0 : -above - gap;
+            const belowSlack = offsets ? 0 : below - height - gap;
 
             // The icons beside the bar come first: one a good deal higher than the
             // bar reaches the lines of the texts above and below it.
@@ -7860,12 +7927,12 @@
                 boxes.push(drawnEnd + gap, drawnEnd + box.endIcons, middle - box.endIconHeight / 2, middle + box.endIconHeight / 2);
             }
 
-            this._arrangeText(out, boxes, barText(alloc, 'topCenter'), width, anchors ? anchors.topCenter : width / 2, above, 'center', 'bottom', offsets);
-            out.topStart = this._arrangeText(out, boxes, barText(alloc, 'topStart'), width, anchors ? anchors.topStart : 0, above, 'left', 'bottom', offsets, -1);
-            out.topEnd = this._arrangeText(out, boxes, barText(alloc, 'topEnd'), width, anchors ? anchors.topEnd : width, above, 'right', 'bottom', offsets, 1);
-            this._arrangeText(out, boxes, barText(alloc, 'bottomCenter'), width, anchors ? anchors.bottomCenter : width / 2, below, 'center', 'top', offsets);
-            out.bottomStart = this._arrangeText(out, boxes, barText(alloc, 'bottomStart'), width, anchors ? anchors.bottomStart : 0, below, 'left', 'top', offsets, -1);
-            out.bottomEnd = this._arrangeText(out, boxes, barText(alloc, 'bottomEnd'), width, anchors ? anchors.bottomEnd : width, below, 'right', 'top', offsets, 1);
+            this._arrangeText(out, boxes, barText(alloc, 'topCenter'), width, anchors ? anchors.topCenter : width / 2, above, 'center', 'bottom', offsets, 0, aboveSlack);
+            out.topStart = this._arrangeText(out, boxes, barText(alloc, 'topStart'), width, anchors ? anchors.topStart : 0, above, 'left', 'bottom', offsets, -1, aboveSlack);
+            out.topEnd = this._arrangeText(out, boxes, barText(alloc, 'topEnd'), width, anchors ? anchors.topEnd : width, above, 'right', 'bottom', offsets, 1, aboveSlack);
+            this._arrangeText(out, boxes, barText(alloc, 'bottomCenter'), width, anchors ? anchors.bottomCenter : width / 2, below, 'center', 'top', offsets, 0, belowSlack);
+            out.bottomStart = this._arrangeText(out, boxes, barText(alloc, 'bottomStart'), width, anchors ? anchors.bottomStart : 0, below, 'left', 'top', offsets, -1, belowSlack);
+            out.bottomEnd = this._arrangeText(out, boxes, barText(alloc, 'bottomEnd'), width, anchors ? anchors.bottomEnd : width, below, 'right', 'top', offsets, 1, belowSlack);
             const startX = -startEdge - (box !== null ? box.startIcons : 0) - gap;
             const endX = drawnEnd + (box !== null ? box.endIcons : 0) + gap;
             out.start = this._arrangeText(out, boxes, edge.hideStart ? null : barText(alloc, 'start'), width, startX, middle, 'right', 'middle', offsets, -1);
@@ -7877,9 +7944,10 @@
         // arranged so far, as left, right, top, bottom runs - moving it in
         // `direction` from its anchor until it clears them by the label gap, and
         // returns how far that is. Texts of neighbouring lines may share the blank
-        // leading between them. The text's own offsets count only with `offsets`.
+        // leading between them. The text's own offsets count only with `offsets`,
+        // and `slack` is how much nearer the bar than `y` it may come to be drawn.
         private _arrangeText(out: ResourceTimelineTextArrangement, boxes: number[], t: ResourceTimelineBarText | null, barWidth: number,
-            x: number, y: number, align: 'left' | 'center' | 'right', baseline: 'top' | 'middle' | 'bottom', offsets: boolean, direction: -1 | 0 | 1 = 0): number {
+            x: number, y: number, align: 'left' | 'center' | 'right', baseline: 'top' | 'middle' | 'bottom', offsets: boolean, direction: -1 | 0 | 1, slack = 0): number {
             if (t === null) return 0;
             const metrics = this._labelMetrics();
             const gap = metrics.gap;
@@ -7887,8 +7955,9 @@
             const height = this._textLineHeight(t, metrics);
             const leading = textLeading(metrics);
             const anchor = this._textLeft(t, x, align) - (offsets ? 0 : t.offsetX || 0);
-            const top = y + (offsets ? t.offsetY || 0 : 0) - (baseline === 'bottom' ? height : baseline === 'middle' ? height / 2 : 0);
-            const bottom = top + height;
+            const lineTop = y + (offsets ? t.offsetY || 0 : 0) - (baseline === 'bottom' ? height : baseline === 'middle' ? height / 2 : 0);
+            const top = baseline === 'top' ? lineTop - slack : lineTop;
+            const bottom = lineTop + height + (baseline === 'bottom' ? slack : 0);
             let left = anchor;
             // Each move clears at least one box for good, so there are no more
             // moves than boxes.
@@ -8550,15 +8619,17 @@
             // Which edge labels are merged is decided by the lane pass, from the
             // label widths, the gap, the icons and the label width threshold.
             const collapseOn = this.config.collapseMatchingEdgeLabels;
-            if (decorMetricsChanged || collisionOn !== prevCollision) this._decorGen++;
+            const alwaysTextsChanged = this.config.alwaysShowBarTexts !== prevAlwaysTexts;
+            if (decorMetricsChanged || collisionOn !== prevCollision || alwaysTextsChanged) this._decorGen++;
             const lanesChanged =
                 this.config.maxStackLanes !== prevMaxStack
                 || clearanceOn !== prevClearance
                 || collisionOn !== prevCollision
                 || collapseOn !== prevCollapse
-                // The room the lanes keep for the texts of a bar depends on it, and
-                // so do the start labels a merge hides.
-                || ((collisionOn || collapseOn) && this.config.alwaysShowBarTexts !== prevAlwaysTexts)
+                // The room the lanes keep for the texts of a bar, beside it and past
+                // the icons on it, depends on it, and so do the start labels a merge
+                // hides.
+                || ((collisionOn || collapseOn || clearanceOn) && alwaysTextsChanged)
                 || ((clearanceOn || prevClearance) && decorMetricsChanged)
                 || ((collisionOn || prevCollision || collapseOn) && (
                     decorMetricsChanged
