@@ -38,6 +38,8 @@
         __className?: string;
         /** The font last written to an SVG text element. */
         __font?: string;
+        /** The text element inside an SVG element that cuts it off. */
+        __clipped?: ResourceTimelinePooledNode;
         /** The source last written to an HTML icon image. */
         __src?: string;
     }

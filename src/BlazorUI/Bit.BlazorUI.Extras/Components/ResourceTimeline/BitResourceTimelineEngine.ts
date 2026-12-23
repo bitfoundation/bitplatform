@@ -34,13 +34,9 @@
     // where an unbounded cache would grow without limit.
     const MAX_IMAGE_CACHE = 256;
 
-    // How many boxes near a crowded bar text _spreadBarTexts searches through at
-    // most, and the width of the screen columns it indexes them by. Past this
-    // many there is no free space worth finding, so a dense, zoomed-out row
-    // costs about as much per text as a sparse one.
-    const MAX_SPREAD_NEARBY = 128;
-    const SPREAD_BUCKET_WIDTH = 64;
-    const byStart = (a: { start: number }, b: { start: number }) => a.start - b.start;
+    // Pixels two texts of a bar may overlap by before they count as colliding, for
+    // the rounding between times and pixels.
+    const TEXT_TOLERANCE = 0.5;
 
     // Window in which a second still click is treated as a double-click. Matches
     // the typical OS default; distance uses config.dragThreshold.
@@ -295,6 +291,11 @@
         return '';
     }
 
+    // The blank part of a label's line, above and below its glyphs.
+    function textLeading(metrics: ResourceTimelineLabelMetrics): number {
+        return Math.max(0, metrics.lineHeight - metrics.fontSize);
+    }
+
     // Whether a bar has any text to draw around it.
     function hasBarTexts(alloc: ResourceTimelineAllocation): boolean {
         return barTextLabel(alloc) !== '';
@@ -416,6 +417,10 @@
         // label itself, which collapseMatchingEdgeLabels may draw elsewhere.
         startIcons: number;
         endIcons: number;
+        // Distance from the bar to its lines of top and bottom texts, past the
+        // icons drawn above and below it.
+        aboveRun: number;
+        belowRun: number;
         // Width of the icon group drawn centered on the bar ('center' icons), which
         // overhangs both its ends on the center line once wider than the bar.
         centerIcons: number;
@@ -444,6 +449,23 @@
         fontSize: number;
         lineHeight: number;
         iconSize: number;
+    }
+
+    /**
+     * How the texts of one bar are set apart from each other (see
+     * _arrangeTexts): how far each moves sideways from its anchor, and how far
+     * they then reach before the bar's start (`lead`) and past its end (`trail`),
+     * all in pixels.
+     */
+    export interface ResourceTimelineTextArrangement {
+        lead: number;
+        trail: number;
+        topStart: number;
+        topEnd: number;
+        bottomStart: number;
+        bottomEnd: number;
+        start: number;
+        end: number;
     }
 
     /** The time a bar paints over beyond its own span, in milliseconds. */
@@ -763,6 +785,7 @@
         private _validFontsGen: number;
         private _lineTextBoxes: number[];
         private _spanScratch: ResourceTimelineSpan;
+        private _arrangeScratch: ResourceTimelineTextArrangement | null;
         private _centeredSections: ResourceTimelineCenteredSection[];
         private _edgeLabels: WeakMap<ResourceTimelineAllocation, ResourceTimelineEdgeLabels>;
         private _laneScale: number | null;
@@ -811,12 +834,6 @@
         // Pooled scene and its nodes (see _resetScene)
         private _scene: any;
         private _barNodes!: any[];
-        // Scratch storage of _spreadBarTexts, reused across rows and frames.
-        private _spreadScratch: {
-            buckets: ResourceTimelineSceneRect[][]; nearby: ResourceTimelineSceneRect[];
-            blocked: { start: number; end: number }[]; intervals: { start: number; end: number }[];
-            boxes: ResourceTimelineSceneRect[];
-        } | undefined;
         private _dayNodes!: any[];
         private _tickNodes!: any[];
         private _utcTickNodes!: any[];
@@ -915,7 +932,8 @@
                 // lane membership - and with it row height - is recomputed when the
                 // scale changes. Bars too narrow for decorations (see
                 // minBarWidthForLabels) claim nothing extra, which is what stops a
-                // zoomed-out row from stacking every bar in it.
+                // zoomed-out row from stacking every bar in it - unless
+                // alwaysShowBarTexts draws their texts, which then need the room.
                 stackOnLabelCollision: true,
                 // Draws once the text two neighbouring bars repeat at the edge they
                 // face each other with - the first one's end label and the next
@@ -933,10 +951,12 @@
                 // (see _stickyCenter and _buildBarDecorations).
                 stickyBarLabels: false,
                 // Draws a bar's texts whatever the zoom and the room around them:
-                // past minBarWidthForLabels (its icons still follow it) and over
-                // the other texts of their line. Only the drawing changes - the
-                // lane pass still counts nothing for a bar below the threshold
-                // (see _buildBarDecorations and _placeLineTexts).
+                // past minBarWidthForLabels (its icons still follow it) and
+                // beside the other texts of their bar (see _arrangeTexts). It
+                // never moves a bar, nor a text because of another bar: whether
+                // the bars are stacked for their texts is up to
+                // stackOnLabelCollision and stackLabelClearance, which count the
+                // texts it draws, and with those off texts may overlap.
                 alwaysShowBarTexts: false,
                 minBarWidth: 2,
                 // Decorations are skipped when the main bar's drawn width falls
@@ -1266,6 +1286,7 @@
             this._lineTextBoxes = [];
             // Reused by the lane pass so measuring a painted span allocates nothing.
             this._spanScratch = { lead: 0, trail: 0 };
+            this._arrangeScratch = null;
             this._centeredSections = [];
             // The bars collapseMatchingEdgeLabels draws an edge label of
             // differently, decided per row by the lane pass. Held weakly and off
@@ -3702,7 +3723,6 @@
                     if (alloc.sections && alloc.sections.length) {
                         this._buildBarSections(alloc, node, barX, barWidth, barTop, stackCenterY, barHeight);
                     }
-                    node._sectionLabelCount = node._labels.length;
 
                     // The label the bar before shares with this one, when that bar
                     // did not draw it (see `carried`). The stacker keeps a merged
@@ -3733,214 +3753,8 @@
                     scene.bars.push(node);
                 }
 
-                const firstOverflow = scene.overflow.length;
                 this._emitOverflowLabels(scene, resourceAllocations, barCenterY, startX, visibleEndX);
-                if (c.alwaysShowBarTexts) {
-                    // A text moves to another line only within the part of the
-                    // row in view, never under the time axis or past the bottom.
-                    this._spreadBarTexts(scene.bars, firstBar, scene.overflow, firstOverflow,
-                        Math.max(resourceY, c.timeAxisHeight), Math.min(resourceY + rowH, this._viewportH));
-                }
             }
-        }
-
-        // Work on the finished row so labels can clear neighbouring bars, their
-        // icons and the row's overflow markers without changing the stack, hit
-        // targets or scroll height. `rowTop` and `rowBottom` bound the part of
-        // the row in view: the lines a text may move to must lie within it.
-        private _spreadBarTexts(bars: (ResourceTimelineSceneBar & { _sectionLabelCount: number })[], first: number,
-            overflow: ResourceTimelineSceneRect[], firstOverflow: number, rowTop: number, rowBottom: number): void {
-            const metrics = this._labelMetrics();
-            const gap = Math.max(0, metrics.gap);
-            const viewLeft = this.config.resourceAxisWidth;
-            const viewRight = Math.max(viewLeft, this._viewportW);
-            const viewTop = this.config.timeAxisHeight;
-            const viewBottom = Math.max(viewTop, this._viewportH);
-            const scratch = this._spreadScratch || (this._spreadScratch = { buckets: [], nearby: [], blocked: [], intervals: [], boxes: [] });
-            const { buckets, nearby, blocked, intervals, boxes } = scratch;
-            let boxCount = 0;
-
-            // Limit each search to nearby screen columns, even for a long
-            // row of narrow bars. Clip the index for bars spanning the view.
-            const bucketIndex = (x: number) => Math.floor(Math.max(viewLeft, Math.min(viewRight, x)) / SPREAD_BUCKET_WIDTH);
-            for (let k = bucketIndex(viewLeft), last = bucketIndex(viewRight); k <= last; k++) {
-                if (buckets[k]) buckets[k].length = 0;
-                else buckets[k] = [];
-            }
-            const reserve = (box: ResourceTimelineSceneRect) => {
-                const last = bucketIndex(box.x + box.width);
-                for (let k = bucketIndex(box.x); k <= last; k++) buckets[k].push(box);
-            };
-            const reserveText = (x: number, y: number, width: number, height: number) => {
-                let box = boxes[boxCount];
-                if (box === undefined) box = boxes[boxCount] = { x: 0, y: 0, width: 0, height: 0 };
-                boxCount++;
-                box.x = x;
-                box.y = y;
-                box.width = width;
-                box.height = height;
-                reserve(box);
-            };
-            const place = (bar: ResourceTimelineSceneBar, label: ResourceTimelineSceneLabel & { _offsetY?: number }) => {
-                const width = this._labelWidth(label.text, label.font);
-                const height = this._textLineHeight(label, metrics);
-                const middle = label.baseline === 'middle';
-                const left = label.x - (label.align === 'left' ? 0 : label.align === 'right' ? width : width / 2);
-                const top = label.y - (middle ? height / 2 : label.baseline === 'top' ? 0 : height);
-                // Leave off-screen anchors alone, including those of a
-                // long, non-sticky bar that extends past the viewport.
-                if (left + width <= viewLeft || left >= viewRight) return;
-
-                // Count a box only in the first column of the search it spans.
-                const reach = width + metrics.lineHeight + gap;
-                const firstBucket = bucketIndex(left - reach - gap);
-                const lastBucket = bucketIndex(left + width + reach + gap);
-                nearby.length = 0;
-                for (let k = firstBucket; k <= lastBucket; k++) {
-                    const bucket = buckets[k];
-                    for (let b = 0; b < bucket.length; b++) {
-                        const box = bucket[b];
-                        if (k !== firstBucket && box.x < k * SPREAD_BUCKET_WIDTH) continue;
-                        // Too crowded to find room: keep the text where it is.
-                        if (nearby.length === MAX_SPREAD_NEARBY) {
-                            reserveText(left, top, width, height);
-                            return;
-                        }
-                        nearby.push(box);
-                    }
-                }
-
-                // The lines beside the bar keep the text's own vertical offset.
-                const dy = label._offsetY || 0;
-                const above = bar.y - gap - height + dy;
-                const below = bar.y + bar.height + gap + dy;
-                const onTop = label.baseline === 'bottom';
-                const next = middle ? above : top + (onTop ? -1 : 1) * (height + gap);
-                const other = middle ? below : onTop ? below : above;
-                const center = bar.x + bar.width / 2;
-                let minLeft = Math.max(viewLeft, left - reach);
-                let maxLeft = Math.min(viewRight - width, left + reach);
-                if (middle && label.align === 'center') {
-                    // A shared text belongs in the gap between its two bars.
-                    minLeft = maxLeft = left;
-                } else if (middle) {
-                    // Keep the anchor between this bar's center and the facing
-                    // edge of its neighbour on the same lane.
-                    const atEnd = label.align === 'left';
-                    let facing = atEnd ? Infinity : -Infinity;
-                    for (const box of nearby) {
-                        if (!('id' in box) || box === bar || box.y >= bar.y + bar.height || box.y + box.height <= bar.y) continue;
-                        if (atEnd && box.x > bar.x) facing = Math.min(facing, box.x);
-                        if (!atEnd && box.x < bar.x) facing = Math.max(facing, box.x + box.width);
-                    }
-                    // If even the anchor would land on the neighbour, center
-                    // the text over its own edge on the line above or below.
-                    if (atEnd ? label.x >= facing : label.x <= facing) {
-                        const edgeLeft = (atEnd ? bar.x + bar.width : bar.x) - width / 2;
-                        minLeft = Math.max(minLeft, edgeLeft);
-                        maxLeft = Math.min(maxLeft, edgeLeft);
-                    } else {
-                        minLeft = Math.max(minLeft, atEnd ? center : facing - width);
-                        maxLeft = Math.min(maxLeft, atEnd ? facing : center - width);
-                    }
-                } else {
-                    // Edge labels can slide inward on a wide bar, but should
-                    // never cross its center to escape a neighbouring label.
-                    if (label.align === 'left') maxLeft = Math.min(maxLeft, Math.max(left, viewLeft, center - width));
-                    if (label.align === 'right') minLeft = Math.max(minLeft, Math.min(left, viewRight - width, center));
-                    if (this.config.stickyBarLabels) {
-                        // Sticky texts are held in view by the bar they belong to,
-                        // so they stay over it and only change lines; without
-                        // stickiness, sliding sideways is what spreads the texts
-                        // of narrow bars and pulls a clipped one into view.
-                        // Keep the sticky anchor eligible even as it scrolls out.
-                        // Centered texts share their horizontal position with icons.
-                        if (label.align === 'center' || width > bar.width) {
-                            minLeft = maxLeft = left;
-                        } else {
-                            minLeft = Math.min(left, Math.max(minLeft, bar.x));
-                            maxLeft = Math.max(left, Math.min(maxLeft, bar.x + bar.width - width));
-                        }
-                    }
-                }
-                let x = left, y = top;
-                let best = Infinity;
-                for (let index = 0; index < 3; index++) {
-                    // Switch sides only if nothing fits on the requested side.
-                    if (!middle && index === 2 && best < Infinity) break;
-                    const line = index === 0 ? top : index === 1 ? next : other;
-                    // A text moves only to where it can be seen: another line
-                    // within the part of the row in view, or along its own line
-                    // while that line is in view. Off view, the anchor itself
-                    // is the one place its own line still offers.
-                    const inView = index === 0
-                        ? line >= viewTop && line + height <= viewBottom
-                        : line >= rowTop && line + height <= rowBottom;
-                    if (index > 0 && !inView) continue;
-                    let lo = minLeft;
-                    const hi = maxLeft;
-                    blocked.length = 0;
-                    for (let b = 0; b < nearby.length; b++) {
-                        const box = nearby[b];
-                        if (box.y >= line + height || box.y + box.height <= line) continue;
-                        const start = box.x - gap - width;
-                        const end = box.x + box.width + gap;
-                        if (start >= hi || end <= lo) continue;
-                        let interval = intervals[blocked.length];
-                        if (interval === undefined) interval = intervals[blocked.length] = { start: 0, end: 0 };
-                        interval.start = start;
-                        interval.end = end;
-                        blocked.push(interval);
-                    }
-                    if (blocked.length > 1) blocked.sort(byStart);
-                    // Each obstacle excludes an interval of possible
-                    // left edges. Try the nearest point in each gap.
-                    for (let j = 0; j <= blocked.length && lo <= hi; j++) {
-                        const limit = j === blocked.length ? hi : Math.min(hi, blocked[j].start);
-                        const candidate = Math.max(lo, Math.min(left, limit));
-                        if (lo <= limit && (inView || candidate === left)) {
-                            const distance = Math.abs(candidate - left) + Math.abs(line - top);
-                            if (distance < best) {
-                                best = distance;
-                                x = candidate;
-                                y = line;
-                            }
-                        }
-                        if (j < blocked.length) lo = Math.max(lo, blocked[j].end);
-                    }
-                    if (best === 0) break;
-                }
-                label.x += x - left;
-                label.y += y - top;
-                reserveText(x, y, width, height);
-            };
-
-            for (let i = first; i < bars.length; i++) {
-                const bar = bars[i];
-                reserve(bar);
-                if (bar.edges) for (let e = 0; e < bar.edges.length; e++) reserve(bar.edges[e]);
-                if (bar.icons) for (let e = 0; e < bar.icons.length; e++) reserve(bar.icons[e]);
-            }
-            for (let i = firstOverflow; i < overflow.length; i++) reserve(overflow[i]);
-
-            // Bar by bar, so a bar's texts are placed before a later bar's can
-            // take the room beside it. Within a bar, centered labels first: on a
-            // very short bar its start and end texts can otherwise land in
-            // reverse reading order.
-            for (let i = first; i < bars.length; i++) {
-                const bar = bars[i];
-                const labels = bar.labels;
-                if (!labels) continue;
-                for (let pass = 0; pass < 2; pass++) {
-                    for (let j = bar._sectionLabelCount; j < labels.length; j++) {
-                        const label = labels[j];
-                        if ((label.align === 'center') === (pass === 0)) place(bar, label);
-                    }
-                }
-            }
-            // Hold no references to this frame's scene between rows.
-            nearby.length = 0;
-            blocked.length = 0;
         }
 
         // Lays out the optional icons and texts around a single bar.
@@ -3991,7 +3805,10 @@
             // labels once it is. One wider than the bar stays at the center, and
             // does not stop the others from moving. The center icons, drawn on the
             // bar, move on a line of their own (see below).
-            const sticky = c.stickyBarLabels;
+            // Under alwaysShowBarTexts, the texts of a bar with too little of it in
+            // view for them side by side stay on the bar instead, where they are
+            // clear of each other, as none of them may be left out.
+            const sticky = c.stickyBarLabels && !(c.alwaysShowBarTexts && this._crowdsVisiblePart(alloc, barX, barEndX));
             let stickyIcons: any[] | null = null;
 
             // Center-anchored icons are measured in the loop below and placed
@@ -4150,8 +3967,14 @@
                     ? this._stickyCenter(barCenterX, centeredWidth, roomLo, roomHi)
                     : this._clampCenter(barCenterX, centeredWidth, roomLo, roomHi);
                 const left = groupX - centeredWidth / 2;
+                // Under alwaysShowBarTexts a section's text stays, so the icons it
+                // could not step aside for are the ones left out.
+                if (c.alwaysShowBarTexts && this._centeredSections.length && alloc.sections && alloc.sections.length
+                    && !this._centeredTextsClear(left, left + centeredWidth, gap)) {
+                    centered = [];
+                }
                 let x = left;
-                node.icons = node._icons;
+                if (centered.length) node.icons = node._icons;
                 for (const icon of centered) {
                     node._icons.push({
                         source: icon.source,
@@ -4160,29 +3983,32 @@
                     });
                     x += icon.width + gap;
                 }
-                if (this._centeredSections.length && alloc.sections && alloc.sections.length) {
+                if (centered.length && this._centeredSections.length && alloc.sections && alloc.sections.length) {
                     this._avoidCenteredSections(node, left, left + centeredWidth, gap);
                 }
             }
 
             const labels = node._labels;
             if (alloc.texts) {
-                this._placeLineTexts(labels, aboveY, 'bottom', topCenter, aboveX, topStart, topStartX, topEnd, topEndX);
-                this._placeLineTexts(labels, belowY, 'top', bottomCenter, belowX, bottomStart, bottomStartX, bottomEnd, bottomEndX);
+                const edge = this._edgeLabelState(alloc);
+                const shifts = c.alwaysShowBarTexts
+                    ? this._arrangeTexts(alloc, barEndX - barX, withIcons, edge, barX - spanStartX, spanEndX - barEndX)
+                    : null;
+                this._placeLineTexts(labels, aboveY, 'bottom', topCenter, aboveX, topStart, topStartX, topEnd, topEndX, shifts);
+                this._placeLineTexts(labels, belowY, 'top', bottomCenter, belowX, bottomStart, bottomStartX, bottomEnd, bottomEndX, shifts);
                 // A start text the bar before already draws, or an end text shared
                 // with the bar after - drawn once, centered in the gap between them
                 // (see _resolveSharedEdgeLabels).
-                const edge = this._edgeLabelState(alloc);
                 const start = barText(alloc, 'start');
                 if (start !== null && !edge.hideStart) {
-                    labels.push(this._barTextLabel(start, startEdgeX - gap, barCenterY, 'right', 'middle'));
+                    labels.push(this._barTextLabel(start, startEdgeX - gap, barCenterY, 'right', 'middle', shifts ? shifts.start : 0));
                 }
                 const end = barText(alloc, 'end');
                 if (end !== null) {
                     if (edge.shareEnd) {
                         labels.push(this._sharedEndLabel(alloc, edge, barCenterY));
                     } else {
-                        labels.push(this._barTextLabel(end, endEdgeX + gap, barCenterY, 'left', 'middle'));
+                        labels.push(this._barTextLabel(end, endEdgeX + gap, barCenterY, 'left', 'middle', shifts ? shifts.end : 0));
                     }
                 }
             }
@@ -4191,17 +4017,16 @@
 
         // The scene label of a bar text whose anchor its position puts at (x, y):
         // moved by the text's offsets, in its color and font when it has them.
-        private _barTextLabel(t: ResourceTimelineBarText, x: number, y: number, align: 'left' | 'center' | 'right', baseline: 'top' | 'middle' | 'bottom'): any {
+        // `shift` is how far _arrangeTexts moves it along its line.
+        private _barTextLabel(t: ResourceTimelineBarText, x: number, y: number, align: 'left' | 'center' | 'right', baseline: 'top' | 'middle' | 'bottom', shift = 0): any {
             return {
                 text: t.text,
-                x: x + (t.offsetX || 0),
+                x: x + (t.offsetX || 0) + shift,
                 y: y + (t.offsetY || 0),
                 align,
                 baseline,
                 color: t.color || null,
-                font: this._textFont(t),
-                // Read by _spreadBarTexts to keep the offset on another line.
-                _offsetY: t.offsetY || 0
+                font: this._textFont(t)
             };
         }
 
@@ -4224,13 +4049,17 @@
         private _placeLineTexts(labels: any[], y: number, baseline: 'top' | 'bottom',
             center: ResourceTimelineBarText | null, centerX: number,
             start: ResourceTimelineBarText | null, startX: number,
-            end: ResourceTimelineBarText | null, endX: number): void {
+            end: ResourceTimelineBarText | null, endX: number,
+            shifts: ResourceTimelineTextArrangement | null): void {
             const count = (center !== null ? 1 : 0) + (start !== null ? 1 : 0) + (end !== null ? 1 : 0);
             if (count === 0) return;
             if (count === 1 || this.config.alwaysShowBarTexts) {
+                const onTop = baseline === 'bottom';
+                const startShift = shifts ? (onTop ? shifts.topStart : shifts.bottomStart) : 0;
+                const endShift = shifts ? (onTop ? shifts.topEnd : shifts.bottomEnd) : 0;
                 if (center !== null) labels.push(this._barTextLabel(center, centerX, y, 'center', baseline));
-                if (start !== null) labels.push(this._barTextLabel(start, startX, y, 'left', baseline));
-                if (end !== null) labels.push(this._barTextLabel(end, endX, y, 'right', baseline));
+                if (start !== null) labels.push(this._barTextLabel(start, startX, y, 'left', baseline, startShift));
+                if (end !== null) labels.push(this._barTextLabel(end, endX, y, 'right', baseline, endShift));
                 return;
             }
             const boxes = this._lineTextBoxes;
@@ -4280,6 +4109,32 @@
             return edgeX < viewMin ? Math.min(viewMin, barEndX - width) : edgeX;
         }
 
+        // Whether the part of a bar in view is too narrow for the texts sharing a
+        // line above or below it, held in view side by side by stickyBarLabels.
+        // The centered texts of the two lines move together (see
+        // _buildBarDecorations), so both lines have to fit at once.
+        private _crowdsVisiblePart(alloc: ResourceTimelineAllocation, barX: number, barEndX: number): boolean {
+            const viewLeft = this.config.resourceAxisWidth;
+            const viewRight = this._viewportW;
+            if (barX >= viewLeft && barEndX <= viewRight) return false;
+            const start = this._widerText(alloc, 'topStart', 'bottomStart');
+            const center = this._widerText(alloc, 'topCenter', 'bottomCenter');
+            const end = this._widerText(alloc, 'topEnd', 'bottomEnd');
+            const count = (start > 0 ? 1 : 0) + (center > 0 ? 1 : 0) + (end > 0 ? 1 : 0);
+            if (count < 2) return false;
+            const gap = this.config.barLabelGap;
+            const left = Math.max(barX, barX < viewLeft ? viewLeft + gap : viewLeft);
+            const right = Math.min(barEndX, barEndX > viewRight ? viewRight - gap : viewRight);
+            return start + center + end + (count - 1) * gap > right - left;
+        }
+
+        // The width of the wider of two texts of a bar, 0 when it has neither.
+        private _widerText(alloc: ResourceTimelineAllocation, a: keyof ResourceTimelineBarTexts, b: keyof ResourceTimelineBarTexts): number {
+            const first = barText(alloc, a);
+            const second = barText(alloc, b);
+            return Math.max(first !== null ? this._textWidth(first) : 0, second !== null ? this._textWidth(second) : 0);
+        }
+
         // Where stickyBarLabels draws content `width` pixels wide that is centered
         // at `centerX` within [lo, hi] - a bar's or a section's span: where it is
         // while all of it is in the bars area and the label gap clear of its
@@ -4323,6 +4178,18 @@
             return centerX < min ? min : centerX > max ? max : centerX;
         }
 
+        // Whether every section text on the bar's center line has room beside the
+        // bar's center icon group, spanning [left, right], where
+        // _avoidCenteredSections would move it.
+        private _centeredTextsClear(left: number, right: number, gap: number): boolean {
+            for (const group of this._centeredSections) {
+                const half = group.width / 2;
+                if (!group.text || !(group.center - half < right && group.center + half > left)) continue;
+                if (left - gap - group.width < group.lo && right + gap + group.width > group.hi) return false;
+            }
+            return true;
+        }
+
         // Moves the sections' centered groups placed off their section's center
         // on the bar's center line (see _buildSectionContent) off the bar's
         // center icon group, spanning [left, right]: to a side of it that still
@@ -4357,7 +4224,6 @@
                     if (group.icon) node._icons.splice(node._icons.indexOf(group.icon), 1);
                     if (group.text) {
                         node._labels.splice(node._labels.indexOf(group.text), 1);
-                        node._sectionLabelCount--;
                     }
                     continue;
                 }
@@ -4435,6 +4301,9 @@
         // section, moved in only as far as the room the edge items left it
         // takes. Whatever does not fit the room left is dropped - the text when
         // a centered pair is too wide - so nothing overlaps or leaves the section.
+        // Under alwaysShowBarTexts the text is never dropped: an icon it has no
+        // room beside gives way to it, and a text wider or taller than the
+        // section is cut off at the section's edges, showing its beginning.
         private _buildSectionContent(section: ResourceTimelineBarSection, node: any, left: number, right: number, centerY: number, height: number): void {
             const metrics = this._labelMetrics();
             const gap = metrics.gap;
@@ -4453,8 +4322,23 @@
                         : { width: box * ratio, height: box };
                 }
             }
-            const text = section.text && metrics.fontSize <= height ? section.text : null;
+            const always = this.config.alwaysShowBarTexts;
+            const tooShort = metrics.fontSize > height;
+            const text = section.text && (always || !tooShort) ? section.text : null;
             const textWidth = text ? this._labelWidth(text) : 0;
+            if (always && text && icon && icon.width + gap + textWidth > hi - lo) icon = null;
+            // The label gap is the first room a text that is short of it takes.
+            if (always && text && textWidth > hi - lo) {
+                lo = left;
+                hi = right;
+            }
+            const cutOff = always && textWidth > hi - lo;
+            // Inside the section's border, where it has one with room within it.
+            const inset = section.borderColor && right - left > 2 && height > 2 ? 1 : 0;
+            const clip = text && (tooShort || cutOff) ? {
+                x: left + inset, y: centerY - height / 2 + inset,
+                width: right - left - 2 * inset, height: height - 2 * inset
+            } : null;
             const iconPos = this._sectionPosition(section.iconPosition, 'start');
             const textPos = this._sectionPosition(section.textPosition, 'center');
 
@@ -4471,12 +4355,25 @@
             const placeText = (x: number, align: string) => {
                 const placed = {
                     text, x, y: centerY, align, baseline: 'middle',
-                    color: section.foregroundColor || null
+                    color: section.foregroundColor || null, clip
                 };
+                // A cut off text is always left-aligned (see ResourceTimelineSceneLabel).
+                if (clip) {
+                    placed.x -= align === 'right' ? textWidth : align === 'center' ? textWidth / 2 : 0;
+                    placed.align = 'left';
+                }
                 node.labels = node._labels;
                 node._labels.push(placed);
                 return placed;
             };
+
+            if (cutOff) {
+                // It takes the whole section, so the bar's center icons have no
+                // side of it to go to (see _centeredTextsClear).
+                const placed = placeText(clip!.x, 'left');
+                this._centeredSections.push({ icon: null, text: placed, width: right - left, center: (left + right) / 2, lo, hi });
+                return;
+            }
 
             if (icon && iconPos !== 'center') {
                 if (icon.width <= hi - lo) {
@@ -4517,7 +4414,8 @@
             // With stickyBarLabels the centered group also follows the section's
             // visible part, within the same room. One placed off the section's
             // center - always with stickyBarLabels, else when the edge items
-            // moved it - is noted so the bar's center icons, placed later on the
+            // moved it, or the text has to stay whatever they are (see
+            // _centeredTextsClear) - is noted so the bar's center icons, placed later on the
             // same line, can move it out of their way (see
             // _avoidCenteredSections). One still on the section's center is left
             // where it has always been drawn.
@@ -4526,7 +4424,7 @@
                 ? this._stickyCenter(centerX, width, lo, hi)
                 : this._clampCenter(centerX, width, lo, hi);
             const note = (placedIcon: any, placedText: any, width: number, center: number) => {
-                if (sticky || center !== centerX) {
+                if (sticky || always || center !== centerX) {
                     this._centeredSections.push({ icon: placedIcon, text: placedText, width, center, lo, hi });
                 }
             };
@@ -7544,6 +7442,8 @@
                 width: Math.max(centerWidth, centerGroup),
                 startIcons,
                 endIcons,
+                aboveRun,
+                belowRun,
                 centerIcons: centerGroup,
                 startAligned,
                 endAligned
@@ -7554,7 +7454,9 @@
         // start (`lead`) and past its end (`trail`) at the given scale in pixels per
         // ms. Its delay bars always count; its labels and icons count only at a zoom
         // where they are drawn at all, which is what keeps a zoomed-out row from
-        // stacking every bar in it. A start label the bar before draws, or an end
+        // stacking every bar in it. Under alwaysShowBarTexts the texts are drawn at
+        // every zoom, so they always count, set apart from each other the way they
+        // are drawn (see _arrangeTexts). A start label the bar before draws, or an end
         // label shared with the bar after (see `edge`), takes no room beside the
         // bar: counting it would push the pair apart by itself. Written into `out`
         // to keep the lane pass allocation-free.
@@ -7564,10 +7466,22 @@
             out.lead = startEdge;
             out.trail = endEdge;
 
-            if (!this._carriesLabels(alloc, scale)) return out;
+            const width = (alloc.endTime - alloc.startTime) * scale;
+            const carries = this._carriesLabels(alloc, scale);
+            if (this.config.alwaysShowBarTexts && hasBarTexts(alloc)) {
+                const texts = this._arrangeTexts(alloc, width, carries, edge, startEdge * scale, endEdge * scale);
+                out.lead = Math.max(out.lead, texts.lead / scale);
+                // Clearly wider than the label gap a text keeps from its own bar,
+                // so the texts of the next bar on the lane do not read as this
+                // one's.
+                if (texts.trail > 0) {
+                    const metrics = this._labelMetrics();
+                    out.trail = Math.max(out.trail, (texts.trail + Math.max(metrics.gap, metrics.fontSize)) / scale);
+                }
+            }
+            if (!carries) return out;
 
             const box = this._decorationBox(alloc);
-            const width = (alloc.endTime - alloc.startTime) * scale;
             const overhang = Math.max(0, (box.width - width) / 2) / scale;
             const left = edge.hideStart ? box.startIcons : box.left;
             const right = edge.shareEnd ? box.endIcons : box.right;
@@ -7575,9 +7489,80 @@
             // once it is wider than the bar.
             const leadText = Math.max(0, box.endAligned - width) / scale;
             const trailText = Math.max(0, box.startAligned - width) / scale;
-            out.lead = Math.max(startEdge + left / scale, overhang, leadText);
-            out.trail = Math.max(endEdge + right / scale, overhang, trailText);
+            out.lead = Math.max(out.lead, startEdge + left / scale, overhang, leadText);
+            out.trail = Math.max(out.trail, endEdge + right / scale, overhang, trailText);
             return out;
+        }
+
+        // Sets the texts of one bar apart from each other when alwaysShowBarTexts
+        // draws all of them on a bar too narrow for that: the centered ones stay on
+        // the bar, the start ones move out before what is in their way and the end
+        // ones past it. The lane pass takes the room a bar claims from here and the
+        // scene the place of each text, so what is drawn fits what was claimed.
+        // Worked out relative to the bar's top start corner, for a bar `width`
+        // pixels wide with delay bars of `startEdge` and `endEdge` pixels; without
+        // `withIcons` its icons are not drawn and take no room. The result is
+        // reused by the next call.
+        private _arrangeTexts(alloc: ResourceTimelineAllocation, width: number, withIcons: boolean, edge: ResourceTimelineEdgeLabels,
+            startEdge: number, endEdge: number): ResourceTimelineTextArrangement {
+            const out = this._arrangeScratch || (this._arrangeScratch = {
+                lead: 0, trail: 0, topStart: 0, topEnd: 0, bottomStart: 0, bottomEnd: 0, start: 0, end: 0
+            });
+            out.lead = out.trail = 0;
+            const boxes = this._lineTextBoxes;
+            boxes.length = 0;
+            const c = this.config;
+            const gap = c.barLabelGap;
+            const height = alloc.height && alloc.height > 0 ? alloc.height : c.barHeight;
+            const box = withIcons ? this._decorationBox(alloc) : null;
+            const above = -(box !== null ? box.aboveRun : gap);
+            const below = height + (box !== null ? box.belowRun : gap);
+            const middle = height / 2;
+
+            this._arrangeText(out, boxes, barText(alloc, 'topCenter'), width, width / 2, above, 'center', 'bottom');
+            out.topStart = this._arrangeText(out, boxes, barText(alloc, 'topStart'), width, 0, above, 'left', 'bottom', -1);
+            out.topEnd = this._arrangeText(out, boxes, barText(alloc, 'topEnd'), width, width, above, 'right', 'bottom', 1);
+            this._arrangeText(out, boxes, barText(alloc, 'bottomCenter'), width, width / 2, below, 'center', 'top');
+            out.bottomStart = this._arrangeText(out, boxes, barText(alloc, 'bottomStart'), width, 0, below, 'left', 'top', -1);
+            out.bottomEnd = this._arrangeText(out, boxes, barText(alloc, 'bottomEnd'), width, width, below, 'right', 'top', 1);
+            const startX = -startEdge - (box !== null ? box.startIcons : 0) - gap;
+            const endX = width + endEdge + (box !== null ? box.endIcons : 0) + gap;
+            out.start = this._arrangeText(out, boxes, edge.hideStart ? null : barText(alloc, 'start'), width, startX, middle, 'right', 'middle', -1);
+            out.end = this._arrangeText(out, boxes, edge.shareEnd ? null : barText(alloc, 'end'), width, endX, middle, 'left', 'middle', 1);
+            return out;
+        }
+
+        // Puts one text of a bar beside the ones of `boxes` - the texts arranged so
+        // far, as left, right, top, bottom runs - moving it in `direction` from its
+        // anchor until it clears them by the label gap, and returns how far that
+        // is. Texts of neighbouring lines may share the blank leading between them.
+        private _arrangeText(out: ResourceTimelineTextArrangement, boxes: number[], t: ResourceTimelineBarText | null, barWidth: number,
+            x: number, y: number, align: 'left' | 'center' | 'right', baseline: 'top' | 'middle' | 'bottom', direction: -1 | 0 | 1 = 0): number {
+            if (t === null) return 0;
+            const metrics = this._labelMetrics();
+            const gap = metrics.gap;
+            const width = this._textWidth(t);
+            const height = this._textLineHeight(t, metrics);
+            const leading = textLeading(metrics);
+            const anchor = this._textLeft(t, x, align);
+            const top = y + (t.offsetY || 0) - (baseline === 'bottom' ? height : baseline === 'middle' ? height / 2 : 0);
+            const bottom = top + height;
+            let left = anchor;
+            // Each move clears at least one box for good, so there are no more
+            // moves than boxes.
+            for (let moved = direction !== 0; moved;) {
+                moved = false;
+                for (let i = 0; i < boxes.length; i += 4) {
+                    if (top + leading >= boxes[i + 3] || boxes[i + 2] + leading >= bottom) continue;
+                    if (left >= boxes[i + 1] + gap - TEXT_TOLERANCE || left + width <= boxes[i] - gap + TEXT_TOLERANCE) continue;
+                    left = direction < 0 ? boxes[i] - gap - width : boxes[i + 1] + gap;
+                    moved = true;
+                }
+            }
+            boxes.push(left, left + width, top, bottom);
+            out.lead = Math.max(out.lead, -left);
+            out.trail = Math.max(out.trail, left + width - barWidth);
+            return left - anchor;
         }
 
         // Where a bar's claim on its lane starts, at the given scale (0 for its
@@ -8223,8 +8208,9 @@
                 || clearanceOn !== prevClearance
                 || collisionOn !== prevCollision
                 || collapseOn !== prevCollapse
-                // Which start labels a merge hides depends on it too.
-                || (collapseOn && this.config.alwaysShowBarTexts !== prevAlwaysTexts)
+                // The room the lanes keep for the texts of a bar depends on it, and
+                // so do the start labels a merge hides.
+                || ((collisionOn || collapseOn) && this.config.alwaysShowBarTexts !== prevAlwaysTexts)
                 || ((clearanceOn || prevClearance) && decorMetricsChanged)
                 || ((collisionOn || prevCollision || collapseOn) && (
                     decorMetricsChanged

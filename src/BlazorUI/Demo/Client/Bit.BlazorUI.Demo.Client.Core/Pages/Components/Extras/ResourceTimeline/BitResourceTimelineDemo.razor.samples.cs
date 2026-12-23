@@ -309,12 +309,16 @@ private static BitResourceTimelineConfig CreateAppearanceConfig()
     }
 </style>
 
+<BitToggle @bind-Value="showSectionTexts" @bind-Value:after="() => sectionsOptions = new() { AlwaysShowBarTexts = showSectionTexts }" Label="AlwaysShowBarTexts" Inline />
+<br />
 <div class="timeline">
-    <BitResourceTimeline Config="sectionsConfig" />
+    <BitResourceTimeline Config="sectionsConfig" Options="sectionsOptions" />
 </div>
 """;
     private readonly string example4CsharpCode = """
 private readonly BitResourceTimelineConfig sectionsConfig = CreateSectionsConfig();
+private bool showSectionTexts;
+private BitResourceTimelineOptions sectionsOptions = new();
 
 private static BitResourceTimelineConfig CreateSectionsConfig()
 {
@@ -897,6 +901,128 @@ private static BitResourceTimelineConfig CreateOverlapConfig()
 
     private readonly string example10RazorCode = """
 <style>
+    .toolbar {
+        gap: 0.5rem;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+    }
+
+    .timeline {
+        height: 22rem;
+    }
+</style>
+
+<div class="toolbar">
+    <BitToggle @bind-Value="alwaysShowTexts" @bind-Value:after="UpdateVisibleTextsOptions" Label="AlwaysShowBarTexts" Inline />
+    <BitToggle @bind-Value="stackTextsOnCollision" @bind-Value:after="UpdateVisibleTextsOptions" Label="StackOnLabelCollision" Inline />
+    <BitToggle @bind-Value="stackTextsClearance" @bind-Value:after="UpdateVisibleTextsOptions" Label="StackLabelClearance" Inline />
+</div>
+<br />
+<div class="toolbar">
+    <BitButton Variant="BitVariant.Outline" OnClick="() => visibleTextsRef.ZoomToDaysAsync(14)">14 days</BitButton>
+    <BitButton Variant="BitVariant.Outline" OnClick="() => visibleTextsRef.ZoomToDaysAsync(7)">7 days</BitButton>
+    <BitButton Variant="BitVariant.Outline" OnClick="() => visibleTextsRef.ZoomToDaysAsync(3)">3 days</BitButton>
+    <BitButton Variant="BitVariant.Outline" OnClick="() => visibleTextsRef.ZoomToDaysAsync(1)">1 day</BitButton>
+</div>
+<br />
+<div class="timeline">
+    <BitResourceTimeline @ref="visibleTextsRef" Config="visibleTextsConfig" Options="visibleTextsOptions" />
+</div>
+""";
+    private readonly string example10CsharpCode = """
+private BitResourceTimeline visibleTextsRef = default!;
+private readonly BitResourceTimelineConfig visibleTextsConfig = CreateVisibleTextsConfig();
+private bool alwaysShowTexts = true;
+private bool stackTextsOnCollision = true;
+private bool stackTextsClearance = true;
+private BitResourceTimelineOptions visibleTextsOptions = CreateVisibleTextsOptions(true, true, true);
+
+private void UpdateVisibleTextsOptions() => visibleTextsOptions = CreateVisibleTextsOptions(alwaysShowTexts, stackTextsOnCollision, stackTextsClearance);
+
+private static BitResourceTimelineOptions CreateVisibleTextsOptions(bool alwaysShowTexts, bool stackOnLabelCollision, bool stackLabelClearance) => new()
+{
+    // Low enough for the two weeks to be in view at once: a three-hour flight is 9px wide.
+    PixelsPerHour = 3,
+    BarHeight = 8,
+    AlwaysShowBarTexts = alwaysShowTexts,
+    StackOnLabelCollision = stackOnLabelCollision,
+    StackLabelClearance = stackLabelClearance,
+};
+
+private static BitResourceTimelineConfig CreateVisibleTextsConfig()
+{
+    List<BitResourceTimelineAllocation> allocations = [];
+
+    for (var day = 0; day < 14; day++)
+    {
+        var date = BitResourceTimelineDemoData.Day(day);
+
+        // Texts around the bars: far wider than the bars themselves at this zoom,
+        // so StackOnLabelCollision moves the bars apart for them.
+        foreach (var hour in (int[])[6, 14])
+        {
+            allocations.Add(new()
+            {
+                Id = $"flight-{day}-{hour}",
+                ResourceId = "flights",
+                StartTime = date.AddHours(hour),
+                EndTime = date.AddHours(hour + 3),
+                Color = "#1971c2",
+                Texts = new() { TopCenter = $"LH{400 + 10 * day + hour % 5}", Start = $"{hour:00}:00", End = $"{hour + 3:00}:00" },
+            });
+        }
+
+        // A text inside each section.
+        allocations.Add(new()
+        {
+            Id = $"turnaround-{day}",
+            ResourceId = "turnarounds",
+            StartTime = date.AddHours(3),
+            EndTime = date.AddHours(21),
+            Height = 18,
+            Sections =
+            [
+                new() { EndPercent = 35, BackgroundColor = "#fab005", ForegroundColor = "#212529", Text = "Deboard" },
+                new() { StartPercent = 35, EndPercent = 65, BackgroundColor = "#2f9e44", ForegroundColor = "#ffffff", Text = "Cleaning" },
+                new() { StartPercent = 65, BackgroundColor = "#1971c2", ForegroundColor = "#ffffff", Text = "Boarding" },
+            ],
+        });
+
+        // One text inside the whole bar: a section without bounds covers all of it.
+        allocations.Add(new()
+        {
+            Id = $"check-{day}",
+            ResourceId = "checks",
+            StartTime = date.AddHours(6),
+            EndTime = date.AddHours(20),
+            Color = "#9c36b5",
+            Height = 18,
+            Sections = [new() { ForegroundColor = "#ffffff", Text = $"D-ABY{(char)('A' + day)} inspection" }],
+        });
+    }
+
+    return new()
+    {
+        StartDate = BitResourceTimelineDemoData.Today,
+        EndDate = BitResourceTimelineDemoData.Day(14),
+        Resources =
+        [
+            new() { Id = "flights", Name = "Around the bar" },
+            new() { Id = "turnarounds", Name = "In the sections" },
+            new() { Id = "checks", Name = "Inside the bar" },
+        ],
+        Allocations = allocations,
+    };
+}
+""";
+    private readonly DemoCodeFile[] example10CodeFiles =
+    [
+        new("BitResourceTimelineDemoData.cs", demoDataCode),
+    ];
+
+    private readonly string example11RazorCode = """
+<style>
     .timeline {
         height: 22rem;
     }
@@ -919,7 +1045,7 @@ private static BitResourceTimelineConfig CreateOverlapConfig()
     <BitResourceTimeline Config="surfaceConfig" Options="surfaceOptions" />
 </div>
 """;
-    private readonly string example10CsharpCode = """
+    private readonly string example11CsharpCode = """
 private readonly BitResourceTimelineConfig surfaceConfig = CreateSurfaceConfig();
 private string? surfacePreset = "days";
 private bool axisLines;
@@ -1002,12 +1128,12 @@ private static BitResourceTimelineOptions CreateSurfaceOptions(string? preset, b
     };
 }
 """;
-    private readonly DemoCodeFile[] example10CodeFiles =
+    private readonly DemoCodeFile[] example11CodeFiles =
     [
         new("BitResourceTimelineDemoData.cs", demoDataCode),
     ];
 
-    private readonly string example11RazorCode = """
+    private readonly string example12RazorCode = """
 <style>
     .toolbar {
         gap: 0.5rem;
@@ -1059,7 +1185,7 @@ private static BitResourceTimelineOptions CreateSurfaceOptions(string? preset, b
     <BitResourceTimeline @ref="zoneRef" Config="zoneConfig" Options="zoneOptions" />
 </div>
 """;
-    private readonly string example11CsharpCode = """
+    private readonly string example12CsharpCode = """
 private BitResourceTimeline zoneRef = default!;
 private readonly BitResourceTimelineConfig zoneConfig = BitResourceTimelineDemoData.Airport(BitResourceTimelineDemoData.Gates(5), fromDay: -21, toDay: 21, labeled: true);
 private string? timeZone = "";
@@ -1090,12 +1216,12 @@ private static BitResourceTimelineOptions CreateZoneOptions(string? timeZone, st
     },
 };
 """;
-    private readonly DemoCodeFile[] example11CodeFiles =
+    private readonly DemoCodeFile[] example12CodeFiles =
     [
         new("BitResourceTimelineDemoData.cs", demoDataCode),
     ];
 
-    private readonly string example12RazorCode = """
+    private readonly string example13RazorCode = """
 <style>
     .toolbar {
         gap: 0.5rem;
@@ -1184,7 +1310,7 @@ private static BitResourceTimelineOptions CreateZoneOptions(string? timeZone, st
     </BitResourceTimeline>
 </div>
 """;
-    private readonly string example12CsharpCode = """
+    private readonly string example13CsharpCode = """
 private BitResourceTimelineConfig templatesConfig = CreateTemplatesConfig();
 // The axis in UTC, the zone the TooltipTemplate formats its times in.
 private readonly BitResourceTimelineOptions templatesOptions = new() { TimeZone = "UTC", AutoScrollToNow = true, PreserveScrollOnReload = true };
@@ -1193,12 +1319,12 @@ private static BitResourceTimelineConfig CreateTemplatesConfig() => BitResourceT
 
 private int FlightsOf(string resourceId) => templatesConfig.Allocations.Count(f => f.ResourceId == resourceId);
 """;
-    private readonly DemoCodeFile[] example12CodeFiles =
+    private readonly DemoCodeFile[] example13CodeFiles =
     [
         new("BitResourceTimelineDemoData.cs", demoDataCode),
     ];
 
-    private readonly string example13RazorCode = """
+    private readonly string example14RazorCode = """
 <style>
     .toolbar {
         gap: 0.5rem;
@@ -1229,7 +1355,7 @@ private int FlightsOf(string resourceId) => templatesConfig.Allocations.Count(f 
 </div>
 <div class="readout">ResourceAxisWidth: @resourceAxisWidth px</div>
 """;
-    private readonly string example13CsharpCode = """
+    private readonly string example14CsharpCode = """
 private readonly BitResourceTimelineConfig columnConfig = CreateColumnConfig();
 private int resourceAxisWidth = 200;
 private bool resourceAxisResizable = true;
@@ -1263,12 +1389,12 @@ private static BitResourceTimelineOptions CreateColumnOptions(int width, bool re
     ResourceAxisResizable = resizable,
 };
 """;
-    private readonly DemoCodeFile[] example13CodeFiles =
+    private readonly DemoCodeFile[] example14CodeFiles =
     [
         new("BitResourceTimelineDemoData.cs", demoDataCode),
     ];
 
-    private readonly string example14RazorCode = """
+    private readonly string example15RazorCode = """
 <style>
     .toolbar {
         gap: 0.5rem;
@@ -1298,7 +1424,7 @@ private static BitResourceTimelineOptions CreateColumnOptions(int width, bool re
 </div>
 <div class="readout">@LargeConfig.Allocations.Count.ToString("N0") flights on @LargeConfig.Resources.Count resources@(largeStatus is null ? null : $" · {largeStatus}")</div>
 """;
-    private readonly string example14CsharpCode = """
+    private readonly string example15CsharpCode = """
 private BitResourceTimeline largeRef = default!;
 private BitResourceTimelineConfig? largeConfig;
 private readonly BitResourceTimelineOptions largeOptions = new() { AutoScrollToNow = true, MinPixelsPerHour = 1 };
@@ -1354,12 +1480,12 @@ private async Task ShiftAllFlights()
     largeStatus = $"{LargeConfig.Allocations.Count:N0} flights moved an hour later in {watch.ElapsedMilliseconds} ms";
 }
 """;
-    private readonly DemoCodeFile[] example14CodeFiles =
+    private readonly DemoCodeFile[] example15CodeFiles =
     [
         new("BitResourceTimelineDemoData.cs", demoDataCode),
     ];
 
-    private readonly string example15RazorCode = """
+    private readonly string example16RazorCode = """
 <style>
     .timeline {
         height: 22rem;
@@ -1376,7 +1502,7 @@ private async Task ShiftAllFlights()
 </div>
 <div class="readout">@windowedStatus</div>
 """;
-    private readonly string example15CsharpCode = """
+    private readonly string example16CsharpCode = """
 // 100 gates over eight months - some 170,000 flights, far too many to load up front. The Config holds the
 // resources and the range alone; the bars come from LoadWindowAsync.
 private readonly BitResourceTimelineConfig windowedConfig = new()
@@ -1415,12 +1541,12 @@ private async Task<IReadOnlyList<BitResourceTimelineAllocation>> LoadWindowAsync
     return flights;
 }
 """;
-    private readonly DemoCodeFile[] example15CodeFiles =
+    private readonly DemoCodeFile[] example16CodeFiles =
     [
         new("BitResourceTimelineDemoData.cs", demoDataCode),
     ];
 
-    private readonly string example16RazorCode = """
+    private readonly string example17RazorCode = """
 <style>
     .timeline {
         height: 22rem;
@@ -1442,18 +1568,18 @@ private async Task<IReadOnlyList<BitResourceTimelineAllocation>> LoadWindowAsync
 </div>
 <div class="readout">Clicks: @disabledClicks</div>
 """;
-    private readonly string example16CsharpCode = """
+    private readonly string example17CsharpCode = """
 private readonly BitResourceTimelineConfig disabledConfig = BitResourceTimelineDemoData.Airport(BitResourceTimelineDemoData.Gates(5), labeled: true);
 private readonly BitResourceTimelineOptions disabledOptions = new() { AutoScrollToNow = true, Editable = true };
 private bool isDisabled = true;
 private int disabledClicks;
 """;
-    private readonly DemoCodeFile[] example16CodeFiles =
+    private readonly DemoCodeFile[] example17CodeFiles =
     [
         new("BitResourceTimelineDemoData.cs", demoDataCode),
     ];
 
-    private readonly string example17RazorCode = """
+    private readonly string example18RazorCode = """
 <style>
     .toolbar {
         gap: 0.5rem;
@@ -1475,7 +1601,7 @@ private int disabledClicks;
     <BitResourceTimeline Config="stringsConfig" Options="stringsOptions" Strings="germanStrings" LoadingMinDurationMs="800" />
 </div>
 """;
-    private readonly string example17CsharpCode = """
+    private readonly string example18CsharpCode = """
 private BitResourceTimelineConfig stringsConfig = BitResourceTimelineDemoData.Airport(BitResourceTimelineDemoData.Gates(5), labeled: true);
 private readonly BitResourceTimelineOptions stringsOptions = new() { AutoScrollToNow = true, Locale = "de-DE" };
 private readonly BitResourceTimelineStrings germanStrings = new()
@@ -1510,12 +1636,12 @@ private readonly BitResourceTimelineStrings germanStrings = new()
     MoreHiddenAllocationsFormat = "… und {0} weitere",
 };
 """;
-    private readonly DemoCodeFile[] example17CodeFiles =
+    private readonly DemoCodeFile[] example18CodeFiles =
     [
         new("BitResourceTimelineDemoData.cs", demoDataCode),
     ];
 
-    private readonly string example18RazorCode = """
+    private readonly string example19RazorCode = """
 <style>
     .small-timeline {
         height: 13rem;
@@ -1568,7 +1694,7 @@ private readonly BitResourceTimelineStrings germanStrings = new()
     <BitResourceTimeline Config="styleConfig" Options="colorsOptions" />
 </div>
 """;
-    private readonly string example18CsharpCode = """
+    private readonly string example19CsharpCode = """
 private readonly BitResourceTimelineConfig styleConfig = BitResourceTimelineDemoData.Airport(BitResourceTimelineDemoData.Gates(3), fromDay: 0, toDay: 3, labeled: true);
 private readonly BitResourceTimelineOptions colorsOptions = new()
 {
@@ -1587,7 +1713,7 @@ private readonly BitResourceTimelineOptions colorsOptions = new()
     },
 };
 """;
-    private readonly DemoCodeFile[] example18CodeFiles =
+    private readonly DemoCodeFile[] example19CodeFiles =
     [
         new("BitResourceTimelineDemoData.cs", demoDataCode),
     ];

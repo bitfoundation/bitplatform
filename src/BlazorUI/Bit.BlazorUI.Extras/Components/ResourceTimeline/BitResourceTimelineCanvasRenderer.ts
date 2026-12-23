@@ -79,6 +79,11 @@
         color?: string | null;
         /** A bar text given one carries its own CSS font; the other labels are barLabelFont. */
         font?: string | null;
+        /**
+         * The box the text is cut off at, for a section's text wider or taller than its section: always left-aligned,
+         * and vertically centered on the box.
+         */
+        clip?: ResourceTimelineSceneRect | null;
     }
 
     /** An icon image of a bar, its box already fitted to the image's aspect ratio. */
@@ -646,7 +651,17 @@
                         ctx.fillStyle = label.color || c.colors.barLabel;
                         ctx.textAlign = label.align;
                         ctx.textBaseline = label.baseline;
-                        ctx.fillText(label.text, label.x, label.y);
+                        if (label.clip) {
+                            // The font is set above, so it is what restore() puts back.
+                            ctx.save();
+                            ctx.beginPath();
+                            ctx.rect(label.clip.x, label.clip.y, label.clip.width, label.clip.height);
+                            ctx.clip();
+                            ctx.fillText(label.text, label.x, label.y);
+                            ctx.restore();
+                        } else {
+                            ctx.fillText(label.text, label.x, label.y);
+                        }
                     }
                 }
             }

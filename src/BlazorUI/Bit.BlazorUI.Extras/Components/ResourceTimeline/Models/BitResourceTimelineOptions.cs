@@ -104,7 +104,9 @@ public class BitResourceTimelineOptions
     /// height) is recomputed when the zoom or the viewport width changes the
     /// horizontal scale. Bars too narrow to carry decorations at all (see
     /// <see cref="MinBarWidthForLabels"/>) claim no extra room, so zooming out
-    /// collapses the stacks again rather than growing them.
+    /// collapses the stacks again rather than growing them - unless
+    /// <see cref="AlwaysShowBarTexts"/> draws their texts, which then claim the
+    /// room they take at every zoom level.
     /// </para>
     /// Set to <c>false</c> to stack on a time overlap alone.
     /// </summary>
@@ -169,17 +171,22 @@ public class BitResourceTimelineOptions
 
     /// <summary>
     /// When <c>true</c>, the texts of every bar (its <see cref="BitResourceTimelineAllocation.Texts"/>) are drawn
-    /// at every zoom level, including on bars narrower than <see cref="MinBarWidthForLabels"/>. Crowded texts move
-    /// to nearby free space in the row to avoid other texts, bars, icons and overflow markers: along their line, or
-    /// to another line within the part of the row in view, so a top or bottom text can move to the other side of
-    /// its bar and the <see cref="BitResourceTimelineBarTexts.Start"/> and <see cref="BitResourceTimelineBarTexts.End"/>
-    /// texts can leave the bar's center line for one just above or below it. When there is no room nearby, or the
-    /// row is too crowded to search, the texts are still drawn where they are and may overlap.
+    /// at every zoom level, including on bars narrower than <see cref="MinBarWidthForLabels"/>. The texts of a bar too
+    /// narrow for them are set side by side, reaching out past its edges.
+    /// <para>
+    /// Each text stays at its own bar, and is cut off along with it at the edge of the view. Stacking follows its own
+    /// options, which count the texts drawn: with <see cref="StackOnLabelCollision"/> (the default), bars whose texts would
+    /// collide are moved apart, higher or lower in their row, and <see cref="StackLabelClearance"/> (the default) keeps the
+    /// lanes clear of each other's texts, so rows grow as the timeline is zoomed out and more texts share the same width.
+    /// Cap them with <see cref="MaxStackLanes"/>. With either of the two off, the texts of different bars may overlap.
+    /// </para>
+    /// <para>
+    /// The texts inside a bar, those of its <see cref="BitResourceTimelineAllocation.Sections"/>, are always drawn too:
+    /// one wider than its section, or taller than its bar, is cut off at the edges of the section, showing its beginning.
+    /// </para>
     /// <para>
     /// Only the texts are forced: the icons of a bar narrower than <see cref="MinBarWidthForLabels"/> are still left
-    /// out, and the texts inside its sections still drop out where they do not fit. Only the drawing changes: a bar
-    /// narrower than <see cref="MinBarWidthForLabels"/> still claims no room for its texts when bars are stacked
-    /// (<see cref="StackOnLabelCollision"/>), so zooming out does not grow the rows. With
+    /// out, and an icon that leaves a section's text no room gives way to it. With
     /// <see cref="CollapseMatchingEdgeLabels"/>, a merged label is still drawn once. Defaults to <c>false</c>.
     /// </para>
     /// </summary>

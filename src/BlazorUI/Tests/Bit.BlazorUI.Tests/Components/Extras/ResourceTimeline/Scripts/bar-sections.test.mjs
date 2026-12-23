@@ -314,3 +314,94 @@ test('sections do not persist onto a later bar without them', () => {
     assert.equal(node.sections, null, 'the reused node must not keep stale sections');
     assert.equal(node.labels, null, 'nor their text');
 });
+
+// The section texts of a bar drawn with alwaysShowBarTexts.
+function alwaysShown(sections, extra = {}) {
+    const engine = makeSceneEngine([sectioned(sections, extra)]);
+    engine.config.alwaysShowBarTexts = true;
+    return { engine, node: engine.buildScene().bars[0] };
+}
+
+test('alwaysShowBarTexts cuts a text off at the edges of its section, showing its beginning', () => {
+    // 1h is 40px; the text is 63px. Every position starts at the section's edge.
+    for (const textPosition of ['start', 'center', 'end']) {
+        const section = { startTime: at(2), endTime: at(3), text: 'Deboarding'.slice(0, 9), textPosition };
+        assert.equal(makeSceneEngine([sectioned([section])]).buildScene().bars[0].labels, null, 'left out without it');
+
+        const { engine, node } = alwaysShown([section]);
+        const x = engine.getTimeToX(at(2));
+        assert.equal(node.labels.length, 1);
+        const [l] = node.labels;
+        assert.deepEqual([l.text, l.x, l.align], ['Deboardin', x, 'left']);
+        assert.deepEqual(l.clip, { x, y: node.y, width: 40, height: 20 });
+    }
+});
+
+test('alwaysShowBarTexts keeps a cut off text inside the border of its section', () => {
+    const { engine, node } = alwaysShown([{ startTime: at(2), endTime: at(3), text: 'Deboarding', borderColor: '#f00' }]);
+    const x = engine.getTimeToX(at(2));
+    assert.deepEqual(node.labels[0].clip, { x: x + 1, y: node.y + 1, width: 38, height: 18 });
+    assert.equal(node.labels[0].x, x + 1);
+});
+
+test('alwaysShowBarTexts gives a text that is only short of its gaps the whole section, uncut', () => {
+    // 35px of text in 40px: it fits, but not with 3px clear on either side.
+    const { engine, node } = alwaysShown([{ startTime: at(2), endTime: at(3), text: 'Board' }]);
+    const [l] = node.labels;
+    assert.deepEqual([l.x, l.align, l.clip], [engine.getTimeToX(at(2.5)), 'center', null]);
+});
+
+test('alwaysShowBarTexts cuts a text taller than its bar off at the bar', () => {
+    const { node } = alwaysShown([{ text: 'Fits' }], { height: 8 });
+    const [l] = node.labels;
+    assert.deepEqual([l.clip.y, l.clip.height], [node.y, 8]);
+    assert.equal(l.align, 'left');
+    assert.equal(l.x + 4 * 7 / 2, node.x + node.width / 2, 'still centered');
+});
+
+test('alwaysShowBarTexts leaves out the section icon a text has no room beside', () => {
+    const section = { startTime: at(2), endTime: at(3), text: 'Prep', icon: 'i.png' };
+    const without = makeSceneEngine([sectioned([section])]).buildScene().bars[0];
+    assert.deepEqual([without.icons.length, without.labels], [1, null], 'the text is the one left out without it');
+
+    const { node } = alwaysShown([section]);
+    assert.equal(node.icons, null);
+    assert.equal(node.labels[0].text, 'Prep');
+    assert.equal(node.labels[0].clip, null);
+});
+
+test('alwaysShowBarTexts leaves out the center icons a section text cannot step aside for', () => {
+    const icons = [{ source: 'i.png', position: 'center' }];
+    // 200px bar: 189px of text leaves the icon no side to go to, 14px does.
+    const crowded = alwaysShown([{ text: 'W'.repeat(27) }], { icons }).node;
+    assert.equal(crowded.icons, null);
+    assert.equal(crowded.labels.length, 1);
+
+    const roomy = alwaysShown([{ text: 'OK' }], { icons }).node;
+    assert.equal(roomy.icons.length, 1);
+    const [l] = roomy.labels;
+    assert.ok(l.x + 7 <= roomy.icons[0].x || l.x - 7 >= roomy.icons[0].x + roomy.icons[0].width);
+});
+
+test('alwaysShowBarTexts draws every section text however far out the zoom, within its section', () => {
+    const sections = [
+        { endPercent: 35, text: 'Deboard', backgroundColor: '#f00' },
+        { startPercent: 35, endPercent: 65, text: 'Cleaning', backgroundColor: '#0f0' },
+        { startPercent: 65, text: 'Boarding', backgroundColor: '#00f' }
+    ];
+    const engine = makeSceneEngine([sectioned(sections)]);
+    engine.config.alwaysShowBarTexts = true;
+    for (const pixelsPerHour of [60, 20, 6, 2]) {
+        engine._pixelsPerHour = pixelsPerHour;
+        engine._pixelsPerMs = pixelsPerHour / HOUR;
+        engine.visibleTimeRange = engine.calculateVisibleTimeRange();
+        const node = engine.buildScene().bars[0];
+        assert.deepEqual(node.labels.map(l => l.text), sections.map(s => s.text), `${pixelsPerHour}px per hour`);
+        node.labels.forEach((l, i) => {
+            const s = node.sections[i];
+            const width = l.text.length * 7;
+            const box = l.clip || { x: l.x - width / 2, width };
+            assert.ok(box.x >= s.x - 1e-6 && box.x + box.width <= s.x + s.width + 1e-6);
+        });
+    }
+});

@@ -224,6 +224,58 @@ for (const [name, Renderer] of Object.entries(renderers)) {
         });
     });
 
+    test(`the ${name} renderer cuts a section text off at its box, and reuses the box for another`, () => {
+        const engine = makeSceneEngine([bar('a', 'r0', 1, 3)]);
+        const scene = engine.buildScene();
+        const [node] = scene.bars;
+        const cut = (text, x, width) => ({
+            ...scene, bars: [{
+                ...node, labels: [{
+                    text, x: x + 2, y: 110, align: 'left', baseline: 'middle', color: '#123456',
+                    clip: { x, y: 100, width, height: 20 }
+                }]
+            }]
+        });
+        // The visible boxes that cut off a text: their left, top, width, height,
+        // and the text with its offset from the left of the box.
+        const boxes = (root) => {
+            const out = [];
+            const num = (value) => parseFloat(value);
+            const walk = (n) => {
+                if (n.style.display === 'none') return;
+                if (n.style.textIndent !== undefined) {
+                    assert.equal(n.style.overflow, 'hidden');
+                    assert.equal(n.style.whiteSpace, 'nowrap');
+                    out.push([num(n.style.left), num(n.style.top), num(n.style.width), num(n.style.height), n.textContent, num(n.style.textIndent)]);
+                } else if (n.tagName === 'svg' && n.getAttribute('overflow') === 'hidden') {
+                    assert.equal(n.childNodes.length, 1);
+                    const [t] = n.childNodes;
+                    assert.equal(t.getAttribute('y'), '10', 'on the middle of the box');
+                    out.push([...['x', 'y', 'width', 'height'].map(k => num(n.getAttribute(k))), t.textContent, num(t.getAttribute('x'))]);
+                }
+                for (const child of n.childNodes) walk(child);
+            };
+            walk(root);
+            return out;
+        };
+
+        withFakeDocument(() => {
+            const wrapper = new FakeElement('div');
+            const host = { requestRender() { }, paintNow() { }, getImage() { return null; } };
+            const renderer = new Renderer(wrapper, host);
+            renderer.resize(1200, 600);
+
+            renderer.render(cut('Deboard', 200, 30));
+            assert.deepEqual(boxes(wrapper), [[200, 100, 30, 20, 'Deboard', 2]]);
+            renderer.render(cut('Board', 240, 12));
+            assert.deepEqual(boxes(wrapper), [[240, 100, 12, 20, 'Board', 2]]);
+            renderer.render(scene);
+            assert.deepEqual(boxes(wrapper), []);
+
+            renderer.dispose();
+        });
+    });
+
     test(`the ${name} renderer paints the local and the UTC hour labels each in a color of its own`, () => {
         const engine = makeSceneEngine([bar('a', 'r0', 1, 3)]);
         engine.config.timeZone = 'Europe/Berlin';
