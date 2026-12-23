@@ -106,7 +106,7 @@
                             }
                             else
                             {
-                                <_BitBasicListRow @key="ItemKey(item)">@_EffectiveRowTemplate(item)</_BitBasicListRow>
+                                <_BitBasicListRow @key="ItemKey(item)" ChildContent="_EffectiveRowTemplate(item)" />
                             }
                         }
 
@@ -131,7 +131,9 @@
             else if (_viewItems.Count > 0)
             {
                 @* A key is matched among siblings only, and a fragment is a region of its own, so the row of a keyed
-                   list is a component around the fragment: it carries the key without an element in the page. *@
+                   list is a component around the fragment: it carries the key without an element in the page. The
+                   fragment is its parameter rather than its content, which would capture the item, and so allocate for
+                   every row, of a list without keys as well. *@
                 foreach (var item in _viewItems)
                 {
                     if (ItemKey is null)
@@ -140,7 +142,7 @@
                     }
                     else
                     {
-                        <_BitBasicListRow @key="ItemKey(item)">@_EffectiveRowTemplate(item)</_BitBasicListRow>
+                        <_BitBasicListRow @key="ItemKey(item)" ChildContent="_EffectiveRowTemplate(item)" />
                     }
                 }
             }

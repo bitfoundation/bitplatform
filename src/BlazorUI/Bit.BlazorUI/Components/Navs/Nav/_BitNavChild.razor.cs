@@ -111,7 +111,7 @@ public partial class _BitNavChild<[DynamicallyAccessedMembers(DynamicallyAccesse
                               isSelected is false && isExpanded is false && childItems.Count > 0 && Nav.HasSelectedDescendant(Item),
                               Nav.GetIsDisabled(Item), Nav.GetIsSeparator(Item), Nav.GetForceAnchor(Item), Nav.GetDot(Item), Nav.GetText(Item),
                               Nav.GetTitle(Item), Nav.GetDescription(Item), Nav.GetUrl(Item), Nav.GetTarget(Item), Nav.GetRel(Item),
-                              Nav.GetIcon(Item), Nav.GetBadge(Item), Nav.GetBadgeAriaLabel(Item), Nav.GetAriaLabel(Item), Nav.GetAriaCurrent(Item),
+                              Nav.GetIconCss(Item), Nav.GetBadge(Item), Nav.GetBadgeAriaLabel(Item), Nav.GetAriaLabel(Item), Nav.GetAriaCurrent(Item),
                               Nav.GetExpandAriaLabel(Item), Nav.GetCollapseAriaLabel(Item), Nav.GetClass(Item), Nav.GetStyle(Item));
 
         var drawnChildItems = isExpanded ? CollectionsMarshal.AsSpan(childItems) : default;
@@ -124,11 +124,12 @@ public partial class _BitNavChild<[DynamicallyAccessedMembers(DynamicallyAccesse
         return true;
     }
 
-    // Everything of an item (and of its place in the nav) that it draws.
+    // Everything of an item (and of its place in the nav) that it draws. Its icon is its classes, since an icon can be
+    // changed in place.
     private readonly record struct Drawn(int Version, TItem Item, int Depth, int ChildCount, bool IsExpanded, bool IsSelected,
                                          bool IsSelectedAncestor, bool IsDisabled, bool IsSeparator, bool ForceAnchor, bool Dot, string? Text,
                                          string? Title, string? Description, string? Url, string? Target, BitLinkRels? Rel,
-                                         BitIconInfo? Icon, string? Badge, string? BadgeAriaLabel, string? AriaLabel, BitNavAriaCurrent AriaCurrent,
+                                         string? IconCss, string? Badge, string? BadgeAriaLabel, string? AriaLabel, BitNavAriaCurrent AriaCurrent,
                                          string? ExpandAriaLabel, string? CollapseAriaLabel, string? Class, string? Style);
 
     protected override void OnAfterRender(bool firstRender)

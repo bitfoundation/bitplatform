@@ -536,6 +536,68 @@ public class BitAiRenderGateTests : BitAiTestBase
         Assert.IsFalse(component.FindAll(".bit-aimdv-par").Any(p => p.ClassList.Contains("mine")));
     }
 
+    private const string EveryBlock =
+        "# Title\n\nSome *text* with [1] and a note[^1].\n\n- [ ] one\n- [x] two\n  - [ ] two a\n\n> - [ ] quoted\n>\n> > deeper\n\n" +
+        "| a | b |\n|:-:|--:|\n| 1 | [1] |\n| 2 | y |\n\n```csharp\nvar x = 1;\n```\n\n1. first\n2. second\n\nLast [1].\n\n[^1]: The note.\n";
+
+    private static readonly System.Type BlockHost = typeof(BitAiMarkdownView).Assembly.GetType("Bit.BlazorUI.BitAiMarkdownBlockHost")!;
+
+    private static int Hosts(IRenderedComponent<BitAiMarkdownView> view) =>
+        view.FindComponents<IComponent>().Count(c => c.Instance.GetType() == BlockHost);
+
+    // A host is a component, and one per block, list item and table row costs more than what it draws, so a document that
+    // is complete as the view is first handed it has none - and shows what a view that streamed it to its end does.
+    [TestMethod]
+    public void ADocumentThatWasCompleteFromTheStartIsDrawnWithoutHosts()
+    {
+        var citations = new[] { new BitAiCitation("c1", new BitAiCitationSource("s1", "One")) { Number = 1 } };
+        var once = RenderComponent<BitAiMarkdownView>(p => p
+            .Add(c => c.Document, BitAiMarkdownParser.Parse(EveryBlock))
+            .Add(c => c.Citations, citations));
+
+        Assert.AreEqual(0, Hosts(once));
+
+        var parser = new BitAiIncrementalMarkdownParser();
+        var streamed = RenderComponent<BitAiMarkdownView>(p => p
+            .Add(c => c.Document, parser.Parse(EveryBlock[..40]))
+            .Add(c => c.ShowCaret, true)
+            .Add(c => c.Citations, citations));
+
+        for (var length = 50; length < EveryBlock.Length; length += 10)
+        {
+            streamed.Render(p => p.Add(c => c.Document, parser.Parse(EveryBlock[..length])).Add(c => c.ShowCaret, true).Add(c => c.Citations, citations));
+        }
+
+        var chip = streamed.FindComponents<BitAiCitationMarker>()[0].Instance;
+        streamed.Render(p => p.Add(c => c.Document, parser.Parse(EveryBlock, isComplete: true)).Add(c => c.ShowCaret, false).Add(c => c.Citations, citations));
+
+        Assert.IsGreaterThan(0, Hosts(streamed), "The hosts stay once the text is done, or every element would be replaced.");
+        Assert.AreSame(chip, streamed.FindComponents<BitAiCitationMarker>()[0].Instance);
+        Assert.AreEqual(Comparable(once), Comparable(streamed));
+        Assert.HasCount(4, once.FindAll(".bit-aimdv-chk"));
+        Assert.HasCount(4, once.FindAll(".bit-aimdv-chk").Select(c => c.GetAttribute("aria-labelledby")).Distinct().ToList());
+    }
+
+    // A view of a complete document that is handed one being written (a reply generated again) has hosts from then on.
+    [TestMethod]
+    public void AViewOfACompleteDocumentHandedOneBeingWrittenDrawsItAsAStreamedOne()
+    {
+        var view = RenderComponent<BitAiMarkdownView>(p => p.Add(c => c.Document, BitAiMarkdownParser.Parse(EveryBlock)));
+        var parser = new BitAiIncrementalMarkdownParser();
+
+        view.Render(p => p.Add(c => c.Document, parser.Parse("- [ ] one\n- tw")).Add(c => c.ShowCaret, true));
+
+        Assert.AreEqual(3, Hosts(view), "The list and its two items.");
+        Assert.HasCount(1, view.FindAll(".bit-aimdv-crt"));
+        Assert.HasCount(1, view.FindAll(".bit-aimdv-chk"));
+        Assert.IsEmpty(view.FindAll("table"));
+
+        view.Render(p => p.Add(c => c.Document, parser.Parse("- [ ] one\n- two", isComplete: true)).Add(c => c.ShowCaret, false));
+
+        var once = RenderComponent<BitAiMarkdownView>(p => p.Add(c => c.Document, BitAiMarkdownParser.Parse("- [ ] one\n- two")));
+        Assert.AreEqual(Comparable(once), Comparable(view));
+    }
+
     // While a code block streams, its code is drawn a line at a time; what it shows is the code all the same.
     [TestMethod]
     public void AStreamedCodeBlockShowsItsCodeAsItGrows()

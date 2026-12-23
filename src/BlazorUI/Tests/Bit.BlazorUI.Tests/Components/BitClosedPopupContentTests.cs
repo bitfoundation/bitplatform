@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using Bunit;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -355,6 +356,138 @@ public class BitClosedPopupContentTests : BunitTestContext
 
         Assert.AreEqual("C", component.Find(".bit-drp-tdp").TextContent.Trim());
         Assert.IsEmpty(component.FindAll(".bit-drp-itm"));
+    }
+
+    [TestMethod]
+    public void OpeningALongDropdownShouldShowItsCalloutWithTheFirstItemsAndThenDrawTheRest()
+    {
+        var afterPaint = Context.JSInterop.SetupVoid("BitBlazorUI.Dropdowns.afterPaint");
+        var component = RenderLongDropdown();
+
+        component.Find(".bit-drp-wrp").Click();
+
+        Context.JSInterop.VerifyInvoke("BitBlazorUI.Callouts.toggle");
+        Assert.HasCount(100, component.FindAll(".bit-drp-itm"));
+        Assert.AreEqual("1000", component.Find(".bit-drp-itm").GetAttribute("aria-setsize"));
+
+        afterPaint.SetVoidResult();
+
+        component.WaitForAssertion(() => Assert.HasCount(LongDropdownCount, component.FindAll(".bit-drp-itm")));
+    }
+
+    [TestMethod]
+    public void OpeningALongDropdownShouldDrawItsItemsUpToTheSelectedOne()
+    {
+        Context.JSInterop.SetupVoid("BitBlazorUI.Dropdowns.afterPaint");
+        var component = RenderLongDropdown(parameters => parameters.Add(p => p.DefaultValue, "v500"));
+
+        component.Find(".bit-drp-wrp").Click();
+
+        Assert.HasCount(500, component.FindAll(".bit-drp-itm"));
+        Assert.HasCount(1, component.FindAll(".bit-drp-itm.bit-drp-sel"));
+    }
+
+    [TestMethod]
+    [DataRow("End")]
+    [DataRow("o")]
+    public void AKeyReachingForAnyItemOfALongDropdownShouldFindAllOfThem(string key)
+    {
+        Context.JSInterop.SetupVoid("BitBlazorUI.Dropdowns.afterPaint");
+        IRenderedComponent<BitDropdown<BitDropdownItem<string>, string>>? component = null;
+        int? itemsWhenFocused = null;
+        Context.JSInterop.SetupVoid("BitBlazorUI.Dropdowns.focusItem", _ =>
+        {
+            itemsWhenFocused = component!.FindAll(".bit-drp-itm").Count;
+            return true;
+        }).SetVoidResult();
+        component = RenderLongDropdown();
+
+        component.Find(".bit-drp-wrp").KeyDown(key);
+
+        component.WaitForAssertion(() => Assert.AreEqual(LongDropdownCount, itemsWhenFocused));
+    }
+
+    [TestMethod]
+    public void KeysTypedWhileALongDropdownOpensShouldBeSearchedInTheirOrder()
+    {
+        var toggle = Context.JSInterop.Setup<bool>("BitBlazorUI.Callouts.toggle", _ => true);
+        var focusItem = Context.JSInterop.SetupVoid("BitBlazorUI.Dropdowns.focusItem", _ => true).SetVoidResult();
+        var component = RenderLongDropdown();
+
+        component.Find(".bit-drp-wrp").KeyDown("o");
+        component.Find(".bit-drp-wrp").KeyDown("p");
+        Assert.IsEmpty(focusItem.Invocations);
+
+        toggle.SetResult(true);
+
+        component.WaitForAssertion(() => Assert.HasCount(2, focusItem.Invocations));
+        Assert.AreEqual("o", focusItem.Invocations.ElementAt(0).Arguments[2]);
+        Assert.AreEqual("op", focusItem.Invocations.ElementAt(1).Arguments[2]);
+    }
+
+    [TestMethod]
+    public void ALongDropdownClosedBeforeItsRestIsDrawnShouldDrawItOnTheNextOpening()
+    {
+        var afterPaint = Context.JSInterop.SetupVoid("BitBlazorUI.Dropdowns.afterPaint");
+        var component = RenderLongDropdown();
+
+        component.Find(".bit-drp-wrp").Click();
+        component.Find(".bit-drp-wrp").KeyDown("Escape");
+        Assert.IsFalse(component.Instance.IsOpen);
+
+        afterPaint.SetVoidResult();
+        Assert.IsLessThan(LongDropdownCount, component.FindAll(".bit-drp-itm").Count);
+
+        component.Find(".bit-drp-wrp").Click();
+
+        component.WaitForAssertion(() => Assert.HasCount(LongDropdownCount, component.FindAll(".bit-drp-itm")));
+    }
+
+    [TestMethod]
+    public void ALongDropdownShouldDrawItsRestWhenTheWaitForThePaintFails()
+    {
+        Context.JSInterop.SetupVoid("BitBlazorUI.Dropdowns.afterPaint").SetException(new InvalidOperationException());
+        var component = RenderLongDropdown();
+
+        component.Find(".bit-drp-wrp").Click();
+
+        component.WaitForAssertion(() => Assert.HasCount(LongDropdownCount, component.FindAll(".bit-drp-itm")));
+    }
+
+    [TestMethod]
+    public void ALongDropdownAsWideAsItsItemsShouldShowItsCalloutWithAllOfThem()
+    {
+        Context.JSInterop.SetupVoid("BitBlazorUI.Dropdowns.afterPaint");
+        var component = RenderLongDropdown(parameters => parameters.Add(p => p.PreserveCalloutWidth, true));
+
+        component.Find(".bit-drp-wrp").Click();
+
+        Assert.HasCount(LongDropdownCount, component.FindAll(".bit-drp-itm"));
+    }
+
+    [TestMethod]
+    public void ALongDropdownThatStartsOutOpenShouldRenderAllOfItsItems()
+    {
+        Context.JSInterop.SetupVoid("BitBlazorUI.Dropdowns.afterPaint");
+        var component = RenderLongDropdown(parameters => parameters.Add(p => p.IsOpen, true));
+
+        Assert.HasCount(LongDropdownCount, component.FindAll(".bit-drp-itm"));
+    }
+
+    private const int LongDropdownCount = 1000;
+
+    private IRenderedComponent<BitDropdown<BitDropdownItem<string>, string>> RenderLongDropdown(
+        Action<ComponentParameterCollectionBuilder<BitDropdown<BitDropdownItem<string>, string>>>? configure = null)
+    {
+        var items = Enumerable.Range(1, LongDropdownCount)
+                              .Select(i => new BitDropdownItem<string> { Text = $"Option {i}", Value = $"v{i}" })
+                              .ToList();
+
+        return RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
+        {
+            parameters.Add(p => p.Items, items);
+            configure?.Invoke(parameters);
+        });
     }
 
     private static List<BitDropdownItem<string>> DropdownItems() =>

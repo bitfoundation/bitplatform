@@ -174,9 +174,8 @@
             document.addEventListener('fullscreenchange', editor._onFullScreenChange);
 
             // The selection rectangle is reported in component coordinates, so scrolling the
-            // surface moves the selection without firing selectionchange. Re-report on scroll (once
-            // per frame - reportState reports once a frame) so the selection toolbar follows the text instead of drifting
-            // off it.
+            // surface moves the selection without firing selectionchange. Re-report on scroll (at most
+            // once a frame, see reportState) so the selection toolbar follows the text instead of drifting off it.
             editor._onScroll = () => {
                 if (!editor._quickToolbar) return;
                 RichTextEditor.reportState(editor);
@@ -294,6 +293,7 @@
             if (editor._stateFrame) cancelAnimationFrame(editor._stateFrame);
             editor._stateFrame = 0;
             editor._reportedState = null;
+            editor._stateAsked = false;
             editor._stateAskedInEditor = false;
             editor._dotNetRef = null;
             editor._range = null;
@@ -3199,30 +3199,50 @@
             editor.classList.toggle('bit-rte-edt-empty', RichTextEditor.isEmptyContent(editor));
         }
 
-        // The selection is reported once a frame, and only when what is reported changed: every selectionchange (every
-        // character typed, every arrow key, many a drag) sent the whole state to .NET, which re-rendered the editor and
-        // its toolbar for it, though the formatting under a caret moving through a word is the same. The rectangle of
-        // the selection is part of what is compared, so the selection toolbar still follows it.
+        // The selection is reported as it changes and then at most once a frame while it keeps changing, and only when
+        // what is reported changed: every selectionchange (every character typed, every arrow key, many a drag) sent the
+        // whole state to .NET, which re-rendered the editor and its toolbar for it, though the formatting under a caret
+        // moving through a word is the same. The rectangle of the selection is part of what is compared, so the
+        // selection toolbar still follows it.
         private static reportState(editor: any) {
             if (!editor._dotNetRef) return;
+            // The first report does not wait for a frame: the toolbar answers a click with the click, and its render is
+            // not left to hold up what is typed right after it.
+            if (!editor._stateFrame) {
+                RichTextEditor.holdState(editor);
+                RichTextEditor.sendState(editor);
+                return;
+            }
+
+            editor._stateAsked = true;
             // A report asked for while the selection was in the editor is of that selection: by the frame it is made in,
             // the focus may have moved on (into a panel opened for it), and a state read then would say the selection is
             // nowhere - no link, no marks - and take away what the panel shows for it. It is dropped instead, and the
             // selection reports itself again once it is back.
             if (RichTextEditor.editorRange(editor)) editor._stateAskedInEditor = true;
-            if (editor._stateFrame) return;
+        }
+
+        // Holds the reports asked for until the next frame, which makes one for them all and holds the ones after it.
+        private static holdState(editor: any) {
             editor._stateFrame = requestAnimationFrame(() => {
-                editor._stateFrame = 0;
+                const asked = editor._stateAsked;
                 const askedInEditor = editor._stateAskedInEditor;
+                editor._stateFrame = 0;
+                editor._stateAsked = false;
                 editor._stateAskedInEditor = false;
-                if (!editor._dotNetRef) return;
+                if (!asked || !editor._dotNetRef) return;
                 if (askedInEditor && !RichTextEditor.editorRange(editor)) return;
-                const state = RichTextEditor.currentState(editor);
-                const reported = JSON.stringify(state);
-                if (reported === editor._reportedState) return;
-                editor._reportedState = reported;
-                RichTextEditor.tellDotNet(editor, 'OnSelectionChanged', state);
+                RichTextEditor.holdState(editor);
+                RichTextEditor.sendState(editor);
             });
+        }
+
+        private static sendState(editor: any) {
+            const state = RichTextEditor.currentState(editor);
+            const reported = JSON.stringify(state);
+            if (reported === editor._reportedState) return;
+            editor._reportedState = reported;
+            RichTextEditor.tellDotNet(editor, 'OnSelectionChanged', state);
         }
 
         // Every notification nobody waits for the answer to goes through here, for an editor that still has its

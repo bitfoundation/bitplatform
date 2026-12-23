@@ -11,17 +11,19 @@ namespace Bit.BlazorUI;
 /// as they appear. A nested object or array is shown as its JSON text, and a missing or null field as an empty cell.
 /// <br />
 /// While a table streams in, every frame hands it a new element holding everything that has arrived so far. A row whose
-/// JSON is what it was the frame before keeps its cells and is not drawn again, so a frame costs the rows it changed or
-/// added rather than the whole table.
+/// JSON is what it was the frame before keeps its cells, and is drawn again only along with a row close to it, so a
+/// frame costs the rows around the ones it changed or added rather than the whole table.
 /// </remarks>
 public partial class BitAiDataTable : BitAiComponentBase
 {
-    private List<string> _columns = [];
-    private List<string> _nextColumns = [];
-    private readonly HashSet<string> _columnNames = new(StringComparer.Ordinal);
+    private string[] _columns = [];
     private string[] _headers = [];
-    private List<Row> _rows = [];
-    private List<Row> _nextRows = [];
+    private JsonElement[] _rows = [];
+    private int _rowCount;
+    // What was read of each row, kept from the second build on: most tables are built once, and keep nothing but their
+    // elements.
+    private Row[]? _kept;
+    private BitAiRowRegions? _regions;
     // Moves whenever every row is to be drawn again: the columns, or the classes and styles of the rows, changed.
     private int _epoch;
     private (string?, string?, string?, string?) _rowLook;
@@ -141,114 +143,158 @@ public partial class BitAiDataTable : BitAiComponentBase
     private string _BodyId => $"{_Id}-bdy";
 
     // How many rows are drawn: all of them, unless MaxRows cuts the table and the user has not asked for the rest.
-    private int DrawnRows => IsCut && _showAll is false ? MaxRows!.Value : _rows.Count;
+    private int DrawnRows => IsCut && _showAll is false ? MaxRows!.Value : _rowCount;
 
     // Whether the table has more rows than MaxRows lets it draw at once, which is when it has the button.
-    private bool IsCut => MaxRows is > 0 and var max && _rows.Count > max;
+    private bool IsCut => MaxRows is > 0 and var max && _rowCount > max;
 
     private void ToggleShowAll() => _showAll = _showAll is false;
 
-    private void RenderRows(RenderTreeBuilder builder)
-    {
-        for (var i = 0; i < DrawnRows; i++)
-        {
-            var row = _rows[i];
-
-            builder.OpenComponent<BitAiKeyedRegion>(0);
-            builder.AddComponentParameter(1, nameof(BitAiKeyedRegion.ChildContent), row.Content);
-            builder.AddComponentParameter(2, nameof(BitAiKeyedRegion.Epoch), _epoch);
-            builder.AddComponentParameter(3, nameof(BitAiKeyedRegion.Item), row);
-            builder.CloseComponent();
-        }
-    }
+    private void RenderRows(RenderTreeBuilder builder) => (_regions ??= new(RenderRow)).Render(builder, DrawnRows, _epoch);
 
     private void Build()
     {
         _builtFrom.Remember(Rows);
 
-        // A row is kept, cells and all, when its JSON is byte for byte what the row at its place was built from: the same
-        // row, as it is on every frame of a stream but the one it is being written in. Its element is swapped for the one
-        // of the new document, the old one may be disposed of.
-        var previous = _rows;
-        var rows = _nextRows;
-        rows.Clear();
+        var count = Rows.ValueKind is JsonValueKind.Array ? Rows.GetArrayLength() : 0;
+        var columns = _rowCount == 0 && _kept is null ? BuildOnce(count) : BuildAgain(count);
+        _rowCount = count;
 
-        if (Rows.ValueKind is JsonValueKind.Array)
-        {
-            foreach (var element in Rows.EnumerateArray())
-            {
-                var index = rows.Count;
-                var raw = JsonMarshal.GetRawUtf8Value(element);
+        if (columns.AsSpan().SequenceEqual(_columns)) return;
 
-                if (index < previous.Count && previous[index].Raw.AsSpan().SequenceEqual(raw))
-                {
-                    var kept = previous[index];
-                    kept.Element = element;
-                    rows.Add(kept);
-                }
-                else
-                {
-                    rows.Add(new Row(this, raw.ToArray(), KeysOf(element), element));
-                }
-            }
-        }
-
-        _nextRows = previous;
-        _rows = rows;
-
-        var columns = _nextColumns;
-        columns.Clear();
-        _columnNames.Clear();
-        foreach (var row in rows)
-        {
-            foreach (var key in row.Keys)
-            {
-                if (_columnNames.Add(key)) columns.Add(key);
-            }
-        }
-
-        if (columns.SequenceEqual(_columns)) return;
-
-        _nextColumns = _columns;
         _columns = columns;
         _headers = [.. columns.Select(BitAiStructuredDataView.Humanize)];
         _epoch++;
 
         // The cells of a kept row are one per column it was built for.
-        foreach (var row in rows) row.Cells = null;
+        for (var i = 0; _kept is not null && i < count; i++) _kept[i].Cells = null;
     }
+
+    // The first rows of the table: their elements, and the columns.
+    private string[] BuildOnce(int count)
+    {
+        if (count == 0) return [];
+
+        _rows = new JsonElement[count];
+
+        var columns = new Columns();
+        var index = 0;
+        foreach (var element in Rows.EnumerateArray())
+        {
+            _rows[index++] = element;
+            columns.Add(KeysOf(element, columns.Last));
+        }
+
+        return columns.ToArray();
+    }
+
+    // Rows that replace others, as those of a streaming table do on every frame. A row is kept, cells and all, when its
+    // JSON is byte for byte that of the row it replaces: the same row, as it is on every frame of a stream but the one it
+    // is being written in. The JSON of the row replaced is read from its own document, which its element holds on to.
+    private string[] BuildAgain(int count)
+    {
+        var readable = AreRowsReadable();
+        if (_rows.Length < count) Array.Resize(ref _rows, Room(count));
+        if (_kept is null || _kept.Length < count) Array.Resize(ref _kept, Room(count));
+
+        var columns = new Columns();
+        if (count > 0)
+        {
+            var index = 0;
+            foreach (var element in Rows.EnumerateArray())
+            {
+                if (readable is false || index >= _rowCount ||
+                    JsonMarshal.GetRawUtf8Value(_rows[index]).SequenceEqual(JsonMarshal.GetRawUtf8Value(element)) is false)
+                {
+                    _kept[index] = default;
+                    _regions?.Changed(index);
+                }
+
+                _rows[index] = element;
+                columns.Add(_kept[index].Keys ??= KeysOf(element, columns.Last));
+                index++;
+            }
+        }
+
+        // The elements past the last row would hold on to the document of a table that was longer.
+        if (count < _rowCount)
+        {
+            Array.Clear(_rows, count, _rowCount - count);
+            Array.Clear(_kept, count, _rowCount - count);
+        }
+
+        return columns.ToArray();
+    }
+
+    // Whether the rows the table was last built from can still be compared with: their document may have been disposed of
+    // since, and every row is taken for changed then.
+    private bool AreRowsReadable()
+    {
+        if (_rowCount == 0) return false;
+
+        try
+        {
+            return _rows[0].ValueKind is not JsonValueKind.Undefined;
+        }
+        catch (ObjectDisposedException)
+        {
+            return false;
+        }
+    }
+
+    // The length of an array for so many, with some to grow into: the next frame most often brings more.
+    private static int Room(int count) => count + count / 2;
 
     // An empty table, built from nothing.
     private void Clear()
     {
         _builtFrom = default;
-        _rows.Clear();
-        _nextRows.Clear();
-        _columns.Clear();
-        _nextColumns.Clear();
-        _columnNames.Clear();
+        _rows = [];
+        _rowCount = 0;
+        _kept = null;
+        _columns = [];
         _headers = [];
     }
 
-    private static string[] KeysOf(JsonElement row)
+    // The keys of a row, each once: the very array of the row before it when they are the same, as they are for most rows
+    // of most tables.
+    private static string[] KeysOf(JsonElement row, string[] before)
     {
         if (row.ValueKind is not JsonValueKind.Object) return [];
 
+        var same = 0;
+        foreach (var property in row.EnumerateObject())
+        {
+            if (same == before.Length || property.NameEquals(before[same]) is false)
+            {
+                same = -1;
+                break;
+            }
+
+            same++;
+        }
+
+        if (same == before.Length) return before;
+
+        var names = new HashSet<string>(StringComparer.Ordinal);
         var keys = new List<string>();
-        foreach (var property in row.EnumerateObject()) keys.Add(property.Name);
+        foreach (var property in row.EnumerateObject())
+        {
+            if (names.Add(property.Name)) keys.Add(property.Name);
+        }
 
         return [.. keys];
     }
 
-    // The cells of a row, one per column, read once per row and set of columns rather than on every render.
-    private string[] CellsOf(Row row)
+    // A cell of a row. The rows of a streaming table are drawn again along with a row close to them, so their cells are
+    // read once per row and set of columns; a table built once keeps none, as its rows are drawn once.
+    private string CellOf(int index, int column)
     {
-        if (row.Cells is { } cells) return cells;
+        if (_kept is null) return Cell(_rows[index], _columns[column]);
 
-        cells = new string[_columns.Count];
-        for (var i = 0; i < cells.Length; i++) cells[i] = Cell(row.Element, _columns[i]);
+        var cells = _kept[index].Cells ??= new string?[_columns.Length];
 
-        return row.Cells = cells;
+        return cells[column] ??= Cell(_rows[index], _columns[column]);
     }
 
     private static string Cell(JsonElement row, string column)
@@ -276,20 +322,42 @@ public partial class BitAiDataTable : BitAiComponentBase
 
 
 
-    // A row as it was built: the JSON it was read from (a copy, which outlives the document), its keys, its element in
-    // the document the table was built from last, and its cells once drawn. The region it is drawn in compares it by
-    // reference, so a row kept from the frame before is not drawn again.
-    private sealed class Row(BitAiDataTable table, byte[] raw, string[] keys, JsonElement element)
+    // What was read of a row so far: its keys and its cells.
+    private struct Row
     {
-        public byte[] Raw { get; } = raw;
+        public string[]? Keys;
+        public string?[]? Cells;
+    }
 
-        public string[] Keys { get; } = keys;
+    // The union of the keys of the rows, in the order they first appear: the keys of the first row that has any, when no
+    // other row brings one of its own.
+    private struct Columns()
+    {
+        private string[] _first = [];
+        private List<string>? _all;
+        private HashSet<string>? _names;
 
-        public JsonElement Element { get; set; } = element;
+        /// <summary>The keys added last.</summary>
+        public string[] Last { get; private set; } = [];
 
-        public string[]? Cells { get; set; }
+        public void Add(string[] keys)
+        {
+            if (keys.Length == 0 || ReferenceEquals(keys, Last)) return;
 
-        // The content of the row's region, made once: it reads the cells and the classes when it is drawn.
-        public RenderFragment Content => field ??= table.RowContent(this);
+            Last = keys;
+            if (_first.Length == 0)
+            {
+                _first = keys;
+                return;
+            }
+
+            _names ??= new(_first, StringComparer.Ordinal);
+            foreach (var key in keys)
+            {
+                if (_names.Add(key)) (_all ??= [.. _first]).Add(key);
+            }
+        }
+
+        public readonly string[] ToArray() => _all is null ? _first : [.. _all];
     }
 }

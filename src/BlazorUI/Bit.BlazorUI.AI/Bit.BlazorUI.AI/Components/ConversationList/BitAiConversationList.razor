@@ -39,7 +39,7 @@
     @foreach (var group in groups)
     {
         @* A list cut to PageSize draws its groups up to the cut, the last of them in part. *@
-        if (group.Rows[0].Position >= drawn) break;
+        if (group.Start >= drawn) break;
 
         @* Each group is a list named by its heading, so a screen reader announces how many conversations a day holds
            and which day it is reading. The role is written out because WebKit takes it away from a list drawn without
@@ -47,16 +47,13 @@
         <div id="@group.HeaderId" style="@Styles?.GroupHeader" class="bit-aicvl-grp @Classes?.GroupHeader">@group.Label</div>
 
         <ul role="list" aria-labelledby="@group.HeaderId" style="@Styles?.List" class="bit-aicvl-lst @Classes?.List">
-            @foreach (var row in group.Rows)
+            @foreach (var row in group.Rows.AsSpan(0, Math.Min(group.Rows.Length, drawn - group.Start)))
             {
-                if (row.Position >= drawn) break;
-
                 var summary = row.Summary;
                 var selected = summary.ConversationId == SelectedId;
 
                 <li @key="summary.ConversationId" style="@Styles?.Item" class="bit-aicvl-itm @Classes?.Item">
-                    <button @ref="_itemButtons[summary.ConversationId]"
-                            type="button"
+                    <button type="button"
                             @onclick="row.Select"
                             style="@(selected ? selectedItemButtonStyle : itemButtonStyle)"
                             class="@(selected ? selectedItemButtonClass : itemButtonClass)"
@@ -64,16 +61,18 @@
                             disabled="@Disabled"
                             aria-disabled="@(Disabled ? "true" : null)"
                             aria-current="@(selected ? "true" : null)">
+                        @* What @ref does, without the closure it makes for every row of the list. *@
+                        @{ __builder.AddElementReferenceCapture(1000, row.TakeButton); }
                         <span style="@Styles?.ItemTitle" class="bit-aicvl-ttl @Classes?.ItemTitle">@row.Title</span>
                     </button>
 
                     @if (OnDelete.HasDelegate)
                     {
                         <BitButton IconName="Delete"
-                                   OnClick="row.Delete"
+                                   OnClick="row.Delete.Press"
                                    Disabled="Disabled"
                                    Title="@Strings.Delete"
-                                   AriaLabel="@row.DeleteLabel"
+                                   AriaLabel="@row.Delete.Label"
                                    Variant="BitVariant.Text"
                                    Class="bit-btn-dft-ter"
                                    Styles="@Styles?.DeleteButton"

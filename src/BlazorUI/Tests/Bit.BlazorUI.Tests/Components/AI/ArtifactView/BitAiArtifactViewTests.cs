@@ -834,13 +834,23 @@ public class BitAiArtifactViewTests : BitAiTestBase
     private static readonly System.Type Region = typeof(BitAiArtifactView).Assembly.GetType("Bit.BlazorUI.BitAiKeyedRegion")!;
 
     // The rows of a CSV table are split once per content, and while it streams in the rows that ended in a line break
-    // are kept, each drawn in a region of its own, so a delta draws the rows it changed or added and no other.
+    // are kept. They are drawn in one region until one of them changes, and in regions of several from then on, so a delta
+    // draws the rows around the ones it changed or added and no other.
     [TestMethod]
-    public void ACsvTableDrawsAgainOnlyTheRowsADeltaChangedOrAdded()
+    public void ACsvTableDrawsAgainOnlyTheRowsAroundTheOnesADeltaChangedOrAdded()
     {
         var artifact = new BitAiConversation().GetOrAddArtifact("a1", BitAiArtifactKind.Table, "Prices");
-        artifact.Append("name,price\nWidget,3\nGad");
+        artifact.Append("name,price\n" + string.Concat(Enumerable.Range(1, 63).Select(i => $"Item {i},{i}\n")) + "Ga");
         var view = RenderArtifact(artifact);
+
+        using (var log = Performance.RenderLog.Start(Renderer, view))
+        {
+            artifact.Append("d");
+            view.Render(p => p.Add(c => c.Artifact, artifact));
+
+            Assert.AreEqual(0, log.Of(Region), "The region of all the rows, which is gone.");
+            Assert.HasCount(2, log.Appeared(Region), "The regions the rows are split into.");
+        }
 
         using (var log = Performance.RenderLog.Start(Renderer, view))
         {
@@ -848,11 +858,13 @@ public class BitAiArtifactViewTests : BitAiTestBase
             view.Render(p => p.Add(c => c.Artifact, artifact));
 
             Assert.AreEqual(1, log.Of(Region), "The row that was being written.");
-            Assert.HasCount(1, log.Appeared(Region), "The added row.");
+            Assert.HasCount(1, log.Appeared(Region), "The added row, past the last region.");
         }
 
         CollectionAssert.AreEqual(new[] { "name", "price" }, view.FindAll("th").Select(th => th.TextContent).ToArray());
-        Assert.AreEqual("Widget|3;Gadget|4;Thing|5", string.Join(";", BodyCells(view).Select(row => string.Join("|", row))));
+        var rows = BodyCells(view).Select(row => string.Join("|", row)).ToArray();
+        Assert.HasCount(65, rows);
+        Assert.AreEqual("Item 1|1;Item 63|63;Gadget|4;Thing|5", string.Join(";", rows[0], rows[62], rows[63], rows[64]));
 
         using (var log = Performance.RenderLog.Start(Renderer, view))
         {

@@ -162,8 +162,8 @@ public partial class BitRichTextEditor : BitComponentBase
     /// Callback for when what the selection snapshot says changes - the formatting under the selection, the link, list,
     /// table or image it is in, and, while the selection toolbar is on, where it is. Receives the same snapshot the
     /// toolbar highlights itself from, so a host can drive its own chrome (a custom toolbar, a status bar) from the caret
-    /// without reaching into the browser. It is raised at most once a frame, and not for a caret that moves through text
-    /// formatted alike.
+    /// without reaching into the browser. While the selection keeps changing it is raised at most once a frame, and it is
+    /// not raised for a caret that moves through text formatted alike.
     /// </summary>
     [Parameter] public EventCallback<BitRichTextEditorSelectionState> OnSelectionChange { get; set; }
 

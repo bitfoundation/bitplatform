@@ -25,8 +25,9 @@
                 }
             </tr>
         </thead>
-        @* Each row is drawn in a region of its own that draws it again only for another row or a new epoch (see Build),
-           so a frame of a streaming table draws the rows it changed and no other. *@
+        @* The rows are drawn in one region until one of them changes, and in regions of several from then on, each drawn
+           again only when a row of it changed or for a new epoch (see Build and BitAiRowRegions), so a frame of a streaming
+           table draws the rows around the ones it changed and no other. *@
         <tbody id="@_BodyId">
             @RenderRows
         </tbody>
@@ -45,17 +46,19 @@
                    aria-controls="@_BodyId"
                    Styles="@Styles?.ExpandButton"
                    Classes="@Classes?.ExpandButton">
-            @(_showAll ? Strings.ShowFewerRows : Strings.ShowAllRows(_rows.Count))
+            @(_showAll ? Strings.ShowFewerRows : Strings.ShowAllRows(_rowCount))
         </BitButton>
     }
 </div>
 
 @code {
-    private RenderFragment RowContent(Row row) =>
-        @<tr style="@Styles?.Row" class="bit-aidtb-row @Classes?.Row">
-            @foreach (var cell in CellsOf(row))
+    private void RenderRow(RenderTreeBuilder __builder, int index)
+    {
+        <tr style="@Styles?.Row" class="bit-aidtb-row @Classes?.Row">
+            @for (var column = 0; column < _columns.Length; column++)
             {
-                <td style="@Styles?.Cell" class="bit-aidtb-cel @Classes?.Cell">@cell</td>
+                <td style="@Styles?.Cell" class="bit-aidtb-cel @Classes?.Cell">@CellOf(index, column)</td>
             }
-        </tr>;
+        </tr>
+    }
 }

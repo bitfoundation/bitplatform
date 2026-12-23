@@ -241,29 +241,108 @@ public class BitAiDataTableTests : BitAiTestBase
         Assert.AreEqual("Show all 12 rows", component.Find(".bit-aidtb-exb").TextContent.Trim());
     }
 
-    // Each row is drawn in a region of its own, kept with its cells while its JSON is what it was, so a frame of a
-    // streaming table draws the rows it changed or added and no other.
+    private static readonly System.Type Region = typeof(BitAiDataTable).Assembly.GetType("Bit.BlazorUI.BitAiKeyedRegion")!;
+
+    private static string RowsJson(int count, string last = "") =>
+        "[" + string.Join(",", Enumerable.Range(1, count).Select(i => i == count && last.Length > 0 ? last : $$"""{"a":{{i}}}""")) + "]";
+
+    // The rows are drawn in one region until one of them changes, and in regions of several from then on. A row is kept
+    // with its cells while its JSON is what it was, so a frame of a streaming table draws the rows around the ones it
+    // changed or added and no other.
     [TestMethod]
-    public void BitAiDataTableShouldDrawAgainOnlyTheRowsThatChanged()
+    public void BitAiDataTableShouldDrawAgainOnlyTheRowsAroundTheOnesThatChanged()
     {
-        var region = typeof(BitAiDataTable).Assembly.GetType("Bit.BlazorUI.BitAiKeyedRegion")!;
-        var table = RenderComponent<BitAiDataTable>(p => p.Add(c => c.Rows, Json("""[{"a":1},{"a":2},{"a":3}]""")));
+        var table = RenderComponent<BitAiDataTable>(p => p.Add(c => c.Rows, Json(RowsJson(64))));
 
         using (var log = Performance.RenderLog.Start(Renderer, table))
         {
-            table.Render(p => p.Add(c => c.Rows, Json("""[{"a":1},{"a":2},{"a":33},{"a":4}]""")));
+            table.Render(p => p.Add(c => c.Rows, Json(RowsJson(64))));
 
-            Assert.AreEqual(1, log.Of(region), "The changed row.");
-            Assert.HasCount(1, log.Appeared(region), "The added row.");
+            Assert.AreEqual(0, log.Of(Region), "Another document of the rows the table was built from.");
+            Assert.IsEmpty(log.Appeared(Region));
         }
 
-        CollectionAssert.AreEqual(new[] { "1", "2", "33", "4" }, table.FindAll("tbody td").Select(td => td.TextContent).ToArray());
+        using (var log = Performance.RenderLog.Start(Renderer, table))
+        {
+            table.Render(p => p.Add(c => c.Rows, Json(RowsJson(64, """{"a":"first"}"""))));
+
+            Assert.AreEqual(0, log.Of(Region), "The region of all the rows, which is gone.");
+            Assert.HasCount(2, log.Appeared(Region), "The regions the rows are split into.");
+        }
 
         using (var log = Performance.RenderLog.Start(Renderer, table))
         {
-            table.Render(p => p.Add(c => c.Rows, Json("""[{"a":1},{"a":2},{"a":33},{"a":4}]""")));
+            table.Render(p => p.Add(c => c.Rows, Json(RowsJson(64, """{"a":"changed"}"""))));
 
-            Assert.AreEqual(0, log.Of(region), "Another document of the same rows.");
+            Assert.AreEqual(1, log.Of(Region), "The changed row.");
+            Assert.IsEmpty(log.Appeared(Region));
+        }
+
+        Assert.AreEqual("changed", table.FindAll("tbody td")[63].TextContent);
+
+        using (var log = Performance.RenderLog.Start(Renderer, table))
+        {
+            table.Render(p => p.Add(c => c.Rows, Json(RowsJson(64, """{"a":"changed"},{"a":65}"""))));
+
+            Assert.HasCount(1, log.Appeared(Region), "The row past the last region.");
+            Assert.AreEqual(0, log.Of(Region), "The regions before it.");
+        }
+
+        CollectionAssert.AreEqual(Enumerable.Range(1, 65).Select(i => i == 64 ? "changed" : $"{i}").ToArray(),
+                                  table.FindAll("tbody td").Select(td => td.TextContent).ToArray());
+
+        using (var log = Performance.RenderLog.Start(Renderer, table))
+        {
+            table.Render(p => p.Add(c => c.Rows, Json(RowsJson(64, """{"a":"changed"},{"a":65}"""))));
+
+            Assert.AreEqual(0, log.Of(Region), "Another document of the same rows.");
+        }
+    }
+
+    // Most tables never change, and a region costs far more memory than a row, so such a table has one however many rows
+    // it has. Drawn again with the page, it draws none of them.
+    [TestMethod]
+    public void BitAiDataTableShouldDrawTheRowsOfATableThatNeverChangedInOneRegion()
+    {
+        var rows = Json(RowsJson(500));
+        var table = RenderComponent<BitAiDataTable>(p => p.Add(c => c.Rows, rows));
+
+        using var log = Performance.RenderLog.Start(Renderer, table);
+        table.Render(p => p.Add(c => c.Rows, rows));
+        Assert.AreEqual(0, log.Of(Region));
+
+        table.Render(p => p.Add(c => c.Rows, rows).Add(c => c.Classes, new() { Row = "c-row" }));
+        Assert.AreEqual(1, log.Of(Region));
+        Assert.IsEmpty(log.Appeared(Region));
+        Assert.HasCount(500, table.FindAll("tr.c-row"));
+    }
+
+    // Whatever the rows were before - fewer, more, other ones, of other keys, none at all -, the table shows what one
+    // handed them from the start does, also when the document of the ones before can no longer be read to compare with.
+    [TestMethod,
+        DataRow(false),
+        DataRow(true)]
+    public void BitAiDataTableShouldShowWhatATableHandedItsRowsFromTheStartDoes(bool disposed)
+    {
+        string[] frames =
+        [
+            RowsJson(1), RowsJson(31), RowsJson(33), RowsJson(70), RowsJson(70, """{"b":1,"a":2}"""), RowsJson(71, """{"a":1,"a":2}"""),
+            RowsJson(40), RowsJson(40, "5"), RowsJson(41, """{"a":null,"c":{"d":[1,2]}}"""), "[]", RowsJson(3, """{"é":"ü"}"""), "7", RowsJson(65), "[{}]", RowsJson(2),
+        ];
+
+        var table = RenderComponent<BitAiDataTable>(p => p.Add(c => c.Rows, Json(frames[0])));
+        JsonDocument? before = null;
+
+        foreach (var frame in frames)
+        {
+            if (disposed) before?.Dispose();
+            before = JsonDocument.Parse(frame);
+            table.Render(p => p.Add(c => c.Rows, before.RootElement));
+
+            var once = RenderComponent<BitAiDataTable>(p => p.Add(c => c.Rows, Json(frame)));
+
+            Assert.AreEqual(once.Find("table").TextContent, table.Find("table").TextContent, frame);
+            Assert.HasCount(once.FindAll("tbody td").Count, table.FindAll("tbody td"), frame);
         }
     }
 

@@ -138,7 +138,7 @@
 @code {
     // A widget's header: its title as a heading of HeadingLevel (or the header template), then the app's actions. Behind
     // a gate, as its content is, so a render of the dashboard's own leaves the widgets it did not change as they are.
-    private RenderFragment HeaderFragment(BitDashboardWidget widget) => Gated(widget, _renderKey, HeaderOf(widget), editing: CanEdit);
+    private RenderFragment HeaderFragment(BitDashboardWidget widget) => Gated(widget, _renderKey, _headerContent ??= HeaderOf, editing: CanEdit);
 
     private RenderFragment HeaderOf(BitDashboardWidget widget) =>
         @<div class="bit-dsb-hdr">
@@ -156,11 +156,10 @@
                     @WidgetActionsTemplate?.Invoke(widget)
                     @if (CanEdit)
                     {
-                        var title = TitleOf(widget);
                         @* The dashboard's own buttons read nothing of the page, so they sit behind a gate of their own,
                            opened by the words, classes and styles they are drawn with rather than by every pass of the
                            page's parameters: two buttons a widget are most of what rendering a dashboard costs. *@
-                        @Gated(widget, _buttonsRenderKey, ButtonsOf(widget, title), title: title)
+                        @Gated(widget, _buttonsRenderKey, _buttonsContent ??= ButtonsOf, title: TitleOf(widget))
                     }
                 </div>
             }
@@ -168,8 +167,9 @@
 
     // Hiding and removing, while the dashboard is customized: buttons inside the header the widget is moved by, which keep
     // their own presses and keys (BitSortable leaves a control inside a handle alone).
-    private RenderFragment ButtonsOf(BitDashboardWidget widget, string title) =>
+    private RenderFragment ButtonsOf(BitDashboardWidget widget) =>
         @<text>
+            @{ var title = TitleOf(widget); }
             <BitButton @ref="_hideButtons[widget]"
                        IconOnly
                        IconName="Hide3"
@@ -194,7 +194,7 @@
     // The content of a widget: its kind's template, or the unknown template for a kind the registry does not have. Drawn
     // again when customizing starts or ends, which the edit toggle changes with no pass of the page's parameters when
     // Editing is not bound, since a template may draw a widget differently while the dashboard is customized.
-    private RenderFragment ContentFragment(BitDashboardWidget widget) => Gated(widget, _renderKey, ContentOf(widget), editing: Editing);
+    private RenderFragment ContentFragment(BitDashboardWidget widget) => Gated(widget, _renderKey, _widgetContent ??= ContentOf, editing: Editing);
 
     private RenderFragment ContentOf(BitDashboardWidget widget) => __builder =>
     {

@@ -11,8 +11,8 @@ public partial class BitTimeline<[DynamicallyAccessedMembers(DynamicallyAccessed
     private List<TItem> _items = [];
     // What the items draw of the timeline itself, as of the last parameter pass that changed it, and the version each change
     // takes (see _BitTimelineItem.ShouldRender).
-    private (ItemParts Classes, ItemParts Styles) _itemsRenderInputs;
-    private int _itemsRenderVersion;
+    private BitSparseValue<(ItemParts Classes, ItemParts Styles)> _itemsRenderInputs;
+    private int _itemsRenderVersion = 1; // 0 is the version of an item not drawn yet.
     private IEnumerable<TItem> _oldItems = default!;
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
@@ -311,12 +311,7 @@ public partial class BitTimeline<[DynamicallyAccessedMembers(DynamicallyAccessed
     // (_BitTimelineItem.ShouldRender), its disabled and clickable states, which the timeline has a part in, included.
     private void UpdateItemsRenderVersion()
     {
-        var inputs = (ItemParts.From(Classes), ItemParts.From(Styles));
-
-        if (inputs == _itemsRenderInputs) return;
-
-        _itemsRenderInputs = inputs;
-        _itemsRenderVersion++;
+        if (_itemsRenderInputs.Change((ItemParts.From(Classes), ItemParts.From(Styles)))) _itemsRenderVersion++;
     }
 
     // The class or style parts an item renders with, by value.

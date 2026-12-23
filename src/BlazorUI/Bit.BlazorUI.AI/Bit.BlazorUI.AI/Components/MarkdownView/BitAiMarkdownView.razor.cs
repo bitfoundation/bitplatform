@@ -35,11 +35,11 @@ public partial class BitAiMarkdownView : BitAiComponentBase
     private ElementReference _imageToFocus;
 
     // Where the streaming caret is drawn in the block being drawn (see CaretHost): a paragraph, a heading or a list item
-    // of it, or null for nowhere. Each block's host sets it as it draws (RenderTopBlock).
+    // of it, or null for nowhere. Each block's host sets it as it draws (DrawTopBlock).
     private BitAiMarkdownNode? _caretHost;
 
     // The task-list items drawn so far, which numbers the ids their checkboxes are named by: each block's host starts it
-    // at the items before its block (RenderTopBlock), and the footnotes at all of the document's.
+    // at the items before its block (DrawTopBlock), and the footnotes at all of the document's.
     private int _taskItemCount;
 
     private BitAiIconClassesCache<BitActionButtonClassStyles> _imagePlaceholderClasses;
@@ -49,9 +49,22 @@ public partial class BitAiMarkdownView : BitAiComponentBase
     private RenderInputs _renderedFrom;
     private int _stateVersion;
 
-    // A version of everything the blocks read but their own content (see BitAiMarkdownBlockHost): moved by each render
+    // Stands for everything the blocks read but their own content (see BitAiMarkdownBlockHost): replaced by each render
     // whose inputs changed in anything but the document and the caret.
-    private int _blockContext;
+    private object? _blockContext;
+
+    // Whether each block is drawn by a host of its own (BitAiMarkdownBlockHost): from the first document that is still being
+    // written on, as the next one keeps most of its blocks. The view of a document that was complete from the start - every
+    // answer of a conversation opened again - draws its blocks itself: a host is a component, and one for each block, list
+    // item and table row cost more than what they draw, with no frame to come that they would save. A view that has hosts
+    // keeps them once the text is done, as drawing the blocks without them would replace every element of the answer.
+    private bool _hosted;
+
+    // What draws the blocks for their hosts, each made once.
+    private BitAiMarkdownBlockDrawing? _drawTopBlock;
+    private BitAiMarkdownBlockDrawing? _drawListItem;
+    private BitAiMarkdownBlockDrawing? _drawQuoteBlock;
+    private BitAiMarkdownBlockDrawing? _drawTableRow;
 
     // The top-level blocks last counted for their task-list items, and the items before each of them (one more entry: all
     // of them), which number the checkbox ids each block's host goes on from (see CountTaskItems).
@@ -173,14 +186,14 @@ public partial class BitAiMarkdownView : BitAiComponentBase
                                                 CascadingParameters, _stateVersion);
 
     // Called as each render starts, the first included, which ShouldRender is not asked about. A change of anything but
-    // the document and the caret reaches every block, so it moves the version their hosts are handed.
+    // the document and the caret reaches every block, so it replaces what their hosts are handed for it.
     private void NoteRenderInputs()
     {
         var current = CurrentInputs();
 
         if (DrawnBaseChanged() || (current with { Document = null, ShowCaret = false }) != (_renderedFrom with { Document = null, ShowCaret = false }))
         {
-            _blockContext++;
+            _blockContext = new();
         }
 
         _renderedFrom = current;

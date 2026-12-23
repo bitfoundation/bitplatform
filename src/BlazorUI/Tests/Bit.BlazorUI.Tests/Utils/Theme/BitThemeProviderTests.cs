@@ -516,6 +516,101 @@ public sealed class BitThemeProviderTests : BunitTestContext
         Assert.AreEqual("two", component.Find("p").TextContent);
     }
 
+    [TestMethod]
+    public void EveryTokenUnsetInPlaceIsNoticed()
+    {
+        var theme = new BitTheme();
+        var component = RenderComponent<BitThemeProvider>(parameters => parameters.Add(p => p.Theme, theme));
+
+        // Alone, each is the last one that was set; with others around it, it is one missing among them.
+        foreach (var others in new[] { false, true })
+        {
+            theme.Color.Primary.Main = others ? "#111111" : null;
+            theme.Opacity.Disabled = others ? "0.1" : null;
+            component.Render(parameters => parameters.Add(p => p.Theme, theme));
+            var before = component.Find("div").GetAttribute("style");
+
+            var missed = new List<string>();
+            foreach (var (name, set) in Tokens(theme, nameof(BitTheme)).Skip(1).SkipLast(1))
+            {
+                set("12px");
+                component.Render(parameters => parameters.Add(p => p.Theme, theme));
+                set(null);
+                component.Render(parameters => parameters.Add(p => p.Theme, theme));
+                if (component.Find("div").GetAttribute("style") != before) missed.Add(name);
+            }
+
+            Assert.IsEmpty(missed, $"Unset in place and not noticed: {string.Join(", ", missed)}");
+        }
+    }
+
+    [TestMethod]
+    public void AParentThemeIsReExposedUnderAThemeName_BeforeAndAfterALocalTheme()
+    {
+        var parent = new BitTheme();
+        parent.Color.Secondary.Main = "#222222";
+        var theme = new BitTheme();
+        theme.Color.Primary.Main = "#111111";
+
+        var component = RenderComponent<BitThemeProviderParentHost>(parameters => parameters.Add(p => p.Parent, parent).Add(p => p.ThemeName, "app"));
+        AssertReExposed(parent);
+
+        component.Render(parameters => parameters.Add(p => p.Theme, theme));
+        StringAssert.Contains(component.Find("div").GetAttribute("style"), "--bit-clr-pri:#111111");
+        Assert.AreEqual("#222222", component.FindComponent<CascadingValue<BitTheme?>>().FindComponents<CascadingValue<BitTheme?>>().Single().Instance.Value!.Color.Secondary.Main);
+
+        component.Render(parameters => parameters.Add(p => p.Theme, (BitTheme?)null));
+        AssertReExposed(parent);
+
+        var other = new BitTheme();
+        component.Render(parameters => parameters.Add(p => p.Parent, other));
+        AssertReExposed(other);
+
+        component.Render(parameters => parameters.Add(p => p.Theme, theme));
+        StringAssert.Contains(component.Find("div").GetAttribute("style"), "--bit-clr-pri:#111111");
+
+        void AssertReExposed(BitTheme expected)
+        {
+            Assert.AreEqual("display:contents", component.Find("div").GetAttribute("style"));
+            Assert.AreSame(expected, component.FindComponent<CascadingValue<BitTheme?>>().FindComponents<CascadingValue<BitTheme?>>().Single().Instance.Value);
+        }
+    }
+
+    [TestMethod]
+    public void TheUsersStyleCanGoAgain()
+    {
+        var theme = new BitTheme();
+        theme.Opacity.Disabled = "0.1";
+        var component = RenderComponent<BitThemeProvider>(parameters => parameters.Add(p => p.Theme, theme).AddUnmatched("style", "color:red"));
+        Assert.AreEqual("display:contents;--bit-opa-dis:0.1;color:red", component.Find("div").GetAttribute("style"));
+
+        // Both change in one render: the variables, and there being a style of the user's.
+        theme.Opacity.Disabled = "0.25";
+        component.Render(parameters => parameters.Add(p => p.Theme, theme).Add(p => p.AdditionalAttributes, null));
+        Assert.AreEqual("display:contents;--bit-opa-dis:0.25", component.Find("div").GetAttribute("style"));
+    }
+
+    [TestMethod]
+    public void AProviderWithNoThemeCostsOneReferenceBesideItsParameters()
+    {
+        // Every provider pays for a field, and one with no theme to apply has no use for any.
+        Assert.IsLessThanOrEqualTo(BytesOf<ParametersAlone>() + IntPtr.Size, BytesOf<BitThemeProvider>());
+
+        static long BytesOf<T>() where T : new()
+        {
+            _ = new T();
+            var bytes = long.MaxValue;
+            for (var run = 0; run < 3; run++)
+            {
+                var before = GC.GetAllocatedBytesForCurrentThread();
+                for (var i = 0; i < 100; i++) GC.KeepAlive(new T());
+                bytes = Math.Min(bytes, (GC.GetAllocatedBytesForCurrentThread() - before) / 100);
+            }
+
+            return bytes;
+        }
+    }
+
     private static IEnumerable<(string Name, Action Clear)> Branches(object node, string path)
     {
         foreach (var property in node.GetType().GetProperties().Where(p => p.PropertyType.Namespace == "Bit.BlazorUI"))
@@ -528,7 +623,7 @@ public sealed class BitThemeProviderTests : BunitTestContext
         }
     }
 
-    private static IEnumerable<(string Name, Action<string> Set)> Tokens(object node, string path)
+    private static IEnumerable<(string Name, Action<string?> Set)> Tokens(object node, string path)
     {
         foreach (var property in node.GetType().GetProperties())
         {
@@ -580,6 +675,7 @@ public sealed class BitThemeProviderTests : BunitTestContext
         [Parameter] public bool Fixed { get; set; }
         [Parameter] public BitTheme? Parent { get; set; }
         [Parameter] public BitTheme? Theme { get; set; }
+        [Parameter] public string? ThemeName { get; set; }
 
         protected override void BuildRenderTree(RenderTreeBuilder builder)
         {
@@ -590,7 +686,8 @@ public sealed class BitThemeProviderTests : BunitTestContext
             {
                 b1.OpenComponent<BitThemeProvider>(0);
                 b1.AddAttribute(1, nameof(BitThemeProvider.Theme), Theme);
-                b1.AddAttribute(2, nameof(BitThemeProvider.ChildContent), (RenderFragment)(b2 =>
+                b1.AddAttribute(2, nameof(BitThemeProvider.ThemeName), ThemeName);
+                b1.AddAttribute(3, nameof(BitThemeProvider.ChildContent), (RenderFragment)(b2 =>
                 {
                     b2.OpenComponent<ThemeProbeConsumer>(0);
                     b2.CloseComponent();
@@ -599,5 +696,17 @@ public sealed class BitThemeProviderTests : BunitTestContext
             }));
             builder.CloseComponent();
         }
+    }
+
+    /// <summary>The fields the parameters of <see cref="BitThemeProvider"/> take, and no other.</summary>
+    private sealed class ParametersAlone : ComponentBase
+    {
+        public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+        public RenderFragment? ChildContent { get; set; }
+        public bool Frozen { get; set; }
+        public string? RootElement { get; set; }
+        public BitTheme? Theme { get; set; }
+        public string? ThemeName { get; set; }
+        public BitTheme? ParentTheme { get; set; }
     }
 }

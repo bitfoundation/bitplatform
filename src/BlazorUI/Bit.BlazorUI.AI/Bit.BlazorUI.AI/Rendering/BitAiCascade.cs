@@ -17,72 +17,39 @@
 /// <para>
 /// The values cascaded through this are immutable (<see cref="BitAiUiOptions"/>, a record whose properties are set as
 /// it is made; <see cref="BitAiServices"/>, the same) or stand for their identity (<see cref="BitAiReadAloud"/>), so the
-/// same instance is the same value. The value is cascaded by a <see cref="CascadingValue{TValue}"/> that is handed its
-/// parameters only when the value is another instance; the content is drawn by a component of its own inside it, which
-/// this one draws again whenever it is handed its parameters with the same value, so the content renders as it would
-/// have under a plain <see cref="CascadingValue{TValue}"/>.
+/// same instance is the same value. It is a <see cref="CascadingValue{TValue}"/> itself, so it costs the one component
+/// that is, and takes its parameters ahead of it: with another value it hands them on, and with the same one it draws the
+/// content on its own, as the <see cref="CascadingValue{TValue}"/> would have, and tells no component of a change.
 /// </para>
 /// </remarks>
-internal sealed class BitAiCascade<TValue> : ComponentBase where TValue : class
+internal sealed class BitAiCascade<TValue> : CascadingValue<TValue>, IComponent where TValue : class
 {
-    private readonly RenderFragment _content;
-    private Content? _drawnContent;
-    private TValue? _cascaded;
-    private bool _drawn;
+    // What a CascadingValue draws, in the same place of its tree, so either's render is a diff of the other's.
+    private RenderFragment? _render;
+    private RenderHandle _renderHandle;
+    private bool _cascaded;
 
 
 
-    public BitAiCascade()
+    void IComponent.Attach(RenderHandle renderHandle)
     {
-        // Held in a field, so the cascading value is handed the same fragment whenever it is handed its parameters.
-        _content = builder =>
+        _renderHandle = renderHandle;
+
+        Attach(renderHandle);
+    }
+
+    Task IComponent.SetParametersAsync(ParameterView parameters)
+    {
+        if (_cascaded && ReferenceEquals(parameters.GetValueOrDefault<TValue>(nameof(Value)), Value))
         {
-            builder.OpenComponent<Content>(0);
-            builder.AddComponentParameter(1, nameof(Content.Owner), this);
-            builder.AddComponentReferenceCapture(2, content => _drawnContent = (Content)content);
-            builder.CloseComponent();
-        };
-    }
+            ChildContent = parameters.GetValueOrDefault<RenderFragment>(nameof(ChildContent))!;
+            _renderHandle.Render(_render ??= builder => builder.AddContent(0, ChildContent));
 
+            return Task.CompletedTask;
+        }
 
+        _cascaded = true;
 
-    /// <summary>The content the value is cascaded to.</summary>
-    [Parameter] public RenderFragment? ChildContent { get; set; }
-
-    /// <summary>The value cascaded.</summary>
-    [Parameter] public TValue? Value { get; set; }
-
-
-
-    // The same value: the content is drawn on its own (OnParametersSet), and the cascading value is left as it was.
-    protected override bool ShouldRender() => _drawn is false || ReferenceEquals(_cascaded, Value) is false;
-
-    protected override void OnParametersSet()
-    {
-        if (_drawn && ReferenceEquals(_cascaded, Value)) _drawnContent?.Draw();
-    }
-
-    protected override void BuildRenderTree(RenderTreeBuilder builder)
-    {
-        _drawn = true;
-        _cascaded = Value;
-
-        builder.OpenComponent<CascadingValue<TValue>>(0);
-        builder.AddComponentParameter(1, nameof(CascadingValue<TValue>.Value), Value);
-        builder.AddComponentParameter(2, nameof(CascadingValue<TValue>.ChildContent), _content);
-        builder.CloseComponent();
-    }
-
-
-
-    // The content of the cascade, drawn whenever the cascade is handed its parameters: by the cascading value, which hands
-    // it its owner when the value changed, or by the owner itself (Draw) when it did not.
-    private sealed class Content : ComponentBase
-    {
-        [Parameter] public BitAiCascade<TValue> Owner { get; set; } = default!;
-
-        public void Draw() => StateHasChanged();
-
-        protected override void BuildRenderTree(RenderTreeBuilder builder) => builder.AddContent(0, Owner.ChildContent);
+        return SetParametersAsync(parameters);
     }
 }

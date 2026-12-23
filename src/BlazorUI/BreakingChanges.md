@@ -121,7 +121,7 @@ own parameters on every render.
 `OnSelectionChange` used to be raised for every `selectionchange` of the browser - every character typed, every arrow
 key, many times a drag - with the same snapshot again and again while the caret moved through text formatted alike,
 and the editor rendered itself and its toolbar for each. Now the editor's script reports the selection at most once a
-frame, and only when the snapshot (`BitRichTextEditorSelectionState`) differs from the one it reported last: the
+frame while it keeps changing, and only when the snapshot (`BitRichTextEditorSelectionState`) differs from the one it reported last: the
 formatting under the selection, the link, list, table or image it is in, and, while the selection toolbar is on, the
 rectangle of the selection. The handler is raised for those, and the editor renders for them; a caret that moves
 without changing any of them raises nothing.
@@ -240,7 +240,8 @@ closing transition still has it.
 A closed `BitDropdown` of the `Items` API leaves its items out the same way, and so do the components built on one:
 `BitThemeSwitcher` drawn as a dropdown, and the choices of the AI package's `BitAiModelSelector`, `BitAiArtifactView` and
 `BitAiForm`. The search box, the header, the footer and the live region of the dropdown stay, and so does everything of a
-dropdown of the `Options` API.
+dropdown of the `Options` API. As it opens, a list of more than 100 items shows with the first 100 (or up to the
+selected one) and adds the rest right after, so a test that counts or picks an item further down waits for it.
 
 A `BitPopConfirm` leaves its question and its two buttons out of the page until it is first opened, and a
 `BitNotificationCenter` its panel; both keep them from then on. `BitCallout`, `BitDropMenu` and `BitTooltip`, whose content

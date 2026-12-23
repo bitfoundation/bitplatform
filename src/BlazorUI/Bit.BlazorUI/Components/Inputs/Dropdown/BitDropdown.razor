@@ -760,9 +760,9 @@
             }
             @* The items are left out while the callout is closed (BitPopupContent), and ToggleCallout waits for the render
                that puts them back in. The options have to stay: they register themselves from their content. *@
-            else if (_calloutContent.Draw(IsOpen))
+            else if (DrawsItems())
             {
-                @foreach (var item in GetDisplayItems())
+                @foreach (var item in GetItemsToDraw())
                 {
                     <_BitDropdownItem Item="item" Dropdown="this" ItemCheckIconCss="@itemCheckIconCss" />
                 }

@@ -36,7 +36,8 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
     // What the items draw of the group itself, as of the last render that changed it, and the version each change takes
     // (see _BitChoiceGroupItem.ShouldRender).
     private ItemsRenderInputs _itemsRenderInputs;
-    private int _itemsRenderVersion;
+    private BitSparseValue<(ItemParts Classes, ItemParts Styles)> _itemsRenderParts;
+    private int _itemsRenderVersion = 1; // 0 is the version of an item not drawn yet.
     private bool _defaultValueApplied;
     private TItem? _inputTargetItem;
     private bool _inputTargetDirty = true;
@@ -911,20 +912,21 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
         var hasInputAttributes = InputHtmlAttributes is { Count: > 0 };
 
         var inputs = new ItemsRenderInputs(Name, IsRequired, ReadOnly, IsSelectionLocked, Inline, NoCircle, AutoFocus, AutoReorderOptions,
-                                           OnFocus.HasDelegate, OnBlur.HasDelegate, GetInputAriaInvalid(), hasInputAttributes,
-                                           ItemParts.From(Classes), ItemParts.From(Styles));
+                                           OnFocus.HasDelegate, OnBlur.HasDelegate, GetInputAriaInvalid(), hasInputAttributes);
 
-        if (inputs == _itemsRenderInputs && hasInputAttributes is false) return;
+        var partsChanged = _itemsRenderParts.Change((ItemParts.From(Classes), ItemParts.From(Styles)));
+
+        if (inputs == _itemsRenderInputs && partsChanged is false && hasInputAttributes is false) return;
 
         _itemsRenderInputs = inputs;
         _itemsRenderVersion++;
     }
 
-    // Everything the items draw of the group itself, but the templates (HasItemTemplates). Of the splatted attributes of the
+    // Everything the items draw of the group itself, but the parts and the templates (HasItemTemplates). Of the splatted attributes of the
     // inputs it is whether there are any, so that the last ones taken away are not left drawn.
     private readonly record struct ItemsRenderInputs(string? Name, bool Required, bool ReadOnly, bool SelectionLocked, bool Inline, bool NoCircle,
                                                      bool AutoFocus, bool AutoReorderOptions, bool HearsFocus, bool HearsBlur, string? AriaInvalid,
-                                                     bool HasInputAttributes, ItemParts Classes, ItemParts Styles);
+                                                     bool HasInputAttributes);
 
     // The class or style parts an item renders with, by value.
     private readonly record struct ItemParts(string? ItemChecked, string? ItemDisabled, string? ItemContainer,
@@ -985,7 +987,7 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
     {
         // Only meaningful for the built-in item content, a template renders its own image or icon.
         var hasImageOrIcon = GetTemplate(item) is null && ItemTemplate is null && ItemLabelTemplate is null &&
-                             (GetImageSrc(item).HasValue() || GetIcon(item) is not null);
+                             (GetImageSrc(item).HasValue() || GetIconCss(item) is not null);
 
         // The checked and disabled markers are emitted for every rendering mode, including the templated
         // ones, so Classes.ItemChecked stays in sync with Styles.ItemChecked and a custom template can
@@ -1005,7 +1007,7 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
         if (Inline) return string.Empty;
         if (GetTemplate(item) is not null || ItemTemplate is not null || ItemLabelTemplate is not null) return string.Empty;
 
-        return GetImageSrc(item).HasValue() || GetIcon(item) is not null
+        return GetImageSrc(item).HasValue() || GetIconCss(item) is not null
                 ? "bit-chg-ili"
                 : string.Empty;
     }
@@ -1084,19 +1086,20 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
         return NameSelectors.IsDisabled.GetValue(item, false);
     }
 
-    internal BitIconInfo? GetIcon(TItem item)
+    // The classes of the icon of an item, null when it has none.
+    internal string? GetIconCss(TItem item)
     {
         if (item is BitChoiceGroupItem<TValue> choiceGroupItem)
         {
-            return BitIconInfo.From(choiceGroupItem.Icon, choiceGroupItem.IconName);
+            return BitIconInfo.GetCss(choiceGroupItem.Icon, choiceGroupItem.IconName);
         }
 
         if (item is BitChoiceGroupOption<TValue> choiceGroupOption)
         {
-            return BitIconInfo.From(choiceGroupOption.Icon, choiceGroupOption.IconName);
+            return BitIconInfo.GetCss(choiceGroupOption.Icon, choiceGroupOption.IconName);
         }
 
-        if (NameSelectors is null) return item is IBitChoiceGroupItem otherItem ? BitIconInfo.From(otherItem.Icon, otherItem.IconName) : null;
+        if (NameSelectors is null) return item is IBitChoiceGroupItem otherItem ? BitIconInfo.GetCss(otherItem.Icon, otherItem.IconName) : null;
 
         BitIconInfo? icon = null;
         if (NameSelectors.Icon.Selector is not null)
@@ -1118,7 +1121,7 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             iconName = NameSelectors.IconName.GetValue(item);
         }
 
-        return BitIconInfo.From(icon, iconName);
+        return BitIconInfo.GetCss(icon, iconName);
     }
 
     internal string? GetImageSrc(TItem item)

@@ -48,7 +48,8 @@ public partial class BitAiCodeBlockView : BitAiComponentBase
     private int _nextToken;
     private bool _linesTokenized;
     private bool _highlightStepDue;
-    private int _lineContext;
+    private object? _lineContext;
+    private BitAiMarkdownBlockDrawing? _drawLine;
     private bool _streamed;
 
 
@@ -179,7 +180,7 @@ public partial class BitAiCodeBlockView : BitAiComponentBase
     private void NoteRenderInputs()
     {
         var inputs = CurrentInputs();
-        if (inputs != _renderedFrom || DrawnBaseChanged()) _lineContext++;
+        if (inputs != _renderedFrom || DrawnBaseChanged()) _lineContext = new();
 
         _renderedFrom = inputs;
         NoteDrawnBase();
@@ -330,7 +331,7 @@ public partial class BitAiCodeBlockView : BitAiComponentBase
                 builder.OpenComponent<BitAiMarkdownBlockHost>(9);
                 builder.AddComponentParameter(10, nameof(BitAiMarkdownBlockHost.Block), line);
                 builder.AddComponentParameter(11, nameof(BitAiMarkdownBlockHost.Context), _lineContext);
-                builder.AddComponentParameter(12, nameof(BitAiMarkdownBlockHost.Content), BuildLine(line));
+                builder.AddComponentParameter(12, nameof(BitAiMarkdownBlockHost.Draw), _drawLine ??= BuildLine);
                 builder.CloseComponent();
             }
             builder.CloseRegion();
@@ -417,8 +418,9 @@ public partial class BitAiCodeBlockView : BitAiComponentBase
 
     // A line of a block highlighted a slice at a time, drawn by its host as BuildCode draws it: in a span of its own with
     // the line numbers on, its text alone or its tokens.
-    private RenderFragment BuildLine(CodeLine line) => builder =>
+    private void BuildLine(RenderTreeBuilder builder, object block, object? owner, BitAiMarkdownNode? caret, int tasksBefore)
     {
+        var line = (CodeLine)block;
         var numbered = Options.ShowLineNumbers;
         if (numbered)
         {
@@ -444,7 +446,7 @@ public partial class BitAiCodeBlockView : BitAiComponentBase
         {
             builder.CloseElement();
         }
-    };
+    }
 
     private void ForgetStreamedLines()
     {

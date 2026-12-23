@@ -618,7 +618,7 @@ public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMembe
     private bool UpdateItemsRenderVersion()
     {
         var inputs = new ItemsRenderInputs(Disabled, FitWidth, IconOnly, NoCollapse, ReversedChevron, AutoReorderOptions, NoNewTabHint, NewTabHint,
-                                           ExpandAriaLabel, CollapseAriaLabel, ChevronDownIcon, ChevronDownIconName, IndentValue, IndentPadding,
+                                           ExpandAriaLabel, CollapseAriaLabel, ChevronCss, IndentValue, IndentPadding,
                                            IndentReversedPadding, RenderType, ItemParts.From(Classes), ItemParts.From(Styles));
 
         if (inputs == _itemsRenderInputs) return false;
@@ -629,10 +629,11 @@ public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMembe
         return true;
     }
 
-    // Everything the items draw of the nav itself, but the templates (HasItemTemplates).
+    // Everything the items draw of the nav itself, but the templates (HasItemTemplates). The chevron is its classes, since an
+    // icon can be changed in place.
     private readonly record struct ItemsRenderInputs(bool Disabled, bool FitWidth, bool IconOnly, bool NoCollapse, bool ReversedChevron,
                                                      bool AutoReorderOptions, bool NoNewTabHint, string? NewTabHint, string? ExpandAriaLabel,
-                                                     string? CollapseAriaLabel, BitIconInfo? ChevronDownIcon, string? ChevronDownIconName,
+                                                     string? CollapseAriaLabel, string? ChevronCss,
                                                      int IndentValue, int IndentPadding, int IndentReversedPadding, BitNavRenderType RenderType,
                                                      ItemParts Classes, ItemParts Styles);
 

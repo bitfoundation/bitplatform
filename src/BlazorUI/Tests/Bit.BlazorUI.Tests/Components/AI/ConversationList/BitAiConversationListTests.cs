@@ -110,6 +110,13 @@ public class BitAiConversationListTests : BitAiTestBase
 
         protected override void OnInitialized() => _conversations = [.. Initial];
 
+        public Task Replace(IReadOnlyList<BitAiConversationSummary> conversations) => InvokeAsync(() =>
+        {
+            _conversations = [.. conversations];
+
+            StateHasChanged();
+        });
+
         protected override void BuildRenderTree(RenderTreeBuilder builder)
         {
             builder.OpenComponent<BitAiConversationList>(0);
@@ -122,34 +129,57 @@ public class BitAiConversationListTests : BitAiTestBase
             _conversations = _conversations.Where(c => c.ConversationId != summary.ConversationId).ToList();
     }
 
+    // The element the focus was last sent to, and the one that opens the conversation of a title - which the markup names
+    // only in the render that makes it.
+    private string FocusedId() => ((ElementReference)Context.JSInterop.Invocations["Blazor._internal.domWrapper.focus"].Last().Arguments[0]!).Id;
+
+    private static string ItemButtonId(IRenderedComponent<IComponent> component, string title) =>
+        component.FindAll(".bit-aicvl-ibt").Single(b => b.TextContent.Trim() == title).GetAttribute("blazor:elementReference")!;
+
     [TestMethod]
     public void DeletingAConversationHandsTheFocusToTheOneInItsPlaceAndAnEmptiedListToTheNewButton()
     {
         var component = RenderComponent<DeletingHost>(p => p.Add(c => c.Initial, Conversations()));
-
-        string FocusedId() => ((ElementReference)Context.JSInterop.Invocations["Blazor._internal.domWrapper.focus"].Last().Arguments[0]!).Id;
-        // The reference the list holds to the button of a conversation.
-        string ItemButtonId(string conversationId)
-        {
-            var list = component.FindComponent<BitAiConversationList>().Instance;
-            var field = typeof(BitAiConversationList).GetField("_itemButtons", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
-
-            return ((Dictionary<string, ElementReference>)field.GetValue(list)!)[conversationId].Id;
-        }
+        var untitled = ItemButtonId(component, "Untitled");
 
         // "New trip" is first: "Untitled", next in the list, takes its place and the focus.
         component.FindAll("button[title='Delete']")[0].Click();
         Assert.AreEqual("Untitled", component.FindAll(".bit-aicvl-ibt")[0].TextContent.Trim());
-        Assert.AreEqual(ItemButtonId("untitled"), FocusedId());
+        Assert.AreEqual(untitled, FocusedId());
 
         // The last one goes: the focus goes to the one now last.
         component.FindAll("button[title='Delete']")[1].Click();
-        Assert.AreEqual(ItemButtonId("untitled"), FocusedId());
+        Assert.AreEqual(untitled, FocusedId());
 
         // None is left: the focus goes to the new-conversation button.
         component.FindAll("button[title='Delete']")[0].Click();
         Assert.IsEmpty(component.FindAll(".bit-aicvl-ibt"));
         Assert.AreEqual(component.FindComponent<BitActionButton>().Instance.RootElement.Id, FocusedId());
+    }
+
+    // A conversation written to again moves to the group of today, where its button is another element than the one it had;
+    // the ones that stay in their group keep theirs through every list handed after.
+    [TestMethod]
+    public async Task TheFocusGoesToTheButtonOnThePageAfterTheConversationsWereRegrouped()
+    {
+        var conversations = Conversations();
+        var component = RenderComponent<DeletingHost>(p => p.Add(c => c.Initial, conversations));
+        var newTrip = ItemButtonId(component, "New trip");
+        var oldTrip = ItemButtonId(component, "Old trip");
+
+        await component.Instance.Replace([conversations[1], conversations[2], conversations[0] with { UpdatedAt = DateTimeOffset.Now.AddSeconds(-2) }]);
+        Assert.HasCount(1, component.FindAll(".bit-aicvl-grp"));
+        var oldTripToday = ItemButtonId(component, "Old trip");
+        Assert.AreNotEqual("", oldTripToday);
+        Assert.AreNotEqual(oldTrip, oldTripToday);
+
+        // "Untitled" is in the middle: "Old trip" takes its place.
+        component.FindAll("button[title='Delete']")[1].Click();
+        Assert.AreEqual(oldTripToday, FocusedId());
+
+        // "Old trip" goes, and the focus to the one now last, drawn by the first list and kept since.
+        component.FindAll("button[title='Delete']")[1].Click();
+        Assert.AreEqual(newTrip, FocusedId());
     }
 
     [TestMethod]
@@ -272,16 +302,12 @@ public class BitAiConversationListTests : BitAiTestBase
         Assert.HasCount(6, Drawn(component));
 
         // The focus goes to the first conversation of the page drawn: the button may go with the last one.
-        string FocusedId() => ((ElementReference)Context.JSInterop.Invocations["Blazor._internal.domWrapper.focus"].Last().Arguments[0]!).Id;
-        var buttons = (Dictionary<string, ElementReference>)typeof(BitAiConversationList)
-            .GetField("_itemButtons", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
-            .GetValue(component.Instance)!;
-        Assert.AreEqual(buttons["c3"].Id, FocusedId());
+        Assert.AreEqual(ItemButtonId(component, "Trip 3"), FocusedId());
 
         component.Find(".bit-aicvl-mor").Click();
         Assert.HasCount(7, Drawn(component));
         Assert.IsEmpty(component.FindAll(".bit-aicvl-mor"));
-        Assert.AreEqual(buttons["c6"].Id, FocusedId());
+        Assert.AreEqual(ItemButtonId(component, "Trip 6"), FocusedId());
     }
 
     // A group none of whose conversations is drawn yet is left out whole, its heading with it.

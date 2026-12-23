@@ -531,10 +531,11 @@ public class AiRenderCountBaselineTests : BitAiTestBase
 
     // A BitAiDataTable of 100 rows (4 fields each) streaming in: Deltas more characters arrive in the last row's note, each
     // parsed as the structured part parses it (BitAiPartialJson.TryParse) and handed to the table as a new element, one
-    // render each. Counted over the deltas: the rows drawn again, as the renders of the regions each row is drawn in.
+    // render each. Counted over the deltas: the rows drawn again, as the renders of the regions of 32 rows they are drawn in.
     // Before, the rows were no components: the table read every cell of every row again on each render - each delta
     // read and diffed all 100 rows, 1,000 over the deltas. Now a row whose JSON is what it was is kept with its cells
-    // and drawn in a region of its own, so a delta draws the last row.
+    // and drawn in a region with the rows beside it, so a delta draws the last region: 4 rows here. The table is
+    // built with one region, which the first change splits into these: it is made before the count starts.
     private const int StreamedRowsBaseline = Deltas;
 
     [TestMethod]
@@ -545,6 +546,8 @@ public class AiRenderCountBaselineTests : BitAiTestBase
                    """,{"id":100,"name":"Item 100","score":150,"note":"Last""";
 
         var table = RenderComponent<BitAiDataTable>(p => p.Add(c => c.Rows, BitAiPartialJson.TryParse(json)!.Value));
+        json += " words";
+        table.Render(p => p.Add(c => c.Rows, BitAiPartialJson.TryParse(json)!.Value));
         Assert.HasCount(100, table.FindAll("tbody tr"));
 
         var region = typeof(BitAiDataTable).Assembly.GetType("Bit.BlazorUI.BitAiKeyedRegion")!;
@@ -560,15 +563,16 @@ public class AiRenderCountBaselineTests : BitAiTestBase
         StringAssert.Contains(table.FindAll("tbody tr")[99].TextContent, $"t{Deltas - 1}");
 
         var drawn = log.Of(region);
-        TestContext.WriteLine($"[RenderCount] {Deltas} deltas in the last row of a 100-row table: rows drawn = {drawn}");
+        TestContext.WriteLine($"[RenderCount] {Deltas} deltas in the last row of a 100-row table: regions of rows drawn = {drawn}");
         TestContext.WriteLine($"[RenderCount]   BitAiDataTable renders = {log.Of<BitAiDataTable>()}");
 
-        Assert.AreEqual(StreamedRowsBaseline, drawn, $"Rows of the table drawn over {Deltas} deltas. {Lower}");
+        Assert.AreEqual(StreamedRowsBaseline, drawn, $"Regions of rows of the table drawn over {Deltas} deltas. {Lower}");
     }
 
     // A CSV artifact of 100 rows whose last row streams in: before, every render split the whole content again and drew
     // every row - the rows were no components - 1,000 rows over the deltas. Now the rows that ended in a line break are
-    // kept, each drawn in a region of its own, so a delta draws the last row.
+    // kept, and drawn in regions of 32 rows, so a delta draws the last region: 4 rows here. As above, the first change,
+    // which splits the one region the table was built with into these, is made before the count starts.
     private const int StreamedCsvRowsBaseline = Deltas;
 
     [TestMethod]
@@ -579,6 +583,8 @@ public class AiRenderCountBaselineTests : BitAiTestBase
         artifact.Append("id,name,score,note\n" + string.Concat(Enumerable.Range(1, 99).Select(i => $"{i},Item {i},{i * 3},done\n")) + "100,Item 100,300,Last");
 
         var view = RenderComponent<BitAiArtifactView>(p => p.Add(c => c.Artifact, artifact));
+        artifact.Append(" words");
+        view.Render(p => p.Add(c => c.Artifact, artifact));
         Assert.HasCount(100, view.FindAll("tbody tr"));
 
         var region = typeof(BitAiArtifactView).Assembly.GetType("Bit.BlazorUI.BitAiKeyedRegion")!;
@@ -593,9 +599,9 @@ public class AiRenderCountBaselineTests : BitAiTestBase
         StringAssert.Contains(view.FindAll("tbody tr")[99].TextContent, $"t{Deltas - 1}");
 
         var drawn = log.Of(region);
-        TestContext.WriteLine($"[RenderCount] {Deltas} deltas in the last row of a 100-row CSV artifact: rows drawn = {drawn}");
+        TestContext.WriteLine($"[RenderCount] {Deltas} deltas in the last row of a 100-row CSV artifact: regions of rows drawn = {drawn}");
 
-        Assert.AreEqual(StreamedCsvRowsBaseline, drawn, $"Rows of the CSV table drawn over {Deltas} deltas. {Lower}");
+        Assert.AreEqual(StreamedCsvRowsBaseline, drawn, $"Regions of rows of the CSV table drawn over {Deltas} deltas. {Lower}");
     }
 
     // A finished tool result holding a JSON tree, its view rendered again by its host Deltas times with the same part,

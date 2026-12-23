@@ -67,6 +67,11 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     private (bool SearchBox, bool SelectAll)? _calloutChrome;
     // Whether the items of the Items API are in the callout: only while it is open (BitPopupContent).
     private readonly BitPopupContent _calloutContent = new();
+    // Whether the script shows the callout, and whether only the first of the items are in it yet (see GetItemsToDraw).
+    private bool _isCalloutShown;
+    private bool _drawsFirstItemsOnly;
+    private Task _drawAllItemsTask = Task.CompletedTask;
+    private Task _openCalloutTask = Task.CompletedTask;
     private bool _internalIsOpenChange;
     private bool _suppressOpenOnFocus;
     private bool _openedOnFocus;
@@ -2629,6 +2634,10 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         }
         else if (IsPrintableKey(e))
         {
+            // The key joins the search string before the opening is waited for, and one typed while the opening is on its
+            // way waits for it as well: it would otherwise come ahead of the key that opened the list.
+            var search = HasSearchBox ? default : _typeahead.Type(e.Key!);
+
             await OpenCallout();
 
             // A dropdown that filters through a search box has no type-ahead: HandleOnCalloutKeyDown leaves
@@ -2641,7 +2650,8 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
             }
             else
             {
-                await FocusItemByTypeahead(e.Key!);
+                await _openCalloutTask;
+                await FocusItemByTypeahead(search);
             }
         }
     }
@@ -2737,7 +2747,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
                 // the focus away from the field the character is about to be typed into.
                 else if (Combo is false && HasSearchBox is false && IsPrintableKey(e))
                 {
-                    await FocusItemByTypeahead(e.Key!);
+                    await FocusItemByTypeahead(_typeahead.Type(e.Key!));
                 }
                 break;
         }
@@ -2753,17 +2763,23 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     // typed in quick succession are one search string, the same character typed again cycles through the options
     // starting with it, and a real string is searched from the focused option, so typing further into it stays there.
     // The string is built here and matched by the script against the rendered options, in the current culture.
-    private ValueTask FocusItemByTypeahead(string key)
+    private async ValueTask FocusItemByTypeahead((string Text, bool FromNext) search)
     {
-        var search = _typeahead.Type(key);
+        await DrawAllItems();
 
-        return _js.BitDropdownsFocusItem(_calloutId, BitDropdownFocusMode.Char, search.Text, Virtualize, -1, ItemSize, NoWrapNavigation,
+        await _js.BitDropdownsFocusItem(_calloutId, BitDropdownFocusMode.Char, search.Text, Virtualize, -1, ItemSize, NoWrapNavigation,
                                          fromCurrent: search.FromNext is false, culture: CultureInfo.CurrentCulture.Name);
     }
 
-    private ValueTask FocusItem(BitDropdownFocusMode mode, string? character = null)
+    private async ValueTask FocusItem(BitDropdownFocusMode mode, string? character = null)
     {
-        return _js.BitDropdownsFocusItem(_calloutId, mode, character, Virtualize, GetSelectedItemIndex(mode), ItemSize, NoWrapNavigation);
+        // The first items and the selected one are drawn with the opening; any other may be one of those still to come.
+        if (mode is not (BitDropdownFocusMode.Selected or BitDropdownFocusMode.First))
+        {
+            await DrawAllItems();
+        }
+
+        await _js.BitDropdownsFocusItem(_calloutId, mode, character, Virtualize, GetSelectedItemIndex(mode), ItemSize, NoWrapNavigation);
     }
 
     // Where the selected item sits in the rendered list, which virtualization needs in order to reach it:
@@ -3695,6 +3711,93 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     // nor what is shown in the place of the items.
     private bool LeavesItemsOut => (Options ?? ChildContent) is null && Virtualize is false && Loading is false && HasNoVisibleItems() is false;
 
+    // The items an opening draws before the callout is shown, more than any callout shows at once. On Blazor Server the
+    // items travel with the opening, and a long list held the callout back until the last of them was in the page.
+    private const int FIRST_DRAWN_ITEMS = 100;
+
+    // Whether the items go into the markup of this render (BitPopupContent), and how many of them: an opening the script is
+    // about to show starts with the first ones, and ToggleCallout has the rest drawn after it. All of them are drawn at
+    // once where no toggle follows (a first render, which may be a prerendered one; a disabled dropdown), and where they
+    // decide what is shown: the width of a callout as wide as its items, the item a text typed into the ComboBox takes.
+    private bool DrawsItems()
+    {
+        if (IsOpen is false)
+        {
+            _isCalloutShown = false;
+        }
+
+        var wasDrawn = _calloutContent.Drawn;
+
+        if (_calloutContent.Draw(IsOpen) is false) return false;
+
+        if (wasDrawn is false)
+        {
+            _drawsFirstItemsOnly = IsRendered && _isCalloutShown is false && Disabled is false && PreserveCalloutWidth is false &&
+                                   (Combo is false || _comboInputText.HasNoValue());
+        }
+
+        return true;
+    }
+
+    // All the items, or the first of them up to the selected one, which an opening scrolls to and focuses.
+    private IEnumerable<TItem> GetItemsToDraw()
+    {
+        var items = GetDisplayItems();
+
+        if (_drawsFirstItemsOnly is false) return items;
+
+        var count = 0;
+        var visibleCount = 0;
+        var hasSelected = HideSelectedItems || _selectedItems.Count == 0;
+
+        foreach (var item in items)
+        {
+            if (visibleCount >= FIRST_DRAWN_ITEMS && hasSelected) return items.Take(count);
+
+            count++;
+
+            var itemType = GetItemType(item);
+
+            if (itemType != BitDropdownItemType.Divider && GetIsHidden(item) is false)
+            {
+                visibleCount++;
+            }
+
+            hasSelected = hasSelected || (itemType == BitDropdownItemType.Normal && GetIsSelected(item));
+        }
+
+        _drawsFirstItemsOnly = false;
+
+        return items;
+    }
+
+    // Draws the items an opening left for later, and completes once they are in the page. Every caller waits for the one
+    // render, so the keys typed in the meantime are answered in the order they came.
+    private Task DrawAllItems()
+    {
+        if (_drawsFirstItemsOnly && IsDisposed is false)
+        {
+            _drawsFirstItemsOnly = false;
+            _drawAllItemsTask = _calloutContent.RenderAsync(StateHasChanged, again: true);
+        }
+
+        return _drawAllItemsTask;
+    }
+
+    private async Task DrawRemainingItems()
+    {
+        try
+        {
+            await _js.BitDropdownsAfterPaint();
+        }
+        catch { } // the wait only orders the work, so the items are drawn whatever became of it
+
+        // Closed in the meantime: the next opening draws them, as its content is added anew or still lacks them.
+        if (IsOpen is false) return;
+
+        await DrawAllItems();
+    }
+
     private async Task ToggleCallout()
     {
         if (Disabled || IsDisposed) return;
@@ -3733,6 +3836,14 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
             maxWindowWidth: 0,
             maxHeight: MaxHeight is > 0 ? MaxHeight.Value : 0,
             rootId: _Id);
+
+        _isCalloutShown = IsOpen;
+
+        if (IsOpen && _drawsFirstItemsOnly)
+        {
+            // Not waited for: the focus work that follows an opening needs none of these items.
+            _ = DrawRemainingItems();
+        }
     }
 
     private async ValueTask<ItemsProviderResult<TItem>> InternalItemsProvider(ItemsProviderRequest request)
@@ -3997,7 +4108,9 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         if (await AssignIsOpenInternal(true) is false) return;
 
-        await ToggleCallout();
+        _openCalloutTask = ToggleCallout();
+
+        await _openCalloutTask;
     }
 
     private async Task RemoveLastSelectedItem()

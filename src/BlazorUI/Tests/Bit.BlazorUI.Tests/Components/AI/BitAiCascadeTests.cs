@@ -185,6 +185,18 @@ public class BitAiCascadeTests : BitAiTestBase
         Assert.IsGreaterThan(renders, copy.RenderCount, "Another options record was not handed down.");
     }
 
+    // The cascade is the CascadingValue it hands its value to, so a provider is as many components as with a plain one.
+    [TestMethod]
+    public void AnOptionsProviderAddsOneComponentBesideItself()
+    {
+        var provider = RenderComponent<BitAiOptionsProvider>(p => p.AddChildContent<BitAiCopyButton>());
+
+        var cascade = provider.FindComponents<IComponent>().Select(c => c.Instance).Where(c => c is CascadingValue<BitAiUiOptions>).ToList();
+
+        Assert.HasCount(1, cascade);
+        Assert.AreEqual(BitAiUiOptions.Default, ((CascadingValue<BitAiUiOptions>)cascade[0]).Value);
+    }
+
     private static List<int> Drawn(IEnumerable<IRenderedComponent<BitAiChatMessage>> messages) =>
         [.. messages.Select(m => m.RenderCount
                                + m.FindComponents<BitAiMessagePartView>().Sum(p => p.RenderCount)

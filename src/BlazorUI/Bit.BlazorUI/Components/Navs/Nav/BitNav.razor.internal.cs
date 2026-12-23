@@ -283,16 +283,20 @@ public partial class BitNav<TItem>
         return NameSelectors.ForceAnchor.GetValue(item, false) ?? false;
     }
 
-    internal BitIconInfo? GetIcon(TItem item)
+    // The classes of the chevron of the items that expand.
+    internal string? ChevronCss => BitIconInfo.GetCss(ChevronDownIcon, ChevronDownIconName ?? "ChevronRight");
+
+    // The classes of the icon of an item, null when it has none.
+    internal string? GetIconCss(TItem item)
     {
         if (item is BitNavItem navItem)
         {
-            return BitIconInfo.From(navItem.Icon, navItem.IconName);
+            return BitIconInfo.GetCss(navItem.Icon, navItem.IconName);
         }
 
         if (item is BitNavOption navOption)
         {
-            return BitIconInfo.From(navOption.Icon, navOption.IconName);
+            return BitIconInfo.GetCss(navOption.Icon, navOption.IconName);
         }
 
         if (NameSelectors is null) return null;
@@ -317,7 +321,7 @@ public partial class BitNav<TItem>
             iconName = NameSelectors.IconName.GetValue(item);
         }
 
-        return BitIconInfo.From(icon, iconName);
+        return BitIconInfo.GetCss(icon, iconName);
     }
 
     internal string? GetIconName(TItem item)

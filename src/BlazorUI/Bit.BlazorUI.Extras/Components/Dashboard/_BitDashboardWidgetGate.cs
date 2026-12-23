@@ -15,7 +15,7 @@
 /// only when the words, classes or styles they are drawn with change. It implements <see cref="IComponent"/> itself, so
 /// its parameters are assigned without the reflection <see cref="ComponentBase"/> builds its setters with.
 /// </remarks>
-internal sealed class _BitDashboardWidgetGate : IComponent
+internal sealed class _BitDashboardWidgetGate : IComponent, IBitRenderGate
 {
     private RenderHandle _renderHandle;
     private readonly RenderFragment _render;
@@ -46,11 +46,15 @@ internal sealed class _BitDashboardWidgetGate : IComponent
             _renderedColumns = Widget?.Columns;
             _renderedRows = Widget?.Rows;
 
-            builder.AddContent(0, ChildContent);
+            if (Widget is not null)
+            {
+                builder.AddContent(0, Content, Widget);
+            }
         };
     }
 
-    [Parameter] public RenderFragment? ChildContent { get; set; }
+    /// <summary>What draws the part, asked for it only when the part renders.</summary>
+    [Parameter] public RenderFragment<BitDashboardWidget>? Content { get; set; }
 
     /// <summary>Whether the dashboard is being customized, which its header's buttons and its content follow.</summary>
     [Parameter] public bool Editing { get; set; }
@@ -71,7 +75,7 @@ internal sealed class _BitDashboardWidgetGate : IComponent
         {
             switch (parameter.Name)
             {
-                case nameof(ChildContent): ChildContent = (RenderFragment?)parameter.Value; break;
+                case nameof(Content): Content = (RenderFragment<BitDashboardWidget>?)parameter.Value; break;
                 case nameof(Editing): Editing = parameter.Value is true; break;
                 case nameof(RenderKey): RenderKey = (long)parameter.Value; break;
                 case nameof(Title): Title = (string?)parameter.Value; break;

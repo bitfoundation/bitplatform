@@ -48,7 +48,8 @@ internal static class BitRenderFragments
 
     /// <summary>
     /// Runs the fragment into a builder of its own, as <see cref="RendersContent"/> does, and reports whether it wrote a
-    /// component, which costs far more to render again than elements and text do.
+    /// component, which costs far more to render again than elements and text do. A component that is a render gate itself
+    /// (<see cref="IBitRenderGate"/>) is not one: it already holds back what is in it.
     /// </summary>
     public static bool RendersComponent(RenderFragment? fragment)
     {
@@ -61,7 +62,8 @@ internal static class BitRenderFragments
         var frames = builder.GetFrames();
         for (var i = 0; i < frames.Count; i++)
         {
-            if (frames.Array[i].FrameType is RenderTreeFrameType.Component) return true;
+            var frame = frames.Array[i];
+            if (frame.FrameType is RenderTreeFrameType.Component && frame.ComponentType.IsAssignableTo(typeof(IBitRenderGate)) is false) return true;
         }
 #pragma warning restore BL0006
 

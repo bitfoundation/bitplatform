@@ -134,17 +134,17 @@
                     </div>
                 }
 
-                var icon = ChoiceGroup.GetIcon(Item);
-                @if (icon is not null)
+                var iconCss = ChoiceGroup.GetIconCss(Item);
+                @if (iconCss is not null)
                 {
                     <div style="@ChoiceGroup.Styles?.ItemIconWrapper" class="bit-chg-icw @ChoiceGroup.Classes?.ItemIconWrapper">
                         <i aria-hidden="true"
                            style="@ChoiceGroup.Styles?.ItemIcon"
-                           class="bit-chg-ico @icon.GetCssClasses() @ChoiceGroup.Classes?.ItemIcon" />
+                           class="bit-chg-ico @iconCss @ChoiceGroup.Classes?.ItemIcon" />
                     </div>
                 }
 
-                @if (imageSrc.HasValue() || icon is not null)
+                @if (imageSrc.HasValue() || iconCss is not null)
                 {
                     <div style="@ChoiceGroup.Styles?.ItemTextWrapper" class="bit-chg-itw @ChoiceGroup.Classes?.ItemTextWrapper">
                         <span style="@ChoiceGroup.Styles?.ItemText" class="bit-chg-itx @ChoiceGroup.Classes?.ItemText">@ChoiceGroup.GetText(Item)</span>

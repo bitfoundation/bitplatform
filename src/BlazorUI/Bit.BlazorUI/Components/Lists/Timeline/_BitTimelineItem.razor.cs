@@ -6,6 +6,7 @@ public partial class _BitTimelineItem<[DynamicallyAccessedMembers(DynamicallyAcc
 {
     // What the item was last drawn from (see ShouldRender).
     private Drawn _drawn;
+    private BitSparseValue<DrawnExtras> _drawnExtras;
     private ElementReference _buttonElement = default!;
     private string? _buttonKeysElementId;
 
@@ -41,6 +42,7 @@ public partial class _BitTimelineItem<[DynamicallyAccessedMembers(DynamicallyAcc
         if (Timeline is null || Item is null)
         {
             _drawn = default;
+            _drawnExtras = default;
 
             return true;
         }
@@ -52,27 +54,40 @@ public partial class _BitTimelineItem<[DynamicallyAccessedMembers(DynamicallyAcc
             Timeline.GetPrimaryContent(Item) is not null || Timeline.GetSecondaryContent(Item) is not null)
         {
             _drawn = default;
+            _drawnExtras = default;
 
             return true;
         }
 
-        var drawn = new Drawn(Timeline.ItemsRenderVersion, Item, Timeline.Disabled || Timeline.GetIsDisabled(Item), Timeline.IsItemInteractive(Item),
-                              Timeline.GetHideDot(Item), Timeline.GetReversed(Item), BitIconInfo.From(Timeline.GetIcon(Item), Timeline.GetIconName(Item)),
-                              Timeline.GetPrimaryText(Item), Timeline.GetSecondaryText(Item), Timeline.GetAriaLabel(Item), Timeline.GetTitle(Item),
-                              Timeline.GetClass(Item), Timeline.GetStyle(Item), Timeline.GetColor(Item), Timeline.GetSize(Item),
-                              Timeline.GetVariant(Item), Timeline.GetLineStyle(Item));
+        var drawn = new Drawn(Timeline.ItemsRenderVersion, Timeline.Disabled || Timeline.GetIsDisabled(Item), Timeline.IsItemInteractive(Item),
+                              Timeline.GetHideDot(Item), Timeline.GetReversed(Item), BitIconInfo.GetCss(Timeline.GetIcon(Item), Timeline.GetIconName(Item)),
+                              Timeline.GetPrimaryText(Item), Timeline.GetSecondaryText(Item), Pack((int?)Timeline.GetColor(Item)),
+                              Pack((int?)Timeline.GetSize(Item)), Pack((int?)Timeline.GetVariant(Item)), Pack((int?)Timeline.GetLineStyle(Item)));
 
-        if (drawn == _drawn) return false;
+        var extrasChanged = _drawnExtras.Change(new(Timeline.GetAriaLabel(Item), Timeline.GetTitle(Item), Timeline.GetClass(Item), Timeline.GetStyle(Item)));
+
+        if (drawn == _drawn && extrasChanged is false) return false;
 
         _drawn = drawn;
 
         return true;
     }
 
-    // Everything of an item that it draws.
-    private readonly record struct Drawn(int Version, TItem Item, bool IsDisabled, bool IsInteractive, bool HideDot, bool Reversed, BitIconInfo? Icon,
-                                         string? PrimaryText, string? SecondaryText, string? AriaLabel, string? Title, string? Class, string? Style,
-                                         BitColor? Color, BitSize? Size, BitVariant? Variant, BitLineStyle? LineStyle);
+    // Everything of an item that it draws, held by every item of the timeline and so kept small: the parts few items have
+    // are apart, the enums take a byte each, and an icon is its classes, which the items of one icon share. The item itself is
+    // not a part: another one of the same looks is drawn the same, and a click is answered for the one there is by then.
+    private readonly record struct Drawn(int Version, bool IsDisabled, bool IsInteractive, bool HideDot, bool Reversed, string? IconCss,
+                                         string? PrimaryText, string? SecondaryText, sbyte Color, sbyte Size, sbyte Variant, sbyte LineStyle);
+
+    private readonly record struct DrawnExtras(string? AriaLabel, string? Title, string? Class, string? Style);
+
+    // An enum value in a byte, -1 for none. The values no enum here defines are all drawn alike, so they are packed alike.
+    private static sbyte Pack(int? value) => value switch
+    {
+        null => -1,
+        >= 0 and < sbyte.MaxValue => (sbyte)value,
+        _ => sbyte.MaxValue
+    };
 
     private Task HandleOnClick() => Timeline.HandleOnItemClick(Item);
 

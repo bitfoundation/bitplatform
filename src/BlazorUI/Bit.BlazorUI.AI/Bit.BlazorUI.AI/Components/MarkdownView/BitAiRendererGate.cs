@@ -10,7 +10,7 @@
 /// chip of it is handed to its renderer again per frame - an app's KaTeX or Mermaid component re-rendering, and usually
 /// calling into JS, for a value it has already drawn. The contexts the renderers are handed are records, so an
 /// unchanged formula is an equal context. The content is the view's own fragment, a new one on every render, so it is
-/// never compared; what it draws from is handed beside it - the renderer, its context, and the version the view moves
+/// never compared; what it draws from is handed beside it - the renderer, its context, and the token the view replaces
 /// whenever anything else it draws from changed (its options and strings, the renderer registry, its base parameters;
 /// see BitAiMarkdownView.NoteRenderInputs). Content that failed is tried again whenever the gate draws it, which is
 /// whenever what its renderer is handed changes.
@@ -30,8 +30,8 @@ internal sealed class BitAiRendererGate : ComponentBase
     /// <summary>The renderer.</summary>
     [Parameter] public Delegate? Renderer { get; set; }
 
-    /// <summary>The version of everything else of the view the content reads.</summary>
-    [Parameter] public int Version { get; set; }
+    /// <summary>What stands for everything else of the view the content reads: another instance once any of it changed.</summary>
+    [Parameter] public object? Version { get; set; }
 
 
 
@@ -47,14 +47,14 @@ internal sealed class BitAiRendererGate : ComponentBase
     private Drawn Current() => new(Renderer, Context, Version);
 
     // The renderer compares as a reference, the context by value (the contexts are records).
-    private readonly struct Drawn(Delegate? renderer, object? context, int version) : IEquatable<Drawn>
+    private readonly struct Drawn(Delegate? renderer, object? context, object? version) : IEquatable<Drawn>
     {
         private readonly Delegate? _renderer = renderer;
         private readonly object? _context = context;
-        private readonly int _version = version;
+        private readonly object? _version = version;
 
         public bool Equals(Drawn other) =>
-            ReferenceEquals(_renderer, other._renderer) && Equals(_context, other._context) && _version == other._version;
+            ReferenceEquals(_renderer, other._renderer) && Equals(_context, other._context) && ReferenceEquals(_version, other._version);
 
         public override bool Equals(object? obj) => obj is Drawn other && Equals(other);
 

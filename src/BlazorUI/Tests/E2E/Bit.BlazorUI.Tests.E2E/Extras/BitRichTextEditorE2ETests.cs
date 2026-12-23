@@ -1762,7 +1762,7 @@ public class BitRichTextEditorE2ETests : E2ETestBase
         await Expect(Page.Locator("#blur-count")).ToHaveTextAsync("1");
     }
 
-    // The selection is reported once a frame and only when what it says changed: a caret moving through text formatted
+    // The selection is reported only when what it says changed: a caret moving through text formatted
     // alike reports nothing (each move reported the same snapshot and rendered the editor for it), while one reaching
     // other formatting reports it once.
     [TestMethod]
@@ -1802,6 +1802,52 @@ public class BitRichTextEditorE2ETests : E2ETestBase
         // The colors are read off the selection too: the highlight of what is marked.
         await SelectTextAsync("rte-events", "marked");
         await Expect(Page.Locator("#selection-state")).ToHaveTextAsync(new Regex("^bold:False\\|.*\\|back:#ffff00$"));
+    }
+
+    // The first change is reported as it happens, so the toolbar answers a click without waiting for a frame and its render
+    // does not hold up what is typed right after it. The changes that follow are reported once, with the next frame.
+    [TestMethod]
+    public async Task Events_TheFirstSelectionChange_IsReportedWithoutWaitingForAFrame()
+    {
+        await OpenAsync(Route);
+        await SelectTextAsync("rte-events", "events");
+        await Expect(Page.Locator("#selection-state")).ToHaveTextAsync(new Regex("^bold:False\\|"));
+        // Long enough for the frame that reports after this one, if any, to be over.
+        await Page.WaitForTimeoutAsync(300);
+
+        // The frames asked for from here on are held until the test lets them go.
+        await Surface("rte-events").EvaluateAsync("""
+            el => {
+                const ref = el._dotNetRef;
+                const call = ref.invokeMethodAsync.bind(ref);
+                window.__rteSelectionCalls = [];
+                ref.invokeMethodAsync = (method, ...args) => {
+                    if (method === 'OnSelectionChanged') window.__rteSelectionCalls.push(args[0].bold + '|' + args[0].backColor);
+                    return call(method, ...args);
+                };
+                const frame = window.requestAnimationFrame.bind(window);
+                const held = [];
+                window.requestAnimationFrame = callback => held.push(callback);
+                window.__letFramesGo = () => {
+                    window.requestAnimationFrame = frame;
+                    held.splice(0).forEach(callback => frame(callback));
+                };
+            }
+            """);
+
+        await SelectTextAsync("rte-events", "bold");
+        await Page.WaitForFunctionAsync("() => window.__rteSelectionCalls.length > 0");
+        Assert.AreEqual("true|null", await Page.EvaluateAsync<string>("() => window.__rteSelectionCalls.join()"), "the first change");
+
+        await SelectTextAsync("rte-events", "events");
+        await Page.WaitForTimeoutAsync(100);
+        await SelectTextAsync("rte-events", "marked");
+        await Page.WaitForTimeoutAsync(100);
+        Assert.AreEqual("true|null", await Page.EvaluateAsync<string>("() => window.__rteSelectionCalls.join()"), "the changes before the next frame");
+
+        await Page.EvaluateAsync("() => window.__letFramesGo()");
+        await Expect(Page.Locator("#selection-state")).ToHaveTextAsync(new Regex("^bold:False\\|.*\\|back:#ffff00$"));
+        Assert.AreEqual("true|null,false|#ffff00", await Page.EvaluateAsync<string>("() => window.__rteSelectionCalls.join()"), "one report for the changes since the first");
     }
 
     [TestMethod]

@@ -57,11 +57,11 @@ internal sealed class BitPopupContent
 
     /// <summary>
     /// Renders the content now if the last render left it out, and completes once that render is in the page; completes
-    /// at once where the content is already there.
+    /// at once where the content is already there, unless it is to be rendered <paramref name="again"/> with more in it.
     /// </summary>
-    public Task RenderAsync(Action stateHasChanged)
+    public Task RenderAsync(Action stateHasChanged, bool again = false)
     {
-        if (Drawn) return Task.CompletedTask;
+        if (Drawn && again is false) return Task.CompletedTask;
 
         _render ??= new TaskCompletionSource();
         var task = _render.Task;

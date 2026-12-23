@@ -6,6 +6,8 @@ public partial class _BitChoiceGroupItem<[DynamicallyAccessedMembers(Dynamically
 {
     // What the item was last drawn from (see ShouldRender).
     private Drawn _drawn;
+    private BitSparseValue<DrawnImage> _drawnImage;
+    private BitSparseValue<DrawnExtras> _drawnExtras;
     private ElementReference _inputElement;
 
     [Parameter] public BitChoiceGroup<TItem, TValue> ChoiceGroup { get; set; } = default!;
@@ -34,7 +36,7 @@ public partial class _BitChoiceGroupItem<[DynamicallyAccessedMembers(Dynamically
         // Without either nothing is drawn, which is noted too: the same item handed back after it draws again.
         if (ChoiceGroup is null || Item is null)
         {
-            _drawn = default;
+            ForgetDrawn();
 
             return true;
         }
@@ -43,30 +45,45 @@ public partial class _BitChoiceGroupItem<[DynamicallyAccessedMembers(Dynamically
         // template is taken away.
         if (ChoiceGroup.HasItemTemplates || ChoiceGroup.GetTemplate(Item) is not null)
         {
-            _drawn = default;
+            ForgetDrawn();
 
             return true;
         }
 
-        var drawn = new Drawn(ChoiceGroup.ItemsRenderVersion, Item, Index, ChoiceGroup.GetIsCheckedItem(Item), ChoiceGroup.GetIsItemDisabled(Item),
-                              ChoiceGroup.IsInputTarget(Item), ChoiceGroup.GetId(Item), ChoiceGroup.GetValue(Item), ChoiceGroup.GetText(Item),
-                              ChoiceGroup.GetTitle(Item), ChoiceGroup.GetDescription(Item), ChoiceGroup.GetPrefix(Item), ChoiceGroup.GetSuffix(Item),
-                              ChoiceGroup.GetAriaLabel(Item), ChoiceGroup.GetIcon(Item), ChoiceGroup.GetImageSrc(Item),
-                              ChoiceGroup.GetSelectedImageSrc(Item), ChoiceGroup.GetImageAlt(Item), ChoiceGroup.GetImageSize(Item),
-                              ChoiceGroup.GetClass(Item), ChoiceGroup.GetStyle(Item));
+        var drawn = new Drawn(ChoiceGroup.ItemsRenderVersion, Index, ChoiceGroup.GetIsCheckedItem(Item), ChoiceGroup.GetIsItemDisabled(Item),
+                              ChoiceGroup.IsInputTarget(Item), ChoiceGroup.GetValue(Item), ChoiceGroup.GetText(Item), ChoiceGroup.GetDescription(Item),
+                              ChoiceGroup.GetIconCss(Item));
 
-        if (drawn == _drawn) return false;
+        var imageChanged = _drawnImage.Change(new(ChoiceGroup.GetImageSrc(Item), ChoiceGroup.GetSelectedImageSrc(Item), ChoiceGroup.GetImageAlt(Item),
+                                                  ChoiceGroup.GetImageSize(Item)));
+
+        var extrasChanged = _drawnExtras.Change(new(ChoiceGroup.GetId(Item), ChoiceGroup.GetTitle(Item), ChoiceGroup.GetPrefix(Item), ChoiceGroup.GetSuffix(Item),
+                                                    ChoiceGroup.GetAriaLabel(Item), ChoiceGroup.GetClass(Item), ChoiceGroup.GetStyle(Item)));
+
+        if (drawn == _drawn && imageChanged is false && extrasChanged is false) return false;
 
         _drawn = drawn;
 
         return true;
     }
 
-    // Everything of an item (and of its place in the group) that it draws.
-    private readonly record struct Drawn(int Version, TItem Item, int Index, bool IsChecked, bool IsDisabled, bool IsInputTarget, string? Id,
-                                         TValue? Value, string? Text, string? Title, string? Description, string? Prefix, string? Suffix,
-                                         string? AriaLabel, BitIconInfo? Icon, string? ImageSrc, string? SelectedImageSrc, string? ImageAlt,
-                                         BitImageSize? ImageSize, string? Class, string? Style);
+    private void ForgetDrawn()
+    {
+        _drawn = default;
+        _drawnImage = default;
+        _drawnExtras = default;
+    }
+
+    // Everything of an item (and of its place in the group) that it draws, held by every item of the group and so kept
+    // small: the parts few items have are apart, and an icon is its classes, which the items of one icon share. The item
+    // itself is not a part: another one of the same looks is drawn the same, and an event is answered for the one there is
+    // by then.
+    private readonly record struct Drawn(int Version, int Index, bool IsChecked, bool IsDisabled, bool IsInputTarget,
+                                         TValue? Value, string? Text, string? Description, string? IconCss);
+
+    private readonly record struct DrawnImage(string? Src, string? SelectedSrc, string? Alt, BitImageSize? Size);
+
+    private readonly record struct DrawnExtras(string? Id, string? Title, string? Prefix, string? Suffix, string? AriaLabel, string? Class, string? Style);
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {

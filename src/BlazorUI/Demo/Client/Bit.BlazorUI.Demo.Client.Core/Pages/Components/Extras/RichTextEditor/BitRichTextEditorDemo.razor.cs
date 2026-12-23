@@ -196,7 +196,7 @@ public partial class BitRichTextEditorDemo
             Name = "OnSelectionChange",
             Type = "EventCallback<BitRichTextEditorSelectionState>",
             DefaultValue = "",
-            Description = "Callback for when what the selection snapshot says changes - the formatting under the selection, or the link, list, table or image it is in; raised at most once a frame, and not for a caret moving through text formatted alike. Receives the same snapshot the toolbar highlights itself from.",
+            Description = "Callback for when what the selection snapshot says changes - the formatting under the selection, or the link, list, table or image it is in; raised at most once a frame while the selection keeps changing, and not for a caret moving through text formatted alike. Receives the same snapshot the toolbar highlights itself from.",
             LinkType = LinkType.Link,
             Href = "#selection-state"
         },

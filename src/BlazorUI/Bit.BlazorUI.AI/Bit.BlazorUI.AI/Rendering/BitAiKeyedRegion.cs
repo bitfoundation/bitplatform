@@ -12,10 +12,11 @@ namespace Bit.BlazorUI;
 /// list the content sits in.
 /// <br />
 /// Its content is a new delegate on every render of the list, so it is never compared. The region draws again only
-/// when what the content is drawn from changed: the item it is handed (a message of a list, a row of a table), the
+/// when what the content is drawn from changed: the item it is handed (a message of a list, some rows of a table), the
 /// version of that item, whether it is the newest one, or the owner's <see cref="Epoch"/> - which a message list moves
 /// on every render that is not one a token asked for, since an application's template may read state of the page as
-/// well as the message, and a data table whenever its columns or the classes of its rows change.
+/// well as the message, and a data table whenever its columns or the classes of its rows change (see
+/// <see cref="BitAiRowRegions"/>).
 /// </remarks>
 internal sealed class BitAiKeyedRegion : ComponentBase
 {
