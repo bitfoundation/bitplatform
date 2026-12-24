@@ -118,6 +118,30 @@ public sealed class BitFileManagerProviderTests
     }
 
     [TestMethod]
+    public void AHandlerThatThrows_FailsNobodyElse_AndIsToldToListAgain()
+    {
+        var provider = Tree();
+        var failing = new List<BitFileManagerChange>();
+        var next = new List<BitFileManagerChange>();
+        provider.Changed += change =>
+        {
+            failing.Add(change);
+            throw new InvalidOperationException("The view is gone.");
+        };
+        provider.Changed += next.Add;
+
+        var change = BitFileManagerChange.Created(FileItem("n", "r"));
+        provider.Raise(change);
+
+        Assert.HasCount(2, failing);
+        Assert.AreSame(change, failing[0]);
+        Assert.AreEqual(BitFileManagerChangeKind.Reset, failing[1].Kind);
+        Assert.IsNull(failing[1].FolderId);
+        Assert.HasCount(1, next);
+        Assert.AreSame(change, next[0]);
+    }
+
+    [TestMethod]
     public void AnItem_AllowsEverything_UnlessItsPermissionsSayOtherwise()
     {
         var item = FileItem("f", "r");
@@ -240,6 +264,29 @@ public sealed class BitFileManagerProviderTests
     public void ANumberedName_PutsTheNumberBeforeAFilesExtension(string name, int number, bool isFolder, string expected)
     {
         Assert.AreEqual(expected, BitFileManagerNames.Numbered(name, number, isFolder));
+    }
+
+    [TestMethod]
+    public void ANumberedName_IsCutToTheLongestNameThereCanBe()
+    {
+        const int max = BitFileManagerNames.MaxLength;
+        var file = new string('a', max - 4) + ".txt";
+
+        Assert.AreEqual(new string('a', max - 8) + " (2).txt", BitFileManagerNames.Numbered(file, 2, false));
+        Assert.AreEqual(new string('a', max - 10) + " (100).txt", BitFileManagerNames.Numbered(file, 100, false));
+        Assert.AreEqual(new string('a', max - 4) + " (2)", BitFileManagerNames.Numbered(new string('a', max), 2, true));
+
+        // One that just fits is not cut.
+        var fits = new string('a', max - 8);
+        Assert.AreEqual(fits + " (2).txt", BitFileManagerNames.Numbered(fits + ".txt", 2, false));
+
+        // An extension with no room beside it is cut with the rest.
+        var extension = "a." + new string('b', max - 2);
+        Assert.AreEqual(extension[..(max - 4)] + " (2)", BitFileManagerNames.Numbered(extension, 2, false));
+
+        // The two halves of an emoji go together: here the cut falls between them.
+        var emoji = new string('a', max - 9) + "\U0001F600" + "aaa.txt";
+        Assert.AreEqual(new string('a', max - 9) + " (2).txt", BitFileManagerNames.Numbered(emoji, 2, false));
     }
 
 

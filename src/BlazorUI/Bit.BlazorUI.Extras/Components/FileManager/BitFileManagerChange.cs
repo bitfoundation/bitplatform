@@ -5,10 +5,10 @@
 /// shows.
 /// </summary>
 /// <remarks>
-/// A change is applied by the item's <see cref="BitFileManagerItem.Id"/>: an item added is put in, an item updated takes
-/// the place of the one of its id, an item deleted is taken out. Applying one twice changes nothing more, so a provider
-/// may report a change made by a file manager's own call as well, which a second file manager over the same provider
-/// then shows.
+/// Changes are applied in the order they are raised, by the item's <see cref="BitFileManagerItem.Id"/>: an item added is
+/// put in, an item updated takes the place of the one of its id, an item deleted is taken out. Applying one twice changes
+/// nothing more, so a provider may report a change made by a file manager's own call as well, which a second file manager
+/// over the same provider then shows.
 /// </remarks>
 public sealed class BitFileManagerChange
 {

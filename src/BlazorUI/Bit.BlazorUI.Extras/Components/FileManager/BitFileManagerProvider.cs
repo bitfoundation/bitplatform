@@ -1,4 +1,5 @@
-﻿using System.Runtime.CompilerServices;
+﻿using System.Diagnostics;
+using System.Runtime.CompilerServices;
 
 namespace Bit.BlazorUI;
 
@@ -59,8 +60,20 @@ public abstract class BitFileManagerProvider
 
     /// <summary>
     /// Raised when the store changes, by any caller or from elsewhere, for a provider that declares
-    /// <see cref="BitFileManagerCapabilities.Changes"/>; on whichever thread made the change.
+    /// <see cref="BitFileManagerCapabilities.Changes"/>; on any thread.
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A provider raises its changes one at a time and in the order they were made: each holds the item as it was then,
+    /// so one raised late would put an older item over a newer one. A provider that cannot tell the order raises a
+    /// <see cref="BitFileManagerChange.Reset"/> instead, which has the folder listed again.
+    /// </para>
+    /// <para>
+    /// A handler that throws neither fails the call that made the change, which has already happened, nor keeps the
+    /// change from the other handlers. It is handed a <see cref="BitFileManagerChange.Reset"/> of every folder right
+    /// after, to list again what it shows.
+    /// </para>
+    /// </remarks>
     public event Action<BitFileManagerChange>? Changed;
 
 
@@ -154,7 +167,16 @@ public abstract class BitFileManagerProvider
     /// Moves an item into a folder, and returns it as it is afterwards. A folder cannot go into itself or a folder inside
     /// it (<see cref="BitFileManagerErrorKind.InvalidTarget"/>). Under <see cref="BitFileManagerCapabilities.Move"/>.
     /// </summary>
-    public virtual ValueTask<BitFileManagerItem> MoveAsync(string id, string folderId, BitFileManagerConflict conflict, CancellationToken cancellationToken = default)
+    /// <param name="id">The item to move.</param>
+    /// <param name="folderId">The folder it goes into.</param>
+    /// <param name="conflict">What to do when the folder already holds an item of that name.</param>
+    /// <param name="existing">
+    /// For a <see cref="BitFileManagerConflict.Replace"/>: the only item it may replace, as the user was shown it, any other
+    /// one in the way being a conflict; or null to replace whichever is there. A provider checks it as it replaces, by the
+    /// id and, where an id outlives what it names (a path), by whatever else tells the two apart.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the move.</param>
+    public virtual ValueTask<BitFileManagerItem> MoveAsync(string id, string folderId, BitFileManagerConflict conflict, BitFileManagerItem? existing = null, CancellationToken cancellationToken = default)
         => ValueTask.FromException<BitFileManagerItem>(NotSupported(BitFileManagerCapabilities.Move));
 
     /// <summary>
@@ -162,7 +184,12 @@ public abstract class BitFileManagerProvider
     /// itself or a folder inside it (<see cref="BitFileManagerErrorKind.InvalidTarget"/>). Under
     /// <see cref="BitFileManagerCapabilities.Copy"/>.
     /// </summary>
-    public virtual ValueTask<BitFileManagerItem> CopyAsync(string id, string folderId, BitFileManagerConflict conflict, CancellationToken cancellationToken = default)
+    /// <param name="id">The item to copy.</param>
+    /// <param name="folderId">The folder the copy goes into.</param>
+    /// <param name="conflict">What to do when the folder already holds an item of that name.</param>
+    /// <param name="existing">For a <see cref="BitFileManagerConflict.Replace"/>: the only item it may replace, as for <see cref="MoveAsync"/>.</param>
+    /// <param name="cancellationToken">Cancels the copy.</param>
+    public virtual ValueTask<BitFileManagerItem> CopyAsync(string id, string folderId, BitFileManagerConflict conflict, BitFileManagerItem? existing = null, CancellationToken cancellationToken = default)
         => ValueTask.FromException<BitFileManagerItem>(NotSupported(BitFileManagerCapabilities.Copy));
 
     /// <summary>
@@ -194,13 +221,36 @@ public abstract class BitFileManagerProvider
 
 
     /// <summary>
-    /// Raises <see cref="Changed"/>.
+    /// Raises <see cref="Changed"/>, and never throws what a handler does.
     /// </summary>
     protected void OnChanged(BitFileManagerChange change)
     {
         ArgumentNullException.ThrowIfNull(change);
 
-        Changed?.Invoke(change);
+        if (Changed is not { } changed) return;
+
+        // One handler at a time: the event itself would stop at the first that throws, and throw to whoever made the change.
+        foreach (var handler in Delegate.EnumerateInvocationList(changed))
+        {
+            if (TryRaise(handler, change)) continue;
+
+            // What the handler shows may be half changed now, so it is told to list all of it again.
+            TryRaise(handler, BitFileManagerChange.Reset());
+        }
+    }
+
+    private static bool TryRaise(Action<BitFileManagerChange> handler, BitFileManagerChange change)
+    {
+        try
+        {
+            handler(change);
+            return true;
+        }
+        catch (Exception exception)
+        {
+            Trace.TraceError($"A handler of {nameof(BitFileManagerProvider)}.{nameof(Changed)} failed: {exception}");
+            return false;
+        }
     }
 
 

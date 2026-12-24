@@ -170,6 +170,56 @@ public sealed class BitFileManagerMemoryProviderTests
     }
 
     [TestMethod]
+    public async Task AFolderHoldingAReadOnlyItem_IsNeitherDeletedNorReplaced()
+    {
+        var provider = new BitFileManagerMemoryProvider();
+        var kept = provider.AddFile("Docs/Inner/kept.txt");
+        provider.AddFile("Docs/loose.txt");
+        var docs = provider.Find("Docs")!;
+        var other = provider.AddFolder("Other/Docs");
+        provider.SetReadOnly(kept.Id);
+        var changes = new List<BitFileManagerChange>();
+        provider.Changed += changes.Add;
+
+        await AssertFailsAsync(BitFileManagerErrorKind.Denied, async () => await provider.DeleteAsync(docs.Id));
+        await AssertFailsAsync(BitFileManagerErrorKind.Denied, async () => await provider.MoveAsync(other.Id, provider.RootId, BitFileManagerConflict.Replace));
+        await AssertFailsAsync(BitFileManagerErrorKind.Denied, async () => await provider.CopyAsync(other.Id, provider.RootId, BitFileManagerConflict.Replace));
+
+        Assert.IsEmpty(changes);
+        Assert.AreEqual(kept.Id, provider.Find("Docs/Inner/kept.txt")?.Id);
+        Assert.IsNotNull(provider.Find("Docs/loose.txt"));
+        Assert.AreEqual(other.Id, provider.Find("Other/Docs")?.Id);
+
+        provider.SetReadOnly(kept.Id, false);
+        await provider.DeleteAsync(docs.Id);
+        Assert.IsNull(provider.Find("Docs"));
+    }
+
+    [TestMethod]
+    public void FillingTheTree_AddsNothingToAReadOnlyFolder()
+    {
+        var provider = new BitFileManagerMemoryProvider();
+        var inner = provider.AddFolder("Locked/Inner");
+        provider.SetReadOnly(provider.Find("Locked")!.Id);
+
+        foreach (var add in new Action[]
+        {
+            () => provider.AddFile("Locked/a.txt"),
+            () => provider.AddFile("Locked/Inner/a.txt"),
+            () => provider.AddFile("Locked/New/a.txt"),
+            () => provider.AddFolder("Locked/Inner/New"),
+        })
+        {
+            Assert.AreEqual(BitFileManagerErrorKind.Denied, Assert.ThrowsExactly<BitFileManagerException>(add).Kind);
+        }
+
+        Assert.IsNull(provider.Find("Locked/New"));
+
+        // A path that is there already adds nothing, so it is only read.
+        Assert.AreEqual(inner.Id, provider.AddFolder("Locked/Inner").Id);
+    }
+
+    [TestMethod]
     public void MarkingAFolderReadOnly_ReportsItAndResetsWhatIsInIt_AndKeepsTheItemsItDidNotChange()
     {
         var provider = new BitFileManagerMemoryProvider();
@@ -375,6 +425,60 @@ public sealed class BitFileManagerMemoryProviderTests
     }
 
     [TestMethod]
+    public async Task KeepingBoth_OfTheLongestName_CutsItToFitTheNumber()
+    {
+        var provider = new BitFileManagerMemoryProvider();
+        var name = new string('a', 251) + ".txt";
+        var file = provider.AddFile("Docs/" + name);
+        var other = provider.AddFolder("Other");
+
+        var copy = await provider.CopyAsync(file.Id, file.ParentId!, BitFileManagerConflict.KeepBoth);
+        var upload = await provider.UploadAsync(new BitFileManagerUpload { FolderId = file.ParentId!, Name = name, Content = new MemoryStream(), Conflict = BitFileManagerConflict.KeepBoth });
+        provider.AddFile("Other/" + name);
+        var moved = await provider.MoveAsync(file.Id, other.Id, BitFileManagerConflict.KeepBoth);
+
+        Assert.AreEqual(new string('a', 247) + " (2).txt", copy.Name);
+        Assert.AreEqual(new string('a', 247) + " (3).txt", upload.Name);
+        Assert.AreEqual(new string('a', 247) + " (2).txt", moved.Name);
+    }
+
+    [TestMethod]
+    public async Task AnUploadReplacingTheItemItNames_LeavesOneThatCameWhileItWasRead()
+    {
+        var provider = new BitFileManagerMemoryProvider();
+        var shown = provider.AddFile("a.txt", content: [1]);
+        BitFileManagerItem? newcomer = null;
+        var content = new CallbackStream(() =>
+        {
+            provider.DeleteAsync(shown.Id).AsTask().GetAwaiter().GetResult();
+            newcomer = provider.AddFile("a.txt", content: [2]);
+        });
+
+        var conflict = await AssertFailsAsync(BitFileManagerErrorKind.Conflict, async () => await provider.UploadAsync(new BitFileManagerUpload
+        {
+            FolderId = provider.RootId,
+            Name = "a.txt",
+            Content = content,
+            Conflict = BitFileManagerConflict.Replace,
+            Existing = shown,
+        }));
+
+        Assert.IsNotNull(newcomer);
+        Assert.AreSame(newcomer, conflict.Existing);
+        Assert.AreSame(newcomer, provider.Find("a.txt"));
+
+        // One no longer the item agreed to is refused before the content is read.
+        await AssertFailsAsync(BitFileManagerErrorKind.Conflict, async () => await provider.UploadAsync(new BitFileManagerUpload
+        {
+            FolderId = provider.RootId,
+            Name = "a.txt",
+            Content = new UnreadableStream(),
+            Conflict = BitFileManagerConflict.Replace,
+            Existing = shown,
+        }));
+    }
+
+    [TestMethod]
     public async Task ACopyReplacingItself_LeavesItAsItIs()
     {
         var provider = new BitFileManagerMemoryProvider();
@@ -435,6 +539,26 @@ public sealed class BitFileManagerMemoryProviderTests
     }
 
     [TestMethod]
+    public async Task TheSearch_FindsAnAccentedName_WhicheverWayItsAccentsAreWritten()
+    {
+        var provider = new BitFileManagerMemoryProvider();
+        var composed = provider.AddFile("R\u00E9sum\u00E9.pdf");
+        var decomposed = provider.AddFile("Old/Re\u0301sume\u0301.pdf");
+        var korean = provider.AddFile("\u1112\u1161\u11AB.txt");
+        // Half an emoji, which no form of the text can be made of.
+        provider.AddFile("broken\uD83D.txt");
+
+        foreach (var text in new[] { "resume", "r\u00E9sum\u00E9", "re\u0301sume\u0301" })
+        {
+            CollectionAssert.AreEquivalent(new[] { composed.Id, decomposed.Id }, await SearchAsync(provider, provider.RootId, text));
+        }
+
+        CollectionAssert.AreEqual(new[] { korean.Id }, await SearchAsync(provider, provider.RootId, "\uD55C"));
+        // An accent alone is no text to look for, rather than one every name holds.
+        Assert.IsEmpty(await SearchAsync(provider, provider.RootId, "\u0301"));
+    }
+
+    [TestMethod]
     public void FillingTheTree_ReportsEachItemMade()
     {
         var provider = new BitFileManagerMemoryProvider();
@@ -462,6 +586,67 @@ public sealed class BitFileManagerMemoryProviderTests
         provider.AddFile("a.txt");
 
         Assert.IsTrue(readFromAnotherThread);
+    }
+
+    [TestMethod]
+    public async Task ChangesMadeAtOnce_AreRaisedInTheOrderTheyWereMade()
+    {
+        var provider = new BitFileManagerMemoryProvider();
+        var file = provider.AddFile("a.txt");
+        var names = new List<string>();
+        using var raising = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        provider.Changed += change =>
+        {
+            if (change.Item!.Name == "b.txt")
+            {
+                raising.Set();
+                release.Wait(TimeSpan.FromSeconds(10));
+            }
+
+            lock (names) names.Add(change.Item.Name);
+        };
+
+        // The first rename is held in the middle of being raised while the second one is made.
+        var first = Task.Run(async () => await provider.RenameAsync(file.Id, "b.txt"));
+        Assert.IsTrue(raising.Wait(TimeSpan.FromSeconds(10)));
+        await provider.RenameAsync(file.Id, "c.txt");
+        release.Set();
+        await first;
+
+        CollectionAssert.AreEqual(new[] { "b.txt", "c.txt" }, names);
+    }
+
+    [TestMethod]
+    public async Task AChangeAHandlerMakes_IsRaisedAfterTheOneItIsHandling_ToEveryHandler()
+    {
+        var provider = new BitFileManagerMemoryProvider();
+        var file = provider.AddFile("a.txt");
+        var names = new List<string>();
+        provider.Changed += change =>
+        {
+            if (change.Item!.Name == "b.txt") provider.AddFile("made-by-a-handler.txt");
+        };
+        provider.Changed += change => names.Add(change.Item!.Name);
+
+        await provider.RenameAsync(file.Id, "b.txt");
+
+        CollectionAssert.AreEqual(new[] { "b.txt", "made-by-a-handler.txt" }, names);
+    }
+
+    [TestMethod]
+    public async Task AHandlerThatThrows_FailsNoCall()
+    {
+        var provider = new BitFileManagerMemoryProvider();
+        var file = provider.AddFile("a.txt");
+        var seen = new List<BitFileManagerChangeKind>();
+        provider.Changed += _ => throw new InvalidOperationException("The view is gone.");
+        provider.Changed += change => seen.Add(change.Kind);
+
+        await provider.RenameAsync(file.Id, "b.txt");
+        await provider.DeleteAsync(file.Id);
+
+        CollectionAssert.AreEqual(new[] { BitFileManagerChangeKind.Updated, BitFileManagerChangeKind.Deleted }, seen);
     }
 
     [TestMethod]
@@ -505,6 +690,17 @@ public sealed class BitFileManagerMemoryProviderTests
         public DateTimeOffset Now { get; set; } = now;
 
         public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    // An empty content that does something of the test's as it is read.
+    private sealed class CallbackStream(Action onRead) : MemoryStream
+    {
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            onRead();
+
+            return ValueTask.FromResult(0);
+        }
     }
 
     // A file's content that fails the test the moment anything reads it.

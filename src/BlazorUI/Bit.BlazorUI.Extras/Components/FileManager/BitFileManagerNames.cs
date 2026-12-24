@@ -32,14 +32,31 @@ internal static class BitFileManagerNames
 
     /// <summary>
     /// The name with a number put in, before a file's extension: <c>report (2).pdf</c>, <c>Photos (3)</c>. A name that
-    /// starts with its only dot (<c>.gitignore</c>) has no extension.
+    /// starts with its only dot (<c>.gitignore</c>) has no extension. A name the number would take past
+    /// <see cref="MaxLength"/> is cut short before it, and an extension that leaves no room for any of the name is cut
+    /// as the rest of it.
     /// </summary>
     internal static string Numbered(string name, int number, bool isFolder)
     {
         var suffix = string.Create(CultureInfo.InvariantCulture, $" ({number})");
         var dot = isFolder ? -1 : name.LastIndexOf('.');
 
-        return dot > 0 ? string.Concat(name.AsSpan(0, dot), suffix, name.AsSpan(dot)) : name + suffix;
+        if (dot > 0)
+        {
+            var kept = Cut(name, dot, MaxLength - suffix.Length - (name.Length - dot));
+            if (kept > 0) return string.Concat(name.AsSpan(0, kept), suffix, name.AsSpan(dot));
+        }
+
+        return string.Concat(name.AsSpan(0, Cut(name, name.Length, MaxLength - suffix.Length)), suffix);
+    }
+
+    // How many of the name's first characters fit, never one half of a surrogate pair without the other.
+    private static int Cut(string name, int length, int max)
+    {
+        if (length <= max) return length;
+        if (max <= 0) return 0;
+
+        return char.IsHighSurrogate(name[max - 1]) ? max - 1 : max;
     }
 }
 

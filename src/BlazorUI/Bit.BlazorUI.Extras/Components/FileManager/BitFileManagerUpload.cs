@@ -47,6 +47,12 @@ public sealed class BitFileManagerUpload
     public BitFileManagerConflict Conflict { get; init; } = BitFileManagerConflict.Fail;
 
     /// <summary>
+    /// For a <see cref="BitFileManagerConflict.Replace"/>: the only item it may replace, as the user was shown it, any
+    /// other one in the way being a conflict. Null, the default, replaces whichever item is there.
+    /// </summary>
+    public BitFileManagerItem? Existing { get; init; }
+
+    /// <summary>
     /// Where the provider reports how many bytes of the content it has taken so far, if it can.
     /// </summary>
     public IProgress<long>? Progress { get; init; }

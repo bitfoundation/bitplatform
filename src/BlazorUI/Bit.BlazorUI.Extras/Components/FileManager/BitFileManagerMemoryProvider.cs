@@ -1,5 +1,6 @@
 ﻿using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Text;
 
 namespace Bit.BlazorUI;
 
@@ -22,7 +23,8 @@ namespace Bit.BlazorUI;
 /// </para>
 /// <para>
 /// It takes concurrent calls: each one reads and changes the tree under a lock, and raises its changes once it has let go
-/// of it.
+/// of it. The changes are raised one at a time and in the order they were made: a call that finds another one raising
+/// leaves its own to that one, and may return before they are raised.
 /// </para>
 /// </remarks>
 public class BitFileManagerMemoryProvider : BitFileManagerProvider
@@ -31,10 +33,13 @@ public class BitFileManagerMemoryProvider : BitFileManagerProvider
 
     private readonly Lock _lock = new();
     private readonly Dictionary<string, Node> _nodes = new(StringComparer.Ordinal);
+    // The changes made and not raised yet, in order, and whether a call is raising them now.
+    private readonly Queue<BitFileManagerChange> _pending = new();
     private readonly StringComparer _nameComparer;
     private readonly TimeProvider _time;
     private readonly Node _root;
     private long _lastId;
+    private bool _raising;
 
 
 
@@ -103,7 +108,8 @@ public class BitFileManagerMemoryProvider : BitFileManagerProvider
 
     /// <summary>
     /// Adds the folders of a path (<c>Documents/Reports</c>, separated by <c>/</c> or <c>\</c>), each of them unless it is
-    /// there already, and returns the last; an empty path returns the root.
+    /// there already, and returns the last; an empty path returns the root. A folder to add to a read-only one is refused
+    /// (<see cref="BitFileManagerErrorKind.Denied"/>).
     /// </summary>
     public BitFileManagerItem AddFolder(string path)
     {
@@ -114,15 +120,16 @@ public class BitFileManagerMemoryProvider : BitFileManagerProvider
         lock (_lock)
         {
             folder = EnsureFolders(segments, changes).Item;
+            Enqueue(changes);
         }
 
-        Raise(changes);
+        Raise();
         return folder;
     }
 
     /// <summary>
     /// Adds a file at a path (<c>Documents/report.pdf</c>), with the folders it is in where they are not there already,
-    /// and returns it.
+    /// and returns it. A read-only folder takes none (<see cref="BitFileManagerErrorKind.Denied"/>).
     /// </summary>
     /// <param name="path">Where the file goes, its name last.</param>
     /// <param name="size">The file's size in bytes, which <paramref name="content"/> sets instead when given.</param>
@@ -153,6 +160,8 @@ public class BitFileManagerMemoryProvider : BitFileManagerProvider
             var name = segments[^1];
             if (folder.Children!.ContainsKey(name)) throw new ArgumentException($"There is already an item at '{path}'.", nameof(path));
 
+            DemandWritable(folder);
+
             var now = _time.GetUtcNow();
             var node = Create(folder, new BitFileManagerItem
             {
@@ -169,9 +178,10 @@ public class BitFileManagerMemoryProvider : BitFileManagerProvider
 
             file = node.Item;
             changes.Add(BitFileManagerChange.Created(file));
+            Enqueue(changes);
         }
 
-        Raise(changes);
+        Raise();
         return file;
     }
 
@@ -199,7 +209,8 @@ public class BitFileManagerMemoryProvider : BitFileManagerProvider
     /// <summary>
     /// Marks an item read-only, or takes the mark away. A read-only item - and everything inside a read-only folder -
     /// can be read, downloaded and copied, but not renamed, moved, deleted or added to, and its
-    /// <see cref="BitFileManagerItem.Permissions"/> say so.
+    /// <see cref="BitFileManagerItem.Permissions"/> say so. A folder holding one, however deep, cannot be deleted or
+    /// replaced either, which would delete it too.
     /// </summary>
     public void SetReadOnly(string id, bool readOnly = true)
     {
@@ -218,9 +229,10 @@ public class BitFileManagerMemoryProvider : BitFileManagerProvider
             changes.Add(BitFileManagerChange.Updated(node.Item));
             // What is inside a folder changed with it, item by item, which one reset says at once.
             if (node.IsFolder) changes.Add(BitFileManagerChange.Reset(node.Item.Id));
+            Enqueue(changes);
         }
 
-        Raise(changes);
+        Raise();
     }
 
 
@@ -319,7 +331,7 @@ public class BitFileManagerMemoryProvider : BitFileManagerProvider
 
         await BeginAsync(BitFileManagerOperationKind.Search, folderId, cancellationToken);
 
-        var text = BitDiacritics.Remove(search.Text.Trim());
+        var text = Fold(search.Text.Trim());
         if (text.Length == 0) yield break;
 
         var found = new List<BitFileManagerItem>();
@@ -333,7 +345,7 @@ public class BitFileManagerMemoryProvider : BitFileManagerProvider
 
                 foreach (var child in folders.Pop().Children!.Values)
                 {
-                    if (BitDiacritics.Remove(child.Item.Name).Contains(text, StringComparison.OrdinalIgnoreCase)) found.Add(child.Item);
+                    if (Fold(child.Item.Name).Contains(text, StringComparison.OrdinalIgnoreCase)) found.Add(child.Item);
                     if (search.Recursive && child.IsFolder) folders.Push(child);
                 }
             }
@@ -369,9 +381,10 @@ public class BitFileManagerMemoryProvider : BitFileManagerProvider
             var now = _time.GetUtcNow();
             folder = Create(parent, new BitFileManagerItem { Id = string.Empty, Name = name, IsFolder = true, Created = now, Modified = now }, changes).Item;
             changes.Add(BitFileManagerChange.Created(folder));
+            Enqueue(changes);
         }
 
-        Raise(changes);
+        Raise();
         return folder;
     }
 
@@ -406,9 +419,10 @@ public class BitFileManagerMemoryProvider : BitFileManagerProvider
 
             renamed = node.Item;
             changes.Add(BitFileManagerChange.Updated(renamed));
+            Enqueue(changes);
         }
 
-        Raise(changes);
+        Raise();
         return renamed;
     }
 
@@ -425,17 +439,19 @@ public class BitFileManagerMemoryProvider : BitFileManagerProvider
         {
             var node = NodeOf(id);
             DemandChangeable(node);
+            DemandRemovable(node);
 
             cancellationToken.ThrowIfCancellationRequested();
 
             Remove(node, changes);
+            Enqueue(changes);
         }
 
-        Raise(changes);
+        Raise();
     }
 
     /// <inheritdoc />
-    public override async ValueTask<BitFileManagerItem> MoveAsync(string id, string folderId, BitFileManagerConflict conflict, CancellationToken cancellationToken = default)
+    public override async ValueTask<BitFileManagerItem> MoveAsync(string id, string folderId, BitFileManagerConflict conflict, BitFileManagerItem? existing = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(id);
         ArgumentNullException.ThrowIfNull(folderId);
@@ -457,7 +473,7 @@ public class BitFileManagerMemoryProvider : BitFileManagerProvider
 
             DemandWritable(target);
 
-            var name = Place(target, node.Item.Name, node.IsFolder, conflict, node, changes, cancellationToken, out var kept);
+            var name = Place(target, node.Item.Name, node.IsFolder, conflict, existing, node, changes, cancellationToken, out var kept);
             if (name is null) return kept!.Item;
 
             var oldFolderId = node.Parent!.Item.Id;
@@ -467,14 +483,15 @@ public class BitFileManagerMemoryProvider : BitFileManagerProvider
 
             moved = node.Item;
             changes.Add(BitFileManagerChange.Updated(moved, oldFolderId));
+            Enqueue(changes);
         }
 
-        Raise(changes);
+        Raise();
         return moved;
     }
 
     /// <inheritdoc />
-    public override async ValueTask<BitFileManagerItem> CopyAsync(string id, string folderId, BitFileManagerConflict conflict, CancellationToken cancellationToken = default)
+    public override async ValueTask<BitFileManagerItem> CopyAsync(string id, string folderId, BitFileManagerConflict conflict, BitFileManagerItem? existing = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(id);
         ArgumentNullException.ThrowIfNull(folderId);
@@ -493,14 +510,15 @@ public class BitFileManagerMemoryProvider : BitFileManagerProvider
 
             DemandWritable(target);
 
-            var name = Place(target, node.Item.Name, node.IsFolder, conflict, node, changes, cancellationToken, out var kept);
+            var name = Place(target, node.Item.Name, node.IsFolder, conflict, existing, node, changes, cancellationToken, out var kept);
             if (name is null) return kept!.Item;
 
             copied = Clone(node, target, name, _time.GetUtcNow(), changes).Item;
             changes.Add(BitFileManagerChange.Created(copied));
+            Enqueue(changes);
         }
 
-        Raise(changes);
+        Raise();
         return copied;
     }
 
@@ -525,6 +543,7 @@ public class BitFileManagerMemoryProvider : BitFileManagerProvider
             {
                 if (upload.Conflict == BitFileManagerConflict.Fail) throw Conflict(existing);
                 if (upload.Conflict == BitFileManagerConflict.Skip) return existing.Item;
+                if (upload.Conflict == BitFileManagerConflict.Replace && IsExpected(existing, upload.Existing) is false) throw Conflict(existing);
             }
         }
 
@@ -541,7 +560,7 @@ public class BitFileManagerMemoryProvider : BitFileManagerProvider
             var folder = FolderOf(upload.FolderId);
             DemandWritable(folder);
 
-            var name = Place(folder, upload.Name, false, upload.Conflict, null, changes, cancellationToken, out var kept);
+            var name = Place(folder, upload.Name, false, upload.Conflict, upload.Existing, null, changes, cancellationToken, out var kept);
             if (name is null) return kept!.Item;
 
             var now = _time.GetUtcNow();
@@ -558,9 +577,10 @@ public class BitFileManagerMemoryProvider : BitFileManagerProvider
 
             file = node.Item;
             changes.Add(BitFileManagerChange.Created(file));
+            Enqueue(changes);
         }
 
-        Raise(changes);
+        Raise();
         return file;
     }
 
@@ -609,12 +629,60 @@ public class BitFileManagerMemoryProvider : BitFileManagerProvider
 
     private string NextId() => string.Create(CultureInfo.InvariantCulture, $"i{++_lastId}");
 
-    private void Raise(List<BitFileManagerChange> changes)
+    // Puts the changes of a call in line under the lock it made them under, which is what keeps them in order.
+    private void Enqueue(List<BitFileManagerChange> changes)
     {
         foreach (var change in changes)
         {
+            _pending.Enqueue(change);
+        }
+    }
+
+    // Raises what is in line, outside the lock. One call does so at a time: another one, or one a handler makes, leaves
+    // its changes to the call already raising.
+    private void Raise()
+    {
+        lock (_lock)
+        {
+            if (_raising) return;
+
+            _raising = true;
+        }
+
+        while (true)
+        {
+            BitFileManagerChange? change;
+            lock (_lock)
+            {
+                if (_pending.TryDequeue(out change) is false)
+                {
+                    _raising = false;
+                    return;
+                }
+            }
+
             OnChanged(change);
         }
+    }
+
+    // The text less its diacritics, whether a letter and its mark are one character (as Windows writes a name) or two
+    // (as macOS does). BitDiacritics keeps the length of the text, and so the marks that are characters of their own.
+    private static string Fold(string text)
+    {
+        if (Ascii.IsValid(text)) return text;
+
+        string decomposed;
+        try
+        {
+            decomposed = text.Normalize(NormalizationForm.FormD);
+        }
+        catch (ArgumentException)
+        {
+            // Half a surrogate pair, which has no decomposed form, is searched for as it is.
+            decomposed = text;
+        }
+
+        return string.Concat(decomposed.Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark));
     }
 
     private Node NodeOf(string id) => _nodes.TryGetValue(id, out var node) ? node : throw new BitFileManagerException(BitFileManagerErrorKind.NotFound);
@@ -642,6 +710,29 @@ public class BitFileManagerMemoryProvider : BitFileManagerProvider
     {
         if (IsReadOnly(folder)) throw new BitFileManagerException(BitFileManagerErrorKind.Denied);
     }
+
+    // A folder goes with everything in it, so a read-only item anywhere inside keeps it.
+    private static void DemandRemovable(Node node)
+    {
+        var nodes = new Stack<Node>();
+        nodes.Push(node);
+        while (nodes.Count > 0)
+        {
+            var n = nodes.Pop();
+            if (n.ReadOnly) throw new BitFileManagerException(BitFileManagerErrorKind.Denied);
+
+            if (n.Children is null) continue;
+
+            foreach (var child in n.Children.Values)
+            {
+                nodes.Push(child);
+            }
+        }
+    }
+
+    // Whether the item in the way is the one the caller agreed to replace, if it named one. The id says it all here: a
+    // file's content is never changed in place, only replaced by a file of another id.
+    private static bool IsExpected(Node existing, BitFileManagerItem? expected) => expected is null || existing.Item.Id == expected.Id;
 
     private static bool IsReadOnly(Node node)
     {
@@ -800,6 +891,7 @@ public class BitFileManagerMemoryProvider : BitFileManagerProvider
                           string name,
                           bool isFolder,
                           BitFileManagerConflict conflict,
+                          BitFileManagerItem? expected,
                           Node? source,
                           List<BitFileManagerChange> changes,
                           CancellationToken cancellationToken,
@@ -833,13 +925,17 @@ public class BitFileManagerMemoryProvider : BitFileManagerProvider
             }
         }
 
-        // A file never takes a folder's place nor a folder a file's, and a folder never goes in place of one it is inside.
-        if (conflict != BitFileManagerConflict.Replace || existing.IsFolder != isFolder || (source is not null && IsInside(source, existing)))
+        // A file never takes a folder's place nor a folder a file's, a folder never goes in place of one it is inside, and
+        // no item but the one agreed to is replaced.
+        if (conflict != BitFileManagerConflict.Replace ||
+            existing.IsFolder != isFolder ||
+            (source is not null && IsInside(source, existing)) ||
+            IsExpected(existing, expected) is false)
         {
             throw Conflict(existing);
         }
 
-        if (existing.ReadOnly) throw new BitFileManagerException(BitFileManagerErrorKind.Denied);
+        DemandRemovable(existing);
 
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -880,6 +976,8 @@ public class BitFileManagerMemoryProvider : BitFileManagerProvider
                 folder = next;
                 continue;
             }
+
+            DemandWritable(folder);
 
             var now = _time.GetUtcNow();
             folder = Create(folder, new BitFileManagerItem { Id = string.Empty, Name = segment, IsFolder = true, Created = now, Modified = now }, changes);

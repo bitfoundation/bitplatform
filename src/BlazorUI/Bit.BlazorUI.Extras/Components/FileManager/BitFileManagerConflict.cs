@@ -15,7 +15,10 @@ public enum BitFileManagerConflict
 
     /// <summary>
     /// The item in the way is deleted (a folder with everything in it) and the new one takes its name. A provider may
-    /// refuse to replace a folder with a file or a file with a folder, with a conflict.
+    /// refuse to replace a folder with a file or a file with a folder, with a conflict. A call that also names the item
+    /// the user agreed to replace, which is the <see cref="BitFileManagerException.Existing"/> they were asked about,
+    /// replaces that one alone: another one in the way by then is a conflict again. A call that names none replaces
+    /// whichever item is there.
     /// </summary>
     Replace,
 
