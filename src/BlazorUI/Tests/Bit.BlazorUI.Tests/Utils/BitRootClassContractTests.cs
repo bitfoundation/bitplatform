@@ -54,6 +54,7 @@ public class BitRootClassContractTests
         ["BitAccordionList"] = ["BitAccordion"],
         ["BitAiArtifactView"] = ["BitAiDataTable"],
         ["BitAiContextMeter"] = ["BitProgress"],
+        ["BitAiErrorView"] = ["BitMessage"],
         ["BitAiMessageActions"] = ["BitAiChatMessage"],
         ["BitAiPromptInput"] = ["BitButton"],
         ["BitAvatarGroup"] = ["BitPersona"],

@@ -456,6 +456,28 @@ The search box, the filter fields, the cell editors and the page size list took 
 They now read the new `--bit-DataGrid-input-border-color`, which defaults to `--bit-clr-brd-pri`, the border of
 `BitTextField`. An app that sets `--bit-DataGrid-border-color` and wants the fields to follow it sets both variables.
 
+### `BitMessage` keeps its actions beside a text that leaves them the room ([#15987](https://github.com/bitfoundation/bitplatform/issues/15987))
+
+The `Actions` of a `Multiline` message, and of an `AutoMultiline` one that wrapped, always took a row of their own. They
+now sit at the end of the row the text is on, and move below it only where the two do not fit side by side: a text too
+long for one line still has the actions below it. On a single-line message, a `Title` is no longer held to 60% of the
+line where the content leaves it more; only where both are too long do they split it 60 to 40.
+
+- To keep the actions of a multiline message on a row of their own, set `flex-basis: 100%` on them, through
+  `Styles="@(new() { Actions = "flex-basis: 100%;" })"` or a class in `Classes.Actions`.
+- The actions (`bit-msg-act`) and the content (`bit-msg-con`) are now the children of a new `bit-msg-bdy` element inside
+  `bit-msg-rct`, in either layout. A selector or a test locator that reached them as direct children
+  (`.bit-msg > .bit-msg-act`, `.bit-msg-rct > .bit-msg-con`) goes through it, or uses a descendant.
+- The focus reaches the actions of a multiline message before its expander and dismiss buttons, as on a single line,
+  rather than after them, and a row of actions below the text ends where the text does, ahead of those buttons.
+- The content container of a multiline message (`Classes.Container` / `Styles.Container`) grows to the room beside the
+  actions, so a `width` set on it is only where it starts from. Set `flex-grow: 0` with it to hold it to that width.
+- The title and the content of a single-line message are laid out on a grid rather than in a flex row. A
+  `flex-direction` set on their wrapper (`Classes.ContentWrapper` / `Styles.ContentWrapper`), or a `flex` on either of
+  them, needs a `display: flex` on the wrapper to go with it.
+- The room below the actions of a multiline message follows its `Size`, as the text's does: 4px on a small one and 16px on
+  a large one, instead of 8px on every one.
+
 ## 11.2.0
 
 ### `BitParams` cascades the params objects of the packages through its scope ([#15895](https://github.com/bitfoundation/bitplatform/issues/15895))

@@ -39,7 +39,7 @@ public partial class BitMessageDemo
             Name = "AutoMultiline",
             Type = "bool",
             DefaultValue = "false",
-            Description = "Switches a single-line message to the Multiline layout (wrapped text, actions on their own row) for as long as its content does not fit on one line, instead of cutting it off. Truncate wins where both are set, and MaxLines only caps an explicitly Multiline message.",
+            Description = "Switches a single-line message to the Multiline layout (wrapped text, actions below it where they do not fit beside it) for as long as its content does not fit on one line, instead of cutting it off. Truncate wins where both are set, and MaxLines only caps an explicitly Multiline message.",
         },
         new()
         {
