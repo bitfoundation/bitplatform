@@ -15,6 +15,7 @@
 //   --bit-DataGrid-font-size            font size of the whole grid                 (default: $tg-fs-sm)
 //   --bit-DataGrid-line-height          line height of the cells                    (default: 1.4)
 //   --bit-DataGrid-border-color         color of the outer border and every line    (default: $clr-brd-ter)
+//   --bit-DataGrid-input-border-color   border of its fields (filters, editors...)  (default: $clr-brd-pri)
 //   --bit-DataGrid-border-radius        corner of the bordered grid                 (default: $shp-radius-surface)
 //   --bit-DataGrid-cell-padding         padding of every cell                       (default: spacing(1) spacing(1.25))
 //   --bit-DataGrid-header-background    background of the header rows              (default: $clr-bg-sec)
@@ -43,6 +44,10 @@
 @mixin dtg-focus-inset($color: var(--bit-DataGrid-focus-color, #{$clr-pri-focus})) {
     @include focus-ring-inset($color);
 }
+
+// The edge of every field of the grid. Not the line between the rows, which is too faint to tell a field from the page
+// around it (WCAG 1.4.11 asks for 3:1): it is the border of BitTextField.
+$dtg-field-border: $shp-border-width $shp-border-style var(--bit-DataGrid-input-border-color, #{$clr-brd-pri});
 
 $dtg-private-properties:
     rbg, cbg, tint, stripe-bg, hover-bg,
@@ -165,7 +170,7 @@ $dtg-private-properties:
 .bit-dtg-search-input {
     min-height: $siz-ctrl-md;
     padding: 0 spacing(1);
-    border: var(--bit-dtg-brd);
+    border: $dtg-field-border;
     border-radius: $shp-radius-control;
     background: var(--bit-DataGrid-background, #{$clr-bg-pri});
     color: inherit;
@@ -854,7 +859,7 @@ button.bit-dtg-htext {
 .bit-dtg-filter-input {
     width: 100%;
     padding: spacing(0.5) spacing(0.75);
-    border: var(--bit-dtg-brd);
+    border: $dtg-field-border;
     border-radius: $shp-radius-control;
     background: var(--bit-DataGrid-background, #{$clr-bg-pri});
     color: inherit;
@@ -958,7 +963,7 @@ button.bit-dtg-htext {
     max-width: 40%;
     margin-inline-end: spacing(0.5);
     padding: spacing(0.5) spacing(0.25);
-    border: var(--bit-dtg-brd);
+    border: $dtg-field-border;
     border-radius: $shp-radius-control;
     background: var(--bit-DataGrid-background, #{$clr-bg-pri});
     color: inherit;
@@ -1186,7 +1191,7 @@ $dtg-pager-full-width: rem2(480px);
 .bit-dtg-page-size {
     min-height: $siz-ctrl-md;
     padding: 0 spacing(0.75);
-    border: var(--bit-dtg-brd);
+    border: $dtg-field-border;
     border-radius: $shp-radius-control;
     background: var(--bit-DataGrid-background, #{$clr-bg-pri});
     color: $clr-fg-pri;
