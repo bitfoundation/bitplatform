@@ -395,6 +395,17 @@ $nav-private-properties: item-font-size, item-min-height, icon-size, des-font-si
     }
 }
 
+// The ring is drawn outside of its element, over the rows around it, and a row further down the list is painted after
+// it: the fill of the selected item below would cover the foot of the ring. The focused row is the one on top instead.
+// The chevron is left out: its ring stays within its item, and lifted it would cover the start of the text beside it.
+.bit-nav-gcb,
+.bit-nav-ict {
+    &:focus-visible {
+        z-index: 1;
+        position: relative;
+    }
+}
+
 // No gap between the chevron and the content: a childless item makes up for the chevron it lacks with
 // IndentPadding alone, and so does the description under a parent, so any room added here would push the
 // text of a parent out of line with the text of its siblings and with its own description.

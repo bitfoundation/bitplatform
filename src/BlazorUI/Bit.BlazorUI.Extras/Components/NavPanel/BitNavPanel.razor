@@ -110,7 +110,8 @@
                     @if (NoToggle is false && HideToggle is false)
                     {
                         @* The default glyph ships with the Extras package rather than with the icon font of the
-                           core library, so it is drawn from its own class instead of from an icon name. *@
+                           core library, so it is drawn from its own class instead of from an icon name. The stylesheet mirrors
+                           it (bit-npn-tic) to the side the panel is docked to; a custom icon is left as it is. *@
                         var customToggleIcon = BitIconInfo.From(ToggleIcon, ToggleIconName);
                         var toggleLabel = ToggleAriaLabel ?? (isToggled ? DefaultExpandAriaLabel : DefaultCollapseAriaLabel);
 
@@ -128,7 +129,7 @@
                                    Class="@($"bit-npn-tbn {Classes?.ToggleButton}".Trim())"
                                    aria-controls="@_Id"
                                    aria-expanded="@(isToggled ? "false" : "true")"
-                                   Classes="@(customToggleIcon is null ? new() { Icon = "bit-icon-ex bit-icon-ex--ColumnRightTwoThirds" } : null)" />
+                                   Classes="@(customToggleIcon is null ? new() { Icon = "bit-npn-tic bit-icon-ex bit-icon-ex--ColumnRightTwoThirds" } : null)" />
                     }
 
                     @if (ShowCloseButton)

@@ -220,6 +220,17 @@ public partial class BitNavPanelStylesheetTests
         StringAssert.Contains(drawer, ".bit-npn-cbw {\n        display: contents;");
     }
 
+    [TestMethod]
+    public void BitNavPanelShouldMirrorTheDefaultToggleGlyphToTheSideThePanelIsDockedTo()
+    {
+        var stylesheet = ReadStylesheet();
+
+        // The glyph draws the panel on its left, which is the Start of a left-to-right layout and the End of a
+        // right-to-left one; the other two are docked to the right.
+        StringAssert.Contains(stylesheet, "\n.bit-npn:is(.bit-rtl, :dir(rtl)) .bit-npn-tic,\n.bit-npn-end .bit-npn-tic {\n    transform: scaleX(-1);\n}");
+        StringAssert.Contains(stylesheet, "\n.bit-npn-end:is(.bit-rtl, :dir(rtl)) .bit-npn-tic {\n    transform: none;\n}");
+    }
+
     private static string[] DocumentedVariables(string stylesheet)
     {
         return DocumentedVariable().Matches(stylesheet).Select(m => m.Groups[1].Value).Distinct().ToArray();

@@ -282,5 +282,16 @@ public class BitNavStylesheetTests
         Assert.IsTrue(borderRules.All(rule => rule.Ancestors == forcedColors), "A border rule of the forced-colors block is nested in another rule.");
     }
 
+    [TestMethod]
+    public void BitNavShouldDrawTheFocusRingOfARowOverTheRowsAroundIt()
+    {
+        // The ring is a shadow around the row, and the fill of the selected row below is painted after it: without a
+        // place of its own in the stack, the focused item (or group header) loses the foot of its ring.
+        var focused = SourceFiles.GetScssBlock(SourceFiles.GetScssBlock(ReadStylesheet(), "\n.bit-nav-gcb,\n.bit-nav-ict {"), "&:focus-visible {");
+
+        StringAssert.Contains(focused, "z-index: 1;");
+        StringAssert.Contains(focused, "position: relative;");
+    }
+
     private static string ReadStylesheet() => SourceFiles.ReadStylesheet("Bit.BlazorUI", "Components", "Navs", "Nav", "BitNav.scss");
 }
