@@ -938,7 +938,19 @@ public partial class BitSnackBarDemo : IDisposable
         {
             Name = "--bit-SnackBar-offset",
             DefaultValue = "8px",
-            Description = "Distance of the stack from the edges of the screen, on top of a phone's safe-area inset. The Offset parameter wins over it.",
+            Description = "Distance of the stack from the edges of the screen, on top of a phone's safe-area inset. Shared by the two axes: --bit-SnackBar-offset-block and --bit-SnackBar-offset-inline are read ahead of it. The Offset parameter wins over it.",
+        },
+        new()
+        {
+            Name = "--bit-SnackBar-offset-block",
+            DefaultValue = "--bit-SnackBar-offset",
+            Description = "Distance of the stack from the top and bottom edges of the screen alone, to clear an app bar without also moving the stack in from the sides. The Offset parameter wins over it.",
+        },
+        new()
+        {
+            Name = "--bit-SnackBar-offset-inline",
+            DefaultValue = "--bit-SnackBar-offset",
+            Description = "Distance of the stack from the left and right edges of the screen alone. The Offset parameter wins over it.",
         },
         new()
         {
