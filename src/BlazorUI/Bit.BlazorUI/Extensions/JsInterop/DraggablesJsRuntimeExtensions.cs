@@ -19,8 +19,8 @@ internal static class DraggablesJsRuntimeExtensions
         return jsRuntime.InvokeVoid("BitBlazorUI.Draggables.reset", id);
     }
 
-    internal static ValueTask BitDraggablesDisable(this IJSRuntime jsRuntime, string id, bool keepsMove = false)
+    internal static ValueTask BitDraggablesDisable(this IJSRuntime jsRuntime, string id, bool keepsMove = false, ElementReference? element = null)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Draggables.disable", id, keepsMove);
+        return jsRuntime.InvokeVoid("BitBlazorUI.Draggables.disable", id, keepsMove, element);
     }
 }

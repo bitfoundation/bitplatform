@@ -7,6 +7,9 @@
         // The inline properties a move writes, and so the ones it has to give back.
         private static readonly PROPERTIES = ['left', 'top', 'right', 'bottom', 'transform'];
 
+        // Written beside them, for isHeld to tell the move's values from the app's, which may be the very same ones.
+        private static readonly HELD = '--bit-drg-held';
+
         // dotnetObj is still taken, for the callers that hand one over, but a drag no longer calls back through it: the
         // drag is followed and its click swallowed here (see handlePointerMove).
         public static enable(
@@ -22,31 +25,9 @@
             if (known?.element === element && known.listeners) return;
 
             const ac = new AbortController();
-            let drag: Drag;
-
-            if (known?.element === element) {
-                // Made draggable again, where the last move left it.
-                drag = known;
-                drag.listeners = ac;
-            } else {
-                drag = { element, listeners: ac, origin: null, move: null };
-                Draggables._drags.set(id, drag);
-
-                // The component renders another element by now (a button given an Href is a link), which takes over from
-                // the one it replaces, its move included. A move of an element that was no longer draggable was lost
-                // with it: it would only show up here, long after, as a jump.
-                if (known) {
-                    const position = known.listeners ? known.move?.position : undefined;
-
-                    known.listeners?.abort();
-                    known.move?.watch.abort();
-
-                    if (position) {
-                        Draggables.takeOver(drag).position = position;
-                        Draggables.restore(drag);
-                    }
-                }
-            }
+            // One that is known already is made draggable again, where the last move left it.
+            const drag = known?.element === element ? known : Draggables.replace(id, element);
+            drag.listeners = ac;
 
             let sx = 0;
             let sy = 0;
@@ -214,6 +195,8 @@
         // anchor it. It is what a component calls when the anchor itself changes: the inline left/top outrank
         // every rule that positions the element, so without this they would silently win for good.
         // An element that was not moved has nothing of a move to drop, and its inline style is the app's alone.
+        // A drag under way is let go of too, and does nothing more until the next press: it goes by where the element was
+        // in the box it had, and would write the dropped position again with the pointer's next move.
         public static reset(id: string) {
             const drag = Draggables._drags.get(id);
             if (!drag?.move) return;
@@ -222,6 +205,7 @@
 
             watch.abort();
             drag.move = null;
+            drag.origin = null;
 
             if (!drag.listeners) Draggables._drags.delete(id);
 
@@ -229,6 +213,8 @@
             if (!Draggables.isHeld(drag)) return;
 
             const style = drag.element.style;
+
+            style.removeProperty(Draggables.HELD);
 
             for (const [name, value, priority] of own) {
                 // A transform other than the move's own was set since, by a script of the app, and is left to it.
@@ -239,9 +225,10 @@
         }
 
         // Lets go of the pointer and the keys. With keepsMove the component lives on, not draggable but where it was
-        // moved to: the move holds until the anchor changes (reset), through every render in between. Without it the
-        // component is gone, and all that was kept for it goes with it.
-        public static disable(id: string, keepsMove?: boolean) {
+        // moved to: the move holds until the anchor changes (reset), through every render in between, one that replaces the
+        // element included, which is why it is handed the element. Without it the component is gone, and all that was kept
+        // for it goes with it.
+        public static disable(id: string, keepsMove?: boolean, element?: HTMLElement | null) {
             const drag = Draggables._drags.get(id);
             if (!drag) return;
 
@@ -249,10 +236,32 @@
             drag.listeners = null;
             drag.origin = null;
 
-            if (keepsMove && drag.move) return;
+            if (keepsMove && drag.move) {
+                if (element && element !== drag.element) Draggables.replace(id, element);
+                return;
+            }
 
             drag.move?.watch.abort();
             Draggables._drags.delete(id);
+        }
+
+        // Starts an entry for the element a component renders by now. One it rendered before (a button given an Href is a
+        // link) is let go of, and its move is taken over.
+        private static replace(id: string, element: HTMLElement): Drag {
+            const known = Draggables._drags.get(id);
+            const drag: Drag = { element, listeners: null, origin: null, move: null };
+
+            Draggables._drags.set(id, drag);
+
+            known?.listeners?.abort();
+            known?.move?.watch.abort();
+
+            if (known?.move?.position) {
+                Draggables.takeOver(drag).position = known.move.position;
+                Draggables.restore(drag);
+            }
+
+            return drag;
         }
 
         // Both the pointer and the keys move the element by a delta, and both read where it is now the same way: off the
@@ -366,6 +375,7 @@
             style.right = 'unset';
             style.bottom = 'unset';
             if (!style.transform) style.transform = 'none';
+            style.setProperty(Draggables.HELD, '1');
 
             // These writes are no change to answer: left in the queue, they would call restore again without end.
             drag.move?.observer.takeRecords();
@@ -400,10 +410,11 @@
             return drag.move = { position: null, own: Draggables.readOwn(element), observer, watch };
         }
 
-        // Whether the inline style is still the one a move wrote. Only a move lets go of an edge by unsetting it, and
-        // only a render that sets the whole attribute again takes that back.
+        // Whether the inline style is still the one a move wrote, told by the mark it leaves there: a render sets the whole
+        // attribute again, and the mark is gone with the rest. The position's own values would not tell, since the app may
+        // write any of them itself.
         private static isHeld(drag: Drag) {
-            return drag.element.style.right === 'unset';
+            return drag.element.style.getPropertyValue(Draggables.HELD) !== '';
         }
 
         private static readOwn(element: HTMLElement) {

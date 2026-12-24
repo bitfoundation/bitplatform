@@ -576,6 +576,34 @@ public class BitButtonFloatE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task Draggable_GivenAnHrefWhileTurnedOff_KeepsTheMoveUntilTheAnchorChanges()
+    {
+        await OpenAsync("/e2e/button/float");
+
+        var before = await FloatBtn.BoxAsync();
+        await DragAsync(FloatBtn, -120, -90);
+
+        await Page.Locator("#btn-toggle-draggable").ClickAsync();
+        await PingAsync();
+        await Page.Locator("#btn-toggle-href").ClickAsync();
+        await Expect(Page.Locator("a#float-btn")).ToBeVisibleAsync();
+        await Expect(FloatBtn).ToHaveAttributeAsync("style", Moved);
+        await NextFramesAsync();
+        await ExpectAtAsync(FloatBtn, before.X - 120, before.Y - 90, "taken over by the link of a locked button");
+
+        await Page.Locator("#btn-toggle-draggable").ClickAsync();
+        await PingAsync();
+        await FloatBtn.FocusAsync();
+        await Page.Keyboard.PressAsync("ArrowLeft");
+        await ExpectAtAsync(FloatBtn, before.X - 128, before.Y - 90, "moved on from there once it is draggable again");
+
+        await Page.Locator("#float-position").SelectOptionAsync("TopLeft");
+        await Expect(FloatBtn).Not.ToHaveAttributeAsync("style", Moved);
+        await NextFramesAsync();
+        await ExpectAtAsync(FloatBtn, 16, 16, "at the new anchor");
+    }
+
+    [TestMethod]
     public async Task Draggable_AcrossAnIframe_IsCarriedAllTheWayAndLetGoOf()
     {
         await OpenAsync("/e2e/button/float");
@@ -632,6 +660,73 @@ public class BitButtonFloatE2ETests : E2ETestBase
         await Page.Locator("#btn-toggle-float").ClickAsync();
         await Expect(FloatBtn).Not.ToHaveClassAsync(HasClass("bit-btn-ffx"));
         await Expect(FloatBtn).Not.ToHaveAttributeAsync("style", Moved);
+    }
+
+    [TestMethod]
+    public async Task Draggable_InAnotherBoxMidDrag_LetsGoOfTheDrag()
+    {
+        await OpenAsync("/e2e/button/float");
+
+        // It sits in the very corner the other one is about to be pinned to, over it.
+        await Page.Locator("#btn-remove-float").ClickAsync();
+        await Expect(FloatBtn).ToHaveCountAsync(0);
+
+        var button = Page.Locator("#float-abs-btn");
+        var box = await button.BoxAsync();
+        var x = (float)(box.X + box.Width / 2);
+        var y = (float)(box.Y + box.Height / 2);
+
+        await Page.Mouse.MoveAsync(x, y);
+        await Page.Mouse.DownAsync();
+        await Page.Mouse.MoveAsync(x - 60, y - 45, new() { Steps = 6 });
+        await Expect(button).ToHaveAttributeAsync("style", Moved);
+
+        // The mouse is on the button, so the box is changed by a script's click.
+        await Page.EvaluateAsync("() => document.querySelector('#btn-abs-box').click()");
+        await Expect(button).ToHaveClassAsync(HasClass("bit-btn-ffx"));
+        await Expect(button).Not.ToHaveAttributeAsync("style", Moved);
+
+        await Page.Mouse.MoveAsync(x - 120, y - 90, new() { Steps = 6 });
+        await Page.Mouse.UpAsync();
+        await NextFramesAsync();
+        await Expect(button).Not.ToHaveAttributeAsync("style", Moved);
+        box = await button.BoxAsync();
+        ButtonsE2EHelpers.AreClose(await ViewportWidth() - 10, box.X + box.Width, Tolerance, "at the viewport's right");
+        ButtonsE2EHelpers.AreClose(await ViewportHeight() - 10, box.Y + box.Height, Tolerance, "at the viewport's bottom");
+        await Expect(Page.Locator("#float-abs-clicks")).ToHaveTextAsync("0");
+
+        await DragAsync(button, -120, -90);
+        await ExpectAtAsync(button, box.X - 120, box.Y - 90, "the next drag moves it again");
+    }
+
+    // The app's new style lets go of the very edges a move does, which is no sign of it being the move's own.
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task Draggable_AfterAMove_GivenCoordinatesByTheApp_GoesToThemOnceTheMoveIsDropped(bool locked)
+    {
+        await OpenAsync("/e2e/button/float");
+
+        var before = await FloatBtn.BoxAsync();
+        await DragAsync(FloatBtn, -120, -90);
+
+        if (locked)
+        {
+            await Page.Locator("#btn-toggle-draggable").ClickAsync();
+            await PingAsync();
+        }
+
+        await Page.Locator("#float-style").FillAsync("left: 100px; top: 80px; right: unset; bottom: unset");
+        await Page.Locator("#float-style").BlurAsync();
+        await PingAsync();
+        await ExpectAtAsync(FloatBtn, before.X - 120, before.Y - 90, "the move holds over the new style");
+
+        // The same anchor by another name.
+        await Page.Locator("#float-position").SelectOptionAsync("BottomEnd");
+        await Expect(FloatBtn).ToHaveClassAsync(HasClass("bit-btn-ben"));
+        await PingAsync();
+        await NextFramesAsync();
+        await ExpectAtAsync(FloatBtn, 100, 80, "where the app's latest style puts it");
     }
 
     [TestMethod]

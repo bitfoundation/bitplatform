@@ -2318,6 +2318,28 @@ public class BitButtonTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitButtonShouldHandTheDragScriptTheElementAnHrefReplacesItsOwnWithWhileNotDraggable()
+    {
+        var com = RenderComponent<BitButton>(parameters =>
+        {
+            parameters.Add(p => p.Float, true);
+            parameters.Add(p => p.Draggable, true);
+        });
+
+        com.Render(parameters => parameters.Add(p => p.Draggable, false));
+        com.Render(parameters => parameters.Add(p => p.Href, "https://bitplatform.dev"));
+
+        // A render that changes neither has nothing to tell the script.
+        com.Render(parameters => parameters.Add(p => p.Title, "A link"));
+
+        Assert.AreEqual((1, 2, 0), DragCalls());
+
+        var disable = Context.JSInterop.Invocations.Last(i => i.Identifier == "BitBlazorUI.Draggables.disable");
+        Assert.IsTrue((bool)disable.Arguments[1]!);
+        Assert.AreEqual(com.Instance.RootElement.Id, ((ElementReference)disable.Arguments[2]!).Id);
+    }
+
+    [TestMethod]
     public async Task BitButtonShouldTearDownTheDragScriptWhenItIsDisposed()
     {
         var com = RenderComponent<BitButton>(parameters =>

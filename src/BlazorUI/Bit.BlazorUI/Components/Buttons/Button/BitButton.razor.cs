@@ -813,7 +813,7 @@ public partial class BitButton : BitComponentBase
         // together. The result is compared against what the script was last told, rather than re-sent on
         // every render: a button that is not draggable has nothing to tell the script.
         // The element is compared too: a button given an Href renders a link instead, which the script has never
-        // seen, and it hands the move over to it.
+        // seen, and it hands the move over to it - the one a button that is not draggable any more still keeps included.
         // A drag pins the button by an inline left/top of its own, which outranks every rule the anchor
         // classes bring. Setting the anchor again is the app asking for that position back, so what the
         // drag wrote is dropped - otherwise both parameters would silently do nothing after the first move.
@@ -828,6 +828,7 @@ public partial class BitButton : BitComponentBase
 
         var draggable = Draggable && floatsInContainer.HasValue;
         var toggled = draggable != _draggableEnabled;
+        var replaced = _draggableElementId is not null && _draggableElementId != RootElement.Id;
 
         _draggableEnabled = draggable;
 
@@ -836,16 +837,20 @@ public partial class BitButton : BitComponentBase
         // since the Id is a parameter that may change while the button is being dragged.
         var toggle = Task.CompletedTask;
 
-        if (draggable && (toggled || _draggableElementId != RootElement.Id))
+        if (toggled || replaced)
         {
             _draggableElementId = RootElement.Id;
-            _dotnetObj ??= DotNetObjectReference.Create(this);
 
-            toggle = _js.BitDraggablesEnable(UniqueId, _dotnetObj, RootElement).AsTask();
-        }
-        else if (toggled)
-        {
-            toggle = _js.BitDraggablesDisable(UniqueId, keepsMove: true).AsTask();
+            if (draggable)
+            {
+                _dotnetObj ??= DotNetObjectReference.Create(this);
+
+                toggle = _js.BitDraggablesEnable(UniqueId, _dotnetObj, RootElement).AsTask();
+            }
+            else
+            {
+                toggle = _js.BitDraggablesDisable(UniqueId, keepsMove: true, RootElement).AsTask();
+            }
         }
 
         var reset = resetsMove ? _js.BitDraggablesReset(UniqueId).AsTask() : Task.CompletedTask;
