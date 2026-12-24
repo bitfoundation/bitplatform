@@ -16,55 +16,57 @@
          aria-describedby="@_RootDescribedBy"
          data-bit-esc="@_EscapeClaim">
         <div style="@Styles?.RootContainer" class="bit-msg-rct @Classes?.RootContainer">
-            <div style="@Styles?.Container" class="bit-msg-con @Classes?.Container">
-                @if (HideIcon is false)
-                {
-                    <div style="@Styles?.IconContainer" class="bit-msg-ict @Classes?.IconContainer" aria-hidden="true">
-                        @if (IconTemplate is not null)
-                        {
-                            @IconTemplate
-                        }
-                        else
-                        {
-                            <i style="@Styles?.Icon" class="bit-msg-ico @GetIconCss() @Classes?.Icon" />
-                        }
-                    </div>
-                }
-
-                <div style="@Styles?.ContentContainer"
-                     class="bit-msg-cnc@(_IsExpanded ? " bit-msg-cnx": "") @Classes?.ContentContainer"
-                     id="@($"{_Id}-cnt")"
-                     role="@GetTextRole()"
-                     aria-live="@GetPoliteness()">
-                    <div style="@Styles?.ContentWrapper" class="bit-msg-cnw@(_IsTitleInline ? " bit-msg-cwi" : "") @Classes?.ContentWrapper">
-                        @* A live region announces what changes inside it, so a delayed announcement leaves it empty
-                           for one render and hands it the text on the next one, once it is already on the page. *@
-                        @if (_IsAnnounced)
-                        {
-                            if (IconAriaLabel.HasValue())
+            <div class="bit-msg-bdy@(_IsMultiline ? " bit-msg-mbd" : "")">
+                <div style="@Styles?.Container" class="bit-msg-con @Classes?.Container">
+                    @if (HideIcon is false)
+                    {
+                        <div style="@Styles?.IconContainer" class="bit-msg-ict @Classes?.IconContainer" aria-hidden="true">
+                            @if (IconTemplate is not null)
                             {
-                                @* The icon is decorative markup, so what it stands for is said here instead - inside the
-                                   announced region and ahead of everything else in it, but out of sight and out of flow. *@
-                                <span style="@Styles?.IconLabel" class="bit-msg-ilb @Classes?.IconLabel">@IconAriaLabel</span>
+                                @IconTemplate
                             }
-
-                            if (_HasTitle)
+                            else
                             {
-                                @_renderTitle
+                                <i style="@Styles?.Icon" class="bit-msg-ico @GetIconCss() @Classes?.Icon" />
                             }
+                        </div>
+                    }
 
-                            <div style="@Styles?.Content" class="@_ContentClass @Classes?.Content">
-                                @(Content ?? ChildContent)
-                            </div>
-                        }
+                    <div style="@Styles?.ContentContainer"
+                         class="bit-msg-cnc@(_IsExpanded ? " bit-msg-cnx": "") @Classes?.ContentContainer"
+                         id="@($"{_Id}-cnt")"
+                         role="@GetTextRole()"
+                         aria-live="@GetPoliteness()">
+                        <div style="@Styles?.ContentWrapper" class="bit-msg-cnw@(_IsTitleInline ? " bit-msg-cwi" : "") @Classes?.ContentWrapper">
+                            @* A live region announces what changes inside it, so a delayed announcement leaves it empty
+                               for one render and hands it the text on the next one, once it is already on the page. *@
+                            @if (_IsAnnounced)
+                            {
+                                if (IconAriaLabel.HasValue())
+                                {
+                                    @* The icon is decorative markup, so what it stands for is said here instead - inside the
+                                       announced region and ahead of everything else in it, but out of sight and out of flow. *@
+                                    <span style="@Styles?.IconLabel" class="bit-msg-ilb @Classes?.IconLabel">@IconAriaLabel</span>
+                                }
+
+                                if (_HasTitle)
+                                {
+                                    @_renderTitle
+                                }
+
+                                <div style="@Styles?.Content" class="@_ContentClass @Classes?.Content">
+                                    @(Content ?? ChildContent)
+                                </div>
+                            }
+                        </div>
                     </div>
                 </div>
-            </div>
 
-            @if (Actions is not null && _IsMultiline is false)
-            {
-                <div style="@Styles?.Actions" class="bit-msg-act @Classes?.Actions">@Actions</div>
-            }
+                @if (Actions is not null)
+                {
+                    <div style="@Styles?.Actions" class="bit-msg-act@(_IsMultiline ? " bit-msg-mac" : "") @Classes?.Actions">@Actions</div>
+                }
+            </div>
 
             @if (_HasExpander)
             {
@@ -112,11 +114,6 @@
                 </button>
             }
         </div>
-
-        @if (Actions is not null && _IsMultiline)
-        {
-            <div style="@Styles?.Actions" class="bit-msg-act bit-msg-mac @Classes?.Actions">@Actions</div>
-        }
 
         @if (_ShowsAutoDismissProgress)
         {

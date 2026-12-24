@@ -157,20 +157,23 @@ public class BitMessageE2ETests : E2ETestBase
         await OpenAsync("/e2e/message");
 
         await Expect(Part("ml-auto", "bit-msg-cnt")).Not.ToHaveClassAsync(HasClass("bit-msg-mcn"));
-        await Expect(Page.Locator("#ml-auto-actions > .bit-msg-rct > .bit-msg-act")).ToHaveCountAsync(1);
+        await Expect(Part("ml-auto-actions", "bit-msg-act")).Not.ToHaveClassAsync(HasClass("bit-msg-mac"));
 
         await Page.ClickAsync("#btn-auto-narrow");
         await Expect(Part("ml-auto", "bit-msg-cnt")).ToHaveClassAsync(HasClass("bit-msg-mcn"));
         Assert.AreEqual("normal", await ComputedStyleAsync("#ml-auto .bit-msg-cnt", "white-space"));
         Assert.IsFalse(await Part("ml-auto", "bit-msg-cnt").EvaluateAsync<bool>("el => el.scrollWidth > el.clientWidth + 1"), "Nothing is cut off once it wraps.");
 
-        // The actions get a row of their own once the line runs out of room.
-        await Expect(Page.Locator("#ml-auto-actions > .bit-msg-act.bit-msg-mac")).ToHaveCountAsync(1);
+        // The actions move below the text once the line runs out of room.
+        await Expect(Part("ml-auto-actions", "bit-msg-act")).ToHaveClassAsync(HasClass("bit-msg-mac"));
+        var text = await Page.BoxAsync("#ml-auto-actions .bit-msg-cnc");
+        var action = await Page.BoxAsync("#auto-restore");
+        Assert.IsTrue(action.Top >= text.Bottom - 1, "The actions sit below the text that left them no room.");
         await Page.ClickAsync("#auto-restore");
 
         await Page.ClickAsync("#btn-auto-wide");
         await Expect(Part("ml-auto", "bit-msg-cnt")).Not.ToHaveClassAsync(HasClass("bit-msg-mcn"));
-        await Expect(Page.Locator("#ml-auto-actions > .bit-msg-rct > .bit-msg-act")).ToHaveCountAsync(1);
+        await Expect(Part("ml-auto-actions", "bit-msg-act")).Not.ToHaveClassAsync(HasClass("bit-msg-mac"));
     }
 
     [TestMethod]
@@ -281,6 +284,29 @@ public class BitMessageE2ETests : E2ETestBase
         var heading = Page.Locator("#ttl-h3 h3.bit-msg-ttl");
         await Expect(heading).ToHaveTextAsync("A heading title");
         Assert.AreEqual(await ComputedStyleAsync("#ttl-h3 .bit-msg-cnt", "font-size"), await ComputedStyleAsync("#ttl-h3 h3", "font-size"), "A heading title keeps the message's type.");
+    }
+
+    [TestMethod]
+    public async Task Title_OnASingleLine_TakesTheRoomTheContentLeaves_AndSharesItOnlyWhereBothAreTooLong()
+    {
+        await OpenAsync("/e2e/message");
+
+        // The room beside a short content is the title's, however much of the line that is.
+        Assert.IsFalse(await IsCutAsync("ttl-long", "bit-msg-ttl"), "A long title is read whole beside a short content.");
+        Assert.IsFalse(await IsCutAsync("ttl-long", "bit-msg-cnt"), "And so is the content.");
+        var line = await Page.BoxAsync("#ttl-long .bit-msg-cnw");
+        var title = await Page.BoxAsync("#ttl-long .bit-msg-ttl");
+        Assert.IsTrue(title.Width > line.Width * 0.6, "The title takes more than the 60% it is given where both are too long.");
+
+        Assert.IsFalse(await IsCutAsync("ttl-short", "bit-msg-ttl"), "A short title is read whole however long the content is.");
+        Assert.IsTrue(await IsCutAsync("ttl-short", "bit-msg-cnt"), "The content is the one that ellipsizes.");
+
+        Assert.IsTrue(await IsCutAsync("ttl-both", "bit-msg-ttl") && await IsCutAsync("ttl-both", "bit-msg-cnt"), "Both ellipsize where neither fits.");
+        var bothLine = await Page.BoxAsync("#ttl-both .bit-msg-cnw");
+        var bothTitle = await Page.BoxAsync("#ttl-both .bit-msg-ttl");
+        Assert.AreEqual(0.6, bothTitle.Width / bothLine.Width, 0.03);
+
+        async Task<bool> IsCutAsync(string id, string part) => await Part(id, part).EvaluateAsync<bool>("el => el.scrollWidth > el.clientWidth + 1");
     }
 
     [TestMethod]
@@ -596,24 +622,51 @@ public class BitMessageE2ETests : E2ETestBase
     }
 
     [TestMethod]
-    public async Task Actions_ShareTheLineOnASingleLine_AndGetARowOfTheirOwnOnMultiline()
+    public async Task Actions_ShareTheLineOnASingleLine_AndWrapBelowALongTextOnMultiline()
     {
         await OpenAsync("/e2e/message");
 
-        await Expect(Page.Locator("#act-single > .bit-msg-rct > .bit-msg-act")).ToHaveCountAsync(1);
+        await Expect(Part("act-single", "bit-msg-act")).Not.ToHaveClassAsync(HasClass("bit-msg-mac"));
         var single = await Page.BoxAsync("#act-single .bit-msg-cnc");
         var singleAction = await Page.BoxAsync("#act-restore");
         Assert.IsTrue(singleAction.Left >= single.Right - 1, "The action follows the content on its line.");
         Assert.IsTrue(singleAction.Top < single.Bottom && singleAction.Bottom > single.Top, "On the same line.");
 
-        await Expect(Page.Locator("#act-multi > .bit-msg-act.bit-msg-mac")).ToHaveCountAsync(1);
+        await Expect(Part("act-multi", "bit-msg-act")).ToHaveClassAsync(HasClass("bit-msg-mac"));
         var multi = await Page.BoxAsync("#act-multi .bit-msg-cnc");
         var multiAction = await Page.BoxAsync("#act-retry");
-        Assert.IsTrue(multiAction.Top >= multi.Bottom - 1, "On a multiline message the actions sit below the content.");
+        Assert.IsTrue(multiAction.Top >= multi.Bottom - 1, "On a multiline message the actions sit below a content that wraps.");
 
         await Page.ClickAsync("#act-restore");
         await Page.ClickAsync("#act-retry");
         await Expect(Page.Locator("#action-clicks")).ToHaveTextAsync("2");
+    }
+
+    [TestMethod]
+    public async Task Actions_OnMultiline_StayBesideTheContentWhereBothFit_AndWrapOnlyWhereTheyDoNot()
+    {
+        await OpenAsync("/e2e/message");
+
+        var content = await Page.BoxAsync("#act-fit .bit-msg-cnc");
+        var action = await Page.BoxAsync("#act-open");
+        var dismiss = await Page.BoxAsync("#act-fit .bit-msg-dmb");
+        Assert.IsTrue(action.Top < content.Bottom && action.Left >= content.Right - 1, "The action sits beside a content that leaves it the room.");
+        Assert.IsTrue(action.Right <= dismiss.Left && dismiss.Left - action.Right < 20, "At the end of the row, ahead of the dismiss button.");
+
+        // Beside the content the action takes no row of its own, so the message is as tall as its title and its text.
+        var message = await Page.BoxAsync("#act-fit");
+        Assert.AreEqual(content.Height, message.Height, 3);
+
+        var rtlContent = await Page.BoxAsync("#act-fit-rtl .bit-msg-cnc");
+        var rtlAction = await Page.BoxAsync("#act-open-rtl");
+        Assert.IsTrue(rtlAction.Top < rtlContent.Bottom && rtlAction.Right <= rtlContent.Left + 1, "Right to left, it sits on the other side.");
+
+        await Page.ClickAsync("#btn-act-narrow");
+        await Expect(Page.Locator("#act-fit-box")).ToHaveCSSAsync("width", "260px");
+        content = await Page.BoxAsync("#act-fit .bit-msg-cnc");
+        action = await Page.BoxAsync("#act-open");
+        Assert.IsTrue(action.Top >= content.Bottom - 1, "The action wraps below the content once the two do not fit on a line.");
+        Assert.IsTrue(content.Top <= (await Page.BoxAsync("#act-fit .bit-msg-ict")).Bottom, "The content stays beside its icon.");
     }
 
     [TestMethod]

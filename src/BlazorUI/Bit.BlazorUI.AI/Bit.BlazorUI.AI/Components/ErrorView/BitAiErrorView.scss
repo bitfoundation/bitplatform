@@ -40,6 +40,12 @@
     }
 }
 
+// The message keeps its actions beside its text where they fit. Here they always take a row of their own, so the detail
+// is disclosed across the whole width and the button that discloses it does not move away as it is pressed.
+.bit-aierv .bit-msg-mac {
+    flex-basis: 100%;
+}
+
 // The message lays its actions out in a row, at its end, but leaves the room between them to what it is given. The row
 // takes the whole width, so the detail disclosed under its buttons does too, and the buttons stay at the end.
 .bit-aierv-act {

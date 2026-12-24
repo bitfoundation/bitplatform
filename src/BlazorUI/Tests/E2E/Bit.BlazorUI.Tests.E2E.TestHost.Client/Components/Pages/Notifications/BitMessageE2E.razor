@@ -69,6 +69,9 @@
             <Content>Everyone with access can see this version now.</Content>
         </BitMessage>
         <BitMessage Id="ttl-h3" Multiline TitleElement="h3" Title="A heading title">Rendered as an h3.</BitMessage>
+        <BitMessage Id="ttl-long" Title="Background jobs are not working properly">Since 12:06.</BitMessage>
+        <BitMessage Id="ttl-short" Title="Heads up">@LongText</BitMessage>
+        <BitMessage Id="ttl-both" Title="@LongText">@LongText</BitMessage>
     </div>
 </E2ESection>
 
@@ -166,6 +169,17 @@
         </BitMessage>
         <span id="action-clicks">@_actionClicks</span>
     </div>
+    <div class="msg-box" style="width: @(_actionsWidth)px;" id="act-fit-box">
+        <BitMessage Id="act-fit" Multiline Title="Background jobs not working properly" OnDismiss="() => { }">
+            <Content>Ongoing since 12:06.</Content>
+            <Actions><button id="act-open">Open</button></Actions>
+        </BitMessage>
+        <BitMessage Id="act-fit-rtl" Dir="BitDir.Rtl" Multiline Title="Background jobs not working properly" OnDismiss="() => { }">
+            <Content>Ongoing since 12:06.</Content>
+            <Actions><button id="act-open-rtl">Open</button></Actions>
+        </BitMessage>
+    </div>
+    <button id="btn-act-narrow" @onclick="() => _actionsWidth = 260">Narrow</button>
 </E2ESection>
 
 <E2ESection Id="icons" Title="Icons">
@@ -358,6 +372,7 @@
     private bool _adTimeDismissed;
 
     private int _actionClicks;
+    private int _actionsWidth = 1000;
     private bool _delayedDismissed = true;
     private bool _autoFocusDismissed = true;
     private BitMessage? _focusableMessage;

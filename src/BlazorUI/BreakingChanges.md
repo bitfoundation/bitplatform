@@ -416,6 +416,23 @@ To bring the old placement of a `BitCallout` back, set `CollisionPadding="0"` on
 still differs: the callout never comes closer than 3px to the right edge, so with a padding of zero it lies flat against
 the left edge and 3px from the right one, as it used to.
 
+### `BitMessage` keeps its actions beside a text that leaves them the room ([#15987](https://github.com/bitfoundation/bitplatform/issues/15987))
+
+The `Actions` of a `Multiline` message, and of an `AutoMultiline` one that wrapped, always took a row of their own. They
+now sit at the end of the row the text is on, and move below it only where the two do not fit side by side: a text too
+long for one line still has the actions below it. On a single-line message, a `Title` is no longer held to 60% of the
+line where the content leaves it more; only where both are too long do they split it 60 to 40.
+
+- To keep the actions of a multiline message on a row of their own, set `flex-basis: 100%` on them, through
+  `Styles="@(new() { Actions = "flex-basis: 100%;" })"` or a class in `Classes.Actions`.
+- The actions (`bit-msg-act`) and the content (`bit-msg-con`) are now the children of a new `bit-msg-bdy` element inside
+  `bit-msg-rct`, in either layout. A selector or a test locator that reached them as direct children
+  (`.bit-msg > .bit-msg-act`, `.bit-msg-rct > .bit-msg-con`) goes through it, or uses a descendant.
+- The focus reaches the actions of a multiline message before its expander and dismiss buttons, as on a single line,
+  rather than after them, and a row of actions below the text ends where the text does, ahead of those buttons.
+- The room below the actions of a multiline message follows its `Size`, as the text's does: 4px on a small one and 16px on
+  a large one, instead of 8px on every one.
+
 ## 11.2.0
 
 ### `BitParams` cascades the params objects of the packages through its scope ([#15895](https://github.com/bitfoundation/bitplatform/issues/15895))

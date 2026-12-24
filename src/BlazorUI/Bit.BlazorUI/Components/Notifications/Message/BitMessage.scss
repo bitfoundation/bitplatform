@@ -106,6 +106,28 @@ $msg-private-properties:
     align-items: start;
 }
 
+// What the message says and the actions that answer it, beside the expander and the dismiss button. On a single line it
+// draws no box of its own, so the two share the line of the row above with the buttons.
+.bit-msg-bdy {
+    display: contents;
+}
+
+// On a multiline message the two share a line for as long as both fit on it whole, and the actions wrap below the
+// content once they do not: each is measured by its text unwrapped, so a content that wraps keeps the whole width.
+.bit-msg-mbd {
+    min-width: 0;
+    display: flex;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+
+    > .bit-msg-con {
+        width: auto;
+        // Next to the actions the content takes all the room there is to spare: they grow by a share too small to see,
+        // which is only there to fill the row they have to themselves once they wrap.
+        flex: 9999 1 auto;
+    }
+}
+
 .bit-msg-con {
     width: 100%;
     display: flex;
@@ -160,18 +182,19 @@ $msg-private-properties:
     align-items: baseline;
     column-gap: spacing(0.5);
 
-    // The content takes the room the title leaves and is the one that ellipsizes, so a short title is read
-    // whole however long the content is. The title only gives way once it would take more than its share, so an
-    // over-long one ellipsizes too instead of pushing the content out of the message.
+    // The two split the line 60 to 40, but neither takes more than its own text needs and the other one gets what it
+    // leaves: a short title is read whole however long the content is, and a long one whole beside a short content.
+    // Only where both are too long for the line do both ellipsize, instead of one pushing the other out of the message.
     > .bit-msg-ttl {
+        flex: 6 1 0;
         min-width: 0;
-        max-width: 60%;
-        flex: 0 1 auto;
+        max-width: max-content;
     }
 
     > .bit-msg-cnt {
+        flex: 4 1 0;
         min-width: 0;
-        flex: 1 1 0;
+        max-width: max-content;
     }
 }
 
@@ -262,14 +285,17 @@ $msg-private-properties:
     max-height: var(--bit-msg-act-maxheight, #{$siz-ctrl-md});
 }
 
-// Once the actions have a row of their own they are no longer competing with the content for the line,
-// so the single-line cap is lifted and a set too wide for the row wraps instead of being clipped. The inset
-// is logical rather than physical: the row is justified to the end, so the wider side has to follow the
-// direction of the message instead of always sitting on the right.
+// The actions of a multiline message sit at the end of the content's last line, or on a row of their own below it where
+// they do not fit beside it (see .bit-msg-mbd). Either way they are free to make the message taller, so the single-line
+// cap is lifted and a set too wide for the row wraps instead of being clipped. They keep the inset of the content from
+// the bottom, so the two end together. The inline inset is logical rather than physical: the row is justified to the
+// end, so the wider side has to follow the direction of the message instead of always sitting on the right.
 .bit-msg-mac {
+    flex: 1 1 auto;
     flex-wrap: wrap;
     max-height: none;
-    margin-block: 0 spacing(1);
+    align-self: flex-end;
+    margin-block: 0 var(--bit-msg-margin, #{spacing(1)});
     margin-inline: spacing(1) spacing(1.5);
 }
 

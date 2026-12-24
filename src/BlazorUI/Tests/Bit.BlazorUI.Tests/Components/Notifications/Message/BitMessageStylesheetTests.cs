@@ -109,5 +109,34 @@ public class BitMessageStylesheetTests
         }
     }
 
+    [TestMethod]
+    public void BitMessageInlineTitleAndContentShouldGiveEachOtherTheRoomTheyLeave()
+    {
+        var inline = SourceFiles.GetScssBlock(ReadStylesheet(), "\n.bit-msg-cwi {");
+
+        // Each is held to its own text rather than to a share of the line, so the other one gets the rest; the shares
+        // only tell where both are too long. A percentage cut a title off beside a content that left it the room.
+        foreach (var (part, share) in new[] { ("> .bit-msg-ttl {", "flex: 6 1 0;"), ("> .bit-msg-cnt {", "flex: 4 1 0;") })
+        {
+            var declarations = SourceFiles.GetScssDeclarations(inline, part);
+            StringAssert.Contains(declarations, share);
+            StringAssert.Contains(declarations, "max-width: max-content;");
+        }
+    }
+
+    [TestMethod]
+    public void BitMessageMultilineBodyShouldWrapTheActionsOnlyWhereTheyDoNotFit()
+    {
+        var stylesheet = ReadStylesheet();
+        var body = SourceFiles.GetScssBlock(stylesheet, "\n.bit-msg-mbd {");
+
+        // The content asks for the width of its text, not for the whole line, or the actions would always wrap.
+        StringAssert.Contains(body, "flex-wrap: wrap;");
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(body, "> .bit-msg-con {"), "width: auto;");
+
+        // On a single line the body draws no box, so the content and the actions are laid out among the buttons.
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n.bit-msg-bdy {"), "display: contents;");
+    }
+
     private static string ReadStylesheet() => SourceFiles.ReadStylesheet("Bit.BlazorUI", "Components", "Notifications", "Message", "BitMessage.scss");
 }
