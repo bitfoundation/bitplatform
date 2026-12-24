@@ -310,8 +310,26 @@ roles look the same as before, and so do an icon with no `Color`, a Fill icon an
 A **background or border role** has no text color of its own, so its icon is drawn in the page's text color
 (`--bit-clr-fg-pri`) rather than in the background's or the border's. An app that used one to put a light icon on a dark
 surface (`Color="BitColor.PrimaryBackground"`) leaves `Color` unset and sets the color itself:
-`Style="--bit-Icon-color: var(--bit-clr-bg-pri)"`, or `--bit-ActionButton-icon-color` on an action button. The same
-brings the main color back where it is wanted: `--bit-Icon-color: var(--bit-clr-sec)`.
+`Style="--bit-Icon-color: var(--bit-clr-bg-pri)"`. The same brings the main color back where it is wanted:
+`--bit-Icon-color: var(--bit-clr-sec)`. A clickable icon derives its hover and press shades from that variable.
+
+A `BitActionButton` does not: `--bit-ActionButton-icon-color` is its icon at rest only, and with `Color` unset the rest
+falls back to the primary role. Set the states along with it, or the icon turns blue under the pointer:
+
+```razor
+<BitActionButton IconName="@BitIconName.Edit"
+                 Style="--bit-ActionButton-icon-color: var(--bit-clr-bg-pri);
+                        --bit-ActionButton-hover-color: var(--bit-clr-bg-pri);
+                        --bit-ActionButton-active-color: var(--bit-clr-bg-pri);" />
+```
+
+The hover and active variables color the label too. Where they matter, set `--bit-ActionButton-focus-color` for the
+focus ring and `--bit-ActionButton-disabled-color` for the disabled icon and label as well.
+
+The text color is picked for the page, so a **colored icon inside a filled control or on any other colored surface** can
+lose contrast: in the light theme, a Warning icon on a primary fill went from 2.4:1 to 1.04:1, and a Secondary one from
+1.9:1 to 1.25:1. That includes an Outline or a Text button, which is filled under the pointer. Leave `Color` unset there
+and let the icon follow the text around it, with `--bit-Icon-color: currentColor` on the icon or on any element around it.
 
 ## 11.2.0
 
