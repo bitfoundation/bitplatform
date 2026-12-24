@@ -880,6 +880,29 @@ public class BitCheckboxE2ETests : E2ETestBase
         await Expect(Span("a11y-value")).ToHaveTextAsync("False");
     }
 
+    // The ring of a card outlines the card, so the box inside it draws none, while a checkbox nested in one keeps its own.
+    [TestMethod]
+    public async Task Keyboard_TabDrawsTheRingOfACardAroundTheCardAlone()
+    {
+        await OpenAsync(Url);
+
+        await Page.Locator("#btn-before-card").FocusAsync();
+
+        foreach (var id in new[] { "cb-card-outline", "cb-card-fill", "cb-card-invalid", "cb-card-disabled", "cb-card-bare", "cb-card-host" })
+        {
+            await Page.Keyboard.PressAsync("Tab");
+
+            await Expect(Input(id).First).ToBeFocusedAsync();
+            await Expect(Page.Locator($"#{id} > .bit-chb-hit")).ToHaveCSSAsync("box-shadow", NotNone);
+            await Expect(Box(id).First).ToHaveCSSAsync("box-shadow", "none");
+        }
+
+        await Page.Keyboard.PressAsync("Tab");
+
+        await Expect(Input("cb-card-nested")).ToBeFocusedAsync();
+        await Expect(Box("cb-card-nested")).ToHaveCSSAsync("box-shadow", NotNone);
+    }
+
     [TestMethod]
     public async Task TabIndex_MinusOne_TakesTheCheckboxOutOfTheTabOrder()
     {

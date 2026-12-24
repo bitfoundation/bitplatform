@@ -53,7 +53,19 @@
 <div style="width: 480px; margin-top: 16px;">
     <BitStack Id="ems-stack">
         <BitEmptyState Id="ems-stacked" Title="Nothing here" />
+        <BitEmptyState Id="ems-margin" Title="Nothing here" Style="margin-inline: 20px;" />
     </BitStack>
+</div>
+
+<div style="width: 480px; margin-top: 16px;">
+    <BitStack Id="ems-row" Horizontal NoShrinkContent>
+        <div id="ems-row-side" style="width: 200px;">Beside it</div>
+        <BitEmptyState Id="ems-in-row" Title="Nothing here" />
+    </BitStack>
+</div>
+
+<div id="ems-middle" style="width: 480px; height: 300px; margin-top: 16px; display: flex; align-items: center; justify-content: center;">
+    <BitEmptyState Id="ems-in-middle" Title="Nothing here" />
 </div>
 
 <div style="position: fixed; right: 8px; top: 8px;">

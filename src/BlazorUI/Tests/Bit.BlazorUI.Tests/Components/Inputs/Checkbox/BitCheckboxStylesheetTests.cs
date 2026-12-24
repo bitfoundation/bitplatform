@@ -193,6 +193,17 @@ public class BitCheckboxStylesheetTests
         StringAssert.Contains(stylesheet, ".bit-chb-hit:active ~ .bit-chb-lbl .bit-chb-box");
     }
 
+    [TestMethod]
+    public void BitCheckboxCardShouldDrawNoRingAroundItsOwnBoxWhereverTheLabelPutsIt()
+    {
+        var stylesheet = ReadStylesheet();
+
+        // The box is a child of the label, or of the row it shares with a plain label. Child combinators reach both, and
+        // never the box of a checkbox nested in the card.
+        StringAssert.Contains(stylesheet, "> .bit-chb-inp:focus-visible ~ .bit-chb-lbl > .bit-chb-box,");
+        StringAssert.Contains(stylesheet, "> .bit-chb-inp:focus-visible ~ .bit-chb-lbl > .bit-chb-fln > .bit-chb-box {");
+    }
+
     // The own rule of a variant, not the card rule the Outline and Fill variants share.
     private static string VariantDeclarations(string stylesheet, string selector)
     {

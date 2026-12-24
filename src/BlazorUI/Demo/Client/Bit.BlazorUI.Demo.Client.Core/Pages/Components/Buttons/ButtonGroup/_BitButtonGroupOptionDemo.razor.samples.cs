@@ -239,7 +239,7 @@ private readonly string[] defaultKeys = [""bold""];
 private IEnumerable<string>? formatKeys = [""bold""];";
 
     private readonly string example11RazorCode = @"
-<BitButtonGroup FullWidth Variant=""BitVariant.Outline"" TItem=""BitButtonGroupOption"">
+<BitButtonGroup Variant=""BitVariant.Outline"" TItem=""BitButtonGroupOption"">
     <BitButtonGroupOption Text=""Day"" /><BitButtonGroupOption Text=""Week"" /><BitButtonGroupOption Text=""A whole month"" />
 </BitButtonGroup>
 

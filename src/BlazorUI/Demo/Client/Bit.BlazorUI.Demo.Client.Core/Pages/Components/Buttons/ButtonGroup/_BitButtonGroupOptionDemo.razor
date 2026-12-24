@@ -379,10 +379,10 @@
 
 <DemoExample Title="FullWidth" RazorCode="@example9RazorCode" Id="example9" PreventRenderForMcpClient>
     <div>
-        The <strong>FullWidth</strong> stretches the group to 100% of its container's width. The extra space is shared
-        by
-        the buttons in proportion to their content, so wider labels stay wider - pair it with
-        <BitLink Href="#example11"><strong>Justified</strong></BitLink> when every button should end up the same width.
+        The <strong>FullWidth</strong> stretches the group to 100% of its container's width, which the buttons share
+        equally. A button whose label needs more than its share takes the room it needs - pair it with
+        <BitLink Href="#example11"><strong>Justified</strong></BitLink> when every button should end up the same width
+        whatever its label.
     </div>
     <br /><br />
     <div class="example-content">
@@ -455,13 +455,14 @@
 
 <DemoExample Title="Justified" RazorCode="@example11RazorCode" Id="example11" PreventRenderForMcpClient>
     <div>
-        The Justified gives every button an equal width, so the buttons evenly fill the ButtonGroup.
-        Combined with FullWidth it turns the ButtonGroup into a segmented control.
+        The Justified gives every button an equal width, so the buttons evenly fill the ButtonGroup, and a label that
+        does not fit is cut short with an ellipsis. Combined with FullWidth it turns the ButtonGroup into a segmented
+        control.
     </div>
     <br /><br />
     <div class="example-content">
         <div>Default (buttons are sized by their content)</div>
-        <BitButtonGroup FullWidth Variant="BitVariant.Outline" TItem="BitButtonGroupOption">
+        <BitButtonGroup Variant="BitVariant.Outline" TItem="BitButtonGroupOption">
             <BitButtonGroupOption Text="Day" />
             <BitButtonGroupOption Text="Week" />
             <BitButtonGroupOption Text="A whole month" />

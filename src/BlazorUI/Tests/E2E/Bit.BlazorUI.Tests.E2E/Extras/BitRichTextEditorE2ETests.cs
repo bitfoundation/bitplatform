@@ -272,13 +272,14 @@ public class BitRichTextEditorE2ETests : E2ETestBase
                 const style = getComputedStyle(groups[i], '::before');
                 const group = rect(groups[i]), previous = rect(groups[i - 1]);
                 const start = group.start + parseFloat(style.insetInlineStart);
-                const end = start + parseFloat(style.borderInlineStartWidth);
+                const width = parseFloat(style.borderInlineStartWidth);
+                const end = start + width;
                 if (group.start < previous.end) {
                     wrapped++;
                     if (end > toolbar.start + 0.1) errors.push(i + ' starts a row with a divider');
                 } else {
                     divided++;
-                    if (start <= previous.end || end >= group.start) errors.push(i + ' is not divided from the group before it');
+                    if (!(width > 0 && start > previous.end && end < group.start)) errors.push(i + ' is not divided from the group before it');
                 }
             }
             if (!wrapped || !divided) errors.push('wrapped ' + wrapped + ', divided ' + divided);

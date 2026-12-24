@@ -78,7 +78,7 @@ public partial class BitButtonGroupDemo
             Name = "FullWidth",
             Type = "bool",
             DefaultValue = "false",
-            Description = "Expand the ButtonGroup width to 100% of the available width.",
+            Description = "Expand the ButtonGroup width to 100% of the available width, which its buttons share equally. A button whose text needs more than its share takes the room it needs, unless the group is Justified.",
         },
         new()
         {
@@ -115,7 +115,7 @@ public partial class BitButtonGroupDemo
             Name = "Justified",
             Type = "bool",
             DefaultValue = "false",
-            Description = "Gives every button an equal width so that the buttons evenly fill the width of the ButtonGroup.",
+            Description = "Gives every button an equal width so that the buttons evenly fill the width of the ButtonGroup, cutting a text that does not fit short with an ellipsis.",
         },
         new()
         {

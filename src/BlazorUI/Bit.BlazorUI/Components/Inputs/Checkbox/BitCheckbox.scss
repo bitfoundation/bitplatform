@@ -822,7 +822,8 @@ $chb-private-properties: clr, clr-hover, clr-txt, clr-txt-sec, clr-txt-hover, cl
 .bit-chb.bit-chb-otl,
 .bit-chb.bit-chb-fil {
     > .bit-chb-inp:focus-visible ~ .bit-chb-lbl,
-    > .bit-chb-inp:focus-visible ~ .bit-chb-lbl > .bit-chb-box {
+    > .bit-chb-inp:focus-visible ~ .bit-chb-lbl > .bit-chb-box,
+    > .bit-chb-inp:focus-visible ~ .bit-chb-lbl > .bit-chb-fln > .bit-chb-box {
         outline: none;
         box-shadow: none;
     }

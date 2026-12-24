@@ -68,6 +68,20 @@
     </div>
 </E2ESection>
 
+<E2ESection Id="card-ring" Title="The focus ring of a card">
+    <button id="btn-before-card">Before</button>
+    <BitCheckbox Id="cb-card-outline" Variant="BitVariant.Outline" Label="An outline card" />
+    <BitCheckbox Id="cb-card-fill" Variant="BitVariant.Fill" Label="A fill card" />
+    <BitCheckbox Id="cb-card-invalid" Variant="BitVariant.Outline" Invalid Label="An invalid card" />
+    <BitCheckbox Id="cb-card-disabled" Variant="BitVariant.Outline" Disabled AllowDisabledFocus Label="A disabled card" />
+    <BitCheckbox Id="cb-card-bare" Variant="BitVariant.Outline" AriaLabel="A card with no label" />
+    <BitCheckbox Id="cb-card-host" Variant="BitVariant.Outline" Label="A card with a checkbox in it">
+        <DescriptionTemplate>
+            <BitCheckbox Id="cb-card-nested" Label="Nested" />
+        </DescriptionTemplate>
+    </BitCheckbox>
+</E2ESection>
+
 <E2ESection Id="description" Title="Description">
     <BitCheckbox Id="cb-desc" Label="Auto renew" Description="The subscription is renewed one day before it expires." @bind-Value="_descValue" />
     <span id="desc-value">@_descValue</span>

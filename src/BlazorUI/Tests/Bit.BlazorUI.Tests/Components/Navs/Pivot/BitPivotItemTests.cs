@@ -114,10 +114,11 @@ public class BitPivotItemTests : BunitTestContext
     }
 
     [TestMethod,
-        DataRow("en-US"),
-        DataRow("de-DE"),
-        DataRow("fr-FR")]
-    public void BitPivotItemShouldWriteItsCountInTheCultureOfTheReader(string name)
+        DataRow("en-US", "12", "345"),
+        DataRow("de-DE", "12", "345"),
+        DataRow("fr-FR", "12", "345"),
+        DataRow("fa-IR", "\u06F1\u06F2", "\u06F3\u06F4\u06F5")]
+    public void BitPivotItemShouldWriteItsCountInTheCultureOfTheReader(string name, string thousands, string rest)
     {
         var culture = CultureInfo.CurrentCulture;
 
@@ -134,7 +135,7 @@ public class BitPivotItemTests : BunitTestContext
 
             component.InvokeAsync(() => component.Instance.OnSetOverflowItems(JsJson.Json<int[]>([1])));
 
-            var expected = $"(12{CultureInfo.CurrentCulture.NumberFormat.NumberGroupSeparator}345)";
+            var expected = $"({thousands}{CultureInfo.CurrentCulture.NumberFormat.NumberGroupSeparator}{rest})";
 
             Assert.AreEqual(expected, component.Find(".bit-pvti-cnr").TextContent);
             Assert.AreEqual(expected, component.Find(".bit-pvt-mni > span:last-child").TextContent);

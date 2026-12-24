@@ -344,7 +344,7 @@ private List<Operation> formatCustoms =
 ];";
 
     private readonly string example11RazorCode = @"
-<BitButtonGroup FullWidth Variant=""BitVariant.Outline"" Items=""justifiedCustoms"" NameSelectors=""nameSelector"" />
+<BitButtonGroup Variant=""BitVariant.Outline"" Items=""justifiedCustoms"" NameSelectors=""nameSelector"" />
 
 <BitButtonGroup FullWidth Justified Variant=""BitVariant.Outline"" Items=""justifiedCustoms"" NameSelectors=""nameSelector"" />";
     private readonly string example11CsharpCode = @"

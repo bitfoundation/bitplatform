@@ -15,13 +15,15 @@
 //   --bit-EmptyState-content-gap               room between two actions                                   (default: spacing(1))
 
 .bit-ems {
-    // The whole width of a flex container that does not stretch its items too, such as a BitStack, where an empty state
-    // as wide as its text would stand at the start of the page.
-    width: 100%;
     display: flex;
     min-width: 0;
+    // The whole width of a column that does not stretch its items too, such as a BitStack, where an empty state as wide
+    // as its text would stand at the start of the page. In a row this is the height instead, and the width stays that of
+    // the text; the parts then stand in the middle of that height, where a row that centers its items had them.
+    align-self: stretch;
     flex-direction: column;
     box-sizing: border-box;
+    justify-content: safe center;
     font-family: $tg-font-family;
     gap: var(--bit-EmptyState-gap, #{spacing(1)});
     align-items: var(--bit-EmptyState-align, center);

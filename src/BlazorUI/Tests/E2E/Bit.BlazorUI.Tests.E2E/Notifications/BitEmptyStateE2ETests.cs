@@ -54,6 +54,34 @@ public class BitEmptyStateE2ETests : E2ETestBase
 
         Near(stack.Width, root.Width, "the empty state is as wide as the stack");
         Near(stack.X + stack.Width / 2, title.X + title.Width / 2, "the middle of the title");
+
+        var margin = (await Page.Locator("#ems-margin").BoundingBoxAsync())!;
+        Near(stack.Width - 40, margin.Width, "the empty state with side margins leaves room for them");
+    }
+
+    [TestMethod]
+    public async Task AnEmptyStateInARow_IsAsWideAsItsText()
+    {
+        await OpenAsync(Route);
+
+        var row = (await Page.Locator("#ems-row").BoundingBoxAsync())!;
+        var side = (await Page.Locator("#ems-row-side").BoundingBoxAsync())!;
+        var root = (await Page.Locator("#ems-in-row").BoundingBoxAsync())!;
+
+        Near(200, side.Width, "what stands beside the empty state");
+        Assert.IsTrue(root.X + root.Width < row.X + row.Width, $"The empty state ({root.Width}px) stays inside its row.");
+    }
+
+    [TestMethod]
+    public async Task AnEmptyStateInARowThatCentersIt_StandsInTheMiddleOfIt()
+    {
+        await OpenAsync(Route);
+
+        var container = (await Page.Locator("#ems-middle").BoundingBoxAsync())!;
+        var title = (await Part("ems-in-middle", "ttl").BoundingBoxAsync())!;
+
+        Near(container.X + container.Width / 2, title.X + title.Width / 2, "the middle of the title across the row");
+        Near(container.Y + container.Height / 2, title.Y + title.Height / 2, "the middle of the title down the row");
     }
 
     [TestMethod]
