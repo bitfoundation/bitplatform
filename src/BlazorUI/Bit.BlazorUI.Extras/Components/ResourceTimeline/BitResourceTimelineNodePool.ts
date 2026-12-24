@@ -32,6 +32,8 @@
         __attrs?: { [key: string]: string | number };
         /** The text last written by setText. */
         __text?: string | null;
+        /** The title last given to a shortened resource name of the SVG renderer. */
+        __title?: string;
         /** The allocation id last written to the element's data-bar-id. */
         __barId?: string;
         /** The class last written to an HTML bar element. */
