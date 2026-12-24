@@ -166,7 +166,7 @@ public class BbScannerRemoteTests : BunitContext
         var scanner = Render<BbScanner>(parameters => parameters.Add(p => p.OnCameraChanged, c => cameras.Add(c)));
 
         WaitUntil(() => Assert.AreEqual(480, scanner.Instance.Camera?.Width));
-        Assert.AreEqual((480, 640), scanner.Instance.ProcessingSize);
+        WaitUntil(() => Assert.AreEqual((480, 640), scanner.Instance.ProcessingSize));
         WaitUntil(() => Assert.AreEqual((480, 640), _page.Configured));
         WaitUntil(() => Assert.AreEqual(640, cameras.Last().Height));
     }

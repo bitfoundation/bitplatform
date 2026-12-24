@@ -104,7 +104,7 @@ public class BbScannerNativeCameraTests : BunitContext
 
         WaitUntil(() => Assert.AreEqual(480, scanner.Instance.Camera!.Width));
         Assert.AreEqual(640, scanner.Instance.Camera!.Height);
-        Assert.AreEqual((480, 640), scanner.Instance.ProcessingSize);
+        WaitUntil(() => Assert.AreEqual((480, 640), scanner.Instance.ProcessingSize));
         WaitUntil(() => Assert.AreEqual(640, cameras.Last().Height));
     }
 
