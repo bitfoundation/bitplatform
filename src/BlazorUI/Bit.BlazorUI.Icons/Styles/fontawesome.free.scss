@@ -184,7 +184,7 @@
 [bit-icons="fontawesome"] .bit-icon--EventDate::before { font-family: 'bit FA Free'; content: "\F274"; }
 [bit-icons="fontawesome"] .bit-icon--ExcelDocument::before, [bit-icons="fontawesome"] .bit-icon-ex--ExcelDocument::before { font-family: 'bit FA Free'; content: "\F1C3"; }
 [bit-icons="fontawesome"] .bit-icon--Eyedropper::before { font-family: 'bit FA Free'; content: "\F1FB"; }
-[bit-icons="fontawesome"] .bit-icon--FabricFolder::before { font-family: 'bit FA Free'; content: "\F07B"; }
+[bit-icons="fontawesome"] .bit-icon--FabricFolder::before, [bit-icons="fontawesome"] .bit-icon-ex--FabricFolder::before { font-family: 'bit FA Free'; content: "\F07B"; }
 [bit-icons="fontawesome"] .bit-icon--FabricFolderFill::before { font-family: 'bit FA Free'; content: "\F07B"; }
 [bit-icons="fontawesome"] .bit-icon--FastForward::before { font-family: 'bit FA Free'; content: "\F050"; }
 [bit-icons="fontawesome"] .bit-icon--FavoriteStar::before { font-family: 'bit FA Free'; content: "\10F005"; }
@@ -194,7 +194,7 @@
 [bit-icons="fontawesome"] .bit-icon--Feedback::before { font-family: 'bit FA Free'; content: "\F4AD"; }
 [bit-icons="fontawesome"] .bit-icon--Ferry::before { font-family: 'bit FA Free'; content: "\E4EA"; }
 [bit-icons="fontawesome"] .bit-icon--FerrySolid::before { font-family: 'bit FA Free'; content: "\E4EA"; }
-[bit-icons="fontawesome"] .bit-icon--FileCode::before { font-family: 'bit FA Free'; content: "\F1C9"; }
+[bit-icons="fontawesome"] .bit-icon--FileCode::before, [bit-icons="fontawesome"] .bit-icon-ex--FileCode::before { font-family: 'bit FA Free'; content: "\F1C9"; }
 [bit-icons="fontawesome"] .bit-icon--FileHTML::before { font-family: 'bit FA Free'; content: "\F1C9"; }
 [bit-icons="fontawesome"] .bit-icon--FileImage::before { font-family: 'bit FA Free'; content: "\F1C5"; }
 [bit-icons="fontawesome"] .bit-icon--FileSass::before { font-family: 'bit FA Free'; content: "\F1C9"; }
@@ -288,7 +288,7 @@
 [bit-icons="fontawesome"] .bit-icon--MobileSelected::before { font-family: 'bit FA Free'; content: "\F3CD"; }
 [bit-icons="fontawesome"] .bit-icon--Money::before { font-family: 'bit FA Free'; content: "\F0D6"; }
 [bit-icons="fontawesome"] .bit-icon--More::before, [bit-icons="fontawesome"] .bit-icon-ex--More::before { font-family: 'bit FA Free'; content: "\F141"; }
-[bit-icons="fontawesome"] .bit-icon--MusicInCollection::before { font-family: 'bit FA Free'; content: "\F001"; }
+[bit-icons="fontawesome"] .bit-icon--MusicInCollection::before, [bit-icons="fontawesome"] .bit-icon-ex--MusicInCollection::before { font-family: 'bit FA Free'; content: "\F001"; }
 [bit-icons="fontawesome"] .bit-icon--MusicInCollectionFill::before { font-family: 'bit FA Free'; content: "\F001"; }
 [bit-icons="fontawesome"] .bit-icon--NavigateForward::before { font-family: 'bit FA Free'; content: "\F0A9"; }
 [bit-icons="fontawesome"] .bit-icon--Next::before { font-family: 'bit FA Free'; content: "\F051"; }
@@ -300,7 +300,7 @@
 [bit-icons="fontawesome"] .bit-icon--OpenPaneMirrored::before { font-family: 'bit FA Free'; content: "\F03C"; }
 [bit-icons="fontawesome"] .bit-icon--Org::before { font-family: 'bit FA Free'; content: "\F0E8"; }
 [bit-icons="fontawesome"] .bit-icon--Package::before { font-family: 'bit FA Free'; content: "\F466"; }
-[bit-icons="fontawesome"] .bit-icon--Page::before, [bit-icons="fontawesome"] .bit-icon-ai--Page::before { font-family: 'bit FA Free'; content: "\F15B"; }
+[bit-icons="fontawesome"] .bit-icon--Page::before, [bit-icons="fontawesome"] .bit-icon-ex--Page::before, [bit-icons="fontawesome"] .bit-icon-ai--Page::before { font-family: 'bit FA Free'; content: "\F15B"; }
 [bit-icons="fontawesome"] .bit-icon--PageLock::before { font-family: 'bit FA Free'; content: "\E4F0"; }
 [bit-icons="fontawesome"] .bit-icon--PageSolid::before { font-family: 'bit FA Free'; content: "\F15B"; }
 [bit-icons="fontawesome"] .bit-icon--ParkingSolid::before { font-family: 'bit FA Free'; content: "\F540"; }
@@ -309,13 +309,13 @@
 [bit-icons="fontawesome"] .bit-icon--Paste::before { font-family: 'bit FA Free'; content: "\F0EA"; }
 [bit-icons="fontawesome"] .bit-icon--Pause::before { font-family: 'bit FA Free'; content: "\F04C"; }
 [bit-icons="fontawesome"] .bit-icon--PaymentCard::before { font-family: 'bit FA Free'; content: "\F09D"; }
-[bit-icons="fontawesome"] .bit-icon--PDF::before { font-family: 'bit FA Free'; content: "\F1C1"; }
+[bit-icons="fontawesome"] .bit-icon--PDF::before, [bit-icons="fontawesome"] .bit-icon-ex--PDF::before { font-family: 'bit FA Free'; content: "\F1C1"; }
 [bit-icons="fontawesome"] .bit-icon--Pentagon::before { font-family: 'bit FA Free'; content: "\E790"; }
 [bit-icons="fontawesome"] .bit-icon--People::before { font-family: 'bit FA Free'; content: "\F500"; }
 [bit-icons="fontawesome"] .bit-icon--Permissions::before { font-family: 'bit FA Free'; content: "\F084"; }
 [bit-icons="fontawesome"] .bit-icon--PermissionsSolid::before { font-family: 'bit FA Free'; content: "\F084"; }
 [bit-icons="fontawesome"] .bit-icon--Phone::before { font-family: 'bit FA Free'; content: "\F095"; }
-[bit-icons="fontawesome"] .bit-icon--Photo2::before, [bit-icons="fontawesome"] .bit-icon-ai--Photo2::before { font-family: 'bit FA Free'; content: "\F03E"; }
+[bit-icons="fontawesome"] .bit-icon--Photo2::before, [bit-icons="fontawesome"] .bit-icon-ex--Photo2::before, [bit-icons="fontawesome"] .bit-icon-ai--Photo2::before { font-family: 'bit FA Free'; content: "\F03E"; }
 [bit-icons="fontawesome"] .bit-icon--Photo2Fill::before { font-family: 'bit FA Free'; content: "\F03E"; }
 [bit-icons="fontawesome"] .bit-icon--PhotoCollection::before { font-family: 'bit FA Free'; content: "\F302"; }
 [bit-icons="fontawesome"] .bit-icon--Pin::before { font-family: 'bit FA Free'; content: "\F08D"; }
@@ -330,7 +330,7 @@
 [bit-icons="fontawesome"] .bit-icon--PlugDisconnected::before { font-family: 'bit FA Free'; content: "\E560"; }
 [bit-icons="fontawesome"] .bit-icon--PlugSolid::before { font-family: 'bit FA Free'; content: "\F1E6"; }
 [bit-icons="fontawesome"] .bit-icon--PowerButton::before { font-family: 'bit FA Free'; content: "\F011"; }
-[bit-icons="fontawesome"] .bit-icon--PowerPointDocument::before { font-family: 'bit FA Free'; content: "\F1C4"; }
+[bit-icons="fontawesome"] .bit-icon--PowerPointDocument::before, [bit-icons="fontawesome"] .bit-icon-ex--PowerPointDocument::before { font-family: 'bit FA Free'; content: "\F1C4"; }
 [bit-icons="fontawesome"] .bit-icon--Previous::before { font-family: 'bit FA Free'; content: "\F048"; }
 [bit-icons="fontawesome"] .bit-icon--Print::before { font-family: 'bit FA Free'; content: "\F02F"; }
 [bit-icons="fontawesome"] .bit-icon--Processing::before { font-family: 'bit FA Free'; content: "\F085"; }
@@ -460,7 +460,7 @@
 [bit-icons="fontawesome"] .bit-icon--USB::before { font-family: 'bit FA Free'; content: "\F287"; }
 [bit-icons="fontawesome"] .bit-icon--UserWarning::before { font-family: 'bit FA Free'; content: "\E53F"; }
 [bit-icons="fontawesome"] .bit-icon--UserWindow::before { font-family: 'bit FA Free'; content: "\F2BD"; }
-[bit-icons="fontawesome"] .bit-icon--Video::before, [bit-icons="fontawesome"] .bit-icon-ai--Video::before { font-family: 'bit FA Free'; content: "\F03D"; }
+[bit-icons="fontawesome"] .bit-icon--Video::before, [bit-icons="fontawesome"] .bit-icon-ex--Video::before, [bit-icons="fontawesome"] .bit-icon-ai--Video::before { font-family: 'bit FA Free'; content: "\F03D"; }
 [bit-icons="fontawesome"] .bit-icon--VideoOff::before { font-family: 'bit FA Free'; content: "\F4E2"; }
 [bit-icons="fontawesome"] .bit-icon--VideoSolid::before { font-family: 'bit FA Free'; content: "\F03D"; }
 [bit-icons="fontawesome"] .bit-icon--View::before { font-family: 'bit FA Free'; content: "\F06E"; }
@@ -476,12 +476,12 @@
 [bit-icons="fontawesome"] .bit-icon--Website::before { font-family: 'bit FA Free'; content: "\F2D0"; }
 [bit-icons="fontawesome"] .bit-icon--Wheelchair::before { font-family: 'bit FA Free'; content: "\F193"; }
 [bit-icons="fontawesome"] .bit-icon--WindowsLogo::before { font-family: 'bit FA Free'; content: "\F17A"; }
-[bit-icons="fontawesome"] .bit-icon--WordDocument::before { font-family: 'bit FA Free'; content: "\F1C2"; }
+[bit-icons="fontawesome"] .bit-icon--WordDocument::before, [bit-icons="fontawesome"] .bit-icon-ex--WordDocument::before { font-family: 'bit FA Free'; content: "\F1C2"; }
 [bit-icons="fontawesome"] .bit-icon--WorkforceManagement::before { font-family: 'bit FA Free'; content: "\F509"; }
 [bit-icons="fontawesome"] .bit-icon--World::before { font-family: 'bit FA Free'; content: "\F0AC"; }
 [bit-icons="fontawesome"] .bit-icon--WorldClock::before { font-family: 'bit FA Free'; content: "\F017"; }
 [bit-icons="fontawesome"] .bit-icon--XRay::before { font-family: 'bit FA Free'; content: "\F497"; }
 [bit-icons="fontawesome"] .bit-icon--YammerLogo::before { font-family: 'bit FA Free'; content: "\F840"; }
-[bit-icons="fontawesome"] .bit-icon--ZipFolder::before { font-family: 'bit FA Free'; content: "\F1C6"; }
+[bit-icons="fontawesome"] .bit-icon--ZipFolder::before, [bit-icons="fontawesome"] .bit-icon-ex--ZipFolder::before { font-family: 'bit FA Free'; content: "\F1C6"; }
 [bit-icons="fontawesome"] .bit-icon--ZoomIn::before { font-family: 'bit FA Free'; content: "\F00E"; }
 [bit-icons="fontawesome"] .bit-icon--ZoomOut::before { font-family: 'bit FA Free'; content: "\F010"; }

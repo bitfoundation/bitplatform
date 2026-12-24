@@ -1,0 +1,100 @@
+﻿using System.Globalization;
+
+namespace Bit.BlazorUI;
+
+// Sorts the rows of a BitFileManager (BL-56 §9): folders first, then by the column in its direction, then by name and,
+// for names the culture takes as equal, by their characters and their ids, so two sorts of the same rows always agree.
+internal sealed class _BitFileManagerSorter : IComparer<_BitFileManagerRow>
+{
+    private readonly BitFileManagerSort _sort;
+    private readonly CompareInfo _compare;
+
+    public _BitFileManagerSorter(BitFileManagerSort sort, CultureInfo culture)
+    {
+        _sort = sort;
+        _compare = culture.CompareInfo;
+    }
+
+    public int Compare(_BitFileManagerRow? x, _BitFileManagerRow? y)
+    {
+        if (ReferenceEquals(x, y)) return 0;
+        if (x is null) return -1;
+        if (y is null) return 1;
+
+        var a = x.Item;
+        var b = y.Item;
+
+        if (a.IsFolder != b.IsFolder) return a.IsFolder ? -1 : 1;
+
+        var order = _sort.Column switch
+        {
+            BitFileManagerSortColumn.Modified => Nullable.Compare(a.Modified, b.Modified),
+            BitFileManagerSortColumn.Size => Nullable.Compare(a.Size, b.Size),
+            BitFileManagerSortColumn.Type => _compare.Compare(x.TypeText, y.TypeText, CompareOptions.IgnoreCase),
+            _ => 0
+        };
+
+        // The column turns around; the names that break its ties stay from A to Z (folders, whose sizes are not known, keep
+        // their order whichever way the sizes run), unless the names are the column.
+        if (order != 0) return _sort.Descending ? -order : order;
+
+        order = CompareNames(a.Name, b.Name, _compare);
+        if (_sort.Descending && _sort.Column == BitFileManagerSortColumn.Name) order = -order;
+
+        return order != 0 ? order : string.CompareOrdinal(a.Id, b.Id);
+    }
+
+    // Natural order: a run of digits is compared by the number it writes ("file2" before "file10"), the rest the way the
+    // culture compares text with its case ignored; equal ones by their characters, so "a" and "A" still have an order.
+    internal static int CompareNames(string a, string b, CompareInfo compare)
+    {
+        int i = 0, j = 0;
+
+        while (i < a.Length && j < b.Length)
+        {
+            var digitA = char.IsAsciiDigit(a[i]);
+            var digitB = char.IsAsciiDigit(b[j]);
+
+            if (digitA && digitB)
+            {
+                var startA = i;
+                var startB = j;
+                while (i < a.Length && char.IsAsciiDigit(a[i])) i++;
+                while (j < b.Length && char.IsAsciiDigit(b[j])) j++;
+
+                var numberA = a.AsSpan(startA, i - startA).TrimStart('0');
+                var numberB = b.AsSpan(startB, j - startB).TrimStart('0');
+
+                // The longer number is the larger one, once its leading zeros are gone; two as long compare digit by digit.
+                if (numberA.Length != numberB.Length) return numberA.Length < numberB.Length ? -1 : 1;
+
+                var digits = numberA.SequenceCompareTo(numberB);
+                if (digits != 0) return digits < 0 ? -1 : 1;
+
+                continue;
+            }
+
+            if (digitA != digitB)
+            {
+                // A number against text: the culture decides between their first characters, as it would in a plain sort.
+                var first = compare.Compare(a.AsSpan(i, 1), b.AsSpan(j, 1), CompareOptions.IgnoreCase);
+                if (first != 0) return first;
+
+                return digitA ? -1 : 1;
+            }
+
+            var textStartA = i;
+            var textStartB = j;
+            while (i < a.Length && char.IsAsciiDigit(a[i]) is false) i++;
+            while (j < b.Length && char.IsAsciiDigit(b[j]) is false) j++;
+
+            var text = compare.Compare(a.AsSpan(textStartA, i - textStartA), b.AsSpan(textStartB, j - textStartB), CompareOptions.IgnoreCase);
+            if (text != 0) return text;
+        }
+
+        // One ran out first: the shorter comes first.
+        if (i < a.Length || j < b.Length) return i < a.Length ? 1 : -1;
+
+        return string.CompareOrdinal(a, b);
+    }
+}

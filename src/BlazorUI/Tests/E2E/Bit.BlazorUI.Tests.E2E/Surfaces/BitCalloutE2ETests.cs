@@ -1319,7 +1319,7 @@ public class BitCalloutE2ETests : E2ETestBase
         await OpenAsync($"{PlacementUrl}?side=Bottom&pos=near-right&w=300&padding=24");
         var padded = await OpenCalloutAsync("pl-trigger", "pl-body");
         var paddedBox = await BoxAsync(padded);
-        Near(width - 24 - 3, paddedBox.X + paddedBox.Width, "kept 24px off the edge");
+        Near(width - 24, paddedBox.X + paddedBox.Width, "kept 24px off the edge");
     }
 
     [TestMethod]

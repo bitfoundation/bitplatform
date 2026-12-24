@@ -1,0 +1,86 @@
+﻿@* A page around the phone input, bound the ways an app binds one. *@
+@if (_isRemoved is false)
+{
+    if (Binding == "number")
+    {
+        <BitPhoneInput @bind-Number="Text" OnEnter="HandleEnter" />
+    }
+    else if (Binding == "callback")
+    {
+        <BitPhoneInput Value="@Text" ValueChanged="v => Text = v" OnEnter="HandleEnter" />
+    }
+    else if (Binding == "country")
+    {
+        <BitPhoneInput @ref="Input" @bind-Value:get="Text" @bind-Value:set="HandleValue"
+                       @bind-Country:get="_country" @bind-Country:set="HandleCountryBinding"
+                       Immediate="Immediate" OnEnter="HandleEnter" />
+    }
+    else
+    {
+        <BitPhoneInput @ref="Input" @bind-Value:get="Text" @bind-Value:set="HandleValue"
+                       DefaultCountry="BitCountries.UnitedStates" Immediate="Immediate" Strict="Strict"
+                       OnCountryChange="HandleCountry" OnKeyDown="HandleKeyDown" OnChange="HandleChange" OnEnter="HandleEnter" />
+    }
+}
+
+@code {
+    private bool _isRemoved;
+    private BitCountry? _country = BitCountries.UnitedStates;
+
+    public BitPhoneInput? Input { get; private set; }
+
+    public string? Text { get; private set; }
+
+    public List<string> Log { get; } = [];
+
+    [Parameter] public string Binding { get; set; } = "get-set";
+    [Parameter] public bool Immediate { get; set; }
+    [Parameter] public bool Strict { get; set; }
+    [Parameter] public string? InitialText { get; set; }
+    [Parameter] public Func<BitPhoneInputOnEnterTest, string?, Task>? Save { get; set; }
+    [Parameter] public Func<BitPhoneInputOnEnterTest, string?, Task>? Changed { get; set; }
+    [Parameter] public Task CountryMoved { get; set; } = Task.CompletedTask;
+    [Parameter] public Action<BitPhoneInputOnEnterTest, KeyboardEventArgs>? KeyPressed { get; set; }
+    [Parameter] public Action<BitPhoneInputOnEnterTest>? Entered { get; set; }
+
+    public void Set(string? text) => Text = text;
+
+    public void Remove() => _isRemoved = true;
+
+    public void Rerender() => StateHasChanged();
+
+    protected override void OnInitialized() => Text = InitialText;
+
+    private async Task HandleValue(string? value)
+    {
+        Log.Add($"value:{value}");
+
+        if (Save is null) Text = value;
+        else await Save(this, value);
+    }
+
+    private async Task HandleChange(string? value)
+    {
+        Log.Add($"change:{value}");
+
+        if (Changed is not null) await Changed(this, value);
+    }
+
+    private Task HandleCountry(BitCountry? _) => CountryMoved;
+
+    private Task HandleCountryBinding(BitCountry? country)
+    {
+        _country = country;
+
+        return CountryMoved;
+    }
+
+    private void HandleKeyDown(KeyboardEventArgs e) => KeyPressed?.Invoke(this, e);
+
+    private void HandleEnter()
+    {
+        Log.Add($"enter:{Text}");
+
+        Entered?.Invoke(this);
+    }
+}

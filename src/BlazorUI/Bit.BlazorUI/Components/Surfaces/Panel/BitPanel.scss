@@ -293,6 +293,31 @@ $pnl-private-properties: zin-ovl, zin-cnt, snp;
     padding: var(--bit-Panel-padding, #{$spa-dialog}) var(--bit-Panel-padding, #{$spa-dialog}) 0;
 }
 
+// The panel of a close button with no title beside it. There is no header row, so the content starts at the top of the
+// panel, and the button takes a column of its own beside the body. The two never overlap, whatever the content is, however
+// the app lays out or pads the body, and wherever its scrollbar is.
+.bit-pnl-cor {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto;
+
+    > .bit-pnl-grb {
+        grid-area: 1 / 1 / auto / -1;
+    }
+
+    > .bit-pnl-bdy {
+        grid-area: 2 / 1;
+    }
+
+    > .bit-pnl-cls {
+        grid-area: 2 / 2;
+    }
+
+    > .bit-pnl-ftr {
+        grid-area: 3 / 1 / auto / -1;
+    }
+}
+
 // A title of one line sits level with the close button beside it; a longer one grows the row downwards.
 .bit-pnl-hdr {
     flex-grow: 1;
@@ -350,6 +375,14 @@ $pnl-private-properties: zin-ovl, zin-cnt, snp;
     }
 }
 
+// The button at the corner keeps the inset the header row gives it, at the weight of one class so the app's own still wins
+// over it.
+:where(.bit-pnl-cor) > .bit-pnl-cls {
+    margin-inline-start: 0;
+    margin-block-start: var(--bit-Panel-padding, #{$spa-dialog});
+    margin-inline-end: var(--bit-Panel-padding, #{$spa-dialog});
+}
+
 // The part that gives way when the panel is capped to the screen it slides over: it takes the scrolling the
 // panel itself gave up, so the header and the footer stay where they are however far it is scrolled.
 .bit-pnl-bdy {
@@ -359,6 +392,11 @@ $pnl-private-properties: zin-ovl, zin-cnt, snp;
     // The scrolling stops at the body rather than carrying on into the page underneath, which the panel
     // itself no longer does for it now that it is the body that scrolls.
     overscroll-behavior: contain;
+}
+
+// The column of the close button is the inset of the panel on that side, so the body adds only the gap between the two.
+:where(.bit-pnl-cor) > .bit-pnl-bdy {
+    padding-inline-end: spacing(1);
 }
 
 .bit-pnl-ftr {

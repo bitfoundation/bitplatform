@@ -116,6 +116,9 @@ $btn-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-active, clr-focus,
     box-sizing: border-box;
     justify-content: center;
     font-family: $tg-font-family;
+    // The line height a browser gives a button, set for the anchor an Href makes of it too: that one inherits the
+    // page's otherwise, and stands taller than the buttons beside it.
+    line-height: normal;
     -webkit-tap-highlight-color: transparent;
     // The values the Color and Size classes and Rounded publish start out unset on every button, so one placed in
     // the child content or a template of another never inherits the outer one's choice; those classes - declared

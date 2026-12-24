@@ -325,7 +325,7 @@ public class BitCalloutParamsTests : BunitTestContext
         Assert.IsNull(callout.Width);
         Assert.IsNull(callout.MaxHeight);
         Assert.AreEqual(0, callout.Gap);
-        Assert.AreEqual(0, callout.CollisionPadding);
+        Assert.AreEqual(8, callout.CollisionPadding);
         Assert.AreEqual(150, callout.HoverCloseDelay);
         Assert.AreEqual(0, callout.HoverOpenDelay);
         Assert.IsFalse(callout.AutoClose);

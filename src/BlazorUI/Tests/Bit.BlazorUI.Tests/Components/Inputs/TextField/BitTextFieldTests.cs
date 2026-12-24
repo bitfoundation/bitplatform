@@ -4200,7 +4200,7 @@ public class BitTextFieldTests : BunitTestContext
             parameters.Add(p => p.OnEscape, (KeyboardEventArgs _) => escapeCount++);
         });
 
-        component.Find(".bit-tfl-inp").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        component.Find(".bit-tfl-inp").KeyDown(Key.Escape);
 
         Assert.IsTrue(string.IsNullOrEmpty(component.Instance.Value));
         Assert.AreEqual(1, clearCount);
@@ -4219,7 +4219,7 @@ public class BitTextFieldTests : BunitTestContext
 
         Assert.AreEqual(0, component.FindAll(".bit-tfl-cbt").Count);
 
-        component.Find(".bit-tfl-inp").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        component.Find(".bit-tfl-inp").KeyDown(Key.Escape);
 
         Assert.IsTrue(string.IsNullOrEmpty(component.Instance.Value));
     }
@@ -4346,7 +4346,7 @@ public class BitTextFieldTests : BunitTestContext
             parameters.Add(p => p.OnEscape, (KeyboardEventArgs _) => escapeCount++);
         });
 
-        component.Find(".bit-tfl-inp").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        component.Find(".bit-tfl-inp").KeyDown(Key.Escape);
 
         Assert.AreEqual(0, clearCount);
         Assert.AreEqual(1, escapeCount);
@@ -4367,7 +4367,7 @@ public class BitTextFieldTests : BunitTestContext
 
         var input = component.Find(".bit-tfl-inp");
         input.Input("typed");
-        input.KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        input.KeyDown(Key.Escape);
 
         Assert.AreEqual(1, clearCount);
         Assert.AreEqual("Cleared", component.Find("[role=status]").TextContent);
@@ -4424,7 +4424,7 @@ public class BitTextFieldTests : BunitTestContext
         {
             var input = component.Find(".bit-tfl-inp");
             typing = input.InputAsync(new ChangeEventArgs { Value = "abc" });
-            input.KeyDown(new KeyboardEventArgs { Key = "Escape" });
+            input.KeyDown(Key.Escape);
         });
 
         // The input event is only done once its debounce is, so a debounce the Escape had not cancelled would have
@@ -4980,6 +4980,156 @@ public class BitTextFieldTests : BunitTestContext
         CollectionAssert.AreEqual(new[] { "down:Enter", "enter", "down:Escape", "escape", "down:a" }, log);
     }
 
+    [TestMethod,
+        DataRow(false),
+        DataRow(true)
+    ]
+    public async Task BitTextFieldOnEnterIsRaisedAfterTheTypedTextIsCommitted(bool multiline)
+    {
+        var log = new List<string>();
+        string? text = null;
+
+        var component = RenderComponent<BitTextField>(parameters =>
+        {
+            parameters.Add(p => p.Multiline, multiline);
+            parameters.Add(p => p.PreventEnter, multiline);
+            parameters.Bind(p => p.Value, text, v => text = v);
+            parameters.Add(p => p.OnChange, (string? v) => log.Add($"change:{v}"));
+            parameters.Add(p => p.OnEnter, (KeyboardEventArgs _) => log.Add($"enter:{text}"));
+        });
+
+        component.Find(".bit-tfl-inp").Input("hello");
+        Assert.IsNull(text);
+
+        await component.Find(".bit-tfl-inp").KeyDownAsync(Key.Enter);
+        CollectionAssert.AreEqual(new[] { "change:hello", "enter:hello" }, log);
+
+        // The change event the browser raises for that same edit once the key is handled reports nothing again, and
+        // neither does an Enter with nothing typed since.
+        component.Find(".bit-tfl-inp").Change("hello");
+        await component.Find(".bit-tfl-inp").KeyDownAsync(Key.Enter);
+        CollectionAssert.AreEqual(new[] { "change:hello", "enter:hello", "enter:hello" }, log);
+
+        // The next edit is committed by its change event as ever.
+        component.Find(".bit-tfl-inp").Input("hello!");
+        component.Find(".bit-tfl-inp").Change("hello!");
+        Assert.AreEqual("hello!", text);
+        Assert.AreEqual("change:hello!", log[^1]);
+    }
+
+    [TestMethod]
+    public async Task BitTextFieldOnEnterCommitsTheTextADebounceHoldsBack()
+    {
+        string? text = null;
+        string? atEnter = null;
+
+        var component = RenderComponent<BitTextField>(parameters =>
+        {
+            parameters.Add(p => p.Immediate, true);
+            parameters.Add(p => p.DebounceTime, 60_000);
+            parameters.Bind(p => p.Value, text, v => text = v);
+            parameters.Add(p => p.OnEnter, (KeyboardEventArgs _) => atEnter = text);
+        });
+
+        _ = component.Find(".bit-tfl-inp").InputAsync(new ChangeEventArgs { Value = "hello" });
+        Assert.IsNull(text);
+
+        await component.Find(".bit-tfl-inp").KeyDownAsync(Key.Enter);
+
+        Assert.AreEqual("hello", atEnter);
+    }
+
+    [TestMethod]
+    public async Task BitTextFieldTextClearedInOnEnterIsNotPutBackByTheChangeEventOfTheSameEdit()
+    {
+        string? sent = null;
+
+        var component = RenderComponent<BitTextFieldSendOnEnterTest>(parameters =>
+        {
+            parameters.Add(p => p.OnSend, (string? v) => sent = v);
+        });
+
+        component.Find(".bit-tfl-inp").Input("hello");
+        await component.Find(".bit-tfl-inp").KeyDownAsync(Key.Enter);
+
+        Assert.AreEqual("hello", sent);
+        Assert.IsTrue(string.IsNullOrEmpty(component.Find(".bit-tfl-inp").GetAttribute("value")));
+        Assert.AreEqual("0", component.Find(".bit-tfl-ftr span").TextContent.Trim());
+
+        // On a server circuit this event was raised before the clearing reached the browser.
+        component.Find(".bit-tfl-inp").Change("hello");
+
+        Assert.IsTrue(string.IsNullOrEmpty(component.FindComponent<BitTextField>().Instance.Value));
+        Assert.IsTrue(string.IsNullOrEmpty(component.Find(".bit-tfl-inp").GetAttribute("value")));
+    }
+
+    [TestMethod]
+    public async Task BitTextFieldOnEnterCommitsTheTrimmedText()
+    {
+        var changes = new List<string?>();
+        string? atEnter = null;
+
+        var component = RenderComponent<BitTextField>(parameters =>
+        {
+            parameters.Add(p => p.Trim, true);
+            parameters.Add(p => p.OnChange, (string? v) => changes.Add(v));
+        });
+        component.Render(parameters => parameters.Add(p => p.OnEnter, () => atEnter = component.Instance.Value));
+
+        component.Find(".bit-tfl-inp").Input("  hello ");
+        await component.Find(".bit-tfl-inp").KeyDownAsync(Key.Enter);
+        await component.Find(".bit-tfl-inp").KeyDownAsync(Key.Enter);
+        Assert.AreEqual("hello", atEnter);
+
+        component.Find(".bit-tfl-inp").Change("  hello ");
+
+        CollectionAssert.AreEqual(new[] { "hello" }, changes);
+        Assert.AreEqual("hello", component.Find(".bit-tfl-inp").GetAttribute("value"));
+    }
+
+    [TestMethod]
+    public async Task BitTextFieldOnEnterCommitsTheTextOfAMaskedFieldLaidOut()
+    {
+        var changes = new List<string?>();
+        string? atEnter = null;
+
+        var component = RenderComponent<BitTextField>(parameters =>
+        {
+            parameters.Add(p => p.Mask, "##/##");
+            parameters.Add(p => p.OnChange, (string? v) => changes.Add(v));
+        });
+        component.Render(parameters => parameters.Add(p => p.OnEnter, () => atEnter = component.Instance.Value));
+
+        component.Find(".bit-tfl-inp").Input("1234");
+        await component.Find(".bit-tfl-inp").KeyDownAsync(Key.Enter);
+        component.Find(".bit-tfl-inp").Change("12/34");
+
+        Assert.AreEqual("12/34", atEnter);
+        CollectionAssert.AreEqual(new[] { "12/34" }, changes);
+    }
+
+    [TestMethod]
+    public async Task BitTextFieldOnEnterCommitsNothingInAReadOnlyField()
+    {
+        var changes = 0;
+        var enters = 0;
+
+        var component = RenderComponent<BitTextField>(parameters =>
+        {
+            parameters.Add(p => p.ReadOnly, true);
+            parameters.Add(p => p.DefaultValue, "kept");
+            parameters.Add(p => p.OnChange, (string? _) => changes++);
+            parameters.Add(p => p.OnEnter, () => enters++);
+        });
+
+        component.Find(".bit-tfl-inp").Input("typed");
+        await component.Find(".bit-tfl-inp").KeyDownAsync(Key.Enter);
+
+        Assert.AreEqual(1, enters);
+        Assert.AreEqual(0, changes);
+        Assert.AreEqual("kept", component.Instance.Value);
+    }
+
     [TestMethod]
     public void BitTextFieldClearOnEscapeClearsAMultilineFieldToo()
     {
@@ -4994,7 +5144,7 @@ public class BitTextFieldTests : BunitTestContext
 
         Assert.AreEqual("claim", component.Find("textarea").GetAttribute("data-bit-esc"));
 
-        component.Find("textarea").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        component.Find("textarea").KeyDown(Key.Escape);
 
         Assert.IsTrue(string.IsNullOrEmpty(component.Instance.Value));
         Assert.AreEqual(1, clearCount);

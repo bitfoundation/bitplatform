@@ -4507,7 +4507,7 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
                       : (CalloutFooterTemplate is not null ? _footerId : ""),
             setCalloutWidth: false,
             fixedCalloutWidth: false,
-            maxWindowWidth: GetMaxWidth(),
+            maxWindowWidth: 0,
             // A floating callout is a modal dialog: the tab order is held inside it, and the focus moving on from
             // both the field and the callout - a Tab or Shift+Tab from a field that keeps the focus while it is
             // open - dismisses it rather than leaving it open behind its overlay.

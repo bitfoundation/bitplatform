@@ -228,6 +228,15 @@ public class BitTagStylesheetTests
     }
 
     [TestMethod]
+    public void BitTagSmallPillShouldKeepItsTextOffTheCurve()
+    {
+        // Fluent 2 insets a small control by 8px, half of which leaves the text of a pill on the curve of its ends.
+        var pill = SourceFiles.GetScssBlock(ReadStylesheet(), "\n.bit-tag-sm.bit-tag-cir {");
+
+        StringAssert.Contains(pill, "--bit-tag-sz-pad-x: max(calc(#{$siz-ctrl-pad-x-sm} / 2), #{spacing(0.75)});");
+    }
+
+    [TestMethod]
     public void BitTagHeightShouldBeSetInsideTheRule()
     {
         var stylesheet = ReadStylesheet();
@@ -501,6 +510,37 @@ public class BitTagStylesheetTests
                                          "--bit-tag-sz-pad-y", "--bit-tag-sz-pad-x", "--bit-tag-sz-min-height", "--bit-tag-radius" })
         {
             StringAssert.Contains(root, $"{property}: initial;");
+        }
+    }
+
+    [TestMethod]
+    public void BitTagShouldRoundTheFocusRingOfItsPartsWithTheCornersOfTheRoot()
+    {
+        var stylesheet = ReadStylesheet();
+
+        // The root clips its parts to its corner, which cuts the corners of a square ring off. Each part takes the
+        // corners of the end of the tag it stands at, and stays square where it meets the other one.
+        var content = SourceFiles.GetScssBlock(SourceFiles.GetScssBlock(stylesheet, "\n.bit-tag-int {"), "&:focus-visible {");
+        StringAssert.Contains(content, "border-radius: inherit;");
+        AssertSquare(SourceFiles.GetScssBlock(content, "&:has(+ .bit-tag-cls) {"), "end");
+
+        // The rule of the button itself, past the one that reverses it.
+        var dismiss = SourceFiles.GetScssDeclarations(SourceFiles.GetScssBlock(stylesheet, "\n.bit-tag-cls {"), "&:focus-visible {");
+        StringAssert.Contains(dismiss, "border-radius: inherit;");
+        AssertSquare(dismiss, "start");
+
+        // A reversed tag swaps the two parts, and so their corners.
+        var reversed = SourceFiles.GetScssBlock(stylesheet, "\n.bit-tag-rvs {");
+        AssertSquare(SourceFiles.GetScssBlock(reversed, "> .bit-tag-int:focus-visible:has(+ .bit-tag-cls) {"), "start");
+        AssertSquare(SourceFiles.GetScssBlock(reversed, "> .bit-tag-cls:focus-visible {"), "end");
+
+        static void AssertSquare(string rule, string side)
+        {
+            var other = side == "start" ? "end" : "start";
+
+            StringAssert.Contains(rule, $"border-start-{side}-radius: 0;");
+            StringAssert.Contains(rule, $"border-end-{side}-radius: 0;");
+            Assert.IsFalse(rule.Contains($"border-start-{other}-radius") || rule.Contains($"border-end-{other}-radius"), "Both ends of the part are square.");
         }
     }
 

@@ -1,0 +1,88 @@
+﻿@page "/e2e/filemanager"
+
+@* BitFileManager (BL-56 stage 2): a tree in memory browsed in a details list, with the folder, the selection and the file
+   opened shown beside it; a folder of 10,000 files; an empty folder; a storage that fails a listing on demand; one read
+   right to left; and one too narrow for the date and the type. *@
+
+<PageTitle>BitFileManager E2E</PageTitle>
+
+<h1>BitFileManager</h1>
+
+<E2EStatus />
+
+<E2ESection Id="basic" Title="A tree in memory">
+    <BitFileManager Id="flm-basic"
+                    Provider="_files"
+                    @bind-FolderId="_folderId"
+                    @bind-SelectedIds="_selectedIds"
+                    OnOpen="item => _opened = item.Name" />
+    <div>Folder: <span id="flm-folder">@(_folderId ?? "root")</span></div>
+    <div>Selected: <span id="flm-selected">@(_selectedIds?.Count ?? 0)</span></div>
+    <div>Opened: <span id="flm-opened">@_opened</span></div>
+</E2ESection>
+
+<E2ESection Id="large" Title="A folder of 10,000 files">
+    <BitFileManager Id="flm-large" Provider="_large" />
+</E2ESection>
+
+<E2ESection Id="empty" Title="An empty folder">
+    <BitFileManager Id="flm-empty" Provider="_empty" Style="--bit-FileManager-height: 12rem" />
+</E2ESection>
+
+<E2ESection Id="failing" Title="A storage that fails">
+    <BitFileManager Id="flm-failing" Provider="_failing" Style="--bit-FileManager-height: 12rem" />
+</E2ESection>
+
+@* The test's own control, outside the sections an axe scan reads. *@
+<E2ESection Id="controls" Title="Its storage">
+    <button type="button" id="flm-fail" @onclick="() => _fail = !_fail">Fail the listings: @(_fail ? "on" : "off")</button>
+</E2ESection>
+
+<E2ESection Id="rtl" Title="Read right to left">
+    <div dir="rtl">
+        <BitFileManager Id="flm-rtl" Provider="_files" Dir="BitDir.Rtl" Style="--bit-FileManager-height: 14rem" />
+    </div>
+</E2ESection>
+
+<E2ESection Id="narrow" Title="Too narrow for every column">
+    <div style="width: 320px">
+        <BitFileManager Id="flm-narrow" Provider="_files" Style="--bit-FileManager-height: 14rem" />
+    </div>
+</E2ESection>
+
+@code {
+    private static readonly DateTimeOffset Day = new(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
+
+    private readonly BitFileManagerMemoryProvider _files = new("Files");
+    private readonly BitFileManagerMemoryProvider _large = new("Logs");
+    private readonly BitFileManagerMemoryProvider _empty = new("Empty");
+    private readonly BitFileManagerMemoryProvider _failing = new("Remote");
+
+    private string? _folderId;
+    private IReadOnlyCollection<string>? _selectedIds;
+    private string? _opened;
+    private bool _fail;
+
+    protected override void OnInitialized()
+    {
+        _files.AddFolder("Documents/Reports");
+        _files.AddFile("Documents/report10.pdf", 2048, Day.AddDays(-1));
+        _files.AddFile("Documents/report2.pdf", 1024, Day.AddDays(-3));
+        _files.AddFile("Documents/notes.txt", 12, Day.AddDays(-2));
+        _files.AddFile("Documents/Reports/annual.pdf", 4096, Day.AddDays(-30));
+        _files.AddFile("Pictures/cat.png", 5 * 1024 * 1024, Day);
+        _files.AddFile("Pictures/dog.jpg", 3 * 1024 * 1024, Day);
+        _files.AddFile("readme.md", 100, Day);
+        _files.AddFile("budget.xlsx", 20_000, Day.AddDays(-4));
+
+        for (var i = 1; i <= 10_000; i++)
+        {
+            _large.AddFile($"log-{i:00000}.txt", i, Day.AddMinutes(-i));
+        }
+
+        _failing.AddFile("remote.txt", 10, Day);
+        _failing.FailWith = (operation, _) => _fail && operation == BitFileManagerOperationKind.List
+            ? new BitFileManagerException(BitFileManagerErrorKind.Unavailable)
+            : null;
+    }
+}

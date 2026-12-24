@@ -361,6 +361,61 @@ lose contrast: in the light theme, a Warning icon on a primary fill went from 2.
 1.9:1 to 1.25:1. That includes an Outline or a Text button, which is filled under the pointer. Leave `Color` unset there
 and let the icon follow the text around it, with `--bit-Icon-color: currentColor` on the icon or on any element around it.
 
+### `OnEnter` of `BitTextField` and `BitPhoneInput` is raised after the typed text is committed ([#16001](https://github.com/bitfoundation/bitplatform/issues/16001))
+
+Without `Immediate`, or with a debounce or a throttle still running, `OnEnter` was raised before the text just typed
+reached the bound value, which it got from the change event the browser raises after the key. A field with an `OnEnter`
+now commits that text first, as `BitNumberField` does, so **`ValueChanged` and `OnChange`** (and the
+`NumberChanged`, `CountryChanged` and `OnCountryChange` of `BitPhoneInput`) **are raised before `OnEnter`** instead of
+after it, and `OnEnter` waits for their handlers to complete. The change event that follows does not report the same edit
+again.
+
+- In a `Multiline` field, an Enter kept from breaking the line by `PreventEnter` commits, too, though the browser raises
+  no change event for it. One that breaks the line (without `PreventEnter`, or with Shift held) goes on with the edit: it
+  raises `OnEnter` but commits nothing, as before.
+- The commit starts before `OnKeyDown` is raised for the Enter, so a value an `OnKeyDown` handler sets replaces the typed
+  text rather than being replaced by it.
+- `OnEnter` runs after the render of the commit, no longer in the same pass as the key press: a unit test awaits the key
+  (`KeyDownAsync`), and the submit of a form the field is in may run before it.
+- With `Immediate` and `Trim`, Enter trims the value before `OnEnter` as well.
+- With `Immediate`, `OnEnter` waits for the handlers of the latest text committed as it was typed, too, where they are
+  asynchronous and still running.
+
+A field without an `OnEnter` has nothing to change, nor has one with `Immediate`, no debounce or throttle, no `Trim` and
+synchronous handlers.
+
+### `BitAccordion`'s expander keeps its distance on its wrapper ([#16002](https://github.com/bitfoundation/bitplatform/issues/16002))
+
+The expander stood closer to the text than the icon at the other end does: its icon, and the spinner of a busy header,
+had a margin of 5px on both sides, and an `ExpanderTemplate` had none. The room is now a margin of the wrapper around
+all three (`bit-acd-eiw`, the `ExpanderIconWrapper` class-style part): 8px on the side of the text and 5px on the side
+of the header's edge. The same goes for the items of a `BitAccordionList`, whose parts are `ItemExpanderIconWrapper`,
+`ItemExpanderIcon` and so on.
+
+An app that sets no spacing or paint of its own on these parts has nothing to change. One that does:
+
+| What the app sets | What happens now | What to write |
+| --- | --- | --- |
+| a margin on `ExpanderIcon`, `ExpandedIcon` or `Spinner`, or on `.bit-acd-eic` / `.bit-acd-spn` | it adds to the wrapper's margin instead of replacing the default, so `margin: 0` does nothing | the same margin on `ExpanderIconWrapper` |
+| a margin on `ExpanderIconWrapper`, or on `.bit-acd-eiw` | it is the whole distance, where it used to add to the icon's own 5px | 5px more on each side it sets |
+| spacing inside an `ExpanderTemplate` | it adds to the wrapper's margin | `margin: 0` on `ExpanderIconWrapper` |
+| a background, a border or a radius on `ExpanderIconWrapper` | it is drawn tight around the icon, since the 5px is outside the box | `margin-inline: 0; padding-inline: 5px` on `ExpanderIconWrapper` |
+
+### Every callout keeps 8px from the edges of the screen ([#15994](https://github.com/bitfoundation/bitplatform/issues/15994))
+
+The popup of `BitCallout` and of every component that opens one (`BitPopConfirm`, `BitMenuButton`, `BitDropMenu`,
+`BitDropdown`, the pickers, ...) used to lie flat against the left edge of the screen, and 3px from the right one. It
+keeps 8px from each edge now: `BitCallout`'s `CollisionPadding` is **8 by default instead of 0**, and the other
+components keep the same distance. A popup whose trigger is closer to the edge than that no longer lines up with it to the
+pixel, and one with just enough room on a side can open on the other. One too big for the padding gives up as much of it
+as it takes to stay whole and off its trigger, and a responsive panel or sheet still runs to the edges.
+
+To bring the old placement of a `BitCallout` back, set `CollisionPadding="0"` on it, or on all of them (the one in a
+`BitPopConfirm` included) with a `BitCalloutParams { CollisionPadding = 0 }` in a `BitParams` around them. An explicit
+`CollisionPadding` is the same on both sides as well: the right one had 3px more than it asked for. Only one below 3px
+still differs: the callout never comes closer than 3px to the right edge, so with a padding of zero it lies flat against
+the left edge and 3px from the right one, as it used to.
+
 ## 11.2.0
 
 ### `BitParams` cascades the params objects of the packages through its scope ([#15895](https://github.com/bitfoundation/bitplatform/issues/15895))

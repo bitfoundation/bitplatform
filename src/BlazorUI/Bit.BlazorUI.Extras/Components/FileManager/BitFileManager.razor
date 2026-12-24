@@ -1,0 +1,202 @@
+﻿@namespace Bit.BlazorUI
+@inherits BitComponentBase
+
+@{
+    var multiple = SelectionMode == BitSelectionMode.Multiple;
+    var canGoBack = _historyIndex > 0;
+    var canGoForward = _historyIndex >= 0 && _historyIndex < _history.Count - 1;
+    var canGoUp = _path.Count > 1;
+}
+
+@* A storage browsed through its provider (BL-56 §5): the toolbar and the path of the folder above, the bar that runs while
+   it is read, the list of its items (or its empty, loading or error state), the status bar and the live region. Disabled,
+   it runs none of the page's activation handlers (DisabledAwareHtmlAttributes) and none of its own. *@
+<div @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
+     id="@_RootId"
+     role="region"
+     aria-label="@(AriaLabel ?? Words.FileManager)"
+     style="@StyleBuilder.Value"
+     class="@ClassBuilder.Value"
+     dir="@Dir.ToHtmlDir()">
+    <div class="bit-flm-hed">
+        @* One tab stop, the arrow keys between the buttons (the script moves the tabindex the first one starts with); a
+           button that has nowhere to go stays in reach, and says so (aria-disabled). *@
+        <div role="toolbar"
+             aria-label="@Words.Toolbar"
+             data-bit-flm-rove
+             style="@Styles?.Toolbar"
+             class="bit-flm-tbr @Classes?.Toolbar">
+            <BitButton IconOnly
+                       IconName="ChevronLeft"
+                       Variant="BitVariant.Text"
+                       Title="@($"{Words.Back} (Alt+Left)")"
+                       AriaLabel="@Words.Back"
+                       Disabled="@(Disabled || canGoBack is false)"
+                       TabIndex="0"
+                       OnClick="() => GoBackAsync(focusList: false)"
+                       aria-keyshortcuts="Alt+ArrowLeft"
+                       Class="bit-flm-bck"
+                       Classes="_flipInRtl" />
+            <BitButton IconOnly
+                       IconName="ChevronRight"
+                       Variant="BitVariant.Text"
+                       Title="@($"{Words.Forward} (Alt+Right)")"
+                       AriaLabel="@Words.Forward"
+                       Disabled="@(Disabled || canGoForward is false)"
+                       TabIndex="-1"
+                       OnClick="() => GoForwardAsync(focusList: false)"
+                       aria-keyshortcuts="Alt+ArrowRight"
+                       Class="bit-flm-fwd"
+                       Classes="_flipInRtl" />
+            <BitButton IconOnly
+                       IconName="Up"
+                       Variant="BitVariant.Text"
+                       Title="@($"{Words.Up} (Alt+Up)")"
+                       AriaLabel="@Words.Up"
+                       Disabled="@(Disabled || canGoUp is false)"
+                       TabIndex="-1"
+                       OnClick="() => GoUpAsync(focusList: false)"
+                       aria-keyshortcuts="Alt+ArrowUp Backspace"
+                       Class="bit-flm-upb" />
+            <BitButton IconOnly
+                       IconName="Refresh"
+                       Variant="BitVariant.Text"
+                       Title="@Words.Refresh"
+                       AriaLabel="@Words.Refresh"
+                       Disabled="@(Disabled || Provider is null || _interactive is false)"
+                       TabIndex="-1"
+                       OnClick="RefreshAsync"
+                       Class="bit-flm-rfb" />
+        </div>
+
+        <div style="@Styles?.Address" class="bit-flm-adr @Classes?.Address">
+            @if (_crumbs.Count > 0)
+            {
+                <BitBreadcrumb TItem="BitBreadcrumbItem"
+                               Items="_crumbs"
+                               OnItemClick="OpenCrumbAsync"
+                               SelectedItemAsText
+                               MaxDisplayedItems="4"
+                               OverflowIndex="1"
+                               AriaLabel="@Words.Path"
+                               Disabled="Disabled" />
+            }
+        </div>
+    </div>
+
+    @* Shown while a folder is read, for the eye; the list says it is busy (aria-busy) to a screen reader. *@
+    <div style="@Styles?.Progress" class="bit-flm-prg@(Busy ? " bit-flm-prb" : null) @Classes?.Progress" aria-hidden="true"></div>
+
+    <div class="bit-flm-bdy@(_selected.Count > 0 ? " bit-flm-sma" : null)">
+        @if (_error is not null)
+        {
+            <div style="@Styles?.Error" class="bit-flm-err @Classes?.Error">
+                <span class="bit-flm-erm">@_error</span>
+                <BitButton Variant="BitVariant.Outline"
+                           Size="BitSize.Small"
+                           Disabled="Disabled"
+                           OnClick="RefreshAsync"
+                           Class="bit-flm-rty">@Words.Retry</BitButton>
+            </div>
+        }
+        else if (_rows.Count > 0)
+        {
+            @* The rows of the folder, of which only the ones in view are drawn: each says where it is among all of them
+               (aria-rowindex, the header row being the first), so a screen reader counts them as the grid's whole. *@
+            <BitVirtualize @ref="_list"
+                           TItem="_BitFileManagerRow"
+                           Id="@GridId"
+                           Items="_rows"
+                           ItemSize="RowHeight"
+                           ItemKey="_rowKey"
+                           Role="grid"
+                           ItemRole="row"
+                           ItemAttributes="_rowAttributes"
+                           ItemTemplate="_renderRow"
+                           HeaderTemplate="_renderHeader"
+                           AriaLabel="@(_folder?.Name ?? Words.FileManager)"
+                           aria-rowcount="@((_rows.Count + 1).ToString(System.Globalization.CultureInfo.InvariantCulture))"
+                           aria-multiselectable="@(multiple ? "true" : null)"
+                           aria-busy="@(Busy ? "true" : null)"
+                           aria-disabled="@(Disabled ? "true" : null)"
+                           Class="@(_stale ? $"bit-flm-lst bit-flm-stl {Classes?.List}" : $"bit-flm-lst {Classes?.List}")"
+                           Style="@Styles?.List"
+                           Classes="_listClasses"
+                           Styles="_listStyles" />
+        }
+        else if (Busy)
+        {
+            <div style="@Styles?.Loading" class="bit-flm-ldg @Classes?.Loading">@Words.Loading</div>
+        }
+        else
+        {
+            <div style="@Styles?.Empty" class="bit-flm-emp @Classes?.Empty">
+                @if (EmptyTemplate is not null)
+                {
+                    @EmptyTemplate
+                }
+                else
+                {
+                    @(EmptyText ?? BitStrings.Current.NoItemsFound)
+                }
+            </div>
+        }
+    </div>
+
+    <div style="@Styles?.StatusBar" class="bit-flm-sts @Classes?.StatusBar">@StatusText</div>
+
+    @* What the list does not show: where a navigation landed, what a range or Ctrl+A selected. It is there from the first
+       render on, empty, so a screen reader is already listening when it first speaks. *@
+    <div class="bit-flm-liv" role="status">@_announcement</div>
+</div>
+
+@code {
+    // The icons of Back and Forward point the other way in a layout read right to left.
+    private static readonly BitButtonClassStyles _flipInRtl = new() { Icon = "bit-flm-fli" };
+
+    // The column headers: the header's checkbox (with Multiple) and a button per column that sorts by it, one tab stop with
+    // the arrow keys between them, as the toolbar. A header names its sort (aria-sort) while the list is sorted by it.
+    private void BuildHeader(RenderTreeBuilder __builder)
+    {
+        <div role="row"
+             aria-rowindex="1"
+             data-bit-flm-rove
+             style="@Styles?.HeaderRow"
+             class="bit-flm-hdr @Classes?.HeaderRow">
+            @if (SelectionMode == BitSelectionMode.Multiple)
+            {
+                <div role="columnheader" class="bit-flm-cel bit-flm-cck">
+                    <button type="button"
+                            role="checkbox"
+                            tabindex="0"
+                            aria-checked="@AllChecked"
+                            aria-label="@Words.SelectAll"
+                            aria-disabled="@(Disabled ? "true" : null)"
+                            class="bit-flm-chk"
+                            @onclick="ToggleAllAsync">
+                        <span class="bit-flm-chb"><i class="bit-flm-chi bit-icon bit-icon--CheckMark" aria-hidden="true"></i></span>
+                    </button>
+                </div>
+            }
+            @HeaderCell(BitFileManagerSortColumn.Name, "bit-flm-cnm", Words.Name, SelectionMode != BitSelectionMode.Multiple)
+            @HeaderCell(BitFileManagerSortColumn.Modified, "bit-flm-cmd", Words.Modified, false)
+            @HeaderCell(BitFileManagerSortColumn.Type, "bit-flm-cty", Words.Type, false)
+            @HeaderCell(BitFileManagerSortColumn.Size, "bit-flm-csz", Words.Size, false)
+        </div>
+    }
+
+    private RenderFragment HeaderCell(BitFileManagerSortColumn column, string cssClass, string text, bool first) =>
+        @<div role="columnheader" aria-sort="@AriaSort(column)" class="bit-flm-cel @cssClass">
+            <button type="button"
+                    tabindex="@(first ? "0" : "-1")"
+                    aria-disabled="@(Disabled ? "true" : null)"
+                    class="bit-flm-srt"
+                    @onclick="() => SortByAsync(column)">
+                <span class="bit-flm-srl">@text</span>
+                @if (_sort.Column == column)
+                {
+                    <i class="bit-flm-sri bit-icon @(_sort.Descending ? "bit-icon--ChevronDown" : "bit-icon--ChevronUp")" aria-hidden="true"></i>
+                }
+            </button>
+        </div>;
+}

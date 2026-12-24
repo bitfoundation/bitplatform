@@ -4,6 +4,10 @@ namespace Bit.BlazorUI;
 
 internal static class CalloutsJsRuntimeExtensions
 {
+    // The distance in pixels every callout keeps from the edges of the screen unless its component names another
+    // one: enough for it to read as floating over the page rather than being cut off by a phone's edge.
+    internal const int DefaultCollisionPadding = 8;
+
     internal static ValueTask<bool> BitCalloutToggleCallout<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T>(
         this IJSRuntime jsRuntime,
         DotNetObjectReference<T> dotnetObj,
@@ -49,7 +53,7 @@ internal static class CalloutsJsRuntimeExtensions
         bool noFlip = false,
         // The distance in pixels the callout keeps from the edges of the screen, taken off the room every
         // side is measured against; zero lets the callout go right up to them.
-        int collisionPadding = 0,
+        int collisionPadding = DefaultCollisionPadding,
         // The distance in pixels the callout is slid along the axis it is aligned on, inwards from the edge
         // of the component the alignment lined it up with; zero keeps it on that edge, and a centered
         // callout has no edge for it to run from.
@@ -121,7 +125,7 @@ internal static class CalloutsJsRuntimeExtensions
         string preferredSide = "",
         string alignment = "",
         bool noFlip = false,
-        int collisionPadding = 0,
+        int collisionPadding = DefaultCollisionPadding,
         int alignmentOffset = 0,
         int arrowPadding = 0,
         bool noScrollDismiss = false,
@@ -229,6 +233,27 @@ internal static class CalloutsJsRuntimeExtensions
     internal static ValueTask BitCalloutReposition(this IJSRuntime jsRuntime)
     {
         return jsRuntime.InvokeVoid("BitBlazorUI.Callouts.reposition");
+    }
+
+    // Lays the open callout out again with the placement its parameters ask for now, in place of the one it was opened
+    // with (what each argument is for is said on BitCalloutToggleCallout above). It does nothing when the given callout
+    // is not open.
+    internal static ValueTask BitCalloutUpdatePlacement(
+        this IJSRuntime jsRuntime,
+        string calloutId,
+        BitDropDirection dropDirection,
+        bool? isRtl,
+        int maxWindowWidth,
+        int gap,
+        string preferredSide,
+        string alignment,
+        bool noFlip,
+        int collisionPadding,
+        int alignmentOffset,
+        int arrowPadding)
+    {
+        return jsRuntime.InvokeVoid("BitBlazorUI.Callouts.updatePlacement", calloutId, (int)dropDirection, isRtl, maxWindowWidth, gap,
+                                    preferredSide, alignment, noFlip, collisionPadding, alignmentOffset, arrowPadding);
     }
 
     internal static ValueTask BitCalloutClearCallout(this IJSRuntime jsRuntime, string calloutId)

@@ -65,8 +65,9 @@ public enum BitFileManagerCapabilities
     Trash = 1 << 8,
 
     /// <summary>
-    /// The provider raises <see cref="BitFileManagerProvider.Changed"/> when its store changes, so a file manager shows a
-    /// change made elsewhere without being refreshed.
+    /// The provider raises <see cref="BitFileManagerProvider.Changed"/> when its store changes, for whoever listens to it.
+    /// <see cref="BitFileManager"/> does not yet: it shows a change made elsewhere once it is refreshed
+    /// (<see cref="BitFileManager.RefreshAsync"/>) or the folder is gone to again.
     /// </summary>
     Changes = 1 << 9,
 }

@@ -1,0 +1,210 @@
+﻿@page "/components/filemanager"
+@page "/components/file-manager"
+
+<PageOutlet Url="components/filemanager"
+            Title="FileManager"
+            Description="BitFileManager browses the folders and files of a storage the app supplies, in a sortable details list with a path, history and selection." />
+
+<DemoPage Name="FileManager"
+          SecondaryNames="@(["FileExplorer", "FileBrowser", "Explorer"])"
+          Description="BitFileManager browses the folders and files of a storage the app supplies through a provider: a folder's items in a details list (name, date modified, type and size) under sortable headers, the path of its ancestors above it, Back, Forward and Up, and a selection of one item or many by the pointer and the keyboard. It never reaches a storage by itself, and calls its provider only once it is interactive. A folder's items are drawn as they arrive, and only the rows in view are in the page, so a folder of thousands of items stays quick."
+          Parameters="componentParameters"
+          PublicMembers="componentPublicMembers"
+          CssVariables="componentCssVariables"
+          SubClasses="componentSubClasses"
+          SubEnums="componentSubEnums"
+          GitHubExtrasUrl="FileManager/BitFileManager.razor"
+          GitHubDemoUrl="Extras/FileManager/BitFileManagerDemo.razor">
+    <NotesTemplate>
+        <BitText>
+            To use this component, you need to install the
+            <BitLink Href="https://www.nuget.org/packages/Bit.BlazorUI.Extras" Target="_blank">
+                <BitTag Reversed
+                        Text="Bit.BlazorUI.Extras"
+                        Color="BitColor.SecondaryBackground"
+                        IconName="@BitIconName.NavigateExternalInline" />
+            </BitLink>
+            nuget package, as described in the Optional steps of the
+            <BitLink Href="/getting-started">Getting started</BitLink> page.
+        </BitText>
+        <br />
+        <BitText>
+            The file manager reaches a storage only through its <b>Provider</b>, a <b>BitFileManagerProvider</b>. The package
+            ships one that holds its files in memory, <b>BitFileManagerMemoryProvider</b>, for demos, tests and small trees
+            in an app; a storage of the app's own - a disk behind its server, a cloud bucket, a drive's API - is a provider the
+            app writes, which decides what the user may see and do. The ids of its items are its own, never taken for paths.
+        </BitText>
+        <br />
+        <BitText>
+            This first stage browses: navigation, sorting and selection. Creating, renaming, deleting, moving and copying,
+            uploading and downloading, the folder tree, tiles, previews and search come with the next stages.
+        </BitText>
+    </NotesTemplate>
+    <Examples>
+        <DemoExample Title="Basic" RazorCode="@example1RazorCode" CsharpCode="@example1CsharpCode" Id="example1">
+            <div>
+                Hand the file manager a <b>Provider</b>: here an in-memory one, filled by path. A double click (Enter, or a tap)
+                opens a folder, and the path above the list, Back, Forward and Up move between them. The column headers sort the
+                list, with folders first.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitFileManager Provider="files" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Navigation" RazorCode="@example2RazorCode" CsharpCode="@example2CsharpCode" Id="example2">
+            <div>
+                Bind <b>FolderId</b> to follow where the user goes - to keep it in the page's address, say - and set it to send
+                the file manager to a folder (null is the root). The methods move it too: <b>NavigateAsync</b>,
+                <b>GoBackAsync</b>, <b>GoForwardAsync</b>, <b>GoUpAsync</b> and <b>RefreshAsync</b>.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitStack Horizontal Wrap Gap="0.5rem">
+                    <BitButton Variant="BitVariant.Outline" OnClick="() => folderId = null">Root</BitButton>
+                    <BitButton Variant="BitVariant.Outline" OnClick="() => folderId = files.Find(picturesPath)?.Id">Pictures</BitButton>
+                    <BitButton Variant="BitVariant.Outline" OnClick="() => navigationManager.GoUpAsync()">Up</BitButton>
+                    <BitButton Variant="BitVariant.Outline" OnClick="() => navigationManager.RefreshAsync()">Refresh</BitButton>
+                </BitStack>
+                <br />
+                <BitFileManager @ref="navigationManager" Provider="files" @bind-FolderId="folderId" />
+                <br />
+                <div>FolderId: @(folderId ?? "null (the root)")</div>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Selection" RazorCode="@example3RazorCode" CsharpCode="@example3CsharpCode" Id="example3">
+            <div>
+                Bind <b>SelectedIds</b> to follow the selection, and set it to select items. A click selects an item, Ctrl+click
+                adds or takes one, Shift+click selects a range, and the checkbox of a row (shown under the pointer, and always on
+                a touch screen) adds or takes it too; the arrow keys move the selection, Shift extends it, Ctrl moves the focus
+                alone, Space selects, Ctrl+A selects everything and Escape clears it. <b>SelectionMode</b> keeps one item
+                (Single) or none (None, for browsing alone).
+            </div>
+            <br />
+            <div class="example-content">
+                <BitFileManager Provider="files" @bind-SelectedIds="selectedIds" />
+                <br />
+                <div>SelectedIds: @(selectedIds is { Count: > 0 } ? string.Join(", ", selectedIds) : "none")</div>
+                <br />
+                <BitFileManager Provider="files" SelectionMode="BitSelectionMode.Single" @bind-SelectedIds="singleSelectedIds" />
+                <br />
+                <div>Single: @(singleSelectedIds is { Count: > 0 } ? string.Join(", ", singleSelectedIds) : "none")</div>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Opening files" RazorCode="@example4RazorCode" CsharpCode="@example4CsharpCode" Id="example4">
+            <div>
+                A file opened - by a double click, Enter or a tap - raises <b>OnOpen</b> with it, for the app to show it its own
+                way: an editor, a viewer, a page of its own. A folder opened is gone into instead.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitFileManager Provider="files" OnOpen="item => openedFile = item" />
+                <br />
+                <div>Opened: @(openedFile is null ? "nothing yet" : $"{openedFile.Name} ({openedFile.ContentType ?? "no content type"})")</div>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Sorting" RazorCode="@example5RazorCode" CsharpCode="@example5CsharpCode" Id="example5">
+            <div>
+                <b>Sort</b> sorts the items by a column, in one direction; bind it to keep the user's choice. Names are sorted in
+                natural order ("Invoice 2" before "Invoice 10"), and folders always come first.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitFileManager Provider="files" @bind-Sort="sort" />
+                <br />
+                <div>Sort: @(sort is { } s ? $"{s.Column}{(s.Descending ? ", descending" : "")}" : "null (by name)")</div>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Filter" RazorCode="@example6RazorCode" CsharpCode="@example6CsharpCode" Id="example6">
+            <div>
+                <b>Filter</b> decides which items are shown, before anything else: the pictures alone in a picker, no hidden
+                files. A folder it leaves nothing of is shown as empty.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitFileManager Provider="files" Filter="IsFolderOrPicture" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Empty" RazorCode="@example7RazorCode" CsharpCode="@example7CsharpCode" Id="example7">
+            <div>
+                A folder with no items says so: <b>EmptyText</b> or <b>EmptyTemplate</b>, else the NoItemsFound of
+                BitStrings.Current.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitFileManager Provider="emptyFiles" EmptyText="This folder is empty." />
+                <br />
+                <BitFileManager Provider="emptyFiles">
+                    <EmptyTemplate>
+                        <BitStack HorizontalAlign="BitAlignment.Center" Gap="0.5rem">
+                            <BitIcon IconName="@BitIconName.FabricFolder" Size="BitSize.Large" />
+                            <BitText>Nothing here yet.</BitText>
+                        </BitStack>
+                    </EmptyTemplate>
+                </BitFileManager>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Slow and failing storage" RazorCode="@example8RazorCode" CsharpCode="@example8CsharpCode" Id="example8">
+            <div>
+                The file manager runs a bar while it reads a folder, and draws its items as they arrive; going elsewhere cancels
+                the reading. A call the provider refuses shows the provider's words for the user (or the file manager's own for
+                the kind of the error, never an exception's message), with a Retry button, and reaches <b>OnError</b>. This
+                provider waits 0.6 seconds before each answer, and fails a listing on demand.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitToggle @bind-Value="failListing" Label="Fail the next listings" />
+                <br />
+                <BitFileManager Provider="slowFiles" OnError="e => lastError = e.Message" />
+                <br />
+                <div>Last error: @(lastError ?? "none")</div>
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Large folders" RazorCode="@example9RazorCode" CsharpCode="@example9CsharpCode" Id="example9">
+            <div>
+                Only the rows in view are in the page, so a folder of ten thousand files scrolls, sorts and selects as quickly as
+                one of ten. Type the start of a name to jump to it.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitFileManager Provider="largeFiles" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="Style & Class" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" Id="example10">
+            <div>
+                Restyle the file manager through its CSS variables, <b>Style</b> and <b>Class</b>, and its parts through
+                <b>Styles</b> and <b>Classes</b>. <b>Strings</b> rewords it, and <b>FileSizeFormatter</b> writes its sizes.
+            </div>
+            <br />
+            <div class="example-content">
+                <BitFileManager Provider="files"
+                                Style="--bit-FileManager-height: 20rem; --bit-FileManager-folder-color: #0f6cbd;"
+                                Classes="@(new() { SelectedRow = "custom-selected" })"
+                                Styles="@(new() { StatusBar = "font-style: italic;" })" />
+                <br />
+                <BitFileManager Provider="files"
+                                Strings="frenchStrings"
+                                FileSizeFormatter="@(size => $"{size:N0} o")" />
+            </div>
+        </DemoExample>
+
+        <DemoExample Title="RTL" RazorCode="@example11RazorCode" CsharpCode="@example11CsharpCode" Id="example11">
+            <div>
+                Use BitFileManager in right-to-left (RTL): Back points to the right, and the columns run from the right.
+            </div>
+            <br />
+            <div class="example-content" dir="rtl">
+                <BitFileManager Provider="files" Dir="BitDir.Rtl" />
+            </div>
+        </DemoExample>
+    </Examples>
+</DemoPage>

@@ -1,0 +1,77 @@
+﻿@* A page around the field, bound the ways an app binds one. *@
+@if (_isRemoved is false)
+{
+    if (Binding == "bind")
+    {
+        <BitTextField @bind-Value="Text" OnEnter="HandleEnter" />
+    }
+    else if (Binding == "callback")
+    {
+        <BitTextField Value="@Text" ValueChanged="v => Text = v" OnEnter="HandleEnter" />
+    }
+    else
+    {
+        <BitTextField @bind-Value:get="Text" @bind-Value:set="HandleValue"
+                      ShowCount ShowClearButton="AutoHeight is false"
+                      Multiline="Multiline" PreventEnter="PreventEnter" AutoHeight="AutoHeight"
+                      Trim="Trim" Immediate="Immediate" Mask="@Mask" ReadOnly="ReadOnly"
+                      OnInput="HandleInput" OnKeyDown="HandleKeyDown" OnChange="HandleChange" OnEnter="HandleEnter" />
+    }
+}
+
+@code {
+    private bool _isRemoved;
+
+    public string? Text { get; private set; }
+
+    public List<string> Log { get; } = [];
+
+    [Parameter] public string Binding { get; set; } = "get-set";
+    [Parameter] public bool Immediate { get; set; }
+    [Parameter] public bool Multiline { get; set; }
+    [Parameter] public bool PreventEnter { get; set; }
+    [Parameter] public bool AutoHeight { get; set; }
+    [Parameter] public bool ReadOnly { get; set; }
+    [Parameter] public bool Trim { get; set; }
+    [Parameter] public string? Mask { get; set; }
+    [Parameter] public Task Typed { get; set; } = Task.CompletedTask;
+    [Parameter] public string? InitialText { get; set; }
+    [Parameter] public Func<BitTextFieldOnEnterTest, string?, Task>? Save { get; set; }
+    [Parameter] public Func<BitTextFieldOnEnterTest, string?, Task>? Changed { get; set; }
+    [Parameter] public Action<BitTextFieldOnEnterTest, KeyboardEventArgs>? KeyPressed { get; set; }
+    [Parameter] public Action<BitTextFieldOnEnterTest>? Entered { get; set; }
+
+    public void Set(string? text) => Text = text;
+
+    public void Remove() => _isRemoved = true;
+
+    public void Rerender() => StateHasChanged();
+
+    protected override void OnInitialized() => Text = InitialText;
+
+    private async Task HandleValue(string? value)
+    {
+        Log.Add($"value:{value}");
+
+        if (Save is null) Text = value;
+        else await Save(this, value);
+    }
+
+    private async Task HandleChange(string? value)
+    {
+        Log.Add($"change:{value}");
+
+        if (Changed is not null) await Changed(this, value);
+    }
+
+    private Task HandleInput(ChangeEventArgs _) => Typed;
+
+    private void HandleKeyDown(KeyboardEventArgs e) => KeyPressed?.Invoke(this, e);
+
+    private void HandleEnter()
+    {
+        Log.Add($"enter:{Text}");
+
+        Entered?.Invoke(this);
+    }
+}
