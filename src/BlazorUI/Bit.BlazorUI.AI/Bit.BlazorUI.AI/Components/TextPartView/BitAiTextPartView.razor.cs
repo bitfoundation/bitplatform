@@ -1,4 +1,6 @@
-﻿namespace Bit.BlazorUI;
+﻿using System.Globalization;
+
+namespace Bit.BlazorUI;
 
 /// <summary>
 /// BitAiTextPartView renders a text part of a message as Markdown, with its anchored citations woven into the text.
@@ -40,9 +42,10 @@ public partial class BitAiTextPartView : BitAiComponentBase
     [Parameter, ResetClassBuilder] public BitAiTextPartViewClassStyles? Classes { get; set; }
 
     /// <summary>
-    /// The message the part belongs to, whose citations the markers of the text resolve against.
+    /// The message the part belongs to, whose citations the markers of the text resolve against. Without one the text
+    /// is shown with no citation markers.
     /// </summary>
-    [Parameter, EditorRequired] public BitAiMessage Message { get; set; } = default!;
+    [Parameter] public BitAiMessage? Message { get; set; }
 
     /// <summary>
     /// The callback for when the user activates an inline citation marker.
@@ -52,7 +55,7 @@ public partial class BitAiTextPartView : BitAiComponentBase
     /// <summary>
     /// The part to render.
     /// </summary>
-    [Parameter, EditorRequired] public BitAiTextPart Part { get; set; } = default!;
+    [Parameter] public BitAiTextPart? Part { get; set; }
 
     /// <summary>
     /// Custom CSS styles for different parts of the text part view.
@@ -86,18 +89,20 @@ public partial class BitAiTextPartView : BitAiComponentBase
         // (the view reused for another one, whose version may well be the same number) and the inline citations turned on
         // or off change it too.
         var weave = Options.InlineCitations;
-        if (ReferenceEquals(_sourcePart, Part) is false
-            || ReferenceEquals(_sourceMessage, Message) is false
-            || _sourceVersion != Part.Version
-            || _citationCount != Message.Citations.Count
-            || _sourceWoven != weave)
+        var citationCount = Message?.Citations.Count ?? 0;
+        if (Part is not null
+            && (ReferenceEquals(_sourcePart, Part) is false
+                || ReferenceEquals(_sourceMessage, Message) is false
+                || _sourceVersion != Part.Version
+                || _citationCount != citationCount
+                || _sourceWoven != weave))
         {
             _sourcePart = Part;
             _sourceMessage = Message;
             _sourceVersion = Part.Version;
-            _citationCount = Message.Citations.Count;
+            _citationCount = citationCount;
             _sourceWoven = weave;
-            _source = weave ? WithCitationMarkers(Part, Message) : Part.Text;
+            _source = weave && Message is not null ? WithCitationMarkers(Part, Message) : Part.Text;
         }
 
         base.OnParametersSet();
@@ -110,63 +115,161 @@ public partial class BitAiTextPartView : BitAiComponentBase
     /// </summary>
     /// <remarks>
     /// Spans that reach past the text received so far are skipped: during streaming they will be
-    /// valid a moment later, and inserting them early would place a marker in the wrong sentence.
+    /// valid a moment later, and inserting them early would place a marker in the wrong sentence. A span ending
+    /// before the text starts (a negative offset, from a transport or a saved conversation) is never valid, and is
+    /// left to the source list.
+    /// <br />
+    /// A streamed part is woven again for every frame its text grows in, so this is one pass: a part that none of the
+    /// citations anchor in is handed back as it is, with nothing allocated; else the citations it anchors are put in
+    /// the order of their offsets, the text is read for code once, up to the last of them, and the woven text is
+    /// written straight into a string of its final length.
     /// </remarks>
     private static string WithCitationMarkers(BitAiTextPart part, BitAiMessage message)
     {
         var text = part.Text;
+        var citations = message.Citations;
+        var partId = part.PartId;
 
-        var anchored = message.Citations
-            .Where(c => c.IsAnchored && (c.PartId is null || c.PartId == part.PartId))
-            .Where(c => c.EndIndex is { } end && end <= text.Length)
-            .Where(c => IsInsideCode(text, c.EndIndex!.Value) is false)
-            // From the end of the text back, so an insertion never moves an offset still to come; and the markers of one
-            // offset from the highest number down, since each is inserted in front of the one before it, which leaves
-            // them reading "[1][2]".
-            .OrderByDescending(c => c.EndIndex)
-            .ThenByDescending(c => c.Number)
-            .ToArray();
-
-        if (anchored.Length == 0) return text;
-
-        var builder = new System.Text.StringBuilder(text.Length + anchored.Length * 4);
-        builder.Append(text);
-
-        foreach (var citation in anchored)
+        var count = 0;
+        for (var i = 0; i < citations.Count; i++)
         {
-            builder.Insert(citation.EndIndex!.Value, $"[{citation.Number}]");
+            if (Anchors(citations[i], partId, text.Length)) count++;
         }
 
-        return builder.ToString();
+        if (count == 0) return text;
+
+        var anchored = new BitAiCitation[count];
+        count = 0;
+        for (var i = 0; i < citations.Count; i++)
+        {
+            if (Anchors(citations[i], partId, text.Length)) anchored[count++] = citations[i];
+        }
+
+        // From the start of the text on, and the markers of one offset from the lowest number up, which leaves them
+        // reading "[1][2]".
+        if (count > 1) Array.Sort(anchored, ByOffsetThenNumber);
+
+        // The citations whose span ends inside code are dropped, and the rest kept in front, in their order.
+        var scanner = new CodeScanner(text);
+        var kept = 0;
+        var length = text.Length;
+        for (var i = 0; i < count; i++)
+        {
+            var citation = anchored[i];
+            if (scanner.IsInsideCodeAt(citation.EndIndex!.Value)) continue;
+
+            anchored[kept++] = citation;
+            length += MarkerLength(citation.Number);
+        }
+
+        if (kept == 0) return text;
+
+        return string.Create(length, (text, anchored, kept), static (destination, state) =>
+        {
+            var (text, anchored, kept) = state;
+            var copied = 0;
+            var written = 0;
+            for (var i = 0; i < kept; i++)
+            {
+                var citation = anchored[i];
+                var end = citation.EndIndex!.Value;
+
+                text.AsSpan(copied, end - copied).CopyTo(destination[written..]);
+                written += end - copied;
+                copied = end;
+
+                destination[written++] = '[';
+                if (citation.Number is { } number)
+                {
+                    number.TryFormat(destination[written..], out var digits, default, CultureInfo.InvariantCulture);
+                    written += digits;
+                }
+                destination[written++] = ']';
+            }
+
+            text.AsSpan(copied).CopyTo(destination[written..]);
+        });
+    }
+
+    // A citation anchored in the part (or in every part, naming none) whose span ends within the text received so far.
+    private static bool Anchors(BitAiCitation citation, string partId, int length) =>
+        citation.IsAnchored
+        && (citation.PartId is null || citation.PartId == partId)
+        && citation.EndIndex is { } end && end >= 0 && end <= length;
+
+    private static readonly Comparison<BitAiCitation> ByOffsetThenNumber = static (x, y) =>
+    {
+        var byOffset = x.EndIndex!.Value.CompareTo(y.EndIndex!.Value);
+
+        return byOffset != 0 ? byOffset : Nullable.Compare(x.Number, y.Number);
+    };
+
+    // "[n]": the brackets, and the digits of the number (none for a citation that has none yet).
+    private static int MarkerLength(int? number)
+    {
+        if (number is not { } value) return 2;
+
+        Span<char> digits = stackalloc char[11];
+        value.TryFormat(digits, out var written, default, CultureInfo.InvariantCulture);
+
+        return 2 + written;
     }
 
     /// <summary>
     /// A marker dropped inside a code span or fenced block would be rendered literally and could
     /// break the code, so citations whose span ends inside code are shown in the source list only.
     /// </summary>
-    internal static bool IsInsideCode(string text, int index)
+    internal static bool IsInsideCode(string text, int index) => new CodeScanner(text).IsInsideCodeAt(index);
+
+
+
+    // Reads a text for code from its start on, and answers for offsets asked in ascending order: each question goes on
+    // from where the one before it stopped, so the offsets of all the citations of a part cost one read of the text up to
+    // the last of them. The steps it takes are the same whichever offset it stops at, so going on from an earlier one
+    // ends exactly where reading from the start would.
+    private struct CodeScanner(string text)
     {
-        var fenceOpen = false;
-        var inlineOpen = false;
-        var i = 0;
-        while (i < index && i < text.Length)
+        private int _at;
+        private bool _fenceOpen;
+        private bool _inlineOpen;
+
+        public bool IsInsideCodeAt(int index)
         {
-            if (text[i] == '`')
+            var limit = Math.Min(index, text.Length);
+            var i = _at;
+            while (i < limit)
             {
-                var run = 0;
-                while (i + run < text.Length && text[i + run] == '`') run++;
-                var atLineStart = i == 0 || text[i - 1] == '\n';
-                if (run >= 3 && atLineStart) fenceOpen = fenceOpen is false;
-                else if (fenceOpen is false) inlineOpen = inlineOpen is false;
-                i += run;
-                continue;
+                // Only a backtick changes anything, and a line break only while a code span is open, so the text between
+                // them is skipped in one search.
+                var rest = text.AsSpan(i, limit - i);
+                var next = _inlineOpen ? rest.IndexOfAny('`', '\n') : rest.IndexOf('`');
+                if (next < 0)
+                {
+                    i = limit;
+                    break;
+                }
+
+                i += next;
+
+                if (text[i] == '`')
+                {
+                    var run = 0;
+                    while (i + run < text.Length && text[i + run] == '`') run++;
+                    var atLineStart = i == 0 || text[i - 1] == '\n';
+                    if (run >= 3 && atLineStart) _fenceOpen = _fenceOpen is false;
+                    else if (_fenceOpen is false) _inlineOpen = _inlineOpen is false;
+                    i += run;
+                    continue;
+                }
+
+                // A code span cannot cross a blank line; an unmatched backtick closes at the paragraph end.
+                if (i + 1 < text.Length && text[i + 1] == '\n') _inlineOpen = false;
+                i++;
             }
 
-            // A code span cannot cross a blank line; an unmatched backtick closes at the paragraph end.
-            if (text[i] == '\n' && inlineOpen && i + 1 < text.Length && text[i + 1] == '\n') inlineOpen = false;
-            i++;
-        }
+            _at = i;
 
-        return fenceOpen || inlineOpen;
+            return _fenceOpen || _inlineOpen;
+        }
     }
 }

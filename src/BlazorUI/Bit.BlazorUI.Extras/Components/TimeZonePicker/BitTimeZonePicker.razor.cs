@@ -51,6 +51,9 @@ public partial class BitTimeZonePicker<TValue> : BitInputBase<TValue>
     // keyboard is on and the type-ahead that moves it.
     private readonly BitTimeZoneList _list = new();
 
+    // How many times the page gave the field its parameters, any of which the rows of the list may show.
+    private int _parametersVersion;
+
     private string _LabelId => field ??= $"BitTimeZonePicker-{UniqueId}-label";
     private string _ErrorId => field ??= $"BitTimeZonePicker-{UniqueId}-error";
     private string _FieldId => field ??= $"BitTimeZonePicker-{UniqueId}-field";
@@ -67,6 +70,12 @@ public partial class BitTimeZonePicker<TValue> : BitInputBase<TValue>
 
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
+    [Inject] private IServiceProvider _serviceProvider { get; set; } = default!;
+
+    // A value is read and written as one of the types the time zone of the list converts to; a picker of any other
+    // type could never hold one.
+    private static readonly bool _isUnsupportedValueType =
+        typeof(TValue) != typeof(string) && typeof(TValue) != typeof(TimeZoneInfo) && typeof(TValue) != typeof(BitTimeZone);
 
 
 
@@ -390,14 +399,15 @@ public partial class BitTimeZonePicker<TValue> : BitInputBase<TValue>
     public BitTimeZone? SelectedTimeZone => GetSelectedZone();
 
     /// <summary>
-    /// Opens the time zone list callout.
+    /// Opens the time zone list callout. A picker of a TValue it does not support renders nothing, so there is no
+    /// list to open and the call does nothing.
     /// </summary>
     public Task OpenAsync() => InvokeAsync(async () =>
     {
         // Called from outside a Blazor event handler as well as from one, so the render the opened callout needs is
         // asked for here rather than left to the caller - and on the renderer's own context, since the caller can be on
         // any thread.
-        if (Disabled || ReadOnly || IsOpen) return;
+        if (_isUnsupportedValueType || Disabled || ReadOnly || IsOpen) return;
 
         await OpenCallout();
 
@@ -409,7 +419,7 @@ public partial class BitTimeZonePicker<TValue> : BitInputBase<TValue>
     /// </summary>
     public Task CloseAsync() => InvokeAsync(async () =>
     {
-        if (IsOpen is false) return;
+        if (_isUnsupportedValueType || IsOpen is false) return;
 
         await CloseCallout();
 
@@ -418,10 +428,13 @@ public partial class BitTimeZonePicker<TValue> : BitInputBase<TValue>
 
     /// <summary>
     /// Selects the time zone an id stands for - an IANA id, an older IANA id or a Windows id - exactly as picking it in
-    /// the list would, so the same events fire. A time zone the list does not offer is not selected.
+    /// the list would, so the same events fire. A time zone the list does not offer is not selected, and neither is
+    /// any on a picker of a TValue it does not support, which could not hold it.
     /// </summary>
     public Task SelectTimeZoneAsync(string timeZoneId) => InvokeAsync(async () =>
     {
+        if (_isUnsupportedValueType) return;
+
         var offered = _list.Resolve(timeZoneId);
 
         if (offered is null) return;
@@ -435,16 +448,28 @@ public partial class BitTimeZonePicker<TValue> : BitInputBase<TValue>
 
     /// <summary>
     /// Selects the time zone a <see cref="System.TimeZoneInfo"/> stands for exactly as picking it in the list would, so
-    /// the same events fire. A time zone the list does not offer is not selected.
+    /// the same events fire. A time zone the list does not offer is not selected, and neither is a null one.
     /// </summary>
-    public Task SelectTimeZoneAsync(TimeZoneInfo timeZone) => SelectTimeZoneAsync(timeZone.Id);
+    public Task SelectTimeZoneAsync(TimeZoneInfo timeZone) => SelectTimeZoneAsync(timeZone?.Id!);
+
+
+
+    /// <summary>
+    /// Gives focus to the field. A picker of a TValue it does not support renders nothing, so there is nothing to
+    /// focus and the call does nothing.
+    /// </summary>
+    public override ValueTask FocusAsync() => _isUnsupportedValueType ? ValueTask.CompletedTask : base.FocusAsync();
+
+    /// <inheritdoc cref="FocusAsync()"/>
+    public override ValueTask FocusAsync(bool preventScroll)
+        => _isUnsupportedValueType ? ValueTask.CompletedTask : base.FocusAsync(preventScroll);
 
 
 
     [JSInvokable("CloseCallout")]
     public async Task _CloseCalloutBeforeAnotherCalloutIsOpened()
     {
-        if (IsOpen is false) return;
+        if (_isUnsupportedValueType || IsOpen is false) return;
 
         _isCalloutDisplayed = false;
 
@@ -475,7 +500,7 @@ public partial class BitTimeZonePicker<TValue> : BitInputBase<TValue>
     {
         // The list may have been closed by something else - an outside click, the IsOpen parameter - while this call
         // was on its way, and closing it again would reach the JS side to toggle a callout that is not shown.
-        if (IsDisposed || IsOpen is false) return;
+        if (_isUnsupportedValueType || IsDisposed || IsOpen is false) return;
 
         await CloseCallout();
 
@@ -544,14 +569,20 @@ public partial class BitTimeZonePicker<TValue> : BitInputBase<TValue>
 
     protected override void OnInitialized()
     {
-        // A value is read and written as one of the types the time zone of the list converts to, and a picker of any
-        // other type could never hold one, so it is refused before anything is rendered rather than left blank.
-        if (typeof(TValue) != typeof(string) && typeof(TValue) != typeof(TimeZoneInfo) && typeof(TValue) != typeof(BitTimeZone))
+        // A picker of a TValue it cannot hold a time zone in renders nothing, the way an unknown element renders no
+        // control, and tells the developer once which types it takes; none of its own work below can run on such a value.
+        if (_isUnsupportedValueType)
         {
-            throw new InvalidOperationException($"{nameof(BitTimeZonePicker<TValue>)} only supports {nameof(String)}, {nameof(System.TimeZoneInfo)} and {nameof(BitTimeZone)} as its TValue, not {typeof(TValue).Name}.");
+            BitDiagnostics.ReportMisuse(_serviceProvider, GetType(), $"{nameof(BitTimeZonePicker<TValue>)} only supports {nameof(String)}, {nameof(System.TimeZoneInfo)} and {nameof(BitTimeZone)} as its TValue, not {typeof(TValue).Name}, so it renders nothing.");
+
+            base.OnInitialized();
+
+            return;
         }
 
         CascadingParameters?.UpdateParameters(this);
+
+        _parametersVersion++;
 
 
         _list.Update(TimeZones, PreferredTimeZones, ReferenceDate);
@@ -566,6 +597,8 @@ public partial class BitTimeZonePicker<TValue> : BitInputBase<TValue>
         // The cascade is read first, so that the time zone list and the classes below are computed from the parameters
         // the field ends up with rather than from the ones it was written with.
         CascadingParameters?.UpdateParameters(this);
+
+        _parametersVersion++;
 
         // The list is read on every render while the callout is open, so it is only built again when its source
         // actually changes, or when the hour its offsets were computed in has passed.
@@ -608,6 +641,13 @@ public partial class BitTimeZonePicker<TValue> : BitInputBase<TValue>
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        // Nothing was rendered for an unsupported TValue, so there is nothing to wire up or detect a value for.
+        if (_isUnsupportedValueType)
+        {
+            await base.OnAfterRenderAsync(firstRender);
+            return;
+        }
+
         if (firstRender)
         {
             _dotnetObj = DotNetObjectReference.Create(this);
@@ -737,6 +777,30 @@ public partial class BitTimeZonePicker<TValue> : BitInputBase<TValue>
     // the field can be used again.
     private bool IsCalloutShown => IsOpen && CanOpen;
 
+    // The offsets the rows show are brought up to date as the list is opened, which is a new version of the list.
+    //
+    // The list is drawn again only when something it shows changed - what a search leaves, the active and the selected
+    // row, or anything the page set - and of its rows only those that did: the whole list is a few hundred of them, and
+    // the field renders with every key pressed in it.
+    private RenderFragment ListContent()
+        => BitItemGate.Render(new ListState(_list.View, _list.ActiveIndex, GetSelectedZone(), _parametersVersion + _list.Version), ListFragment);
+
+    private RenderFragment RowsFragment(ListState list) => builder =>
+    {
+        RenderFragment<RowState> content = RowFragment;
+
+        for (var i = 0; i < list.View.Count; i++)
+        {
+            var item = list.View[i];
+
+            BitItemGate.Open(builder, item.Id, new RowState(item, i, IsSelected(item), i == list.ActiveIndex, _list.IsLastPreferred(i), list.Version), content);
+        }
+    };
+
+    private readonly record struct ListState(List<BitTimeZone> View, int ActiveIndex, BitTimeZone? Selected, int Version);
+
+    private readonly record struct RowState(BitTimeZone Item, int Index, bool Selected, bool Active, bool LastPreferred, int Version);
+
     private bool IsSelected(BitTimeZone zone) => ReferenceEquals(zone, GetSelectedZone());
 
     private bool HasLabel => Label.HasValue() || LabelTemplate is not null;
@@ -780,14 +844,10 @@ public partial class BitTimeZonePicker<TValue> : BitInputBase<TValue>
         {
             if (HasErrorLine is false && HasDescription is false) return GetSplattedInputAttribute("aria-describedby");
 
-            var ids = string.Join(' ', new[]
-            {
+            return JoinTokenLists(
                 GetSplattedInputAttribute("aria-describedby"),
                 HasErrorLine ? _ErrorId : null,
-                HasDescription ? _DescriptionId : null
-            }.Where(id => id.HasValue()));
-
-            return ids.HasValue() ? ids : null;
+                HasDescription ? _DescriptionId : null);
         }
     }
 
@@ -1070,7 +1130,7 @@ public partial class BitTimeZonePicker<TValue> : BitInputBase<TValue>
 
     private async Task OpenCallout(string? openingKey = null)
     {
-        if (CanOpen is false) return;
+        if (_isUnsupportedValueType || CanOpen is false) return;
 
         _hasOpened = true;
 
@@ -1323,7 +1383,8 @@ public partial class BitTimeZonePicker<TValue> : BitInputBase<TValue>
 
     private async Task SelectTimeZone(BitTimeZone zone, bool focusField)
     {
-        if (Disabled || ReadOnly) return;
+        // FromZone casts the zone to TValue, which a TValue the picker does not support cannot hold.
+        if (_isUnsupportedValueType || Disabled || ReadOnly) return;
 
         // The focus stays on the field of a list without a search box, so the field naming the new time zone is not
         // announced again, and the choice is said out loud instead.

@@ -234,6 +234,66 @@ public class BitAiMessageActionsTests : BitAiTestBase
         Assert.AreEqual(expectedClass is not null, root.ClassList.Contains("bit-rtl"));
     }
 
+    [TestMethod]
+    public void TheCopiedTextIsPutTogetherAgainOnlyOnceTheMessageChanged()
+    {
+        var first = new BitAiTextPart("One.");
+        var counted = new CountedPart();
+        var message = Assistant(first, new BitAiToolCallPart("c1", "search"), counted);
+
+        var component = RenderComponent<BitAiMessageActions>(p => p.Add(c => c.Message, message));
+        var copied = Copied(component);
+
+        Assert.AreEqual("One.\n\nTwo.", copied);
+
+        component.Render(p => p.Add(c => c.Message, message));
+
+        // The text was not put together again: the part was not asked for its text.
+        Assert.AreEqual(1, counted.Reads);
+
+        first.Append(" More.");
+        component.Render(p => p.Add(c => c.Message, message));
+
+        Assert.AreEqual("One. More.\n\nTwo.", Copied(component));
+
+        message.AddPart(new BitAiTextPart("Three."));
+        component.Render(p => p.Add(c => c.Message, message));
+
+        Assert.AreEqual("One. More.\n\nTwo.\n\nThree.", Copied(component));
+    }
+
+    [TestMethod]
+    public void AnotherMessageIsCopiedAsItself()
+    {
+        var component = RenderComponent<BitAiMessageActions>(p => p.Add(c => c.Message, Assistant(new BitAiTextPart("One."), new BitAiTextPart("Two."))));
+
+        Assert.AreEqual("One.\n\nTwo.", Copied(component));
+
+        // A message of the same version, which only the reference tells apart.
+        component.Render(p => p.Add(c => c.Message, Assistant(new BitAiTextPart("Three."), new BitAiTextPart("Four."))));
+
+        Assert.AreEqual("Three.\n\nFour.", Copied(component));
+    }
+
+    private static string? Copied(IRenderedComponent<BitAiMessageActions> component) => component.FindComponent<BitAiCopyButton>().Instance.Content;
+
+    // A part counting how often its text is read.
+    private sealed class CountedPart : BitAiMessagePart, IBitAiTextualPart
+    {
+        public int Reads { get; private set; }
+
+        public override string Kind => "counted";
+
+        public string? Text
+        {
+            get
+            {
+                Reads++;
+                return "Two.";
+            }
+        }
+    }
+
 
 
     private sealed class SilentTransport : IBitAiTransport

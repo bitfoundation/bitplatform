@@ -58,7 +58,7 @@ public record BmageApiMemberDto
     /// <summary>The value the member holds on a freshly created instance, when it could be determined.</summary>
     public string? Default { get; init; }
 
-    /// <summary>True for [EditorRequired] Blazor parameters and for required init properties.</summary>
+    /// <summary>True for required init properties.</summary>
     public bool Required { get; init; }
 
     public string? Summary { get; init; }
@@ -321,7 +321,7 @@ public record BmagePipelineRunDto
 /// <summary>One measured encode.</summary>
 public record BmageEncodingDto
 {
-    /// <summary>Jpeg, Png, Bmp, WebP - or Avif, which is reported as browser-only and not measured.</summary>
+    /// <summary>Jpeg, Png, Bmp, Gif, WebP - or Avif, which is reported as browser-only and not measured.</summary>
     public required string Format { get; init; }
 
     /// <summary>The quality asked for; null for a lossless format.</summary>

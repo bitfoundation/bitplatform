@@ -61,7 +61,7 @@ public partial class BitAiTokenUsageView : BitAiComponentBase
     /// <summary>
     /// The usage to show.
     /// </summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public BitAiTokenUsage Usage { get; set; }
 
 

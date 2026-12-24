@@ -236,7 +236,7 @@
                 <br />
                 <BitNumberField Label="Discount" TValue="int" Min="0" Max="100" Mode="BitSpinButtonMode.Inline">
                     <DescriptionTemplate>
-                        <b style="color:darkorange">Anything above 50% needs a manager's approval.</b>
+                        <b style="color:#9e5700">Anything above 50% needs a manager's approval.</b>
                     </DescriptionTemplate>
                 </BitNumberField>
                 <br />
@@ -511,7 +511,6 @@
                 The buttons are named (<b>IncrementAriaLabel</b>, <b>DecrementAriaLabel</b>, <b>ClearButtonAriaLabel</b>), point
                 aria-controls at the input, and step on an assistive technology's activation too; a step the input did not take
                 focus for is announced through a live region. On touch, Compact buttons grow to the 24px minimum target.
-                <b>AriaSetSize</b>/<b>AriaPositionInSet</b> place the field in a set.
             </div>
             <br />
             <div class="example-box">
@@ -523,8 +522,7 @@
                 <BitNumberField Label="Rating" TValue="int" Min="1" Max="5" DefaultValue="3" Mode="BitSpinButtonMode.Compact"
                                 AriaValueText="3 out of 5 stars" />
                 <br />
-                <BitNumberField Label="Quantity (2 of 3)" TValue="int?" ShowClearButton DefaultValue="1"
-                                AriaSetSize="3" AriaPositionInSet="2"
+                <BitNumberField Label="Quantity" TValue="int?" ShowClearButton DefaultValue="1"
                                 ClearButtonAriaLabel="Remove the quantity" />
             </div>
         </DemoExample>
@@ -687,9 +685,9 @@
                 <br />
                 <div><b>Style</b> & <b>Class</b>:</div>
                 <br />
-                <BitNumberField DefaultValue="10" Style="box-shadow: aqua 0 0 1rem; margin-inline: 1rem;" />
+                <BitNumberField AriaLabel="Styled number" DefaultValue="10" Style="box-shadow: aqua 0 0 1rem; margin-inline: 1rem;" />
                 <br />
-                <BitNumberField DefaultValue="20" Class="custom-class" />
+                <BitNumberField AriaLabel="Classed number" DefaultValue="20" Class="custom-class" />
                 <br />
                 <div><b>Styles</b> & <b>Classes</b>:</div>
                 <br />
@@ -726,7 +724,7 @@
                         <br />
                         <BitNumberField Label="برچسب در کنار" TValue="int" LabelPlacement="BitPlacement.Start" />
                         <br />
-                        <BitNumberField TValue="int" Required />
+                        <BitNumberField AriaLabel="الزامی" TValue="int" Required />
                         <br />
                         <BitNumberField Label="الزامی" TValue="int" Required Suffix="کیلوگرم" Mode="BitSpinButtonMode.Spread" />
                     </CascadingValue>

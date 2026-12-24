@@ -268,8 +268,7 @@ public static class BlazeDbApiCatalog
                 Kind = isParameter ? "Parameter" : "Property",
                 Type = FriendlyName(property.PropertyType),
                 Default = DefaultValueOf(property, instance, twin),
-                Required = property.IsDefined(typeof(EditorRequiredAttribute), inherit: true)
-                           || property.IsDefined(typeof(System.Runtime.CompilerServices.RequiredMemberAttribute), inherit: false),
+                Required = property.IsDefined(typeof(System.Runtime.CompilerServices.RequiredMemberAttribute), inherit: false),
                 Summary = Documentation(property, BlazeDbXmlDocs.GetSummary),
                 Remarks = Documentation(property, BlazeDbXmlDocs.GetRemarks)
             };

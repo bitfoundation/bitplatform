@@ -1651,10 +1651,18 @@
             const gutter = state.gutter;
             if (!gutter) return;
 
+            // Every height is read before any is written: a write between two reads would lay the page out again for each
+            // line. A number whose height is already right is left alone.
             const numbers = gutter.children;
             const lines = state.layer.children;
-            for (let k = 0; k < numbers.length; k++) {
-                (numbers[k] as HTMLElement).style.height = state.wrap ? `${(lines[k] as HTMLElement).offsetHeight}px` : '';
+            const count = numbers.length;
+            const heights: string[] = new Array(count);
+            for (let k = 0; k < count; k++) {
+                heights[k] = state.wrap ? `${(lines[k] as HTMLElement).offsetHeight}px` : '';
+            }
+            for (let k = 0; k < count; k++) {
+                const style = (numbers[k] as HTMLElement).style;
+                if (style.height !== heights[k]) style.height = heights[k];
             }
         }
 

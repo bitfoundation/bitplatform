@@ -297,6 +297,7 @@ public class BitDatePickerTests : BunitTestContext
 
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.ShowGoToToday, showGoToToday);
         });
 
@@ -321,6 +322,7 @@ public class BitDatePickerTests : BunitTestContext
         Context.JSInterop.Mode = JSRuntimeMode.Loose;
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.ShowCloseButton, showCloseButton);
         });
 
@@ -346,6 +348,7 @@ public class BitDatePickerTests : BunitTestContext
 
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.HighlightCurrentMonth, highlightCurrentMonth);
         });
 
@@ -371,6 +374,7 @@ public class BitDatePickerTests : BunitTestContext
 
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.HighlightSelectedMonth, highlightSelectedMonth);
         });
 
@@ -1118,6 +1122,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
             parameters.Add(p => p.StartingValue, GetLocalDate(2026, 1, 15));
             parameters.Add(p => p.DisabledDates, [GetLocalDate(2026, 1, 15)]);
@@ -1154,6 +1159,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
             parameters.Add(p => p.StartingValue, GetLocalDate(2026, 1, 15));
             parameters.Add(p => p.IsDateDisabled, d => d.Day % 2 == 1);
@@ -1170,6 +1176,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
             parameters.Add(p => p.StartingValue, GetLocalDate(2026, 1, 15));
             parameters.Add(p => p.DisabledDates, [GetLocalDate(2026, 1, 15)]);
@@ -1188,6 +1195,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.StartingValue, GetLocalDate(2026, 1, 15));
             parameters.Add(p => p.DisabledDates, [GetLocalDate(2026, 1, 15)]);
         });
@@ -1204,6 +1212,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
             parameters.Add(p => p.StartingValue, GetLocalDate(2026, 1, 15));
             parameters.Add(p => p.HighlightedDates, [GetLocalDate(2026, 1, 15)]);
@@ -1219,6 +1228,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
             parameters.Add(p => p.StartingValue, GetLocalDate(2026, 1, 15));
             parameters.Add(p => p.GetDayClass, d => d.Day == 15 ? "custom-day-class" : null);
@@ -1235,6 +1245,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.StartingValue, GetLocalDate(2026, 1, 15));
             parameters.Add(p => p.HighlightedDates, [GetLocalDate(2026, 1, 15)]);
             parameters.Add(p => p.Classes, new BitDatePickerClassStyles { HighlightedDayButton = "custom-highlighted" });
@@ -1248,6 +1259,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Classes, new BitDatePickerClassStyles { DaysGrid = "custom-days-grid" });
             parameters.Add(p => p.Styles, new BitDatePickerClassStyles { DaysGrid = "padding:2px" });
         });
@@ -1263,6 +1275,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Classes, new BitDatePickerClassStyles { DayNameHeader = "custom-day-name" });
             parameters.Add(p => p.Styles, new BitDatePickerClassStyles { DayNameHeader = "color:red" });
         });
@@ -1281,6 +1294,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.FirstDayOfWeek, DayOfWeek.Monday);
         });
 
@@ -1297,6 +1311,7 @@ public class BitDatePickerTests : BunitTestContext
         // February 2026 fits in exactly 4 weeks when the week starts on Sunday
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.StartingValue, GetLocalDate(2026, 2, 15));
             parameters.Add(p => p.FirstDayOfWeek, DayOfWeek.Sunday);
             parameters.Add(p => p.FixedWeeks, fixedWeeks);
@@ -1312,6 +1327,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.StartingValue, GetLocalDate(2026, 1, 15));
             parameters.Add(p => p.FirstDayOfWeek, DayOfWeek.Sunday);
             parameters.Add(p => p.ShowOutsideDays, showOutsideDays);
@@ -1337,6 +1353,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.StartingValue, GetLocalDate(2026, 3, 15));
             parameters.Add(p => p.ShowWeekNumbers, true);
             parameters.Add(p => p.FirstDayOfWeek, DayOfWeek.Monday);
@@ -1356,6 +1373,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.StartingValue, GetLocalDate(2026, 3, 15));
             parameters.Add(p => p.ShowWeekNumbers, true);
             parameters.Add(p => p.FirstDayOfWeek, DayOfWeek.Monday);
@@ -1378,6 +1396,7 @@ public class BitDatePickerTests : BunitTestContext
 
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.TimeZone, timeZone);
             parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
             parameters.Add(p => p.DateFormat, "yyyy/MM/dd HH:mm");
@@ -1404,6 +1423,7 @@ public class BitDatePickerTests : BunitTestContext
 
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Culture, culture);
             parameters.Add(p => p.StartingValue, startingValue);
         });
@@ -1418,6 +1438,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Today, GetLocalDate(2021, 3, 15));
         });
 
@@ -1432,6 +1453,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Today, GetLocalDate(2021, 3, 15));
             parameters.Add(p => p.StartingValue, GetLocalDate(2024, 8, 10));
         });
@@ -1523,6 +1545,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.ShowMonthPicker, isMonthPickerVisible);
         });
 
@@ -1536,6 +1559,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.ShowMonthPicker, false);
             parameters.Add(p => p.ShowMonthPickerAsOverlay, true);
         });
@@ -1549,6 +1573,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.ShowMonthPicker, false);
         });
 
@@ -1583,6 +1608,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.ShowMonthPicker, false);
             parameters.Add(p => p.ShowTimePicker, true);
         });
@@ -1597,6 +1623,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Mode, BitDatePickerMode.MonthPicker);
             parameters.Add(p => p.ShowMonthPicker, false);
         });
@@ -1610,6 +1637,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Mode, BitDatePickerMode.YearPicker);
             parameters.Add(p => p.Culture, CultureInfo.GetCultureInfo("en-US"));
             parameters.Add(p => p.StartingValue, GetLocalDate(2026, 6, 15));
@@ -1632,6 +1660,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Mode, BitDatePickerMode.YearPicker);
             parameters.Add(p => p.Culture, CultureInfo.GetCultureInfo("en-US"));
             parameters.Add(p => p.StartingValue, GetLocalDate(2026, 6, 15));
@@ -1664,6 +1693,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Mode, BitDatePickerMode.YearPicker);
             parameters.Add(p => p.Culture, CultureInfo.GetCultureInfo("en-US"));
             parameters.Add(p => p.StartingValue, GetLocalDate(2027, 6, 15));
@@ -1684,6 +1714,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Mode, BitDatePickerMode.YearPicker);
             parameters.Add(p => p.Culture, CultureInfo.GetCultureInfo("en-US"));
             parameters.Add(p => p.StartingValue, GetLocalDate(2026, 6, 15));
@@ -1753,6 +1784,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Mode, BitDatePickerMode.MonthPicker);
             parameters.Add(p => p.Culture, CultureInfo.GetCultureInfo("en-US"));
             parameters.Add(p => p.StartingValue, GetLocalDate(2028, 6, 15));
@@ -1790,6 +1822,7 @@ public class BitDatePickerTests : BunitTestContext
 
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.StartingValue, GetLocalDate(2026, 1, 15));
             parameters.Add(p => p.OnSelectDate, (DateTimeOffset? date) => selectedDate = date);
         });
@@ -1807,6 +1840,7 @@ public class BitDatePickerTests : BunitTestContext
 
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.StartingValue, GetLocalDate(2026, 1, 15));
             parameters.Add(p => p.OnMonthChange, (DateTimeOffset month) => changedMonth = month);
         });
@@ -1825,6 +1859,7 @@ public class BitDatePickerTests : BunitTestContext
 
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.StartingValue, GetLocalDate(2026, 1, 15));
             parameters.Add(p => p.OnMonthChange, (DateTimeOffset _) => count++);
         });
@@ -1841,6 +1876,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
             parameters.Add(p => p.StartingValue, GetLocalDate(2025, 12, 15));
         });
@@ -1860,6 +1896,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Mode, BitDatePickerMode.MonthPicker);
             parameters.Add(p => p.StartingValue, GetLocalDate(2026, 1, 15));
             parameters.Add(p => p.MinDate, GetLocalDate(2026, 1, 10));
@@ -1876,6 +1913,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.ReadOnly, true);
             parameters.Add(p => p.StartingValue, GetLocalDate(2026, 1, 15));
         });
@@ -1906,6 +1944,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.ReadOnly, true);
             parameters.Add(p => p.ShowTimePicker, true);
             parameters.Add(p => p.StartingValue, GetLocalDate(2026, 1, 15));
@@ -1950,6 +1989,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.StartingValue, GetLocalDate(2026, 1, 15));
             parameters.Add(p => p.ShowWeekNumbers, true);
         });
@@ -1966,6 +2006,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
             parameters.Add(p => p.StartingValue, GetLocalDate(2026, 1, 15));
         });
@@ -2038,6 +2079,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.ShowTimePicker, true);
             parameters.Add(p => p.TimePickerHourTitle, "Saat");
             parameters.Add(p => p.TimePickerMinuteTitle, "Daghighe");
@@ -2064,6 +2106,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.StartingValue, GetLocalDate(2026, 1, 15));
         });
 
@@ -2075,6 +2118,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
             parameters.Add(p => p.Value, GetLocalDate(2026, 1, 15));
         });
@@ -2099,6 +2143,7 @@ public class BitDatePickerTests : BunitTestContext
         // January 15, 2026 is a Thursday; the week starts on Sunday, January 11 and ends on Saturday, January 17
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Value, GetLocalDate(2026, 1, 15));
             parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
             parameters.Add(p => p.FirstDayOfWeek, DayOfWeek.Sunday);
@@ -2120,6 +2165,7 @@ public class BitDatePickerTests : BunitTestContext
         Context.JSInterop.Setup<bool>("BitBlazorUI.Utils.isRtl", _ => true).SetResult(true);
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Dir, dir);
             parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
             parameters.Add(p => p.Value, GetLocalDate(2026, 1, 15));
@@ -2135,6 +2181,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Value, GetLocalDate(2026, 1, 15));
             parameters.Add(p => p.DisabledDates, [GetLocalDate(2026, 1, 16)]);
         });
@@ -2149,6 +2196,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Value, GetLocalDate(2026, 1, 15));
             parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
         });
@@ -2166,6 +2214,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Value, GetLocalDate(2026, 1, 15));
             parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
         });
@@ -2183,6 +2232,7 @@ public class BitDatePickerTests : BunitTestContext
 
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Value, GetLocalDate(2026, 1, 15));
             parameters.Add(p => p.OnMonthChange, (DateTimeOffset month) => changedMonth = month);
         });
@@ -2200,6 +2250,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.StartingValue, GetLocalDate(2026, 3, 15));
         });
 
@@ -2220,6 +2271,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
             parameters.Add(p => p.StartingValue, GetLocalDate(2026, startingMonth, 15));
         });
@@ -2234,6 +2286,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
             parameters.Add(p => p.StartingValue, GetLocalDate(2026, 1, 15));
         });
@@ -2248,6 +2301,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
             parameters.Add(p => p.StartingValue, GetLocalDate(2026, 3, 15));
             parameters.Add(p => p.MaxDate, GetLocalDate(2026, 5, 31));
@@ -2264,6 +2318,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
             parameters.Add(p => p.StartingValue, GetLocalDate(2026, 3, 15));
         });
@@ -2282,6 +2337,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.StartingValue, GetLocalDate(2026, 3, 15));
         });
 
@@ -2304,6 +2360,7 @@ public class BitDatePickerTests : BunitTestContext
         // The year picker opens on the range that starts one year before the displayed one: 2025 - 2036.
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.StartingValue, GetLocalDate(2026, 3, 15));
         });
 
@@ -2319,6 +2376,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.StartingValue, GetLocalDate(2026, 3, 15));
         });
 
@@ -2335,6 +2393,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.StartingValue, GetLocalDate(2026, 3, 15));
         });
 
@@ -2691,6 +2750,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.ShowTimePicker, true);
             parameters.Add(p => p.TimeFormat, BitTimeFormat.TwelveHours);
             parameters.Add(p => p.Value, GetLocalDate(2026, 1, 15, 15, 30));
@@ -2714,6 +2774,7 @@ public class BitDatePickerTests : BunitTestContext
 
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.ShowTimePicker, true);
             parameters.Add(p => p.TimeFormat, BitTimeFormat.TwelveHours);
             parameters.Bind(p => p.Value, value, v => value = v);
@@ -2733,6 +2794,7 @@ public class BitDatePickerTests : BunitTestContext
 
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.ShowTimePicker, true);
             parameters.Bind(p => p.Value, value, v => value = v);
         });
@@ -2757,6 +2819,7 @@ public class BitDatePickerTests : BunitTestContext
 
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.ShowTimePicker, true);
             parameters.Add(p => p.TimeFormat, BitTimeFormat.TwelveHours);
             parameters.Bind(p => p.Value, value, v => value = v);
@@ -2779,6 +2842,7 @@ public class BitDatePickerTests : BunitTestContext
 
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.ShowTimePicker, true);
             parameters.Add(p => p.TimeFormat, BitTimeFormat.TwelveHours);
             parameters.Bind(p => p.Value, value, v => value = v);
@@ -2877,6 +2941,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Culture, new CultureInfo("en-US"));
             parameters.Add(p => p.ShowWeekNumbers, true);
             parameters.Add(p => p.Value, GetLocalDate(1, 1, 15, 12));
@@ -2895,6 +2960,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Culture, new CultureInfo("en-US"));
             parameters.Add(p => p.Value, GetLocalDate(9999, 12, 15, 12));
         });
@@ -2921,6 +2987,7 @@ public class BitDatePickerTests : BunitTestContext
 
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Culture, culture);
             parameters.Add(p => p.ShowWeekNumbers, true);
             parameters.Add(p => p.MonthCellTemplate, month => builder => builder.AddContent(0, calendar.GetMonth(month.DateTime)));
@@ -2977,6 +3044,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
             parameters.Add(p => p.Today, GetLocalDate(2026, 1, 15));
             parameters.Add(p => p.DisablePast, true);
@@ -2997,6 +3065,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
             parameters.Add(p => p.Today, GetLocalDate(2026, 1, 15));
             parameters.Add(p => p.DisableFuture, true);
@@ -3079,6 +3148,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Today, GetLocalDate(2021, 3, 15));
             parameters.Add(p => p.HighlightToday, false);
         });
@@ -3101,6 +3171,7 @@ public class BitDatePickerTests : BunitTestContext
 
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
             parameters.Add(p => p.AllowDeselect, true);
             parameters.Bind(p => p.Value, value, v => value = v);
@@ -3124,6 +3195,7 @@ public class BitDatePickerTests : BunitTestContext
 
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
             parameters.Add(p => p.AllowDeselect, true);
             parameters.Bind(p => p.Value, value, v => value = v);
@@ -3145,6 +3217,7 @@ public class BitDatePickerTests : BunitTestContext
 
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
             parameters.Bind(p => p.Value, value, v => value = v);
         });
@@ -3162,6 +3235,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.CalloutHeaderTemplate, "<div class=\"my-header\">header</div>");
             parameters.Add(p => p.CalloutFooterTemplate, "<div class=\"my-footer\">footer</div>");
             parameters.Add(p => p.Classes, new BitDatePickerClassStyles { CalloutHeader = "header-cls", CalloutFooter = "footer-cls" });
@@ -5543,6 +5617,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
             // Today, so the calendar opens on January 2026 and today is the day in the tab sequence.
             parameters.Add(p => p.Today, GetLocalDate(2026, 1, 15));
@@ -5567,6 +5642,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
             parameters.Add(p => p.StartingValue, GetLocalDate(2026, 1, 15));
             parameters.Add(p => p.GoToPrevMonthTitle, "Back a month");
@@ -5626,6 +5702,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.ShowCloseButton, true);
             parameters.Add(p => p.CloseButtonTitle, "Shut the calendar");
         });
@@ -5671,6 +5748,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
             parameters.Add(p => p.Today, GetLocalDate(2026, 1, 15));
             parameters.Add(p => p.Value, GetLocalDate(2026, 1, 20));
@@ -5980,6 +6058,7 @@ public class BitDatePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitDatePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
             parameters.Add(p => p.Disabled, true);
         });

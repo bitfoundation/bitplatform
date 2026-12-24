@@ -3,7 +3,8 @@
 namespace Bit.Bmage;
 
 /// <summary>
-/// Encodes with the browser's own encoders, which is the only way to produce WebP and AVIF in the browser.
+/// Encodes with the browser's own encoders, the only ones that write AVIF, and in WebAssembly the fast ones for PNG, JPEG
+/// and, where the browser writes it, WebP.
 /// </summary>
 /// <remarks>
 /// The browser discards metadata when encoding, so EXIF, ICC and XMP are re-attached in C# afterwards according to the

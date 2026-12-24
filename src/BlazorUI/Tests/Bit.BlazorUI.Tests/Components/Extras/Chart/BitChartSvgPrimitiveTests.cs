@@ -16,6 +16,15 @@ namespace Bit.BlazorUI.Tests.Components.Extras.Chart;
 [TestClass]
 public class BitChartSvgPrimitiveTests : BunitTestContext
 {
+    [TestMethod]
+    public void BitChartSvgPrimitiveShouldRenderNothingWithoutANode()
+    {
+        // A missing parameter renders nothing, never a NullReferenceException.
+        var component = RenderComponent<BitChartSvgPrimitive>();
+
+        Assert.AreEqual("", component.Markup.Trim());
+    }
+
     // What a culture writes into a number and no SVG attribute may carry: the bidi marks before a minus sign, the minus
     // sign itself (U+2212) and the Arabic decimal and group separators.
     private static readonly Regex CultureMarks = new("[‎‏؜−٫٬]");
@@ -217,6 +226,17 @@ public class BitChartSvgPrimitiveTests : BunitTestContext
         Assert.AreEqual("bit-cht-draw", path.GetAttribute("class"));
         Assert.IsTrue(HasPathLength(path));
         Assert.AreEqual("1", path.Attributes.Single(a => string.Equals(a.Name, "pathLength", StringComparison.OrdinalIgnoreCase)).Value);
+    }
+
+    [TestMethod]
+    public void BitChartSvgPrimitiveShouldLeaveTheDashOffsetOffAPathThatDrawsItselfIn()
+    {
+        // The stylesheet draws it as one dash of the path's whole length, which an offset would push off the line.
+        var drawn = Render(new BitChartSvgPath { D = "M0,0 L1,1", DashOffset = 0.5, AnimateDraw = true }).Find("path");
+        var faded = Render(new BitChartSvgPath { D = "M0,0 L1,1", Dash = "4 2", DashOffset = 0.5, AnimateFade = true }).Find("path");
+
+        Assert.IsFalse(drawn.HasAttribute("stroke-dashoffset"));
+        Assert.AreEqual("0.5", faded.GetAttribute("stroke-dashoffset"));
     }
 
     [TestMethod]

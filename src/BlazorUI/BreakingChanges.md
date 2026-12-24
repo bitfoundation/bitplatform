@@ -16,7 +16,317 @@ to the bit BlazorUI MCP server gets the same list from `GetBitBlazorUIBreakingCh
 prompt walks it through an upgrade. What changed without a name changing - markup, CSS classes, defaults, behaviour - is
 only in this file.
 
+## 12.0.0
+
+### `BitLoading` is `_BitLoading` ([#15739](https://github.com/bitfoundation/bitplatform/issues/15739))
+
+`BitLoading` is the shell every loader (`BitRingLoading`, `BitCircleLoading`, `BitSpinnerLoading`, ...) renders its
+drawing into. It takes the loader itself as a parameter and has nothing to draw without it, so it cannot be used on its
+own, and it was public only because a Razor component cannot be anything else: written on its own it failed with a
+`NullReferenceException`. It now carries the leading underscore of the library's other parts (`_BitDataGridRow`,
+`_BitDropdownItem`), is hidden from IntelliSense, and renders nothing when it is not given a loader.
+
+An app that only uses the loaders has nothing to change, and what they render is unchanged. `BitLoadingBase`,
+`BitLoadingParams` and `BitLoadingClassStyles`, the family's base, params and class-styles, keep their names. A loader
+of your own - a `BitLoadingBase` subclass that renders its drawing into `<BitLoading This="this">`, as the built-in
+loaders did - writes `<_BitLoading This="this">` instead, with the same content. A `<BitLoading>` written on its own,
+without a loader, never worked; remove it, or use one of the loaders instead.
+
+### Components report misuse through the logger instead of throwing ([#15739](https://github.com/bitfoundation/bitplatform/issues/15739))
+
+No component of the packages throws an exception of its own any more: a missing parameter renders nothing (or the
+empty state), a value it cannot use falls back, and a public method given input it cannot use does nothing and returns
+what says so. The misuse is reported as a warning through `ILogger` (a generic component is named as written in markup,
+`BitKanban`, not ``BitKanban`1``). Code that caught one of these exceptions should check the result or the log instead.
+
+Methods whose result changed:
+
+- `BitDashboard.ApplyLayoutAsync` and `ImportLayoutAsync` return `Task<bool>`: `true` when the layout was restored,
+  `false` when the widgets were left as they are (no layout, a newer version, JSON it cannot read, a missing or
+  read-only `Widgets`). They used to throw `JsonException` / `NotSupportedException`. `ApplyLayoutAsync` takes a
+  `BitDashboardLayout?`.
+- `BitResourceTimeline.UpsertAllocationsAsync` and `RemoveAllocationsAsync` return `Task<bool>`: `false` when the
+  engine fails to apply the batch (the timeline is then reloaded from the `Config` or the current window, which drops
+  an upserted allocation the `Config` lacks), when the timeline is not ready, or when the list is null.
+  `RemoveAllocationsAsync` skips null ids.
+- `BitFileInput.OpenReadStreamAsync` returns `Task<Stream?>`: `null`, with a warning, when the file cannot be read -
+  the input is disposed, the file is gone, or the interop call times out. `ReadContentAsync` leaves `Content` null in
+  the same cases. Only a cancellation of the token you pass still throws.
+- `BitMap.GetView` returns `ValueTask<BitMapViewState?>`: `null` before the map is ready and when the provider fails
+  to read the view (reported through `OnInteropError`); `IsLayerVisible` and `IsTileOverlayVisible` return
+  `false` for a null id.
+- `BitPdfViewer.GetBytesAsync`, `ExtractTextAsync`, `ExtractPageTextAsync`, `RenderPageHtmlAsync`,
+  `LoadDocumentDetailsAsync` and `GoToNamedDestination` no longer throw when the source cannot be read: they return
+  `null`, `""` or nothing and raise `OnError`, and the document stays open (an `OnError` handler that closes the
+  document should check whether `Document` is still set). A damaged page reads as empty text, as `ExtractText` and the
+  find box already read it, instead of failing the whole call.
+- `BitDataGrid` methods taking a column id (`SortByAsync`, `ApplyFilterAsync`, `ClearFilterAsync`, `GroupByAsync`,
+  ...) do nothing for a null id.
+
+Behaviour that changed:
+
+- **Inputs:** a null passed for `Value`, `DefaultValue`, `ValueChanged`, `OnChange`, `NoValidate`, `ReadOnly` or
+  `Required` (through a `DynamicComponent`, say) reads as the default. A `ValueExpression` whose owner is or becomes
+  null keeps the field it had and logs a warning. An input removed from the form, or switched to `NoValidate`, takes
+  its parse error out of the `EditContext`, as the framework's `InputBase` does, so the form can submit. An input whose
+  bound model is replaced by a copy holding the same value keeps the text the user typed and its parse error.
+- **BitFileUpload:** a file canceled, paused or removed while its request was being sent keeps that status when the
+  browser then fails the request, and `OnAllUploadsComplete` waits until every file of an `Upload()` call has started.
+- **BitDataGrid:** null entries of `Items` are no rows - not rendered and not counted in `TotalCount`, paging,
+  `aria-rowcount` or the selection. Columns whose ids change or clash, as in a `@foreach` without `@key`, are settled
+  once the render is over: they keep their place, their sort, filter and group state follows the field, and a column
+  whose id another one holds stays out until its id is unique. An `OnRead` page reported with a `TotalCount` smaller
+  than its items counts `Skip + Items.Count` and stays on that page.
+- **BitMap:** an out-of-range bound `Zoom` or `MarkerListZoom` is ignored (the current zoom is kept and a bound
+  `Center` still applies) and reported once through the log and `OnInteropError`. A provider change on a working map
+  whose scripts fail to load, or that needs WebGL the browser lacks, keeps the working map shown and is reported
+  through `OnInteropError` instead of switching `LoadState` to `Failed` / `Unsupported`.
+- **BitCommandPalette:** a partial registration of its services, or one the container cannot activate, no longer makes
+  the palette create services of its own beside the app's. The palette shows no registered commands, keeps no history
+  and logs an error with the container's exception: call `AddBitBlazorUIExtrasServices()` and replace parts after it.
+- **BitKanban** `ApplyStateAsync` and **BitInfiniteScrolling** `AppendItemsAsync`, `PrependItemsAsync` and
+  `SetItemsAsync` run on the renderer's dispatcher, so they can be called from any thread.
+- **BitAiAgentRunView:** a `ClockInterval` of zero, a negative one or `Timeout.InfiniteTimeSpan` turns the clock off;
+  one under a millisecond ticks every millisecond.
+- **BitFullCalendar:** of two resources with the same id only the first is shown.
+- Parameters such as `Part`, `Message`, `Artifact` and `Run` of the AI components, and the parameters of the internal
+  parts (`_BitEditorMenu`, `_BitFc*`, `_BitDataGrid*`), are nullable now: a nullable annotation only, but code reading
+  them gets nullable warnings.
+
+### `BitDropdown` re-reads an item or a value edited in place only when asked to ([#15525](https://github.com/bitfoundation/bitplatform/issues/15525))
+
+Every time its page rendered, a `BitDropdown` of the `Items` API used to redo its search, its item positions and its
+selection lookup, and render every item again: 200 item renders and 200 value comparisons for a closed dropdown of 200
+items on a page that changed nothing about it. It did so to notice an item, or a value of `Values`, that the page had
+changed in place. Now a render of the page reaches the items only when something they draw from changed:
+
+- another `Items` collection, or a different number of items in the same one (an item added or removed in place);
+- another `Values` collection, or a different number of values in it - or, for a `Values` that is not a collection (a
+  lazily enumerated sequence), every render, as before;
+- a search or selector parameter (`SearchFunction`, `SearchMode`, `SearchIgnoreDiacritics`, `MinSearchLength`,
+  `NameSelectors`, `HideSelectedItems`, `ValueComparer`, `Combo`, `Dynamic`, `ItemsProvider`), the selection, the
+  search text, or anything an item is drawn with (`Classes`, `Styles` - changed in place too -, `ItemTemplate`,
+  `HeaderTemplate`, `MultiSelect`, `MaxSelectedItems`, `HighlightSearch`).
+
+What it no longer notices on its own is an item changed in place in a collection that kept its count (its `Text` edited,
+its `IsDisabled` turned on), and a value swapped for another in a `Values` collection that kept its count. After such
+an edit, call `RefreshItemsAsync()` on the dropdown (through `@ref`), which now re-reads `Items` and `Values` and draws
+the items again; with an `ItemsProvider` it asks the provider again, as it always did. Replacing the collection
+(`_items = [.. _items]`) works as well. A `SearchFunction` that reads state of the page is run again when the search
+text changes or after `RefreshItemsAsync()`. The `Options` API (`BitDropdownOption`) is unchanged: an option re-reads its
+own parameters on every render.
+
+### `BitRichTextEditor` raises `OnSelectionChange` only when what the snapshot says changes ([#15525](https://github.com/bitfoundation/bitplatform/issues/15525))
+
+`OnSelectionChange` used to be raised for every `selectionchange` of the browser - every character typed, every arrow
+key, many times a drag - with the same snapshot again and again while the caret moved through text formatted alike,
+and the editor rendered itself and its toolbar for each. Now the editor's script reports the selection at most once a
+frame while it keeps changing, and only when the snapshot (`BitRichTextEditorSelectionState`) differs from the one it reported last: the
+formatting under the selection, the link, list, table or image it is in, and, while the selection toolbar is on, the
+rectangle of the selection. The handler is raised for those, and the editor renders for them; a caret that moves
+without changing any of them raises nothing.
+
+A handler that counted the calls, or took one as "the caret moved", hears fewer now: read what it needs from the
+snapshot, which is what changed when it is raised.
+
+### `BitDataGrid` works its view out again only when its `Items` or what the view is made with changes ([#15525](https://github.com/bitfoundation/bitplatform/issues/15525))
+
+A grid of `Items` (in memory, not `OnRead`) used to run its whole pipeline - search, filter, sort, aggregates, groups,
+the row map - on every render of the page around it, and to render every row and cell again with it, so that an item
+edited in place showed without being asked for. Now it works the view out again when another collection or another
+count is handed in, a parameter the view is made with changes (`Pageable`, `PageSize`, `KeyField`, the tree's
+selectors, `Sortable`, `Filterable`, `Groupable`, ...) or the culture does; and a row or a cell renders only when what it
+draws changed - its item, its selection, its edit, the focus on it, the grid's settings, columns or data - or, while a
+column has a template or a selector (`Template`, `CellClassSelector`, `ColSpan`, ...) or the grid a `RowClass`, `RowStyle`
+or `DetailTemplate`, on every render of the page, since those can read anything of it.
+
+An item whose values are changed in place, the count kept, shows once `RefreshAsync()` is called - as it did for a
+server grid (`OnRead`) already. An item added to the same list, or removed from it, still shows on the next render, the
+count having changed - an add and a remove together keep it, and need the call too - and so does anything the grid's own
+editing writes (`OnRowSave` refreshes the view).
+
+### `BitChart` builds its scene again only when what it is drawn from changes ([#15525](https://github.com/bitfoundation/bitplatform/issues/15525))
+
+A chart used to lay out and draw its whole scene again on every render of the page around it - the render its own
+`OnElementHover` and `OnZoomChange` cause included, on a long line thousands of elements each time. Now it builds the
+scene when the page hands in another `Config`, `Data`, `Options`, `Type` or `Strings` (the `Config`'s own `Data`,
+`Options` and `Type` included), another list of labels, datasets or values, or a list whose count changed, or a
+dataset's `Hidden` changes; and, as before, when the chart is resized, zoomed or panned, or a dataset or a slice is
+shown or hidden.
+
+A value, a color or an option changed in place, with every list and count kept, shows once `Refresh()` is called, as its
+documentation has always asked. `BitChartSvgPrimitive` draws a node again only when it is handed another one.
+
+### `BitAiConversationList` re-reads a conversation replaced in place only when asked to ([#15525](https://github.com/bitfoundation/bitplatform/issues/15525))
+
+A conversation list used to sort, group and draw every conversation again on every render of the page around it - on a
+chat page, for every frame a reply streams in. Now it does so when the page hands in another `Conversations`
+collection, or a different number of conversations in the same one, when the day or the time zone changes, or when
+anything else it draws from does (`SelectedId`, `PageSize`, `Classes`, `Styles`, the options in force, ...).
+
+What it no longer notices on its own is a conversation replaced in a collection that kept its count (its `Title` or its
+`UpdatedAt` updated). After such an edit, call the new `RefreshAsync()` on the list (through `@ref`), which sorts, groups
+and draws the conversations again. Handing in a new collection (`_conversations = [.. _conversations]`) works as well.
+
+### `BitMarkdownViewer` draws its document again only when what it draws from changes ([#15525](https://github.com/bitfoundation/bitplatform/issues/15525))
+
+A viewer used to walk its whole document into the page on every render of the page around it - the `BitMarkdownEditor`'s
+preview on every move of its caret - whether or not anything had changed. Now it renders when the source or an option
+it is parsed with changes, the task handler comes or goes, the page's address moves under a document with in-page
+links, `OnParsed` has run, or anything of its root changes (`Class`, `Style`, `Dir`, `AriaLabel`, `TabIndex`, `Inline`,
+`Id`, a splatted attribute); and, while it has a `CodeBlockTemplate`, `ImageTemplate` or `LinkTemplate`, on every render
+of the page, since a template can read anything of it.
+
+A tree changed in place outside `OnParsed` - the nodes of `Document`, say - shows with the next of those changes rather
+than with the page's next render.
+
+### `BitImage`, `BitLink`, `BitButton`, `BitActionButton` and `BitPersona` bind an event only where something answers it ([#15525](https://github.com/bitfoundation/bitplatform/issues/15525))
+
+A plain link, an image or a button of no handler of its own carried a click handler that did nothing, and every avatar
+a load handler, each a round trip and a render on a Server app. Now an element is handed the event only where something
+answers it:
+
+- `BitImage`: its click, keydown and keyup while it has an `OnClick` and is not disabled.
+- `BitLink`: its click with an `OnClick`, an in-page `Href` (`#...`), `PreventDefault` or `StopPropagation` - Blazor
+  applies the last two only while a click handler is bound - and always in a subclass, which may override `HandleClick`.
+- `BitButton`: its click with an `OnClick`, `AutoLoading`, `StopPropagation`, or a default it suppresses (a disabled
+  button kept focusable, a loading one). `BitActionButton` the same, and always in a subclass overriding `HandleOnClick`.
+- `BitPersona`: its picture's load with `ShowInitialsUntilImageLoads` or an `OnImageLoad`.
+
+Nothing changes in a browser. A bUnit test clicking one of these elements where nothing answers it now gets a
+`MissingEventHandlerException`; assert that it carries no `blazor:onclick` instead. A persona that turns
+`ShowInitialsUntilImageLoads` on after its picture has loaded keeps its initials, behind the picture.
+
+### More components bind an event only where something answers it ([#15525](https://github.com/bitfoundation/bitplatform/issues/15525))
+
+The same for the components below. Nothing changes in a browser; a bUnit test raising one of these events where nothing
+answers it gets a `MissingEventHandlerException`.
+
+- `BitTextField`, `BitNumberField`, `BitSearchBox`: `onclick`, `onkeyup`, `onfocus` and `onblur` with their own callback
+  only (`BitSearchBox` keeps its blur). The focus is followed through `onfocusin` and `onfocusout`, which a browser always
+  raises along with the other two: a test focusing a field calls `FocusIn()` rather than `Focus()`. `BitTextField` hears
+  `onkeydown` with an `OnKeyDown`, `OnEnter` or `OnEscape`, or a `ClearOnEscape` that can clear.
+- `BitCheckbox`, `BitToggle`: the four focus events, each with its callback. The fields of the pickers: `onfocus`.
+- `BitDateRangePicker`'s days: the pointer while a range has a start and no end. The time inputs of `BitTimePicker` and
+  the dial of `BitCircularTimePicker`: the wheel while they hold the focus. The spin buttons of the pickers,
+  `BitCalendar` and `BitNumberField`: `onpointerleave` instead of `onpointerout`.
+- `BitOtpInput`: the focus with a `Focused` class or style, a focus callback, or `Sequential`. `BitRating`: the hover
+  while it can be changed and has a preview or an `OnHoverChange`. `BitTagsInput`: a drop with `AllowReorder`, a drag passing
+  over while a tag is dragged. `BitPivotItem`: a drag passing over while the tabs can be reordered.
+- `BitModal`: `onkeydown` with an `OnEscapeKeyDown` (the script dismisses it). `BitPanel`, `BitCallout`: `onkeydown` while
+  open and answering Escape. `BitCallout`, `BitDropMenu`: the hover with `OpenOnHover`. `BitTooltip`: nothing while `Shown` is
+  bound one way, and `onkeydown` with `ShowOnClick` or while it is shown.
+- `BitPhoneInput`: the click, the focus, the blur and the keys of its number with their own callback.
+- `BitCommandPalette`'s rows: `onmouseenter` unless `DisablePointerSelection`, `oncontextmenu` where the row has actions.
+- `BitSwiper`: the hover and the focus with `AutoPlay` and the `PauseOn...` that reads them, the keys unless `NoKeyboard` or
+  `Disabled`. `BitSnackBar`: the hover with `PauseOnHover`.
+
+### A closed picker or menu leaves its popup's content out of the page ([#15525](https://github.com/bitfoundation/bitplatform/issues/15525))
+
+A closed `BitDatePicker`, `BitDateRangePicker`, `BitTimePicker` and `BitCircularTimePicker` used to keep everything of
+their callout in the page while it was hidden - every day and month cell, the time inputs, the numbers of the dial - and
+a closed `BitMenuButton` of the `Items` API every item and submenu, all of it rendered again whenever the page around
+them rendered. Now the callout (and the menu) is in the page with its id, but its content is added as it opens and taken
+out after it closes: the pickers' grids, time inputs and actions, the toolbar, numbers and hand of the circular picker's
+dial (the dial itself stays), and the menu's items. A standalone picker is never closed and keeps all of it, and so does a
+menu of the `Options` API or of `ChildContent`, whose options register themselves from it. The header and footer
+templates of the pickers stay as well.
+
+What reads that content while the component is closed finds nothing: a script or a test that queries a day cell, a
+time input or a menu item of a closed component, an `@ref` into it. Open the component first (`IsOpen`), or read it
+from a standalone picker. The content is taken out at the first render a moment (a second) after the close, so a
+closing transition still has it.
+
+A closed `BitDropdown` of the `Items` API leaves its items out the same way, and so do the components built on one:
+`BitThemeSwitcher` drawn as a dropdown, and the choices of the AI package's `BitAiModelSelector`, `BitAiArtifactView` and
+`BitAiForm`. The search box, the header, the footer and the live region of the dropdown stay, and so does everything of a
+dropdown of the `Options` API. As it opens, a list of more than 100 items shows with the first 100 (or up to the
+selected one) and adds the rest right after, so a test that counts or picks an item further down waits for it.
+
+A `BitPopConfirm` leaves its question and its two buttons out of the page until it is first opened, and a
+`BitNotificationCenter` its panel; both keep them from then on. `BitCallout`, `BitDropMenu` and `BitTooltip`, whose content
+is the app's own, still render it up front unless `LazyRender` says otherwise.
+
+### `BitDataGrid` reads its columns with its own parameters only ([#15525](https://github.com/bitfoundation/bitplatform/issues/15525))
+
+The `Columns` (or `ChildContent`) of a `BitDataGrid` used to run again with every render of the grid, a sort or a
+selection included. It now runs when the page hands the grid its parameters, which every render of the page does. A
+column whose title or format reads a field of the page follows it with the page's next render, as any component does; a
+change followed by nothing but the grid's own `RefreshAsync()` no longer shows - call `StateHasChanged()` in the page.
+
+### `BitKanban` searches once the typing pauses ([#15525](https://github.com/bitfoundation/bitplatform/issues/15525))
+
+The search box of a `BitKanban` filters its cards, and raises `SearchTextChanged`, 150 milliseconds after the last key
+rather than at every one. A test typing into it waits for the cards (`WaitForAssertion`).
+
+### `_BitFcDroppableArea` is gone ([#15525](https://github.com/bitfoundation/bitplatform/issues/15525))
+
+`_BitFcDroppableArea`, an internal part of `BitFullCalendar` that none of its views rendered any more, is removed, and the
+calendar's stylesheet no longer styles the `drag-over` class only it wrote. Dragging an event is unchanged.
+
+### `_BitNavChild.Key` is gone ([#15525](https://github.com/bitfoundation/bitplatform/issues/15525))
+
+`_BitNavChild`, the internal part a `BitNav` renders an item with, no longer takes a `Key`: the nav keys its items itself.
+Nothing outside the package sets it, and the `Key` of a `BitNavItem` or a `BitNavOption` is unchanged.
+
+### `BitCallout` opens in one script call and closes in one ([#15525](https://github.com/bitfoundation/bitplatform/issues/15525))
+
+A `BitCallout` opened by a click on its anchor used to make up to five calls into its script one after another -
+hand the keyboard over, show and place the callout, hold the page, move the focus, mark the trigger as expanded - and its
+close up to six; on Blazor Server each was a round trip the next one waited for. Each is now one call. Three things
+happen at another moment than they did:
+
+- The trigger a click left unfocused (WebKit's) is focused in the call that opens the callout, before `OnToggle` and
+  `OnOpen` run rather than after them. A focus an `OnOpen` handler moves into the callout is no longer taken back to the
+  trigger.
+- Whether the focus is the callout's to hand back is read as the callout is hidden, after `OnToggle` and `OnDismiss`
+  ran, rather than before them. A focus an `OnDismiss` handler moves out of the callout stays where it moved it.
+- A close made inside a key press - a field of the callout that closes it on Enter, which WebAssembly runs within the
+  press - hands the focus back once the press is over, so the keypress of the same Enter does not activate the trigger
+  and open the callout again.
+
+### `BitResourceTimeline`'s `AlwaysShowBarTexts` stacks the bars for their texts ([#15949](https://github.com/bitfoundation/bitplatform/issues/15949))
+
+With `AlwaysShowBarTexts` on, the texts of bars narrower than `MinBarWidthForLabels` were drawn but not counted when the
+bars were stacked: they were moved to whatever room was left around them, away from their bar, or printed over each
+other. They count at every zoom level now. Every text stays at its own bar, those of a narrow bar side by side, and bars
+whose texts would collide go to separate lanes, so **a row grows as the timeline is zoomed out**, to several times its
+`ResourceHeight` on a busy one. A section's text that does not fit is cut off at the edges of its section instead of left
+out, and an icon in its way gives way to it.
+
+An app that leaves the option off has nothing to change. To keep the rows low with it on, cap the lanes with
+`MaxStackLanes`, or set `StackOnLabelCollision = false` to stack by time alone, where the texts of different bars may
+overlap.
+
 ## 11.2.0
+
+### `BitParams` cascades the params objects of the packages through its scope ([#15895](https://github.com/bitfoundation/bitplatform/issues/15895))
+
+`BitParams` used to cascade every params object it holds as a cascading value of its type, named after it
+(`BitButtonParams.ParamName`, ...), each merged with the one of the `BitParams` around it on every render. Now it
+cascades a `BitParamsScope` under each of those names instead, and each component takes its own params object from it
+the first time it asks: an object no component reads is never merged, and one handed in a `BitDeferredParams` is never
+made.
+
+The components of the packages take theirs as before, and so does a component of your own reading a params type of your
+own (`[CascadingParameter(Name = MyParams.ParamName)] MyParams?`): a params object of a type of your own is still
+cascaded as its type, merged. Which of a `BitParams` and a `CascadingValue` of your own named after a params object a
+component takes it from is still decided by which of the two is nearer - except for a params object of the packages
+under a name the `BitParams` starts listing only after its content has rendered: that one reaches the components
+without building them again, so a `CascadingValue` of your own named after it comes first there, wherever it is. List
+the name from the first render (an empty params object will do) to keep the nearer one winning. Listing, or no longer
+listing, a params object of a type of your own builds the content of the `BitParams` again, as listing a new one always
+did: a `CascadingValue` of its type has to be there when a component is created to reach it.
+
+A component of your own that reads a params object of the packages through its cascading parameter
+(`[CascadingParameter(Name = BitButtonParams.ParamName)] BitButtonParams?`), or one handed in a `BitDeferredParams`,
+gets nothing from a `BitParams` now. Take the scope and ask it:
+
+```csharp
+[CascadingParameter] public BitParamsScope? ParamsScope { get; set; }
+
+private BitButtonParams? ButtonParams => ParamsScope?.Get<BitButtonParams>(BitButtonParams.ParamName);
+```
 
 ### `BitEmbed`'s placeholder is named by what its template says ([#15847](https://github.com/bitfoundation/bitplatform/issues/15847))
 

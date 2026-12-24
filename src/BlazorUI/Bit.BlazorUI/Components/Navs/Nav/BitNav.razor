@@ -23,10 +23,10 @@
             }
             else
             {
-                @foreach (var (item, idx) in _items.Select((item, idx) => (item, idx)))
+                @for (var i = 0; i < _items.Count; i++)
                 {
-                    var key = GetItemKey(item, idx.ToString());
-                    <_BitNavChild @key="@key" Key="@key" Item="item" Depth="0" />
+                    var item = _items[i];
+                    <_BitNavChild @key="GetRenderKey(item, i)" Item="item" Depth="0" />
                 }
             }
         </CascadingValue>

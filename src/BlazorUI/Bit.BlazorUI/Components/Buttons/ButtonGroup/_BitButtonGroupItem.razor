@@ -2,6 +2,10 @@
 @typeparam TItem where TItem : class
 
 @{
+    // The item its group renders, never a component of its own: written without its group or its item there is
+    // nothing to draw, so it renders nothing rather than throw.
+    if (ButtonGroup is null || Item is null) return;
+
     var isDisabled = ButtonGroup.Disabled || ButtonGroup.GetIsDisabled(Item);
     var isLoading = ButtonGroup.GetIsLoading(Item);
     // An item the Multiple mode's MaxToggles cap has taken out of reach is activated to no effect until one of
@@ -22,8 +26,8 @@
 @if (href.HasNoValue())
 {
     <button @ref="_element" type="button"
-            @onclick="() => ButtonGroup.HandleOnItemClick(Item)"
-            @onfocus="() => ButtonGroup.HandleOnItemFocus(Item)"
+            @onclick="HandleOnClick"
+            @onfocus="HandleOnFocus"
             role="@ButtonGroup.GetItemRole()"
             tabindex="@ButtonGroup.GetItemTabIndex(Item)"
             autofocus="@ButtonGroup.GetItemAutoFocus(Item)"
@@ -42,8 +46,8 @@
 else
 {
     <a @ref="_element"
-       @onclick="() => ButtonGroup.HandleOnItemClick(Item)"
-       @onfocus="() => ButtonGroup.HandleOnItemFocus(Item)"
+       @onclick="HandleOnClick"
+       @onfocus="HandleOnFocus"
        href="@(isInteractive ? href : null)"
        target="@ButtonGroup.GetTarget(Item)"
        rel="@(isInteractive ? ButtonGroup.GetItemRel(Item) : null)"

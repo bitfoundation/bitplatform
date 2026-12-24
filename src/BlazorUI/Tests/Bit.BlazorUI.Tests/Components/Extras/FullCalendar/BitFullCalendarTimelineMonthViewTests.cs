@@ -497,6 +497,7 @@ public class BitFullCalendarTimelineMonthViewTests : BunitTestContext
 
         component.Find("[data-bit-bfc-event='Standup']").DragStart();
         Assert.IsTrue(state.IsDragging);
+        Assert.IsTrue(RowCells(component, 1).All(c => c.HasAttribute("blazor:ondragenter")), "A drag under way is heard in every cell.");
 
         var target = RowCells(component, 1)[24];
         target.DragEnter();
@@ -506,6 +507,7 @@ public class BitFullCalendarTimelineMonthViewTests : BunitTestContext
         RowCells(component, 1)[24].Drop();
 
         Assert.IsFalse(state.IsDragging);
+        Assert.IsTrue(RowCells(component, 1).All(c => c.HasAttribute("blazor:ondragenter") is false), "Nor once it is over.");
         var moved = state.AllEvents.Single();
         Assert.AreEqual(new DateTime(2026, 3, 25, 9, 0, 0), moved.StartDate);
         Assert.AreEqual(new DateTime(2026, 3, 25, 10, 0, 0), moved.EndDate);
@@ -523,7 +525,8 @@ public class BitFullCalendarTimelineMonthViewTests : BunitTestContext
             [Event("Standup", Anchor.AddHours(9), Anchor.AddHours(10))],
             p => p.Add(c => c.OnChange, EventCallback.Factory.Create<BitFullCalendarChangeEventArgs>(this, changes.Add)));
 
-        RowCells(component, 1)[24].DragEnter();
+        // Without a drag of the calendar's own nothing listens for the pointer entering a cell.
+        Assert.IsTrue(RowCells(component, 1).All(c => c.HasAttribute("blazor:ondragenter") is false));
         RowCells(component, 1)[24].Drop();
 
         Assert.AreEqual(0, component.FindAll(".bit-bfc-tl-drop-preview").Count);

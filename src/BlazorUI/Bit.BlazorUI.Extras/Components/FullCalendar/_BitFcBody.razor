@@ -1,6 +1,12 @@
 ﻿@namespace Bit.BlazorUI
 @implements IDisposable
 
+@* Without the calendar's state and parts there is no view to show (the calendar always cascades them). *@
+@if (State is null || Parts is null)
+{
+    return;
+}
+
 @* The body is the panel the view (and mode) tabs control, so it says which tab labels it; with no tab strip
    rendered - one view, the toolbar hidden - it is a plain region of the calendar. *@
 <div id="@Parts.BodyId"

@@ -602,8 +602,14 @@ public partial class BitToggle : BitInputBase<bool>
     // so it is pinned to the invariant "true"/"false" instead of following the culture of the UI.
     protected override string? FormatValueAsString(bool value) => value ? "true" : "false";
 
+    // The component never reads its value off a string, so a string handed to it is turned down as one that does not
+    // parse - with the message saying what to bind to - rather than with an exception: a component never throws.
     protected override bool TryParseValueFromString(string? value, [MaybeNullWhen(false)] out bool result, [NotNullWhen(false)] out string? parsingErrorMessage)
-        => throw new NotSupportedException($"This component does not parse string inputs. Bind to the '{nameof(CurrentValue)}' property, not '{nameof(CurrentValueAsString)}'.");
+    {
+        result = default;
+        parsingErrorMessage = $"This component does not parse string inputs. Bind to the '{nameof(CurrentValue)}' property, not '{nameof(CurrentValueAsString)}'.";
+        return false;
+    }
 
 
 
@@ -693,8 +699,7 @@ public partial class BitToggle : BitInputBase<bool>
     {
         get
         {
-            var ids = string.Join(' ', new[]
-            {
+            return JoinTokenLists(
                 _stateText.HasValue() && _labelledById != _StateTextId ? _StateTextId : null,
                 // A label stands in for the template on focus as well, which may well be a bare icon with no
                 // text to describe the switch with at all. The forced state's label gives way to a message of
@@ -704,10 +709,7 @@ public partial class BitToggle : BitInputBase<bool>
                     : null,
                 HasDescription ? _DescriptionId : null,
                 AriaDescription.HasValue() ? _AriaDescriptionId : null,
-                AriaDescribedby.HasValue() ? AriaDescribedby : null
-            }.Where(id => id.HasValue()));
-
-            return ids.HasValue() ? ids : null;
+                AriaDescribedby.HasValue() ? AriaDescribedby : null);
         }
     }
 

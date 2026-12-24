@@ -1,0 +1,167 @@
+﻿@page "/perf/interactions/{Part}"
+
+@* Counts the page's renders, for OnAfterRender to tell the render carrying a change from the ones built before it. *@
+@{ _renders++; }
+
+<PageTitle>Interactions Performance Test</PageTitle>
+
+@* One component per part, driven the way a user drives it - focus and type, hover, wheel, sweep the pointer, open and
+   close - for the tests to count what each gesture costs: the frames of the Blazor circuit on the server
+   (CountFramesAsync), the main thread's time in the browser. A part is picked by the route:
+   text-field, number-field, carousel, date-range-picker, modal, dropdown, rich-text-editor, virtual-keyboard. *@
+<div id="test-controls" style="padding: 20px; background: #f0f0f0; margin-bottom: 20px;">
+    <h3>Interactions Performance Test: @Part</h3>
+    <div style="margin-bottom: 10px;">
+        <button @onclick="ParentRender" id="btn-parent-render">Re-render the page (nothing changed)</button>
+        <button id="perf-elsewhere">Elsewhere</button>
+    </div>
+    <div id="metrics" style="font-family: monospace;">
+        <p>Re-render Time: <span id="rerender-time">@_reRenderTimeMs</span> ms</p>
+        <p>Value: <span id="perf-value">@_value</span></p>
+        <p>Status: <span id="status">@_status</span></p>
+        @* Where the page runs (Server or WebAssembly), for the tests to check it runs where PERF_RENDER_MODE asked. *@
+        <p>Renderer: <span id="renderer">@RendererInfo.Name</span></p>
+    </div>
+</div>
+
+<div id="test-container" style="padding: 10px;">
+    @switch (Part)
+    {
+        case "text-field":
+            <BitTextField Id="perf-target" Label="Name" @bind-Value="_value" />
+            break;
+
+        case "number-field":
+            @* A form of number fields taller than the window: the wheel scrolls the page over them, none focused. *@
+            <div id="perf-target" style="width: 300px;">
+                @for (var i = 0; i < NumberFieldCount; i++)
+                {
+                    var index = i;
+                    <BitNumberField TValue="int" Label="@($"Number {index}")" @bind-Value="_numbers[index]" Style="margin-bottom: 24px;" />
+                }
+            </div>
+            break;
+
+        case "carousel":
+            <div style="width: 600px; height: 300px;">
+                <BitCarousel Id="perf-target" AriaLabel="Slides">
+                    @for (var i = 1; i <= 4; i++)
+                    {
+                        var index = i;
+                        <BitCarouselItem>
+                            <div style="height: 260px; display: flex; align-items: center; justify-content: center; background: #ddd;">Slide @index</div>
+                        </BitCarouselItem>
+                    }
+                </BitCarousel>
+            </div>
+            break;
+
+        case "date-range-picker":
+            <div style="width: 300px;">
+                @* en-US, so the grid is laid out the same on every machine. *@
+                <BitDateRangePicker Id="perf-target" Label="Dates" Culture="@_enUs" />
+            </div>
+            break;
+
+        case "modal":
+            <button id="btn-open-modal" @onclick="() => _modalOpen = true">Open the modal</button>
+            <BitModal @bind-IsOpen="_modalOpen" Id="perf-target">
+                <div style="padding: 24px; display: flex; flex-direction: column; gap: 12px;">
+                    <BitText>A modal with a field and a button.</BitText>
+                    <BitTextField Label="Field" />
+                    <BitButton Id="btn-close-modal" OnClick="() => _modalOpen = false">Close</BitButton>
+                </div>
+            </BitModal>
+            break;
+
+        case "dropdown":
+            <div style="width: 300px;">
+                <BitDropdown Id="perf-target"
+                             TItem="BitDropdownItem<string>"
+                             TValue="string"
+                             Label="Items"
+                             Items="_dropdownItems"
+                             @bind-Value="_value"
+                             OnOpen="DropdownOpened"
+                             OnClose="DropdownClosed" />
+            </div>
+            break;
+
+        case "rich-text-editor":
+            <BitRichTextEditor Id="perf-target" Height="200px" />
+            break;
+
+        case "virtual-keyboard":
+            <BitVirtualKeyboard Id="perf-target" @bind-Value="_value" />
+            break;
+
+        default:
+            <p>Unknown part '@Part'.</p>
+            break;
+    }
+</div>
+
+@code {
+    private const int NumberFieldCount = 20;
+
+    /// <summary>The items of the dropdown part.</summary>
+    public const int DropdownItemCount = 1000;
+
+    private static readonly System.Globalization.CultureInfo _enUs = System.Globalization.CultureInfo.GetCultureInfo("en-US");
+
+    private static readonly List<BitDropdownItem<string>> _dropdownItems =
+        Enumerable.Range(1, DropdownItemCount).Select(i => new BitDropdownItem<string> { Text = $"Option {i:D4}", Value = $"v{i}" }).ToList();
+
+    /// <summary>The component to show (see the comment above the page).</summary>
+    [Parameter]
+    public string Part { get; set; } = "";
+
+    private readonly int[] _numbers = new int[NumberFieldCount];
+    private string? _value;
+    private bool _modalOpen;
+    private double _reRenderTimeMs;
+    // "Loading" in the prerendered HTML; "Ready" once the page is interactive (OnAfterRender's first run), which is
+    // what the tests wait for.
+    private string _status = "Loading";
+    // The status the next render reports once it is on the screen, with the time since the stopwatch started.
+    private string? _done;
+    private int _renders;
+    private int _completedRenders;
+    private int _doneAt;
+    private readonly System.Diagnostics.Stopwatch _stopwatch = new();
+
+    // A render of the page that changes none of the parameters it passes: what a parent re-rendering for a reason of its
+    // own costs the component it hosts.
+    private void ParentRender()
+    {
+        _stopwatch.Restart();
+        _status = "Re-rendering...";
+        _done = "Re-rendered";
+        _doneAt = _renders + 1;
+    }
+
+    private void DropdownOpened() => _status = "Opened";
+
+    private void DropdownClosed() => _status = "Closed";
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        _completedRenders++;
+
+        if (firstRender)
+        {
+            // Runs only in interactive mode (never during the prerender): the page is ready to handle events.
+            _status = "Ready";
+            StateHasChanged();
+            return;
+        }
+
+        if (_done is null || _completedRenders < _doneAt || _stopwatch.IsRunning is false) return;
+
+        _stopwatch.Stop();
+        _reRenderTimeMs = _stopwatch.Elapsed.TotalMilliseconds;
+        _status = _done;
+        _done = null;
+        StateHasChanged();
+    }
+}

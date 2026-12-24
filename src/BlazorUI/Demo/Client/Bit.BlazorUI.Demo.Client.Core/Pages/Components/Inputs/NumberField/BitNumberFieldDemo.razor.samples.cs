@@ -155,7 +155,7 @@ private int signedValue = -5;";
 
 <BitNumberField Label=""Discount"" TValue=""int"" Min=""0"" Max=""100"" Mode=""BitSpinButtonMode.Inline"">
     <DescriptionTemplate>
-        <b style=""color:darkorange"">Anything above 50% needs a manager's approval.</b>
+        <b style=""color:#9e5700"">Anything above 50% needs a manager's approval.</b>
     </DescriptionTemplate>
 </BitNumberField>
 
@@ -438,8 +438,7 @@ private void HandleInvalidSubmit()
 <BitNumberField Label=""Rating"" TValue=""int"" Min=""1"" Max=""5"" DefaultValue=""3"" Mode=""BitSpinButtonMode.Compact""
                 AriaValueText=""3 out of 5 stars"" />
 
-<BitNumberField Label=""Quantity (2 of 3)"" TValue=""int?"" ShowClearButton DefaultValue=""1""
-                AriaSetSize=""3"" AriaPositionInSet=""2""
+<BitNumberField Label=""Quantity"" TValue=""int?"" ShowClearButton DefaultValue=""1""
                 ClearButtonAriaLabel=""Remove the quantity"" />";
 
     private readonly string example19RazorCode = @"
@@ -555,9 +554,9 @@ private readonly BitNumberFieldParams[] numberFieldParams =
     <BitNumberField TValue=""int"" DefaultValue=""7"" Label=""Every field under it follows"" Mode=""BitSpinButtonMode.Spread"" />
 </div>
 
-<BitNumberField DefaultValue=""10"" Style=""box-shadow: aqua 0 0 1rem; margin-inline: 1rem;"" />
+<BitNumberField AriaLabel=""Styled number"" DefaultValue=""10"" Style=""box-shadow: aqua 0 0 1rem; margin-inline: 1rem;"" />
 
-<BitNumberField DefaultValue=""20"" Class=""custom-class"" />
+<BitNumberField AriaLabel=""Classed number"" DefaultValue=""20"" Class=""custom-class"" />
 
 <BitNumberField DefaultValue=""1""
                 Label=""Styles""
@@ -585,10 +584,10 @@ private int? classesValue;";
     --bit-NumberField-radius: 999px;
     --bit-NumberField-height: 2.75rem;
     --bit-NumberField-background: #f3f1ff;
-    --bit-NumberField-border-color: #7c5cff;
-    --bit-NumberField-focus-color: #7c5cff;
+    --bit-NumberField-border-color: #5b3ae8;
+    --bit-NumberField-focus-color: #5b3ae8;
     --bit-NumberField-button-hover-background: #e6e0ff;
-    --bit-NumberField-label-color: #7c5cff;
+    --bit-NumberField-label-color: #5b3ae8;
 }
 
 ::deep {
@@ -617,7 +616,7 @@ private int? classesValue;";
         z-index: 1;
         padding: 0;
         font-size: 1rem;
-        color: darkgray;
+        color: dimgray;
         position: absolute;
         transform-origin: top left;
         transform: translate(0, 22px) scale(1);
@@ -673,7 +672,7 @@ private int? classesValue;";
 
     <BitNumberField Label=""برچسب در کنار"" TValue=""int"" LabelPlacement=""BitPlacement.Start"" />
 
-    <BitNumberField TValue=""int"" Required />
+    <BitNumberField AriaLabel=""الزامی"" TValue=""int"" Required />
 
     <BitNumberField Label=""الزامی"" TValue=""int"" Required Suffix=""کیلوگرم"" Mode=""BitSpinButtonMode.Spread"" />
 

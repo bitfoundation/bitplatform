@@ -157,6 +157,7 @@ public class BitThemeSwitcherTests : BunitTestContext
             parameters.Add(p => p.OnChange, (string theme) => changed = theme);
         });
 
+        component.Find(".bit-ths-dds .bit-drp-wrp").Click();
         component.FindAll(".bit-drp-itm").Single(i => i.TextContent.Trim() == "Material").Click();
 
         // The design system is the pair, so it goes through setPair - which carries the scheme over and keeps a
@@ -181,6 +182,7 @@ public class BitThemeSwitcherTests : BunitTestContext
         var component = RenderComponent<BitThemeSwitcher>();
         Assert.AreEqual("Fluent 2", SelectedDesignSystem(component));
 
+        component.Find(".bit-ths-dds .bit-drp-wrp").Click();
         component.FindAll(".bit-drp-itm").Single(i => i.TextContent.Trim() == "Fluent").Click();
 
         // Back to the page's own pair rather than the item's light / dark, so the page stays in charge of it.

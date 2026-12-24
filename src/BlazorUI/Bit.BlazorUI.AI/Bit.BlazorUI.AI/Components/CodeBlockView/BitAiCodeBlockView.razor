@@ -1,8 +1,13 @@
 ﻿@namespace Bit.BlazorUI
 @inherits BitAiComponentBase
 
+@{
+    JoinFrame();
+    NoteRenderInputs();
+}
+
 <div @ref="RootElement"
-     @attributes="HtmlAttributes"
+     @attributes="SplattedHtmlAttributes"
      id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"

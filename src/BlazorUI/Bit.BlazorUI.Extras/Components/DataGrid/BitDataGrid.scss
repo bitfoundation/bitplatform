@@ -802,31 +802,43 @@ button.bit-dtg-htext {
     display: block;
     width: 60%;
     height: 0.7em;
+    overflow: hidden;
+    position: relative;
     border-radius: $shp-radius-full;
-    background: linear-gradient(90deg,
-            var(--bit-DataGrid-border-color, #{$clr-brd-ter}) 25%,
-            var(--bit-DataGrid-stripe-background, #{$clr-bg-sec}) 37%,
-            var(--bit-DataGrid-border-color, #{$clr-brd-ter}) 63%);
-    background-size: 400% 100%;
-    animation: bit-dtg-shimmer calc(1.2s * $mot-loop-factor) ease-in-out infinite;
+    background: var(--bit-DataGrid-border-color, #{$clr-brd-ter});
+
+    // The shimmer is a band of its own crossing the bar, which the compositor moves alone: sliding a background four
+    // times the bar's width painted every placeholder cell on every frame. The band is that background's middle - its
+    // 25% to 63%, so 152% of the bar wide, peaking a third of the way in - and it travels as it did, from two bar
+    // widths before the bar to its end (-131.6% to 65.8% of its own width), left to right whatever the direction.
+    &::after {
+        content: "";
+        top: 0;
+        left: 0;
+        bottom: 0;
+        width: 152%;
+        position: absolute;
+        background: linear-gradient(90deg, transparent, var(--bit-DataGrid-stripe-background, #{$clr-bg-sec}) 31.6%, transparent);
+        animation: bit-dtg-shimmer calc(1.2s * $mot-loop-factor) ease-in-out infinite;
+    }
 
     // Unlike the spinner this is a placeholder rather than the progress signal, so reduced motion
-    // stops it outright the way BitTextShimmer does, leaving the static gradient. ForceAnimation
-    // (bit-fam on the root, or on an ancestor) opts back in.
+    // stops it outright the way BitTextShimmer does, leaving the plain bar the still background showed (the band,
+    // standing still, would sit in its middle). ForceAnimation (bit-fam on the root, or on an ancestor) opts back in.
     @media (prefers-reduced-motion: reduce) {
-        &:not(.bit-fam):not(.bit-fam *) {
-            animation: none;
+        &:not(.bit-fam):not(.bit-fam *)::after {
+            display: none;
         }
     }
 }
 
 @keyframes bit-dtg-shimmer {
     0% {
-        background-position: 100% 0;
+        translate: -131.6% 0;
     }
 
     100% {
-        background-position: 0 0;
+        translate: 65.8% 0;
     }
 }
 

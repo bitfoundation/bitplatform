@@ -169,7 +169,19 @@ internal static class BitThemeMapper
 
         if (bitTheme is null) return result;
 
-        // Walk a normalized COPY so a hand-constructed sparse theme (e.g. new BitTheme { Color = null }
+        ReadTokens(bitTheme, result, null);
+
+        return result;
+    }
+
+    /// <summary>
+    /// Hands every token of a theme over, in one fixed order: to <paramref name="cssVariables"/> as the CSS variable it
+    /// is emitted as, or to <paramref name="snapshot"/> as it is (null and unsafe values included). One list of the tokens
+    /// for both, so a token added to the variables is one <see cref="BitThemeSnapshot"/> sees the change of.
+    /// </summary>
+    internal static void ReadTokens(BitTheme bitTheme, Dictionary<string, string>? cssVariables, BitThemeSnapshot? snapshot)
+    {
+        // Walk a normalized theme so a hand-constructed sparse theme (e.g. new BitTheme { Color = null }
         // or new BitThemeColors { Primary = null }, both reachable via the public setters) can be
         // traversed without NRE - WITHOUT mutating the caller's instance. (Previously this filled
         // null branch objects in place on the passed theme as a side effect.)
@@ -791,14 +803,18 @@ internal static class BitThemeMapper
 
         addCssVar(BitCss.Var.Opacity.Disabled, bitTheme.Opacity.Disabled);
 
-        return result;
-
         // Skip null *and* empty/whitespace-only values so we never emit an invalid declaration
         // like `--bit-x: ;` (which the browser drops anyway, but only after parsing). Treating
         // whitespace as "skip" matches the convention used elsewhere in the theme system, e.g.
         // BitThemeColorDerivation's IsNullOrWhiteSpace guard.
         void addCssVar(string key, string? value)
         {
+            if (snapshot is not null)
+            {
+                snapshot.Read(value);
+                return;
+            }
+
             if (string.IsNullOrWhiteSpace(value)) return;
             // Drop values that could break out of a single CSS declaration. Token values can come
             // from untrusted sources (BitThemeSerialization is documented for storage / admin UIs /
@@ -806,7 +822,7 @@ internal static class BitThemeMapper
             // (BitThemeProvider) and via element.style.setProperty (BitTheme.ts). Skipping mirrors
             // the whitespace guard above: the element falls back to the stylesheet default.
             if (IsUnsafeCssTokenValue(value!)) return;
-            result!.Add(key, value!);
+            cssVariables!.Add(key, value!);
         }
     }
 
@@ -869,13 +885,14 @@ internal static class BitThemeMapper
     }
 
     /// <summary>
-    /// Returns a copy of <paramref name="src"/> with every branch object non-null, WITHOUT mutating
-    /// the caller's instance. Used by <see cref="MapToCssVariables"/> and <see cref="Merge"/> so a
+    /// Returns <paramref name="src"/> with every branch object non-null, WITHOUT mutating
+    /// the caller's instance: itself when no branch is null - every theme but a sparse one - and a copy
+    /// otherwise. Used by <see cref="MapToCssVariables"/> and <see cref="Merge"/> so a
     /// hand-constructed sparse theme (null branches, reachable via the public setters) can be walked
     /// without a <see cref="NullReferenceException"/>.
     /// </summary>
     /// <remarks>
-    /// Only the container types that hold <em>sub-objects</em> (<see cref="BitTheme"/>,
+    /// In a copy, only the container types that hold <em>sub-objects</em> (<see cref="BitTheme"/>,
     /// <see cref="BitThemeColors"/>, <see cref="BitThemeTypography"/>, <see cref="BitThemeLayout"/>)
     /// are freshly allocated. Leaf-holding branch objects (the color/typography/etc. variants, whose
     /// properties are all immutable <see cref="string"/>s) are shared by reference: callers only ever
@@ -888,17 +905,32 @@ internal static class BitThemeMapper
     {
         src ??= new BitTheme();
 
+        var color = NormalizeColors(src.Color);
+        var spacing = NormalizeSpacing(src.Spacing);
+        var shape = NormalizeShape(src.Shape);
+        var typography = NormalizeTypography(src.Typography);
+        var layout = NormalizeLayout(src.Layout);
+        var size = NormalizeSize(src.Size);
+
+        if (src is { BoxShadow: not null, ZIndex: not null, Motion: not null, Opacity: not null }
+            && ReferenceEquals(color, src.Color)
+            && ReferenceEquals(spacing, src.Spacing)
+            && ReferenceEquals(shape, src.Shape)
+            && ReferenceEquals(typography, src.Typography)
+            && ReferenceEquals(layout, src.Layout)
+            && ReferenceEquals(size, src.Size)) return src;
+
         return new BitTheme
         {
-            Color = NormalizeColors(src.Color),
+            Color = color,
             BoxShadow = src.BoxShadow ?? new(),
-            Spacing = NormalizeSpacing(src.Spacing),
+            Spacing = spacing,
             ZIndex = src.ZIndex ?? new(),
-            Shape = NormalizeShape(src.Shape),
-            Typography = NormalizeTypography(src.Typography),
+            Shape = shape,
+            Typography = typography,
             Motion = src.Motion ?? new(),
-            Layout = NormalizeLayout(src.Layout),
-            Size = NormalizeSize(src.Size),
+            Layout = layout,
+            Size = size,
             Opacity = src.Opacity ?? new(),
         };
     }
@@ -906,6 +938,14 @@ internal static class BitThemeMapper
     private static BitThemeColors NormalizeColors(BitThemeColors? src)
     {
         src ??= new BitThemeColors();
+
+        if (src is
+            {
+                Primary: not null, Secondary: not null, Tertiary: not null, Info: not null,
+                Success: not null, Warning: not null, SevereWarning: not null, Error: not null,
+                Foreground: not null, Background: not null, Border: not null, Neutral: not null,
+                Semantic: not null
+            }) return src;
 
         return new BitThemeColors
         {
@@ -931,6 +971,15 @@ internal static class BitThemeMapper
     private static BitThemeTypography NormalizeTypography(BitThemeTypography? src)
     {
         src ??= new BitThemeTypography();
+
+        if (src is
+            {
+                FontSize: not null, FontWeights: not null, Control: not null, Dialog: not null,
+                FieldLabel: not null, H1: not null, H2: not null, H3: not null,
+                H4: not null, H5: not null, H6: not null, Subtitle1: not null,
+                Subtitle2: not null, Body1: not null, Body2: not null, Button: not null,
+                Caption1: not null, Caption2: not null, Overline: not null, Inherit: not null
+            }) return src;
 
         return new BitThemeTypography
         {
@@ -966,6 +1015,8 @@ internal static class BitThemeMapper
     {
         src ??= new BitThemeShapes();
 
+        if (src is { Radius: not null }) return src;
+
         return new BitThemeShapes
         {
             BorderRadius = src.BorderRadius,
@@ -982,18 +1033,25 @@ internal static class BitThemeMapper
     {
         src ??= new BitThemeSpacings();
 
+        var steps = NormalizeSpacingSteps(src.Steps);
+
+        if (src is { Card: not null }
+            && ReferenceEquals(steps, src.Steps)) return src;
+
         return new BitThemeSpacings
         {
             ScalingFactor = src.ScalingFactor,
             Dialog = src.Dialog,
             Card = src.Card ?? new(),
-            Steps = NormalizeSpacingSteps(src.Steps),
+            Steps = steps,
         };
     }
 
     private static BitThemeSpacingSteps NormalizeSpacingSteps(BitThemeSpacingSteps? src)
     {
         src ??= new BitThemeSpacingSteps();
+
+        if (src is { Card: not null }) return src;
 
         return new BitThemeSpacingSteps
         {
@@ -1005,6 +1063,18 @@ internal static class BitThemeMapper
     private static BitThemeSizes NormalizeSize(BitThemeSizes? src)
     {
         src ??= new BitThemeSizes();
+
+        var switches = NormalizeSwitchSize(src.Switch);
+        var steps = NormalizeSizeSteps(src.Steps);
+
+        if (src is
+            {
+                Control: not null, ControlPaddingX: not null, ControlPaddingY: not null, Icon: not null,
+                Selection: not null, Item: not null, Track: not null, SliderThumb: not null,
+                Badge: not null, BadgeDot: not null, Chip: not null
+            }
+            && ReferenceEquals(switches, src.Switch)
+            && ReferenceEquals(steps, src.Steps)) return src;
 
         return new BitThemeSizes
         {
@@ -1020,7 +1090,7 @@ internal static class BitThemeMapper
             TabDivider = src.TabDivider,
             Divider = src.Divider,
             Track = src.Track ?? new(),
-            Switch = NormalizeSwitchSize(src.Switch),
+            Switch = switches,
             SliderThumb = src.SliderThumb ?? new(),
             Badge = src.Badge ?? new(),
             BadgeDot = src.BadgeDot ?? new(),
@@ -1028,13 +1098,23 @@ internal static class BitThemeMapper
             SpinnerStroke = src.SpinnerStroke,
             PopupMaxHeight = src.PopupMaxHeight,
             DialogMaxWidth = src.DialogMaxWidth,
-            Steps = NormalizeSizeSteps(src.Steps),
+            Steps = steps,
         };
     }
 
     private static BitThemeSizeSteps NormalizeSizeSteps(BitThemeSizeSteps? src)
     {
         src ??= new BitThemeSizeSteps();
+
+        var switches = NormalizeSwitchSize(src.Switch);
+
+        if (src is
+            {
+                Control: not null, ControlPaddingX: not null, ControlPaddingY: not null, Selection: not null,
+                Item: not null, SliderThumb: not null, Badge: not null, BadgeDot: not null,
+                Chip: not null
+            }
+            && ReferenceEquals(switches, src.Switch)) return src;
 
         return new BitThemeSizeSteps
         {
@@ -1045,7 +1125,7 @@ internal static class BitThemeMapper
             Selection = src.Selection ?? new(),
             Item = src.Item ?? new(),
             Tab = src.Tab,
-            Switch = NormalizeSwitchSize(src.Switch),
+            Switch = switches,
             SliderThumb = src.SliderThumb ?? new(),
             Badge = src.Badge ?? new(),
             BadgeDot = src.BadgeDot ?? new(),
@@ -1059,6 +1139,8 @@ internal static class BitThemeMapper
     {
         src ??= new BitThemeSwitchSizes();
 
+        if (src is { Width: not null, Height: not null, Thumb: not null }) return src;
+
         return new BitThemeSwitchSizes
         {
             Width = src.Width ?? new(),
@@ -1070,6 +1152,8 @@ internal static class BitThemeMapper
     private static BitThemeLayout NormalizeLayout(BitThemeLayout? src)
     {
         src ??= new BitThemeLayout();
+
+        if (src is { Breakpoints: not null }) return src;
 
         return new BitThemeLayout
         {
@@ -1086,7 +1170,7 @@ internal static class BitThemeMapper
     {
         var result = new BitTheme();
 
-        // Walk normalized COPIES so hand-constructed sparse themes (e.g. new BitTheme { Color = null }
+        // Walk normalized themes so hand-constructed sparse themes (e.g. new BitTheme { Color = null }
         // or new BitThemeColors { Primary = null }, both reachable via the public setters) can be
         // traversed without NRE - WITHOUT mutating the caller's instances. (Previously this filled
         // null branch objects in place on both passed themes as a side effect.)

@@ -1,15 +1,22 @@
 ﻿@namespace Bit.BlazorUI
 @inherits BitAiComponentBase
 
+@* Without a part there is nothing to show: the component renders nothing rather than throw (see "A component
+   never throws" in src/BlazorUI/CLAUDE.md). *@
+@if (Part is null)
+{
+    return;
+}
+
 <div @ref="RootElement"
-     @attributes="HtmlAttributes"
+     @attributes="SplattedHtmlAttributes"
      id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
      dir="@Dir.ToHtmlDir()">
     <BitAiStreamingMarkdown Text="@_source"
                             Streaming="@Part.IsStreaming"
-                            Citations="Message.Citations"
+                            Citations="Message?.Citations"
                             OnCitationClick="OnCitationClick"
                             Classes="@Classes?.Markdown"
                             Styles="@Styles?.Markdown" />

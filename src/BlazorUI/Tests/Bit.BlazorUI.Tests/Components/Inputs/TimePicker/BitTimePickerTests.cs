@@ -179,6 +179,7 @@ public class BitTimePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.TimeFormat, BitTimeFormat.TwelveHours);
         });
 
@@ -362,6 +363,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Culture, culture);
             parameters.Add(p => p.Value, new TimeSpan(9, 5, 0));
         });
@@ -434,6 +436,7 @@ public class BitTimePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Culture, CultureInfo.InvariantCulture);
             parameters.Add(p => p.Value, TimeSpan.FromHours(25));
         });
@@ -460,6 +463,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Culture, culture);
             parameters.Add(p => p.TimeFormat, BitTimeFormat.TwelveHours);
             parameters.Add(p => p.Value, new TimeSpan(13, 45, 0));
@@ -594,6 +598,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Bind(p => p.Value, value, v => value = v);
         });
 
@@ -612,6 +617,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Bind(p => p.Value, value, v => value = v);
         });
 
@@ -630,6 +636,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.ShowSeconds, true);
             parameters.Bind(p => p.Value, value, v => value = v);
         });
@@ -649,6 +656,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Bind(p => p.Value, value, v => value = v);
         });
 
@@ -674,6 +682,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.ShowSeconds, true);
             parameters.Add(p => p.HourStep, hourStep);
             parameters.Add(p => p.MinuteStep, minuteStep);
@@ -698,6 +707,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.MinuteStep, 15);
             parameters.Bind(p => p.Value, value, v => value = v);
         });
@@ -718,6 +728,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.HourStep, 5);
             parameters.Bind(p => p.Value, value, v => value = v);
         });
@@ -736,6 +747,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.MinTime, new TimeSpan(9, 7, 0));
             parameters.Add(p => p.MinuteStep, 15);
             parameters.Bind(p => p.Value, value, v => value = v);
@@ -780,6 +792,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.HourStep, step);
             parameters.Bind(p => p.Value, value, v => value = v);
         });
@@ -796,6 +809,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Bind(p => p.Value, value, v => value = v);
         });
 
@@ -811,6 +825,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             // Longer than anything the test waits for, so the number of steps the press makes is not a race
             // against the continuous spin: the press contributes the one step every press makes, and the
             // release has to cancel the spin that is waiting out this delay for the value to stay there.
@@ -834,6 +849,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             // Longer than the press below, so the held button contributes the one step every press makes
             // and the continuous spin never starts.
             parameters.Add(p => p.ContinuousSpinDelay, 60_000);
@@ -857,6 +873,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             // Far shorter than the render of the step, which is what a click on a slow page is up against.
             parameters.Add(p => p.ContinuousSpinDelay, 50);
             parameters.Add(p => p.LabelTemplate, slowRender.Content);
@@ -876,6 +893,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.ContinuousSpinDelay, 50);
             parameters.Add(p => p.ContinuousSpinInterval, 10);
             // A handler that awaits something leaves the step of the press pending, and the release is handled in
@@ -905,6 +923,7 @@ public class BitTimePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.IncreaseHourTitle, "more hours");
             parameters.Add(p => p.DecreaseMinuteTitle, "less minutes");
         });
@@ -925,7 +944,7 @@ public class BitTimePickerTests : BunitTestContext
     [TestMethod]
     public void BitTimePickerShouldRenderTheSecondsInputOnlyWhenShowSecondsIsSet()
     {
-        var component = RenderComponent<BitTimePicker>();
+        var component = RenderComponent<BitTimePicker>(parameters => parameters.Add(p => p.IsOpen, true));
 
         Assert.AreEqual(2, component.FindAll(".bit-tpc-tin").Count);
 
@@ -946,6 +965,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Bind(p => p.Value, value, v => value = v);
         });
 
@@ -963,6 +983,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Bind(p => p.Value, value, v => value = v);
         });
 
@@ -980,6 +1001,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.TimeFormat, BitTimeFormat.TwelveHours);
             parameters.Bind(p => p.Value, value, v => value = v);
         });
@@ -998,6 +1020,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.TimeFormat, BitTimeFormat.TwelveHours);
             parameters.Bind(p => p.Value, value, v => value = v);
         });
@@ -1016,6 +1039,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Bind(p => p.Value, value, v => value = v);
         });
 
@@ -1029,6 +1053,7 @@ public class BitTimePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.ShowSeconds, true);
             parameters.Add(p => p.HourInputAriaLabel, "the hour");
             parameters.Add(p => p.MinuteInputAriaLabel, "the minute");
@@ -1047,6 +1072,7 @@ public class BitTimePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.HourStep, 2);
             parameters.Add(p => p.MinuteStep, 15);
             parameters.Add(p => p.SecondStep, 30);
@@ -1075,6 +1101,7 @@ public class BitTimePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.TimeFormat, BitTimeFormat.TwelveHours);
         });
 
@@ -1097,6 +1124,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.TimeFormat, BitTimeFormat.TwelveHours);
             parameters.Bind(p => p.Value, value, v => value = v);
         });
@@ -1115,6 +1143,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.TimeFormat, BitTimeFormat.TwelveHours);
             parameters.Bind(p => p.Value, value, v => value = v);
         });
@@ -1133,6 +1162,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.TimeFormat, BitTimeFormat.TwelveHours);
             parameters.Bind(p => p.Value, value, v => value = v);
         });
@@ -1155,6 +1185,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.TimeFormat, BitTimeFormat.TwelveHours);
             parameters.Bind(p => p.Value, value, v => value = v);
             parameters.Add(p => p.OnSelectTime, (TimeSpan? _) => selectCount++);
@@ -1172,6 +1203,7 @@ public class BitTimePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.TimeFormat, BitTimeFormat.TwelveHours);
             parameters.Add(p => p.Value, new TimeSpan(17, 30, 0));
         });
@@ -1195,6 +1227,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.MaxTime, new TimeSpan(10, 30, 0));
             parameters.Add(p => p.MinTime, new TimeSpan(9, 45, 0));
             parameters.Bind(p => p.Value, value, v => value = v);
@@ -1217,6 +1250,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.MinTime, new TimeSpan(9, 0, 0));
             parameters.Bind(p => p.Value, value, v => value = v);
         });
@@ -1256,6 +1290,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.MaxTime, new TimeSpan(25, 0, 0));
             parameters.Bind(p => p.Value, value, v => value = v);
         });
@@ -1274,6 +1309,7 @@ public class BitTimePickerTests : BunitTestContext
         // the minute it happens in. The seconds are cut off: the minute that is running is still selectable.
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.DisablePast, true);
             parameters.Add(p => p.Now, new TimeSpan(10, 30, 45));
             parameters.Add(p => p.AllowTextInput, true);
@@ -1303,6 +1339,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.DisableFuture, true);
             parameters.Add(p => p.Now, new TimeSpan(10, 30, 45));
             parameters.Add(p => p.AllowTextInput, true);
@@ -1374,6 +1411,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.DisablePast, true);
             parameters.Add(p => p.ShowNowButton, true);
             parameters.Add(p => p.Now, new TimeSpan(10, 30, 45));
@@ -1393,6 +1431,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.AllowedHours, h => h % 2 == 0);
             parameters.Add(p => p.AllowedMinutes, m => m % 15 == 0);
             parameters.Bind(p => p.Value, value, v => value = v);
@@ -1416,6 +1455,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.AllowedHours, _ => false);
             parameters.Bind(p => p.Value, value, v => value = v);
         });
@@ -1434,6 +1474,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.AllowedMinutes, m => m % 15 == 0);
             parameters.Bind(p => p.Value, value, v => value = v);
         });
@@ -1452,6 +1493,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.TimeFormat, BitTimeFormat.TwelveHours);
             parameters.Add(p => p.AllowedHours, h => h % 2 == 0);
             parameters.Bind(p => p.Value, value, v => value = v);
@@ -1474,6 +1516,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.AllowedHours, h => h % 2 == 0);
             parameters.Bind(p => p.Value, value, v => value = v);
         });
@@ -1496,6 +1539,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.AllowedMinutes, m => m % 15 == 0);
             parameters.Bind(p => p.Value, value, v => value = v);
         });
@@ -1538,6 +1582,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.ShowNowButton, true);
             parameters.Bind(p => p.Value, value, v => value = v);
         });
@@ -1570,6 +1615,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.ShowClearButton, true);
             parameters.Bind(p => p.Value, value, v => value = v);
         });
@@ -1590,6 +1636,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.ShowNowButton, true);
             parameters.Add(p => p.MinuteStep, 15);
             parameters.Add(p => p.Now, new TimeSpan(10, 37, 0));
@@ -1609,6 +1656,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.ShowNowButton, true);
             parameters.Add(p => p.AllowedMinutes, m => m % 30 == 0);
             parameters.Add(p => p.Now, new TimeSpan(10, 40, 0));
@@ -1628,6 +1676,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.ShowClearButton, true);
             parameters.Add(p => p.OnClear, () => clearCount++);
             parameters.Bind(p => p.Value, value, v => value = v);
@@ -1644,6 +1693,7 @@ public class BitTimePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.ShowNowButton, true);
             parameters.Add(p => p.ShowClearButton, true);
             parameters.Add(p => p.NowButtonText, "current");
@@ -1678,6 +1728,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.ReadOnly, true);
             parameters.Add(p => p.ShowNowButton, true);
             parameters.Add(p => p.TimeFormat, BitTimeFormat.TwelveHours);
@@ -1703,6 +1754,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.ReadOnly, true);
             parameters.Bind(p => p.Value, value, v => value = v);
         });
@@ -1969,6 +2021,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Bind(p => p.Value, value, v => value = v);
             parameters.Add(p => p.OnSelectTime, (TimeSpan? t) => { selected = t; selectCount++; });
         });
@@ -1992,6 +2045,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.StartingValue, new TimeSpan(9, 30, 0));
             parameters.Bind(p => p.Value, value, v => value = v);
         });
@@ -2012,6 +2066,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.StartingValue, new TimeSpan(9, 30, 0));
             parameters.Bind(p => p.Value, value, v => value = v);
         });
@@ -2030,6 +2085,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.StartingValue, new TimeSpan(9, 30, 0));
             parameters.Bind(p => p.Value, value, v => value = v);
         });
@@ -2046,6 +2102,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.StartingValue, TimeSpan.FromHours(-2));
             parameters.Bind(p => p.Value, value, v => value = v);
         });
@@ -2062,6 +2119,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.StartingValue, new TimeSpan(9, 30, 0));
             parameters.Add(p => p.TimeFormat, BitTimeFormat.TwelveHours);
             parameters.Bind(p => p.Value, value, v => value = v);
@@ -2087,6 +2145,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Bind(p => p.Value, value, v => value = v);
         });
 
@@ -2112,6 +2171,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.TimeFormat, BitTimeFormat.TwelveHours);
             parameters.Bind(p => p.Value, value, v => value = v);
         });
@@ -2132,6 +2192,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.AllowedMinutes, m => m is >= 10 and <= 50);
             parameters.Bind(p => p.Value, value, v => value = v);
         });
@@ -2152,6 +2213,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.HourStep, 2);
             parameters.Add(p => p.MinuteStep, 15);
             parameters.Bind(p => p.Value, value, v => value = v);
@@ -2177,6 +2239,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.MinuteStep, 15);
             parameters.Bind(p => p.Value, value, v => value = v);
         });
@@ -2202,6 +2265,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.TimeFormat, BitTimeFormat.TwelveHours);
             parameters.Bind(p => p.Value, value, v => value = v);
         });
@@ -2249,6 +2313,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.ReadOnly, true);
             parameters.Bind(p => p.Value, value, v => value = v);
         });
@@ -2266,6 +2331,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.ShowSeconds, true);
             parameters.Add(p => p.TimeFormat, BitTimeFormat.TwelveHours);
         });
@@ -3029,6 +3095,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Culture, CultureInfo.GetCultureInfo("en-US"));
             parameters.Add(p => p.TimeFormat, BitTimeFormat.TwelveHours);
             parameters.Bind(p => p.Value, value, v => value = v);
@@ -3046,6 +3113,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Culture, CultureInfo.GetCultureInfo("en-US"));
             parameters.Add(p => p.TimeFormat, BitTimeFormat.TwentyFourHours);
             parameters.Bind(p => p.Value, value, v => value = v);
@@ -3063,6 +3131,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Culture, CultureInfo.GetCultureInfo("en-US"));
             parameters.Add(p => p.TimeFormat, BitTimeFormat.TwelveHours);
             parameters.Add(p => p.ReadOnly, true);
@@ -3225,6 +3294,26 @@ public class BitTimePickerTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitTimePickerStandaloneShouldKeepItsValueCarrierOutOfTheAccessibilityTree()
+    {
+        var component = RenderComponent<BitTimePicker>(parameters =>
+        {
+            parameters.Add(p => p.Standalone, true);
+            parameters.Add(p => p.AriaLabel, "Meeting time");
+            parameters.Add(p => p.CalloutAriaLabel, "Clock");
+        });
+
+        var hidden = component.Find("input.bit-input-hidden");
+
+        // The carrier is unreachable and the time inputs hold the value, so it is hidden from assistive technologies
+        // rather than left there as an unnamed text box (axe: label); the AriaLabel names the group of the time
+        // inputs instead, ahead of the CalloutAriaLabel.
+        Assert.AreEqual("true", hidden.GetAttribute("aria-hidden"));
+        Assert.IsFalse(hidden.HasAttribute("aria-label"));
+        Assert.AreEqual("Meeting time", component.Find(".bit-tpc-cac").GetAttribute("aria-label"));
+    }
+
+    [TestMethod]
     public void BitTimePickerShouldKeepTheCalloutAriaLabelOnAFloatingDialog()
     {
         var component = RenderComponent<BitTimePicker>(parameters =>
@@ -3315,6 +3404,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.ShowNowButton, true);
             parameters.Add(p => p.Now, new TimeSpan(10, 15, 42));
             parameters.Bind(p => p.Value, value, v => value = v);
@@ -3333,6 +3423,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.DisableFuture, true);
             parameters.Add(p => p.Now, new TimeSpan(8, 30, 0));
             parameters.Bind(p => p.Value, value, v => value = v);
@@ -3353,6 +3444,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.ShowNowButton, true);
             parameters.Add(p => p.TimeZone, zone);
             parameters.Bind(p => p.Value, value, v => value = v);
@@ -3424,13 +3516,15 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.MinuteStep, 15);
             parameters.Bind(p => p.Value, value, v => value = v);
         });
 
         var minuteInput = component.FindAll(".bit-tpc-tin")[1];
         minuteInput.Focus();
-        minuteInput.TriggerEvent("onwheel", ShiftWheel(-100));
+        component.FindAll(".bit-tpc-tin")[0].AssertDoesNotHear("onwheel");
+        component.FindAll(".bit-tpc-tin")[1].TriggerEvent("onwheel", ShiftWheel(-100));
 
         Assert.AreEqual(new TimeSpan(10, 45, 0), value);
 
@@ -3448,14 +3542,14 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Bind(p => p.Value, value, v => value = v);
         });
 
         var hourInput = component.FindAll(".bit-tpc-tin")[0];
 
-        // Hovered only: scrolling the page past it must not change the time.
-        hourInput.TriggerEvent("onwheel", ShiftWheel(-100));
-        Assert.AreEqual(new TimeSpan(10, 30, 0), value);
+        // Hovered only: scrolling the page past it must not change the time, nor reach .NET at all.
+        hourInput.AssertDoesNotHear("onwheel");
 
         // Focused, but a plain wheel is the page's to scroll with.
         hourInput.Focus();
@@ -3464,7 +3558,7 @@ public class BitTimePickerTests : BunitTestContext
 
         // Focus that has moved on takes the wheel with it.
         component.FindAll(".bit-tpc-tin")[0].Blur();
-        component.FindAll(".bit-tpc-tin")[0].TriggerEvent("onwheel", ShiftWheel(-100));
+        component.FindAll(".bit-tpc-tin")[0].AssertDoesNotHear("onwheel");
         Assert.AreEqual(new TimeSpan(10, 30, 0), value);
     }
 
@@ -3477,13 +3571,14 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.InvertMouseWheel, true);
             parameters.Bind(p => p.Value, value, v => value = v);
         });
 
         var hourInput = component.FindAll(".bit-tpc-tin")[0];
         hourInput.Focus();
-        hourInput.TriggerEvent("onwheel", ShiftWheel(-100));
+        component.FindAll(".bit-tpc-tin")[0].TriggerEvent("onwheel", ShiftWheel(-100));
 
         Assert.AreEqual(new TimeSpan(9, 30, 0), value);
     }
@@ -3497,6 +3592,7 @@ public class BitTimePickerTests : BunitTestContext
 
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.NoMouseWheel, true);
             parameters.Bind(p => p.Value, value, v => value = v);
         });
@@ -3507,7 +3603,7 @@ public class BitTimePickerTests : BunitTestContext
         Assert.IsFalse(hourInput.HasAttribute("data-bit-wheel"));
 
         hourInput.Focus();
-        hourInput.TriggerEvent("onwheel", ShiftWheel(-100));
+        component.FindAll(".bit-tpc-tin")[0].AssertDoesNotHear("onwheel");
 
         Assert.AreEqual(new TimeSpan(10, 30, 0), value);
     }
@@ -3663,6 +3759,7 @@ public class BitTimePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Disabled, disabled);
             parameters.Add(p => p.ShowSeconds, true);
             parameters.Add(p => p.ShowNowButton, true);
@@ -3751,6 +3848,7 @@ public class BitTimePickerTests : BunitTestContext
         // controls say so, and the paths that reach the value without a button do nothing either.
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Value, new TimeSpan(10, 30, 0));
             parameters.Add(p => p.ShowNowButton, true);
             parameters.Add(p => p.OnSelectTime, (TimeSpan? _) => selectCount++);
@@ -3946,6 +4044,7 @@ public class BitTimePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Label, "Meeting time");
             parameters.Add(p => p.ShowSeconds, true);
             parameters.Add(p => p.ShowNowButton, true);
@@ -4374,6 +4473,7 @@ public class BitTimePickerTests : BunitTestContext
     {
         var component = RenderComponent<BitTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.ShowClearButton, true);
         });
 

@@ -78,6 +78,11 @@
                                     }
                                     @if (key.Hint is not null)
                                     {
+                                        @* A space keeps the hint apart from the label: Razor drops the whitespace between
+                                           the two, and a reader that runs them together ("2ABC") finds a text the name of
+                                           the key ("2 ABC") does not contain. The key lays out as a flex box, where a
+                                           whitespace-only run draws nothing. *@
+                                        @(" ")
                                         <span aria-hidden="true" style="@Styles?.KeyHint" class="@JoinClasses("bit-vkb-hnt", Classes?.KeyHint)"><bdi>@key.Hint</bdi></span>
                                     }
                                 }

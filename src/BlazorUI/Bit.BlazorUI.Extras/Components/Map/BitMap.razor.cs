@@ -61,6 +61,21 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     // OnParametersSetAsync so a render that moved both costs one interop call, not two.
     private bool _cameraParametersDirty;
 
+    // Set once a marker of Markers that cannot be drawn (a null one, or one with a blank id) has been reported, so a
+    // list re-rendered with the same bad entry does not log it again on every render.
+    private bool _invalidMarkerReported;
+
+    // The provider configuration last rejected on a live map (its JS object name and what was wrong with it), so a parent
+    // that hands over a new provider instance with the same bad options on every render is told once - by the log and by
+    // OnInteropError alike - rather than re-rendered by its own error handler without end. Cleared once a provider is
+    // applied.
+    private string? _rejectedProviderConfiguration;
+
+    // The out-of-range value last reported for each bound zoom parameter (Zoom, MarkerListZoom), so the same bad value
+    // is told once - by the log and by OnInteropError alike - rather than on every render or every marker-row click.
+    // An entry is cleared once its parameter holds a valid zoom again.
+    private readonly Dictionary<string, double> _rejectedBoundZooms = new(StringComparer.Ordinal);
+
     // Serialises lifecycle transitions (init from first-render, sync, swap, dispose). Without
     // this guard, a rapid Provider change can interleave a dispose-then-init swap with a sync
     // call, leaving the JS side either double-initialized or unable to find its map id.
@@ -116,6 +131,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
 
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
+    [Inject] private IServiceProvider _serviceProvider { get; set; } = default!;
 
 
 
@@ -287,7 +303,10 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     /// </summary>
     [Parameter] public RenderFragment<IReadOnlyList<BitMapMarker>>? MarkerListTemplate { get; set; }
 
-    /// <summary>Zoom applied when a marker-list row brings its marker into view. Null keeps the current zoom.</summary>
+    /// <summary>
+    /// Zoom applied when a marker-list row brings its marker into view. Null keeps the current zoom, and so does a
+    /// value outside 0-30, which is reported once through the log and <see cref="OnInteropError"/>.
+    /// </summary>
     [Parameter] public double? MarkerListZoom { get; set; } = 15;
 
     /// <summary>
@@ -420,8 +439,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     /// Fired once after the map is ready and imperative methods can be called safely.
     /// A method called before then does nothing (and returns null or false where it returns a value) rather than
     /// throwing, since the map loads on its own schedule and a click or a lifecycle method of the page can always
-    /// run ahead of it; only <see cref="GetView"/>, which has no viewport to read, throws. Build the imperative state
-    /// of the map here.
+    /// run ahead of it. Build the imperative state of the map here.
     /// Also fires again if the active provider is swapped to one with a different JS backend
     /// (which destructively re-initializes the map); consumers can use this to rebuild any
     /// imperatively-added markers/layers/overlays on the new provider.
@@ -531,7 +549,8 @@ public partial class BitMap<TMapProvider> : BitComponentBase
 
     /// <summary>
     /// Two-way bindable zoom level. Behaves like <see cref="Center"/>: assigning it zooms the map,
-    /// and zooming the map writes the new level back.
+    /// and zooming the map writes the new level back. A value outside 0-30 leaves the zoom as it is (a bound
+    /// <see cref="Center"/> still applies) and is reported once through the log and <see cref="OnInteropError"/>.
     /// </summary>
     [Parameter, TwoWayBound, CallOnSetAsync(nameof(OnCameraParameterSet))]
     public double? Zoom { get; set; }
@@ -627,16 +646,23 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     }
 
     /// <summary>Returns a snapshot of the current viewport.</summary>
-    /// <remarks>Throws <see cref="JSException"/> if the underlying provider's getView fails.</remarks>
-    /// <exception cref="InvalidOperationException">
-    /// Thrown before the map is ready (see <see cref="IsReady"/>): there is no viewport to read yet. It is the one
-    /// method that does - every other one does nothing until then.
-    /// </exception>
-    public async ValueTask<BitMapViewState> GetView()
+    /// <returns>
+    /// The viewport, or null before the map is ready (see <see cref="IsReady"/>) - there is no viewport to read yet -
+    /// and when the provider's getView fails, which is reported through <see cref="OnInteropError"/>.
+    /// </returns>
+    public async ValueTask<BitMapViewState?> GetView()
     {
-        EnsureReady();
-        var el = await _js.BitMapGetView(JsObject, _MapId);
-        return ParseViewState(el);
+        if (_initialized is false) return null;
+        try
+        {
+            var el = await _js.BitMapGetView(JsObject, _MapId);
+            return ParseViewState(el);
+        }
+        catch (Exception ex)
+        {
+            await RaiseInteropError(BitMapInteropErrorSource.Imperative, ex, nameof(GetView));
+            return null;
+        }
     }
 
     /// <summary>Pan and (optionally) zoom the map to the given center.</summary>
@@ -649,7 +675,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     /// </param>
     public async ValueTask SetView(BitMapLatLng center, double? zoom = null, bool animate = true, bool essential = false)
     {
-        BitMapValidation.ValidateOptionalZoom(zoom, nameof(zoom));
+        if (Rejects(BitMapValidation.CheckOptionalZoom(zoom, nameof(zoom)), nameof(SetView))) return;
         if (_initialized is false) return;
 
         await SafeInvokeAsync(_js.BitMapSetView(JsObject, _MapId, center.Latitude, center.Longitude, zoom, ShouldAnimate(animate, essential)), nameof(SetView));
@@ -664,7 +690,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     /// </param>
     public async ValueTask FlyTo(BitMapLatLng center, double? zoom = null, bool essential = false)
     {
-        BitMapValidation.ValidateOptionalZoom(zoom, nameof(zoom));
+        if (Rejects(BitMapValidation.CheckOptionalZoom(zoom, nameof(zoom)), nameof(FlyTo))) return;
         if (_initialized is false) return;
 
         if (ShouldAnimate(true, essential) is false)
@@ -680,7 +706,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     /// <summary>Set an absolute zoom level, keeping the current centre.</summary>
     public async ValueTask SetZoom(double zoom, bool animate = true, bool essential = false)
     {
-        BitMapValidation.ValidateZoom(zoom, nameof(zoom));
+        if (Rejects(BitMapValidation.CheckZoom(zoom, nameof(zoom)), nameof(SetZoom))) return;
         if (_initialized is false) return;
 
         // The centre comes from the last reported viewport when there is one. Reading it back over
@@ -688,13 +714,16 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         var center = _lastView?.Center;
         if (center is null)
         {
-            // GetView is the one call here that can throw at the caller: every other camera
-            // command on this component reports a provider failure through OnInteropError. Read
-            // it back the same way so a failing getView doesn't escape as a JSException from what
-            // looks like a plain SetZoom.
+            // Read back the way every camera command on this component reads the map: a provider
+            // failure is reported through OnInteropError rather than escaping as a JSException.
             var view = await SafeInvokeAsync(_js.BitMapGetView(JsObject, _MapId), nameof(SetZoom));
             if (view is null) return;
-            center = ParseViewState(view.Value).Center;
+            try { center = ParseViewState(view.Value).Center; }
+            catch (Exception ex)
+            {
+                await RaiseInteropError(BitMapInteropErrorSource.Imperative, ex, nameof(SetZoom));
+                return;
+            }
         }
 
         await SafeInvokeAsync(_js.BitMapSetView(JsObject, _MapId, center.Value.Latitude, center.Value.Longitude, zoom, ShouldAnimate(animate, essential)), nameof(SetZoom));
@@ -709,7 +738,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     /// <summary>Change the zoom by a relative number of levels. Negative values zoom out.</summary>
     public async ValueTask ZoomBy(double delta, bool animate = true, bool essential = false)
     {
-        BitMapValidation.ValidateFinite(delta, nameof(delta));
+        if (Rejects(BitMapValidation.CheckFinite(delta, nameof(delta)), nameof(ZoomBy))) return;
         if (_initialized is false) return;
 
         await SafeInvokeAsync(_js.BitMapZoomBy(JsObject, _MapId, delta, ShouldAnimate(animate, essential)), nameof(ZoomBy));
@@ -725,8 +754,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     /// </summary>
     public async ValueTask PanBy(double offsetX, double offsetY, bool animate = true, bool essential = false)
     {
-        BitMapValidation.ValidateFinite(offsetX, nameof(offsetX));
-        BitMapValidation.ValidateFinite(offsetY, nameof(offsetY));
+        if (Rejects(BitMapValidation.CheckFinite(offsetX, nameof(offsetX)) ?? BitMapValidation.CheckFinite(offsetY, nameof(offsetY)), nameof(PanBy))) return;
         if (_initialized is false) return;
 
         await SafeInvokeAsync(_js.BitMapPanBy(JsObject, _MapId, offsetX, offsetY, ShouldAnimate(animate, essential)), nameof(PanBy));
@@ -779,8 +807,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     /// <param name="essential">Marks the move as essential, so it animates even under a reduced-motion preference.</param>
     public async ValueTask FitBounds(BitMapLatLngBounds bounds, int paddingPixels = 48, double maxZoom = 18, bool animate = true, bool essential = false)
     {
-        BitMapValidation.ValidatePadding(paddingPixels, nameof(paddingPixels));
-        BitMapValidation.ValidateZoom(maxZoom, nameof(maxZoom));
+        if (Rejects(BitMapValidation.CheckPadding(paddingPixels, nameof(paddingPixels)) ?? BitMapValidation.CheckZoom(maxZoom, nameof(maxZoom)), nameof(FitBounds))) return;
         if (_initialized is false) return;
 
         await SafeInvokeAsync(_js.BitMapFitBounds(JsObject, _MapId,
@@ -802,8 +829,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     /// </remarks>
     public async ValueTask FitBoundsToMarkers(int paddingPixels = 48, double maxZoom = 18, bool animate = true, bool essential = false)
     {
-        BitMapValidation.ValidatePadding(paddingPixels, nameof(paddingPixels));
-        BitMapValidation.ValidateZoom(maxZoom, nameof(maxZoom));
+        if (Rejects(BitMapValidation.CheckPadding(paddingPixels, nameof(paddingPixels)) ?? BitMapValidation.CheckZoom(maxZoom, nameof(maxZoom)), nameof(FitBoundsToMarkers))) return;
         if (_initialized is false) return;
 
         await SafeInvokeAsync(_js.BitMapFitBoundsToMarkers(JsObject, _MapId, paddingPixels, maxZoom, ShouldAnimate(animate, essential)), nameof(FitBoundsToMarkers));
@@ -868,8 +894,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     /// </remarks>
     public async ValueTask AddMarker(BitMapMarker marker)
     {
-        ArgumentNullException.ThrowIfNull(marker);
-        BitMapValidation.ValidateId(marker.Id, $"{nameof(BitMapMarker)}.{nameof(BitMapMarker.Id)}");
+        if (Rejects(CheckMarker(marker), nameof(AddMarker))) return;
         if (_initialized is false) return;
 
         if (IsClustering)
@@ -896,7 +921,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     /// <summary>Remove a single marker by its id.</summary>
     public async ValueTask RemoveMarker(string markerId)
     {
-        ArgumentException.ThrowIfNullOrEmpty(markerId);
+        if (Rejects(CheckKey(markerId, nameof(markerId)), nameof(RemoveMarker))) return;
         if (_initialized is false) return;
 
         if (IsClustering)
@@ -947,7 +972,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     /// <summary>Move an existing marker to a new position.</summary>
     public async ValueTask SetMarkerPosition(string markerId, BitMapLatLng position)
     {
-        ArgumentException.ThrowIfNullOrEmpty(markerId);
+        if (Rejects(CheckKey(markerId, nameof(markerId)), nameof(SetMarkerPosition))) return;
         if (_initialized is false) return;
 
         if (IsClustering)
@@ -980,7 +1005,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     /// </summary>
     public async ValueTask OpenPopup(string markerId)
     {
-        ArgumentException.ThrowIfNullOrEmpty(markerId);
+        if (Rejects(CheckKey(markerId, nameof(markerId)), nameof(OpenPopup))) return;
         if (_initialized is false) return;
 
         if (MarkerPopupTemplate is null) return;
@@ -1045,7 +1070,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     /// </remarks>
     public async ValueTask OpenMarkerPopup(string markerId)
     {
-        ArgumentException.ThrowIfNullOrEmpty(markerId);
+        if (Rejects(CheckKey(markerId, nameof(markerId)), nameof(OpenMarkerPopup))) return;
         if (_initialized is false) return;
 
         await SafeInvokeAsync(_js.BitMapOpenMarkerPopup(JsObject, _MapId, markerId), nameof(OpenMarkerPopup));
@@ -1071,14 +1096,14 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     /// id is updated in place, as <see cref="AddMarker"/> does. The markers are then put in the
     /// order of the new set, as a set built from scratch would be: the order a keyboard tabs
     /// through them in, and the one a provider that draws them in the order they were added
-    /// stacks them in.
+    /// stacks them in. A null marker, or one with a blank id, is left out and reported rather than failing the whole set.
     /// </remarks>
     public async ValueTask SyncMarkers(IEnumerable<BitMapMarker> markers)
     {
-        ArgumentNullException.ThrowIfNull(markers);
+        if (Rejects(markers is null ? $"{nameof(markers)} is null." : null, nameof(SyncMarkers))) return;
         if (_initialized is false) return;
 
-        var list = markers as ICollection<BitMapMarker> ?? [.. markers];
+        var list = ValidMarkers(markers, nameof(SyncMarkers));
 
         // A wholesale replace can drop or move the marker an open popup belongs to, so the id is
         // taken before the snapshot is rewritten and the popup reconciled against it afterwards -
@@ -1087,14 +1112,8 @@ public partial class BitMap<TMapProvider> : BitComponentBase
 
         if (IsClustering)
         {
-            // The clustering layer builds its own payloads from the snapshot, so the per-marker
-            // payload below would be thrown away - only the validation it does is still owed.
-            foreach (var m in list)
-            {
-                ArgumentNullException.ThrowIfNull(m);
-                BitMapValidation.ValidateId(m.Id, $"{nameof(BitMapMarker)}.{nameof(BitMapMarker.Id)}");
-            }
-
+            // The clustering layer builds its own payloads from the snapshot, so no per-marker
+            // payload is built here.
             _markerState.Clear();
             foreach (var m in list) _markerState[m.Id] = m;
             await PushClusteredMarkersAsync(nameof(SyncMarkers));
@@ -1108,8 +1127,6 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         var i = 0;
         foreach (var m in list)
         {
-            ArgumentNullException.ThrowIfNull(m);
-            BitMapValidation.ValidateId(m.Id, $"{nameof(BitMapMarker)}.{nameof(BitMapMarker.Id)}");
             ids[i] = m.Id;
             payload[i] = ToMarkerPayload(m);
             i++;
@@ -1133,9 +1150,9 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     /// <summary>Add a polyline vector layer.</summary>
     public async ValueTask AddPolyline(string layerId, IReadOnlyList<BitMapLatLng> path, BitMapVectorPathStyle? style = null)
     {
-        ArgumentException.ThrowIfNullOrEmpty(layerId);
-        ArgumentNullException.ThrowIfNull(path);
-        BitMapValidation.ValidatePointCount(path.Count, 2, nameof(path), "polyline");
+        if (Rejects(CheckKey(layerId, nameof(layerId))
+                    ?? (path is null ? $"{nameof(path)} is null." : BitMapValidation.CheckPointCount(path.Count, 2, nameof(path), "polyline")),
+                    nameof(AddPolyline))) return;
         if (_initialized is false) return;
 
         var snapshot = new PolylineSnapshot(layerId, [.. path], style);
@@ -1151,9 +1168,9 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     /// <summary>Add a polygon vector layer.</summary>
     public async ValueTask AddPolygon(string layerId, IReadOnlyList<BitMapLatLng> ring, BitMapVectorPathStyle? style = null)
     {
-        ArgumentException.ThrowIfNullOrEmpty(layerId);
-        ArgumentNullException.ThrowIfNull(ring);
-        BitMapValidation.ValidatePointCount(ring.Count, 3, nameof(ring), "polygon");
+        if (Rejects(CheckKey(layerId, nameof(layerId))
+                    ?? (ring is null ? $"{nameof(ring)} is null." : BitMapValidation.CheckPointCount(ring.Count, 3, nameof(ring), "polygon")),
+                    nameof(AddPolygon))) return;
         if (_initialized is false) return;
 
         var snapshot = new PolygonSnapshot(layerId, [.. ring], style);
@@ -1167,8 +1184,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     /// <summary>Add a circle vector layer (radius in meters).</summary>
     public async ValueTask AddCircle(string layerId, BitMapLatLng center, double radiusMeters, BitMapVectorPathStyle? style = null)
     {
-        ArgumentException.ThrowIfNullOrEmpty(layerId);
-        BitMapValidation.ValidateRadius(radiusMeters, nameof(radiusMeters));
+        if (Rejects(CheckKey(layerId, nameof(layerId)) ?? BitMapValidation.CheckRadius(radiusMeters, nameof(radiusMeters)), nameof(AddCircle))) return;
         if (_initialized is false) return;
 
         if (await SafeInvokeAsync(_js.BitMapAddCircle(JsObject, _MapId, layerId, center.Latitude, center.Longitude, radiusMeters, ToStylePayload(style)), nameof(AddCircle)))
@@ -1181,7 +1197,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     /// <summary>Add a rectangle vector layer.</summary>
     public async ValueTask AddRectangle(string layerId, BitMapLatLngBounds bounds, BitMapVectorPathStyle? style = null)
     {
-        ArgumentException.ThrowIfNullOrEmpty(layerId);
+        if (Rejects(CheckKey(layerId, nameof(layerId)), nameof(AddRectangle))) return;
         if (_initialized is false) return;
 
         if (await SafeInvokeAsync(_js.BitMapAddRectangle(JsObject, _MapId, layerId,
@@ -1201,8 +1217,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     /// </remarks>
     public async ValueTask AddGeoJson(string layerId, string geoJson, BitMapVectorPathStyle? style = null)
     {
-        ArgumentException.ThrowIfNullOrEmpty(layerId);
-        ArgumentException.ThrowIfNullOrEmpty(geoJson);
+        if (Rejects(CheckKey(layerId, nameof(layerId)) ?? CheckKey(geoJson, nameof(geoJson)), nameof(AddGeoJson))) return;
         if (_initialized is false) return;
 
         if (await SafeInvokeAsync(_js.BitMapAddGeoJson(JsObject, _MapId, layerId, geoJson, ToStylePayload(style)), nameof(AddGeoJson)))
@@ -1219,16 +1234,17 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     /// unlike a zero opacity, a hidden layer stops hit-testing, so it cannot swallow clicks meant
     /// for what is underneath it.
     /// </para>
+    /// Does nothing for an id no layer has been added under.
     /// </summary>
-    /// <exception cref="InvalidOperationException">Thrown when no layer with that id has been added.</exception>
     public async ValueTask SetLayerVisible(string layerId, bool visible)
     {
-        ArgumentException.ThrowIfNullOrEmpty(layerId);
+        if (Rejects(CheckKey(layerId, nameof(layerId)), nameof(SetLayerVisible))) return;
         if (_initialized is false) return;
 
         if (_vectorState.TryGetValue(layerId, out var snapshot) is false)
         {
-            throw new InvalidOperationException($"BitMap has no vector layer with id '{layerId}'.");
+            Rejects($"BitMap has no vector layer with id '{layerId}'.", nameof(SetLayerVisible));
+            return;
         }
 
         if (visible)
@@ -1245,7 +1261,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
 
     /// <summary>Whether a vector layer is currently drawn. Unknown ids report false.</summary>
     public bool IsLayerVisible(string layerId)
-        => _vectorState.ContainsKey(layerId) && _hiddenLayers.Contains(layerId) is false;
+        => layerId is not null && _vectorState.ContainsKey(layerId) && _hiddenLayers.Contains(layerId) is false;
 
     /// <summary>
     /// Restyles an existing vector layer, keeping its geometry.
@@ -1253,16 +1269,17 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     /// The layer is redrawn with the new style; a layer that is currently hidden keeps the style
     /// for whenever it is shown again.
     /// </para>
+    /// Does nothing for an id no layer has been added under.
     /// </summary>
-    /// <exception cref="InvalidOperationException">Thrown when no layer with that id has been added.</exception>
     public async ValueTask SetLayerStyle(string layerId, BitMapVectorPathStyle? style)
     {
-        ArgumentException.ThrowIfNullOrEmpty(layerId);
+        if (Rejects(CheckKey(layerId, nameof(layerId)), nameof(SetLayerStyle))) return;
         if (_initialized is false) return;
 
         if (_vectorState.TryGetValue(layerId, out var snapshot) is false)
         {
-            throw new InvalidOperationException($"BitMap has no vector layer with id '{layerId}'.");
+            Rejects($"BitMap has no vector layer with id '{layerId}'.", nameof(SetLayerStyle));
+            return;
         }
 
         var restyled = snapshot.WithStyle(style);
@@ -1275,7 +1292,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     /// <summary>Remove a vector layer by id.</summary>
     public async ValueTask RemoveLayer(string layerId)
     {
-        ArgumentException.ThrowIfNullOrEmpty(layerId);
+        if (Rejects(CheckKey(layerId, nameof(layerId)), nameof(RemoveLayer))) return;
         if (_initialized is false) return;
 
         if (await SafeInvokeAsync(_js.BitMapRemoveLayer(JsObject, _MapId, layerId), nameof(RemoveLayer)))
@@ -1298,10 +1315,20 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     }
 
     /// <summary>Add a tile overlay (raster XYZ layer) above the base map.</summary>
+    /// <remarks>An overlay that does not validate (see <see cref="BitMapTileOverlay.Validate"/>) is not added, and is reported.</remarks>
     public async ValueTask AddTileOverlay(BitMapTileOverlay overlay)
     {
-        ArgumentNullException.ThrowIfNull(overlay);
-        overlay.Validate();
+        if (Rejects(overlay is null ? $"{nameof(overlay)} is null." : null, nameof(AddTileOverlay))) return;
+
+        // The overlay is a plain C# type and validates the .NET way; the component never throws, so what it says is
+        // wrong is reported instead and the overlay left off the map.
+        try { overlay.Validate(); }
+        catch (ArgumentException ex)
+        {
+            Rejects(ex.Message, nameof(AddTileOverlay));
+            return;
+        }
+
         if (_initialized is false) return;
 
         if (await SafeInvokeAsync(_js.BitMapAddTileOverlay(JsObject, _MapId, ToTileOverlayPayload(overlay)), nameof(AddTileOverlay)))
@@ -1314,16 +1341,17 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     /// <summary>
     /// Shows or hides a tile overlay without discarding it. Its definition is kept, so showing it
     /// again needs no re-declaration.
+    /// Does nothing for an id no overlay has been added under.
     /// </summary>
-    /// <exception cref="InvalidOperationException">Thrown when no overlay with that id has been added.</exception>
     public async ValueTask SetTileOverlayVisible(string overlayId, bool visible)
     {
-        ArgumentException.ThrowIfNullOrEmpty(overlayId);
+        if (Rejects(CheckKey(overlayId, nameof(overlayId)), nameof(SetTileOverlayVisible))) return;
         if (_initialized is false) return;
 
         if (_tileOverlayState.TryGetValue(overlayId, out var overlay) is false)
         {
-            throw new InvalidOperationException($"BitMap has no tile overlay with id '{overlayId}'.");
+            Rejects($"BitMap has no tile overlay with id '{overlayId}'.", nameof(SetTileOverlayVisible));
+            return;
         }
 
         if (visible)
@@ -1340,21 +1368,22 @@ public partial class BitMap<TMapProvider> : BitComponentBase
 
     /// <summary>Whether a tile overlay is currently drawn. Unknown ids report false.</summary>
     public bool IsTileOverlayVisible(string overlayId)
-        => _tileOverlayState.ContainsKey(overlayId) && _hiddenTileOverlays.Contains(overlayId) is false;
+        => overlayId is not null && _tileOverlayState.ContainsKey(overlayId) && _hiddenTileOverlays.Contains(overlayId) is false;
 
     /// <summary>
     /// Changes a tile overlay's opacity, which is how a raster overlay is usually blended against
     /// the basemap underneath it.
+    /// Does nothing for an id no overlay has been added under.
     /// </summary>
-    /// <exception cref="InvalidOperationException">Thrown when no overlay with that id has been added.</exception>
     public async ValueTask SetTileOverlayOpacity(string overlayId, double opacity)
     {
-        ArgumentException.ThrowIfNullOrEmpty(overlayId);
+        if (Rejects(CheckKey(overlayId, nameof(overlayId)), nameof(SetTileOverlayOpacity))) return;
         if (_initialized is false) return;
 
         if (_tileOverlayState.TryGetValue(overlayId, out var overlay) is false)
         {
-            throw new InvalidOperationException($"BitMap has no tile overlay with id '{overlayId}'.");
+            Rejects($"BitMap has no tile overlay with id '{overlayId}'.", nameof(SetTileOverlayOpacity));
+            return;
         }
 
         // Opacity clamps itself on the way in, so a non-finite or out-of-range value here is
@@ -1369,7 +1398,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     /// <summary>Remove a tile overlay by id.</summary>
     public async ValueTask RemoveTileOverlay(string overlayId)
     {
-        ArgumentException.ThrowIfNullOrEmpty(overlayId);
+        if (Rejects(CheckKey(overlayId, nameof(overlayId)), nameof(RemoveTileOverlay))) return;
         if (_initialized is false) return;
 
         if (await SafeInvokeAsync(_js.BitMapRemoveTileOverlay(JsObject, _MapId, overlayId), nameof(RemoveTileOverlay)))
@@ -1780,7 +1809,13 @@ public partial class BitMap<TMapProvider> : BitComponentBase
             if (Gone) return;
 
             var initial = Provider ?? new TMapProvider();
-            BitMapValidation.ValidateJsObjectName(initial.JsObjectName);
+            if (BitMapValidation.CheckJsObjectName(initial.JsObjectName) is { } nameError)
+            {
+                // A name that breaks out of the JS identifier shape would be an injection vector, so the map is never
+                // built from it - it shows its error state, and the developer is told why.
+                await FailMisconfiguredInit(new InvalidOperationException(nameError));
+                return;
+            }
 
             // A WebGL-backed provider on a browser that cannot give out the context version it
             // needs renders a permanently blank canvas. Check first so the consumer sees a message
@@ -1797,12 +1832,18 @@ public partial class BitMap<TMapProvider> : BitComponentBase
             if (await LoadAssetsAsync(initial) is false) return;
             if (Gone) return;
 
-            // Build the options payload outside the interop try/catch so that provider
-            // configuration errors (missing tokens, invalid URLs, etc.) surface to the
-            // caller instead of being swallowed and leaving the map silently uninitialized.
+            // Build the options payload apart from the interop call so that a provider
+            // configuration error (a missing token, an invalid URL, etc.) shows as the error state
+            // it is, and reaches the developer, rather than being mistaken for an interop failure.
             // Built before creating the DotNetObjectReference so a payload exception
             // doesn't leak a live interop handle for a map that never initializes.
-            var initOptions = initial.BuildOptionsPayload();
+            object initOptions;
+            try { initOptions = initial.BuildOptionsPayload(); }
+            catch (Exception ex)
+            {
+                await FailMisconfiguredInit(ex);
+                return;
+            }
 
             _activeProvider = initial;
             _dotnetObj = DotNetObjectReference.Create(this);
@@ -1906,11 +1947,16 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         if (_initialized is false) return;
         if (Center is null && Zoom is null) return;
 
+        // A bound Zoom no backend accepts is reported once (log and OnInteropError) and left out of
+        // the move; a valid bound Center beside it is still applied rather than dropped with it.
+        var zoom = await ValidBoundZoom(Zoom, nameof(Zoom));
+        if (Center is null && zoom is null) return;
+
         // Skip when the map is already there. Without this the loop never settles: moving the map
         // writes Center back, the parent re-renders, and that write would move the map again.
         if (_lastView is not null
             && (Center is null || AreCoordinatesEquivalent(Center.Value, _lastView.Center))
-            && (Zoom is null || Math.Abs(Zoom.Value - _lastView.Zoom) < ZoomEpsilon))
+            && (zoom is null || Math.Abs(zoom.Value - _lastView.Zoom) < ZoomEpsilon))
         {
             return;
         }
@@ -1919,25 +1965,47 @@ public partial class BitMap<TMapProvider> : BitComponentBase
 
         // A camera the consumer asked for is not a gesture the user is watching, so it jumps
         // rather than animating - the same call with animate:true would fight a rapid @bind write.
+        // SetZoom and SetView validate and report their own arguments, and report a failing
+        // provider call through OnInteropError. The catches below are the last-resort net for
+        // anything else an interop call can throw, since this runs inside OnParametersSetAsync and
+        // must not escape a render as an unhandled exception.
         if (center is null)
         {
             // Zoom is bound but Center is not, and the map has not reported a viewport yet - so
             // there is no centre to restate. Push the zoom on its own rather than dropping it,
             // which is what an initial `@bind-Zoom` with no `@bind-Center` would otherwise do.
-            // SetZoom reads the centre back over interop here, and this runs inside
-            // OnParametersSetAsync - so a provider whose getView fails must not escape as an
-            // unhandled exception from a render.
-            if (Zoom is null) return;
-            try { await SetZoom(Zoom.Value, animate: false); }
+            // (Center is null here, so zoom is not.)
+            try { await SetZoom(zoom!.Value, animate: false); }
             catch (Exception ex) { await RaiseInteropError(BitMapInteropErrorSource.Imperative, ex, nameof(Zoom)); }
             return;
         }
 
-        // Same reasoning as the SetZoom branch above: this runs inside OnParametersSetAsync, so
-        // a bound Zoom outside the provider's min/max - or a provider whose setView fails - must
-        // surface through OnInteropError instead of escaping a render as an unhandled exception.
-        try { await SetView(center.Value, Zoom, animate: false); }
+        try { await SetView(center.Value, zoom, animate: false); }
         catch (Exception ex) { await RaiseInteropError(BitMapInteropErrorSource.Imperative, ex, nameof(Center)); }
+    }
+
+    /// <summary>
+    /// The zoom a bound zoom parameter (<see cref="Zoom"/>, <see cref="MarkerListZoom"/>) asks for, or null - keep the
+    /// current zoom - when it asks for none or for one no backend accepts. An out-of-range value is reported the way a
+    /// rejected provider configuration is (<see cref="RejectProviderOptions"/>): through the log and through
+    /// <see cref="OnInteropError"/>, once per bad value rather than on every render or every click.
+    /// </summary>
+    private async ValueTask<double?> ValidBoundZoom(double? zoom, string parameter)
+    {
+        if (BitMapValidation.CheckOptionalZoom(zoom, parameter) is not { } error)
+        {
+            _rejectedBoundZooms.Remove(parameter);
+            return zoom;
+        }
+
+        // double.Equals, unlike ==, holds for NaN, so a bound NaN is reported once too.
+        var value = zoom!.Value;
+        if (_rejectedBoundZooms.TryGetValue(parameter, out var reported) && reported.Equals(value)) return null;
+        _rejectedBoundZooms[parameter] = value;
+
+        Rejects(error, parameter);
+        await RaiseInteropError(BitMapInteropErrorSource.Imperative, new ArgumentOutOfRangeException(parameter, value, error), parameter);
+        return null;
     }
 
     /// <summary>
@@ -2034,11 +2102,22 @@ public partial class BitMap<TMapProvider> : BitComponentBase
 
         var desired = Markers as IReadOnlyList<BitMapMarker> ?? Markers?.ToList() ?? [];
 
+        // A marker that cannot be drawn is left out - and reported once, not on every render of the same list - so
+        // the rest of the set still lands.
+        if (desired.Any(m => CheckMarker(m) is not null))
+        {
+            if (_invalidMarkerReported is false)
+            {
+                _invalidMarkerReported = true;
+                Rejects($"{nameof(Markers)} holds a null marker or one with a blank {nameof(BitMapMarker.Id)}; it is left off the map.", nameof(Markers));
+            }
+
+            desired = [.. desired.Where(m => CheckMarker(m) is null)];
+        }
+
         var desiredById = new Dictionary<string, BitMapMarker>(desired.Count, StringComparer.Ordinal);
         foreach (var marker in desired)
         {
-            ArgumentNullException.ThrowIfNull(marker);
-            BitMapValidation.ValidateId(marker.Id, $"{nameof(BitMapMarker)}.{nameof(BitMapMarker.Id)}");
             // Last one wins, matching what the JS layer does with a duplicate id.
             desiredById[marker.Id] = marker;
         }
@@ -2050,7 +2129,8 @@ public partial class BitMap<TMapProvider> : BitComponentBase
 
         // Past roughly half the set, one batched replace beats a stream of individual calls -
         // each of those is its own interop round-trip, and a SignalR message under Blazor Server.
-        if (desired.Count > 0 && stale.Count + changed.Count >= Math.Max(2, (desired.Count + 1) / 2))
+        // The clustering layer is handed the whole set whatever changed, so it is handed it once.
+        if (IsClustering || desired.Count > 0 && stale.Count + changed.Count >= Math.Max(2, (desired.Count + 1) / 2))
         {
             await SyncMarkers(desired);
         }
@@ -2119,13 +2199,19 @@ public partial class BitMap<TMapProvider> : BitComponentBase
             if (Provider is null) return;
 
             var effective = Provider;
-            BitMapValidation.ValidateJsObjectName(effective.JsObjectName);
+            if (BitMapValidation.CheckJsObjectName(effective.JsObjectName) is { } nameError)
+            {
+                // The working map is left as it is rather than swapped to a backend it must never be built from.
+                await RejectProviderOptions(effective, new InvalidOperationException(nameError));
+                return;
+            }
 
             var jsObjectChanged = !string.Equals(_activeProvider.JsObjectName, effective.JsObjectName, StringComparison.Ordinal);
 
-            // A failed asset load leaves the current map alone rather than propagating out of
-            // SetParametersAsync, where it would surface as an unhandled exception.
-            if (await LoadAssetsAsync(effective) is false) return;
+            // A failed asset load leaves the current map alone - still shown, not covered by the
+            // error overlay - rather than propagating out of SetParametersAsync, where it would
+            // surface as an unhandled exception. It is reported through OnInteropError.
+            if (await LoadAssetsAsync(effective, liveMap: true) is false) return;
             if (Gone) return;
 
             if (jsObjectChanged)
@@ -2134,9 +2220,15 @@ public partial class BitMap<TMapProvider> : BitComponentBase
                 return;
             }
 
-            // Same JS object - just sync the updated options. Build the payload outside the
-            // try/catch so configuration errors surface instead of being swallowed.
-            var syncOptions = effective.BuildOptionsPayload();
+            // Same JS object - just sync the updated options. A configuration error in them leaves the
+            // live map on the options it has, and is reported rather than mistaken for an interop failure.
+            object syncOptions;
+            try { syncOptions = effective.BuildOptionsPayload(); }
+            catch (Exception ex)
+            {
+                await RejectProviderOptions(effective, ex);
+                return;
+            }
 
             try
             {
@@ -2154,6 +2246,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
             }
 
             _activeProvider = effective;
+            _rejectedProviderConfiguration = null;
         }
         finally
         {
@@ -2165,18 +2258,26 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     {
         // Build (and implicitly validate) the new provider's options payload BEFORE
         // disposing the active map. If BuildOptionsPayload throws (missing token, invalid
-        // URL, out-of-range zoom, etc.) the current map stays intact and the caller sees
-        // the configuration error instead of being left with a torn-down backend that
-        // reports IsReady=true.
-        var swapInitOptions = effective.BuildOptionsPayload();
+        // URL, out-of-range zoom, etc.) the current map stays intact and the configuration
+        // error is reported instead of leaving a torn-down backend that reports IsReady=true.
+        object swapInitOptions;
+        try { swapInitOptions = effective.BuildOptionsPayload(); }
+        catch (Exception ex)
+        {
+            await RejectProviderOptions(effective, ex);
+            return;
+        }
 
         if (Gone) return;
 
         // The new backend may need WebGL - or a newer WebGL - than the old one did. Check before
-        // tearing the working map down, so an unsupported swap leaves the existing map alone.
+        // tearing the working map down, so an unsupported swap leaves the existing map alone - still
+        // shown, not covered by the Unsupported overlay, which is for a map that has nothing to show -
+        // and is reported like any other provider the live map cannot take.
         if (await HasWebGlSupport(effective.WebGlRequirement) is false)
         {
-            await SetLoadState(BitMapLoadState.Unsupported);
+            await RejectProviderOptions(effective, new NotSupportedException(
+                $"This browser cannot give the provider the {effective.WebGlRequirement} context it needs; the map keeps its current provider."));
             return;
         }
 
@@ -2232,6 +2333,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         }
 
         _activeProvider = effective;
+        _rejectedProviderConfiguration = null;
         _initialized = true;
         await AttachChromeAsync();
         await ApplyMarkerDoubleClickAsync();
@@ -2273,8 +2375,10 @@ public partial class BitMap<TMapProvider> : BitComponentBase
     /// <summary>
     /// Loads the provider's stylesheets and scripts.
     /// Returns false when the scripts could not be loaded, which means the map cannot be built.
+    /// <paramref name="liveMap"/> says a working map is already shown: a failure then leaves it shown,
+    /// rather than covering it with the error state while the old map still runs underneath.
     /// </summary>
-    private async ValueTask<bool> LoadAssetsAsync(TMapProvider provider)
+    private async ValueTask<bool> LoadAssetsAsync(TMapProvider provider, bool liveMap = false)
     {
         // Every mount asks, and the dedup lives on the JS side on purpose: it caches per
         // document - by the in-flight promise and by scanning what the document already
@@ -2310,7 +2414,7 @@ public partial class BitMap<TMapProvider> : BitComponentBase
             catch (Exception ex)
             {
                 await RaiseInteropError(BitMapInteropErrorSource.ScriptLoad, ex);
-                await SetLoadState(BitMapLoadState.Failed, ex);
+                if (liveMap is false) await SetLoadState(BitMapLoadState.Failed, ex);
                 return false; // without scripts the map cannot initialize
             }
         }
@@ -2649,8 +2753,11 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         if (_initialized is false || Disabled) return;
         if (_markerState.TryGetValue(markerId, out var marker) is false) return;
 
-        // Essential motion: the movement is what tells the user where they were taken.
-        await SetView(marker.Position, MarkerListZoom, animate: true, essential: true);
+        // Essential motion: the movement is what tells the user where they were taken. A
+        // MarkerListZoom no backend accepts is reported once and the row still pans, at the
+        // current zoom.
+        var zoom = await ValidBoundZoom(MarkerListZoom, nameof(MarkerListZoom));
+        await SetView(marker.Position, zoom, animate: true, essential: true);
 
         // Whichever popup this map actually uses - the Blazor-rendered one when a template is set,
         // the provider's otherwise.
@@ -2755,12 +2862,69 @@ public partial class BitMap<TMapProvider> : BitComponentBase
         };
     }
 
-    private void EnsureReady()
+    /// <summary>
+    /// Reports a call the map cannot act on, when <paramref name="error"/> says what is wrong with it, and tells the
+    /// caller to leave it undone: a component never throws (see "A component never throws" in src/BlazorUI/CLAUDE.md).
+    /// </summary>
+    private bool Rejects(string? error, string member)
     {
-        if (_initialized is false)
+        if (error is null) return false;
+
+        BitDiagnostics.ReportMisuse(_serviceProvider, GetType(), $"{member}: {error}");
+        return true;
+    }
+
+    /// <summary>What is wrong with a marker id, layer id or other key the imperative API is given, or null.</summary>
+    private static string? CheckKey(string? key, string name)
+        => string.IsNullOrEmpty(key) ? $"{name} is null or empty." : null;
+
+    /// <summary>What keeps a marker off the map - null, or a blank id - or null when it can be drawn.</summary>
+    private static string? CheckMarker(BitMapMarker? marker)
+        => marker is null
+            ? "The marker is null."
+            : BitMapValidation.CheckId(marker.Id, $"{nameof(BitMapMarker)}.{nameof(BitMapMarker.Id)}");
+
+    /// <summary>The markers of <paramref name="markers"/> that can be drawn; the rest are reported and left out.</summary>
+    private List<BitMapMarker> ValidMarkers(IEnumerable<BitMapMarker> markers, string member)
+    {
+        var list = new List<BitMapMarker>();
+        foreach (var marker in markers)
         {
-            throw new InvalidOperationException("BitMap is not ready yet. Wait for the OnReady event before calling map methods.");
+            if (Rejects(CheckMarker(marker), member)) continue;
+            list.Add(marker);
         }
+        return list;
+    }
+
+    /// <summary>
+    /// Fails the first initialization over a provider the map cannot be built from (an unsafe
+    /// <see cref="IBitMapProvider.JsObjectName"/>, or options its <see cref="IBitMapProvider.BuildOptionsPayload"/>
+    /// rejects): the map shows its error state with the reason in <see cref="LoadError"/>, and the developer is told.
+    /// </summary>
+    private async ValueTask FailMisconfiguredInit(Exception error)
+    {
+        Rejects(error.Message, nameof(Provider));
+        CleanupFailedInit();
+        await SetLoadState(BitMapLoadState.Failed, error);
+        await RaiseInteropError(BitMapInteropErrorSource.Init, error, "provider configuration");
+    }
+
+    /// <summary>
+    /// Leaves the live map as it is when the provider it was given cannot be applied (an unsafe
+    /// <see cref="IBitMapProvider.JsObjectName"/>, options its <see cref="IBitMapProvider.BuildOptionsPayload"/>
+    /// rejects, or a WebGL requirement the browser cannot meet), and tells the developer.
+    /// </summary>
+    private async ValueTask RejectProviderOptions(TMapProvider provider, Exception error)
+    {
+        // The same configuration failing again is not news: reporting it again would only feed a parent that re-renders
+        // on OnInteropError a new instance of the same provider, and so on without end.
+        var configuration = $"{provider.JsObjectName}\u001f{error.GetType().FullName}\u001f{error.Message}";
+        if (string.Equals(_rejectedProviderConfiguration, configuration, StringComparison.Ordinal)) return;
+
+        _rejectedProviderConfiguration = configuration;
+
+        Rejects(error.Message, nameof(Provider));
+        await RaiseInteropError(BitMapInteropErrorSource.Sync, error, "provider configuration");
     }
 
     private void CleanupFailedInit()

@@ -8,9 +8,9 @@ namespace Bit.BlazorUI;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public partial class _BitFcTimelineDayView
 {
-    [CascadingParameter] public BitFullCalendarState State { get; set; } = default!;
-    [CascadingParameter] public BitFullCalendarStrings Strings { get; set; } = default!;
-    [CascadingParameter] internal BitFullCalendarChangeNotifier Notifier { get; set; } = default!;
+    [CascadingParameter] public BitFullCalendarState? State { get; set; }
+    [CascadingParameter] public BitFullCalendarStrings? Strings { get; set; }
+    [CascadingParameter] internal BitFullCalendarChangeNotifier? Notifier { get; set; }
     [CascadingParameter(Name = "OnAddClick")] public EventCallback<BitFullCalendarEvent?> OnAddClick { get; set; }
     [CascadingParameter(Name = "OnEventClick")] public EventCallback<BitFullCalendarEvent> OnEventClick { get; set; }
 
@@ -38,7 +38,7 @@ public partial class _BitFcTimelineDayView
 
     // The slots exist only as add/drop targets, so a read-only timeline must not expose a focusable
     // no-op button per slot and resource. A null attribute value is omitted from the markup.
-    private string? _slotRole => State.CanAdd is false ? null : "button";
+    private string? _slotRole => State?.CanAdd is true ? "button" : null;
 
     // Roving tabindex: the whole grid is a single tab stop and the arrow keys move both the tabbable
     // slot and the focus - a resource row per rendered slot would otherwise put hundreds of stops in
@@ -57,7 +57,8 @@ public partial class _BitFcTimelineDayView
     /// on a slot the grid no longer has - and the grid with no tab stop at all.
     /// </summary>
     private bool IsSlotInGrid((string RowKey, int Hour, int Minute) slot)
-        => _rowKeys.Contains(slot.RowKey)
+        => State is not null
+           && _rowKeys.Contains(slot.RowKey)
            && slot.Hour >= State.VisibleStartHour
            && slot.Hour < State.VisibleEndHour
            && Array.IndexOf(State.SlotMinutes, slot.Minute) >= 0;
@@ -65,11 +66,11 @@ public partial class _BitFcTimelineDayView
     private (string RowKey, int Hour, int Minute) RovingSlot =>
         _focusedSlot is { } slot && IsSlotInGrid(slot)
             ? slot
-            : (_rowKeys.Count > 0 ? _rowKeys[0] : _unassignedKey, State.VisibleStartHour, State.SlotMinutes[0]);
+            : State is null ? default : (_rowKeys.Count > 0 ? _rowKeys[0] : _unassignedKey, State.VisibleStartHour, State.SlotMinutes[0]);
 
     private string? SlotTabIndex(string rowKey, int hour, int minute)
     {
-        if (State.CanAdd is false)
+        if (State is null || State.CanAdd is false)
             return null;
 
         return RovingSlot == (rowKey, hour, minute) ? "0" : "-1";
@@ -81,6 +82,9 @@ public partial class _BitFcTimelineDayView
     /// </summary>
     private void MoveRovingSlot(int rowDelta, int slotDelta)
     {
+        if (State is null)
+            return;
+
         var slots = State.SlotMinutes;
         var (rowKey, hour, minute) = RovingSlot;
 
@@ -106,7 +110,8 @@ public partial class _BitFcTimelineDayView
     /// at a glance. Off unless the consumer asked for it.
     /// </summary>
     private string? OffHoursClass(DateTime day, int hour, int minute)
-        => State.HighlightBusinessHours
+        => State is not null
+           && State.HighlightBusinessHours
            && State.IsBusinessTime(day.Date.AddHours(hour).AddMinutes(minute)) is false
             ? "bit-bfc-slot-off"
             : null;
@@ -119,6 +124,9 @@ public partial class _BitFcTimelineDayView
 
     private RenderFragment RenderLanes(List<List<BitFullCalendarEvent>> lanes) => builder =>
     {
+        if (State is null)
+            return;
+
         var inv = System.Globalization.CultureInfo.InvariantCulture;
         const int hourWidth = BitFullCalendarHelpers.TimelineHourWidthPx;
         for (var li = 0; li < lanes.Count; li++)
@@ -168,7 +176,7 @@ public partial class _BitFcTimelineDayView
 
     private async Task OnSlotClickAsync(string resourceId, int hour, int minute)
     {
-        if (State.CanAdd is false)
+        if (State is null || State.CanAdd is false)
             return;
 
         if (OnAddClick.HasDelegate)
@@ -189,6 +197,9 @@ public partial class _BitFcTimelineDayView
 
     private async Task OnSlotKeyDownAsync(KeyboardEventArgs e, string resourceId, int hour, int minute)
     {
+        if (State is null)
+            return;
+
         // The slot the key came from is the one the roving tabindex should sit on, whatever the
         // previous arrow keys had selected. The time axis runs along the reading direction here, so
         // left/right move in time and up/down move between resource rows.
@@ -233,7 +244,7 @@ public partial class _BitFcTimelineDayView
     private string? SlotAriaLabel(string rowKey, string rowLabel, int hour, int minute)
     {
         // The slot is inert in read-only mode, so it carries no label to announce.
-        if (State.CanAdd is false)
+        if (State is null || Strings is null || State.CanAdd is false)
             return null;
 
         var start = State.SelectedDate.Date.AddHours(hour).AddMinutes(minute);
@@ -241,9 +252,15 @@ public partial class _BitFcTimelineDayView
                + State.DescribeBackground(start, start.AddMinutes(State.SlotDurationMinutes), rowKey == _unassignedKey ? null : rowKey, anyResource: false);
     }
 
+    // A cell hears the pointer enter only while an event is being dragged, which renders the view as it starts: every
+    // drag over the timeline - another app's, a file - rendered the whole timeline for each cell it crossed, to change
+    // nothing. A callback with neither a receiver nor a delegate is left out of the markup; a null delegate is not.
+    private EventCallback<DragEventArgs> WhileDragging(Action enter)
+        => State?.IsDragging is true ? EventCallback.Factory.Create<DragEventArgs>(this, enter) : default;
+
     private void OnDragEnter(string resourceId, int hour, int minute)
     {
-        if (!State.IsDragging) return;
+        if (State is null || !State.IsDragging) return;
         _dragResourceId = resourceId;
         _dragHour = hour;
         _dragMinute = minute;
@@ -251,7 +268,7 @@ public partial class _BitFcTimelineDayView
 
     private async Task OnDrop(string resourceId, int hour, int minute)
     {
-        if (!State.IsDragging) return;
+        if (State is null || Notifier is null || !State.IsDragging) return;
 
         _dragResourceId = null;
         _dragHour = null;
@@ -262,6 +279,10 @@ public partial class _BitFcTimelineDayView
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        // Without the calendar's state nothing was rendered to focus or scroll.
+        if (State is null)
+            return;
+
         // The arrow keys only moved the tabbable slot; the focus has to follow it here, once the
         // new tabindex has actually been rendered.
         if (_pendingSlotFocus)

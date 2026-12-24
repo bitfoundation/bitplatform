@@ -1,7 +1,14 @@
 ﻿@namespace Bit.BlazorUI
 @inherits BitAiComponentBase
 
-<div @ref="RootElement" @attributes="HtmlAttributes"
+@* Without a part there is nothing to show: the component renders nothing rather than throw (see "A component
+   never throws" in src/BlazorUI/CLAUDE.md). *@
+@if (Part is null)
+{
+    return;
+}
+
+<div @ref="RootElement" @attributes="SplattedHtmlAttributes"
      id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
@@ -14,19 +21,21 @@
     }
     else if (Part.Value is { } value)
     {
+        Read(value);
+
         @switch (value.ValueKind)
         {
-            case JsonValueKind.Array when IsTabular(value):
+            case JsonValueKind.Array when _tabular:
                 <BitAiDataTable Rows="value" />
                 break;
 
             case JsonValueKind.Object:
                 <dl style="@Styles?.List" class="bit-aisdv-lst @Classes?.List">
-                    @foreach (var property in value.EnumerateObject())
+                    @foreach (var entry in _entries)
                     {
                         <div style="@Styles?.Entry" class="bit-aisdv-ent @Classes?.Entry">
-                            <dt style="@Styles?.Label" class="bit-aisdv-trm @Classes?.Label">@Humanize(property.Name)</dt>
-                            <dd style="@Styles?.Value" class="bit-aisdv-val @Classes?.Value">@RenderScalar(property.Value)</dd>
+                            <dt style="@Styles?.Label" class="bit-aisdv-trm @Classes?.Label">@entry.Label</dt>
+                            <dd style="@Styles?.Value" class="bit-aisdv-val @Classes?.Value">@entry.Content</dd>
                         </div>
                     }
                 </dl>
@@ -46,8 +55,11 @@
 @code {
     // A value of an entry of the key and value list: a nested object or array as a tree opened one level deep, a string
     // as its text, a missing value as a dash, and a number or a boolean as its JSON text (true, never True).
-    private RenderFragment RenderScalar(JsonElement value) => __builder =>
+    // Made once per entry, it reads the entry's value as it is drawn.
+    private RenderFragment RenderScalar(Entry entry) => __builder =>
     {
+        var value = entry.Value;
+
         switch (value.ValueKind)
         {
             case JsonValueKind.Object:

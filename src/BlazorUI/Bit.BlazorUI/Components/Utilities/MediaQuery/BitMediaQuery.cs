@@ -27,6 +27,9 @@ public partial class BitMediaQuery : BitComponentBase
 {
     private string? _query;
     private string? _elementId;
+    // The breakpoints and the theme the listener was set up with (see OnAfterRenderAsync).
+    private Dictionary<string, string>? _breakpoints;
+    private BitTheme? _theme;
     private bool _isSetup;
     private bool _isSeeded;
     private bool _queryFromCascade;
@@ -253,7 +256,7 @@ public partial class BitMediaQuery : BitComponentBase
         // The splatted attributes come first so everything the component builds itself is written over them. The values
         // it would otherwise write as null are resolved against them, since a null written over a splatted attribute
         // does not leave that attribute alone - it removes it.
-        builder.AddMultipleAttributes(11, RuntimeHelpers.TypeCheck(HtmlAttributes));
+        builder.AddMultipleAttributes(11, RuntimeHelpers.TypeCheck(SplattedHtmlAttributes));
         builder.AddAttribute(12, "id", _WrapperId);
         builder.AddAttribute(13, "role", _GetRole(element));
         builder.AddAttribute(14, "aria-label", _AriaLabel);
@@ -338,22 +341,30 @@ public partial class BitMediaQuery : BitComponentBase
         {
             // For a predefined ScreenQuery the actual media-query expression is resolved on the JS
             // side from the live theme breakpoints, so it can change while the enum name stays the
-            // same (e.g. after new breakpoints are applied, or when the element the tokens are read
-            // from moves into another themed scope). Re-invoke setup on every render in that case
-            // and let the JS side reuse the existing listener when the resolved expression is
-            // unchanged; a custom Query is verbatim, so the key comparison suffices - plus the
-            // element, which is where the focus is kept across a flip: a new Id, a NoWrapper toggle
-            // or content that appears later changes it, and the JS side takes the new one in without
-            // rebuilding the listener. The listener itself is keyed by the component's unique id.
-            if (effectiveKey != _query || elementId != _elementId || _isSetup is false || screenQuery is not null)
+            // same. What re-values them on the page - a theme applied or switched on the document, a
+            // stylesheet loaded, a bit-theme attribute anywhere - the script watches itself and
+            // re-resolves; what only .NET knows is the breakpoints and the theme a BitThemeProvider
+            // cascades, so setup runs again when those change (by value, and the theme by reference)
+            // rather than on every render, which was a call per render of every screen query. A
+            // custom Query is verbatim, so the key comparison suffices - plus the element, which is
+            // where the focus is kept across a flip: a new Id, a NoWrapper toggle or content that
+            // appears later changes it, and the JS side takes the new one in without rebuilding the
+            // listener. The listener itself is keyed by the component's unique id.
+            var breakpoints = screenQuery is null ? null : _ThemeBreakpoints;
+            var theme = screenQuery is null ? null : CascadingTheme;
+
+            if (effectiveKey != _query || elementId != _elementId || _isSetup is false ||
+                ReferenceEquals(theme, _theme) is false || SameBreakpoints(breakpoints, _breakpoints) is false)
             {
                 _query = effectiveKey;
                 _elementId = elementId;
+                _breakpoints = breakpoints;
+                _theme = theme;
                 _isSetup = true;
 
                 try
                 {
-                    await _js.BitMediaQuerySetup(UniqueId, elementId, customQuery, screenQuery, _ThemeBreakpoints, _dotnetObj);
+                    await _js.BitMediaQuerySetup(UniqueId, elementId, customQuery, screenQuery, breakpoints, _dotnetObj);
                 }
                 catch (JSDisconnectedException)
                 {
@@ -535,6 +546,19 @@ public partial class BitMediaQuery : BitComponentBase
 
     // The breakpoints an enclosing BitThemeProvider overrides, as the JS side wants them.
     private Dictionary<string, string>? _ThemeBreakpoints => ToScriptBreakpoints(CascadingTheme);
+
+    internal static bool SameBreakpoints(Dictionary<string, string>? a, Dictionary<string, string>? b)
+    {
+        if (ReferenceEquals(a, b)) return true;
+        if (a is null || b is null || a.Count != b.Count) return false;
+
+        foreach (var (key, value) in a)
+        {
+            if (b.TryGetValue(key, out var other) is false || string.Equals(value, other, StringComparison.Ordinal) is false) return false;
+        }
+
+        return true;
+    }
 
 
 

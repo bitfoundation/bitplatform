@@ -429,11 +429,11 @@ public partial class BitButton : BitComponentBase
 
 
 
-    // The three callbacks the drag script invokes, each with the pointer's position. The coordinates are
-    // unused here, but the signatures have to take them: the interop dispatcher matches a call to a method
-    // by the number of arguments and throws when they differ, and the script swallows what it throws - so a
-    // handler declared without them is never actually reached, and the drag flag below never flips. A drag
-    // still under way while the button is being disposed reaches them as well, and is ignored.
+    // The three callbacks the drag script used to invoke, each with the pointer's position. The script no longer
+    // calls them: it follows the drag and swallows the click that ends it itself (Draggables.ts), so a drag is no
+    // round trip on the server. They stay because they are public, and with them the flag HandleOnClick reads; a
+    // caller still invoking them is answered as before. The signatures take the coordinates for the same reason they
+    // always did: the interop dispatcher matches a call by the number of its arguments.
     [JSInvokable("OnDragStart")]
     public ValueTask _OnDragStart(double x, double y)
     {
@@ -912,7 +912,8 @@ public partial class BitButton : BitComponentBase
 
         // The click that ends a drag is the drag's own, not a press of the button, so it is swallowed
         // before anything else happens - including the loading state, which would otherwise flash on
-        // every drag of a Draggable floating button.
+        // every drag of a Draggable floating button. The drag script swallows it before it gets here (see
+        // _OnDragStart); this is for a caller still reporting a drag through the callbacks.
         if (_dragging)
         {
             _dragging = false;

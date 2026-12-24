@@ -80,7 +80,7 @@ jobs:
 
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
-        node-version: 24
+        node-version: 26
         
     - name: Install wasm
       run:  cd src && dotnet workload install wasm-tools
@@ -166,7 +166,7 @@ jobs:
 
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
-        node-version: 24
+        node-version: 26
   
     # Also hands the app its Application Insights connection string (src/BlazorUI/Demo/Client/Telemetry). The app reads no
     # setting at run time, so the value is built in, as it is in every copy users install: it lets one send telemetry,
@@ -282,7 +282,7 @@ jobs:
 
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
-        node-version: 24
+        node-version: 26
   
     - name: Extract Android signing key from env
       uses: timheuer/base64-to-file@dfa5a5dd38803cb4f5c3a081eeb28e8362d43e9c # v2.0.0
@@ -360,11 +360,11 @@ jobs:
 
     - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
       with:
-        xcode-version: '27.2'
+        xcode-version: '27.3'
 
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
-        node-version: 24
+        node-version: 26
   
     # Also hands the app its Application Insights connection string and Sentry DSN (src/BlazorUI/Demo/Client/Telemetry).
     # The app reads no setting at run time, so the values are built in, as they are in every copy users install: they let

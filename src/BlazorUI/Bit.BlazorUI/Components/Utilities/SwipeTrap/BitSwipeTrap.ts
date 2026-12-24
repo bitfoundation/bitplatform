@@ -13,7 +13,8 @@
             touchOnly: boolean,
             skipSelector: string | null,
             keyboardTrigger: boolean,
-            dotnetObj: DotNetObject) {
+            dotnetObj: DotNetObject,
+            reports: number = SwipeTrapReports.Start | SwipeTrapReports.Move | SwipeTrapReports.End) {
 
             // A setup for an id that is still registered would leave the previous listeners attached and
             // its .NET reference undisposed, so the old trap is torn down before the new one takes over.
@@ -54,7 +55,52 @@
             // for the end of the window, so a pointer that comes to rest is reported where it rests rather than where
             // the last window began. The held move belongs to its gesture alone - reset() drops it, since OnEnd
             // carries the final position anyway - and a new gesture starts with a fresh window.
-            const throttledMove = Utils.throttle((...args: any[]) => invoke('OnMove', ...args), throttle, { trailing: true });
+            //
+            // With no throttle (0, the default) the moves are still not a call each - they come faster than a frame,
+            // and each is a round trip on the server - but one call a frame at most, never two at once: a move that
+            // arrives while a call is out waits for it and then goes, with the latest offsets, so the calls cannot land
+            // out of order and the last position is never lost. A move still waiting when the gesture ends is dropped
+            // like a throttled one.
+            const throttledMove = throttle > 0
+                ? Utils.throttle((...args: any[]) => invoke('OnMove', ...args), throttle, { trailing: true })
+                : (() => {
+                    let frame = 0;
+                    let inFlight = false;
+                    let pending: any[] | null = null;
+
+                    const schedule = () => {
+                        if (frame === 0) frame = requestAnimationFrame(flush);
+                    };
+
+                    const flush = () => {
+                        frame = 0;
+                        if (inFlight || pending === null) return;
+
+                        const args = pending;
+                        pending = null;
+                        inFlight = true;
+
+                        dotnetObj.invokeMethodAsync('OnMove', ...args).catch(() => { }).finally(() => {
+                            inFlight = false;
+                            if (pending !== null) schedule();
+                        });
+                    };
+
+                    const move = (...args: any[]) => {
+                        pending = args;
+                        schedule();
+                    };
+
+                    move.cancel = () => {
+                        pending = null;
+                        if (frame === 0) return;
+
+                        cancelAnimationFrame(frame);
+                        frame = 0;
+                    };
+
+                    return move;
+                })();
 
             const isTouchEvent = (e: TouchEvent | PointerEvent): e is TouchEvent => 'changedTouches' in e;
 
@@ -179,7 +225,7 @@
 
                 samples = [{ t: startTime, x: startX, y: startY }];
 
-                await dotnetObj.invokeMethodAsync('OnStart', startX, startY, pointerType);
+                if (reports & SwipeTrapReports.Start) await dotnetObj.invokeMethodAsync('OnStart', startX, startY, pointerType);
             };
 
             const onMove = async (e: TouchEvent | PointerEvent): Promise<void> => {
@@ -248,7 +294,7 @@
                 }
 
                 const [velocityX, velocityY] = getVelocities(e.timeStamp);
-                throttledMove(startX, startY, diffX, diffY, velocityX, velocityY, pointerType, e.timeStamp - startTime);
+                if (reports & SwipeTrapReports.Move) throttledMove(startX, startY, diffX, diffY, velocityX, velocityY, pointerType, e.timeStamp - startTime);
 
                 function cancel() {
                     if (e.cancelable) {
@@ -331,7 +377,7 @@
                         return await dotnetObj.invokeMethodAsync('OnTrigger', dX, dY, velocityX, velocityY, pT, dur);
                     }
                 } finally {
-                    await dotnetObj.invokeMethodAsync('OnEnd', sX, sY, dX, dY, velocityX, velocityY, pT, false, dur);
+                    if (reports & SwipeTrapReports.End) await dotnetObj.invokeMethodAsync('OnEnd', sX, sY, dX, dY, velocityX, velocityY, pT, false, dur);
                 }
             };
 
@@ -359,7 +405,7 @@
 
                 reset();
 
-                await dotnetObj.invokeMethodAsync('OnEnd', sX, sY, dX, dY, 0, 0, pT, true, dur);
+                if (reports & SwipeTrapReports.End) await dotnetObj.invokeMethodAsync('OnEnd', sX, sY, dX, dY, 0, 0, pT, true, dur);
             };
 
             // The press is still down after an Escape, so the release and the click that follow it would land as a
@@ -531,6 +577,15 @@
         Horizontal,
         Vertical,
         Auto
+    }
+
+    // The steps of a gesture the component asked to hear of (BitSwipeTrap.GetReports, handed over as its number).
+    // OnTrigger and OnKeyTrigger, which act, are always called.
+    enum SwipeTrapReports {
+        None = 0,
+        Start = 1,
+        Move = 2,
+        End = 4
     }
 
 }

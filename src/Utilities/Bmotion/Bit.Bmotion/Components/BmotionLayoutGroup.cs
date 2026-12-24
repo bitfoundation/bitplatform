@@ -12,10 +12,13 @@ namespace Bit.Bmotion;
 /// &lt;/BmotionLayoutGroup&gt;
 /// </code>
 /// </summary>
-public sealed class BmotionLayoutGroup : ComponentBase
+public sealed partial class BmotionLayoutGroup : ComponentBase
 {
-    /// <summary>The namespace prefix for descendant LayoutIds.</summary>
-    [Parameter, EditorRequired] public string Name { get; set; } = default!;
+    /// <summary>
+    /// The namespace prefix for descendant LayoutIds. Without it (null or empty) the group namespaces nothing and
+    /// only renders its content.
+    /// </summary>
+    [Parameter] public string? Name { get; set; }
 
     [Parameter] public RenderFragment? ChildContent { get; set; }
 

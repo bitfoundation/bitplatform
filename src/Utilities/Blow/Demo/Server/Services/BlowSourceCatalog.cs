@@ -135,6 +135,25 @@ public static partial class BlowSourceCatalog
         return string.Join('\n', _readmeLines.Value[section.Start..section.End]).TrimEnd();
     }
 
+    /// <summary>
+    /// The README text under a heading up to its first sub-section: what the section says itself, as
+    /// opposed to <see cref="GetGuideSection"/>, which reads its sub-sections too. Null when no section
+    /// goes by that heading.
+    /// </summary>
+    public static string? GetGuideSectionOwnText(string heading)
+    {
+        var section = FindSection(heading);
+        if (section is null) return null;
+
+        // The sections are in the order of their headings, so the next one is either the first sub-section
+        // or the section that follows this one.
+        var sections = _sections.Value;
+        var next = Array.IndexOf(sections, section) + 1;
+        var end = next < sections.Length ? Math.Min(section.End, sections[next].Start) : section.End;
+
+        return string.Join('\n', _readmeLines.Value[section.Start..end]).TrimEnd();
+    }
+
     /// <summary>The content of an embedded source file, or null when the path is unknown.</summary>
     public static string? GetSourceFile(string path)
     {

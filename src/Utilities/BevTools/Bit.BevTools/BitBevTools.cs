@@ -163,7 +163,8 @@ public static class BitBevTools
         if (!services.Any(d => d.ServiceType == typeof(IComponentActivator) && d.ImplementationType == typeof(BevToolsComponentActivator)))
         {
             BevToolsInnerActivator.MoveExisting(services);
-            services.AddScoped<IComponentActivator, BevToolsComponentActivator>();
+            // by type, so the check above finds it by its ImplementationType
+            services.Add(ServiceDescriptor.Scoped<IComponentActivator, BevToolsComponentActivator>());
         }
 
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHttpMessageHandlerBuilderFilter, BevToolsHttpFilter>());

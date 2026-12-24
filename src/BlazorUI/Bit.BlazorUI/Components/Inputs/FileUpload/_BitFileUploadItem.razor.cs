@@ -13,6 +13,8 @@ public partial class _BitFileUploadItem : ComponentBase, IDisposable
 {
     private const string ROOT_ELEMENT_CLASS = "bit-upl";
 
+    // What the row was last drawn from (see ShouldRender).
+    private Drawn _drawn;
     // Which of the four action buttons this item drew in its last render, and the element of each one, so
     // that the parent can hand the focus to a button that is actually there instead of to a stale reference.
     private bool _hasUploadButton;
@@ -28,8 +30,48 @@ public partial class _BitFileUploadItem : ComponentBase, IDisposable
     [Parameter] public BitFileUpload FileUpload { get; set; } = default!;
     [Parameter] public BitFileInfo Item { get; set; } = default!;
 
+    // A tick of the progress renders the list, whose component and file are references, so it would render every row,
+    // the finished ones included. A row draws what its file says and what the component's parameters say.
+    protected override bool ShouldRender() => NoteDrawn();
+
+    // The first render takes place without ShouldRender being asked, so what it draws is noted here.
+    protected override void OnInitialized()
+    {
+        NoteDrawn();
+
+        base.OnInitialized();
+    }
+
+    // Notes what the row is drawn from now, and tells whether that is anything but what it was drawn from last.
+    private bool NoteDrawn()
+    {
+        // Without either nothing is drawn, which is noted too: the same file handed back after it draws again.
+        if (FileUpload is null || Item is null)
+        {
+            _drawn = default;
+
+            return true;
+        }
+
+        var drawn = new Drawn(FileUpload.ParametersVersion, Item, Item.Status, Item.TotalUploadedSize, Item.LastChunkUploadedSize, Item.Size,
+                              Item.IsQueued, Item.IsPreloaded, Item.IsRemoving, Item.PreviewUrl, Item.Name, Item.ContentType, Item.Message);
+
+        if (drawn == _drawn) return false;
+
+        _drawn = drawn;
+
+        return true;
+    }
+
+    // Everything of a file that its row draws, and the parameter pass of the component it was drawn in.
+    private readonly record struct Drawn(int Version, BitFileInfo File, BitFileUploadStatus Status, long TotalUploadedSize, long LastChunkUploadedSize,
+                                         long Size, bool IsQueued, bool IsPreloaded, bool IsRemoving, string? PreviewUrl, string Name,
+                                         string ContentType, string? Message);
+
     protected override void OnParametersSet()
     {
+        if (FileUpload is null || Item is null) return;
+
         // the item is keyed by the file it renders, so a file id it has not registered under yet is a
         // registration of its own rather than a second one of the same item.
         if (_registeredFileId == Item.FileId) return;
@@ -48,7 +90,7 @@ public partial class _BitFileUploadItem : ComponentBase, IDisposable
     {
         if (_registeredFileId is not null)
         {
-            FileUpload.UnregisterItem(_registeredFileId, this);
+            FileUpload?.UnregisterItem(_registeredFileId, this);
             _registeredFileId = null;
         }
     }

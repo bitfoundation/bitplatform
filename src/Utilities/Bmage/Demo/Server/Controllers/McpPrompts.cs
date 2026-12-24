@@ -176,7 +176,11 @@ public static class McpPrompts
             3. Read `GetBmageDocument` with name 'metadata-and-privacy' and section 'A checklist for user uploads', and
                `GetBmageDocument` with name 'security', and check the flow against both.
             4. Check whether originals leave the device at all. If they do only to be shrunk, move that into the browser
-               with the `upload-optimise` recipe from `GetBmageRecipe`, so the server never receives the full-size file.
+               with the `upload-optimise` recipe from `GetBmageRecipe`, so the server never receives the full-size file. It
+               takes a page that runs in InteractiveWebAssembly, standalone WebAssembly or Blazor Hybrid: check its render
+               mode first. Under Interactive Server, and on InteractiveAuto's first visit, `LoadAsync` streams the whole
+               original, location included, to the server; there, have the browser shrink it before it is sent, with
+               `IBrowserFile.RequestImageFileAsync`, which also drops the metadata.
             5. Where users are told nothing, add the warning from the `strip-location` recipe: tell them what their
                file contains before it is published.
 

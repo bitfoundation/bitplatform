@@ -609,10 +609,8 @@ public partial class BitCallout : BitComponentBase
         // hide a callout that is already hidden - and restore one that is already back where it came
         // from. Assigning the state is what would otherwise take that path, so it is suppressed for it.
         // The focus is deliberately left where it is: whatever took over from this callout is about to
-        // take it.
-        await DisposeKeyboard(forgetFocusOrigin: true);
-
-        await DisposeScrollLock();
+        // take it. What the open set up is taken back in one round trip, the toggle left out (see Callouts.close).
+        await ReleaseKeyboardAndScroll();
 
         _selfDrivenIsOpen = true;
         try
@@ -801,7 +799,11 @@ public partial class BitCallout : BitComponentBase
             await SetupSwipes();
         }
 
-        await SyncAnchorAria();
+        // An opening that waited for this render says it is open in its own call (see ShowCallout).
+        if ((_openAfterRender && IsOpen && Anchor is not null) is false)
+        {
+            await SyncAnchorAria();
+        }
 
         // The inline style of the callout and of its arrow carries what the parameters ask for (MaxHeight, Width,
         // MinWidth, MaxWidth, ArrowSize, Styles), and the positioning code writes its own into the same attribute:
@@ -861,14 +863,15 @@ public partial class BitCallout : BitComponentBase
         // moving the pointer off closes it anyway.
         if (IsOpen is false)
         {
-            await OpenCallout();
-
             // Not every engine focuses a button it has just dispatched a click for - WebKit leaves the focus
             // where it was - and a callout whose trigger never took the focus is a callout without its Escape
-            // key, since the key is answered on the root around the anchor. Doing it here is what the engines
-            // that focus it have already done, so nothing moves for them. It is left alone where the callout is
-            // the one taking the focus, which AutoFocus and the modes that keep the focus ask for.
-            if (IsOpen && (AutoFocus || KeepsFocus) is false)
+            // key, since the key is answered on the root around the anchor. Doing it is what the engines that
+            // focus it have already done, so nothing moves for them. It is left alone where the callout is the
+            // one taking the focus, which AutoFocus and the modes that keep the focus ask for. The open does it
+            // in its own call; an open that waits for a render does it here, at once.
+            var shown = await OpenCallout(focusTrigger: true);
+
+            if (shown is false && IsOpen && (AutoFocus || KeepsFocus) is false)
             {
                 await FocusClickedTrigger();
             }
@@ -904,10 +907,6 @@ public partial class BitCallout : BitComponentBase
         if (AutoClose is false || Disabled || IsOpen is false) return;
 
         await CloseCallout();
-
-        // The close runs on the callout's own event, which does not re-render the anchor, so refresh the
-        // open-state classes and aria-expanded here.
-        StateHasChanged();
     }
 
     // When HandleOnRootKeyDown closes the callout on Escape, written onto the root for Utils.claimEscape: read off the
@@ -918,42 +917,47 @@ public partial class BitCallout : BitComponentBase
     // listener leaves the anchor out, so this is the one place the key is answered for it.
     private async Task HandleOnRootKeyDown(KeyboardEventArgs e)
     {
-        if (e.Key is "Escape" && _escapeVerdict.Take()) return;
-
-        if (Disabled || IsOpen is false) return;
-
-        if (e.Key is not "Escape" || NoDismissOnEscape) return;
+        if (IsOwnEscape(e) is false)
+        {
+            // Every other key pressed in the anchor gets here while the callout is open, and none of them changes it.
+            SkipEventRender();
+            return;
+        }
 
         // The focus is on the anchor already, which is where closing leaves it.
         await CloseCallout();
+    }
 
-        // The close runs on an event of the root, which does not re-render the callout, so refresh the open-state
-        // classes and aria-expanded here.
-        StateHasChanged();
+    // Whether the key is an Escape that closes the callout. The verdict is taken by every Escape, whatever becomes of it.
+    private bool IsOwnEscape(KeyboardEventArgs e)
+    {
+        if (e.Key is not "Escape" || _escapeVerdict.Take()) return false;
+
+        return Disabled is false && IsOpen && NoDismissOnEscape is false;
     }
 
     private async Task HandleOnCalloutKeyDown(KeyboardEventArgs e)
     {
-        if (e.Key is "Escape" && _escapeVerdict.Take()) return;
-
-        if (Disabled || IsOpen is false) return;
-
-        if (e.Key is not "Escape" || NoDismissOnEscape) return;
-
         // A callout that listens on the page hears the keys pressed inside it from the JS side as well, which only
         // reports them while it is the innermost open one; answering them here too would close it twice.
-        if (_escapeRegistered) return;
+        if (IsOwnEscape(e) is false || _escapeRegistered)
+        {
+            SkipEventRender();
+            return;
+        }
 
         await CloseCallout();
-
-        // The close runs on the callout's own event, which does not re-render the anchor, so refresh the
-        // open-state classes and aria-expanded here.
-        StateHasChanged();
     }
 
+    // The two hover handlers change what is on screen only by opening or closing the callout, so the renders around the
+    // wait for the delay are skipped, and an open or a close costs the one that follows it.
     private async Task HandleOnMouseEnter()
     {
-        if (HoverDriven is false) return;
+        if (HoverDriven is false)
+        {
+            SkipEventRender();
+            return;
+        }
 
         _hoverInside = true;
 
@@ -961,42 +965,61 @@ public partial class BitCallout : BitComponentBase
         // anchor scheduled, and coming back to the anchor cancels the close leaving the callout scheduled.
         CancelHover();
 
-        if (Disabled || IsOpen) return;
+        if (Disabled || IsOpen)
+        {
+            SkipEventRender();
+            return;
+        }
 
-        if (await DelayHover(HoverOpenDelay) is false) return;
+        if (HoverOpenDelay > 0) SkipEventRender();
+
+        if (await DelayHover(HoverOpenDelay) is false)
+        {
+            SkipEventRender();
+            return;
+        }
 
         await OpenCallout(byHover: true);
-
-        StateHasChanged();
     }
 
     private async Task HandleOnMouseLeave()
     {
-        if (HoverDriven is false) return;
+        if (HoverDriven is false)
+        {
+            SkipEventRender();
+            return;
+        }
 
         _hoverInside = false;
 
         CancelHover();
 
-        if (Disabled || IsOpen is false) return;
+        if (Disabled || IsOpen is false)
+        {
+            SkipEventRender();
+            return;
+        }
 
-        if (await DelayHover(HoverCloseDelay) is false) return;
+        if (HoverCloseDelay > 0) SkipEventRender();
 
         // The pointer came back before the delay was up, onto the anchor or into the callout - or the
         // callout was closed by something else while the delay ran out.
-        if (_hoverInside || IsOpen is false) return;
+        if (await DelayHover(HoverCloseDelay) is false || _hoverInside || IsOpen is false)
+        {
+            SkipEventRender();
+            return;
+        }
 
         await CloseCallout();
-
-        StateHasChanged();
     }
 
-    private async Task OpenCallout(bool byHover = false)
+    // Reports whether the callout was shown, which it is not when the opening was refused or has to wait for a render.
+    private async Task<bool> OpenCallout(bool byHover = false, bool focusTrigger = false)
     {
         // A callout the user cannot reach must not be opened by the Open and Toggle methods either, since
         // it would then hang over the page with a disabled anchor under it. An IsOpen the parent sets
         // itself is left alone: the state is the parent's to own there.
-        if (IsOpen || Disabled) return;
+        if (IsOpen || Disabled) return false;
 
         // Assigning IsOpen runs OnSetIsOpen, which is the entry point for the open state changing from the
         // outside and toggles the callout on its own. Here the toggling is done below instead, once the
@@ -1004,7 +1027,7 @@ public partial class BitCallout : BitComponentBase
         _selfDrivenIsOpen = true;
         try
         {
-            if (await AssignIsOpen(true) is false) return;
+            if (await AssignIsOpen(true) is false) return false;
         }
         finally
         {
@@ -1023,26 +1046,67 @@ public partial class BitCallout : BitComponentBase
         {
             _contentRendered = true;
             _openAfterRender = true;
-            return;
+            return false;
         }
 
-        await ShowCallout();
+        await ShowCallout(focusTrigger);
+
+        return true;
     }
 
-    // Every way of opening the callout ends here, once the render it may have waited for is in: the callout is
-    // shown and placed, the keyboard is handed over to it where it was asked to be, and the consumer is told.
-    private async Task ShowCallout()
+    // Every way of opening the callout ends here, once the render it may have waited for is in: the keyboard is handed
+    // over to it where it was asked to be, the callout is shown and placed, the page is held under a modal one, the focus
+    // is moved, the trigger says it is expanded, and the consumer is told. All of it in one round trip (see
+    // Callouts.open), each step decided here as it was when each was a call of its own (see SetupKeyboard,
+    // SetupScrollLock, SyncAnchorAria), and recorded as taken before the call, so a close overtaking it takes back exactly
+    // what it took. The focus origin is remembered first, before anything moves the focus, so that a callout without an
+    // anchor of its own - an external one, or a point - can still hand the keyboard back to whatever opened it once it
+    // closes. focusTrigger is a click on the anchor's, whose trigger takes the focus an engine did not give it (see
+    // HandleOnAnchorClick).
+    private async Task ShowCallout(bool focusTrigger = false)
     {
-        // Ahead of the toggle, since the focus origin has to be remembered before anything moves the focus, so that
-        // a callout without an anchor of its own - an external one, or a point - can still hand the keyboard back
-        // to whatever opened it once it closes.
-        await SetupKeyboard();
+        if (IsDisposed is false && _dotnetObj is not null)
+        {
+            var storeFocusOrigin = HasOwnAnchor is false && _focusOriginStored is false;
+            var escape = ListensForEscapeOnPage && _escapeRegistered is false;
+            var focusTrap = KeepsFocus && _focusTrapped is false;
+            var tabOutTriggerId = _tabOutRegistered ? null : GetTabOutTriggerId();
 
-        await ToggleCallout();
+            _escapeRegistered |= escape;
+            _focusTrapped |= focusTrap;
+            _tabOutRegistered |= tabOutTriggerId is not null;
 
-        await SetupScrollLock();
+            // A modal callout holds the page still underneath it (see SetupScrollLock).
+            var lockScroll = Modal && _scrollLocked is false;
+            _scrollLocked |= lockScroll;
 
-        await FocusCalloutIfNeeded();
+            // A trapped callout has to hold the focus to trap it: leaving it on the anchor would let the very first
+            // Tab out of the callout, since the trap only ever sees the keys pressed inside of it.
+            var focusContent = AutoFocus || KeepsFocus;
+            var focusTriggerId = focusTrigger && focusContent is false && Anchor is not null ? _AnchorId : null;
+
+            var aria = TakeAriaToSync();
+
+            try
+            {
+                var shown = await _js.BitCalloutOpen(_ContentId, _dotnetObj, storeFocusOrigin, escape, _Id, focusTrap, tabOutTriggerId,
+                                                     lockScroll ? UniqueId : null, focusContent, focusTriggerId,
+                                                     aria.AnchorId, aria.HasPopup, ToggleArgs());
+
+                // A focus that was on the body leaves nothing to hand back to, which the close has to know to fall back to
+                // the anchor instead.
+                if (storeFocusOrigin)
+                {
+                    _focusOriginStored = (shown & 1) != 0;
+                }
+
+                if (aria.AnchorId is not null)
+                {
+                    NoteAriaOnTrigger((shown & 2) != 0);
+                }
+            }
+            catch (JSDisconnectedException) { } // we can ignore this exception here
+        }
 
         await OnToggle.InvokeAsync(true);
 
@@ -1052,10 +1116,6 @@ public partial class BitCallout : BitComponentBase
     private async Task CloseCallout()
     {
         var wasOpen = IsOpen;
-
-        // Whether the focus is the callout's to hand back has to be known before the callout is hidden,
-        // since hiding the element the focus sits in is what drops the focus to the body.
-        var restoreFocus = wasOpen && await CalloutContainsFocus();
 
         _selfDrivenIsOpen = true;
         try
@@ -1071,13 +1131,44 @@ public partial class BitCallout : BitComponentBase
         // here would only replay the entry animation of a callout that is not going anywhere.
         if (wasOpen && IsOpen) return;
 
-        await DisposeKeyboard(forgetFocusOrigin: restoreFocus is false);
+        await HideCallout(returnFocus: wasOpen);
+    }
 
-        await DisposeScrollLock();
+    // Every way of closing the callout but the script's own ends here, in one round trip (see Callouts.close): whether the
+    // focus is the callout's to hand back is read before it is hidden, since hiding the element the focus sits in is what
+    // drops the focus to the body; everything the open set up is taken back, the callout is hidden, the focus goes back to
+    // where it came from, and the trigger says it is collapsed. The focus goes back to whatever held it when the callout
+    // opened - the external anchor that toggled it, or the element a context menu was opened over, even when the callout
+    // has an anchor of its own - or, when nothing was remembered or what was has left the page since, to the anchor the
+    // callout renders. A focus that was not in the callout is left alone, and the remembered origin is forgotten with the
+    // rest of the keyboard handling, so a later opening stores anew. What the open recorded as taken is recorded as taken
+    // back before the call, as the open recorded it.
+    private async Task HideCallout(bool returnFocus)
+    {
+        if (IsDisposed || _dotnetObj is null) return;
 
-        await ToggleCallout();
+        var unlockScroll = _scrollLocked;
 
-        await ReturnFocus(restoreFocus);
+        _escapeRegistered = false;
+        _focusTrapped = false;
+        _tabOutRegistered = false;
+        _scrollLocked = false;
+        // Forgotten, or handed back to: either way it is gone after the close.
+        _focusOriginStored = false;
+
+        var aria = TakeAriaToSync();
+
+        try
+        {
+            var hidden = await _js.BitCalloutClose(_ContentId, returnFocus, unlockScroll ? UniqueId : null,
+                                                   Anchor is not null ? _AnchorId : null, aria.AnchorId, aria.HasPopup, ToggleArgs());
+
+            if (aria.AnchorId is not null)
+            {
+                NoteAriaOnTrigger((hidden & 2) != 0);
+            }
+        }
+        catch (JSDisconnectedException) { } // we can ignore this exception here
     }
 
     // A callout that is turned off while it is open would leave it hanging over the page with a disabled
@@ -1126,64 +1217,57 @@ public partial class BitCallout : BitComponentBase
         await OnDismiss.InvokeAsync();
     }
 
-    private async Task ToggleCallout()
+    // The arguments the callout is toggled with, to its current IsOpen, as a step of the open and the close (see ShowCallout,
+    // HideCallout). The reference they carry is created on the first render, before which neither is ever called.
+    private object?[] ToggleArgs()
     {
-        if (IsDisposed) return;
-
-        // The reference is created on the first render, so before it there is nothing to position either.
-        if (_dotnetObj is null) return;
-
         // A callout opened at a point is placed against the zero-sized element rendered there, so the
         // placement code needs to know nothing about points: it measures an element as it always does.
         var id = HasPoint ? _PointId : Anchor is not null ? _AnchorId : AnchorId ?? _Id;
 
-        try
-        {
-            await _js.BitCalloutToggleCallout(
-                dotnetObj: _dotnetObj,
-                componentId: id,
-                component: (HasPoint || AnchorEl is null) ? null : AnchorEl(),
-                calloutId: _ContentId,
-                callout: null,
-                // No overlay to hide (and, on the JS side, no overlay to take the outside clicks for the
-                // callout) when the page was left its own clicks.
-                overlayId: HasOverlay ? _OverlayId : "",
-                isCalloutOpen: IsOpen,
-                responsiveMode: ResponsiveMode ?? BitResponsiveMode.None,
-                dropDirection: Direction ?? BitDropDirection.TopAndBottom,
-                isRtl: ExplicitRtl,
-                // Whatever is named as the scrollable part of the content is what the positioning code caps
-                // to the room the viewport leaves. With nothing named, the callout itself takes that role,
-                // so that content taller than the screen scrolls inside the callout instead of running off
-                // the bottom of it, where a fixed-positioned element is out of reach of the page's own
-                // scrolling.
-                scrollContainerId: ScrollContainerId.HasValue()
-                                    ? ScrollContainerId!
-                                    : HasSections ? _BodyId : (FitsToViewport ? _ContentId : ""),
-                scrollOffset: ScrollOffset ?? 0,
-                headerId: HeaderId.HasValue() ? HeaderId! : (Header is not null ? _HeaderId : ""),
-                footerId: FooterId.HasValue() ? FooterId! : (Footer is not null ? _FooterId : ""),
-                setCalloutWidth: SetCalloutWidth,
-                fixedCalloutWidth: FixedCalloutWidth,
-                maxWindowWidth: MaxWindowWidth ?? 0,
-                maxHeight: 0,
-                arrowId: ShowArrow ? _ArrowId : "",
-                gap: Gap,
-                noDismiss: NoDismissOnOutsideClick,
-                preferredSide: Placement.ToEdgeName(fallback: ""),
-                alignment: Alignment.ToAlignmentName(),
-                noFlip: NoFlip,
-                collisionPadding: CollisionPadding,
-                alignmentOffset: AlignmentOffset,
-                arrowPadding: ArrowPadding ?? 0,
-                noScrollDismiss: NoDismissOnScroll,
-                rootId: _Id,
-                // The keys of the root and the callout are not stopped from bubbling - the page's own handlers
-                // around the anchor hear every key - so an Escape pressed in a surface nested in either of them,
-                // the anchor of a callout nested in this one's content among them, reaches this one's handlers too.
-                nestedEscape: true);
-        }
-        catch (JSDisconnectedException) { } // we can ignore this exception here
+        return CalloutsJsRuntimeExtensions.BitCalloutToggleArgs(
+            dotnetObj: _dotnetObj!,
+            componentId: id,
+            component: (HasPoint || AnchorEl is null) ? null : AnchorEl(),
+            calloutId: _ContentId,
+            callout: null,
+            // No overlay to hide (and, on the JS side, no overlay to take the outside clicks for the
+            // callout) when the page was left its own clicks.
+            overlayId: HasOverlay ? _OverlayId : "",
+            isCalloutOpen: IsOpen,
+            responsiveMode: ResponsiveMode ?? BitResponsiveMode.None,
+            dropDirection: Direction ?? BitDropDirection.TopAndBottom,
+            isRtl: ExplicitRtl,
+            // Whatever is named as the scrollable part of the content is what the positioning code caps
+            // to the room the viewport leaves. With nothing named, the callout itself takes that role,
+            // so that content taller than the screen scrolls inside the callout instead of running off
+            // the bottom of it, where a fixed-positioned element is out of reach of the page's own
+            // scrolling.
+            scrollContainerId: ScrollContainerId.HasValue()
+                                ? ScrollContainerId!
+                                : HasSections ? _BodyId : (FitsToViewport ? _ContentId : ""),
+            scrollOffset: ScrollOffset ?? 0,
+            headerId: HeaderId.HasValue() ? HeaderId! : (Header is not null ? _HeaderId : ""),
+            footerId: FooterId.HasValue() ? FooterId! : (Footer is not null ? _FooterId : ""),
+            setCalloutWidth: SetCalloutWidth,
+            fixedCalloutWidth: FixedCalloutWidth,
+            maxWindowWidth: MaxWindowWidth ?? 0,
+            maxHeight: 0,
+            arrowId: ShowArrow ? _ArrowId : "",
+            gap: Gap,
+            noDismiss: NoDismissOnOutsideClick,
+            preferredSide: Placement.ToEdgeName(fallback: ""),
+            alignment: Alignment.ToAlignmentName(),
+            noFlip: NoFlip,
+            collisionPadding: CollisionPadding,
+            alignmentOffset: AlignmentOffset,
+            arrowPadding: ArrowPadding ?? 0,
+            noScrollDismiss: NoDismissOnScroll,
+            rootId: _Id,
+            // The keys of the root and the callout are not stopped from bubbling - the page's own handlers
+            // around the anchor hear every key - so an Escape pressed in a surface nested in either of them,
+            // the anchor of a callout nested in this one's content among them, reaches this one's handlers too.
+            nestedEscape: true);
     }
 
     private async Task RepositionCallout()
@@ -1255,35 +1339,12 @@ public partial class BitCallout : BitComponentBase
         {
             // A parent closing the callout from inside it - a Done button setting IsOpen to false - would otherwise
             // leave the focus on an element that is no longer shown.
-            var restoreFocus = await CalloutContainsFocus();
-
-            await DisposeKeyboard(forgetFocusOrigin: restoreFocus is false);
-
-            await DisposeScrollLock();
-
-            await ToggleCallout();
-
-            await ReturnFocus(restoreFocus);
+            await HideCallout(returnFocus: true);
 
             await OnToggle.InvokeAsync(false);
 
             await OnDismiss.InvokeAsync();
         }
-    }
-
-    private async Task FocusCalloutIfNeeded()
-    {
-        // A trapped callout has to hold the focus to trap it: leaving it on the anchor would let the very
-        // first Tab out of the callout, since the trap only ever sees the keys pressed inside of it.
-        if ((AutoFocus || KeepsFocus) is false || IsOpen is false || IsDisposed) return;
-
-        if (_dotnetObj is null) return;
-
-        try
-        {
-            await _js.BitUtilsFocusFirstElement(_ContentId);
-        }
-        catch (JSDisconnectedException) { } // we can ignore this exception here
     }
 
     // The anchor container carries the popup relationship until the page is interactive, but the element the
@@ -1314,46 +1375,46 @@ public partial class BitCallout : BitComponentBase
             return;
         }
 
-        var aria = (IsOpen, GetAriaHasPopup());
+        var aria = TakeAriaToSync();
 
-        if (_syncedAria == aria) return;
-
-        _syncedAria = aria;
+        if (aria.AnchorId is null) return;
 
         bool onTrigger;
         try
         {
-            onTrigger = await _js.BitUtilsSyncAriaPopup(_AnchorId, _ContentId, aria.Item1, aria.Item2);
+            onTrigger = await _js.BitUtilsSyncAriaPopup(aria.AnchorId, _ContentId, IsOpen, aria.HasPopup);
         }
         catch (JSDisconnectedException) { return; } // we can ignore this exception here
 
-        // Once the trigger carries the relationship the container stops declaring it: aria-expanded and
-        // aria-haspopup are not allowed on an element without a role, so the copy there would be invalid as
-        // well as redundant. A container that holds nothing focusable keeps it, as the only place it can go.
-        if (onTrigger != _ariaOnTrigger)
-        {
-            _ariaOnTrigger = onTrigger;
-
-            StateHasChanged();
-        }
+        NoteAriaOnTrigger(onTrigger);
     }
 
-    // The element the focus was on is gone with the callout, which would leave the focus on the body and the
-    // keyboard back at the top of the page, so it goes back to where it came from: the anchor the callout
-    // renders itself, or else whatever held the focus when the callout opened - the external anchor that
-    // toggled it, or the element a context menu was opened over, even when the callout has an anchor of its
-    // own. An origin that holds nothing to go back to - the focus was on the body when the callout opened, or the
-    // element it was on has left the page since - falls back to the anchor the callout renders, as a callout
-    // that never remembered one does. A focus that was not in the callout is left alone; the remembered origin
-    // was already dropped along with the rest of the keyboard handling then (see DisposeKeyboard), so a later
-    // opening stores anew.
-    private async Task ReturnFocus(bool restore)
+    // The anchor whose trigger is to say what the open state and the kind of popup are now, when the last it said was
+    // something else (null otherwise, and with no anchor rendered), recorded as said - so the render after an open or a
+    // close, which says it in its own call, does not say it again. With the kind of popup, which goes with it.
+    private (string? AnchorId, string? HasPopup) TakeAriaToSync()
     {
-        if (restore is false) return;
+        if (Anchor is null) return (null, null);
 
-        if (await RestoreFocusOrigin()) return;
+        var aria = (IsOpen, GetAriaHasPopup());
 
-        await FocusAnchor();
+        if (_syncedAria == aria) return (null, aria.Item2);
+
+        _syncedAria = aria;
+
+        return (_AnchorId, aria.Item2);
+    }
+
+    // Once the trigger carries the relationship the container stops declaring it: aria-expanded and aria-haspopup are not
+    // allowed on an element without a role, so the copy there would be invalid as well as redundant. A container that
+    // holds nothing focusable keeps it, as the only place it can go.
+    private void NoteAriaOnTrigger(bool onTrigger)
+    {
+        if (onTrigger == _ariaOnTrigger) return;
+
+        _ariaOnTrigger = onTrigger;
+
+        StateHasChanged();
     }
 
     // Everything the open callout does with the keyboard beyond what its own markup answers, handed over in one
@@ -1382,7 +1443,7 @@ public partial class BitCallout : BitComponentBase
         {
             var stored = await _js.BitCalloutSetupKeyboard(_ContentId, _dotnetObj, storeFocusOrigin, escape, _Id, focusTrap, tabOutTriggerId);
 
-            // A focus that was on the body leaves nothing to hand back to, which ReturnFocus has to know to fall
+            // A focus that was on the body leaves nothing to hand back to, which the close has to know to fall
             // back to the anchor instead.
             if (storeFocusOrigin)
             {
@@ -1392,26 +1453,25 @@ public partial class BitCallout : BitComponentBase
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
 
-    // Takes back everything SetupKeyboard set up, in one round trip. The remembered focus origin is kept when the
-    // focus is about to be handed back to it, which is what forgets it then.
-    private async Task DisposeKeyboard(bool forgetFocusOrigin)
+    // Takes back everything the open set up with the keyboard and the page for a callout the script has hidden already, in
+    // one round trip (see Callouts.close, here without the toggle and with the focus left where it is), and nothing where
+    // nothing was set up. The remembered focus origin is forgotten with it.
+    private async Task ReleaseKeyboardAndScroll()
     {
-        var forget = forgetFocusOrigin && _focusOriginStored;
+        var unlockScroll = _scrollLocked;
 
-        if ((_escapeRegistered || _focusTrapped || _tabOutRegistered || forget) is false) return;
+        if ((_escapeRegistered || _focusTrapped || _tabOutRegistered || _focusOriginStored || unlockScroll) is false) return;
 
         _escapeRegistered = false;
         _focusTrapped = false;
         _tabOutRegistered = false;
-
-        if (forget)
-        {
-            _focusOriginStored = false;
-        }
+        _focusOriginStored = false;
+        _scrollLocked = false;
 
         try
         {
-            await _js.BitCalloutDisposeKeyboard(_ContentId, forget);
+            await _js.BitCalloutClose(_ContentId, returnFocus: false, unlockScroll ? UniqueId : null, focusAnchorId: null,
+                                      ariaAnchorId: null, ariaHasPopup: null, toggleArgs: []);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
@@ -1425,44 +1485,6 @@ public partial class BitCallout : BitComponentBase
         await DisposeTabOut();
 
         await SetupKeyboard();
-    }
-
-    // Reports whether the focus was taken care of, which it is not when nothing was remembered or what was is no
-    // longer on the page.
-    private async Task<bool> RestoreFocusOrigin()
-    {
-        if (_focusOriginStored is false || IsDisposed) return false;
-
-        _focusOriginStored = false;
-
-        try
-        {
-            return await _js.BitUtilsTryRestoreFocus(_ContentId, onlyWhenLost: true, scopeId: _ContentId);
-        }
-        catch (JSDisconnectedException) { return true; } // we can ignore this exception here
-    }
-
-    private async Task FocusAnchor()
-    {
-        if (IsDisposed || Anchor is null || _dotnetObj is null) return;
-
-        try
-        {
-            await _js.BitUtilsFocusFirstElement(_AnchorId);
-        }
-        catch (JSDisconnectedException) { } // we can ignore this exception here
-    }
-
-    private async Task<bool> CalloutContainsFocus()
-    {
-        // Before the first render there is neither a callout nor a JS side to ask about it.
-        if (IsDisposed || _dotnetObj is null) return false;
-
-        try
-        {
-            return await _js.BitUtilsContainsActiveElement(_ContentId);
-        }
-        catch (JSDisconnectedException) { return false; } // we can ignore this exception here
     }
 
     private async Task<bool> GetIsHoverDevice()

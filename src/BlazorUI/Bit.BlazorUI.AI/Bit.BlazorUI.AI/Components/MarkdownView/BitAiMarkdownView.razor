@@ -1,26 +1,55 @@
 ﻿@namespace Bit.BlazorUI
 @inherits BitAiComponentBase
 
+@{ NoteRenderInputs(); }
+
 @if (Document is { } document)
 {
-    _caretHost = ShowCaret && document.IsOpen && document.Blocks.Count > 0 && Options.ShowStreamingCaret ? CaretHost(document) : null;
-    _taskItemCount = 0;
+    var caretHost = ShowCaret && document.IsOpen && document.Blocks.Count > 0 && Options.ShowStreamingCaret ? CaretHost(document) : null;
+    var lastBlock = document.Blocks.Count - 1;
+    _hosted |= document.IsOpen;
+    if (_hosted) CountTaskItems(document.Blocks);
 
     <div @ref="RootElement"
-         @attributes="HtmlAttributes"
+         @attributes="SplattedHtmlAttributes"
          id="@_RootId"
          style="@StyleBuilder.Value"
          class="@ClassBuilder.Value"
          dir="@Dir.ToHtmlDir()">
-        @foreach (var block in document.Blocks)
+        @* Each block of a document being written behind a host of its own, which draws it again only when it changed (see
+           _hosted and BitAiMarkdownBlockHost): the hosts are matched by their place in the loop, which is the index of
+           their block. The caret follows a node of the last block, or comes after the blocks (below). *@
+        @for (var i = 0; _hosted && i < document.Blocks.Count; i++)
         {
-            @RenderBlock(block)
+            var block = document.Blocks[i];
+            var caret = i == lastBlock && ReferenceEquals(caretHost, document) is false ? caretHost : null;
+
+            __builder.OpenComponent<BitAiMarkdownBlockHost>(100);
+            __builder.AddComponentParameter(101, nameof(BitAiMarkdownBlockHost.Block), block);
+            __builder.AddComponentParameter(102, nameof(BitAiMarkdownBlockHost.Caret), caret);
+            __builder.AddComponentParameter(103, nameof(BitAiMarkdownBlockHost.Context), _blockContext);
+            __builder.AddComponentParameter(104, nameof(BitAiMarkdownBlockHost.TasksBefore), BitAiMarkdownBlockHost.Tasks(_tasksBefore[i]));
+            __builder.AddComponentParameter(105, nameof(BitAiMarkdownBlockHost.Draw), _drawTopBlock ??= DrawTopBlock);
+            __builder.CloseComponent();
         }
 
         @* Where the next block will start, when the text so far does not end in a line of text the caret can follow. *@
-        @if (ReferenceEquals(_caretHost, document))
+        @if (ReferenceEquals(caretHost, document))
         {
             @RenderCaret()
+        }
+
+        @{
+            _caretHost = null;
+            _taskItemCount = _hosted ? _tasksBefore[^1] : 0;
+        }
+
+        @if (_hosted is false)
+        {
+            foreach (var block in document.Blocks)
+            {
+                @RenderBlock(block)
+            }
         }
 
         @if (document.Footnotes.Count > 0)
@@ -65,6 +94,17 @@
     // in the direction of its own words.
     private BitDir NoticeDir => Dir is BitDir.Ltr or BitDir.Rtl ? Dir.Value : BitDir.Auto;
 
+    // A top-level block, drawn by its host (BitAiMarkdownBlockHost) when it renders - after the view's own render, and
+    // without the others - so it sets what the render under way reads first: the node the caret follows, and the number
+    // the next checkbox id takes.
+    private void DrawTopBlock(RenderTreeBuilder __builder, object block, object? owner, BitAiMarkdownNode? caret, int tasksBefore)
+    {
+        _caretHost = caret;
+        _taskItemCount = tasksBefore;
+
+        __builder.AddContent(0, RenderBlock((BitAiMarkdownBlock)block));
+    }
+
     // A block of text reads in the direction of its own text (dir="auto", TextDir), since an answer follows the language
     // of the question rather than the page's - unless the view is given a Dir of Ltr or Rtl, which every block then
     // inherits. It does so inside a list item, a quote or a footnote (nested) too, so a paragraph in another language than
@@ -96,21 +136,19 @@
             case BitAiCodeBlock fenced:
                 @if (Renderers.FindCodeLanguage(fenced.Language) is { } codeRenderer)
                 {
+                    var codeContext = new BitAiCodeBlockContext(fenced.Code, fenced.Language, fenced.Meta, fenced.IsOpen);
+
                     @* A renderer of the app's own is handed what the model wrote, so a shape it did not expect costs that
-                       block alone. *@
+                       block alone; and it draws again only once that changed (Gated). *@
                     @if (isolated)
                     {
                         <div dir="ltr">
-                            <BitAiRendererBoundary Label="@Strings.RendererFailed(fenced.Language!.Trim())" Dir="NoticeDir">
-                                @codeRenderer(new BitAiCodeBlockContext(fenced.Code, fenced.Language, fenced.Meta, fenced.IsOpen))
-                            </BitAiRendererBoundary>
+                            @Gated(codeRenderer, codeContext, @<BitAiRendererBoundary Label="@Strings.RendererFailed(fenced.Language!.Trim())" Dir="NoticeDir">@codeRenderer(codeContext)</BitAiRendererBoundary>)
                         </div>
                     }
                     else
                     {
-                        <BitAiRendererBoundary Label="@Strings.RendererFailed(fenced.Language!.Trim())">
-                            @codeRenderer(new BitAiCodeBlockContext(fenced.Code, fenced.Language, fenced.Meta, fenced.IsOpen))
-                        </BitAiRendererBoundary>
+                        @Gated(codeRenderer, codeContext, @<BitAiRendererBoundary Label="@Strings.RendererFailed(fenced.Language!.Trim())">@codeRenderer(codeContext)</BitAiRendererBoundary>)
                     }
                 }
                 else
@@ -124,12 +162,7 @@
                 break;
 
             case BitAiQuoteBlock quote:
-                <blockquote dir="@ContentDir(quote.Blocks)" style="@Styles?.Quote" class="bit-aimdv-quo @Classes?.Quote">
-                    @foreach (var child in quote.Blocks)
-                    {
-                        @RenderBlock(child, nested: true)
-                    }
-                </blockquote>
+                @RenderQuote(quote)
                 break;
 
             case BitAiTableBlock table:
@@ -143,19 +176,17 @@
             case BitAiMathBlock math:
                 @if (Renderers.MathRenderer is { } mathRenderer)
                 {
+                    var mathContext = new BitAiMathContext(math.Expression, IsBlock: true);
+
                     @if (isolated)
                     {
                         <div dir="ltr">
-                            <BitAiRendererBoundary Label="@Strings.RendererFailed(MathRendererName)" Dir="NoticeDir">
-                                @mathRenderer(new BitAiMathContext(math.Expression, IsBlock: true))
-                            </BitAiRendererBoundary>
+                            @Gated(mathRenderer, mathContext, @<BitAiRendererBoundary Label="@Strings.RendererFailed(MathRendererName)" Dir="NoticeDir">@mathRenderer(mathContext)</BitAiRendererBoundary>)
                         </div>
                     }
                     else
                     {
-                        <BitAiRendererBoundary Label="@Strings.RendererFailed(MathRendererName)">
-                            @mathRenderer(new BitAiMathContext(math.Expression, IsBlock: true))
-                        </BitAiRendererBoundary>
+                        @Gated(mathRenderer, mathContext, @<BitAiRendererBoundary Label="@Strings.RendererFailed(MathRendererName)">@mathRenderer(mathContext)</BitAiRendererBoundary>)
                     }
                 }
                 else
@@ -221,60 +252,157 @@
             __builder.AddAttribute(3, "start", list.Start);
         }
 
-        var key = 0;
-        foreach (var item in list.Items)
+        // A list of a document that was complete from the start draws its items itself (see _hosted).
+        if (_hosted is false)
         {
-            __builder.OpenElement(4, "li");
-            __builder.SetKey(key++);
-            __builder.AddAttribute(22, "dir", ContentDir(item.Blocks));
-            __builder.AddAttribute(5, "style", Styles?.ListItem);
-
-            if (item.IsChecked is { } isChecked)
-            {
-                // The box only shows the state the model wrote; nothing of the page can change it. It is named by the
-                // text of its item, which sits beside it rather than in a label around it.
-                var textId = $"{_Id}-tk-{_taskItemCount++}";
-
-                __builder.AddAttribute(6, "class", Join("bit-aimdv-itm bit-aimdv-tki", Classes?.ListItem));
-                __builder.OpenElement(7, "input");
-                __builder.AddAttribute(8, "type", "checkbox");
-                __builder.AddAttribute(9, "class", "bit-aimdv-chk");
-                __builder.AddAttribute(10, "checked", isChecked);
-                __builder.AddAttribute(11, "disabled", true);
-                __builder.AddAttribute(12, "aria-disabled", "true");
-                __builder.AddAttribute(20, "aria-labelledby", textId);
-                __builder.CloseElement();
-                __builder.OpenElement(13, "div");
-                __builder.AddAttribute(21, "id", textId);
-                __builder.AddAttribute(14, "class", "bit-aimdv-tkb");
-                foreach (var child in item.Blocks)
-                {
-                    __builder.AddContent(15, RenderBlock(child, nested: true));
-                }
-                if (ReferenceEquals(_caretHost, item))
-                {
-                    __builder.AddContent(18, RenderCaret());
-                }
-                __builder.CloseElement();
-            }
-            else
-            {
-                __builder.AddAttribute(16, "class", Join("bit-aimdv-itm", Classes?.ListItem));
-                foreach (var child in item.Blocks)
-                {
-                    __builder.AddContent(17, RenderBlock(child, nested: true));
-                }
-                if (ReferenceEquals(_caretHost, item))
-                {
-                    __builder.AddContent(19, RenderCaret());
-                }
-            }
+            foreach (var item in list.Items) RenderListItem(__builder, item);
 
             __builder.CloseElement();
+            return;
         }
+
+        // Each item behind a host of its own, as each top-level block is (see BitAiMarkdownBlockHost): a list still being
+        // written is parsed again on every frame, but the items the text has moved past are kept as the same instances
+        // (see BitAiListItemReuse), so only the item being written is drawn again. Its host is handed what the item reads
+        // of the render under way: the node the caret follows, which only the last item of an open list can hold, and the
+        // task-list items before it, which number its checkbox id.
+        var caret = list.IsOpen ? _caretHost : null;
+        var tasksBefore = _taskItemCount;
+        for (var i = 0; i < list.Items.Count; i++)
+        {
+            var item = list.Items[i];
+            var itemCaret = i == list.Items.Count - 1 ? caret : null;
+
+            __builder.OpenComponent<BitAiMarkdownBlockHost>(4);
+            __builder.SetKey(i);
+            __builder.AddComponentParameter(23, nameof(BitAiMarkdownBlockHost.Block), item);
+            __builder.AddComponentParameter(24, nameof(BitAiMarkdownBlockHost.Caret), itemCaret);
+            __builder.AddComponentParameter(25, nameof(BitAiMarkdownBlockHost.Context), _blockContext);
+            __builder.AddComponentParameter(26, nameof(BitAiMarkdownBlockHost.TasksBefore), BitAiMarkdownBlockHost.Tasks(tasksBefore));
+            __builder.AddComponentParameter(27, nameof(BitAiMarkdownBlockHost.Draw), _drawListItem ??= DrawListItem);
+            __builder.CloseComponent();
+
+            tasksBefore += TaskItemsIn(item);
+        }
+
+        // What follows the list in the render under way numbers its checkboxes on from the list's.
+        _taskItemCount = tasksBefore;
 
         __builder.CloseElement();
     };
+
+    // A list item, drawn by its host (BitAiMarkdownBlockHost) when it renders - after the render that drew the list, and
+    // without the other items - so it sets what the render under way reads first, as a top-level block does.
+    private void DrawListItem(RenderTreeBuilder builder, object item, object? owner, BitAiMarkdownNode? caret, int tasksBefore)
+    {
+        _caretHost = caret;
+        _taskItemCount = tasksBefore;
+
+        RenderListItem(builder, (BitAiListItemBlock)item);
+    }
+
+    private void RenderListItem(RenderTreeBuilder __builder, BitAiListItemBlock item)
+    {
+        __builder.OpenElement(4, "li");
+        __builder.AddAttribute(22, "dir", ContentDir(item.Blocks));
+        __builder.AddAttribute(5, "style", Styles?.ListItem);
+
+        if (item.IsChecked is { } isChecked)
+        {
+            // The box only shows the state the model wrote; nothing of the page can change it. It is named by the
+            // text of its item, which sits beside it rather than in a label around it.
+            var textId = $"{_Id}-tk-{_taskItemCount++}";
+
+            __builder.AddAttribute(6, "class", Join("bit-aimdv-itm bit-aimdv-tki", Classes?.ListItem));
+            __builder.OpenElement(7, "input");
+            __builder.AddAttribute(8, "type", "checkbox");
+            __builder.AddAttribute(9, "class", "bit-aimdv-chk");
+            __builder.AddAttribute(10, "checked", isChecked);
+            __builder.AddAttribute(11, "disabled", true);
+            __builder.AddAttribute(12, "aria-disabled", "true");
+            __builder.AddAttribute(20, "aria-labelledby", textId);
+            __builder.CloseElement();
+            __builder.OpenElement(13, "div");
+            __builder.AddAttribute(21, "id", textId);
+            __builder.AddAttribute(14, "class", "bit-aimdv-tkb");
+            foreach (var child in item.Blocks)
+            {
+                __builder.AddContent(15, RenderBlock(child, nested: true));
+            }
+            if (ReferenceEquals(_caretHost, item))
+            {
+                __builder.AddContent(18, RenderCaret());
+            }
+            __builder.CloseElement();
+        }
+        else
+        {
+            __builder.AddAttribute(16, "class", Join("bit-aimdv-itm", Classes?.ListItem));
+            foreach (var child in item.Blocks)
+            {
+                __builder.AddContent(17, RenderBlock(child, nested: true));
+            }
+            if (ReferenceEquals(_caretHost, item))
+            {
+                __builder.AddContent(19, RenderCaret());
+            }
+        }
+
+        __builder.CloseElement();
+    }
+
+    // Each block of a quote behind a host of its own, as each list item is (see RenderList): a quote still being written
+    // keeps the blocks the text has moved past as the same instances (see BitAiBlockReuse), so only the block being
+    // written is drawn again. The caret can only be in the last block of an open quote.
+    private RenderFragment RenderQuote(BitAiQuoteBlock quote) => __builder =>
+    {
+        __builder.OpenElement(0, "blockquote");
+        __builder.AddAttribute(1, "dir", ContentDir(quote.Blocks));
+        __builder.AddAttribute(2, "style", Styles?.Quote);
+        __builder.AddAttribute(3, "class", Join("bit-aimdv-quo", Classes?.Quote));
+
+        // A quote of a document that was complete from the start draws its blocks itself (see _hosted).
+        if (_hosted is false)
+        {
+            foreach (var child in quote.Blocks) __builder.AddContent(10, RenderBlock(child, nested: true));
+
+            __builder.CloseElement();
+            return;
+        }
+
+        var caret = quote.IsOpen ? _caretHost : null;
+        var tasksBefore = _taskItemCount;
+        for (var i = 0; i < quote.Blocks.Count; i++)
+        {
+            var child = quote.Blocks[i];
+            var childCaret = i == quote.Blocks.Count - 1 ? caret : null;
+
+            __builder.OpenComponent<BitAiMarkdownBlockHost>(4);
+            __builder.SetKey(i);
+            __builder.AddComponentParameter(5, nameof(BitAiMarkdownBlockHost.Block), child);
+            __builder.AddComponentParameter(6, nameof(BitAiMarkdownBlockHost.Caret), childCaret);
+            __builder.AddComponentParameter(7, nameof(BitAiMarkdownBlockHost.Context), _blockContext);
+            __builder.AddComponentParameter(8, nameof(BitAiMarkdownBlockHost.TasksBefore), BitAiMarkdownBlockHost.Tasks(tasksBefore));
+            __builder.AddComponentParameter(9, nameof(BitAiMarkdownBlockHost.Draw), _drawQuoteBlock ??= DrawQuoteBlock);
+            __builder.CloseComponent();
+
+            tasksBefore += TaskItemsIn(child);
+        }
+
+        // What follows the quote in the render under way numbers its checkboxes on from the quote's.
+        _taskItemCount = tasksBefore;
+
+        __builder.CloseElement();
+    };
+
+    // A block of a quote, drawn by its host when it renders, as a list item is (see DrawListItem).
+    private void DrawQuoteBlock(RenderTreeBuilder __builder, object block, object? owner, BitAiMarkdownNode? caret, int tasksBefore)
+    {
+        _caretHost = caret;
+        _taskItemCount = tasksBefore;
+
+        __builder.AddContent(0, RenderBlock((BitAiMarkdownBlock)block, nested: true));
+    }
 
     // The table scrolls inside its container rather than by becoming a block itself, so it keeps the row and column
     // semantics assistive technologies read it with. The container takes the focus itself while the table is too wide for
@@ -285,6 +413,7 @@
     // dir="auto", which passes over the cells, as each of them reads in the direction of its own text (TextDir).
     private RenderFragment RenderTable(BitAiTableBlock table) => __builder =>
     {
+        _drewScrollBox = true;
         var dir = TextDir is null ? null : BitAiTextDirection.Of(table, Options.Markdown.AllowRawHtml);
 
         <div data-bit-ai-scroll
@@ -303,19 +432,46 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (var row in table.Rows)
+                    @* Each row behind a host of its own, as each list item is (see RenderList): a table still being written
+                       keeps the rows the text has moved past as the same instances (see BitAiBlockReuse), so only the row
+                       being written is drawn again. A row the parser kept is one of the same table, whose alignments came
+                       before it in the text and so are the ones it was drawn with. A table of a document that was
+                       complete from the start draws its rows itself (see _hosted). *@
+                    @for (var r = 0; r < table.Rows.Count; r++)
                     {
-                        <tr class="bit-aimdv-row">
-                            @for (var i = 0; i < row.Count; i++)
-                            {
-                                <td dir="@TextDir" class="bit-aimdv-tdc @AlignmentClass(table, i)">@RenderInlines(row[i])</td>
-                            }
-                        </tr>
+                        var row = table.Rows[r];
+
+                        if (_hosted is false)
+                        {
+                            RenderTableRow(__builder, table, row);
+                            continue;
+                        }
+
+                        __builder.OpenComponent<BitAiMarkdownBlockHost>(100);
+                        __builder.SetKey(r);
+                        __builder.AddComponentParameter(101, nameof(BitAiMarkdownBlockHost.Block), row);
+                        __builder.AddComponentParameter(102, nameof(BitAiMarkdownBlockHost.Context), _blockContext);
+                        __builder.AddComponentParameter(103, nameof(BitAiMarkdownBlockHost.Owner), table);
+                        __builder.AddComponentParameter(104, nameof(BitAiMarkdownBlockHost.Draw), _drawTableRow ??= DrawTableRow);
+                        __builder.CloseComponent();
                     }
                 </tbody>
             </table>
         </div>
     };
+
+    private void DrawTableRow(RenderTreeBuilder builder, object row, object? table, BitAiMarkdownNode? caret, int tasksBefore) =>
+        RenderTableRow(builder, (BitAiTableBlock)table!, (List<List<BitAiMarkdownInline>>)row);
+
+    private void RenderTableRow(RenderTreeBuilder __builder, BitAiTableBlock table, List<List<BitAiMarkdownInline>> row)
+    {
+        <tr class="bit-aimdv-row">
+            @for (var i = 0; i < row.Count; i++)
+            {
+                <td dir="@TextDir" class="bit-aimdv-tdc @AlignmentClass(table, i)">@RenderInlines(row[i])</td>
+            }
+        </tr>
+    }
 
     private RenderFragment RenderInlines(IReadOnlyList<BitAiMarkdownInline> inlines) => __builder =>
     {
@@ -385,10 +541,10 @@
                    the notice of one that failed, which is in the app's words rather than the formula's (NoticeDir). *@
                 @if (Renderers.MathRenderer is { } mathRenderer)
                 {
+                    var mathContext = new BitAiMathContext(math.Expression, IsBlock: false);
+
                     <span dir="ltr">
-                        <BitAiRendererBoundary Label="@Strings.RendererFailed(MathRendererName)" Class="bit-aimdv-rbi" Dir="NoticeDir">
-                            @mathRenderer(new BitAiMathContext(math.Expression, IsBlock: false))
-                        </BitAiRendererBoundary>
+                        @Gated(mathRenderer, mathContext, @<BitAiRendererBoundary Label="@Strings.RendererFailed(MathRendererName)" Class="bit-aimdv-rbi" Dir="NoticeDir">@mathRenderer(mathContext)</BitAiRendererBoundary>)
                     </span>
                 }
                 else
@@ -475,6 +631,19 @@
         __builder.CloseElement();
     };
 
+    // A renderer of the app's own, in its boundary, behind a gate that draws it again only when the renderer, what it is
+    // handed or anything else of the view it reads changed (see BitAiRendererGate): the block still being written is
+    // parsed again on every frame, and its formulas and chips with it.
+    private RenderFragment Gated(Delegate renderer, object context, RenderFragment content) => __builder =>
+    {
+        __builder.OpenComponent<BitAiRendererGate>(0);
+        __builder.AddComponentParameter(1, nameof(BitAiRendererGate.Content), content);
+        __builder.AddComponentParameter(2, nameof(BitAiRendererGate.Context), context);
+        __builder.AddComponentParameter(3, nameof(BitAiRendererGate.Renderer), renderer);
+        __builder.AddComponentParameter(4, nameof(BitAiRendererGate.Version), _blockContext);
+        __builder.CloseComponent();
+    };
+
     private RenderFragment RenderCaret() => __builder =>
     {
         <span aria-hidden="true" style="@Styles?.Caret" class="bit-aimdv-crt @Classes?.Caret"></span>
@@ -494,9 +663,9 @@
         }
         else if (Renderers.CitationRenderer is { } citationRenderer)
         {
-            <BitAiRendererBoundary Label="@Strings.RendererFailed(CitationRendererName)" Class="bit-aimdv-rbi">
-                @citationRenderer(new BitAiCitationContext(citation, OnActivate: OnCitationClick))
-            </BitAiRendererBoundary>
+            var citationContext = new BitAiCitationContext(citation, OnActivate: OnCitationClick);
+
+            @Gated(citationRenderer, citationContext, @<BitAiRendererBoundary Label="@Strings.RendererFailed(CitationRendererName)" Class="bit-aimdv-rbi">@citationRenderer(citationContext)</BitAiRendererBoundary>)
         }
         else
         {

@@ -33,9 +33,13 @@ public partial class BitAiArtifactView : BitAiComponentBase
     private DotNetObjectReference<BitAiArtifactView>? _dotnetObj;
     private (string Page, string Document)? _frameDocument;
     private (string Content, JsonElement? Value)? _parsedJson;
+    private DelimitedTable? _delimited;
+    // Moves whenever every row of a CSV or TSV table is to be drawn again: the classes or styles of its cells changed.
+    private int _rowEpoch;
+    private (string?, string?) _rowLook;
     private int? _selectedVersion;
     private BitAiArtifact? _subscribed;
-    private bool _watchingEscape;
+    private string? _watchedPanelId;
     private (int Count, int Version, BitAiStrings Strings)? _versionsKey;
     private BitAiIconClassesCache<BitButtonClassStyles> _downloadButtonClasses;
     private BitAiIconClassesCache<BitButtonClassStyles> _expandButtonClasses;
@@ -72,7 +76,7 @@ public partial class BitAiArtifactView : BitAiComponentBase
     /// <summary>
     /// The artifact to show.
     /// </summary>
-    [Parameter, EditorRequired] public BitAiArtifact Artifact { get; set; } = default!;
+    [Parameter] public BitAiArtifact? Artifact { get; set; }
 
     /// <summary>
     /// Custom CSS classes for different parts of the artifact view.
@@ -153,9 +157,24 @@ public partial class BitAiArtifactView : BitAiComponentBase
             if (_subscribed is not null) _subscribed.Changed -= HandleOnArtifactChanged;
 
             _subscribed = Artifact;
-            _subscribed.Changed += HandleOnArtifactChanged;
+            if (_subscribed is not null) _subscribed.Changed += HandleOnArtifactChanged;
             _selectedVersion = null;
             _versionsKey = null;
+        }
+
+        var rowLook = (Styles?.Cell, Classes?.Cell);
+        if (rowLook != _rowLook)
+        {
+            _rowLook = rowLook;
+            _rowEpoch++;
+        }
+
+        // Without an artifact nothing is rendered, the full-screen panel included: it lets the keyboard go (see
+        // OnAfterRenderAsync) rather than hold it for a panel no longer on the page.
+        if (Artifact is null && _expanded)
+        {
+            _expanded = false;
+            ClassBuilder.Reset();
         }
 
         base.OnParametersSet();
@@ -166,10 +185,11 @@ public partial class BitAiArtifactView : BitAiComponentBase
         await base.OnAfterRenderAsync(firstRender);
 
         // The panel listens for the Escapes claimed inside it only once it has been expanded, the one state in which it
-        // acts on the key at all.
-        if (_expanded && _watchingEscape is false)
+        // acts on the key at all - and again on the section rendered in place of the one it watched: a panel shown
+        // without an artifact for a while renders no markup, and the section it renders once it has one again is new.
+        if (_expanded && _panel.Id != _watchedPanelId)
         {
-            _watchingEscape = true;
+            _watchedPanelId = _panel.Id;
             _escapeWatch ??= new(_js, this);
             await _escapeWatch.WatchAsync(_panel);
         }
@@ -234,19 +254,21 @@ public partial class BitAiArtifactView : BitAiComponentBase
     {
         get
         {
+            if (Artifact is not { } artifact) return 0;
+
             var wanted = _selectedVersion ?? InitialVersion;
 
-            return wanted is { } version && version != Artifact.Version && Snapshot(version) is not null
+            return wanted is { } version && version != artifact.Version && Snapshot(version) is not null
                 ? version
-                : Artifact.Version;
+                : artifact.Version;
         }
     }
 
-    private bool IsLive => ViewedVersion == Artifact.Version;
+    private bool IsLive => ViewedVersion == Artifact?.Version;
 
-    private bool IsStreaming => IsLive && Artifact.IsStreaming;
+    private bool IsStreaming => IsLive && Artifact is { IsStreaming: true };
 
-    private string? ViewedContent => IsLive ? Artifact.Content : Snapshot(ViewedVersion)?.Content;
+    private string? ViewedContent => IsLive ? Artifact?.Content : Snapshot(ViewedVersion)?.Content;
 
     // What copy and download act on: the viewed content, or nothing when it is empty - an image shown from its Url
     // carries no content of its own - so neither copies nothing nor saves an empty file.
@@ -298,9 +320,48 @@ public partial class BitAiArtifactView : BitAiComponentBase
         return value;
     }
 
+    // A CSV or TSV table, kept for the content it was split from, as the JSON of a table is: a panel rendered again splits
+    // nothing. While a table streams in, its content grows at the end, so the rows that ended in a line break are kept and
+    // only the text after them is split again - the row still being written, and the new ones - and only the regions those
+    // are in are drawn again (see BitAiRowRegions).
+    private DelimitedTable Delimited(string content, char delimiter)
+    {
+        if (_delimited is { } table && table.Delimiter == delimiter)
+        {
+            if (ReferenceEquals(table.Content, content)) return table;
+
+            var end = table.CompleteEnd;
+            if (content.Length >= end && content.AsSpan(0, end).SequenceEqual(table.Content.AsSpan(0, end)))
+            {
+                table.Rows.RemoveRange(table.CompleteRows, table.Rows.Count - table.CompleteRows);
+                Split(table, content, end);
+
+                return table;
+            }
+        }
+
+        _delimited = table = new DelimitedTable(this, delimiter);
+        Split(table, content, 0);
+
+        return table;
+    }
+
+    private static void Split(DelimitedTable table, string content, int start)
+    {
+        var kept = table.CompleteRows;
+        var (end, completed) = SplitDelimited(content, start, table.Delimiter, table.Rows);
+
+        table.Content = content;
+        table.CompleteEnd = end;
+        table.CompleteRows += completed;
+
+        // The first row is the header, which no region draws.
+        for (var i = Math.Max(kept, 1); i < table.Rows.Count; i++) table.Regions.Changed(i - 1);
+    }
+
     // The glyph beside the title, by the kind of the artifact, from this package's own icon font (none of them is in the
     // core's). Whole class names, which are what keeps each glyph in a trimmed icon stylesheet.
-    private string _KindIcon => Artifact.Kind.Value.ToLowerInvariant() switch
+    private string _KindIcon => Artifact?.Kind.ToString().ToLowerInvariant() switch
     {
         "code" or "html" or "json" => "bit-icon-ai bit-icon-ai--Code",
         "image" or "svg" or "chart" or "diagram" => "bit-icon-ai bit-icon-ai--Photo2",
@@ -434,7 +495,7 @@ public partial class BitAiArtifactView : BitAiComponentBase
 
     private async Task DownloadAsync()
     {
-        if (Disabled || _SavableContent is not { } content) return;
+        if (Disabled || Artifact is null || _SavableContent is not { } content) return;
 
         var (fileName, mimeType) = DownloadInfo(Artifact, content, IsLive ? null : ViewedVersion);
 
@@ -455,7 +516,7 @@ public partial class BitAiArtifactView : BitAiComponentBase
     {
         get
         {
-            var key = (Artifact.Versions.Count, Artifact.Version, Strings);
+            var key = (Artifact?.Versions.Count ?? 0, Artifact?.Version ?? 0, Strings);
             if (_versionsKey == key) return _versionItems;
 
             _versionsKey = key;
@@ -470,14 +531,16 @@ public partial class BitAiArtifactView : BitAiComponentBase
     /// </summary>
     private List<int> AvailableVersions()
     {
-        var versions = new List<int>(Artifact.Versions.Count + 1);
+        if (Artifact is not { } artifact) return [];
 
-        foreach (var snapshot in Artifact.Versions)
+        var versions = new List<int>(artifact.Versions.Count + 1);
+
+        foreach (var snapshot in artifact.Versions)
         {
             if (versions.Contains(snapshot.Version) is false) versions.Add(snapshot.Version);
         }
 
-        if (versions.Contains(Artifact.Version) is false) versions.Add(Artifact.Version);
+        if (versions.Contains(artifact.Version) is false) versions.Add(artifact.Version);
 
         versions.Sort();
 
@@ -486,7 +549,7 @@ public partial class BitAiArtifactView : BitAiComponentBase
 
     private BitAiArtifactVersion? Snapshot(int version)
     {
-        var versions = Artifact.Versions;
+        if (Artifact?.Versions is not { } versions) return null;
 
         for (var i = versions.Count - 1; i >= 0; i--)
         {
@@ -518,20 +581,28 @@ public partial class BitAiArtifactView : BitAiComponentBase
         : null;
 
     /// <summary>
-    /// Splits delimited text into rows of fields, honouring double-quoted fields.
+    /// Splits delimited text into rows of fields from <paramref name="start"/> on, honouring double-quoted fields, and
+    /// adds each to <paramref name="rows"/>.
     /// </summary>
+    /// <remarks>
+    /// A line break ends a row only outside quotes, so the text after one is split the same way whatever comes after it:
+    /// the rows that ended by then are final, and splitting longer text from that point on yields the rest.
+    /// </remarks>
     /// <param name="text">The text to split.</param>
+    /// <param name="start">Where to start, the start of a row.</param>
     /// <param name="delimiter">The field separator.</param>
-    /// <returns>The rows.</returns>
-    internal static List<List<string>> ParseDelimited(string text, char delimiter = ',')
+    /// <param name="rows">Takes the rows.</param>
+    /// <returns>Where the last row that ended in a line break ends, and how many rows had ended by then.</returns>
+    private static (int End, int Completed) SplitDelimited(string text, int start, char delimiter, List<List<string>> rows)
     {
-        var rows = new List<List<string>>();
+        var end = start;
+        var completed = 0;
         var row = new List<string>();
         var field = new StringBuilder();
         var quoted = false;
         var fieldStarted = false;
 
-        for (var i = 0; i < text.Length; i++)
+        for (var i = start; i < text.Length; i++)
         {
             var c = text[i];
             if (quoted)
@@ -571,6 +642,8 @@ public partial class BitAiArtifactView : BitAiComponentBase
                 fieldStarted = false;
                 rows.Add(row);
                 row = [];
+                end = i + 1;
+                completed++;
             }
             else if (c != '\r')
             {
@@ -585,7 +658,7 @@ public partial class BitAiArtifactView : BitAiComponentBase
             rows.Add(row);
         }
 
-        return rows;
+        return (end, completed);
     }
 
     /// <summary>
@@ -663,4 +736,25 @@ public partial class BitAiArtifactView : BitAiComponentBase
     private static bool IsWordChar(char c) =>
         char.IsLetterOrDigit(c) ||
         CharUnicodeInfo.GetUnicodeCategory(c) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark;
+
+
+
+    // A CSV or TSV table as it was split: the content and the delimiter it was split with, its rows - the first of them the
+    // header, the others drawn in regions -, and where the last
+    // row that ended in a line break ends and how many rows had ended by then - the part that splitting longer content
+    // starting the same way keeps.
+    private sealed class DelimitedTable(BitAiArtifactView view, char delimiter)
+    {
+        public char Delimiter { get; } = delimiter;
+
+        public string Content { get; set; } = string.Empty;
+
+        public List<List<string>> Rows { get; } = [];
+
+        public BitAiRowRegions Regions => field ??= new((builder, index) => view.RenderDelimitedRow(builder, Rows[index + 1]));
+
+        public int CompleteEnd { get; set; }
+
+        public int CompleteRows { get; set; }
+    }
 }

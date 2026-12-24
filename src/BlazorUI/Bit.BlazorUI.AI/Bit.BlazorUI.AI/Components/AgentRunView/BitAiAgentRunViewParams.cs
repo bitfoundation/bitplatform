@@ -40,7 +40,8 @@ public partial class BitAiAgentRunViewParams : BitComponentBaseParams, IBitCompo
     public BitAiAgentRunViewClassStyles? Classes { get; set; }
 
     /// <summary>
-    /// How often the elapsed time is refreshed while the run is active.
+    /// How often the elapsed time is refreshed while the run is active. Zero, a negative interval or
+    /// <see cref="Timeout.InfiniteTimeSpan"/> turns the clock off.
     /// </summary>
     public TimeSpan? ClockInterval { get; set; }
 

@@ -372,7 +372,7 @@ public partial class BitSeparator : BitComponentBase
         // The splatted attributes come first so everything the component builds itself is written over them. The values
         // it would otherwise write as null are resolved against them, since a null written over a splatted attribute
         // does not leave that attribute alone - it removes it.
-        builder.AddMultipleAttributes(1, RuntimeHelpers.TypeCheck(HtmlAttributes));
+        builder.AddMultipleAttributes(1, RuntimeHelpers.TypeCheck(SplattedHtmlAttributes));
         builder.AddAttribute(2, "id", Id.HasValue() ? Id : (GetSplattedAttribute("id") ?? _RootId));
         builder.AddAttribute(3, "role", _role);
         // An empty decorative separator has nothing to say at all, so it is hidden outright rather than only stripped

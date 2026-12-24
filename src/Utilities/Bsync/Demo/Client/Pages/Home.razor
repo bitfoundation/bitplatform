@@ -1,0 +1,306 @@
+﻿@page "/"
+@layout MainLayout
+
+<PageTitle>Bsync - local-first sync for .NET and Blazor</PageTitle>
+
+@* The landing page: hero → proof strip → capability grid → code walkthrough → comparison → persona tiles → FAQ →
+   final call to action. Everything else on the site is a documentation page under DocsLayout. *@
+
+<div class="bb-landing">
+
+    @* ============================== Hero ============================== *@
+
+    <section class="bb-hero">
+        <div class="bb-hero-copy">
+            <span class="bb-hero-eyebrow">
+                <span class="bb-dot bb-dot-success"></span>
+                Open source · MIT · net10.0 / net11.0
+            </span>
+            <h1>Save offline,<br /><span class="bb-hero-accent">never lose a change.</span></h1>
+            <p class="bb-hero-sub">
+                Local-first document replication for .NET and Blazor. Writes commit to a replica on the device and never
+                wait for the network; replication runs in the background, pushes are retry-safe, pulls resume from a
+                checkpoint, and a conflict is kept for a decision instead of being silently overwritten.
+            </p>
+            <pre class="bb-code bb-hero-install">dotnet add package Bit.Bsync</pre>
+            <div class="bb-hero-actions">
+                <a href="getting-started" class="btn btn-primary bb-btn-lg">Get started →</a>
+                <a href="playground" class="btn btn-secondary bb-btn-lg">Open the playground</a>
+                <a class="btn btn-secondary bb-btn-lg" href="@SiteInfo.ProjectUrl" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+            </div>
+        </div>
+
+        <div class="bb-hero-code">
+            <div class="bb-browser">
+                <div class="bb-browser-bar">
+                    <span class="bb-browser-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                    <span class="bb-browser-url">Program.cs</span>
+                </div>
+                <pre class="bb-code"><span class="c">// Server</span>
+builder.Services.AddBitBsyncServerServices(bsync =&gt; bsync
+    .UseEntityFrameworkCore&lt;AppDbContext&gt;()
+    .AddCollection&lt;Note&gt;(<span class="s">"notes"</span>, NotesJson.Default));
+app.MapBitBsync(http =&gt; http.User.FindFirst(<span class="s">"tenant"</span>)?.Value);
+
+<span class="c">// Blazor WebAssembly client</span>
+builder.Services.AddBitBsyncServices(bsync =&gt; bsync
+    .UseHttp(<span class="k">new</span> Uri(builder.HostEnvironment.BaseAddress))
+    .UseIndexedDb()
+    .AddCollection&lt;Note&gt;(<span class="s">"notes"</span>, NotesJson.Default));
+
+<span class="c">// Any component, in any render mode</span>
+@@inject IBsyncCollection&lt;Note&gt; Notes
+<span class="k">await</span> Notes.SaveAsync(<span class="k">new</span> Note { Title = <span class="s">"Works offline"</span> });</pre>
+            </div>
+        </div>
+    </section>
+
+    @* ============================== Proof strip ============================== *@
+
+    <section class="bb-proof">
+        <div><strong>Offline is normal</strong><span>a save is a local transaction, never a round trip</span></div>
+        <div><strong>No silent data loss</strong><span>every operation gets a receipt; conflicts are kept</span></div>
+        <div><strong>One API everywhere</strong><span>IBsyncCollection&lt;T&gt; in every render mode and host</span></div>
+        <div><strong>Your database</strong><span>PostgreSQL, SQL Server, or any EF Core provider</span></div>
+    </section>
+
+    @* ============================== Capability grid ============================== *@
+
+    <section class="bb-section">
+        <p class="bb-overline">Capabilities</p>
+        <h2>Everything an offline-first app needs</h2>
+        <p class="bb-section-sub">
+            The hard part of offline is never the local database: it is the upload that half-succeeded, the device that
+            comes back after a week, two people changing the same record. Every device on this site runs the real
+            engine, so what you watch is what an application gets.
+        </p>
+        <div class="bb-grid">
+            <section class="bb-card">
+                <h3 class="bb-card-title"><span class="bb-dot bb-dot-primary"></span> Several devices, one cloud</h3>
+                <p class="bb-card-desc">
+                    Each device has its own replica, clock and connection. Take one offline, keep writing, and watch its
+                    queue flush when it is back.
+                </p>
+                <a href="playground" class="btn btn-outline">Sync playground →</a>
+            </section>
+            <section class="bb-card">
+                <h3 class="bb-card-title"><span class="bb-dot bb-dot-danger"></span> Conflicts, on purpose</h3>
+                <p class="bb-card-desc">
+                    Two offline edits of one note, then a sync: client wins, server wins, last write wins or a merge of
+                    your own - step by step.
+                </p>
+                <a href="conflicts" class="btn btn-outline">Conflict lab →</a>
+            </section>
+            <section class="bb-card">
+                <h3 class="bb-card-title"><span class="bb-dot bb-dot-warning"></span> Hybrid logical clocks</h3>
+                <p class="bb-card-desc">
+                    Every write carries a timestamp that never runs backwards and orders writes causally, whatever the
+                    devices' wall clocks say.
+                </p>
+                <a href="clock" class="btn btn-outline">Clock explorer →</a>
+            </section>
+            <section class="bb-card">
+                <h3 class="bb-card-title"><span class="bb-dot bb-dot-success"></span> A real replica, a real server</h3>
+                <p class="bb-card-desc">
+                    IndexedDB in this browser, HTTP to the demo server, and a feed kept by the EF Core authority in
+                    SQLite. Open it in two tabs.
+                </p>
+                <a href="live" class="btn btn-outline">Live, across tabs →</a>
+            </section>
+            <section class="bb-card">
+                <h3 class="bb-card-title"><span class="bb-dot bb-dot-primary"></span> How it works</h3>
+                <p class="bb-card-desc">
+                    Local writes, push, pull, receipts and checkpoints - and exactly what is guaranteed when a device
+                    goes away halfway through.
+                </p>
+                <a href="concepts" class="btn btn-outline">Concepts →</a>
+            </section>
+            <section class="bb-card">
+                <h3 class="bb-card-title"><span class="bb-dot bb-dot-warning"></span> Coming from Datasync?</h3>
+                <p class="bb-card-desc">
+                    Controllers and repositories, the offline context and the data already on devices - mapped to their
+                    Bsync counterparts.
+                </p>
+                <a href="migrating-from-datasync" class="btn btn-outline">Migrating from Datasync →</a>
+            </section>
+        </div>
+    </section>
+
+    @* ============================== Code walkthrough ============================== *@
+
+    <section class="bb-section">
+        <p class="bb-overline">In practice</p>
+        <h2>See it in code</h2>
+        <div class="bb-walkthrough">
+            <div class="bb-walkthrough-row">
+                <div class="bb-walkthrough-copy">
+                    <span class="bb-step">01</span>
+                    <h3>Describe the document</h3>
+                    <p>
+                        A document has a string id the client chooses, so documents created offline never collide, and a
+                        source-generated JSON context: nothing falls back to reflection, and it trims and AOT-compiles.
+                    </p>
+                    <a href="getting-started">Getting started →</a>
+                </div>
+                <pre class="bb-code"><span class="k">public sealed class</span> Note : IBsyncEntity
+{
+    <span class="k">public string</span> Id { <span class="k">get</span>; <span class="k">set</span>; } = BsyncIds.NewGuid();
+    <span class="k">public</span> BsyncHlcTimestamp UpdatedAt { <span class="k">get</span>; <span class="k">set</span>; }
+    <span class="k">public bool</span> Deleted { <span class="k">get</span>; <span class="k">set</span>; }
+    <span class="k">public string</span> Title { <span class="k">get</span>; <span class="k">set</span>; } = <span class="s">""</span>;
+}</pre>
+            </div>
+            <div class="bb-walkthrough-row">
+                <div class="bb-walkthrough-copy">
+                    <span class="bb-step">02</span>
+                    <h3>Keep the feed in your database</h3>
+                    <p>
+                        The authority keeps feeds and receipts next to your tables - PostgreSQL, SQL Server, or the
+                        tables <code>AddBitBsync</code> adds to your own <code>DbContext</code> - and the sync routes are
+                        ordinary ASP.NET Core endpoints under your policies.
+                    </p>
+                    <a href="live">Live, across tabs →</a>
+                </div>
+                <pre class="bb-code"><span class="k">protected override void</span> OnModelCreating(ModelBuilder modelBuilder) =&gt; modelBuilder.AddBitBsync();
+
+builder.Services.AddBitBsyncServerServices(bsync =&gt; bsync
+    .UseEntityFrameworkCore&lt;AppDbContext&gt;()
+    .AddCollection&lt;Note&gt;(<span class="s">"notes"</span>, NotesJson.Default));
+app.MapBitBsync(http =&gt; http.User.FindFirst(<span class="s">"tenant"</span>)?.Value)
+   .RequireAuthorization();</pre>
+            </div>
+            <div class="bb-walkthrough-row">
+                <div class="bb-walkthrough-copy">
+                    <span class="bb-step">03</span>
+                    <h3>Read and write locally</h3>
+                    <p>
+                        A save commits to the replica and returns; one tab of the browser replicates for all of them in
+                        the background. Ask a document's status, or wait for a goal when it matters.
+                    </p>
+                    <a href="concepts">Concepts →</a>
+                </div>
+                <pre class="bb-code"><span class="k">var</span> result = <span class="k">await</span> Notes.SaveAsync(note);          <span class="c">// SavedLocally</span>
+<span class="k">var</span> status = <span class="k">await</span> Notes.GetItemStatusAsync(note.Id);  <span class="c">// Pending, Synced, Conflicted...</span>
+<span class="k">using var</span> subscription = Notes.Subscribe(() =&gt; InvokeAsync(ReloadAsync));</pre>
+            </div>
+        </div>
+    </section>
+
+    @* ============================== Comparison ============================== *@
+
+    <section class="bb-section">
+        <p class="bb-overline">Comparison</p>
+        <h2>Why local-first?</h2>
+        <p class="bb-section-sub">
+            An app that calls its API for every save stops when the network does. An app that caches and "syncs later"
+            has to answer what happens to the upload that timed out, to the record two people changed, and to the device
+            that comes back after the server was restored. Bsync answers each of them.
+        </p>
+        <div class="bb-scroll" tabindex="0" role="region" aria-label="Online-only and cache-then-sync compared with Bsync">
+            <table class="bb-table bb-compare">
+                <thead>
+                    <tr><th>Concern</th><th>Online only</th><th>Cache, then sync</th><th>Bsync</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td>Saving offline</td><td>Fails</td><td>Works, until the app closes</td><td>A local transaction, kept across restarts</td></tr>
+                    <tr><td>An upload that timed out</td><td>Retried by hand, maybe twice</td><td>Sent again, maybe applied twice</td><td>Retry-safe: every operation has an id and a receipt</td></tr>
+                    <tr><td>Two edits of one record</td><td>The last save overwrites</td><td>The last upload overwrites</td><td>Kept as a conflict, or resolved by the policy you choose</td></tr>
+                    <tr><td>Catching up</td><td>Reload everything</td><td>Reload everything, or a timestamp guess</td><td>Pull from a checkpoint, resumable</td></tr>
+                    <tr><td>Several tabs</td><td>Each calls the API</td><td>Each syncs, and they race</td><td>One tab replicates; the others follow</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    @* ============================== Persona CTAs ============================== *@
+
+    <section class="bb-section">
+        <p class="bb-overline">Where to start</p>
+        <h2>Choose your path</h2>
+        <div class="bb-grid">
+            <section class="bb-card">
+                <h3 class="bb-card-title"><span class="bb-dot bb-dot-primary"></span> New to Bsync?</h3>
+                <p class="bb-card-desc">A document type, one registration on each side - about twenty lines per host.</p>
+                <a href="getting-started" class="btn btn-primary">Getting started →</a>
+            </section>
+            <section class="bb-card">
+                <h3 class="bb-card-title"><span class="bb-dot bb-dot-success"></span> Need to see it to believe it?</h3>
+                <p class="bb-card-desc">Take devices offline, make them disagree, and watch what each strategy keeps.</p>
+                <a href="playground" class="btn btn-outline">Open the playground →</a>
+            </section>
+            <section class="bb-card">
+                <h3 class="bb-card-title"><span class="bb-dot bb-dot-warning"></span> Building with an AI agent?</h3>
+                <p class="bb-card-desc">This site is an MCP server: point your agent at <code>/mcp</code> and it reads the library's docs, API and setup guides instead of guessing.</p>
+                <a href="mcp-server" class="btn btn-outline">Try the MCP server →</a>
+            </section>
+        </div>
+    </section>
+
+    @* ============================== FAQ ============================== *@
+
+    <section class="bb-section">
+        <p class="bb-overline">Questions</p>
+        <h2>Frequently asked</h2>
+        <div class="bb-faq">
+            <details>
+                <summary>Where does the data live?</summary>
+                <p>
+                    On the device, in a replica: IndexedDB in the browser, SQLite (plain or SQLCipher-encrypted) on MAUI,
+                    WPF, WinForms and console apps. On the server, in your own database: PostgreSQL or SQL Server through
+                    their optimized authorities, or any relational database through EF Core.
+                </p>
+            </details>
+            <details>
+                <summary>What happens when two devices change the same document?</summary>
+                <p>
+                    By default the conflict is kept, and the application offers a choice (<code>GetConflictsAsync</code>,
+                    <code>ResolveConflictAsync</code>). Or configure a policy per collection: last write wins by the
+                    authors' hybrid logical clocks, client wins, server wins, or a three-way merge of members.
+                </p>
+            </details>
+            <details>
+                <summary>Does it work in every render mode?</summary>
+                <p>
+                    Yes. Components inject <code>IBsyncCollection&lt;T&gt;</code>: a local replica in WebAssembly and
+                    native hosts, a server-connected collection on Blazor Server, in prerendering and static SSR - which is
+                    how the <a href="live">live page</a> is prerendered here.
+                </p>
+            </details>
+            <details>
+                <summary>What about several tabs?</summary>
+                <p>
+                    One tab of a browser profile replicates for all of them, through Web Locks; the others read and write
+                    the same replica locally, follow its changes, and take replication over when they are shown.
+                </p>
+            </details>
+            <details>
+                <summary>Who may read and write what?</summary>
+                <p>
+                    The server decides. The routes resolve every caller's scope (a user, a tenant) and refuse anonymous
+                    callers by default, and a collection can add write authorization, validation, read membership and
+                    sync rules. The demo on this site uses one shared scope, because its data is public.
+                </p>
+            </details>
+            <details>
+                <summary>Can I move from CommunityToolkit.Datasync?</summary>
+                <p>
+                    Yes - the <a href="migrating-from-datasync">migration guide</a> maps controllers, repositories, the
+                    offline context and <code>ITableData</code> to their Bsync counterparts, and says what to do with the
+                    data already on devices.
+                </p>
+            </details>
+        </div>
+    </section>
+
+    @* ============================== Final CTA ============================== *@
+
+    <section class="bb-final-cta">
+        <h2>Let the network come and go</h2>
+        <p class="bb-section-sub">A document type, two registrations and one interface - and nobody's change is lost again.</p>
+        <pre class="bb-code bb-hero-install">dotnet add package Bit.Bsync</pre>
+        <div class="bb-hero-actions">
+            <a href="getting-started" class="btn btn-primary bb-btn-lg">Get started →</a>
+            <a href="live" class="btn btn-secondary bb-btn-lg">See it live</a>
+        </div>
+    </section>
+</div>

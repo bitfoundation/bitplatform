@@ -15,6 +15,12 @@ internal sealed class BitCascadeTracker
     private IBitComponentParams? _cascadedParams;
     private Dictionary<string, object?>? _cascadeOriginals;
 
+    /// <summary>
+    /// Whether the params object is a copy a BitParams merged (<see cref="BitParamsScope.IsCopy"/>), asked once per params
+    /// object rather than on every render under it.
+    /// </summary>
+    public bool IsCascadedCopy { get; private set; }
+
     // The parameters the params object supplies while the markup sets them, so that there is no value of the
     // component's own to record for them yet: the moment the markup lets go of one, the value it leaves behind is.
     private HashSet<string>? _cascadeSetByMarkup;
@@ -53,6 +59,9 @@ internal sealed class BitCascadeTracker
             paramsChanged = true;
 
             _cascadedParams = current;
+            IsCascadedCopy = current is not null && BitParamsScope.IsCopy(current);
+
+            var supplied = current is null ? [] : map.SuppliedBy(current);
 
             if (_cascadeOriginals is { Count: > 0 })
             {
@@ -60,7 +69,7 @@ internal sealed class BitCascadeTracker
 
                 foreach (var name in _cascadeOriginals.Keys)
                 {
-                    if (current is not null && map.Parameters[name].IsSuppliedBy(current)) continue;
+                    if (IsSupplied(supplied, name)) continue;
 
                     (dropped ??= []).Add(name);
                 }
@@ -83,25 +92,23 @@ internal sealed class BitCascadeTracker
 
             if (_cascadeSetByMarkup is { Count: > 0 })
             {
-                _cascadeSetByMarkup.RemoveWhere(name => current is null || map.Parameters[name].IsSuppliedBy(current) is false);
+                RemoveUnsupplied(_cascadeSetByMarkup, supplied);
             }
 
-            if (current is not null)
+            foreach (var parameter in supplied)
             {
-                foreach (var (name, parameter) in map.Parameters)
-                {
-                    if (parameter.IsSuppliedBy(current) is false) continue;
-                    if (_cascadeOriginals?.ContainsKey(name) is true) continue;
-                    if (_cascadeSetByMarkup?.Contains(name) is true) continue;
+                var name = parameter.Name;
 
-                    if (component.IsSetByMarkup(name))
-                    {
-                        (_cascadeSetByMarkup ??= []).Add(name);
-                    }
-                    else
-                    {
-                        (_cascadeOriginals ??= []).Add(name, parameter.GetFromComponent(component));
-                    }
+                if (_cascadeOriginals?.ContainsKey(name) is true) continue;
+                if (_cascadeSetByMarkup?.Contains(name) is true) continue;
+
+                if (component.IsSetByMarkup(name))
+                {
+                    (_cascadeSetByMarkup ??= []).Add(name);
+                }
+                else
+                {
+                    (_cascadeOriginals ??= []).Add(name, parameter.GetFromComponent(component));
                 }
             }
         }
@@ -218,6 +225,16 @@ internal sealed class BitCascadeTracker
         return restored;
     }
 
+    private static bool IsSupplied(BitCascadeMap.BitCascadeParameter[] supplied, string name)
+    {
+        foreach (var parameter in supplied)
+        {
+            if (parameter.Name == name) return true;
+        }
+
+        return false;
+    }
+
     /// <summary>
     /// Moves a supplied parameter the markup has started to set out of the recorded ones, since what the markup
     /// gives it is what it holds of its own now, and records one the markup has stopped setting with the value it
@@ -258,5 +275,12 @@ internal sealed class BitCascadeTracker
                 (_cascadeOriginals ??= []).Add(name, map.Parameters[name].GetFromComponent(component));
             }
         }
+    }
+
+    // Apart from RestoreDropped, which runs on every render of every component under a BitParams: a lambda capturing its
+    // parameters would make the compiler allocate the closure as that method starts, whether this ever runs or not.
+    private static void RemoveUnsupplied(HashSet<string> names, BitCascadeMap.BitCascadeParameter[] supplied)
+    {
+        names.RemoveWhere(name => IsSupplied(supplied, name) is false);
     }
 }

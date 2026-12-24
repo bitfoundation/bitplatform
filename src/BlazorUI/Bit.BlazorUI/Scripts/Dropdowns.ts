@@ -169,6 +169,21 @@
             }
         }
 
+        /**
+         * Resolves once the browser has painted what is on the page now, or after a moment in a tab that paints nothing.
+         * The dropdown draws the items past the first of a long list then, so the callout is seen before they are added.
+         */
+        public static afterPaint() {
+            return new Promise<void>(resolve => {
+                const timer = setTimeout(resolve, 100);
+
+                requestAnimationFrame(() => setTimeout(() => {
+                    clearTimeout(timer);
+                    resolve();
+                }, 0));
+            });
+        }
+
         // Hands the focus back to the field once the callout is closed, but only when the close stranded it: the
         // focus an opening hands to the list arrives in a round trip of its own, so an Escape pressed on the field
         // before it lands is taken by the field, the focus then moves to an option, and the close the press runs

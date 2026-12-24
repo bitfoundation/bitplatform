@@ -84,11 +84,6 @@
             const contacts = new Map<number, { x: number, y: number }>();
             let pinchDistance = 0;
 
-            // The browser's own pan/zoom would otherwise consume the gesture before it reaches us,
-            // which is why a touch drag does nothing on a chart that has not opted out of it.
-            const previousTouchAction = element.style.touchAction;
-            if (opts.pan || opts.drag || opts.wheel) element.style.touchAction = 'none';
-
             function frac(e: { clientX: number, clientY: number }) {
                 const r = element.getBoundingClientRect();
                 return {
@@ -97,11 +92,77 @@
                 };
             }
 
+            // A gesture reaches .NET once a frame, and the next only once the last is answered: every notch and move
+            // until then adds up here, where each used to be a round trip and a rebuild of the whole scene.
+            const acc = { steps: 0, wheelX: 0.5, wheelY: 0.5, scale: 1, pinchX: 0.5, pinchY: 0.5, dx: 0, dy: 0 };
+            let frame = 0;
+            let inFlight = false;
+            let disposed = false;
+
+            function pending() {
+                return acc.steps !== 0 || acc.scale !== 1 || acc.dx !== 0 || acc.dy !== 0;
+            }
+
+            function schedule() {
+                if (frame || inFlight || disposed) return;
+                frame = requestAnimationFrame(flush);
+            }
+
+            async function flush() {
+                frame = 0;
+                inFlight = true;
+                try {
+                    if (acc.steps !== 0) {
+                        const steps = acc.steps;
+                        acc.steps = 0;
+                        await dotnet.invokeMethodAsync('OnWheelZoomSteps', acc.wheelX, acc.wheelY, steps);
+                    }
+                    if (acc.scale !== 1) {
+                        const scale = acc.scale;
+                        acc.scale = 1;
+                        await dotnet.invokeMethodAsync('OnPinchZoom', acc.pinchX, acc.pinchY, scale);
+                    }
+                    if (acc.dx !== 0 || acc.dy !== 0) {
+                        const dx = acc.dx, dy = acc.dy;
+                        acc.dx = acc.dy = 0;
+                        await dotnet.invokeMethodAsync('OnPan', dx, dy);
+                    }
+                } catch {
+                    // The chart is gone (or the circuit with it); what was left is dropped.
+                } finally {
+                    inFlight = false;
+                    if (pending()) schedule();
+                }
+            }
+
+            // The box a drag zooms into, drawn here on the rect the chart renders hidden for it (.bit-cht-drg), in the
+            // coordinates of the chart's view box: no render of the chart per move.
+            function drawBox(x0: number, y0: number, x1: number, y1: number) {
+                const box = element.querySelector<SVGRectElement>('.bit-cht-drg');
+                const svg = element.querySelector<SVGSVGElement>('svg.bit-cht-svg');
+                if (!box || !svg) return;
+                const vb = svg.viewBox.baseVal;
+                const w = vb && vb.width ? vb.width : 0;
+                const h = vb && vb.height ? vb.height : 0;
+                box.setAttribute('x', String(Math.min(x0, x1) * w));
+                box.setAttribute('y', String(Math.min(y0, y1) * h));
+                box.setAttribute('width', String(Math.abs(x1 - x0) * w));
+                box.setAttribute('height', String(Math.abs(y1 - y0) * h));
+                box.setAttribute('visibility', 'visible');
+            }
+
+            function hideBox() {
+                element.querySelector('.bit-cht-drg')?.setAttribute('visibility', 'hidden');
+            }
+
             function onWheel(e: WheelEvent) {
                 if (!opts.wheel) return;
                 e.preventDefault();
                 const f = frac(e);
-                dotnet.invokeMethodAsync('OnWheelZoom', f.x, f.y, e.deltaY);
+                acc.wheelX = f.x;
+                acc.wheelY = f.y;
+                acc.steps += e.deltaY < 0 ? -1 : 1;
+                schedule();
             }
 
             function distance() {
@@ -144,10 +205,10 @@
                         const r = element.getBoundingClientRect();
                         const midX = (points[0].x + points[1].x) / 2;
                         const midY = (points[0].y + points[1].y) / 2;
-                        dotnet.invokeMethodAsync('OnPinchZoom',
-                            r.width ? (midX - r.left) / r.width : 0.5,
-                            r.height ? (midY - r.top) / r.height : 0.5,
-                            next / pinchDistance);
+                        acc.pinchX = r.width ? (midX - r.left) / r.width : 0.5;
+                        acc.pinchY = r.height ? (midY - r.top) / r.height : 0.5;
+                        acc.scale *= next / pinchDistance;
+                        schedule();
                     }
                     pinchDistance = next;
                     return;
@@ -160,14 +221,14 @@
                     const y0 = r.height ? (state.startY - r.top) / r.height : 0;
                     const x1 = r.width ? (e.clientX - r.left) / r.width : 0;
                     const y1 = r.height ? (e.clientY - r.top) / r.height : 0;
-                    dotnet.invokeMethodAsync('OnDragMove', x0, y0, x1, y1);
+                    drawBox(x0, y0, x1, y1);
                     return;
                 }
-                const dx = r.width ? (e.clientX - state.lastX) / r.width : 0;
-                const dy = r.height ? (e.clientY - state.lastY) / r.height : 0;
+                acc.dx += r.width ? (e.clientX - state.lastX) / r.width : 0;
+                acc.dy += r.height ? (e.clientY - state.lastY) / r.height : 0;
                 state.lastX = e.clientX;
                 state.lastY = e.clientY;
-                dotnet.invokeMethodAsync('OnPan', dx, dy);
+                schedule();
             }
 
             function onUp(e: PointerEvent) {
@@ -177,6 +238,7 @@
                 state.panning = false;
                 element.style.cursor = '';
                 if (opts.drag) {
+                    hideBox();
                     const r = element.getBoundingClientRect();
                     const x0 = r.width ? (state.startX - r.left) / r.width : 0;
                     const y0 = r.height ? (state.startY - r.top) / r.height : 0;
@@ -199,13 +261,15 @@
 
             return {
                 dispose() {
+                    disposed = true;
+                    if (frame) cancelAnimationFrame(frame);
+                    hideBox();
                     element.removeEventListener('wheel', onWheel);
                     element.removeEventListener('pointerdown', onDown);
                     element.removeEventListener('pointermove', onMove);
                     window.removeEventListener('pointerup', onUp);
                     window.removeEventListener('pointercancel', onUp);
                     element.removeEventListener('dblclick', onDouble);
-                    element.style.touchAction = previousTouchAction;
                 }
             };
         }

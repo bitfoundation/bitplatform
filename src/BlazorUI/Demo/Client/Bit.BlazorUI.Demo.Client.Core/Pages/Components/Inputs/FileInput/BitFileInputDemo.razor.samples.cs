@@ -432,12 +432,15 @@ private async Task HashTheFirstFile()
     // nothing of the file is ever held whole: the stream is read in chunks and folded into the hash.
     await using var stream = await publicApiFileInput.OpenReadStreamAsync(file);
 
+    // no stream is a file that could not be read, which an empty stream would hash as an empty file.
+    if (stream is null) return;
+
     streamHash = Convert.ToHexString(await SHA256.HashDataAsync(stream));
 }";
 
     private readonly string example17RazorCode = @"
 <BitFileInput Label=""Browse or drop files""
-              AriaLabel=""Select documents to attach""
+              AriaLabel=""Browse or drop files to attach""
               Multiple ShowRemoveButton MaxSize=""1024 * 1024""
               Description=""Up to 1 MB each. Tab to the button, then press Enter or Space."" />";
 
@@ -596,10 +599,10 @@ private readonly BitFileInputParams[] fileInputParams =
 
 <BitFileInput Label=""Styles"" ShowRemoveButton Styles=""@(new()
               {
-                  Label = ""border-color: deeppink; background-color: deeppink; color: white;"",
+                  Label = ""border-color: mediumvioletred; background-color: mediumvioletred; color: white;"",
                   Dragging = ""background-color: lavenderblush;"",
-                  FileName = ""color: deeppink;"",
-                  RemoveButton = ""background-color: deeppink; color: white;""
+                  FileName = ""color: mediumvioletred;"",
+                  RemoveButton = ""background-color: mediumvioletred; color: white;""
               })"" />
 
 <BitFileInput Label=""Classes"" ShowRemoveButton Classes=""@(new()

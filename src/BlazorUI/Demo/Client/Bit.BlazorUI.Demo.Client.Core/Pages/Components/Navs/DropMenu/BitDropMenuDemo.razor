@@ -150,7 +150,8 @@
             <b>Loading</b> swaps the icon for a spinner, closes an open callout and keeps it from opening until the
             content is ready. The button keeps the focus and is announced as busy and unavailable.
             <b>LazyRender</b> keeps the content out of the page until the first opening - worth it for heavy content
-            or a drop menu repeated down a list - and keeps it afterwards, so its state survives a close.
+            or a drop menu repeated down a list - and keeps it afterwards, so its state survives a close. A
+            <b>BitDropMenuParams</b> in a <b>BitParams</b> around the list, or around the whole app, sets it for all.
         </div>
         <br />
         <BitToggle @bind-Value="isLoading" Label="Loading" />
@@ -580,9 +581,9 @@
     <DemoExample Title="External Icons" RazorCode="@example17RazorCode" Id="example17">
         <div>
             <b>Icon</b> and <b>ChevronDownIcon</b> take icons from external libraries like FontAwesome and Bootstrap
-            Icons through <BitLink Href="#bit-icon-info">BitIconInfo</BitLink> (<code>Css</code>, <code>Fa</code>,
+            Icons through <BitLink Underlined Href="#bit-icon-info">BitIconInfo</BitLink> (<code>Css</code>, <code>Fa</code>,
             <code>Bi</code>); a plain string of CSS classes works too. Built-in icons are listed on the
-            <BitLink Href="https://blazorui.bitplatform.dev/iconography" Target="_blank">Iconography</BitLink> page.
+            <BitLink Underlined Href="https://blazorui.bitplatform.dev/iconography" Target="_blank">Iconography</BitLink> page.
         </div>
         <br />
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.1/css/all.min.css" />
@@ -660,7 +661,7 @@
                 </BitDropMenu>
                 <BitDropMenu Text="Styles"
                              Styles="@(new() { Root = "background-color: peachpuff; border-color: peachpuff;",
-                                               Text = "color: tomato; font-weight: bold;",
+                                               Text = "color: #b33a1a; font-weight: bold;",
                                                Callout = "border: 2px solid tomato;",
                                                Opened = "border-color: tomato; background-color: goldenrod;" })">
                     <BitStack Gap="0.25rem" Style="padding:0.5rem">
@@ -682,7 +683,7 @@
         </div>
         <br /><br />
         <div>
-            For what no parameter covers, the drop menu reads the <BitLink Href="#css-variables-section">CSS variables</BitLink>
+            For what no parameter covers, the drop menu reads the <BitLink Underlined Href="#css-variables-section">CSS variables</BitLink>
             listed below. Set on <code>:root</code> they re-skin every drop menu, and on the <b>Style</b> of one drop
             menu they re-skin that one, its callout included. An ancestor element, or a class, reaches the callout
             as well: the open callout is moved to the end of the body, yet it keeps inheriting from the drop menu and

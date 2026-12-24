@@ -127,7 +127,7 @@
 
         <DemoExample Title="Error template" RazorCode="@example6RazorCode" CsharpCode="@example6CsharpCode" Id="example6">
             <div>
-                <b>ErrorTemplate</b> replaces the whole error UI and receives a <BitLink Href="#context">BitErrorBoundaryContext</BitLink>:
+                <b>ErrorTemplate</b> replaces the whole error UI and receives a <BitLink Underlined Href="#context">BitErrorBoundaryContext</BitLink>:
                 the exception plus the <b>Recover</b>, <b>Refresh</b> and <b>GoHome</b> actions. It wins over the inherited
                 <b>ErrorContent</b>.
             </div>
@@ -149,7 +149,7 @@
         <DemoExample Title="Events" RazorCode="@example7RazorCode" CsharpCode="@example7CsharpCode" Id="example7">
             <div>
                 <b>OnError</b> runs before the error UI renders - report the exception there. <b>OnRecover</b> runs on every
-                way out and says which one through <BitLink Href="#recover-reason-enum">BitErrorBoundaryRecoverReason</BitLink>.
+                way out and says which one through <BitLink Underlined Href="#recover-reason-enum">BitErrorBoundaryRecoverReason</BitLink>.
                 The boundary also logs through <b>IErrorBoundaryLogger</b> unless <b>NoLogging</b> is set.
             </div>
             <br />
@@ -269,7 +269,7 @@
         <DemoExample Title="Style & Class" RazorCode="@example13RazorCode" CsharpCode="@example13CsharpCode" CodeFiles="@example13CodeFiles" Id="example13">
             <div>
                 <b>Style</b> and <b>Class</b> land on the root of the error UI; <b>Styles</b> and <b>Classes</b> reach each
-                part by name. The <BitLink Href="#css-variables-section">CSS variables</BitLink> inherit, so one set on
+                part by name. The <BitLink Underlined Href="#css-variables-section">CSS variables</BitLink> inherit, so one set on
                 <code>:root</code> or an ancestor restyles every boundary below it.
             </div>
             <br />

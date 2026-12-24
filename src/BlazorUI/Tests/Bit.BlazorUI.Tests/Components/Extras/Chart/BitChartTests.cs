@@ -1854,6 +1854,30 @@ public class BitChartTests : BunitTestContext
     }
 
     [TestMethod]
+    [DataRow(true, true, false, false, BitChartType.Line, true)]
+    [DataRow(true, false, true, false, BitChartType.Line, true)]
+    [DataRow(true, false, false, true, BitChartType.Line, true)]
+    [DataRow(true, false, false, false, BitChartType.Line, false)]
+    [DataRow(false, true, true, true, BitChartType.Line, false)]
+    [DataRow(true, true, true, false, BitChartType.Pie, false)]
+    public void ThePlotShouldKeepTheBrowsersGesturesOffOnlyWhileItTakesItsOwn(bool enabled, bool wheel, bool pan, bool drag, BitChartType type, bool expected)
+    {
+        var component = RenderChart(type, options: new BitChartOptions
+        {
+            Zoom = new BitChartZoomOptions { Enabled = enabled, Wheel = wheel, Pan = pan, DragZoom = drag }
+        });
+
+        Assert.AreEqual(expected, component.Find(".bit-cht-plot").ClassList.Contains("bit-cht-ges"));
+
+        // A chart that takes no input leaves the page's own pan and zoom alone.
+        component.Render(p => p.Add(c => c.Disabled, true));
+        Assert.IsFalse(component.Find(".bit-cht-plot").ClassList.Contains("bit-cht-ges"));
+
+        component.Render(p => p.Add(c => c.Disabled, false));
+        Assert.AreEqual(expected, component.Find(".bit-cht-plot").ClassList.Contains("bit-cht-ges"));
+    }
+
+    [TestMethod]
     public void TheHintShouldNameTheZoomKeysOnlyWhileZoomIsEnabled()
     {
         var hintOf = (IRenderedComponent<BitChart> c) => c.Find($"#{c.Find("svg").GetAttribute("aria-describedby")!.Split(' ')[0]}").TextContent;

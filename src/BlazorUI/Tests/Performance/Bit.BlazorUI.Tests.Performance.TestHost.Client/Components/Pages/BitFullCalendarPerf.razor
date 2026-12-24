@@ -13,6 +13,7 @@
         <input type="number" @bind="Count" min="1" max="@MaxCount" style="width: 100px;" />
         <button @onclick="() => Render(BitFullCalendarMode.Event)" id="btn-render-month">Render the month view</button>
         <button @onclick="() => Render(BitFullCalendarMode.Timeline)" id="btn-render-timeline">Render the timeline month</button>
+        <button @onclick="() => Render(BitFullCalendarMode.Event, BitFullCalendarView.Week)" id="btn-render-week">Render the week view</button>
         <button @onclick="Next" id="btn-next">Next month</button>
     </div>
     <div id="metrics" style="font-family: monospace;">
@@ -38,7 +39,7 @@
                          Events="_events"
                          Resources="_resources"
                          DefaultDate="Start"
-                         DefaultView="BitFullCalendarView.Month"
+                         DefaultView="_view"
                          DefaultMode="_mode" />
     </div>
 }
@@ -70,6 +71,7 @@
     private readonly List<BitFullCalendarResource> _resources =
         Enumerable.Range(1, ResourceCount).Select(i => new BitFullCalendarResource { Id = $"r{i:D2}", Title = $"Resource {i:D2}" }).ToList();
     private BitFullCalendarMode _mode;
+    private BitFullCalendarView _view = BitFullCalendarView.Month;
     private int _renderedCount;
     private double _renderTimeMs;
     private double _reRenderTimeMs;
@@ -129,12 +131,13 @@
         }).ToList();
     }
 
-    private void Render(BitFullCalendarMode mode)
+    private void Render(BitFullCalendarMode mode, BitFullCalendarView view = BitFullCalendarView.Month)
     {
         if (_events.Count != EventCount) MakeEvents();
 
         _stopwatch.Restart();
         _mode = mode;
+        _view = view;
         _isRendered = true;
         _calendarKey++;
         _renderedCount = EventCount;

@@ -1,5 +1,13 @@
 ﻿@typeparam TItem
 @namespace Bit.BlazorUI
+@{ NoteRendered(); }
+
+@* Rendered by the grid alone, which always hands it its grid, column and item; without them there is no cell to
+   render, so it renders nothing rather than throw. *@
+@if (Grid is null || Column is null || Item is null)
+{
+    return;
+}
 
 @* A single data cell. Each cell owns one stable element with an unconditional @@ref so
    keyboard navigation can move DOM focus via Blazor's FocusAsync without conditional
@@ -13,16 +21,17 @@
 <div @ref="_el" class="@CssClass" role="@(Column.RowHeader ? "rowheader" : Grid.CellRole)" style="@Style" tabindex="@TabIndex" title="@Title"
      aria-colindex="@Grid.AriaColIndex(ColIndex)"
      aria-colspan="@(ColSpan > 1 ? ColSpan : (int?)null)"
+     aria-expanded="@Expanded"
      data-bit-dtg-edit="@(ShowsEditor ? Column.Id : null)"
      data-bit-dtg-edit-version="@(ShowsEditor && Grid.IsCellEditMode ? Grid.EditVersion : (int?)null)"
      data-bit-dtg-typable="@(Grid.OpensEditorByTyping(Column) ? (Column.EffectiveDataType == BitDataGridColumnDataType.Number ? "number" : "text") : null)"
      data-bit-dtg-contextmenu="@(Grid.OnCellContextMenu.HasDelegate ? "true" : null)"
      data-bit-esc="@EscapeClaim"
-     @onclick="HandleClick"
-     @ondblclick="HandleDoubleClick"
-     @oncontextmenu="HandleContextMenu"
-     @onfocusin="HandleFocusIn"
-     @onkeydown="HandleKeyDown">
+     @onclick="ClickCallback"
+     @ondblclick="DoubleClickCallback"
+     @oncontextmenu="ContextMenuCallback"
+     @onfocusin="FocusInCallback"
+     @onkeydown="KeyDownCallback">
     @ChildContent
 </div>
 
@@ -35,26 +44,69 @@
     /// remaining cells of the row to the right columns - the visual <c>grid-column: span</c> alone is
     /// invisible to it.</summary>
     [Parameter] public int ColSpan { get; set; } = 1;
-    [Parameter, EditorRequired] public BitDataGridColumn<TItem> Column { get; set; } = default!;
+    [Parameter] public BitDataGridColumn<TItem>? Column { get; set; }
     [Parameter] public string? CssClass { get; set; }
-    [Parameter, EditorRequired] public BitDataGrid<TItem> Grid { get; set; } = default!;
-    [Parameter, EditorRequired] public TItem Item { get; set; } = default!;
+
+    /// <summary>The detail's state, <c>"true"</c> or <c>"false"</c>, when Enter on this cell toggles the row's detail and
+    /// nothing else in the row can say so (see <c>_BitDataGridRow.CellExpandedState</c>); otherwise null.</summary>
+    [Parameter] public string? Expanded { get; set; }
+    [Parameter] public BitDataGrid<TItem>? Grid { get; set; }
+    [Parameter] public TItem? Item { get; set; }
     [Parameter] public string? Style { get; set; }
 
     /// <summary>Native tooltip text for the cell (its full value when the column opts into tooltips).</summary>
     [Parameter] public string? Title { get; set; }
 
+    // The grid hands the cell all three; the markup above renders nothing while one is missing, and everything below is
+    // read only by the markup past that guard, the handlers it wires up and OnAfterRenderAsync past its own guard.
+    private BitDataGrid<TItem> TheGrid => Grid!;
+    private BitDataGridColumn<TItem> TheColumn => Column!;
+    private TItem TheItem => Item!;
+
     private ElementReference _el;
 
-    private string? TabIndex => Grid.CellNavigationActive ? Grid.CellTabIndex(Item, ColIndex).ToString(System.Globalization.CultureInfo.InvariantCulture) : null;
+    // Each handler is bound only where it has something to do: a grid of rows x columns would otherwise bind five per
+    // cell, each a delegate made on every render and a handler the browser sends every event of to .NET, which then
+    // renders the cell for nothing. Left unbound, the attribute is not written at all (a default EventCallback, never a
+    // null handler, which is still bound). The callbacks are made once per cell.
+    private EventCallback<MouseEventArgs> _click, _doubleClick, _contextMenu;
+    private EventCallback<FocusEventArgs> _focusIn;
+    private EventCallback<KeyboardEventArgs> _keyDown;
+
+    // A click and a right-click only tell the app, through OnCellClick and OnCellContextMenu.
+    private EventCallback<MouseEventArgs> ClickCallback => TheGrid.OnCellClick.HasDelegate
+        ? (_click.HasDelegate ? _click : _click = EventCallback.Factory.Create<MouseEventArgs>(this, HandleClick))
+        : default;
+
+    private EventCallback<MouseEventArgs> ContextMenuCallback => TheGrid.OnCellContextMenu.HasDelegate
+        ? (_contextMenu.HasDelegate ? _contextMenu : _contextMenu = EventCallback.Factory.Create<MouseEventArgs>(this, HandleContextMenu))
+        : default;
+
+    // A double-click tells the app, and opens the cell's editor in the Cell edit mode.
+    private EventCallback<MouseEventArgs> DoubleClickCallback => TheGrid.OnCellDoubleClick.HasDelegate || TheGrid.IsCellEditMode
+        ? (_doubleClick.HasDelegate ? _doubleClick : _doubleClick = EventCallback.Factory.Create<MouseEventArgs>(this, HandleDoubleClick))
+        : default;
+
+    // The focus is followed only to navigate the cells.
+    private EventCallback<FocusEventArgs> FocusInCallback => TheGrid.CellNavigationActive
+        ? (_focusIn.HasDelegate ? _focusIn : _focusIn = EventCallback.Factory.Create<FocusEventArgs>(this, HandleFocusIn))
+        : default;
+
+    // The keys navigate the cells, and Escape cancels an open edit (the same rule HandleKeyDown goes by).
+    private EventCallback<KeyboardEventArgs> KeyDownCallback => TheGrid.CellNavigationActive || CancelsEditOnEscape
+        ? (_keyDown.HasDelegate ? _keyDown : _keyDown = EventCallback.Factory.Create<KeyboardEventArgs>(this, HandleKeyDown))
+        : default;
+
+    private string? TabIndex => TheGrid.CellNavigationActive ? TheGrid.CellTabIndex(TheItem, ColIndex).ToString(System.Globalization.CultureInfo.InvariantCulture) : null;
+
     // In Cell mode only the open cell is editing; its neighbours in the same row keep navigating.
-    private bool Editing => Grid.IsEditingCell(Item, Column);
-    private bool ShowsEditor => Editing && Grid.ColumnEditable(Column);
+    private bool Editing => TheGrid.IsEditingCell(TheItem, TheColumn);
+    private bool ShowsEditor => Editing && TheGrid.ColumnEditable(TheColumn);
 
     // Whether a plain Escape on the cell cancels an edit, the one rule HandleKeyDown and EscapeClaim both go by: with
     // an edit open (Grid.CancelsEditOnEscape), a navigable cell cancels it whether it is this cell's own or another's,
     // and without cell navigation the cells of the row being edited cancel it.
-    private bool CancelsEditOnEscape => Grid.CancelsEditOnEscape && (Grid.CellNavigationActive || Editing);
+    private bool CancelsEditOnEscape => TheGrid.CancelsEditOnEscape && (TheGrid.CellNavigationActive || Editing);
 
     // When HandleKeyDown acts on Escape, written onto the cell for Utils.claimEscape: read off the same state it
     // decides on, so the key is claimed exactly when the press cancels something.
@@ -62,35 +114,37 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (Grid.CellNavigationActive && Grid.ShouldFocusCell(Item, ColIndex))
+        if (Grid is null || Column is null || Item is null) return;
+
+        if (TheGrid.CellNavigationActive && TheGrid.ShouldFocusCell(TheItem, ColIndex))
         {
-            var focusVersion = Grid.FocusVersion;
-            Grid.ClearFocusPending();
+            var focusVersion = TheGrid.FocusVersion;
+            TheGrid.ClearFocusPending();
             try { await _el.FocusAsync(); } catch { /* element may have been removed */ }
-            Grid.SettleFocusMove(focusVersion);
+            TheGrid.SettleFocusMove(focusVersion);
         }
     }
 
     // A click or a right-click on a control in the cell is the control's, not the cell's (see BitDataGrid.ClickOnCellControl).
-    private Task HandleClick(MouseEventArgs e) => Grid.ClickOnCellControl ? Task.CompletedTask : Grid.HandleCellClickAsync(Column, Item, e);
-    private Task HandleDoubleClick(MouseEventArgs e) => Grid.ClickOnCellControl ? Task.CompletedTask : Grid.HandleCellDoubleClickAsync(Column, Item, e);
-    private Task HandleContextMenu(MouseEventArgs e) => Grid.ClickOnCellControl ? Task.CompletedTask : Grid.HandleCellContextMenuAsync(Column, Item, e);
+    private Task HandleClick(MouseEventArgs e) => TheGrid.ClickOnCellControl ? Task.CompletedTask : TheGrid.HandleCellClickAsync(TheColumn, TheItem, e);
+    private Task HandleDoubleClick(MouseEventArgs e) => TheGrid.ClickOnCellControl ? Task.CompletedTask : TheGrid.HandleCellDoubleClickAsync(TheColumn, TheItem, e);
+    private Task HandleContextMenu(MouseEventArgs e) => TheGrid.ClickOnCellControl ? Task.CompletedTask : TheGrid.HandleCellContextMenuAsync(TheColumn, TheItem, e);
 
     private void HandleFocusIn()
     {
-        if (Grid.CellNavigationActive) Grid.SetFocusedCell(Item, ColIndex);
+        if (TheGrid.CellNavigationActive) TheGrid.SetFocusedCell(TheItem, ColIndex);
     }
 
     private async Task HandleKeyDown(KeyboardEventArgs e)
     {
         // A key pressed in a dialog, a panel or a modal of the cell's template is that surface's.
-        if (Grid.KeyInNestedSurface) return;
+        if (TheGrid.KeyInNestedSurface) return;
 
-        if (!Grid.CellNavigationActive)
+        if (!TheGrid.CellNavigationActive)
         {
             // Without cell navigation Escape is still the way out of the row's editors (CancelsEditOnEscape). There
             // is no focused cell to go back to, so the focus goes to the row's Edit button, as it does from Cancel.
-            if (e.IsPlainEscape() && CancelsEditOnEscape) await Grid.CancelEditFromCommandAsync(Item);
+            if (e.IsPlainEscape() && CancelsEditOnEscape) await TheGrid.CancelEditFromCommandAsync(TheItem);
             return;
         }
 
@@ -102,23 +156,23 @@
             // surface the grid sits in, and cancels nothing here.
             if (e.IsPlainEscape())
             {
-                await Grid.CancelEditAsync();
-                Grid.RefocusFocusedCell();
+                await TheGrid.CancelEditAsync();
+                TheGrid.RefocusFocusedCell();
             }
             else if (e.Key == "Enter")
             {
-                await Grid.CommitEditAsync();
-                Grid.RefocusFocusedCell();
+                await TheGrid.CommitEditAsync();
+                TheGrid.RefocusFocusedCell();
             }
-            else if (e.Key == "Tab" && Grid.IsCellEditMode)
+            else if (e.Key == "Tab" && TheGrid.IsCellEditMode)
             {
                 // Spreadsheet-style: Tab commits and opens the next editable cell (Shift+Tab the previous).
                 // A Tab between the controls of one custom editor never gets here (the JS key guard keeps it).
-                await Grid.MoveCellEditAsync(Item, Column, backwards: e.ShiftKey);
+                await TheGrid.MoveCellEditAsync(TheItem, TheColumn, backwards: e.ShiftKey);
             }
             return;
         }
 
-        await Grid.HandleCellKeyDownAsync(Item, ColIndex, e);
+        await TheGrid.HandleCellKeyDownAsync(TheItem, ColIndex, e);
     }
 }

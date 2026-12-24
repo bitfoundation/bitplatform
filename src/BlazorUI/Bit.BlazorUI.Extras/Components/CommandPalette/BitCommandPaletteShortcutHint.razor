@@ -42,7 +42,7 @@
     [Parameter] public bool MacKeys { get; set; }
 
     /// <summary>Shortcut to render. Accepts a <see cref="BitCommandPaletteKeyboardShortcut"/> (strings convert implicitly).</summary>
-    [Parameter, EditorRequired] public BitCommandPaletteKeyboardShortcut? Shortcut { get; set; }
+    [Parameter] public BitCommandPaletteKeyboardShortcut? Shortcut { get; set; }
 
     /// <summary>The strings to use; by default <see cref="BitCommandPaletteOptions.Strings"/>.</summary>
     [Parameter] public BitCommandPaletteStrings? Strings { get; set; }

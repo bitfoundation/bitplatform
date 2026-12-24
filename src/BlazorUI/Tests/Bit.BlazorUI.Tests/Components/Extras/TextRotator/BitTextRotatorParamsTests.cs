@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Bit.BlazorUI.Tests.Components.Extras.TextRotator;
@@ -17,6 +18,12 @@ namespace Bit.BlazorUI.Tests.Components.Extras.TextRotator;
 [TestClass]
 public class BitTextRotatorParamsTests : BunitTestContext
 {
+    [TestInitialize]
+    public void Init()
+    {
+        Services.AddScoped(_ => new BitPageVisibility(new TestJsRuntime()));
+    }
+
     // What belongs to a single rotator rather than to a group of them: its items.
     private static readonly string[] _notCascaded =
     [

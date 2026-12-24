@@ -630,7 +630,7 @@ public class BitMediaQueryTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitMediaQueryShouldRepeatJsSetupForScreenQueryOnRerender()
+    public void BitMediaQueryShouldNotRepeatJsSetupForScreenQueryOnARerenderThatChangesNothing()
     {
         var component = RenderComponent<BitMediaQuery>(parameters =>
         {
@@ -639,11 +639,12 @@ public class BitMediaQueryTests : BunitTestContext
         });
 
         component.Render();
+        component.Render();
 
-        // The effective query of a ScreenQuery is resolved on the JS side from the live theme
-        // breakpoints, so setup is re-invoked on every render (JS reuses the listener when the
-        // resolved expression is unchanged).
-        Assert.AreEqual(2, Setups(Context.JSInterop).Count);
+        // The effective query of a ScreenQuery is resolved on the JS side from the live theme breakpoints, which the
+        // script watches for itself; setup runs again only for what .NET alone knows - another query, element, cascaded
+        // theme or breakpoints - rather than a call per render.
+        Assert.AreEqual(1, Setups(Context.JSInterop).Count);
     }
 
     [TestMethod]
@@ -776,8 +777,8 @@ public class BitMediaQueryTests : BunitTestContext
             parameters.Add(p => p.Id, "second-id");
         });
 
-        // The element is the themed scope the breakpoints are read from, and a ScreenQuery re-invokes
-        // setup on every render, so the scope follows the id without a teardown in between.
+        // The element is the themed scope the breakpoints are read from, so another one sets up again,
+        // and the scope follows the id without a teardown in between.
         var setups = Setups(Context.JSInterop);
         Assert.AreEqual(2, setups.Count);
         Assert.AreEqual("first-id", setups[0].Arguments[ElementIdArg]);
@@ -966,6 +967,53 @@ public class BitMediaQueryTests : BunitTestContext
         Assert.AreEqual(2, breakpoints.Count);
         Assert.AreEqual("700px", breakpoints["md"]);
         Assert.AreEqual("900px", breakpoints["lg"]);
+    }
+
+    // Setup runs again for breakpoints that changed by value - a theme re-valued in place included - and not for a
+    // render that hands the same ones again.
+    [TestMethod]
+    public void BitMediaQueryShouldSetUpAgainOnlyForBreakpointsThatChanged()
+    {
+        var theme = new BitTheme { Layout = { Breakpoints = { Md = "700px" } } };
+
+        var component = RenderComponent<BitMediaQuery>(parameters =>
+        {
+            parameters.AddCascadingValue((BitTheme?)theme);
+            parameters.Add(p => p.ScreenQuery, BitScreenQuery.Md);
+            parameters.AddChildContent("<span>content</span>");
+        });
+
+        component.Render();
+        Assert.HasCount(1, Setups(Context.JSInterop));
+
+        theme.Layout.Breakpoints.Md = "720px";
+        component.Render();
+
+        var setups = Setups(Context.JSInterop);
+        Assert.HasCount(2, setups);
+        Assert.AreEqual("720px", ((Dictionary<string, string>)setups[1].Arguments[BreakpointsArg]!)["md"]);
+    }
+
+    // A custom query is verbatim: no breakpoints are sent with it, and nothing but the query or the element sets it up
+    // again.
+    [TestMethod]
+    public void BitMediaQueryShouldNotSetUpACustomQueryAgainForTheBreakpoints()
+    {
+        var theme = new BitTheme { Layout = { Breakpoints = { Md = "700px" } } };
+
+        var component = RenderComponent<BitMediaQuery>(parameters =>
+        {
+            parameters.AddCascadingValue((BitTheme?)theme);
+            parameters.Add(p => p.Query, "(max-width: 600px)");
+            parameters.AddChildContent("<span>content</span>");
+        });
+
+        theme.Layout.Breakpoints.Md = "720px";
+        component.Render();
+
+        var setups = Setups(Context.JSInterop);
+        Assert.HasCount(1, setups);
+        Assert.IsNull(setups[0].Arguments[BreakpointsArg]);
     }
 
     [TestMethod]
@@ -1191,8 +1239,8 @@ public class BitMediaQueryTests : BunitTestContext
             parameters.Add(p => p.NoWrapper, true);
         });
 
-        // A ScreenQuery re-invokes setup on every render, so the scope the breakpoints are read
-        // from follows the toggle instead of staying at what the first setup was told.
+        // The element is the scope the breakpoints are read from, so another one sets up again: the
+        // scope follows the toggle instead of staying at what the first setup was told.
         var setups = Setups(Context.JSInterop);
         Assert.AreEqual(2, setups.Count);
         Assert.AreEqual("mdq-id", setups[0].Arguments[ElementIdArg]);

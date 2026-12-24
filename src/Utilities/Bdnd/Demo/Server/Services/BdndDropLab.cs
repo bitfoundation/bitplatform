@@ -199,7 +199,7 @@ public static partial class BdndDropLab
 
         if (string.IsNullOrWhiteSpace(rawType))
         {
-            return "draggable.type is required: it is BdndDraggable.Type ([EditorRequired]), the string every drop target matches against its Accept list.";
+            return "draggable.type is required: it is BdndDraggable.Type, the string every drop target matches against its Accept list.";
         }
 
         var typeTooLong = TooLong(rawType, "draggable.type", MaxNameBytes, "item types");

@@ -67,6 +67,17 @@
          aria-labelledby="@(hasLabel ? _LabelId : null)"
          aria-describedby="@(hasDescription ? _DescriptionId : null)"
          aria-busy="@(Loading ? "true" : null)">
+        @{
+            // An input tells .NET about the focus only where something follows it: the Focused class or style, a
+            // callback, or the pull back to the first empty input of a Sequential code.
+            var listensToFocusIn = HasFocusedStyling || OnFocusIn.HasDelegate || (Sequential && IsReadOnly is false);
+            var listensToFocusOut = HasFocusedStyling || OnFocusOut.HasDelegate;
+        }
+        @{
+            var ariaInvalid = GetAriaInvalid();
+            var ariaDisabled = GetInputAriaDisabled(Disabled);
+            var ariaLabels = GetInputAriaLabels();
+        }
         @for (var i = 0; i < _length; i++)
         {
             int index = i;
@@ -97,9 +108,9 @@
                    @bind-value:get="GetInputValue(index)"
                    @bind-value:set="(string? text) => HandleOnInput(new ChangeEventArgs { Value = text }, index)"
                    @bind-value:event="oninput"
-                   @onfocusin="e => HandleOnFocusIn(e, index)"
+                   @onfocusin="@(listensToFocusIn ? EventCallback.Factory.Create<FocusEventArgs>(this, e => HandleOnFocusIn(e, index)) : default)"
                    @onkeydown="e => HandleOnKeyDown(e, index)"
-                   @onfocusout="e => HandleOnFocusOut(e, index)"
+                   @onfocusout="@(listensToFocusOut ? EventCallback.Factory.Create<FocusEventArgs>(this, e => HandleOnFocusOut(e, index)) : default)"
                    type="@inputType"
                    autocorrect="off"
                    spellcheck="false"
@@ -116,11 +127,11 @@
                    style="@GetInputStyles(index)"
                    class="@GetInputClasses(index)"
                    placeholder="@GetPlaceholder(index)"
-                   aria-label="@GetInputAriaLabel(index)"
-                   aria-invalid="@GetAriaInvalid()"
+                   aria-label="@ariaLabels[index]"
+                   aria-invalid="@ariaInvalid"
                    tabindex="@GetTabIndex(index)"
                    disabled="@(Disabled)"
-                   aria-disabled="@GetInputAriaDisabled(Disabled)" />
+                   aria-disabled="@ariaDisabled" />
         }
     </div>
 

@@ -1,14 +1,14 @@
 ﻿@namespace Bit.BlazorUI
 @inherits BitAiComponentBase
 
+@{ JoinFrame(); }
+
 @* The options in force - the cascaded ones, the UiOptions of this chat, or the registered ones - are handed down to
    everything the chat composes, so its parts all read the same strings and settings; and so are the services handed
-   over on the page (the Services of this chat, or the cascaded ones), which its parts read ahead of the registered ones. *@
-<CascadingValue Value="Options" IsFixed="false">
-<CascadingValue Value="CascadedServices" IsFixed="false">
-<CascadingValue Value="_readAloud" IsFixed="false">
-    <div @ref="RootElement"
-         @attributes="HtmlAttributes"
+   over on the page (the Services of this chat, or the cascaded ones), which its parts read ahead of the registered ones.
+   Each is told to the components reading it only when it is another instance (Cascaded, see BitAiCascade). *@
+@Cascaded(@<div @ref="RootElement"
+         @attributes="SplattedHtmlAttributes"
          id="@_RootId"
          style="@StyleBuilder.Value"
          class="@ClassBuilder.Value"
@@ -55,7 +55,8 @@
         <div style="@Styles?.Footer" class="bit-aicht-ftr @Classes?.Footer">
             @* Inside the footer, which it is positioned against, so it sits just above the composer whatever height the
                composer has. *@
-            <BitAiScrollToLatest Visible="@(_pinned is false)"
+            <BitAiScrollToLatest @ref="_scrollToLatest"
+                                 Visible="@(_pinned is false)"
                                  OnClick="ScrollToLatestAsync"
                                  Styles="@Styles?.ScrollToLatest"
                                  Classes="@Classes?.ScrollToLatest" />
@@ -93,7 +94,4 @@
                 }
             </div>
         </div>
-    </div>
-</CascadingValue>
-</CascadingValue>
-</CascadingValue>
+    </div>)

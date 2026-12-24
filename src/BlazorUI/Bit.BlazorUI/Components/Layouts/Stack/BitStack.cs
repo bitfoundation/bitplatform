@@ -892,7 +892,14 @@ public partial class BitStack : BitComponentBase
         // since an inline flex-direction would outrank every media query that is the whole point of the feature.
         if (IsResponsive is false)
         {
-            parts.Add($"flex-direction:{GetDirection(Horizontal)}");
+            // The four of them are constants: a page has more stacks than anything else.
+            parts.Add((Horizontal, Reversed) switch
+            {
+                (false, false) => "flex-direction:column",
+                (true, false) => "flex-direction:row",
+                (false, true) => "flex-direction:column-reverse",
+                (true, true) => "flex-direction:row-reverse"
+            });
         }
 
         if (IsResponsive)
@@ -912,7 +919,9 @@ public partial class BitStack : BitComponentBase
         // The gap of a stack that keeps the same spacing at every width is written straight onto the element. One
         // that changes it hands the same value over as the base of the chain below instead, since an inline gap
         // would outrank every media query that is the whole point of the feature.
-        parts.Add(IsResponsiveGap ? $"--bit-stc-gap:{ResolvedGap}" : $"gap:{ResolvedGap}");
+        parts.Add(IsResponsiveGap ? $"--bit-stc-gap:{ResolvedGap}"
+                : Gap.HasNoValue() && Size.HasValue is false ? $"gap:{DefaultGap}"
+                : $"gap:{ResolvedGap}");
 
         // Only the breakpoints that were asked for are declared, exactly as the direction does it: the stylesheet
         // chains every other one to the breakpoint below it, which is what carries a value upwards.
@@ -1048,7 +1057,7 @@ public partial class BitStack : BitComponentBase
         {
             builder.AddAttribute(1, "role", "list");
         }
-        builder.AddMultipleAttributes(2, RuntimeHelpers.TypeCheck(HtmlAttributes));
+        builder.AddMultipleAttributes(2, RuntimeHelpers.TypeCheck(SplattedHtmlAttributes));
         builder.AddAttribute(3, "id", _RootId);
         // A null value here is not the same as nothing at all: the builder still records the name and drops the
         // attribute of the same name that came out of HtmlAttributes, so an unset parameter is only added when the
@@ -1199,7 +1208,13 @@ public partial class BitStack : BitComponentBase
 
     private string GetDirection(bool horizontal)
     {
-        return $"{(horizontal ? "row" : "column")}{(Reversed ? "-reverse" : string.Empty)}";
+        return (horizontal, Reversed) switch
+        {
+            (false, false) => "column",
+            (true, false) => "row",
+            (false, true) => "column-reverse",
+            (true, true) => "row-reverse"
+        };
     }
 
     private string GetDirectionVar(string breakpoint, bool? horizontal)

@@ -79,8 +79,8 @@ public partial class BitAiToolCallView : BitAiComponentBase
     /// <summary>
     /// The call to render.
     /// </summary>
-    [Parameter, EditorRequired]
-    public BitAiToolCallPart Call { get; set; } = default!;
+    [Parameter]
+    public BitAiToolCallPart? Call { get; set; }
 
     /// <summary>
     /// Custom CSS classes for different parts of the tool call view.
@@ -138,11 +138,14 @@ public partial class BitAiToolCallView : BitAiComponentBase
             }
 
             _subscribed = Call;
-            _subscribed.Changed += OnCallChanged;
+
+            if (_subscribed is not null) _subscribed.Changed += OnCallChanged;
         }
 
-        _custom = Renderers.FindTool(Call.ToolName)
-                           ?.Invoke(new BitAiToolCallContext(Call, Message ?? (_fallbackMessage ??= new(BitAiRole.Assistant)), Session));
+        _custom = Call is null
+            ? null
+            : Renderers.FindTool(Call.ToolName)
+                       ?.Invoke(new BitAiToolCallContext(Call, Message ?? (_fallbackMessage ??= new(BitAiRole.Assistant)), Session));
 
         if (_initialized is false)
         {
@@ -165,7 +168,7 @@ public partial class BitAiToolCallView : BitAiComponentBase
         {
             _focusHeader = false;
 
-            if (_custom is null && Call.Status is not BitAiToolCallStatus.AwaitingApproval)
+            if (_custom is null && Call is not null && Call.Status is not BitAiToolCallStatus.AwaitingApproval)
             {
                 if (_display is BitAiToolCallDisplay.Card)
                 {
@@ -196,7 +199,7 @@ public partial class BitAiToolCallView : BitAiComponentBase
 
     private string _BodyId => $"{_Id}-bdy";
 
-    private string _DisplayName => _Definition?.DisplayName ?? Call.ToolName;
+    private string _DisplayName => _Definition?.DisplayName ?? Call?.ToolName ?? string.Empty;
 
     // The definition of the call, else the one the app gave its tool: in the tools of the session - which a page that
     // registers nothing (a lazy-loaded package) hands its session itself - else the cascaded or the registered ones. A
@@ -207,22 +210,24 @@ public partial class BitAiToolCallView : BitAiComponentBase
     {
         get
         {
-            if (Call.Definition is { } definition) return definition;
+            if (Call is not { } call) return null;
+
+            if (call.Definition is { } definition) return definition;
 
             var tools = Session?.Tools ?? GetAiService<IBitAiToolRegistry>();
 
-            if (ReferenceEquals(_registeredIn, tools) is false || string.Equals(_registeredFor, Call.ToolName, StringComparison.Ordinal) is false)
+            if (ReferenceEquals(_registeredIn, tools) is false || string.Equals(_registeredFor, call.ToolName, StringComparison.Ordinal) is false)
             {
                 _registeredIn = tools;
-                _registeredFor = Call.ToolName;
-                _registeredDefinition = tools?.Find(Call.ToolName)?.Definition;
+                _registeredFor = call.ToolName;
+                _registeredDefinition = tools?.Find(call.ToolName)?.Definition;
             }
 
             return _registeredDefinition;
         }
     }
 
-    private string _Heading => Call.Status switch
+    private string _Heading => Call?.Status switch
     {
         BitAiToolCallStatus.Failed => Strings.ToolFailed(_DisplayName),
         BitAiToolCallStatus.Completed => Strings.CalledTool(_DisplayName),
@@ -286,22 +291,22 @@ public partial class BitAiToolCallView : BitAiComponentBase
     /// Brings the expansion and the root classes up to date with the status the call is in now. Called at the start of
     /// every render, on the renderer's own thread.
     /// </summary>
-    private void SyncState()
+    private void SyncState(BitAiToolCallPart call)
     {
         // A failure or an approval request is not something to leave hidden behind a chevron - but only as the call
         // moves into it, so a reader who collapses the card again is left with it collapsed.
-        if (_lastStatus != Call.Status)
+        if (_lastStatus != call.Status)
         {
-            _lastStatus = Call.Status;
+            _lastStatus = call.Status;
 
-            if (Call.Status is BitAiToolCallStatus.Failed or BitAiToolCallStatus.AwaitingApproval)
+            if (call.Status is BitAiToolCallStatus.Failed or BitAiToolCallStatus.AwaitingApproval)
             {
                 _open = true;
             }
         }
 
         // How the options in force show the call, read on every render since it may follow the call's status.
-        _display = BitAiToolCallDisplays.Resolve(Options, Call);
+        _display = BitAiToolCallDisplays.Resolve(Options, call);
 
         // A declined call is outlined as a failed one (the call did not happen, and the reader may want to know why);
         // a cancelled one, stopped by the user, goes back to the outline at rest. A status line has no outline at all.
@@ -309,7 +314,7 @@ public partial class BitAiToolCallView : BitAiComponentBase
             ? "bit-aitcv-cst"
             : _display is BitAiToolCallDisplay.Status
             ? "bit-aitcv-lin"
-            : string.Join(' ', Call.Status switch
+            : string.Join(' ', call.Status switch
             {
                 BitAiToolCallStatus.Running or BitAiToolCallStatus.Streaming => "bit-aitcv-run",
                 BitAiToolCallStatus.Failed or BitAiToolCallStatus.Rejected => "bit-aitcv-fld",

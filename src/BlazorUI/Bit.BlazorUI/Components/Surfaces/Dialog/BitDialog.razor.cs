@@ -856,42 +856,82 @@ public partial class BitDialog : BitComponentBase
         // has already stood down everything the steps below would otherwise go on to register.
         bool Overtaken() => _lifecycle != generation;
 
-        // Remembered before anything moves the focus, so the element the Dialog hands it back to is the
-        // one that was carrying it when the Dialog appeared - the button that opened it, as a rule.
-        if (RestoreFocus)
+        // The steps are taken in one call (Utils.openSurface), where each was a round trip of its own. Each is decided
+        // as its helper decides it (SaveFocus, SetupEscape, ToggleScroll, SetupFocusTrap, FocusAutoTarget) and recorded
+        // as taken before the call, so a closing that comes while it is on its way takes back exactly what it does. The
+        // focus is remembered before anything moves it, so the element the Dialog hands it back to is the one that was
+        // carrying it when the Dialog appeared - the button that opened it, as a rule.
+        var storeFocus = RestoreFocus;
+        if (storeFocus) _focusSaved = true;
+
+        var setupEscape = _escapeRegistered is false;
+        if (setupEscape)
         {
-            _focusSaved = true;
-            await SaveFocus();
-            if (Overtaken()) return;
+            _escapeRegistered = true;
+            _escapeId = _Id;
         }
+
+        // The lock decision is snapshot at open time; close reuses it instead of re-reading AutoToggleScroll, which may
+        // have changed while the Dialog was up. The Dialog has always let the scroller shift by the width of the scrollbar
+        // it takes away, so the room is not given back as padding. Reset first: a Dialog that no longer toggles the
+        // scroll would otherwise keep a stale top-offset from a previous open.
+        _offsetTop = 0;
+        _scrollLocked = AutoToggleScroll;
+        var element = ScrollerElementTarget;
+        object? overflowScroller = element.HasValue ? element.Value : (ScrollerSelector ?? "body");
+
+        // Only the absolutely positioned Dialog reads the top-offset the toggled scroll may have just measured, so it is
+        // re-rendered for the style to land before the focus is trapped and placed: those are calls of their own after
+        // that render, as they were. Any other Dialog takes them in the same call - the focus there only where the JS
+        // side decides it (FocusAutoTarget): a button of the Dialog's own is focused from .NET, after the call.
+        var absolute = AbsolutePosition;
+        var trapFocus = absolute is false && ShouldTrapFocus && _focusTrapped is false;
+        if (trapFocus) _focusTrapped = true;
+
+        BitDialogButton? cascaded = null;
+        ElementReference? ownTarget = null;
+        if (AutoFocus && absolute is false)
+        {
+            cascaded = CascadingParameters?.AutoFocusButton;
+            ownTarget = GetFocusableButton(OwnAutoFocusButton(cascaded));
+        }
+        var focusFirst = AutoFocus && absolute is false && ownTarget.HasValue is false;
 
         await SyncDragHandlers();
         if (Overtaken()) return;
 
-        await SetupEscape();
-        if (Overtaken()) return;
-
-        // Reset before ToggleScroll: when AutoToggleScroll is false it returns early without
-        // recalculating, which would otherwise leave a stale top-offset from a previous open.
-        _offsetTop = 0;
-
-        await ToggleScroll(true);
-        if (Overtaken()) return;
-
-        if (AbsolutePosition)
+        try
         {
-            // Only the absolutely positioned Dialog reads the top-offset ToggleScroll may have just
-            // measured, so only it has to be re-rendered for the style to land.
+            _offsetTop = await _js.BitUtilsOpenSurface(_ContainerId, setupEscape ? _escapeId : null, setupEscape ? _dotnetObj : null, true, storeFocus,
+                                                       null, trapFocus ? _Id : null, false, null, null, null, _scrollLocked, overflowScroller,
+                                                       focusFirst, focusFirst ? AutoFocusSelector : null,
+                                                       focusFirst ? GetFocusableButton(cascaded) : null);
+        }
+        catch (JSDisconnectedException) { } // we can ignore this exception here
+        if (Overtaken()) return;
+
+        if (absolute)
+        {
             StyleBuilder.Reset();
             StateHasChanged();
+
+            await SetupFocusTrap();
+            if (Overtaken()) return;
+
+            if (AutoFocus)
+            {
+                await FocusAutoTarget();
+                if (Overtaken()) return;
+            }
         }
-
-        await SetupFocusTrap();
-        if (Overtaken()) return;
-
-        if (AutoFocus)
+        else if (ownTarget.HasValue)
         {
-            await FocusAutoTarget();
+            try
+            {
+                await ownTarget.Value.FocusAsync();
+            }
+            catch (JSDisconnectedException) { } // we can ignore this exception here
+            catch (JSException) { } // the element is no longer in the document, failing to focus it is not fatal
             if (Overtaken()) return;
         }
 
@@ -911,19 +951,39 @@ public partial class BitDialog : BitComponentBase
         _dismissPrevented = 0;
         _dismissPreventedGeneration++;
 
-        await DisposeFocusTrap();
-        if (Overtaken()) return;
+        // What the opening took is taken back in one call (Utils.closeSurface), each step decided as its helper decides
+        // it (DisposeFocusTrap, DisposeEscape, ToggleScroll, RestoreSavedFocus) and given up before the call goes out. An
+        // opening that starts while it is on its way sends its own call after this one, so the script stands down
+        // everything first and the opening then sets it all up again, rather than the two interleaving. The hold the
+        // toggled scroll took is registered under the key, against the scroller it was taken on, so releasing the key
+        // hands back that scroller even if ScrollerElement/ScrollerSelector changed since the Dialog was opened.
+        var disposeTrap = _focusTrapped;
+        _focusTrapped = false;
 
-        await DisposeEscape();
-        if (Overtaken()) return;
+        string? escapeId = null;
+        if (_escapeRegistered)
+        {
+            _escapeRegistered = false;
+            escapeId = _escapeId ?? _Id;
+        }
+
+        var giveOverflowBack = _scrollLocked;
+        _scrollLocked = false;
+
+        var restoreFocus = _focusSaved;
+        _focusSaved = false;
+
+        if (disposeTrap || escapeId is not null || giveOverflowBack || restoreFocus)
+        {
+            try
+            {
+                await _js.BitUtilsCloseSurface(_ContainerId, escapeId, true, disposeTrap, false, false, giveOverflowBack, restoreFocus, null);
+            }
+            catch (JSDisconnectedException) { } // we can ignore this exception here
+            if (Overtaken()) return;
+        }
 
         await RemoveDragHandlers();
-        if (Overtaken()) return;
-
-        await ToggleScroll(false);
-        if (Overtaken()) return;
-
-        await RestoreSavedFocus();
     }
 
     // Brings what is registered on the JS side into line with what the Dialog is currently asking for. The
@@ -1011,9 +1071,8 @@ public partial class BitDialog : BitComponentBase
         // off the cascade rather than off the parameter, so it is still there to fall back on under a Dialog
         // that has set its own.
         var cascaded = CascadingParameters?.AutoFocusButton;
-        var own = HasNotBeenSet(nameof(AutoFocusButton)) && AutoFocusButton == cascaded ? null : AutoFocusButton;
 
-        var target = GetFocusableButton(own);
+        var target = GetFocusableButton(OwnAutoFocusButton(cascaded));
 
         try
         {
@@ -1029,6 +1088,12 @@ public partial class BitDialog : BitComponentBase
         catch (JSDisconnectedException) { } // we can ignore this exception here
         catch (JSException) { } // the element is no longer in the document, failing to focus it is not fatal
     }
+
+    // The button the Dialog itself names to take the focus: the cascade writes the button it supplies onto every Dialog
+    // that has not set one in its markup, so a value not set there that is the very one the cascade supplies is the
+    // cascade's, not the Dialog's own.
+    private BitDialogButton? OwnAutoFocusButton(BitDialogButton? cascaded)
+        => HasNotBeenSet(nameof(AutoFocusButton)) && AutoFocusButton == cascaded ? null : AutoFocusButton;
 
     // The element of the named button where the focus can land on it. A disabled button is not such a place -
     // the browser refuses it and leaves the focus where it was, which for a Dialog that has just opened is the
@@ -1388,7 +1453,7 @@ public partial class BitDialog : BitComponentBase
 
     private string GetRole() => (Alert ?? (Blocking && Modeless is false)) ? "alertdialog" : "dialog";
 
-    private string GetAriaModal() => (Modeless is false).ToString().ToLowerInvariant();
+    private string GetAriaModal() => Modeless ? "false" : "true";
 
     private string? GetLabelledBy()
     {

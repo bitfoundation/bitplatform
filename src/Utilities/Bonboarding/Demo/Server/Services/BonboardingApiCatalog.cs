@@ -243,7 +243,10 @@ public static class BonboardingApiCatalog
                 Kind = isParameter ? "Parameter" : "Property",
                 Type = FriendlyName(property.PropertyType),
                 Default = DefaultValueOf(property, instance, twin),
-                Required = property.IsDefined(typeof(EditorRequiredAttribute), inherit: true),
+                // A component parameter is never required (a component works with any of them left out), so only a C#
+                // required member of a model is reported as one.
+                Required = isParameter is false
+                    && property.IsDefined(typeof(System.Runtime.CompilerServices.RequiredMemberAttribute), inherit: true),
                 Summary = BonboardingXmlDocs.GetSummary(DocumentationId(property)),
                 Remarks = BonboardingXmlDocs.GetRemarks(DocumentationId(property))
             };

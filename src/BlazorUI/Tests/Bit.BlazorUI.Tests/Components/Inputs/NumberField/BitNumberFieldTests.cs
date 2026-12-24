@@ -2556,7 +2556,7 @@ public class BitNumberFieldTests : BunitTestContext
         });
 
         var input = component.Find("input");
-        input.Focus();
+        input.FocusIn();
         input.Wheel(new WheelEventArgs { DeltaY = deltaY, ShiftKey = true });
 
         Assert.AreEqual(expectedValue, component.Instance.Value);
@@ -2573,21 +2573,20 @@ public class BitNumberFieldTests : BunitTestContext
         var input = component.Find("input");
 
         // No Shift key: the page is being scrolled, not the value spun.
-        input.Focus();
+        input.FocusIn();
         input.Wheel(new WheelEventArgs { DeltaY = -1, ShiftKey = false });
         Assert.AreEqual(1, component.Instance.Value);
 
-        // Shift, but the field is merely hovered rather than focused. Only focusout clears the focus
-        // state the wheel handler looks at, so blurring alone would leave the field still "focused".
-        input.Blur();
+        // Shift, but the field is merely hovered rather than focused. A field that is not focused does not listen to the wheel at all, so scrolling a page over it sends
+        // nothing to .NET.
         await component.InvokeAsync(() => input.TriggerEventAsync("onfocusout", new FocusEventArgs()));
-        input.Wheel(new WheelEventArgs { DeltaY = -1, ShiftKey = true });
+        Assert.ThrowsExactly<MissingEventHandlerException>(() => component.Find("input").Wheel(new WheelEventArgs { DeltaY = -1, ShiftKey = true }));
         Assert.AreEqual(1, component.Instance.Value);
 
         component.Render(parameters => parameters.Add(p => p.NoMouseWheel, true));
         input = component.Find("input");
-        input.Focus();
-        input.Wheel(new WheelEventArgs { DeltaY = -1, ShiftKey = true });
+        input.FocusIn();
+        Assert.ThrowsExactly<MissingEventHandlerException>(() => component.Find("input").Wheel(new WheelEventArgs { DeltaY = -1, ShiftKey = true }));
         Assert.AreEqual(1, component.Instance.Value);
     }
 
@@ -2644,7 +2643,7 @@ public class BitNumberFieldTests : BunitTestContext
         });
 
         var input = component.Find("input");
-        input.Focus();
+        input.FocusIn();
 
         input.Wheel(new WheelEventArgs { DeltaY = -1, ShiftKey = true });
         input.Wheel(new WheelEventArgs { DeltaY = 1, ShiftKey = true });
@@ -3590,7 +3589,7 @@ public class BitNumberFieldTests : BunitTestContext
         });
 
         var input = component.Find("input");
-        input.Focus();
+        input.FocusIn();
 
         // Holding Shift turns a vertical scroll into a horizontal one on macOS (and on a mouse with a
         // tilt wheel), so the gesture arrives on deltaX there and has to spin the value just the same.
@@ -3730,7 +3729,7 @@ public class BitNumberFieldTests : BunitTestContext
             parameters.Add(p => p.DebounceTime, 3000);
         });
 
-        component.Find("input").Focus();
+        component.Find("input").FocusIn();
         component.Find("input").Input(new ChangeEventArgs { Value = "12" });
 
         component.Render();
@@ -3771,7 +3770,7 @@ public class BitNumberFieldTests : BunitTestContext
             parameters.Add(p => p.DefaultValue, 5);
         });
 
-        component.Find("input").Focus();
+        component.Find("input").FocusIn();
         component.Find("input").Input(new ChangeEventArgs { Value = "12" });
         component.Find("input").FocusOut();
 
@@ -3836,7 +3835,7 @@ public class BitNumberFieldTests : BunitTestContext
         });
 
         var input = component.Find("input");
-        input.Focus();
+        input.FocusIn();
 
         // The keystroke and the step are made in one turn of the renderer's dispatcher, which is where the debounce
         // resumes, so the step always lands while the typed text is still waiting it out. Made one after the other
@@ -3871,7 +3870,7 @@ public class BitNumberFieldTests : BunitTestContext
         });
 
         var input = component.Find("input");
-        input.Focus();
+        input.FocusIn();
         input.KeyDown(new KeyboardEventArgs { Key = "ArrowUp" });
 
         Assert.AreEqual(6, component.Instance.Value);
@@ -3898,7 +3897,7 @@ public class BitNumberFieldTests : BunitTestContext
             parameters.Add(p => p.DefaultValue, 3);
         });
 
-        component.Find("input").Focus();
+        component.Find("input").FocusIn();
 
         var arrowUp = component.Find("input").KeyDownAsync(new KeyboardEventArgs { Key = "ArrowUp" });
         var home = component.Find("input").KeyDownAsync(new KeyboardEventArgs { Key = "Home" });
@@ -4454,7 +4453,8 @@ public class BitNumberFieldTests : BunitTestContext
 
         var input = component.Find("input");
         input.Change("9");
-        input.Wheel(new WheelEventArgs { DeltaY = -1, ShiftKey = true });
+        // A disabled field does not listen to the wheel.
+        Assert.ThrowsExactly<MissingEventHandlerException>(() => component.Find("input").Wheel(new WheelEventArgs { DeltaY = -1, ShiftKey = true }));
 
         Assert.AreEqual(5, component.Instance.Value);
         Assert.AreEqual(0, changes);

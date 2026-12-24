@@ -35,7 +35,7 @@ public class BitTimelineE2ETests : E2ETestBase
         ("PrimaryForeground", "pfg", "ipfg", "--bit-clr-fg-pri", "--bit-clr-bg-pri"),
         ("SecondaryForeground", "sfg", "isfg", "--bit-clr-fg-sec", "--bit-clr-bg-pri"),
         ("TertiaryForeground", "tfg", "itfg", "--bit-clr-fg-ter", "--bit-clr-bg-pri"),
-        ("PrimaryBorder", "pbr", "ipbr", "--bit-clr-brd-pri", "--bit-clr-fg-pri"),
+        ("PrimaryBorder", "pbr", "ipbr", "--bit-clr-brd-pri", "--bit-clr-bg-pri"),
         ("SecondaryBorder", "sbr", "isbr", "--bit-clr-brd-sec", "--bit-clr-fg-pri"),
         ("TertiaryBorder", "tbr", "itbr", "--bit-clr-brd-ter", "--bit-clr-fg-pri"),
     ];

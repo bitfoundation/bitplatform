@@ -45,5 +45,5 @@
     [Parameter] public string DescriptionHeader { get; set; } = "Description";
 
     /// <summary>The documented members.</summary>
-    [Parameter, EditorRequired] public IReadOnlyList<Row> Rows { get; set; } = [];
+    [Parameter] public IReadOnlyList<Row> Rows { get; set; } = [];
 }

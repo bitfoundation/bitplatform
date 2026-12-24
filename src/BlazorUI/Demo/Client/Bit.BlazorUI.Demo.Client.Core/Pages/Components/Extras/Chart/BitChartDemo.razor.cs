@@ -364,7 +364,7 @@ public partial class BitChartDemo
         {
             Name = "Refresh",
             Type = "void Refresh()",
-            Description = "Rebuilds and redraws the chart from its current data and options. Blazor only re-renders on a parameter change it can see, so mutating the same BitChartData in place - appending to a live series, editing a value - needs this call. The counterpart of Chart.js's chart.update()."
+            Description = "Rebuilds and redraws the chart from its current data and options. The chart builds its scene again when a render of the page hands it another object, list or count to draw from, so a value, a color or an option changed in place, with every list and count kept, needs this call; a point appended to a live series changes a count and shows with the page's next render. The counterpart of Chart.js's chart.update()."
         },
         new()
         {

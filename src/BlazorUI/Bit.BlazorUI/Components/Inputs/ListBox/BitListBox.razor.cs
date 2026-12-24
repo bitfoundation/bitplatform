@@ -57,6 +57,7 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
     private ElementReference _listRef;
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
+    [Inject] private IServiceProvider _serviceProvider { get; set; } = default!;
 
 
 
@@ -176,7 +177,7 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
     /// </summary>
     public override ValueTask FocusAsync(bool preventScroll)
     {
-        var index = TabStopIndex;
+        var index = GetTabStopIndex(GetSelectedValues());
 
         return FocusItemAsync(index, preventScroll);
     }
@@ -207,12 +208,12 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
 
     protected override void OnInitialized()
     {
-        // A list box of options that never reach it is refused before it renders an empty list.
+        // Options that never reach the list box leave it with none, which it renders as the empty list it is rather
+        // than throw (a component never throws). The developer is told which options to use.
         if (_optionValueTypeMismatch is not null)
         {
-            throw new InvalidOperationException(_optionValueTypeMismatch);
+            BitDiagnostics.ReportMisuse(_serviceProvider, GetType(), _optionValueTypeMismatch);
         }
-
 
         base.OnInitialized();
 
@@ -262,7 +263,7 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
         {
             _focusActiveAfterRender = false;
 
-            var index = TabStopIndex;
+            var index = GetTabStopIndex(GetSelectedValues());
             await FocusItemAsync(index, false);
         }
 
@@ -287,7 +288,8 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
 
     internal void RegisterOption(BitListBoxOption<TValue> option)
     {
-        SetItems([.. _items, (option as TItem)!]);
+        // Appended in place: a copy per option would make a list of them cost the square of its length to register.
+        _items.Add((option as TItem)!);
         _optionsOrderDirty = true;
 
         StateHasChanged();
@@ -320,14 +322,19 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
     {
         if (orderedOptionIds.Length == 0) return;
 
+        Dictionary<string, TItem> options = new(_items.Count);
+
+        foreach (var item in _items)
+        {
+            if (item is BitListBoxOption<TValue> option) options.TryAdd(option._OptionId, item);
+        }
+
         List<TItem> ordered = new(_items.Count);
 
         foreach (var optionId in orderedOptionIds)
         {
-            var item = _items.FirstOrDefault(i => (i as BitListBoxOption<TValue>)?._OptionId == optionId);
-            if (item is null || ordered.Contains(item)) continue;
-
-            ordered.Add(item);
+            // Taken out as it is placed, so an id read twice places its option once.
+            if (options.Remove(optionId, out var item)) ordered.Add(item);
         }
 
         ordered.AddRange(_items.Except(ordered));
@@ -358,8 +365,14 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
         if (_activeIndex >= _items.Count) _activeIndex = -1;
     }
 
+    // The component never reads its value off a string, so a string handed to it is turned down as one that does not
+    // parse - with the message saying what to bind to - rather than with an exception: a component never throws.
     protected override bool TryParseValueFromString(string? value, [MaybeNullWhen(false)] out TValue result, [NotNullWhen(false)] out string? parsingErrorMessage)
-        => throw new NotSupportedException($"This component does not parse string inputs. Bind to the '{nameof(CurrentValue)}' property, not '{nameof(CurrentValueAsString)}'.");
+    {
+        result = default;
+        parsingErrorMessage = $"This component does not parse string inputs. Bind to the '{nameof(CurrentValue)}' property, not '{nameof(CurrentValueAsString)}'.";
+        return false;
+    }
 
     protected override void CreateFieldIdentifier()
     {
@@ -387,27 +400,25 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
 
     // The one item of the list in the tab order: the one the keyboard is on, else the first selected one, else the
     // first that can be selected.
-    private int TabStopIndex
+    private int GetTabStopIndex(HashSet<TValue?>? selectedValues)
     {
-        get
-        {
-            if (_activeIndex >= 0 && _activeIndex < _items.Count && GetIsDisabled(_items[_activeIndex]) is false) return _activeIndex;
+        if (_activeIndex >= 0 && _activeIndex < _items.Count && GetIsDisabled(_items[_activeIndex]) is false) return _activeIndex;
 
-            var selected = _items.FindIndex(i => GetIsDisabled(i) is false && IsSelected(i));
-            if (selected >= 0) return selected;
+        var selected = _items.FindIndex(i => GetIsDisabled(i) is false && IsSelected(i, selectedValues));
+        if (selected >= 0) return selected;
 
-            return _items.FindIndex(i => GetIsDisabled(i) is false);
-        }
+        return _items.FindIndex(i => GetIsDisabled(i) is false);
     }
 
-    private bool IsSelected(TItem item)
+    // The values of a multi select list, read into a set once for all the items that are asked about: a scan of them per
+    // item is the product of the two. It is read again every time, since the page may change its collection in place.
+    private HashSet<TValue?>? GetSelectedValues() => MultiSelect && Values is not null ? [.. Values] : null;
+
+    private bool IsSelected(TItem item, HashSet<TValue?>? selectedValues)
     {
         var value = GetValue(item);
 
-        if (MultiSelect)
-        {
-            return Values?.Any(v => EqualityComparer<TValue>.Default.Equals(v, value)) ?? false;
-        }
+        if (MultiSelect) return selectedValues?.Contains(value) ?? false;
 
         return _hasValue && EqualityComparer<TValue>.Default.Equals(Value, value);
     }
@@ -471,7 +482,7 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
     {
         if (Disabled || _items.Count == 0) return;
 
-        var current = TabStopIndex;
+        var current = GetTabStopIndex(GetSelectedValues());
 
         if (e.Key is " " or "Enter")
         {
@@ -538,34 +549,22 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
 
     private string GetItemClass(TItem item, bool selected, bool disabled)
     {
-        var classes = new List<string> { "bit-lbx-itm" };
-
-        if (selected)
-        {
-            classes.Add("bit-lbx-sel");
-            classes.AddIfHasValue(Classes?.SelectedItem);
-        }
-
-        if (disabled) classes.Add("bit-lbx-ids");
-
-        classes.AddIfHasValue(Classes?.Item);
-        classes.AddIfHasValue(GetClass(item));
-
-        return string.Join(" ", classes);
+        return BitStringJoin.Join(' ', "bit-lbx-itm",
+                                       selected ? "bit-lbx-sel" : null,
+                                       selected ? Classes?.SelectedItem : null,
+                                       disabled ? "bit-lbx-ids" : null,
+                                       Classes?.Item,
+                                       GetClass(item))!;
     }
 
     private string? GetItemStyle(TItem item, bool selected)
     {
-        var style = string.Join(";", new[] { Styles?.Item, selected ? Styles?.SelectedItem : null, GetStyle(item) }.Where(s => s.HasValue()));
-
-        return style.HasValue() ? style : null;
+        return BitStringJoin.Join(';', Styles?.Item, selected ? Styles?.SelectedItem : null, GetStyle(item));
     }
 
     private string? GetListStyle()
     {
-        var style = string.Join(";", new[] { MaxHeight.HasValue() ? $"max-height:{MaxHeight}" : null, Styles?.List }.Where(s => s.HasValue()));
-
-        return style.HasValue() ? style : null;
+        return BitStringJoin.Join(';', MaxHeight.HasValue() ? $"max-height:{MaxHeight}" : null, Styles?.List);
     }
 
     private ValueTask FocusItemAsync(int index, bool preventScroll)
@@ -598,7 +597,7 @@ public partial class BitListBox<[DynamicallyAccessedMembers(DynamicallyAccessedM
 
         return selector.Selector is not null
             ? selector.Selector(item)
-            : item.GetValueFromProperty<T>(selector.Name);
+            : selector.GetValue(item);
     }
 
     private string? GetAriaLabel(TItem item) => Read(item, i => i.AriaLabel, o => o.AriaLabel, NameSelectors?.AriaLabel);

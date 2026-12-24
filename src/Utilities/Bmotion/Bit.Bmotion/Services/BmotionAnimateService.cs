@@ -206,7 +206,7 @@ public sealed class BmotionAnimateService
     }
 
     /// <summary>
-    /// Animates a raw number from <paramref name="from"/> to <paramref name="to"/>, invoking
+    /// Animates a raw number between two values, <paramref name="from"/> and <paramref name="to"/>, invoking
     /// <paramref name="onUpdate"/> with every interpolated value - motion.dev's
     /// <c>animate(0, 100, { onUpdate })</c>. Useful for counters, canvas drawing, or any
     /// consumer outside the DOM. Without a frame loop (Blazor Server) it settles instantly.

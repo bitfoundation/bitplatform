@@ -260,7 +260,7 @@ private readonly BitLoadingParams[] loadingParams =
     }
 
     .custom-label {
-        color: seagreen;
+        color: #27764a;
         font-weight: bold;
     }
 </style>
@@ -274,7 +274,7 @@ private readonly BitLoadingParams[] loadingParams =
                 Styles=""@(new() { Root = ""padding:0.5rem"",
                                   Container = ""outline:1px dashed gray"",
                                   Child = ""border-radius:0"",
-                                  Label = ""color:tomato;font-weight:bold"" })"" />
+                                  Label = ""color:#ce1f00;font-weight:bold"" })"" />
 
 <BitGridLoading Label=""Classes""
                 Classes=""@(new() { Root = ""custom-root"",

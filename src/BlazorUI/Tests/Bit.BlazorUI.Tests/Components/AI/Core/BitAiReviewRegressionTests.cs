@@ -116,7 +116,9 @@ public class BitAiReviewRegressionTests
     {
         var deltas = 0;
         var sawCompletedLast = false;
-        await foreach (var evt in Burst().Paced(new BitAiTextPacingOptions { Interval = TimeSpan.FromMilliseconds(1) }))
+        // Ten milliseconds a tick: a chunk covers the time since the last one, so the deltas this counts stay several on a
+        // machine whose timer wakes the pacer late.
+        await foreach (var evt in Burst().Paced(new BitAiTextPacingOptions { Interval = TimeSpan.FromMilliseconds(10) }))
         {
             if (evt is BitAiTextDeltaEvent) deltas++;
             sawCompletedLast = evt is BitAiMessageCompletedEvent;

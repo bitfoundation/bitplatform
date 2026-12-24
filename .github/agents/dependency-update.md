@@ -63,7 +63,7 @@ for the oldest supported SDK:
 | `Microsoft.CodeAnalysis.Analyzers` | 3.3.4 | `Bit.BlazorUI.Analyzers` (the lowest `Microsoft.CodeAnalysis.CSharp` 4.8.0 accepts) |
 | `Microsoft.CodeAnalysis.CSharp.Workspaces` | 4.3.1 | `Bit.BlazorUI.SourceGenerators`, `Bit.SourceGenerators` |
 | `Microsoft.CodeAnalysis.Workspaces.Common` | 4.3.1 | `Bit.CodeAnalyzers` |
-| `Microsoft.CodeAnalysis.CSharp` | 4.8.0 | `Bit.Brouter.Generators`, `Bit.Blex.Generators`, `Bit.BlazeDb.Generators` + their test projects, and `Bit.Blex.Demo.Server` and `Bit.BlazeDb.Demo.Server` (run their generators for their MCP servers) (must match) |
+| `Microsoft.CodeAnalysis.CSharp` | 4.8.0 | `Bit.Brouter.Generators`, `Bit.Blex.Generators`, `Bit.BlazeDb.Generators`, `Bit.Bsync.Generators` + their test projects, and `Bit.Blex.Demo.Server` and `Bit.BlazeDb.Demo.Server` (run their generators for their MCP servers) (must match) |
 | `Microsoft.CodeAnalysis.CSharp` | 4.8.0 | `Bit.BlazorUI.Analyzers` (the breaking-change analyzer the Bit.BlazorUI package ships into an app's build) |
 | `Microsoft.CodeAnalysis.CSharp` | 4.14.0 | `Bit.CodeAnalyzers` |
 | `Microsoft.Build.Utilities.Core` | 17.7.2 | `Bit.Butil.Build`, `Bit.BlazorUI.Build` |
@@ -89,7 +89,7 @@ floor, so once a new major ships, a range that starts at its preview or release 
 prerelease bound also makes nuget.org list the package as SemVer 2.0.0, which older clients' searches leave out. An
 EF Core range is the exception, see the EF Core rule below.
 
-**`Bit.*` self-references track the in-development version**, currently `11.2.0-pre-01`. Never read
+**`Bit.*` self-references track the in-development version**, currently `11.2.0`. Never read
 these off nuget.org — the published `latest` is behind the working tree by design, and unrelated
 higher-numbered lines exist there.
 
@@ -133,15 +133,22 @@ out.
 `Microsoft.Extensions.*` (the AI ones too), `Microsoft.AspNetCore.*`, `System.*` and `System.CommandLine`, whose
 2.0.x ships with .NET 10 and 3.x with .NET 11. A .NET 11 project takes their new major.
 
-**The `Xamarin.AndroidX.Camera.*` packages of `Bit.BbScanner.Maui` skip 1.6.2.** Its `Camera.View` pulls
-`Xamarin.AndroidX.Fragment` 1.9.0, which absorbed the ktx classes, while MAUI 11.0.10 still brings
+**The `Xamarin.AndroidX.Camera.*` packages of `Bit.BbScanner.Maui` skip 1.6.2 and 1.7.0.** Their `Camera.View` pulls
+`Xamarin.AndroidX.Fragment` 1.9.0 (1.9.1 in 1.7.0), which absorbed the ktx classes, while MAUI 11.0.20 still brings
 `Fragment.Ktx` 1.8.9.4 (through `Navigation.Fragment` 2.9.8.1). R8 then fails an app's Android build with
 `Type androidx.fragment.app.FragmentKt is defined multiple times`. Each newer Camera release, or a MAUI that
 brings `Fragment` 1.9.0 itself, is tried again.
 
+**`Bit.Bsync.Maui`'s `Xamarin.AndroidX.Work.Runtime` follows each MAUI band's AndroidX Lifecycle.** MAUI 10 pins
+Lifecycle `[2.9.2.1, 2.9.3)` (through `Lifecycle.ViewModelSavedState`), so the `net10.0-android` reference stays on
+Work 2.10.3, whose Lifecycle is 2.9.2.1: Work 2.10.4 needs Lifecycle 2.9.3 and 2.11 needs 2.11, and either fails a MAUI 10
+app's restore with NU1608 (an error with warnings as errors). The `net11.0-android` reference takes the newest Work
+whose Lifecycle the MAUI 11 in use brings (2.11.2.1 with MAUI 11.0.10, Lifecycle 2.11.0.1).
+
 **A shipped library's EF Core floor follows bit Boilerplate's EF Core.** bit Boilerplate, in
 [bitfoundation/bitfabric](https://github.com/bitfoundation/bitfabric), keeps its EF Core on the version its PostgreSQL
-provider names, so a library's EF Core floor in that band (Bsqlite's Sqlite, BlazeDb's EF Core provider) can't go
+provider names, so a library's EF Core floor in that band (Bsqlite's Sqlite, BlazeDb's EF Core provider, Bsync's
+`Bit.Bsync.Server.EntityFrameworkCore`) can't go
 above it: the generated project's restore fails with NU1605.
 
 **Linux runners are on `ubuntu-26.04`** in the GitHub workflows. It

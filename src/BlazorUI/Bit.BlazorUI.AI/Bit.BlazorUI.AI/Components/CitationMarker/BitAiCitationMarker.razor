@@ -1,6 +1,13 @@
 ﻿@namespace Bit.BlazorUI
 @inherits BitAiComponentBase
 
+@* Without a citation there is nothing to show: the component renders nothing rather than throw (see "A component
+   never throws" in src/BlazorUI/CLAUDE.md). *@
+@if (Citation is null)
+{
+    return;
+}
+
 @* A button rather than a link, because activating it reveals the source in place instead of navigating away. The
    preview is the native title rather than a BitTooltip: a marker sits inline in running text, many to a message, and a
    tooltip would wrap each one in a block of its own and send every hover across the circuit of a Blazor Server app. The

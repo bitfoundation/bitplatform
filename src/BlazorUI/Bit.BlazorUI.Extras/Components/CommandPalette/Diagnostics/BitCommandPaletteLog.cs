@@ -52,4 +52,10 @@ internal static partial class BitCommandPaletteLog
 
     [LoggerMessage(13, LogLevel.Warning, "The command palette's services are not registered, so the palette creates its own: it runs on the default BitCommandPaletteOptions, and history goes to the browser's localStorage. Call builder.Services.AddBitBlazorUIExtrasServices() in Program.cs - in a Blazor Web App, in both the server and the client project. An app that lazy loads Bit.BlazorUI.Extras on WebAssembly cannot, and can ignore this warning.")]
     public static partial void ServicesNotRegistered(ILogger logger);
+
+    [LoggerMessage(17, LogLevel.Error, "The command palette's services are registered, but the container cannot resolve them: one of BitCommandPaletteService, BitCommandPaletteRanker and BitCommandPaletteHistory is missing, or a dependency of one (BitCommandPaletteOptions, IBitCommandPaletteHistoryStore) is. The palette is inert until the registration is fixed: it shows none of the registered commands and keeps no history. AddBitBlazorUIExtrasServices() registers all of them; replace a part after calling it, never instead of it.")]
+    public static partial void ServicesUnresolvable(ILogger logger, Exception? exception);
+
+    [LoggerMessage(18, LogLevel.Error, "The registered IBitCommandPaletteService cannot be resolved, so commands go to the palette's own BitCommandPaletteService instead of it: anything it adds (a decorator's auditing, a test double's recording) is skipped until the registration is fixed.")]
+    public static partial void ServiceUnresolvable(ILogger logger, Exception exception);
 }

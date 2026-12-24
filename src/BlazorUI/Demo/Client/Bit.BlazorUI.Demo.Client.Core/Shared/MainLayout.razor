@@ -36,8 +36,16 @@
                Carrying it here on every page EXCEPT a component demo is the other half of the motion
                policy in app.scss: those pages honour prefers-reduced-motion and offer a toggle for
                it, and everywhere else the site animates normally. *@
-            <div class="site-content @(_isDemoPage ? null : "bit-fam")">
-                @Body
+            @* A link set in running text is told from the words around it by its underline, not by its color alone
+               (WCAG 1.4.1, Use of Color), so every link of the site's own text is underlined at rest. A live preview
+               shows the components as an app gets them, so DemoExample isolates its preview from this. *@
+            @* data-interactive appears once the page has rendered interactively rather than prerendered, which is what
+               the demo's accessibility audit (Tests/E2E/Bit.BlazorUI.Tests.E2E.Demo) waits for before it scans a page. *@
+            <div class="site-content @(_isDemoPage ? null : "bit-fam")"
+                 data-interactive="@(RendererInfo.IsInteractive ? "true" : null)">
+                <BitParams Parameters="_contentParams">
+                    @Body
+                </BitParams>
             </div>
         </Main>
         <Footer>

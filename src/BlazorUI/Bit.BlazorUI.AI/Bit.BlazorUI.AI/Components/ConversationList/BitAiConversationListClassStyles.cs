@@ -46,4 +46,9 @@ public class BitAiConversationListClassStyles
     /// Custom CSS classes/styles for the delete button of each conversation of the BitAiConversationList.
     /// </summary>
     public BitButtonClassStyles? DeleteButton { get; set; }
+
+    /// <summary>
+    /// Custom CSS classes/styles for the button under a BitAiConversationList cut to its PageSize, which draws the next page.
+    /// </summary>
+    public BitButtonClassStyles? ShowMoreButton { get; set; }
 }

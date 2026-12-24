@@ -46,6 +46,14 @@
       <!-- Compile-linked so BitPublicCssVariablesTests can pin how a style string is cut into declarations
            (quotes, brackets, escapes) without InternalsVisibleTo. -->
       <Compile Include="..\..\Bit.BlazorUI\Utils\BitPublicCssVariables.cs" Link="Utils\BitPublicCssVariables.cs" />
+      <!-- Compile-linked so BitStringJoinTests can pin the joiner of the describedby, class and style values (what is
+           left out, what is handed back as it is, what it allocates), and BitHtmlEnumValuesTests the attribute value of
+           every member of the enums the components write, without InternalsVisibleTo. -->
+      <Compile Include="..\..\Bit.BlazorUI\Utils\BitStringJoin.cs" Link="Utils\BitStringJoin.cs" />
+      <Compile Include="..\..\Bit.BlazorUI\Utils\BitHtmlEnumValues.cs" Link="Utils\BitHtmlEnumValues.cs" />
+      <!-- Compile-linked so BitMaskTests can read the mask engine of BitTextField and BitPhoneInput against the one that
+           parsed every call, and pin what it keeps and allocates, without InternalsVisibleTo. -->
+      <Compile Include="..\..\Bit.BlazorUI\Utils\BitMask.cs" Link="Utils\BitMask.cs" />
       <!-- Compile-linked so DemoSharedEnumsTests can call every shared enum table of the demo pages and
            compare what it builds against the enum, rather than reading the tables out of the source.
            These files carry their own usings, since this project has no implicit ones. The generated
@@ -67,7 +75,7 @@
         <PackageReference Include="bunit" Version="2.15.2" />
         <PackageReference Include="MSTest" Version="4.5.3" />
         <!-- FakeTimeProvider, the clock the command palette's history and frecency tests run on. -->
-        <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.0.1" />
+        <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.1.0" />
     </ItemGroup>
 
     <!-- The AI packages' transports end to end: the SSE and WebSocket endpoints and the hub of Bit.BlazorUI.AI.Server hosted
@@ -109,7 +117,7 @@
         <!-- The breaking-change analyzer, referenced as a library: its tests run it over compilations of their own, and
              check its BreakingChanges.json against the compiled packages above. -->
         <ProjectReference Include="..\..\Bit.BlazorUI.Analyzers\Bit.BlazorUI.Analyzers.csproj" />
-        <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0" />
     </ItemGroup>
 
     <!-- The tests that pin a contract a render cannot see read the source checkout itself - stylesheets, demo

@@ -1,5 +1,15 @@
 ﻿@typeparam TItem
 @namespace Bit.BlazorUI
+@{ NoteRendered(); }
+
+@* Rendered by the grid alone, which always hands it its grid and item; without them there is no row to render, so
+   it renders nothing rather than throw. The grid leaves a null entry of its Items out before it counts or renders the
+   rows (WithoutNullRows); only a remote page (OnRead, OnLoadMore) can still hold one, whose total is the app's own
+   count, and it renders no row here. *@
+@if (Grid is null || Item is null)
+{
+    return;
+}
 
 <div class="@RowClass" role="row" style="@RowStyle" @onclick="OnRowClick" @ondblclick="OnRowDoubleClick"
      aria-rowindex="@Grid.AriaRowIndex(Item)"
@@ -8,9 +18,9 @@
      aria-level="@TreeLevel"
      aria-expanded="@RowExpandedState"
      tabindex="@(RowKeyboardToggle ? 0 : (int?)null)"
-     @onkeydown="HandleRowKeyDown"
+     @onkeydown="RowKeyDownCallback"
      @ondragover:preventDefault="@(Grid.RowReorderEnabled && !Editing)"
-     @ondrop="() => Grid.DropRowAsync(Item)">
+     @ondrop="DropCallback">
 
     @{ var specialColIndex = 0; }
     @if (Grid.HasRowNumberColumn)
@@ -85,11 +95,11 @@
         var colIndex = slot.ColIndex;
         var span = Grid.ResolveColSpan(column, Item);
         if (span > 1) skip = span - 1;
-        var cellStyle = AppendStyle(AppendStyle(Grid.FrozenStyle(column) + (span > 1 ? $"grid-column:span {span};" : ""), Grid.Styles?.Cell),
+        var cellStyle = AppendStyle(AppendStyle(Grid.CellFrozenStyle(column) + (span > 1 ? $"grid-column:span {span};" : ""), Grid.Styles?.Cell),
                                     column.CellStyleSelector?.Invoke(Item));
 
         <_BitDataGridCell TItem="TItem" Grid="Grid" Item="Item" Column="column" ColIndex="colIndex" ColSpan="span"
-                            CssClass="@CellClass(column)" Style="@cellStyle" Title="@CellTitle(column)">
+                            CssClass="@CellClass(column)" Style="@cellStyle" Title="@CellTitle(column)" Expanded="@CellExpandedState(column)">
             @CellContent(column, colIndex)
         </_BitDataGridCell>
     }
@@ -127,43 +137,60 @@
 }
 
 @code {
-    [Parameter, EditorRequired] public BitDataGrid<TItem> Grid { get; set; } = default!;
-    [Parameter, EditorRequired] public TItem Item { get; set; } = default!;
+    [Parameter] public BitDataGrid<TItem>? Grid { get; set; }
+    [Parameter] public TItem? Item { get; set; }
 
-    private bool Selected => Grid.IsRowSelected(Item);
-    private bool Editing => Grid.IsEditing(Item);
+    // The grid hands the row both; the markup above renders nothing while either is missing, and everything below is
+    // read only by the markup past that guard or by the handlers it wires up.
+    private BitDataGrid<TItem> TheGrid => Grid!;
+    private TItem TheItem => Item!;
+
+    private bool Selected => TheGrid.IsRowSelected(TheItem);
+    private bool Editing => TheGrid.IsEditing(TheItem);
 
     // The row itself acts as the detail toggle, so it carries the expanded state (and the pointer
     // affordance) that would otherwise live on the toggle button alone. An edited row is excluded:
     // HandleRowClickAsync refuses to toggle while an edit is open (expanding would shift the editors
     // out from under the pointer), so advertising aria-expanded, the pointer cursor or a tab stop
     // there would promise an interaction that cannot happen.
-    private bool RowExpandable => Grid.HasDetailTemplate && Grid.ExpandDetailOnRowClick && !Editing;
+    private bool RowExpandable => TheGrid.HasDetailTemplate && TheGrid.ExpandDetailOnRowClick && !Editing;
 
     // With the toggle column hidden and cell navigation off, the row is the only detail affordance and
     // nothing inside it is focusable, so an expansion that announces itself through aria-expanded would
     // be reachable by pointer only. Make the row the keyboard control in exactly that case: the toggle
     // column is already a button, and cell navigation already routes Enter through the focused cell.
-    private bool RowKeyboardToggle => RowExpandable && !Grid.HasDetailColumn && !Grid.CellNavigationActive;
+    private bool RowKeyboardToggle => RowExpandable && !TheGrid.HasDetailColumn && !TheGrid.CellNavigationActive;
 
     // In a treegrid the row - not the toggle button inside it - is what carries the node's depth, so
     // assistive tech can report "level 3" while moving between rows. 1-based per ARIA; absent outside
     // tree mode, where every row is at the same level and the attribute would say nothing.
-    private int? TreeLevel => Grid.IsTreeMode ? Grid.TreeLevel(Item) + 1 : null;
+    private int? TreeLevel => TheGrid.IsTreeMode ? TheGrid.TreeLevel(TheItem) + 1 : null;
 
     // The row's expanded state: its tree node's when the row has children (a treegrid puts the state on
     // the row), otherwise its detail content's. A row that expands neither way reports nothing rather
-    // than advertising a collapsed state that cannot be opened.
+    // than advertising a collapsed state that cannot be opened. ARIA takes aria-expanded on a row of a
+    // treegrid only, so the row of a grid or a table says its detail's state only when the row itself is
+    // the control (RowKeyboardToggle): where the toggle column is shown, its button carries the state, and
+    // the row repeating it would be an attribute its role does not support.
     private string? RowExpandedState
-        => Grid.IsTreeMode && Grid.TreeHasChildren(Item) ? (Grid.IsTreeRowExpanded(Item) ? "true" : "false")
-         : RowExpandable ? (Grid.IsDetailExpanded(Item) ? "true" : "false")
+        => TheGrid.IsTreeMode && TheGrid.TreeHasChildren(TheItem) ? (TheGrid.IsTreeRowExpanded(TheItem) ? "true" : "false")
+         : RowExpandable && (TheGrid.IsTreeMode || RowKeyboardToggle) ? (TheGrid.IsDetailExpanded(TheItem) ? "true" : "false")
          : null;
+
+    // The one case the row cannot say it: cell navigation on and the toggle column hidden, outside a treegrid. Enter on
+    // a focused cell is then the detail's control (HandleCellKeyDownAsync), but the row is no treegrid row and has no
+    // toggle button, so the state goes on the cells that toggle it - gridcell and rowheader take aria-expanded. A cell
+    // whose column opens an editor on Enter toggles nothing, so it says nothing.
+    private string? CellExpandedState(BitDataGridColumn<TItem> column)
+        => RowExpandable && !TheGrid.IsTreeMode && !TheGrid.HasDetailColumn && TheGrid.CellNavigationActive && !TheGrid.ColumnEditable(column)
+            ? (TheGrid.IsDetailExpanded(TheItem) ? "true" : "false")
+            : null;
 
     // With cell navigation the cells are the grid's one tab stop (the APG grid pattern), so the per-row controls whose
     // job a key on the focused cell already does - Space selects, Enter opens the detail or the editor, the arrows open
     // a tree node, Delete deletes - leave the tab order instead of adding a stop or two to every row. They stay
     // clickable, and reachable by a screen reader's own cursor. The Save/Cancel of an open row edit keep theirs.
-    private string? CellControlTabIndex => Grid.CellNavigationActive ? "-1" : null;
+    private string? CellControlTabIndex => TheGrid.CellNavigationActive ? "-1" : null;
 
     // Gives the row-selection checkbox an accessible name so screen readers can identify which row is
     // being selected: the value of the column that heads the rows (RowHeader), else of the first visible one.
@@ -171,28 +198,26 @@
     {
         get
         {
-            var cols = Grid.VisibleColumns;
-            var header = cols.FirstOrDefault(c => c.RowHeader) ?? (cols.Count > 0 ? cols[0] : null);
-            var context = header?.GetFormattedValue(Item);
-            return string.IsNullOrWhiteSpace(context) ? Grid.Strings.SelectRowLabel : string.Format(Grid.Strings.SelectRowFormat, context);
+            var context = TheGrid.RowHeaderColumn?.GetFormattedValue(TheItem);
+            return string.IsNullOrWhiteSpace(context) ? TheGrid.Strings.SelectRowLabel : string.Format(TheGrid.Strings.SelectRowFormat, context);
         }
     }
 
     private RenderFragment CellContent(BitDataGridColumn<TItem> column, int colIndex) => @<text>
-        @if (Grid.IsTreeMode && colIndex == 0)
+        @if (TheGrid.IsTreeMode && colIndex == 0)
         {
-            <span class="bit-dtg-tree-indent" style="--bit-dtg-tree-level:@Grid.TreeLevel(Item);"></span>
-            @if (Grid.TreeHasChildren(Item))
+            <span class="bit-dtg-tree-indent" style="--bit-dtg-tree-level:@TheGrid.TreeLevel(TheItem);"></span>
+            @if (TheGrid.TreeHasChildren(TheItem))
             {
-                var toggleDisabled = Grid.Disabled || Grid.IsTreeNodeLoading(Item);
+                var toggleDisabled = TheGrid.Disabled || TheGrid.IsTreeNodeLoading(TheItem);
                 <button type="button" class="bit-dtg-icon-btn bit-dtg-tree-toggle" tabindex="@CellControlTabIndex"
-                        @onclick="() => Grid.ToggleTreeNodeAsync(Item)" @onclick:stopPropagation="true"
+                        @onclick="() => TheGrid.ToggleTreeNodeAsync(TheItem)" @onclick:stopPropagation="true"
                         @onkeydown:stopPropagation="true"
                         disabled="@toggleDisabled"
                         aria-disabled="@(toggleDisabled ? "true" : null)"
-                        aria-label="@Grid.Strings.ToggleChildrenLabel" aria-expanded="@(Grid.IsTreeRowExpanded(Item) ? "true" : "false")"
-                        aria-busy="@(Grid.IsTreeNodeLoading(Item) ? "true" : null)">
-                    <span class="@(Grid.IsTreeNodeLoading(Item) || Grid.IsTreeRowExpanded(Item) ? null : "bit-dtg-dir-glyph")" aria-hidden="true">@(Grid.IsTreeNodeLoading(Item) ? "…" : Grid.IsTreeRowExpanded(Item) ? "▾" : "▸")</span>
+                        aria-label="@TheGrid.Strings.ToggleChildrenLabel" aria-expanded="@(TheGrid.IsTreeRowExpanded(TheItem) ? "true" : "false")"
+                        aria-busy="@(TheGrid.IsTreeNodeLoading(TheItem) ? "true" : null)">
+                    <span class="@(TheGrid.IsTreeNodeLoading(TheItem) || TheGrid.IsTreeRowExpanded(TheItem) ? null : "bit-dtg-dir-glyph")" aria-hidden="true">@(TheGrid.IsTreeNodeLoading(TheItem) ? "…" : TheGrid.IsTreeRowExpanded(TheItem) ? "▾" : "▸")</span>
                 </button>
             }
             else
@@ -200,26 +225,26 @@
                 <span class="bit-dtg-tree-leaf"></span>
             }
         }
-        @if (Grid.IsEditingCell(Item, column) && Grid.ColumnEditable(column))
+        @if (TheGrid.IsEditingCell(TheItem, column) && TheGrid.ColumnEditable(column))
         {
             @if (column.EditTemplate is not null)
             {
-                @column.EditTemplate(Item)
+                @column.EditTemplate(TheItem)
             }
             else
             {
-                <_BitDataGridCellEditor TItem="TItem" Grid="Grid" Column="column" Item="Item" />
+                <_BitDataGridCellEditor TItem="TItem" Grid="TheGrid" Column="column" Item="TheItem" />
             }
         }
         else if (column.Template is not null)
         {
-            @column.Template(Item)
+            @column.Template(TheItem)
         }
         else
         {
             @* Wrapped rather than emitted as bare text: the cell is a flex container, where text-overflow
                can only ellipsise a real element (see .bit-dtg-cell-text). *@
-            <span class="bit-dtg-cell-text">@column.GetFormattedValue(Item)</span>
+            <span class="bit-dtg-cell-text">@column.GetFormattedValue(TheItem)</span>
         }
     </text>;
 
@@ -229,13 +254,13 @@
         {
             var c = "bit-dtg-row";
             if (Selected) c += " bit-dtg-selected";
-            if (Editing && !Grid.IsCellEditMode) c += " bit-dtg-editing";
+            if (Editing && !TheGrid.IsCellEditMode) c += " bit-dtg-editing";
             if (RowExpandable) c += " bit-dtg-row-expandable";
-            if (Grid.Classes?.Row is { Length: > 0 } row) c += " " + row;
-            if (Selected && Grid.Classes?.SelectedRow is { Length: > 0 } selected) c += " " + selected;
+            if (TheGrid.Classes?.Row is { Length: > 0 } row) c += " " + row;
+            if (Selected && TheGrid.Classes?.SelectedRow is { Length: > 0 } selected) c += " " + selected;
             // The grid's conditional row styling comes last so a caller's class can win over the
             // built-in state classes it may need to override.
-            if (Grid.RowClass?.Invoke(Item) is { Length: > 0 } custom) c += " " + custom;
+            if (TheGrid.RowClass?.Invoke(TheItem) is { Length: > 0 } custom) c += " " + custom;
             return c;
         }
     }
@@ -244,11 +269,11 @@
     {
         get
         {
-            var s = "grid-template-columns:var(--bit-dtg-template);" + Grid.RowHeightStyle(Grid.ResolveRowHeight(Item));
-            s = AppendStyle(s, Grid.Styles?.Row);
-            if (Selected) s = AppendStyle(s, Grid.Styles?.SelectedRow);
+            var s = "grid-template-columns:var(--bit-dtg-template);" + TheGrid.RowHeightStyle(TheGrid.ResolveRowHeight(TheItem));
+            s = AppendStyle(s, TheGrid.Styles?.Row);
+            if (Selected) s = AppendStyle(s, TheGrid.Styles?.SelectedRow);
             // Appended after the layout declarations so a caller's style wins on any property it repeats.
-            return AppendStyle(s, Grid.RowStyle?.Invoke(Item));
+            return AppendStyle(s, TheGrid.RowStyle?.Invoke(TheItem));
         }
     }
 
@@ -262,11 +287,11 @@
     private string CellClass(BitDataGridColumn<TItem> column)
     {
         var c = "bit-dtg-cell " + BitDataGrid<TItem>.AlignClass(column.Align) + BitDataGrid<TItem>.FrozenClass(column);
-        if (Grid.ColumnWrapsText(column)) c += " bit-dtg-cell-wrap";
-        if (Grid.IsCellEditMode && Grid.IsEditingCell(Item, column)) c += " bit-dtg-cell-editing";
-        if (Grid.Classes?.Cell is { Length: > 0 } cell) c += " " + cell;
+        if (TheGrid.ColumnWrapsText(column)) c += " bit-dtg-cell-wrap";
+        if (TheGrid.IsCellEditMode && TheGrid.IsEditingCell(TheItem, column)) c += " bit-dtg-cell-editing";
+        if (TheGrid.Classes?.Cell is { Length: > 0 } cell) c += " " + cell;
         if (!string.IsNullOrEmpty(column.CellClass)) c += " " + column.CellClass;
-        if (column.CellClassSelector?.Invoke(Item) is { Length: > 0 } selected) c += " " + selected;
+        if (column.CellClassSelector?.Invoke(TheItem) is { Length: > 0 } selected) c += " " + selected;
         return c;
     }
 
@@ -274,15 +299,29 @@
     // readable. Only for cells rendering the column's own value: a Template owns its markup - and any
     // tooltip it wants - and an editor's input must not be covered by one.
     private string? CellTitle(BitDataGridColumn<TItem> column)
-        => Grid.ColumnShowsTooltip(column) && column.Template is null && !(Grid.IsEditingCell(Item, column) && Grid.ColumnEditable(column))
-            ? column.GetFormattedValue(Item)
+        => TheGrid.ColumnShowsTooltip(column) && column.Template is null && !(TheGrid.IsEditingCell(TheItem, column) && TheGrid.ColumnEditable(column))
+            ? column.GetFormattedValue(TheItem)
             : null;
 
     // A click on a control in a cell - a template's Edit or Delete button, say - is the control's, not the row's
     // (see BitDataGrid.ClickOnCellControl). Only the pointer is gated: the row's own Enter and Space go on below.
-    private Task OnRowClick() => Grid.ClickOnCellControl ? Task.CompletedTask : Grid.HandleRowClickAsync(Item);
+    private Task OnRowClick() => TheGrid.ClickOnCellControl ? Task.CompletedTask : TheGrid.HandleRowClickAsync(TheItem);
 
-    private Task OnRowDoubleClick() => Grid.ClickOnCellControl ? Task.CompletedTask : Grid.HandleRowDoubleClickAsync(Item);
+    private Task OnRowDoubleClick() => TheGrid.ClickOnCellControl ? Task.CompletedTask : TheGrid.HandleRowDoubleClickAsync(TheItem);
+
+    // The row's keydown acts only while the row is the keyboard control of its expansion, and a drop only while the
+    // rows can be reordered, so the handlers are bound only then: every row would otherwise bind both, the drop through
+    // a lambda made on every render. A default EventCallback writes no attribute. The callbacks are made once per row.
+    private EventCallback<KeyboardEventArgs> _rowKeyDown;
+    private EventCallback<DragEventArgs> _drop;
+
+    private EventCallback<KeyboardEventArgs> RowKeyDownCallback => RowKeyboardToggle
+        ? (_rowKeyDown.HasDelegate ? _rowKeyDown : _rowKeyDown = EventCallback.Factory.Create<KeyboardEventArgs>(this, HandleRowKeyDown))
+        : default;
+
+    private EventCallback<DragEventArgs> DropCallback => TheGrid.RowReorderEnabled
+        ? (_drop.HasDelegate ? _drop : _drop = EventCallback.Factory.Create<DragEventArgs>(this, () => TheGrid.DropRowAsync(TheItem)))
+        : default;
 
     // Keyboard activation of the row-as-toggle: Enter and Space do exactly what a click does (so the
     // edit guard, the single-selection and the expansion all stay in one place, and aria-expanded keeps
@@ -294,9 +333,9 @@
     {
         if (!RowKeyboardToggle) return;
         // A key pressed in a dialog, a panel or a modal of a cell's template is that surface's.
-        if (Grid.KeyInNestedSurface) return;
+        if (TheGrid.KeyInNestedSurface) return;
         if (e.Key != "Enter" && e.Key != " ") return;
-        await Grid.HandleRowClickAsync(Item);
+        await TheGrid.HandleRowClickAsync(TheItem);
     }
 
     // Lets keyboard users reorder rows without drag-and-drop: ArrowUp/ArrowDown move the focused row
@@ -308,11 +347,11 @@
     // press still scrolled and a stale "true" could swallow the next Tab).
     private async Task HandleReorderKeyDown(KeyboardEventArgs e)
     {
-        if (!Grid.RowReorderEnabled) return;
+        if (!TheGrid.RowReorderEnabled) return;
         // Mirror the draggable guard above: keyboard reordering must be inert while the row is being
         // edited, otherwise ArrowUp/ArrowDown would move the row out from under an in-progress edit.
         if (Editing) return;
-        if (e.Key == "ArrowUp") await Grid.MoveRowAsync(Item, -1);
-        else if (e.Key == "ArrowDown") await Grid.MoveRowAsync(Item, 1);
+        if (e.Key == "ArrowUp") await TheGrid.MoveRowAsync(TheItem, -1);
+        else if (e.Key == "ArrowDown") await TheGrid.MoveRowAsync(TheItem, 1);
     }
 }

@@ -292,7 +292,7 @@ public static class Bm
         return ((value - min) % range + range) % range + min;
     }
 
-    /// <summary>Linearly interpolates from <paramref name="from"/> to <paramref name="to"/> at <paramref name="progress"/> (0-1).</summary>
+    /// <summary>Linearly interpolates between two values, <paramref name="from"/> and <paramref name="to"/>, at <paramref name="progress"/> (0-1).</summary>
     public static double Mix(double from, double to, double progress)
         => from + (to - from) * progress;
 

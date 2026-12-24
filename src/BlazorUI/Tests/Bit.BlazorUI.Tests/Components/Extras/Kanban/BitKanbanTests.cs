@@ -115,6 +115,81 @@ public class BitKanbanTests : BitSortableTestContext
         Assert.AreSequenceEqual(["1", "3", "0"], board.FindAll(".bit-kbn-cnt").Select(t => t.TextContent).ToList());
     }
 
+    // A card whose template renders a component is drawn behind a gate of its own, so a render of the board - a column
+    // collapsed or a drag that ends where it started - does not draw the app's template again for every card of it.
+    [TestMethod]
+    public async Task TheCardsAreDrawnAgain_OnlyWhenThePageOrADropMayHaveChangedThem()
+    {
+        var cards = Cards();
+        var drawn = new List<string>();
+        string[] Take() { string[] all = [.. drawn]; drawn.Clear(); return all; }
+        var board = RenderBoard(cards, p =>
+        {
+            p.Add(c => c.Collapsible, true);
+            p.Add(c => c.ShowSearchBox, true);
+            p.Add(c => c.SetColumnKey, (card, key) => card.Status = key);
+            p.Add(c => c.ItemTemplate, card => builder => { drawn.Add(card.Title); builder.AddContent(0, $"{card.Title}/{card.Status}"); builder.OpenComponent<BitIcon>(1); builder.CloseComponent(); });
+        });
+        // The first card's template is run once more, to find out whether it renders a component.
+        CollectionAssert.AreEquivalent(new[] { "A", "B", "C", "D" }, Take().Distinct().ToArray());
+        Assert.HasCount(4, board.FindComponents<_BitItemGate<BitItemState<Card>>>());
+
+        // A column collapsed: the board is drawn again, the cards that stay are not.
+        board.FindAll(".bit-kbn-tgl")[1].Click();
+        Assert.AreEqual("false", board.FindAll(".bit-kbn-tgl")[1].GetAttribute("aria-expanded"));
+        Assert.IsEmpty(Take());
+        board.FindAll(".bit-kbn-tgl")[1].Click();
+        CollectionAssert.AreEquivalent(new[] { "B", "D" }, Take(), "The column's cards are back.");
+
+        // A card picked up and put back where it was.
+        await DragStartAsync(Column(board, 0), "A/todo");
+        await EndAsync(Column(board, 0), "cancel");
+        Assert.IsEmpty(Take());
+
+        // A drop changes the card's key, which its template shows, bound by the page or not.
+        await DragStartAsync(Column(board, 0), "A/todo");
+        await DragOverAsync(Column(board, 1), 1);
+        await DropAsync(Column(board, 1));
+        CollectionAssert.IsSubsetOf(new[] { "A" }, Take());
+        StringAssert.Contains(board.Markup, "A/doing");
+        Assert.IsFalse(board.Markup.Contains("A/todo", StringComparison.Ordinal));
+
+        // A card edited in place shows with the page's next render.
+        cards.Single(c => c.Title == "D").Team = "x";
+        board.Render(p => p.Add(c => c.AriaLabel, "again"));
+        CollectionAssert.AreEquivalent(new[] { "A", "B", "C", "D" }, Take());
+
+        // A search draws the cards it brings back, once the typing pauses.
+        board.Find(".bit-kbn-sch input").Input("B");
+        board.WaitForAssertion(() => Assert.AreEqual("B/doing", Labels(Column(board, 1))));
+        Assert.IsEmpty(Take());
+    }
+
+    // A gate is a component per card, which costs more than it saves on a card of elements and text: such a card is drawn
+    // with its list, and shows what a drop or the page changed all the same.
+    [TestMethod]
+    public async Task CardsOfElementsAndText_AreDrawnWithoutAComponentEach()
+    {
+        Assert.IsEmpty(RenderBoard(Cards()).FindComponents<_BitItemGate<BitItemState<Card>>>());
+
+        var cards = Cards();
+        var board = RenderBoard(cards, p =>
+        {
+            p.Add(c => c.SetColumnKey, (card, key) => card.Status = key);
+            p.Add(c => c.ItemTemplate, card => builder => { builder.OpenElement(0, "b"); builder.AddContent(1, $"{card.Title}/{card.Status}{card.Team}"); builder.CloseElement(); });
+        });
+        Assert.IsEmpty(board.FindComponents<_BitItemGate<BitItemState<Card>>>());
+
+        await DragStartAsync(Column(board, 0), "A/todo");
+        await DragOverAsync(Column(board, 1), 1);
+        await DropAsync(Column(board, 1));
+        Assert.AreEqual("B/doing,A/doing,D/doing", Labels(Column(board, 1)));
+
+        cards.Single(c => c.Title == "D").Team = "+x";
+        board.Render(p => p.Add(c => c.AriaLabel, "again"));
+        Assert.AreEqual("B/doing,A/doing,D/doing+x", Labels(Column(board, 1)));
+    }
+
     [TestMethod]
     public async Task AMoveToTheEndOrIntoAnEmptyColumn_KeepsTheOtherCardsInOrder()
     {
@@ -171,6 +246,35 @@ public class BitKanbanTests : BitSortableTestContext
         Assert.AreEqual(0, raised);
         Assert.AreSequenceEqual(["A", "B", "C", "D", "E"], cards.Select(c => c.Title).ToList());
         Assert.AreEqual("A,C", Labels(Column(board, 0)));
+    }
+
+    [TestMethod]
+    public void ABoardWhoseCardsAreNoTabStops_IsOneItself_SoTheKeyboardCanScrollIt()
+    {
+        // A board the user can drag on has cards to tab to, and takes no tab stop of its own.
+        var enabled = RenderBoard(Cards());
+        Assert.IsFalse(enabled.Find(".bit-kbn").HasAttribute("tabindex"));
+
+        // Disabled, its cards are no tab stops: the board, which scrolls the columns sideways, takes one.
+        var disabled = RenderBoard(Cards(), p => p.Add(c => c.Disabled, true));
+        Assert.AreEqual("0", disabled.Find(".bit-kbn").GetAttribute("tabindex"));
+
+        // Under a search box the body is what scrolls, so the body takes it.
+        var searchable = RenderBoard(Cards(), p =>
+        {
+            p.Add(c => c.Disabled, true);
+            p.Add(c => c.ShowSearchBox, true);
+        });
+        Assert.IsFalse(searchable.Find(".bit-kbn").HasAttribute("tabindex"));
+        Assert.AreEqual("0", searchable.Find(".bit-kbn-bdy").GetAttribute("tabindex"));
+
+        // An app's TabIndex wins on the board.
+        var own = RenderBoard(Cards(), p =>
+        {
+            p.Add(c => c.Disabled, true);
+            p.Add(c => c.TabIndex, "-1");
+        });
+        Assert.AreEqual("-1", own.Find(".bit-kbn").GetAttribute("tabindex"));
     }
 
     [TestMethod]
@@ -765,9 +869,9 @@ public class BitKanbanTests : BitSortableTestContext
         Assert.AreEqual("Search cards", input.GetAttribute("aria-label"));
         Assert.AreEqual(3, board.FindAll(".bit-kbn-bdy > .bit-kbn-col").Count);
 
-        // Case ignored.
+        // Case ignored; searched for once the typing pauses.
         input.Input("b");
-        Assert.AreSequenceEqual(["b"], searched);
+        board.WaitForAssertion(() => Assert.AreSequenceEqual(["b"], searched));
         Assert.AreEqual("", Labels(Column(board, 0)));
         Assert.AreEqual("B", Labels(Column(board, 1)));
         Assert.IsNotNull(board.FindAll(".bit-kbn-col")[0].QuerySelector(".bit-kbn-nor"));
@@ -777,8 +881,8 @@ public class BitKanbanTests : BitSortableTestContext
         Assert.AreEqual("D", Labels(Column(board, 1)));
         // Cleared, every card is shown again.
         board.Find(".bit-kbn-sch input").Input("");
+        board.WaitForAssertion(() => Assert.IsNull(searched[^1]));
         Assert.AreEqual("A,C", Labels(Column(board, 0)));
-        Assert.IsNull(searched[^1]);
     }
 
     [TestMethod]
@@ -849,9 +953,40 @@ public class BitKanbanTests : BitSortableTestContext
         Assert.AreSequenceEqual(["b"], again.CollapsedSwimlanes);
         Assert.AreEqual("a", again.SearchText);
 
+        // No state at all leaves the board as it is, rather than throwing.
+        await board.InvokeAsync(() => board.Instance.ApplyStateAsync(null!));
+        Assert.AreSequenceEqual(["done", "todo", "doing"], board.Instance.GetState().ColumnOrder);
+
         // A page that hands the same columns again keeps the restored order.
         board.Render(p => p.Add(c => c.Strings, new BitKanbanStrings()));
         Assert.AreSequenceEqual(["done", "todo", "doing"], board.Instance.GetState().ColumnOrder);
+    }
+
+    [TestMethod]
+    public async Task ApplyState_CalledOffTheDispatcher_ChangesTheBoardOnTheDispatcherOnly()
+    {
+        var board = RenderLanes(LaneCards(), p => p.Add(c => c.Collapsible, true),
+                                columns: [.. Columns.Select(c => new BitKanbanColumn { Key = c.Key, Title = c.Title })],
+                                lanes: [.. Lanes.Select(l => new BitKanbanSwimlane { Key = l.Key, Title = l.Title })]);
+
+        // The dispatcher is busy with work of its own, so a restore from the thread pool waits for it, rather than
+        // change the columns under a render.
+        using var busy = new System.Threading.ManualResetEventSlim();
+        using var entered = new System.Threading.ManualResetEventSlim();
+        var holding = Task.Run(() => board.InvokeAsync(() => { entered.Set(); busy.Wait(); }));
+        entered.Wait();
+
+        var restore = Task.Run(() => board.Instance.ApplyStateAsync(new() { CollapsedColumns = ["doing"] }));
+        await Task.Delay(100);
+
+        Assert.IsEmpty(board.Instance.GetState().CollapsedColumns, "nothing changes while the dispatcher is busy");
+
+        busy.Set();
+        await holding;
+        await restore;
+
+        Assert.AreSequenceEqual(["doing"], board.Instance.GetState().CollapsedColumns);
+        board.WaitForAssertion(() => Assert.AreEqual("doing", board.Find(".bit-kbn-chd.bit-kbn-cps").GetAttribute("data-bit-kbn-column")));
     }
 
     [TestMethod]
@@ -1038,5 +1173,21 @@ public class BitKanbanTests : BitSortableTestContext
         var cards = board.FindAll(".bit-kbn-itm");
         Assert.AreEqual(4, cards.Count);
         Assert.IsTrue(cards.All(c => c.ClassList.Contains("i") && (c.GetAttribute("style") ?? "").Contains("color: red;")));
+    }
+
+    [TestMethod]
+    public void TheCellsOfSwimlanes_TakeTheColumnsClassesAndStyles_AndTheirOwn()
+    {
+        var board = RenderLanes(LaneCards(), p =>
+        {
+            p.Add(c => c.Classes, new BitKanbanClassStyles { Column = "c", Cell = "e" });
+            p.Add(c => c.Styles, new BitKanbanClassStyles { Column = "color: red", Cell = "margin: 1px" });
+        });
+
+        var cells = board.FindAll(".bit-kbn-cel");
+        Assert.AreEqual(6, cells.Count);
+        // The column's class and the cell's are two classes, and its style and the cell's two declarations.
+        Assert.IsTrue(cells.All(c => c.ClassList.Contains("c") && c.ClassList.Contains("e")));
+        Assert.IsTrue(cells.All(c => c.GetAttribute("style") == "color: red;margin: 1px"));
     }
 }

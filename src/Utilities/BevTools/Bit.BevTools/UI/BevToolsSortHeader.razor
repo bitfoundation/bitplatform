@@ -6,9 +6,9 @@
 </th>
 
 @code {
-    [Parameter, EditorRequired] public string Key { get; set; } = "";
+    [Parameter] public string Key { get; set; } = "";
 
-    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public string Label { get; set; } = "";
 
     [Parameter] public string? Title { get; set; }
 

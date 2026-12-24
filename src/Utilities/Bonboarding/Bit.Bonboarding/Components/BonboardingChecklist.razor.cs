@@ -40,8 +40,8 @@ public sealed partial class BonboardingChecklist : ComponentBase, IAsyncDisposab
     private BonboardingGuidanceRegistry Guidance => Runtime.Guidance;
     private IBonboardingLocalizer Localizer => Runtime.Localizer;
 
-    /// <summary>The checklist to render.</summary>
-    [Parameter, EditorRequired] public required BonboardingChecklistDefinition Checklist { get; set; }
+    /// <summary>The checklist to render. Without one the component renders nothing.</summary>
+    [Parameter] public BonboardingChecklistDefinition? Checklist { get; set; }
 
     /// <summary>Shows a button that hides the checklist for good. Default <see langword="false"/>.</summary>
     [Parameter] public bool Dismissible { get; set; }
@@ -112,9 +112,33 @@ public sealed partial class BonboardingChecklist : ComponentBase, IAsyncDisposab
 
     protected override void OnParametersSet()
     {
-        ArgumentNullException.ThrowIfNull(Checklist);
         ArgumentOutOfRangeException.ThrowIfLessThan(HeadingLevel, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(HeadingLevel, 6);
+
+        // No checklist, nothing to show: let go of the one shown before, if any, and render nothing until one arrives.
+        if (Checklist is null)
+        {
+            if (_registered is not null)
+            {
+                Guidance.UnregisterChecklist(_registered);
+                _registered = null;
+            }
+
+            _items = null;
+            (_countedTotal, _doneCount) = (0, 0);
+            _dismissed = false;
+            _wasComplete = false;
+            _title = null;
+            _description = null;
+
+            // A refresh still working from the previous definition must not land.
+            _refreshVersion++;
+            _refreshPending = false;
+            return;
+        }
+
+        // A checklist given after none was: its progress is read once rendered, as on the first render.
+        if (_registered is null && _items is null) _refreshPending = true;
 
         _title = Localizer.Localize(Checklist.Title);
         _description = Localizer.Localize(Checklist.Description);
@@ -168,11 +192,10 @@ public sealed partial class BonboardingChecklist : ComponentBase, IAsyncDisposab
     /// </summary>
     public async Task RefreshAsync()
     {
-        if (_disposed) return;
+        if (_disposed || Checklist is not { } checklist) return;
 
         // Refreshes can overlap (two tours ending, a signal); only the latest one's answer is shown.
         var version = ++_refreshVersion;
-        var checklist = Checklist;
 
         try
         {
@@ -269,11 +292,14 @@ public sealed partial class BonboardingChecklist : ComponentBase, IAsyncDisposab
         // A custom item template may still call it for an item that waits for others.
         if (_items?.Find(state => state.Item == item) is { IsLocked: true }) return;
 
+        // The checklist the item came from is gone (the parameter was cleared since): nothing to act for.
+        if (Checklist is not { } checklist) return;
+
         try
         {
             if (item.OnClick is { } onClick)
             {
-                await onClick(new BonboardingChecklistItemContext(Checklist, item, Services));
+                await onClick(new BonboardingChecklistItemContext(checklist, item, Services));
             }
             else if (item.Tour is { } tour)
             {
@@ -299,7 +325,9 @@ public sealed partial class BonboardingChecklist : ComponentBase, IAsyncDisposab
 
     private async Task DismissAsync()
     {
-        await BonboardingService.DismissChecklistAsync(Checklist.Id);
+        if (Checklist is not { } checklist) return;
+
+        await BonboardingService.DismissChecklistAsync(checklist.Id);
         _dismissed = true;
 
         if (OnDismissed.HasDelegate)
@@ -323,7 +351,7 @@ public sealed partial class BonboardingChecklist : ComponentBase, IAsyncDisposab
 
     private void OnChecklistChanged(object? sender, string checklistId)
     {
-        if (_disposed || checklistId != Checklist.Id) return;
+        if (_disposed || Checklist is null || checklistId != Checklist.Id) return;
 
         _ = InvokeAsync(RefreshAsync);
     }

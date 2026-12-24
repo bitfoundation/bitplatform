@@ -1,5 +1,11 @@
 ﻿@namespace Bit.BlazorUI
 
+@* Without the calendar's strings and parts there is no question to ask (the calendar always cascades them). *@
+@if (Strings is null || Parts is null)
+{
+    return;
+}
+
 <div class="bit-bfc-overlay" @onclick="OnCancel">
     @* Escape backs out of the choice the way it closes every other modal of the calendar. data-bit-esc claims
        that press (see Utils.claimEscape), so a surface the calendar sits in (a BitModal, a BitPanel) does not

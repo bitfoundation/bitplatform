@@ -119,6 +119,32 @@ public class ReadmeExampleTests
     }
 
     [TestMethod]
+    public async Task Multiple_tabs_speculative_transaction()
+    {
+        var storage = new BlazeDbInMemoryStorage();
+        var (writer, writerTodos) = await OpenAsync(storage);
+        await using var _ = writer;
+        var original = Todo("a", DateTime.UtcNow);
+        writerTodos.Insert(original);
+        await writer.FlushAsync();
+        await using var replica = await BlazeDbDatabase.OpenAsync(new BlazeDbDatabaseOptions { Storage = storage, ReadOnly = true }.AddTable(ReadmeTodo.Table));
+        var loaded = replica.GetTable(ReadmeTodo.Table).Get(original.Id);
+        var edited = new ReadmeTodo { Id = original.Id, Slug = "a", Title = "a", CreatedAt = original.CreatedAt, Done = true };
+
+        List<ReadmeTodo> proposal;
+        using (var speculative = replica.BeginSpeculativeTransaction())
+        {
+            var todos = replica.GetTable(ReadmeTodo.Table);
+            todos.Upsert(edited);
+            proposal = todos.Lookup(ReadmeTodo.Indexes.Done, true).ToList();
+        }
+
+        Assert.AreSame(edited, proposal.Single());
+        Assert.AreSame(loaded, replica.GetTable(ReadmeTodo.Table).Get(original.Id), "Rolled back: the replica is exactly as before.");
+        Assert.IsFalse(replica.GetTable(ReadmeTodo.Table).Lookup(ReadmeTodo.Indexes.Done, true).Any());
+    }
+
+    [TestMethod]
     public async Task Backups_export_import_and_migration()
     {
         var storage = new BlazeDbInMemoryStorage();

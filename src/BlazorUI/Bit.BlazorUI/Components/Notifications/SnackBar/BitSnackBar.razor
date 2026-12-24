@@ -6,7 +6,7 @@
    snack bar that arrives later lands inside a container the assistive technology is already watching.
    The negative tabindex keeps it out of the Tab order while still letting the Hotkey and the public
    FocusAsync put the focus on it, which is what puts the next Tab inside the notifications. *@
-<div @ref="RootElement" @attributes="HtmlAttributes"
+<div @ref="RootElement" @attributes="SplattedHtmlAttributes"
      id="@_RootId"
      role="region"
      tabindex="-1"
@@ -59,8 +59,8 @@
              @onkeydown="e => HandleItemKeyDown(e, item)"
              @onkeyup="e => HandleItemKeyUp(e, item)"
              @onpointerdown="() => HandlePointerDown(item)"
-             @onpointerenter="() => HandleHoverStart(item)"
-             @onpointerleave="() => HandleHoverEnd(item)"
+             @onpointerenter="@(PauseOnHover ? EventCallback.Factory.Create<PointerEventArgs>(this, () => HandleHoverStart(item)) : default)"
+             @onpointerleave="@(PauseOnHover || item._hovered ? EventCallback.Factory.Create<PointerEventArgs>(this, () => HandleHoverEnd(item)) : default)"
              @onfocusin="() => HandleFocusStart(item)"
              @onfocusout="() => HandleFocusEnd(item)">
 

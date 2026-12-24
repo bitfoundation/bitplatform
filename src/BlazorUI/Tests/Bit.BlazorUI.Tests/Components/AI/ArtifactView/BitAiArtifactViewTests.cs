@@ -191,6 +191,8 @@ public class BitAiArtifactViewTests : BitAiTestBase
         Assert.AreEqual("Version", dropdown.Instance.AriaLabel);
         Assert.AreEqual(firstVersion, dropdown.Instance.Value);
 
+        older.Find(".bit-aiatv-hdr .bit-drp-wrp").Click();
+
         var options = older.FindAll(".bit-aiatv-hdr [role=option]");
         Assert.AreEqual(2, options.Count);
 
@@ -226,6 +228,7 @@ public class BitAiArtifactViewTests : BitAiTestBase
 
         Assert.AreEqual($"{firstVersion}:first:False", view.Find(".bit-aiatv-bdy .my-chart").TextContent);
 
+        view.Find(".bit-aiatv-hdr .bit-drp-wrp").Click();
         view.FindAll(".bit-aiatv-hdr [role=option]")[1].Click();
 
         Assert.AreEqual($"{artifact.Version}:second:True", view.Find(".bit-aiatv-bdy .my-chart").TextContent);
@@ -304,6 +307,35 @@ public class BitAiArtifactViewTests : BitAiTestBase
         view.Find("button[aria-label='Expand']").Click();
 
         Context.JSInterop.VerifyInvoke("BitBlazorUI.Utils.watchEscapeClaim");
+    }
+
+    // Without an artifact the panel renders no markup, the section it watched included: the one it renders once it has an
+    // artifact again is a new element, watched in its turn once expanded - else a press a part of it claims (a search box
+    // of a renderer clearing itself) would collapse the panel too.
+    [TestMethod]
+    public void APanelShownWithoutItsArtifactForAWhileWatchesItsNewSection()
+    {
+        var artifact = Completed(BitAiArtifactKind.Code, "Program", "x");
+        var view = RenderArtifact(artifact);
+
+        view.Find("button[aria-label='Expand']").Click();
+        Assert.HasCount(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.watchEscapeClaim"]);
+
+        view.Render(p => p.Add(c => c.Artifact, null));
+        Assert.AreEqual(string.Empty, view.Markup.Trim());
+
+        view.Render(p => p.Add(c => c.Artifact, artifact));
+        view.Find("button[aria-label='Expand']").Click();
+
+        var watches = Context.JSInterop.Invocations["BitBlazorUI.Utils.watchEscapeClaim"];
+        Assert.HasCount(2, watches);
+        Assert.AreNotEqual(((ElementReference)watches[0].Arguments[1]!).Id, ((ElementReference)watches[1].Arguments[1]!).Id);
+
+        // Collapsed and expanded again, the panel keeps the section it watches: it is not watched twice.
+        view.Find("button[aria-label='Collapse']").Click();
+        view.Find("button[aria-label='Expand']").Click();
+
+        Assert.HasCount(2, Context.JSInterop.Invocations["BitBlazorUI.Utils.watchEscapeClaim"]);
     }
 
     [TestMethod]
@@ -794,6 +826,104 @@ public class BitAiArtifactViewTests : BitAiTestBase
         var view = RenderArtifact(Completed(BitAiArtifactKind.Table, "T", "a\tb,c\n1\t2", "tsv"));
 
         CollectionAssert.AreEqual(new[] { "a", "b,c" }, view.FindAll("th.bit-aiatv-thc").Select(th => th.TextContent).ToArray());
+    }
+
+    private static string[][] BodyCells(IRenderedComponent<BitAiArtifactView> view) =>
+        [.. view.FindAll("tbody tr").Select(tr => tr.QuerySelectorAll("td").Select(td => td.TextContent).ToArray())];
+
+    private static readonly System.Type Region = typeof(BitAiArtifactView).Assembly.GetType("Bit.BlazorUI.BitAiKeyedRegion")!;
+
+    // The rows of a CSV table are split once per content, and while it streams in the rows that ended in a line break
+    // are kept. They are drawn in one region until one of them changes, and in regions of several from then on, so a delta
+    // draws the rows around the ones it changed or added and no other.
+    [TestMethod]
+    public void ACsvTableDrawsAgainOnlyTheRowsAroundTheOnesADeltaChangedOrAdded()
+    {
+        var artifact = new BitAiConversation().GetOrAddArtifact("a1", BitAiArtifactKind.Table, "Prices");
+        artifact.Append("name,price\n" + string.Concat(Enumerable.Range(1, 63).Select(i => $"Item {i},{i}\n")) + "Ga");
+        var view = RenderArtifact(artifact);
+
+        using (var log = Performance.RenderLog.Start(Renderer, view))
+        {
+            artifact.Append("d");
+            view.Render(p => p.Add(c => c.Artifact, artifact));
+
+            Assert.AreEqual(0, log.Of(Region), "The region of all the rows, which is gone.");
+            Assert.HasCount(2, log.Appeared(Region), "The regions the rows are split into.");
+        }
+
+        using (var log = Performance.RenderLog.Start(Renderer, view))
+        {
+            artifact.Append("get,4\nThing,5");
+            view.Render(p => p.Add(c => c.Artifact, artifact));
+
+            Assert.AreEqual(1, log.Of(Region), "The row that was being written.");
+            Assert.HasCount(1, log.Appeared(Region), "The added row, past the last region.");
+        }
+
+        CollectionAssert.AreEqual(new[] { "name", "price" }, view.FindAll("th").Select(th => th.TextContent).ToArray());
+        var rows = BodyCells(view).Select(row => string.Join("|", row)).ToArray();
+        Assert.HasCount(65, rows);
+        Assert.AreEqual("Item 1|1;Item 63|63;Gadget|4;Thing|5", string.Join(";", rows[0], rows[62], rows[63], rows[64]));
+
+        using (var log = Performance.RenderLog.Start(Renderer, view))
+        {
+            view.Render(p => p.Add(c => c.Artifact, artifact));
+
+            Assert.AreEqual(0, log.Of(Region), "The same content, the last row still being written.");
+        }
+    }
+
+    // Only content that starts with the rows already split keeps them: other content is split from the start.
+    [TestMethod]
+    public void ACsvTableIsSplitAnewForContentThatDoesNotStartWithItsRows()
+    {
+        var artifact = new BitAiConversation().GetOrAddArtifact("a1", BitAiArtifactKind.Table, "T");
+        artifact.SetContent("a,b\n1,2\n3,4\n");
+        var view = RenderArtifact(artifact);
+
+        artifact.SetContent("a,b\n1,9\n3,4\n5,6");
+        view.Render(p => p.Add(c => c.Artifact, artifact));
+        Assert.AreEqual("1|9;3|4;5|6", string.Join(";", BodyCells(view).Select(row => string.Join("|", row))));
+
+        artifact.SetContent("x\n7");
+        view.Render(p => p.Add(c => c.Artifact, artifact));
+        CollectionAssert.AreEqual(new[] { "x" }, view.FindAll("th").Select(th => th.TextContent).ToArray());
+        Assert.AreEqual("7", string.Join(";", BodyCells(view).Select(row => string.Join("|", row))));
+    }
+
+    // A line break inside quotes ends no row, so a quoted field streamed across deltas is one field.
+    [TestMethod]
+    public void AQuotedLineBreakStreamedAcrossDeltasStaysInItsField()
+    {
+        var artifact = new BitAiConversation().GetOrAddArtifact("a1", BitAiArtifactKind.Table, "T");
+        artifact.Append("a,b\n1,\"x\n");
+        var view = RenderArtifact(artifact);
+
+        artifact.Append("y\",2\n3,4");
+        view.Render(p => p.Add(c => c.Artifact, artifact));
+
+        Assert.AreEqual("1|x\ny|2;3|4", string.Join(";", BodyCells(view).Select(row => string.Join("|", row))));
+    }
+
+    // A row kept from the content before is drawn again when the classes or styles of the cells change, and when the
+    // table is split on another delimiter.
+    [TestMethod]
+    public void ACsvTableIsDrawnAgainForNewCellClassesAndAnotherDelimiter()
+    {
+        var artifact = Completed(BitAiArtifactKind.Table, "T", "a\tb,c\n1\t2,3");
+        var view = RenderComponent<BitAiArtifactView>(p => p.Add(c => c.Artifact, artifact).Add(c => c.Classes, new() { Cell = "c1" }));
+
+        view.Render(p => p.Add(c => c.Artifact, artifact).Add(c => c.Classes, new() { Cell = "c2" }).Add(c => c.Styles, new() { Cell = "color:red" }));
+
+        Assert.IsTrue(view.FindAll("td").All(td => td.ClassList.Contains("c2") && td.GetAttribute("style") == "color:red"));
+        CollectionAssert.AreEqual(new[] { "1\t2", "3" }, BodyCells(view)[0]);
+
+        artifact.Language = "tsv";
+        view.Render(p => p.Add(c => c.Artifact, artifact));
+
+        CollectionAssert.AreEqual(new[] { "a", "b,c" }, view.FindAll("th").Select(th => th.TextContent).ToArray());
+        CollectionAssert.AreEqual(new[] { "1", "2,3" }, BodyCells(view)[0]);
     }
 
     [TestMethod]

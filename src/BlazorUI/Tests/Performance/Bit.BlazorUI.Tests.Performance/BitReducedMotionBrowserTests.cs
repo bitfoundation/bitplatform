@@ -190,7 +190,8 @@ public class BitReducedMotionBrowserTests : PerformanceTestBase
         var json = await Page.EvaluateAsync<string>(@"() => {
             const parts = {
                 card: ['bit-crd-skb', el => getComputedStyle(el, '::after').animationName],
-                grid: ['bit-dtg-skeleton', el => getComputedStyle(el).animationName],
+                // The band crossing the bar, which is taken away rather than left standing in the middle of it.
+                grid: ['bit-dtg-skeleton', el => { const band = getComputedStyle(el, '::after'); return band.display === 'none' ? 'none' : band.animationName; }],
                 modal: ['bit-mdl-ctn bit-mdl-bna', el => getComputedStyle(el).animationName],
                 dialog: ['bit-dlg-prv', el => getComputedStyle(el).outlineStyle, 'bit-dlg']
             };

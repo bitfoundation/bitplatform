@@ -65,7 +65,7 @@
                     Sorting is on by default: <b>Sortable="false"</b> turns it off for the grid, or for one column when set on it.
                     <b>MultiSort</b> (default <code>true</code>) is what lets the modifier click add a column rather than replace the sort, and a
                     column's <b>SortDescendingFirst</b> makes its first click sort descending. A column bound to nothing (a template-only column)
-                    sorts only through <b>SortBy</b> - see <BitLink Href="/components/datagrid/editing#example8">Templates</BitLink>.
+                    sorts only through <b>SortBy</b> - see <BitLink Underlined Href="/components/datagrid/editing#example8">Templates</BitLink>.
                     Without <b>AriaLabel</b> or <b>AriaLabelledBy</b> the grid is named by <b>Strings.GridLabel</b> ("Data grid"), and
                     <b>AriaDescribedBy</b> adds a description read after the name.
                 </div>
@@ -216,7 +216,7 @@
                     Cell <b>EditMode</b>. With it off, no cell takes the focus and the grid is announced as a plain table (a tree stays a
                     <i>treegrid</i>). In an editable grid Enter or F2 opens the focused cell's editor, typing into a text or number cell opens it
                     with what was typed, and Delete deletes the row (see
-                    <BitLink Href="/components/datagrid/editing#example6">Inline editing</BitLink>). With <b>VirtualizeColumns</b> the arrows
+                    <BitLink Underlined Href="/components/datagrid/editing#example6">Inline editing</BitLink>). With <b>VirtualizeColumns</b> the arrows
                     only reach the columns that are rendered.
                     <br /><br />
                     Copying takes the selected rows, or the focused row when nothing is selected, with a header line of the column titles.
@@ -350,7 +350,7 @@
                     <br /><br />
                     A template-only column (no <b>Property</b> or <b>Field</b>, like Value) has no value of its own: give it a
                     <b>ColumnId</b>, since its id is otherwise generated, and know that it is not filtered, grouped, searched or exported
-                    unless you give it an <b>ExportValue</b> (see <BitLink Href="/components/datagrid/data#example21">Export</BitLink>).
+                    unless you give it an <b>ExportValue</b> (see <BitLink Underlined Href="/components/datagrid/data#example21">Export</BitLink>).
                     <b>SortBy</b> and <b>Comparer</b> run in memory only: an IQueryable sorts a bound column by its property and cannot sort
                     a template-only one, and <b>OnRead</b> / <b>OnLoadMore</b> receive the column id to sort by - a template-only column
                     takes part there with <b>ServerSortable</b> and a <b>ColumnId</b>. <b>SortBy</b> on a bound column replaces its value
@@ -523,7 +523,7 @@
                     <b>Bordered</b> draws the outer border and the lines between columns; the lines between rows are drawn either way.
                     <b>Striped</b> shades every other row and <b>Hoverable</b> highlights the row under the pointer. Their colors are the
                     <b>--bit-DataGrid-border-color</b>, <b>-stripe-background</b> and <b>-hover-background</b> CSS variables (see
-                    <BitLink Href="/components/datagrid/localization#example31">Style &amp; Class</BitLink>). Row numbers keep counting
+                    <BitLink Underlined Href="/components/datagrid/localization#example31">Style &amp; Class</BitLink>). Row numbers keep counting
                     across pages, a virtualized window and infinite-scroll batches, and are left out of the clipboard as well as the exports.
                 </div>
                 <br />
@@ -588,7 +588,7 @@
                     products here. Wrapping is off while <b>Virtualize</b> is on, which needs every row at exactly RowHeight.
                     <br /><br />
                     Without wrapping, a value too long for its column is cut off with an ellipsis; <b>ShowCellTooltips</b> (in
-                    <BitLink Href="#example13">Row &amp; cell styling</BitLink>) keeps it readable instead. <b>WrapText="false"</b> keeps a
+                    <BitLink Underlined Href="#example13">Row &amp; cell styling</BitLink>) keeps it readable instead. <b>WrapText="false"</b> keeps a
                     column on one line while the grid wraps, as the ID, Price and Stock columns do here, and <b>WrapText="true"</b> wraps
                     one column of a grid that does not. Both heights are in pixels and are minimums: a row still grows to fit wrapped
                     text. While <b>Virtualize</b> is on, <b>RowHeightSelector</b> is ignored as well and <b>RowHeight</b> is every row's
@@ -713,7 +713,7 @@
                     <b>Virtualize</b> is on: <b>RowHeightSelector</b> and <b>WrapCellText</b> are ignored, and an open detail row is not
                     accounted for - use paging with detail rows. Without a <b>Height</b> the grid has no viewport of its own to scroll.
                     With <b>OnRead</b> and no pager, the rows are read from your code window by window as they scroll in (see
-                    <BitLink Href="#example18">Server-side data</BitLink>).
+                    <BitLink Underlined Href="#example18">Server-side data</BitLink>).
                     <br /><br />
                     <b>VirtualizeColumns</b> replaces the columns scrolled out of view with spacers. It places them from their pixel
                     widths - a column with another unit falls back to a default width - and is not applied while a column has a
@@ -1114,12 +1114,12 @@
                     kept (<b>PagerRangeFormat</b> takes the first row, the last row and the total). <b>EmptyText</b> and
                     <b>NoMatchesText</b> default to <b>BitStrings.Current</b>, so an app that localizes BitStrings already has them. Hand the
                     same instance to every grid of an app through <b>BitParams</b> (see
-                    <BitLink Href="#example28">Cascading parameters</BitLink>).
+                    <BitLink Underlined Href="#example28">Cascading parameters</BitLink>).
                     <br /><br />
                     The column titles are yours: set <b>Title</b> in the user's language, since the default is the property name.
                     <b>Format</b> writes numbers and dates in the current culture (the Preis column's <code>C2</code> writes the page culture's currency), and
                     a cell's values themselves can be translated with <b>ValueText</b> (see
-                    <BitLink Href="#example29">Value text</BitLink>).
+                    <BitLink Underlined Href="#example29">Value text</BitLink>).
                 </div>
                 <br />
                 <BitDataGrid Items="@localizedProducts" Height="420px" Strings="@germanStrings"
@@ -1235,7 +1235,7 @@
                     <br /><br />
                     <b>ShowHeader="false"</b> hides the header rows - the column titles, the <b>Group</b> headers and the filter row - for a
                     grid read as a plain list. Without headers there is nothing to click to sort, resize or reorder a column, so those are
-                    left to the API (<BitLink Href="/components/datagrid/interaction#example24">Programmatic control</BitLink>).
+                    left to the API (<BitLink Underlined Href="/components/datagrid/interaction#example24">Programmatic control</BitLink>).
                 </div>
                 <br />
                 <BitDataGrid Items="@pagerProducts" Height="360px" ShowHeader="pagerShowHeader"
@@ -1288,7 +1288,7 @@
                 </div>
                 <br /><br />
                 <div>
-                    The grid also reads <BitLink Href="/components/datagrid/api#css-variables-section">CSS variables</BitLink>. They inherit, so a value on <i>:root</i> or
+                    The grid also reads <BitLink Underlined Href="/components/datagrid/api#css-variables-section">CSS variables</BitLink>. They inherit, so a value on <i>:root</i> or
                     an ancestor restyles every grid below it, and one on <b>Style</b> restyles that grid - and any grid nested inside it, such
                     as one in a detail row. Here: a compact, accent-colored grid. The variables restyle the defaults of the theme: the
                     cell padding, font, header, stripe, hover, selected, editing, group, detail and footer colors, the accent of the sort

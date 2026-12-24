@@ -125,7 +125,7 @@ public partial class BitVirtualizeDemo
             Name = "ItemRole",
             Type = "string?",
             DefaultValue = "listitem",
-            Description = "The ARIA role of each item element.",
+            Description = "The ARIA role of each item element. An item of a role ARIA gives a place in a set (listitem, option, article, treeitem, a row of a treegrid, ...) says where it is in the whole set (aria-setsize, aria-posinset); the row of a grid or a table does not, and says it through an aria-rowindex the ItemAttributes write.",
          },
          new()
          {
@@ -287,6 +287,15 @@ public partial class BitVirtualizeDemo
 
     private readonly List<ComponentParameter> componentPublicMembers =
     [
+         new()
+         {
+            Name = "ActivateIndexAsync",
+            Type = "Func<int, bool, BitScrollAlignment, Task>",
+            DefaultValue = "",
+            Description = "Makes the item at the provided index the active one - the one item of the list in the tab order, which the arrow keys move on from - and scrolls it into view; with focus (true by default), the focus moves to it too, once it is drawn.",
+            LinkType = LinkType.Link,
+            Href = "#scroll-alignment-enum",
+         },
          new()
          {
             Name = "RefreshDataAsync",

@@ -28,7 +28,7 @@
     private DocsPageInfo? _next;
 
     /// <summary>The page the reader is on.</summary>
-    [Parameter, EditorRequired] public DocsPageInfo Current { get; set; } = default!;
+    [Parameter] public DocsPageInfo Current { get; set; } = default!;
 
     protected override void OnParametersSet() => (_previous, _next) = DocsCatalog.NeighborsOf(Current);
 

@@ -7,6 +7,12 @@
   on a different resource and date but keep its original time-of-day.
 *@
 
+@* Without the calendar's state and strings there is no month to lay out (the calendar always cascades them). *@
+@if (State is null || Strings is null)
+{
+    return;
+}
+
 @{
     const int dayWidth = BitFullCalendarHelpers.TimelineDayWidthPx;
     const int laneHeight = 40;
@@ -91,7 +97,7 @@
                  data-bit-bfc-roving="nopage" tabindex="@SlotTabIndex(rowKey, day)"
                  aria-disabled="@(State.IsDateInAllowedRange(day) ? null : "true")"
                  aria-label="@SlotAriaLabel(rowKey, day, resource.Title)"
-                 @ondragenter="() => OnDragEnter(rowKey, day)"
+                 @ondragenter="WhileDragging(() => OnDragEnter(rowKey, day))"
                  @ondragover:preventDefault="true"
                  @ondrop="() => OnDrop(rowKey, day)"
                  @onclick="() => OnSlotClickAsync(rowKey, day)"
@@ -136,7 +142,7 @@
                  data-bit-bfc-roving="nopage" tabindex="@SlotTabIndex(rowKey, day)"
                  aria-disabled="@(State.IsDateInAllowedRange(day) ? null : "true")"
                  aria-label="@SlotAriaLabel(rowKey, day, Strings.NoResourceLabel)"
-                 @ondragenter="() => OnDragEnter(rowKey, day)"
+                 @ondragenter="WhileDragging(() => OnDragEnter(rowKey, day))"
                  @ondragover:preventDefault="true"
                  @ondrop="() => OnDrop(rowKey, day)"
                  @onclick="() => OnSlotClickAsync(rowKey, day)"
@@ -172,7 +178,7 @@
     // the fraction of today's column the clock has reached. Nothing renders when today is not in the
     // rendered month (todayIdx is then -1, which the component reads as "not today").
     private RenderFragment<int> NowIndicator => todayIndex => @<text>
-        @if (State.ShowCurrentTimeIndicator && todayIndex >= 0)
+        @if (State is not null && State.ShowCurrentTimeIndicator && todayIndex >= 0)
         {
             <_BitFcTimelineNowIndicator Day="State.Today"
                                        ColumnOffsetPx="@(todayIndex * BitFullCalendarHelpers.TimelineDayWidthPx)"

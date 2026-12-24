@@ -1,6 +1,9 @@
 ﻿@namespace Bit.Borm
 @inherits BormInputBase
 
+@* Without a context there is no field to show (see BormInputBase.SetParametersAsync). *@
+@if (Context is null) { return; }
+
 @* A signature pad with no script: an SVG that pointer events draw on, stroke by stroke, committed as each stroke
    ends. Drawing needs a pointer, so "type it instead" is always there beside it - for a keyboard, a switch, a
    screen reader, a hand that cannot draw - and gives an answer of the same kind: an image of the name. *@

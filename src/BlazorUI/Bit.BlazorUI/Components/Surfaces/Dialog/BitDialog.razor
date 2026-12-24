@@ -22,7 +22,7 @@
        written ahead of the attributes of the consumer so that a tabindex of their own is the one that lands. *@
     <div @ref="RootElement"
          tabindex="@(TabIndex ?? "-1")"
-         @attributes="HtmlAttributes"
+         @attributes="SplattedHtmlAttributes"
          id="@_RootId"
          style="@StyleBuilder.Value"
          class="@ClassBuilder.Value"

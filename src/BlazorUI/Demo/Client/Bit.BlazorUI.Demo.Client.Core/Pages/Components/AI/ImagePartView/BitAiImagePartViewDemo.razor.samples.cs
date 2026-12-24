@@ -97,7 +97,7 @@ private readonly BitAiImagePartViewParams[] imagePartViewParams =
     }
 
     .custom-caption {
-        color: tomato;
+        color: #b33a1a;
         font-style: italic;
     }
 </style>
@@ -114,7 +114,7 @@ private readonly BitAiImagePartViewParams[] imagePartViewParams =
 <BitAiImagePartView Part=""styledImage""
                     Classes=""@(new() { Root = ""custom-root"", Image = ""custom-image"", Caption = ""custom-caption"" })"" />
 
-<div style=""max-width: 18rem; --bit-AiImagePartView-radius: 2rem; --bit-AiImagePartView-caption-color: mediumseagreen; --bit-AiImagePartView-caption-font-size: 1rem;"">
+<div style=""max-width: 18rem; --bit-AiImagePartView-radius: 2rem; --bit-AiImagePartView-caption-color: #27764a; --bit-AiImagePartView-caption-font-size: 1rem;"">
     <BitAiImagePartView Part=""styledImage"" />
 </div>
 
@@ -124,7 +124,7 @@ private readonly BitAiImagePartViewParams[] imagePartViewParams =
 </BitAiOptionsProvider>
 
 <BitAiOptionsProvider UiOptions=""blockOptions"">
-    <div style=""max-width: 18rem; --bit-AiImagePartView-muted-color: tomato;"">
+    <div style=""max-width: 18rem; --bit-AiImagePartView-muted-color: #b33a1a;"">
         <BitAiImagePartView Part=""styledImage"" Styles=""@(new() { BlockedImage = ""font-style: normal;"" })"" />
     </div>
 </BitAiOptionsProvider>";

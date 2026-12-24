@@ -149,7 +149,9 @@
             <div>
                 <b>GetLayout</b> takes the widgets, their order, sizes and hidden ones as a snapshot, and <b>ApplyLayoutAsync</b>
                 restores it; <b>ExportLayout</b> and <b>ImportLayoutAsync</b> write and read it as JSON, a small versioned form to
-                store where you keep such things. Customize the dashboard, save, change it and restore.
+                store where you keep such things. Both restores answer whether the layout was restored: one they cannot
+                restore leaves the widgets as they are, answers false and says why in the log. Customize the dashboard, save,
+                change it and restore.
             </div>
             <br />
             <div class="example-content">

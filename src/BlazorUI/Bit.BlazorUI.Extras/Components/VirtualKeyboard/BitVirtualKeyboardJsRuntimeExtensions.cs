@@ -31,8 +31,9 @@ internal sealed record BitVirtualKeyboardJsOptions
     public string? CapsLayer { get; init; }
     public string? AltGrLayer { get; init; }
     public string? ShiftAltGrLayer { get; init; }
-    public BitVirtualKeyboardJsKey[] Keys { get; init; } = [];
-    public IReadOnlyDictionary<string, Dictionary<string, string>> DeadKeys { get; init; } = new Dictionary<string, Dictionary<string, string>>();
+    // Null in an update that keeps the key table the script holds (KeysVersion unchanged).
+    public BitVirtualKeyboardJsKey[]? Keys { get; init; }
+    public IReadOnlyDictionary<string, Dictionary<string, string>>? DeadKeys { get; init; }
     public bool Docked { get; init; }
     public bool Open { get; init; }
     public bool ValueMode { get; init; }

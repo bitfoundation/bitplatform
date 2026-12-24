@@ -8,8 +8,8 @@ namespace Bit.BlazorUI;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public partial class _BitFcMiniCalendar
 {
-    [CascadingParameter] public BitFullCalendarState State { get; set; } = default!;
-    [CascadingParameter] public BitFullCalendarStrings Strings { get; set; } = default!;
+    [CascadingParameter] public BitFullCalendarState? State { get; set; }
+    [CascadingParameter] public BitFullCalendarStrings? Strings { get; set; }
 
     private DateTime _displayMonth;
     private DateTime _lastSyncedSelectedDate;
@@ -39,6 +39,10 @@ public partial class _BitFcMiniCalendar
             if (_focusedDate is { } focused && _cells.Any(c => c.Date.Date == focused.Date && IsSelectable(c)))
                 return focused.Date;
 
+            // Read only by the grid the calendar's state draws, so without it there is no day to own the stop.
+            if (State is null)
+                return default;
+
             if (_cells.Any(c => c.Date.Date == State.SelectedDate.Date && State.IsDateInAllowedRange(State.SelectedDate)))
                 return State.SelectedDate.Date;
 
@@ -52,10 +56,13 @@ public partial class _BitFcMiniCalendar
     /// True when a day is actually pickable. A day the date bounds put out of reach renders a
     /// disabled button, which cannot take focus - so it must never own the grid's single tab stop.
     /// </summary>
-    private bool IsSelectable(BitFullCalendarCell cell) => State.IsDateInAllowedRange(cell.Date);
+    private bool IsSelectable(BitFullCalendarCell cell) => State?.IsDateInAllowedRange(cell.Date) is true;
 
     private void OnDayKeyDown(DateTime date, KeyboardEventArgs args)
     {
+        if (State is null)
+            return;
+
         // PageUp and PageDown turn the shown month (Shift: the year) and keep the day, the way every date grid pages.
         if (args.Key is "PageUp" or "PageDown")
         {
@@ -128,7 +135,7 @@ public partial class _BitFcMiniCalendar
     {
         // The arrow keys only moved the tabbable day; the focus has to follow it here, once the new
         // tabindex has actually been rendered.
-        if (_pendingFocus is false)
+        if (_pendingFocus is false || State is null)
             return;
 
         _pendingFocus = false;
@@ -137,6 +144,9 @@ public partial class _BitFcMiniCalendar
 
     protected override void OnInitialized()
     {
+        if (State is null)
+            return;
+
         _lastSyncedSelectedDate = State.SelectedDate;
         _lastSyncedCultureName = State.Culture.Name;
         _lastSyncedCalendarType = State.Culture.DateTimeFormat.Calendar.GetType();
@@ -145,6 +155,9 @@ public partial class _BitFcMiniCalendar
 
     protected override void OnParametersSet()
     {
+        if (State is null)
+            return;
+
         // Keep _displayMonth aligned with external SelectedDate changes without clobbering the
         // user's in-component month browsing (PrevMonth/NextMonth leave SelectedDate untouched).
         // A culture/calendar switch also requires re-normalizing the display month so the header
@@ -163,17 +176,36 @@ public partial class _BitFcMiniCalendar
 
     private DateTime StartOfDisplayMonth(DateTime date)
     {
+        if (State is null)
+            return date;
+
         var cal = State.Culture.DateTimeFormat.Calendar;
         // Preserve the source era so era-based calendars (e.g. Japanese) rebuild the month in the
         // same era; the era-less ToDateTime overload can otherwise select the wrong era or throw.
         return cal.ToDateTime(cal.GetYear(date), cal.GetMonth(date), 1, 0, 0, 0, 0, cal.GetEra(date));
     }
 
-    private void PrevMonth() => _displayMonth = State.Culture.DateTimeFormat.Calendar.AddMonths(_displayMonth, -1);
-    private void NextMonth() => _displayMonth = State.Culture.DateTimeFormat.Calendar.AddMonths(_displayMonth, 1);
+    private void PrevMonth()
+    {
+        if (State is null)
+            return;
+
+        _displayMonth = State.Culture.DateTimeFormat.Calendar.AddMonths(_displayMonth, -1);
+    }
+
+    private void NextMonth()
+    {
+        if (State is null)
+            return;
+
+        _displayMonth = State.Culture.DateTimeFormat.Calendar.AddMonths(_displayMonth, 1);
+    }
 
     private void SelectDate(DateTime date)
     {
+        if (State is null)
+            return;
+
         State.SetSelectedDate(date);
         _lastSyncedSelectedDate = State.SelectedDate;
         _displayMonth = StartOfDisplayMonth(date);

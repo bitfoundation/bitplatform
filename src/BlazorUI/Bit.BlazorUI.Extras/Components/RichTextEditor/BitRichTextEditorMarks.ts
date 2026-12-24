@@ -267,18 +267,38 @@
         // The style at a position, as the toolbar shows it: the computed value on the element there. The background is
         // the nearest one painted below root, and '' where none is.
         public static styleAt(root: Node, range: Range, property: string): string {
+            return BitRichTextEditorMarks.stylesAt(root, range, [property])[property];
+        }
+
+        // The styles of a list at a position, as styleAt reads each one, with the element they are read off found once and
+        // its computed style read once for them all.
+        public static stylesAt(root: Node, range: Range, properties: string[]): { [property: string]: string } {
             // A selection reads its first text, which a selection starting at the very end of the text before it is not.
             const first = range.collapsed ? null : BitRichTextEditorMarks.textsIn(root, range)[0];
             const at = first ? first.node : BitRichTextEditorMarks.caretNode(range);
             let el: Node | null = at && at.nodeType === 3 ? at.parentNode : at;
             if (!el || !root.contains(el) || el.nodeType !== 1) el = root;
-            if (property !== 'background-color') return getComputedStyle(el as Element).getPropertyValue(property);
-            for (let n: Node | null = el; n && n !== root; n = n.parentNode) {
-                if (n.nodeType !== 1) continue;
-                const value = getComputedStyle(n as Element).backgroundColor;
-                if (value && value !== 'transparent' && !/^rgba\(.*,\s*0\)$/.test(value)) return value;
+
+            const styles: { [property: string]: string } = {};
+            let computed: CSSStyleDeclaration | null = null;
+            for (const property of properties) {
+                if (property !== 'background-color') {
+                    computed ??= getComputedStyle(el as Element);
+                    styles[property] = computed.getPropertyValue(property);
+                    continue;
+                }
+
+                styles[property] = '';
+                for (let n: Node | null = el; n && n !== root; n = n.parentNode) {
+                    if (n.nodeType !== 1) continue;
+                    const value = getComputedStyle(n as Element).backgroundColor;
+                    if (value && value !== 'transparent' && !/^rgba\(.*,\s*0\)$/.test(value)) {
+                        styles[property] = value;
+                        break;
+                    }
+                }
             }
-            return '';
+            return styles;
         }
 
         private static paints(el: Element, property: string): boolean {

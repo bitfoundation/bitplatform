@@ -43,6 +43,9 @@ public partial class BitCircularTimePicker : BitInputBase<TimeSpan?>
     private BitCircularTimePickerView _view = BitCircularTimePickerView.Hour;
     private CultureInfo _culture = CultureInfo.CurrentUICulture;
     private DotNetObjectReference<BitCircularTimePicker> _dotnetObj = default!;
+    // Whether the toolbar, the numbers of the dial and the actions are in the callout: only while it is open
+    // (BitPopupContent).
+    private readonly BitPopupContent _calloutContent = new();
     private Dictionary<string, object>? _calloutHtmlAttributes;
 
 
@@ -667,10 +670,15 @@ public partial class BitCircularTimePicker : BitInputBase<TimeSpan?>
     {
         if (_isPointerDown is false) return;
 
+        // The pointer is reported once a frame, and most of the moves leave it over the number it was already over.
+        var picked = (_hour, _minute, _second, CurrentValue);
+
         if (await UpdateTime(angle, distance))
         {
             _pointerPicked = true;
         }
+
+        if (picked == (_hour, _minute, _second, CurrentValue)) return;
 
         StateHasChanged();
     }
@@ -859,6 +867,8 @@ public partial class BitCircularTimePicker : BitInputBase<TimeSpan?>
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        _calloutContent.AfterRender();
+
         // The pause the next digit of a type-ahead may take is counted from when the dial shows the digit before it,
         // not from when that digit's key came in (see TypeAhead): the render in between - of the whole page, where the
         // value is bound to it - can outlast the pause on a slow device or runtime, and the key the person pressed
@@ -1158,69 +1168,29 @@ public partial class BitCircularTimePicker : BitInputBase<TimeSpan?>
         }
     }
 
-    private string GetNumberClass(int value)
+    private string? GetNumberClass(bool isSelected, bool isSelectable)
     {
-        StringBuilder classes = new();
-
-        if (Classes?.ClockNumber.HasValue() ?? false)
-        {
-            classes.Append(Classes.ClockNumber);
-        }
-
-        if (IsSelectable(value) is false)
-        {
-            if (classes.Length > 0) classes.Append(' ');
-
-            classes.Append("bit-ctp-dis");
-
-            if (Classes?.ClockDisabledNumber.HasValue() ?? false)
-            {
-                classes.Append(' ').Append(Classes.ClockDisabledNumber);
-            }
-        }
-
-        if (IsSelected(value))
-        {
-            if (classes.Length > 0) classes.Append(' ');
-
-            classes.Append("bit-ctp-sel");
-
-            if (Classes?.ClockSelectedNumber.HasValue() ?? false)
-            {
-                classes.Append(' ').Append(Classes.ClockSelectedNumber);
-            }
-        }
-
-        return classes.ToString();
+        return BitStringJoin.Join(' ', Classes?.ClockNumber,
+                                       isSelectable ? null : "bit-ctp-dis",
+                                       isSelectable ? null : Classes?.ClockDisabledNumber,
+                                       isSelected ? "bit-ctp-sel" : null,
+                                       isSelected ? Classes?.ClockSelectedNumber : null);
     }
 
-    private string GetNumberStyle(int value, int index)
+    // The place of each of the twelve numbers of a ring, by rotating the number out to the radius of its ring and
+    // rotating the glyph back upright, so the position follows the radius the stylesheet sets for the current size
+    // instead of the pixel math a fixed clock diameter used to be hard-coded around.
+    private static readonly string[] _NumberTransforms =
+    [
+        .. Enumerable.Range(0, 12).Select(i => FormattableString.Invariant(
+            $"transform: rotate({i * 30}deg) translateY(calc(var(--bit-ctp-num-r) * -1)) rotate({-i * 30}deg);"))
+    ];
+
+    private string GetNumberStyle(int index, bool isSelected, bool isSelectable)
     {
-        StringBuilder styles = new();
-
-        // Placed by rotating the number out to the radius of its ring and rotating the glyph back upright, so
-        // the position follows the radius the stylesheet sets for the current size instead of the pixel math a
-        // fixed clock diameter used to be hard-coded around.
-        var degree = (index * 30) % 360;
-        styles.Append(FormattableString.Invariant(
-            $"transform: rotate({degree}deg) translateY(calc(var(--bit-ctp-num-r) * -1)) rotate({-degree}deg);"));
-
-        if (Styles?.ClockNumber.HasValue() ?? false)
-        {
-            styles.Append(' ').Append(Styles.ClockNumber);
-        }
-
-        if ((Styles?.ClockDisabledNumber.HasValue() ?? false) && IsSelectable(value) is false)
-        {
-            styles.Append(' ').Append(Styles.ClockDisabledNumber);
-        }
-
-        if ((Styles?.ClockSelectedNumber.HasValue() ?? false) && IsSelected(value))
-        {
-            styles.Append(' ').Append(Styles.ClockSelectedNumber);
-        }
-
-        return styles.ToString();
+        return BitStringJoin.Join(' ', _NumberTransforms[index % 12], Styles?.ClockNumber,
+                                       isSelectable ? null : Styles?.ClockDisabledNumber,
+                                       isSelected ? Styles?.ClockSelectedNumber : null)!;
     }
 
     // Whether the number is the one the dial currently points at, which is what the selected paint and the
@@ -1707,6 +1677,15 @@ public partial class BitCircularTimePicker : BitInputBase<TimeSpan?>
         if (Standalone) return;
         if (Disabled || IsDisposed) return;
 
+        // The callout is shown and placed around the dial, whose numbers a closed picker leaves out of its markup, so an
+        // opening waits for the render that puts them back in.
+        if (IsOpen)
+        {
+            await _calloutContent.RenderAsync(StateHasChanged);
+
+            if (IsDisposed) return;
+        }
+
         await _js.BitCalloutToggleCallout(
             dotnetObj: _dotnetObj,
             componentId: _CircularTimePickerId,
@@ -1996,6 +1975,14 @@ public partial class BitCircularTimePicker : BitInputBase<TimeSpan?>
         if (e.Key != "Escape") return;
 
         await CloseCallout();
+    }
+
+    // The focus of the dial only decides whether it listens to the wheel, so it renders only where the wheel is used.
+    private void SetClockHasFocus(bool value)
+    {
+        _clockHasFocus = value;
+
+        if (IsWheelSpinEnabled is false) SkipEventRender();
     }
 
     private async Task HandleOnClockWheel(WheelEventArgs e)
@@ -2672,6 +2659,7 @@ public partial class BitCircularTimePicker : BitInputBase<TimeSpan?>
         await base.DisposeAsync(disposing);
 
         OnValueChanged -= HandleOnValueChanged;
+        _calloutContent.Release();
 
         // A picker taken off the page while an AutoClose wait is still running has a close queued against a
         // callout that is on its way out with it.

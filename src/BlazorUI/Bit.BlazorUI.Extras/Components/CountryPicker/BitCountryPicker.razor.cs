@@ -37,6 +37,9 @@ public partial class BitCountryPicker : BitInputBase<BitCountry?>
     // type-ahead that moves it - the part of the list BitPhoneInput walks and searches the same way.
     private readonly BitCountryList _list = new();
 
+    // How many times the page gave the field its parameters, any of which the rows of the list may show.
+    private int _parametersVersion;
+
     private string _LabelId => field ??= $"BitCountryPicker-{UniqueId}-label";
     private string _ErrorId => field ??= $"BitCountryPicker-{UniqueId}-error";
     private string _FieldId => field ??= $"BitCountryPicker-{UniqueId}-field";
@@ -521,6 +524,8 @@ public partial class BitCountryPicker : BitInputBase<BitCountry?>
         // it is most likely to hand every picker under it.
         CascadingParameters?.UpdateParameters(this);
 
+        _parametersVersion++;
+
 
         // The list is built before the defaults are applied, since a default is the country of the list that carries
         // its ISO code - the one with the name the list shows (a translated one, say) - and none at all when the
@@ -547,6 +552,8 @@ public partial class BitCountryPicker : BitInputBase<BitCountry?>
         // The cascade is read first, so that the country list and the classes below are computed from the
         // parameters the field ends up with rather than from the ones it was written with.
         CascadingParameters?.UpdateParameters(this);
+
+        _parametersVersion++;
 
         // The list is read on every render while the callout is open, so it is only built again when its source
         // actually changes; without that the default country set (BitCountries.All) would be copied into a new list
@@ -758,6 +765,28 @@ public partial class BitCountryPicker : BitInputBase<BitCountry?>
 
     // A country is the selected one when it carries the selected ISO code: a page that offers countries of its own
     // (translated names, say) can bind a Value that is a different instance of the same country.
+    // The list is drawn again only when something it shows changed - what a search leaves, the active and the selected
+    // row, or anything the page set - and of its rows only those that did: the whole list is a few hundred of them, and
+    // the field renders with every key pressed in it.
+    private RenderFragment ListContent()
+        => BitItemGate.Render(new ListState(_list.View, _list.ActiveIndex, CurrentValue, _parametersVersion), ListFragment);
+
+    private RenderFragment RowsFragment(ListState list) => builder =>
+    {
+        RenderFragment<RowState> content = RowFragment;
+
+        for (var i = 0; i < list.View.Count; i++)
+        {
+            var item = list.View[i];
+
+            BitItemGate.Open(builder, item.Iso2, new RowState(item, i, IsSelected(item), i == list.ActiveIndex, _list.IsLastPreferred(i), list.Version), content);
+        }
+    };
+
+    private readonly record struct ListState(List<BitCountry> View, int ActiveIndex, BitCountry? Selected, int Version);
+
+    private readonly record struct RowState(BitCountry Item, int Index, bool Selected, bool Active, bool LastPreferred, int Version);
+
     private bool IsSelected(BitCountry country) => CurrentValue is not null && country.Iso2.Equals(CurrentValue.Iso2, StringComparison.OrdinalIgnoreCase);
 
     private bool HasLabel => Label.HasValue() || LabelTemplate is not null;
@@ -803,14 +832,10 @@ public partial class BitCountryPicker : BitInputBase<BitCountry?>
         {
             if (HasErrorLine is false && HasDescription is false) return GetSplattedInputAttribute("aria-describedby");
 
-            var ids = string.Join(' ', new[]
-            {
+            return JoinTokenLists(
                 GetSplattedInputAttribute("aria-describedby"),
                 HasErrorLine ? _ErrorId : null,
-                HasDescription ? _DescriptionId : null
-            }.Where(id => id.HasValue()));
-
-            return ids.HasValue() ? ids : null;
+                HasDescription ? _DescriptionId : null);
         }
     }
 

@@ -26,6 +26,8 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
 {
     private int? _precision;
     private bool _hasFocus;
+    // The wheel's callback, made the first time the field listens to the wheel (see WheelCallback).
+    private EventCallback<WheelEventArgs> _wheelCallback;
     private string? _displayValue;
     private TValue? _displayValueSource;
     private bool _displayValueIsTransient;
@@ -39,7 +41,7 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     private TValue _step = default!;
     private TValue _pageStep = default!;
     private bool _hasPageStep;
-    private string? _registeredPreventKeys;
+    private (bool, bool, bool, bool)? _registeredPreventKeys;
     private bool? _registeredSelectOnFocus;
     private bool _plainTextSwappedInBrowser;
     private string _inputMode;
@@ -66,6 +68,9 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     private int _selfValueChangeVersion;
     private Task _pendingKeyDown = Task.CompletedTask;
     private readonly BitSpinPress _spinPress = new();
+    // Whether TValue is none of the numeric types the field counts with (a BitNumberField<DateTime>), which leaves it
+    // rendering nothing at all rather than throwing (a component never throws).
+    private readonly bool _isUnsupportedType;
 
 
 
@@ -80,14 +85,19 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
         _typeOfValue = typeof(TValue);
         _typeOfValue = Nullable.GetUnderlyingType(_typeOfValue) ?? _typeOfValue;
 
-        if (Array.IndexOf(_supportedTypes, _typeOfValue) < 0)
-        {
-            throw new InvalidOperationException($"BitNumberField does not support the type '{typeof(TValue)}'. " +
-                                                 "The supported types are byte, sbyte, short, ushort, int, uint, long, ulong, float, double and decimal (including their nullable variants).");
-        }
+        // The misuse is reported as the field is initialized, once the services it reports through are there. Nothing
+        // is converted to such a TValue either: the converter throws for a type it has no TypeConverter for.
+        _isUnsupportedType = Array.IndexOf(_supportedTypes, _typeOfValue) < 0;
 
-        BindConverter.TryConvertTo("1", CultureInfo.InvariantCulture, out _step!);
-        BindConverter.TryConvertTo("0", CultureInfo.InvariantCulture, out _zeroValue!);
+        if (_isUnsupportedType is false)
+        {
+            BindConverter.TryConvertTo("1", CultureInfo.InvariantCulture, out _step!);
+            BindConverter.TryConvertTo("0", CultureInfo.InvariantCulture, out _zeroValue!);
+        }
+        else
+        {
+            _zeroValue = default!;
+        }
 
         _min = GetTypeMinValue();
         _max = GetTypeMaxValue();
@@ -100,6 +110,7 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
 
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
+    [Inject] private IServiceProvider _serviceProvider { get; set; } = default!;
 
 
 
@@ -768,12 +779,12 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     /// without the consumer having to reimplement its arithmetic. It does nothing while the field is
     /// disabled or read-only, or when the value already sits at the <see cref="Max"/>.
     /// </summary>
-    public Task IncrementAsync() => SpinAsync(isIncrement: true);
+    public Task IncrementAsync() => _isUnsupportedType ? Task.CompletedTask : SpinAsync(isIncrement: true);
 
     /// <summary>
     /// Decrements the value by the <see cref="Step"/>, the mirror image of <see cref="IncrementAsync"/>.
     /// </summary>
-    public Task DecrementAsync() => SpinAsync(isIncrement: false);
+    public Task DecrementAsync() => _isUnsupportedType ? Task.CompletedTask : SpinAsync(isIncrement: false);
 
     /// <summary>
     /// Clears whatever the field is showing - a value or a string that failed to parse - and raises
@@ -783,7 +794,7 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     /// </summary>
     public Task ClearAsync() => InvokeAsync(async () =>
     {
-        if (Disabled || ReadOnly) return;
+        if (Disabled || ReadOnly || _isUnsupportedType) return;
 
         await ClearValue();
 
@@ -797,13 +808,15 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     /// <summary>
     /// Moves the focus into the field. In <see cref="HideInput"/> mode there is no input left to focus -
     /// a hidden one cannot take it - so the increment button does instead, it being the tab stop the
-    /// stepper is operated from.
+    /// stepper is operated from. A field of a TValue it does not support renders nothing, so there is nothing
+    /// to focus and the call does nothing.
     /// </summary>
-    public override ValueTask FocusAsync() => HideInput ? _buttonIncrement.FocusAsync() : base.FocusAsync();
+    public override ValueTask FocusAsync()
+        => _isUnsupportedType ? ValueTask.CompletedTask : HideInput ? _buttonIncrement.FocusAsync() : base.FocusAsync();
 
     /// <inheritdoc cref="FocusAsync()"/>
     public override ValueTask FocusAsync(bool preventScroll)
-        => HideInput ? _buttonIncrement.FocusAsync(preventScroll) : base.FocusAsync(preventScroll);
+        => _isUnsupportedType ? ValueTask.CompletedTask : HideInput ? _buttonIncrement.FocusAsync(preventScroll) : base.FocusAsync(preventScroll);
 
     /// <summary>
     /// The shared body of <see cref="IncrementAsync"/>/<see cref="DecrementAsync"/>. It is dispatched
@@ -907,6 +920,18 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
 
     protected override async Task OnInitializedAsync()
     {
+        if (_isUnsupportedType)
+        {
+            // A field that cannot count with its TValue renders nothing, the way an unknown element renders no control,
+            // and tells the developer once which types it takes; none of its own work below can run on such a value.
+            BitDiagnostics.ReportMisuse(_serviceProvider, GetType(), $"BitNumberField does not support the type '{typeof(TValue)}', so it renders nothing. " +
+                                                                     "The supported types are byte, sbyte, short, ushort, int, uint, long, ulong, float, double and decimal (including their nullable variants).");
+
+            await base.OnInitializedAsync();
+
+            return;
+        }
+
         OnValueChanged += HandleOnValueChanged;
 
         SetDefaultValue();
@@ -918,6 +943,13 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
 
     protected override void OnParametersSet()
     {
+        if (_isUnsupportedType)
+        {
+            base.OnParametersSet();
+
+            return;
+        }
+
         CascadingParameters?.UpdateParameters(this);
 
         // The digit normalization (built-in NormalizeDigits or a custom DigitsNormalizer) the Min/Max/Step
@@ -972,6 +1004,9 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     {
         await base.OnAfterRenderAsync(firstRender);
 
+        // A field of a TValue it does not support rendered no input to register anything on.
+        if (_isUnsupportedType) return;
+
         // A step the component took itself has reached the input by now, so reading the live text is
         // meaningful again (see CommitPendingInputValue).
         _isSelfValueChangePending = false;
@@ -1019,6 +1054,12 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
 
         var interactive = Disabled is false && ReadOnly is false && HideInput is false;
 
+        // Shift+wheel is handled as a value change, so the browser's (horizontal) scrolling has to be suppressed along
+        // with it. It mirrors the conditions of HandleOnMouseWheel, but for the focus, which the script reads itself.
+        var registration = (interactive, interactive && _hasExplicitMin, interactive && _hasExplicitMax, interactive && NoMouseWheel is false);
+
+        if (registration == _registeredPreventKeys) return;
+
         List<string> keys = [];
         if (interactive)
         {
@@ -1032,20 +1073,10 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
             if (_hasExplicitMax) keys.Add("End");
         }
 
-        // Shift+wheel is handled as a value change, so the browser's (horizontal) scrolling has to be
-        // suppressed along with it; the flag piggybacks on the same change detection as the key list.
-        // It mirrors the conditions of HandleOnMouseWheel exactly - notably the focus requirement, so
-        // that scrolling the page over a merely hovered field keeps its normal browser behavior.
-        var preventWheel = interactive && NoMouseWheel is false && _hasFocus;
-
-        var joinedKeys = $"{string.Join(',', keys)}|{interactive}|{preventWheel}";
-        if (string.Equals(joinedKeys, _registeredPreventKeys, StringComparison.Ordinal)) return;
-
         try
         {
-            await _js.BitUtilsRegisterPreventKeys(InputElement, [.. keys]);
-            await _js.BitUtilsRegisterPreventShiftWheel(InputElement, preventWheel);
-            _registeredPreventKeys = joinedKeys;
+            await _js.BitUtilsRegisterSpinInput(InputElement, [.. keys], registration.Item4);
+            _registeredPreventKeys = registration;
         }
         catch { } // JS is unavailable (e.g. a disconnected circuit); the keys still work, only with their browser default side effects.
     }
@@ -1296,17 +1327,15 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     /// only be present when the plain number would be ambiguous or incomplete - i.e. when the visible
     /// text (formatted or user-typed non-Latin digits) differs from the aria-valuenow number.
     /// </summary>
-    private string? GetAriaValueText()
+    private string? GetAriaValueText(string? display, string? valueNow)
     {
         if (AriaValueText.HasValue()) return AriaValueText;
-
-        var display = GetDisplayValueAsString();
 
         // An empty field has no value to describe, and an empty aria-valuetext is worse than none at all:
         // it is a text alternative, so a screen reader reads it in place of the (absent) number.
         if (display.HasNoValue()) return null;
 
-        return string.Equals(display, GetAriaValueNow(), StringComparison.Ordinal) ? null : display;
+        return string.Equals(display, valueNow, StringComparison.Ordinal) ? null : display;
     }
 
     /// <summary>
@@ -1332,7 +1361,7 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     /// typed are already in the input - writes nothing over them; swapped in by that render, the plain number would
     /// replace what was typed. The browser puts the formatted text back as the focus leaves untouched.
     /// </summary>
-    private string? GetInputValueAsString() => _plainTextSwappedInBrowser ? CurrentValueAsString : GetDisplayValueAsString();
+    private string? GetInputValueAsString(string? display) => _plainTextSwappedInBrowser ? CurrentValueAsString : display;
 
     /// <summary>
     /// The text of the committed value, which is what the input shows whenever nothing typed is
@@ -1480,8 +1509,7 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     {
         get
         {
-            var ids = string.Join(' ', new[]
-            {
+            return JoinTokenLists(
                 GetSplattedInputAttribute("aria-describedby"),
                 // A label stands in for the template on focus as well, which may well be a bare icon with no
                 // text to describe the field with at all. The forced state's label gives way to a message of the
@@ -1495,10 +1523,7 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
                 // this a screen reader reads out a bare number and never says what it is counted in. A
                 // template takes the whole slot over, id and all, so there is nothing left to point at.
                 PrefixTemplate is null && Prefix.HasValue() ? _PrefixId : null,
-                SuffixTemplate is null && Suffix.HasValue() ? _SuffixId : null
-            }.Where(id => id.HasValue()));
-
-            return ids.HasValue() ? ids : null;
+                SuffixTemplate is null && Suffix.HasValue() ? _SuffixId : null);
         }
     }
 
@@ -1977,12 +2002,8 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     {
         if (Disabled) return;
 
-        _hasFocus = true;
         _announceValue = false;
-        ClassBuilder.Reset();
-        StyleBuilder.Reset();
-        // The text is selected by the browser as the focus comes in (see RegisterSelectOnFocus), and what
-        // that means for a NumberFormat is decided in HandleOnFocus, which always accompanies this.
+        TakeFocus();
         await OnFocusIn.InvokeAsync(e);
     }
 
@@ -2013,6 +2034,13 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
     {
         if (Disabled) return;
 
+        TakeFocus();
+        await OnFocus.InvokeAsync(e);
+    }
+
+    // The focusin always gets here; the focus, raised right before it, only while the page listens to it.
+    private void TakeFocus()
+    {
         _hasFocus = true;
         ClassBuilder.Reset();
         StyleBuilder.Reset();
@@ -2021,8 +2049,6 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
         // there too (see RegisterSelectOnFocus), which the render this focus causes must not do again; without the
         // listener (it is registered after the first render) that render is still what swaps it.
         _plainTextSwappedInBrowser = _registeredSelectOnFocus is true && GetPlainText() is not null;
-
-        await OnFocus.InvokeAsync(e);
     }
 
     private async Task HandleOnPointerDown(PointerEventArgs e, bool isIncrement)
@@ -2083,10 +2109,24 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
         _spinPress.Hold(ContinuousSpinDelay, token => InvokeAsync(() => ContinuousChangeValue(isIncrement, token)));
     }
 
+    // The press is over and nothing on screen says so, so the event renders nothing: every pass of the pointer over a
+    // spin button ends here.
     private void HandleOnPointerUpOrOut()
     {
+        SkipEventRender();
+
         _spinPress.Release();
     }
+
+    // The wheel spins only the value of a field the user is editing (see HandleOnMouseWheel), so it is listened to only
+    // then: a page scrolled over a form of number fields sends nothing to .NET for the fields it passes. The focus
+    // handlers that flip _hasFocus render, which binds and unbinds it. Unbound, the attribute is left out altogether
+    // (a default EventCallback), where a null handler would still be dispatched. Bound, it is the one callback made
+    // the first time (_wheelCallback).
+    private EventCallback<WheelEventArgs> WheelCallback
+        => _hasFocus && Disabled is false && ReadOnly is false && NoMouseWheel is false
+            ? (_wheelCallback.HasDelegate ? _wheelCallback : _wheelCallback = EventCallback.Factory.Create<WheelEventArgs>(this, HandleOnMouseWheel))
+            : default;
 
     private async Task HandleOnMouseWheel(WheelEventArgs e)
     {
@@ -2602,6 +2642,9 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
 
     internal void OnSetMin()
     {
+        // A TValue the field does not support is never converted to (see the constructor).
+        if (_isUnsupportedType) return;
+
         var min = CleanValue(NormalizeNumericParameter(Min));
         if (TryConvertToValue(min, CultureInfo.InvariantCulture, out TValue? result) && result is not null)
         {
@@ -2620,6 +2663,9 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
 
     internal void OnSetMax()
     {
+        // A TValue the field does not support is never converted to (see the constructor).
+        if (_isUnsupportedType) return;
+
         var max = CleanValue(NormalizeNumericParameter(Max));
         if (TryConvertToValue(max, CultureInfo.InvariantCulture, out TValue? result) && result is not null)
         {
@@ -2635,6 +2681,9 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
 
     internal void OnSetStep()
     {
+        // A TValue the field does not support is never converted to (see the constructor).
+        if (_isUnsupportedType) return;
+
         var step = CleanValue(NormalizeNumericParameter(Step));
         if (TryConvertToValue(step, CultureInfo.InvariantCulture, out TValue? result) && result is not null)
         {
@@ -2655,6 +2704,9 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
 
     internal void OnSetPageStep()
     {
+        // A TValue the field does not support is never converted to (see the constructor).
+        if (_isUnsupportedType) return;
+
         var pageStep = CleanValue(NormalizeNumericParameter(PageStep));
         if (TryConvertToValue(pageStep, CultureInfo.InvariantCulture, out TValue? result) && result is not null)
         {
@@ -2676,7 +2728,7 @@ public partial class BitNumberField<[DynamicallyAccessedMembers(DynamicallyAcces
 
     internal void OnSetInputMode()
     {
-        _inputMode = InputMode?.ToString().ToLowerInvariant() ?? _defaultInputMode;
+        _inputMode = InputMode.ToHtmlValue() ?? _defaultInputMode;
     }
 
     private TValue Normalize(TValue value)

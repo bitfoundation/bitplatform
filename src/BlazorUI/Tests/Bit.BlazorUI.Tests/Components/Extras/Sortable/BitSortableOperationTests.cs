@@ -620,6 +620,8 @@ public class BitSortableOperationTests : BitSortableTestContext
         var (l1, _) = RenderPair(left, right, log);
 
         Assert.IsTrue(await l1.InvokeAsync(() => l1.Instance.MoveToAsync("B", "L2", 0)));
+        // A null list id names no list: the move is refused rather than thrown on.
+        Assert.IsFalse(await l1.InvokeAsync(() => l1.Instance.MoveToAsync("A", null!, 0)));
 
         Assert.AreSequenceEqual(["A"], left);
         Assert.AreSequenceEqual(["B", "X"], right);

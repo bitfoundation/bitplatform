@@ -268,6 +268,8 @@ public class BitAiChatTests : BitAiTestBase
     [TestMethod]
     public async Task TheDraftKeyKeepsTheUnsentTextOfTheComposer()
     {
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
+        Context.Services.AddSingleton<TimeProvider>(clock);
         Interactive();
         Context.JSInterop.Setup<string?>("BitBlazorUI.AiPromptInput.readDraft", _ => true).SetResult("saved text");
         var session = NewSession();
@@ -280,6 +282,9 @@ public class BitAiChatTests : BitAiTestBase
         Assert.AreEqual("chat-user-1", Context.JSInterop.VerifyInvoke("BitBlazorUI.AiPromptInput.readDraft").Arguments[0]);
 
         component.Find(".bit-aicht-ftc textarea").Input("saved text and more");
+        Context.JSInterop.VerifyNotInvoke("BitBlazorUI.AiPromptInput.writeDraft");
+        clock.Advance(TimeSpan.FromMilliseconds(500));
+        component.WaitForAssertion(() => Context.JSInterop.VerifyInvoke("BitBlazorUI.AiPromptInput.writeDraft"));
         var saved = Context.JSInterop.VerifyInvoke("BitBlazorUI.AiPromptInput.writeDraft");
         Assert.AreEqual("chat-user-1", saved.Arguments[0]);
         Assert.AreEqual("saved text and more", saved.Arguments[1]);

@@ -1,0 +1,23 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Port plan O13: publishes the size probes of Tests/SizeProbes and fails when the bytes Bsync adds to a published
+       WebAssembly app grow past Tests/SizeProbes/size-budget.json. The probes are published by the tests (one at a time),
+       not by this build, so building the solution stays cheap. Runs in ci.bsync.e2e.yml (size-budget job). -->
+  <PropertyGroup>
+    <!-- MSTest runner on Microsoft.Testing.Platform, which src/global.json selects for dotnet test. -->
+    <EnableMSTestRunner>true</EnableMSTestRunner>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Bit.Bsync.Tests.SizeBudget</RootNamespace>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <Description>Publish gate: the download size Bsync adds to a published, trimmed Blazor WebAssembly app, against a checked-in budget.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MSTest" Version="4.5.3" />
+  </ItemGroup>
+
+</Project>

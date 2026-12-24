@@ -4,7 +4,7 @@
 @{
     var hasPrimary = (PrimaryTemplate ?? ChildContent) is not null;
     var hasSecondary = SecondaryText.HasValue() || SecondaryTemplate is not null;
-    var icon = BitIconInfo.From(Icon, IconName);
+    var iconCss = BitIconInfo.GetCss(Icon, IconName);
     var descriptionId = AriaDescription.HasValue() ? $"{_Id}-dsc" : null;
 
     // A null or false written over a splatted attribute removes that attribute rather than leaving it alone, so every
@@ -28,7 +28,7 @@
     // Out of reach natively unless AllowDisabledFocus keeps it in the tab order, where aria-disabled carries the state alone.
     var nativeDisabled = Disabled && AllowDisabledFocus is false;
     // aria-describedby is a list of ids, so the author's are kept beside the component's rather than replaced by it.
-    var describedBy = string.Join(' ', new[] { GetSplattedAttribute("aria-describedby"), descriptionId }.Where(id => id.HasValue()));
+    var describedBy = JoinTokenLists(GetSplattedAttribute("aria-describedby"), descriptionId);
     // An anchor loses its href when it is disabled or loading, and with it the implicit link role, so the role is put
     // back - unless the page gave the button a role of its own (a menuitem, a tab), which is the one it should keep.
     var anchorRole = GetSplattedAttribute("role") ?? (Disabled is false && Loading is false ? null : "link");
@@ -47,6 +47,13 @@
     // button kept in the tab order (AllowDisabledFocus) carries no native disabled attribute, and a loading one
     // carries none either - both would still submit their form on Enter without this.
     var suppressDefault = Disabled || (Loading && Reclickable is false);
+    // The click is bound only where something answers it: an OnClick, AutoLoading, or the directives on it - the default
+    // suppressed above and StopPropagation, which Blazor applies only while a click handler is bound somewhere in the
+    // page. A submit button or a link button of no handler of its own works natively, and a click of it is then no
+    // dispatch and no render.
+    var onClick = OnClick.HasDelegate || AutoLoading || suppressDefault || StopPropagation
+                      ? EventCallback.Factory.Create<MouseEventArgs>(this, HandleOnClick)
+                      : default;
     // IconOnly takes the label out of the box, and with it the button's accessible name - which is the usual way
     // an icon button ends up nameless. The label is kept as screen-reader-only text instead, so the name survives
     // the parameter on its own; an aria-label or an aria-labelledby is the page naming the button itself and takes
@@ -74,9 +81,9 @@
         {
             <span style="@Styles?.Icon" class="bit-btn-ict @Classes?.Icon" aria-hidden="@(hideIconTemplate ? "true" : null)">@IconTemplate</span>
         }
-        else if (icon is not null)
+        else if (iconCss is not null)
         {
-            <i style="@Styles?.Icon" class="bit-btn-icn @icon.GetCssClasses() @Classes?.Icon" aria-hidden="true" />
+            <i style="@Styles?.Icon" class="bit-btn-icn @iconCss @Classes?.Icon" aria-hidden="true" />
         }
         else if (IconUrl.HasValue())
         {
@@ -166,7 +173,7 @@
 
 @if (Href.HasNoValue())
 {
-    <button @ref="RootElement" @attributes="DisabledAwareHtmlAttributes" @onclick="HandleOnClick"
+    <button @ref="RootElement" @attributes="DisabledAwareHtmlAttributes" @onclick="onClick"
             @onclick:stopPropagation="StopPropagation"
             @onclick:preventDefault="suppressDefault"
             id="@_RootId"
@@ -183,14 +190,14 @@
             aria-hidden="@(ariaHidden ? "true" : null)"
             aria-busy="@ariaBusy"
             aria-disabled="@ariaDisabled"
-            aria-describedby="@(describedBy.HasValue() ? describedBy : null)"
+            aria-describedby="@describedBy"
             aria-keyshortcuts="@keyShortcuts">
         @body
     </button>
 }
 else
 {
-    <a @ref="RootElement" @attributes="DisabledAwareHtmlAttributes" @onclick="HandleOnClick"
+    <a @ref="RootElement" @attributes="DisabledAwareHtmlAttributes" @onclick="onClick"
        @onclick:stopPropagation="StopPropagation"
        @onclick:preventDefault="suppressDefault"
        id="@_RootId"
@@ -209,7 +216,7 @@ else
        aria-hidden="@(ariaHidden ? "true" : null)"
        aria-busy="@ariaBusy"
        aria-disabled="@ariaDisabled"
-       aria-describedby="@(describedBy.HasValue() ? describedBy : null)"
+       aria-describedby="@describedBy"
        aria-keyshortcuts="@keyShortcuts">
         @body
     </a>

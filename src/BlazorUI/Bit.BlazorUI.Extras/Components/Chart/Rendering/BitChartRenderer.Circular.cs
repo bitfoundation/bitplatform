@@ -358,12 +358,13 @@ public sealed partial class BitChartRenderer
         if (r <= 0.01) return ArcPath(cx, cy, inner, outer, a0, a1);
 
         (double X, double Y) P(double rad, double ang) => (cx + rad * Math.Cos(ang), cy + rad * Math.Sin(ang));
-        static string M((double X, double Y) p) => $"M {BitChartSvg.N(p.X)} {BitChartSvg.N(p.Y)} ";
-        static string L((double X, double Y) p) => $"L {BitChartSvg.N(p.X)} {BitChartSvg.N(p.Y)} ";
-        static string Q((double X, double Y) c, (double X, double Y) p)
-            => $"Q {BitChartSvg.N(c.X)} {BitChartSvg.N(c.Y)}, {BitChartSvg.N(p.X)} {BitChartSvg.N(p.Y)} ";
-        string A(double rad, (double X, double Y) p, int sweep, double from, double to)
-            => $"A {BitChartSvg.N(rad)} {BitChartSvg.N(rad)} 0 {(Math.Abs(to - from) > Math.PI ? 1 : 0)} {sweep} {BitChartSvg.N(p.X)} {BitChartSvg.N(p.Y)} ";
+        var sb = new System.Text.StringBuilder();
+        void M((double X, double Y) p) => sb.Append($"M {BitChartSvg.V(p.X)} {BitChartSvg.V(p.Y)} ");
+        void L((double X, double Y) p) => sb.Append($"L {BitChartSvg.V(p.X)} {BitChartSvg.V(p.Y)} ");
+        void Q((double X, double Y) c, (double X, double Y) p)
+            => sb.Append($"Q {BitChartSvg.V(c.X)} {BitChartSvg.V(c.Y)}, {BitChartSvg.V(p.X)} {BitChartSvg.V(p.Y)} ");
+        void A(double rad, (double X, double Y) p, int sweep, double from, double to)
+            => sb.Append($"A {BitChartSvg.V(rad)} {BitChartSvg.V(rad)} 0 {(Math.Abs(to - from) > Math.PI ? 1 : 0)} {sweep} {BitChartSvg.V(p.X)} {BitChartSvg.V(p.Y)} ");
 
         // Angular size of the corner on each edge: the same arc length r, so a tighter radius covers
         // more angle on the inner edge than on the outer one.
@@ -371,15 +372,14 @@ public sealed partial class BitChartRenderer
         double oa0 = a0 + outerCut, oa1 = a1 - outerCut;
         if (oa1 < oa0) { double mid = (a0 + a1) / 2; oa0 = oa1 = mid; }
 
-        var sb = new System.Text.StringBuilder();
         if (inner <= 0.01)
         {
             // Pie wedge: center → rounded outer start → outer arc → rounded outer end → center.
-            sb.Append(M((cx, cy)));
-            sb.Append(L(P(outer - r, a0)));
-            sb.Append(Q(P(outer, a0), P(outer, oa0)));
-            sb.Append(A(outer, P(outer, oa1), 1, oa0, oa1));
-            sb.Append(Q(P(outer, a1), P(outer - r, a1)));
+            M((cx, cy));
+            L(P(outer - r, a0));
+            Q(P(outer, a0), P(outer, oa0));
+            A(outer, P(outer, oa1), 1, oa0, oa1);
+            Q(P(outer, a1), P(outer - r, a1));
             sb.Append('Z');
             return sb.ToString();
         }
@@ -388,15 +388,15 @@ public sealed partial class BitChartRenderer
         double ia0 = a0 + innerCut, ia1 = a1 - innerCut;
         if (ia1 < ia0) { double mid = (a0 + a1) / 2; ia0 = ia1 = mid; }
 
-        sb.Append(M(P(inner + r, a0)));
-        sb.Append(L(P(outer - r, a0)));
-        sb.Append(Q(P(outer, a0), P(outer, oa0)));
-        sb.Append(A(outer, P(outer, oa1), 1, oa0, oa1));
-        sb.Append(Q(P(outer, a1), P(outer - r, a1)));
-        sb.Append(L(P(inner + r, a1)));
-        sb.Append(Q(P(inner, a1), P(inner, ia1)));
-        sb.Append(A(inner, P(inner, ia0), 0, ia1, ia0));
-        sb.Append(Q(P(inner, a0), P(inner + r, a0)));
+        M(P(inner + r, a0));
+        L(P(outer - r, a0));
+        Q(P(outer, a0), P(outer, oa0));
+        A(outer, P(outer, oa1), 1, oa0, oa1);
+        Q(P(outer, a1), P(outer - r, a1));
+        L(P(inner + r, a1));
+        Q(P(inner, a1), P(inner, ia1));
+        A(inner, P(inner, ia0), 0, ia1, ia0);
+        Q(P(inner, a0), P(inner + r, a0));
         sb.Append('Z');
         return sb.ToString();
     }
@@ -414,15 +414,15 @@ public sealed partial class BitChartRenderer
 
         if (inner <= 0.01)
         {
-            return $"M {BitChartSvg.N(cx)} {BitChartSvg.N(cy)} L {BitChartSvg.N(x0o)} {BitChartSvg.N(y0o)} " +
-                   $"A {BitChartSvg.N(outer)} {BitChartSvg.N(outer)} 0 {large} 1 {BitChartSvg.N(x1o)} {BitChartSvg.N(y1o)} Z";
+            return $"M {BitChartSvg.V(cx)} {BitChartSvg.V(cy)} L {BitChartSvg.V(x0o)} {BitChartSvg.V(y0o)} " +
+                   $"A {BitChartSvg.V(outer)} {BitChartSvg.V(outer)} 0 {large} 1 {BitChartSvg.V(x1o)} {BitChartSvg.V(y1o)} Z";
         }
 
         double x0i = cx + inner * Math.Cos(a0), y0i = cy + inner * Math.Sin(a0);
         double x1i = cx + inner * Math.Cos(a1), y1i = cy + inner * Math.Sin(a1);
-        return $"M {BitChartSvg.N(x0o)} {BitChartSvg.N(y0o)} " +
-               $"A {BitChartSvg.N(outer)} {BitChartSvg.N(outer)} 0 {large} 1 {BitChartSvg.N(x1o)} {BitChartSvg.N(y1o)} " +
-               $"L {BitChartSvg.N(x1i)} {BitChartSvg.N(y1i)} " +
-               $"A {BitChartSvg.N(inner)} {BitChartSvg.N(inner)} 0 {large} 0 {BitChartSvg.N(x0i)} {BitChartSvg.N(y0i)} Z";
+        return $"M {BitChartSvg.V(x0o)} {BitChartSvg.V(y0o)} " +
+               $"A {BitChartSvg.V(outer)} {BitChartSvg.V(outer)} 0 {large} 1 {BitChartSvg.V(x1o)} {BitChartSvg.V(y1o)} " +
+               $"L {BitChartSvg.V(x1i)} {BitChartSvg.V(y1i)} " +
+               $"A {BitChartSvg.V(inner)} {BitChartSvg.V(inner)} 0 {large} 0 {BitChartSvg.V(x0i)} {BitChartSvg.V(y0i)} Z";
     }
 }

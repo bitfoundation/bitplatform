@@ -827,7 +827,7 @@ public partial class BitButtonGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             }
             else
             {
-                item.GetValueFromProperty<Action<TItem>?>(NameSelectors.OnClick.Name)?.Invoke(item);
+                NameSelectors.OnClick.GetValue(item)?.Invoke(item);
             }
         }
 
@@ -962,7 +962,6 @@ public partial class BitButtonGroup<[DynamicallyAccessedMembers(DynamicallyAcces
         }
 
         RefreshOptions();
-        StateHasChanged();
     }
 
     // The tabindex of the group's own tab stop, which is what BitComponentBase.TabIndex sets: a group taken out
@@ -1502,7 +1501,7 @@ public partial class BitButtonGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return NameSelectors.Key.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Key.Name);
+        return NameSelectors.Key.GetValue(item);
     }
 
     private void SetItemKey(TItem item, string value)
@@ -1543,7 +1542,7 @@ public partial class BitButtonGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return NameSelectors.Class.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Class.Name);
+        return NameSelectors.Class.GetValue(item);
     }
 
     private BitIconInfo? GetIcon(TItem? item)
@@ -1567,7 +1566,7 @@ public partial class BitButtonGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return NameSelectors.Icon.Selector!(item);
         }
 
-        return item.GetValueFromProperty<BitIconInfo?>(NameSelectors.Icon.Name);
+        return NameSelectors.Icon.GetValue(item);
     }
 
     private string? GetIconName(TItem? item)
@@ -1591,7 +1590,7 @@ public partial class BitButtonGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return NameSelectors.IconName.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.IconName.Name);
+        return NameSelectors.IconName.GetValue(item);
     }
 
     private BitIconInfo? GetOnIcon(TItem? item)
@@ -1615,7 +1614,7 @@ public partial class BitButtonGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return NameSelectors.OnIcon.Selector!(item);
         }
 
-        return item.GetValueFromProperty<BitIconInfo?>(NameSelectors.OnIcon.Name);
+        return NameSelectors.OnIcon.GetValue(item);
     }
 
     private string? GetOnIconName(TItem? item)
@@ -1639,7 +1638,7 @@ public partial class BitButtonGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return NameSelectors.OnIconName.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.OnIconName.Name);
+        return NameSelectors.OnIconName.GetValue(item);
     }
 
     private BitIconInfo? GetOffIcon(TItem? item)
@@ -1663,7 +1662,7 @@ public partial class BitButtonGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return NameSelectors.OffIcon.Selector!(item);
         }
 
-        return item.GetValueFromProperty<BitIconInfo?>(NameSelectors.OffIcon.Name);
+        return NameSelectors.OffIcon.GetValue(item);
     }
 
     private string? GetOffIconName(TItem? item)
@@ -1687,7 +1686,7 @@ public partial class BitButtonGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return NameSelectors.OffIconName.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.OffIconName.Name);
+        return NameSelectors.OffIconName.GetValue(item);
     }
 
     private string? GetAriaLabel(TItem? item)
@@ -1711,7 +1710,7 @@ public partial class BitButtonGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return NameSelectors.AriaLabel.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.AriaLabel.Name);
+        return NameSelectors.AriaLabel.GetValue(item);
     }
 
     internal string? GetBadge(TItem? item)
@@ -1735,7 +1734,7 @@ public partial class BitButtonGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return NameSelectors.Badge.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Badge.Name);
+        return NameSelectors.Badge.GetValue(item);
     }
 
     internal string? GetHref(TItem? item)
@@ -1759,7 +1758,7 @@ public partial class BitButtonGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return NameSelectors.Href.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Href.Name);
+        return NameSelectors.Href.GetValue(item);
     }
 
     /// <summary>
@@ -1793,7 +1792,7 @@ public partial class BitButtonGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return NameSelectors.Rel.Selector!(item);
         }
 
-        return item.GetValueFromProperty<BitLinkRels?>(NameSelectors.Rel.Name);
+        return NameSelectors.Rel.GetValue(item);
     }
 
     internal string? GetTarget(TItem? item)
@@ -1817,7 +1816,7 @@ public partial class BitButtonGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return NameSelectors.Target.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Target.Name);
+        return NameSelectors.Target.GetValue(item);
     }
 
     internal bool GetIsLoading(TItem? item)
@@ -1841,7 +1840,7 @@ public partial class BitButtonGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return NameSelectors.IsLoading.Selector!(item);
         }
 
-        return item.GetValueFromProperty(NameSelectors.IsLoading.Name, false);
+        return NameSelectors.IsLoading.GetValue(item, false);
     }
 
     internal bool GetIsDisabled(TItem? item)
@@ -1865,7 +1864,7 @@ public partial class BitButtonGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return NameSelectors.IsDisabled.Selector!(item);
         }
 
-        return item.GetValueFromProperty(NameSelectors.IsDisabled.Name, false);
+        return NameSelectors.IsDisabled.GetValue(item, false);
     }
 
     private string? GetStyle(TItem? item)
@@ -1889,7 +1888,7 @@ public partial class BitButtonGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return NameSelectors.Style.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Style.Name);
+        return NameSelectors.Style.GetValue(item);
     }
 
     internal RenderFragment<TItem>? GetTemplate(TItem? item)
@@ -1913,7 +1912,7 @@ public partial class BitButtonGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return NameSelectors.Template.Selector!(item);
         }
 
-        return item.GetValueFromProperty<RenderFragment<TItem>?>(NameSelectors.Template.Name);
+        return NameSelectors.Template.GetValue(item);
     }
 
     private string? GetText(TItem? item)
@@ -1937,7 +1936,7 @@ public partial class BitButtonGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return NameSelectors.Text.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Text.Name);
+        return NameSelectors.Text.GetValue(item);
     }
 
     private string? GetOnText(TItem? item)
@@ -1961,7 +1960,7 @@ public partial class BitButtonGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return NameSelectors.OnText.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.OnText.Name);
+        return NameSelectors.OnText.GetValue(item);
     }
 
     private string? GetOffText(TItem? item)
@@ -1985,7 +1984,7 @@ public partial class BitButtonGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return NameSelectors.OffText.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.OffText.Name);
+        return NameSelectors.OffText.GetValue(item);
     }
 
     private string? GetTitle(TItem? item)
@@ -2009,7 +2008,7 @@ public partial class BitButtonGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return NameSelectors.Title.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Title.Name);
+        return NameSelectors.Title.GetValue(item);
     }
 
     private string? GetOnTitle(TItem? item)
@@ -2033,7 +2032,7 @@ public partial class BitButtonGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return NameSelectors.OnTitle.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.OnTitle.Name);
+        return NameSelectors.OnTitle.GetValue(item);
     }
 
     private string? GetOffTitle(TItem? item)
@@ -2057,7 +2056,7 @@ public partial class BitButtonGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return NameSelectors.OffTitle.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.OffTitle.Name);
+        return NameSelectors.OffTitle.GetValue(item);
     }
 
     private bool GetReversedIcon(TItem? item)
@@ -2081,6 +2080,6 @@ public partial class BitButtonGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return NameSelectors.ReversedIcon.Selector!(item);
         }
 
-        return item.GetValueFromProperty(NameSelectors.ReversedIcon.Name, false);
+        return NameSelectors.ReversedIcon.GetValue(item, false);
     }
 }

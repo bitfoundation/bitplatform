@@ -1,6 +1,12 @@
 ﻿@namespace Bit.BlazorUI
 @inject IJSRuntime JS
 
+@* Without the calendar's state and strings there is no day to show (the calendar always cascades them). *@
+@if (State is null || Strings is null)
+{
+    return;
+}
+
 @{
     var inv = System.Globalization.CultureInfo.InvariantCulture;
     var dayEvents = SingleDayEvents.Where(e =>
@@ -13,6 +19,9 @@
     var visibleHours = State.VisibleHours.ToArray();
     var slotMinutes = State.SlotMinutes;
     var slotHeightPercent = 100.0 / slotMinutes.Length;
+    // The same for every hour, so written once per render rather than twice per slot.
+    var slotTops = SlotTops(slotMinutes.Length);
+    var slotHeight = slotHeightPercent.ToString("F4", inv);
     var showNowIndicator = State.ShowCurrentTimeIndicator
         && State.SelectedDate.Date == State.Today
         && BitFullCalendarHelpers.IsNowInVisibleHours(State.VisibleStartHour, State.VisibleEndHour, State.Now);
@@ -38,10 +47,10 @@
         <div id="@_scrollContainerId" class="bit-bfc-timegrid-wrapper">
             <_BitFcTimeColumn />
             @* A press that is released outside a slot has to end the range selection too, or the
-               highlight would stay latched to the pointer. *@
+               highlight would stay latched to the pointer. Heard only while a range is being picked. *@
             <div class="bit-bfc-timegrid" style="--bit-bfc-visible-hours:@(visibleHours.Length);"
-                 @onmouseleave="CancelRangeSelection"
-                 @onmouseup="CancelRangeSelection">
+                 @onmouseleave="RangeSelectionCancel"
+                 @onmouseup="RangeSelectionCancel">
                 @foreach (var h in visibleHours)
                 {
                     var hour = h;
@@ -54,23 +63,24 @@
                             {
                                 var slotIndex = si;
                                 var minute = slotMinutes[si];
-                                var topPercent = (slotIndex * slotHeightPercent).ToString("F4", inv);
-                                var heightPercent = slotHeightPercent.ToString("F4", inv);
+                                var handlers = SlotHandlersOf(hour, minute);
+                                @* The pointer entering a slot is heard only while a range is being picked: a pass over
+                                   the grid rendered the whole view for every slot it crossed, to change nothing. *@
                                 <div class="@(slotIndex == 0 ? "bit-bfc-hour-slot" : "bit-bfc-hour-row-half") bit-bfc-droppable @GetHourDropClass(hour, minute) @OffHoursClass(hour, minute) @(IsSlotSelected(hour, minute) ? "bit-bfc-slot-selected" : null)"
                                      id="@SlotElementId(hour, minute)"
-                                     style="top:@(topPercent)%;height:@(heightPercent)%;bottom:auto;"
+                                     style="top:@(slotTops[slotIndex])%;height:@(slotHeight)%;bottom:auto;"
                                      role="@_slotRole"
                                      data-bit-bfc-roving tabindex="@SlotTabIndex(hour, minute)"
                                      aria-label="@HourSlotAriaLabel(hour, minute)"
-                                     @ondragenter="() => OnDragEnterHour(hour, minute)"
+                                     @ondragenter="handlers.DragEnter"
                                      @ondragover:preventDefault="true"
-                                     @ondrop="() => OnDropHour(hour, minute)"
-                                     @onmousedown="() => OnSlotMouseDown(hour, minute)"
-                                     @onmouseenter="() => OnSlotMouseEnter(hour, minute)"
-                                     @onmouseup="() => OnSlotMouseUpAsync(hour, minute)"
+                                     @ondrop="handlers.Drop"
+                                     @onmousedown="handlers.MouseDown"
+                                     @onmouseenter="MouseEnterOf(handlers)"
+                                     @onmouseup="handlers.MouseUp"
                                      @onmouseup:stopPropagation="true"
-                                     @onclick="() => OnHourClickAsync(hour, minute)"
-                                     @onkeydown="e => OnHourKeyDownAsync(e, hour, minute)"></div>
+                                     @onclick="handlers.Click"
+                                     @onkeydown="handlers.KeyDown"></div>
                             }
                             @if (State.CanAdd)
                             {

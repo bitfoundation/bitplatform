@@ -8,9 +8,9 @@ namespace Bit.BlazorUI;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public partial class _BitFcTimelineLayout
 {
-    [CascadingParameter] public BitFullCalendarState State { get; set; } = default!;
-    [CascadingParameter] public BitFullCalendarStrings Strings { get; set; } = default!;
-    [CascadingParameter] internal BitFcParts Parts { get; set; } = default!;
+    [CascadingParameter] public BitFullCalendarState? State { get; set; }
+    [CascadingParameter] public BitFullCalendarStrings? Strings { get; set; }
+    [CascadingParameter] internal BitFcParts? Parts { get; set; }
 
     /// <summary>Total number of time-axis columns (e.g. 24 for day, 168 for week, days-in-month for month).</summary>
     [Parameter] public int ColumnCount { get; set; }
@@ -27,8 +27,8 @@ public partial class _BitFcTimelineLayout
     /// <summary>Width of the sticky resource gutter on the left.</summary>
     [Parameter] public int ResourceColumnWidthPx { get; set; } = 200;
 
-    /// <summary>Row content for a single resource.</summary>
-    [Parameter] public RenderFragment<BitFullCalendarResource> RowContent { get; set; } = default!;
+    /// <summary>Row content for a single resource. Without it the rows are drawn empty.</summary>
+    [Parameter] public RenderFragment<BitFullCalendarResource>? RowContent { get; set; }
 
     /// <summary>Resolves the height in pixels for a given resource row (lets each view stack overlapping events into lanes).</summary>
     [Parameter] public Func<BitFullCalendarResource, int> RowHeightFor { get; set; } = _ => 56;

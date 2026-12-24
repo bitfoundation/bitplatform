@@ -33,7 +33,7 @@
             script of its own and never fails on half-written code; the code is rendered as text, never as markup, so whatever
             a model writes in it stays inert. Copying takes the code exactly as it is - the line numbers are generated content
             and are never part of it. <b>BitAiUiOptions.ShowCodeCopy</b> and <b>BitAiUiOptions.ShowLineNumbers</b> turn the copy
-            button and the line numbers on and off for every block at once (see <BitLink Href="/components/ai/optionsprovider">AiOptionsProvider</BitLink>).
+            button and the line numbers on and off for every block at once (see <BitLink Underlined Href="/components/ai/optionsprovider">AiOptionsProvider</BitLink>).
             Accessibility: the code scrolls sideways in a group named after the file or the language (<b>BitAiStrings.CodeBlock</b>,
             "csharp code"), which takes the keyboard focus while it has something to scroll, so a long line can be read without a
             pointer; and the code is laid out left to right in right-to-left text too, so its punctuation stays where it was
@@ -124,7 +124,7 @@
 
         <DemoExample Title="Token colors" RazorCode="@example8RazorCode" CsharpCode="@example8CsharpCode" Id="example8">
             <div>
-                Each kind of token (<BitLink Href="#token-kind-enum">BitAiTokenKind</BitLink>) is painted with a role color of the
+                Each kind of token (<BitLink Underlined Href="#token-kind-enum">BitAiTokenKind</BitLink>) is painted with a role color of the
                 theme - its <b>-fg</b> shade, legible on the page in both color schemes and in every preset - or a neutral text color,
                 and has a public variable of its own: keywords <b>--bit-AiCodeBlockView-keyword-color</b>, types <b>-type-color</b>,
                 strings <b>-string-color</b>, numbers <b>-number-color</b>, comments <b>-comment-color</b>, functions
@@ -212,12 +212,12 @@
                 <BitAiCodeBlockView Language="bash" Code="@styleCode" Class="custom-class" />
                 <br />
                 <BitAiCodeBlockView Language="bash" Code="@styleCode"
-                                    Styles="@(new() { Header = "background-color: tomato; color: white;", Code = "font-size: 1rem;" })" />
+                                    Styles="@(new() { Header = "background-color: #b33a1a; color: white;", Code = "font-size: 1rem;" })" />
                 <br />
                 <BitAiCodeBlockView Language="bash" Code="@styleCode"
                                     Classes="@(new() { Root = "custom-root", Label = "custom-label", Pre = "custom-pre" })" />
                 <br />
-                <div style="--bit-AiCodeBlockView-background: #0f172a; --bit-AiCodeBlockView-color: #e2e8f0; --bit-AiCodeBlockView-header-background: #1e293b; --bit-AiCodeBlockView-header-color: #94a3b8; --bit-AiCodeBlockView-border-color: #334155; --bit-AiCodeBlockView-radius: 1rem;">
+                <div style="--bit-AiCodeBlockView-background: #0f172a; --bit-AiCodeBlockView-color: #e2e8f0; --bit-AiCodeBlockView-header-background: #1e293b; --bit-AiCodeBlockView-header-color: #94a3b8; --bit-AiCodeBlockView-border-color: #334155; --bit-AiCodeBlockView-function-color: #fbbf24; --bit-AiCodeBlockView-radius: 1rem;">
                     <BitAiCodeBlockView Language="bash" Code="@styleCode" />
                 </div>
             </div>

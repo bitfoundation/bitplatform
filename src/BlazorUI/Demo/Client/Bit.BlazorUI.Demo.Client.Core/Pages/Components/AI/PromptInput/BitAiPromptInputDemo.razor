@@ -32,7 +32,7 @@
             Register the services of the package with <b>builder.Services.AddBitBlazorUIAIServices(ai => ai.UseTransport(...))</b>.
             The composer sends what is submitted to its <b>Session</b> (a <b>BitAiChatSession</b>, which the
             <b>BitAiChatSessionFactory</b> service makes with the registered transport), or hands it to <b>OnSubmit</b> instead.
-            Inside a <BitLink Href="/components/ai/chat">BitAiChat</BitLink> it is already wired to the chat's session; see the
+            Inside a <BitLink Underlined Href="/components/ai/chat">BitAiChat</BitLink> it is already wired to the chat's session; see the
             <BitLink Href="/ai/scenarios/attachments">attachments</BitLink> and
             <BitLink Href="/ai/scenarios/commands">commands and mentions</BitLink> scenarios for it at work there.
         </BitText>
@@ -53,10 +53,10 @@
         </BitText>
         <br />
         <BitText>
-            Two of the <BitLink Href="/components/ai/optionsprovider#ui-options">BitAiUiOptions</BitLink> in force shape the
+            Two of the <BitLink Underlined Href="/components/ai/optionsprovider#ui-options">BitAiUiOptions</BitLink> in force shape the
             composer: <b>SubmitOnEnter</b> (true by default; false leaves Ctrl or Cmd with Enter to send) and
             <b>MaxComposerRows</b> (12), the most rows the text grows to before it scrolls. Its words come from the strings in
-            force, which a <BitLink Href="/components/ai/optionsprovider">BitAiOptionsProvider</BitLink> localizes: the
+            force, which a <BitLink Underlined Href="/components/ai/optionsprovider">BitAiOptionsProvider</BitLink> localizes: the
             placeholder (<b>PromptPlaceholder</b>), the names of the buttons (<b>Send</b>, <b>Stop</b>, <b>AttachFile</b>), the
             overlay of a drag (<b>DropFiles</b>), the names of the menu (<b>Commands</b>, <b>Mentions</b>), the counter
             (<b>CharacterCount</b>, <b>CharactersRemaining</b>) and the alert of the files turned away
@@ -71,7 +71,7 @@
                 <b>OnSubmit</b> receives a <b>BitAiPromptSubmission</b> - the trimmed text and the files staged with it - and the
                 composer empties itself. <b>Placeholder</b> also names the text for assistive technologies, unless an
                 <b>AriaLabel</b> is given. Enter alone stops sending (leaving Ctrl or Cmd with Enter) under a
-                <BitLink Href="/components/ai/optionsprovider">BitAiOptionsProvider</BitLink> whose options say
+                <BitLink Underlined Href="/components/ai/optionsprovider">BitAiOptionsProvider</BitLink> whose options say
                 <b>SubmitOnEnter = false</b>.
             </div>
             <br />
@@ -105,7 +105,7 @@
             <div>
                 Given a <b>Session</b> and no <b>OnSubmit</b>, the composer submits to the session, and the send button becomes a stop
                 button for as long as the session is generating - press it, or Escape, to stop the answer halfway. A
-                <BitLink Href="/components/ai/messagelist">BitAiMessageList</BitLink> of the same session shows the conversation.
+                <BitLink Underlined Href="/components/ai/messagelist">BitAiMessageList</BitLink> of the same session shows the conversation.
             </div>
             <br />
             <div style="height:24rem;display:flex;flex-direction:column;gap:0.5rem">
@@ -131,7 +131,7 @@
             <div>
                 Files come in three ways: the paperclip opens the picker, files dragged over the composer are dropped onto it, and a
                 paste attaches what the clipboard holds - which is how a screenshot arrives. Each staged file is a
-                <BitLink Href="/components/ai/attachmentchip">BitAiAttachmentChip</BitLink> with a remove button, an image with a
+                <BitLink Underlined Href="/components/ai/attachmentchip">BitAiAttachmentChip</BitLink> with a remove button, an image with a
                 thumbnail made in the browser. The submission carries them in <b>Attachments</b> and owns them from then on.
                 <b>MaxInlineSize</b> (256 KB by default, 64 KB here) is the largest file whose bytes are held in memory: a file within
                 it carries them (<b>Data</b>, and a data URL as its <b>Url</b>), while a larger one stays in the browser and is read
@@ -192,7 +192,7 @@
 
         <DemoExample Title="Dictation" RazorCode="@example7RazorCode" CsharpCode="@example7CsharpCode" Id="example7">
             <div>
-                <b>AllowDictation</b> adds a microphone, a <BitLink Href="/components/ai/voiceinput">BitAiVoiceInput</BitLink>:
+                <b>AllowDictation</b> adds a microphone, a <BitLink Underlined Href="/components/ai/voiceinput">BitAiVoiceInput</BitLink>:
                 the provisional text shows under the text as you speak, and each finished phrase is added to it.
                 <b>DictationLanguage</b> is the language listened for (the browser's when null). The microphone only appears where
                 the browser has speech recognition (not in Firefox, for one), and the browser does the recognition - some (Chrome,
@@ -209,7 +209,7 @@
                 The <b>Model</b> a prompt is for decides what the composer offers: attachments only for a model that takes images,
                 documents or audio, dictation only for one that takes audio, and the file types of the picker from what it takes.
                 <b>Capabilities</b> stands in for a model record, or overrides its capabilities. Pick a model in the
-                <BitLink Href="/components/ai/modelselector">BitAiModelSelector</BitLink>: Demo Large takes images, the other two
+                <BitLink Underlined Href="/components/ai/modelselector">BitAiModelSelector</BitLink>: Demo Large takes images, the other two
                 take no files at all - stage an image, then switch: the files the new model cannot take are taken off and named
                 in the notice, rather than sent to a model that cannot read them.
             </div>

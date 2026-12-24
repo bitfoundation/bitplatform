@@ -3,6 +3,10 @@
 @typeparam TValue
 
 @{
+    // The item its group renders, never a component of its own: written without its group or its item there is
+    // nothing to draw, so it renders nothing rather than throw.
+    if (ChoiceGroup is null || Item is null) return;
+
     var prefix = ChoiceGroup.GetPrefix(Item);
     var suffix = ChoiceGroup.GetSuffix(Item);
     var inputId = ChoiceGroup.GetInputId(Item, Index);
@@ -49,8 +53,8 @@
 }
 
 <div title="@ChoiceGroup.GetTitle(Item)"
-     style="@ChoiceGroup.GetItemContainerCssStyles(Item)"
-     class="@ChoiceGroup.GetItemContainerCssClasses(Item)"
+     style="@ChoiceGroup.GetItemContainerCssStyles(Item, isChecked, isDisabled)"
+     class="@ChoiceGroup.GetItemContainerCssClasses(Item, isChecked, isDisabled)"
      @attributes="ChoiceGroup.GetItemMarkerAttributes(Item)">
     @* A read-only group stays reachable and keeps its value in the submitted form data (that is what
        separates it from a disabled one), so the inputs are left in the tab order. Cancelling the click is
@@ -66,11 +70,11 @@
        checked would otherwise block the submit of the form with an error no one is able to clear. The group
        still reports aria-required, so the field is still announced as a required one. *@
     <input @ref="_inputElement" @attributes="ChoiceGroup.InputHtmlAttributes"
-           @onclick="e => ChoiceGroup.HandleClick(Item)"
+           @onclick="HandleOnClick"
            @onclick:preventDefault="ChoiceGroup.IsSelectionLocked"
-           @onchange="e => ChoiceGroup.HandleChange(Item)"
-           @onfocus="@(ChoiceGroup.OnFocus.HasDelegate ? EventCallback.Factory.Create<FocusEventArgs>(this, () => ChoiceGroup.HandleFocus(Item)) : default)"
-           @onblur="@(ChoiceGroup.OnBlur.HasDelegate ? EventCallback.Factory.Create<FocusEventArgs>(this, () => ChoiceGroup.HandleBlur(Item)) : default)"
+           @onchange="HandleOnChange"
+           @onfocus="@(ChoiceGroup.OnFocus.HasDelegate ? EventCallback.Factory.Create<FocusEventArgs>(this, HandleOnFocus) : default)"
+           @onblur="@(ChoiceGroup.OnBlur.HasDelegate ? EventCallback.Factory.Create<FocusEventArgs>(this, HandleOnBlur) : default)"
            type="radio"
            id="@inputId"
            checked=@isChecked
@@ -130,17 +134,17 @@
                     </div>
                 }
 
-                var icon = ChoiceGroup.GetIcon(Item);
-                @if (icon is not null)
+                var iconCss = ChoiceGroup.GetIconCss(Item);
+                @if (iconCss is not null)
                 {
                     <div style="@ChoiceGroup.Styles?.ItemIconWrapper" class="bit-chg-icw @ChoiceGroup.Classes?.ItemIconWrapper">
                         <i aria-hidden="true"
                            style="@ChoiceGroup.Styles?.ItemIcon"
-                           class="bit-chg-ico @icon.GetCssClasses() @ChoiceGroup.Classes?.ItemIcon" />
+                           class="bit-chg-ico @iconCss @ChoiceGroup.Classes?.ItemIcon" />
                     </div>
                 }
 
-                @if (imageSrc.HasValue() || icon is not null)
+                @if (imageSrc.HasValue() || iconCss is not null)
                 {
                     <div style="@ChoiceGroup.Styles?.ItemTextWrapper" class="bit-chg-itw @ChoiceGroup.Classes?.ItemTextWrapper">
                         <span style="@ChoiceGroup.Styles?.ItemText" class="bit-chg-itx @ChoiceGroup.Classes?.ItemText">@ChoiceGroup.GetText(Item)</span>

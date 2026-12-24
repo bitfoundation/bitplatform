@@ -48,10 +48,11 @@ public class BitAiOptionsProvider : ComponentBase
 
     protected override void BuildRenderTree(RenderTreeBuilder builder)
     {
-        // Not fixed: a new options record handed in re-renders the components that read it.
-        builder.OpenComponent<CascadingValue<BitAiUiOptions>>(0);
-        builder.AddComponentParameter(1, nameof(CascadingValue<BitAiUiOptions>.Value), _effective);
-        builder.AddComponentParameter(2, nameof(CascadingValue<BitAiUiOptions>.ChildContent), ChildContent);
+        // Not fixed: a new options record handed in re-renders the components that read it - and only a new one (see
+        // BitAiCascade), so a render of the page around the provider does not hand the options to every AI component in it.
+        builder.OpenComponent<BitAiCascade<BitAiUiOptions>>(0);
+        builder.AddComponentParameter(1, nameof(BitAiCascade<BitAiUiOptions>.Value), _effective);
+        builder.AddComponentParameter(2, nameof(BitAiCascade<BitAiUiOptions>.ChildContent), ChildContent);
         builder.CloseComponent();
     }
 }

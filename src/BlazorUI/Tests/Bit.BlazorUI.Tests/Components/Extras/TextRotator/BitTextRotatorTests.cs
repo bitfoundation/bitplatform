@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
 using Bunit;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Bit.BlazorUI.Tests.Components.Extras.TextRotator;
@@ -11,6 +12,12 @@ namespace Bit.BlazorUI.Tests.Components.Extras.TextRotator;
 [TestClass]
 public class BitTextRotatorTests : BunitTestContext
 {
+    [TestInitialize]
+    public void Init()
+    {
+        Services.AddScoped(_ => new BitPageVisibility(new TestJsRuntime()));
+    }
+
     private static readonly string[] _items = ["web", "mobile", "desktop"];
 
     private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(5);
@@ -137,6 +144,34 @@ public class BitTextRotatorTests : BunitTestContext
             Assert.IsTrue(items[0].ClassList.Contains("bit-trt-ent"));
             Assert.IsTrue(items[2].ClassList.Contains("bit-trt-prv"));
         }, _timeout);
+    }
+
+    [TestMethod]
+    public async Task BitTextRotatorShouldNotRotateInAHiddenPage()
+    {
+        var visibility = new BitPageVisibility(new PageStateJsRuntime("""{"hidden":true,"blurred":false}"""));
+        Services.AddSingleton(visibility);
+
+        var component = RenderComponent<BitTextRotator>(parameters =>
+        {
+            parameters.Add(p => p.Interval, 50d);
+            parameters.Add(p => p.Items, _items);
+        });
+
+        await Task.Delay(300);
+        Assert.IsTrue(component.FindAll(".bit-trt-itm")[0].ClassList.Contains("bit-trt-cur"));
+
+        await visibility._VisibilityChanged(false);
+
+        component.WaitForAssertion(() => Assert.IsTrue(component.FindAll(".bit-trt-itm")[1].ClassList.Contains("bit-trt-cur")), _timeout);
+
+        await visibility._VisibilityChanged(true);
+
+        var shown = Shown();
+        await Task.Delay(300);
+        Assert.AreEqual(shown, Shown());
+
+        int Shown() => component.FindAll(".bit-trt-itm").ToList().FindIndex(i => i.ClassList.Contains("bit-trt-cur"));
     }
 
     [TestMethod]

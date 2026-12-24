@@ -40,6 +40,14 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     private bool _valueChanged;
     private bool _scrollLocked;
     private string? _lastConfig;
+    // The script's config as the last parameters pass built it, and whether it differs from the one the script has.
+    private BitMarkdownEditorConfig _config = default!;
+    private bool _configChanged;
+    // The status bar's counts, by the text they were counted in: read on every render, counted once per text.
+    private string? _wordsOf;
+    private int _words;
+    private string? _charsOf;
+    private int _chars;
     private IReadOnlyCollection<BitMarkdownEditorCommand> _activeFormats = [];
     private ElementReference _helpRef = default!;
     private ElementReference _findRef = default!;
@@ -862,6 +870,17 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
         // had cascaded with it, which the base class has already put back by now.
         CascadingParameters?.UpdateParameters(this);
 
+        // Everything in the config is a parameter, so it is built and compared here, once per pass, rather than after
+        // every render (each caret report, each key of the find box). A change is pushed across after the render.
+        var config = BuildConfig();
+        var signature = config.ToString();
+        if (signature != _lastConfig)
+        {
+            _lastConfig = signature;
+            _config = config;
+            _configChanged = true;
+        }
+
         base.OnParametersSet();
     }
 
@@ -946,28 +965,25 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
             try { await _js.BitMarkdownEditorRestoreFocus(UniqueId); } catch (JSDisconnectedException) { }
         }
 
-        var config = BuildConfig();
-
         if (firstRender)
         {
             _dotnetObj = DotNetObjectReference.Create(this);
-            _lastConfig = config.ToString();
+            _configChanged = false;
 
-            await _js.BitMarkdownEditorInit(UniqueId, InputElement, RootElement, _dotnetObj, Value, config);
+            await _js.BitMarkdownEditorInit(UniqueId, InputElement, RootElement, _dotnetObj, Value, _config);
             await ApplyScrollLock();
             return;
         }
 
         // Everything in the config lives in the script, so a parameter change to any of it
         // has to be pushed across; otherwise it would silently only apply to a fresh editor.
-        var signature = config.ToString();
-        if (signature == _lastConfig) return;
+        if (_configChanged is false) return;
 
-        _lastConfig = signature;
+        _configChanged = false;
 
         try
         {
-            await _js.BitMarkdownEditorSetConfig(UniqueId, config);
+            await _js.BitMarkdownEditorSetConfig(UniqueId, _config);
         }
         catch (JSDisconnectedException) { } // the circuit dropped; nothing to update
     }
@@ -1099,7 +1115,19 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
         item.Type is BitMarkdownEditorToolbarItemType.Command ||
         (item.Children?.Any(IsCommandItem) ?? false);
 
-    private int WordCount => CountWords(_value);
+    private int WordCount
+    {
+        get
+        {
+            if (ReferenceEquals(_wordsOf, _value) is false)
+            {
+                _words = CountWords(_value);
+                _wordsOf = _value;
+            }
+
+            return _words;
+        }
+    }
 
     /// <summary>
     /// Counts words the way a writing tool is expected to: runs of non-space characters, except
@@ -1152,9 +1180,19 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
 
     // Count Unicode text elements (grapheme clusters) so emoji and combining marks
     // are counted as one character each rather than as UTF-16 code units.
-    private int CharCount => string.IsNullOrEmpty(_value)
-        ? 0
-        : new System.Globalization.StringInfo(_value).LengthInTextElements;
+    private int CharCount
+    {
+        get
+        {
+            if (ReferenceEquals(_charsOf, _value) is false)
+            {
+                _chars = string.IsNullOrEmpty(_value) ? 0 : new System.Globalization.StringInfo(_value).LengthInTextElements;
+                _charsOf = _value;
+            }
+
+            return _chars;
+        }
+    }
 
     // What MaxLength (and the textarea's own maxlength attribute) actually caps: UTF-16 code
     // units. Reporting graphemes against that limit would let the counter say "3 / 4" while
@@ -1172,6 +1210,15 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
     private string SelectedText => string.Format(ActiveStrings.SelectedFormat, _selectedLength);
 
     private string TextAreaId => $"{_Id}-txt";
+
+    // The class of the body for the mode, off a table rather than the lowered name of the member on every render.
+    private string ModeClass => Mode switch
+    {
+        BitMarkdownEditorMode.Edit => "bit-mde-edit",
+        BitMarkdownEditorMode.Split => "bit-mde-split",
+        BitMarkdownEditorMode.Preview => "bit-mde-preview",
+        _ => $"bit-mde-{Mode.ToString().ToLowerInvariant()}"
+    };
 
     private string CounterId => $"{_Id}-cnt";
 
@@ -1467,6 +1514,10 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
             case "Enter":
                 await FindNextMatch();
                 break;
+            // A key the box does not act on draws nothing: what the box binds renders through its own event.
+            default:
+                SkipEventRender();
+                break;
         }
     }
 
@@ -1488,7 +1539,26 @@ public partial class BitMarkdownEditor : BitInputBase<string?>
             case "Enter":
                 await ReplaceOne();
                 break;
+            default:
+                SkipEventRender();
+                break;
         }
+    }
+
+    // The focus and the blur only tell the page, which renders the editor again if it changes anything for it: the
+    // editor draws nothing from either, and rendered for both, the preview and the status bar with it.
+    private async Task HandleFocusAsync()
+    {
+        SkipEventRender();
+        await OnFocus.InvokeAsync();
+        SkipEventRender();
+    }
+
+    private async Task HandleBlurAsync()
+    {
+        SkipEventRender();
+        await OnBlur.InvokeAsync();
+        SkipEventRender();
     }
 
     private void OnFindTextChanged(string? value)

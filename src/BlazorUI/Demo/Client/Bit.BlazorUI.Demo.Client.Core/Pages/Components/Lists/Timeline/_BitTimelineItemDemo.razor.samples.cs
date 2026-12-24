@@ -440,18 +440,18 @@ private List<BitTimelineItem> variantItems =
     private readonly string example17RazorCode = @"
 <style>
     .custom-class {
-        color: dodgerblue;
+        color: #005bb5;
         font-weight: bold;
         margin-inline: 1rem;
         padding-block: 1rem;
-        text-shadow: dodgerblue 0 0 1rem;
+        text-shadow: #005bb5 0 0 1rem;
     }
 
 
     .custom-item {
-        color: dodgerblue;
+        color: #005bb5;
         font-weight: bold;
-        text-shadow: dodgerblue 0 0 1rem;
+        text-shadow: #005bb5 0 0 1rem;
     }
 
 
@@ -474,7 +474,7 @@ private List<BitTimelineItem> variantItems =
 </style>
 
 
-<BitTimeline Style=""max-width: max-content; color: dodgerblue;"" Items=""basicItems"" />
+<BitTimeline Style=""max-width: max-content; color: #005bb5;"" Items=""basicItems"" />
 
 <BitTimeline Horizontal Class=""custom-class"" Items=""basicItems"" />
 
@@ -485,7 +485,7 @@ private List<BitTimelineItem> variantItems =
 <BitTimeline Items=""iconItems""
              Styles=""@(new() { Icon = ""color: whitesmoke;"",
                                Dot = ""background-color: lightseagreen; border-color: mediumseagreen;"",
-                               PrimaryText = ""color: lightseagreen; font-weight: bold;"" })"" />
+                               PrimaryText = ""color: #157570; font-weight: bold;"" })"" />
 
 <BitTimeline Items=""iconItems""
              Variant=""BitVariant.Outline""
@@ -518,7 +518,7 @@ private List<BitTimelineItem> iconItems =
 
 private List<BitTimelineItem> styleClassItems =
 [
-    new() { PrimaryText = ""Styled"", Style = ""color: dodgerblue;"", IconName = BitIconName.Brush },
+    new() { PrimaryText = ""Styled"", Style = ""color: #005bb5;"", IconName = BitIconName.Brush },
     new() { PrimaryText = ""Classed"", Class = ""custom-item"", IconName = BitIconName.FormatPainter }
 ];
 

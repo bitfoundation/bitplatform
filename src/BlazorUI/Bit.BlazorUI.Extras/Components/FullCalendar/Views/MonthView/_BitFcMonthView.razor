@@ -1,10 +1,15 @@
 ﻿@namespace Bit.BlazorUI
 @inject IJSRuntime JS
 
+@* Without the calendar's state and strings there is no month to show (the calendar always cascades them). *@
+@if (State is null || Strings is null)
+{
+    return;
+}
+
 @{
     var cells = BitFullCalendarHelpers.GetCalendarCells(State.SelectedDate, State.Culture, State.FirstDayOfWeekOverride, State.HiddenDays, State.FixedWeekCount);
-    var allEvents = MultiDayEvents.Concat(SingleDayEvents).ToList();
-    var eventPositions = BitFullCalendarHelpers.CalculateMonthEventPositions(MultiDayEvents, SingleDayEvents, State.SelectedDate, State.Culture, State.MaxEventsPerDayCell);
+    var cellEvents = CellEventsOf(cells);
     var weekDayHeaders = BitFullCalendarHelpers.GetWeekDayHeaders(State.Culture, State.FirstDayOfWeekOverride, State.HiddenDays);
     var columnCount = State.VisibleWeekDayCount;
     // The week-number rail is one extra leading column, so both the header and the grid have to
@@ -66,8 +71,7 @@
                           Cell="cell"
                           LastColumn="@(i % columnCount == columnCount - 1)"
                           RowStart="@(i % columnCount == 0 || (State.ShowNonCurrentDates is false && cells[i - 1].CurrentMonth is false))"
-                          Events="allEvents"
-                          EventPositions="eventPositions"
+                          CellEvents="@(cellEvents.TryGetValue(cell.Date.Date, out var dayEvents) ? dayEvents : NoCellEvents)"
                           EventTemplate="EventTemplate"
                           TabStop="@(RovingDate == cell.Date.Date)"
                           AddButtonId="@CellButtonId(cell.Date)"

@@ -375,8 +375,8 @@ drag source. Every attribute it does not know - `class`, `style`, `id`, `data-*`
 
 ### Type and item
 
-`Type` is required: it is the string drop targets match against their `Accept` list. `Item` is the payload a target
-receives. Use a constant class for the type strings, as the React DnD docs recommend:
+`Type` is the string drop targets match against their `Accept` list; a draggable without one renders its content but
+never drags, since no target could take it. `Item` is the payload a target receives. Use a constant class for the type strings, as the React DnD docs recommend:
 
 ```csharp
 public static class ItemTypes
@@ -760,7 +760,7 @@ DnD's algorithm, which avoids flicker:
 @code {
     public class DragItem { public int Id { get; init; } public int Index { get; set; } }
 
-    [Parameter, EditorRequired] public CardModel Card { get; set; } = default!;
+    [Parameter] public CardModel Card { get; set; } = default!;
     [Parameter] public int Index { get; set; }
     [Parameter] public EventCallback<(int From, int To)> OnMove { get; set; }
 
@@ -1641,7 +1641,7 @@ instead of arriving in `drop`.
 
 | Parameter | Type | Default | Description |
 | --- | --- | --- | --- |
-| `Type` | `string` | (required) | The item type matched against drop targets' `Accept` lists. |
+| `Type` | `string` | | The item type matched against drop targets' `Accept` lists. |
 | `Item` | `TItem?` | | The item payload. Ignored when `ItemFactory` is supplied. |
 | `ItemFactory` | `Func<TItem?>?` | | Produces the item at drag start; returning `null` cancels the drag. |
 | `CanDrag` | `bool` | `true` | Whether dragging is allowed. |

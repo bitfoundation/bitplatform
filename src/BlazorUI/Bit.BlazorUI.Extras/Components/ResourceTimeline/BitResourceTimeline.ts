@@ -34,6 +34,10 @@
             ResourceTimeline._instances.get(id)?.engine.disableResourceTemplate();
         }
 
+        public static setViewReports(id: string, enabled: boolean) {
+            ResourceTimeline._instances.get(id)?.engine.setViewReports(enabled);
+        }
+
         public static enableTooltipTemplate(id: string) {
             ResourceTimeline._instances.get(id)?.engine.enableTooltipTemplate();
         }

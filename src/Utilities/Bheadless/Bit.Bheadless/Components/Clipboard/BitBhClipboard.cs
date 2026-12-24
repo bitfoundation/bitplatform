@@ -24,7 +24,7 @@ public class BitBhClipboard : BitBhComponentBase, IDisposable
     private bool _copied;
 
     /// <summary>The text to copy.</summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public string Value { get; set; } = string.Empty;
 
     /// <summary>How long the copied state lasts (ms). Default: 2000.</summary>

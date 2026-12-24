@@ -54,6 +54,22 @@ public class BdndDraggableTests : BdndComponentTestBase
     }
 
     [TestMethod]
+    public void ADraggableWithoutATypeRendersItsContentButCannotDrag()
+    {
+        var log = new StateLog<BdndDragState>();
+
+        // no Type: no drop target could take it, so it is not offered as a drag source at all
+        var cut = Render<BdndDraggable<string>>(p => p
+            .AddCascadingValue(Manager)
+            .Add(x => x.Item, "crate")
+            .Add(x => x.CanDragPredicate, () => true)
+            .Add(x => x.ChildContent, log.Content()));
+
+        Assert.AreEqual("false", cut.Find("div").GetAttribute("draggable"));
+        Assert.IsFalse(log.Last.CanDrag);
+    }
+
+    [TestMethod]
     [DataRow(false, true, "true")]
     [DataRow(true, false, "false")]
     public void CanDragPredicateOverridesCanDrag(bool canDrag, bool predicate, string expected)

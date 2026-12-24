@@ -133,7 +133,7 @@ private void HandleOnDeselectItem(BitListBoxOption<string> item) => eventsLog = 
 
     .custom-item .bit-lbx-txt {
         font-weight: bold;
-        color: dodgerblue;
+        color: #0067cb;
     }
 
     .custom-selected {
@@ -146,7 +146,7 @@ private void HandleOnDeselectItem(BitListBoxOption<string> item) => eventsLog = 
 <BitListBox Label=""Class"" TItem=""BitListBoxOption<string>"" TValue=""string"" DefaultValue=""@(""banana"")"" Class=""custom-class"">" + fruitOptions + @"
 
 <BitListBox Label=""Item's Style & Class"" TItem=""BitListBoxOption<string>"" TValue=""string"">
-    <BitListBoxOption Text=""Apple"" Value=""@(""apple"")"" Style=""color: seagreen;"" />
+    <BitListBoxOption Text=""Apple"" Value=""@(""apple"")"" Style=""color: #27764a;"" />
     <BitListBoxOption Text=""Banana"" Value=""@(""banana"")"" Class=""custom-item"" />
     <BitListBoxOption Text=""Cherry"" Value=""@(""cherry"")"" />
 </BitListBox>

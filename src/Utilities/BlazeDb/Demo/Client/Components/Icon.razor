@@ -4,7 +4,7 @@
      stroke-linecap="round" stroke-linejoin="round" width="@Size" height="@Size" aria-hidden="true">@Body</svg>
 
 @code {
-    [Parameter, EditorRequired] public string Name { get; set; } = "dot";
+    [Parameter] public string Name { get; set; } = "dot";
 
     [Parameter] public int? Size { get; set; }
 

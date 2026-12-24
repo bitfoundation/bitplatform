@@ -42,6 +42,25 @@ internal sealed class BitCascadeMap
 
 
     /// <summary>
+    /// The parameters the params object supplies. Read by reflection, so what a merged copy supplies is read once for every
+    /// component of the type it is cascaded to; any other params object can change in place, and is read each time.
+    /// </summary>
+    public BitCascadeParameter[] SuppliedBy(IBitComponentParams parameters)
+    {
+        var copy = BitParamsScope.CopyOf(parameters);
+
+        if (copy?.GetSupplied(this) is { } known) return known;
+
+        BitCascadeParameter[] supplied = [.. Parameters.Values.Where(p => p.IsSuppliedBy(parameters))];
+
+        copy?.SetSupplied(this, supplied);
+
+        return supplied;
+    }
+
+
+
+    /// <summary>
     /// The map of a component type, or null for one that reads no params object or that has nothing it can take
     /// from one.
     /// </summary>

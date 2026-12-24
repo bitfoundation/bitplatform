@@ -23,7 +23,7 @@ public class BitBhFileUploadItemRemove : BitBhComponentBase
     {
         builder.OpenElement(0, Tag);
         builder.AddMultipleAttributes(10, GetFinalAttributes());
-        builder.AddAttribute(20, "onclick", On<MouseEventArgs>("onclick", () => Item is not null && Context is not null ? Context.RemoveAsync(Item.File) : Task.CompletedTask));
+        builder.AddAttribute(20, "onclick", On<MouseEventArgs>("onclick", () => Item?.File is { } file && Context is not null ? Context.RemoveAsync(file) : Task.CompletedTask));
         builder.AddElementReferenceCapture(30, CaptureElement);
         builder.AddContent(40, ChildContent);
         builder.CloseElement();
@@ -38,7 +38,7 @@ public class BitBhFileUploadItemRemove : BitBhComponentBase
             attrs["type"] = "button";
             if (disabled) attrs["disabled"] = true;
         }
-        if (Item is not null) attrs["aria-label"] = Strings.RemoveFile(Item.File.Name);
+        if (Item?.File is { } file) attrs["aria-label"] = Strings.RemoveFile(file.Name);
         attrs["data-bit-bh-interactive"] = "";
         return attrs;
     }

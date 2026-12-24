@@ -40,7 +40,7 @@
             @RenderLegend(_scene.Legend)
         }
 
-        <div class="bit-cht-plot @Classes?.Plot" style="@Styles?.Plot" @ref="_plotEl">
+        <div class="bit-cht-plot @GestureClass @Classes?.Plot" style="@Styles?.Plot" @ref="_plotEl">
             @* data-bit-esc claims the Escape OnKeyDown lets go of the keyboard position or a tooltip with (see
                Utils.claimEscape), only while there is one to let go of. *@
             <svg class="bit-cht-svg" viewBox="@ViewBox" preserveAspectRatio="xMidYMid meet" role="@SvgRole"
@@ -94,14 +94,17 @@
                    pointer always wins, and make the chart hoverable across the whole plot. The
                    pointerdown handler is what gives a touch screen - which never hovers - the same
                    tooltip on a tap. *@
+                @{ EnsureHandlers(); }
                 <g class="bit-cht-bands" aria-hidden="true">
-                    @foreach (var band in _scene.HitBands)
+                    @for (int bi = 0; bi < _scene.HitBands.Count; bi++)
                     {
+                        var band = _scene.HitBands[bi];
+                        var bandHandlers = _bandHandlers[bi];
                         <rect class="bit-cht-band" x="@BitChartSvg.N(band.X)" y="@BitChartSvg.N(band.Y)"
                               width="@BitChartSvg.N(band.Width)" height="@BitChartSvg.N(band.Height)"
-                              fill="transparent" @onmouseenter="() => OnEnterBand(band)" @onmouseleave="OnLeave"
-                              @onpointerdown="args => OnPointerDownBand(args, band)"
-                              @onclick="() => OnClickBand(band)"
+                              fill="transparent" @onmouseenter="bandHandlers.Enter" @onmouseleave="OnLeave"
+                              @onpointerdown="bandHandlers.PointerDown"
+                              @onclick="bandHandlers.Click"
                               style="@(IsClickable ? "cursor:pointer" : "cursor:default")" />
                     }
                 </g>
@@ -115,10 +118,11 @@
                     @for (int ei = 0; ei < _scene.Elements.Count; ei++)
                     {
                         var el = _scene.Elements[ei];
+                        var handlers = _elementHandlers[ei];
                         <g class="@ElementClass(el)"
-                           @onmouseenter="() => OnEnter(el)" @onmouseleave="OnLeave"
-                           @onpointerdown="args => OnPointerDownElement(args, el)"
-                           @onclick="() => OnClickElement(el)" style="@ElementStyle(ei)">
+                           @onmouseenter="handlers.Enter" @onmouseleave="OnLeave"
+                           @onpointerdown="handlers.PointerDown"
+                           @onclick="handlers.Click" style="@ElementStyle(ei)">
                             <BitChartSvgPrimitive Node="el.Shape" />
                             @if (el.BorderShape is { } bs)
                             {
@@ -131,6 +135,13 @@
                     @foreach (var n in _hoverNodes)
                     {
                         <BitChartSvgPrimitive Node="n" />
+                    }
+                    @if (_config.Options.Zoom is { Enabled: true, DragZoom: true })
+                    {
+                        @* The box a drag zooms into: the script draws it while the pointer moves, rather than a render
+                           per move, and hides it again; this render only gives it its colors. *@
+                        <rect class="bit-cht-drg" visibility="hidden" pointer-events="none"
+                              fill="@_config.Options.Zoom.DragBoxColor" stroke="@_config.Options.Zoom.DragBoxBorderColor" stroke-width="1" />
                     }
                     @if (_dragBox is { } db)
                     {
@@ -381,7 +392,7 @@
                             class="bit-cht-lgd-itm @(item.Hidden ? "bit-cht-hdn" : "") @Classes?.LegendItem"
                             disabled="@(Disabled)"
                             aria-disabled="@(Disabled ? "true" : null)"
-                            aria-pressed="@(legend.OnClickToggle ? (!item.Hidden).ToString().ToLowerInvariant() : null)"
+                            aria-pressed="@(legend.OnClickToggle ? (item.Hidden ? "false" : "true") : null)"
                             style="@itemStyle"
                             @onclick="() => ToggleLegend(item)"
                             @onmouseenter="() => HighlightLegendItem(item)" @onmouseleave="ClearLegendHighlight"

@@ -36,7 +36,7 @@
 
 @code {
     /// <summary>The room every tab that opens the same link shares - from the page's route, say.</summary>
-    [Parameter, EditorRequired] public string Room { get; set; } = "";
+    [Parameter] public string Room { get; set; } = "";
 
     // A random guest is enough here; an application publishes its signed-in user.
     private readonly BcrdtCollaboratorInfo _me = CreateGuest();

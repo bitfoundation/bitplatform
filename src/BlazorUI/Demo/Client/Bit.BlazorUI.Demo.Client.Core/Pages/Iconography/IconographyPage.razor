@@ -398,7 +398,9 @@
                         <span>Filled</span>
                     </button>
                 </div>
-                <div class="icon-compare-scroll">
+                @* A table wider than a phone scrolls sideways, and holds nothing focusable of its own, so the
+                   region takes the focus itself: the arrow keys then scroll it, as they do the page. *@
+                <div class="icon-compare-scroll" tabindex="0" role="region" aria-label="Icon sets compared">
                     <table class="icon-compare-table">
                         <thead>
                             <tr>

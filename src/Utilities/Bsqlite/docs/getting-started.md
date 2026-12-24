@@ -16,7 +16,7 @@ A Blazor Hybrid app also brings the native SQLite engine it opens its files with
 dotnet add package SQLitePCLRaw.bundle_e_sqlite3
 ```
 
-- or keeps the SQLitePCLRaw bundle it already uses, such as `bundle_e_sqlcipher`. Added to a Razor class library shared with a WebAssembly client, the bundle stays out of the WebAssembly build.
+- or keeps the SQLitePCLRaw bundle it already uses, such as `bundle_e_sqlcipher`. Added to a Razor class library shared with a WebAssembly client, the bundle stays out of the WebAssembly build, unless the client sets `<BitBsqliteKeepBrowserNativeSqlite>true</BitBsqliteKeepBrowserNativeSqlite>` to run Microsoft.Data.Sqlite on it in the browser.
 
 Bit.Bsqlite targets .NET 10 and 11, each with the EF Core of the same major version.
 

@@ -6,6 +6,12 @@
   Resources × one column per visible hour of the selected date.
 *@
 
+@* Without the calendar's state and strings there is no day to lay out (the calendar always cascades them). *@
+@if (State is null || Strings is null)
+{
+    return;
+}
+
 @{
     const int hourWidth = BitFullCalendarHelpers.TimelineHourWidthPx;
     const int laneHeight = 44;
@@ -90,20 +96,25 @@
 
 @code {
     // The background events of a row, over the hours the row shows.
-    private RenderFragment<string?> Background => resourceId => @<_BitFcBackgroundEvents Events="State.BackgroundEvents"
-                                                                                      AxisStart="State.SelectedDate.Date.AddHours(State.VisibleStartHour)"
-                                                                                      AxisEnd="State.SelectedDate.Date.AddHours(State.VisibleEndHour)"
-                                                                                      Horizontal
-                                                                                      PixelsPerHour="BitFullCalendarHelpers.TimelineHourWidthPx"
-                                                                                      ResourceId="@resourceId"
-                                                                                      AnyResource="false" />;
+    private RenderFragment<string?> Background => resourceId => @<text>
+        @if (State is not null)
+        {
+            <_BitFcBackgroundEvents Events="State.BackgroundEvents"
+                                    AxisStart="State.SelectedDate.Date.AddHours(State.VisibleStartHour)"
+                                    AxisEnd="State.SelectedDate.Date.AddHours(State.VisibleEndHour)"
+                                    Horizontal
+                                    PixelsPerHour="BitFullCalendarHelpers.TimelineHourWidthPx"
+                                    ResourceId="@resourceId"
+                                    AnyResource="false" />
+        }
+    </text>;
 
     // The "current time" rule of every row, rendered only while the selected date is today and the
     // clock falls inside the hours the row shows (the component decides both).
     private RenderFragment NowIndicator => @<text>
         @* Only today has a marker to place; skipping it otherwise keeps a row from running a timer
            it would never use. *@
-        @if (State.ShowCurrentTimeIndicator && State.SelectedDate.Date == State.Today)
+        @if (State is not null && State.ShowCurrentTimeIndicator && State.SelectedDate.Date == State.Today)
         {
             <_BitFcTimelineNowIndicator Day="State.SelectedDate"
                                        ColumnOffsetPx="0"
@@ -118,6 +129,9 @@
     private RenderFragment<(string Key, string Label)> RowCells => row =>
         @<text>
             @{
+                if (State is null || Strings is null)
+                    return;
+
                 const int cellHourWidth = BitFullCalendarHelpers.TimelineHourWidthPx;
                 var inv = System.Globalization.CultureInfo.InvariantCulture;
                 var slots = State.SlotMinutes;
@@ -142,7 +156,7 @@
                              role="@_slotRole"
                              data-bit-bfc-roving="nopage" tabindex="@SlotTabIndex(row.Key, hour, minute)"
                              aria-label="@SlotAriaLabel(row.Key, row.Label, hour, minute)"
-                             @ondragenter="() => OnDragEnter(row.Key, hour, minute)"
+                             @ondragenter="WhileDragging(() => OnDragEnter(row.Key, hour, minute))"
                              @ondragover:preventDefault="true"
                              @ondrop="() => OnDrop(row.Key, hour, minute)"
                              @onclick="() => OnSlotClickAsync(row.Key, hour, minute)"

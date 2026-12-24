@@ -10,13 +10,15 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Bit.BlazorUI.Tests.Utils;
 
 namespace Bit.BlazorUI.Tests.Components;
 
 /// <summary>
 /// BitComponentBase runs the lifecycle ComponentBase.SetParametersAsync runs - OnInitialized, OnInitializedAsync,
 /// OnParametersSet, OnParametersSetAsync and the renders between them - itself rather than through that method, which
-/// would build a setter of every parameter of the type through reflection for nothing. These hold it to what a
+/// would build a setter of every parameter of the type through reflection for nothing, and so do the classes right on
+/// ComponentBase the component generator writes a parameter pass into (the items and options). These hold both to what a
 /// ComponentBase does, call for call and render for render, whatever the hooks return.
 /// </summary>
 [TestClass]
@@ -293,36 +295,42 @@ public class BitComponentBaseLifecycleTests : BunitTestContext
     {
         var expected = await RunLifecycle<ComponentBaseProbe>(setup, drive);
         var actual = await RunLifecycle<BitComponentBaseProbe>(setup, drive);
+        var generated = await RunLifecycle(_generatedProbe.Value, script => (Func<string, int, Task>)script.Run, setup, drive);
 
         CollectionAssert.AreEqual(expected, actual, $"ComponentBase: {string.Join(", ", expected)}{Environment.NewLine}BitComponentBase: {string.Join(", ", actual)}");
+        CollectionAssert.AreEqual(expected, generated, $"ComponentBase: {string.Join(", ", expected)}{Environment.NewLine}Generated: {string.Join(", ", generated)}");
 
         return actual;
     }
 
-    private static async Task<List<string>> RunLifecycle<TProbe>(Action<LifecycleScript> setup, Func<LifecycleDriver, Task> drive)
+    private static Task<List<string>> RunLifecycle<TProbe>(Action<LifecycleScript> setup, Func<LifecycleDriver, Task> drive)
         where TProbe : IComponent
+        => RunLifecycle(typeof(TProbe), script => script, setup, drive);
+
+    private static async Task<List<string>> RunLifecycle(Type probe, Func<LifecycleScript, object> scriptParameter, Action<LifecycleScript> setup, Func<LifecycleDriver, Task> drive)
     {
         var script = new LifecycleScript();
         setup(script);
+
+        IComponent instance = null!;
 
         // A context of its own, so that a failure one probe hands its renderer is not read as the other one's.
         await using var context = new Bunit.BunitContext();
 
         try
         {
-            var rendered = context.Render(builder =>
+            context.Render(builder =>
             {
-                builder.OpenComponent<TProbe>(0);
-                builder.AddAttribute(1, nameof(ComponentBaseProbe.Script), script);
+                builder.OpenComponent(0, probe);
+                builder.AddAttribute(1, nameof(ComponentBaseProbe.Script), scriptParameter(script));
                 builder.AddAttribute(2, nameof(ComponentBaseProbe.Value), 1);
+                builder.AddComponentReferenceCapture(3, component => instance = (IComponent)component);
                 builder.CloseComponent();
             });
 
-            var instance = Bunit.RenderedComponentExtensions.FindComponent<TProbe>(rendered).Instance;
-
             await drive(new LifecycleDriver(script, context.Renderer.Dispatcher, value => context.Renderer.Dispatcher.InvokeAsync(() => instance.SetParametersAsync(ParameterView.FromDictionary(new Dictionary<string, object?>
             {
-                { nameof(ComponentBaseProbe.Script), script },
+                { nameof(ComponentBaseProbe.Script), scriptParameter(script) },
                 { nameof(ComponentBaseProbe.Value), value },
             })))));
         }
@@ -354,6 +362,19 @@ public class BitComponentBaseLifecycleTests : BunitTestContext
 
         public Task Pending() => (_pending = new()).Task;
 
+        // The script as the generated probe takes it, which is compiled into an assembly that does not see this type.
+        public Task Run(string hook, int value)
+        {
+            Log.Add(hook is "params" or "render" ? $"{hook} {value}" : hook);
+
+            return hook switch
+            {
+                "init-async" => InitializedAsync(),
+                "params-async" => ParametersSetAsync(),
+                _ => Task.CompletedTask
+            };
+        }
+
         public TaskCompletionSource PendingSource => _pending ?? throw new InvalidOperationException("Nothing is pending.");
     }
 
@@ -376,6 +397,44 @@ public class BitComponentBaseLifecycleTests : BunitTestContext
             for (var i = 0; i < 5; i++) await dispatcher.InvokeAsync(() => { });
         }
     }
+
+    // A class right on ComponentBase whose parameter pass, and with it the lifecycle, the component generator writes.
+    private static readonly Lazy<Type> _generatedProbe = new(() =>
+    {
+        var assembly = ComponentGeneratorCompiler.Compile("""
+            using System;
+            using System.Threading.Tasks;
+            using Microsoft.AspNetCore.Components;
+            using Microsoft.AspNetCore.Components.Rendering;
+
+            namespace Bit.BlazorUI.LifecycleTests;
+
+            public partial class GeneratedProbe : ComponentBase
+            {
+                [Parameter] public Func<string, int, Task> Script { get; set; } = default!;
+
+                [Parameter] public int Value { get; set; }
+
+                protected override void OnInitialized() => Script("init", Value);
+
+                protected override Task OnInitializedAsync() => Script("init-async", Value);
+
+                protected override void OnParametersSet() => Script("params", Value);
+
+                protected override Task OnParametersSetAsync() => Script("params-async", Value);
+
+                protected override void BuildRenderTree(RenderTreeBuilder builder)
+                {
+                    Script("render", Value);
+                    builder.AddContent(0, Value);
+                }
+            }
+            """, out var source, new("GeneratedLifecycleProbe"));
+
+        StringAssert.Contains(source, "return __RunLifecycleAsync();", "The generator no longer writes the lifecycle into a class right on ComponentBase.");
+
+        return assembly.GetType("Bit.BlazorUI.LifecycleTests.GeneratedProbe", throwOnError: true)!;
+    });
 
     internal interface ILifecycleProbe
     {

@@ -8,13 +8,13 @@ namespace Bit.BlazorUI;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public partial class _BitFcTimelineEventBlock
 {
-    [CascadingParameter] public BitFullCalendarState State { get; set; } = default!;
-    [CascadingParameter] internal BitFcParts Parts { get; set; } = default!;
-    [CascadingParameter] public BitFullCalendarStrings Strings { get; set; } = default!;
-    [CascadingParameter] internal BitFullCalendarColorScheme ColorScheme { get; set; } = default!;
-    [CascadingParameter] internal BitFullCalendarChangeNotifier Notifier { get; set; } = default!;
+    [CascadingParameter] public BitFullCalendarState? State { get; set; }
+    [CascadingParameter] internal BitFcParts? Parts { get; set; }
+    [CascadingParameter] public BitFullCalendarStrings? Strings { get; set; }
+    [CascadingParameter] internal BitFullCalendarColorScheme? ColorScheme { get; set; }
+    [CascadingParameter] internal BitFullCalendarChangeNotifier? Notifier { get; set; }
 
-    [Parameter] public BitFullCalendarEvent Event { get; set; } = default!;
+    [Parameter] public BitFullCalendarEvent? Event { get; set; }
 
     [Parameter] public RenderFragment<BitFullCalendarEvent>? EventTemplate { get; set; }
 
@@ -53,10 +53,10 @@ public partial class _BitFcTimelineEventBlock
     /// (<see cref="BitFullCalendarSettings.AllowDrag"/>), and the event itself not locked with
     /// <see cref="BitFullCalendarEvent.IsReadOnly"/>.
     /// </summary>
-    private bool CanMove => State.CanDrag(Event);
+    private bool CanMove => Event is not null && State is not null && State.CanDrag(Event);
 
     /// <summary>True while this block may be resized - the same rule with <see cref="BitFullCalendarSettings.AllowResize"/>.</summary>
-    private bool CanResize => State.CanResize(Event);
+    private bool CanResize => Event is not null && State is not null && State.CanResize(Event);
 
     /// <summary>Pointer movement below this many pixels keeps the original time so the edge does not jump on press.</summary>
     private double DeadZonePx => Math.Max(2.0, EffectiveMinDurationMinutes * PixelsPerMinute / 2.0);
@@ -65,15 +65,15 @@ public partial class _BitFcTimelineEventBlock
 
     private void OnDragStart()
     {
-        if (_isResizing) return;
+        if (_isResizing || Event is null || State is null) return;
         State.StartDrag(Event);
     }
 
-    private void OnDragEnd() => State.EndDrag();
+    private void OnDragEnd() => State?.EndDrag();
 
     private async Task OnClick()
     {
-        if (DateTime.UtcNow <= _suppressClickUntilUtc || _isResizing) return;
+        if (DateTime.UtcNow <= _suppressClickUntilUtc || _isResizing || Event is null) return;
         await OnSelected.InvokeAsync(Event);
     }
 
@@ -87,7 +87,8 @@ public partial class _BitFcTimelineEventBlock
             return;
         }
 
-        if (e.Key is not ("ArrowLeft" or "ArrowRight") || _isResizing)
+        // Moving and resizing go by the calendar's rules, which there are none of without its state.
+        if (e.Key is not ("ArrowLeft" or "ArrowRight") || _isResizing || State is null)
             return;
 
         // Keyboard parity for the pointer gestures. The timeline's axis is horizontal and follows
@@ -107,6 +108,8 @@ public partial class _BitFcTimelineEventBlock
     /// </summary>
     private async Task ApplyKeyboardEditAsync(TimeSpan startDelta, TimeSpan endDelta, BitFullCalendarChangeSource source)
     {
+        if (Event is null || State is null || Notifier is null) return;
+
         var start = Event.StartDate + startDelta;
         var end = Event.EndDate + endDelta;
 
@@ -184,7 +187,7 @@ public partial class _BitFcTimelineEventBlock
         _previewStart = null;
         _previewEnd = null;
         _suppressClickUntilUtc = DateTime.UtcNow.AddMilliseconds(300);
-        State.EndDrag();
+        State?.EndDrag();
         _ = InvokeAsync(StateHasChanged);
     }
 
@@ -230,7 +233,7 @@ public partial class _BitFcTimelineEventBlock
         // The JS side reports a raw horizontal pixel delta. Blocks are anchored with
         // inset-inline-start, so in a right-to-left layout a pointer moving left means "later in
         // time" - the delta is flipped here so the same handler serves both directions.
-        if (State.IsRtl)
+        if (State?.IsRtl is true)
             deltaPx = -deltaPx;
 
         var sign = Math.Sign(deltaPx);
@@ -294,7 +297,7 @@ public partial class _BitFcTimelineEventBlock
         {
             // Never commit in read-only: the switch can land between the last move and the release,
             // which would otherwise persist a resize the calendar no longer allows.
-            if (CanResize && _resizeBaseEvent != null && _previewStart.HasValue && _previewEnd.HasValue)
+            if (CanResize && State is not null && Notifier is not null && _resizeBaseEvent != null && _previewStart.HasValue && _previewEnd.HasValue)
             {
                 var s = _previewStart.Value;
                 var e = _previewEnd.Value;
@@ -333,6 +336,9 @@ public partial class _BitFcTimelineEventBlock
 
     private string FormatPreview(DateTime start, DateTime end)
     {
+        if (State is null)
+            return string.Empty;
+
         if (PreviewAsDate)
         {
             // Month timeline: end is exclusive (00:00 next day) so render the inclusive end.

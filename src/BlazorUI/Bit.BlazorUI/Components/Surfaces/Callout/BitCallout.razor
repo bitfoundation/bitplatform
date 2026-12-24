@@ -14,11 +14,11 @@
    it has, the open popup speaks for the key, and the claim stands aside for it.
    The callout itself needs none of this - it is relocated to the body while it is open, which is already
    outside of whatever it was opened from. *@
-<div @ref="RootElement" @attributes="HtmlAttributes"
+<div @ref="RootElement" @attributes="SplattedHtmlAttributes"
      data-bit-esc="@EscapeClaim"
-     @onkeydown="HandleOnRootKeyDown"
-     @onmouseenter="HandleOnMouseEnter"
-     @onmouseleave="HandleOnMouseLeave"
+     @onkeydown="@(EscapeClaim is not null ? EventCallback.Factory.Create<KeyboardEventArgs>(this, HandleOnRootKeyDown) : default)"
+     @onmouseenter="@(OpenOnHover ? EventCallback.Factory.Create<MouseEventArgs>(this, HandleOnMouseEnter) : default)"
+     @onmouseleave="@(OpenOnHover ? EventCallback.Factory.Create<MouseEventArgs>(this, HandleOnMouseLeave) : default)"
      id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
@@ -83,9 +83,9 @@
 }
 
 <div @onclick="HandleOnCalloutClick"
-     @onkeydown="HandleOnCalloutKeyDown"
-     @onmouseenter="HandleOnMouseEnter"
-     @onmouseleave="HandleOnMouseLeave"
+     @onkeydown="@(EscapeClaim is not null && _escapeRegistered is false ? EventCallback.Factory.Create<KeyboardEventArgs>(this, HandleOnCalloutKeyDown) : default)"
+     @onmouseenter="@(OpenOnHover ? EventCallback.Factory.Create<MouseEventArgs>(this, HandleOnMouseEnter) : default)"
+     @onmouseleave="@(OpenOnHover ? EventCallback.Factory.Create<MouseEventArgs>(this, HandleOnMouseLeave) : default)"
      id="@_ContentId"
      tabindex="-1"
      role="@GetRole()"

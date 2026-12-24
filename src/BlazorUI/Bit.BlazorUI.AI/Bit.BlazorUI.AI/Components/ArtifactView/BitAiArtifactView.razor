@@ -1,7 +1,16 @@
 ﻿@namespace Bit.BlazorUI
 @inherits BitAiComponentBase
 
-<div @ref="RootElement" @attributes="HtmlAttributes"
+@{ JoinFrame(); }
+
+@* Without an artifact there is nothing to show: the component renders nothing rather than throw (see "A component
+   never throws" in src/BlazorUI/CLAUDE.md). *@
+@if (Artifact is null)
+{
+    return;
+}
+
+<div @ref="RootElement" @attributes="SplattedHtmlAttributes"
      id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
@@ -112,6 +121,8 @@
     // or the code itself.
     private RenderFragment RenderBuiltIn() => __builder =>
     {
+        if (Artifact is null) return;
+
         var content = ViewedContent;
         var kind = Artifact.Kind;
 
@@ -173,7 +184,7 @@
         }
         else if (kind == BitAiArtifactKind.Table)
         {
-            @RenderDelimited(ParseDelimited(content, IsTabSeparated(Artifact.Language) ? '\t' : ','))
+            @RenderDelimited(Delimited(content, IsTabSeparated(Artifact.Language) ? '\t' : ','))
         }
         else
         {
@@ -185,11 +196,11 @@
     };
 
     // A CSV or TSV table: the first row is the header, every other one a row of the body.
-    private RenderFragment RenderDelimited(List<List<string>> rows) => __builder =>
+    private RenderFragment RenderDelimited(DelimitedTable table) => __builder =>
     {
-        if (rows.Count == 0) return;
+        if (table.Rows.Count == 0) return;
 
-        var header = rows[0];
+        var header = table.Rows[0];
 
         <div style="@Styles?.Table" class="bit-aiatv-tbw @Classes?.Table">
             <table class="bit-aiatv-tbl">
@@ -202,19 +213,22 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @for (var i = 1; i < rows.Count; i++)
-                    {
-                        <tr class="bit-aiatv-trw">
-                            @foreach (var cell in rows[i])
-                            {
-                                <td style="@Styles?.Cell" class="bit-aiatv-tdc @Classes?.Cell">@cell</td>
-                            }
-                        </tr>
-                    }
+                    @{ table.Regions.Render(__builder, table.Rows.Count - 1, _rowEpoch); }
                 </tbody>
             </table>
         </div>
     };
+
+    // A body row of a CSV or TSV table, drawn by its region (see DelimitedTable).
+    private void RenderDelimitedRow(RenderTreeBuilder __builder, List<string> row)
+    {
+        <tr class="bit-aiatv-trw">
+            @foreach (var cell in row)
+            {
+                <td style="@Styles?.Cell" class="bit-aiatv-tdc @Classes?.Cell">@cell</td>
+            }
+        </tr>
+    }
 
     // An image or an SVG artifact as the image policy decides, as the images of a message are: shown, a button that
     // loads it when the policy asks first (named after the artifact, which is what it shows), or the title alone.
@@ -222,6 +236,7 @@
     {
         @* The source asked for is the one shown once the user loaded it, so another version or artifact asks again. *@
         var loaded = _loadedImage == source;
+        var title = Artifact?.Title;
 
         switch (DecideImage(source, loaded))
         {
@@ -229,7 +244,7 @@
                 @* An image the user loaded takes the focus off the button it replaces (see LoadImage), so it can hold it. *@
                 <img @ref="_image"
                      src="@source"
-                     alt="@Artifact.Title"
+                     alt="@title"
                      tabindex="@(loaded ? "-1" : null)"
                      style="@Styles?.Image"
                      class="bit-aiatv-img @Classes?.Image" />
@@ -242,14 +257,14 @@
                                      OnClick="() => LoadImage(source)"
                                      Classes="@_ImagePlaceholderClasses"
                                      Styles="@Styles?.ImagePlaceholder">
-                        @Strings.LoadImage(string.IsNullOrWhiteSpace(Artifact.Title) ? ImageHostOf(source) : Artifact.Title)
+                        @Strings.LoadImage(string.IsNullOrWhiteSpace(title) ? ImageHostOf(source) : title)
                     </BitActionButton>
                 </div>
                 break;
 
             default:
                 <div class="bit-aiatv-imh">
-                    <span style="@Styles?.BlockedImage" class="bit-aiatv-imb @Classes?.BlockedImage">@Artifact.Title</span>
+                    <span style="@Styles?.BlockedImage" class="bit-aiatv-imb @Classes?.BlockedImage">@title</span>
                 </div>
                 break;
         }

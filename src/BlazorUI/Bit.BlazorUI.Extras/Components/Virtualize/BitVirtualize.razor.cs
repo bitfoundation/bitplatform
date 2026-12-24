@@ -124,6 +124,11 @@ public partial class BitVirtualize<TItem> : BitComponentBase
 
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
+    [Inject] private IServiceProvider _serviceProvider { get; set; } = default!;
+
+    // Set once the list has reported being given both Items and ItemsProvider, so a page that keeps passing both does not
+    // log it again on every render.
+    private bool _bothSourcesReported;
 
 
 
@@ -237,12 +242,15 @@ public partial class BitVirtualize<TItem> : BitComponentBase
     [Parameter] public Func<TItem, object>? ItemKey { get; set; }
 
     /// <summary>
-    /// The ARIA role of each item element.
+    /// The ARIA role of each item element. An item of a role ARIA gives a place in a set (listitem, option, article,
+    /// treeitem, a row of a treegrid, ...) says where it is in the whole set (aria-setsize, aria-posinset); the row of a
+    /// grid or a table does not, and says it through an aria-rowindex the ItemAttributes write.
     /// </summary>
     [Parameter] public string? ItemRole { get; set; } = "listitem";
 
     /// <summary>
-    /// The in-memory collection of items to virtualize. Mutually exclusive with ItemsProvider.
+    /// The in-memory collection of items to virtualize. Mutually exclusive with ItemsProvider; given both, the list
+    /// virtualizes these and leaves ItemsProvider unused.
     /// </summary>
     [Parameter] public ICollection<TItem>? Items { get; set; }
 
@@ -467,6 +475,36 @@ public partial class BitVirtualize<TItem> : BitComponentBase
     {
         _scrollMoves++;
         return ScrollToEdgeAsync(end: true, smooth);
+    }
+
+    /// <summary>
+    /// Makes the item at the provided index the active one - the one item of the list in the tab order, which the arrow
+    /// keys move on from - and scrolls it into view; with <paramref name="focus"/>, the focus moves to it too, once it is
+    /// drawn. A component built on the list uses it to send the keyboard somewhere of its own (the next search hit, the
+    /// next change).
+    /// </summary>
+    /// <param name="index">The zero-based index of the item; one past either end is taken as that end.</param>
+    /// <param name="focus">Whether the focus moves to the item, or stays where it is (on a button that asked for the move).</param>
+    /// <param name="alignment">Where the item is left in the viewport.</param>
+    public async Task ActivateIndexAsync(int index, bool focus = true, BitScrollAlignment alignment = BitScrollAlignment.Nearest)
+    {
+        if (_itemCount == 0) return;
+
+        index = Math.Clamp(index, 0, _itemCount - 1);
+        _activeIndex = index;
+        _pendingFocusIndex = -1;
+        // Takes the navigation over from a key whose End may still be following the count its load answered with.
+        _navigationSeq++;
+
+        // The scroll moves the drawn window to the item before its round trip, and only then is the focus asked for: a
+        // render made before the window moved would find the item not drawn and drop the focus.
+        var scroll = ScrollToIndexAsync(index, alignment);
+
+        _pendingFocusIndex = focus ? index : -1;
+        // The roving tabindex moves with this render, whether or not the scroll moved the drawn window.
+        StateHasChanged();
+
+        await scroll;
     }
 
 
@@ -745,7 +783,16 @@ public partial class BitVirtualize<TItem> : BitComponentBase
 
         if (Items is not null && ItemsProvider is not null)
         {
-            throw new InvalidOperationException($"BitVirtualize requires either {nameof(Items)} or {nameof(ItemsProvider)}, but not both.");
+            // Never thrown on (see "A component never throws" in src/BlazorUI/CLAUDE.md): the items in hand are shown, and
+            // the provider is left unused for this parameter set, as if it had not been given.
+            if (_bothSourcesReported is false)
+            {
+                _bothSourcesReported = true;
+                BitDiagnostics.ReportMisuse(_serviceProvider, GetType(),
+                    $"BitVirtualize takes either {nameof(Items)} or {nameof(ItemsProvider)}, but not both; it shows {nameof(Items)} and leaves {nameof(ItemsProvider)} unused.");
+            }
+
+            ItemsProvider = null;
         }
 
         _paramsPrevRenderStart = _renderStart;
@@ -962,6 +1009,27 @@ public partial class BitVirtualize<TItem> : BitComponentBase
 
     // An unknown size of the set is -1 for assistive technologies.
     private int GetSetSize() => AwaitsFirstWindow() ? -1 : _itemCount;
+
+    // Whether an item says where it is in the set (aria-setsize, aria-posinset): only the roles ARIA takes them on do, and a
+    // row only in a treegrid. A grid's or a table's row says it with aria-rowindex instead, which its ItemAttributes write,
+    // as the size of the set is the container's aria-rowcount. The role is the item's own: one its ItemAttributes write
+    // (where the first of its tokens is the one taken) replaces the ItemRole, as it does in the markup; an aria-setsize or
+    // aria-posinset they write is written after these and stays.
+    private bool TakesSetPosition(IReadOnlyDictionary<string, object>? attributes)
+    {
+        var role = attributes is not null && attributes.TryGetValue("role", out var value) ? value?.ToString() : ItemRole;
+        if (string.IsNullOrWhiteSpace(role)) return false;
+
+        var first = role.AsSpan().Trim();
+        var space = first.IndexOfAny(' ', '\t', '\n');
+        if (space >= 0) first = first[..space];
+
+        static bool Is(ReadOnlySpan<char> role, string name) => role.Equals(name, StringComparison.OrdinalIgnoreCase);
+
+        return Is(first, "listitem") || Is(first, "option") || Is(first, "article") || Is(first, "treeitem") ||
+               Is(first, "menuitem") || Is(first, "menuitemcheckbox") || Is(first, "menuitemradio") || Is(first, "radio") ||
+               Is(first, "tab") || Is(first, "comment") || (Is(first, "row") && Role is "treegrid");
+    }
 
     private float FixedSize => ItemSize >= 1 ? ItemSize : 1f;
 
@@ -1241,12 +1309,21 @@ public partial class BitVirtualize<TItem> : BitComponentBase
         if (_initialized is false || _pendingFocusIndex < 0) return;
 
         var index = _pendingFocusIndex;
-        _pendingFocusIndex = -1;
-
-        if (index >= _renderStart && index < _renderEnd)
+        if (index < _renderStart || index >= _renderEnd)
         {
-            await _js.BitVirtualizeFocusIndex(UniqueId, index);
+            // The window has moved off the item (a scroll took the viewport elsewhere): the request is dropped.
+            _pendingFocusIndex = -1;
+            return;
         }
+
+        // An item of a provider not loaded yet is not drawn (or drawn as a placeholder its item may replace), so the
+        // request waits for the load that brings it, made after the scroll that moved the window here. A newer request
+        // takes its place, and one with no focus drops it (ActivateIndexAsync, KeyNavigateAsync); a load that answered
+        // without the item drops it too (LoadProviderWindowAsync).
+        if (ItemsProvider is not null && TryGetItem(index, out _) is false) return;
+
+        _pendingFocusIndex = -1;
+        await _js.BitVirtualizeFocusIndex(UniqueId, index);
     }
 
     // Re-reads Items and everything derived from them, keeping the viewport where the user expects it: pinned
@@ -1489,6 +1566,14 @@ public partial class BitVirtualize<TItem> : BitComponentBase
             ComputeStickyIndices();
             RecomputeRange();
 
+            // An item the focus waits for (ApplyPendingFocusAsync) that this load asked for and did not get, or that the
+            // count no longer has, is not coming: the request is dropped rather than left to take the focus later.
+            if (_pendingFocusIndex >= _itemCount ||
+                (_pendingFocusIndex >= start && _pendingFocusIndex < start + count && TryGetItem(_pendingFocusIndex, out _) is false))
+            {
+                _pendingFocusIndex = -1;
+            }
+
             // Another count moves the window onto rows the request did not ask for: load them once. The rows it asked for
             // and did not get (a provider capping its pages) would only come back missing again, so they ask nothing.
             var leftOut = countChanged &&
@@ -1522,6 +1607,8 @@ public partial class BitVirtualize<TItem> : BitComponentBase
             // leaving them to die as an unobserved rejection of a browser-initiated call.
             _loading = false;
             _fetching = false;
+            // The item a focus waits for did not come either.
+            _pendingFocusIndex = -1;
             await DispatchExceptionAsync(ex);
         }
     }

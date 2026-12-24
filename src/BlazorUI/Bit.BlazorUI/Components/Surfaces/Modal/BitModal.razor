@@ -22,7 +22,7 @@
     <div @ref="RootElement"
          tabindex="@(TabIndex ?? "-1")"
          @attributes="_params.HtmlAttributes"
-         @onkeydown="HandleOnKeyDown"
+         @onkeydown="@(ReportsEscape ? EventCallback.Factory.Create<KeyboardEventArgs>(this, HandleOnKeyDown) : default)"
          id="@_RootId"
          style="@StyleBuilder.Value"
          class="@GetRootClasses()"
@@ -53,7 +53,7 @@
              aria-label="@_params.AriaLabel"
              aria-labelledby="@GetAriaLabelledBy()"
              aria-describedby="@_params.SubtitleAriaId"
-             aria-modal="@(IsAriaModal.ToString().ToLowerInvariant())"
+             aria-modal="@(IsAriaModal ? "true" : "false")"
              role="@GetRole()">
             @* The parameters a container cascades are for this Modal and they stop here. A Modal declared
                inside the content of one shown through the service - the confirmation a form asks for - would

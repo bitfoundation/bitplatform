@@ -7,13 +7,17 @@
    headers over a row per swimlane, which holds a cell per column, each the BitSortable of the column's cards in that lane,
    and a row of the columns' footers. With ReorderColumns the columns (or with swimlanes their headers) are themselves the
    items of a horizontal BitSortable, dragged by their headers. The Disabled of the board only takes the dragging away:
-   the cards stay live, so the page's handlers on the board stay as they are (HtmlAttributes). *@
-<div @ref="RootElement" @attributes="HtmlAttributes"
+   the cards stay live, so the page's handlers on the board stay as they are (HtmlAttributes).
+   A disabled or read-only board's cards are no tab stops, so the element that scrolls the columns sideways - the board,
+   or the body under a search box - is one itself (TabIndex), or a board wider than its box could not be scrolled from the
+   keyboard (WCAG 2.1.1). *@
+<div @ref="RootElement" @attributes="SplattedHtmlAttributes"
      id="@_RootId"
      role="group"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
      dir="@Dir.ToHtmlDir()"
+     tabindex="@(TabIndex ?? (CardsAreNoTabStops && ShowSearchBox is false ? "0" : null))"
      aria-label="@AriaLabel">
     @if (ShowSearchBox)
     {
@@ -22,12 +26,14 @@
             <BitSearchBox Value="@_search"
                           ValueChanged="HandleSearchAsync"
                           Immediate
+                          DebounceTime="150"
                           Placeholder="@Words.SearchLabel"
                           AriaLabel="@Words.SearchLabel"
                           Disabled="@Disabled"
                           Class="bit-kbn-sch" />
         </div>
-        <div class="@(HasLanes ? "bit-kbn-bdy bit-kbn-swl" : "bit-kbn-bdy")">
+        <div class="@(HasLanes ? "bit-kbn-bdy bit-kbn-swl" : "bit-kbn-bdy")"
+             tabindex="@(CardsAreNoTabStops ? "0" : null)">
             @BoardFragment()
         </div>
     }
@@ -105,20 +111,16 @@
     };
 
     // The column's own classes or styles, then a part's, which come later so they override the column's.
-    private static string? Join(string separator, string? column, string? part)
-    {
-        var joined = string.Join(separator, new[] { column, part }.Where(s => s.HasValue()));
-        return joined.HasValue() ? joined : null;
-    }
+    private static string? Join(char separator, string? column, string? part) => BitStringJoin.Join(separator, column, part);
 
     // The classes and styles of a column (or of a column's header or cell, with swimlanes): over its limit, collapsed.
     private (string Class, string? Style) ColumnLook(BitKanbanColumn column, int count, string part, string? partClass, string? partStyle)
     {
         var over = IsOver(column, count);
         var collapsed = column.Collapsed;
-        var style = string.Join(";", new[] { partStyle, over ? Styles?.OverLimit : null, collapsed ? Styles?.Collapsed : null }.Where(s => s.HasValue()));
-        var @class = string.Join(" ", new[] { part, partClass, over ? $"bit-kbn-ovl {Classes?.OverLimit}" : null, collapsed ? $"bit-kbn-cps {Classes?.Collapsed}" : null }.Where(s => s.HasValue()));
-        return (@class, style.HasValue() ? style : null);
+        var style = BitStringJoin.Join(';', partStyle, over ? Styles?.OverLimit : null, collapsed ? Styles?.Collapsed : null);
+        var @class = BitStringJoin.Join(' ', part, partClass, over ? $"bit-kbn-ovl {Classes?.OverLimit}" : null, collapsed ? $"bit-kbn-cps {Classes?.Collapsed}" : null) ?? string.Empty;
+        return (@class, style);
     }
 
     // A column: its header, then (while it is not collapsed) the sortable of its cards and its footer.
@@ -194,13 +196,13 @@
     private RenderFragment LaneFragment(BitKanbanSwimlane lane)
     {
         var collapsed = lane.Collapsed;
-        var laneStyle = string.Join(";", new[] { Styles?.Swimlane, collapsed ? Styles?.SwimlaneCollapsed : null }.Where(s => s.HasValue()));
-        var laneClass = string.Join(" ", new[] { "bit-kbn-lan", Classes?.Swimlane, collapsed ? $"bit-kbn-lcp {Classes?.SwimlaneCollapsed}" : null }.Where(s => s.HasValue()));
+        var laneStyle = BitStringJoin.Join(';', Styles?.Swimlane, collapsed ? Styles?.SwimlaneCollapsed : null);
+        var laneClass = BitStringJoin.Join(' ', "bit-kbn-lan", Classes?.Swimlane, collapsed ? $"bit-kbn-lcp {Classes?.SwimlaneCollapsed}" : null)!;
 
         return @<div @key="lane.Key"
                      role="group"
                      aria-label="@TitleOf(lane)"
-                     style="@(laneStyle.HasValue() ? laneStyle : null)"
+                     style="@laneStyle"
                      class="@laneClass"
                      data-bit-kbn-swimlane="@lane.Key">
             <div style="@Styles?.SwimlaneHeader" class="bit-kbn-lhd @Classes?.SwimlaneHeader">
@@ -244,7 +246,7 @@
     {
         var cell = new Cell(lane.Key, column.Key);
         var count = TotalOf(column);
-        var (cellClass, cellStyle) = ColumnLook(column, count, "bit-kbn-col bit-kbn-cel", Join(" ", Classes?.Column, Classes?.Cell), Join(";", Styles?.Column, Styles?.Cell));
+        var (cellClass, cellStyle) = ColumnLook(column, count, "bit-kbn-col bit-kbn-cel", Join(' ', Classes?.Column, Classes?.Cell), Join(';', Styles?.Column, Styles?.Cell));
         var label = LabelOfCell(column, lane);
 
         return @<div @key="column.Key"
@@ -277,7 +279,7 @@
                       Disabled="@(Disabled || IsReadOnly)"
                       ItemKey="ItemKey"
                       ItemLabel="ItemLabel"
-                      ItemTemplate="EffectiveItemTemplate"
+                      ItemTemplate="CardTemplate"
                       EmptyText="@(noResults ? NoResultsText ?? BitStrings.Current.NoResultsFound : EmptyText)"
                       EmptyTemplate="@(noResults ? NoResultsTemplate?.Invoke(column) : EmptyTemplate?.Invoke(column))"
                       Class="@($"bit-kbn-lst {Classes?.List}")"

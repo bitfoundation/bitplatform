@@ -288,21 +288,11 @@ public partial class BitNotificationCenter : BitComponentBase
     }
 
     private string GetItemCssClass(BitSnackBarItem item, bool isNew)
-    {
-        var classes = new List<string> { "bit-ntc-itm" };
-
-        classes.AddIfHasValue(BitCssClasses.Color(item.Color, "bit-ntc"));
-
-        if (isNew)
-        {
-            classes.Add("bit-ntc-new");
-            classes.AddIfHasValue(Classes?.UnreadItem);
-        }
-
-        classes.AddIfHasValue(Classes?.Item);
-
-        return string.Join(" ", classes);
-    }
+        => BitStringJoin.Join(' ', "bit-ntc-itm",
+                              BitCssClasses.Color(item.Color, "bit-ntc"),
+                              isNew ? "bit-ntc-new" : null,
+                              isNew ? Classes?.UnreadItem : null,
+                              Classes?.Item)!;
 
     private string? GetItemStyle(bool isNew)
     {

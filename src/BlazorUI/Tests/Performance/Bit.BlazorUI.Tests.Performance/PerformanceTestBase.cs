@@ -61,6 +61,8 @@ public abstract class PerformanceTestBase
 
     protected IPage Page { get; private set; } = null!;
 
+    private CircuitFrames _frames = new();
+
     public TestContext TestContext { get; set; } = null!;
 
     /// <summary>
@@ -124,6 +126,10 @@ public abstract class PerformanceTestBase
         _context = await _browser.NewContextAsync(ContextOptions);
         await _context.AddCookiesAsync([new Cookie { Name = "perf-render-mode", Value = renderMode, Url = BaseUrl }]);
         Page = await _context.NewPageAsync();
+
+        // Watched from the start, so the circuit of every page the test opens is counted (CountFramesAsync).
+        _frames = new CircuitFrames();
+        Page.WebSocket += (_, socket) => _frames.Watch(socket);
 
         // Wait for page to be ready.
         // NOTE: Do NOT use WaitForLoadStateAsync(NetworkIdle) here - Blazor Server keeps a
@@ -670,6 +676,200 @@ public abstract class PerformanceTestBase
                    timing.GetProperty("longTasks").ValueKind is JsonValueKind.Number ? timing.GetProperty("longTasks").GetInt32() : null,
                    timing.GetProperty("longTaskTime").ValueKind is JsonValueKind.Number ? timing.GetProperty("longTaskTime").GetDouble() : null,
                    timing.GetProperty("domNodes").GetInt32());
+    }
+
+    /// <summary>
+    /// What crossed the Blazor Server circuit's WebSocket while an interaction ran: the frames the browser sent (events,
+    /// interop results, render acknowledgements) and received (render batches, interop calls), and their bytes. SignalR's
+    /// keep-alive pings are left out. All zeros in wasm mode, where there is no circuit.
+    /// </summary>
+    public sealed record FrameCount(int Sent, int Received, long SentBytes, long ReceivedBytes)
+    {
+        public int Total => Sent + Received;
+    }
+
+    /// <summary>
+    /// Runs <paramref name="interaction"/> and counts the frames of the page's Blazor circuit from its start until the
+    /// circuit has been quiet for <paramref name="quiet"/> (250 ms when null) - so the renders and interop calls the
+    /// interaction set off after it returned are counted too - or <paramref name="timeout"/> (10 s) has passed.
+    /// </summary>
+    protected async Task<FrameCount> CountFramesAsync(Func<Task> interaction, TimeSpan? quiet = null, TimeSpan? timeout = null)
+    {
+        _frames.Start();
+        await interaction();
+        await _frames.WaitQuietAsync(quiet ?? TimeSpan.FromMilliseconds(250), timeout ?? TimeSpan.FromSeconds(10));
+        return _frames.Stop();
+    }
+
+    /// <summary>Records a <see cref="FrameCount"/> under <paramref name="metric"/> (<c>.framesSent</c>, <c>.framesReceived</c>, <c>.bytesSent</c>, <c>.bytesReceived</c>).</summary>
+    protected void RecordFrames(string metric, FrameCount frames, int? count = null)
+    {
+        Record($"{metric}.framesSent", frames.Sent, "frames", count);
+        Record($"{metric}.framesReceived", frames.Received, "frames", count);
+        Record($"{metric}.bytesSent", frames.SentBytes, "bytes", count);
+        Record($"{metric}.bytesReceived", frames.ReceivedBytes, "bytes", count);
+    }
+
+    /// <summary>
+    /// How busy the browser's main thread was while a gesture ran (<see cref="WatchMainThreadAsync"/>): the time from the
+    /// start to the end of the watch, and the tasks of 50 ms or more in it with their time - null where the browser does
+    /// not report them (all but Chromium).
+    /// </summary>
+    public sealed record MainThreadBusy(double Elapsed, int? LongTasks, double? LongTaskTime);
+
+    /// <summary>
+    /// Runs <paramref name="gesture"/> while the page watches its main thread for long tasks, from the moment before the
+    /// gesture to the end of <paramref name="settle"/> after it (none when null) - in wasm mode the time .NET spent on what
+    /// the gesture set off is in those tasks, on the server only the browser's side of it.
+    /// </summary>
+    protected async Task<MainThreadBusy> WatchMainThreadAsync(Func<Task> gesture, TimeSpan? settle = null)
+    {
+        await Page.EvaluateAsync("""
+            () => {
+                window.__bitPerfLongTasks = [];
+                window.__bitPerfWatchStart = performance.now();
+                window.__bitPerfObserver?.disconnect();
+                window.__bitPerfObserver = PerformanceObserver.supportedEntryTypes?.includes('longtask')
+                    ? new PerformanceObserver(list => window.__bitPerfLongTasks.push(...list.getEntries()))
+                    : null;
+                window.__bitPerfObserver?.observe({ type: 'longtask' });
+            }
+            """);
+
+        await gesture();
+        if (settle is { } wait) await Task.Delay(wait);
+
+        var result = await Page.EvaluateAsync<JsonElement>("""
+            () => {
+                const end = performance.now();
+                const start = window.__bitPerfWatchStart;
+                const observer = window.__bitPerfObserver;
+                if (observer) {
+                    window.__bitPerfLongTasks.push(...observer.takeRecords());
+                    observer.disconnect();
+                    window.__bitPerfObserver = null;
+                }
+                const inside = window.__bitPerfLongTasks.map(t => Math.min(t.startTime + t.duration, end) - Math.max(t.startTime, start))
+                                                        .filter(overlap => overlap > 0);
+                return {
+                    elapsed: end - start,
+                    longTasks: observer ? inside.length : null,
+                    longTaskTime: observer ? inside.reduce((total, overlap) => total + overlap, 0) : null,
+                };
+            }
+            """);
+
+        return new(result.GetProperty("elapsed").GetDouble(),
+                   result.GetProperty("longTasks").ValueKind is JsonValueKind.Number ? result.GetProperty("longTasks").GetInt32() : null,
+                   result.GetProperty("longTaskTime").ValueKind is JsonValueKind.Number ? result.GetProperty("longTaskTime").GetDouble() : null);
+    }
+
+    /// <summary>Records a <see cref="MainThreadBusy"/> under <paramref name="metric"/> (<c>.elapsed</c>, <c>.longTasks</c>, <c>.longTaskTime</c>).</summary>
+    protected void RecordMainThread(string metric, MainThreadBusy busy, int? count = null)
+    {
+        Record($"{metric}.elapsed", busy.Elapsed, "ms", count);
+        if (busy.LongTasks is { } longTasks) Record($"{metric}.longTasks", longTasks, "tasks", count);
+        if (busy.LongTaskTime is { } longTaskTime) Record($"{metric}.longTaskTime", longTaskTime, "ms", count);
+    }
+
+    /// <summary>
+    /// Counts the circuit's frames (<see cref="CountFramesAsync"/>) and watches the main thread (<see cref="WatchMainThreadAsync"/>,
+    /// up to 250 ms after the gesture, for what it set off) over one gesture, records both under <paramref name="metric"/>
+    /// and writes them to the output.
+    /// </summary>
+    protected async Task<(FrameCount Frames, MainThreadBusy Busy)> MeasureGestureAsync(string metric, Func<Task> gesture, int? count = null, TimeSpan? timeout = null)
+    {
+        MainThreadBusy busy = null!;
+        var frames = await CountFramesAsync(async () => busy = await WatchMainThreadAsync(gesture, TimeSpan.FromMilliseconds(250)), timeout: timeout);
+
+        RecordFrames(metric, frames, count);
+        RecordMainThread(metric, busy, count);
+        Console.WriteLine($"{metric}: {frames.Sent} frames sent ({frames.SentBytes:N0} B), {frames.Received} received ({frames.ReceivedBytes:N0} B); " +
+                          $"{busy.Elapsed:F1} ms, long tasks {busy.LongTasks?.ToString() ?? "n/a"} ({busy.LongTaskTime?.ToString("F1") ?? "n/a"} ms)");
+        return (frames, busy);
+    }
+
+    // Counts the frames of the Blazor circuit's WebSocket (/_blazor) of the test's page while a count is running. Playwright
+    // raises the frame events on its own dispatcher, so the counters are guarded by a lock.
+    private sealed class CircuitFrames
+    {
+        // A SignalR ping in the MessagePack protocol Blazor uses: the length 2, then the array [6]. Sent both ways on a timer.
+        private static readonly byte[] Ping = [0x02, 0x91, 0x06];
+
+        private readonly object _lock = new();
+        private bool _counting;
+        private int _sent, _received;
+        private long _sentBytes, _receivedBytes;
+        private DateTime _lastFrame;
+
+        public void Watch(IWebSocket socket)
+        {
+            if (socket.Url.Contains("/_blazor", StringComparison.OrdinalIgnoreCase) is false) return;
+
+            socket.FrameSent += (_, frame) => Add(frame, sent: true);
+            socket.FrameReceived += (_, frame) => Add(frame, sent: false);
+        }
+
+        private void Add(IWebSocketFrame frame, bool sent)
+        {
+            var length = frame.Binary?.Length ?? (frame.Text is null ? 0 : System.Text.Encoding.UTF8.GetByteCount(frame.Text));
+            if (frame.Binary is { } binary && binary.AsSpan().SequenceEqual(Ping)) return;
+            // The JSON protocol's ping, for a circuit negotiated without MessagePack.
+            if (frame.Text is { } text && text.StartsWith("{\"type\":6}", StringComparison.Ordinal)) return;
+
+            lock (_lock)
+            {
+                if (_counting is false) return;
+
+                if (sent)
+                {
+                    _sent++;
+                    _sentBytes += length;
+                }
+                else
+                {
+                    _received++;
+                    _receivedBytes += length;
+                }
+
+                _lastFrame = DateTime.UtcNow;
+            }
+        }
+
+        public void Start()
+        {
+            lock (_lock)
+            {
+                _counting = true;
+                _sent = _received = 0;
+                _sentBytes = _receivedBytes = 0;
+                _lastFrame = DateTime.UtcNow;
+            }
+        }
+
+        public async Task WaitQuietAsync(TimeSpan quiet, TimeSpan timeout)
+        {
+            var deadline = DateTime.UtcNow + timeout;
+            while (DateTime.UtcNow < deadline)
+            {
+                DateTime last;
+                lock (_lock) last = _lastFrame;
+
+                var since = DateTime.UtcNow - last;
+                if (since >= quiet) return;
+
+                await Task.Delay(quiet - since);
+            }
+        }
+
+        public FrameCount Stop()
+        {
+            lock (_lock)
+            {
+                _counting = false;
+                return new(_sent, _received, _sentBytes, _receivedBytes);
+            }
+        }
     }
 
     /// <summary>

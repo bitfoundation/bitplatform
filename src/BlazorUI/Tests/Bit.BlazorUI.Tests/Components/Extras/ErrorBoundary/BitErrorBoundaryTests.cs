@@ -1359,6 +1359,22 @@ public partial class BitErrorBoundaryTests : BunitTestContext
     }
 
     [TestMethod]
+    public async Task BitErrorBoundaryCaptureShouldDoNothingWithANullException()
+    {
+        // A public method of a component is a no-op on input it cannot use, never an ArgumentNullException.
+        var component = RenderComponent<BitErrorBoundary>(parameters =>
+        {
+            parameters.AddChildContent("<div class=\"safe\">Hello</div>");
+        });
+
+        await component.InvokeAsync(() => component.Instance.Capture(null!));
+        await component.Instance.CaptureAsync(null!);
+
+        component.Find(".safe");
+        Assert.IsNull(component.Instance.CaughtException);
+    }
+
+    [TestMethod]
     public async Task BitErrorBoundaryCaptureShouldLogAndBeRecoverable()
     {
         var logger = new FakeErrorBoundaryLogger();

@@ -7,7 +7,7 @@
    each spanning its columns and rows. A tile is moved by its header, so its content keeps its own controls. The Disabled
    of the layout only takes the moving away: the tiles stay live, so the page's handlers on it stay as they are
    (HtmlAttributes). *@
-<div @ref="RootElement" @attributes="HtmlAttributes"
+<div @ref="RootElement" @attributes="SplattedHtmlAttributes"
      id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
@@ -21,7 +21,7 @@
                  Disabled="@(CanMove is false)"
                  ItemKey="ItemKey"
                  ItemLabel="ItemLabel"
-                 ItemTemplate="TileFragment"
+                 ItemTemplate="TileTemplate"
                  ItemStyle="SpanStyle"
                  EmptyText="@EmptyText"
                  EmptyTemplate="EmptyTemplate"

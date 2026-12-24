@@ -717,7 +717,19 @@ public partial class BitTooltip : BitComponentBase
         if (value)
         {
             _contentRendered = true;
+        }
+        else
+        {
+            _isShownByClick = false;
+        }
 
+        // The one render of a show or a hide (see RendersAfterEvents), ahead of the callbacks so none of them delays it.
+        // The state can be reached from a delay that has outlived the event handler which started it, or from code of the
+        // page, hence the dispatcher.
+        await InvokeAsync(StateHasChanged);
+
+        if (value)
+        {
             // A group holds one tooltip at a time, so the one that has just been shown takes the place of
             // whichever of its siblings was on the screen before it.
             if (Group is not null)
@@ -729,19 +741,17 @@ public partial class BitTooltip : BitComponentBase
         }
         else
         {
-            _isShownByClick = false;
-
             Group?.NotifyHidden();
 
             await OnHide.InvokeAsync();
         }
 
         await OnToggle.InvokeAsync(value);
-
-        // The state can be reached from a delay that has outlived the event handler which started it,
-        // and so from past the render Blazor does of its own accord when a handler returns.
-        await InvokeAsync(StateHasChanged);
     }
+
+    // The pointer and the focus crossing the anchor change nothing on screen until they show or hide the tooltip, which
+    // renders itself (see SetShown).
+    private protected override bool RendersAfterEvents => false;
 
     // Whether one of the two reasons a tooltip stays on the screen is still standing. It is what keeps a
     // pointer leaving an anchor from taking away the tooltip the keyboard on it is still asking for.

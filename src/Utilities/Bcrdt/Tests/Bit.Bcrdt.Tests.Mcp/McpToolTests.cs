@@ -107,7 +107,7 @@ public class McpToolTests
         Assert.Contains("## Parameter", reference);
         Assert.Contains("**Field** : `string` = `\"body\"`", reference);
         Assert.Contains("**Rows** : `int` = `10`", reference);
-        Assert.Contains("**Text** : `BcrdtText` **(required)**", reference);
+        Assert.Contains("**Text** : `BcrdtText`", reference);
     }
 
     [TestMethod]

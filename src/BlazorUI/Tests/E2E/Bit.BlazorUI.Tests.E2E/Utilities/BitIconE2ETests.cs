@@ -528,7 +528,7 @@ public class BitIconE2ETests : E2ETestBase
     [DataRow("PrimaryForeground", "pfg", "--bit-clr-fg-pri", "--bit-clr-bg-pri", "--bit-clr-fg-pri-dis", "--bit-clr-fg-pri-dis-text")]
     [DataRow("SecondaryForeground", "sfg", "--bit-clr-fg-sec", "--bit-clr-bg-pri", "--bit-clr-fg-sec-dis", "--bit-clr-fg-sec-dis-text")]
     [DataRow("TertiaryForeground", "tfg", "--bit-clr-fg-ter", "--bit-clr-bg-pri", "--bit-clr-fg-ter-dis", "--bit-clr-fg-ter-dis-text")]
-    [DataRow("PrimaryBorder", "pbr", "--bit-clr-brd-pri", "--bit-clr-fg-pri", "--bit-clr-brd-pri-dis", "--bit-clr-brd-pri-dis-text")]
+    [DataRow("PrimaryBorder", "pbr", "--bit-clr-brd-pri", "--bit-clr-bg-pri", "--bit-clr-brd-pri-dis", "--bit-clr-brd-pri-dis-text")]
     [DataRow("SecondaryBorder", "sbr", "--bit-clr-brd-sec", "--bit-clr-fg-pri", "--bit-clr-brd-sec-dis", "--bit-clr-brd-sec-dis-text")]
     [DataRow("TertiaryBorder", "tbr", "--bit-clr-brd-ter", "--bit-clr-fg-pri", "--bit-clr-brd-ter-dis", "--bit-clr-brd-ter-dis-text")]
     public async Task Color_EveryValue_PaintsTheGlyphTheFillAndTheDisabledFill(string color, string suffix, string main, string on, string dis, string disText)

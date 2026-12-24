@@ -18,6 +18,11 @@ public partial class BitVirtualKeyboard : BitComponentBase
 
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
+    [Inject] private IServiceProvider _serviceProvider { get; set; } = default!;
+
+    // What has been reported about a layout the page gave that does not compile, so a page that keeps giving it does not
+    // log it again on every parameter pass.
+    private string? _reportedLayoutError;
 
     private BitVirtualKeyboardCompiledLayout _compiled = default!;
     private BitVirtualKeyboardPurpose _purpose;
@@ -26,6 +31,13 @@ public partial class BitVirtualKeyboard : BitComponentBase
     private BitVirtualKeyboardCompileOptions? _scrambledOptions;
     private BitVirtualKeyboardLayout? _scrambledLayout;
     private string? _scrambledLayoutJson;
+
+    // The layout the page gave that did not compile, and what with, while the built-in layout compiled in its place is
+    // shown: a render that changes none of it keeps that fallback rather than compile the broken layout again (and, when
+    // scrambled, scramble the fallback anew, which would move the keys' version on and hold the presses back).
+    private BitVirtualKeyboardLayout? _failedLayout;
+    private string? _failedLayoutJson;
+    private BitVirtualKeyboardCompileOptions? _failedOptions;
 
     // The built-in layout the keys shown were compiled from, and what with. A built-in layout is built afresh on every
     // read, so a render that changes neither (every render of the page around the keyboard, a keystroke of an @bind
@@ -425,6 +437,20 @@ public partial class BitVirtualKeyboard : BitComponentBase
 
         if (builtInKey.HasValue && _compiled is not null && builtInKey == _builtInKey && options == _builtInOptions && sameSeparators) return;
 
+        if (customLayout is not null && _failedLayout is not null && _compiled is not null && options == _failedOptions && sameSeparators
+            && ResolveBuiltInLayoutKey(form) == _builtInKey
+            // Compared by what it holds, never by reference: the layout's lists are mutable, so the very instance that
+            // failed may have been fixed in place, and is then compiled again.
+            && customLayout.ToJson() == _failedLayoutJson)
+        {
+            _failedLayout = customLayout;
+            return;
+        }
+
+        _failedLayout = null;
+        _failedLayoutJson = null;
+        _failedOptions = null;
+
         var layout = customLayout ?? BuildBuiltInLayout(builtInKey!.Value);
 
         _builtInKey = builtInKey;
@@ -439,7 +465,30 @@ public partial class BitVirtualKeyboard : BitComponentBase
             return;
         }
 
-        _compiled = BitVirtualKeyboardLayoutCompiler.Compile(layout, options);
+        try
+        {
+            _compiled = BitVirtualKeyboardLayoutCompiler.Compile(layout, options);
+        }
+        catch (Exception ex) when (customLayout is not null)
+        {
+            // The compiler refuses a layout it cannot lay out the .NET way; the keyboard never throws (see "A component
+            // never throws" in src/BlazorUI/CLAUDE.md), so it says why, once, and shows the built-in layout instead.
+            if (ex.Message != _reportedLayoutError)
+            {
+                _reportedLayoutError = ex.Message;
+                BitDiagnostics.ReportMisuse(_serviceProvider, typeof(BitVirtualKeyboard), $"{ex.Message} The built-in layout is shown instead.");
+            }
+
+            _failedLayout = customLayout;
+            _failedLayoutJson = customLayout.ToJson();
+            _failedOptions = options;
+
+            builtInKey = ResolveBuiltInLayoutKey(form);
+            layout = BuildBuiltInLayout(builtInKey.Value);
+            _builtInKey = builtInKey;
+            _builtInOptions = options;
+            _compiled = BitVirtualKeyboardLayoutCompiler.Compile(layout, options);
+        }
         _compiledSeparators = separators;
 
         if (options.ScrambleSeed.HasValue)
@@ -526,18 +575,27 @@ public partial class BitVirtualKeyboard : BitComponentBase
     }
 
     // The accessible name: the layout's own, else the label, else the words of the Strings; a label that says something
-    // other than those words comes first, so the name always holds what the key shows (WCAG 2.5.3).
+    // other than those words comes first, so the name always holds what the key shows (WCAG 2.5.3). The hint drawn in
+    // the corner of a key (the letters of a phone keypad's digit) is text it shows too, so it follows the label in the
+    // name the way it follows it on the key ("2 ABC"): a name of the label alone leaves it out.
     private string GetAriaLabel(BitVirtualKeyboardCompiledKey key)
     {
         if (key.AriaLabel is not null) return key.AriaLabel;
 
         var label = GetLabel(key);
         var words = GetWords(key);
+        var hint = string.IsNullOrEmpty(key.Hint) ? null : key.Hint;
 
-        if (string.IsNullOrEmpty(label)) return words ?? key.KeyId;
-        if (words is null || string.Equals(label, words, StringComparison.CurrentCultureIgnoreCase)) return label;
+        if (string.IsNullOrEmpty(label))
+        {
+            var name = words ?? key.KeyId;
+            return hint is null ? name : $"{name}, {hint}";
+        }
 
-        return $"{label}, {words}";
+        var shown = hint is null ? label : $"{label} {hint}";
+        if (words is null || string.Equals(label, words, StringComparison.CurrentCultureIgnoreCase)) return shown;
+
+        return $"{shown}, {words}";
     }
 
     // The words of the Strings a key stands for, if it is one of the keys they name.

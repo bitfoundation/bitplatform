@@ -14,6 +14,8 @@ public class _BitBasicListVirtualize<TItem> : ComponentBase
 
     [Parameter] public RenderFragment<TItem>? ItemContent { get; set; }
 
+    [Parameter] public Func<TItem, object>? ItemKey { get; set; }
+
     [Parameter] public ICollection<TItem>? Items { get; set; }
 
     [Parameter] public float ItemSize { get; set; } = 50;
@@ -52,8 +54,24 @@ public class _BitBasicListVirtualize<TItem> : ComponentBase
         builder.AddAttribute(5, nameof(Virtualize<>.OverscanCount), OverscanCount);
         builder.AddAttribute(6, nameof(Virtualize<>.EmptyContent), EmptyTemplate);
 
+        // A key is matched among siblings only, and content added as a fragment is a region of its own: the row of a
+        // keyed list is a component opened right here, where Virtualize renders its items one after the other.
         builder.AddAttribute(7, nameof(Virtualize<>.ItemContent),
-                                   (RenderFragment<TItem>)(item => b => b.AddContent(0, (ItemContent ?? ChildContent)?.Invoke(item))));
+                                   (RenderFragment<TItem>)(item => b =>
+                                   {
+                                       var row = (ItemContent ?? ChildContent)?.Invoke(item);
+
+                                       if (ItemKey is null)
+                                       {
+                                           b.AddContent(0, row);
+                                           return;
+                                       }
+
+                                       b.OpenComponent<_BitBasicListRow>(1);
+                                       b.SetKey(ItemKey(item));
+                                       b.AddComponentParameter(2, nameof(_BitBasicListRow.ChildContent), row);
+                                       b.CloseComponent();
+                                   }));
 
         builder.AddComponentReferenceCapture(8, v => _virtualizeRef = (Virtualize<TItem>)v);
 

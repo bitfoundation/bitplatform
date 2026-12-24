@@ -16,6 +16,14 @@ public class BitDateRangePickerCultureTests : BunitTestContext
 {
     private const string NEXT_MONTH = "button[aria-label='Go to next month']";
 
+    // The tests open the picker, since a closed one leaves its calendar out of the markup, and an opening fits the
+    // months and time pickers to the viewport: a wide one keeps them as a closed one laid them out.
+    [TestInitialize]
+    public void SetupViewportWidth()
+    {
+        Context.JSInterop.Setup<decimal>("BitBlazorUI.Utils.getBodyWidth").SetResult(1920m);
+    }
+
     private static readonly TimeSpan EndOfDay = new(23, 59, 0);
 
     #region fa-IR (PersianCalendar)
@@ -107,7 +115,7 @@ public class BitDateRangePickerCultureTests : BunitTestContext
     [TestMethod]
     public void BitDateRangePickerShouldFollowTheDirectionOfAFaIrCulture()
     {
-        var component = Render(CultureInfo.GetCultureInfo("fa-IR"), Utc(2025, 3, 15), p => p.Add(x => x.IsOpen, true));
+        var component = Render(CultureInfo.GetCultureInfo("fa-IR"), Utc(2025, 3, 15));
 
         Assert.IsTrue(component.Find(".bit-dtrp").ClassList.Contains("bit-rtl"));
         Assert.IsTrue(component.Find(".bit-dtrp-cal").ClassList.Contains("bit-dtrp-rtl"));
@@ -169,7 +177,7 @@ public class BitDateRangePickerCultureTests : BunitTestContext
     [TestMethod]
     public void BitDateRangePickerShouldFollowTheDirectionOfAnArSaCulture()
     {
-        var component = Render(CultureInfo.GetCultureInfo("ar-SA"), Utc(2025, 3, 15), p => p.Add(x => x.IsOpen, true));
+        var component = Render(CultureInfo.GetCultureInfo("ar-SA"), Utc(2025, 3, 15));
 
         Assert.IsTrue(component.Find(".bit-dtrp").ClassList.Contains("bit-rtl"));
         Assert.IsTrue(component.Find(".bit-dtrp-cal").ClassList.Contains("bit-dtrp-rtl"));
@@ -312,6 +320,8 @@ public class BitDateRangePickerCultureTests : BunitTestContext
     {
         return RenderComponent<BitDateRangePicker>(parameters =>
         {
+            // Open, since a closed picker leaves its calendar out of the markup.
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Culture, culture);
             parameters.Add(p => p.TimeZone, TimeZoneInfo.Utc);
             parameters.Add(p => p.StartingValue, new BitDateRangePickerValue { StartDate = startingDate });
@@ -356,6 +366,7 @@ public class BitDateRangePickerCultureTests : BunitTestContext
 
         var component = RenderComponent<BitDateRangePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Culture, culture);
             parameters.Add(p => p.TimeZone, TimeZoneInfo.Utc);
             parameters.Add(p => p.Value, new BitDateRangePickerValue { StartDate = new DateTimeOffset(inNisan, TimeSpan.Zero), EndDate = new DateTimeOffset(inNisan, TimeSpan.Zero) });

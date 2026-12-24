@@ -6,7 +6,8 @@ namespace Bit.Bmage;
 
 /// <summary>
 /// Decodes images with the browser's own decoders, which cover every format the browser can display, including WebP and
-/// AVIF, and are hardware accelerated. Preferred over the managed decoders when running in a browser.
+/// AVIF, and are hardware accelerated. Preferred over the managed decoders in WebAssembly; where .NET runs outside the
+/// browser, as over a circuit, the managed ones go first.
 /// </summary>
 /// <remarks>
 /// The browser applies EXIF orientation while decoding, so the pixels arrive upright. Metadata is then parsed from the
@@ -135,7 +136,9 @@ public sealed class BmageBrowserImageDecoder : IBmageImageDecoder
         BmageBrowserBytes<BmageBrowserImageInfo> result;
         try
         {
-            result = await _interop.InvokeForBytesAsync<BmageBrowserImageInfo>("decode", cancellationToken, data.ToArray(), request).ConfigureAwait(false);
+            // Checked before the pixels are read: a file of a few kilobytes can decode to hundreds of megabytes, which
+            // must not be streamed into the server's memory only to be refused there.
+            result = await _interop.InvokeForCheckedBytesAsync<BmageBrowserImageInfo>("decode", (info, length) => CheckResult(info, length, options.Limits), cancellationToken, data.ToArray(), request).ConfigureAwait(false);
         }
         catch (JSException ex)
         {
@@ -144,12 +147,8 @@ public sealed class BmageBrowserImageDecoder : IBmageImageDecoder
 
         using (result)
         {
-            if (!result.HasValue || result.Info is not { Width: > 0, Height: > 0 } info)
-                throw new BmageImageDecodeException("The browser returned no image data.");
-            options.Limits.Validate(info.Width, info.Height);
-            var expected = (long)info.Width * info.Height * 4;
-            if (result.Bytes.Length != expected)
-                throw new BmageImageDecodeException($"The browser returned {result.Bytes.Length} pixel bytes for a {info.Width}x{info.Height} image, expected {expected}.");
+            // Without a result there was nothing to check.
+            if (result.Info is not { } info) throw new BmageImageDecodeException("The browser returned no image data.");
 
             var image = BmageImageBuffer.Create(info.Width, info.Height, allocator, clear: false, options.Limits);
             try
@@ -164,6 +163,16 @@ public sealed class BmageBrowserImageDecoder : IBmageImageDecoder
                 throw;
             }
         }
+    }
+
+    /// <summary>Refuses a decoded image that is empty, over the limits, or not the size its pixels are.</summary>
+    private static void CheckResult(BmageBrowserImageInfo? info, long length, BmageImageLimits limits)
+    {
+        if (info is not { Width: > 0, Height: > 0 }) throw new BmageImageDecodeException("The browser returned no image data.");
+        limits.Validate(info.Width, info.Height);
+        var expected = (long)info.Width * info.Height * 4;
+        if (length != expected)
+            throw new BmageImageDecodeException($"The browser returned {length} pixel bytes for a {info.Width}x{info.Height} image, expected {expected}.");
     }
 
     /// <summary>

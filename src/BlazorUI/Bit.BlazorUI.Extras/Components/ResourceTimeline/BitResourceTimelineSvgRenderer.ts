@@ -59,6 +59,7 @@
         separatorDashes: SvgNodePool;
         barShapes: SvgNodePool;
         barIcons: SvgNodePool;
+        barClippedLabels: SvgNodePool;
         barLabels: SvgNodePool;
         overflowShapes: SvgNodePool;
         overflowLabels: SvgNodePool;
@@ -210,6 +211,7 @@
                 separatorDashes: pool(this._gridGroup),
                 barShapes: pool(this._barsGroup, clearBarIdentity),
                 barIcons: pool(this._barsGroup),
+                barClippedLabels: pool(this._barsGroup),
                 barLabels: pool(this._barsGroup),
                 // The +N markers, above every bar label, as the canvas draws them after the bars.
                 overflowShapes: pool(this._barsGroup),
@@ -321,7 +323,26 @@
 
         private _text(pool: SvgNodePool, content: string, x: number, y: number,
             font: string, fill: string, align: string, baseline: string): SvgPooledNode {
-            const node = pool.acquire('text');
+            return this._writeText(pool.acquire('text'), content, x, y, font, fill, align, baseline);
+        }
+
+        // A text cut off at a box: an <svg> of the size of the box, which clips
+        // what it holds without a <clipPath> per text.
+        private _clippedText(pool: SvgNodePool, content: string, x: number, y: number, clip: ResourceTimelineSceneRect,
+            font: string, fill: string, align: string, baseline: string): SvgPooledNode {
+            const node = pool.acquire('svg');
+            ResourceTimelineNodePool.applyAttrs(node, {
+                x: clip.x, y: clip.y,
+                width: clip.width, height: clip.height,
+                overflow: 'hidden'
+            });
+            if (!node.__clipped) node.__clipped = node.appendChild(el('text')) as SvgPooledNode;
+            this._writeText(node.__clipped as SvgPooledNode, content, x - clip.x, y - clip.y, font, fill, align, baseline);
+            return node;
+        }
+
+        private _writeText(node: SvgPooledNode, content: string, x: number, y: number,
+            font: string, fill: string, align: string, baseline: string): SvgPooledNode {
             ResourceTimelineNodePool.applyAttrs(node, {
                 x, y, fill,
                 'text-anchor': ANCHOR[align] || 'start',
@@ -468,6 +489,11 @@
 
                 if (bar.labels) {
                     for (const label of bar.labels) {
+                        if (label.clip) {
+                            this._clippedText(p.barClippedLabels, label.text, label.x, label.y, label.clip,
+                                label.font || c.barLabelFont, label.color || c.colors.barLabel, label.align, label.baseline);
+                            continue;
+                        }
                         this._text(p.barLabels, label.text, label.x, label.y,
                             label.font || c.barLabelFont, label.color || c.colors.barLabel, label.align, label.baseline);
                     }

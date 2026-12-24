@@ -1499,10 +1499,20 @@ internal static class BitFullCalendarHelpers
         for (var d = monthStart; d <= monthEnd; d = d.AddDays(1))
             occupiedPositions[MonthGridDayKey(d)] = new bool[slots];
 
-        var sorted = multiDayEvents
+        // An event outside the grid's days takes no row in any of them, so it is left out before the sort rather than
+        // sorted with the rest: a calendar's events span years, its grid six weeks. Either end may come first (an event
+        // of no length at midnight ends, inclusively, the day before it starts).
+        bool InGrid(BitFullCalendarEvent e)
+        {
+            var s = e.StartDate.Date;
+            var end = GetInclusiveEndDate(e);
+            return (s > end ? s : end) >= monthStart && (s < end ? s : end) <= monthEnd;
+        }
+
+        var sorted = multiDayEvents.Where(InGrid)
             .OrderByDescending(e => (e.EndDate - e.StartDate).TotalDays)
             .ThenBy(e => e.StartDate)
-            .Concat(singleDayEvents.OrderBy(e => e.StartDate))
+            .Concat(singleDayEvents.Where(InGrid).OrderBy(e => e.StartDate))
             .ToList();
 
         foreach (var ev in sorted)
@@ -1559,8 +1569,60 @@ internal static class BitFullCalendarHelpers
             // up as a carry-over in the next day's cell.
             var e = GetInclusiveEndDate(ev);
             return (dayStart >= s && dayStart <= e) || s == dayStart || e == dayStart;
-        }).ToList();
+        });
 
+        return MonthCellRows(eventsForDate, eventPositions, Math.Clamp(maxEventsPerDayCell, 1, 10));
+    }
+
+    /// <summary>
+    /// <see cref="GetMonthCellEvents"/> for every day from <paramref name="first"/> to <paramref name="last"/> at once:
+    /// each event is put into the days it shows on, in the order of <paramref name="events"/>, rather than every cell
+    /// going through every event - 42 cells times thousands of events on every render of a month. A day's list is what
+    /// that method answers for it; a day no event shows on is left out.
+    /// </summary>
+    internal static Dictionary<DateTime, List<(BitFullCalendarEvent Event, int Position, bool IsMultiDay)>> GetMonthCellEventsByDay(
+        DateTime first, DateTime last, List<BitFullCalendarEvent> events, Dictionary<string, int> eventPositions, int maxEventsPerDayCell = 3)
+    {
+        first = first.Date;
+        last = last.Date;
+        var buckets = new Dictionary<DateTime, List<BitFullCalendarEvent>>();
+
+        foreach (var ev in events)
+        {
+            var s = ev.StartDate.Date;
+            var e = GetInclusiveEndDate(ev);
+            if (e >= s)
+            {
+                for (var d = s < first ? first : s; d <= (e > last ? last : e); d = d.AddDays(1)) Add(d, ev);
+            }
+            else
+            {
+                // The days a cell matches such an event on are its two ends alone (see GetMonthCellEvents).
+                if (s >= first && s <= last) Add(s, ev);
+                if (e >= first && e <= last) Add(e, ev);
+            }
+        }
+
+        var slots = Math.Clamp(maxEventsPerDayCell, 1, 10);
+        var result = new Dictionary<DateTime, List<(BitFullCalendarEvent Event, int Position, bool IsMultiDay)>>(buckets.Count);
+        foreach (var (day, dayEvents) in buckets)
+        {
+            result[day] = MonthCellRows(dayEvents, eventPositions, slots);
+        }
+
+        return result;
+
+        void Add(DateTime day, BitFullCalendarEvent ev)
+        {
+            if (buckets.TryGetValue(day, out var list) is false) buckets[day] = list = [];
+            list.Add(ev);
+        }
+    }
+
+    // The rows of a month cell's events: the bars of several days first, each in the row the month gave it, then the rest.
+    private static List<(BitFullCalendarEvent Event, int Position, bool IsMultiDay)> MonthCellRows(
+        IEnumerable<BitFullCalendarEvent> eventsForDate, Dictionary<string, int> eventPositions, int slots)
+    {
         var raw = eventsForDate
             .Select(ev => (
                 Event: ev,
@@ -1572,7 +1634,7 @@ internal static class BitFullCalendarHelpers
             .ThenBy(x => x.Event.StartDate)
             .ToList();
 
-        return AssignMonthCellDisplayRows(raw, Math.Clamp(maxEventsPerDayCell, 1, 10));
+        return AssignMonthCellDisplayRows(raw, slots);
     }
 
     private static List<(BitFullCalendarEvent Event, int Position, bool IsMultiDay)> AssignMonthCellDisplayRows(

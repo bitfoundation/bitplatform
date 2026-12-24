@@ -186,8 +186,9 @@ public abstract class AppLifecycleTests : BswupTest
     [TestMethod]
     public async Task A_first_install_aborted_under_strict_tolerance_still_starts_the_app_without_a_worker()
     {
-        AllowConsoleError("install error");
         AllowConsoleError("Blazor.start");
+        AllowAssetFetchFailure("harness-extra.json");
+        AllowConsoleError("Install aborted");
 
         await Session.SetOptionsAsync(new { workerSettings = new { errorTolerance = "strict" } });
         await Session.AddFaultAsync(new { path = @"harness-extra\.json", status = 404 });
@@ -217,7 +218,7 @@ public abstract class AppLifecycleTests : BswupTest
     [TestMethod]
     public async Task An_asset_failing_under_lax_tolerance_is_skipped_and_cached_on_first_use()
     {
-        AllowConsoleError("install error");
+        AllowAssetFetchFailure("harness-extra.json");
 
         await Session.AddFaultAsync(new { path = @"harness-extra\.json", status = 404 });
 

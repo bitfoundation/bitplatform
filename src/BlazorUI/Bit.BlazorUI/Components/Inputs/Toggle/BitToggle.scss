@@ -419,6 +419,12 @@ $tgl-private-properties: clr, clr-hover, clr-text, clr-focus, gap, trk-w-base, t
     position: relative;
     align-items: center;
     gap: var(--bit-Toggle-gap, #{spacing(1)});
+    // The row of the switch is at least the 24x24 CSS pixels of the WCAG 2.2 pointer target (Target Size
+    // (Minimum)), which the grown hit area of the track below reaches out to: held open in the layout, it never
+    // overlaps the hit area of a toggle stacked right against this one, and the 24px circle around a track shorter
+    // than that never meets the next one's. The track itself keeps the height its size token draws, centered in it.
+    // In CSS pixels rather than spacing(), for the reason given at the hit area.
+    min-height: 24px;
 }
 
 // The track. A minimum width rather than a fixed one, so that the plain toggle keeps the exact geometry of

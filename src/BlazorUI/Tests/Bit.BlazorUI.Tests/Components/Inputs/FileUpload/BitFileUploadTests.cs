@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
+using Bit.BlazorUI.Tests.Performance;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Bunit;
 
@@ -942,6 +943,29 @@ public class BitFileUploadTests : BunitTestContext
         SelectFiles(com);
 
         Assert.AreEqual(100, com.Instance.TotalSize);
+    }
+
+    [TestMethod]
+    public async Task ATickOfTheProgressShouldRenderTheRowOfItsFileAlone()
+    {
+        SetupFiles([.. Enumerable.Range(0, 4).Select(i => new BitFileInfo { Name = $"{i}.txt", Size = 100, FileId = $"{i}", Index = i })]);
+
+        var com = RenderComponent<BitFileUpload>(p => p.Add(c => c.Multiple, true));
+
+        SelectFiles(com);
+
+        await com.InvokeAsync(() => com.Instance.Upload());
+
+        using var log = RenderLog.Start(Renderer, com);
+
+        await com.InvokeAsync(() => com.Instance.__HandleChunkUploadProgress(2, 40));
+
+        Assert.AreEqual(1, log.Of<_BitFileUploadItem>());
+        Assert.HasCount(1, com.FindAll("[aria-valuenow='40']"));
+
+        // What the rows draw of the component.
+        com.Render(p => p.Add(c => c.Disabled, true));
+        Assert.AreEqual(5, log.Of<_BitFileUploadItem>());
     }
 
     [TestMethod]
@@ -2368,6 +2392,181 @@ public class BitFileUploadTests : BunitTestContext
 
         Assert.HasCount(2, Context.JSInterop.Invocations["BitBlazorUI.FileUpload.upload"]);
         Assert.AreEqual(BitFileUploadStatus.InProgress, com.Instance.Files[0].Status);
+    }
+
+    [TestMethod]
+    public async Task BitFileUploadShouldFailAFileWhoseRequestTheBrowserCouldNotSend()
+    {
+        SetupFiles([new() { Name = "a.txt", Size = 100, FileId = "1", Index = 0 }]);
+
+        Context.JSInterop.SetupVoid("BitBlazorUI.FileUpload.upload", _ => true).SetException(new JSException("No such file."));
+
+        BitFileInfo? failed = null;
+
+        var com = RenderComponent<BitFileUpload>(parameters =>
+        {
+            parameters.Add(p => p.OnUploadFailed, (BitFileInfo file) => failed = file);
+        });
+
+        SelectFiles(com);
+
+        // A request that never made it out of the browser fails the file, as a request the server turned down does,
+        // rather than throw out of Upload (a component never throws).
+        await com.InvokeAsync(() => com.Instance.Upload());
+
+        Assert.AreEqual(BitFileUploadStatus.Failed, com.Instance.Files[0].Status);
+        Assert.IsNotNull(failed);
+    }
+
+    [TestMethod]
+    public async Task BitFileUploadShouldKeepACancellationThatLandedWhileTheRequestWasBeingSent()
+    {
+        SetupFiles([new() { Name = "a.txt", Size = 100, FileId = "1", Index = 0 }]);
+
+        var send = Context.JSInterop.SetupVoid("BitBlazorUI.FileUpload.upload", _ => true);
+
+        BitFileInfo? failed = null;
+
+        var com = RenderComponent<BitFileUpload>(parameters =>
+        {
+            parameters.Add(p => p.OnUploadFailed, (BitFileInfo file) => failed = file);
+        });
+
+        SelectFiles(com);
+
+        var upload = com.InvokeAsync(() => com.Instance.Upload());
+
+        await com.InvokeAsync(() => com.Instance.CancelUpload());
+
+        // The browser failing the request it was asked to send after the file was canceled must not turn the
+        // cancellation into a failure.
+        send.SetException(new JSException("No such file."));
+        await upload;
+
+        Assert.AreEqual(BitFileUploadStatus.Canceled, com.Instance.Files[0].Status);
+        Assert.IsNull(failed);
+    }
+
+    [TestMethod]
+    public async Task BitFileUploadShouldFailAFileWhoseUploadCallTimesOutInsteadOfThrowing()
+    {
+        SetupFiles([new() { Name = "a.txt", Size = 100, FileId = "1", Index = 0 }]);
+
+        Context.JSInterop.SetupVoid("BitBlazorUI.FileUpload.upload", _ => true).SetException(new TaskCanceledException());
+
+        BitFileInfo? failed = null;
+
+        var com = RenderComponent<BitFileUpload>(parameters =>
+        {
+            parameters.Add(p => p.OnUploadFailed, (BitFileInfo file) => failed = file);
+        });
+
+        SelectFiles(com);
+
+        // The interop call timing out fails the file like a request the browser could not send, rather than throw
+        // out of Upload.
+        await com.InvokeAsync(() => com.Instance.Upload());
+
+        Assert.AreEqual(BitFileUploadStatus.Failed, com.Instance.Files[0].Status);
+        Assert.AreSame(com.Instance.Files[0], failed);
+    }
+
+    [TestMethod]
+    public async Task BitFileUploadShouldNotCompleteTheBatchBeforeEveryRetriedFileStarted()
+    {
+        SetupFiles(
+        [
+            new() { Name = "a.txt", Size = 100, FileId = "1", Index = 0 },
+            new() { Name = "b.txt", Size = 100, FileId = "2", Index = 1 },
+            new() { Name = "c.txt", Size = 100, FileId = "3", Index = 2 },
+        ]);
+
+        var allComplete = 0;
+
+        var com = RenderComponent<BitFileUpload>(parameters =>
+        {
+            parameters.Add(p => p.OnAllUploadsComplete, _ => allComplete++);
+        });
+
+        SelectFiles(com);
+
+        await com.InvokeAsync(() => com.Instance.Upload());
+        await com.InvokeAsync(() => com.Instance.__HandleChunkUpload(0, 500, "boom"));
+        await com.InvokeAsync(() => com.Instance.__HandleChunkUpload(1, 500, "boom"));
+        await com.InvokeAsync(() => com.Instance.__HandleChunkUpload(2, 500, "boom"));
+
+        Assert.AreEqual(1, allComplete);
+
+        // The retry of the first file fails in the browser before the other two are started: they are still the
+        // failed files of the batch before, which must not read as settled.
+        Context.JSInterop.SetupVoid("BitBlazorUI.FileUpload.upload", i => i.Arguments[3] is 0).SetException(new JSException("No such file."));
+
+        await com.InvokeAsync(() => com.Instance.Upload());
+
+        Assert.AreEqual(BitFileUploadStatus.Failed, com.Instance.Files[0].Status);
+        Assert.AreEqual(BitFileUploadStatus.InProgress, com.Instance.Files[1].Status);
+        Assert.AreEqual(BitFileUploadStatus.InProgress, com.Instance.Files[2].Status);
+        Assert.AreEqual(BitFileUploadStatus.InProgress, com.Instance.UploadStatus);
+        Assert.AreEqual(1, allComplete);
+
+        // The batch is complete once the last file is.
+        await com.InvokeAsync(() => com.Instance.__HandleChunkUpload(1, 200, "done"));
+
+        Assert.AreEqual(1, allComplete);
+
+        await com.InvokeAsync(() => com.Instance.__HandleChunkUpload(2, 200, "done"));
+
+        Assert.AreEqual(BitFileUploadStatus.Completed, com.Instance.UploadStatus);
+        Assert.AreEqual(2, allComplete);
+    }
+
+    [TestMethod]
+    public async Task BitFileUploadShouldNotCompleteTheBatchWhenAFileWithoutAnUrlFailsBeforeTheOthersStarted()
+    {
+        SetupFiles(
+        [
+            new() { Name = "a.txt", Size = 100, FileId = "1", Index = 0 },
+            new() { Name = "b.txt", Size = 100, FileId = "2", Index = 1 },
+        ]);
+
+        var allComplete = 0;
+
+        var com = RenderComponent<BitFileUpload>(parameters =>
+        {
+            parameters.Add(p => p.OnAllUploadsComplete, _ => allComplete++);
+        });
+
+        SelectFiles(com);
+
+        await com.InvokeAsync(() => com.Instance.Upload());
+        await com.InvokeAsync(() => com.Instance.__HandleChunkUpload(0, 500, "boom"));
+        await com.InvokeAsync(() => com.Instance.__HandleChunkUpload(1, 500, "boom"));
+
+        Assert.AreEqual(1, allComplete);
+
+        // The browser answers a request with no URL to send it to right away, as a failure - here while the retry is
+        // still sending the first file, before it has reached the second, which is still the failed file of the batch
+        // before and must not read as settled.
+        var sendFirst = Context.JSInterop.SetupVoid("BitBlazorUI.FileUpload.upload", i => i.Arguments[3] is 0);
+
+        var upload = com.InvokeAsync(() => com.Instance.Upload());
+
+        await com.InvokeAsync(() => com.Instance.__HandleChunkUpload(0, 0, "The upload URL is not provided."));
+
+        Assert.AreEqual(BitFileUploadStatus.Failed, com.Instance.Files[0].Status);
+        Assert.AreEqual(1, allComplete);
+
+        sendFirst.SetVoidResult();
+        await upload;
+
+        Assert.AreEqual(BitFileUploadStatus.InProgress, com.Instance.Files[1].Status);
+        Assert.AreEqual(BitFileUploadStatus.InProgress, com.Instance.UploadStatus);
+        Assert.AreEqual(1, allComplete);
+
+        await com.InvokeAsync(() => com.Instance.__HandleChunkUpload(1, 200, "done"));
+
+        Assert.AreEqual(BitFileUploadStatus.Completed, com.Instance.UploadStatus);
+        Assert.AreEqual(2, allComplete);
     }
 
     [TestMethod]

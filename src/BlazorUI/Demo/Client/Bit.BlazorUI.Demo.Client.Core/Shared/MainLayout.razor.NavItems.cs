@@ -189,6 +189,7 @@ public partial class MainLayout
                 new() { Text = "CountryPicker", Url = "/components/countrypicker", Description = "CountrySelector, CountrySelect", Data = "Country, Nationality, Country of residence, Billing country, Flag, ISO code", Match = BitNavMatch.Prefix },
                 new() { Text = "Dashboard", Url = "/components/dashboard", Description = "WidgetBoard, WidgetDashboard", Data = "Widgets, Widget registry, Customize, Edit mode, Tiles, Cards, Charts, KPI, Layout, Drag and drop, Resize, Analytics, Admin panel" },
                 new() { Text = "DataGrid", Url = "/components/datagrid", AdditionalUrls = ["/components/data-grid"], Description = "DataTable, TreeGrid, TreeList", Match = BitNavMatch.Prefix },
+                new() { Text = "DiffViewer", Url = "/components/diffviewer", Description = "DiffEditor, Diff, Compare", Data = "Diff viewer, Diff editor, Compare files, Text comparison, Code review, Side by side, Inline diff, Changes, Added, Removed, Git diff, Patch, Unified diff, Monaco diff, Versions, Revisions", AdditionalUrls = ["/components/diff-viewer"] },
                 new() { Text = "ErrorBoundary", Url = "/components/errorboundary" },
                 new() { Text = "Flag", Url = "/components/flag", Description = "Country, CountryFlag" },
                 new() { Text = "FullCalendar", Url = "/components/fullcalendar", Description = "Scheduler, EventCalendar, Planner", Match = BitNavMatch.Prefix },

@@ -12,8 +12,9 @@ public sealed class BitFullCalendarResource
     /// Stable identifier matched against <see cref="BitFullCalendarEvent.Resource"/>.
     /// Cannot be null, empty, or whitespace - grouping helpers key rows by this value and assume a
     /// non-empty key, so a blank id is rejected at assignment time. Ids must also be unique across
-    /// the resource list assigned to the calendar; duplicate ids are rejected when the resources are
-    /// applied because timeline row grouping and rendering key on this value.
+    /// the resource list assigned to the calendar, since timeline row grouping and rendering key on
+    /// this value: of two resources with the same id only the first is shown, and the calendar logs a
+    /// warning about the other.
     /// </summary>
     public required string Id
     {

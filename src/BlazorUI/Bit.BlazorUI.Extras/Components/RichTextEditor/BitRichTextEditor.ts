@@ -174,15 +174,11 @@
             document.addEventListener('fullscreenchange', editor._onFullScreenChange);
 
             // The selection rectangle is reported in component coordinates, so scrolling the
-            // surface moves the selection without firing selectionchange. Re-report on scroll (once
-            // per frame) so the selection toolbar follows the text instead of drifting off it.
-            let scrollFrame = 0;
+            // surface moves the selection without firing selectionchange. Re-report on scroll (at most
+            // once a frame, see reportState) so the selection toolbar follows the text instead of drifting off it.
             editor._onScroll = () => {
-                if (!editor._quickToolbar || scrollFrame) return;
-                scrollFrame = requestAnimationFrame(() => {
-                    scrollFrame = 0;
-                    RichTextEditor.reportState(editor);
-                });
+                if (!editor._quickToolbar) return;
+                RichTextEditor.reportState(editor);
             };
             editor.addEventListener('scroll', editor._onScroll);
 
@@ -294,6 +290,11 @@
             }
             editor._fullScreenRoot = null;
             RichTextEditor.removeResizeHandle(editor);
+            if (editor._stateFrame) cancelAnimationFrame(editor._stateFrame);
+            editor._stateFrame = 0;
+            editor._reportedState = null;
+            editor._stateAsked = false;
+            editor._stateAskedInEditor = false;
             editor._dotNetRef = null;
             editor._range = null;
             editor._history = null;
@@ -3198,9 +3199,50 @@
             editor.classList.toggle('bit-rte-edt-empty', RichTextEditor.isEmptyContent(editor));
         }
 
+        // The selection is reported as it changes and then at most once a frame while it keeps changing, and only when
+        // what is reported changed: every selectionchange (every character typed, every arrow key, many a drag) sent the
+        // whole state to .NET, which re-rendered the editor and its toolbar for it, though the formatting under a caret
+        // moving through a word is the same. The rectangle of the selection is part of what is compared, so the
+        // selection toolbar still follows it.
         private static reportState(editor: any) {
             if (!editor._dotNetRef) return;
-            RichTextEditor.tellDotNet(editor, 'OnSelectionChanged', RichTextEditor.currentState(editor));
+            // The first report does not wait for a frame: the toolbar answers a click with the click, and its render is
+            // not left to hold up what is typed right after it.
+            if (!editor._stateFrame) {
+                RichTextEditor.holdState(editor);
+                RichTextEditor.sendState(editor);
+                return;
+            }
+
+            editor._stateAsked = true;
+            // A report asked for while the selection was in the editor is of that selection: by the frame it is made in,
+            // the focus may have moved on (into a panel opened for it), and a state read then would say the selection is
+            // nowhere - no link, no marks - and take away what the panel shows for it. It is dropped instead, and the
+            // selection reports itself again once it is back.
+            if (RichTextEditor.editorRange(editor)) editor._stateAskedInEditor = true;
+        }
+
+        // Holds the reports asked for until the next frame, which makes one for them all and holds the ones after it.
+        private static holdState(editor: any) {
+            editor._stateFrame = requestAnimationFrame(() => {
+                const asked = editor._stateAsked;
+                const askedInEditor = editor._stateAskedInEditor;
+                editor._stateFrame = 0;
+                editor._stateAsked = false;
+                editor._stateAskedInEditor = false;
+                if (!asked || !editor._dotNetRef) return;
+                if (askedInEditor && !RichTextEditor.editorRange(editor)) return;
+                RichTextEditor.holdState(editor);
+                RichTextEditor.sendState(editor);
+            });
+        }
+
+        private static sendState(editor: any) {
+            const state = RichTextEditor.currentState(editor);
+            const reported = JSON.stringify(state);
+            if (reported === editor._reportedState) return;
+            editor._reportedState = reported;
+            RichTextEditor.tellDotNet(editor, 'OnSelectionChanged', state);
         }
 
         // Every notification nobody waits for the answer to goes through here, for an editor that still has its
@@ -3221,12 +3263,20 @@
             const rect = editor._quickToolbar ? RichTextEditor.selectionRect(editor) : null;
             const image = RichTextEditor.selectedImage(editor);
             const listItem = RichTextEditor.listItemAtSelection(editor);
+            // The marks and the styles are each read off the selection once for them all, rather than its text walked
+            // again for every one and its computed style read again for every color and font.
+            const marks = selected
+                ? BitRichTextEditorPendingMarks.activeOf(editor, selected,
+                    ['bold', 'italic', 'underline', 'strikeThrough', 'subscript', 'superscript', 'inlineCode'])
+                : new Set<BitRichTextEditorMark>();
+            const styles = BitRichTextEditorPendingMarks.stylesAt(editor, selected,
+                ['color', 'background-color', 'font-family', 'font-size']);
             return {
                 // The marks are the editor's own, read off the markup (in every spelling) and the marks set at the caret.
-                bold: RichTextEditor.markState(editor, 'bold'),
-                italic: RichTextEditor.markState(editor, 'italic'),
-                underline: RichTextEditor.markState(editor, 'underline'),
-                strikeThrough: RichTextEditor.markState(editor, 'strikeThrough'),
+                bold: marks.has('bold'),
+                italic: marks.has('italic'),
+                underline: marks.has('underline'),
+                strikeThrough: marks.has('strikeThrough'),
                 // A checklist is a list of its own kind on the toolbar, not a bulleted one.
                 orderedList: list === 'ol',
                 unorderedList: list === 'ul',
@@ -3236,21 +3286,21 @@
                 justifyRight: align === 'right',
                 justifyFull: align === 'justify',
                 block: block,
-                subscript: RichTextEditor.markState(editor, 'subscript'),
-                superscript: RichTextEditor.markState(editor, 'superscript'),
+                subscript: marks.has('subscript'),
+                superscript: marks.has('superscript'),
                 // The colors and fonts as they are laid out where the selection starts, or as set at a caret for what
                 // is typed there next.
-                foreColor: RichTextEditor.toHexColor(RichTextEditor.styleState(editor, selected, 'color')),
-                backColor: RichTextEditor.toHexColor(RichTextEditor.styleState(editor, selected, 'background-color')),
-                fontName: RichTextEditor.styleState(editor, selected, 'font-family').replace(/^['"]|['"]$/g, '') || null,
-                fontSize: RichTextEditor.styleState(editor, selected, 'font-size') || null,
+                foreColor: RichTextEditor.toHexColor(styles['color']),
+                backColor: RichTextEditor.toHexColor(styles['background-color']),
+                fontName: styles['font-family'].replace(/^['"]|['"]$/g, '') || null,
+                fontSize: styles['font-size'] || null,
                 direction: RichTextEditor.directionAtSelection(editor),
                 inLink: !!link,
                 linkHref: link ? link.getAttribute('href') : null,
                 // Reported so the link panel can open showing what the link already does; without
                 // it, editing a new-tab link and pressing Apply would quietly drop its target.
                 linkNewTab: !!link && (link.getAttribute('target') || '').toLowerCase() === '_blank',
-                inlineCode: RichTextEditor.markState(editor, 'inlineCode'),
+                inlineCode: marks.has('inlineCode'),
                 taskList: !!(listItem && listItem.parentElement && listItem.parentElement.classList.contains('bit-rte-tasks')),
                 inTable: !!RichTextEditor.cellAtSelection(editor),
                 hasSelection: !!rect,
@@ -3371,11 +3421,6 @@
             return null;
         }
 
-        // A color or font where the selection is: set at a caret for the text typed there next, else as laid out.
-        private static styleState(editor: any, range: Range | null, property: string): string {
-            return BitRichTextEditorPendingMarks.styleAt(editor, range, property);
-        }
-
         private static computeFacts(editor: any): any {
             const text = (editor.textContent || '').replace(/\u00a0/g, ' ');
             const hasText = text.trim().length > 0;
@@ -3491,11 +3536,6 @@
         // Whether a mark is on where the selection is: off the markup, or at a caret, as set there for what is typed next.
         private static markActive(editor: any, range: Range, mark: BitRichTextEditorMark): boolean {
             return BitRichTextEditorPendingMarks.isActive(editor, range, mark);
-        }
-
-        private static markState(editor: any, mark: BitRichTextEditorMark): boolean {
-            const range = RichTextEditor.editorRange(editor);
-            return !!range && RichTextEditor.markActive(editor, range, mark);
         }
 
         // Turns a mark on over the selection, or off where all of it has it. At a caret it is set for the text typed

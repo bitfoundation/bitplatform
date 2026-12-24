@@ -71,17 +71,28 @@ public static class BmageSetupGuide
     {
         return Resolve(renderMode) switch
         {
-            "server" => Compose(ServerHeader, Install, ServerRegistration, Stylesheet, ServerWhen, FirstImage, ServerCapabilities),
-            "auto" => Compose(AutoHeader, Install, AutoRegistration, Stylesheet, Aot, PrerenderRule, FirstImage, AutoGuidance),
+            "server" => Compose(ServerHeader, Install, ServerRegistration, Stylesheet, ServerWhen, FirstImageIn("InteractiveServer"), ServerCapabilities),
+            "auto" => Compose(AutoHeader, Install, AutoRegistration, Stylesheet, Aot, PrerenderRule, FirstImageIn("InteractiveAuto"), AutoGuidance),
             "standalone-wasm" => Compose(StandaloneHeader, Install, StandaloneRegistration, StandaloneStylesheet, Aot, FirstImage, StandaloneCapabilities),
             "hybrid" => Compose(HybridHeader, Install, HybridRegistration, StandaloneStylesheet, HybridSaving, HybridPerformance, FirstImage, HybridCapabilities),
             "headless" => Compose(HeadlessHeader, HeadlessInstall, HeadlessRegistration, HeadlessEndpoint, HeadlessConsole, HeadlessCapabilities),
-            "wasm" => Compose(WasmHeader, Install, WasmRegistration, Stylesheet, Aot, PrerenderRule, FirstImage, WasmCapabilities),
+            "wasm" => Compose(WasmHeader, Install, WasmRegistration, Stylesheet, Aot, PrerenderRule, FirstImageIn("InteractiveWebAssembly"), WasmCapabilities),
             _ => null
         };
     }
 
     private static string Compose(params string[] parts) => string.Join("\n\n", parts.Select(part => part.Trim()));
+
+    /// <summary>
+    /// The first page for a Blazor Web App, whose template sets interactivity per page: without a render mode of its own
+    /// the page is static HTML and picking a file does nothing, with no error.
+    /// </summary>
+    private static string FirstImageIn(string renderMode)
+        => FirstImage.Trim().Replace("@page \"/upload\"", $"@page \"/upload\"\n@rendermode {renderMode}", StringComparison.Ordinal) +
+           $"\n\nThe `@rendermode {renderMode}` line is what makes the page interactive. Without it, in an app that sets interactivity " +
+           "per page (the template's default), the page renders as static HTML and `OnChange` never fires, with no error. An app " +
+           "that sets the render mode on `Routes` in `App.razor` does not need it" +
+           (renderMode == "InteractiveServer" ? "." : ". The page belongs in the **.Client** project, the only one the browser can run it from.");
 
     // -- Shared sections -------------------------------------------------------
 
@@ -100,8 +111,9 @@ public static class BmageSetupGuide
         dotnet add package Bit.Bmage.Blazor
         ```
 
-        Install it in the project that runs in the browser - in a Blazor Web App, the **.Client** project.
-        Targets .NET 10 and 11.
+        Install it in the project whose components use Bmage: the **.Client** project of a Blazor Web App with
+        WebAssembly or Auto interactivity, and the app's one project everywhere else, an Interactive Server app
+        included. Targets .NET 10 and 11.
 
         Then add the namespace to `_Imports.razor` of that project. Every Bmage type, in either package, is in
         the one `Bit.Bmage` namespace:
@@ -123,7 +135,6 @@ public static class BmageSetupGuide
         <head>
             ...
             <link rel="stylesheet" href="_content/Bit.Bmage.Blazor/bit-bmage-editor.css" />
-            <HeadOutlet @rendermode="InteractiveWebAssembly" />
         </head>
         ```
 
@@ -151,8 +162,8 @@ public static class BmageSetupGuide
     private const string Aot = """
         ## 4. Compile the browser project ahead of time
 
-        Every pixel loop in Bmage is C#. On Blazor's default IL interpreter it runs **10 to 35 times slower** than
-        compiled code; with AOT it lands within 1.2 to 2.4 times of desktop .NET. In the project that runs in the
+        Every pixel loop in Bmage is C#. On Blazor's default IL interpreter it runs **4 to 12 times slower** than
+        compiled code; with AOT it takes 1 to 2.4 times as long as on desktop .NET. In the project that runs in the
         browser (the .Client project of a Web App):
 
         ```xml
@@ -225,7 +236,7 @@ public static class BmageSetupGuide
 
             private async Task OnChange(InputFileChangeEventArgs e)
             {
-                // Decoded by the browser, upright (EXIF rotation applied), and yours to dispose.
+                // Decoded, upright (EXIF rotation applied), and yours to dispose.
                 using var image = await Loader.LoadAsync(e.File);
 
                 using var processed = await BmageImagePipeline.Create()
@@ -233,7 +244,7 @@ public static class BmageSetupGuide
                     .Sharpen(0.3f)
                     .ExecuteAsync(image);
 
-                // WebP where this browser can write it, JPEG where it cannot.
+                // WebP where it is offered, JPEG where it is not.
                 var encoded = await Exporter.EncodeWithFallbackAsync(
                     processed, [BmageImageFormat.WebP, BmageImageFormat.Jpeg],
                     new BmageImageExportOptions { Quality = 0.85 });
@@ -356,10 +367,28 @@ public static class BmageSetupGuide
     private const string ServerHeader = """
         # Bit.Bmage in a Blazor Web App - InteractiveServer
 
-        Everything works, because JavaScript interop works over the circuit - but the pixels travel. The browser
-        decodes an image and the decoded pixels are streamed to the server for processing, then streamed back to be
-        encoded: a 4000 x 3000 photo is 48 MB in each direction. On a local network that is unremarkable; over a
-        poor mobile connection it is not, and every user's pixels share the server's memory.
+        Everything works, because JavaScript interop works over the circuit - but the work happens on the server. The
+        original file is sent there whole, and the managed codecs decode it and encode the result, so for most images
+        only files cross the circuit, never their pixels. Bmage itself shrinks nothing before the upload, but Blazor
+        can, in the user's browser: where the full size is not needed, load the file that
+        `await e.File.RequestImageFileAsync("image/jpeg", 1600, 1600)` returns instead of `e.File`. The browser re-encodes
+        the photo, which drops its metadata and, as JPEG, its transparency.
+
+        Pixels cross the circuit in these cases:
+
+        - A photo whose colours need colour management (a colour profile other than sRGB, such as the Display P3 many
+          phones shoot in, or a wide gamut or HDR AVIF), or a file the managed decoder rejects, such as one over
+          `Limits.MaxPixels`. The browser decodes it and streams the pixels to the server: 48 MB for a 4000 x 3000 photo.
+          An over-limit file arrives scaled down to `MaxPixels`, with no exception, so compare its size with the
+          original's if you keep what you loaded; one the browser would decode at more than four times that is refused
+          with `BmageImageLimitExceededException`.
+        - An AVIF export, which only a browser can write: the pixels are sent to it to be encoded.
+        - The editor's preview, sent to the browser each time it changes.
+        - Text drawn with `BmageBrowserTextRasterizer`: the browser draws it, and the bitmap of each new text is sent to
+          the server. `BmageFontTextRasterizer` draws on the server instead, with the TrueType fonts you register.
+
+        On a local network that is unremarkable; over a poor mobile connection it is not. Every user's decoded images
+        share the server's memory.
         """;
 
     private const string ServerRegistration = """
@@ -368,6 +397,8 @@ public static class BmageSetupGuide
         One container, because the components only ever run on the server:
 
         ```csharp
+        using Bit.Bmage;
+
         var builder = WebApplication.CreateBuilder(args);
 
         builder.Services.AddRazorComponents()
@@ -375,7 +406,7 @@ public static class BmageSetupGuide
 
         builder.Services.AddBitBmageServices(options =>
         {
-            // Work small: every pixel crosses the circuit twice.
+            // Work small: the editor's preview crosses the circuit each time it changes.
             options.MaxInteractiveDimension = 1200;
             options.Limits = BmageImageLimits.Default with { MaxPixels = 30_000_000 };
             options.MaxSourceBytes = 20 * 1024 * 1024;
@@ -411,8 +442,22 @@ public static class BmageSetupGuide
     private const string ServerCapabilities = """
         ## Writing for this mode
 
-        1. Shrink before the pixels travel: `Loader.LoadAsync(file, new BmageDecodeOptions { MaxSize = new Size(1600, 1600) })`
-           lets the browser downscale while decoding, so the full-size pixels never cross the circuit.
+        1. Pass a `MaxSize` to `Loader.LoadAsync`, and your limits with it:
+
+           ```csharp
+           // @inject BmageOptions Options - the options AddBitBmageServices was configured with
+           using var image = await Loader.LoadAsync(e.File, new BmageDecodeOptions
+           {
+               MaxSize = new System.Drawing.Size(1600, 1600),
+               Limits = Options.Limits,
+           });
+           ```
+
+           A photo the browser has to decode is then scaled down before its pixels cross the circuit. **Do not leave
+           `Limits` out**: decode options you pass replace the configured limits, with the 64 megapixel default unless
+           they carry their own. It is a hint only the browser's decoders take: the original file is still sent whole,
+           and what the server decodes comes out at full size, so cap the size in the pipeline too:
+           `.MaxSize(1600, 1600)`.
         2. Keep `MaxInteractiveDimension` low (1200) - the editor's proxy is what crosses the circuit on every edit.
         3. Prefer the headless API in a controller or minimal API for bulk work (`GetBmageSetupGuide("headless")`),
            and use the browser only for what needs one.
@@ -428,8 +473,9 @@ public static class BmageSetupGuide
 
         The same component runs in both modes: on the server over a circuit on the first visit, and on WebAssembly
         once the runtime has been downloaded and cached. Bmage works in both, so nothing breaks - but the first
-        visit has the Interactive Server cost (decoded pixels crossing the circuit) and the later ones have the
-        WebAssembly one (the interpreter, unless the client is compiled ahead of time).
+        visit has the Interactive Server cost (the original file is sent to the server and processed there, and the
+        editor's previews cross the circuit) and the later ones have the WebAssembly one (the interpreter, unless the
+        client is compiled ahead of time).
         """;
 
     private const string AutoRegistration = """
@@ -465,7 +511,10 @@ public static class BmageSetupGuide
 
         - Never decide anything from capabilities read during prerendering; read them in `OnAfterRenderAsync`, and
           expect `Environment` to be `BrowserServer` on a first visit and `BrowserWebAssembly` afterwards.
-        - Use `BmageDecodeOptions.MaxSize` when loading, so a first visit does not stream full-size pixels to the server.
+        - Use `BmageDecodeOptions.MaxSize` when loading, so a photo the browser decodes on a first visit, such as one in
+          Display P3, does not stream full-size pixels to the server. Set `Limits = Options.Limits` next to it, from an
+          injected `BmageOptions Options`: decode options you pass replace the configured limits. The managed decoders
+          ignore `MaxSize`, so cap the size in the pipeline too.
         - Use `EncodeWithFallbackAsync` for AVIF: the browser does the encoding in both modes, and few browsers can
           write it. WebP needs no fallback: what the browser cannot write, the managed encoder does.
         """;
@@ -521,8 +570,8 @@ public static class BmageSetupGuide
         The components run in compiled .NET inside the app's own process and render into a WebView, which Bmage reaches
         over JavaScript interop. That is the Interactive Server position without the network: `IBmageImageCapabilityProvider`
         reports `BmageImageEnvironment.BrowserServer`, images are decoded and encoded by the managed codecs in the app, and
-        AVIF exports and photos whose colours need colour management by the WebView - their pixels, and the editor's
-        previews, copied through the WebView's message channel. There is one DI container, and the pages render straight
+        AVIF exports, photos whose colours need colour management and files the managed decoder rejects by the WebView -
+        their pixels, and the editor's previews, copied through the WebView's message channel. There is one DI container, and the pages render straight
         into the WebView.
 
         A working MAUI app over the same pages as the Web App samples: `GetBmageSourceFile(path: "Samples/MAUI/MauiProgram.cs")`,
@@ -593,7 +642,7 @@ public static class BmageSetupGuide
         There is no WebAssembly, so `RunAOTCompilation` does not apply: .NET runs compiled on the device. But the MAUI
         template sets `<UseInterpreter Condition="'$(Configuration)' == 'Debug'">True</UseInterpreter>` for Hot Reload,
         which on Android, iOS and Mac Catalyst runs Bmage's pixel loops on the Mono interpreter - the one Blazor
-        WebAssembly uses, 10 to 35 times slower than compiled code. A Debug build there says nothing about speed.
+        WebAssembly uses, which there is 4 to 12 times slower than compiled code. A Debug build there says nothing about speed.
         """;
 
     private const string HybridCapabilities = """
@@ -602,9 +651,11 @@ public static class BmageSetupGuide
         1. Probe, do not assume by platform: the WebView's engine decides AVIF - Chromium in WebView2 and the
            Android System WebView, Safari's in WKWebView on iOS and Mac Catalyst, with its tighter canvas limits. Use
            `EncodeWithFallbackAsync` or `ChooseEncodableFormat`.
-        2. Prefer PNG, JPEG and WebP for work that stays in the app: the managed codecs code them, so their pixels never
-           cross the WebView's bridge. Load with `BmageDecodeOptions.MaxSize` when the full size is not needed, so an AVIF is
-           scaled down by the WebView before its pixels cross.
+        2. Prefer PNG, JPEG and WebP for work that stays in the app: the managed codecs code them, so their pixels
+           cross the WebView's bridge only when a photo's colour profile is not sRGB or the managed decoder rejects the
+           file. Load with `BmageDecodeOptions.MaxSize` when the full size is not needed, so a photo the WebView decodes for
+           its colours, such as one in Display P3, is scaled down before its pixels cross. Set `Limits = Options.Limits`
+           next to it, from an injected `BmageOptions Options`: decode options you pass replace the configured limits.
         3. The WebView is there from the first render, so the probe always answers for it. Components shared with a Web
            App still do their browser work in `OnAfterRenderAsync`, which works in both.
         4. The editor works unchanged; `MaxInteractiveDimension` caps the previews it copies to the WebView.
@@ -615,8 +666,9 @@ public static class BmageSetupGuide
     private const string HeadlessHeader = """
         # Bit.Bmage without a browser - ASP.NET Core, console, worker
 
-        The same engine with no JavaScript at all. Only the managed codecs exist: PNG, JPEG, BMP, WebP, AVIF and GIF
-        (first frame) for decoding; PNG, JPEG, BMP and WebP (lossy, or lossless with `Lossless = true`) for encoding.
+        The same engine with no JavaScript at all. Only the managed codecs exist: PNG, JPEG, BMP, GIF (first
+        frame), WebP, AVIF and ICO for decoding; PNG, JPEG, BMP, GIF, WebP and ICO for encoding, WebP lossy or, with
+        `Lossless = true`, lossless.
         **AVIF is encoded only by browsers**: asking for it here throws `BmageImageCapabilityException` ("No encoder is
         registered for Avif in this environment").
         """;
@@ -668,17 +720,34 @@ public static class BmageSetupGuide
             if (info is null) return Results.BadRequest("Not a supported image.");
             if ((long)info.Width * info.Height > 30_000_000) return Results.BadRequest("Too large.");
 
-            var thumbnail = await processor.ProcessAsync(
-                bytes,
-                BmageImagePipeline.Create().AutoOrient().MaxSize(400, 400),
-                new BmageImageExportOptions { Format = BmageImageFormat.Jpeg, Quality = 0.8 });
+            try
+            {
+                var thumbnail = await processor.ProcessAsync(
+                    bytes,
+                    BmageImagePipeline.Create().AutoOrient().MaxSize(400, 400),
+                    new BmageImageExportOptions { Format = BmageImageFormat.Jpeg, Quality = 0.8 });
 
-            return Results.File(thumbnail.Data, thumbnail.MimeType);
+                return Results.File(thumbnail.Data, thumbnail.MimeType);
+            }
+            catch (BmageImageDecodeException)
+            {
+                return Results.BadRequest("That file could not be read as an image.");
+            }
+            catch (BmageImageLimitExceededException)
+            {
+                // Few enough pixels, but a side past MaxWidth or MaxHeight.
+                return Results.BadRequest("Too large.");
+            }
         }).DisableAntiforgery();
         ```
 
         An upload is attacker-chosen input to your decoder. Keep the limits tight, check `Identify` before decoding,
-        run the work with a timeout, and treat `BmageImageDecodeException` as an expected outcome.
+        run the work with a timeout, and treat `BmageImageDecodeException` and `BmageImageLimitExceededException` as
+        expected outcomes.
+
+        An endpoint that takes an `IFormFile` expects an antiforgery token, and most hosts answer with an error without one.
+        `DisableAntiforgery()` is right for an API whose callers do not authenticate with cookies; where they do, leave
+        it out, call `app.UseAntiforgery()` and have the client send the token.
         """;
 
     private const string HeadlessConsole = """
@@ -710,9 +779,9 @@ public static class BmageSetupGuide
 
         | Feature | Status |
         |---|---|
-        | PNG, JPEG, BMP, WebP, GIF (first frame) decode | Managed |
+        | PNG, JPEG, BMP, GIF (first frame), WebP, ICO decode | Managed |
         | AVIF decode | Managed, without colour management: wide gamut and HDR files decode with muted colours |
-        | PNG, JPEG, BMP, WebP encode | Managed; WebP lossy or lossless |
+        | PNG, JPEG, BMP, GIF, WebP, ICO encode | Managed; WebP lossy or lossless, GIF one frame of up to 256 colours |
         | AVIF encode | **Not available** - browser codecs only; throws `BmageImageCapabilityException` |
         | SVG | Refused everywhere with `BmageImageDecodeException` (untrusted SVG can run scripts) |
         | Pipelines, `BmageImageCanvas` drawing, annotations, `BmageDocumentRenderer`, metadata, analysis | Full |

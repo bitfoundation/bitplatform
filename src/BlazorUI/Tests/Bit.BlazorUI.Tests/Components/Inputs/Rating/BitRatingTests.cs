@@ -2519,7 +2519,7 @@ public class BitRatingTests : BunitTestContext
             parameters.Add(p => p.OnHoverChange, (double? v) => hovered = v);
         });
 
-        component.FindAll(".bit-rtg-btn")[3].MouseOver();
+        component.FindAll(".bit-rtg-btn")[3].AssertDoesNotHear("onmouseover");
 
         // Neither the preview nor its report: a rating that cannot be changed has no value a click would commit.
         Assert.IsNull(hovered);

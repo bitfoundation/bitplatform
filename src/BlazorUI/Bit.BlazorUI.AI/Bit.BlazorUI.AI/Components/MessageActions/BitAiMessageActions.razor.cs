@@ -24,6 +24,10 @@ public partial class BitAiMessageActions : BitAiComponentBase
     private BitAiIconClassesCache<BitButtonClassStyles> _negativeButtonClasses;
     private TimeZoneInfo? _browserTimeZone;
     private bool _browserTimeZoneAsked;
+    // The text of the message, and the message and version it was read at (see _Text).
+    private string _text = string.Empty;
+    private BitAiMessage? _textOf;
+    private int _textVersion;
 
 
 
@@ -69,7 +73,7 @@ public partial class BitAiMessageActions : BitAiComponentBase
     /// <summary>
     /// The message these actions belong to.
     /// </summary>
-    [Parameter, EditorRequired] public BitAiMessage Message { get; set; } = default!;
+    [Parameter] public BitAiMessage? Message { get; set; }
 
     /// <summary>
     /// The callback for when the user records feedback, so a host can persist it.
@@ -177,6 +181,30 @@ public partial class BitAiMessageActions : BitAiComponentBase
 
     private BitAiReadAloud? _ReadAloud => ReadAloud ?? CascadedReadAloud;
 
+    // The text the copy button copies. A message of more than one part puts it together anew on each read, and the row
+    // renders with every render of the message that holds it, so it is read again only once the message has changed -
+    // every change of a part or of the parts moves its Version. The same string handed to the copy button again is also
+    // found unchanged at once, where a new one was compared with the old character by character. The version is read
+    // first, so a change made while the text is being put together is read on the next render.
+    private string _Text
+    {
+        get
+        {
+            if (Message is not { } message) return string.Empty;
+
+            var version = message.Version;
+
+            if (ReferenceEquals(message, _textOf) is false || version != _textVersion)
+            {
+                _textOf = message;
+                _textVersion = version;
+                _text = message.GetText();
+            }
+
+            return _text;
+        }
+    }
+
     // None of the glyphs is one of the core font's, so they are drawn from this package's own subset (see
     // BitAiIconClasses), and each button is handed the same classes while the app's own and its glyph stay the same.
     private BitButtonClassStyles _ReadAloudButtonClasses =>
@@ -188,12 +216,12 @@ public partial class BitAiMessageActions : BitAiComponentBase
         _regenerateButtonClasses.Get("bit-icon-ai bit-icon-ai--Refresh", Classes?.RegenerateButton, BitAiIconClasses.With);
 
     private BitButtonClassStyles _PositiveButtonClasses =>
-        _positiveButtonClasses.Get(Message.Feedback is BitAiFeedbackKind.Positive ? "bit-icon-ai bit-icon-ai--LikeSolid" : "bit-icon-ai bit-icon-ai--Like",
+        _positiveButtonClasses.Get(Message?.Feedback is BitAiFeedbackKind.Positive ? "bit-icon-ai bit-icon-ai--LikeSolid" : "bit-icon-ai bit-icon-ai--Like",
                                    Classes?.FeedbackButton,
                                    BitAiIconClasses.With);
 
     private BitButtonClassStyles _NegativeButtonClasses =>
-        _negativeButtonClasses.Get(Message.Feedback is BitAiFeedbackKind.Negative ? "bit-icon-ai bit-icon-ai--DislikeSolid" : "bit-icon-ai bit-icon-ai--Dislike",
+        _negativeButtonClasses.Get(Message?.Feedback is BitAiFeedbackKind.Negative ? "bit-icon-ai bit-icon-ai--DislikeSolid" : "bit-icon-ai bit-icon-ai--Dislike",
                                    Classes?.FeedbackButton,
                                    BitAiIconClasses.With);
 
@@ -204,7 +232,7 @@ public partial class BitAiMessageActions : BitAiComponentBase
     {
         get
         {
-            if (Message.Metadata?.ModelId is not { Length: > 0 } id) return null;
+            if (Message?.Metadata?.ModelId is not { Length: > 0 } id) return null;
 
             var catalog = GetAiService<IBitAiModelCatalog>();
 
@@ -214,14 +242,14 @@ public partial class BitAiMessageActions : BitAiComponentBase
 
     // The time the message was written, in the zone of the options in force - else the browser's (BitAiBrowserTimeZone),
     // and the local zone of the process until the browser has said which that is.
-    private string _Time => ((Options.TimeZone ?? _browserTimeZone) is { } zone ? TimeZoneInfo.ConvertTime(Message.CreatedAt, zone) : Message.CreatedAt.ToLocalTime()).ToString("t");
+    private string _Time => Message is null ? string.Empty : ((Options.TimeZone ?? _browserTimeZone) is { } zone ? TimeZoneInfo.ConvertTime(Message.CreatedAt, zone) : Message.CreatedAt.ToLocalTime()).ToString("t");
 
     // The same moment for machines: a valid global date and time, in UTC, whatever zone it is shown in.
-    private string _Instant => Message.CreatedAt.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
+    private string _Instant => Message is null ? string.Empty : Message.CreatedAt.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
 
     private async Task ToggleReadAloudAsync()
     {
-        if (Disabled || _ReadAloud is not { } readAloud) return;
+        if (Disabled || Message is null || _ReadAloud is not { } readAloud) return;
 
         await readAloud.ToggleAsync(Message);
     }
@@ -241,7 +269,7 @@ public partial class BitAiMessageActions : BitAiComponentBase
 
     private async Task RegenerateAsync()
     {
-        if (Disabled || Session is null) return;
+        if (Disabled || Session is null || Message is null) return;
 
         await Session.RegenerateAsync(Message.MessageId);
     }
@@ -249,7 +277,7 @@ public partial class BitAiMessageActions : BitAiComponentBase
     // Pressing the button of the feedback already recorded withdraws it.
     private async Task SetFeedbackAsync(BitAiFeedbackKind feedback)
     {
-        if (Disabled) return;
+        if (Disabled || Message is null) return;
 
         var next = Message.Feedback == feedback ? BitAiFeedbackKind.None : feedback;
 

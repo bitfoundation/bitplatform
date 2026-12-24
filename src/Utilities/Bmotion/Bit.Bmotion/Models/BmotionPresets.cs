@@ -36,7 +36,7 @@ public static class BmotionPresets
     };
 
     /// <summary>
-    /// Slides in from <paramref name="from"/> by <paramref name="distance"/> px (fading too, unless
+    /// Slides in by <paramref name="distance"/> px from the edge <paramref name="from"/> names (fading too, unless
     /// <paramref name="fade"/> is off), and back out that way on exit.
     /// </summary>
     public static BmotionPreset Slide(BmotionEdge from = BmotionEdge.Bottom, double distance = 24, bool fade = true, double duration = 0.35)
@@ -51,7 +51,7 @@ public static class BmotionPresets
         };
     }
 
-    /// <summary>Grows in from <paramref name="from"/> of its size (fading too, unless <paramref name="fade"/> is off).</summary>
+    /// <summary>Grows in from a fraction of its size, <paramref name="from"/> (fading too, unless <paramref name="fade"/> is off).</summary>
     public static BmotionPreset Scale(double from = 0.9, bool fade = true, double duration = 0.25) => new()
     {
         Initial = Bm.To(scale: from, opacity: FadeTo(fade, 0)),
@@ -60,7 +60,7 @@ public static class BmotionPresets
         Transition = Enter(duration),
     };
 
-    /// <summary>Pops in on a spring from <paramref name="from"/> of its size - for badges, confirmations, new items.</summary>
+    /// <summary>Pops in on a spring from a fraction of its size, <paramref name="from"/> - for badges, confirmations, new items.</summary>
     public static BmotionPreset Pop(double from = 0.5, double bounce = 0.45, double duration = 0.45) => new()
     {
         Initial = Bm.To(scale: from, opacity: 0),
@@ -69,7 +69,7 @@ public static class BmotionPresets
         Transition = Springy(bounce, duration),
     };
 
-    /// <summary>Comes into focus from a <paramref name="amount"/> px blur while fading in.</summary>
+    /// <summary>Comes into focus from a blur of <paramref name="amount"/> px while fading in.</summary>
     public static BmotionPreset Blur(double amount = 10, double duration = 0.35) => new()
     {
         Initial = Bm.To(opacity: 0, filter: $"blur({BmotionCssFormat.Num(amount)}px)"),
@@ -169,7 +169,7 @@ public static class BmotionPresets
         };
     }
 
-    /// <summary>A toast or notification arriving from <paramref name="from"/> on a spring, and leaving the same way.</summary>
+    /// <summary>A toast or notification arriving on a spring from the edge <paramref name="from"/> names, and leaving the same way.</summary>
     public static BmotionPreset Toast(BmotionEdge from = BmotionEdge.Bottom, double distance = 40)
     {
         var (x, y) = Offset(from, distance);
@@ -265,8 +265,8 @@ public static class BmotionPresets
     // ── Scroll ────────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// Reveals the element as it scrolls into view - fading and sliding in from <paramref name="from"/> once a
-    /// <paramref name="amount"/> of it is visible, and staying revealed when <paramref name="once"/>.
+    /// Reveals the element as it scrolls into view - fading and sliding in from the edge <paramref name="from"/> names once
+    /// a fraction of it, <paramref name="amount"/>, is visible, and staying revealed when <paramref name="once"/>.
     /// </summary>
     public static BmotionPreset Reveal(BmotionEdge from = BmotionEdge.Bottom, double distance = 32, bool once = true, double amount = 0.2)
     {

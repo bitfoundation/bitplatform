@@ -916,9 +916,34 @@ empty one: a replica that opens before the writer has written anything should wa
 invent a database of its own. The storage it returns refuses every write, so forgetting
 `ReadOnly = true` cannot turn a replica into a second, unelected writer on the same files.
 
-A reload reads the whole generation - manifest, snapshot and log - before it touches a single row,
-and re-reads the manifest at the end. A checkpoint that lands halfway through is noticed and the
-read starts again; a reload that fails leaves the replica serving what it had.
+A reload costs what changed, not the size of the database: while the writer has only appended to its
+log since the replica last loaded, the replica replays just the new log records onto the rows it holds,
+and rows nothing touched keep their objects. After a checkpoint - or whenever the log cannot be proven to
+continue the one the replica loaded - it reads the whole generation (manifest, snapshot and log) and
+rebuilds, as on open. Either way it reads everything it needs before it touches a single row, and
+re-reads the manifest at the end: a checkpoint that lands halfway through is noticed and the read starts
+again, and a reload that fails leaves the replica serving what it had. Reloads only move forward - each
+commit is applied once, in order - and subscribers hear of one as a reset (`IsReset`). Treat a replica's
+rows as read-only: one changed in place stays changed until a commit touches it or a checkpoint makes the
+next reload a full one.
+
+A replica can also work out what a write *would* change without copying the database. A speculative
+transaction accepts writes on the replica, applies them to memory - so the code inside reads them back,
+indexes included - and always rolls them back: nothing is journaled or written to storage, nothing is
+announced, and `Commit` rolls back and throws. Send what it found to the writer tab, say, and roll back:
+
+```csharp
+using (var speculative = replica.BeginSpeculativeTransaction())
+{
+    var todos = replica.GetTable(TodoItem.Table);
+    todos.Upsert(edited);                       // read back inside: todos.Get(edited.Id) is the edit
+    proposal = todos.Lookup(TodoItem.Indexes.Done, true).ToList();
+}                                               // rolled back: the replica is exactly as before
+```
+
+It is ambient and unisolated like any transaction - every write on the replica joins it and every read
+sees its writes until it ends - so keep other readers out meanwhile; `ReloadAsync` and `ExportAsync` are
+refused while one is open. Only a replica can begin one: on the writer every write would join it.
 
 ### Without OPFS
 

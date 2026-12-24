@@ -1,6 +1,8 @@
 ﻿@namespace Bit.Borm
 @implements IDisposable
 
+@* Without a form there are no steps to show. *@
+@if (State is null) { return; }
 @{ var steps = VisibleSteps; }
 @switch (Layout)
 {
@@ -78,8 +80,8 @@
 }
 
 @code {
-    /// <summary>The form whose steps are shown.</summary>
-    [Parameter, EditorRequired] public BormState State { get; set; } = default!;
+    /// <summary>The form whose steps are shown. Without it the component renders nothing.</summary>
+    [Parameter] public BormState? State { get; set; }
 
     /// <summary>How they are shown. <see cref="BormStepLayout.Wizard"/> is <see cref="BormView"/>'s own and renders as sections here.</summary>
     [Parameter] public BormStepLayout Layout { get; set; } = BormStepLayout.Tabs;
@@ -98,17 +100,21 @@
     private int? _focusTab;
     private int? _focusBody;
 
-    private string PanelId => BormFieldContext.FormElementId(State, "tabpanel");
+    // The form the helpers read. They are only reached once State is known to be set: from the markup, which renders
+    // nothing without one, and from the lifecycle methods and handlers below, which return first.
+    private BormState Form => State!;
 
-    private string TabId(int index) => BormFieldContext.FormElementId(State, "step_" + index);
+    private string PanelId => BormFieldContext.FormElementId(Form, "tabpanel");
+
+    private string TabId(int index) => BormFieldContext.FormElementId(Form, "step_" + index);
 
     private IReadOnlyList<(BormStep Step, int Index)> VisibleSteps
     {
         get
         {
             var visible = new List<(BormStep, int)>();
-            for (var i = 0; i < State.Definition.Steps.Count; i++)
-                if (State.IsStepVisible(State.Definition.Steps[i])) visible.Add((State.Definition.Steps[i], i));
+            for (var i = 0; i < Form.Definition.Steps.Count; i++)
+                if (Form.IsStepVisible(Form.Definition.Steps[i])) visible.Add((Form.Definition.Steps[i], i));
             return visible;
         }
     }
@@ -116,6 +122,7 @@
     protected override void OnParametersSet()
     {
         RegisterRevealer();
+        if (State is null) return;
 
         // The first visible section opens; the rest wait to be asked for.
         if (!_seeded && VisibleSteps is [var first, ..])
@@ -138,7 +145,7 @@
     // keyed so the reference follows the step rather than the place a tab's panel is drawn in.
     private RenderFragment Body(BormStep step, int index) => @<div @key="step" class="bit-borm-step-body @GridClass" style="@GridStyle"
                                                                   tabindex="-1" @ref="_bodies[index]">
-        @if (State.StepDescriptionOf(step) is { Length: > 0 } description)
+        @if (Form.StepDescriptionOf(step) is { Length: > 0 } description)
         {
             <p class="bit-borm-form__description">@description</p>
         }
@@ -147,14 +154,14 @@
 
     private IEnumerable<(BormFieldDefinition Field, string Path)> ItemsOf(BormStep step)
         => step.Fields
-            .Select(name => (Field: State.FindField(name), Path: name))
+            .Select(name => (Field: Form.FindField(name), Path: name))
             .Where(x => x.Field is not null)
             .Select(x => (x.Field!, x.Path));
 
-    private string GridClass => State.Definition.Columns > 1 ? "bit-borm-grid" : "";
+    private string GridClass => Form.Definition.Columns > 1 ? "bit-borm-grid" : "";
 
-    private string? GridStyle => State.Definition.Columns > 1
-        ? $"grid-template-columns: repeat({State.Definition.Columns}, minmax(0, 1fr));"
+    private string? GridStyle => Form.Definition.Columns > 1
+        ? $"grid-template-columns: repeat({Form.Definition.Columns}, minmax(0, 1fr));"
         : null;
 
     /// <summary>
@@ -164,16 +171,17 @@
     private int ErrorsIn(BormStep step)
     {
         var count = 0;
-        foreach (var message in State.AllMessages)
+        foreach (var message in Form.AllMessages)
         {
             if (message.Severity != BormValidationSeverity.Error || !BormState.StepContains(step, message.FieldPath)) continue;
-            if (State.IsSubmitted || State.IsTouched(message.FieldPath)) count++;
+            if (Form.IsSubmitted || Form.IsTouched(message.FieldPath)) count++;
         }
         return count;
     }
 
     private void Select(int index, bool focus)
     {
+        if (State is null) return;
         State.GoToStep(index);
         if (focus) _focusTab = index;
     }
@@ -190,6 +198,7 @@
     /// </summary>
     internal void Show(int index)
     {
+        if (State is null) return;
         State.GoToStep(index);
         _open.Add(index);
         _focusBody = index;
@@ -235,6 +244,7 @@
 
     private async Task OnTabKey(KeyboardEventArgs e, int index)
     {
+        if (State is null) return;
         var steps = VisibleSteps;
         var at = steps.ToList().FindIndex(s => s.Index == index);
         if (at < 0) return;

@@ -413,7 +413,7 @@ private bool isFadeInPersonaShown = true;";
 
 <BitPersona Size=""BitPersonaSize.Size100"" PrimaryText=""Xafan Salina"" SecondaryText=""CoinTemplate"" Presence=""BitPersonaPresence.Online"" CoinVariant=""BitVariant.Text"">
     <CoinTemplate>
-        <img src=""/images/persona/persona-female.png"" width=""100"" height=""100"" class=""custom-coin"" />
+        <img src=""/images/persona/persona-female.png"" width=""100"" height=""100"" alt="""" class=""custom-coin"" />
     </CoinTemplate>
 </BitPersona>";
 
@@ -525,7 +525,7 @@ private readonly BitPersonaParams[] personaParams =
 
 <BitPersona PrimaryText=""Error"" CoinColor=""BitColor.Error"" />
 
-<div style=""background: var(--bit-clr-fg-ter); padding: 1rem;"">
+<div style=""background: var(--bit-clr-bg-sec); padding: 1rem;"">
     <BitPersona PrimaryText=""PrimaryBackground"" CoinColor=""BitColor.PrimaryBackground"" />
 
     <BitPersona PrimaryText=""SecondaryBackground"" CoinColor=""BitColor.SecondaryBackground"" />
@@ -679,12 +679,12 @@ private bool isDetailsShown = true;";
     }
 
     .custom-img-container {
-        color: #ff6a00;
+        color: #b84c00;
         background-color: #f2cd01;
     }
 
     .custom-primary-text {
-        color: #b6ff00;
+        color: #689100;
         font-weight: bold;
         font-style: italic;
     }
@@ -704,7 +704,7 @@ private bool isDetailsShown = true;";
 <BitPersona PrimaryText=""Saleh Khafan""
             Size=""BitPersonaSize.Size72""
             Presence=""BitPersonaPresence.Online""
-            Styles=""@(new() { ImageContainer = ""color: #b6ff00; background-color: #00ff90;"",
+            Styles=""@(new() { ImageContainer = ""color: #b6ff00; background-color: #006b3c;"",
                               Presence = ""border-color: #b6ff00;"",
                               PrimaryTextContainer = ""color: #ea1919; font-weight: bold; font-style: italic;"" })"" />
 

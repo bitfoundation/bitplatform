@@ -16,7 +16,7 @@ namespace Bit.Brouter;
 /// The root component of Bit.Brouter. Hosts a tree of <see cref="Broute"/> children and renders
 /// the matching one for the current URL.
 /// </summary>
-public class Brouter : ComponentBase, IDisposable, IAsyncDisposable
+public partial class Brouter : ComponentBase, IDisposable, IAsyncDisposable
 {
     private static readonly char[] _separators = ['/'];
 
@@ -1328,6 +1328,20 @@ public class Brouter : ComponentBase, IDisposable, IAsyncDisposable
             "On WebAssembly, if they need an assembly marked BlazorWebAssemblyLazyLoad, load that assembly eagerly instead: " +
             "once it fails to load, the scanned assembly's code can't use it even after it's loaded. {Reasons}",
             assembly.GetName().Name, reasons);
+    }
+
+    private HashSet<string>? _reportedMisuses;
+
+    /// <summary>
+    /// Tells the developer, through the app's logger, about a route or view declared in a way that can't work - one
+    /// warning per distinct message per router, never an exception. An app without logging just doesn't see it.
+    /// </summary>
+    internal void ReportMisuse(string message)
+    {
+        _reportedMisuses ??= new(StringComparer.Ordinal);
+        if (_reportedMisuses.Add(message) is false) return;
+
+        _services.GetService<ILogger<Brouter>>()?.LogWarning("{Message}", message);
     }
 
     /// <summary>

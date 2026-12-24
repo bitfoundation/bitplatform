@@ -146,6 +146,40 @@ public class BitCarouselE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task InfiniteScrolling_TheIncomingSlideStartsFromTheEdgeItEntersAt()
+    {
+        await OpenAsync("/e2e/carousel");
+        await ExpectSlideInPlaceAsync("infinite", "S1");
+
+        // Where the transition of each slide starts from, in widths of the slide.
+        await Page.EvaluateAsync(@"() => {
+            window.__starts = {};
+            document.querySelector('#infinite').addEventListener('transitionrun', e => {
+                const item = e.target.closest('.bit-crsi');
+                if (item !== e.target || e.propertyName !== 'transform') return;
+                const animation = item.getAnimations().find(a => a.transitionProperty === 'transform');
+                const from = getComputedStyle(item).width;
+                const frame = animation.effect.getKeyframes()[0].transform;
+                const x = frame === 'none' ? 0 : new DOMMatrix(frame.replace(/(-?[\d.]+)%/g, (_, p) => parseFloat(p) / 100 * parseFloat(from) + 'px')).m41;
+                window.__starts[item.textContent.trim()] = Math.round(x / parseFloat(from));
+            });
+        }");
+
+        // The last slide sat three slides to the right, and enters from the left.
+        await Page.Locator("#infinite .bit-csl-pbt").ClickAsync();
+        await ExpectSlideInPlaceAsync("infinite", "S4");
+        Assert.AreEqual(-1, await Page.EvaluateAsync<int>("() => window.__starts['S4']"));
+
+        // The first one left to the right, and enters from there again.
+        await Page.Locator("#infinite .bit-csl-pbt").ClickAsync();
+        await ExpectSlideInPlaceAsync("infinite", "S3");
+        Assert.AreEqual(-1, await Page.EvaluateAsync<int>("() => window.__starts['S3']"));
+        await Page.Locator("#infinite .bit-csl-nbt").ClickAsync();
+        await ExpectSlideInPlaceAsync("infinite", "S4");
+        Assert.AreEqual(1, await Page.EvaluateAsync<int>("() => window.__starts['S4']"));
+    }
+
+    [TestMethod]
     public async Task HideDotsAndHideNextPrev_LeaveTheControlsOut()
     {
         await OpenAsync("/e2e/carousel");

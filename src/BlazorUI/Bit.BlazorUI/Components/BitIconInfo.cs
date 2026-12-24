@@ -1,4 +1,6 @@
-﻿namespace Bit.BlazorUI;
+﻿using System.Collections.Concurrent;
+
+namespace Bit.BlazorUI;
 
 /// <summary>
 /// Represents icon information for rendering icons in Bit BlazorUI components.
@@ -13,6 +15,22 @@
 /// </remarks>
 public class BitIconInfo : IEquatable<BitIconInfo>
 {
+    // The classes of the built-in glyph of each name asked for (GetCss): a component asks for the same few names on
+    // every render, and the pickers some twenty a render, each an instance and a string before. The names are a set the
+    // app's markup spells, so the table stays small; past MaxCachedNames (a name put together at run time from data)
+    // the classes are made as they were.
+    private const int MaxCachedNames = 2048;
+    private static readonly ConcurrentDictionary<string, string> _builtInCss = new(StringComparer.Ordinal);
+
+    // The classes this instance renders with, made the first time they are asked for and again after a property they are
+    // made of is set: the type is public and mutable.
+    private string? _css;
+    private string? _name;
+    private string? _baseClass;
+    private string? _prefix;
+
+
+
     /// <summary>
     /// Creates a new instance of <see cref="BitIconInfo"/>.
     /// </summary>
@@ -54,19 +72,43 @@ public class BitIconInfo : IEquatable<BitIconInfo>
     /// Gets or sets the name of the icon.
     /// For external icons, this can be the full CSS class name if <see cref="BaseClass"/> and <see cref="Prefix"/> are empty.
     /// </summary>
-    public string? Name { get; set; }
+    public string? Name
+    {
+        get => _name;
+        set
+        {
+            _name = value;
+            _css = null;
+        }
+    }
 
     /// <summary>
     /// Gets or sets the base CSS class for the icon.
     /// For external icon libraries like FontAwesome, you might set this to "fa" or leave empty.
     /// </summary>
-    public string? BaseClass { get; set; }
+    public string? BaseClass
+    {
+        get => _baseClass;
+        set
+        {
+            _baseClass = value;
+            _css = null;
+        }
+    }
 
     /// <summary>
     /// Gets or sets the CSS class prefix used before the icon name.
     /// For external icon libraries, you might set this to "fa-" or leave empty.
     /// </summary>
-    public string? Prefix { get; set; }
+    public string? Prefix
+    {
+        get => _prefix;
+        set
+        {
+            _prefix = value;
+            _css = null;
+        }
+    }
 
     /// <summary>
     /// Gets or sets the text rendered inside the icon element - the ligature of a ligature-based icon set.
@@ -94,7 +136,9 @@ public class BitIconInfo : IEquatable<BitIconInfo>
     /// Gets the CSS classes to render the icon.
     /// </summary>
     /// <returns>The complete CSS class string for the icon.</returns>
-    public string GetCssClasses()
+    public string GetCssClasses() => _css ??= BuildCssClasses();
+
+    private string BuildCssClasses()
     {
         // A ligature set names its glyph in the element's text, so its family class stands on its own
         // with no name behind it. Anything else with no name has no class to give.
@@ -282,6 +326,29 @@ public class BitIconInfo : IEquatable<BitIconInfo>
         if (iconName.HasNoValue()) return icon;
 
         return Bit(iconName!);
+    }
+
+    /// <summary>
+    /// The CSS classes of <c>From(icon, iconName)</c>, without making an instance for a built-in glyph: its classes are
+    /// read off a table of the names asked for.
+    /// </summary>
+    internal static string? GetCss(BitIconInfo? icon, string? iconName)
+    {
+        if (icon is not null && icon.IsEmpty is false) return icon.GetCssClasses();
+
+        if (iconName.HasNoValue()) return icon?.GetCssClasses();
+
+        return BuiltInCss(iconName!);
+    }
+
+    // The classes Bit(name) renders with: "bit-icon bit-icon--{name}".
+    private static string BuiltInCss(string name)
+    {
+        if (_builtInCss.TryGetValue(name, out var css)) return css;
+
+        css = $"bit-icon bit-icon--{name}";
+        if (_builtInCss.Count < MaxCachedNames) _builtInCss.TryAdd(name, css);
+        return css;
     }
 
 

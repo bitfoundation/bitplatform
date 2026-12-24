@@ -1,5 +1,11 @@
 ﻿@namespace Bit.BlazorUI
 
+@* Without the calendar's state, colors and parts there are no bands to draw (the calendar always cascades them). *@
+@if (State is null || ColorScheme is null || Parts is null)
+{
+    return;
+}
+
 @* The background events of one stretch of a time axis - a day column of the time grid, or a day's stretch of a
    timeline row. They sit under the events and take no pointer input. While the grid is editable they are hidden
    from assistive technology, since the slots they cover speak their titles where the focus actually is; a

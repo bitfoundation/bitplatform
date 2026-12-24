@@ -79,6 +79,12 @@ jobs:
     uses: ./.github/workflows/cd.bsqlite.demo.yml
     secrets: inherit
 
+  bsync_demo:
+    name: bsync demo
+    if: inputs.server
+    uses: ./.github/workflows/cd.bsync.demo.yml
+    secrets: inherit
+
   bink_demo:
     name: bink demo
     if: inputs.server

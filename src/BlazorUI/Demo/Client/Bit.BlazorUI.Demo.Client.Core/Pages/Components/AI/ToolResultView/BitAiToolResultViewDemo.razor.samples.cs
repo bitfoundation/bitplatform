@@ -144,7 +144,7 @@ private readonly BitAiToolResultPart jsonResult = new("call_weather", BitAiToolO
                      Classes="@(new() { Header = "custom-result-header",
                                         Body = "custom-result-body" })" />
 
-<div style="--bit-AiToolResultView-background: var(--bit-clr-suc-tint); --bit-AiToolResultView-border-color: var(--bit-clr-suc); --bit-AiToolResultView-header-color: var(--bit-clr-suc-fg); --bit-AiToolResultView-body-background: transparent; --bit-AiToolResultView-radius: 1rem;">
+<div style="--bit-AiToolResultView-background: var(--bit-clr-suc-tint); --bit-AiToolResultView-border-color: var(--bit-clr-suc); --bit-AiToolResultView-header-color: var(--bit-clr-suc-fg); --bit-AiToolResultView-body-background: transparent; --bit-AiToolResultView-radius: 1rem; --bit-AiJsonView-key-color: var(--bit-clr-suc-fg);">
     <BitAiToolResultView Part="jsonResult" />
 </div>
 """;

@@ -4,6 +4,11 @@
 @* A custom renderer for one tool, in the AI custom tool UI scenario. Registered against the tool name
    (renderers.RegisterTool<SearchResultCard>("search_docs")), it replaces the default BitAiToolCallView card for that
    tool only, everywhere it appears. *@
+@if (Call is null)
+{
+    return;
+}
+
 <div class="search-card">
     <div class="search-card-head">
         <BitIcon IconName="@BitIconName.Search" Size="BitSize.Small" />
@@ -45,19 +50,19 @@
 
 @code {
     /// <summary>The call being rendered.</summary>
-    [Parameter, EditorRequired]
-    public BitAiToolCallPart Call { get; set; } = default!;
+    [Parameter]
+    public BitAiToolCallPart? Call { get; set; }
 
     // The result rows, when the payload has the shape this card expects. Checked rather than assumed: a custom
     // renderer is handed data a model produced, so the shape it wants is a hope, not a guarantee.
-    private JsonElement? Hits => Call.Result?.Value is { } value
+    private JsonElement? Hits => Call?.Result?.Value is { } value
         && value.ValueKind is JsonValueKind.Object
         && value.TryGetProperty("hits", out var hits)
         && hits.ValueKind is JsonValueKind.Array
             ? hits
             : null;
 
-    private string? Query => Call.DisplayArguments is { } args
+    private string? Query => Call?.DisplayArguments is { } args
         && args.ValueKind is JsonValueKind.Object
         && args.TryGetProperty("query", out var value)
             ? value.GetString()

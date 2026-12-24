@@ -2,6 +2,10 @@
 @typeparam TItem where TItem : class
 
 @{
+    // The item its navbar renders, never a component of its own: written without its navbar or its item there is
+    // nothing to draw, so it renders nothing rather than throw.
+    if (NavBar is null || Item is null) return;
+
     var url = NavBar.GetUrl(Item);
     var text = NavBar.GetText(Item);
     var title = NavBar.GetTitle(Item);
@@ -31,11 +35,24 @@
     // item would be: an item that is a control of its own cannot be nested in another interactive element.
     var replacedTemplate = NavBar.GetReplacedTemplate(Item);
     _replaced = replacedTemplate is not null;
-    if (badgeLabel.HasValue() && (ariaLabel.HasValue() || (hasTemplate is false && text.HasValue())))
+    // A template owns the content of its item, so its name is only composed when it was labeled explicitly; the
+    // default content is the item's own text, which names it either way. An item named through an aria-label carries
+    // the badge in it, set off with a comma rather than put in parentheses: where the text is hidden the badge is the
+    // one text the item shows, and speech input, like the checks of Label in Name (WCAG 2.5.3), passes over what a
+    // name puts in parentheses as an aside. An item that shows its text is named by its content instead, with the
+    // badge read out of a visually hidden copy after the text: an aria-label there would leave the badge and the
+    // text it shows, in the order it shows them, outside its name.
+    string? badgeHint = null;
+    if (badgeLabel.HasValue())
     {
-        // A template owns the content of its item, so its name is only composed when it was labeled
-        // explicitly; the default content is the item's own text, which names it either way.
-        ariaLabel = $"{ariaLabel ?? text} ({badgeLabel})";
+        if (ariaLabel.HasValue())
+        {
+            ariaLabel = $"{ariaLabel}, {badgeLabel}";
+        }
+        else if (hasTemplate is false && text.HasValue())
+        {
+            badgeHint = $" ({badgeLabel})";
+        }
     }
 
     // The rel and the new-tab sentence follow the rule every anchor of the library shares (BitNewTabUtils).
@@ -118,7 +135,15 @@
                        there: a track only shrinks past the content of an item when the item itself clips it.
                        The data-content is what the stylesheet lays an invisible bold copy of the text out of, so
                        the item keeps its width as the selection turns its text bolder. *@
+                    @* A space keeps the text apart from the badge before it: Razor drops the whitespace between the
+                       two, and a reader that runs them together ("12Inbox") collects a text no name contains. A
+                       whitespace-only run inside the item's flex layout draws nothing. *@
+                    @(" ")
                     <span style="@NavBar.Styles?.ItemText" class="bit-nbr-txt @NavBar.Classes?.ItemText" data-content="@text"><span class="bit-nbr-txc">@text</span></span>
+                    @if (badgeHint is not null)
+                    {
+                        <span class="bit-nbr-vhd">@badgeHint</span>
+                    }
                 }
             }
         </_BitNavBarChild>

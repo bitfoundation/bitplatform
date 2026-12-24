@@ -84,6 +84,32 @@ public class BitSwipeTrapParamsTests : BunitTestContext
         Assert.AreEqual(false, setup.Arguments[9]);
     }
 
+    // The start, the moves and the end of a gesture reach .NET only to be forwarded to OnStart, OnMove and OnEnd, so the
+    // script is told to report only the ones a consumer listens to (each move a round trip on the server), and the trap
+    // is set up again when that changes.
+    [TestMethod]
+    public void BitSwipeTrapShouldReportOnlyTheStepsAConsumerListensTo()
+    {
+        Context.JSInterop.SetupVoid("BitBlazorUI.SwipeTrap.setup");
+
+        var component = RenderComponent<BitSwipeTrap>();
+
+        Assert.AreEqual(0 /* none */, Context.JSInterop.Invocations.Last(i => i.Identifier == "BitBlazorUI.SwipeTrap.setup").Arguments[11]);
+
+        component.Render(p => p.Add(x => x.OnMove, (BitSwipeTrapEventArgs _) => { }));
+
+        Assert.AreEqual(2, Context.JSInterop.Invocations.Count(i => i.Identifier == "BitBlazorUI.SwipeTrap.setup"));
+        Assert.AreEqual(2 /* the moves */, Context.JSInterop.Invocations.Last(i => i.Identifier == "BitBlazorUI.SwipeTrap.setup").Arguments[11]);
+
+        component.Render(p =>
+        {
+            p.Add(x => x.OnStart, (BitSwipeTrapEventArgs _) => { });
+            p.Add(x => x.OnEnd, (BitSwipeTrapEventArgs _) => { });
+        });
+
+        Assert.AreEqual(1 | 2 | 4 /* start, moves, end */, Context.JSInterop.Invocations.Last(i => i.Identifier == "BitBlazorUI.SwipeTrap.setup").Arguments[11]);
+    }
+
     [TestMethod]
     public void BitSwipeTrapShouldApplyCascadedBaseParameters()
     {

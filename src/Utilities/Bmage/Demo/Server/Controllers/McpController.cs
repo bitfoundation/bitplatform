@@ -89,7 +89,7 @@ public class McpController : ControllerBase
               `Clone` return buffers you own: `using var`. Buffers you read from a property (`Session.Preview`) are not
               yours. `BmageEditor.LoadImageAsync(buffer)` takes ownership.
             - **AVIF is encoded only by browsers.** Export it with `EncodeWithFallbackAsync([Avif, WebP])`; never on a
-              server, where PNG, JPEG, BMP and WebP encode. WebP, lossy or lossless, encodes everywhere when named; in
+              server, where PNG, JPEG, BMP, GIF, WebP and ICO encode. WebP, lossy or lossless, encodes everywhere when named; in
               WebAssembly a fallback list passes it over where the browser cannot write it, as Bmage's encoder would
               hold the UI thread.
             - **Privacy is the default.** Export metadata is `Remove` unless you ask; `StripSensitive` keeps camera data
@@ -97,7 +97,7 @@ public class McpController : ControllerBase
             - **Cap dimensions first.** `.AutoOrient().MaxSize(...)` before adjustments and filters; group adjustments
               together so the optimiser fuses them into one pass.
             - **AOT the browser project.** `<RunAOTCompilation>true</RunAOTCompilation>`: the interpreter runs the pixel
-              loops 10 to 35 times slower.
+              loops 4 to 12 times slower.
             - **The editor** needs `_content/Bit.Bmage.Blazor/bit-bmage-editor.css` in the page head and a container
               with a height.
             """);
@@ -328,7 +328,7 @@ public class McpController : ControllerBase
     [HttpGet]
     [McpServerTool(Name = nameof(ReviewBmageCode), Title = "Review code that uses Bit.Bmage",
                    ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Reviews Razor, C#, a .csproj or a host page that uses Bit.Bmage and reports the mistakes that compile cleanly and then fail at runtime, leak or produce the wrong file: browser calls in OnInitialized that break prerendering, ImageBuffers never disposed, @inject BmageImageProcessor in a browser app, the wrong registration for the host, the editor's stylesheet missing or mislinked, no RunAOTCompilation, WebP/AVIF with no fallback or on a server, BmageMetadataPolicy.Preserve leaking GPS, orientation lost, unhandled size budgets, the 500 KB IBrowserFile limit. Every finding names the line and the correction. Run it before calling Bmage code done.")]
+    [Description("Reviews Razor, C#, a .csproj or a host page that uses Bit.Bmage and reports the mistakes that compile cleanly and then fail at runtime, leak or produce the wrong file: browser calls in OnInitialized that break prerendering, ImageBuffers never disposed, @inject BmageImageProcessor in a browser app, the wrong registration for the host, the editor's stylesheet missing or mislinked, no RunAOTCompilation, AVIF with no fallback or on a server, BmageMetadataPolicy.Preserve leaking GPS, orientation lost, unhandled size budgets, the 500 KB IBrowserFile limit. Every finding names the line and the correction. Run it before calling Bmage code done.")]
     public BmageReviewDto ReviewBmageCode(
         [Description("The code to review: a component, a Program.cs, a .csproj, App.razor/index.html, or a fragment of any of them. Several files can be pasted together.")] string code)
     {
@@ -368,7 +368,7 @@ public class McpController : ControllerBase
         [Description("The generated input: 'photo' (default - a landscape with sensor grain, compresses like a photograph), 'screenshot' (flat colour, hard edges, text-like runs) or 'graphic' (a logo on a transparent background).")] string source = "photo",
         [Description("Width of the generated input in pixels. Default 2400; at most 4096, and 12 megapixels in all.")] int width = BmagePipelineLab.DefaultWidth,
         [Description("Height of the generated input in pixels. Default 1600.")] int height = BmagePipelineLab.DefaultHeight,
-        [Description("Optional. Formats to encode the output in, comma-separated: jpeg, png, bmp, webp - measured; avif - encoded only by browsers, reported with guidance rather than measured. Default 'jpeg, png'.")] string? formats = null,
+        [Description("Optional. Formats to encode the output in, comma-separated: jpeg, png, bmp, gif, webp - measured; avif - encoded only by browsers, reported with guidance rather than measured. Default 'jpeg, png'.")] string? formats = null,
         [Description("Optional. Qualities for the lossy formats, comma-separated in [0, 1], e.g. '0.6, 0.75, 0.85'. Default '0.7, 0.8, 0.9'.")] string? qualities = null,
         [Description("Optional. A file-size budget in bytes, e.g. 102400: runs BmageImageExportOptions.MaxFileSize's search for jpeg and png and reports the quality and dimensions it settles on, or why it cannot be met.")] long? maxFileSize = null,
         CancellationToken cancellationToken = default)

@@ -1,6 +1,12 @@
 ﻿@namespace Bit.BlazorUI
 @typeparam TItem where TItem : class
 
+@{
+    // The item its menu button renders, never a component of its own: written without its menu button or its item
+    // there is nothing to draw, so it renders nothing rather than throw.
+    if (MenuButton is null || Item is null) return;
+}
+
 @if (MenuButton.Sticky is false || Item != MenuButton.SelectedItem)
 {
     @if (MenuButton.GetIsSeparator(Item))
@@ -47,7 +53,8 @@
         var rel = BitNewTabUtils.AddNoOpener(MenuButton.GetRel(Item), target);
         // A row that opens a submenu is a way further in rather than a state, so neither kind of mark
         // belongs on it.
-        var radioGroup = hasSubmenu ? null : MenuButton.GetRadioGroup(Item);
+        var itemRadioGroup = MenuButton.GetRadioGroup(Item);
+        var radioGroup = hasSubmenu ? null : itemRadioGroup;
         var checkable = hasSubmenu is false && (radioGroup.HasValue() || MenuButton.GetCheckable(Item));
         var isChecked = checkable && MenuButton.GetIsChecked(Item);
         var secondaryText = MenuButton.GetSecondaryText(Item);
@@ -60,11 +67,14 @@
         // is announced as the description it is (aria-describedby) rather than as part of the name. The secondary text
         // stays in the name, read after the label as it is without a description. An item with no text of either kind
         // has nothing to be named after that way, and an empty aria-label would take the name its content gives it.
-        var textName = hasDescription ? string.Join(' ', new[] { MenuButton.GetText(Item), secondaryText }.Where(t => t.HasValue())) : null;
+        var itemText = MenuButton.GetText(Item);
+        var textName = hasDescription is false ? null
+                       : itemText.HasValue() && secondaryText.HasValue() ? $"{itemText} {secondaryText}"
+                       : itemText.HasValue() ? itemText : secondaryText;
         var ariaLabel = MenuButton.GetAriaLabel(Item) ?? (textName.HasValue() ? textName : null);
         // The item pointing at the current page says so (aria-current), and the row of a submenu holding it is drawn
         // as the way to it - which is a look alone: the page it names is the one inside.
-        var isCurrent = hasSubmenu ? MenuButton.HasCurrentChild(Item) : MenuButton.IsCurrent(Item);
+        var isCurrent = MenuButton.IsCurrentRow(Item, hasSubmenu);
         var ariaCurrent = isCurrent && hasSubmenu is false ? "page" : null;
         var currentClass = isCurrent ? $"bit-mnb-cur {MenuButton.Classes?.Current}" : null;
         var currentStyle = isCurrent && MenuButton.Styles?.Current is { Length: > 0 } current ? $";{current}" : null;
@@ -78,25 +88,11 @@
         var role = radioGroup.HasValue() ? "menuitemradio" : checkable ? "menuitemcheckbox" : "menuitem";
         // The pointer is only listened to in a menu that has a submenu somewhere in it: every other menu
         // would be paying for a round trip per row hovered and have nothing to do with it.
-        var pointerAttributes = MenuButton.HasSubmenus
-            ? new Dictionary<string, object>
-                {
-                    ["onmouseenter"] = EventCallback.Factory.Create<MouseEventArgs>(this, HandleOnPointerEnter)
-                }
-            : null;
         // Only the rows that carry a submenu listen for the key that walks into it; the rest are served by
         // the one handler on the menu around them.
-        if (hasSubmenu && pointerAttributes is not null)
-        {
-            pointerAttributes["onkeydown"] = EventCallback.Factory.Create<KeyboardEventArgs>(this, HandleOnItemKeyDown);
-        }
+        var pointerAttributes = MenuButton.HasSubmenus ? GetPointerAttributes(hasSubmenu) : null;
 
-        var submenuHoverAttributes = hasSubmenu && MenuButton.HoverDriven
-            ? new Dictionary<string, object>
-                {
-                    ["onmouseleave"] = EventCallback.Factory.Create<MouseEventArgs>(this, HandleOnSubmenuPointerLeave)
-                }
-            : null;
+        var submenuHoverAttributes = hasSubmenu && MenuButton.HoverDriven ? SubmenuHoverAttributes : null;
 
         RenderFragment content =
             @<text>
@@ -104,7 +100,7 @@
                 {
                     <i aria-hidden="true"
                        style="@MenuButton.Styles?.ItemCheckIcon"
-                       class="bit-mnb-ick @MenuButton.GetCheckIconCss(Item) @MenuButton.Classes?.ItemCheckIcon" />
+                       class="bit-mnb-ick @MenuButton.GetCheckIconCss(itemRadioGroup) @MenuButton.Classes?.ItemCheckIcon" />
                 }
 
                 @if (template is not null)
@@ -128,7 +124,7 @@
                            takes otherwise, so the secondary text and the chevron stay where they are. *@
                         <span class="bit-mnb-ilb">
                             <span style="@MenuButton.Styles?.ItemText" class="bit-mnb-btx @MenuButton.Classes?.ItemText">
-                                @MenuButton.GetText(Item)
+                                @itemText
                             </span>
                             <span id="@descriptionId"
                                   style="@MenuButton.Styles?.ItemDescription"
@@ -140,7 +136,7 @@
                     else
                     {
                         <span style="@MenuButton.Styles?.ItemText" class="bit-mnb-btx @MenuButton.Classes?.ItemText">
-                            @MenuButton.GetText(Item)
+                            @itemText
                         </span>
                     }
                     @if (secondaryText.HasValue())
@@ -177,7 +173,7 @@
                    aria-label="@hint.AriaLabel"
                    aria-describedby="@descriptionId"
                    aria-current="@ariaCurrent"
-                   aria-checked="@(checkable ? isChecked.ToString().ToLower() : null)"
+                   aria-checked="@(checkable ? (isChecked ? "true" : "false") : null)"
                    style="@($"{MenuButton.GetStyle(Item)};{MenuButton.Styles?.ItemButton}{currentStyle}")"
                    class="bit-mnb-itm @(isChecked ? "bit-mnb-chk" : null) @currentClass @MenuButton.GetClass(Item) @MenuButton.Classes?.ItemButton">
                     @content
@@ -210,10 +206,10 @@
                         aria-label="@ariaLabel"
                         aria-describedby="@descriptionId"
                         aria-current="@ariaCurrent"
-                        aria-checked="@(checkable ? isChecked.ToString().ToLower() : null)"
+                        aria-checked="@(checkable ? (isChecked ? "true" : "false") : null)"
                         aria-haspopup="@(hasSubmenu ? "menu" : null)"
                         aria-controls="@(hasSubmenu && _isSubmenuOpen ? _submenuMenuId : null)"
-                        aria-expanded="@(hasSubmenu ? _isSubmenuOpen.ToString().ToLower() : null)"
+                        aria-expanded="@(hasSubmenu ? (_isSubmenuOpen ? "true" : "false") : null)"
                         style="@($"{MenuButton.GetStyle(Item)};{MenuButton.Styles?.ItemButton}{currentStyle}")"
                         class="bit-mnb-itm @(isChecked ? "bit-mnb-chk" : null) @(_isSubmenuOpen ? "bit-mnb-osb" : null) @currentClass @MenuButton.GetClass(Item) @MenuButton.Classes?.ItemButton">
                     @content

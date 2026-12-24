@@ -38,6 +38,13 @@ public partial class BitAiAgentStepView : BitAiComponentBase
 
 
 
+    // Whether the scrolling box this view draws has been reported to the page's watch (BitAiScrollStops).
+    private BitAiScrollBoxReport _scrollBox;
+
+    [Inject] private IJSRuntime _js { get; set; } = default!;
+
+
+
     /// <summary>
     /// Gets or sets the cascading parameters for the agent step view component.
     /// </summary>
@@ -67,8 +74,8 @@ public partial class BitAiAgentStepView : BitAiComponentBase
     /// <summary>
     /// The step to render.
     /// </summary>
-    [Parameter, EditorRequired]
-    public BitAiAgentStep Step { get; set; } = default!;
+    [Parameter]
+    public BitAiAgentStep? Step { get; set; }
 
     /// <summary>
     /// Custom CSS styles for different parts of the agent step view.
@@ -104,6 +111,14 @@ public partial class BitAiAgentStepView : BitAiComponentBase
         parts.Add(Styles?.Root);
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        await base.OnAfterRenderAsync(firstRender);
+
+        // The detail of the error, once shown, is a box it scrolls in (data-bit-ai-scroll), which takes a tab stop while it has something to scroll.
+        if (_showErrorDetail) await _scrollBox.ReportAsync(_js);
+    }
+
     protected override void OnParametersSet()
     {
         CascadingParameters?.UpdateParameters(this);
@@ -112,7 +127,7 @@ public partial class BitAiAgentStepView : BitAiComponentBase
         {
             if (_subscribed is not null) _subscribed.Changed -= OnStepChanged;
             _subscribed = Step;
-            _subscribed.Changed += OnStepChanged;
+            if (_subscribed is not null) _subscribed.Changed += OnStepChanged;
             _showErrorDetail = false;
         }
 

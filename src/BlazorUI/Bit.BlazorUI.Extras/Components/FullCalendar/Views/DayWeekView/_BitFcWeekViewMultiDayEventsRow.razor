@@ -1,5 +1,11 @@
 ﻿@namespace Bit.BlazorUI
 
+@* Without the calendar's state there is no week to lay the events across (the calendar always cascades it). *@
+@if (State is null)
+{
+    return;
+}
+
 @if (_rowCount > 0)
 {
     var seen = new HashSet<BitFullCalendarEvent>();

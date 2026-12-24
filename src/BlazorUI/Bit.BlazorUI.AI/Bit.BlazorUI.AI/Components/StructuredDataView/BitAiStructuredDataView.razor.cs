@@ -19,6 +19,13 @@ public partial class BitAiStructuredDataView : BitAiComponentBase
     // The message a registered renderer is handed while the view is given none, made once so the renderer sees the same
     // one on every render rather than a new id each time.
     private BitAiMessage? _fallbackMessage;
+    // What the value was read as, once per element rather than on every render: whether an array is a table, and the
+    // entries of an object with their labels. The value is a new element on every frame of a stream, so an entry is kept
+    // from the element before while its name is the one at its place, and its label is not worked out again.
+    private BitAiBuiltFrom _readFrom;
+    private bool _tabular;
+    private List<Entry> _entries = [];
+    private List<Entry> _nextEntries = [];
 
 
 
@@ -51,7 +58,7 @@ public partial class BitAiStructuredDataView : BitAiComponentBase
     /// <summary>
     /// The structured part to render.
     /// </summary>
-    [Parameter, EditorRequired] public BitAiStructuredDataPart Part { get; set; } = default!;
+    [Parameter] public BitAiStructuredDataPart? Part { get; set; }
 
     /// <summary>
     /// Custom CSS styles for different parts of the structured data view.
@@ -80,8 +87,10 @@ public partial class BitAiStructuredDataView : BitAiComponentBase
     {
         CascadingParameters?.UpdateParameters(this);
 
-        _custom = Renderers.FindStructured(Part.SchemaName)
-                          ?.Invoke(new BitAiStructuredDataContext(Part, Message ?? (_fallbackMessage ??= new(BitAiRole.Assistant))));
+        _custom = Part is null
+            ? null
+            : Renderers.FindStructured(Part.SchemaName)
+                       ?.Invoke(new BitAiStructuredDataContext(Part, Message ?? (_fallbackMessage ??= new(BitAiRole.Assistant))));
 
         base.OnParametersSet();
     }
@@ -119,6 +128,43 @@ public partial class BitAiStructuredDataView : BitAiComponentBase
         return builder.ToString();
     }
 
+    // Reads the value the view is about to draw, unless it is the element read last.
+    private void Read(JsonElement value)
+    {
+        if (_readFrom.Matches(value)) return;
+
+        _readFrom.Remember(value);
+        _tabular = value.ValueKind is JsonValueKind.Array && IsTabular(value);
+
+        var previous = _entries;
+        var entries = _nextEntries;
+        entries.Clear();
+
+        if (value.ValueKind is JsonValueKind.Object)
+        {
+            foreach (var property in value.EnumerateObject())
+            {
+                var index = entries.Count;
+
+                // NameEquals compares the UTF-8 of the name in place, so a kept entry costs no string.
+                if (index < previous.Count && property.NameEquals(previous[index].Name))
+                {
+                    var kept = previous[index];
+                    kept.Value = property.Value;
+                    entries.Add(kept);
+                }
+                else
+                {
+                    var name = property.Name;
+                    entries.Add(new Entry(this, name, Humanize(name), property.Value));
+                }
+            }
+        }
+
+        _nextEntries = previous;
+        _entries = entries;
+    }
+
     private static bool IsTabular(JsonElement value)
     {
         if (value.GetArrayLength() == 0) return false;
@@ -129,5 +175,20 @@ public partial class BitAiStructuredDataView : BitAiComponentBase
         }
 
         return true;
+    }
+
+
+
+    // An entry of the key and value list: the property's name, its label, its value in the element read last, and the
+    // content drawing that value, made once and reading the value as it is drawn.
+    private sealed class Entry(BitAiStructuredDataView view, string name, string label, JsonElement value)
+    {
+        public string Name { get; } = name;
+
+        public string Label { get; } = label;
+
+        public JsonElement Value { get; set; } = value;
+
+        public RenderFragment Content => field ??= view.RenderScalar(this);
     }
 }

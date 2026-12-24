@@ -3,7 +3,7 @@
 
 @if (Dismissed is false)
 {
-    <div @ref="RootElement" @attributes="HtmlAttributes"
+    <div @ref="RootElement" @attributes="SplattedHtmlAttributes"
          id="@_RootId"
          style="@StyleBuilder.Value"
          class="@ClassBuilder.Value"
@@ -26,7 +26,7 @@
                         }
                         else
                         {
-                            <i style="@Styles?.Icon" class="bit-msg-ico @GetIcon()?.GetCssClasses() @Classes?.Icon" />
+                            <i style="@Styles?.Icon" class="bit-msg-ico @GetIconCss() @Classes?.Icon" />
                         }
                     </div>
                 }

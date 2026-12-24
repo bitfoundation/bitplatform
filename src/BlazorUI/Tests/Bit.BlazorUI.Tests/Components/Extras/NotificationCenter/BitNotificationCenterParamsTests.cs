@@ -86,6 +86,7 @@ public class BitNotificationCenterParamsTests : BunitTestContext
         });
 
         Assert.IsTrue(component.Find(".bit-ntc").ClassList.Contains("cascaded-root"));
+        component.Find(".bit-drm-btn").Click();
         Assert.AreEqual("Inbox", component.Find(".bit-ntc-htx").TextContent.Trim());
         Assert.AreEqual("All caught up", component.Find(".bit-ntc-emp").TextContent.Trim());
         Assert.IsNotNull(component.Find(".bit-ntc-icn.bit-icon--Mail"));
@@ -99,6 +100,8 @@ public class BitNotificationCenterParamsTests : BunitTestContext
             EmptyTemplate = builder => builder.AddMarkupContent(0, "<i class=\"cascaded-empty\">Leer</i>"),
         });
 
+        component.Find(".bit-drm-btn").Click();
+
         Assert.AreEqual("Leer", component.Find(".bit-ntc-emp > .cascaded-empty").TextContent);
     }
     [TestMethod]
@@ -108,6 +111,8 @@ public class BitNotificationCenterParamsTests : BunitTestContext
         {
             builder.AddComponentParameter(1, nameof(BitNotificationCenter.HeaderText), "Mine");
         });
+
+        component.Find(".bit-drm-btn").Click();
 
         Assert.AreEqual("Mine", component.Find(".bit-ntc-htx").TextContent.Trim());
         Assert.AreEqual(5, Services.GetRequiredService<BitSnackBarService>().HistoryLimit, "the cascaded limit is taken where the center sets none");

@@ -41,6 +41,7 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
     private ElementReference _inputTimeHourRef = default!;
     private TimeZoneInfo _timeZone = TimeZoneInfo.Local;
     private CultureInfo _culture = CultureInfo.CurrentUICulture;
+    private readonly BitDayCells _dayCells = new();
     private readonly BitSpinPress _spinPress = new();
 
     // One grid, one title and one (year, month) pair per rendered month: a calendar showing a quarter at a
@@ -1882,83 +1883,67 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
             || (minDate.HasValue && year < _culture.DateTimeFormat.Calendar.GetYear(GetDateTime(minDate.Value)));
     }
 
-    private (string style, string klass) GetDayButtonCss(DateTime date, int monthIndex)
+    private (string? style, string? klass) GetDayButtonCss(DateTime date, DateTime today, bool isSelected, bool isInMonth)
     {
-        StringBuilder klass = new StringBuilder();
-        StringBuilder style = new StringBuilder();
+        // Most days have neither, so nothing is put together for them.
+        string? klass = null;
+        string? style = null;
 
-        if (CurrentValue.HasValue && date == GetDateTime(CurrentValue.Value).Date)
+        if (isSelected)
         {
-            klass.Append(" bit-cal-dbs");
+            klass += " bit-cal-dbs";
 
             if (Classes?.SelectedDayButton is not null)
             {
-                klass.Append(' ').Append(Classes?.SelectedDayButton);
+                klass = $"{klass} {Classes?.SelectedDayButton}";
             }
 
-            AppendStyle(style, Styles?.SelectedDayButton);
+            style = JoinStyles(style, Styles?.SelectedDayButton);
         }
-
-        var isInMonth = IsInMonth(date, monthIndex);
 
         //Isn't in the month of this pane
         if (isInMonth is false)
         {
-            klass.Append(" bit-cal-dbo");
+            klass += " bit-cal-dbo";
         }
 
         //Is highlighted
         if (_highlightedDates.Contains(date.Date))
         {
-            klass.Append(" bit-cal-dhl");
+            klass += " bit-cal-dhl";
 
             if (Classes?.HighlightedDayButton is not null)
             {
-                klass.Append(' ').Append(Classes?.HighlightedDayButton);
+                klass = $"{klass} {Classes?.HighlightedDayButton}";
             }
 
-            AppendStyle(style, Styles?.HighlightedDayButton);
+            style = JoinStyles(style, Styles?.HighlightedDayButton);
         }
 
         //Is today
-        if (HighlightToday && isInMonth && date == GetToday().Date)
+        if (HighlightToday && isInMonth && date == today.Date)
         {
-            klass.Append(" bit-cal-dtd");
+            klass += " bit-cal-dtd";
 
             if (Classes?.TodayDayButton is not null)
             {
-                klass.Append(' ').Append(Classes?.TodayDayButton);
+                klass = $"{klass} {Classes?.TodayDayButton}";
             }
 
-            AppendStyle(style, Styles?.TodayDayButton);
+            style = JoinStyles(style, Styles?.TodayDayButton);
         }
 
         var customClass = GetDayClass?.Invoke(GetDateTimeOfDayCell(date));
         if (customClass.HasValue())
         {
-            klass.Append(' ').Append(customClass);
+            klass = $"{klass} {customClass}";
         }
 
         // The style of every day comes last so it wins over the state specific ones, and it goes through the
         // same appender so it is separated from them by a semicolon.
-        AppendStyle(style, Styles?.DayButton);
+        style = JoinStyles(style, Styles?.DayButton);
 
-        return (style.ToString(), klass.ToString());
-    }
-
-    // The styles of a day come from more than one state at a time (a selected day that is also today), so each
-    // one is closed with a semicolon before the next is appended - without it the last declaration of one and
-    // the first of the next would run together into a single invalid one.
-    private static void AppendStyle(StringBuilder builder, string? style)
-    {
-        if (style.HasNoValue()) return;
-
-        if (builder.Length > 0 && builder[^1] != ';')
-        {
-            builder.Append(';');
-        }
-
-        builder.Append(style);
+        return (style, klass);
     }
 
     private string GetMonthCellCssClass(int monthIndex, int todayYear, int todayMonth)
@@ -2065,7 +2050,7 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
 
     private string GetDayButtonId(DateTime date)
     {
-        return FormattableString.Invariant($"{_Id}-day-{date.Year:D4}-{date.Month:D2}-{date.Day:D2}");
+        return _dayCells.GetTexts(date, _Id, _culture).Id;
     }
 
     private string GetMonthButtonId(int month)
@@ -2633,7 +2618,7 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
     // button, so the events cannot simply be added to the markup inside it.
     private string GetDayAriaLabel(DateTime date, IReadOnlyList<BitCalendarEvent> events)
     {
-        var label = date.ToString(_culture.DateTimeFormat.LongDatePattern, _culture);
+        var label = _dayCells.GetTexts(date, _Id, _culture).Name;
 
         if (events.Count == 0) return label;
 
@@ -2648,7 +2633,7 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
 
     private DateTime GetDateTime(DateTimeOffset dateTimeOffset)
     {
-        return TimeZoneInfo.ConvertTimeFromUtc(dateTimeOffset.UtcDateTime, _timeZone);
+        return _dayCells.ToZone(dateTimeOffset, _timeZone);
     }
 
     private void HandleOnAmClick()
@@ -2749,8 +2734,12 @@ public partial class BitCalendar : BitInputBase<DateTimeOffset?>
         }
     }
 
+    // The press is over and nothing on screen says so, so the event renders nothing: every pass of the pointer over a
+    // spin button ends here.
     private void HandleOnPointerUpOrOut()
     {
+        SkipEventRender();
+
         _spinPress.Release();
     }
 

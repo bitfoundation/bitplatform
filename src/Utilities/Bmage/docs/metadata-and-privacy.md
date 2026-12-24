@@ -28,9 +28,11 @@ yourself, or use `Remove`, if a description may identify someone.
 `StripSensitive` drops XMP entirely. XMP can carry location and device identifiers of its own, and there is no reliable
 way to filter it field by field, so it is safer to drop it than to pass through something unexamined.
 
-All three policies reset the stored orientation to normal and update the recorded pixel dimensions, because the exported
-pixels are already upright and already the new size. Leaving a rotation flag on an image whose pixels have been rotated
-is how images end up sideways twice.
+Decoding turns the pixels upright and resets the stored orientation to normal with them, so no policy writes a rotation
+flag for pixels that have already been rotated, which is how images end up sideways twice. Under `StripSensitive` and
+`Preserve` the recorded pixel dimensions are updated to the exported size. With `BmageDecodeOptions.AutoOrient` off the pixels
+stay as the camera stored them, and those two policies carry the orientation tag through to describe them; `Remove` drops
+it with the rest, so turn the image upright with `.AutoOrient()` before exporting.
 
 ## Reading what is there
 

@@ -1,4 +1,6 @@
-﻿namespace Bit.BlazorUI;
+﻿using System.Buffers;
+
+namespace Bit.BlazorUI;
 
 /// <summary>
 /// BitAiCodeBlockView shows a block of code with a header naming its language or file, a copy button, and syntax
@@ -7,7 +9,8 @@
 /// <remarks>
 /// Highlighting is deferred while the block is still streaming. Re-tokenising a growing block on every delta is wasted
 /// work, and colors that shift as the lexer changes its mind about an unterminated string are worse than no colors at
-/// all; the block is highlighted once, the moment <see cref="Streaming"/> turns false.
+/// all; the block is highlighted once, the moment <see cref="Streaming"/> turns false - a long one on an interactive page
+/// over the frames that follow, a slice of its lines a frame from the top, so its highlighting is never one long task.
 /// <br />
 /// The colors of the tokens are read from the theme - each one a role color tuned to be read on the page, so they
 /// follow the preset and the color scheme - and every one of them can be restyled through its public
@@ -25,6 +28,29 @@ public partial class BitAiCodeBlockView : BitAiComponentBase
     // The code with every line ending a "\n" (see NormalizeLineEndings), and the Code it was made from.
     private string _code = string.Empty;
     private string? _codeFor;
+    // The whole lines of the code being streamed, kept from one render to the next, the code they were split from and
+    // their length (see BuildStreamedLines).
+    private readonly List<string> _streamedLines = [];
+    private string? _streamedFrom;
+    private int _streamedLength;
+    // The line endings other than LF that ReplaceLineEndings replaces: CR, FF, NEL, LS and PS (see NormalizeLineEndings).
+    private static readonly SearchValues<char> OtherLineEndings = SearchValues.Create([(char)0x0D, (char)0x0C, (char)0x85, (char)0x2028, (char)0x2029]);
+    // What the block was last drawn from (see ShouldRender), noted as each render starts.
+    private RenderInputs _renderedFrom;
+
+    // A long block that streamed into an interactive page is highlighted a slice at a time once it closes (see
+    // HighlightLater): its lines, each drawn by a host of its own, how many of them carry their tokens so far, the token
+    // the next one starts from, whether the code has been tokenized yet, and whether a render has been asked for to take
+    // the next step. A version of everything the lines read but their own content moves with every render that is not
+    // such a step, so a change of the classes, the styles or the options reaches every line.
+    private List<CodeLine>? _lines;
+    private int _linesHighlighted;
+    private int _nextToken;
+    private bool _linesTokenized;
+    private bool _highlightStepDue;
+    private object? _lineContext;
+    private BitAiMarkdownBlockDrawing? _drawLine;
+    private bool _streamed;
 
 
 
@@ -33,6 +59,13 @@ public partial class BitAiCodeBlockView : BitAiComponentBase
         // Held in a field rather than created per render, so the diff keeps being handed the same delegate.
         _renderCode = BuildCode;
     }
+
+
+
+    // Whether the scrolling box this view draws has been reported to the page's watch (BitAiScrollStops).
+    private BitAiScrollBoxReport _scrollBox;
+
+    [Inject] private IJSRuntime _js { get; set; } = default!;
 
 
 
@@ -108,6 +141,21 @@ public partial class BitAiCodeBlockView : BitAiComponentBase
         parts.Add(Styles?.Root);
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        await base.OnAfterRenderAsync(firstRender);
+
+        // The body is a box the code scrolls in (data-bit-ai-scroll), which takes a tab stop while it has something to scroll.
+        await _scrollBox.ReportAsync(_js);
+
+        // The next step of the highlighting of a block that has just closed, a frame later (see HighlightLater).
+        if (_lines is not null && _linesHighlighted < _lines.Count && _highlightStepDue is false)
+        {
+            _highlightStepDue = true;
+            RequestRender();
+        }
+    }
+
     protected override void OnParametersSet()
     {
         CascadingParameters?.UpdateParameters(this);
@@ -117,6 +165,37 @@ public partial class BitAiCodeBlockView : BitAiComponentBase
 
         base.OnParametersSet();
     }
+
+    // A block of a finished answer keeps its code, but every render of the Markdown view that hosts it - each frame of the
+    // answer it is part of while that streams - hands it a parameter pass (the options and the class parts are
+    // references), which drew every line and token of it again. It is drawn again only when something it draws from
+    // changed: the code, the file name, the language, the header, whether it streams, the class and style parts, a
+    // params cascade, or a parameter, attribute or option of the base.
+    // A step of the highlighting of a block that has just closed is drawn too.
+    protected override bool ShouldRender() => base.ShouldRender() && (_highlightStepDue || CurrentInputs() != _renderedFrom || DrawnBaseChanged());
+
+    private RenderInputs CurrentInputs() => new(Code, FileName, Language, ShowHeader, Streaming, Classes, Styles, CascadingParameters);
+
+    // Called as each render starts, the first included, which ShouldRender is not asked about.
+    private void NoteRenderInputs()
+    {
+        var inputs = CurrentInputs();
+        if (inputs != _renderedFrom || DrawnBaseChanged()) _lineContext = new();
+
+        _renderedFrom = inputs;
+        NoteDrawnBase();
+
+        if (_highlightStepDue)
+        {
+            _highlightStepDue = false;
+            HighlightNextStep();
+        }
+    }
+
+    // The class and style parts and the cascade are compared as references; the parameters of the base and the options
+    // are BitAiComponentBase's (DrawnBaseChanged).
+    private readonly record struct RenderInputs(string? Code, string? FileName, string? Language, bool ShowHeader, bool Streaming,
+                                                object? Classes, object? Styles, object? CascadingParameters);
 
 
 
@@ -128,7 +207,11 @@ public partial class BitAiCodeBlockView : BitAiComponentBase
         if (ReferenceEquals(_codeFor, Code)) return;
 
         _codeFor = Code;
-        _code = (Code ?? string.Empty).ReplaceLineEndings("\n");
+
+        // Code that has no line ending but "\n" - nearly all of it - is taken as it is, rather than copied whole on every
+        // frame it streams. The others are every line ending ReplaceLineEndings replaces.
+        var code = Code ?? string.Empty;
+        _code = code.AsSpan().IndexOfAny(OtherLineEndings) < 0 ? code : code.ReplaceLineEndings("\n");
     }
 
     private void Tokenize()
@@ -137,25 +220,135 @@ public partial class BitAiCodeBlockView : BitAiComponentBase
         {
             _tokens = [];
             _tokenizedFor = null;
+            _lines = null;
+            _streamed = true;
             return;
         }
 
         if (ReferenceEquals(_tokenizedFor, _code) && _tokenizedLanguage == Language) return;
 
-        _tokens = BitAiSyntaxHighlighter.Highlight(_code, Language);
         _tokenizedFor = _code;
         _tokenizedLanguage = Language;
+
+        if (HighlightLater())
+        {
+            _tokens = [];
+            return;
+        }
+
+        _lines = null;
+        _streamed = false;
+        _tokens = BitAiSyntaxHighlighter.Highlight(_code, Language);
     }
+
+    // A long block highlighted at once as it closes was the longest task of a streamed answer: the 300 lines of the
+    // performance scenario (13.7 KB) took 34-45 ms to tokenize and some 320 ms more to draw their 3,300 token spans in
+    // a browser running .NET, in one task, as the last of the answer arrived. So a block longer than a few lines that
+    // streamed into an interactive page - prerendered, it has no frames to come - is drawn as it streamed, a line at a
+    // time, each line behind a host of its own (see BitAiMarkdownBlockHost) that draws it once, and highlighted over
+    // the next frames: the code tokenized in one, then a slice of lines in each, about SliceTokens tokens' worth, from
+    // the top. Each step is a render of its own on the frame clock (RequestRender), and only the lines it highlights
+    // are drawn again. A short block, or one handed in whole, is highlighted at once.
+    private bool HighlightLater()
+    {
+        if ((_streamed || _lines is not null) is false) return false;
+        if (_code.Length <= HighlightAtOnceLength || BitAiLanguageRegistry.Find(Language) is null || IsStaticRender(_js)) return false;
+
+        _lines = [];
+        var start = 0;
+        while (start < _code.Length)
+        {
+            var newline = _code.IndexOf('\n', start);
+            var end = newline < 0 ? _code.Length : newline + 1;
+            _lines.Add(new CodeLine(_code[start..end], start, end, FirstToken: -1));
+            start = end;
+        }
+
+        _linesHighlighted = 0;
+        _nextToken = 0;
+        _linesTokenized = false;
+        _streamed = false;
+        return true;
+    }
+
+    // One step of the highlighting of a block that has just closed: the tokens of the whole code, then a slice of lines.
+    private void HighlightNextStep()
+    {
+        if (_lines is null || _linesHighlighted >= _lines.Count) return;
+
+        if (_linesTokenized is false)
+        {
+            _tokens = BitAiSyntaxHighlighter.Highlight(_code, Language);
+            _linesTokenized = true;
+            return;
+        }
+
+        var budget = SliceTokens;
+        while (_linesHighlighted < _lines.Count && budget > 0)
+        {
+            var line = _lines[_linesHighlighted];
+
+            // The first token ending inside the line or after it: one that began on an earlier line and runs on into
+            // this one (a comment, a string) is drawn from where the line starts.
+            while (_nextToken < _tokens.Count && _tokens[_nextToken].Start + _tokens[_nextToken].Length <= line.Start) _nextToken++;
+
+            var first = _nextToken;
+            while (_nextToken < _tokens.Count && _tokens[_nextToken].Start + _tokens[_nextToken].Length <= line.End)
+            {
+                _nextToken++;
+                budget--;
+            }
+
+            _lines[_linesHighlighted++] = line with { FirstToken = first };
+            budget--;
+        }
+    }
+
+    // The code a block holds that is still highlighted at once as it closes: a few lines' worth.
+    private const int HighlightAtOnceLength = 1_500;
+
+    // About the tokens a step of the highlighting draws: some 30 ms in a browser running .NET.
+    private const int SliceTokens = 300;
+
+    // A line of a block highlighted a slice at a time (with its line ending), where it lies in the code, and the first
+    // token of it once it is highlighted (-1 until then). A line highlighted is another instance, which its host draws.
+    private sealed record CodeLine(string Text, int Start, int End, int FirstToken);
 
     private void BuildCode(RenderTreeBuilder builder)
     {
         var code = _code;
         var tokenIndex = 0;
 
+        if (_lines is { } lines)
+        {
+            ForgetStreamedLines();
+
+            builder.OpenRegion(8);
+            for (var i = 0; i < lines.Count; i++)
+            {
+                var line = lines[i];
+
+                builder.OpenComponent<BitAiMarkdownBlockHost>(9);
+                builder.AddComponentParameter(10, nameof(BitAiMarkdownBlockHost.Block), line);
+                builder.AddComponentParameter(11, nameof(BitAiMarkdownBlockHost.Context), _lineContext);
+                builder.AddComponentParameter(12, nameof(BitAiMarkdownBlockHost.Draw), _drawLine ??= BuildLine);
+                builder.CloseComponent();
+            }
+            builder.CloseRegion();
+            return;
+        }
+
         if (Options.ShowLineNumbers is false)
         {
             if (_tokens.Count == 0)
             {
+                if (Streaming)
+                {
+                    BuildStreamedLines(builder, code);
+                    return;
+                }
+
+                ForgetStreamedLines();
                 builder.AddContent(0, code);
                 return;
             }
@@ -189,6 +382,77 @@ public partial class BitAiCodeBlockView : BitAiComponentBase
             start = end;
         }
         while (start < code.Length);
+    }
+
+    // While the block streams, its code grows at its end on every frame, and drawn as one text node it would be sent
+    // whole each time (to the browser, under Server: what a long block costs grew with its length on every frame). So
+    // it is drawn a line at a time, and the diff finds every line before the last as it was and sends only the line
+    // being written and the new ones. The lines are kept from one render to the next, so a render splits only the code
+    // that arrived since.
+    private void BuildStreamedLines(RenderTreeBuilder builder, string code)
+    {
+        if (_streamedFrom is null || code.Length < _streamedLength || string.CompareOrdinal(code, 0, _streamedFrom, 0, _streamedLength) != 0)
+        {
+            ForgetStreamedLines();
+        }
+
+        while (code.IndexOf('\n', _streamedLength) is var newline and >= 0)
+        {
+            _streamedLines.Add(code[_streamedLength..(newline + 1)]);
+            _streamedLength = newline + 1;
+        }
+
+        _streamedFrom = code;
+
+        builder.OpenRegion(6);
+        foreach (var line in _streamedLines)
+        {
+            builder.AddContent(7, line);
+        }
+        if (_streamedLength < code.Length)
+        {
+            builder.AddContent(7, code[_streamedLength..]);
+        }
+        builder.CloseRegion();
+    }
+
+    // A line of a block highlighted a slice at a time, drawn by its host as BuildCode draws it: in a span of its own with
+    // the line numbers on, its text alone or its tokens.
+    private void BuildLine(RenderTreeBuilder builder, object block, object? owner, BitAiMarkdownNode? caret, int tasksBefore)
+    {
+        var line = (CodeLine)block;
+        var numbered = Options.ShowLineNumbers;
+        if (numbered)
+        {
+            var customLineClass = Classes?.Line;
+            builder.OpenElement(0, "span");
+            builder.AddAttribute(1, "style", Styles?.Line);
+            builder.AddAttribute(2, "class", customLineClass.HasValue() ? $"bit-aicbv-lin {customLineClass}" : "bit-aicbv-lin");
+        }
+
+        if (line.FirstToken < 0)
+        {
+            builder.AddContent(3, line.Text);
+        }
+        else
+        {
+            var tokenIndex = line.FirstToken;
+            builder.OpenRegion(4);
+            BuildRange(builder, _code, line.Start, line.End, ref tokenIndex);
+            builder.CloseRegion();
+        }
+
+        if (numbered)
+        {
+            builder.CloseElement();
+        }
+    }
+
+    private void ForgetStreamedLines()
+    {
+        _streamedLines.Clear();
+        _streamedFrom = null;
+        _streamedLength = 0;
     }
 
     // Writes code[start..end) as plain text and token spans, moving tokenIndex past the tokens that end inside it. A

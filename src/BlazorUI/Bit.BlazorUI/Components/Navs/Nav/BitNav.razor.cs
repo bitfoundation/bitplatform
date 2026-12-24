@@ -26,11 +26,18 @@ public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMembe
     private TItem? _unreportedSelection;
     private bool _expandSelectedPending;
     private bool _optionsOrderDirty;
+    // What the items draw of the nav itself, as of the last parameter pass that changed it, and the version each change
+    // takes (see _BitNavChild.ShouldRender), with the selection the options were last rendered for.
+    private ItemsRenderInputs _itemsRenderInputs;
+    private int _itemsRenderVersion;
+    private TItem? _refreshedSelection;
     private TItem? _focusedItem;
     private TItem? _pendingFocusItem;
     private readonly BitTypeahead _typeahead = new();
     internal Dictionary<TItem, bool> _itemExpandStates = [];
     private readonly HashSet<TItem> _initializedItems = [];
+    // The tree as SyncItems last read it, every item ahead of its children, for telling one that is unchanged.
+    private readonly List<TItem> _syncedTree = [];
     // What each item answers to across a rebuild of the tree: its key, or failing one its place in the tree,
     // the same way the rendered items are keyed.
     private readonly Dictionary<TItem, string> _itemIdentities = [];
@@ -221,7 +228,7 @@ public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMembe
             changed = true;
         }
 
-        foreach (var option in Flatten(_items).OfType<BitNavOption>().ToList())
+        foreach (var option in Flatten(_items).OfType<BitNavOption>())
         {
             var children = OrderByMarkup(option.ChildItems, positions);
             if (children.SequenceEqual(option.ChildItems)) continue;
@@ -263,6 +270,20 @@ public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMembe
         _itemElements.Remove(item);
 
         StateHasChanged();
+    }
+
+    // The first option pointing at the current URL is the selected one, so only the selected one going hands the selection
+    // on - unless the whole nav is going, which leaves nobody to hand it to.
+    internal void OnOptionDisposed(BitNavOption option)
+    {
+        if (IsDisposing) return;
+
+        InvalidateSelectedAncestors();
+
+        if (IsSelected(option as TItem))
+        {
+            SetSelectedItemByCurrentUrl();
+        }
     }
 
     internal void RegisterItemElement(TItem item, ElementReference element)
@@ -320,7 +341,7 @@ public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMembe
             }
         }
 
-        return _selectedAncestors.Any(ancestor => AreEqual(ancestor, item));
+        return _selectedAncestors.Contains(item);
     }
 
     // Drops the ancestors of the selected item found so far, for a tree that may have changed shape: the nav
@@ -441,8 +462,12 @@ public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMembe
         ExpandSelectedPath();
 
         // Options render their items themselves and Blazor skips re-rendering them when only the
-        // nav's own parameters (Styles, IconOnly, ItemTemplate, ...) change, so push a re-render to each one.
-        RefreshOptions();
+        // nav's own parameters (Styles, IconOnly, ItemTemplate, ...) change, so a re-render is pushed to each one when
+        // something they draw of the nav has changed. A template may read anything of the page, so it always has.
+        if (UpdateItemsRenderVersion() || HasItemTemplates || AreEqual(_refreshedSelection, SelectedItem) is false)
+        {
+            RefreshOptions();
+        }
 
         // A pure reorder of the options registers and unregisters nothing, so the read-back is flagged to run
         // after this render to detect it. It only mutates the lists when the order actually changed, so a set
@@ -578,9 +603,52 @@ public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMembe
         StateHasChanged();
     }
 
-    internal string GetItemKey(TItem item, string defaultKey)
+    // Told apart from the items around it only: by the key it was given, or its place among them, which is no string and
+    // so never the key of another.
+    internal object GetRenderKey(TItem item, int index) => GetKey(item) ?? (object)index;
+
+    internal int ItemsRenderVersion => _itemsRenderVersion;
+
+    // Whether the nav hands its items a template, which may read anything of the page and is a delegate that equals the
+    // one before whenever its method and target do, whatever it reads.
+    internal bool HasItemTemplates => ItemTemplate is not null || HeaderTemplate is not null || ItemSuffixTemplate is not null;
+
+    // Takes a new version when something the items draw of the nav itself has changed: its parameters, the class and style
+    // parts by value, since they can be changed in place. What an item draws of its own it compares itself.
+    private bool UpdateItemsRenderVersion()
     {
-        return GetKey(item) ?? $"{UniqueId}-{defaultKey}";
+        var inputs = new ItemsRenderInputs(Disabled, FitWidth, IconOnly, NoCollapse, ReversedChevron, AutoReorderOptions, NoNewTabHint, NewTabHint,
+                                           ExpandAriaLabel, CollapseAriaLabel, ChevronCss, IndentValue, IndentPadding,
+                                           IndentReversedPadding, RenderType, ItemParts.From(Classes), ItemParts.From(Styles));
+
+        if (inputs == _itemsRenderInputs) return false;
+
+        _itemsRenderInputs = inputs;
+        _itemsRenderVersion++;
+
+        return true;
+    }
+
+    // Everything the items draw of the nav itself, but the templates (HasItemTemplates). The chevron is its classes, since an
+    // icon can be changed in place.
+    private readonly record struct ItemsRenderInputs(bool Disabled, bool FitWidth, bool IconOnly, bool NoCollapse, bool ReversedChevron,
+                                                     bool AutoReorderOptions, bool NoNewTabHint, string? NewTabHint, string? ExpandAriaLabel,
+                                                     string? CollapseAriaLabel, string? ChevronCss,
+                                                     int IndentValue, int IndentPadding, int IndentReversedPadding, BitNavRenderType RenderType,
+                                                     ItemParts Classes, ItemParts Styles);
+
+    // The class or style parts an item renders with, by value.
+    private readonly record struct ItemParts(string? Description, string? Header, string? HeaderText, string? Item, string? SelectedItem, string? ItemContainer,
+                                             string? ItemBadge, string? ItemIcon, string? ItemText, string? ItemSuffix, string? SelectedItemContainer,
+                                             string? ToggleButton, string? ToggleIcon,
+                                             string? Separator)
+    {
+        public static ItemParts From(BitNavClassStyles? parts) => parts is null
+            ? default
+            : new(parts.Description, parts.Header, parts.HeaderText, parts.Item, parts.SelectedItem, parts.ItemContainer,
+                  parts.ItemBadge, parts.ItemIcon, parts.ItemText, parts.ItemSuffix, parts.SelectedItemContainer, parts.ToggleButton,
+                  parts.ToggleIcon,
+                  parts.Separator);
     }
 
     // Flags that the Automatic-mode selection needs to be recomputed. Called by options as they register
@@ -629,7 +697,7 @@ public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMembe
         if (IsDisposed) return;
         if (Mode is not BitNavMode.Automatic) return;
 
-        var currentItem = Flatten(_items).FirstOrDefault(IsCurrentUrlItem);
+        var currentItem = FindCurrentUrlItem(_items);
 
         if (isNavigation is false && IsSelected(currentItem)) return;
 
@@ -682,9 +750,63 @@ public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMembe
         catch (JSException) { } // a failure on the JS side is not fatal here, the current order is kept
     }
 
-    // Kept lazy (and in the original order: every descendant before the items of the level it belongs to)
-    // so a URL match stops at the first hit instead of materializing the whole tree on every pass.
-    private IEnumerable<TItem> Flatten(IList<TItem> items) => items.SelectMany(i => Flatten(GetChildItems(i))).Concat(items);
+    // The items of the whole tree, every item ahead of its children.
+    private List<TItem> Flatten(List<TItem> items)
+    {
+        List<TItem> result = [];
+
+        Collect(items);
+
+        return result;
+
+        void Collect(List<TItem> level)
+        {
+            foreach (var item in level)
+            {
+                result.Add(item);
+                Collect(GetChildItems(item));
+            }
+        }
+    }
+
+    // The first item pointing at the current URL, with every descendant asked before the items of the level it belongs to.
+    private TItem? FindCurrentUrlItem(List<TItem> items)
+    {
+        foreach (var item in items)
+        {
+            var found = FindCurrentUrlItem(GetChildItems(item));
+            if (found is not null) return found;
+        }
+
+        foreach (var item in items)
+        {
+            if (IsCurrentUrlItem(item)) return item;
+        }
+
+        return null;
+    }
+
+    // Whether the tree holds the very items SyncItems last read, in the same places, found out without a copy of it.
+    private bool IsSyncedTree()
+    {
+        var index = 0;
+
+        return Matches(_items) && index == _syncedTree.Count;
+
+        bool Matches(List<TItem> level)
+        {
+            foreach (var item in level)
+            {
+                if (index == _syncedTree.Count || ReferenceEquals(_syncedTree[index], item) is false) return false;
+
+                index++;
+
+                if (Matches(GetChildItems(item)) is false) return false;
+            }
+
+            return true;
+        }
+    }
 
     // Whether an item points at the page the app currently sits on (see BitNavCurrentUrlMatcher).
     private bool IsCurrentUrlItem(TItem item)
@@ -699,9 +821,9 @@ public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMembe
         if (IsDisposed) return;
         if (Mode is not BitNavMode.Automatic) return;
 
+        // A new selection renders the nav (SetSelectedItem); nothing else it draws reads the address, so a navigation that
+        // leaves the selection where it was draws nothing again.
         SetSelectedItemByCurrentUrl(isNavigation: true);
-
-        StateHasChanged();
     }
 
     // Reads the Items collection into the list the nav renders from. The content of the collection is
@@ -722,7 +844,14 @@ public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMembe
         // The whole tree is read, not only the root list: an item appended in place to a nested ChildItems
         // collection has to go through the same initialization (and the same URL match) as one appended to
         // the root, and comparing the root list alone would never see it.
-        var live = Flatten(_items).ToHashSet();
+        if (rootChanged is false && IsSyncedTree()) return;
+
+        var tree = Flatten(_items);
+
+        _syncedTree.Clear();
+        _syncedTree.AddRange(tree);
+
+        var live = tree.ToHashSet();
 
         // Every live item has already been initialized and nothing else has, so the tree is exactly the one
         // the nav has read before and there is nothing to do.
@@ -851,6 +980,8 @@ public partial class BitNav<[DynamicallyAccessedMembers(DynamicallyAccessedMembe
     {
         // In the Items API there are no registered options, so there is nothing to refresh.
         if ((Options ?? ChildContent) is null) return;
+
+        _refreshedSelection = SelectedItem;
 
         foreach (var item in _items)
         {

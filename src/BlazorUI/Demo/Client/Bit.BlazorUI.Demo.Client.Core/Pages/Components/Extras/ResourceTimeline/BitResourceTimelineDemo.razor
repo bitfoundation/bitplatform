@@ -109,9 +109,8 @@
                     <br />
                     <div>
                         <b>AlwaysShowBarTexts</b> keeps every bar text visible at any zoom level. Zoom out to see
-                        crowded texts move into nearby gaps as the icons disappear - the Start and End texts too,
-                        which can move above or below their bar. Texts can still overlap when the row runs out of
-                        space.
+                        the texts of a narrow bar set side by side as its icons disappear, and the rows grow as bars
+                        whose texts would collide are stacked.
                     </div>
                     <br />
                     <BitToggle @bind-Value="StickyBarLabels" Label="StickyBarLabels" Inline />
@@ -129,14 +128,17 @@
                         <b>EndTime</b>) or by percentages of the bar (<b>StartPercent</b>, <b>EndPercent</b>), an edge given
                         neither way is the bar's own, and it always stays within the bar. <b>BackgroundColor</b>,
                         <b>BorderColor</b> and <b>ForegroundColor</b> paint it, and its <b>Text</b> and <b>Icon</b> (fitted in
-                        <b>IconSize</b>) sit at their <b>TextPosition</b> and <b>IconPosition</b>. What does not fit is left out
-                        rather than cut, so give a sectioned bar a Height its text fits in. With <b>StickyBarLabels</b>, a
+                        <b>IconSize</b>) sit at their <b>TextPosition</b> and <b>IconPosition</b>. What does not fit is left out,
+                        so give a sectioned bar a Height its text fits in; with <b>AlwaysShowBarTexts</b> a text is cut off at
+                        the edges of its section instead - zoom out to see the difference. With <b>StickyBarLabels</b>, a
                         section's centered text and icon follow the part of the section in view, as a bar's labels do, and
                         step aside for the bar's Center icons.
                     </div>
                     <br />
+                    <BitToggle @bind-Value="showSectionTexts" @bind-Value:after="() => sectionsOptions = new() { AlwaysShowBarTexts = showSectionTexts }" Label="AlwaysShowBarTexts" Inline />
+                    <br />
                     <div class="timeline">
-                        <BitResourceTimeline Config="sectionsConfig" />
+                        <BitResourceTimeline Config="sectionsConfig" Options="sectionsOptions" />
                     </div>
                 </DemoExample>
 
@@ -166,7 +168,7 @@
             </DemoTopic>
 
             <DemoTopic Title="Navigation & editing" Route="interaction"
-                       Description="Panning and zooming from code, selection and pointer events, moving, resizing and creating bars under the app's control, and how overlapping bars stack.">
+                       Description="Panning and zooming from code, selection and pointer events, moving, resizing and creating bars under the app's control, how overlapping bars stack, and texts that stay visible at every zoom level.">
                 <DemoExample Title="Navigation & zoom" RazorCode="@example6RazorCode" CsharpCode="@example6CsharpCode" CodeFiles="@example6CodeFiles" Id="example6">
                     <div>
                         A reference to the timeline drives its view. <b>PanByDaysAsync</b> moves it by whole days without
@@ -312,11 +314,41 @@
                         <BitResourceTimeline Config="overlapConfig" Options="overlapOptions" />
                     </div>
                 </DemoExample>
+
+                <DemoExample Title="Always visible texts" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" CodeFiles="@example10CodeFiles" Id="example10">
+                    <div>
+                        Two weeks in view leave most bars too narrow for their texts, which are then left out. With
+                        <b>AlwaysShowBarTexts</b> every text is drawn at every zoom level - switch it off to compare. The texts
+                        around a bar stay at their bar (first row), and stacking keeps following its own options:
+                        <b>StackOnLabelCollision</b> moves bars whose texts would collide apart, higher or lower, and
+                        <b>StackLabelClearance</b> keeps the lanes clear of each other's texts, so the row grows to hold them -
+                        with either off, the texts of different bars may overlap. A text inside a bar stays within it: it is cut off at the edges of its section
+                        (second row), or of the whole bar for a section without bounds (third row). Zoom in and the lanes
+                        collapse again and the texts are drawn in full.
+                    </div>
+                    <br />
+                    <div class="toolbar">
+                        <BitToggle @bind-Value="alwaysShowTexts" @bind-Value:after="UpdateVisibleTextsOptions" Label="AlwaysShowBarTexts" Inline />
+                        <BitToggle @bind-Value="stackTextsOnCollision" @bind-Value:after="UpdateVisibleTextsOptions" Label="StackOnLabelCollision" Inline />
+                        <BitToggle @bind-Value="stackTextsClearance" @bind-Value:after="UpdateVisibleTextsOptions" Label="StackLabelClearance" Inline />
+                    </div>
+                    <br />
+                    <div class="toolbar">
+                        <BitButton Variant="BitVariant.Outline" OnClick="() => visibleTextsRef.ZoomToDaysAsync(14)">14 days</BitButton>
+                        <BitButton Variant="BitVariant.Outline" OnClick="() => visibleTextsRef.ZoomToDaysAsync(7)">7 days</BitButton>
+                        <BitButton Variant="BitVariant.Outline" OnClick="() => visibleTextsRef.ZoomToDaysAsync(3)">3 days</BitButton>
+                        <BitButton Variant="BitVariant.Outline" OnClick="() => visibleTextsRef.ZoomToDaysAsync(1)">1 day</BitButton>
+                    </div>
+                    <br />
+                    <div class="timeline">
+                        <BitResourceTimeline @ref="visibleTextsRef" Config="visibleTextsConfig" Options="visibleTextsOptions" />
+                    </div>
+                </DemoExample>
             </DemoTopic>
 
             <DemoTopic Title="Time axis, templates & data" Route="axes"
                        Description="Working time and surface colors, the time zone and locale of the axes, templates for the resource column, the tooltips and the corner, resizing the resource column, and large data streamed in batches or loaded window by window on demand.">
-                <DemoExample Title="Working time & surface" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" CodeFiles="@example10CodeFiles" Id="example10">
+                <DemoExample Title="Working time & surface" RazorCode="@example11RazorCode" CsharpCode="@example11CsharpCode" CodeFiles="@example11CodeFiles" Id="example11">
                     <div>
                         <b>NonWorkingDays</b> (0 = Sunday ... 6 = Saturday) and <b>WorkingHoursStart</b> /
                         <b>WorkingHoursEnd</b> (minutes from midnight) wash the weekends and the hours off. <b>Surface</b>
@@ -348,7 +380,7 @@
                     </div>
                 </DemoExample>
 
-                <DemoExample Title="Time zone & locale" RazorCode="@example11RazorCode" CsharpCode="@example11CsharpCode" CodeFiles="@example11CodeFiles" Id="example11">
+                <DemoExample Title="Time zone & locale" RazorCode="@example12RazorCode" CsharpCode="@example12CsharpCode" CodeFiles="@example12CodeFiles" Id="example12">
                     <div>
                         The axes are drawn in the viewer's time zone unless <b>TimeZone</b> names an IANA one; the bars are
                         absolute instants, so only the axis moves under them. <b>ShowUtcTime</b> adds a second hour row in UTC -
@@ -397,7 +429,7 @@
                     </div>
                 </DemoExample>
 
-                <DemoExample Title="Templates" RazorCode="@example12RazorCode" CsharpCode="@example12CsharpCode" CodeFiles="@example12CodeFiles" Id="example12">
+                <DemoExample Title="Templates" RazorCode="@example13RazorCode" CsharpCode="@example13CsharpCode" CodeFiles="@example13CodeFiles" Id="example13">
                     <div>
                         <b>ResourceTemplate</b> replaces the labels of the resource column with your own markup for each visible
                         row, receiving its <b>Resource</b>, its <b>Depth</b> and whether it <b>HasChildren</b> or is
@@ -449,7 +481,7 @@
                     </div>
                 </DemoExample>
 
-                <DemoExample Title="Resource column" RazorCode="@example13RazorCode" CsharpCode="@example13CsharpCode" CodeFiles="@example13CodeFiles" Id="example13">
+                <DemoExample Title="Resource column" RazorCode="@example14RazorCode" CsharpCode="@example14CsharpCode" CodeFiles="@example14CodeFiles" Id="example14">
                     <div>
                         The resource column is <b>ResourceAxisWidth</b> wide (150px unless it is given) and, unless
                         <b>ResourceAxisResizable</b> is off, resized by dragging its divider - or by focusing the divider and
@@ -471,7 +503,7 @@
                     <div class="readout">ResourceAxisWidth: @resourceAxisWidth px</div>
                 </DemoExample>
 
-                <DemoExample Title="Large data" RazorCode="@example14RazorCode" CsharpCode="@example14CsharpCode" CodeFiles="@example14CodeFiles" Id="example14">
+                <DemoExample Title="Large data" RazorCode="@example15RazorCode" CsharpCode="@example15CsharpCode" CodeFiles="@example15CodeFiles" Id="example15">
                     <div>
                         The engine draws only what is in view, so tens of thousands of bars - about 40,000 here, of 160 gates
                         over five weeks - scroll and zoom as smoothly as a handful. A data set larger than
@@ -504,7 +536,7 @@
                     }
                 </DemoExample>
 
-                <DemoExample Title="On-demand loading" RazorCode="@example15RazorCode" CsharpCode="@example15CsharpCode" CodeFiles="@example15CodeFiles" Id="example15">
+                <DemoExample Title="On-demand loading" RazorCode="@example16RazorCode" CsharpCode="@example16CsharpCode" CodeFiles="@example16CodeFiles" Id="example16">
                     <div>
                         With <b>LoadAllocationsAsync</b> the bars are not taken from the Config, which then holds the resources
                         and the range alone: the timeline asks for the bars of the window it needs - the visible range plus
@@ -523,7 +555,7 @@
 
             <DemoTopic Title="States & customization" Route="customization"
                        Description="A view-only disabled timeline, localizing every word through Strings, and styling every part of the timeline.">
-                <DemoExample Title="Disabled" RazorCode="@example16RazorCode" CsharpCode="@example16CsharpCode" CodeFiles="@example16CodeFiles" Id="example16">
+                <DemoExample Title="Disabled" RazorCode="@example17RazorCode" CsharpCode="@example17CsharpCode" CodeFiles="@example17CodeFiles" Id="example17">
                     <div>
                         <b>Disabled</b> makes an editable timeline view-only: it still scrolls and zooms, from the pointer and
                         from PageUp / PageDown and Ctrl + plus / minus, but it shows no tooltips, selects and edits nothing, and
@@ -541,7 +573,7 @@
                     <div class="readout">Clicks: @disabledClicks</div>
                 </DemoExample>
 
-                <DemoExample Title="Strings" RazorCode="@example17RazorCode" CsharpCode="@example17CsharpCode" CodeFiles="@example17CodeFiles" Id="example17">
+                <DemoExample Title="Strings" RazorCode="@example18RazorCode" CsharpCode="@example18CsharpCode" CodeFiles="@example18CodeFiles" Id="example18">
                     <div>
                         <b>Strings</b> holds every word of the timeline: its accessible name and role description, the loading
                         text, the labels of the group buttons and of the column divider, the formats of its tooltips and of its
@@ -559,13 +591,13 @@
                     </div>
                 </DemoExample>
 
-                <DemoExample Title="Style & Class" RazorCode="@example18RazorCode" CsharpCode="@example18CsharpCode" CodeFiles="@example18CodeFiles" Id="example18">
+                <DemoExample Title="Style & Class" RazorCode="@example19RazorCode" CsharpCode="@example19CsharpCode" CodeFiles="@example19CodeFiles" Id="example19">
                     <div>
                         <b>Style</b> and <b>Class</b> reach the root, <b>Styles</b> and <b>Classes</b> every part by name:
                         Root, Viewport, Corner, ResourceOverlay, ResourceRow, ResourceContent, GroupToggle, TooltipOverlay,
                         Loading, Spinner and LoadingText. The colors and the font the engine draws with follow the bit theme,
                         light or dark, through the public <b>--bit-ResourceTimeline-*</b> custom properties (see the
-                        <BitLink Href="/components/resourcetimeline/api#css-variables-section">CSS variables</BitLink> table): set them in a Style, on an
+                        <BitLink Underlined Href="/components/resourcetimeline/api#css-variables-section">CSS variables</BitLink> table): set them in a Style, on an
                         ancestor or on <code>:root</code>. The <b>Colors</b> of the Options win over them, for a palette set in
                         code - <b>LocalHourLabel</b> and <b>UtcHourLabel</b> color the two hour rows of the time axis apart.
                     </div>

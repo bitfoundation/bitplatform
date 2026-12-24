@@ -25,6 +25,13 @@ public partial class BitAiErrorView : BitAiComponentBase
 
 
 
+    // Whether the scrolling box this view draws has been reported to the page's watch (BitAiScrollStops).
+    private BitAiScrollBoxReport _scrollBox;
+
+    [Inject] private IJSRuntime _js { get; set; } = default!;
+
+
+
     /// <summary>
     /// Gets or sets the cascading parameters for the error view component.
     /// </summary>
@@ -55,8 +62,8 @@ public partial class BitAiErrorView : BitAiComponentBase
     /// <summary>
     /// The failure to show.
     /// </summary>
-    [Parameter, EditorRequired]
-    public BitAiError Error { get; set; } = default!;
+    [Parameter]
+    public BitAiError? Error { get; set; }
 
     /// <summary>
     /// Raised when the user asks to retry. The retry button is hidden while it is unset, and while the error says
@@ -86,6 +93,14 @@ public partial class BitAiErrorView : BitAiComponentBase
     private void BuildCssStyle(BitCssParts parts)
     {
         parts.Add(Styles?.Root);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        await base.OnAfterRenderAsync(firstRender);
+
+        // The detail, once shown, is a box it scrolls in (data-bit-ai-scroll), which takes a tab stop while it has something to scroll.
+        if (_showDetail) await _scrollBox.ReportAsync(_js);
     }
 
     protected override void OnParametersSet()

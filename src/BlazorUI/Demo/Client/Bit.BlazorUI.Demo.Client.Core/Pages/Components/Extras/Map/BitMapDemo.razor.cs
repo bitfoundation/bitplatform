@@ -300,7 +300,7 @@ public partial class BitMapDemo
             Name = "OnReady",
             Type = "EventCallback",
             DefaultValue = "",
-            Description = "Fires once the map can take imperative calls, and again after a swap to a provider with another backend. A call made before it does nothing; only GetView throws.",
+            Description = "Fires once the map can take imperative calls, and again after a swap to a provider with another backend. A call made before it does nothing, and GetView returns null.",
         },
         new()
         {
@@ -1154,9 +1154,9 @@ public partial class BitMapDemo
          new()
          {
             Name = "GetView",
-            Type = "Func<ValueTask<BitMapViewState>>",
+            Type = "Func<ValueTask<BitMapViewState?>>",
             DefaultValue = "",
-            Description = "Returns a snapshot of the current viewport. Throws an InvalidOperationException before the map is ready.",
+            Description = "Returns a snapshot of the current viewport, or null before the map is ready or when the provider cannot read it.",
          },
          new()
          {
@@ -1463,6 +1463,7 @@ public partial class BitMapDemo
     {
         // Somewhere inside the current view, so the new marker is always visible.
         var view = await markersMapRef.GetView();
+        if (view is null) return; // the map is not ready yet
         var bounds = view.Bounds;
         var lat = bounds.SouthWest.Latitude + (0.1 + Random.Shared.NextDouble() * 0.8) * bounds.LatitudeSpan;
         var lng = bounds.SouthWest.Longitude + (0.1 + Random.Shared.NextDouble() * 0.8) * bounds.LongitudeSpan;
@@ -1807,6 +1808,7 @@ public partial class BitMapDemo
     private async Task ReadView()
     {
         var v = await eventsMapRef.GetView();
+        if (v is null) return; // the map is not ready yet
         eventsLog = $"Zoom {v.Zoom:F2}, centre {v.Center.Latitude:F4}, {v.Center.Longitude:F4}, " +
                     $"bounds {v.Bounds.SouthWest.Latitude:F2}, {v.Bounds.SouthWest.Longitude:F2} - {v.Bounds.NorthEast.Latitude:F2}, {v.Bounds.NorthEast.Longitude:F2}";
     }
@@ -1841,7 +1843,7 @@ public partial class BitMapDemo
     // ── Geographic helpers ────────────────────────────────────────────────────
 
     private BitMap<BitLeafletMapProvider> geoMapRef = default!;
-    private readonly BitLeafletMapProvider geoProvider = new() { Center = new(51.5045, -0.0865), Zoom = 12 };
+    private readonly BitLeafletMapProvider geoProvider = new() { Center = new(51.5030, -0.1000), Zoom = 13 };
     private string geoLog = "Click the map to drop a probe.";
 
     private static readonly BitMapLatLng bigBen = new(51.5007, -0.1246);
@@ -1936,13 +1938,13 @@ public partial class BitMapDemo
 
     // ── Style & Class ─────────────────────────────────────────────────────────
 
-    private readonly BitLeafletMapProvider styleProvider = new() { Center = new(45.4642, 9.1900), Zoom = 12 };
+    private readonly BitLeafletMapProvider styleProvider = new() { Center = new(45.4680, 9.1812), Zoom = 14 };
     private readonly BitLeafletMapProvider classProvider = new() { Center = new(45.4642, 9.1900), Zoom = 12 };
     private readonly List<BitMapMarker> styleMarkers =
     [
         new() { Id = "duomo", Position = new(45.4642, 9.1916), Alt = "Duomo", PopupText = "Duomo di Milano", TooltipText = "Duomo" },
         new() { Id = "scala", Position = new(45.4674, 9.1895), Alt = "La Scala", PopupText = "Teatro alla Scala", TooltipText = "La Scala" },
-        new() { Id = "galleria", Position = new(45.4659, 9.1900), Alt = "Galleria", PopupText = "Galleria Vittorio Emanuele II", TooltipText = "Galleria" },
+        new() { Id = "grazie", Position = new(45.4659, 9.1709), Alt = "Santa Maria delle Grazie", PopupText = "Santa Maria delle Grazie", TooltipText = "Santa Maria delle Grazie" },
         new() { Id = "castello", Position = new(45.4705, 9.1793), Alt = "Castello", PopupText = "Castello Sforzesco", TooltipText = "Castello" },
         new() { Id = "brera", Position = new(45.4719, 9.1879), Alt = "Brera", PopupText = "Pinacoteca di Brera", TooltipText = "Brera" },
     ];

@@ -376,11 +376,39 @@
 
             // Ctrl+wheel (and pinch, which browsers report as ctrl+wheel) zooms, keeping
             // the point under the cursor where it is instead of jumping to the top-left.
+            // One zoom is out at a time, since each one draws the viewer anew: the steps taken
+            // meanwhile are summed and follow as one, around the point last under the pointer.
+            const zoom = { steps: 0, x: 0, y: 0, out: false };
+            const zoomBy = (steps: number, x: number, y: number) => {
+                PdfViewer.stashZoomAnchor(container, x, y);
+                zoom.steps += steps;
+                zoom.x = x;
+                zoom.y = y;
+                sendZoom();
+            };
+            const sendZoom = () => {
+                if (zoom.out || !zoom.steps) {
+                    return;
+                }
+                // The render of the zoom before this one may have taken the anchor with it.
+                if (!(container as any).__bitPdvZoomAnchor) {
+                    PdfViewer.stashZoomAnchor(container, zoom.x, zoom.y);
+                }
+                const steps = zoom.steps;
+                zoom.steps = 0;
+                zoom.out = true;
+                Utils.notifyDotNet(dotnetRef, "OnWheelZoomSteps", steps).then(() => {
+                    zoom.out = false;
+                    if (container.isConnected) {
+                        sendZoom();
+                    }
+                });
+            };
+
             const onWheel = (e: WheelEvent) => {
                 if (e.ctrlKey) {
                     e.preventDefault();
-                    PdfViewer.stashZoomAnchor(container, e.clientX, e.clientY);
-                    Utils.notifyDotNet(dotnetRef, "OnWheelZoom", e.deltaY);
+                    zoomBy(e.deltaY < 0 ? -1 : 1, e.clientX, e.clientY);
                 }
             };
             container.addEventListener("wheel", onWheel, { passive: false });
@@ -456,18 +484,18 @@
                 }
                 e.preventDefault();
                 const ratio = spread(e.touches) / pinch.distance;
-                PdfViewer.stashZoomAnchor(container,
-                    (e.touches[0].clientX + e.touches[1].clientX) / 2,
-                    (e.touches[0].clientY + e.touches[1].clientY) / 2);
+                const x = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+                const y = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+                PdfViewer.stashZoomAnchor(container, x, y);
                 // Only cross the interop boundary once the pinch has actually moved a
                 // step's worth: .NET clamps and re-renders, so a call per touchmove
                 // frame would stall the UI thread on WebAssembly.
                 if (ratio / pinch.scale > 1.1) {
                     pinch.scale *= 1.1;
-                    Utils.notifyDotNet(dotnetRef, "OnWheelZoom", -1);
+                    zoomBy(-1, x, y);
                 } else if (pinch.scale / ratio > 1.1) {
                     pinch.scale /= 1.1;
-                    Utils.notifyDotNet(dotnetRef, "OnWheelZoom", 1);
+                    zoomBy(1, x, y);
                 }
             };
             const onTouchEnd = (e: TouchEvent) => {
@@ -501,8 +529,25 @@
 
             // Notify .NET when the container resizes (used for fit-to-width/page).
             if (typeof ResizeObserver !== "undefined") {
+                // One report at a time: a fit measures the box again itself, so those of the
+                // frames it takes (a sidebar sliding, a window being dragged) become one more.
+                let out = false, again = false;
+                const report = () => {
+                    if (out) {
+                        again = true;
+                        return;
+                    }
+                    out = true;
+                    Utils.notifyDotNet(dotnetRef, "OnViewportResized").then(() => {
+                        out = false;
+                        if (again && container.isConnected) {
+                            again = false;
+                            report();
+                        }
+                    });
+                };
                 const resize = new ResizeObserver(() => {
-                    Utils.notifyDotNet(dotnetRef, "OnViewportResized");
+                    report();
                     PdfViewer.scheduleRender(container, dotnetRef);
                 });
                 resize.observe(container);

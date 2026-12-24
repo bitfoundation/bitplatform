@@ -2050,6 +2050,8 @@ namespace BitBlazorUI {
         const sinceLastScroll = now - BitBlazorUI.Callouts._lastScroll;
         BitBlazorUI.Callouts._lastScroll = now;
 
+        if (BitBlazorUI.Callouts._stack.length === 0) return;
+
         const currentCallout = BitBlazorUI.Callouts.current;
         if (window.innerWidth < BitBlazorUI.Utils.MAX_MOBILE_WIDTH && currentCallout.responsiveMode) return;
 

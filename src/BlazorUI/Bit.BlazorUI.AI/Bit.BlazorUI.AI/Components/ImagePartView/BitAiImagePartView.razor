@@ -1,13 +1,20 @@
 ﻿@namespace Bit.BlazorUI
 @inherits BitAiComponentBase
 
+@* Without a part there is nothing to show: the component renders nothing rather than throw (see "A component
+   never throws" in src/BlazorUI/CLAUDE.md). *@
+@if (Part is null)
+{
+    return;
+}
+
 @{
     var source = BitAiSafeUrls.Image(Part.Url);
     var loaded = _loaded == source;
 }
 
 <figure @ref="RootElement"
-        @attributes="HtmlAttributes"
+        @attributes="SplattedHtmlAttributes"
         id="@_RootId"
         style="@StyleBuilder.Value"
         class="@ClassBuilder.Value"

@@ -53,6 +53,38 @@ public class BitAiWireFormatTests
     }
 
     [TestMethod]
+    public void EveryBuiltInEventRoundTripsThroughItsUtf8Bytes()
+    {
+        foreach (var evt in BitAiWireSamples.All)
+        {
+            var json = BitAiWireSerializer.Serialize(evt);
+            var back = BitAiWireSerializer.Deserialize(System.Text.Encoding.UTF8.GetBytes(json));
+
+            Assert.IsNotNull(back, evt.Type);
+            Assert.AreEqual(evt.Timestamp, back.Timestamp, evt.Type);
+            Assert.AreEqual(evt.MessageId, back.MessageId, evt.Type);
+            Assert.AreEqual(json, BitAiWireSerializer.Serialize(back), evt.Type);
+        }
+    }
+
+    // An event is read from a document of pooled memory, returned as the read ends: what it keeps as JSON (arguments, a
+    // structured value, props, custom data, a tool's value, metadata) is its own, and stays what it was however many
+    // reads reuse that memory after it.
+    [TestMethod]
+    public void WhatAnEventKeepsOfItsJsonOutlivesTheRead()
+    {
+        var written = BitAiWireSamples.All.Select(e => BitAiWireSerializer.Serialize(e)).ToList();
+        var read = written.Select(json => BitAiWireSerializer.Deserialize(System.Text.Encoding.UTF8.GetBytes(json))!).ToList();
+
+        for (var i = 0; i < 50; i++)
+        {
+            foreach (var json in written) BitAiWireSerializer.Deserialize(json.Replace("2026", "1999"));
+        }
+
+        CollectionAssert.AreEqual(written, read.Select(e => BitAiWireSerializer.Serialize(e)).ToList());
+    }
+
+    [TestMethod]
     public void TheDiscriminatorIsTheEventsType()
     {
         foreach (var evt in BitAiWireSamples.All)

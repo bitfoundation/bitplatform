@@ -1,0 +1,37 @@
+﻿@page "/e2e/css-animations"
+
+<PageTitle>Looping animations E2E</PageTitle>
+
+<h1>Looping animations</h1>
+
+@* The animations that loop for as long as something loads, each moved by transform or translate - which the
+   compositor animates alone - where an inset, a size or a background position was once laid out or painted on every
+   frame. The tests pause each one at the start and the end of its cycle and read where it is. The calendar's loading
+   bar and the grid's placeholder bar are their stylesheets' own classes, written out here, so the page needs neither a
+   calendar loading its events nor a grid scrolling into rows it has not read yet. *@
+<E2ESection Id="progress" Title="Progress">
+    <div style="width:400px;"><BitProgress Id="prb-ltr" Indeterminate Thickness="8" /></div>
+    <div style="width:400px;" dir="rtl"><BitProgress Id="prb-rtl" Indeterminate Thickness="8" /></div>
+    <BitProgress Id="prb-ver" Indeterminate Vertical Thickness="8" />
+    <div style="width:400px;"><BitProgress Id="prb-str" Percent="60" Striped StripedAnimation Thickness="16" /></div>
+</E2ESection>
+
+<E2ESection Id="loading" Title="Bars loading">
+    <BitBarsLoading Id="bars" />
+</E2ESection>
+
+<E2ESection Id="calendar" Title="Calendar loading bar">
+    <div class="bit-bfc" id="bfc-ltr" style="width:400px;"><div class="bit-bfc-body" style="position:relative;height:20px;"><div class="bit-bfc-loading"></div></div></div>
+    <div class="bit-bfc" id="bfc-rtl" dir="rtl" style="width:400px;"><div class="bit-bfc-body" style="position:relative;height:20px;"><div class="bit-bfc-loading"></div></div></div>
+</E2ESection>
+
+<E2ESection Id="grid" Title="Grid placeholder bar">
+    <div style="width:300px;"><span class="bit-dtg-skeleton" id="dtg"></span></div>
+</E2ESection>
+
+<E2ESection Id="otp" Title="OTP loading bar">
+    <div style="width:400px;"><BitOtpInput Id="otp-ltr" Loading AriaLabel="Code" /></div>
+    <div style="width:400px;" dir="rtl"><BitOtpInput Id="otp-rtl" Loading AriaLabel="Code" /></div>
+</E2ESection>
+
+<E2EStatus />

@@ -12,7 +12,7 @@
     /// <summary>
     /// Commands registered while this component is rendered (page-scoped commands, like kbar's <c>useRegisterActions</c>).
     /// </summary>
-    [Parameter, EditorRequired] public IEnumerable<BitCommandPaletteCommand>? Commands { get; set; }
+    [Parameter] public IEnumerable<BitCommandPaletteCommand>? Commands { get; set; }
 
     protected override void OnParametersSet()
     {

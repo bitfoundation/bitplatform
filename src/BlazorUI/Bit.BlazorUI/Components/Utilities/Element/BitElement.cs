@@ -246,7 +246,9 @@ public partial class BitElement : BitComponentBase
         // disabled container - a click, a key, a press - bubbles up to it. A form element the browser disables is out of
         // reach of the pointer and the keyboard both, so a disabled element of any tag leaves the splatted handlers of
         // the events that activate an element out rather than run them for a state it announces as unavailable.
-        builder.AddMultipleAttributes(1, RuntimeHelpers.TypeCheck(DisabledAwareHtmlAttributes));
+        // An empty list rather than null when there are none: the splat is what has the builder keep one attribute of a
+        // name, and the event modifiers below may be given the same name twice.
+        builder.AddMultipleAttributes(1, DisabledAwareHtmlAttributes ?? (IEnumerable<KeyValuePair<string, object>>)[]);
         builder.AddAttribute(2, "id", Id.HasValue() ? Id : (GetSplattedAttribute("id") ?? _RootId));
         builder.AddAttribute(3, "style", JoinStyles(GetSplattedAttribute("style"), StyleBuilder.Value));
         builder.AddAttribute(4, "class", JoinClasses(ClassBuilder.Value, GetSplattedAttribute("class")));

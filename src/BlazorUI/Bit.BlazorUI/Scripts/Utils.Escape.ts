@@ -33,7 +33,8 @@
 
             for (let element = target; element; element = element.parentElement) {
                 const claim = element.getAttribute('data-bit-esc');
-                if (claim === 'claim' || (claim === 'text' && (element as HTMLInputElement).value)) {
+                if ((claim === 'claim' && !Utils._releasedClaims.has(element))
+                    || (claim === 'text' && (element as HTMLInputElement).value)) {
                     // A component between the key and the claim whose popup is open closes that popup on it.
                     if (Callouts.componentContains(target, element)) return;
 
@@ -45,6 +46,29 @@
                 if (Utils.isEscapeSurface(element)) return;
                 if (Utils._escapeBoundaries.some(isBoundary => isBoundary(element))) return;
             }
+        }
+
+        // The elements that still carry the claim of a popup the script has closed already: on a Blazor Server app the
+        // render that takes the attribute away arrives after the call that hides the popup, and an Escape pressed between
+        // the two - the next one of a user peeling nested callouts - is the surface's around it, not a closed one's.
+        export const _releasedClaims = new WeakSet<Element>();
+
+        // The claim of the element is over, until Blazor writes the attribute again or it is taken up anew
+        // (renewEscapeClaim).
+        export function releaseEscapeClaim(element: Element) {
+            if (!element.hasAttribute('data-bit-esc') || Utils._releasedClaims.has(element)) return;
+
+            Utils._releasedClaims.add(element);
+
+            const observer = new MutationObserver(() => {
+                observer.disconnect();
+                Utils._releasedClaims.delete(element);
+            });
+            observer.observe(element, { attributes: true, attributeFilter: ['data-bit-esc'] });
+        }
+
+        export function renewEscapeClaim(element: Element) {
+            Utils._releasedClaims.delete(element);
         }
 
         export const _escapeClaimers = new WeakMap<Event, Element>();

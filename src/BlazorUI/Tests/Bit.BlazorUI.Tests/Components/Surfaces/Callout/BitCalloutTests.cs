@@ -12,6 +12,9 @@ namespace Bit.BlazorUI.Tests.Components.Surfaces.Callout;
 [TestClass]
 public class BitCalloutTests : BunitTestContext
 {
+    // The calls the callout made, its open and close expanded into the steps they take (see CalloutSteps).
+    private CalloutSteps Steps => CalloutSteps.Of(Context.JSInterop);
+
     private static RenderFragment Markup(string html) => builder => builder.AddMarkupContent(0, html);
 
 
@@ -139,7 +142,7 @@ public class BitCalloutTests : BunitTestContext
             parameters.Add(p => p.Anchor, Markup("<button>Anchor</button>"));
         });
 
-        var sync = Context.JSInterop.Invocations["BitBlazorUI.Utils.syncAriaPopup"];
+        var sync = Steps["BitBlazorUI.Utils.syncAriaPopup"];
 
         Assert.AreEqual(component.Find(".bit-clo-acn").Id, sync[^1].Arguments[0]);
         Assert.AreEqual(component.Find(".bit-clo-cal").Id, sync[^1].Arguments[1]);
@@ -148,13 +151,15 @@ public class BitCalloutTests : BunitTestContext
 
         component.Find(".bit-clo-acn").Click();
 
-        Assert.AreEqual(true, Context.JSInterop.Invocations["BitBlazorUI.Utils.syncAriaPopup"][^1].Arguments[2]);
+        Assert.AreEqual(true, Steps["BitBlazorUI.Utils.syncAriaPopup"][^1].Arguments[2]);
     }
 
     [TestMethod]
     public void BitCalloutShouldDropThePopupRelationshipFromTheContainerOnceTheTriggerCarriesIt()
     {
         Context.JSInterop.Setup<bool>("BitBlazorUI.Utils.syncAriaPopup", _ => true).SetResult(true);
+        // The open says it in its own call, which answers the same way (2: on the trigger).
+        Context.JSInterop.Setup<int>("BitBlazorUI.Callouts.open", _ => true).SetResult(2);
 
         var component = RenderComponent<BitCallout>(parameters =>
         {
@@ -173,7 +178,7 @@ public class BitCalloutTests : BunitTestContext
         anchor.Click();
 
         Assert.IsNull(component.Find(".bit-clo-acn").GetAttribute("aria-expanded"));
-        Assert.AreEqual(true, Context.JSInterop.Invocations["BitBlazorUI.Utils.syncAriaPopup"][^1].Arguments[2]);
+        Assert.AreEqual(true, Steps["BitBlazorUI.Utils.syncAriaPopup"][^1].Arguments[2]);
     }
 
     // The root claims the Escape it closes an open callout on (Utils.claimEscape) from the render that opens it, ahead of
@@ -225,7 +230,7 @@ public class BitCalloutTests : BunitTestContext
         });
 
         // An external anchor belongs to the consumer, who declares the relationship on it themselves.
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.syncAriaPopup"].Count);
+        Assert.AreEqual(0, Steps["BitBlazorUI.Utils.syncAriaPopup"].Count);
     }
 
     [TestMethod]
@@ -481,7 +486,7 @@ public class BitCalloutTests : BunitTestContext
 
         // The focus is usually on the external trigger, outside of anything the component renders, so the key
         // is listened for on the whole page; the empty root is named as the trigger only to leave the callout be.
-        var setup = Context.JSInterop.Invocations["BitBlazorUI.Callouts.setupKeyboard"][^1].Arguments;
+        var setup = Steps["BitBlazorUI.Callouts.setupKeyboard"][^1].Arguments;
 
         Assert.AreEqual(component.Find(".bit-clo-cal").Id, setup[0]);
         Assert.AreEqual(true, setup[3]);
@@ -490,7 +495,7 @@ public class BitCalloutTests : BunitTestContext
         await component.InvokeAsync(() => component.Instance._OnEscape());
 
         Assert.IsFalse(component.Instance.IsOpen);
-        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Callouts.disposeKeyboard"].Count);
+        Assert.AreEqual(1, Steps["BitBlazorUI.Callouts.disposeKeyboard"].Count);
     }
 
     [TestMethod]
@@ -522,7 +527,7 @@ public class BitCalloutTests : BunitTestContext
         await component.InvokeAsync(() => component.Instance.Open());
 
         // The JS listener reports this very key as well, so answering it here too would close the callout twice.
-        component.Find(".bit-clo-cal").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        component.Find(".bit-clo-cal").AssertDoesNotHear("onkeydown");
 
         Assert.IsTrue(component.Instance.IsOpen);
         Assert.AreEqual(0, dismissed);
@@ -538,7 +543,7 @@ public class BitCalloutTests : BunitTestContext
 
         component.Find(".bit-clo-acn").Click();
 
-        Assert.AreEqual(false, Context.JSInterop.Invocations["BitBlazorUI.Callouts.setupKeyboard"][^1].Arguments[3]);
+        Assert.AreEqual(false, Steps["BitBlazorUI.Callouts.setupKeyboard"][^1].Arguments[3]);
     }
 
     [TestMethod]
@@ -552,7 +557,7 @@ public class BitCalloutTests : BunitTestContext
         component.Find(".bit-clo-acn").Click();
 
         // WebKit leaves the focus where it was on a click, and Escape is answered on the root around the anchor.
-        var focus = Context.JSInterop.Invocations["BitBlazorUI.Utils.focusClickedTrigger"];
+        var focus = Steps["BitBlazorUI.Utils.focusClickedTrigger"];
 
         Assert.AreEqual(1, focus.Count);
         Assert.AreEqual(component.Find(".bit-clo-acn").Id, focus[0].Arguments[0]);
@@ -569,7 +574,7 @@ public class BitCalloutTests : BunitTestContext
 
         component.Find(".bit-clo-acn").Click();
 
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.focusClickedTrigger"].Count);
+        Assert.AreEqual(0, Steps["BitBlazorUI.Utils.focusClickedTrigger"].Count);
     }
 
     [TestMethod]
@@ -584,7 +589,7 @@ public class BitCalloutTests : BunitTestContext
 
         // The callout is relocated to the end of the body while it is open, so without this a Tab on the trigger
         // would run straight past it, and one from its last element off the end of the page.
-        var setup = Context.JSInterop.Invocations["BitBlazorUI.Callouts.setupKeyboard"][^1].Arguments;
+        var setup = Steps["BitBlazorUI.Callouts.setupKeyboard"][^1].Arguments;
 
         Assert.AreEqual(component.Find(".bit-clo-cal").Id, setup[0]);
         Assert.AreEqual(component.Find(".bit-clo-acn").Id, setup[6]);
@@ -603,12 +608,12 @@ public class BitCalloutTests : BunitTestContext
 
         // Each piece is a round trip of its own on a server-rendered page, all standing between the click and the
         // focus moving into the callout, so the focus origin, the page-level Escape and the focus trap go together.
-        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Callouts.setupKeyboard"].Count);
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.storeFocus"].Count);
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.setupEscape"].Count);
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.setupFocusTrap"].Count);
+        Assert.AreEqual(1, Steps["BitBlazorUI.Callouts.setupKeyboard"].Count);
+        Assert.AreEqual(0, Steps["BitBlazorUI.Utils.storeFocus"].Count);
+        Assert.AreEqual(0, Steps["BitBlazorUI.Utils.setupEscape"].Count);
+        Assert.AreEqual(0, Steps["BitBlazorUI.Utils.setupFocusTrap"].Count);
 
-        var setup = Context.JSInterop.Invocations["BitBlazorUI.Callouts.setupKeyboard"][^1].Arguments;
+        var setup = Steps["BitBlazorUI.Callouts.setupKeyboard"][^1].Arguments;
 
         Assert.AreEqual(true, setup[2]);
         Assert.AreEqual(true, setup[3]);
@@ -616,9 +621,9 @@ public class BitCalloutTests : BunitTestContext
 
         await component.InvokeAsync(() => component.Instance.Close());
 
-        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Callouts.disposeKeyboard"].Count);
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.disposeEscape"].Count);
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.disposeFocusTrap"].Count);
+        Assert.AreEqual(1, Steps["BitBlazorUI.Callouts.disposeKeyboard"].Count);
+        Assert.AreEqual(0, Steps["BitBlazorUI.Utils.disposeEscape"].Count);
+        Assert.AreEqual(0, Steps["BitBlazorUI.Utils.disposeFocusTrap"].Count);
     }
 
     [TestMethod]
@@ -636,8 +641,8 @@ public class BitCalloutTests : BunitTestContext
         Assert.IsTrue(component.Instance.IsOpen);
 
         // The keyboard user never asked for a tip the pointer passed over, so a Tab on the trigger moves on.
-        Assert.IsNull(Context.JSInterop.Invocations["BitBlazorUI.Callouts.setupKeyboard"][^1].Arguments[6]);
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.setupTabOut"].Count);
+        Assert.IsNull(Steps["BitBlazorUI.Callouts.setupKeyboard"][^1].Arguments[6]);
+        Assert.AreEqual(0, Steps["BitBlazorUI.Utils.setupTabOut"].Count);
     }
 
     [TestMethod]
@@ -650,7 +655,7 @@ public class BitCalloutTests : BunitTestContext
 
         await component.InvokeAsync(() => component.Instance.Open());
 
-        var setup = Context.JSInterop.Invocations["BitBlazorUI.Callouts.setupKeyboard"][^1].Arguments;
+        var setup = Steps["BitBlazorUI.Callouts.setupKeyboard"][^1].Arguments;
 
         Assert.AreEqual("external-anchor", setup[6]);
     }
@@ -668,7 +673,7 @@ public class BitCalloutTests : BunitTestContext
         await component.InvokeAsync(() => component.Instance._OnTabOut());
 
         Assert.IsFalse(component.Instance.IsOpen);
-        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Callouts.disposeKeyboard"].Count);
+        Assert.AreEqual(1, Steps["BitBlazorUI.Callouts.disposeKeyboard"].Count);
     }
 
     [TestMethod]
@@ -685,14 +690,14 @@ public class BitCalloutTests : BunitTestContext
         component.Find(".bit-clo-acn").Click();
         await component.InvokeAsync(() => component.Instance.Close());
 
-        var toggles = Context.JSInterop.Invocations["BitBlazorUI.Callouts.toggle"].Count;
+        var toggles = Steps["BitBlazorUI.Callouts.toggle"].Count;
 
         // The report was on its way while something else closed the callout: nothing is left to close, and the JS
         // side is not asked to reposition a callout that is not shown.
         await component.InvokeAsync(() => component.Instance._OnTabOut());
         await component.InvokeAsync(() => component.Instance._OnClose());
 
-        Assert.AreEqual(toggles, Context.JSInterop.Invocations["BitBlazorUI.Callouts.toggle"].Count);
+        Assert.AreEqual(toggles, Steps["BitBlazorUI.Callouts.toggle"].Count);
         Assert.AreEqual(1, dismissed);
     }
 
@@ -707,7 +712,7 @@ public class BitCalloutTests : BunitTestContext
 
         component.Find(".bit-clo-acn").Click();
 
-        var setup = Context.JSInterop.Invocations["BitBlazorUI.Callouts.setupKeyboard"][^1].Arguments;
+        var setup = Steps["BitBlazorUI.Callouts.setupKeyboard"][^1].Arguments;
 
         Assert.AreEqual(true, setup[5]);
         Assert.IsNull(setup[6]);
@@ -725,8 +730,8 @@ public class BitCalloutTests : BunitTestContext
 
         component.Render(parameters => parameters.Add(p => p.TrapFocus, true));
 
-        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.disposeTabOut"].Count);
-        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.setupFocusTrap"].Count);
+        Assert.AreEqual(1, Steps["BitBlazorUI.Utils.disposeTabOut"].Count);
+        Assert.AreEqual(1, Steps["BitBlazorUI.Utils.setupFocusTrap"].Count);
     }
 
     [TestMethod]
@@ -740,9 +745,9 @@ public class BitCalloutTests : BunitTestContext
         // There is no trigger for the content to sit after.
         await component.InvokeAsync(() => component.Instance.OpenAt(10, 20));
 
-        component.WaitForAssertion(() => Assert.AreNotEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Callouts.setupKeyboard"].Count));
+        component.WaitForAssertion(() => Assert.AreNotEqual(0, Steps["BitBlazorUI.Callouts.setupKeyboard"].Count));
 
-        Assert.IsNull(Context.JSInterop.Invocations["BitBlazorUI.Callouts.setupKeyboard"][^1].Arguments[6]);
+        Assert.IsNull(Steps["BitBlazorUI.Callouts.setupKeyboard"][^1].Arguments[6]);
     }
 
     [TestMethod]
@@ -756,15 +761,15 @@ public class BitCalloutTests : BunitTestContext
         // Opened from its anchor: the anchor answers Escape, and the content sits after it in the tab order.
         component.Find(".bit-clo-acn").Click();
 
-        Assert.AreEqual(false, Context.JSInterop.Invocations["BitBlazorUI.Callouts.setupKeyboard"][^1].Arguments[3]);
+        Assert.AreEqual(false, Steps["BitBlazorUI.Callouts.setupKeyboard"][^1].Arguments[3]);
 
         // Moved to a point while it stays open: the focus is on whatever the point was picked over, so the page
         // takes over Escape and the origin is remembered, and the anchor is no longer the trigger to sit after.
         await component.InvokeAsync(() => component.Instance.OpenAt(10, 20));
 
-        component.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.disposeTabOut"].Count));
+        component.WaitForAssertion(() => Assert.AreEqual(1, Steps["BitBlazorUI.Utils.disposeTabOut"].Count));
 
-        var setup = Context.JSInterop.Invocations["BitBlazorUI.Callouts.setupKeyboard"][^1].Arguments;
+        var setup = Steps["BitBlazorUI.Callouts.setupKeyboard"][^1].Arguments;
 
         Assert.AreEqual(true, setup[2]);
         Assert.AreEqual(true, setup[3]);
@@ -782,7 +787,7 @@ public class BitCalloutTests : BunitTestContext
         });
 
         component.Find(".bit-clo-acn").Click();
-        component.Find(".bit-clo-cal").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        component.Find(".bit-clo-cal").AssertDoesNotHear("onkeydown");
 
         Assert.IsTrue(component.Instance.IsOpen);
     }
@@ -814,7 +819,7 @@ public class BitCalloutTests : BunitTestContext
         });
 
         component.Find(".bit-clo-acn").Click();
-        component.Find(".bit-clo").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        component.Find(".bit-clo").AssertDoesNotHear("onkeydown");
 
         Assert.IsTrue(component.Instance.IsOpen);
     }
@@ -830,7 +835,7 @@ public class BitCalloutTests : BunitTestContext
             parameters.Add(p => p.Anchor, Markup("<button>Anchor</button>"));
         });
 
-        component.Find(".bit-clo").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        component.Find(".bit-clo").AssertDoesNotHear("onkeydown");
 
         Assert.IsFalse(component.Instance.IsOpen);
         Assert.AreEqual(0, toggled.Count);
@@ -956,7 +961,7 @@ public class BitCalloutTests : BunitTestContext
 
         // The watch rides on the open itself (Callouts.toggle), so it costs no round trip of its own, and goes with
         // the close in the same way.
-        var open = Context.JSInterop.Invocations["BitBlazorUI.Callouts.toggle"][^1].Arguments;
+        var open = Steps["BitBlazorUI.Callouts.toggle"][^1].Arguments;
 
         Assert.AreEqual(component.Find(".bit-clo-cal").Id, open[3]);
         Assert.AreEqual(true, open[6]);
@@ -966,7 +971,7 @@ public class BitCalloutTests : BunitTestContext
         component.Find(".bit-clo-acn").Click();
 
         Assert.IsFalse(component.Instance.IsOpen);
-        Assert.AreEqual(false, Context.JSInterop.Invocations["BitBlazorUI.Callouts.toggle"][^1].Arguments[6]);
+        Assert.AreEqual(false, Steps["BitBlazorUI.Callouts.toggle"][^1].Arguments[6]);
     }
 
     [TestMethod]
@@ -1082,9 +1087,9 @@ public class BitCalloutTests : BunitTestContext
         Assert.AreEqual("true", point.GetAttribute("aria-hidden"));
 
         // The placement is measured against that point rather than against the anchor.
-        component.WaitForAssertion(() => Assert.AreNotEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Callouts.toggle"].Count));
+        component.WaitForAssertion(() => Assert.AreNotEqual(0, Steps["BitBlazorUI.Callouts.toggle"].Count));
 
-        var arguments = Context.JSInterop.Invocations["BitBlazorUI.Callouts.toggle"][^1].Arguments;
+        var arguments = Steps["BitBlazorUI.Callouts.toggle"][^1].Arguments;
 
         Assert.AreEqual(point.Id, arguments[1]);
     }
@@ -1116,8 +1121,8 @@ public class BitCalloutTests : BunitTestContext
 
         // The callout never went anywhere, so it is laid out again rather than toggled again: going back
         // through the toggle would replay the entry animation of a menu that has only moved.
-        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Callouts.toggle"].Count);
-        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Callouts.reposition"].Count);
+        Assert.AreEqual(1, Steps["BitBlazorUI.Callouts.toggle"].Count);
+        Assert.AreEqual(1, Steps["BitBlazorUI.Callouts.reposition"].Count);
     }
 
     [TestMethod]
@@ -1131,18 +1136,18 @@ public class BitCalloutTests : BunitTestContext
         // A closed callout has nothing to lay out, and reaching the JS side would place one that is hidden.
         await component.InvokeAsync(() => component.Instance.Reposition());
 
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Callouts.reposition"].Count);
+        Assert.AreEqual(0, Steps["BitBlazorUI.Callouts.reposition"].Count);
 
         component.Find(".bit-clo-acn").Click();
 
         await component.InvokeAsync(() => component.Instance.Reposition());
 
-        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Callouts.reposition"].Count);
+        Assert.AreEqual(1, Steps["BitBlazorUI.Callouts.reposition"].Count);
 
         // Laying it out again is not opening it again: the open state, and what the consumer hears about
         // it, are left exactly as they were.
         Assert.IsTrue(component.Instance.IsOpen);
-        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Callouts.toggle"].Count);
+        Assert.AreEqual(1, Steps["BitBlazorUI.Callouts.toggle"].Count);
     }
 
     [TestMethod]
@@ -1160,7 +1165,7 @@ public class BitCalloutTests : BunitTestContext
 
         Assert.AreEqual(0, component.FindAll(".bit-clo-pnt").Count);
 
-        var arguments = Context.JSInterop.Invocations["BitBlazorUI.Callouts.toggle"][^1].Arguments;
+        var arguments = CalloutSteps.ToggleArguments(Steps.Opens[^1]);
 
         Assert.AreEqual(component.Find(".bit-clo-acn").Id, arguments[1]);
     }
@@ -1508,7 +1513,7 @@ public class BitCalloutTests : BunitTestContext
 
         component.Find(".bit-clo-acn").Click();
 
-        var arguments = Context.JSInterop.Invocations["BitBlazorUI.Callouts.toggle"][^1].Arguments;
+        var arguments = Steps["BitBlazorUI.Callouts.toggle"][^1].Arguments;
 
         // An empty id is how the JS side is told that there is no overlay to take the outside clicks for
         // this callout, and that the page-level handler has to dismiss it instead.
@@ -1525,7 +1530,7 @@ public class BitCalloutTests : BunitTestContext
 
         component.Find(".bit-clo-acn").Click();
 
-        var arguments = Context.JSInterop.Invocations["BitBlazorUI.Callouts.toggle"][^1].Arguments;
+        var arguments = Steps["BitBlazorUI.Callouts.toggle"][^1].Arguments;
 
         Assert.AreEqual(component.Find(".bit-clo-ovl").Id, arguments[5]);
     }
@@ -1541,7 +1546,7 @@ public class BitCalloutTests : BunitTestContext
 
         component.Find(".bit-clo-acn").Click();
 
-        var opened = Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"][^1];
+        var opened = Steps["BitBlazorUI.Utils.lockScroll"][^1];
 
         // The first argument is the key the hold is counted under; the scroller is the second. The callout has always
         // let the page shift by the width of its scrollbar, so no room is given back.
@@ -1550,7 +1555,7 @@ public class BitCalloutTests : BunitTestContext
         component.Find(".bit-clo-ovl").Click();
 
         // The page is handed back its scrolling when the callout that took it away goes, by the key it was held under.
-        var closed = Context.JSInterop.Invocations["BitBlazorUI.Utils.unlockScroll"][^1];
+        var closed = Steps["BitBlazorUI.Utils.unlockScroll"][^1];
 
         Assert.AreEqual(component.Instance.UniqueId, closed.Arguments[0]);
     }
@@ -1565,7 +1570,7 @@ public class BitCalloutTests : BunitTestContext
 
         component.Find(".bit-clo-acn").Click();
 
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count);
+        Assert.AreEqual(0, Steps["BitBlazorUI.Utils.lockScroll"].Count);
     }
 
     [TestMethod]
@@ -1585,7 +1590,7 @@ public class BitCalloutTests : BunitTestContext
             parameters.Add(p => p.Anchor, Markup("<button>Anchor</button>"));
         });
 
-        var released = Context.JSInterop.Invocations["BitBlazorUI.Utils.unlockScroll"][^1];
+        var released = Steps["BitBlazorUI.Utils.unlockScroll"][^1];
 
         Assert.AreEqual(component.Instance.UniqueId, released.Arguments[0]);
     }
@@ -1724,9 +1729,9 @@ public class BitCalloutTests : BunitTestContext
 
         // The placement is measured against what is in the callout, so the opening waits for the render
         // that puts the content there - but it still gets there.
-        component.WaitForAssertion(() => Assert.AreNotEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Callouts.toggle"].Count));
+        component.WaitForAssertion(() => Assert.AreNotEqual(0, Steps["BitBlazorUI.Callouts.toggle"].Count));
 
-        var arguments = Context.JSInterop.Invocations["BitBlazorUI.Callouts.toggle"][^1].Arguments;
+        var arguments = Steps["BitBlazorUI.Callouts.toggle"][^1].Arguments;
 
         Assert.AreEqual(true, arguments[6]);
     }
@@ -1780,7 +1785,7 @@ public class BitCalloutTests : BunitTestContext
 
         component.Find(".bit-clo-acn").Click();
 
-        var arguments = Context.JSInterop.Invocations["BitBlazorUI.Callouts.toggle"][^1].Arguments;
+        var arguments = Steps["BitBlazorUI.Callouts.toggle"][^1].Arguments;
 
         Assert.AreEqual(noFlip, arguments[23]);
     }
@@ -1796,7 +1801,7 @@ public class BitCalloutTests : BunitTestContext
 
         component.Find(".bit-clo-acn").Click();
 
-        var arguments = Context.JSInterop.Invocations["BitBlazorUI.Callouts.toggle"][^1].Arguments;
+        var arguments = Steps["BitBlazorUI.Callouts.toggle"][^1].Arguments;
 
         Assert.AreEqual(24, arguments[24]);
     }
@@ -1811,7 +1816,7 @@ public class BitCalloutTests : BunitTestContext
 
         component.Find(".bit-clo-acn").Click();
 
-        var arguments = Context.JSInterop.Invocations["BitBlazorUI.Callouts.toggle"][^1].Arguments;
+        var arguments = Steps["BitBlazorUI.Callouts.toggle"][^1].Arguments;
 
         Assert.AreEqual(0, arguments[24]);
     }
@@ -1900,7 +1905,7 @@ public class BitCalloutTests : BunitTestContext
 
         component.Find(".bit-clo-acn").Click();
 
-        var arguments = Context.JSInterop.Invocations["BitBlazorUI.Callouts.toggle"][^1].Arguments;
+        var arguments = Steps["BitBlazorUI.Callouts.toggle"][^1].Arguments;
 
         Assert.AreEqual(component.Find(".bit-clo-bdy").Id, arguments[10]);
         Assert.AreEqual(component.Find(".bit-clo-hdr").Id, arguments[12]);
@@ -1922,7 +1927,7 @@ public class BitCalloutTests : BunitTestContext
 
         component.Find(".bit-clo-acn").Click();
 
-        var arguments = Context.JSInterop.Invocations["BitBlazorUI.Callouts.toggle"][^1].Arguments;
+        var arguments = Steps["BitBlazorUI.Callouts.toggle"][^1].Arguments;
 
         Assert.AreEqual("scroller", arguments[10]);
         Assert.AreEqual("my-header", arguments[12]);
@@ -2235,7 +2240,7 @@ public class BitCalloutTests : BunitTestContext
 
         component.Find(".bit-clo-acn").Click();
 
-        var toggle = Context.JSInterop.Invocations["BitBlazorUI.Callouts.toggle"];
+        var toggle = Steps["BitBlazorUI.Callouts.toggle"];
 
         // The preferred side, the alignment and the forced side are the last three arguments.
         Assert.AreEqual(expected, toggle[^1].Arguments[21]);
@@ -2262,7 +2267,7 @@ public class BitCalloutTests : BunitTestContext
 
         component.Find(".bit-clo-acn").Click();
 
-        var toggle = Context.JSInterop.Invocations["BitBlazorUI.Callouts.toggle"];
+        var toggle = Steps["BitBlazorUI.Callouts.toggle"];
 
         // The start-edge default travels as an empty string, which is what every component without the
         // choice passes.
@@ -2282,7 +2287,7 @@ public class BitCalloutTests : BunitTestContext
 
         component.Find(".bit-clo-acn").Click();
 
-        var arguments = Context.JSInterop.Invocations["BitBlazorUI.Callouts.toggle"][^1].Arguments;
+        var arguments = Steps["BitBlazorUI.Callouts.toggle"][^1].Arguments;
 
         Assert.AreEqual(component.Find(".bit-clo-arw").Id, arguments[18]);
         Assert.AreEqual(12, arguments[19]);
@@ -2300,7 +2305,7 @@ public class BitCalloutTests : BunitTestContext
 
         component.Find(".bit-clo-acn").Click();
 
-        var arguments = Context.JSInterop.Invocations["BitBlazorUI.Callouts.toggle"][^1].Arguments;
+        var arguments = Steps["BitBlazorUI.Callouts.toggle"][^1].Arguments;
 
         // The page moving under it re-anchors the callout, while an outside click still dismisses it.
         Assert.AreEqual(false, arguments[20]);
@@ -2320,7 +2325,7 @@ public class BitCalloutTests : BunitTestContext
 
         component.Find(".bit-clo-acn").Click();
 
-        var arguments = Context.JSInterop.Invocations["BitBlazorUI.Callouts.toggle"][^1].Arguments;
+        var arguments = Steps["BitBlazorUI.Callouts.toggle"][^1].Arguments;
 
         Assert.AreEqual(24, arguments[25]);
         Assert.AreEqual(32, arguments[26]);
@@ -2336,7 +2341,7 @@ public class BitCalloutTests : BunitTestContext
 
         component.Find(".bit-clo-acn").Click();
 
-        var arguments = Context.JSInterop.Invocations["BitBlazorUI.Callouts.toggle"][^1].Arguments;
+        var arguments = Steps["BitBlazorUI.Callouts.toggle"][^1].Arguments;
 
         // Zero is what leaves the callout on the edge the alignment lined it up with, and what leaves the
         // arrow the distance from the corners the placement keeps on its own.
@@ -2354,7 +2359,7 @@ public class BitCalloutTests : BunitTestContext
 
         component.Find(".bit-clo-acn").Click();
 
-        var arguments = Context.JSInterop.Invocations["BitBlazorUI.Callouts.toggle"][^1].Arguments;
+        var arguments = Steps["BitBlazorUI.Callouts.toggle"][^1].Arguments;
 
         Assert.AreEqual("", arguments[18]);
         Assert.AreEqual(false, arguments[20]);
@@ -2370,7 +2375,7 @@ public class BitCalloutTests : BunitTestContext
 
         component.Find(".bit-clo-acn").Click();
 
-        var arguments = Context.JSInterop.Invocations["BitBlazorUI.Callouts.toggle"][^1].Arguments;
+        var arguments = Steps["BitBlazorUI.Callouts.toggle"][^1].Arguments;
 
         // With no scroll container named, the callout itself is what the positioning code caps to the
         // room the viewport leaves, so a content taller than the screen scrolls inside it.
@@ -2388,7 +2393,7 @@ public class BitCalloutTests : BunitTestContext
 
         component.Find(".bit-clo-acn").Click();
 
-        var arguments = Context.JSInterop.Invocations["BitBlazorUI.Callouts.toggle"][^1].Arguments;
+        var arguments = Steps["BitBlazorUI.Callouts.toggle"][^1].Arguments;
 
         Assert.AreEqual("scroller", arguments[10]);
     }
@@ -2410,7 +2415,7 @@ public class BitCalloutTests : BunitTestContext
 
         component.Find(".bit-clo-acn").Click();
 
-        var arguments = Context.JSInterop.Invocations["BitBlazorUI.Callouts.toggle"][^1].Arguments;
+        var arguments = Steps["BitBlazorUI.Callouts.toggle"][^1].Arguments;
 
         Assert.AreEqual((int)BitResponsiveMode.Panel, arguments[7]);
         Assert.AreEqual((int)BitDropDirection.All, arguments[8]);
@@ -2431,7 +2436,7 @@ public class BitCalloutTests : BunitTestContext
 
         component.Find(".bit-clo-acn").Click();
 
-        var arguments = Context.JSInterop.Invocations["BitBlazorUI.Callouts.toggle"][^1].Arguments;
+        var arguments = Steps["BitBlazorUI.Callouts.toggle"][^1].Arguments;
 
         // A callout that asks for nothing drops above or below its anchor, leaves its direction to the page
         // (the script reads the one the anchor is laid out in), takes the width of its content and is kept
@@ -2468,7 +2473,7 @@ public class BitCalloutTests : BunitTestContext
 
         component.Find(".bit-clo-acn").Click();
 
-        Assert.AreEqual(expected, Context.JSInterop.Invocations["BitBlazorUI.Callouts.toggle"][^1].Arguments[9]);
+        Assert.AreEqual(expected, Steps["BitBlazorUI.Callouts.toggle"][^1].Arguments[9]);
     }
 
     [TestMethod]
@@ -2483,7 +2488,7 @@ public class BitCalloutTests : BunitTestContext
 
         component.Find(".bit-clo-acn").Click();
 
-        var focus = Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"];
+        var focus = Steps["BitBlazorUI.Utils.focusFirstElement"];
 
         Assert.AreEqual(1, focus.Count);
         Assert.AreEqual(component.Find(".bit-clo-cal").Id, focus[^1].Arguments[0]);
@@ -2500,7 +2505,7 @@ public class BitCalloutTests : BunitTestContext
 
         component.Find(".bit-clo-acn").Click();
 
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"].Count);
+        Assert.AreEqual(0, Steps["BitBlazorUI.Utils.focusFirstElement"].Count);
     }
 
     [TestMethod]
@@ -2518,9 +2523,9 @@ public class BitCalloutTests : BunitTestContext
         component.Find(".bit-clo-acn").Click();
 
         var calloutId = component.Find(".bit-clo-cal").Id;
-        var setup = Context.JSInterop.Invocations["BitBlazorUI.Callouts.setupKeyboard"][^1].Arguments;
+        var setup = Steps["BitBlazorUI.Callouts.setupKeyboard"][^1].Arguments;
 
-        Assert.AreEqual(calloutId, Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"][^1].Arguments[0]);
+        Assert.AreEqual(calloutId, Steps["BitBlazorUI.Utils.focusFirstElement"][^1].Arguments[0]);
         Assert.AreEqual(calloutId, setup[0]);
         Assert.AreEqual(true, setup[5]);
     }
@@ -2539,11 +2544,11 @@ public class BitCalloutTests : BunitTestContext
         component.Find(".bit-clo-acn").Click();
 
         var callout = component.Find(".bit-clo-cal");
-        var setup = Context.JSInterop.Invocations["BitBlazorUI.Callouts.setupKeyboard"][^1].Arguments;
+        var setup = Steps["BitBlazorUI.Callouts.setupKeyboard"][^1].Arguments;
 
         Assert.AreEqual(callout.Id, setup[0]);
         Assert.AreEqual(true, setup[5]);
-        Assert.AreEqual(callout.Id, Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"][^1].Arguments[0]);
+        Assert.AreEqual(callout.Id, Steps["BitBlazorUI.Utils.focusFirstElement"][^1].Arguments[0]);
         Assert.AreEqual("dialog", callout.GetAttribute("role"));
         Assert.AreEqual("true", callout.GetAttribute("aria-modal"));
         Assert.AreEqual("dialog", component.Find(".bit-clo-acn").GetAttribute("aria-haspopup"));
@@ -2563,7 +2568,7 @@ public class BitCalloutTests : BunitTestContext
         component.Find(".bit-clo-ovl").Click();
 
         Assert.AreEqual(component.Find(".bit-clo-cal").Id,
-                        Context.JSInterop.Invocations["BitBlazorUI.Callouts.disposeKeyboard"][^1].Arguments[0]);
+                        Steps["BitBlazorUI.Callouts.disposeKeyboard"][^1].Arguments[0]);
     }
 
     [TestMethod]
@@ -2575,22 +2580,20 @@ public class BitCalloutTests : BunitTestContext
             parameters.Add(p => p.Anchor, Markup("<button>Anchor</button>"));
         });
 
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.setupFocusTrap"].Count);
+        Assert.AreEqual(0, Steps["BitBlazorUI.Utils.setupFocusTrap"].Count);
 
         component.Render(parameters => parameters.Add(p => p.TrapFocus, true));
 
-        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.setupFocusTrap"].Count);
+        Assert.AreEqual(1, Steps["BitBlazorUI.Utils.setupFocusTrap"].Count);
 
         component.Render(parameters => parameters.Add(p => p.TrapFocus, false));
 
-        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.disposeFocusTrap"].Count);
+        Assert.AreEqual(1, Steps["BitBlazorUI.Utils.disposeFocusTrap"].Count);
     }
 
     [TestMethod]
     public void BitCalloutShouldHandTheFocusBackToTheAnchorWhenItWasItsToHandBack()
     {
-        Context.JSInterop.Setup<bool>("BitBlazorUI.Utils.containsActiveElement", _ => true).SetResult(true);
-
         var component = RenderComponent<BitCallout>(parameters =>
         {
             parameters.Add(p => p.Anchor, Markup("<button>Anchor</button>"));
@@ -2600,27 +2603,32 @@ public class BitCalloutTests : BunitTestContext
         component.Find(".bit-clo-acn").Click();
         component.Find(".bit-clo-ovl").Click();
 
-        // The element the focus was on goes with the callout, which would leave the keyboard back at the
-        // top of the page, so it goes to the anchor it came from.
-        Assert.AreEqual(component.Find(".bit-clo-acn").Id,
-                        Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"][^1].Arguments[0]);
+        // The element the focus was on goes with the callout, which would leave the keyboard back at the top of the page,
+        // so the close hands it back where it was inside - to the anchor it came from, with no origin remembered. Whether
+        // it was inside is read by the script, in the same call, before it hides the callout (the browser tests).
+        var close = Steps.Closes[^1].Arguments;
+
+        Assert.AreEqual(component.Find(".bit-clo-cal").Id, close[0]);
+        Assert.AreEqual(true, close[1]);
+        Assert.AreEqual(component.Find(".bit-clo-acn").Id, close[3]);
     }
 
     [TestMethod]
-    public void BitCalloutShouldLeaveTheFocusWhereItIsWhenItWasNeverItsToHandBack()
+    public async Task BitCalloutShouldNotNameAnAnchorToHandTheFocusToWithoutOneOfItsOwn()
     {
-        Context.JSInterop.Setup<bool>("BitBlazorUI.Utils.containsActiveElement", _ => true).SetResult(false);
-
         var component = RenderComponent<BitCallout>(parameters =>
         {
-            parameters.Add(p => p.Anchor, Markup("<button>Anchor</button>"));
+            parameters.Add(p => p.AnchorId, "external-anchor");
             parameters.AddChildContent("<button>Inside</button>");
         });
 
-        component.Find(".bit-clo-acn").Click();
-        component.Find(".bit-clo-ovl").Click();
+        await component.InvokeAsync(() => component.Instance.Open());
+        await component.InvokeAsync(() => component.Instance.Close());
 
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"].Count);
+        var close = Steps.Closes[^1].Arguments;
+
+        Assert.AreEqual(true, close[1]);
+        Assert.IsNull(close[3]);
     }
 
     [TestMethod]
@@ -2686,7 +2694,7 @@ public class BitCalloutTests : BunitTestContext
 
         // A hover card is shown while the focus is wherever the user left it, and has to be dismissible from
         // there (WCAG 1.4.13), so the key is listened for on the whole page, leaving the root to its own handler.
-        var setup = Context.JSInterop.Invocations["BitBlazorUI.Callouts.setupKeyboard"][^1].Arguments;
+        var setup = Steps["BitBlazorUI.Callouts.setupKeyboard"][^1].Arguments;
 
         Assert.AreEqual(component.Find(".bit-clo-cal").Id, setup[0]);
         Assert.AreEqual(true, setup[3]);
@@ -2695,7 +2703,7 @@ public class BitCalloutTests : BunitTestContext
         await component.InvokeAsync(() => component.Instance._OnEscape());
 
         Assert.IsFalse(component.Instance.IsOpen);
-        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Callouts.disposeKeyboard"].Count);
+        Assert.AreEqual(1, Steps["BitBlazorUI.Callouts.disposeKeyboard"].Count);
     }
 
     [TestMethod]
@@ -2735,7 +2743,7 @@ public class BitCalloutTests : BunitTestContext
         component.Find(".bit-clo").MouseEnter();
 
         // The JS listener reports this very key as well, so answering it here too would close the callout twice.
-        component.Find(".bit-clo-cal").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        component.Find(".bit-clo-cal").AssertDoesNotHear("onkeydown");
 
         Assert.IsTrue(component.Instance.IsOpen);
         Assert.AreEqual(0, dismissed);
@@ -2800,7 +2808,7 @@ public class BitCalloutTests : BunitTestContext
             parameters.Add(p => p.Anchor, Markup("<button>Anchor</button>"));
         });
 
-        var setup = Context.JSInterop.Invocations["BitBlazorUI.Swipes.setup"];
+        var setup = Steps["BitBlazorUI.Swipes.setup"];
 
         Assert.AreEqual(1, setup.Count);
         Assert.AreEqual(component.Find(".bit-clo-cal").Id, setup[^1].Arguments[0]);
@@ -2818,7 +2826,7 @@ public class BitCalloutTests : BunitTestContext
             parameters.Add(p => p.Anchor, Markup("<button>Anchor</button>"));
         });
 
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Swipes.setup"].Count);
+        Assert.AreEqual(0, Steps["BitBlazorUI.Swipes.setup"].Count);
     }
 
     [TestMethod]
@@ -2834,9 +2842,9 @@ public class BitCalloutTests : BunitTestContext
         // itself can be bound to a media query - so the gestures follow it rather than the first render.
         component.Render(parameters => parameters.Add(p => p.PanelPlacement, BitPlacement.Start));
 
-        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Swipes.dispose"].Count);
-        Assert.AreEqual(2, Context.JSInterop.Invocations["BitBlazorUI.Swipes.setup"].Count);
-        Assert.AreEqual("start", Context.JSInterop.Invocations["BitBlazorUI.Swipes.setup"][^1].Arguments[2]);
+        Assert.AreEqual(1, Steps["BitBlazorUI.Swipes.dispose"].Count);
+        Assert.AreEqual(2, Steps["BitBlazorUI.Swipes.setup"].Count);
+        Assert.AreEqual("start", Steps["BitBlazorUI.Swipes.setup"][^1].Arguments[2]);
     }
 
     [TestMethod]
@@ -2995,9 +3003,8 @@ public class BitCalloutTests : BunitTestContext
     [TestMethod]
     public async Task BitCalloutShouldHandTheFocusBackToWhatOpenedItWithoutAnAnchorOfItsOwn()
     {
-        Context.JSInterop.Setup<bool>("BitBlazorUI.Utils.containsActiveElement", _ => true).SetResult(true);
-        Context.JSInterop.Setup<bool>("BitBlazorUI.Callouts.setupKeyboard", _ => true).SetResult(true);
-        Context.JSInterop.Setup<bool>("BitBlazorUI.Utils.restoreFocus", _ => true).SetResult(true);
+        // 1: the script remembered an origin.
+        Context.JSInterop.Setup<int>("BitBlazorUI.Callouts.open", _ => true).SetResult(1);
 
         var component = RenderComponent<BitCallout>(parameters =>
         {
@@ -3011,24 +3018,26 @@ public class BitCalloutTests : BunitTestContext
 
         // What held the focus is remembered before anything moves it, since the callout has no anchor of its
         // own to hand the keyboard back to.
-        var setup = Context.JSInterop.Invocations["BitBlazorUI.Callouts.setupKeyboard"][^1].Arguments;
+        var setup = Steps["BitBlazorUI.Callouts.setupKeyboard"][^1].Arguments;
 
         Assert.AreEqual(contentId, setup[0]);
         Assert.AreEqual(true, setup[2]);
 
         await component.InvokeAsync(() => component.Instance.Close());
 
-        // The origin is kept through the disposal, since it is what the focus is about to be handed back to.
-        Assert.AreEqual(false, Context.JSInterop.Invocations["BitBlazorUI.Callouts.disposeKeyboard"][^1].Arguments[1]);
-        CollectionAssert.AreEqual(new object?[] { contentId, true, contentId }, Context.JSInterop.Invocations["BitBlazorUI.Utils.restoreFocus"][^1].Arguments.ToArray());
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"].Count);
+        // The close hands the focus back where it was inside - to the origin the script remembered under the callout's
+        // id, and to no anchor of its own after that.
+        var close = Steps.Closes[^1].Arguments;
+
+        Assert.AreEqual(contentId, close[0]);
+        Assert.AreEqual(true, close[1]);
+        Assert.IsNull(close[3]);
     }
 
     [TestMethod]
-    public async Task BitCalloutShouldForgetTheFocusOriginWhenTheFocusWasNeverItsToHandBack()
+    public async Task BitCalloutShouldRememberTheFocusOriginAnewEveryTimeItOpens()
     {
-        Context.JSInterop.Setup<bool>("BitBlazorUI.Utils.containsActiveElement", _ => true).SetResult(false);
-        Context.JSInterop.Setup<bool>("BitBlazorUI.Callouts.setupKeyboard", _ => true).SetResult(true);
+        Context.JSInterop.Setup<int>("BitBlazorUI.Callouts.open", _ => true).SetResult(1);
 
         var component = RenderComponent<BitCallout>(parameters =>
         {
@@ -3037,9 +3046,11 @@ public class BitCalloutTests : BunitTestContext
 
         await component.InvokeAsync(() => component.Instance.Open());
         await component.InvokeAsync(() => component.Instance.Close());
+        await component.InvokeAsync(() => component.Instance.Open());
 
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.restoreFocus"].Count);
-        Assert.AreEqual(true, Context.JSInterop.Invocations["BitBlazorUI.Callouts.disposeKeyboard"][^1].Arguments[1]);
+        // The close forgot the origin or handed the focus back to it, so the next opening remembers what has the focus then.
+        Assert.HasCount(2, Steps.Opens);
+        Assert.AreEqual(true, Steps.Opens[1].Arguments[2]);
     }
 
     [TestMethod]
@@ -3053,17 +3064,12 @@ public class BitCalloutTests : BunitTestContext
         component.Find(".bit-clo-acn").Click();
 
         // The anchor it renders is where the focus goes back to, so there is nothing else to remember.
-        Assert.AreEqual(false, Context.JSInterop.Invocations["BitBlazorUI.Callouts.setupKeyboard"][^1].Arguments[2]);
+        Assert.AreEqual(false, Steps["BitBlazorUI.Callouts.setupKeyboard"][^1].Arguments[2]);
     }
 
     [TestMethod]
-    public async Task BitCalloutShouldHandTheFocusToItsAnchorWhenNoOriginWasRememberedAtAPoint()
+    public async Task BitCalloutShouldHandTheFocusToItsAnchorWhenNoOriginIsLeftAtAPoint()
     {
-        Context.JSInterop.Setup<bool>("BitBlazorUI.Utils.containsActiveElement", _ => true).SetResult(true);
-
-        // The focus was on the body when the context menu was opened, so the JS side remembered nothing.
-        Context.JSInterop.Setup<bool>("BitBlazorUI.Callouts.setupKeyboard", _ => true).SetResult(false);
-
         var component = RenderComponent<BitCallout>(parameters =>
         {
             parameters.Add(p => p.Anchor, Markup("<button>Anchor</button>"));
@@ -3071,39 +3077,20 @@ public class BitCalloutTests : BunitTestContext
         });
 
         await component.InvokeAsync(() => component.Instance.OpenAt(10, 20));
-        component.WaitForAssertion(() => Assert.AreNotEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Callouts.setupKeyboard"].Count));
+        component.WaitForAssertion(() => Assert.AreNotEqual(0, Steps["BitBlazorUI.Callouts.setupKeyboard"].Count));
+
+        // At a point the callout remembers what had the focus, as it has no anchor of its own there.
+        Assert.AreEqual(true, Steps["BitBlazorUI.Callouts.setupKeyboard"][^1].Arguments[2]);
 
         await component.InvokeAsync(() => component.Instance.Close());
 
-        // Left to the body, the keyboard would be back at the top of the page.
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.restoreFocus"].Count);
-        Assert.AreEqual(component.Find(".bit-clo-acn").Id,
-                        Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"][^1].Arguments[0]);
-    }
+        // Where the focus was on the body when the menu opened, or the element it was opened over has left the page, the
+        // script finds no origin to hand the focus back to, and left on the body the keyboard would be back at the top of
+        // the page: the anchor the callout renders takes it.
+        var close = Steps.Closes[^1].Arguments;
 
-    [TestMethod]
-    public async Task BitCalloutShouldHandTheFocusToItsAnchorWhenTheRememberedOriginIsGone()
-    {
-        Context.JSInterop.Setup<bool>("BitBlazorUI.Utils.containsActiveElement", _ => true).SetResult(true);
-        Context.JSInterop.Setup<bool>("BitBlazorUI.Callouts.setupKeyboard", _ => true).SetResult(true);
-
-        // The element the context menu was opened over has left the page while the menu was open.
-        Context.JSInterop.Setup<bool>("BitBlazorUI.Utils.restoreFocus", _ => true).SetResult(false);
-
-        var component = RenderComponent<BitCallout>(parameters =>
-        {
-            parameters.Add(p => p.Anchor, Markup("<button>Anchor</button>"));
-            parameters.AddChildContent("<button>Inside</button>");
-        });
-
-        await component.InvokeAsync(() => component.Instance.OpenAt(10, 20));
-        component.WaitForAssertion(() => Assert.AreNotEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Callouts.setupKeyboard"].Count));
-
-        await component.InvokeAsync(() => component.Instance.Close());
-
-        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.restoreFocus"].Count);
-        Assert.AreEqual(component.Find(".bit-clo-acn").Id,
-                        Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"][^1].Arguments[0]);
+        Assert.AreEqual(true, close[1]);
+        Assert.AreEqual(component.Find(".bit-clo-acn").Id, close[3]);
     }
 
     [TestMethod]
@@ -3114,20 +3101,20 @@ public class BitCalloutTests : BunitTestContext
             parameters.Add(p => p.Anchor, Markup("<button>Anchor</button>"));
         });
 
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.disposeAriaPopup"].Count);
+        Assert.AreEqual(0, Steps["BitBlazorUI.Utils.disposeAriaPopup"].Count);
 
         // The JS side watches the container to keep the relationship on whatever the trigger inside it becomes,
         // and the container goes with the anchor.
         component.Render(parameters => parameters.Add(p => p.Anchor, (RenderFragment?)null));
 
-        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.disposeAriaPopup"].Count);
+        Assert.AreEqual(1, Steps["BitBlazorUI.Utils.disposeAriaPopup"].Count);
 
         // An anchor given back is a new container, which is synced from scratch.
-        var syncs = Context.JSInterop.Invocations["BitBlazorUI.Utils.syncAriaPopup"].Count;
+        var syncs = Steps["BitBlazorUI.Utils.syncAriaPopup"].Count;
 
         component.Render(parameters => parameters.Add(p => p.Anchor, Markup("<button>Anchor</button>")));
 
-        Assert.AreEqual(syncs + 1, Context.JSInterop.Invocations["BitBlazorUI.Utils.syncAriaPopup"].Count);
+        Assert.AreEqual(syncs + 1, Steps["BitBlazorUI.Utils.syncAriaPopup"].Count);
     }
 
     [TestMethod]
@@ -3152,7 +3139,7 @@ public class BitCalloutTests : BunitTestContext
 
         // The callout is a sibling of the root, so the root is named to Callouts.toggle - its last argument - for
         // what it declares, Styles.Opened included, to go on reaching the callout once it is relocated to the body.
-        var toggle = Context.JSInterop.Invocations["BitBlazorUI.Callouts.toggle"][^1];
+        var toggle = Steps["BitBlazorUI.Callouts.toggle"][^1];
 
         Assert.AreEqual(root.Id, toggle.Arguments[^2]);
 
@@ -3181,16 +3168,16 @@ public class BitCalloutTests : BunitTestContext
         // The popup is cleared from the JS side, the keyboard handed back with the remembered origin forgotten,
         // the anchor no longer watched, and the page it was holding still let go of - with nothing left on the page
         // to release any of it otherwise.
-        Assert.AreEqual(calloutId, Context.JSInterop.Invocations["BitBlazorUI.Callouts.clear"][^1].Arguments[0]);
+        Assert.AreEqual(calloutId, Steps["BitBlazorUI.Callouts.clear"][^1].Arguments[0]);
 
-        var keyboard = Context.JSInterop.Invocations["BitBlazorUI.Callouts.disposeKeyboard"][^1].Arguments;
+        var keyboard = Steps["BitBlazorUI.Callouts.disposeKeyboard"][^1].Arguments;
         Assert.AreEqual(calloutId, keyboard[0]);
         Assert.AreEqual(true, keyboard[1]);
 
-        Assert.AreEqual(anchorId, Context.JSInterop.Invocations["BitBlazorUI.Utils.disposeAriaPopup"][^1].Arguments[0]);
+        Assert.AreEqual(anchorId, Steps["BitBlazorUI.Utils.disposeAriaPopup"][^1].Arguments[0]);
 
-        var held = Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"][^1].Arguments;
-        Assert.AreEqual(held[0], Context.JSInterop.Invocations["BitBlazorUI.Utils.unlockScroll"][^1].Arguments[0]);
+        var held = Steps["BitBlazorUI.Utils.lockScroll"][^1].Arguments;
+        Assert.AreEqual(held[0], Steps["BitBlazorUI.Utils.unlockScroll"][^1].Arguments[0]);
     }
 
     [TestMethod]
@@ -3205,9 +3192,9 @@ public class BitCalloutTests : BunitTestContext
 
         await Context.DisposeComponentsAsync();
 
-        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Callouts.clear"].Count);
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count);
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.unlockScroll"].Count);
+        Assert.AreEqual(1, Steps["BitBlazorUI.Callouts.clear"].Count);
+        Assert.AreEqual(0, Steps["BitBlazorUI.Utils.lockScroll"].Count);
+        Assert.AreEqual(0, Steps["BitBlazorUI.Utils.unlockScroll"].Count);
     }
 
     [TestMethod]
@@ -3221,11 +3208,11 @@ public class BitCalloutTests : BunitTestContext
 
         var calloutId = component.Find(".bit-clo-cal").Id;
 
-        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Swipes.setup"].Count);
+        Assert.AreEqual(1, Steps["BitBlazorUI.Swipes.setup"].Count);
 
         await Context.DisposeComponentsAsync();
 
-        var dispose = Context.JSInterop.Invocations["BitBlazorUI.Swipes.dispose"];
+        var dispose = Steps["BitBlazorUI.Swipes.dispose"];
 
         Assert.AreEqual(1, dispose.Count);
         Assert.AreEqual(calloutId, dispose[0].Arguments[0]);
@@ -3234,8 +3221,6 @@ public class BitCalloutTests : BunitTestContext
     [TestMethod]
     public void BitCalloutShouldHandTheFocusBackWhenTheParentClosesIt()
     {
-        Context.JSInterop.Setup<bool>("BitBlazorUI.Utils.containsActiveElement", _ => true).SetResult(true);
-
         var component = RenderComponent<BitCallout>(parameters =>
         {
             parameters.Add(p => p.IsOpen, true);
@@ -3246,8 +3231,185 @@ public class BitCalloutTests : BunitTestContext
         // A Done button in the content that closes the callout through the bound IsOpen.
         component.Render(parameters => parameters.Add(p => p.IsOpen, false));
 
-        component.WaitForAssertion(() =>
-            Assert.AreEqual(component.Find(".bit-clo-acn").Id,
-                            Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"][^1].Arguments[0]));
+        component.WaitForAssertion(() => Assert.HasCount(1, Steps.Closes));
+
+        var close = Steps.Closes[^1].Arguments;
+
+        Assert.AreEqual(true, close[1]);
+        Assert.AreEqual(component.Find(".bit-clo-acn").Id, close[3]);
+    }
+
+    // On a circuit every call is a round trip the next one waits for, so the callout opens in one call (Callouts.open)
+    // and closes in one (Callouts.close), the steps each used to be a call of their own taken in the script.
+    [TestMethod]
+    public void BitCalloutShouldOpenAndCloseInOneCallEach()
+    {
+        var component = RenderComponent<BitCallout>(parameters =>
+        {
+            parameters.Add(p => p.Modal, true);
+            parameters.Add(p => p.Anchor, Markup("<button>Anchor</button>"));
+            parameters.AddChildContent("<button>Inside</button>");
+        });
+
+        string[] steps =
+        [
+            "BitBlazorUI.Callouts.setupKeyboard", "BitBlazorUI.Callouts.toggle", "BitBlazorUI.Utils.lockScroll",
+            "BitBlazorUI.Utils.focusFirstElement", "BitBlazorUI.Utils.focusClickedTrigger", "BitBlazorUI.Utils.syncAriaPopup",
+            "BitBlazorUI.Utils.containsActiveElement", "BitBlazorUI.Callouts.disposeKeyboard", "BitBlazorUI.Utils.unlockScroll",
+            "BitBlazorUI.Utils.restoreFocus"
+        ];
+        // The relationship is written on the first render, closed, before anything opens.
+        var before = steps.ToDictionary(s => s, s => Context.JSInterop.Invocations[s].Count);
+
+        component.Find(".bit-clo-acn").Click();
+
+        Assert.HasCount(1, Steps.Opens);
+        Assert.HasCount(0, Steps.Closes);
+
+        component.Find(".bit-clo-ovl").Click();
+
+        Assert.HasCount(1, Steps.Opens);
+        Assert.HasCount(1, Steps.Closes);
+
+        foreach (var step in steps)
+        {
+            Assert.AreEqual(before[step], Context.JSInterop.Invocations[step].Count, $"{step} was called on its own.");
+        }
+
+        // What each took: the keyboard trapped, the page held, the focus moved in, the trigger saying it is open; then all
+        // of it taken back, the focus handed back and the trigger saying it is closed.
+        var anchorId = component.Find(".bit-clo-acn").Id;
+        var open = Steps.Opens[0].Arguments;
+        Assert.AreEqual(true, open[5]);
+        Assert.AreEqual(component.Instance.UniqueId, open[7]);
+        Assert.AreEqual(true, open[8]);
+        Assert.IsNull(open[9]);
+        Assert.AreEqual(anchorId, open[10]);
+        Assert.AreEqual(true, CalloutSteps.ToggleArguments(Steps.Opens[0])[6]);
+
+        var close = Steps.Closes[0].Arguments;
+        Assert.AreEqual(true, close[1]);
+        Assert.AreEqual(component.Instance.UniqueId, close[2]);
+        Assert.AreEqual(anchorId, close[4]);
+        Assert.AreEqual(false, CalloutSteps.ToggleArguments(Steps.Closes[0])[6]);
+    }
+
+    [TestMethod]
+    public void BitCalloutShouldFocusTheClickedTriggerInTheCallThatOpensIt()
+    {
+        var component = RenderComponent<BitCallout>(parameters =>
+        {
+            parameters.Add(p => p.Anchor, Markup("<button>Anchor</button>"));
+        });
+
+        component.Find(".bit-clo-acn").Click();
+
+        var open = Steps.Opens[^1].Arguments;
+        Assert.AreEqual(false, open[8]);
+        Assert.AreEqual(component.Find(".bit-clo-acn").Id, open[9]);
+        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.focusClickedTrigger"].Count);
+    }
+
+    [TestMethod]
+    public async Task BitCalloutShouldNotFocusATriggerWhenNothingClickedIt()
+    {
+        var component = RenderComponent<BitCallout>(parameters =>
+        {
+            parameters.Add(p => p.Anchor, Markup("<button>Anchor</button>"));
+        });
+
+        await component.InvokeAsync(() => component.Instance.Open());
+
+        Assert.IsNull(Steps.Opens[^1].Arguments[9]);
+    }
+
+    // An opening that waits for the render putting a lazy content in says it is open in the call that opens it, rather
+    // than in a call of its own ahead of it; the click it waited from has focused the trigger at once, as before.
+    [TestMethod]
+    public void BitCalloutShouldSayItIsOpenInTheCallThatOpensItAfterARender()
+    {
+        var component = RenderComponent<BitCallout>(parameters =>
+        {
+            parameters.Add(p => p.LazyRender, true);
+            parameters.Add(p => p.Anchor, Markup("<button>Anchor</button>"));
+            parameters.AddChildContent("<button>Inside</button>");
+        });
+
+        var syncs = Context.JSInterop.Invocations["BitBlazorUI.Utils.syncAriaPopup"].Count;
+
+        component.Find(".bit-clo-acn").Click();
+
+        component.WaitForAssertion(() => Assert.HasCount(1, Steps.Opens));
+
+        Assert.AreEqual(syncs, Context.JSInterop.Invocations["BitBlazorUI.Utils.syncAriaPopup"].Count);
+        Assert.AreEqual(component.Find(".bit-clo-acn").Id, Steps.Opens[0].Arguments[10]);
+        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.focusClickedTrigger"].Count);
+        Assert.IsNull(Steps.Opens[0].Arguments[9]);
+    }
+
+    // The script hides a callout another one takes over from itself, so what the open set up is taken back in one call
+    // without a toggle, and the focus is left to what took over.
+    [TestMethod]
+    public async Task BitCalloutShouldReleaseWhatItHeldInOneCallWhenAnotherCalloutTakesOver()
+    {
+        var component = RenderComponent<BitCallout>(parameters =>
+        {
+            parameters.Add(p => p.Modal, true);
+            parameters.Add(p => p.Anchor, Markup("<button>Anchor</button>"));
+        });
+
+        component.Find(".bit-clo-acn").Click();
+
+        await component.InvokeAsync(() => component.Instance.CloseCalloutBeforeAnotherCalloutIsOpened());
+
+        var close = Steps.Closes[^1].Arguments;
+        Assert.HasCount(6, close);
+        Assert.AreEqual(false, close[1]);
+        Assert.AreEqual(component.Instance.UniqueId, close[2]);
+        Assert.IsNull(close[3]);
+        Assert.IsNull(close[4]);
+    }
+
+    [TestMethod]
+    public async Task BitCalloutShouldReleaseNothingWhenItHeldNothingAsAnotherCalloutTakesOver()
+    {
+        var component = RenderComponent<BitCallout>(parameters =>
+        {
+            parameters.Add(p => p.AnchorId, "external-anchor");
+            parameters.Add(p => p.OpenOnHover, false);
+        });
+
+        // Opened by its parent before anything was set up for it: nothing to release.
+        await component.InvokeAsync(() => component.Instance.CloseCalloutBeforeAnotherCalloutIsOpened());
+
+        Assert.HasCount(0, Steps.Closes);
+    }
+
+    // Each step is recorded as taken before the call that takes it, so a close that overtakes an open still on its way takes
+    // back exactly what the open took - the page it holds among them.
+    [TestMethod]
+    public async Task BitCalloutShouldTakeBackWhatAnOpenStillOnItsWayTookWhenItCloses()
+    {
+        var pending = Context.JSInterop.Setup<int>("BitBlazorUI.Callouts.open", _ => true);
+
+        var component = RenderComponent<BitCallout>(parameters =>
+        {
+            parameters.Add(p => p.Modal, true);
+            parameters.Add(p => p.Anchor, Markup("<button>Anchor</button>"));
+        });
+
+        var click = component.Find(".bit-clo-acn").ClickAsync(new MouseEventArgs());
+
+        await component.InvokeAsync(() => component.Instance.Close());
+
+        var close = Steps.Closes[^1].Arguments;
+        Assert.AreEqual(component.Instance.UniqueId, close[2]);
+
+        pending.SetResult(0);
+        await click;
+
+        // Nothing is left held for the next close to take back again.
+        await component.InvokeAsync(() => component.Instance.CloseCalloutBeforeAnotherCalloutIsOpened());
+        Assert.HasCount(1, Steps.Closes);
     }
 }

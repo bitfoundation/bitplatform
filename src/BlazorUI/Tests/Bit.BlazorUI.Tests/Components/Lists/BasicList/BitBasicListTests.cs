@@ -1163,9 +1163,14 @@ public class BitBasicListTests : BunitTestContext
         // A disabled button would drop the keyboard focus it holds, so a busy one is only marked busy.
         Assert.IsFalse(button.HasAttribute("disabled"));
         Assert.AreEqual("true", button.GetAttribute("aria-busy"));
-        Assert.AreEqual("Loading...", button.TextContent.Trim());
-        // The status says the page is loading, so the button keeps its own name rather than saying it again.
-        Assert.AreEqual("Load more", button.GetAttribute("aria-label"));
+        // The status says the page is loading, so the button keeps its own name rather than saying it again: a hidden
+        // copy of LoadMoreText, never an aria-label, which would leave the label it shows out of its name.
+        Assert.IsFalse(button.HasAttribute("aria-label"));
+        var shown = button.QuerySelector(".bit-bsl-lmt > span:not(.bit-bsl-spn):not(.bit-bsl-lmh)")!;
+        Assert.AreEqual("Loading...", shown.TextContent.Trim());
+        Assert.AreEqual("true", shown.GetAttribute("aria-hidden"));
+        Assert.AreEqual("Load more", button.QuerySelector(".bit-bsl-lmh")!.TextContent.Trim());
+        Assert.IsFalse(button.QuerySelector(".bit-bsl-lmh")!.HasAttribute("aria-hidden"));
         Assert.AreEqual("status", component.Find(".bit-bsl-sts").GetAttribute("role"));
         Assert.AreEqual("Loading...", component.Find(".bit-bsl-sts").TextContent.Trim());
         Assert.AreEqual(1, component.FindAll(".bit-bsl-sts .bit-bsl-stt").Count);
@@ -1588,6 +1593,7 @@ public class BitBasicListTests : BunitTestContext
             nameof(BitBasicList<Person>.EmptyTemplate),
             nameof(BitBasicList<Person>.FooterTemplate),
             nameof(BitBasicList<Person>.HeaderTemplate),
+            nameof(BitBasicList<Person>.ItemKey),
             nameof(BitBasicList<Person>.Items),
             nameof(BitBasicList<Person>.ItemsProvider),
             nameof(BitBasicList<Person>.Loading),
@@ -1671,6 +1677,85 @@ public class BitBasicListTests : BunitTestContext
             });
         }
         return people;
+    }
+
+    // A row that remembers the item it was made for, the way an input keeps what was typed in it.
+    private sealed class StatefulRow : ComponentBase
+    {
+        private string? _madeFor;
+
+        [Parameter] public string? Name { get; set; }
+
+        protected override void OnInitialized() => _madeFor = Name;
+
+        protected override void BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder builder)
+            => builder.AddMarkupContent(0, $"<div class=\"row\">{Name} made for {_madeFor}</div>");
+    }
+
+    private static readonly RenderFragment<Person> StatefulRowTemplate = item => builder =>
+    {
+        builder.OpenComponent<StatefulRow>(0);
+        builder.AddComponentParameter(1, nameof(StatefulRow.Name), item.FirstName);
+        builder.CloseComponent();
+    };
+
+    [TestMethod,
+        DataRow(false, false, DisplayName = "Plain"),
+        DataRow(true, false, DisplayName = "Virtualize"),
+        DataRow(false, true, DisplayName = "LoadMore")
+    ]
+    public void BitBasicListShouldTakeARowAlongWithItsItemByItsKey(bool virtualize, bool loadMore)
+    {
+        Context.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        var people = GetTestData(4);
+        var component = RenderComponent<BitBasicList<Person>>(p =>
+        {
+            p.Add(x => x.Items, people);
+            p.Add(x => x.ItemKey, person => person.Id);
+            p.Add(x => x.Virtualize, virtualize);
+            p.Add(x => x.LoadMore, loadMore);
+            p.Add(x => x.RowTemplate, StatefulRowTemplate);
+        });
+
+        Assert.AreEqual(4, component.FindAll(".row").Count);
+
+        // One put in front, one taken out of the middle, and the last two the other way around.
+        List<Person> changed = [new() { Id = 9, FirstName = "New" }, people[0], people[3], people[2]];
+        component.Render(p => p.Add(x => x.Items, changed));
+
+        CollectionAssert.AreEqual(
+            new[] { "New made for New", "Person 1 made for Person 1", "Person 4 made for Person 4", "Person 3 made for Person 3" },
+            component.FindAll(".row").Select(r => r.TextContent).ToArray());
+    }
+
+    [TestMethod]
+    public void BitBasicListShouldMatchItsRowsByPositionWithoutAKey()
+    {
+        var people = GetTestData(2);
+        var component = RenderComponent<BitBasicList<Person>>(p =>
+        {
+            p.Add(x => x.Items, people);
+            p.Add(x => x.RowTemplate, StatefulRowTemplate);
+        });
+
+        List<Person> changed = [new() { Id = 9, FirstName = "New" }, .. people];
+        component.Render(p => p.Add(x => x.Items, changed));
+
+        Assert.AreEqual("New made for Person 1", component.FindAll(".row")[0].TextContent);
+    }
+
+    [TestMethod]
+    public void BitBasicListShouldRenderTheSameMarkupWithAKey()
+    {
+        var plain = RenderList(p => p.Add(x => x.Id, "list"));
+        var keyed = RenderList(p =>
+        {
+            p.Add(x => x.Id, "list");
+            p.Add(x => x.ItemKey, person => person.Id);
+        });
+
+        Assert.AreEqual(plain.Find(".bit-bsl-itm").InnerHtml, keyed.Find(".bit-bsl-itm").InnerHtml);
     }
 
     [TestMethod]

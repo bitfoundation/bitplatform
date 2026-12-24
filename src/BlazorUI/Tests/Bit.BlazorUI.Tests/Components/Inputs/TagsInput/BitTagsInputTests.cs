@@ -4074,7 +4074,7 @@ public class BitTagsInputTests : BunitTestContext
         });
 
         await com.FindAll(".bit-tgi-tag")[0].DragStartAsync(new DragEventArgs());
-        await com.FindAll(".bit-tgi-tag")[1].DropAsync(new DragEventArgs());
+        com.FindAll(".bit-tgi-tag")[1].AssertDoesNotHear("ondragenter", "ondrop");
 
         CollectionAssert.AreEqual(new[] { "a", "b" }, com.FindAll(".bit-tgi-ttx").Select(t => t.TextContent.Trim()).ToArray());
     }
@@ -5356,6 +5356,11 @@ public class BitTagsInputTests : BunitTestContext
         Assert.AreEqual(0, com.FindAll(".bit-tgi-tag").Count);
 
         await com.Instance.AddTagsAsync(["apple", null!, "banana"]);
+
+        CollectionAssert.AreEqual(new[] { "apple", "banana" }, com.FindAll(".bit-tgi-ttx").Select(t => t.TextContent.Trim()).ToArray());
+
+        // A null list is no tags at all: the call does nothing rather than throw.
+        await com.Instance.AddTagsAsync(null!);
 
         CollectionAssert.AreEqual(new[] { "apple", "banana" }, com.FindAll(".bit-tgi-ttx").Select(t => t.TextContent.Trim()).ToArray());
     }

@@ -271,7 +271,7 @@ private readonly IList<KanbanTask> disabledTasks = Tasks();";
            SetColumnKey=""(t, status) => t.Status = status""
            ItemLabel=""t => t.Title""
            Style=""--bit-Kanban-column-width: 14rem; --bit-Kanban-column-background: var(--bit-clr-pri-light); --bit-Kanban-item-border-radius: 1rem;""
-           Styles=""@(new() { Title = ""color: var(--bit-clr-pri); text-transform: uppercase;"" })"" />
+           Styles=""@(new() { Title = ""color: var(--bit-clr-pri-fg); text-transform: uppercase;"" })"" />
 
 <BitKanban @bind-Items=""classTasks""
            Columns=""columns""

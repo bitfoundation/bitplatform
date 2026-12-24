@@ -563,21 +563,20 @@ public partial class BitNavBar<[DynamicallyAccessedMembers(DynamicallyAccessedMe
     {
         // The fragments are declarations, so they are joined with a semicolon: a space would run two of
         // them together into a single malformed declaration.
-        return string.Join(';', new[] { Styles?.Item, GetStyle(item), IsSelected(item) ? Styles?.SelectedItem : null }
-                                    .Where(s => s.HasValue()));
+        return BitStringJoin.Join(';', Styles?.Item, GetStyle(item), IsSelected(item) ? Styles?.SelectedItem : null) ?? string.Empty;
     }
 
     internal string GetItemCssClass(TItem item, bool isDisabled)
     {
-        return string.Join(' ', new[]
-        {
+        var isSelected = IsSelected(item);
+
+        return BitStringJoin.Join(' ',
             "bit-nbr-itm",
             Classes?.Item,
             GetClass(item),
-            IsSelected(item) ? "bit-nbr-sel" : null,
-            IsSelected(item) ? Classes?.SelectedItem : null,
-            isDisabled ? "bit-nbr-dis" : null
-        }.Where(c => c.HasValue()));
+            isSelected ? "bit-nbr-sel" : null,
+            isSelected ? Classes?.SelectedItem : null,
+            isDisabled ? "bit-nbr-dis" : null)!;
     }
 
 
@@ -845,18 +844,9 @@ public partial class BitNavBar<[DynamicallyAccessedMembers(DynamicallyAccessedMe
 
         // The event is raised outside the renderer's synchronization context, so the match (and the
         // binding and the callback it invokes) is dispatched onto it rather than run right here.
-        _ = InvokeAsync(async () =>
-        {
-            await SetSelectedItemByCurrentUrl(isNavigation: true);
-
-            // The dispatch and the match itself both give the component a chance to be disposed in the
-            // meantime (the navigation that raised the event is what takes it off the page, after all),
-            // and a render requested after that point throws instead of doing anything.
-            if (IsDisposed) return;
-
-            RefreshOptions();
-            StateHasChanged();
-        });
+        // A new selection renders the navbar (SetSelectedItem); nothing else it draws reads the address, so a
+        // navigation that leaves the selection where it was draws nothing again.
+        _ = InvokeAsync(() => SetSelectedItemByCurrentUrl(isNavigation: true));
     }
 
     // Only a navigation can re-select the item that is already selected (a Reselectable navbar reports the

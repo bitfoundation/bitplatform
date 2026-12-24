@@ -1,4 +1,5 @@
-﻿using System.Globalization;
+﻿using System.Collections.Concurrent;
+using System.Globalization;
 
 namespace Bit.BlazorUI;
 
@@ -9,6 +10,11 @@ namespace Bit.BlazorUI;
 /// </summary>
 internal static class BitCssClasses
 {
+    // The classes of every prefix asked for, by the value of the enum. A prefix is a literal of a component, so there are
+    // only as many as there are components.
+    private static readonly ConcurrentDictionary<string, string?[]> _colorClasses = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<string, string?[]> _sizeClasses = new(StringComparer.Ordinal);
+
     /// <summary>
     /// The color class of a component, e.g. <c>bit-tpc-pri</c> for the primary color of a TimePicker. A color that
     /// is not set has no class of its own, the same as a size: a class that always carried the primary color would
@@ -41,7 +47,9 @@ internal static class BitCssClasses
             _ => null
         };
 
-        return suffix is null ? string.Empty : $"{prefix}-{suffix}";
+        if (suffix is null) return string.Empty;
+
+        return _colorClasses.GetOrAdd(prefix, static _ => new string?[(int)BitColor.TertiaryBorder + 1])[(int)color!.Value] ??= $"{prefix}-{suffix}";
     }
 
     /// <summary>
@@ -60,7 +68,9 @@ internal static class BitCssClasses
             _ => null
         };
 
-        return suffix is null ? string.Empty : $"{prefix}-{suffix}";
+        if (suffix is null) return string.Empty;
+
+        return _sizeClasses.GetOrAdd(prefix, static _ => new string?[(int)BitSize.Large + 1])[(int)size!.Value] ??= $"{prefix}-{suffix}";
     }
 
     /// <summary>

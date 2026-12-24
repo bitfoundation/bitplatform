@@ -41,6 +41,11 @@ public partial class BitAiConversationListParams : BitComponentBaseParams, IBitC
     public BitAiConversationListClassStyles? Classes { get; set; }
 
     /// <summary>
+    /// How many conversations the list draws at first, and how many more each press of the button under them draws.
+    /// </summary>
+    public int? PageSize { get; set; }
+
+    /// <summary>
     /// Shows the new-conversation button at the top of the list.
     /// </summary>
     public bool? ShowNewButton { get; set; }
@@ -77,6 +82,11 @@ public partial class BitAiConversationListParams : BitComponentBaseParams, IBitC
         if (Classes is not null)
         {
             bitAiConversationList.TakeFromCascade(nameof(Classes), Classes, static c => c.Classes, static (c, v) => c.Classes = v);
+        }
+
+        if (PageSize.HasValue)
+        {
+            bitAiConversationList.TakeFromCascade(nameof(PageSize), PageSize, static c => c.PageSize, static (c, v) => c.PageSize = v);
         }
 
         if (ShowNewButton.HasValue)

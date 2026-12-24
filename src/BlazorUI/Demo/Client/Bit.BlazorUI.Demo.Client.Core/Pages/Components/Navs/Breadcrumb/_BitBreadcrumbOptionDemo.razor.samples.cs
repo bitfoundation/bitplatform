@@ -229,8 +229,8 @@ public partial class _BitBreadcrumbOptionDemo
         <OverflowTemplate Context=""item""><div style=""color:green;text-decoration:underline;"">@item.Text</div></OverflowTemplate>
     </BitBreadcrumbOption>
     <BitBreadcrumbOption Text=""Option 2"" Href=""/components/breadcrumb"">
-        <Template Context=""item""><div style=""color:goldenrod"">@item.Text</div></Template>
-        <OverflowTemplate Context=""item""><div style=""color:goldenrod;text-decoration:underline;"">@item.Text</div></OverflowTemplate>
+        <Template Context=""item""><div style=""color:#8b6914"">@item.Text</div></Template>
+        <OverflowTemplate Context=""item""><div style=""color:#8b6914;text-decoration:underline;"">@item.Text</div></OverflowTemplate>
     </BitBreadcrumbOption>
     <BitBreadcrumbOption Text=""Option 3"" Href=""/components/breadcrumb"">
         <Template Context=""item""><div style=""color:red"">@item.Text</div></Template>
@@ -412,7 +412,7 @@ private readonly BitBreadcrumbParams[] breadcrumbParams =
     }
 
     .custom-item {
-        color: #e03131;
+        color: #b02525;
 
         &:hover {
             color: #c92a2a;
@@ -421,19 +421,19 @@ private readonly BitBreadcrumbParams[] breadcrumbParams =
     }
 
     .custom-item-1 {
-        color: #2f9e44;
+        color: #237a34;
 
         &:hover {
-            color: #2b8a3e;
+            color: #1b5e27;
             background: transparent;
         }
     }
 
     .custom-item-2 {
-        color: #e67700;
+        color: #a85600;
 
         &:hover {
-            color: #d9480f;
+            color: #8a3a0b;
             background: transparent;
         }
     }
@@ -473,10 +473,10 @@ private readonly BitBreadcrumbParams[] breadcrumbParams =
 </BitBreadcrumb>
 
 <BitBreadcrumb TItem=""BitBreadcrumbOption"">
-    <BitBreadcrumbOption Text=""Option 1"" Href=""/components/breadcrumb"" Style=""color: dodgerblue; text-shadow: dodgerblue 0 0 1rem;"" />
-    <BitBreadcrumbOption Text=""Option 2"" Href=""/components/breadcrumb"" Style=""color: aqua; text-shadow: aqua 0 0 1rem;"" />
-    <BitBreadcrumbOption Text=""Option 3"" Href=""/components/breadcrumb"" Style=""color: dodgerblue; text-shadow: dodgerblue 0 0 1rem;"" />
-    <BitBreadcrumbOption Text=""Option 4"" Href=""/components/breadcrumb"" Style=""color: aqua; text-shadow: aqua 0 0 1rem;"" IsSelected />
+    <BitBreadcrumbOption Text=""Option 1"" Href=""/components/breadcrumb"" Style=""color: #0d5aa7; text-shadow: #0d5aa7 0 0 1rem;"" />
+    <BitBreadcrumbOption Text=""Option 2"" Href=""/components/breadcrumb"" Style=""color: #006b6b; text-shadow: #006b6b 0 0 1rem;"" />
+    <BitBreadcrumbOption Text=""Option 3"" Href=""/components/breadcrumb"" Style=""color: #0d5aa7; text-shadow: #0d5aa7 0 0 1rem;"" />
+    <BitBreadcrumbOption Text=""Option 4"" Href=""/components/breadcrumb"" Style=""color: #006b6b; text-shadow: #006b6b 0 0 1rem;"" IsSelected />
 </BitBreadcrumb>
 
 
@@ -487,7 +487,7 @@ private readonly BitBreadcrumbParams[] breadcrumbParams =
     <BitBreadcrumbOption Text=""Option 4"" Href=""/components/breadcrumb"" IsSelected />
 </BitBreadcrumb>
 
-<BitBreadcrumb TItem=""BitBreadcrumbOption"" Styles=""@(new() { Item = ""color: green;"", SelectedItem = ""color: lightseagreen; text-shadow: lightseagreen 0 0 1rem;"" })"">
+<BitBreadcrumb TItem=""BitBreadcrumbOption"" Styles=""@(new() { Item = ""color: green;"", SelectedItem = ""color: #006b65; text-shadow: #006b65 0 0 1rem;"" })"">
     <BitBreadcrumbOption Text=""Option 1"" Href=""/components/breadcrumb"" />
     <BitBreadcrumbOption Text=""Option 2"" Href=""/components/breadcrumb"" />
     <BitBreadcrumbOption Text=""Option 3"" Href=""/components/breadcrumb"" />

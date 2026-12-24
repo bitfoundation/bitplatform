@@ -20,7 +20,7 @@ public partial class BitStickyDemo
     }
 </style>
 
-<div class=""vertical-container"">
+<div class=""vertical-container"" tabindex=""0"" role=""region"" aria-label=""Scrolling content"">
     <BitSticky Class=""sticky"">Basic Sticky</BitSticky>
     <p>Once upon a time, stories wove connections between people, a symphony of voices crafting shared dreams. Each word carried meaning, each pause brought understanding.</p>
     <p>Every story starts with a blank canvas, a quiet space waiting to be filled with ideas, emotions, and dreams. These placeholder words symbolize the beginning of something remarkable.</p>
@@ -63,7 +63,7 @@ public partial class BitStickyDemo
     <BitChoiceGroupOption Text=""Bottom"" Value=""BitPlacement.Bottom"" />
     <BitChoiceGroupOption Text=""TopAndBottom"" Value=""BitPlacement.TopAndBottom"" />
 </BitChoiceGroup>
-<div class=""vertical-container"">
+<div class=""vertical-container"" tabindex=""0"" role=""region"" aria-label=""Scrolling content"">
     <p>Once upon a time, stories wove connections between people, a symphony of voices crafting shared dreams. Each word carried meaning, each pause brought understanding.</p>
     <p>Every story starts with a blank canvas, a quiet space waiting to be filled with ideas, emotions, and dreams. These placeholder words symbolize the beginning of something remarkable.</p>
     <p>In the beginning, there is silence: a blank canvas yearning to be filled, a quiet space where creativity waits to awaken, standing in place of ideas yet to come.</p>
@@ -79,7 +79,7 @@ public partial class BitStickyDemo
     <BitChoiceGroupOption Text=""End"" Value=""BitPlacement.End"" />
     <BitChoiceGroupOption Text=""StartAndEnd"" Value=""BitPlacement.StartAndEnd"" />
 </BitChoiceGroup>
-<div class=""horizontal-container"">
+<div class=""horizontal-container"" tabindex=""0"" role=""region"" aria-label=""Scrolling row"">
     <p>Once upon a time, stories wove connections between people, a symphony of voices crafting shared dreams.</p>
     <BitSticky Class=""sticky"" Placement=""horizontalPosition"">Placement=""@horizontalPosition""</BitSticky>
     <p>Once upon a time, stories wove connections between people, a symphony of voices crafting shared dreams.</p>
@@ -117,7 +117,7 @@ private BitPlacement horizontalPosition = BitPlacement.StartAndEnd;";
     }
 </style>
 
-<div class=""vertical-container"">
+<div class=""vertical-container"" tabindex=""0"" role=""region"" aria-label=""Scrolling content"">
     <p>Once upon a time, stories wove connections between people, a symphony of voices crafting shared dreams. Each word carried meaning, each pause brought understanding.</p>
     <p>Every story starts with a blank canvas, a quiet space waiting to be filled with ideas, emotions, and dreams. These placeholder words symbolize the beginning of something remarkable.</p>
     <p>In the beginning, there is silence: a blank canvas yearning to be filled, a quiet space where creativity waits to awaken, standing in place of ideas yet to come.</p>
@@ -128,7 +128,7 @@ private BitPlacement horizontalPosition = BitPlacement.StartAndEnd;";
     <p>Every story starts with a blank canvas, a quiet space waiting to be filled with ideas, emotions, and dreams. These placeholder words symbolize the beginning of something remarkable.</p>
 </div>
 <br />
-<div class=""horizontal-container"">
+<div class=""horizontal-container"" tabindex=""0"" role=""region"" aria-label=""Scrolling row"">
     <p>Once upon a time, stories wove connections between people, a symphony of voices crafting shared dreams.</p>
     <BitSticky Class=""sticky"" Left=""16"" Right=""2rem"">Left=""16"" Right=""2rem""</BitSticky>
     <p>Once upon a time, stories wove connections between people, a symphony of voices crafting shared dreams.</p>
@@ -157,7 +157,7 @@ private BitPlacement horizontalPosition = BitPlacement.StartAndEnd;";
 </style>
 
 <div>Stuck: <b>@isStuck</b></div>
-<div class=""vertical-container"">
+<div class=""vertical-container"" tabindex=""0"" role=""region"" aria-label=""Scrolling content"">
     <p>Once upon a time, stories wove connections between people, a symphony of voices crafting shared dreams. Each word carried meaning, each pause brought understanding.</p>
     <BitSticky Class=""sticky"" StuckClass=""stuck-shadow"" StuckStyle=""font-weight: 600"" OnStuckChanged=""v => isStuck = v"">
         @(isStuck ? ""Stuck"" : ""Not stuck yet"")
@@ -197,7 +197,7 @@ private bool isStuck;";
 </style>
 
 <div>Pinned to: <b>@stuckEdges</b></div>
-<div class=""vertical-container"">
+<div class=""vertical-container"" tabindex=""0"" role=""region"" aria-label=""Scrolling content"">
     <p>Once upon a time, stories wove connections between people, a symphony of voices crafting shared dreams. Each word carried meaning, each pause brought understanding.</p>
     <p>Every story starts with a blank canvas, a quiet space waiting to be filled with ideas, emotions, and dreams. These placeholder words symbolize the beginning of something remarkable.</p>
     <p>In the beginning, there is silence: a blank canvas yearning to be filled, a quiet space where creativity waits to awaken, standing in place of ideas yet to come.</p>
@@ -248,7 +248,7 @@ private BitStickyEdges stuckEdges;";
     }
 </style>
 
-<div class=""vertical-container"">
+<div class=""vertical-container"" tabindex=""0"" role=""region"" aria-label=""Scrolling content"">
     <BitSticky Element=""header"" Class=""sticky"">A sticky header</BitSticky>
     <p>Once upon a time, stories wove connections between people, a symphony of voices crafting shared dreams. Each word carried meaning, each pause brought understanding.</p>
     <p>Every story starts with a blank canvas, a quiet space waiting to be filled with ideas, emotions, and dreams. These placeholder words symbolize the beginning of something remarkable.</p>
@@ -256,7 +256,7 @@ private BitStickyEdges stuckEdges;";
     <BitSticky Element=""footer"" Class=""sticky"" Placement=""BitPlacement.Bottom"">A sticky footer</BitSticky>
 </div>
 <br />
-<div class=""vertical-container"">
+<div class=""vertical-container"" tabindex=""0"" role=""region"" aria-label=""Scrolling content"">
     <table class=""demo-table"">
         <thead>
             <tr>
@@ -316,7 +316,7 @@ private readonly Person[] people =
     }
 </style>
 
-<div class=""vertical-container"">
+<div class=""vertical-container"" tabindex=""0"" role=""region"" aria-label=""Scrolling content"">
     <BitSticky Class=""sticky"">Default z-index</BitSticky>
     <p>Once upon a time, stories wove connections between people, a symphony of voices crafting shared dreams. Each word carried meaning, each pause brought understanding.</p>
     <div class=""positioned-box"">A positioned box with z-index: 2</div>
@@ -325,7 +325,7 @@ private readonly Person[] people =
     <p>In this space, potential reigns supreme. It is a moment suspended in time, where imagination dances freely and each word can become something extraordinary.</p>
 </div>
 <br />
-<div class=""vertical-container"">
+<div class=""vertical-container"" tabindex=""0"" role=""region"" aria-label=""Scrolling content"">
     <BitSticky Class=""sticky"" ZIndex=""3"">ZIndex=""3""</BitSticky>
     <p>Once upon a time, stories wove connections between people, a symphony of voices crafting shared dreams. Each word carried meaning, each pause brought understanding.</p>
     <div class=""positioned-box"">A positioned box with z-index: 2</div>
@@ -387,7 +387,7 @@ private readonly Person[] people =
     }
 </style>
 
-<div class=""vertical-container"">
+<div class=""vertical-container"" tabindex=""0"" role=""region"" aria-label=""Scrolling content"">
     <p>Once upon a time, stories wove connections between people, a symphony of voices crafting shared dreams. Each word carried meaning, each pause brought understanding.</p>
     <p>Every story starts with a blank canvas, a quiet space waiting to be filled with ideas, emotions, and dreams. These placeholder words symbolize the beginning of something remarkable.</p>
     <p>In the beginning, there is silence: a blank canvas yearning to be filled, a quiet space where creativity waits to awaken, standing in place of ideas yet to come.</p>
@@ -398,7 +398,7 @@ private readonly Person[] people =
     <p>Every story starts with a blank canvas, a quiet space waiting to be filled with ideas, emotions, and dreams. These placeholder words symbolize the beginning of something remarkable.</p>
 </div>
 <br />
-<div class=""table-container"">
+<div class=""table-container"" tabindex=""0"" role=""region"" aria-label=""Scrolling table"">
     <table class=""demo-table wide-table"">
         <thead>
             <tr>
@@ -508,7 +508,7 @@ private readonly Person[] people =
 </style>
 
 <BitToggle @bind-Value=""isStickyDisabled"" Text=""Sticky disabled"" />
-<div class=""vertical-container"">
+<div class=""vertical-container"" tabindex=""0"" role=""region"" aria-label=""Scrolling content"">
     <BitSticky Class=""sticky"" Disabled=""isStickyDisabled"">
         @(isStickyDisabled ? ""Scrolling away with the content"" : ""Sticking to the top"")
     </BitSticky>
@@ -544,7 +544,7 @@ private bool isStickyDisabled;";
 </style>
 
 <BitParams Parameters=""stickyParams"">
-    <div class=""vertical-container"">
+    <div class=""vertical-container"" tabindex=""0"" role=""region"" aria-label=""Scrolling content"">
         <BitSticky Class=""bar"">Cascaded: elevated, 0.5rem from the top</BitSticky>
         <p>Once upon a time, stories wove connections between people, a symphony of voices crafting shared dreams. Each word carried meaning, each pause brought understanding.</p>
         <p>Every story starts with a blank canvas, a quiet space waiting to be filled with ideas, emotions, and dreams. These placeholder words symbolize the beginning of something remarkable.</p>
@@ -582,7 +582,7 @@ private readonly BitStickyParams[] stickyParams =
     }
 </style>
 
-<div class=""vertical-container"">
+<div class=""vertical-container"" tabindex=""0"" role=""region"" aria-label=""Scrolling content"">
     <BitSticky Style=""padding: 0.5rem; border-radius: 0.5rem; color: var(--bit-clr-sec-text); background-color: var(--bit-clr-sec);"">
         Styled Sticky
     </BitSticky>
@@ -592,7 +592,7 @@ private readonly BitStickyParams[] stickyParams =
     <p>In this space, potential reigns supreme. It is a moment suspended in time, where imagination dances freely and each word can become something extraordinary.</p>
 </div>
 <br />
-<div class=""vertical-container"">
+<div class=""vertical-container"" tabindex=""0"" role=""region"" aria-label=""Scrolling content"">
     <BitSticky Class=""custom-class"">Classed Sticky</BitSticky>
     <p>Once upon a time, stories wove connections between people, a symphony of voices crafting shared dreams. Each word carried meaning, each pause brought understanding.</p>
     <p>Every story starts with a blank canvas, a quiet space waiting to be filled with ideas, emotions, and dreams. These placeholder words symbolize the beginning of something remarkable.</p>
@@ -622,13 +622,13 @@ private readonly BitStickyParams[] stickyParams =
 </style>
 
 <div dir=""rtl"">
-    <div class=""horizontal-container"">
+    <div class=""horizontal-container"" tabindex=""0"" role=""region"" aria-label=""Scrolling row"">
         <p>روزی روزگاری، داستان‌ها میان مردم پیوند می‌ساختند؛ هم‌نوایی صداهایی که رویاهای مشترک می‌آفریدند.</p>
         <BitSticky Dir=""BitDir.Rtl"" Class=""sticky"" Placement=""BitPlacement.Start"">چسبیده به آغاز</BitSticky>
         <p>روزی روزگاری، داستان‌ها میان مردم پیوند می‌ساختند؛ هم‌نوایی صداهایی که رویاهای مشترک می‌آفریدند.</p>
     </div>
     <br />
-    <div class=""horizontal-container"">
+    <div class=""horizontal-container"" tabindex=""0"" role=""region"" aria-label=""Scrolling row"">
         <p>روزی روزگاری، داستان‌ها میان مردم پیوند می‌ساختند؛ هم‌نوایی صداهایی که رویاهای مشترک می‌آفریدند.</p>
         <BitSticky Dir=""BitDir.Rtl"" Class=""sticky"" Placement=""BitPlacement.End"">چسبیده به پایان</BitSticky>
         <p>روزی روزگاری، داستان‌ها میان مردم پیوند می‌ساختند؛ هم‌نوایی صداهایی که رویاهای مشترک می‌آفریدند.</p>

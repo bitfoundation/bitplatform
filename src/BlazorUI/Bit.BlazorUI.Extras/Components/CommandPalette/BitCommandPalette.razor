@@ -23,7 +23,7 @@
 @if (Inline)
 {
     @* In the page rather than over it: a region named like the dialog, always showing its list. *@
-    <section @ref="RootElement" @attributes="HtmlAttributes"
+    <section @ref="RootElement" @attributes="SplattedHtmlAttributes"
              id="@_RootId"
              style="@StyleBuilder.Value"
              class="@ClassBuilder.Value"
@@ -45,7 +45,7 @@ else
        is prerendered and turns interactive first - and another palette on the page may have started already.
        The browser layer acts on Escape itself (a confirmation, then a page, then the dialog) and claims the key by
        preventing its default, so a surface around the palette leaves it alone; the dialog's own cancel is turned off. *@
-    <dialog @ref="RootElement" @attributes="HtmlAttributes"
+    <dialog @ref="RootElement" @attributes="SplattedHtmlAttributes"
             id="@_RootId"
             style="@StyleBuilder.Value"
             class="@ClassBuilder.Value"
@@ -416,11 +416,11 @@ else
              data-confirming="@(isConfirming ? "true" : null)"
              data-running="@(_busy && cmd.Id == _runningId ? "true" : null)"
              data-error="@(cmd.Tags.Contains(SourceErrorTag) ? "true" : null)"
-             data-kind="@cmd.Kind.ToString().ToLowerInvariant()"
+             data-kind="@KindValue(cmd.Kind)"
              data-value="@cmd.Id"
-             @onmouseenter="() => OnItemHover(row)"
+             @onmouseenter="@(DisablePointerSelection ? default : EventCallback.Factory.Create<MouseEventArgs>(this, () => OnItemHover(row)))"
              @onmousedown:preventDefault
-             @oncontextmenu="() => OnItemContextMenu(row)"
+             @oncontextmenu="@(HasActionPanel(cmd) && !page.MultiSelect ? EventCallback.Factory.Create<MouseEventArgs>(this, () => OnItemContextMenu(row)) : default)"
              @oncontextmenu:preventDefault="@(HasActionPanel(cmd) && !page.MultiSelect)"
              @onclick="() => OnItemClick(row)"
              @onclick:preventDefault>
@@ -524,6 +524,21 @@ else
                 </span>
             }
         </div>
+    };
+
+    // The data-kind of a row, off a table rather than the lowered name of the member, which every row asked for on every
+    // render of the list.
+    private static string KindValue(BitCommandPaletteCommandKind kind) => kind switch
+    {
+        BitCommandPaletteCommandKind.Action => "action",
+        BitCommandPaletteCommandKind.Navigation => "navigation",
+        BitCommandPaletteCommandKind.Toggle => "toggle",
+        BitCommandPaletteCommandKind.Setting => "setting",
+        BitCommandPaletteCommandKind.Search => "search",
+        BitCommandPaletteCommandKind.Page => "page",
+        BitCommandPaletteCommandKind.Help => "help",
+        BitCommandPaletteCommandKind.Recent => "recent",
+        _ => kind.ToString().ToLowerInvariant(),
     };
 
     private static string DefaultIconFor(BitCommandPaletteCommand cmd) => cmd.Kind switch

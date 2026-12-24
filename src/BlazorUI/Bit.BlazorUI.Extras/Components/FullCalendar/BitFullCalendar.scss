@@ -607,6 +607,9 @@ $bfc-private-properties: evt-color;
     background: none;
     font-family: inherit;
     text-align: start;
+    /* As tall as an event badge above it: one line of the small text is a few pixels short of the 24px floor of
+       WCAG 2.2's target-size minimum, and the badge right above it leaves it no spacing to make up for that. */
+    min-height: rem2(24px);
     --bit-bfc-mmr-sfg: initial;
     color: var(--bit-bfc-mmr-sfg, var(--bit-bfc-text-secondary));
 }
@@ -872,7 +875,7 @@ $bfc-private-properties: evt-color;
     z-index: 12;
     cursor: ns-resize;
     filter: brightness(1.02) saturate(1.05);
-    will-change: transform, height;
+    will-change: transform;
     border-color: var(--bit-bfc-resize-ring) !important;
     box-shadow:
         0 0 0 2px var(--bit-bfc-resize-ring),
@@ -2495,10 +2498,6 @@ button.bit-bfc-dropdown-item:hover {
     transition: background $mot-duration-short $mot-easing;
 }
 
-.bit-bfc-droppable.drag-over {
-    background: var(--bit-bfc-slt-sbg, color-mix(in srgb, var(--bit-bfc-primary) 8%, transparent));
-}
-
 .bit-bfc-droppable.bit-bfc-drop-preview-hour {
     background: var(--bit-bfc-slt-sbg, linear-gradient(to bottom,
             color-mix(in srgb, var(--bit-bfc-primary) 16%, transparent) 0%,
@@ -2911,6 +2910,11 @@ button.bit-bfc-cell-add-hint:focus-visible {
     white-space: nowrap;
 }
 
+/* Today's tint takes the muted text under 4.5:1, so today's label reads in the secondary text color. */
+.bit-bfc-tl-time-cell.today .bit-bfc-tl-time-cell-label {
+    color: var(--bit-bfc-text-secondary);
+}
+
 .bit-bfc-tl-resource-cell {
     position: sticky;
     inset-inline-start: 0;
@@ -3109,7 +3113,7 @@ button.bit-bfc-cell-add-hint:focus-visible {
     z-index: 12;
     cursor: ew-resize;
     filter: brightness(1.02) saturate(1.05);
-    will-change: transform, width;
+    will-change: transform;
     border-color: var(--bit-bfc-resize-ring) !important;
     box-shadow:
         0 0 0 2px var(--bit-bfc-resize-ring),
@@ -3196,22 +3200,41 @@ button.bit-bfc-cell-add-hint:focus-visible {
     background: color-mix(in srgb, var(--bit-bfc-primary) 20%, transparent);
 }
 
+// The sweep is moved by translate, which the compositor animates alone: an inset was laid out on every frame for as
+// long as the calendar loads. From its own width before the start edge to the end edge - -40% and 100% of the bar,
+// which a sweep 40% wide spells as -100% and 250% of its own width. A translate is physical, so a right-to-left
+// calendar runs the mirrored keyframes.
 .bit-bfc-loading::after {
     content: "";
     position: absolute;
     inset-block: 0;
+    inset-inline-start: 0;
     width: 40%;
     background: var(--bit-bfc-primary);
     animation: bit-bfc-loading calc(1.2s * #{$mot-loop-factor}) linear infinite;
 }
 
+.bit-bfc-loading:is(:dir(rtl), .bit-bfc.bit-rtl > .bit-bfc-body > *)::after {
+    animation-name: bit-bfc-loading-rtl;
+}
+
 @keyframes bit-bfc-loading {
     from {
-        inset-inline-start: -40%;
+        translate: -100% 0;
     }
 
     to {
-        inset-inline-start: 100%;
+        translate: 250% 0;
+    }
+}
+
+@keyframes bit-bfc-loading-rtl {
+    from {
+        translate: 100% 0;
+    }
+
+    to {
+        translate: -250% 0;
     }
 }
 
@@ -3384,7 +3407,6 @@ button.bit-bfc-cell-add-hint:focus-visible {
     }
 
     .bit-bfc-slot-selected,
-    .bit-bfc-droppable.drag-over,
     .bit-bfc-droppable.bit-bfc-drop-preview-hour,
     .bit-bfc-droppable.bit-bfc-drop-preview-half,
     .bit-bfc-tl-drop-preview {

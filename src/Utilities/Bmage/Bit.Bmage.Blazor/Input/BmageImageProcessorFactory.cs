@@ -4,8 +4,9 @@ using System.Text;
 namespace Bit.Bmage;
 
 /// <summary>
-/// Builds an <see cref="BmageImageProcessor"/> wired to whichever codecs this environment actually supports. Browser codecs
-/// are registered on top of the managed ones so they take precedence where available.
+/// Builds an <see cref="BmageImageProcessor"/> wired to whichever codecs this environment actually supports. In WebAssembly
+/// the browser's codecs are registered on top of the managed ones and take precedence. Where .NET runs outside the browser,
+/// over a circuit or in a Blazor Hybrid app, the managed codecs go first and the browser does what they cannot.
 /// </summary>
 public sealed class BmageImageProcessorFactory
 {
@@ -135,8 +136,8 @@ public sealed class BmageImageProcessorFactory
     private static bool IsSrgbName(string description) => Array.IndexOf(SrgbProfileNames, description.TrimEnd('\0', ' ')) >= 0;
 
     /// <summary>
-    /// Returns the processor for this environment, creating it on first use. In a browser this prefers the native
-    /// codecs; elsewhere it falls back to the managed ones so headless and prerendered code still works.
+    /// Returns the processor for this environment, creating it on first use. In WebAssembly this prefers the
+    /// browser's codecs; elsewhere it prefers the managed ones, which is also what makes prerendered code work.
     /// </summary>
     public async ValueTask<BmageImageProcessor> GetAsync(CancellationToken cancellationToken = default)
     {

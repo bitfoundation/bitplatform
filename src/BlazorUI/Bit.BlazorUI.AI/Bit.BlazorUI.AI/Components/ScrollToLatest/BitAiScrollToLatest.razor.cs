@@ -88,6 +88,17 @@ public partial class BitAiScrollToLatest : BitAiComponentBase
     private BitButtonClassStyles _ButtonClasses =>
         _buttonClasses.Get("bit-icon-ai bit-icon-ai--Down", Classes?.Button, BitAiIconClasses.With);
 
+    // BitAiChat shows and hides the button as the reader scrolls without drawing itself again (its HandleOnPinnedChange);
+    // its next render hands the button the same value as a parameter.
+    internal void SetVisible(bool visible)
+    {
+        if (Visible == visible) return;
+
+        Visible = visible;
+
+        StateHasChanged();
+    }
+
     private async Task HandleOnClick()
     {
         if (Disabled) return;

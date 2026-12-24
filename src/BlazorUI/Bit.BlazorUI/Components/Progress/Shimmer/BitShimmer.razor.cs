@@ -121,7 +121,7 @@ public partial class BitShimmer : BitComponentBase
         var delay = start.HasValue ? $"animation-delay:{start}ms" : string.Empty;
         var duration = Duration.HasValue ? $"animation-duration:{Math.Max(0, Duration.Value)}ms" : string.Empty;
 
-        return string.Join(';', [delay, duration]).Trim(';').Trim();
+        return BitStringJoin.Join(';', delay, duration) ?? string.Empty;
     }
 
     // The width of one line of a stack. Only a stack has lines to give a width of their own - a single bar

@@ -94,5 +94,16 @@ public class BitFooterStylesheetTests
         StringAssert.Contains(roles, "--bit-ftr-bg: #{role($tokens, main)};");
     }
 
+    [TestMethod]
+    public void BitFooterShouldDeclareNoWillChange()
+    {
+        // A will-change: transform makes the footer the containing block of every fixed element inside it - a NavBar's
+        // drawer and overlay confined to its box - and keeps a layer for it at all times; the slide composites without it.
+        var stylesheet = ReadStylesheet();
+
+        Assert.IsFalse(System.Text.RegularExpressions.Regex.IsMatch(stylesheet, @"^\s*will-change\s*:", System.Text.RegularExpressions.RegexOptions.Multiline));
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n.bit-ftr-anm {"), "transition: transform $mot-duration $mot-easing");
+    }
+
     private static string ReadStylesheet() => SourceFiles.ReadStylesheet("Bit.BlazorUI", "Components", "Layouts", "Footer", "BitFooter.scss");
 }

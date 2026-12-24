@@ -1,6 +1,7 @@
 ﻿using System.Globalization;
 using System.Linq.Expressions;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
 
 namespace Bit.BlazorUI;
 
@@ -91,13 +92,22 @@ public partial class BitSlider : BitInputBase<double>
     private EventCallback<PointerEventArgs> _onTrackPointerDown;
     private EventCallback<PointerEventArgs> _onTrackPointerEnd;
 
-    // The marks themselves, and the values they sit at - sorted and deduplicated. Both are looked up several
-    // times a render and again on every step of a drag, and building a series of up to two hundred of them
-    // that many times a second is work nothing asked for. The marks are drawn from the parameters alone, so
-    // the caches live exactly as long as a parameter set does. It also means an IEnumerable handed to Marks
-    // is enumerated once per parameter set rather than once per reader.
+    // The marks themselves, the values they sit at - sorted and deduplicated - and the style placing each. They are
+    // looked up several times a render and again on every step of a drag, and building a series of up to two hundred
+    // of them that many times a second is work nothing asked for. The marks are drawn from the parameters alone, so the
+    // caches live as long as what they are drawn from does: a parameter set that leaves the scale, its formatting and
+    // the given marks as they were (_scaleKey, _givenMarks) keeps them, and a parent rendering for reasons of its own
+    // rebuilds nothing.
     private List<BitSliderMark>? _marks;
     private List<double>? _markValues;
+    private string[]? _markStyles;
+    private ScaleKey _scaleKey;
+
+    // The marks handed in, field by field, taken once per parameter set - the one time an IEnumerable handed to Marks
+    // is enumerated. A page may edit a mark in place and hand the same list back, which the fields still tell apart.
+    // The second list is the previous one's storage, reused for the next take.
+    private List<MarkSnapshot>? _givenMarks;
+    private List<MarkSnapshot>? _takenMarks;
 
     // The width the value labels hold open, counted in characters of the longest text the scale reads. A
     // label that grows with the number it carries - 9 to 10, 99 to 100 - resizes the track it stands beside,
@@ -716,9 +726,24 @@ public partial class BitSlider : BitInputBase<double>
                           || ErrorMessageAriaLabel.HasValue()
                           || LiveText is not null;
 
-        _marks = null;
-        _markValues = null;
-        _valueChars = null;
+        var scaleKey = new ScaleKey(Min, Max, Step, MarkStep, ShowMarks, ShowMarkLabels, MarkLabelTemplate is not null, Vertical,
+                                    GetValueText, ValueFormat, CultureInfo.CurrentCulture);
+
+        if (TakeGivenMarks() || scaleKey != _scaleKey)
+        {
+            _scaleKey = scaleKey;
+            _marks = null;
+            _markValues = null;
+            _markStyles = null;
+            _valueChars = null;
+        }
+        else if (GetValueText is not null)
+        {
+            // The texts it writes may read anything of the page, and it equals the one before whenever its method and target
+            // do, whatever it reads: the labels are written and measured again with every pass. Where the marks sit is not.
+            _marks = null;
+            _valueChars = null;
+        }
 
         if (Ranged)
         {
@@ -1038,9 +1063,9 @@ public partial class BitSlider : BitInputBase<double>
 
     private List<BitSliderMark> BuildMarks()
     {
-        if (Marks is not null)
+        if (_givenMarks is not null)
         {
-            var given = Marks.Where(m => m is not null && m.Value >= _Min && m.Value <= _Max);
+            var given = _givenMarks.Where(m => m.Mark is not null && m.Value >= _Min && m.Value <= _Max).Select(m => m.Mark!);
 
             // A mark asked to be labelled and given no label of its own is labelled with its value, the same
             // way a generated one is - otherwise ShowMarkLabels would be a parameter that quietly does
@@ -1065,6 +1090,45 @@ public partial class BitSlider : BitInputBase<double>
     }
 
     private List<double> _MarkValues => _markValues ??= _Marks.Select(m => m.Value).Distinct().OrderBy(v => v).ToList();
+
+    // What places each mark of _Marks, and its label, on the track: the point and the mark's own style, written as the
+    // markup wrote them, so the style a Styles part adds is appended without building the rest again.
+    private string[] _MarkStyles => _markStyles ??= [.. _Marks.Select(m => $"{GetPointStyle(GetPercent(m.Value))};{m.Style};")];
+
+    // Takes the marks handed in, and tells whether they differ from the ones taken last time.
+    private bool TakeGivenMarks()
+    {
+        if (Marks is null)
+        {
+            var had = _givenMarks is not null;
+            _givenMarks = null;
+            return had;
+        }
+
+        var taken = _takenMarks ?? [];
+        taken.Clear();
+
+        foreach (var mark in Marks)
+        {
+            taken.Add(mark is null ? default : new(mark, mark.Value, mark.Label, mark.Class, mark.Style));
+        }
+
+        if (_givenMarks is not null && CollectionsMarshal.AsSpan(taken).SequenceEqual(CollectionsMarshal.AsSpan(_givenMarks)))
+        {
+            _takenMarks = taken;
+            return false;
+        }
+
+        _takenMarks = _givenMarks;
+        _givenMarks = taken;
+        return true;
+    }
+
+    private readonly record struct ScaleKey(double Min, double Max, double Step, double? MarkStep, bool ShowMarks,
+                                            bool ShowMarkLabels, bool HasMarkLabelTemplate, bool Vertical,
+                                            Func<double, string>? GetValueText, string? ValueFormat, CultureInfo Culture);
+
+    private readonly record struct MarkSnapshot(BitSliderMark? Mark, double Value, string? Label, string? Class, string? Style);
 
     private const int MaxGeneratedMarks = 200;
 
@@ -1392,16 +1456,12 @@ public partial class BitSlider : BitInputBase<double>
             ? value?.ToString()
             : null;
 
-        var describedBy = string.Join(' ', new[]
-        {
+        return JoinTokenLists(
             supplied,
             HasErrorAriaLabel && (HasErrorMessage || ShownValidationMessage is null) ? ErrorLabelId
                 : HasErrorLine ? ErrorId
                 : null,
-            AriaDescription.HasValue() ? DescriptionId : null,
-        }.Where(id => id.HasValue()));
-
-        return describedBy.HasValue() ? describedBy : null;
+            AriaDescription.HasValue() ? DescriptionId : null);
     }
 
     /// <summary>

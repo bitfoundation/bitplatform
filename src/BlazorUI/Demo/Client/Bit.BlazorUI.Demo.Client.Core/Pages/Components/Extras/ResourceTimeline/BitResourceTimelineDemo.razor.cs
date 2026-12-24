@@ -299,9 +299,9 @@ public partial class BitResourceTimelineDemo
         new()
         {
             Name = "RemoveAllocationsAsync",
-            Type = "Func<IReadOnlyList<string>, Task>",
+            Type = "Func<IReadOnlyList<string>, Task<bool>>",
             DefaultValue = "",
-            Description = "Removes bars by id from the timeline, the selection and the focus; unknown ids are ignored. Config.Allocations is not changed.",
+            Description = "Removes bars by id from the timeline, the selection and the focus; unknown ids are ignored. Config.Allocations is not changed. Answers false when the engine failed to apply the batch (the timeline is then reloaded from the Config, and the failure logged), so the app can retry.",
         },
         new()
         {
@@ -348,9 +348,9 @@ public partial class BitResourceTimelineDemo
         new()
         {
             Name = "UpsertAllocationsAsync",
-            Type = "Func<IReadOnlyList<BitResourceTimelineAllocation>, Task>",
+            Type = "Func<IReadOnlyList<BitResourceTimelineAllocation>, Task<bool>>",
             DefaultValue = "",
-            Description = "Merges bars into the timeline by id (the last wins), keeping the selection and the focus. Config.Allocations is not changed.",
+            Description = "Merges bars into the timeline by id (the last wins), keeping the selection and the focus. Config.Allocations is not changed. Answers false when the engine failed to apply the batch (the timeline is then reloaded from the Config, which drops a merged bar the Config lacks, and the failure logged), so the app can retry.",
             LinkType = LinkType.Link,
             Href = "#timeline-allocation",
         },
@@ -488,9 +488,9 @@ public partial class BitResourceTimelineDemo
                 new() { Name = "BackgroundColor", Type = "string?", DefaultValue = "null", Description = "CSS color filling the section. When null the fill of the bar shows through." },
                 new() { Name = "BorderColor", Type = "string?", DefaultValue = "null", Description = "CSS color of a 1px border just inside the edges of the section. When null no border is drawn." },
                 new() { Name = "ForegroundColor", Type = "string?", DefaultValue = "null", Description = "CSS color of the Text. Falls back to the bar label color." },
-                new() { Name = "Text", Type = "string?", DefaultValue = "null", Description = "The text drawn within the section, in the bar-label font. Text that does not fit is left out, never cut off." },
+                new() { Name = "Text", Type = "string?", DefaultValue = "null", Description = "The text drawn within the section, in the bar-label font. Text that does not fit is left out, or cut off at the edges of the section with AlwaysShowBarTexts." },
                 new() { Name = "TextPosition", Type = "BitResourceTimelineBarSectionPosition", DefaultValue = "Center", Description = "Where the Text sits within the section.", LinkType = LinkType.Link, Href = "#bar-section-position-enum" },
-                new() { Name = "Icon", Type = "string?", DefaultValue = "null", Description = "An icon drawn within the section: an image URL or a data URI. One sharing a position with the text sits beside it, nearer the edge of the section (before the text when both are centered); one that does not fit is not drawn." },
+                new() { Name = "Icon", Type = "string?", DefaultValue = "null", Description = "An icon drawn within the section: an image URL or a data URI. One sharing a position with the text sits beside it, nearer the edge of the section (before the text when both are centered); one that does not fit is not drawn, nor is one that leaves the text no room with AlwaysShowBarTexts." },
                 new() { Name = "IconPosition", Type = "BitResourceTimelineBarSectionPosition", DefaultValue = "Start", Description = "Where the Icon sits within the section.", LinkType = LinkType.Link, Href = "#bar-section-position-enum" },
                 new() { Name = "IconSize", Type = "int?", DefaultValue = "null", Description = "The side of the square box the Icon is fitted in, in pixels. Falls back to Options.BarIconSize, and shrinks to the height of a shorter bar." },
             ]
@@ -542,11 +542,11 @@ public partial class BitResourceTimelineDemo
                 new() { Name = "DateRowHeight", Type = "int?", DefaultValue = "null", Description = "Height of the date row of the time axis in px (22). The row labels each day, and thins as the zoom drops so its labels never overlap: every other day, then weeks, months, quarters, half years and years." },
                 new() { Name = "BarHeight", Type = "int?", DefaultValue = "null", Description = "Height of a bar without a Height of its own in px (4)." },
                 new() { Name = "BarMargin", Type = "int?", DefaultValue = "null", Description = "Gap between bars stacked for overlapping in time, in px (2)." },
-                new() { Name = "StackLabelClearance", Type = "bool?", DefaultValue = "null", Description = "Whether stacked bars also keep room for their labels and icons (true). Independent of the zoom." },
+                new() { Name = "StackLabelClearance", Type = "bool?", DefaultValue = "null", Description = "Whether stacked bars also keep room for their labels and icons (true). The room between two lanes is the same at every zoom level; how many lanes there are follows StackOnLabelCollision." },
                 new() { Name = "StackOnLabelCollision", Type = "bool?", DefaultValue = "null", Description = "Whether bars whose labels, icons or edge bars would collide stack too, not only overlapping times (true)." },
                 new() { Name = "CollapseMatchingEdgeLabels", Type = "bool?", DefaultValue = "null", Description = "Whether neighbouring bars whose facing labels match (one's Texts.End, the next one's Texts.Start) draw that text once in the gap between them, without stacking for it, while the gap holds the word but is too narrow to show both clearly (false). Follows the zoom; the allocations keep both texts." },
                 new() { Name = "StickyBarLabels", Type = "bool?", DefaultValue = "null", Description = "Whether what is centered on a bar - its TopCenter and BottomCenter texts, the Above, Below and Center icons, a section's centered text and icon - follows the part of the bar in view, so a long bar keeps its labels on screen while it is scrolled, and its TopStart, TopEnd, BottomStart and BottomEnd texts are held in from the edge of the timeline the bar reaches past (false). They never leave their bar; they keep the BarLabelGap clear of the edge of the timeline, one wider than its bar stays centered without holding the others back, the Center icons stay between the icons inside the bar while a section's centered content steps aside for them, and the Start and End texts stay beside the bar." },
-                new() { Name = "AlwaysShowBarTexts", Type = "bool?", DefaultValue = "null", Description = "Whether to draw all bar texts at every zoom level, including on bars narrower than MinBarWidthForLabels (false). Crowded texts move into nearby gaps in the row, the Start and End texts possibly above or below the bar, and may still overlap when space runs out. Narrow bars still omit icons and reserve no label space when stacked. Section texts must still fit, and CollapseMatchingEdgeLabels still draws a merged label once." },
+                new() { Name = "AlwaysShowBarTexts", Type = "bool?", DefaultValue = "null", Description = "Whether to draw all bar texts at every zoom level, including on bars narrower than MinBarWidthForLabels (false). Each text stays at its own bar. Stacking follows its own options: with StackOnLabelCollision and StackLabelClearance (both on by default), bars whose texts would collide are moved apart, higher or lower in their row, so rows grow as the timeline is zoomed out and MaxStackLanes caps them; with either off, texts of different bars may overlap. The texts inside a bar (its Sections) are drawn too, cut off at the edges of their section where they do not fit. Narrow bars still omit icons, and an icon in the way of a section's text gives way to it. CollapseMatchingEdgeLabels still draws a merged label once." },
                 new() { Name = "MinBarWidth", Type = "int?", DefaultValue = "null", Description = "Minimum drawn width of a bar in px (2)." },
                 new() { Name = "MinBarWidthForLabels", Type = "int?", DefaultValue = "null", Description = "Minimum bar width for its labels and icons to be drawn, in px (24). AlwaysShowBarTexts draws the texts of a narrower bar all the same." },
                 new() { Name = "BarLabelFont", Type = "string?", DefaultValue = "null", Description = "CSS font of the bar labels (11px, theme font family)." },
@@ -568,7 +568,7 @@ public partial class BitResourceTimelineDemo
                 new() { Name = "NonWorkingDays", Type = "int[]?", DefaultValue = "null", Description = "Weekdays washed as non-working (0 = Sunday ... 6 = Saturday). Visual only." },
                 new() { Name = "WorkingHoursStart", Type = "int?", DefaultValue = "null", Description = "Start of the working hours in minutes from local midnight (540 = 09:00); hours outside are washed. Visual only." },
                 new() { Name = "WorkingHoursEnd", Type = "int?", DefaultValue = "null", Description = "End of the working hours in minutes from local midnight (1020 = 17:00). Visual only." },
-                new() { Name = "MaxStackLanes", Type = "int?", DefaultValue = "null", Description = "Maximum lanes a cluster of overlapping bars stacks into; 0 is unlimited (the default). The rest hide behind a +N marker." },
+                new() { Name = "MaxStackLanes", Type = "int?", DefaultValue = "null", Description = "Maximum lanes a cluster of overlapping bars stacks into; 0 is unlimited (the default). The rest hide behind a +N marker, drawn at the end of the cluster or, while that is past it, at the end of the view." },
                 new() { Name = "AllowDelete", Type = "bool?", DefaultValue = "null", Description = "Lets Delete/Backspace remove the selected bars of an editable timeline, once OnAllocationsDeleting agrees (false)." },
                 new() { Name = "PixelsPerHour", Type = "double?", DefaultValue = "null", Description = "Horizontal scale; unset fits one day into the viewport. Clamped to Min/MaxPixelsPerHour; a zoom overrides it until ResetZoomAsync." },
                 new() { Name = "MinPixelsPerHour", Type = "double?", DefaultValue = "null", Description = "Lower bound of the zoom in px per hour (0.25)." },
@@ -1219,6 +1219,8 @@ public partial class BitResourceTimelineDemo
 
 
     private readonly BitResourceTimelineConfig sectionsConfig = CreateSectionsConfig();
+    private bool showSectionTexts;
+    private BitResourceTimelineOptions sectionsOptions = new();
 
     private static BitResourceTimelineConfig CreateSectionsConfig()
     {
@@ -1586,6 +1588,94 @@ public partial class BitResourceTimelineDemo
                 Flight("A5", "KL602", 4.25, 6.25, origin: "CDG", destination: "AMS"),
                 Flight("A5", "KL603", 7, 9, origin: "AMS", destination: "LHR"),
             ],
+        };
+    }
+
+
+
+    private BitResourceTimeline visibleTextsRef = default!;
+    private readonly BitResourceTimelineConfig visibleTextsConfig = CreateVisibleTextsConfig();
+    private bool alwaysShowTexts = true;
+    private bool stackTextsOnCollision = true;
+    private bool stackTextsClearance = true;
+    // Low enough for the two weeks to be in view at once: a three-hour flight is 9px wide.
+    private BitResourceTimelineOptions visibleTextsOptions = CreateVisibleTextsOptions(true, true, true, pixelsPerHour: 3);
+
+    // Without a PixelsPerHour, which would undo the zoom of the buttons: an option left null keeps its value.
+    private void UpdateVisibleTextsOptions() => visibleTextsOptions = CreateVisibleTextsOptions(alwaysShowTexts, stackTextsOnCollision, stackTextsClearance);
+
+    private static BitResourceTimelineOptions CreateVisibleTextsOptions(bool alwaysShowTexts, bool stackOnLabelCollision, bool stackLabelClearance, double? pixelsPerHour = null) => new()
+    {
+        PixelsPerHour = pixelsPerHour,
+        BarHeight = 8,
+        AlwaysShowBarTexts = alwaysShowTexts,
+        StackOnLabelCollision = stackOnLabelCollision,
+        StackLabelClearance = stackLabelClearance,
+    };
+
+    private static BitResourceTimelineConfig CreateVisibleTextsConfig()
+    {
+        List<BitResourceTimelineAllocation> allocations = [];
+
+        for (var day = 0; day < 14; day++)
+        {
+            var date = BitResourceTimelineDemoData.Day(day);
+
+            // Texts around the bars: far wider than the bars themselves at this zoom,
+            // so StackOnLabelCollision moves the bars apart for them.
+            foreach (var hour in (int[])[6, 14])
+            {
+                allocations.Add(new()
+                {
+                    Id = $"flight-{day}-{hour}",
+                    ResourceId = "flights",
+                    StartTime = date.AddHours(hour),
+                    EndTime = date.AddHours(hour + 3),
+                    Color = "#1971c2",
+                    Texts = new() { TopCenter = $"LH{400 + 10 * day + hour % 5}", Start = $"{hour:00}:00", End = $"{hour + 3:00}:00" },
+                });
+            }
+
+            // A text inside each section.
+            allocations.Add(new()
+            {
+                Id = $"turnaround-{day}",
+                ResourceId = "turnarounds",
+                StartTime = date.AddHours(3),
+                EndTime = date.AddHours(21),
+                Height = 18,
+                Sections =
+                [
+                    new() { EndPercent = 35, BackgroundColor = "#fab005", ForegroundColor = "#212529", Text = "Deboard" },
+                    new() { StartPercent = 35, EndPercent = 65, BackgroundColor = "#2f9e44", ForegroundColor = "#ffffff", Text = "Cleaning" },
+                    new() { StartPercent = 65, BackgroundColor = "#1971c2", ForegroundColor = "#ffffff", Text = "Boarding" },
+                ],
+            });
+
+            // One text inside the whole bar: a section without bounds covers all of it.
+            allocations.Add(new()
+            {
+                Id = $"check-{day}",
+                ResourceId = "checks",
+                StartTime = date.AddHours(6),
+                EndTime = date.AddHours(20),
+                Color = "#9c36b5",
+                Height = 18,
+                Sections = [new() { ForegroundColor = "#ffffff", Text = $"D-ABY{(char)('A' + day)} inspection" }],
+            });
+        }
+
+        return new()
+        {
+            StartDate = BitResourceTimelineDemoData.Today,
+            EndDate = BitResourceTimelineDemoData.Day(14),
+            Resources =
+            [
+                new() { Id = "flights", Name = "Around the bar" },
+                new() { Id = "turnarounds", Name = "In the sections" },
+                new() { Id = "checks", Name = "Inside the bar" },
+            ],
+            Allocations = allocations,
         };
     }
 

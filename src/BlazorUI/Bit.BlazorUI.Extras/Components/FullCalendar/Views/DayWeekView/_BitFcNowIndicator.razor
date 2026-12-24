@@ -1,6 +1,12 @@
 ﻿@namespace Bit.BlazorUI
 @implements IDisposable
 
+@* Without the calendar's state there is no time to mark (the calendar always cascades it). *@
+@if (State is null)
+{
+    return;
+}
+
 @* Positioned against --bit-bfc-hour-height, the same custom property the hour rows are sized from,
    so re-scaling the grid keeps the marker on the clock time it reports. *@
 <div class="bit-bfc-timeline" style="top:@BitFullCalendarHelpers.HoursToCssLength(_offsetHours);">

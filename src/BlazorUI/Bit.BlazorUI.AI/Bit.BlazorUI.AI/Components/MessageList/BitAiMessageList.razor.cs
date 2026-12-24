@@ -19,6 +19,9 @@
 public partial class BitAiMessageList : BitAiComponentBase
 {
     private readonly List<BitAiMessage> _messages = [];
+    // The messages of the list as a set, which answers whether a message added to the conversation is listed already
+    // without going through the list. Changed with the list, on the dispatcher.
+    private readonly HashSet<BitAiMessage> _listed = new(ReferenceEqualityComparer.Instance);
     // The messages added since the list was opened on its conversation, the only ones that play the entrance: the history
     // it opened on (restored, or there before the first render) keeps still through every later render.
     private readonly HashSet<BitAiMessage> _entering = new(ReferenceEqualityComparer.Instance);
@@ -33,6 +36,9 @@ public partial class BitAiMessageList : BitAiComponentBase
     private bool _initialised;
     private bool _observing;
     private bool _observedAutoScroll;
+    // Moved by every render of the list a token did not ask for, which draws every MessageTemplate again: a template is
+    // markup of the app's and may read state of the page. Read and written on the dispatcher only.
+    private int _epoch;
     // The index in the list of the first message drawn: every message from it on is, and the ones before it are not.
     private int _windowStart;
 
@@ -62,9 +68,9 @@ public partial class BitAiMessageList : BitAiComponentBase
     [Parameter, ResetClassBuilder] public BitAiMessageListClassStyles? Classes { get; set; }
 
     /// <summary>
-    /// The conversation to render.
+    /// The conversation to render. Without one the list is empty.
     /// </summary>
-    [Parameter, EditorRequired] public BitAiConversation Conversation { get; set; } = default!;
+    [Parameter] public BitAiConversation? Conversation { get; set; }
 
     /// <summary>
     /// The content rendered instead of an empty list.
@@ -104,7 +110,9 @@ public partial class BitAiMessageList : BitAiComponentBase
     /// <remarks>
     /// The template is keyed by the message, so removing one message never recreates the ones after it, and it adds no
     /// element of its own around what it renders. The list draws it again as the newest message changes, so a template
-    /// showing the text of a reply follows it as it streams.
+    /// showing the text of a reply follows it as it streams; a token draws the template of the message it changed alone.
+    /// Every other render of the list - one of the component around it included - draws every template again, so a
+    /// template may read state of the page as well as its message.
     /// </remarks>
     [Parameter] public RenderFragment<BitAiMessage>? MessageTemplate { get; set; }
 
@@ -194,6 +202,7 @@ public partial class BitAiMessageList : BitAiComponentBase
         // above the view, they would cost every render of the list.
         if (pinned && IsDisposing is false && TrimWindow())
         {
+            _epoch++;
             await InvokeAsync(StateHasChanged);
         }
     }
@@ -210,6 +219,7 @@ public partial class BitAiMessageList : BitAiComponentBase
         if (IsDisposing || _windowStart == 0) return;
 
         _windowStart = Math.Max(0, _windowStart - PageSize);
+        _epoch++;
 
         await InvokeAsync(StateHasChanged);
     }
@@ -244,6 +254,9 @@ public partial class BitAiMessageList : BitAiComponentBase
     {
         CascadingParameters?.UpdateParameters(this);
 
+        // A render of the page around the list may have changed what a MessageTemplate reads.
+        _epoch++;
+
         base.OnParametersSet();
 
         if (ReferenceEquals(_subscribed, Conversation) is false)
@@ -251,9 +264,13 @@ public partial class BitAiMessageList : BitAiComponentBase
             Detach();
 
             _subscribed = Conversation;
-            _subscribed.MessageAdded += OnMessageAdded;
-            _subscribed.MessageRemoved += OnMessageRemoved;
-            _subscribed.MessageUpdated += OnMessageUpdated;
+
+            if (_subscribed is not null)
+            {
+                _subscribed.MessageAdded += OnMessageAdded;
+                _subscribed.MessageRemoved += OnMessageRemoved;
+                _subscribed.MessageUpdated += OnMessageUpdated;
+            }
 
             Rebuild();
 
@@ -342,13 +359,16 @@ public partial class BitAiMessageList : BitAiComponentBase
     private void Rebuild()
     {
         _messages.Clear();
+        _listed.Clear();
         _appliedHideSystemMessages = HideSystemMessages;
 
-        foreach (var message in Conversation.Messages)
+        // A list handed no conversation is an empty one: it shows the EmptyTemplate, if there is one.
+        foreach (var message in Conversation?.Messages ?? [])
         {
             if (HideSystemMessages && message.Role.IsSystem) continue;
 
             _messages.Add(message);
+            _listed.Add(message);
         }
 
         // A conversation opens on its newest messages, interactive or prerendered alike: a static render has no reader
@@ -390,7 +410,7 @@ public partial class BitAiMessageList : BitAiComponentBase
     {
         if (ReferenceEquals(conversation, _subscribed) is false) return;
         if (HideSystemMessages && message.Role.IsSystem) return;
-        if (_messages.Contains(message)) return;
+        if (_listed.Add(message) is false) return;
 
         _messages.Add(message);
         if (_initialised && _prerendering is false) _entering.Add(message);
@@ -400,12 +420,15 @@ public partial class BitAiMessageList : BitAiComponentBase
         // they have scrolled through.
         if (_pinned) TrimWindow();
 
+        _epoch++;
         RequestRender();
     });
 
     private void OnMessageRemoved(BitAiConversation conversation, BitAiMessage message) => _ = InvokeAsync(() =>
     {
         if (ReferenceEquals(conversation, _subscribed) is false) return;
+
+        if (_listed.Remove(message) is false) return;
 
         var index = _messages.IndexOf(message);
         if (index < 0) return;
@@ -418,6 +441,7 @@ public partial class BitAiMessageList : BitAiComponentBase
 
         ClampWindow();
         UpdateLatest();
+        _epoch++;
         RequestRender();
     });
 
@@ -425,7 +449,8 @@ public partial class BitAiMessageList : BitAiComponentBase
     // changes, part by part, so nothing here re-renders the transcript for it. A MessageTemplate is markup of the app's
     // that only the list draws, so the newest message - the one a stream changes - is drawn through it again. It reads
     // nothing of the list (mutated on the dispatcher), only the newest message kept beside it, and asks for a render,
-    // which is safe from any thread.
+    // which is safe from any thread. It leaves the epoch as it is, so that render draws again only the templates whose
+    // message changed (BitAiKeyedRegion), not every one the list draws.
     private void OnMessageUpdated(BitAiConversation conversation, BitAiMessage message)
     {
         if (MessageTemplate is null) return;

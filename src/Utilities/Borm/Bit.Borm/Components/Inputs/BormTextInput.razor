@@ -1,6 +1,9 @@
 ﻿@namespace Bit.Borm
 @inherits BormInputBase
 
+@* Without a context there is no field to show (see BormInputBase.SetParametersAsync). *@
+@if (Context is null) { return; }
+
 @* An affixed control wraps the input so a "$", a "kg" or a reveal button sits inside the same bordered
    box. Without any adornment the input is emitted bare, so the common case adds nothing to the DOM. *@
 @if (HasAffix)

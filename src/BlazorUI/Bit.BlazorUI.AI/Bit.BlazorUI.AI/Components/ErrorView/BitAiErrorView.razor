@@ -1,6 +1,15 @@
 ﻿@namespace Bit.BlazorUI
 @inherits BitAiComponentBase
 
+@{ JoinFrame(); }
+
+@* Without an error there is nothing to show: the component renders nothing rather than throw (see "A component
+   never throws" in src/BlazorUI/CLAUDE.md). *@
+@if (Error is null)
+{
+    return;
+}
+
 @{
     var detail = Error.Detail;
     var hasDetail = detail is { Length: > 0 };

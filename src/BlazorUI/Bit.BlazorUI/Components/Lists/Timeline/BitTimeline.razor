@@ -23,7 +23,7 @@
         @for (int i = 0; i < _items.Count; i++)
         {
             var item = _items[i];
-            <_BitTimelineItem Timeline="this" Item="item" @key="@GetItemKey(item, i.ToString())" />
+            <_BitTimelineItem Timeline="this" Item="item" @key="@GetItemKey(item, i)" />
         }
     }
 </ol>

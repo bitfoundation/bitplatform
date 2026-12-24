@@ -44,7 +44,11 @@ public sealed class BitAiEventJsonConverter : JsonConverter<BitAiEvent>
         if (reader.TokenType is JsonTokenType.Null) return null;
         if (reader.TokenType is not JsonTokenType.StartObject) throw new JsonException("A BitAiEvent is a JSON object.");
 
-        return ReadEvent(JsonElement.ParseValue(ref reader), Wire(options));
+        // A document of pooled memory, returned once the event is read: what an event keeps of it as JSON (arguments, a
+        // structured value, props, custom data) is cloned out of it (Element), and everything else is read into values
+        // of its own. JsonElement.ParseValue would copy every event into a document of its own, kept for nothing.
+        using var document = JsonDocument.ParseValue(ref reader);
+        return ReadEvent(document.RootElement, Wire(options));
     }
 
     /// <inheritdoc />
@@ -134,7 +138,8 @@ public sealed class BitAiEventJsonConverter : JsonConverter<BitAiEvent>
                 _ => null,
             };
 
-            return evt is null ? null : evt with { Timestamp = timestamp, MessageId = messageId };
+            evt?.SetEnvelope(timestamp, messageId);
+            return evt;
         }
         catch (Exception exception) when (exception is ArgumentException or FormatException or InvalidOperationException)
         {
@@ -391,12 +396,14 @@ public sealed class BitAiEventJsonConverter : JsonConverter<BitAiEvent>
     private static int? Int32(JsonElement json, string name) =>
         json.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.Number && value.TryGetInt32(out var number) ? number : null;
 
+    // Cloned: the event outlives the document it is read from (Read). A value deserialized into a type of its own
+    // (Object, Value) is copied by the serializer, a JsonElement or object inside it included.
     private static JsonElement? Element(JsonElement json, string name) =>
-        json.TryGetProperty(name, out var value) && value.ValueKind is not JsonValueKind.Null ? value : null;
+        json.TryGetProperty(name, out var value) && value.ValueKind is not JsonValueKind.Null ? value.Clone() : null;
 
     // A JSON null is a value here (the structured output may be null), so only a missing property fails.
     private static JsonElement RequiredElement(JsonElement json, string name) =>
-        json.TryGetProperty(name, out var value) ? value : throw new JsonException($"'{name}' is missing.");
+        json.TryGetProperty(name, out var value) ? value.Clone() : throw new JsonException($"'{name}' is missing.");
 
     private static T? Object<T>(JsonElement json, string name, JsonSerializerOptions options) =>
         json.TryGetProperty(name, out var value) && value.ValueKind is not JsonValueKind.Null

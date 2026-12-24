@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Threading.Tasks;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -486,9 +487,30 @@ public class BitNumberFieldNumericTypesTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitNumberFieldShouldThrowForUnsupportedValueType()
+    public async Task BitNumberFieldShouldRenderNothingAndReportAnUnsupportedValueType()
     {
-        Assert.Throws<InvalidOperationException>(() => RenderComponent<BitNumberField<System.DateTime>>());
+        var log = TestMisuseLog.AddTo(Services);
+
+        // A TValue the field cannot count with renders nothing rather than throw, and its public methods do nothing.
+        var component = RenderComponent<BitNumberField<System.DateTime>>(parameters =>
+        {
+            parameters.Add(p => p.Label, "The label");
+        });
+
+        Assert.AreEqual(string.Empty, component.Markup.Trim());
+        Assert.HasCount(1, log.Warnings);
+        StringAssert.Contains(log.Warnings[0], "DateTime");
+
+        await component.InvokeAsync(() => component.Instance.IncrementAsync());
+        await component.InvokeAsync(() => component.Instance.DecrementAsync());
+        await component.InvokeAsync(() => component.Instance.ClearAsync());
+        await component.InvokeAsync(() => component.Instance.FocusAsync().AsTask());
+
+        // The misuse is reported once, not on every render.
+        component.Render();
+
+        Assert.AreEqual(string.Empty, component.Markup.Trim());
+        Assert.HasCount(1, log.Warnings);
     }
 
     [TestMethod]
@@ -613,7 +635,7 @@ public class BitNumberFieldNumericTypesTests : BunitTestContext
             parameters.Add(p => p.DefaultValue, 5);
         });
 
-        component.Find("input").Focus();
+        component.Find("input").FocusIn();
     }
 
     [TestMethod]
@@ -631,7 +653,7 @@ public class BitNumberFieldNumericTypesTests : BunitTestContext
         Assert.AreEqual(1, registrations.Count);
         Assert.AreEqual(true, registrations[0].Arguments[1]);
 
-        component.Find("input").Focus();
+        component.Find("input").FocusIn();
 
         Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.selectText"].Count);
         Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.registerSelectOnFocus"].Count);
@@ -657,7 +679,7 @@ public class BitNumberFieldNumericTypesTests : BunitTestContext
         // The browser swaps the plain number in as the focus comes in, before it selects the text.
         Assert.AreEqual("1234.5", input.GetAttribute("data-bit-focus-value"));
 
-        input.Focus();
+        input.FocusIn();
 
         // The render the focus causes lands a round trip later, when the first keys may already be typed: it keeps the
         // text it rendered before, so it writes nothing over them, and it selects nothing either.
@@ -686,7 +708,7 @@ public class BitNumberFieldNumericTypesTests : BunitTestContext
             parameters.Add(p => p.Immediate, true);
         });
 
-        component.Find("input").Focus();
+        component.Find("input").FocusIn();
         component.Find("input").Input(new ChangeEventArgs { Value = "987" });
 
         Assert.AreEqual(987, component.Instance.Value);
@@ -710,7 +732,7 @@ public class BitNumberFieldNumericTypesTests : BunitTestContext
             parameters.Add(p => p.NumberFormat, "N0");
         });
 
-        component.Find("input").Focus();
+        component.Find("input").FocusIn();
 
         Assert.AreEqual("1234567", component.Find("input").GetAttribute("value"));
     }
@@ -724,7 +746,7 @@ public class BitNumberFieldNumericTypesTests : BunitTestContext
         });
 
         var input = component.Find("input");
-        input.Focus();
+        input.FocusIn();
 
         input.Wheel(new WheelEventArgs { ShiftKey = true, DeltaY = -1 });
         Assert.AreEqual(6, component.Instance.Value);
@@ -742,7 +764,7 @@ public class BitNumberFieldNumericTypesTests : BunitTestContext
         });
 
         var input = component.Find("input");
-        input.Focus();
+        input.FocusIn();
 
         input.Wheel(new WheelEventArgs { ShiftKey = false, DeltaY = -1 });
 
@@ -753,13 +775,14 @@ public class BitNumberFieldNumericTypesTests : BunitTestContext
     public void BitNumberFieldShouldNotChangeValueOnMouseWheelWithoutFocus()
     {
         // Scrolling over a merely hovered field must not silently change its value while the user is
-        // scrolling the page; only the field being edited responds to the wheel.
+        // scrolling the page; only the field being edited responds to the wheel. The wheel is not even
+        // listened to then, so scrolling a page over a form sends nothing to .NET.
         var component = RenderComponent<BitNumberField<int>>(parameters =>
         {
             parameters.Add(p => p.DefaultValue, 5);
         });
 
-        component.Find("input").Wheel(new WheelEventArgs { ShiftKey = true, DeltaY = -1 });
+        Assert.ThrowsExactly<MissingEventHandlerException>(() => component.Find("input").Wheel(new WheelEventArgs { ShiftKey = true, DeltaY = -1 }));
 
         Assert.AreEqual(5, component.Instance.Value);
     }
@@ -774,9 +797,10 @@ public class BitNumberFieldNumericTypesTests : BunitTestContext
         });
 
         var input = component.Find("input");
-        input.Focus();
+        input.FocusIn();
 
-        input.Wheel(new WheelEventArgs { ShiftKey = true, DeltaY = -1 });
+        // Not listened to at all, focused or not.
+        Assert.ThrowsExactly<MissingEventHandlerException>(() => component.Find("input").Wheel(new WheelEventArgs { ShiftKey = true, DeltaY = -1 }));
 
         Assert.AreEqual(5, component.Instance.Value);
     }
@@ -791,7 +815,7 @@ public class BitNumberFieldNumericTypesTests : BunitTestContext
         });
 
         var input = component.Find("input");
-        input.Focus();
+        input.FocusIn();
 
         input.Wheel(new WheelEventArgs { ShiftKey = true, DeltaY = -1 });
         Assert.AreEqual(4, component.Instance.Value);
@@ -810,9 +834,10 @@ public class BitNumberFieldNumericTypesTests : BunitTestContext
         });
 
         var input = component.Find("input");
-        input.Focus();
+        input.FocusIn();
 
-        input.Wheel(new WheelEventArgs { ShiftKey = true, DeltaY = -1 });
+        // Not listened to at all, focused or not.
+        Assert.ThrowsExactly<MissingEventHandlerException>(() => component.Find("input").Wheel(new WheelEventArgs { ShiftKey = true, DeltaY = -1 }));
 
         Assert.AreEqual(5, component.Instance.Value);
     }
@@ -964,7 +989,7 @@ public class BitNumberFieldNumericTypesTests : BunitTestContext
         });
 
         var input = component.Find("input");
-        input.Focus();
+        input.FocusIn();
 
         input.Input(new ChangeEventArgs { Value = "1." });
 
@@ -989,7 +1014,7 @@ public class BitNumberFieldNumericTypesTests : BunitTestContext
         });
 
         var input = component.Find("input");
-        input.Focus();
+        input.FocusIn();
 
         input.Input(new ChangeEventArgs { Value = "99" });
 
@@ -1006,7 +1031,7 @@ public class BitNumberFieldNumericTypesTests : BunitTestContext
         });
 
         var input = component.Find("input");
-        input.Focus();
+        input.FocusIn();
         input.Input(new ChangeEventArgs { Value = "1.50" });
 
         Assert.AreEqual("1.50", component.Find("input").GetAttribute("value"));
@@ -1273,7 +1298,7 @@ public class BitNumberFieldNumericTypesTests : BunitTestContext
         // it in as the focus comes in, and the render that focus causes keeps the text it rendered before.
         Assert.AreEqual("1234567", component.Find("input").GetAttribute("data-bit-focus-value"));
 
-        component.Find("input").Focus();
+        component.Find("input").FocusIn();
 
         Assert.AreEqual("1,234,567", component.Find("input").GetAttribute("value"));
 
@@ -1297,7 +1322,7 @@ public class BitNumberFieldNumericTypesTests : BunitTestContext
 
         Assert.IsFalse(component.Find("input").HasAttribute("data-bit-focus-value"));
 
-        component.Find("input").Focus();
+        component.Find("input").FocusIn();
 
         Assert.AreEqual("1,234,567", component.Find("input").GetAttribute("value"));
     }
@@ -1310,7 +1335,7 @@ public class BitNumberFieldNumericTypesTests : BunitTestContext
             parameters.Add(p => p.NumberFormat, "N0");
         });
 
-        component.Find("input").Focus();
+        component.Find("input").FocusIn();
 
         Assert.IsTrue(string.IsNullOrEmpty(component.Find("input").GetAttribute("value")));
     }

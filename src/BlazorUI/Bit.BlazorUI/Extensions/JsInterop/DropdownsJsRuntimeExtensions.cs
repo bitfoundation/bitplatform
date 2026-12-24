@@ -20,6 +20,11 @@ internal static class DropdownsJsRuntimeExtensions
         return jsRuntime.InvokeVoid("BitBlazorUI.Dropdowns.focusSearchBox", calloutId, caret);
     }
 
+    internal static ValueTask BitDropdownsAfterPaint(this IJSRuntime jsRuntime)
+    {
+        return jsRuntime.InvokeVoid("BitBlazorUI.Dropdowns.afterPaint");
+    }
+
     internal static ValueTask<bool> BitDropdownsReclaimFocus(this IJSRuntime jsRuntime, string calloutId, ElementReference target)
     {
         return jsRuntime.Invoke<bool>("BitBlazorUI.Dropdowns.reclaimFocus", calloutId, target);

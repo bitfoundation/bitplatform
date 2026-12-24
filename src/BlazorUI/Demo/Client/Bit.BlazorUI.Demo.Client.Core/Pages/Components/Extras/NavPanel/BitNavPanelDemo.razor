@@ -28,7 +28,7 @@
         </BitText>
     </NotesTemplate>
     <DescriptionTemplate>
-        BitNavPanel renders its items with the <BitLink Href="/components/nav">BitNav</BitLink> component, so the
+        BitNavPanel renders its items with the <BitLink Underlined Href="/components/nav">BitNav</BitLink> component, so the
         whole nav API - the item tree, the URL matching, the templates and the keyboard navigation - is available
         through it.
         <br /><br />
@@ -418,7 +418,7 @@
         <DemoExample Title="Accessibility" RazorCode="@example16RazorCode" CsharpCode="@example16CsharpCode" Id="example16">
             <div>
                 The items sit in a <b>nav</b> landmark named by <b>AriaLabel</b>; name it whenever the page has more
-                than one navigation. They behave as in <BitLink Href="/components/nav">BitNav</BitLink>: an item with a
+                than one navigation. They behave as in <BitLink Underlined Href="/components/nav">BitNav</BitLink>: an item with a
                 URL is a link and one without is a button, the selected item carries <b>aria-current</b>, a parent
                 reports <b>aria-expanded</b>, and the arrow keys, Home, End, * and type-ahead move between the items.
             </div>
@@ -523,7 +523,7 @@
             <div>
                 <b>Styles</b> / <b>Classes</b> reach every part of the panel; <b>NavStyles</b> / <b>NavClasses</b>
                 and <b>SearchBoxStyles</b> / <b>SearchBoxClasses</b> pass on to the nav and the search box. The
-                <BitLink Href="#css-variables-section">CSS variables</BitLink> cover what no parameter does; they
+                <BitLink Underlined Href="#css-variables-section">CSS variables</BitLink> cover what no parameter does; they
                 inherit, so set them on <code>:root</code> for the whole app or on a panel's <b>Style</b> for one
                 (the BitNav ones, like <code>--bit-Nav-item-radius</code>, work the same way).
             </div>

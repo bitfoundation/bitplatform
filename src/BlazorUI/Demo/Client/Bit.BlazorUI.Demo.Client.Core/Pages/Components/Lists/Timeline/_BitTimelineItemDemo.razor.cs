@@ -142,7 +142,7 @@ public partial class _BitTimelineItemDemo
 
     private List<BitTimelineItem> styleClassItems =
     [
-        new() { PrimaryText = "Styled", Style = "color: dodgerblue;", IconName = BitIconName.Brush },
+        new() { PrimaryText = "Styled", Style = "color: #005bb5;", IconName = BitIconName.Brush },
         new() { PrimaryText = "Classed", Class = "custom-item", IconName = BitIconName.FormatPainter }
     ];
 

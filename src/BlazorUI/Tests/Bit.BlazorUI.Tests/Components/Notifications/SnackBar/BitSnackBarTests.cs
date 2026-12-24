@@ -873,7 +873,7 @@ public class BitSnackBarTests : BunitTestContext
 
         await com.Instance.Show("title");
 
-        com.Find(".bit-snb-itm").PointerEnter();
+        com.Find(".bit-snb-itm").AssertDoesNotHear("onpointerenter", "onpointerleave");
 
         Assert.IsFalse(com.Find(".bit-snb-itm").ClassList.Contains("bit-snb-pau"));
 
@@ -1608,11 +1608,36 @@ public class BitSnackBarTests : BunitTestContext
     }
 
     [TestMethod]
-    public async Task BitSnackBarShowThrowsOnNullItemTest()
+    public async Task BitSnackBarShowIsANoOpOnNullItemTest()
     {
         var com = RenderComponent<BitSnackBar>();
 
-        await Assert.ThrowsExactlyAsync<ArgumentNullException>(() => com.Instance.Show(null!));
+        // A public method of a component is a no-op on what it cannot use: a null item shows nothing and comes back null.
+        var shown = await com.Instance.Show(null!);
+
+        Assert.IsNull(shown);
+        Assert.AreEqual(0, com.FindAll(".bit-snb-itm").Count);
+    }
+
+    [TestMethod]
+    public async Task BitSnackBarTrackIsANoOpOnNullTaskTest()
+    {
+        var com = RenderComponent<BitSnackBar>();
+
+        Assert.AreEqual(0, await com.Instance.Track<int>(null!, "Loading", n => "Done", ex => "Failed"));
+        await com.Instance.Track(null!, "Loading", "Done", ex => "Failed");
+
+        Assert.AreEqual(0, com.FindAll(".bit-snb-itm").Count);
+    }
+
+    [TestMethod]
+    public async Task BitSnackBarTrackFallsBackFromNullTitleCallbacksTest()
+    {
+        var com = RenderComponent<BitSnackBar>();
+
+        // A null title callback falls back the way one that throws does: the loading title on success.
+        Assert.AreEqual(7, await com.InvokeAsync(() => com.Instance.Track(Task.FromResult(7), "Loading", (Func<int, string>)null!, null!)));
+        Assert.AreEqual("Loading", com.Instance.Items[0].Title);
     }
 
     [TestMethod]

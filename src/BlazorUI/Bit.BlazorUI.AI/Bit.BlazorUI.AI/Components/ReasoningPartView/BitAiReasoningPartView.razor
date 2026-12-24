@@ -1,8 +1,17 @@
 ﻿@namespace Bit.BlazorUI
 @inherits BitAiComponentBase
 
+@{ JoinFrame(); }
+
+@* Without a part there is nothing to show: the component renders nothing rather than throw (see "A component
+   never throws" in src/BlazorUI/CLAUDE.md). *@
+@if (Part is null)
+{
+    return;
+}
+
 <div @ref="RootElement"
-     @attributes="HtmlAttributes"
+     @attributes="SplattedHtmlAttributes"
      id="@_RootId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
@@ -18,7 +27,7 @@
                 <BitIcon IconName="Lightbulb"
                          Style="@Styles?.Icon"
                          Class="@($"bit-airpv-ico bit-icon-ai bit-icon-ai--Lightbulb {Classes?.Icon}")" />
-                <span style="@Styles?.Title" class="bit-airpv-ttl @Classes?.Title">@Title</span>
+                <span style="@Styles?.Title" class="bit-airpv-ttl @Classes?.Title">@Title(Part)</span>
                 @* The dots only say what the title says already ("Reasoning"), from inside the button that opens the
                    panel, so they are a picture rather than a status of their own: no live region, nothing announced. *@
                 @if (Part.IsStreaming)

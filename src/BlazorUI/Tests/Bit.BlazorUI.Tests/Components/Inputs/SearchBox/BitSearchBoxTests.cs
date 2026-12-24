@@ -1276,29 +1276,25 @@ public class BitSearchBoxTests : BunitTestContext
 
         var component = RenderComponent<BitSearchBox>(parameters =>
         {
-            parameters.Add(p => p.Immediate, true);
+            parameters.Add(p => p.DefaultValue, "apple");
             parameters.Add(p => p.MinSuggestTriggerChars, 1);
             parameters.Add(p => p.SuggestItems, Fruits);
             parameters.Add(p => p.OnSuggestItemsToggle, (bool open) => toggles.Add(open));
         });
 
-        component.Find(".bit-srb-inp").FocusIn();
-
-        // The opening waits for the items to be rendered before it shows the list; an Alt+ArrowUp in that moment
-        // closes it, and the opening that resumes afterwards neither shows it again nor reports it as open. Both
-        // keys are pressed in one turn of the renderer's dispatcher, where the 100 ms wait of the opening resumes,
-        // so the Alt+ArrowUp always lands inside it: pressed one after the other from the test, a test thread held
-        // up for longer than that would let the opening report the list as open first, and the test would fail.
-        Task typing = Task.CompletedTask;
-        Task dismissing = Task.CompletedTask;
-        await component.InvokeAsync(() =>
+        // The opening waits for the items to be rendered before it shows the list; one closed in that moment is neither
+        // shown nor reported as open by the opening that resumes afterwards.
+        Task opening = Task.CompletedTask;
+        Task closing = Task.CompletedTask;
+        RunWhileRendersWait(() =>
         {
-            typing = component.Find(".bit-srb-inp").InputAsync(new ChangeEventArgs { Value = "apple" });
-            dismissing = component.Find(".bit-srb-inp").KeyDownAsync(new KeyboardEventArgs { Key = "ArrowUp", AltKey = true });
+            opening = component.Instance.ShowSuggestItems();
+            Assert.IsTrue(component.Instance.IsSuggestItemsOpen);
+            closing = component.Instance.HideSuggestItems();
         });
 
-        await dismissing;
-        await typing;
+        await closing;
+        await opening;
 
         Assert.IsFalse(component.Instance.IsSuggestItemsOpen);
         Assert.AreEqual("false", component.Find(".bit-srb-inp").GetAttribute("aria-expanded"));
@@ -1308,50 +1304,85 @@ public class BitSearchBoxTests : BunitTestContext
     [TestMethod]
     public async Task BitSearchBoxShouldNotAskTheProviderAboutASupersededTerm()
     {
-        var requests = new List<(string Term, bool CancelledOnArrival)>();
+        var requests = new List<bool>();
         var toggles = new List<bool>();
 
         var component = RenderComponent<BitSearchBox>(parameters =>
         {
-            parameters.Add(p => p.Immediate, true);
+            parameters.Add(p => p.DefaultValue, "ap");
             parameters.Add(p => p.OnSuggestItemsToggle, (bool open) => toggles.Add(open));
             parameters.Add(p => p.MinSuggestTriggerChars, 1);
             parameters.Add(p => p.SuggestItemsProvider, (BitSearchBoxSuggestItemsProviderRequest req) =>
             {
                 var term = req.SearchTerm ?? string.Empty;
 
-                requests.Add((term, req.CancellationToken.IsCancellationRequested));
+                requests.Add(req.CancellationToken.IsCancellationRequested);
 
                 return ValueTask.FromResult<IEnumerable<string>>(Fruits.Where(f => f.Contains(term, StringComparison.OrdinalIgnoreCase)));
             });
         });
 
-        component.Find(".bit-srb-inp").FocusIn();
-
-        // The search for the first term opens the list before it asks the provider, and the opening waits for a
-        // render; the second term supersedes it in the meantime, so the first one is never asked about at all.
-        // Both terms are typed in one turn of the renderer's dispatcher, where the 100 ms wait of the opening
-        // resumes, so the second one always lands inside it: typed one after the other from the test, a test thread
-        // held up for longer than that would let the provider be asked about the first term, and the test would fail.
+        // The first search opens the list before it asks the provider, and the opening waits for a render; the second
+        // one supersedes it in the meantime, so the first one never asks at all.
         Task first = Task.CompletedTask;
         Task second = Task.CompletedTask;
-        await component.InvokeAsync(() =>
+        RunWhileRendersWait(() =>
         {
-            first = component.Find(".bit-srb-inp").InputAsync(new ChangeEventArgs { Value = "a" });
-            second = component.Find(".bit-srb-inp").InputAsync(new ChangeEventArgs { Value = "ap" });
+            first = component.Instance.ShowSuggestItems();
+            Assert.HasCount(0, requests);
+            second = component.Instance.ShowSuggestItems();
         });
 
         await first;
         await second;
 
-        // The first search reports the list it opened once that opening is done, and goes on to the provider (or
-        // not) in the same turn of the renderer, which the empty invocation below waits out.
-        component.WaitForAssertion(() => Assert.IsTrue(toggles.Contains(true)));
-        await component.InvokeAsync(() => { });
+        Assert.IsTrue(toggles.Contains(true));
+        Assert.HasCount(1, requests);
+        Assert.IsFalse(requests[0]);
+    }
 
-        Assert.AreEqual(1, requests.Count);
-        Assert.AreEqual("ap", requests[0].Term);
-        Assert.IsFalse(requests[0].CancelledOnArrival);
+    [TestMethod]
+    public void BitSearchBoxShouldShowTheListOnceItsItemsAreRendered()
+    {
+        IRenderedComponent<BitSearchBox>? component = null;
+        int? itemsWhenShown = null;
+        Context.JSInterop.Setup<bool>("BitBlazorUI.Callouts.toggle", invocation =>
+        {
+            if (invocation.Arguments[6] is true)
+            {
+                itemsWhenShown ??= component!.FindAll(".bit-srb-itm").Count;
+            }
+            return true;
+        }).SetResult(true);
+
+        component = RenderComponent<BitSearchBox>(parameters =>
+        {
+            parameters.Add(p => p.Immediate, true);
+            parameters.Add(p => p.MinSuggestTriggerChars, 1);
+            parameters.Add(p => p.SuggestItems, Fruits);
+        });
+
+        component.Find(".bit-srb-inp").FocusIn();
+        component.Find(".bit-srb-inp").Input("apple");
+
+        // No timer stands between the render and the opening any more.
+        Assert.AreEqual(4, itemsWhenShown);
+        Assert.IsTrue(component.Instance.IsSuggestItemsOpen);
+    }
+
+    // The renders asked for while a component is told that its own is over are put off until everyone has been told, the
+    // way the renders of a Blazor Server page wait for the browser to have taken the one before.
+    private void RunWhileRendersWait(Action action)
+        => RenderComponent<AfterRenderAction>(parameters => parameters.Add(p => p.Action, action));
+
+    private sealed class AfterRenderAction : ComponentBase
+    {
+        [Parameter] public Action Action { get; set; } = default!;
+
+        protected override void OnAfterRender(bool firstRender)
+        {
+            if (firstRender) Action();
+        }
     }
 
     [TestMethod]

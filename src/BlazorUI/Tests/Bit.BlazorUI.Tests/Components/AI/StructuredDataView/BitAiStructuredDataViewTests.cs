@@ -1,5 +1,7 @@
-﻿using System.Collections.Generic;
+﻿using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Text.Json;
 using Bunit;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -116,6 +118,80 @@ public class BitAiStructuredDataViewTests : BitAiTestBase
 
         StringAssert.Contains(markup, "Ada");
         StringAssert.Contains(markup, "Al");
+    }
+
+    // The entries the view read its object into, in order: the same list as long as it has not read the value again.
+    private static IList Entries(IRenderedComponent<BitAiStructuredDataView> view) =>
+        (IList)typeof(BitAiStructuredDataView).GetField("_entries", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(view.Instance)!;
+
+    // A parent that renders again hands the view the part it had, whose value is the element the view read last: the view
+    // draws it from what it read then rather than reading it, and working out its labels, again.
+    [TestMethod]
+    public void TheValueIsReadOncePerElement()
+    {
+        var part = new BitAiStructuredDataPart(Json("""{"firstName":"Ada","born":1815}"""));
+        var view = RenderComponent<BitAiStructuredDataView>(p => p.Add(c => c.Part, part));
+        var entries = Entries(view);
+        var first = entries[0];
+
+        view.Render(p => p.Add(c => c.Part, part));
+
+        Assert.AreSame(entries, Entries(view));
+        Assert.AreSame(first, Entries(view)[0]);
+        CollectionAssert.AreEqual(new[] { "First Name", "Born" }, view.FindAll("dt").Select(dt => dt.TextContent).ToArray());
+    }
+
+    // A streamed object is a new element on every frame: an entry whose name is the one at its place is kept, label and
+    // all, and draws the value of the new element.
+    [TestMethod]
+    public void AStreamedObjectKeepsTheEntriesItHadAndDrawsTheirNewValues()
+    {
+        var part = new BitAiStructuredDataPart();
+        part.Append("""{"firstName":"Ada","born":18""");
+        var view = RenderComponent<BitAiStructuredDataView>(p => p.Add(c => c.Part, part));
+        var before = Entries(view).Cast<object>().ToArray();
+
+        part.Append("""15,"died":null}""");
+        view.Render(p => p.Add(c => c.Part, part));
+
+        var after = Entries(view).Cast<object>().ToArray();
+        Assert.HasCount(3, after);
+        Assert.AreSame(before[0], after[0]);
+        Assert.AreSame(before[1], after[1]);
+        CollectionAssert.AreEqual(new[] { "First Name", "Born", "Died" }, view.FindAll("dt").Select(dt => dt.TextContent).ToArray());
+        CollectionAssert.AreEqual(new[] { "Ada", "1815", "-" }, view.FindAll("dd").Select(dd => dd.TextContent).ToArray());
+    }
+
+    // An entry is kept only for the name it was made for: another name at its place is another label.
+    [TestMethod]
+    public void AnotherNameAtAnEntrysPlaceIsAnotherEntry()
+    {
+        var view = RenderComponent<BitAiStructuredDataView>(p => p.Add(c => c.Part, new BitAiStructuredDataPart(Json("""{"firstName":"Ada"}"""))));
+
+        view.Render(p => p.Add(c => c.Part, new BitAiStructuredDataPart(Json("""{"last_name":"Lovelace"}"""))));
+
+        Assert.AreEqual("Last name", view.Find("dt").TextContent);
+        Assert.AreEqual("Lovelace", view.Find("dd").TextContent);
+    }
+
+    // What a value is drawn as is read again for every element, so a view handed values of other shapes in turn draws each
+    // one as its own shape.
+    [TestMethod]
+    public void AViewHandedValuesOfOtherShapesDrawsEachAsItsOwn()
+    {
+        var view = RenderComponent<BitAiStructuredDataView>(p => p.Add(c => c.Part, new BitAiStructuredDataPart(Json("""[{"a":1},{"a":2}]"""))));
+        Assert.HasCount(1, view.FindComponents<BitAiDataTable>());
+
+        view.Render(p => p.Add(c => c.Part, new BitAiStructuredDataPart(Json("""[{"a":1},2]"""))));
+        Assert.IsEmpty(view.FindComponents<BitAiDataTable>());
+        Assert.HasCount(1, view.FindComponents<BitAiJsonView>());
+
+        view.Render(p => p.Add(c => c.Part, new BitAiStructuredDataPart(Json("""{"a":1}"""))));
+        Assert.AreEqual("A", view.Find("dt").TextContent);
+
+        view.Render(p => p.Add(c => c.Part, new BitAiStructuredDataPart(Json("""[{"b":1}]"""))));
+        Assert.HasCount(1, view.FindComponents<BitAiDataTable>());
+        Assert.IsEmpty(view.FindAll("dt"));
     }
 
     [TestMethod]

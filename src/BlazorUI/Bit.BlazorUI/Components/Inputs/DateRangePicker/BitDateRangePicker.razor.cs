@@ -50,8 +50,11 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     private BitDateRangePickerValue? _valueSnapshot;
     private TimeZoneInfo _timeZone = TimeZoneInfo.Local;
     private CultureInfo _culture = CultureInfo.CurrentUICulture;
+    private readonly BitDayCells _dayCells = new();
     private readonly BitSpinPress _spinPress = new();
     private DotNetObjectReference<BitDateRangePicker>? _dotnetObj;
+    // Whether the grids are in the callout: only while it is open (BitPopupContent).
+    private readonly BitPopupContent _calloutContent = new();
 
     // The closest excluded day on each side of the picked start date, which bounds how far the range
     // can reach with ExcludeDisabledDates on without rescanning the span for every rendered cell.
@@ -1509,6 +1512,8 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         await base.OnAfterRenderAsync(firstRender);
+
+        _calloutContent.AfterRender();
 
         if (firstRender)
         {
@@ -3235,7 +3240,7 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
 
     private string GetDayButtonId(DateTime date)
     {
-        return FormattableString.Invariant($"{_DateRangePickerId}-day-{date.Year:D4}-{date.Month:D2}-{date.Day:D2}");
+        return _dayCells.GetTexts(date, _DateRangePickerId, _culture).Id;
     }
 
     private bool IsDayRendered(DateTime date, int monthIndex)
@@ -3660,17 +3665,29 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
         await OnMonthChange.InvokeAsync(new(date, _timeZone.GetUtcOffset(date)));
     }
 
+    // Whether the days between the start picked and the day pointed at are shown as the range they would make, which is
+    // the one thing the pointer over the days changes: the grid listens to it only then.
+    private bool HasRangePreview => Disabled is false && ReadOnly is false && CurrentValue is { StartDate: not null, EndDate: null };
+
     private void HandleOnDayPointerEnter(DateTime date)
     {
-        if (Disabled || ReadOnly) return;
-        if (CurrentValue?.StartDate is null || CurrentValue.EndDate.HasValue) return;
-        if (IsDayDisabled(date)) return;
+        if (HasRangePreview is false || _hoveredDate == date || IsDayDisabled(date))
+        {
+            SkipEventRender();
+            return;
+        }
 
         _hoveredDate = date;
     }
 
     private void HandleOnDaysPointerLeave()
     {
+        if (_hoveredDate is null)
+        {
+            SkipEventRender();
+            return;
+        }
+
         _hoveredDate = null;
     }
 
@@ -3680,9 +3697,7 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     private bool IsInHoverRange(DateTime date)
     {
         // A picker that cannot be changed has no prospective range to show.
-        if (Disabled || ReadOnly) return false;
-
-        if (CurrentValue?.StartDate is null || CurrentValue.EndDate.HasValue) return false;
+        if (HasRangePreview is false) return false;
 
         var previewDate = _hoveredDate ?? _focusedDate;
 
@@ -3777,144 +3792,126 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
         }
     }
 
-    private (string style, string klass) GetDayButtonCss(DateTime date, int monthIndex)
+    private (string? style, string? klass) GetDayButtonCss(DateTime date, DateTime today, bool isInMonth)
     {
-        StringBuilder klass = new StringBuilder();
-        StringBuilder style = new StringBuilder();
+        // Most days have neither, so nothing is put together for them.
+        string? klass = null;
+        string? style = null;
 
         var isStartDaySelectedDate = IsStartDaySelectedDate(date);
         var isEndDaySelectedDate = IsEndDaySelectedDate(date);
 
         if (isStartDaySelectedDate)
         {
-            klass.Append(" bit-dtrp-dss");
+            klass += " bit-dtrp-dss";
 
             if (Classes?.StartDayButton is not null)
             {
-                klass.Append(' ').Append(Classes?.StartDayButton);
+                klass = $"{klass} {Classes?.StartDayButton}";
             }
 
-            AppendStyle(style, Styles?.StartDayButton);
+            style = JoinStyles(style, Styles?.StartDayButton);
 
             if (Classes?.StartAndEndSelectionDays is not null)
             {
-                klass.Append(' ').Append(Classes?.StartAndEndSelectionDays);
+                klass = $"{klass} {Classes?.StartAndEndSelectionDays}";
             }
 
-            AppendStyle(style, Styles?.StartAndEndSelectionDays);
+            style = JoinStyles(style, Styles?.StartAndEndSelectionDays);
         }
 
         if (isEndDaySelectedDate)
         {
-            klass.Append(" bit-dtrp-dse");
+            klass += " bit-dtrp-dse";
 
             if (Classes?.EndDayButton is not null)
             {
-                klass.Append(' ').Append(Classes?.EndDayButton);
+                klass = $"{klass} {Classes?.EndDayButton}";
             }
 
-            AppendStyle(style, Styles?.EndDayButton);
+            style = JoinStyles(style, Styles?.EndDayButton);
 
             if (Classes?.StartAndEndSelectionDays is not null)
             {
-                klass.Append(' ').Append(Classes?.StartAndEndSelectionDays);
+                klass = $"{klass} {Classes?.StartAndEndSelectionDays}";
             }
 
-            AppendStyle(style, Styles?.StartAndEndSelectionDays);
+            style = JoinStyles(style, Styles?.StartAndEndSelectionDays);
 
             if (IsEqualStartAndEndDaySelectedDate(date))
             {
-                klass.Append(" bit-dtrp-dsse");
+                klass += " bit-dtrp-dsse";
             }
         }
 
         if (isStartDaySelectedDate is false && isEndDaySelectedDate is false && IsBetweenTwoSelectedDate(date))
         {
-            klass.Append(" bit-dtrp-dsb");
+            klass += " bit-dtrp-dsb";
 
             if (Classes?.SelectedDayButtons is not null)
             {
-                klass.Append(' ').Append(Classes?.SelectedDayButtons);
+                klass = $"{klass} {Classes?.SelectedDayButtons}";
             }
 
-            AppendStyle(style, Styles?.SelectedDayButtons);
+            style = JoinStyles(style, Styles?.SelectedDayButtons);
         }
 
         //Is in the prospective range being hovered
         if (isStartDaySelectedDate is false && IsInHoverRange(date))
         {
-            klass.Append(" bit-dtrp-dhr");
+            klass += " bit-dtrp-dhr";
 
             if (Classes?.HoveredDayButtons is not null)
             {
-                klass.Append(' ').Append(Classes?.HoveredDayButtons);
+                klass = $"{klass} {Classes?.HoveredDayButtons}";
             }
 
-            AppendStyle(style, Styles?.HoveredDayButtons);
+            style = JoinStyles(style, Styles?.HoveredDayButtons);
         }
-
-        var isInMonth = IsInMonth(date, monthIndex);
 
         //Isn't in the month of its own grid
         if (isInMonth is false)
         {
-            klass.Append(" bit-dtrp-dbo");
+            klass += " bit-dtrp-dbo";
         }
 
         //Is highlighted
         if (_highlightedDates.Contains(date.Date))
         {
-            klass.Append(" bit-dtrp-dhl");
+            klass += " bit-dtrp-dhl";
 
             if (Classes?.HighlightedDayButton is not null)
             {
-                klass.Append(' ').Append(Classes?.HighlightedDayButton);
+                klass = $"{klass} {Classes?.HighlightedDayButton}";
             }
 
-            AppendStyle(style, Styles?.HighlightedDayButton);
+            style = JoinStyles(style, Styles?.HighlightedDayButton);
         }
 
         //Is today
-        if (HighlightToday && isInMonth && date == GetToday().Date)
+        if (HighlightToday && isInMonth && date == today.Date)
         {
-            klass.Append(" bit-dtrp-dtd");
+            klass += " bit-dtrp-dtd";
 
             if (Classes?.TodayDayButton is not null)
             {
-                klass.Append(' ').Append(Classes?.TodayDayButton);
+                klass = $"{klass} {Classes?.TodayDayButton}";
             }
 
-            AppendStyle(style, Styles?.TodayDayButton);
+            style = JoinStyles(style, Styles?.TodayDayButton);
         }
 
         var customClass = GetDayClass?.Invoke(GetDateTimeOfDayCell(date));
         if (customClass.HasValue())
         {
-            klass.Append(' ').Append(customClass);
+            klass = $"{klass} {customClass}";
         }
 
-        // The markup appends Styles?.DayButton after the produced style, so a missing trailing
-        // semicolon would merge the last declaration with the first one of that slot.
-        if (style.Length > 0 && style[^1] is not ';')
-        {
-            style.Append(';');
-        }
+        // The style of every day comes last so it wins over the state specific ones, and it goes
+        // through the same appender so it is separated from them by a semicolon.
+        style = JoinStyles(style, Styles?.DayButton);
 
-        return (style.ToString(), klass.ToString());
-    }
-
-    // The style slots of a day button are joined with a semicolon rather than with a space, since a
-    // style that omits its trailing one would otherwise swallow the declaration appended after it.
-    private static void AppendStyle(StringBuilder styles, string? style)
-    {
-        if (style.HasNoValue()) return;
-
-        if (styles.Length > 0 && styles[^1] is not ';')
-        {
-            styles.Append(';');
-        }
-
-        styles.Append(style);
+        return (style, klass);
     }
 
     private string GetMonthCellCssClass(int monthIndex, int todayYear, int todayMonth)
@@ -4025,7 +4022,7 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
 
     private DateTime GetDateTime(DateTimeOffset dateTimeOffset)
     {
-        return TimeZoneInfo.ConvertTimeFromUtc(dateTimeOffset.UtcDateTime, _timeZone);
+        return _dayCells.ToZone(dateTimeOffset, _timeZone);
     }
 
     // The native number input already answers the arrow keys, but it steps by one and knows nothing of
@@ -4172,8 +4169,12 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
         }
     }
 
+    // The press is over and nothing on screen says so, so the event renders nothing: every pass of the pointer over a
+    // spin button ends here.
     private void HandleOnPointerUpOrOut()
     {
+        SkipEventRender();
+
         _spinPress.Release();
     }
 
@@ -4475,6 +4476,15 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
         if (Disabled || IsDisposed) return false;
         if (_dotnetObj is null) return false;
 
+        // The callout is shown and placed around the grids, which a closed picker leaves out of its markup, so an opening
+        // waits for the render that puts them back in.
+        if (IsOpen)
+        {
+            await _calloutContent.RenderAsync(StateHasChanged);
+
+            if (IsDisposed) return false;
+        }
+
         return await _js.BitCalloutToggleCallout(
             dotnetObj: _dotnetObj,
             componentId: _DateRangePickerId,
@@ -4613,13 +4623,9 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
     // which is carried over rather than replaced: aria-describedby is a space separated list of IDREFs.
     private string? GetInputDescribedBy()
     {
-        var ids = string.Join(' ', new[]
-        {
+        return JoinTokenLists(
             ErrorDescriptionId,
-            GetSplattedInputAttribute("aria-describedby")
-        }.Where(id => id.HasValue()));
-
-        return ids.HasValue() ? ids : null;
+            GetSplattedInputAttribute("aria-describedby"));
     }
 
     // The callout and the overlay are rendered outside the root element and relocated to the body while the
@@ -4654,6 +4660,7 @@ public partial class BitDateRangePicker : BitInputBase<BitDateRangePickerValue?>
         await base.DisposeAsync(disposing);
 
         _spinPress.Dispose();
+        _calloutContent.Release();
         OnValueChanged -= HandleOnValueChanged;
 
         // Disposed only once the callout and the swipe listeners are gone: until then a pointer event still reaches

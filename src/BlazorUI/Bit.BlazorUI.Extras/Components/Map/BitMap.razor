@@ -3,7 +3,7 @@
 @typeparam TMapProvider where TMapProvider : class, IBitMapProvider, new()
 
 <div @ref="RootElement"
-     @attributes="HtmlAttributes"
+     @attributes="SplattedHtmlAttributes"
      id="@_MapId"
      style="@StyleBuilder.Value"
      class="@ClassBuilder.Value"
@@ -167,7 +167,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (var marker in OrderedMarkers)
+                    @foreach (var marker in _markerState.Values)
                     {
                         <tr>
                             <th scope="row">@DescribeMarker(marker)</th>

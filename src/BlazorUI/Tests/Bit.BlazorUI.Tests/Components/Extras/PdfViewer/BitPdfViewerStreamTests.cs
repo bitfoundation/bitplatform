@@ -34,9 +34,10 @@ public partial class BitPdfViewerStreamTests : BunitTestContext
         Assert.AreEqual(1, factories);
         Assert.IsFalse(component.Find("button[aria-label='Download document']").HasAttribute("disabled"));
         StringAssert.Contains(component.Markup, "Hello");
-        Assert.ThrowsExactly<InvalidOperationException>(() => component.Instance.RenderPageHtml(1));
-        Assert.ThrowsExactly<InvalidOperationException>(() => component.Instance.ExtractPageText(1));
-        Assert.ThrowsExactly<InvalidOperationException>(() => component.Instance.ExtractText());
+        // The synchronous helpers cannot read a non-buffered document: they return nothing rather than throw.
+        Assert.AreEqual(string.Empty, component.Instance.RenderPageHtml(1));
+        Assert.AreEqual(string.Empty, component.Instance.ExtractPageText(1));
+        Assert.AreEqual(string.Empty, component.Instance.ExtractText());
 
         string? html = null, text = null;
         byte[]? copy = null, second = null;
@@ -194,18 +195,17 @@ public partial class BitPdfViewerStreamTests : BunitTestContext
     }
 
     [TestMethod]
-    public async Task BufferedDownloadInteropExceptionsShouldStillPropagate()
+    public async Task BufferedDownloadInteropFailuresShouldBeReportedNotThrown()
     {
-        int errors = 0;
+        var errors = new List<string>();
         var failure = new JSException("Browser download failed.");
         Context.JSInterop.SetupVoid("BitBlazorUI.PdfViewer.download", _ => true).SetException(failure);
         var component = RenderComponent<BitPdfViewer>(p => p
             .Add(v => v.Source, BitPdfSource.FromBytes(TestPdf.HelloWorld()))
-            .Add(v => v.OnError, EventCallback.Factory.Create<string>(this, _ => errors++)));
+            .Add(v => v.OnError, EventCallback.Factory.Create<string>(this, errors.Add)));
         component.WaitForPages(1);
-        var thrown = await Assert.ThrowsAsync<JSException>(() => component.InvokeAsync(() => component.Instance.Download()));
-        Assert.AreSame(failure, thrown);
-        Assert.AreEqual(0, errors);
+        await component.InvokeAsync(() => component.Instance.Download());
+        CollectionAssert.AreEqual(new[] { failure.Message }, errors);
     }
 
     [TestMethod]

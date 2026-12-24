@@ -41,6 +41,14 @@
     <textarea id="dsb-json" aria-label="Layout JSON" @bind="_json" @bind:event="oninput"></textarea>
 </E2ESection>
 
+@* An empty dashboard with no kinds to add: its message, and a catalog with nothing in it. *@
+<E2ESection Id="empty" Title="An empty dashboard">
+    <BitDashboard Id="dsb-empty"
+                  @bind-Widgets="_none"
+                  EditToggle
+                  EmptyText="No widgets yet" />
+</E2ESection>
+
 <E2EStatus />
 
 @code {
@@ -55,6 +63,8 @@
         new() { Id = "w3", Kind = "visitors" },
         new() { Id = "w4", Kind = "tasks" },
     ];
+
+    private IList<BitDashboardWidget> _none = [];
 
     private BitDashboard _dashboard = default!;
     private BitDashboardLayout? _saved;

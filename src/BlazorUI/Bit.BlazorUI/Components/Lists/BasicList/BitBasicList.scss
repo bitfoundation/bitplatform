@@ -164,6 +164,7 @@
     width: 100%;
     border: none;
     display: block;
+    position: relative;
     color: inherit;
     padding: unset;
     flex-shrink: 0;
@@ -252,6 +253,12 @@ button.bit-bsl-lmb {
     @include visually-hidden;
     top: 0;
     inset-inline-start: 0;
+}
+
+// The name of a busy LoadMore button: its LoadMoreText, read in place of the loading label it shows, which the
+// status region announces already.
+.bit-bsl-lmh {
+    @include visually-hidden;
 }
 
 // Windows High Contrast / forced-colors: the palette is reduced to the system pair, so a disabled LoadMore

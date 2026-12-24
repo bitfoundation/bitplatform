@@ -106,6 +106,9 @@ public sealed class BitAiWebSocketTransport : IBitAiTransport, IBitAiApprovalTra
         var socket = new ClientWebSocket();
         var turn = new Turn(socket);
         var buffer = ArrayPool<byte>.Shared.Rent(ReceiveChunkSize);
+
+        // Where an event that takes more than one read is put together; it holds nothing until one does.
+        var message = new ArrayBufferWriter<byte>();
         try
         {
             await ConnectAsync(socket, cancellationToken).ConfigureAwait(false);
@@ -113,9 +116,9 @@ public sealed class BitAiWebSocketTransport : IBitAiTransport, IBitAiApprovalTra
 
             lock (_turns) _turns.Add(turn);
 
-            while (await ReceiveAsync(socket, buffer, cancellationToken).ConfigureAwait(false) is { } json)
+            while (await ReceiveAsync(socket, buffer, message, cancellationToken).ConfigureAwait(false) is { } json)
             {
-                if (BitAiWireSerializer.Deserialize(json, _options.Serializer) is not { } evt) continue;
+                if (BitAiWireSerializer.Deserialize(json.Span, _options.Serializer) is not { } evt) continue;
 
                 if (evt is BitAiToolApprovalRequestedEvent asked) turn.Ask(asked.ToolCallId);
                 yield return evt;
@@ -191,10 +194,15 @@ public sealed class BitAiWebSocketTransport : IBitAiTransport, IBitAiApprovalTra
         return status is 0 or HttpStatusCode.SwitchingProtocols ? null : status;
     }
 
-    // One whole text message, or null once the server has closed the socket normally.
-    private async ValueTask<string?> ReceiveAsync(ClientWebSocket socket, byte[] buffer, CancellationToken cancellationToken)
+    // One whole text message, as the UTF-8 bytes it came in - in the receive buffer, or in `message` when it took more
+    // than one read, so it is read before the next receive - or null once the server has closed the socket normally.
+    private async ValueTask<ReadOnlyMemory<byte>?> ReceiveAsync(
+        ClientWebSocket socket,
+        byte[] buffer,
+        ArrayBufferWriter<byte> message,
+        CancellationToken cancellationToken)
     {
-        ArrayBufferWriter<byte>? message = null;
+        var gathering = false;
         while (true)
         {
             ValueWebSocketReceiveResult result;
@@ -218,24 +226,29 @@ public sealed class BitAiWebSocketTransport : IBitAiTransport, IBitAiApprovalTra
                     $"The AI endpoint closed the connection ({(int)socket.CloseStatus} {socket.CloseStatus}): {socket.CloseStatusDescription}");
             }
 
-            if (message is null && result.EndOfMessage)
+            if (!gathering && result.EndOfMessage)
             {
-                // The common case, an event that fits one read: decoded straight from the buffer - within the limit too,
+                // The common case, an event that fits one read: read straight from the buffer - within the limit too,
                 // which can be smaller than one read.
                 if (result.Count > _options.MaxMessageSize) throw TooLarge();
-                if (result.MessageType is WebSocketMessageType.Text) return Encoding.UTF8.GetString(buffer, 0, result.Count);
+                if (result.MessageType is WebSocketMessageType.Text) return buffer.AsMemory(0, result.Count);
                 continue;
             }
 
-            message ??= new ArrayBufferWriter<byte>(ReceiveChunkSize * 2);
+            if (!gathering)
+            {
+                message.ResetWrittenCount();
+                gathering = true;
+            }
+
             if (message.WrittenCount + result.Count > _options.MaxMessageSize) throw TooLarge();
 
             message.Write(buffer.AsSpan(0, result.Count));
             if (!result.EndOfMessage) continue;
 
-            var text = result.MessageType is WebSocketMessageType.Text ? Encoding.UTF8.GetString(message.WrittenSpan) : null;
-            message = null;
-            if (text is not null) return text;
+            // A binary message is no event: the next one, read in this same call, is put together from the start.
+            gathering = false;
+            if (result.MessageType is WebSocketMessageType.Text) return message.WrittenMemory;
         }
     }
 

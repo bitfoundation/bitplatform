@@ -16,7 +16,7 @@ namespace Bit.BlazorUI;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public partial class _BitFcTimelineNowIndicator : IDisposable
 {
-    [CascadingParameter] public BitFullCalendarState State { get; set; } = default!;
+    [CascadingParameter] public BitFullCalendarState? State { get; set; }
 
     /// <summary>Pixel offset of the column's leading edge inside the row.</summary>
     [Parameter] public double ColumnOffsetPx { get; set; }
@@ -39,6 +39,10 @@ public partial class _BitFcTimelineNowIndicator : IDisposable
 
     protected override void OnInitialized()
     {
+        // Without the calendar's state there is no clock to follow, so no timer is started.
+        if (State is null)
+            return;
+
         UpdateOffset();
 
         // Align the first tick to the next clock-minute boundary so the marker doesn't lag by up to
@@ -68,6 +72,12 @@ public partial class _BitFcTimelineNowIndicator : IDisposable
 
     private void UpdateOffset()
     {
+        if (State is null)
+        {
+            _offsetPx = null;
+            return;
+        }
+
         var now = State.Now;
         if (Day.Date != now.Date || PixelsPerMinute <= 0)
         {

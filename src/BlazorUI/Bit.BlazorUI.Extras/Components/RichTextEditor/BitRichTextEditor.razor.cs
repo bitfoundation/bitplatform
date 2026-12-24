@@ -41,6 +41,7 @@ public partial class BitRichTextEditor : BitComponentBase
 
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
+    [Inject] private IServiceProvider _serviceProvider { get; set; } = default!;
 
 
 
@@ -158,9 +159,11 @@ public partial class BitRichTextEditor : BitComponentBase
     [Parameter] public EventCallback OnFocus { get; set; }
 
     /// <summary>
-    /// Callback for when the selection - or the formatting under it - changes. Receives the same
-    /// snapshot the toolbar highlights itself from, so a host can drive its own chrome (a custom
-    /// toolbar, a status bar) from the caret without reaching into the browser.
+    /// Callback for when what the selection snapshot says changes - the formatting under the selection, the link, list,
+    /// table or image it is in, and, while the selection toolbar is on, where it is. Receives the same snapshot the
+    /// toolbar highlights itself from, so a host can drive its own chrome (a custom toolbar, a status bar) from the caret
+    /// without reaching into the browser. While the selection keeps changing it is raised at most once a frame, and it is
+    /// not raised for a caret that moves through text formatted alike.
     /// </summary>
     [Parameter] public EventCallback<BitRichTextEditorSelectionState> OnSelectionChange { get; set; }
 
@@ -535,6 +538,10 @@ public partial class BitRichTextEditor : BitComponentBase
     {
         if (IsDisposing) return Task.CompletedTask;
 
+        // The script reports a snapshot only when it changed; one that says what the last one did (a script set up anew
+        // reporting where it left off) re-renders nothing and tells the host nothing.
+        if (state.SameAs(_state)) return Task.CompletedTask;
+
         _state = state;
         StateHasChanged();
         return OnSelectionChange.InvokeAsync(state);
@@ -678,12 +685,23 @@ public partial class BitRichTextEditor : BitComponentBase
     /// Escape anywhere in a tool panel - a field, a checkbox, one of its buttons, the emoji grid - closes it and puts
     /// the focus back in the text.
     /// </summary>
-    private static async Task OnPanelKeyDown(KeyboardEventArgs e, Func<Task> close)
+    private async Task OnPanelKeyDown(KeyboardEventArgs e, Func<Task> close)
     {
         // Only the plain key, the one the panel claims (data-bit-esc): an Escape with a modifier is the surrounding
         // surface's.
-        if (e.IsPlainEscape()) await close();
+        if (e.IsPlainEscape() is false)
+        {
+            SkipPanelKeyRender();
+            return;
+        }
+
+        await close();
     }
+
+    // A key a panel does not act on draws nothing: every key typed into a field of a panel reached its own keydown and
+    // the panel's, and each rendered the whole editor - its toolbar of some fifty buttons - for nothing. What the field
+    // binds still renders through its own event.
+    private void SkipPanelKeyRender() => SkipEventRender();
 
     /// <summary>Sends the focus back to the text on the next render (a panel or a menu is closing under it).</summary>
     private void RequestEditorFocus() => _pendingEditorFocus = true;

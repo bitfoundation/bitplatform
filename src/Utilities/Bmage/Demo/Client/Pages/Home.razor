@@ -83,7 +83,7 @@
     @* ============================== Proof strip ============================== *@
 
     <section class="bb-proof">
-        <div><strong>Engine in C#</strong><span>resampler, rasteriser, colour pipeline and six codecs, WebP and AVIF among them</span></div>
+        <div><strong>Engine in C#</strong><span>resampler, rasteriser, colour pipeline and seven codecs, WebP and AVIF among them</span></div>
         <div><strong>On the device</strong><span>the original never leaves the browser</span></div>
         <div><strong>AVIF exports</strong><span>from the browser's codecs, probed rather than assumed</span></div>
         <div><strong>Private by default</strong><span>metadata is removed unless you keep it</span></div>
@@ -292,8 +292,8 @@
                 <p>
                     Not on WebAssembly, which is where Bmage is meant to run: the file is decoded, processed
                     and encoded in the browser, and only the result goes wherever your code sends it.
-                    Interactive Server works too, but there the pixels cross the circuit to be processed. In
-                    a Blazor Hybrid (MAUI) app they stay on the device as well: .NET runs inside the app.
+                    Interactive Server works too, but there the file is sent to the server to be processed. In
+                    a Blazor Hybrid (MAUI) app it stays on the device as well: .NET runs inside the app.
                 </p>
             </details>
             <details>
@@ -302,7 +302,7 @@
                     .NET 10 and 11. Everything works on Blazor WebAssembly and on Interactive Auto once
                     interactive, and on Interactive Server and Blazor Hybrid (MAUI, WPF, Windows Forms), where
                     .NET reaches the browser over interop; prerendering, ASP.NET Core and console hosts get the
-                    headless API with the managed PNG, JPEG, BMP and GIF codecs.
+                    headless API with the managed PNG, JPEG, BMP, GIF, WebP and ICO codecs and AVIF decoder.
                 </p>
             </details>
             <details>

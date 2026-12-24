@@ -1,9 +1,17 @@
 ﻿@namespace Bit.BlazorUI
 
+@* Without the day it stands for, or the calendar's state, strings, notifier, parts and colors, there is nothing to draw
+   (the calendar always hands the one and cascades the others). *@
+@if (Cell is null || State is null || Strings is null || Notifier is null || Parts is null || ColorScheme is null)
+{
+    return;
+}
+
 @{
+    var cellDate = Cell.Date;
     var isToday = Cell.Date.Date == State.Today;
     var maxSlots = State.MaxEventsPerDayCell;
-    var cellEvents = BitFullCalendarHelpers.GetMonthCellEvents(Cell.Date, Events, EventPositions, maxSlots);
+    var cellEvents = CellEvents ?? BitFullCalendarHelpers.GetMonthCellEvents(Cell.Date, Events, EventPositions, maxSlots);
     // A date the calendar is not allowed to navigate to is shown for context but never accepts a
     // click, a drop, or the add affordance.
     var isOutOfRange = State.IsDateInAllowedRange(Cell.Date) is false;
@@ -26,8 +34,10 @@
 }
 else
 {
+@* A day out of the allowed range is unavailable - no click, drop or add affordance, dimmed with the disabled opacity -
+   and says so on the cell that stands for it, as an inactive part of the calendar (WCAG 1.4.3 asks no contrast of it). *@
 <div class="bit-bfc-month-cell @(!Cell.CurrentMonth ? "other-month" : "") @(isOutOfRange ? "bit-bfc-out-of-range" : "") @(isOffDay ? "bit-bfc-day-off" : "") @(LastColumn ? "bit-bfc-month-cell-last-col" : "") @(dayBackground.Count > 0 ? "bit-bfc-month-cell-has-bg" : null) bit-bfc-droppable"
-     @ondragover="OnDragOver"
+     aria-disabled="@(isOutOfRange ? "true" : null)"
      @ondragover:preventDefault="true"
      @ondrop="OnDrop"
      @onclick="() => OnCellClick()">
@@ -57,7 +67,7 @@ else
                 aria-current="@(isToday ? "date" : null)"
                 aria-label="@($"{string.Format(State.Culture, Strings.NavLinkDayAriaLabelFormat, Cell.Date.ToString("D", State.Culture))}{(isRovingDay ? backgroundLabel : null)}")"
                 @onclick="GoToDayView"
-                @onkeydown="args => isRovingDay ? OnCellKeyDown.InvokeAsync((Cell.Date, args)) : Task.CompletedTask"
+                @onkeydown="args => isRovingDay ? OnCellKeyDown.InvokeAsync((cellDate, args)) : Task.CompletedTask"
                 @onclick:stopPropagation="true">@Cell.Day</button>
     }
     else if (isRovingDay)
@@ -68,7 +78,7 @@ else
                 aria-current="@(isToday ? "date" : null)"
                 aria-label="@($"{Cell.Date.ToString("D", State.Culture)}{backgroundLabel}")"
                 @onclick="() => OnCellClick()"
-                @onkeydown="args => OnCellKeyDown.InvokeAsync((Cell.Date, args))"
+                @onkeydown="args => OnCellKeyDown.InvokeAsync((cellDate, args))"
                 @onclick:stopPropagation="true">@Cell.Day</button>
     }
     else
@@ -89,7 +99,7 @@ else
                 aria-current="@(isToday ? "date" : null)"
                 aria-label="@($"{Strings.AddEventHoverHint}, {Cell.Date.ToString("D", State.Culture)}{backgroundLabel}")"
                 @onclick="() => OnCellClick()"
-                @onkeydown="args => OnCellKeyDown.InvokeAsync((Cell.Date, args))"
+                @onkeydown="args => OnCellKeyDown.InvokeAsync((cellDate, args))"
                 @onclick:stopPropagation="true">
             <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
             @Strings.AddEventHoverHint

@@ -1,4 +1,5 @@
-﻿using System.Text.Json;
+﻿using System;
+using System.Text.Json;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Bit.BlazorUI.Tests.Components.AI.Core;
@@ -206,5 +207,74 @@ public class BitAiPartialJsonTests
                 _ = text.GetString();
             }
         }
+    }
+
+    private const string StreamedPayload =
+        """{"title":"Report \"Q3\" é 😀","rows":[{"id":1,"score":-1.5e3,"ok":true,"note":null},{"id":2,"tags":["a","b\\c"],"nested":{"deep":[[1],[2,{"x":"y"}]]}}],"done":false}""";
+
+    // A payload streaming in is parsed from its repair at once, rather than handed to the parser as it is to fail first
+    // - which threw a JsonException (and two more inside the parser) on nearly every read.
+    [TestMethod, DoNotParallelize]
+    public void AStreamingPayloadIsParsedWithoutAnException()
+    {
+        var thread = Environment.CurrentManagedThreadId;
+        var thrown = 0;
+        EventHandler<System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs> onThrow = (_, e) =>
+        {
+            if (e.Exception is JsonException && Environment.CurrentManagedThreadId == thread) thrown++;
+        };
+
+        var parsed = 0;
+        AppDomain.CurrentDomain.FirstChanceException += onThrow;
+        try
+        {
+            for (var length = 1; length <= StreamedPayload.Length; length++)
+            {
+                if (BitAiPartialJson.TryParse(StreamedPayload[..length]) is not null) parsed++;
+            }
+        }
+        finally
+        {
+            AppDomain.CurrentDomain.FirstChanceException -= onThrow;
+        }
+
+        Assert.AreEqual(0, thrown);
+        Assert.IsTrue(parsed > StreamedPayload.Length / 2, $"Only {parsed} of {StreamedPayload.Length} prefixes parsed.");
+    }
+
+    // The repair is closed in the buffer it is parsed from, so it is checked against the text Repair writes.
+    [TestMethod]
+    public void EveryPrefixParsesAsItsRepair()
+    {
+        for (var length = 1; length <= StreamedPayload.Length; length++)
+        {
+            var prefix = StreamedPayload[..length];
+            var repaired = BitAiPartialJson.Repair(prefix);
+
+            Assert.AreEqual(
+                BitAiPartialJson.TryParseComplete(repaired)?.GetRawText(),
+                BitAiPartialJson.TryParse(prefix)?.GetRawText(),
+                $"At {prefix}");
+        }
+    }
+
+    [TestMethod]
+    public void WholeJsonWithTrailingWhiteSpaceParsesAsItIs()
+    {
+        var value = BitAiPartialJson.TryParse("[1,2]\r\n  ");
+
+        Assert.IsNotNull(value);
+        Assert.AreEqual(2, value!.Value.GetArrayLength());
+    }
+
+    // The scan does not read comments, which the parser skips, so a bracket in one leaves a frame open and a repair
+    // that does not parse; the text is parsed as it is then, as it was parsed first before.
+    [TestMethod]
+    public void ValidJsonTheScanMisreadsStillParses()
+    {
+        var value = BitAiPartialJson.TryParse("""{"a":1 /* { */}""");
+
+        Assert.IsNotNull(value);
+        Assert.AreEqual(1, value!.Value.GetProperty("a").GetInt32());
     }
 }

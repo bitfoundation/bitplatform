@@ -8,13 +8,46 @@ namespace Bit.BlazorUI;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public partial class _BitFcMonthView
 {
-    [CascadingParameter] public BitFullCalendarState State { get; set; } = default!;
-    [CascadingParameter] public BitFullCalendarStrings Strings { get; set; } = default!;
+    [CascadingParameter] public BitFullCalendarState? State { get; set; }
+    [CascadingParameter] public BitFullCalendarStrings? Strings { get; set; }
     [Parameter] public RenderFragment<BitFullCalendarEvent>? EventTemplate { get; set; }
     [Parameter] public List<BitFullCalendarEvent> MultiDayEvents { get; set; } = [];
     [Parameter] public List<BitFullCalendarEvent> SingleDayEvents { get; set; } = [];
 
     private readonly string _gridId = "bit-bfc-month-grid-" + BitShortId.NewId();
+
+    // The events of every day of the grid, worked out once from the lists the calendar hands in (new ones on every change
+    // of its state), the month and the settings they are laid out by: every render of the month used to lay all the
+    // events out again, and each of its 42 cells to go through all of them for its own.
+    private static readonly List<(BitFullCalendarEvent Event, int Position, bool IsMultiDay)> NoCellEvents = [];
+    private (List<BitFullCalendarEvent> Multi, int MultiCount, List<BitFullCalendarEvent> Single, int SingleCount,
+             DateTime First, DateTime Last, DateTime Month, System.Globalization.CultureInfo Culture, int Max)? _cellEventsKey;
+    private Dictionary<DateTime, List<(BitFullCalendarEvent Event, int Position, bool IsMultiDay)>> _cellEvents = [];
+
+    private Dictionary<DateTime, List<(BitFullCalendarEvent Event, int Position, bool IsMultiDay)>> CellEventsOf(List<BitFullCalendarCell> cells)
+    {
+        if (State is null || cells.Count == 0) return [];
+
+        var culture = State.Culture;
+        (List<BitFullCalendarEvent> Multi, int MultiCount, List<BitFullCalendarEvent> Single, int SingleCount,
+         DateTime First, DateTime Last, DateTime Month, System.Globalization.CultureInfo Culture, int Max) key =
+            (MultiDayEvents, MultiDayEvents.Count, SingleDayEvents, SingleDayEvents.Count, cells[0].Date.Date, cells[^1].Date.Date,
+             BitFullCalendarHelpers.StartOfCulturalMonth(State.SelectedDate, culture), culture, State.MaxEventsPerDayCell);
+        if (_cellEventsKey is { } last
+            && ReferenceEquals(last.Multi, key.Multi) && last.MultiCount == key.MultiCount
+            && ReferenceEquals(last.Single, key.Single) && last.SingleCount == key.SingleCount
+            && last.First == key.First && last.Last == key.Last && last.Month == key.Month
+            && ReferenceEquals(last.Culture, key.Culture) && last.Max == key.Max)
+        {
+            return _cellEvents;
+        }
+
+        var positions = BitFullCalendarHelpers.CalculateMonthEventPositions(MultiDayEvents, SingleDayEvents, State.SelectedDate, culture, State.MaxEventsPerDayCell);
+        _cellEvents = BitFullCalendarHelpers.GetMonthCellEventsByDay(cells[0].Date, cells[^1].Date, [.. MultiDayEvents, .. SingleDayEvents],
+                                                                     positions, State.MaxEventsPerDayCell);
+        _cellEventsKey = key;
+        return _cellEvents;
+    }
 
     // Roving tabindex: the month grid is a single tab stop, and the arrow keys move both the
     // tabbable cell and the focus. Without it every one of the ~42 cells would sit in the tab order.
@@ -36,7 +69,7 @@ public partial class _BitFcMonthView
 
             var firstFocusable = _cells.FirstOrDefault(c => c.CurrentMonth && IsFocusable(c))
                                  ?? _cells.FirstOrDefault(IsFocusable);
-            return (firstFocusable ?? _cells.FirstOrDefault())?.Date.Date ?? State.Today;
+            return (firstFocusable ?? _cells.FirstOrDefault())?.Date.Date ?? State?.Today ?? default;
         }
     }
 
@@ -46,7 +79,8 @@ public partial class _BitFcMonthView
     /// made inert, renders neither.
     /// </summary>
     private bool IsFocusable(BitFullCalendarCell cell)
-        => (cell.CurrentMonth || State.ShowNonCurrentDates)
+        => State is not null
+           && (cell.CurrentMonth || State.ShowNonCurrentDates)
            && State.IsDateInAllowedRange(cell.Date);
 
     private string CellButtonId(DateTime date) => FormattableString.Invariant($"{_gridId}-{date:yyyyMMdd}");
@@ -57,7 +91,7 @@ public partial class _BitFcMonthView
     /// </summary>
     private void GoToWeek(DateTime date)
     {
-        if (State.IsDateInAllowedRange(date) is false)
+        if (State is null || State.IsDateInAllowedRange(date) is false)
             return;
 
         State.SetSelectedDate(date);
@@ -67,6 +101,9 @@ public partial class _BitFcMonthView
 
     private void OnCellKeyDown((DateTime Date, KeyboardEventArgs Args) payload)
     {
+        if (State is null)
+            return;
+
         // PageUp and PageDown turn the month (Shift: the year) and keep the day, the way every date grid pages.
         if (payload.Args.Key is "PageUp" or "PageDown")
         {
@@ -151,6 +188,9 @@ public partial class _BitFcMonthView
     /// </summary>
     private void FocusDateBeyondGrid(DateTime date, int direction)
     {
+        if (State is null)
+            return;
+
         date = date.Date;
         for (var i = 0; i < 7 && State.HiddenDays.Contains(date.DayOfWeek); i++)
             date = date.AddDays(direction);
@@ -168,7 +208,7 @@ public partial class _BitFcMonthView
     {
         // The arrow keys only moved the tabbable cell; the focus has to follow it here, once the
         // new tabindex has actually been rendered.
-        if (_pendingCellFocus is false)
+        if (_pendingCellFocus is false || State is null)
             return;
 
         _pendingCellFocus = false;

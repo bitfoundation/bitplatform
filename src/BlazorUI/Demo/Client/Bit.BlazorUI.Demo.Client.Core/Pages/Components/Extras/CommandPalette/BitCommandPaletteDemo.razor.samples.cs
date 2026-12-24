@@ -4064,7 +4064,7 @@ private const string fVariablesStyle =
     ""--bit-CommandPalette-row-height: 3rem;"" +
     ""--bit-CommandPalette-item-radius: 999px;"" +
     ""--bit-CommandPalette-active-background: color-mix(in srgb, #ea580c 16%, transparent);"" +
-    ""--bit-CommandPalette-accent: #ea580c;"" +
+    ""--bit-CommandPalette-accent: #9a3412;"" +
     ""--bit-CommandPalette-mark-background: color-mix(in srgb, #ea580c 30%, transparent);"" +
     ""--bit-CommandPalette-detail-width: 35%;"" +
     ""--bit-CommandPalette-focus-color: #ea580c;"";
@@ -4110,7 +4110,7 @@ private List<BitCommandPaletteCommand> FBuildSkinCommands() =>
 
 /* ---------- Or for every palette and trigger of the app, in its stylesheet (app.css) ----------
 :root {
-    --bit-CommandPalette-accent: #ea580c;
+    --bit-CommandPalette-accent: #9a3412;
     --bit-CommandPalette-width: 760px;
     --bit-CommandPaletteTrigger-radius: 999px;
 }
@@ -4288,7 +4288,7 @@ private static readonly BitCommandPaletteCommand[] fPantry =
                    EnableHistory=""false""
                    Commands=""fColorCommands""
                    Class=""f-custom-class""
-                   Style=""--bit-CommandPalette-accent: #7c3aed; --bit-CommandPalette-active-background: #7c3aed22;"" />
+                   Style=""--bit-CommandPalette-accent: #6d28d9; --bit-CommandPalette-active-background: #7c3aed22;"" />
 
 <BitCommandPalette Inline
                    IncludeRegisteredCommands=""false""
@@ -4300,7 +4300,7 @@ private static readonly BitCommandPaletteCommand[] fPantry =
                                      List = ""padding: 0.75rem;"",
                                      GroupHeading = ""color: #7c3aed; text-transform: none; letter-spacing: 0;"",
                                      Item = ""margin-block: 2px;"",
-                                     ActiveItem = ""background: #7c3aed; color: white;"",
+                                     ActiveItem = ""background: #7c3aed; color: white; --bit-CommandPalette-accent: white;"",
                                      Empty = ""color: #7c3aed;"",
                                      NoResults = ""color: #b91c1c;"",
                                      Footer = ""background: #7c3aed14;"",
@@ -4335,7 +4335,7 @@ private static readonly BitCommandPaletteCommand[] fPantry =
 <BitCommandPaletteTrigger Styles=""@(new() { Root = ""border-color: #7c3aed; border-radius: 999px;"",
                                             Icon = ""color: #7c3aed;"",
                                             Label = ""font-weight: 600;"",
-                                            Shortcut = ""opacity: .7;"" })"" />
+                                            Shortcut = ""opacity: .85;"" })"" />
 
 <BitCommandPaletteTrigger Classes=""@(new() { Root = ""f-trigger"",
                                              Icon = ""f-trigger-icon"",
@@ -4359,7 +4359,7 @@ private static readonly BitCommandPaletteCommand[] fPantry =
     .f-trigger { border-style: dashed; }
     .f-trigger-icon { color: #0d9488; }
     .f-trigger-label { font-style: italic; }
-    .f-trigger-shortcut { opacity: .6; }
+    .f-trigger-shortcut { opacity: .85; }
 </style>";
     private readonly string example64CsharpCode = @"
 private static readonly BitCommandPaletteCommand[] fColorCommands =

@@ -76,10 +76,13 @@
         }
         else
         {
+            // The error state may have changed since the last parameter pass (the EditContext's).
+            UpdateItemsRenderVersion();
+
             @for (int i = 0; i < _items.Count; i++)
             {
                 var item = _items[i];
-                <_BitChoiceGroupItem @key="@($"{UniqueId}-{i}")" Item="item" Index="i" ChoiceGroup="this" />
+                <_BitChoiceGroupItem @key="i" Item="item" Index="i" ChoiceGroup="this" />
             }
         }
     </div>

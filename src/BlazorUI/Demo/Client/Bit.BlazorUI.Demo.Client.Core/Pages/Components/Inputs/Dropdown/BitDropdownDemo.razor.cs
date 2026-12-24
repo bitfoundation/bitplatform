@@ -1903,7 +1903,7 @@ public partial class BitDropdownDemo
         {
             Name = "RefreshItemsAsync",
             Type = "Task RefreshItemsAsync()",
-            Description = "Discards the items loaded so far and asks the ItemsProvider for them again, which is what makes a change outside of the dropdown (a filter of the page, a record added elsewhere) reach a list the dropdown only ever loads on demand. It does nothing without an ItemsProvider, where the Items collection is the source of truth and is re-read on its own.",
+            Description = "Re-reads the items. With an ItemsProvider, it discards the items loaded so far and asks the provider for them again, which is what makes a change outside of the dropdown (a filter of the page, a record added elsewhere) reach a list the dropdown only ever loads on demand. With Items, it re-reads the collection and Values and draws the items again: the dropdown notices on its own another collection, or a different number of items or values in one, but not an item or a value changed in place in a collection that kept its count (its text edited, one value swapped for another) - call it after such an edit.",
         },
         new()
         {

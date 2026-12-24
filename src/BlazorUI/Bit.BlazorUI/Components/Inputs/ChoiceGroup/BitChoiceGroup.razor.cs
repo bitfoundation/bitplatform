@@ -33,6 +33,11 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
     private string _ErrorId => field ??= $"BitChoiceGroup-{UniqueId}-error";
     private string _ErrorLabelId => field ??= $"BitChoiceGroup-{UniqueId}-error-label";
     private bool _optionsOrderDirty;
+    // What the items draw of the group itself, as of the last render that changed it, and the version each change takes
+    // (see _BitChoiceGroupItem.ShouldRender).
+    private ItemsRenderInputs _itemsRenderInputs;
+    private BitSparseValue<(ItemParts Classes, ItemParts Styles)> _itemsRenderParts;
+    private int _itemsRenderVersion = 1; // 0 is the version of an item not drawn yet.
     private bool _defaultValueApplied;
     private TItem? _inputTargetItem;
     private bool _inputTargetDirty = true;
@@ -43,6 +48,7 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
 
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
+    [Inject] private IServiceProvider _serviceProvider { get; set; } = default!;
 
 
 
@@ -475,11 +481,11 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
 
     protected override void OnInitialized()
     {
-        // A group of options that never reach it is refused before it applies a value of its own, raises a change or
-        // renders: OnInitializedAsync does all of that, and a throw from the async method would only come after a render.
+        // Options that never reach the group leave it with none, which it renders the way a radio group with no radios
+        // is rendered: empty, rather than throw (a component never throws). The developer is told which options to use.
         if (_optionValueTypeMismatch is not null)
         {
-            throw new InvalidOperationException(_optionValueTypeMismatch);
+            BitDiagnostics.ReportMisuse(_serviceProvider, GetType(), _optionValueTypeMismatch);
         }
 
         base.OnInitialized();
@@ -540,6 +546,8 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
         {
             _optionsOrderDirty = true;
         }
+
+        UpdateItemsRenderVersion();
 
         // Options render their items themselves and Blazor skips re-rendering them when only the
         // choice group's own parameters (Value, Styles, NoCircle, ...) change, so push a re-render to each one.
@@ -648,8 +656,14 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
         }
     }
 
+    // The component never reads its value off a string, so a string handed to it is turned down as one that does not
+    // parse - with the message saying what to bind to - rather than with an exception: a component never throws.
     protected override bool TryParseValueFromString(string? value, [MaybeNullWhen(false)] out TValue result, [NotNullWhen(false)] out string? validationErrorMessage)
-        => throw new NotSupportedException($"This component does not parse string inputs. Bind to the '{nameof(CurrentValue)}' property, not '{nameof(CurrentValueAsString)}'.");
+    {
+        result = default;
+        validationErrorMessage = $"This component does not parse string inputs. Bind to the '{nameof(CurrentValue)}' property, not '{nameof(CurrentValueAsString)}'.";
+        return false;
+    }
 
 
 
@@ -743,16 +757,12 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
     // way to a message of the EditContext on screen, which is the text the reader can see.
     private string? GetAriaDescribedBy()
     {
-        var describedBy = string.Join(' ', new[]
-        {
+        return JoinTokenLists(
             GetSplattedAttribute("aria-describedby"),
             HasDescription ? _DescriptionId : null,
             HasErrorAriaLabel && (HasErrorMessage || ShownValidationMessage is null) ? _ErrorLabelId
                 : HasErrorLine ? _ErrorId
-                : null,
-        }.Where(id => id.HasValue()));
-
-        return describedBy.HasValue() ? describedBy : null;
+                : null);
     }
 
     /// <summary>
@@ -885,6 +895,54 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
         StateHasChanged();
     }
 
+    // The item whose input the group hands its InputElement: a new one has to render to hand it over (SetInputElement).
+    internal bool IsInputTarget(TItem item) => ReferenceEquals(item, GetInputTargetItem());
+
+    internal int ItemsRenderVersion => _itemsRenderVersion;
+
+    // Whether the group hands its items a template, which may read anything of the page and is a delegate that equals the
+    // one before whenever its method and target do, whatever it reads.
+    internal bool HasItemTemplates => ItemTemplate is not null || ItemLabelTemplate is not null || ItemPrefixTemplate is not null || ItemSuffixTemplate is not null;
+
+    // Takes a new version when something the items draw of the group itself has changed: its parameters and states, and the
+    // class and style parts by value, since they can be changed in place - as the splatted attributes of the inputs can,
+    // which are not compared at all. What an item draws of its own it compares itself (_BitChoiceGroupItem.ShouldRender).
+    private void UpdateItemsRenderVersion()
+    {
+        var hasInputAttributes = InputHtmlAttributes is { Count: > 0 };
+
+        var inputs = new ItemsRenderInputs(Name, IsRequired, ReadOnly, IsSelectionLocked, Inline, NoCircle, AutoFocus, AutoReorderOptions,
+                                           OnFocus.HasDelegate, OnBlur.HasDelegate, GetInputAriaInvalid(), hasInputAttributes);
+
+        var partsChanged = _itemsRenderParts.Change((ItemParts.From(Classes), ItemParts.From(Styles)));
+
+        if (inputs == _itemsRenderInputs && partsChanged is false && hasInputAttributes is false) return;
+
+        _itemsRenderInputs = inputs;
+        _itemsRenderVersion++;
+    }
+
+    // Everything the items draw of the group itself, but the parts and the templates (HasItemTemplates). Of the splatted attributes of the
+    // inputs it is whether there are any, so that the last ones taken away are not left drawn.
+    private readonly record struct ItemsRenderInputs(string? Name, bool Required, bool ReadOnly, bool SelectionLocked, bool Inline, bool NoCircle,
+                                                     bool AutoFocus, bool AutoReorderOptions, bool HearsFocus, bool HearsBlur, string? AriaInvalid,
+                                                     bool HasInputAttributes);
+
+    // The class or style parts an item renders with, by value.
+    private readonly record struct ItemParts(string? ItemChecked, string? ItemDisabled, string? ItemContainer,
+                                             string? ItemLabel, string? ItemImageContainer, string? ItemImageWrapper,
+                                             string? ItemRadioButton, string? ItemImage, string? ItemIconWrapper,
+                                             string? ItemIcon, string? ItemPrefix, string? ItemSuffix,
+                                             string? ItemTextWrapper, string? ItemText, string? ItemDescription)
+    {
+        public static ItemParts From(BitChoiceGroupClassStyles? parts) => parts is null
+            ? default
+            : new(parts.ItemChecked, parts.ItemDisabled, parts.ItemContainer, parts.ItemLabel,
+                  parts.ItemImageContainer, parts.ItemImageWrapper, parts.ItemRadioButton, parts.ItemImage,
+                  parts.ItemIconWrapper, parts.ItemIcon, parts.ItemPrefix, parts.ItemSuffix, parts.ItemTextWrapper,
+                  parts.ItemText, parts.ItemDescription);
+    }
+
     private void RefreshOptions()
     {
         // In the Items API there are no registered options, so there is nothing to refresh.
@@ -916,82 +974,30 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
 
     // The parts are joined with a semicolon: they are separate declaration lists and a value that does not
     // already end with one (a plain "color:red" of an item's Style) would otherwise merge into the next part.
-    internal string GetItemContainerCssStyles(TItem item)
+    internal string? GetItemContainerCssStyles(TItem item, bool isChecked, bool isDisabled)
     {
-        List<string> styles = [];
-
-        var itemStyle = GetStyle(item);
-        if (itemStyle.HasValue())
-        {
-            styles.Add(itemStyle!);
-        }
-
-        if (Styles?.ItemContainer.HasValue() ?? false)
-        {
-            styles.Add(Styles.ItemContainer!);
-        }
-
-        if (GetIsCheckedItem(item) && (Styles?.ItemChecked.HasValue() ?? false))
-        {
-            styles.Add(Styles.ItemChecked!);
-        }
-
-        // Last, so a disabled checked item ends up looking disabled: an inline declaration list is resolved
-        // in source order, and this is the state that says the item cannot be interacted with at all.
-        if (GetIsItemDisabled(item) && (Styles?.ItemDisabled.HasValue() ?? false))
-        {
-            styles.Add(Styles.ItemDisabled!);
-        }
-
-        return string.Join(';', styles);
+        // The disabled one last, so a disabled checked item ends up looking disabled: an inline declaration list is
+        // resolved in source order, and this is the state that says the item cannot be interacted with at all.
+        return BitStringJoin.Join(';', GetStyle(item), Styles?.ItemContainer,
+                                       isChecked ? Styles?.ItemChecked : null,
+                                       isDisabled ? Styles?.ItemDisabled : null);
     }
 
-    internal string GetItemContainerCssClasses(TItem item)
+    internal string GetItemContainerCssClasses(TItem item, bool isChecked, bool isDisabled)
     {
-        List<string> classes = ["bit-chg-icn"];
-
-        var itemClass = GetClass(item);
-        if (itemClass.HasValue())
-        {
-            classes.Add(itemClass!);
-        }
-
-        if (Classes?.ItemContainer.HasValue() ?? false)
-        {
-            classes.Add(Classes.ItemContainer!);
-        }
+        // Only meaningful for the built-in item content, a template renders its own image or icon.
+        var hasImageOrIcon = GetTemplate(item) is null && ItemTemplate is null && ItemLabelTemplate is null &&
+                             (GetImageSrc(item).HasValue() || GetIconCss(item) is not null);
 
         // The checked and disabled markers are emitted for every rendering mode, including the templated
         // ones, so Classes.ItemChecked stays in sync with Styles.ItemChecked and a custom template can
         // style its checked and disabled states through the same hooks the built-in rendering uses.
-        if (GetIsCheckedItem(item))
-        {
-            classes.Add("bit-chg-ich");
-
-            if (Classes?.ItemChecked.HasValue() ?? false)
-            {
-                classes.Add(Classes.ItemChecked!);
-            }
-        }
-
-        if (GetIsItemDisabled(item))
-        {
-            classes.Add("bit-chg-ids");
-
-            if (Classes?.ItemDisabled.HasValue() ?? false)
-            {
-                classes.Add(Classes.ItemDisabled!);
-            }
-        }
-
-        // Only meaningful for the built-in item content, a template renders its own image or icon.
-        if (GetTemplate(item) is null && ItemTemplate is null && ItemLabelTemplate is null &&
-            (GetImageSrc(item).HasValue() || GetIcon(item) is not null))
-        {
-            classes.Add("bit-chg-ihi");
-        }
-
-        return string.Join(' ', classes);
+        return BitStringJoin.Join(' ', "bit-chg-icn", GetClass(item), Classes?.ItemContainer,
+                                       isChecked ? "bit-chg-ich" : null,
+                                       isChecked ? Classes?.ItemChecked : null,
+                                       isDisabled ? "bit-chg-ids" : null,
+                                       isDisabled ? Classes?.ItemDisabled : null,
+                                       hasImageOrIcon ? "bit-chg-ihi" : null)!;
     }
 
     // The tile layout only applies to the built-in image/icon markup of an item, so it follows the exact
@@ -1001,7 +1007,7 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
         if (Inline) return string.Empty;
         if (GetTemplate(item) is not null || ItemTemplate is not null || ItemLabelTemplate is not null) return string.Empty;
 
-        return GetImageSrc(item).HasValue() || GetIcon(item) is not null
+        return GetImageSrc(item).HasValue() || GetIconCss(item) is not null
                 ? "bit-chg-ili"
                 : string.Empty;
     }
@@ -1025,9 +1031,7 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
         // text alone would drop the one part of the label the picture says on its own.
         var imageAlt = GetImageSrc(item).HasValue() ? GetImageAlt(item) : null;
 
-        var name = string.Join(' ', new[] { GetPrefix(item), imageAlt, GetText(item), GetSuffix(item) }.Where(part => part.HasValue()));
-
-        return name.HasValue() ? name : null;
+        return BitStringJoin.Join(' ', GetPrefix(item), imageAlt, GetText(item), GetSuffix(item));
     }
 
     // Each item reader takes the built-in item and option of the ChoiceGroup's own TValue as they are. Any other item is
@@ -1052,7 +1056,7 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return NameSelectors.AriaLabel.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.AriaLabel.Name);
+        return NameSelectors.AriaLabel.GetValue(item);
     }
 
     /// <summary>
@@ -1079,22 +1083,23 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return NameSelectors.IsDisabled.Selector!(item);
         }
 
-        return item.GetValueFromProperty(NameSelectors.IsDisabled.Name, false);
+        return NameSelectors.IsDisabled.GetValue(item, false);
     }
 
-    internal BitIconInfo? GetIcon(TItem item)
+    // The classes of the icon of an item, null when it has none.
+    internal string? GetIconCss(TItem item)
     {
         if (item is BitChoiceGroupItem<TValue> choiceGroupItem)
         {
-            return BitIconInfo.From(choiceGroupItem.Icon, choiceGroupItem.IconName);
+            return BitIconInfo.GetCss(choiceGroupItem.Icon, choiceGroupItem.IconName);
         }
 
         if (item is BitChoiceGroupOption<TValue> choiceGroupOption)
         {
-            return BitIconInfo.From(choiceGroupOption.Icon, choiceGroupOption.IconName);
+            return BitIconInfo.GetCss(choiceGroupOption.Icon, choiceGroupOption.IconName);
         }
 
-        if (NameSelectors is null) return item is IBitChoiceGroupItem otherItem ? BitIconInfo.From(otherItem.Icon, otherItem.IconName) : null;
+        if (NameSelectors is null) return item is IBitChoiceGroupItem otherItem ? BitIconInfo.GetCss(otherItem.Icon, otherItem.IconName) : null;
 
         BitIconInfo? icon = null;
         if (NameSelectors.Icon.Selector is not null)
@@ -1103,7 +1108,7 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
         }
         else
         {
-            icon = item.GetValueFromProperty<BitIconInfo?>(NameSelectors.Icon.Name);
+            icon = NameSelectors.Icon.GetValue(item);
         }
 
         string? iconName = null;
@@ -1113,10 +1118,10 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
         }
         else
         {
-            iconName = item.GetValueFromProperty<string?>(NameSelectors.IconName.Name);
+            iconName = NameSelectors.IconName.GetValue(item);
         }
 
-        return BitIconInfo.From(icon, iconName);
+        return BitIconInfo.GetCss(icon, iconName);
     }
 
     internal string? GetImageSrc(TItem item)
@@ -1138,7 +1143,7 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return NameSelectors.ImageSrc.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.ImageSrc.Name);
+        return NameSelectors.ImageSrc.GetValue(item);
     }
 
     internal string? GetImageAlt(TItem item)
@@ -1160,7 +1165,7 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return NameSelectors.ImageAlt.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.ImageAlt.Name);
+        return NameSelectors.ImageAlt.GetValue(item);
     }
 
     // Null when no size was provided, so the image keeps its intrinsic size instead of collapsing
@@ -1184,7 +1189,7 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return NameSelectors.ImageSize.Selector!(item);
         }
 
-        return item.GetValueFromProperty<BitImageSize?>(NameSelectors.ImageSize.Name);
+        return NameSelectors.ImageSize.GetValue(item);
     }
 
     internal string GetImageWrapperCssStyles(TItem item)
@@ -1238,7 +1243,7 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return NameSelectors.Prefix.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Prefix.Name);
+        return NameSelectors.Prefix.GetValue(item);
     }
 
     internal string? GetSuffix(TItem item)
@@ -1260,7 +1265,7 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return NameSelectors.Suffix.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Suffix.Name);
+        return NameSelectors.Suffix.GetValue(item);
     }
 
     internal string? GetSelectedImageSrc(TItem item)
@@ -1282,7 +1287,7 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return NameSelectors.SelectedImageSrc.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.SelectedImageSrc.Name);
+        return NameSelectors.SelectedImageSrc.GetValue(item);
     }
 
     internal RenderFragment<TItem>? GetTemplate(TItem item)
@@ -1304,7 +1309,7 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return NameSelectors.Template.Selector!(item);
         }
 
-        return item.GetValueFromProperty<RenderFragment<TItem>?>(NameSelectors.Template.Name);
+        return NameSelectors.Template.GetValue(item);
     }
 
     internal string? GetDescription(TItem item)
@@ -1326,7 +1331,7 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return NameSelectors.Description.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Description.Name);
+        return NameSelectors.Description.GetValue(item);
     }
 
     internal string? GetText(TItem item)
@@ -1348,7 +1353,7 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return NameSelectors.Text.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Text.Name);
+        return NameSelectors.Text.GetValue(item);
     }
 
     internal string? GetTitle(TItem item)
@@ -1370,7 +1375,7 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return NameSelectors.Title.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Title.Name);
+        return NameSelectors.Title.GetValue(item);
     }
 
     internal TValue? GetValue(TItem item)
@@ -1392,10 +1397,10 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return NameSelectors.Value.Selector!(item);
         }
 
-        return item.GetValueFromProperty<TValue?>(NameSelectors.Value.Name);
+        return NameSelectors.Value.GetValue(item);
     }
 
-    private string? GetStyle(TItem item)
+    internal string? GetStyle(TItem item)
     {
         if (item is BitChoiceGroupItem<TValue> choiceGroupItem)
         {
@@ -1414,10 +1419,10 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return NameSelectors.Style.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Style.Name);
+        return NameSelectors.Style.GetValue(item);
     }
 
-    private string? GetClass(TItem item)
+    internal string? GetClass(TItem item)
     {
         if (item is BitChoiceGroupItem<TValue> choiceGroupItem)
         {
@@ -1436,10 +1441,10 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return NameSelectors.Class.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Class.Name);
+        return NameSelectors.Class.GetValue(item);
     }
 
-    private string? GetId(TItem item)
+    internal string? GetId(TItem item)
     {
         if (item is BitChoiceGroupItem<TValue> choiceGroupItem)
         {
@@ -1458,7 +1463,7 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
             return NameSelectors.Id.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Id.Name);
+        return NameSelectors.Id.GetValue(item);
     }
 
     private void SetIndex(TItem item, int value)

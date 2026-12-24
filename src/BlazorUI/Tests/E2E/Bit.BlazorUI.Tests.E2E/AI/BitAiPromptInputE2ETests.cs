@@ -263,6 +263,58 @@ public class BitAiPromptInputE2ETests : E2ETestBase
         await Expect(capped).ToHaveCSSAsync("overflow-y", "auto");
     }
 
+    // What is typed is resized in the browser, in the very task of the input event, rather than once .NET has heard of it
+    // and called back - a round trip per keystroke under Blazor Server, and a frame late at the least under WebAssembly.
+    [TestMethod]
+    public async Task TheText_IsResizedAsItIsTyped_WithoutWaitingForDotnet()
+    {
+        await OpenAsync(Route);
+
+        var input = Input("pi-resize");
+        await WaitForHeightToSettleAsync(input);
+        var lineHeight = AiE2EHelpers.ParsePx(await ComputedStyleAsync("#pi-resize textarea", "line-height"));
+        var padding = AiE2EHelpers.ParsePx(await ComputedStyleAsync("#pi-resize textarea", "padding-top"))
+                    + AiE2EHelpers.ParsePx(await ComputedStyleAsync("#pi-resize textarea", "padding-bottom"));
+
+        var height = await input.EvaluateAsync<double>(
+            "t => { t.value = 'one\\ntwo\\nthree\\nfour'; t.dispatchEvent(new Event('input', { bubbles: true })); return t.getBoundingClientRect().height; }");
+
+        Assert.AreEqual(4 * lineHeight + padding, height, 1.5);
+    }
+
+    // A text the app sets is not typed, so no input event resizes it: .NET does, once it is drawn.
+    [TestMethod]
+    public async Task TheText_SetFromCode_IsResizedOnceItIsDrawn()
+    {
+        await OpenAsync(Route);
+
+        var input = Input("pi-resize");
+        await WaitForHeightToSettleAsync(input);
+        var lineHeight = AiE2EHelpers.ParsePx(await ComputedStyleAsync("#pi-resize textarea", "line-height"));
+        var padding = AiE2EHelpers.ParsePx(await ComputedStyleAsync("#pi-resize textarea", "padding-top"))
+                    + AiE2EHelpers.ParsePx(await ComputedStyleAsync("#pi-resize textarea", "padding-bottom"));
+
+        await Page.Locator("#pi-resize-fill").ClickAsync();
+
+        await Expect(input).ToHaveValueAsync("first\nsecond\nthird\nfourth\nfifth");
+        await WaitForHeightAsync(input, 5 * lineHeight + padding);
+    }
+
+    // A composer first drawn with a text was neither typed into nor handed a new text: the listener sizes it as it is
+    // registered.
+    [TestMethod]
+    public async Task TheText_ItIsFirstDrawnWith_IsSized()
+    {
+        await OpenAsync(Route);
+
+        var input = Input("pi-resize-initial");
+        var lineHeight = AiE2EHelpers.ParsePx(await ComputedStyleAsync("#pi-resize-initial textarea", "line-height"));
+        var padding = AiE2EHelpers.ParsePx(await ComputedStyleAsync("#pi-resize-initial textarea", "padding-top"))
+                    + AiE2EHelpers.ParsePx(await ComputedStyleAsync("#pi-resize-initial textarea", "padding-bottom"));
+
+        await WaitForHeightAsync(input, 3 * lineHeight + padding);
+    }
+
     // ---------- slash commands and mentions ----------
 
     [TestMethod]

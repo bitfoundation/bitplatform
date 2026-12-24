@@ -21,6 +21,18 @@ public partial class BitDashboard : BitComponentBase
     private BitTileLayoutClassStyles? _layoutClasses;
     private BitTileLayoutClassStyles? _layoutStyles;
 
+    // The versions of what every widget renders with, which let its parts render again (see _BitDashboardWidgetGate): of
+    // its header and content, bumped by every pass of the page's parameters; of the dashboard's own buttons in its header,
+    // bumped only when the words, classes or styles they are drawn with are others than the pass before.
+    private long _renderKey;
+    private long _buttonsRenderKey;
+    private (BitDashboardStrings?, BitDashboardClassStyles?, BitDashboardClassStyles?) _buttonsDrawnWith;
+
+    // What draws the parts of the widgets, each made once: the gate of a part asks it for the widget's only as it renders.
+    private RenderFragment<BitDashboardWidget>? _headerContent;
+    private RenderFragment<BitDashboardWidget>? _widgetContent;
+    private RenderFragment<BitDashboardWidget>? _buttonsContent;
+
     // The buttons the focus goes to once the one pressed is gone with its widget (a hide, a remove, a show).
     private BitButton? _catalogButton;
     private ElementReference _catalogElement;
@@ -56,6 +68,7 @@ public partial class BitDashboard : BitComponentBase
     private DotNetObjectReference<BitDashboard>? _dotnetObj;
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
+    [Inject] private IServiceProvider _serviceProvider { get; set; } = default!;
 
 
 
@@ -160,7 +173,8 @@ public partial class BitDashboard : BitComponentBase
     [Parameter] public EventCallback<BitTileLayoutResizeEventArgs<BitDashboardWidget>> OnWidgetResize { get; set; }
 
     /// <summary>
-    /// The dashboard's own words, to translate or reword them.
+    /// The dashboard's own words, to translate or reword them. To change them on a dashboard already shown, give it another
+    /// instance: the widgets' hide and remove buttons are drawn again for a new one, not for one changed in place.
     /// </summary>
     [Parameter] public BitDashboardStrings? Strings { get; set; }
 
@@ -212,17 +226,27 @@ public partial class BitDashboard : BitComponentBase
     /// <see cref="UnknownTemplate"/> draws such widgets, as are a widget without an id and every one after the first of
     /// an id. Restoring is silent: <see cref="WidgetsChanged"/> and the widget callbacks report what a person changes,
     /// and echoing a restore through them would hand a page that saves its layout the layout it just supplied.
+    /// <br />
+    /// A layout it cannot restore leaves the widgets as they are, is reported through the app's logging, and makes the
+    /// returned task answer <see langword="false"/>: a null one, one of a version newer than
+    /// <see cref="BitDashboardLayout.CurrentVersion"/>, and any while the dashboard has no <see cref="Widgets"/> or a
+    /// read-only list of them.
     /// </summary>
-    /// <exception cref="NotSupportedException">The layout's version is newer than <see cref="BitDashboardLayout.CurrentVersion"/>.</exception>
-    /// <exception cref="InvalidOperationException">The dashboard has no <see cref="Widgets"/>, or a read-only list of them.</exception>
-    public async Task ApplyLayoutAsync(BitDashboardLayout layout)
+    /// <returns><see langword="true"/> when the layout was restored; <see langword="false"/> when the widgets were left as they are.</returns>
+    public async Task<bool> ApplyLayoutAsync(BitDashboardLayout? layout)
     {
-        ArgumentNullException.ThrowIfNull(layout);
+        if (layout is null)
+        {
+            BitDiagnostics.ReportMisuse(_serviceProvider, typeof(BitDashboard), $"{nameof(ApplyLayoutAsync)} was given no layout; the widgets are left as they are.");
+            return false;
+        }
         if (layout.Version > BitDashboardLayout.CurrentVersion)
         {
-            throw new NotSupportedException(FormattableString.Invariant(
-                $"The dashboard layout is of version {layout.Version}, newer than the version {BitDashboardLayout.CurrentVersion} this release reads."));
+            BitDiagnostics.ReportMisuse(_serviceProvider, typeof(BitDashboard), FormattableString.Invariant(
+                $"The dashboard layout is of version {layout.Version}, newer than the version {BitDashboardLayout.CurrentVersion} this release reads; the widgets are left as they are."));
+            return false;
         }
+        var applied = false;
         // On the renderer's dispatcher as a whole, so a restore an app starts elsewhere (a timer, a load) never changes
         // the widgets under a render that is reading them - and reads Widgets there too, so a render that hands the
         // dashboard a new list just before is the list restored into.
@@ -230,7 +254,9 @@ public partial class BitDashboard : BitComponentBase
         {
             if (Widgets is not { IsReadOnly: false } widgets)
             {
-                throw new InvalidOperationException("A layout is applied to the dashboard's Widgets, which must be a list that is not read-only.");
+                BitDiagnostics.ReportMisuse(_serviceProvider, typeof(BitDashboard),
+                    "A layout is applied to the dashboard's Widgets, which must be a list that is not read-only; the layout is not applied.");
+                return;
             }
 
             var existing = new Dictionary<string, BitDashboardWidget>(StringComparer.Ordinal);
@@ -267,7 +293,10 @@ public partial class BitDashboard : BitComponentBase
 
             Resync();
             StateHasChanged();
+            applied = true;
         });
+
+        return applied;
     }
 
     /// <summary>
@@ -278,12 +307,28 @@ public partial class BitDashboard : BitComponentBase
 
     /// <summary>
     /// Restores a layout <see cref="ExportLayout"/> wrote (see <see cref="BitDashboardLayout.FromJson"/> and
-    /// <see cref="ApplyLayoutAsync"/>).
+    /// <see cref="ApplyLayoutAsync"/>). A string that is not JSON of a dashboard layout, or one it cannot restore (see
+    /// <see cref="ApplyLayoutAsync"/>), leaves the widgets as they are, is reported through the app's logging, and makes the
+    /// returned task answer <see langword="false"/>.
     /// </summary>
-    /// <exception cref="System.Text.Json.JsonException">The string is not JSON of a dashboard layout.</exception>
-    /// <exception cref="NotSupportedException">The layout's version is newer than <see cref="BitDashboardLayout.CurrentVersion"/>.</exception>
-    /// <exception cref="InvalidOperationException">The dashboard has no <see cref="Widgets"/>, or a read-only list of them.</exception>
-    public Task ImportLayoutAsync(string json) => ApplyLayoutAsync(BitDashboardLayout.FromJson(json));
+    /// <returns><see langword="true"/> when the layout was restored; <see langword="false"/> when the widgets were left as they are.</returns>
+    public Task<bool> ImportLayoutAsync(string json)
+    {
+        BitDashboardLayout layout;
+        try
+        {
+            // The reader is a plain C# API and refuses what it cannot read the .NET way; the dashboard never throws, so it
+            // reports the refusal instead.
+            layout = BitDashboardLayout.FromJson(json);
+        }
+        catch (Exception ex)
+        {
+            BitDiagnostics.ReportMisuse(_serviceProvider, typeof(BitDashboard), $"{nameof(ImportLayoutAsync)}: {ex.Message} The widgets are left as they are.");
+            return Task.FromResult(false);
+        }
+
+        return ApplyLayoutAsync(layout);
+    }
 
     /// <summary>The script reports the band of the dashboard's width: how many of the breakpoints' widths it has reached.</summary>
     [JSInvokable("OnColumnBand")]
@@ -318,6 +363,16 @@ public partial class BitDashboard : BitComponentBase
     protected override void OnParametersSet()
     {
         base.OnParametersSet();
+
+        // A template, a word, a class or the data a widget's template reads may have changed.
+        _renderKey++;
+        if (ReferenceEquals(_buttonsDrawnWith.Item1, Strings) is false
+            || ReferenceEquals(_buttonsDrawnWith.Item2, Classes) is false
+            || ReferenceEquals(_buttonsDrawnWith.Item3, Styles) is false)
+        {
+            _buttonsDrawnWith = (Strings, Classes, Styles);
+            _buttonsRenderKey++;
+        }
 
         _kinds = new(StringComparer.Ordinal);
         foreach (var kind in Kinds ?? [])
@@ -541,6 +596,20 @@ public partial class BitDashboard : BitComponentBase
     private List<BitDashboardWidget> HiddenWidgets => (Widgets ?? []).Where(w => w is not null && w.Hidden && Drawable(w)).ToList();
 
     private static string Format(string format, string title) => string.Format(System.Globalization.CultureInfo.CurrentCulture, format, title);
+
+    // A part of a widget behind its render gate (see _BitDashboardWidgetGate). Opened from here rather than written as a
+    // tag in the markup: the gate is a bare IComponent, which the Razor compiler did not always take for a component in
+    // the markup of its own assembly, writing it out as an HTML element instead, with nothing gated.
+    private static RenderFragment Gated(BitDashboardWidget widget, long renderKey, RenderFragment<BitDashboardWidget> content, bool editing = false, string? title = null) => builder =>
+    {
+        builder.OpenComponent<_BitDashboardWidgetGate>(0);
+        builder.AddComponentParameter(1, nameof(_BitDashboardWidgetGate.Widget), widget);
+        builder.AddComponentParameter(2, nameof(_BitDashboardWidgetGate.RenderKey), renderKey);
+        builder.AddComponentParameter(3, nameof(_BitDashboardWidgetGate.Editing), editing);
+        builder.AddComponentParameter(4, nameof(_BitDashboardWidgetGate.Title), title);
+        builder.AddComponentParameter(5, nameof(_BitDashboardWidgetGate.Content), content);
+        builder.CloseComponent();
+    };
 
     // A widget's title, as a heading of HeadingLevel.
     private RenderFragment TitleFragment(BitDashboardWidget widget) => builder =>

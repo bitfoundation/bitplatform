@@ -421,7 +421,7 @@ private readonly BitAccordionListParams[] accordionListParams =
     }
 
     .custom-title {
-        color: tomato;
+        color: #b33a1a;
         font-style: italic;
     }
 
@@ -437,7 +437,7 @@ private readonly BitAccordionListParams[] accordionListParams =
 
 <BitAccordionList Gap=""8"" Class=""custom-item"" Items=""basicItems"" TItem=""BitAccordionListItem"" />
 
-<BitAccordionList Styles=""@(new() { ItemTitle = ""color: tomato;"", ItemHeader = ""background-color: var(--bit-clr-bg-sec);"" })""
+<BitAccordionList Styles=""@(new() { ItemTitle = ""color: #b33a1a;"", ItemHeader = ""background-color: var(--bit-clr-bg-sec);"" })""
                   Items=""basicItems""
                   TItem=""BitAccordionListItem"" />
 

@@ -65,6 +65,11 @@ internal static class BitResourceTimelineJsRuntimeExtensions
         return jsRuntime.InvokeVoid("BitBlazorUI.ResourceTimeline.disableResourceTemplate", id);
     }
 
+    public static ValueTask BitResourceTimelineSetViewReports(this IJSRuntime jsRuntime, string id, bool enabled)
+    {
+        return jsRuntime.InvokeVoid("BitBlazorUI.ResourceTimeline.setViewReports", id, enabled);
+    }
+
     public static ValueTask BitResourceTimelineEnableTooltipTemplate(this IJSRuntime jsRuntime, string id)
     {
         return jsRuntime.InvokeVoid("BitBlazorUI.ResourceTimeline.enableTooltipTemplate", id);

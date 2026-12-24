@@ -291,8 +291,9 @@ public class AutoInjectSourceGenerator : IIncrementalGenerator
         return result;
     }
 
+    // a hint name can't hold the @ of a keyword used as a name (A.@class)
     private static string EscapeForHint(string fullyQualifiedName)
-        => fullyQualifiedName.Replace('<', '[').Replace('>', ']').Replace(' ', '_');
+        => fullyQualifiedName.Replace("@", string.Empty).Replace('<', '[').Replace('>', ']').Replace(' ', '_');
 
     private static LocationInfo? GetLocationInfo(SyntaxToken token)
     {

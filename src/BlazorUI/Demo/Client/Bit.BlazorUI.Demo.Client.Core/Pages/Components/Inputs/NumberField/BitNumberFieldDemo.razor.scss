@@ -12,10 +12,10 @@
     --bit-NumberField-radius: 999px;
     --bit-NumberField-height: 2.75rem;
     --bit-NumberField-background: #f3f1ff;
-    --bit-NumberField-border-color: #7c5cff;
-    --bit-NumberField-focus-color: #7c5cff;
+    --bit-NumberField-border-color: #5b3ae8;
+    --bit-NumberField-focus-color: #5b3ae8;
     --bit-NumberField-button-hover-background: #e6e0ff;
-    --bit-NumberField-label-color: #7c5cff;
+    --bit-NumberField-label-color: #5b3ae8;
 }
 
 ::deep {
@@ -44,7 +44,7 @@
         z-index: 1;
         padding: 0;
         font-size: 1rem;
-        color: darkgray;
+        color: dimgray;
         position: absolute;
         transform-origin: top left;
         transform: translate(0, 22px) scale(1);

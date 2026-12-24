@@ -231,12 +231,12 @@ private readonly BitAiStreamingMarkdownParams[] streamingParams =
 <BitAiStreamingMarkdown Text=""@styleMarkdown"" Class=""custom-class"" />
 
 <BitAiStreamingMarkdown Text=""@styleMarkdown""
-                        Styles=""@(new() { Markdown = new() { Heading = ""color: tomato;"", ListItem = ""font-style: italic;"" } })"" />
+                        Styles=""@(new() { Markdown = new() { Heading = ""color: #b33a1a;"", ListItem = ""font-style: italic;"" } })"" />
 
 <BitAiStreamingMarkdown Text=""@styleMarkdown""
                         Classes=""@(new() { Root = ""custom-root"", Markdown = new() { Heading = ""custom-heading"" } })"" />
 
-<div style=""--bit-AiMarkdownView-heading-color: mediumseagreen; --bit-AiMarkdownView-marker-color: mediumseagreen; --bit-AiMarkdownView-line-height: 2;"">
+<div style=""--bit-AiMarkdownView-heading-color: #27764a; --bit-AiMarkdownView-marker-color: mediumseagreen; --bit-AiMarkdownView-line-height: 2;"">
     <BitAiStreamingMarkdown Text=""@styleMarkdown"" />
 </div>";
     private readonly string example6CsharpCode = @"

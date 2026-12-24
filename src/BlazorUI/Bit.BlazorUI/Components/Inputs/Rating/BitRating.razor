@@ -9,6 +9,7 @@
     var displayValue = _DisplayValue;
     var tabbableIndex = _TabbableIndex;
     var interactive = Disabled is false && ReadOnly is false;
+    var listensToHover = ListensToHover;
     // A name given by reference wins over one given inline, so only one of the two is ever rendered. A
     // read-only rating named by reference adds its value to the reference from a hidden element of its own.
     var nameReference = _NameReference;
@@ -74,7 +75,7 @@
     @* The items live in a box of their own so that the row (or the bottom-up column) they form is laid out
        independently of where the label sits beside them. Its mouseleave is what ends a preview: it covers the
        pointer leaving the rating altogether as well as walking out of the items onto the label. *@
-    <div @onmouseleave="HandleOnMouseLeave"
+    <div @onmouseleave="@(listensToHover || _hoverValue is not null ? EventCallback.Factory.Create<MouseEventArgs>(this, HandleOnMouseLeave) : default)"
          style="@Styles?.Container"
          class="bit-rtg-cnt @Classes?.Container">
 
@@ -95,7 +96,7 @@
             var itemDisabled = Disabled || ReadOnly;
             <button @ref="_itemRefs[index - 1]"
                     @onclick="() => HandleOnClick(index)"
-                    @onmouseover="() => HandleOnHover(index)"
+                    @onmouseover="@(listensToHover ? EventCallback.Factory.Create<MouseEventArgs>(this, () => HandleOnHover(index)) : default)"
                     type="button"
                     title="@GetItemTitle(index)"
                     style="@Styles?.Button"
@@ -159,7 +160,7 @@
                               class="bit-rtg-seg"
                               @onclick="() => HandleOnClick(stepValue)"
                               @onclick:stopPropagation="true"
-                              @onmouseover="() => HandleOnHover(stepValue)"
+                              @onmouseover="@(listensToHover ? EventCallback.Factory.Create<MouseEventArgs>(this, () => HandleOnHover(stepValue)) : default)"
                               @onmouseover:stopPropagation="true"
                               style="@GetSegmentStyle(step)">
                         </span>

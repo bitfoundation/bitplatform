@@ -399,13 +399,16 @@ public class BitModalTests : BunitTestContext
     public void BitModalShouldIgnoreEveryKeyButEscape()
     {
         var isOpen = true;
+        var escapes = 0;
         var com = RenderComponent<BitModal>(parameters =>
         {
             parameters.Bind(p => p.IsOpen, isOpen, value => isOpen = value);
+            parameters.Add(p => p.OnEscapeKeyDown, () => escapes++);
         });
 
         com.Find(".bit-mdl").KeyDown(new KeyboardEventArgs { Key = "Enter" });
 
+        Assert.AreEqual(0, escapes);
         Assert.IsTrue(isOpen);
         Assert.AreEqual(1, com.FindAll(".bit-mdl").Count);
     }
@@ -615,18 +618,18 @@ public class BitModalTests : BunitTestContext
 
         com.WaitForAssertion(() =>
         {
-            Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.storeFocus"].Count);
-            Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.setupFocusTrap"].Count);
-            Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"].Count);
+            Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.storeFocus"].Count);
+            Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.setupFocusTrap"].Count);
+            Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.focusFirstElement"].Count);
         });
 
         // The trap stays on the content box, which is the element with the dialog role; the root is named to
         // it as the anchor a press on the overlay lands the focus on, so that the trap can pass that focus
         // on into the content.
-        var setup = Context.JSInterop.Invocations["BitBlazorUI.Utils.setupFocusTrap"][^1];
+        var setup = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.setupFocusTrap"][^1];
         Assert.AreEqual(containerId, setup.Arguments[0]);
         Assert.AreEqual(rootId, setup.Arguments[1]);
-        Assert.AreEqual(containerId, Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"][^1].Arguments[0]);
+        Assert.AreEqual(containerId, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.focusFirstElement"][^1].Arguments[0]);
     }
 
     [TestMethod]
@@ -638,19 +641,19 @@ public class BitModalTests : BunitTestContext
             parameters.Bind(p => p.IsOpen, isOpen, value => isOpen = value);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.setupFocusTrap"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.setupFocusTrap"].Count));
 
         com.Render(parameters => parameters.Add(p => p.IsOpen, false));
 
         com.WaitForAssertion(() =>
         {
-            Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.disposeFocusTrap"].Count);
-            Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.restoreFocus"].Count);
+            Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.disposeFocusTrap"].Count);
+            Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.restoreFocus"].Count);
         });
 
         // The focus is only handed back while nothing else has taken it, which after the Modal left the
         // page is the state the browser leaves behind.
-        Assert.AreEqual(true, Context.JSInterop.Invocations["BitBlazorUI.Utils.restoreFocus"][^1].Arguments[1]);
+        Assert.AreEqual(true, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.restoreFocus"][^1].Arguments[1]);
     }
 
     [TestMethod]
@@ -662,9 +665,9 @@ public class BitModalTests : BunitTestContext
             parameters.Add(p => p.NoAutoFocus, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.setupFocusTrap"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.setupFocusTrap"].Count));
 
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"].Count);
+        Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.focusFirstElement"].Count);
     }
 
     [TestMethod]
@@ -676,9 +679,9 @@ public class BitModalTests : BunitTestContext
             parameters.Add(p => p.NoFocusTrap, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.focusFirstElement"].Count));
 
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.setupFocusTrap"].Count);
+        Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.setupFocusTrap"].Count);
     }
 
     [TestMethod]
@@ -692,9 +695,9 @@ public class BitModalTests : BunitTestContext
             parameters.Add(p => p.AriaModal, false);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.focusFirstElement"].Count));
 
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.setupFocusTrap"].Count);
+        Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.setupFocusTrap"].Count);
     }
 
     [TestMethod]
@@ -706,9 +709,9 @@ public class BitModalTests : BunitTestContext
             parameters.Add(p => p.NoRestoreFocus, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.setupFocusTrap"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.setupFocusTrap"].Count));
 
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.storeFocus"].Count);
+        Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.storeFocus"].Count);
     }
 
     [TestMethod]
@@ -719,15 +722,15 @@ public class BitModalTests : BunitTestContext
             parameters.Add(p => p.IsOpen, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.setupFocusTrap"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.setupFocusTrap"].Count));
 
         await Context.DisposeComponentsAsync();
 
-        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.disposeFocusTrap"].Count);
+        Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.disposeFocusTrap"].Count);
         // The focus is handed back here rather than dropped: this dispose is the only close a Modal shown
         // through the service ever gets, since its container takes it out of the page rather than rendering
         // it closed.
-        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.restoreFocus"].Count);
+        Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.restoreFocus"].Count);
     }
 
     [TestMethod]
@@ -739,12 +742,12 @@ public class BitModalTests : BunitTestContext
             parameters.Add(p => p.NoFocusTrap, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"].Count));
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.setupFocusTrap"].Count);
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.focusFirstElement"].Count));
+        Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.setupFocusTrap"].Count);
 
         com.Render(parameters => parameters.Add(p => p.NoFocusTrap, false));
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.setupFocusTrap"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.setupFocusTrap"].Count));
     }
 
 
@@ -937,11 +940,11 @@ public class BitModalTests : BunitTestContext
 
         var containerId = com.Find(".bit-mdl-ctn").Id;
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"].Count));
 
         // Keyed by the same id the focus registrations use, so that every hold a Modal takes is given back
         // under the one name.
-        Assert.AreEqual(containerId, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"][^1].Arguments[0]);
+        Assert.AreEqual(containerId, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"][^1].Arguments[0]);
     }
 
     [TestMethod]
@@ -953,11 +956,11 @@ public class BitModalTests : BunitTestContext
             parameters.Bind(p => p.IsOpen, isOpen, value => isOpen = value);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"].Count));
 
         com.Render(parameters => parameters.Add(p => p.IsOpen, false));
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.unlockScroll"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.unlockScroll"].Count));
     }
 
     [TestMethod]
@@ -969,9 +972,9 @@ public class BitModalTests : BunitTestContext
             parameters.Add(p => p.NoScrollLock, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.focusFirstElement"].Count));
 
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count);
+        Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"].Count);
     }
 
     [TestMethod]
@@ -985,9 +988,9 @@ public class BitModalTests : BunitTestContext
             parameters.Add(p => p.AriaModal, false);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.focusFirstElement"].Count));
 
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count);
+        Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"].Count);
     }
 
     [TestMethod]
@@ -1004,9 +1007,9 @@ public class BitModalTests : BunitTestContext
             parameters.Add(p => p.IsOpen, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"].Count));
 
-        var arguments = Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"][0].Arguments;
+        var arguments = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"][0].Arguments;
 
         Assert.AreEqual(shell, arguments[1]);
     }
@@ -1024,9 +1027,9 @@ public class BitModalTests : BunitTestContext
             parameters.Add(p => p.ScrollerSelector, "#own-scroller");
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"].Count));
 
-        var arguments = Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"][0].Arguments;
+        var arguments = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"][0].Arguments;
 
         Assert.AreEqual("#own-scroller", arguments[1]);
     }
@@ -1045,9 +1048,9 @@ public class BitModalTests : BunitTestContext
             parameters.Add(p => p.AutoToggleScroll, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"].Count));
 
-        var arguments = Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"][0].Arguments;
+        var arguments = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"][0].Arguments;
 
         // The first argument is the key the hold is counted under; the scroller is the second.
         Assert.AreEqual(shell, arguments[1]);
@@ -1066,9 +1069,9 @@ public class BitModalTests : BunitTestContext
             parameters.Add(p => p.IsOpen, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.focusFirstElement"].Count));
 
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count);
+        Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"].Count);
     }
 
     [TestMethod]
@@ -1080,12 +1083,12 @@ public class BitModalTests : BunitTestContext
             parameters.Add(p => p.NoScrollLock, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"].Count));
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count);
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.focusFirstElement"].Count));
+        Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"].Count);
 
         com.Render(parameters => parameters.Add(p => p.NoScrollLock, false));
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"].Count));
     }
 
     [TestMethod]
@@ -1104,9 +1107,9 @@ public class BitModalTests : BunitTestContext
             parameters.Add(p => p.NoScrollLock, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.forwardScroll"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.forwardScroll"].Count));
 
-        var arguments = Context.JSInterop.Invocations["BitBlazorUI.Utils.forwardScroll"][0].Arguments;
+        var arguments = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.forwardScroll"][0].Arguments;
 
         Assert.AreEqual(com.Instance.UniqueId.ToString(), arguments[1]);
         Assert.AreEqual(shell, arguments[2]);
@@ -1125,9 +1128,9 @@ public class BitModalTests : BunitTestContext
             parameters.Add(p => p.ScrollerSelector, "#own-scroller");
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.forwardScroll"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.forwardScroll"].Count));
 
-        var arguments = Context.JSInterop.Invocations["BitBlazorUI.Utils.forwardScroll"][0].Arguments;
+        var arguments = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.forwardScroll"][0].Arguments;
 
         Assert.AreEqual("#own-scroller", arguments[2]);
     }
@@ -1145,11 +1148,11 @@ public class BitModalTests : BunitTestContext
             parameters.Add(p => p.NoScrollLock, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.forwardScroll"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.forwardScroll"].Count));
 
         com.Render(parameters => parameters.Add(p => p.IsOpen, false));
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.stopForwardScroll"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.stopForwardScroll"].Count));
     }
 
     [TestMethod]
@@ -1164,9 +1167,9 @@ public class BitModalTests : BunitTestContext
             parameters.Add(p => p.IsOpen, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"].Count));
 
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.forwardScroll"].Count);
+        Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.forwardScroll"].Count);
     }
 
     [TestMethod]
@@ -1182,9 +1185,9 @@ public class BitModalTests : BunitTestContext
             parameters.Add(p => p.AutoToggleScroll, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"].Count));
 
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.forwardScroll"].Count);
+        Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.forwardScroll"].Count);
     }
 
     [TestMethod]
@@ -1201,9 +1204,9 @@ public class BitModalTests : BunitTestContext
             parameters.Add(p => p.Modeless, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.focusFirstElement"].Count));
 
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.forwardScroll"].Count);
+        Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.forwardScroll"].Count);
     }
 
     [TestMethod]
@@ -1217,9 +1220,9 @@ public class BitModalTests : BunitTestContext
             parameters.Add(p => p.NoScrollLock, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.focusFirstElement"].Count));
 
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.forwardScroll"].Count);
+        Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.forwardScroll"].Count);
     }
 
     [TestMethod]
@@ -1233,13 +1236,13 @@ public class BitModalTests : BunitTestContext
             parameters.Add(p => p.IsOpen, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count));
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.forwardScroll"].Count);
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"].Count));
+        Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.forwardScroll"].Count);
 
         com.Render(parameters => parameters.Add(p => p.NoScrollLock, true));
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.forwardScroll"].Count));
-        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.unlockScroll"].Count);
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.forwardScroll"].Count));
+        Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.unlockScroll"].Count);
     }
 
     [TestMethod]
@@ -1250,11 +1253,11 @@ public class BitModalTests : BunitTestContext
             parameters.Add(p => p.IsOpen, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"].Count));
 
         await Context.DisposeComponentsAsync();
 
-        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.unlockScroll"].Count);
+        Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.unlockScroll"].Count);
     }
 
     [TestMethod]
@@ -1268,11 +1271,11 @@ public class BitModalTests : BunitTestContext
             parameters.Add(p => p.Visibility, BitVisibility.Collapsed);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.storeFocus"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.storeFocus"].Count));
 
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count);
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.setupFocusTrap"].Count);
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"].Count);
+        Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"].Count);
+        Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.setupFocusTrap"].Count);
+        Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.focusFirstElement"].Count);
     }
 
 
@@ -1302,7 +1305,7 @@ public class BitModalTests : BunitTestContext
             parameters.Add(p => p.KeepMounted, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.setupFocusTrap"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.setupFocusTrap"].Count));
 
         var root = com.Find(".bit-mdl");
         Assert.IsFalse(root.ClassList.Contains("bit-mdl-hid"));
@@ -1396,7 +1399,7 @@ public class BitModalTests : BunitTestContext
             parameters.Add(p => p.KeepMounted, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.setupFocusTrap"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.setupFocusTrap"].Count));
 
         com.Render(parameters =>
         {
@@ -1406,9 +1409,9 @@ public class BitModalTests : BunitTestContext
 
         com.WaitForAssertion(() =>
         {
-            Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.disposeFocusTrap"].Count);
-            Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.unlockScroll"].Count);
-            Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.restoreFocus"].Count);
+            Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.disposeFocusTrap"].Count);
+            Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.unlockScroll"].Count);
+            Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.restoreFocus"].Count);
         });
 
         com.Render(parameters =>
@@ -1417,7 +1420,7 @@ public class BitModalTests : BunitTestContext
             parameters.Add(p => p.KeepMounted, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(2, Context.JSInterop.Invocations["BitBlazorUI.Utils.setupFocusTrap"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(2, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.setupFocusTrap"].Count));
     }
 
 
@@ -1606,9 +1609,9 @@ public class BitModalTests : BunitTestContext
             parameters.Add(p => p.ScrollerSelector, ".app-main");
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"].Count));
 
-        Assert.AreEqual(".app-main", Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"][^1].Arguments[1]);
+        Assert.AreEqual(".app-main", SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"][^1].Arguments[1]);
     }
 
     [TestMethod]
@@ -1619,9 +1622,9 @@ public class BitModalTests : BunitTestContext
             parameters.Add(p => p.IsOpen, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"].Count));
 
-        Assert.IsNull(Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"][^1].Arguments[1]);
+        Assert.IsNull(SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"][^1].Arguments[1]);
     }
 
     [TestMethod]
@@ -1633,9 +1636,9 @@ public class BitModalTests : BunitTestContext
             parameters.Add(p => p.IsOpen, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"].Count));
 
-        Assert.AreEqual(".cascaded-main", Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"][^1].Arguments[1]);
+        Assert.AreEqual(".cascaded-main", SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"][^1].Arguments[1]);
     }
 
     [TestMethod]
@@ -1646,7 +1649,7 @@ public class BitModalTests : BunitTestContext
             parameters.Add(p => p.IsOpen, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.focusFirstElement"].Count));
 
         // An unrelated parameter change is not a reason to take the focus off whatever the user has since
         // moved it to inside the Modal.
@@ -1656,7 +1659,7 @@ public class BitModalTests : BunitTestContext
             parameters.Add(p => p.AriaLabel, "Something else");
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.focusFirstElement"].Count));
     }
 
     [TestMethod]
@@ -1668,8 +1671,8 @@ public class BitModalTests : BunitTestContext
             parameters.Add(p => p.Visibility, BitVisibility.Collapsed);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.storeFocus"].Count));
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count);
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.storeFocus"].Count));
+        Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"].Count);
 
         com.Render(parameters =>
         {
@@ -1679,9 +1682,9 @@ public class BitModalTests : BunitTestContext
 
         com.WaitForAssertion(() =>
         {
-            Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count);
-            Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.setupFocusTrap"].Count);
-            Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.focusFirstElement"].Count);
+            Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"].Count);
+            Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.setupFocusTrap"].Count);
+            Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.focusFirstElement"].Count);
         });
     }
 
@@ -1698,7 +1701,7 @@ public class BitModalTests : BunitTestContext
             parameters.Add(p => p.ScrollerSelector, ".first-main");
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"].Count));
 
         com.Render(parameters =>
         {
@@ -1708,11 +1711,11 @@ public class BitModalTests : BunitTestContext
 
         com.WaitForAssertion(() =>
         {
-            Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.unlockScroll"].Count);
-            Assert.AreEqual(2, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count);
+            Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.unlockScroll"].Count);
+            Assert.AreEqual(2, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"].Count);
         });
 
-        Assert.AreEqual(".second-main", Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"][^1].Arguments[1]);
+        Assert.AreEqual(".second-main", SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"][^1].Arguments[1]);
     }
 
     [TestMethod]
@@ -1724,7 +1727,7 @@ public class BitModalTests : BunitTestContext
             parameters.Add(p => p.ScrollerSelector, ".app-main");
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"].Count));
 
         com.Render(parameters =>
         {
@@ -1733,8 +1736,8 @@ public class BitModalTests : BunitTestContext
             parameters.Add(p => p.AriaLabel, "Something else");
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count));
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.unlockScroll"].Count);
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"].Count));
+        Assert.AreEqual(0, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.unlockScroll"].Count);
     }
 
 
@@ -1963,13 +1966,37 @@ public class BitModalTests : BunitTestContext
             parameters.Add(p => p.IsOpen, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.storeFocus"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.storeFocus"].Count));
 
-        var order = Context.JSInterop.Invocations.Select(i => i.Identifier).ToList();
+        var order = SurfaceSteps.Of(Context.JSInterop).Select(i => i.Identifier).ToList();
         var watch = order.IndexOf("BitBlazorUI.Utils.watchEscape");
 
         Assert.IsTrue(watch >= 0);
         Assert.IsTrue(watch < order.IndexOf("BitBlazorUI.Utils.storeFocus"));
+    }
+
+    // Opening takes its steps in one call to the script and closing in one, where each step was a round trip.
+    [TestMethod]
+    public void BitModalShouldOpenAndCloseInOneCallEach()
+    {
+        var com = RenderComponent<BitModal>(parameters =>
+        {
+            parameters.Add(p => p.IsOpen, true);
+        });
+
+        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.openSurface"].Count));
+
+        string[] steps = ["watchEscape", "storeFocus", "setupFocusTrap", "lockScroll", "focusFirstElement", "unwatchEscape",
+                          "disposeFocusTrap", "unlockScroll", "restoreFocus"];
+        var open = Context.JSInterop.Invocations["BitBlazorUI.Utils.openSurface"][0].Arguments;
+        Assert.IsTrue(open[4] is true && open[6] is not null && open[7] is true && open[13] is true, "the steps of a default Modal are asked for");
+
+        com.Render(parameters => parameters.Add(p => p.IsOpen, false));
+
+        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.closeSurface"].Count));
+        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.openSurface"].Count);
+        Assert.IsFalse(Context.JSInterop.Invocations.Any(i => steps.Contains(i.Identifier.Replace("BitBlazorUI.Utils.", ""))),
+                       "no step is a call of its own any more");
     }
 
     [TestMethod]
@@ -1983,17 +2010,17 @@ public class BitModalTests : BunitTestContext
             parameters.Add(p => p.IsInnerOpen, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(2, Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(2, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"].Count));
 
         // Each Modal holds under a key of its own, so one letting go never releases what the other holds.
-        var firstKey = Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"][0].Arguments[0];
-        var secondKey = Context.JSInterop.Invocations["BitBlazorUI.Utils.lockScroll"][1].Arguments[0];
+        var firstKey = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"][0].Arguments[0];
+        var secondKey = SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.lockScroll"][1].Arguments[0];
         Assert.AreNotEqual(firstKey, secondKey);
 
         _ = com.PressEscape(".inner-modal");
 
-        com.WaitForAssertion(() => Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.unlockScroll"].Count));
-        Assert.AreEqual(secondKey, Context.JSInterop.Invocations["BitBlazorUI.Utils.unlockScroll"][^1].Arguments[0]);
+        com.WaitForAssertion(() => Assert.AreEqual(1, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.unlockScroll"].Count));
+        Assert.AreEqual(secondKey, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.unlockScroll"][^1].Arguments[0]);
     }
 
     [TestMethod]
@@ -2005,12 +2032,12 @@ public class BitModalTests : BunitTestContext
             parameters.Add(p => p.IsInnerOpen, true);
         });
 
-        com.WaitForAssertion(() => Assert.AreEqual(2, Context.JSInterop.Invocations["BitBlazorUI.Utils.setupFocusTrap"].Count));
+        com.WaitForAssertion(() => Assert.AreEqual(2, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.setupFocusTrap"].Count));
 
         // The inner Modal's trap is registered against its own content box, not against the one it renders
         // inside of, so Tab cycles within the Modal the keyboard is actually in.
         var innerContainerId = com.Find(".inner-modal .bit-mdl-ctn").Id;
-        Assert.AreEqual(innerContainerId, Context.JSInterop.Invocations["BitBlazorUI.Utils.setupFocusTrap"][^1].Arguments[0]);
+        Assert.AreEqual(innerContainerId, SurfaceSteps.Of(Context.JSInterop)["BitBlazorUI.Utils.setupFocusTrap"][^1].Arguments[0]);
     }
 
     [TestMethod]

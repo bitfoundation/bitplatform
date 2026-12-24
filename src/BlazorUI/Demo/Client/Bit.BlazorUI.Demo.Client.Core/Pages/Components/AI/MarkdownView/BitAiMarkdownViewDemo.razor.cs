@@ -524,7 +524,7 @@ public partial class BitAiMarkdownViewDemo
         if (context.IsStreaming)
         {
             builder.OpenElement(0, "div");
-            builder.AddAttribute(1, "style", "padding: 1rem; font-style: italic; opacity: 0.7;");
+            builder.AddAttribute(1, "style", "padding: 1rem; font-style: italic; color: var(--bit-clr-fg-sec);");
             builder.AddContent(2, "Drawing the chart...");
             builder.CloseElement();
             return;

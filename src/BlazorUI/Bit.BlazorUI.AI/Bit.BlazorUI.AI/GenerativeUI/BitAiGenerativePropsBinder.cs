@@ -141,6 +141,13 @@ public static class BitAiGenerativePropsBinder
                 // constructor parameters do not match its properties.
                 failures.Add(Unreadable(component, property.Name, declared.Type, exception));
             }
+            catch (Exception exception)
+            {
+                // Anything else the parameter type throws as it is built from what the model wrote - a constructor or a
+                // setter validating its value - is an unreadable value all the same: the card goes on without it rather
+                // than the response being taken down by it.
+                failures.Add(Unreadable(component, property.Name, declared.Type, exception));
+            }
         }
 
         foreach (var required in component.Properties)

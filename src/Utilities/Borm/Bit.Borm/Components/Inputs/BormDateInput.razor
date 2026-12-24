@@ -1,6 +1,9 @@
 ﻿@namespace Bit.Borm
 @inherits BormInputBase
 
+@* Without a context there is no field to show (see BormInputBase.SetParametersAsync). *@
+@if (Context is null) { return; }
+
 @* Splat first: Blazor lets the last duplicate attribute win, so everything below overrides the
    schema's extras and the id/aria wiring can never be replaced by accident. A field written as the
    user types is bound on input (see BormInputBase.OnTyped); one written on change keeps its value

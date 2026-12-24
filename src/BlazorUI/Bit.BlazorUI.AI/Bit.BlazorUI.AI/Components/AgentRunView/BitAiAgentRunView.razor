@@ -1,6 +1,15 @@
 ﻿@namespace Bit.BlazorUI
 @inherits BitAiComponentBase
 
+@{ JoinFrame(); }
+
+@* Without a run there is nothing to show: the component renders nothing rather than throw (see "A component
+   never throws" in src/BlazorUI/CLAUDE.md). *@
+@if (Run is null)
+{
+    return;
+}
+
 @{
     var answerDisabled = _answering || Disabled;
     var submitDisabled = answerDisabled || string.IsNullOrWhiteSpace(_draft);

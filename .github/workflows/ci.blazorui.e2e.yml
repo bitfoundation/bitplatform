@@ -94,7 +94,7 @@ jobs:
 
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
-        node-version: 24
+        node-version: 26
 
     # The host builds the libraries it references (and their scripts and styles through npm) and the WebAssembly
     # client that holds the pages; the test project only needs Playwright and MSTest. In Release: the WebAssembly
@@ -299,7 +299,7 @@ jobs:
 
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
-        node-version: 24
+        node-version: 26
 
     - name: Build the trimming tests
       run: dotnet build $TRIMMING_DIR
@@ -343,7 +343,7 @@ jobs:
 
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
-        node-version: 24
+        node-version: 26
 
     - name: Build the test host
       run: dotnet build $PERFORMANCE_DIR/Bit.BlazorUI.Tests.Performance.TestHost -f net11.0

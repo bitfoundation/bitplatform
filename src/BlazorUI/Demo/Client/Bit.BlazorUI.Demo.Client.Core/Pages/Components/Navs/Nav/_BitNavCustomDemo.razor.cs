@@ -139,8 +139,6 @@ public partial class _BitNavCustomDemo
         new()
         {
             Name = "Mercedes-Benz",
-            ExpandedAriaLabel = "Mercedes-Benz Expanded",
-            CollapsedAriaLabel = "Mercedes-Benz Collapsed",
             Tooltip = "Mercedes-Benz Car Models",
             IsExpandedParent = true,
             Comment = "Cars manufactured under the brand of Mercedes-Benz",

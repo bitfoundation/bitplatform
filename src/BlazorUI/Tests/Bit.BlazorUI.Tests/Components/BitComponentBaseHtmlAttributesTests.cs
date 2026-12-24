@@ -1,5 +1,7 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Reflection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Bunit;
 
@@ -222,5 +224,49 @@ public class BitComponentBaseHtmlAttributesTests : BunitTestContext
         Assert.AreEqual("written", button.GetAttribute("title"));
         // Neither cascaded spelling reaches the component beside its own, so the component reads what it renders.
         Assert.HasCount(2, instance.HtmlAttributes);
+    }
+
+    [TestMethod]
+    [DataRow(typeof(BitButton))]
+    [DataRow(typeof(BitIcon))]
+    [DataRow(typeof(BitText))]
+    [DataRow(typeof(BitStack))]
+    [DataRow(typeof(BitElement))]
+    [DataRow(typeof(BitCard))]
+    [DataRow(typeof(BitLink))]
+    [DataRow(typeof(BitTextField))]
+    [DataRow(typeof(BitCheckbox))]
+    public void AnInstanceGivenNoAttributeShouldMakeNoDictionaryForThem(Type type)
+    {
+        object component = null!;
+        Context.Render(builder =>
+        {
+            builder.OpenComponent(0, type);
+            builder.AddComponentReferenceCapture(1, instance => component = instance);
+            builder.CloseComponent();
+        });
+
+        var field = typeof(BitComponentBase).GetField("_htmlAttributes", BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+        Assert.IsNull(field.GetValue(component));
+        // The public property still answers with one, which what is written into it goes to.
+        Assert.IsEmpty(((BitComponentBase)component).HtmlAttributes);
+        Assert.AreSame(((BitComponentBase)component).HtmlAttributes, field.GetValue(component));
+    }
+
+    [TestMethod]
+    public void TheAttributesShouldGoOnceNoneIsLeft()
+    {
+        var host = RenderComponent<BitParams>(builder =>
+        {
+            builder.Add(p => p.Parameters, [new BitButtonParams { HtmlAttributes = new() { ["data-cascaded"] = "x" } }]);
+            builder.AddChildContent<BitButton>();
+        });
+
+        Assert.AreEqual("x", host.Find("button").GetAttribute("data-cascaded"));
+
+        host.Render(builder => builder.Add(p => p.Parameters, [new BitButtonParams()]));
+
+        Assert.IsFalse(host.Find("button").HasAttribute("data-cascaded"));
     }
 }

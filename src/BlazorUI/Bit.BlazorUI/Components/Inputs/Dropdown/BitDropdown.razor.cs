@@ -45,6 +45,15 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     private bool _valuesLookupHasNull;
     private object? _valuesLookupSource;
     private int _valuesLookupVersion = -1;
+    private int _valuesLookupCount = -1;
+    // The parameters the item caches above are computed from, as of the last pass that changed one (see OnParametersSet).
+    private ItemsInputs _itemsInputs;
+    // What the items draw, as of the last render that changed it, and the version each change takes (see
+    // UpdateItemsRenderVersion and _BitDropdownItem.ShouldRender). A parameter pass marks the render after it, for the
+    // templates whose equality cannot tell what they read.
+    private ItemsRenderInputs _itemsRenderInputs;
+    private int _itemsRenderVersion;
+    private bool _parametersPassed;
     private string? _displayItemsCacheKey;
     private int _displayItemsCacheVersion = -1;
     private int _displayItemsSelectionVersion = -1;
@@ -56,6 +65,13 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     private (bool HasCandidates, bool AllSelected, bool AnySelected)? _selectAllState;
     private bool _isResponsiveMode;
     private (bool SearchBox, bool SelectAll)? _calloutChrome;
+    // Whether the items of the Items API are in the callout: only while it is open (BitPopupContent).
+    private readonly BitPopupContent _calloutContent = new();
+    // Whether the script shows the callout, and whether only the first of the items are in it yet (see GetItemsToDraw).
+    private bool _isCalloutShown;
+    private bool _drawsFirstItemsOnly;
+    private Task _drawAllItemsTask = Task.CompletedTask;
+    private Task _openCalloutTask = Task.CompletedTask;
     private bool _internalIsOpenChange;
     private bool _suppressOpenOnFocus;
     private bool _openedOnFocus;
@@ -73,7 +89,8 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     private string _dropdownTextContainerId = string.Empty;
     private DotNetObjectReference<BitDropdown<TItem, TValue>> _dotnetObj = default!;
 
-    private readonly BitInputRateLimiter<ChangeEventArgs> _rateLimiter = new();
+    // Made with the first input event of a search or combo box.
+    private BitInputRateLimiter<ChangeEventArgs>? _rateLimiter;
 
     private string _labelId = string.Empty;
     private string _errorId = string.Empty;
@@ -95,6 +112,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
 
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
+    [Inject] private IServiceProvider _serviceProvider { get; set; } = default!;
 
 
 
@@ -1082,12 +1100,27 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     public ValueTask FocusSearchInputAsync() => HasSearchBox && IsOpen ? _searchInputRef.FocusAsync() : ValueTask.CompletedTask;
 
     /// <summary>
-    /// Discards the items loaded so far and asks the <see cref="ItemsProvider"/> for them again, which
-    /// is what makes a change outside of the dropdown (a filter of the page, a record added elsewhere)
-    /// reach a list the dropdown only ever loads on demand. It does nothing without an ItemsProvider,
-    /// where the <see cref="Items"/> collection is the source of truth and is re-read on its own.
+    /// Re-reads the items. With an <see cref="ItemsProvider"/>, it discards the items loaded so far and asks the
+    /// provider for them again, which is what makes a change outside of the dropdown (a filter of the page, a record
+    /// added elsewhere) reach a list the dropdown only ever loads on demand. With <see cref="Items"/>, it re-reads the
+    /// collection and <see cref="Values"/>, and draws the items again: the dropdown notices on its own another
+    /// collection, or a different number of items or values in one, but not an item or a value changed in place in a
+    /// collection that kept its count (its text edited, one value swapped for another), which this makes it pick up.
     /// </summary>
-    public Task RefreshItemsAsync() => SearchVirtualized();
+    public Task RefreshItemsAsync()
+    {
+        if (ItemsProvider is not null) return SearchVirtualized();
+
+        _optionsVersion++;
+        ResetItemCaches();
+        _valuesLookup = null;
+        _itemsRenderVersion++;
+        UpdateSelectedItemsFromValues();
+        RefreshOptions();
+        StateHasChanged();
+
+        return Task.CompletedTask;
+    }
 
 
 
@@ -1212,7 +1245,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     internal string? GetItemCheckIconCss()
     {
-        return BitIconInfo.From(ItemCheckIcon, ItemCheckIconName ?? "Accept")?.GetCssClasses();
+        return BitIconInfo.GetCss(ItemCheckIcon, ItemCheckIconName ?? "Accept");
     }
 
     // Called by an option when its own parameters change, so the cached search results (which hold
@@ -1500,16 +1533,21 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         return value is null ? _valuesLookupHasNull : _valuesLookup!.Contains(value);
     }
 
-    // The set is rebuilt whenever Values is replaced (every selection change assigns a new collection)
-    // or the selection changes, and it is dropped in OnParametersSet, which is where a collection the
-    // consumer mutated in place becomes visible to the component.
+    // The set is rebuilt whenever Values is replaced (every selection change assigns a new collection), holds a
+    // different number of values (a collection the consumer added to or removed from in place) or the selection
+    // changes. A Values that cannot be counted is dropped after every parameter pass instead (OnParametersSet), and
+    // RefreshItemsAsync drops it whatever it is, for a collection edited in place that kept its count.
     private void EnsureValuesLookup()
     {
+        var count = CountOf(Values);
+
         if (_valuesLookup is not null &&
             ReferenceEquals(_valuesLookupSource, Values) &&
+            _valuesLookupCount == count &&
             _valuesLookupVersion == _selectionVersion) return;
 
         _valuesLookupSource = Values;
+        _valuesLookupCount = count;
         _valuesLookupVersion = _selectionVersion;
         _valuesLookupHasNull = false;
         // Built with the same comparer every other comparison uses, so the set answers exactly what a
@@ -1555,7 +1593,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
             return NameSelectors.AriaLabel.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.AriaLabel.Name);
+        return NameSelectors.AriaLabel.GetValue(item);
     }
 
     internal string? GetClass(TItem item)
@@ -1577,7 +1615,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
             return NameSelectors.Class.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Class.Name);
+        return NameSelectors.Class.GetValue(item);
     }
 
     internal string? GetId(TItem item)
@@ -1599,7 +1637,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
             return NameSelectors.Id.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Id.Name);
+        return NameSelectors.Id.GetValue(item);
     }
 
     internal object? GetData(TItem item)
@@ -1621,7 +1659,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
             return NameSelectors.Data.Selector!(item);
         }
 
-        return item.GetValueFromProperty<object?>(NameSelectors.Data.Name);
+        return NameSelectors.Data.GetValue(item);
     }
 
     internal bool GetIsDisabled(TItem item)
@@ -1643,7 +1681,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
             return NameSelectors.IsDisabled.Selector!(item);
         }
 
-        return item.GetValueFromProperty(NameSelectors.IsDisabled.Name, false);
+        return NameSelectors.IsDisabled.GetValue(item, false);
     }
 
     internal bool GetIsHidden(TItem item)
@@ -1665,7 +1703,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
             return NameSelectors.IsHidden.Selector!(item);
         }
 
-        return item.GetValueFromProperty<bool>(NameSelectors.IsHidden.Name);
+        return NameSelectors.IsHidden.GetValue(item);
     }
 
     internal BitDropdownItemType GetItemType(TItem item)
@@ -1687,7 +1725,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
             return NameSelectors.ItemType.Selector!(item);
         }
 
-        return item.GetValueFromProperty<BitDropdownItemType>(NameSelectors.ItemType.Name);
+        return NameSelectors.ItemType.GetValue(item);
     }
 
     internal string? GetStyle(TItem item)
@@ -1709,7 +1747,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
             return NameSelectors.Style.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Style.Name);
+        return NameSelectors.Style.GetValue(item);
     }
 
     internal string? GetText(TItem? item)
@@ -1733,7 +1771,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
             return NameSelectors.Text.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Text.Name);
+        return NameSelectors.Text.GetValue(item);
     }
 
     internal string? GetTitle(TItem item)
@@ -1755,7 +1793,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
             return NameSelectors.Title.Selector!(item);
         }
 
-        return item.GetValueFromProperty<string?>(NameSelectors.Title.Name);
+        return NameSelectors.Title.GetValue(item);
     }
 
     internal BitIconInfo? GetIcon(TItem item)
@@ -1779,7 +1817,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         }
         else
         {
-            icon = item.GetValueFromProperty<BitIconInfo?>(NameSelectors.Icon.Name);
+            icon = NameSelectors.Icon.GetValue(item);
         }
 
         string? iconName = null;
@@ -1789,7 +1827,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         }
         else
         {
-            iconName = item.GetValueFromProperty<string?>(NameSelectors.IconName.Name);
+            iconName = NameSelectors.IconName.GetValue(item);
         }
 
         return BitIconInfo.From(icon, iconName);
@@ -1816,7 +1854,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
             return NameSelectors.Value.Selector!(item);
         }
 
-        return item.GetValueFromProperty<TValue?>(NameSelectors.Value.Name);
+        return NameSelectors.Value.GetValue(item);
     }
 
 
@@ -1861,11 +1899,11 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     protected override void OnInitialized()
     {
-        // A dropdown of options that never reach it is refused before it applies a value of its own, raises a change or
-        // renders: OnInitializedAsync does all of that, and a throw from the async method would only come after a render.
+        // Options that never reach the dropdown leave it with none, which it renders the way a select with no options
+        // is rendered: empty, rather than throw (a component never throws). The developer is told which options to use.
         if (_optionValueTypeMismatch is not null)
         {
-            throw new InvalidOperationException(_optionValueTypeMismatch);
+            BitDiagnostics.ReportMisuse(_serviceProvider, GetType(), _optionValueTypeMismatch);
         }
 
         base.OnInitialized();
@@ -1947,14 +1985,26 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         // dropdown's own parameters (Styles, ItemTemplate, ...) change, so push a re-render to each one.
         RefreshOptions();
 
-        // Items (or the search inputs) may have changed with this parameter set, so drop any cached
-        // search results (and item count) computed for the previous one; they get rebuilt on demand.
-        ResetItemCaches();
+        // The cached search results, positions and display list are dropped only when something they are computed
+        // from changed with this pass: another Items collection, or a different number of items in it, or a search or
+        // selector parameter. An item edited in place in a collection that keeps its count is not noticed here - a
+        // pass would otherwise redo all of it for every parent render - and RefreshItemsAsync is what re-reads it.
+        var itemsInputs = new ItemsInputs(Items, Items?.Count ?? -1, ItemsProvider, SearchFunction, NameSelectors, HideSelectedItems,
+                                          ValueComparer, SearchIgnoreDiacritics, SearchMode, MinSearchLength, Combo, Dynamic);
+        if (itemsInputs != _itemsInputs)
+        {
+            _itemsInputs = itemsInputs;
+            ResetItemCaches();
+        }
 
-        // A parameter set is where a Values collection the consumer mutated in place (rather than
-        // replacing) becomes visible to the component, so the set the selection is looked up in is
-        // rebuilt from it as well.
-        _valuesLookup = null;
+        // The set the selection is looked up in follows Values by its reference and its count (EnsureValuesLookup); a
+        // Values that cannot be counted without enumerating it is looked up afresh after every pass, as it always was.
+        if (Values is not null && CountOf(Values) < 0)
+        {
+            _valuesLookup = null;
+        }
+
+        _parametersPassed = true;
 
         // A new Items collection has to resync the selected items, which still reference the previous
         // collection's instances: neither the Value nor the Values hook fires for it, and this point
@@ -1982,6 +2032,8 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         await base.OnAfterRenderAsync(firstRender);
+
+        _calloutContent.AfterRender();
 
         if (firstRender is false)
         {
@@ -2043,8 +2095,14 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
 
+    // The component never reads its value off a string, so a string handed to it is turned down as one that does not
+    // parse - with the message saying what to bind to - rather than with an exception: a component never throws.
     protected override bool TryParseValueFromString(string? value, [MaybeNullWhen(false)] out TValue result, [NotNullWhen(false)] out string? parsingErrorMessage)
-        => throw new NotSupportedException($"This component does not parse string inputs. Bind to the '{nameof(CurrentValue)}' property, not '{nameof(CurrentValueAsString)}'.");
+    {
+        result = default;
+        parsingErrorMessage = $"This component does not parse string inputs. Bind to the '{nameof(CurrentValue)}' property, not '{nameof(CurrentValueAsString)}'.";
+        return false;
+    }
 
     protected override void CreateFieldIdentifier()
     {
@@ -2354,7 +2412,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         if (Disabled) return;
         if (IsOpen is false) return;
 
-        _rateLimiter.Reset();
+        _rateLimiter?.Reset();
         _typeahead.Reset();
 
         if (await AssignIsOpenInternal(false) is false) return;
@@ -2576,6 +2634,10 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         }
         else if (IsPrintableKey(e))
         {
+            // The key joins the search string before the opening is waited for, and one typed while the opening is on its
+            // way waits for it as well: it would otherwise come ahead of the key that opened the list.
+            var search = HasSearchBox ? default : _typeahead.Type(e.Key!);
+
             await OpenCallout();
 
             // A dropdown that filters through a search box has no type-ahead: HandleOnCalloutKeyDown leaves
@@ -2588,7 +2650,8 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
             }
             else
             {
-                await FocusItemByTypeahead(e.Key!);
+                await _openCalloutTask;
+                await FocusItemByTypeahead(search);
             }
         }
     }
@@ -2684,7 +2747,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
                 // the focus away from the field the character is about to be typed into.
                 else if (Combo is false && HasSearchBox is false && IsPrintableKey(e))
                 {
-                    await FocusItemByTypeahead(e.Key!);
+                    await FocusItemByTypeahead(_typeahead.Type(e.Key!));
                 }
                 break;
         }
@@ -2700,17 +2763,23 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     // typed in quick succession are one search string, the same character typed again cycles through the options
     // starting with it, and a real string is searched from the focused option, so typing further into it stays there.
     // The string is built here and matched by the script against the rendered options, in the current culture.
-    private ValueTask FocusItemByTypeahead(string key)
+    private async ValueTask FocusItemByTypeahead((string Text, bool FromNext) search)
     {
-        var search = _typeahead.Type(key);
+        await DrawAllItems();
 
-        return _js.BitDropdownsFocusItem(_calloutId, BitDropdownFocusMode.Char, search.Text, Virtualize, -1, ItemSize, NoWrapNavigation,
+        await _js.BitDropdownsFocusItem(_calloutId, BitDropdownFocusMode.Char, search.Text, Virtualize, -1, ItemSize, NoWrapNavigation,
                                          fromCurrent: search.FromNext is false, culture: CultureInfo.CurrentCulture.Name);
     }
 
-    private ValueTask FocusItem(BitDropdownFocusMode mode, string? character = null)
+    private async ValueTask FocusItem(BitDropdownFocusMode mode, string? character = null)
     {
-        return _js.BitDropdownsFocusItem(_calloutId, mode, character, Virtualize, GetSelectedItemIndex(mode), ItemSize, NoWrapNavigation);
+        // The first items and the selected one are drawn with the opening; any other may be one of those still to come.
+        if (mode is not (BitDropdownFocusMode.Selected or BitDropdownFocusMode.First))
+        {
+            await DrawAllItems();
+        }
+
+        await _js.BitDropdownsFocusItem(_calloutId, mode, character, Virtualize, GetSelectedItemIndex(mode), ItemSize, NoWrapNavigation);
     }
 
     // Where the selected item sits in the rendered list, which virtualization needs in order to reach it:
@@ -2863,7 +2932,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         if (Immediate is false) return;
 
-        await _rateLimiter.Run(e, DebounceTime, ThrottleTime, async args =>
+        await (_rateLimiter ??= new()).Run(e, DebounceTime, ThrottleTime, async args =>
             await InvokeAsync(async () => await SearchItems(args)));
     }
 
@@ -2900,7 +2969,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         // input, and the input is exactly what this has to leave empty.
         if (_searchText.HasNoValue() && _searchInputText.HasNoValue()) return;
 
-        _rateLimiter.Reset();
+        _rateLimiter?.Reset();
 
         var hadSearchText = _searchText.HasValue();
 
@@ -3004,7 +3073,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         // input is exactly what this has to leave empty.
         if (_searchText.HasNoValue() && _comboInputText.HasNoValue()) return;
 
-        _rateLimiter.Reset();
+        _rateLimiter?.Reset();
 
         _searchText = null;
         _comboInputText = null;
@@ -3074,44 +3143,11 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
             if (_foldedSearchTextKey != search)
             {
                 _foldedSearchTextKey = search;
-                _foldedSearchText = RemoveDiacritics(search);
+                _foldedSearchText = BitDiacritics.Remove(search);
             }
 
             return _foldedSearchText;
         }
-    }
-
-    // A copy of the text with the diacritic of each character removed. It is folded one character at a
-    // time on purpose: the result then has exactly as many characters as the original, so an index found
-    // in it still points at the same place in the text the search highlight has to cut.
-    private static string RemoveDiacritics(string text)
-    {
-        var builder = new StringBuilder(text.Length);
-
-        foreach (var c in text)
-        {
-            // ASCII has no diacritics to fold, and a lone surrogate half (one of the two chars an emoji
-            // is made of) is not a valid string of its own, so normalizing it would throw.
-            if (char.IsAscii(c) || char.IsSurrogate(c))
-            {
-                builder.Append(c);
-                continue;
-            }
-
-            var baseChar = c;
-
-            foreach (var decomposed in c.ToString().Normalize(NormalizationForm.FormD))
-            {
-                if (CharUnicodeInfo.GetUnicodeCategory(decomposed) == UnicodeCategory.NonSpacingMark) continue;
-
-                baseChar = decomposed;
-                break;
-            }
-
-            builder.Append(baseChar);
-        }
-
-        return builder.ToString();
     }
 
     internal bool IsItemTextMatch(string? text)
@@ -3123,7 +3159,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         if (SearchIgnoreDiacritics)
         {
-            text = RemoveDiacritics(text);
+            text = BitDiacritics.Remove(text);
         }
 
         return SearchMode switch
@@ -3149,7 +3185,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         // the matched part of the original one - which is the text the highlight actually cuts.
         if (SearchIgnoreDiacritics)
         {
-            text = RemoveDiacritics(text);
+            text = BitDiacritics.Remove(text);
         }
 
         return SearchMode switch
@@ -3373,8 +3409,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     {
         get
         {
-            var ids = string.Join(' ', new[]
-            {
+            return JoinTokenLists(
                 // A label stands in for the template on focus as well, which may well be a bare icon with
                 // no text to describe the field with at all. The forced state's label gives way to a message of
                 // the EditContext on screen, which is the text the reader can see.
@@ -3382,10 +3417,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
                     : HasErrorLine ? _errorId
                     : null,
                 HasDescription ? _descriptionId : null,
-                AriaDescription.HasValue() ? _ariaDescriptionId : null
-            }.Where(id => id.HasValue()));
-
-            return ids.HasValue() ? ids : null;
+                AriaDescription.HasValue() ? _ariaDescriptionId : null);
         }
     }
 
@@ -3675,6 +3707,97 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }
 
+    // Whether the callout holds items that are left out of it while it is closed: neither options, nor a virtualized list,
+    // nor what is shown in the place of the items.
+    private bool LeavesItemsOut => (Options ?? ChildContent) is null && Virtualize is false && Loading is false && HasNoVisibleItems() is false;
+
+    // The items an opening draws before the callout is shown, more than any callout shows at once. On Blazor Server the
+    // items travel with the opening, and a long list held the callout back until the last of them was in the page.
+    private const int FIRST_DRAWN_ITEMS = 100;
+
+    // Whether the items go into the markup of this render (BitPopupContent), and how many of them: an opening the script is
+    // about to show starts with the first ones, and ToggleCallout has the rest drawn after it. All of them are drawn at
+    // once where no toggle follows (a first render, which may be a prerendered one; a disabled dropdown), and where they
+    // decide what is shown: the width of a callout as wide as its items, the item a text typed into the ComboBox takes.
+    private bool DrawsItems()
+    {
+        if (IsOpen is false)
+        {
+            _isCalloutShown = false;
+        }
+
+        var wasDrawn = _calloutContent.Drawn;
+
+        if (_calloutContent.Draw(IsOpen) is false) return false;
+
+        if (wasDrawn is false)
+        {
+            _drawsFirstItemsOnly = IsRendered && _isCalloutShown is false && Disabled is false && PreserveCalloutWidth is false &&
+                                   (Combo is false || _comboInputText.HasNoValue());
+        }
+
+        return true;
+    }
+
+    // All the items, or the first of them up to the selected one, which an opening scrolls to and focuses.
+    private IEnumerable<TItem> GetItemsToDraw()
+    {
+        var items = GetDisplayItems();
+
+        if (_drawsFirstItemsOnly is false) return items;
+
+        var count = 0;
+        var visibleCount = 0;
+        var hasSelected = HideSelectedItems || _selectedItems.Count == 0;
+
+        foreach (var item in items)
+        {
+            if (visibleCount >= FIRST_DRAWN_ITEMS && hasSelected) return items.Take(count);
+
+            count++;
+
+            var itemType = GetItemType(item);
+
+            if (itemType != BitDropdownItemType.Divider && GetIsHidden(item) is false)
+            {
+                visibleCount++;
+            }
+
+            hasSelected = hasSelected || (itemType == BitDropdownItemType.Normal && GetIsSelected(item));
+        }
+
+        _drawsFirstItemsOnly = false;
+
+        return items;
+    }
+
+    // Draws the items an opening left for later, and completes once they are in the page. Every caller waits for the one
+    // render, so the keys typed in the meantime are answered in the order they came.
+    private Task DrawAllItems()
+    {
+        if (_drawsFirstItemsOnly && IsDisposed is false)
+        {
+            _drawsFirstItemsOnly = false;
+            _drawAllItemsTask = _calloutContent.RenderAsync(StateHasChanged, again: true);
+        }
+
+        return _drawAllItemsTask;
+    }
+
+    private async Task DrawRemainingItems()
+    {
+        try
+        {
+            await _js.BitDropdownsAfterPaint();
+        }
+        catch { } // the wait only orders the work, so the items are drawn whatever became of it
+
+        // Closed in the meantime: the next opening draws them, as its content is added anew or still lacks them.
+        if (IsOpen is false) return;
+
+        await DrawAllItems();
+    }
+
     private async Task ToggleCallout()
     {
         if (Disabled || IsDisposed) return;
@@ -3682,6 +3805,14 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         // Every open and close of the callout goes through here, which is where the note the focus
         // handler left for the click it may be paired with stops being about the current state.
         _openedOnFocus = false;
+
+        // The script sizes and places the callout around its items, so an opening waits for the render that adds them.
+        if (IsOpen && LeavesItemsOut)
+        {
+            await _calloutContent.RenderAsync(StateHasChanged);
+
+            if (IsDisposed) return;
+        }
 
         _calloutChrome = GetCalloutChrome();
 
@@ -3705,6 +3836,14 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
             maxWindowWidth: 0,
             maxHeight: MaxHeight is > 0 ? MaxHeight.Value : 0,
             rootId: _Id);
+
+        _isCalloutShown = IsOpen;
+
+        if (IsOpen && _drawsFirstItemsOnly)
+        {
+            // Not waited for: the focus work that follows an opening needs none of these items.
+            _ = DrawRemainingItems();
+        }
     }
 
     private async ValueTask<ItemsProviderResult<TItem>> InternalItemsProvider(ItemsProviderRequest request)
@@ -3887,7 +4026,7 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
         {
             await OpenCallout();
 
-            await _rateLimiter.Run(e, DebounceTime, ThrottleTime, async args =>
+            await (_rateLimiter ??= new()).Run(e, DebounceTime, ThrottleTime, async args =>
                 await InvokeAsync(async () => await SearchComboItems(args)));
 
             return;
@@ -3969,7 +4108,9 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         if (await AssignIsOpenInternal(true) is false) return;
 
-        await ToggleCallout();
+        _openCalloutTask = ToggleCallout();
+
+        await _openCalloutTask;
     }
 
     private async Task RemoveLastSelectedItem()
@@ -4429,9 +4570,11 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
 
         OnValueChanged -= HandleOnValueChanged;
 
-        _rateLimiter.Reset();
+        _rateLimiter?.Reset();
 
         await base.DisposeAsync(disposing);
+
+        _calloutContent.Release();
 
         try
         {
@@ -4450,4 +4593,65 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     // Dropdowns.ts finds the root by its id, and so does the callout (rootId).
     internal override bool _NeedsRootId => true;
+
+
+
+    // The version of what the items of the Items API draw, read by each of them (_BitDropdownItem.ShouldRender), which
+    // renders again only when it moved: a render of the dropdown that changes nothing they draw - a parent re-rendering
+    // for a reason of its own, a keystroke in the field - leaves every item as it is, where each of them used to render
+    // with it. Called as the dropdown renders, ahead of the items. It moves when anything an item reads changes: the
+    // caches' inputs, the selection, the search, the commit target, the value, the parameters an item draws with - the
+    // class and style parts by value, since they can be changed in place - and after any parameter pass while the
+    // items are drawn by a template, which may read anything of the page and is a delegate that equals the one before
+    // whenever its method and target do, whatever it reads.
+    private void UpdateItemsRenderVersion()
+    {
+        var passed = _parametersPassed;
+        _parametersPassed = false;
+
+        var hasTemplates = ItemTemplate is not null || HeaderTemplate is not null;
+
+        var inputs = new ItemsRenderInputs(_itemsInputs, _optionsVersion, _selectionVersion, SearchText, GetCommitTarget(), CurrentValue,
+                                           Values, CountOf(Values), MultiSelect, HighlightSearch, MaxSelectedItems, Disabled, ReadOnly,
+                                           hasTemplates, ItemParts.From(Classes), ItemParts.From(Styles));
+
+        if (inputs == _itemsRenderInputs && (passed is false || hasTemplates is false)) return;
+
+        _itemsRenderInputs = inputs;
+        _itemsRenderVersion++;
+    }
+
+    internal int ItemsRenderVersion => _itemsRenderVersion;
+
+    // The number of values without enumerating them, or -1 for a sequence that is not a collection.
+    private static int CountOf(IEnumerable<TValue?>? values) => values switch
+    {
+        null => -1,
+        IReadOnlyCollection<TValue?> collection => collection.Count,
+        ICollection<TValue?> collection => collection.Count,
+        _ => -1
+    };
+
+    // The parameters the item caches are computed from (OnParametersSet). The references are compared as references:
+    // a new collection, function or selector object is a change, the same one is not.
+    private readonly record struct ItemsInputs(object? Items, int ItemsCount, object? ItemsProvider, object? SearchFunction, object? NameSelectors,
+                                               bool HideSelectedItems, object? ValueComparer, bool SearchIgnoreDiacritics,
+                                               BitDropdownSearchMode SearchMode, int MinSearchLength, bool Combo, bool Dynamic);
+
+    // Everything the items draw from (UpdateItemsRenderVersion). Of the templates it is whether there is one, so that the last
+    // one taken away is not left drawn.
+    private readonly record struct ItemsRenderInputs(ItemsInputs Items, int OptionsVersion, int SelectionVersion, string? SearchText,
+                                                     TItem? CommitTarget, TValue? Value, object? Values, int ValuesCount, bool MultiSelect,
+                                                     bool HighlightSearch, int? MaxSelectedItems, bool Disabled, bool ReadOnly,
+                                                     bool HasTemplates, ItemParts Classes, ItemParts Styles);
+
+    // The class or style parts an item renders with, by value.
+    private readonly record struct ItemParts(string? ItemWrapper, string? ItemButton, string? ItemCheckBox, string? ItemCheckIcon, string? ItemDivider,
+                                             string? ItemHeader, string? ItemHighlight, string? ItemIcon, string? ItemText)
+    {
+        public static ItemParts From(BitDropdownClassStyles? parts) => parts is null
+            ? default
+            : new(parts.ItemWrapper, parts.ItemButton, parts.ItemCheckBox, parts.ItemCheckIcon, parts.ItemDivider,
+                  parts.ItemHeader, parts.ItemHighlight, parts.ItemIcon, parts.ItemText);
+    }
 }

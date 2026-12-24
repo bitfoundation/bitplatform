@@ -11,7 +11,7 @@
 </tr>
 
 @code {
-    [Parameter, EditorRequired] public Order Order { get; set; } = default!;
+    [Parameter] public Order Order { get; set; } = default!;
 
     private OrderDetails? _details;
 

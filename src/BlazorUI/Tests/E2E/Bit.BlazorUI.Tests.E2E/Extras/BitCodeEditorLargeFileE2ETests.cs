@@ -5,7 +5,8 @@
 /// and a screen around them drawn, at their place in the text, wherever the scroll goes; the measured targets - a
 /// keystroke in a 10,000-line C# file repainting within a frame (16 ms), the first screen of a 1 MB file highlighted
 /// within 100 ms, and scrolling a 100,000-line file with no task over 50 ms; F8-like jumps far down the text drawing
-/// their line; and the lines tokenized in slices after a jump.
+/// their line; the lines tokenized in slices after a jump; and 500 wrapped lines, each number as tall as its line through
+/// a resize and a line growing as it is typed, measured within a frame.
 /// </summary>
 /// <remarks>
 /// The times are the script's own work, measured in the page around the events or the call that do it, so neither the
@@ -152,4 +153,78 @@ public class BitCodeEditorLargeFileE2ETests : E2ETestBase
         await Expect(Page.Locator("#cde-big .bit-cde-scm")).ToHaveTextAsync(["Method987", "("]);
         await Expect(Page.Locator("#cde-big .bit-cde-scm").First).ToBeInViewportAsync();
     }
+
+    [TestMethod]
+    public async Task FiveHundredWrappedLines_ResizedNarrowAndBack_KeepEachNumberAsTallAsItsLine_WithinAFrame()
+    {
+        await OpenAsync(Route);
+        await Expect(Numbers("cde-wrapped").Last).ToHaveTextAsync("501");
+
+        // The editor's measure of every line after each resize, timed around the call its resize observer makes; the
+        // browser's own layout of the rewrapped text before it is left out. Reading each line's height between writes of
+        // the gutter's laid the page out again per line (76 ms a resize, against 3.5 ms).
+        var times = await Page.Locator("#cde-wrapped").EvaluateAsync<double[]>(@"async root => {
+            const editor = window.BitBlazorUI.CodeEditor;
+            const measure = editor.measure;
+            const times = [];
+            editor.measure = function (...args) {
+                const start = performance.now();
+                const result = measure.apply(this, args);
+                times.push(performance.now() - start);
+                return result;
+            };
+            try {
+                for (let k = 0; k < 10; k++) {
+                    root.style.width = (k % 2 ? 24 : 9) + 'rem';
+                    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+                }
+            } finally {
+                editor.measure = measure;
+            }
+            return times;
+        }");
+        Assert.AreEqual(10, times.Length, string.Join(", ", times));
+        var sorted = times.OrderBy(t => t).ToArray();
+        var median = sorted[sorted.Length / 2];
+        Assert.IsTrue(median < 16, $"A resize took {median:0.0} ms (median of {string.Join(", ", sorted.Select(t => t.ToString("0.0")))}).");
+
+        // Back at 24rem, and once more at 9rem: every number as tall as its line, the wrapped ones too.
+        Assert.AreEqual("", await WrappedMismatchAsync());
+        await Page.Locator("#cde-wrapped").EvaluateAsync("root => root.style.width = '9rem'");
+        await Page.WaitForFunctionAsync($"() => ({WrappedMismatch})(document.getElementById('cde-wrapped')) === ''");
+        Assert.AreEqual("", await WrappedMismatchAsync());
+    }
+
+    [TestMethod]
+    public async Task AWrappedLineGrowingAsItIsTyped_TakesItsNumberWithIt()
+    {
+        await OpenAsync(Route);
+        await Expect(Numbers("cde-wrapped").Last).ToHaveTextAsync("501");
+
+        // The end of line 254, "        var total = k;" in method 25, which fits on one row until it is typed past the edge.
+        var before = await Input("cde-wrapped").EvaluateAsync<double>(@"t => {
+            const at = t.value.indexOf('var total = k;', t.value.indexOf('Method25(')) + 'var total = k'.length;
+            t.focus();
+            t.setSelectionRange(at, at);
+            document.dispatchEvent(new Event('selectionchange'));
+            return t.closest('.bit-cde').querySelectorAll('.bit-cde-lno')[253].offsetHeight;
+        }");
+        await Page.Keyboard.TypeAsync(" + 1 + 2 + 3 + 4 + 5 + 6 + 7 + 8 + 9 + 10 + 11 + 12 + 13 + 14");
+
+        await Expect(Numbers("cde-wrapped").Nth(253)).ToHaveTextAsync("254");
+        await Page.WaitForFunctionAsync("before => document.querySelectorAll('#cde-wrapped .bit-cde-lno')[253].offsetHeight > before", before);
+        Assert.AreEqual("", await WrappedMismatchAsync());
+    }
+
+    // The lines of the wrapped editor whose number is not as tall as the line, as "line: number px / line px".
+    private Task<string> WrappedMismatchAsync() => Page.Locator("#cde-wrapped").EvaluateAsync<string>(WrappedMismatch);
+
+    private const string WrappedMismatch = @"root => {
+        const lines = root.querySelectorAll('.bit-cde-ln');
+        const numbers = root.querySelectorAll('.bit-cde-lno');
+        if (lines.length !== numbers.length) return `${numbers.length} numbers for ${lines.length} lines`;
+        const wrong = [];
+        lines.forEach((line, k) => { if (line.offsetHeight !== numbers[k].offsetHeight) wrong.push(`${k + 1}: ${numbers[k].offsetHeight} / ${line.offsetHeight}`); });
+        return wrong.join(', ');
+    }";
 }

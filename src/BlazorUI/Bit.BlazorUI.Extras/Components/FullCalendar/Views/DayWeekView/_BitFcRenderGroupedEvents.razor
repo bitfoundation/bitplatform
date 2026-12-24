@@ -1,5 +1,11 @@
 ﻿@namespace Bit.BlazorUI
 
+@* Without the calendar's state there is no hour grid to place the events on (the calendar always cascades it). *@
+@if (State is null)
+{
+    return;
+}
+
 @{
     var inv = System.Globalization.CultureInfo.InvariantCulture;
     var isStack = State.EventLayout == BitFullCalendarEventLayout.Stack;

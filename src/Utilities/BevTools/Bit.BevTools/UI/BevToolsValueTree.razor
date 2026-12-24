@@ -1,26 +1,16 @@
 ﻿@namespace Bit.BevTools
 
-<div class="bev-vt">
-    @Render((Node, 0))
-</div>
+@if (Inspector is { } inspector)
+{
+    <div class="bev-vt">
+        @Render((inspector.Describe(Name, Root, "", Member), 0))
+    </div>
+}
 
 @code {
-    [Parameter, EditorRequired] public object? Root { get; set; }
-
-    [Parameter] public string Name { get; set; } = "value";
-
-    [Parameter, EditorRequired] public BevToolsObjectInspector Inspector { get; set; } = default!;
-
-    /// <summary>When set, the root node itself is hidden and only its children are shown.</summary>
-    [Parameter] public bool ChildrenOnly { get; set; }
-
-    [Parameter] public System.Reflection.MemberInfo? Member { get; set; }
-
     private readonly HashSet<string> _expanded = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IReadOnlyList<BevToolsInspectedNode>> _children = new(StringComparer.Ordinal);
     private object? _lastRoot;
-
-    private BevToolsInspectedNode Node => Inspector.Describe(Name, Root, "", Member);
 
     protected override void OnParametersSet()
     {
@@ -77,6 +67,11 @@
 
     private IReadOnlyList<BevToolsInspectedNode> ChildrenOf(string path)
     {
+        if (Inspector is null)
+        {
+            return [];
+        }
+
         if (!_children.TryGetValue(path, out var children))
         {
             children = Inspector.Children(Root, path);

@@ -21,7 +21,7 @@
 
 @code {
     /// <summary>SVG path data for the edge.</summary>
-    [Parameter, EditorRequired] public string Path { get; set; } = string.Empty;
+    [Parameter] public string Path { get; set; } = string.Empty;
 
     [Parameter] public string Stroke { get; set; } = "var(--bit-blow-edge-stroke)";
     [Parameter] public double StrokeWidth { get; set; } = 1.5;

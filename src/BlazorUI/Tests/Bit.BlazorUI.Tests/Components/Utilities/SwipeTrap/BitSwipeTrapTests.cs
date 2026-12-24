@@ -350,6 +350,21 @@ public class BitSwipeTrapTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitSwipeTrapShouldNotThrowWhenItsScriptFailsToSetUp()
+    {
+        Context.JSInterop.SetupVoid("BitBlazorUI.SwipeTrap.setup", _ => true).SetException(new JSException("The element is gone."));
+        Context.JSInterop.SetupVoid("BitBlazorUI.SwipeTrap.dispose");
+
+        // The failure is tried again on the next render rather than thrown out of this one.
+        var component = RenderComponent<BitSwipeTrap>();
+
+        component.Render();
+
+        var setups = Context.JSInterop.Invocations.Where(i => i.Identifier == "BitBlazorUI.SwipeTrap.setup").ToList();
+        Assert.AreEqual(2, setups.Count);
+    }
+
+    [TestMethod]
     public void BitSwipeTrapShouldReSetupJsAfterAFailedSetup()
     {
         Context.JSInterop.SetupVoid("BitBlazorUI.SwipeTrap.setup", _ => true).SetException(new JSDisconnectedException("Disconnected"));
@@ -577,7 +592,7 @@ public class BitSwipeTrapTests : BunitTestContext
 
         var invocation = Context.JSInterop.VerifyInvoke("BitBlazorUI.SwipeTrap.setup");
 
-        Assert.AreEqual(11, invocation.Arguments.Count);
+        Assert.AreEqual(12, invocation.Arguments.Count);
         Assert.AreEqual(component.Instance.UniqueId.ToString(), invocation.Arguments[0]);
         Assert.IsInstanceOfType<DotNetObjectReference<BitSwipeTrap>>(invocation.Arguments[10]);
     }

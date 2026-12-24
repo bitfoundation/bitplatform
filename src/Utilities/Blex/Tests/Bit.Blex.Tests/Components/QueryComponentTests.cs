@@ -119,6 +119,39 @@ public class QueryComponentTests : BunitContext
     }
 
     [TestMethod]
+    public void The_view_renders_nothing_without_a_key_or_a_fetch()
+    {
+        var server = new FakeServer<string>();
+
+        var noKey = Render<BlexQueryView<string>>(p => p
+            .Add(x => x.Fetch, server.Fetch())
+            .Add(x => x.LoadingContent, "loading"));
+        var noFetch = Render<BlexQueryView<string>>(p => p
+            .Add(x => x.Key, new BlexQueryKey("todos", 1))
+            .Add(x => x.LoadingContent, "loading"));
+
+        noKey.MarkupMatches(string.Empty);
+        noFetch.MarkupMatches(string.Empty);
+        Assert.AreEqual(0, server.Calls);
+        Assert.IsNull(noKey.Instance.Query);
+    }
+
+    [TestMethod]
+    public void The_view_lets_go_of_its_query_when_the_key_goes_away()
+    {
+        var server = new FakeServer<string>();
+        var cut = RenderView(server, 1);
+        server.Respond(0, "milk");
+        cut.WaitForAssertion(() => cut.MarkupMatches("<b>milk</b>"));
+
+        cut.Render(p => p.Add(x => x.Key, null));
+
+        cut.MarkupMatches(string.Empty);
+        Assert.IsNull(cut.Instance.Query);
+        Assert.AreEqual(0, Queries.GetQueries().Count(q => q.ObserverCount > 0), "the view let go of the query");
+    }
+
+    [TestMethod]
     public void The_view_shows_the_error_when_there_is_no_data()
     {
         var server = new FakeServer<string>();

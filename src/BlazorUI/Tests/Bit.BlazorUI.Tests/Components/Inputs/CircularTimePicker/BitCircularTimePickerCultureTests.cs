@@ -23,6 +23,7 @@ public class BitCircularTimePickerCultureTests : BunitTestContext
 
         var component = RenderComponent<BitCircularTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Culture, culture);
             parameters.Add(p => p.TimeFormat, BitTimeFormat.TwelveHours);
             parameters.Add(p => p.Value, new TimeSpan(17, 30, 0));
@@ -123,6 +124,7 @@ public class BitCircularTimePickerCultureTests : BunitTestContext
 
         var component = RenderComponent<BitCircularTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Culture, culture);
             parameters.Add(p => p.Value, new TimeSpan(13, 45, 0));
         });
@@ -143,6 +145,7 @@ public class BitCircularTimePickerCultureTests : BunitTestContext
 
         var component = RenderComponent<BitCircularTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Culture, culture);
             parameters.Add(p => p.TimeFormat, BitTimeFormat.TwelveHours);
             parameters.Add(p => p.Value, new TimeSpan(13, 45, 0));
@@ -189,6 +192,7 @@ public class BitCircularTimePickerCultureTests : BunitTestContext
         // of the invariant culture rather than the native digits a culture may format its numbers with.
         var component = RenderComponent<BitCircularTimePicker>(parameters =>
         {
+            parameters.Add(p => p.IsOpen, true);
             parameters.Add(p => p.Culture, CultureInfo.GetCultureInfo(name));
             parameters.Add(p => p.Value, new TimeSpan(9, 30, 0));
         });

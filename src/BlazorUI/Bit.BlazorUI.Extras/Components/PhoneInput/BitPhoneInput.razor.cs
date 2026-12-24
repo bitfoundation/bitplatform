@@ -52,6 +52,9 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
     // code is searched for as well here, and the countries sharing one are ordered the way the same code typed into
     // the number input resolves.
     private readonly BitCountryList _list;
+
+    // How many times the page gave the field its parameters, any of which the rows of the list may show.
+    private int _parametersVersion;
     private string _LabelId => field ??= $"BitPhoneInput-{UniqueId}-label";
     private string _ErrorId => field ??= $"BitPhoneInput-{UniqueId}-error";
     private string _InputId => field ??= $"BitPhoneInput-{UniqueId}-input";
@@ -1054,6 +1057,8 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
         // default it is most likely to hand every phone input under it.
         CascadingParameters?.UpdateParameters(this);
 
+        _parametersVersion++;
+
 
         if (CountryHasBeenSet is false && DefaultCountry is not null)
         {
@@ -1070,6 +1075,8 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
         // The cascade is read first, so that the country list, the pattern and the classes below are computed from
         // the parameters the field ends up with rather than from the ones it was written with.
         CascadingParameters?.UpdateParameters(this);
+
+        _parametersVersion++;
 
         // The list is read on every render while the callout is open, so it is only built again when its
         // source actually changes; without that the default country set (BitCountries.All) would be copied
@@ -1379,7 +1386,7 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
     // over: it says the shape the country expects before a single digit has been typed.
     private string? InputPlaceholder => Placeholder ?? (AutoPlaceholder ? CurrentMask : null);
 
-    private string? InputModeValue => InputMode?.ToString().ToLower();
+    private string? InputModeValue => InputMode.ToHtmlValue();
 
     // What is written under the field is what describes it, so both lines are pointed at rather than
     // one of them. A value the consumer put on the input itself is kept: a field with a description of
@@ -1394,15 +1401,11 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
 
             if (HasErrorLine is false && HasDescription is false && describesCountry is false) return GetSplattedInputAttribute("aria-describedby");
 
-            var ids = string.Join(' ', new[]
-            {
+            return JoinTokenLists(
                 GetSplattedInputAttribute("aria-describedby"),
                 describesCountry ? _DropdownId : null,
                 HasErrorLine ? _ErrorId : null,
-                HasDescription ? _DescriptionId : null
-            }.Where(id => id.HasValue()));
-
-            return ids.HasValue() ? ids : null;
+                HasDescription ? _DescriptionId : null);
         }
     }
 
@@ -1415,6 +1418,30 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
     // every country it offers - around 240 of them, each with a flag image - so a page holding
     // several of them would otherwise pay for a list nobody has asked to see yet.
     private bool RenderList => _hasOpened && NoDropdown is false;
+
+    // The list is drawn again only when something it shows changed - what a search leaves, the active and the selected
+    // row, or anything the page set - and of its rows only those that did: the whole list is a few hundred of them, and
+    // the field renders with every key pressed in it.
+    private RenderFragment ListContent()
+        => BitItemGate.Render(new ListState(_list.View, _list.ActiveIndex, Country, _parametersVersion), ListFragment);
+
+    private RenderFragment RowsFragment(ListState list) => builder =>
+    {
+        RenderFragment<RowState> content = RowFragment;
+
+        for (var i = 0; i < list.View.Count; i++)
+        {
+            var item = list.View[i];
+
+            BitItemGate.Open(builder, item.Iso2, new RowState(item, i, IsSelected(item), i == list.ActiveIndex, _list.IsLastPreferred(i), list.Version), content);
+        }
+    };
+
+    private readonly record struct ListState(List<BitCountry> View, int ActiveIndex, BitCountry? Selected, int Version);
+
+    private readonly record struct RowState(BitCountry Item, int Index, bool Selected, bool Active, bool LastPreferred, int Version);
+
+    private bool IsSelected(BitCountry country) => country.Iso2 == Country?.Iso2;
 
     // A dialing code is searched for the way it is written down: "+44", "0044" and "44" all mean the same code, so
     // the term is reduced to its digits, less the "00" international prefix, before it is matched against one.
@@ -2109,29 +2136,44 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
         await OnFocusOut.InvokeAsync(e);
     }
 
+    // What the page asked to hear of, and nothing the field draws: neither half of the handler renders it.
     private async Task HandleOnInputFocus(FocusEventArgs e)
     {
+        SkipEventRender();
+
         if (Disabled) return;
 
         await OnFocus.InvokeAsync(e);
+
+        SkipEventRender();
     }
 
     private async Task HandleOnInputBlur(FocusEventArgs e)
     {
+        SkipEventRender();
+
         if (Disabled) return;
 
         await OnBlur.InvokeAsync(e);
+
+        SkipEventRender();
     }
 
     private async Task HandleOnInputClick(MouseEventArgs e)
     {
+        SkipEventRender();
+
         if (Disabled || ReadOnly) return;
 
         await OnClick.InvokeAsync(e);
+
+        SkipEventRender();
     }
 
     private async Task HandleOnInputKeyDown(KeyboardEventArgs e)
     {
+        SkipEventRender();
+
         if (Disabled || ReadOnly) return;
 
         await OnKeyDown.InvokeAsync(e);
@@ -2144,6 +2186,8 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
         {
             await OnEscape.InvokeAsync(e);
         }
+
+        SkipEventRender();
     }
 
 

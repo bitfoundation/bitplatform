@@ -64,6 +64,8 @@ public partial class BitSwiper : BitComponentBase
     private readonly List<BitSwiperItem> _allItems = [];
 
     // What the items read off Classes and Styles for their own class and style strings, when they last built them.
+    // The parameter passes so far: the slides are rendered again with one, not with a render of the component alone.
+    private int _parametersVersion;
     private (string?, string?, string?, string?) _lastItemClassStyles;
     private ElementReference _swiperContainer = default!;
     private DotNetObjectReference<BitSwiper> _dotnetObj = default!;
@@ -971,6 +973,8 @@ public partial class BitSwiper : BitComponentBase
 
     protected override void OnParametersSet()
     {
+        _parametersVersion++;
+
         CascadingParameters?.UpdateParameters(this);
 
         // The items are rendered under a fixed cascade, so a render of the swiper does not render them again,
@@ -1268,13 +1272,16 @@ public partial class BitSwiper : BitComponentBase
 
     private async Task HandleKeyDown(KeyboardEventArgs e)
     {
-        if (NoKeyboard) return;
-        if (Disabled) return;
-        if (_keysOwnedByContent) return;
-
         // A swiper that swallowed a modified arrow key would take the browser shortcuts of the page with
-        // it, so only the plain keys are acted on.
-        if (e.CtrlKey || e.AltKey || e.MetaKey || e.ShiftKey) return;
+        // it, so only the plain keys are acted on. The rest, every key typed in an input on a slide included,
+        // changes nothing here.
+        if (NoKeyboard || Disabled || _keysOwnedByContent
+            || e.CtrlKey || e.AltKey || e.MetaKey || e.ShiftKey
+            || e.Key is not ("ArrowRight" or "ArrowLeft" or "ArrowDown" or "ArrowUp" or "PageDown" or "PageUp" or "Home" or "End"))
+        {
+            SkipEventRender();
+            return;
+        }
 
         // The arrow keys move the view the way they point, which is what they do in every scrolling
         // region: the right arrow reveals what sits on the right, and in a right-to-left swiper that is
@@ -1316,8 +1323,13 @@ public partial class BitSwiper : BitComponentBase
         }
     }
 
+    // The four handlers below only feed the AutoPlay, so they are bound with it, and UpdateAutoPlayTimer renders the one
+    // thing they can change on screen, the playback state. A leave stays bound while its enter is still recorded: the
+    // AutoPlay turned off in between would otherwise come back to a pointer or a focus that has long gone.
     private void HandleMouseEnter()
     {
+        SkipEventRender();
+
         if (PauseOnHover is false) return;
 
         _hovered = true;
@@ -1327,6 +1339,8 @@ public partial class BitSwiper : BitComponentBase
 
     private void HandleMouseLeave()
     {
+        SkipEventRender();
+
         if (_hovered is false) return;
 
         _hovered = false;
@@ -1337,6 +1351,8 @@ public partial class BitSwiper : BitComponentBase
 
     private void HandleFocusIn()
     {
+        SkipEventRender();
+
         if (PauseOnFocus is false) return;
 
         _focused = true;
@@ -1346,6 +1362,8 @@ public partial class BitSwiper : BitComponentBase
 
     private void HandleFocusOut()
     {
+        SkipEventRender();
+
         if (_focused is false) return;
 
         _focused = false;

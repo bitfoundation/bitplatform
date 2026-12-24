@@ -25,11 +25,14 @@ public partial class BitTextField : BitTextInputBase<string?>
     private bool _selectOnFocusSetupIsMultiline;
     private bool _chromeFocusSetup;
     private bool _maskedChangeSetup;
+    private MaskedText? _maskedText;
     private int? _oldRows;
     private int? _oldMaxRows;
     private BitSize? _oldSize;
     private string? _oldValue;
     private string? _oldGhostText;
+    // The text the element last reported, which the browser side fitted the height to as it was typed.
+    private string? _reportedText;
     private string? _oldValueForCount;
     private Func<string?, int>? _oldCountStrategy;
     private DotNetObjectReference<BitTextField>? _dotnetObj;
@@ -969,8 +972,13 @@ public partial class BitTextField : BitTextInputBase<string?>
 
         // The height the content needs follows more than the text itself: the row floor, the row ceiling and
         // the size of the field all move it, and none of them raises an input event the browser side listens
-        // for, so each of them is measured again from here.
-        if (firstRender is false && isMultiline && AutoHeight && (_oldValue != Value || AutoHeightInputsChanged))
+        // for, so each of them is measured again from here. Typed text the browser side has fitted already.
+        var isValueChanged = _oldValue != Value;
+        var isValueTyped = isValueChanged && string.Equals(Value, _reportedText, StringComparison.Ordinal);
+
+        if (isValueChanged) _reportedText = null;
+
+        if (firstRender is false && isMultiline && AutoHeight && ((isValueChanged && isValueTyped is false) || AutoHeightInputsChanged))
         {
             RememberAutoHeightInputs();
             await _js.BitTextFieldAdjustHeight(UniqueId, InputElement, MaxRows);
@@ -1033,9 +1041,8 @@ public partial class BitTextField : BitTextInputBase<string?>
             _oldGhostText = null;
         }
 
-        // A suggestion that is being shown is pushed again on every render: the browser side drops it on
-        // every keystroke, and a field that only commits its value on blur changes neither the GhostText nor
-        // the Value while it is typed into, so nothing else would ever put it back.
+        // A suggestion that is being shown is pushed again on every render, which is what shows it for the text a render
+        // brought. The browser side hides it as a key goes down and puts it back itself once the key is up.
         if (_ghostSetup && (GhostText.HasValue() || GhostText != _oldGhostText || _oldValue != Value))
         {
             _oldGhostText = GhostText;
@@ -1143,8 +1150,24 @@ public partial class BitTextField : BitTextInputBase<string?>
     }
 
     // A value is shown laid out over the mask whichever way it came: formatted, raw, or set from outside half formatted.
+    // Every render reads it (ElementValue), so the layout of the last value is kept for the renders of the same value.
     protected override string? FormatValueAsString(string? value)
-        => ActiveMask is { } mask && string.IsNullOrEmpty(value) is false ? ApplyMask(value, mask) : value;
+    {
+        if (ActiveMask is not { } mask || string.IsNullOrEmpty(value)) return value;
+
+        var last = _maskedText ??= new();
+
+        if (last.Text is null
+            || string.Equals(value, last.Value, StringComparison.Ordinal) is false
+            || string.Equals(mask, last.Mask, StringComparison.Ordinal) is false)
+        {
+            last.Value = value;
+            last.Mask = mask;
+            last.Text = ApplyMask(value, mask);
+        }
+
+        return last.Text;
+    }
 
     // The mask the field formats with: a multiline field has none, since a mask lays out a single line.
     private string? ActiveMask => Multiline || Mask.HasNoValue() ? null : Mask;
@@ -1197,6 +1220,8 @@ public partial class BitTextField : BitTextInputBase<string?>
     {
         // The value the commit writes is handed straight back by the binding while it runs, which OnParametersSet leaves
         // to this to settle (see IsOwnCommitEcho).
+        _reportedText = e.Value?.ToString();
+
         await base.HandleOnStringValueChangeAsync(e);
 
         // Once the value holds the typed text the input shows the value again; until then the value this commit
@@ -1338,8 +1363,7 @@ public partial class BitTextField : BitTextInputBase<string?>
             // describedby of the consumer's own comes first and is never dropped: the explicit attribute of
             // the input wins over the splatted ones, so an app pointing the field at an error message of its
             // own would otherwise lose it the moment the component has anything to reference.
-            var ids = string.Join(' ', new[]
-            {
+            return JoinTokenLists(
                 GetSplattedInputAttribute("aria-describedby"),
                 // A label stands in for the template on focus as well, which may well be a bare icon with no
                 // text to describe the field with at all. The forced state's label gives way to a message of the
@@ -1349,10 +1373,7 @@ public partial class BitTextField : BitTextInputBase<string?>
                     : null,
                 HasDescription ? _DescriptionId : null,
                 AriaDescription.HasValue() ? _AriaDescriptionId : null,
-                hasCount ? _CountId : null
-            }.Where(id => id.HasValue()));
-
-            return ids.HasValue() ? ids : null;
+                hasCount ? _CountId : null);
         }
     }
 
@@ -1440,7 +1461,7 @@ public partial class BitTextField : BitTextInputBase<string?>
 
     internal void SetInputMode()
     {
-        _inputMode = InputMode?.ToString().ToLower();
+        _inputMode = InputMode.ToHtmlValue();
     }
 
     internal void SetElementType()
@@ -1468,6 +1489,11 @@ public partial class BitTextField : BitTextInputBase<string?>
             _ => "text",
         };
     }
+
+    // The keys are only heard while one of them has something to do: every one of them is a round trip on Blazor Server.
+    // The handlers that only pass an event on (a click, a key released, the focus and the blur, whose focusin and
+    // focusout twins keep the state) are bound with their callback too (see the markup).
+    private bool ListensToKeyDown => OnKeyDown.HasDelegate || OnEnter.HasDelegate || OnEscape.HasDelegate || ClearsOnEscape;
 
     private void SetHasFocus(bool value)
     {
@@ -1697,5 +1723,14 @@ public partial class BitTextField : BitTextInputBase<string?>
 
         // The ghost text still calls back through the reference until the script lets go of the field.
         await _dotnetObj.DisposeAfterAsync(() => _jsSetup ? _js.BitTextFieldDispose(UniqueId) : ValueTask.CompletedTask);
+    }
+
+    // The last value a masked field laid out, the mask it was laid out over and the text that made (see
+    // FormatValueAsString): made the first time a mask is used, so a field with none carries one empty field for it.
+    private sealed class MaskedText
+    {
+        public string? Value;
+        public string? Mask;
+        public string? Text;
     }
 }

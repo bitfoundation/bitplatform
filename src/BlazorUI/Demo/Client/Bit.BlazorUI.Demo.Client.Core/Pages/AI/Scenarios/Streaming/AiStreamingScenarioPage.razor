@@ -72,8 +72,16 @@
                 <code>TargetDrain</code> (150&nbsp;ms), between <code>MinCharsPerTick</code> (1) and
                 <code>MaxCharsPerTick</code> (48) characters. Every other event passes through in order, behind the text
                 that came before it; a terminal error is let through at once. Pacing adds no delay when the model is slower
-                than the pacer, which is the common case, and never holds the end of a reply back by more than one drain
-                window.
+                than the pacer, which is the common case, and while the text comes no faster than the cap it never holds
+                the end of a reply back by more than one drain window.
+            </p>
+            <p>
+                A tick is a span of time rather than a wake-up: a chunk released late - a system timer coarser than the
+                interval, a background tab whose timers fire once a second - carries the characters of every interval since
+                the last one, so the text keeps its rate. And the cap gives way to a model writing faster than it: a backlog
+                that would take more than four drain windows to release at <code>MaxCharsPerTick</code> goes out in four,
+                so the text never falls further behind than that, and the end of the reply is held back by four windows at
+                most.
             </p>
             <p>
                 The text deltas counted beside the chat are the paced ones. Set <code>Pacing</code> to <code>null</code> to
@@ -138,17 +146,17 @@
                 namespaced (<code>acme:quota</code>) so it never collides with another. The reducer applies nothing for it,
                 but <code>EventApplied</code> still raises it, so the app handles it there - a quota shown in the page, or a
                 custom part added to the reply (<code>Processor.Current</code>) and drawn by a renderer registered for its
-                kind (see <BitLink Href="/components/ai/messagepartview">BitAiMessagePartView</BitLink>). The
+                kind (see <BitLink Underlined Href="/components/ai/messagepartview">BitAiMessagePartView</BitLink>). The
                 <b>The reducer</b> tab shows both.
             </p>
         </DocSection>
 
         <DocSection Id="components" Title="Components used">
             <ul>
-                <li><BitLink Href="/components/ai/chat"><code>BitAiChat</code></BitLink> - the chat the answer streams into.</li>
+                <li><BitLink Underlined Href="/components/ai/chat"><code>BitAiChat</code></BitLink> - the chat the answer streams into.</li>
                 <li><BitLink Href="/components/ai/textpartview"><code>BitAiTextPartView</code></BitLink> and <BitLink Href="/components/ai/streamingmarkdown"><code>BitAiStreamingMarkdown</code></BitLink> - the text part, re-parsed only at its tail while it grows.</li>
                 <li><BitLink Href="/components/ai/markdownview"><code>BitAiMarkdownView</code></BitLink> - the parsed document: headings, tables, quotes.</li>
-                <li><BitLink Href="/components/ai/codeblockview"><code>BitAiCodeBlockView</code></BitLink> - the fenced code block, with its copy button.</li>
+                <li><BitLink Underlined Href="/components/ai/codeblockview"><code>BitAiCodeBlockView</code></BitLink> - the fenced code block, with its copy button.</li>
             </ul>
         </DocSection>
     </ChildContent>

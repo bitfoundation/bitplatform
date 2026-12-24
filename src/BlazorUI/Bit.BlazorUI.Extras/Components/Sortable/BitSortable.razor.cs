@@ -19,7 +19,7 @@ namespace Bit.BlazorUI;
 /// on Blazor Server), so nothing has to be registered for them.
 /// </remarks>
 /// <typeparam name="TItem">The type of the bound items.</typeparam>
-public partial class BitSortable<TItem> : BitComponentBase, IBitSortableZone, IHandleEvent
+public partial class BitSortable<TItem> : BitComponentBase, IBitSortableZone
 {
     private static readonly EqualityComparer<TItem> Comparer = EqualityComparer<TItem>.Default;
 
@@ -511,7 +511,7 @@ public partial class BitSortable<TItem> : BitComponentBase, IBitSortableZone, IH
     }
 
     // The component decides itself when to re-render instead of re-rendering after every handled DOM event.
-    Task IHandleEvent.HandleEventAsync(EventCallbackWorkItem callback, object? arg) => callback.InvokeAsync(arg);
+    private protected override bool RendersAfterEvents => false;
 
 
 
@@ -1792,10 +1792,11 @@ public partial class BitSortable<TItem> : BitComponentBase, IBitSortableZone, IH
     /// <paramref name="newIndex"/>.
     /// </summary>
     /// <returns><c>true</c> when the item moved; <c>false</c> when there is no such list, the item is not in this
-    /// list, the index is out of range, a drag is in progress, or a rule refused the move.</returns>
+    /// list, the index is out of range, a drag is in progress, or a rule refused the move (a null
+    /// <paramref name="listId"/> names no list).</returns>
     public Task<bool> MoveToAsync(TItem item, string listId, int newIndex)
     {
-        ArgumentNullException.ThrowIfNull(listId);
+        if (listId is null) return Task.FromResult(false);
         var target = Service.Zones.FirstOrDefault(zone => string.Equals(zone.Id, listId, StringComparison.Ordinal));
         return target is null ? Task.FromResult(false) : MoveCoreAsync(item, target, newIndex);
     }

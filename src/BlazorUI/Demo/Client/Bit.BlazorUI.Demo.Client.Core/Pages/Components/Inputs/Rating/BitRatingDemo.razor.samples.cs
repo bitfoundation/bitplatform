@@ -224,7 +224,7 @@ private readonly string[] moodFaces = [""😖"", ""😐"", ""🙂"", ""😀"", "
 <BitToggleButton OnChange=""v => oneWayBinding = v ? 5 : 0"" Text=""@(oneWayBinding == 5 ? ""Unstar All"" : ""Star All"")"" />
 
 <BitRating @bind-Value=""twoWayBinding"" />
-<BitNumberField Step=""0.5"" @bind-Value=""twoWayBinding"" />";
+<BitNumberField AriaLabel=""Rating value"" Step=""0.5"" @bind-Value=""twoWayBinding"" />";
     private readonly string example11CsharpCode = @"
 private double oneWayBinding = 0;
 private double twoWayBinding = 3;";
@@ -277,7 +277,7 @@ private void HandleOnChanging(BitRatingChangeArgs args)
            ErrorMessageAriaLabel=""Low scores need a reason before they are published."">
     <ErrorMessageTemplate>
         Low scores need a reason before they are published.
-        <BitLink Href=""https://bitplatform.dev"" Target=""_blank"">Add one</BitLink>
+        <BitLink Underlined Href=""https://bitplatform.dev"" Target=""_blank"">Add one</BitLink>
     </ErrorMessageTemplate>
 </BitRating>";
     private readonly string example13CsharpCode = @"
@@ -454,7 +454,7 @@ private double currentItemValue = 3.5;";
 }
 
 .custom-label {
-    color: dodgerblue;
+    color: #0067cb;
     text-transform: uppercase;
 }
 

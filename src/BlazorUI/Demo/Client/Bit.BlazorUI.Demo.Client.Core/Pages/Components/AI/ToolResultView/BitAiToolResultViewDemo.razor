@@ -49,7 +49,7 @@
 
         <DemoExample Title="Structured result" RazorCode="@example2RazorCode" CsharpCode="@example2CsharpCode" Id="example2">
             <div>
-                A result that carries only a <b>Value</b> is shown as a <BitLink Href="/components/ai/jsonview">BitAiJsonView</BitLink> tree.
+                A result that carries only a <b>Value</b> is shown as a <BitLink Underlined Href="/components/ai/jsonview">BitAiJsonView</BitLink> tree.
                 Without a <b>ToolName</b>, the card is headed <b>Result</b> (the <b>BitAiStrings.Result</b> of the options in force).
             </div>
             <br />
@@ -62,7 +62,7 @@
         <DemoExample Title="Failure" RazorCode="@example3RazorCode" CsharpCode="@example3CsharpCode" Id="example3">
             <div>
                 A failed result (<b>BitAiToolOutcome.Failure</b>) is shown as a compact
-                <BitLink Href="/components/ai/errorview">BitAiErrorView</BitLink>, titled by its message, with its detail behind a disclosure.
+                <BitLink Underlined Href="/components/ai/errorview">BitAiErrorView</BitLink>, titled by its message, with its detail behind a disclosure.
             </div>
             <br />
             <div class="example-stack">
@@ -73,7 +73,7 @@
         <DemoExample Title="In a message" RazorCode="@example4RazorCode" CsharpCode="@example4CsharpCode" Id="example4">
             <div>
                 In a conversation the part is one of the parts of an assistant message, and
-                <BitLink Href="/components/ai/messagepartview">BitAiMessagePartView</BitLink> renders it with this view, like any other part.
+                <BitLink Underlined Href="/components/ai/messagepartview">BitAiMessagePartView</BitLink> renders it with this view, like any other part.
             </div>
             <br />
             <div class="example-stack">
@@ -121,7 +121,7 @@
                                      Classes="@(new() { Header = "custom-result-header",
                                                         Body = "custom-result-body" })" />
 
-                <div style="--bit-AiToolResultView-background: var(--bit-clr-suc-tint); --bit-AiToolResultView-border-color: var(--bit-clr-suc); --bit-AiToolResultView-header-color: var(--bit-clr-suc-fg); --bit-AiToolResultView-body-background: transparent; --bit-AiToolResultView-radius: 1rem;">
+                <div style="--bit-AiToolResultView-background: var(--bit-clr-suc-tint); --bit-AiToolResultView-border-color: var(--bit-clr-suc); --bit-AiToolResultView-header-color: var(--bit-clr-suc-fg); --bit-AiToolResultView-body-background: transparent; --bit-AiToolResultView-radius: 1rem; --bit-AiJsonView-key-color: var(--bit-clr-suc-fg);">
                     <BitAiToolResultView Part="jsonResult" />
                 </div>
             </div>

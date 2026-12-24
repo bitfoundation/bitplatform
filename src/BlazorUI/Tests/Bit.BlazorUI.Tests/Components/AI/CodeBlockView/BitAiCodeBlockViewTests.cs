@@ -120,6 +120,111 @@ public class BitAiCodeBlockViewTests : BitAiTestBase
         Assert.AreEqual("1", lines[2].QuerySelector(".bit-aicbv-num")!.TextContent);
     }
 
+    // A long block that streamed is highlighted over the renders after it closes, a slice of its lines at a time from the
+    // top (in a browser running .NET, all of it at once was a task of a third of a second), and ends drawn exactly as a
+    // block handed in whole is - with the line numbers on or off.
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void ALongBlockThatStreamedIsHighlightedASliceAtATimeAfterItCloses(bool lineNumbers)
+    {
+        var code = LongCode();
+        var options = BitAiUiOptions.Default with { ShowLineNumbers = lineNumbers, RenderInterval = System.TimeSpan.FromMilliseconds(30) };
+
+        var component = RenderComponent<BitAiCodeBlockView>(p => p
+            .Add(c => c.Code, code[..^40])
+            .Add(c => c.Language, "csharp")
+            .Add(c => c.Streaming, true)
+            .Add(c => c.CascadedOptions, options));
+
+        component.Render(p => p.Add(c => c.Code, code).Add(c => c.Streaming, false));
+
+        Assert.IsEmpty(component.FindAll(".bit-aicbv-cod span:not(.bit-aicbv-lin)"), "The block closes drawn as it streamed.");
+        Assert.AreEqual(code.Replace("\r\n", "\n"), component.Find(".bit-aicbv-cod").TextContent);
+
+        // The slices reach the first line before the last.
+        component.WaitForAssertion(() => Assert.IsNotEmpty(component.FindAll(".bit-aicbv-num")), System.TimeSpan.FromSeconds(5));
+        var lastLineNumber = $"{LongCodeLines - 1}";
+        Assert.IsFalse(component.FindAll(".bit-aicbv-num").Any(n => n.TextContent == lastLineNumber), "The last line was highlighted in the first slice.");
+
+        component.WaitForAssertion(() => Assert.IsTrue(component.FindAll(".bit-aicbv-num").Any(n => n.TextContent == lastLineNumber)), System.TimeSpan.FromSeconds(10));
+
+        var whole = RenderComponent<BitAiCodeBlockView>(p => p
+            .Add(c => c.Code, code)
+            .Add(c => c.Language, "csharp")
+            .Add(c => c.CascadedOptions, options));
+
+        // A token running over two lines (the comment) is drawn a span on each - with the line numbers on, as it always was.
+        Assert.AreEqual(whole.Find(".bit-aicbv-cod").TextContent, component.Find(".bit-aicbv-cod").TextContent);
+        Assert.AreEqual(Colored(whole), Colored(component));
+        if (lineNumbers) Assert.AreEqual(whole.Find(".bit-aicbv-cod").InnerHtml, component.Find(".bit-aicbv-cod").InnerHtml);
+    }
+
+    // What every line reads beside its own text - the classes of the lines, the options - reaches the lines already drawn.
+    [TestMethod]
+    public void TheLinesOfABlockHighlightedASliceAtATimeDrawAChangeOfTheirClasses()
+    {
+        var code = LongCode();
+        var options = BitAiUiOptions.Default with { ShowLineNumbers = true, RenderInterval = System.TimeSpan.FromMilliseconds(30) };
+
+        void Draw(BitAiUiOptions uiOptions, bool streaming, string? lineClass) => Host(uiOptions, streaming, lineClass);
+        IRenderedComponent<BitAiOptionsProvider> host = null!;
+        void Host(BitAiUiOptions uiOptions, bool streaming, string? lineClass)
+        {
+            void Parameters(ComponentParameterCollectionBuilder<BitAiOptionsProvider> p) => p
+                .Add(c => c.UiOptions, uiOptions)
+                .AddChildContent<BitAiCodeBlockView>(v => v
+                    .Add(c => c.Code, code)
+                    .Add(c => c.Language, "csharp")
+                    .Add(c => c.Streaming, streaming)
+                    .Add(c => c.Classes, lineClass is null ? null : new BitAiCodeBlockViewClassStyles { Line = lineClass }));
+
+            if (host is null) host = RenderComponent<BitAiOptionsProvider>(Parameters);
+            else host.Render(Parameters);
+        }
+
+        Draw(options, streaming: true, lineClass: null);
+        Draw(options, streaming: false, lineClass: null);
+        host.WaitForAssertion(() => Assert.IsTrue(host.FindAll(".bit-aicbv-num").Any(n => n.TextContent == $"{LongCodeLines - 1}")), System.TimeSpan.FromSeconds(10));
+
+        Draw(options, streaming: false, lineClass: "c-line");
+
+        Assert.HasCount(LongCodeLines + 1, host.FindAll(".bit-aicbv-lin"));
+        Assert.IsTrue(host.FindAll(".bit-aicbv-lin").All(l => l.ClassList.Contains("c-line")));
+
+        Draw(options with { ShowLineNumbers = false }, streaming: false, lineClass: "c-line");
+
+        Assert.IsEmpty(host.FindAll(".bit-aicbv-lin"));
+        Assert.AreEqual(code.Replace("\r\n", "\n"), host.Find(".bit-aicbv-cod").TextContent);
+    }
+
+    // A block that was never streamed, or one drawn by a prerender - which has no frames to come - is highlighted at once.
+    [TestMethod]
+    public void ALongBlockHandedInWholeOrPrerenderedIsHighlightedAtOnce()
+    {
+        var code = LongCode();
+        var whole = RenderComponent<BitAiCodeBlockView>(p => p.Add(c => c.Code, code).Add(c => c.Language, "csharp"));
+
+        Assert.IsTrue(whole.FindAll(".bit-aicbv-num").Any(n => n.TextContent == $"{LongCodeLines - 1}"));
+
+        Context.SetRendererInfo(new Microsoft.AspNetCore.Components.RendererInfo("Static", isInteractive: false));
+        var prerendered = RenderComponent<BitAiCodeBlockView>(p => p.Add(c => c.Code, code).Add(c => c.Language, "csharp").Add(c => c.Streaming, true));
+        prerendered.Render(p => p.Add(c => c.Streaming, false));
+
+        Assert.IsTrue(prerendered.FindAll(".bit-aicbv-num").Any(n => n.TextContent == $"{LongCodeLines - 1}"));
+    }
+
+    // The text each token class colors, in order.
+    private static string Colored(IRenderedComponent<BitAiCodeBlockView> view) =>
+        string.Join("|", view.FindAll(".bit-aicbv-cod span:not(.bit-aicbv-lin)").GroupBy(s => s.ClassName).OrderBy(g => g.Key).Select(g => $"{g.Key}={string.Concat(g.Select(s => s.TextContent))}"));
+
+    private const int LongCodeLines = 120;
+
+    // About 5 KB of C#, a number on every line - the line's own - and a comment over two lines in the middle, which the
+    // slices split between them.
+    private static string LongCode() =>
+        string.Concat(Enumerable.Range(0, LongCodeLines).Select(i => i == 60 ? "/* a comment\r\n   over two lines */\r\n" : $"    var total{i} = Measure(sample, {i});\r\n"));
+
     [TestMethod]
     public void LineNumbersAlsoWrapStreamingCode()
     {

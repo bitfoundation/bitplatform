@@ -56,6 +56,26 @@ public partial class McpSearchTests
     }
 
     [TestMethod]
+    public async Task A_section_and_its_sub_section_never_quote_the_same_text()
+    {
+        // A section was searched with its sub-sections' text, so a question one of them answers found it twice -
+        // under the sub-section and under its parent, with the same snippet - and pushed another hit out.
+        var repeats = new List<string>();
+
+        foreach (var query in _questions.Select(question => question.Query))
+        {
+            var result = await McpCall.StructuredAsync<BlowSearchResultDto>("SearchBlow", new() { ["query"] = query });
+
+            repeats.AddRange(result.Hits.Where(hit => hit.Snippet.Length > 0)
+                                        .GroupBy(hit => hit.Snippet, StringComparer.Ordinal)
+                                        .Where(group => group.Count() > 1)
+                                        .Select(group => $"'{query}': {string.Join(" | ", group.Select(hit => hit.Title))} all quote \"{group.Key}\""));
+        }
+
+        Assert.IsEmpty(repeats, string.Join(Environment.NewLine, repeats));
+    }
+
+    [TestMethod]
     public async Task A_word_inside_another_word_does_not_count()
     {
         // Every public type is named Blow..., and the graph is a flow, so "low" counted inside a word

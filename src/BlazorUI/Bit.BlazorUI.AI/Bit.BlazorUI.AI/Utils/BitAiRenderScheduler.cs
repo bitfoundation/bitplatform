@@ -19,7 +19,7 @@
 public sealed class BitAiRenderScheduler : IAsyncDisposable
 {
     private readonly Func<Task> _flush;
-    private readonly TimeSpan _interval;
+    private readonly Func<TimeSpan> _interval;
     private readonly object _gate = new();
     private CancellationTokenSource? _cts;
     private bool _scheduled;
@@ -36,10 +36,18 @@ public sealed class BitAiRenderScheduler : IAsyncDisposable
     /// The minimum time between renders. Defaults to <see cref="DefaultInterval"/>.
     /// </param>
     public BitAiRenderScheduler(Func<Task> flush, TimeSpan? interval = null)
+        : this(flush, Fixed(interval ?? DefaultInterval))
+    {
+    }
+
+    // The interval is read again for every render it spaces, so a component's scheduler follows a change of
+    // BitAiUiOptions.RenderInterval rather than keeping the one in force when it was created.
+    internal BitAiRenderScheduler(Func<Task> flush, Func<TimeSpan> interval)
     {
         ArgumentNullException.ThrowIfNull(flush);
+        ArgumentNullException.ThrowIfNull(interval);
         _flush = flush;
-        _interval = interval ?? DefaultInterval;
+        _interval = interval;
     }
 
     /// <summary>
@@ -98,6 +106,8 @@ public sealed class BitAiRenderScheduler : IAsyncDisposable
         await InvokeFlushAsync().ConfigureAwait(false);
     }
 
+    private static Func<TimeSpan> Fixed(TimeSpan interval) => () => interval;
+
     // Under the lock. The source of the last timer is done with by now - its delay elapsed, or FlushAsync cancelled it -
     // so it is released here rather than left behind, one per coalescing cycle.
     private CancellationToken ScheduleLocked()
@@ -110,17 +120,11 @@ public sealed class BitAiRenderScheduler : IAsyncDisposable
 
     // Runs unobserved (Request fires it and moves on), so nothing it throws reaches anyone: a render that cannot happen
     // any more - the component disposed, the circuit torn down while a stream was still asking - is the end of the
-    // scheduler's work, not a failure to report through the unobserved-task exception.
+    // scheduler's work, not a failure to report through the unobserved-task exception. A delay a flush or a dispose
+    // cancelled ends it without an exception, which was thrown and caught once per stream end per component.
     private async Task RunAsync(CancellationToken cancellationToken)
     {
-        try
-        {
-            await Task.Delay(_interval, cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            return;
-        }
+        await Task.Delay(_interval(), cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
 
         lock (_gate)
         {

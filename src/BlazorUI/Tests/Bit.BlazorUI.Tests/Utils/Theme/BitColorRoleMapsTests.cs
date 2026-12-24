@@ -44,20 +44,22 @@ public class BitColorRoleMapsTests
     }
 
     [TestMethod,
-        DataRow("pbg", "$clr-bg-pri"),
-        DataRow("sbg", "$clr-bg-sec"),
-        DataRow("tbg", "$clr-bg-ter"),
-        DataRow("pbr", "$clr-brd-pri"),
-        DataRow("sbr", "$clr-brd-sec"),
-        DataRow("tbr", "$clr-brd-ter")]
-    public void BitColorRoleMapsBackgroundAndBorderRolesShouldReadTheirOnColorAsText(string role, string main)
+        DataRow("pbg", "$clr-bg-pri", "$clr-fg-pri"),
+        DataRow("sbg", "$clr-bg-sec", "$clr-fg-pri"),
+        DataRow("tbg", "$clr-bg-ter", "$clr-fg-pri"),
+        // The primary border is a mid tone the primary foreground reaches only 3.5:1 on, filled behind text: the page's
+        // own color is what a text on it is drawn in.
+        DataRow("pbr", "$clr-brd-pri", "$clr-bg-pri"),
+        DataRow("sbr", "$clr-brd-sec", "$clr-fg-pri"),
+        DataRow("tbr", "$clr-brd-ter", "$clr-fg-pri")]
+    public void BitColorRoleMapsBackgroundAndBorderRolesShouldReadTheirOnColorAsText(string role, string main, string on)
     {
         var tokens = GetRole(role);
 
         // Read as text on the page, a background color is the page's own color and vanishes, and a border color is a
-        // hairline's, far under the 4.5:1 of WCAG 1.4.3; the role's on color is the text it is already paired with.
+        // hairline's, far under the 4.5:1 of WCAG 1.4.3; the role is read in the primary foreground the page is written in.
         StringAssert.Contains(tokens, $"main: {main},");
-        StringAssert.Contains(tokens, "on: $clr-fg-pri,");
+        StringAssert.Contains(tokens, $"on: {on},");
         StringAssert.Contains(tokens, "fg: $clr-fg-pri,");
         Assert.IsFalse(tokens.Contains($"fg: {main},"), $"The {role} role is read as text in its own {main}.");
     }

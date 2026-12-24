@@ -6,7 +6,8 @@
 /// <typeparam name="TValue"></typeparam>
 public abstract class BitTextInputBase<TValue> : BitInputBase<TValue>
 {
-    private readonly BitInputRateLimiter<ChangeEventArgs> _rateLimiter = new();
+    // Made with the first input event a debounce or a throttle holds back: most inputs have neither.
+    private BitInputRateLimiter<ChangeEventArgs>? _rateLimiter;
 
     // How many input events are being committed through HandleOnStringValueChangeAsync right now, which is what tells
     // them apart from the change event of the input element on the way through it (see PrepareStringValueCommit).
@@ -14,7 +15,17 @@ public abstract class BitTextInputBase<TValue> : BitInputBase<TValue>
 
     // The parameters of this class are taken out of the ParameterView here, before it reaches the classes below,
     // so their sets never see them: IsSetByMarkup adds this one to theirs, which is what HasNotBeenSet reads.
-    private readonly HashSet<string> _assignedTextInputParameters = [];
+    private BitTextInputBaseParameter _assignedTextInputParameters;
+
+    private static BitTextInputBaseParameter AssignedTextInputParameterOf(string name) => name switch
+    {
+        nameof(AutoComplete) => BitTextInputBaseParameter.AutoComplete,
+        nameof(AutoFocus) => BitTextInputBaseParameter.AutoFocus,
+        nameof(DebounceTime) => BitTextInputBaseParameter.DebounceTime,
+        nameof(Immediate) => BitTextInputBaseParameter.Immediate,
+        nameof(ThrottleTime) => BitTextInputBaseParameter.ThrottleTime,
+        _ => BitTextInputBaseParameter.None
+    };
 
     // The text the input element reported with its last input event, and the value (or the part of it the element
     // edits) that text was typed over (see TypedText).
@@ -65,7 +76,7 @@ public abstract class BitTextInputBase<TValue> : BitInputBase<TValue>
 
     public override Task SetParametersAsync(ParameterView parameters)
     {
-        _assignedTextInputParameters.Clear();
+        _assignedTextInputParameters = BitTextInputBaseParameter.None;
 
         var parametersDictionary = TakeParametersDictionary(parameters);
 
@@ -76,32 +87,32 @@ public abstract class BitTextInputBase<TValue> : BitInputBase<TValue>
                 switch (parameter.Key)
                 {
                     case nameof(AutoComplete):
-                        _assignedTextInputParameters.Add(nameof(AutoComplete));
+                        _assignedTextInputParameters |= BitTextInputBaseParameter.AutoComplete;
                         AutoComplete = (string?)parameter.Value;
                         parametersDictionary.Remove(parameter.Key);
                         break;
 
                     case nameof(AutoFocus):
-                        _assignedTextInputParameters.Add(nameof(AutoFocus));
-                        AutoFocus = (bool)parameter.Value;
+                        _assignedTextInputParameters |= BitTextInputBaseParameter.AutoFocus;
+                        AutoFocus = parameter.Value is true;
                         parametersDictionary.Remove(parameter.Key);
                         break;
 
                     case nameof(DebounceTime):
-                        _assignedTextInputParameters.Add(nameof(DebounceTime));
-                        DebounceTime = (int)parameter.Value;
+                        _assignedTextInputParameters |= BitTextInputBaseParameter.DebounceTime;
+                        DebounceTime = parameter.Value is int debounceTime ? debounceTime : default;
                         parametersDictionary.Remove(parameter.Key);
                         break;
 
                     case nameof(Immediate):
-                        _assignedTextInputParameters.Add(nameof(Immediate));
-                        Immediate = (bool)parameter.Value;
+                        _assignedTextInputParameters |= BitTextInputBaseParameter.Immediate;
+                        Immediate = parameter.Value is true;
                         parametersDictionary.Remove(parameter.Key);
                         break;
 
                     case nameof(ThrottleTime):
-                        _assignedTextInputParameters.Add(nameof(ThrottleTime));
-                        ThrottleTime = (int)parameter.Value;
+                        _assignedTextInputParameters |= BitTextInputBaseParameter.ThrottleTime;
+                        ThrottleTime = parameter.Value is int throttleTime ? throttleTime : default;
                         parametersDictionary.Remove(parameter.Key);
                         break;
                 }
@@ -122,7 +133,8 @@ public abstract class BitTextInputBase<TValue> : BitInputBase<TValue>
         return base.SetParametersAsync(ParameterView.Empty);
     }
 
-    private protected override bool IsSetByMarkup(string name) => _assignedTextInputParameters.Contains(name) || base.IsSetByMarkup(name);
+    private protected override bool IsSetByMarkup(string name)
+        => (_assignedTextInputParameters & AssignedTextInputParameterOf(name)) != BitTextInputBaseParameter.None || base.IsSetByMarkup(name);
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -211,7 +223,7 @@ public abstract class BitTextInputBase<TValue> : BitInputBase<TValue>
 
         if (Immediate is false) return;
 
-        await _rateLimiter.Run(e, DebounceTime, ThrottleTime, async args => await InvokeAsync(async () =>
+        await (_rateLimiter ??= new()).Run(e, DebounceTime, ThrottleTime, async args => await InvokeAsync(async () =>
         {
             _committingInputEvents++;
             try
@@ -231,7 +243,7 @@ public abstract class BitTextInputBase<TValue> : BitInputBase<TValue>
     /// Drops any input event still waiting out its <see cref="DebounceTime"/> or <see cref="ThrottleTime"/>,
     /// for a derived component that has just committed that text by other means.
     /// </summary>
-    protected void ResetInputRateLimiter() => _rateLimiter.Reset();
+    protected void ResetInputRateLimiter() => _rateLimiter?.Reset();
 
     /// <summary>
     /// The text the input element reported with its last input event (<see cref="RecordTypedText"/>), while it is held;
@@ -319,7 +331,7 @@ public abstract class BitTextInputBase<TValue> : BitInputBase<TValue>
     {
         if (_committingInputEvents > 0) return true;
 
-        _rateLimiter.Reset();
+        _rateLimiter?.Reset();
 
         return Immediate is false;
     }
@@ -330,7 +342,7 @@ public abstract class BitTextInputBase<TValue> : BitInputBase<TValue>
     {
         if (IsDisposed || disposing is false) return;
 
-        _rateLimiter.Reset();
+        _rateLimiter?.Reset();
 
         await base.DisposeAsync(disposing);
     }

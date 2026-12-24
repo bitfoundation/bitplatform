@@ -45,6 +45,18 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
     private readonly Dictionary<string, int> _positions = new(StringComparer.Ordinal);
     // How deep each block is: 1 at the top, 2 for a child of a block at the top.
     private readonly Dictionary<string, int> _levels = new(StringComparer.Ordinal);
+    // The document the two above were counted for.
+    private BitBlockDocument? _countedDoc;
+    // What the blocks were last drawn from, and its version, which the gate around them renders on (UpdateBlocksKey).
+    private BlocksKey _blocksKey;
+    private long _blocksVersion;
+    private RenderFragment? _blocksGate;
+    private RenderFragment? _blocksContent;
+    // Move whenever a block's text is written again, and with every parameters pass but the echo of a report.
+    private int _revsVersion;
+    private int _parametersVersion;
+    // Whether a registered type draws its blocks with a view of the app's (the built-in types draw their own).
+    private bool _hasViews;
 
 
 
@@ -356,6 +368,11 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
     {
         if (ResolveTypes() is { } previous) Reprepare(previous);
 
+        // Typing reports the document through the binding, and a parent bound to it renders and hands it back: that pass
+        // draws no block again (the gate's key still reads the parameters the blocks are drawn from). Any other pass does,
+        // and so does that one while an app's type has a view, which may read what its page changed for the report.
+        if (_internalValueChange is false || ReferenceEquals(Value, _doc) is false || _hasViews) _parametersVersion++;
+
         if (_valueChanged)
         {
             _valueChanged = false;
@@ -366,6 +383,7 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
                 // Every host is written again: the document was replaced from outside.
                 _epoch++;
                 _revs.Clear();
+                _revsVersion++;
                 Show(doc);
                 _caret = null;
                 ForgetSelection();
@@ -419,8 +437,19 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
         catch (JSDisconnectedException) { } // the circuit dropped; the page goes with it
     }
 
-    // The document's JSON form, which is what a form posts for the editor (its Name) and what it reads back.
-    protected override string? FormatValueAsString(BitBlockDocument? value) => value?.ToJson();
+    // The document's JSON form, which is what a form posts for the editor (its Name) and what it reads back. A document
+    // nested past what the JSON form holds has none, and posts nothing rather than throwing out of the render.
+    protected override string? FormatValueAsString(BitBlockDocument? value)
+    {
+        try
+        {
+            return value?.ToJson();
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
 
     protected override bool TryParseValueFromString(string? value, [MaybeNullWhen(false)] out BitBlockDocument? result, [NotNullWhen(false)] out string? parsingErrorMessage)
     {
@@ -470,6 +499,7 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
         _typesResolved = true;
         _resolvedTypes = BlockTypes;
         _registry = BitBlockTypes.Resolve(BlockTypes);
+        _hasViews = _registry.Values.Any(type => type.View is not null);
         return previous;
     }
 
@@ -556,7 +586,17 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
     {
         var blocks = BitBlockEditing.SetText(_doc.Blocks, _registry, id, html);
         var changed = ReferenceEquals(blocks, _doc.Blocks) is false;
-        if (changed) _doc = new BitBlockDocument(blocks);
+        if (changed)
+        {
+            var doc = new BitBlockDocument(blocks);
+
+            // The script holds the text typed into its host, so the blocks drawn and counted for the document before it
+            // still stand for this one: typing draws none of them again (UpdateBlocksKey).
+            if (ReferenceEquals(_blocksKey.Doc, _doc)) _blocksKey = _blocksKey with { Doc = doc };
+            if (ReferenceEquals(_countedDoc, _doc)) _countedDoc = doc;
+
+            _doc = doc;
+        }
 
         _history.Capture(new(_doc, new(id, offset)));
         return changed;
@@ -675,6 +715,7 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
     private void Bump(string id)
     {
         _revs[id] = _revs.TryGetValue(id, out var rev) ? rev + 1 : 1;
+        _revsVersion++;
     }
 
     private string Rev(string id)
@@ -702,6 +743,42 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
         // A live region announces a change, so the same words twice in a row differ by a trailing space.
         _announcement = _announceToggle ? text : text + " ";
     }
+
+    // Before each render: the blocks are counted once per document, and the gate around them moves on when anything
+    // they are drawn from changed - the document, a host's text written again, the selected blocks and the block menu on
+    // them (its handle says so), the block dragged, a parameter they read, or a parameters pass but an echo.
+    private void UpdateBlocksKey()
+    {
+        if (ReferenceEquals(_countedDoc, _doc) is false)
+        {
+            CountBlocks();
+            _countedDoc = _doc;
+        }
+
+        var key = new BlocksKey(_doc, _epoch, _revsVersion, _anchor, _cursor, _menuOpen, _blockDrag?.BlockId, _parametersVersion,
+                                Disabled, ReadOnly, Placeholder, Classes, Styles, ActiveStrings, _registry);
+        if (key == _blocksKey) return;
+
+        _blocksKey = key;
+        _blocksVersion++;
+    }
+
+    // The blocks behind their render gate (see _BitBlockEditorBlocksGate). Opened from here rather than written as a tag in
+    // the markup: the Razor compiler takes an internal component written in C# for an HTML element there, and gates nothing.
+    // The content is one delegate for the editor's life, which draws the document the editor holds when the gate renders.
+    private RenderFragment BlocksGate => _blocksGate ??= builder =>
+    {
+        builder.OpenComponent<_BitBlockEditorBlocksGate>(0);
+        builder.AddComponentParameter(1, nameof(_BitBlockEditorBlocksGate.RenderKey), _blocksVersion);
+        builder.AddComponentParameter(2, nameof(_BitBlockEditorBlocksGate.ChildContent), _blocksContent ??= content => RenderBlocks(_doc.Blocks)(content));
+        builder.CloseComponent();
+    };
+
+    private readonly record struct BlocksKey(BitBlockDocument? Doc, int Epoch, int Revs, string? Anchor, string? Cursor,
+                                             bool MenuOpen, string? Dragged, int Parameters, bool Disabled,
+                                             bool ReadOnly, string? Placeholder, BitBlockEditorClassStyles? Classes,
+                                             BitBlockEditorClassStyles? Styles, BitBlockEditorStrings Strings,
+                                             Dictionary<string, BitBlockType>? Registry);
 
     // Numbers every block in document order, and notes how deep it is, for the names of the text hosts.
     private void CountBlocks()
@@ -784,8 +861,7 @@ public partial class BitBlockEditor : BitInputBase<BitBlockDocument?>
             var shown = image is not null
                 ? block.GetProp("alt")
                 : Editable && IsBuiltInImage(block) ? ActiveStrings.AddImage : null;
-            var name = string.Join(" ", new[] { shown, block.GetProp("caption") }.Where(p => string.IsNullOrWhiteSpace(p) is false));
-            return name.Length > 0 ? name : TypeLabel(block);
+            return BitStringJoin.Join(' ', shown, block.GetProp("caption")) ?? TypeLabel(block);
         }
 
         if (ShowsText(block, kind)) return null;

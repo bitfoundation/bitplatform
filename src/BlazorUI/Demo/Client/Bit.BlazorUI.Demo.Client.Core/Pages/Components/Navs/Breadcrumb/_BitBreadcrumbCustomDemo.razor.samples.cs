@@ -296,8 +296,8 @@ private readonly List<PageInfo> CustomBreadcrumbItemTemplateItems =
     new()
     {
         Name = ""Custom 2"", Address = ""/components/breadcrumb"",
-        Fragment = (item => @<div style=""color:goldenrod"">@item.Name</div>),
-        OverflowFragment = (item => @<div style=""color:goldenrod;text-decoration:underline;"">@item.Name</div>)
+        Fragment = (item => @<div style=""color:#8b6914"">@item.Name</div>),
+        OverflowFragment = (item => @<div style=""color:#8b6914;text-decoration:underline;"">@item.Name</div>)
     },
     new()
     {
@@ -601,7 +601,7 @@ private readonly BitBreadcrumbNameSelectors<PageInfo> nameSelectors = new()
     }
 
     .custom-item {
-        color: #e03131;
+        color: #b02525;
 
         &:hover {
             color: #c92a2a;
@@ -610,19 +610,19 @@ private readonly BitBreadcrumbNameSelectors<PageInfo> nameSelectors = new()
     }
 
     .custom-item-1 {
-        color: #2f9e44;
+        color: #237a34;
 
         &:hover {
-            color: #2b8a3e;
+            color: #1b5e27;
             background: transparent;
         }
     }
 
     .custom-item-2 {
-        color: #e67700;
+        color: #a85600;
 
         &:hover {
-            color: #d9480f;
+            color: #8a3a0b;
             background: transparent;
         }
     }
@@ -655,7 +655,7 @@ private readonly BitBreadcrumbNameSelectors<PageInfo> nameSelectors = new()
 
 <BitBreadcrumb Items=""CustomBreadcrumbItems""
                NameSelectors=""nameSelectors""
-               Styles=""@(new() { Item = ""color: green;"", SelectedItem = ""color: lightseagreen; text-shadow: lightseagreen 0 0 1rem;"" })"" />
+               Styles=""@(new() { Item = ""color: green;"", SelectedItem = ""color: #006b65; text-shadow: #006b65 0 0 1rem;"" })"" />
 
 
 <BitBreadcrumb Items=""CustomBreadcrumbItems""
@@ -695,10 +695,10 @@ private readonly List<PageInfo> CustomBreadcrumbItemsWithClass =
 
 private readonly List<PageInfo> CustomBreadcrumbItemsWithStyle =
 [
-    new() { Name = ""Custom 1"", Address = ""/components/breadcrumb"", HtmlStyle = ""color: dodgerblue; text-shadow: dodgerblue 0 0 1rem;"" },
-    new() { Name = ""Custom 2"", Address = ""/components/breadcrumb"", HtmlStyle = ""color: aqua; text-shadow: aqua 0 0 1rem;"" },
-    new() { Name = ""Custom 3"", Address = ""/components/breadcrumb"", HtmlStyle = ""color: dodgerblue; text-shadow: dodgerblue 0 0 1rem;"" },
-    new() { Name = ""Custom 4"", Address = ""/components/breadcrumb"", HtmlStyle = ""color: aqua; text-shadow: aqua 0 0 1rem;"", IsCurrent = true }
+    new() { Name = ""Custom 1"", Address = ""/components/breadcrumb"", HtmlStyle = ""color: #0d5aa7; text-shadow: #0d5aa7 0 0 1rem;"" },
+    new() { Name = ""Custom 2"", Address = ""/components/breadcrumb"", HtmlStyle = ""color: #006b6b; text-shadow: #006b6b 0 0 1rem;"" },
+    new() { Name = ""Custom 3"", Address = ""/components/breadcrumb"", HtmlStyle = ""color: #0d5aa7; text-shadow: #0d5aa7 0 0 1rem;"" },
+    new() { Name = ""Custom 4"", Address = ""/components/breadcrumb"", HtmlStyle = ""color: #006b6b; text-shadow: #006b6b 0 0 1rem;"", IsCurrent = true }
 ];
 
 private readonly BitBreadcrumbNameSelectors<PageInfo> nameSelectors = new()

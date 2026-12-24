@@ -2,25 +2,25 @@
 @inherits BitInputBase<DateTimeOffset?>
 
 @{
-    var iconCss = BitIconInfo.From(Icon, IconName ?? "CalendarMirrored")?.GetCssClasses();
-    var clearBtnIconCss = BitIconInfo.From(ClearButtonIcon, ClearButtonIconName ?? "Cancel")?.GetCssClasses();
-    var closeButtonIconCss = BitIconInfo.From(CloseButtonIcon, CloseButtonIconName ?? "Cancel")?.GetCssClasses();
-    var prevMonthNavIconCss = BitIconInfo.From(PrevMonthNavIcon, PrevMonthNavIconName ?? "Up")?.GetCssClasses();
-    var nextMonthNavIconCss = BitIconInfo.From(NextMonthNavIcon, NextMonthNavIconName ?? "Up bit-ico-r180")?.GetCssClasses();
-    var goToTodayIconCss = BitIconInfo.From(GoToTodayIcon, GoToTodayIconName ?? "GotoToday")?.GetCssClasses();
-    var showTimePickerIconCss = BitIconInfo.From(ShowTimePickerIcon, ShowTimePickerIconName ?? "Clock")?.GetCssClasses();
-    var prevYearNavIconCss = BitIconInfo.From(PrevYearNavIcon, PrevYearNavIconName ?? "Up")?.GetCssClasses();
-    var nextYearNavIconCss = BitIconInfo.From(NextYearNavIcon, NextYearNavIconName ?? "Up bit-ico-r180")?.GetCssClasses();
-    var prevYearRangeNavIconCss = BitIconInfo.From(PrevYearRangeNavIcon, PrevYearRangeNavIconName ?? "Up")?.GetCssClasses();
-    var nextYearRangeNavIconCss = BitIconInfo.From(NextYearRangeNavIcon, NextYearRangeNavIconName ?? "Up bit-ico-r180")?.GetCssClasses();
-    var nowButtonIconCss = BitIconInfo.From(NowButtonIcon, NowButtonIconName ?? "Clock")?.GetCssClasses();
-    var hideTimePickerIconCss = BitIconInfo.From(HideTimePickerIcon, HideTimePickerIconName ?? "CalendarMirrored")?.GetCssClasses();
-    var increaseHourIconCss = BitIconInfo.From(TimePickerIncreaseHourIcon, TimePickerIncreaseHourIconName ?? "ChevronDownSmall bit-ico-r180")?.GetCssClasses();
-    var decreaseHourIconCss = BitIconInfo.From(TimePickerDecreaseHourIcon, TimePickerDecreaseHourIconName ?? "ChevronDownSmall")?.GetCssClasses();
-    var increaseMinuteIconCss = BitIconInfo.From(TimePickerIncreaseMinuteIcon, TimePickerIncreaseMinuteIconName ?? "ChevronDownSmall bit-ico-r180")?.GetCssClasses();
-    var decreaseMinuteIconCss = BitIconInfo.From(TimePickerDecreaseMinuteIcon, TimePickerDecreaseMinuteIconName ?? "ChevronDownSmall")?.GetCssClasses();
-    var increaseSecondIconCss = BitIconInfo.From(TimePickerIncreaseSecondIcon, TimePickerIncreaseSecondIconName ?? "ChevronDownSmall bit-ico-r180")?.GetCssClasses();
-    var decreaseSecondIconCss = BitIconInfo.From(TimePickerDecreaseSecondIcon, TimePickerDecreaseSecondIconName ?? "ChevronDownSmall")?.GetCssClasses();
+    var iconCss = BitIconInfo.GetCss(Icon, IconName ?? "CalendarMirrored");
+    var clearBtnIconCss = BitIconInfo.GetCss(ClearButtonIcon, ClearButtonIconName ?? "Cancel");
+    var closeButtonIconCss = BitIconInfo.GetCss(CloseButtonIcon, CloseButtonIconName ?? "Cancel");
+    var prevMonthNavIconCss = BitIconInfo.GetCss(PrevMonthNavIcon, PrevMonthNavIconName ?? "Up");
+    var nextMonthNavIconCss = BitIconInfo.GetCss(NextMonthNavIcon, NextMonthNavIconName ?? "Up bit-ico-r180");
+    var goToTodayIconCss = BitIconInfo.GetCss(GoToTodayIcon, GoToTodayIconName ?? "GotoToday");
+    var showTimePickerIconCss = BitIconInfo.GetCss(ShowTimePickerIcon, ShowTimePickerIconName ?? "Clock");
+    var prevYearNavIconCss = BitIconInfo.GetCss(PrevYearNavIcon, PrevYearNavIconName ?? "Up");
+    var nextYearNavIconCss = BitIconInfo.GetCss(NextYearNavIcon, NextYearNavIconName ?? "Up bit-ico-r180");
+    var prevYearRangeNavIconCss = BitIconInfo.GetCss(PrevYearRangeNavIcon, PrevYearRangeNavIconName ?? "Up");
+    var nextYearRangeNavIconCss = BitIconInfo.GetCss(NextYearRangeNavIcon, NextYearRangeNavIconName ?? "Up bit-ico-r180");
+    var nowButtonIconCss = BitIconInfo.GetCss(NowButtonIcon, NowButtonIconName ?? "Clock");
+    var hideTimePickerIconCss = BitIconInfo.GetCss(HideTimePickerIcon, HideTimePickerIconName ?? "CalendarMirrored");
+    var increaseHourIconCss = BitIconInfo.GetCss(TimePickerIncreaseHourIcon, TimePickerIncreaseHourIconName ?? "ChevronDownSmall bit-ico-r180");
+    var decreaseHourIconCss = BitIconInfo.GetCss(TimePickerDecreaseHourIcon, TimePickerDecreaseHourIconName ?? "ChevronDownSmall");
+    var increaseMinuteIconCss = BitIconInfo.GetCss(TimePickerIncreaseMinuteIcon, TimePickerIncreaseMinuteIconName ?? "ChevronDownSmall bit-ico-r180");
+    var decreaseMinuteIconCss = BitIconInfo.GetCss(TimePickerDecreaseMinuteIcon, TimePickerDecreaseMinuteIconName ?? "ChevronDownSmall");
+    var increaseSecondIconCss = BitIconInfo.GetCss(TimePickerIncreaseSecondIcon, TimePickerIncreaseSecondIconName ?? "ChevronDownSmall bit-ico-r180");
+    var decreaseSecondIconCss = BitIconInfo.GetCss(TimePickerDecreaseSecondIcon, TimePickerDecreaseSecondIconName ?? "ChevronDownSmall");
 }
 
 <div @ref="RootElement" @attributes="DisabledAwareHtmlAttributes"
@@ -53,7 +53,7 @@
                    carries, so on Blazor Server a render answering an earlier key never writes its older text over the
                    keys typed since. *@
                 <input @ref="InputElement" @attributes="InputHtmlAttributes"
-                       @onfocus="@HandleOnFocus"
+                       @onfocus="@(OnFocus.HasDelegate ? EventCallback.Factory.Create<FocusEventArgs>(this, HandleOnFocus) : default)"
                        @bind-value:get="InputText"
                        @bind-value:set="HandleOnInputText"
                        @bind-value:event="oninput"
@@ -180,425 +180,287 @@
                 @CalloutHeaderTemplate
             </div>
         }
-        <div style="@Styles?.Group" class="bit-dtp-grp @Classes?.Group" role="group">
-            <div class="bit-dtp-sdt" aria-live="polite" aria-atomic="true">
-                @(CurrentValue.HasValue ? string.Format(SelectedDateAriaAtomic, CurrentValueAsString) : null)
-            </div>
-
-            @{
-                var today = GetToday();
-                var todayYear = _culture.DateTimeFormat.Calendar.GetYear(today);
-                var todayMonth = _culture.DateTimeFormat.Calendar.GetMonth(today);
-                var showTimePicker = ShowTimePickerInternal && ((_showTimePickerAsOverlayInternal && _isTimePickerOverlayOnTop) || _showTimePickerAsOverlayInternal is false);
-            }
-
-            @if (ShowDayPicker())
-            {
-                @* Only the day picker has days to focus, so the scan for one is scoped to it. *@
-                var focusableDay = GetFocusableDay();
-                var prevDisabled = Disabled || CanChangeMonth(false) is false;
-                var nextDisabled = Disabled || CanChangeMonth(true) is false;
-
-                @* MonthCount renders a strip of consecutive months, which the navigation, the header
-                   buttons and the roving tabindex treat as one view: only the first pane carries the
-                   month title and the previous arrow, only the last one the next arrow and the buttons
-                   that sit beside it. *@
-                @for (var month = 0; month < _renderedMonths.Length; month++)
+        @* The grids and the time picker are left out while the callout is closed (BitPopupContent): a closed picker
+           re-rendered by its parent would otherwise rebuild every cell of them. The callout and the dialog around them
+           stay, with their ids, for the scripts set up on them and the references to them. *@
+        @if (_calloutContent.Draw(Standalone || IsOpen))
+        {
+            <div style="@Styles?.Group" class="bit-dtp-grp @Classes?.Group" role="group">
+                <div class="bit-dtp-sdt" aria-live="polite" aria-atomic="true">
+                    @(CurrentValue.HasValue ? string.Format(SelectedDateAriaAtomic, CurrentValueAsString) : null)
+                </div>
+    
+                @{
+                    var today = GetToday();
+                    var todayYear = _culture.DateTimeFormat.Calendar.GetYear(today);
+                    var todayMonth = _culture.DateTimeFormat.Calendar.GetMonth(today);
+                    var showTimePicker = ShowTimePickerInternal && ((_showTimePickerAsOverlayInternal && _isTimePickerOverlayOnTop) || _showTimePickerAsOverlayInternal is false);
+                }
+    
+                @if (ShowDayPicker())
                 {
-                    var monthIndex = month;
-                    var isFirstMonth = monthIndex == 0;
-                    var isLastMonth = monthIndex == _renderedMonths.Length - 1;
-                    var monthTitle = _monthTitles[monthIndex];
-                    // The id of the title that names the days grid, or none where the title is the month picker's toggle.
-                    var titleId = GetMonthTitleId(monthIndex);
-
-                    <div style="@Styles?.DayPickerWrapper" class="bit-dtp-dwp @Classes?.DayPickerWrapper">
-                        <div style="@Styles?.DayPickerHeader" class="bit-dtp-pkh @Classes?.DayPickerHeader">
-                            @* The month title is only a button where there is a month picker for it to reveal;
-                               with the month picker turned off it would toggle a panel that never comes. *@
-                            @if (titleId is null)
-                            {
-                                var title = string.Format(MonthPickerToggleTitle, monthTitle);
-                                <button @onclick="@ToggleMonthPickerOverlay"
-                                        tabindex="0"
-                                        type="button"
-                                        title="@title"
-                                        aria-live="polite"
-                                        aria-atomic="true"
-                                        aria-label="@title"
-                                        style="@Styles?.DayPickerMonth"
-                                        disabled="@(Disabled)"
-                                        aria-disabled="@(Disabled ? "true" : null)"
-                                        class="bit-dtp-ptb @Classes?.DayPickerMonth">
-                                    @monthTitle
-                                </button>
-                            }
-                            else
-                            {
-                                <div id="@titleId"
-                                     style="@Styles?.DayPickerMonth"
-                                     class="bit-dtp-pkt @Classes?.DayPickerMonth"
-                                     aria-live="polite"
-                                     aria-atomic="true"
-                                     tabindex="-1">
-                                    @monthTitle
-                                </div>
-                            }
-                            <div style="@Styles?.DayPickerNavWrapper" class="bit-dtp-nbc @Classes?.DayPickerNavWrapper">
-                                @if (isFirstMonth)
+                    @* Only the day picker has days to focus, so the scan for one is scoped to it. *@
+                    var focusableDay = GetFocusableDay();
+                    var prevDisabled = Disabled || CanChangeMonth(false) is false;
+                    var nextDisabled = Disabled || CanChangeMonth(true) is false;
+    
+                    @* MonthCount renders a strip of consecutive months, which the navigation, the header
+                       buttons and the roving tabindex treat as one view: only the first pane carries the
+                       month title and the previous arrow, only the last one the next arrow and the buttons
+                       that sit beside it. *@
+                    @for (var month = 0; month < _renderedMonths.Length; month++)
+                    {
+                        var monthIndex = month;
+                        var isFirstMonth = monthIndex == 0;
+                        var isLastMonth = monthIndex == _renderedMonths.Length - 1;
+                        var monthTitle = _monthTitles[monthIndex];
+                        // The id of the title that names the days grid, or none where the title is the month picker's toggle.
+                        var titleId = GetMonthTitleId(monthIndex);
+    
+                        <div style="@Styles?.DayPickerWrapper" class="bit-dtp-dwp @Classes?.DayPickerWrapper">
+                            <div style="@Styles?.DayPickerHeader" class="bit-dtp-pkh @Classes?.DayPickerHeader">
+                                @* The month title is only a button where there is a month picker for it to reveal;
+                                   with the month picker turned off it would toggle a panel that never comes. *@
+                                @if (titleId is null)
                                 {
-                                    <button @onclick="() => HandleMonthChange(false)"
-                                            type="button"
-                                            style="@Styles?.PrevMonthNavButton"
-                                            class="bit-dtp-nbt @Classes?.PrevMonthNavButton"
-                                            title="@GoToPrevMonthTitle"
-                                            aria-label="@GoToPrevMonthTitle"
-                                            disabled="@prevDisabled"
-                                            aria-disabled="@(prevDisabled ? "true" : null)">
-                                        <i aria-hidden="true"
-                                           style="@Styles?.PrevMonthNavIcon"
-                                           class="bit-dtp-cic @prevMonthNavIconCss @Classes?.PrevMonthNavIcon" />
-                                    </button>
-                                }
-                                @* GoToToday normally lives in the header of the month picker, so the day picker
-                                   takes it over whenever that header is not on screen. *@
-                                @if (isLastMonth && ShowGoToToday && (_showMonthPickerAsOverlayInternal || MonthPickerIsVisible() is false || (ShowTimePicker && _showTimePickerAsOverlayInternal is false)))
-                                {
-                                    var goToTodayDisabled = IsGoToTodayButtonDisabled(todayYear, todayMonth);
-
-                                    <button @onclick="HandleGoToToday"
-                                            type="button"
-                                            style="@Styles?.GoToTodayButton"
-                                            class="bit-dtp-gtb @Classes?.GoToTodayButton"
-                                            title="@GoToTodayTitle"
-                                            aria-label="@GoToTodayTitle"
-                                            disabled="@goToTodayDisabled"
-                                            aria-disabled="@(goToTodayDisabled ? "true" : null)">
-                                        <i aria-hidden="true"
-                                           style="@Styles?.GoToTodayIcon"
-                                           class="bit-dtp-cic @goToTodayIconCss @Classes?.GoToTodayIcon" />
-                                    </button>
-                                }
-                                @if (isLastMonth)
-                                {
-                                    <button @onclick="() => HandleMonthChange(true)"
-                                            type="button"
-                                            style="@Styles?.NextMonthNavButton"
-                                            class="bit-dtp-nbt @Classes?.NextMonthNavButton"
-                                            title="@GoToNextMonthTitle"
-                                            aria-label="@GoToNextMonthTitle"
-                                            disabled="@nextDisabled"
-                                            aria-disabled="@(nextDisabled ? "true" : null)">
-                                        <i aria-hidden="true"
-                                           style="@Styles?.NextMonthNavIcon"
-                                           class="bit-dtp-cic @nextMonthNavIconCss @Classes?.NextMonthNavIcon" />
-                                    </button>
-                                }
-                                @if (isLastMonth && ShowCloseButton && Standalone is false)
-                                {
-                                    @* The button dismissing the callout lives inside it, so the focus it holds
-                                       has to be handed back to the input along with the callout. *@
-                                    <button @onclick="CloseCalloutAndRestoreFocus"
-                                            type="button"
-                                            style="@Styles?.CloseButton"
-                                            class="bit-dtp-nbt @Classes?.CloseButton"
-                                            title="@CloseButtonTitle"
-                                            aria-label="@CloseButtonTitle">
-                                        <i aria-hidden="true"
-                                           style="@Styles?.CloseButtonIcon"
-                                           class="bit-dtp-cic @closeButtonIconCss @Classes?.CloseButtonIcon" />
-                                    </button>
-                                }
-                                @* The clock button belongs to the header of the month picker; the day picker
-                                   takes it over whenever that header is not on screen. *@
-                                @if (isLastMonth && ShowTimePicker && _showTimePickerAsOverlayInternal && (_showMonthPickerAsOverlayInternal || MonthPickerIsVisible() is false))
-                                {
-                                    <button @onclick="@ToggleTimePickerOverlay"
+                                    var title = string.Format(MonthPickerToggleTitle, monthTitle);
+                                    <button @onclick="@ToggleMonthPickerOverlay"
                                             tabindex="0"
                                             type="button"
-                                            title="@ShowTimePickerTitle"
+                                            title="@title"
+                                            aria-live="polite"
+                                            aria-atomic="true"
+                                            aria-label="@title"
+                                            style="@Styles?.DayPickerMonth"
                                             disabled="@(Disabled)"
-                                            aria-label="@ShowTimePickerTitle"
                                             aria-disabled="@(Disabled ? "true" : null)"
-                                            style="@Styles?.ShowTimePickerButton"
-                                            class="bit-dtp-nbt @Classes?.ShowTimePickerButton">
-                                        <i aria-hidden="true"
-                                           style="@Styles?.ShowTimePickerIcon"
-                                           class="bit-dtp-cic @showTimePickerIconCss @Classes?.ShowTimePickerIcon" />
+                                            class="bit-dtp-ptb @Classes?.DayPickerMonth">
+                                        @monthTitle
                                     </button>
                                 }
-                            </div>
-                        </div>
-
-                        <div role="grid"
-                             aria-label="@(titleId is null ? monthTitle : null)"
-                             aria-labelledby="@titleId"
-                             aria-disabled="@(Disabled ? "true" : null)"
-                             style="@Styles?.DaysGrid"
-                             class="bit-dtp-grd @Classes?.DaysGrid">
-                            <div role="row" style="@Styles?.DaysHeaderRow" class="bit-dtp-dgh @Classes?.DaysHeaderRow">
-                                @if (ShowWeekNumbers)
+                                else
                                 {
-                                    @* The corner above the week numbers shows a number sign and is named by WeekNumbersHeaderTitle: a column
-                                       header with no text of its own is an empty one to every reader that goes by what is shown, and the name
-                                       is what a screen reader reads before the number of every week. *@
-                                    <div role="columnheader"
-                                         aria-label="@WeekNumbersHeaderTitle"
-                                         style="@Styles?.WeekNumbersHeader"
-                                         class="bit-dtp-wlb @Classes?.WeekNumbersHeader">#</div>
+                                    <div id="@titleId"
+                                         style="@Styles?.DayPickerMonth"
+                                         class="bit-dtp-pkt @Classes?.DayPickerMonth"
+                                         aria-live="polite"
+                                         aria-atomic="true"
+                                         tabindex="-1">
+                                        @monthTitle
+                                    </div>
                                 }
-
-                                @for (var index = 0; index < 7; index++)
+                                <div style="@Styles?.DayPickerNavWrapper" class="bit-dtp-nbc @Classes?.DayPickerNavWrapper">
+                                    @if (isFirstMonth)
+                                    {
+                                        <button @onclick="() => HandleMonthChange(false)"
+                                                type="button"
+                                                style="@Styles?.PrevMonthNavButton"
+                                                class="bit-dtp-nbt @Classes?.PrevMonthNavButton"
+                                                title="@GoToPrevMonthTitle"
+                                                aria-label="@GoToPrevMonthTitle"
+                                                disabled="@prevDisabled"
+                                                aria-disabled="@(prevDisabled ? "true" : null)">
+                                            <i aria-hidden="true"
+                                               style="@Styles?.PrevMonthNavIcon"
+                                               class="bit-dtp-cic @prevMonthNavIconCss @Classes?.PrevMonthNavIcon" />
+                                        </button>
+                                    }
+                                    @* GoToToday normally lives in the header of the month picker, so the day picker
+                                       takes it over whenever that header is not on screen. *@
+                                    @if (isLastMonth && ShowGoToToday && (_showMonthPickerAsOverlayInternal || MonthPickerIsVisible() is false || (ShowTimePicker && _showTimePickerAsOverlayInternal is false)))
+                                    {
+                                        var goToTodayDisabled = IsGoToTodayButtonDisabled(todayYear, todayMonth);
+    
+                                        <button @onclick="HandleGoToToday"
+                                                type="button"
+                                                style="@Styles?.GoToTodayButton"
+                                                class="bit-dtp-gtb @Classes?.GoToTodayButton"
+                                                title="@GoToTodayTitle"
+                                                aria-label="@GoToTodayTitle"
+                                                disabled="@goToTodayDisabled"
+                                                aria-disabled="@(goToTodayDisabled ? "true" : null)">
+                                            <i aria-hidden="true"
+                                               style="@Styles?.GoToTodayIcon"
+                                               class="bit-dtp-cic @goToTodayIconCss @Classes?.GoToTodayIcon" />
+                                        </button>
+                                    }
+                                    @if (isLastMonth)
+                                    {
+                                        <button @onclick="() => HandleMonthChange(true)"
+                                                type="button"
+                                                style="@Styles?.NextMonthNavButton"
+                                                class="bit-dtp-nbt @Classes?.NextMonthNavButton"
+                                                title="@GoToNextMonthTitle"
+                                                aria-label="@GoToNextMonthTitle"
+                                                disabled="@nextDisabled"
+                                                aria-disabled="@(nextDisabled ? "true" : null)">
+                                            <i aria-hidden="true"
+                                               style="@Styles?.NextMonthNavIcon"
+                                               class="bit-dtp-cic @nextMonthNavIconCss @Classes?.NextMonthNavIcon" />
+                                        </button>
+                                    }
+                                    @if (isLastMonth && ShowCloseButton && Standalone is false)
+                                    {
+                                        @* The button dismissing the callout lives inside it, so the focus it holds
+                                           has to be handed back to the input along with the callout. *@
+                                        <button @onclick="CloseCalloutAndRestoreFocus"
+                                                type="button"
+                                                style="@Styles?.CloseButton"
+                                                class="bit-dtp-nbt @Classes?.CloseButton"
+                                                title="@CloseButtonTitle"
+                                                aria-label="@CloseButtonTitle">
+                                            <i aria-hidden="true"
+                                               style="@Styles?.CloseButtonIcon"
+                                               class="bit-dtp-cic @closeButtonIconCss @Classes?.CloseButtonIcon" />
+                                        </button>
+                                    }
+                                    @* The clock button belongs to the header of the month picker; the day picker
+                                       takes it over whenever that header is not on screen. *@
+                                    @if (isLastMonth && ShowTimePicker && _showTimePickerAsOverlayInternal && (_showMonthPickerAsOverlayInternal || MonthPickerIsVisible() is false))
+                                    {
+                                        <button @onclick="@ToggleTimePickerOverlay"
+                                                tabindex="0"
+                                                type="button"
+                                                title="@ShowTimePickerTitle"
+                                                disabled="@(Disabled)"
+                                                aria-label="@ShowTimePickerTitle"
+                                                aria-disabled="@(Disabled ? "true" : null)"
+                                                style="@Styles?.ShowTimePickerButton"
+                                                class="bit-dtp-nbt @Classes?.ShowTimePickerButton">
+                                            <i aria-hidden="true"
+                                               style="@Styles?.ShowTimePickerIcon"
+                                               class="bit-dtp-cic @showTimePickerIconCss @Classes?.ShowTimePickerIcon" />
+                                        </button>
+                                    }
+                                </div>
+                            </div>
+    
+                            <div role="grid"
+                                 aria-label="@(titleId is null ? monthTitle : null)"
+                                 aria-labelledby="@titleId"
+                                 aria-disabled="@(Disabled ? "true" : null)"
+                                 style="@Styles?.DaysGrid"
+                                 class="bit-dtp-grd @Classes?.DaysGrid">
+                                <div role="row" style="@Styles?.DaysHeaderRow" class="bit-dtp-dgh @Classes?.DaysHeaderRow">
+                                    @if (ShowWeekNumbers)
+                                    {
+                                        @* The corner above the week numbers shows a number sign and is named by WeekNumbersHeaderTitle: a column
+                                           header with no text of its own is an empty one to every reader that goes by what is shown, and the name
+                                           is what a screen reader reads before the number of every week. *@
+                                        <div role="columnheader"
+                                             aria-label="@WeekNumbersHeaderTitle"
+                                             style="@Styles?.WeekNumbersHeader"
+                                             class="bit-dtp-wlb @Classes?.WeekNumbersHeader">#</div>
+                                    }
+    
+                                    @for (var index = 0; index < 7; index++)
+                                    {
+                                        var dayOfWeek = GetDayOfWeek(index);
+                                        var dayOfWeekName = _culture.DateTimeFormat.GetShortestDayName(dayOfWeek);
+                                        <div role="columnheader"
+                                             title="@dayOfWeekName"
+                                             aria-label="@_culture.DateTimeFormat.GetDayName(dayOfWeek)"
+                                             style="@Styles?.DayNameHeader"
+                                             class="bit-dtp-wlb @Classes?.DayNameHeader">
+                                            @* A culture is free to leave the shortest day names empty, and the
+                                               header of the column would then be an index out of range. *@
+                                            @(dayOfWeekName.HasValue() ? dayOfWeekName[0].ToString() : string.Empty)
+                                        </div>
+                                    }
+                                </div>
+    
+                                @for (var week = 0; week < 6; week++)
                                 {
-                                    var dayOfWeek = GetDayOfWeek(index);
-                                    var dayOfWeekName = _culture.DateTimeFormat.GetShortestDayName(dayOfWeek);
-                                    <div role="columnheader"
-                                         title="@dayOfWeekName"
-                                         aria-label="@_culture.DateTimeFormat.GetDayName(dayOfWeek)"
-                                         style="@Styles?.DayNameHeader"
-                                         class="bit-dtp-wlb @Classes?.DayNameHeader">
-                                        @* A culture is free to leave the shortest day names empty, and the
-                                           header of the column would then be an index out of range. *@
-                                        @(dayOfWeekName.HasValue() ? dayOfWeekName[0].ToString() : string.Empty)
+                                    @* The weeks past the end of the month (FixedWeeks off) hold no days at all.
+                                       The check spans the whole row: at the very edge of the calendar's supported
+                                       range a row can start with empty cells and still hold days to show. *@
+                                    if (IsWeekRowEmpty(monthIndex, week)) continue;
+    
+                                    <div role="row" style="@Styles?.DaysRow" class="bit-dtp-dgr @Classes?.DaysRow">
+                                        @if (ShowWeekNumbers)
+                                        {
+                                            var weekNumber = GetWeekNumber(monthIndex, week);
+                                            var title = string.Format(WeekNumberTitle, weekNumber);
+                                            <div style="@Styles?.WeekNumber"
+                                                 role="rowheader"
+                                                 title="@title"
+                                                 aria-label="@title"
+                                                 class="bit-dtp-wnm @Classes?.WeekNumber">
+                                                @weekNumber
+                                            </div>
+                                        }
+    
+                                        @for (var day = 0; day < 7; day++)
+                                        {
+                                            var nullableDate = _daysOfMonths[monthIndex][week, day];
+    
+                                            @* A day out of the calendar's supported range has no date to offer,
+                                               so it stays an empty cell keeping the columns of the week aligned,
+                                               exactly like an outside day hidden by ShowOutsideDays. *@
+                                            if (nullableDate.HasValue is false || IsDayRendered(nullableDate.Value, monthIndex) is false)
+                                            {
+                                                <div role="gridcell" style="@Styles?.DayButton" class="bit-dtp-dbe @Classes?.DayButton"></div>
+                                                continue;
+                                            }
+    
+                                            var date = nullableDate.Value;
+    
+                                            var isInMonth = IsInMonth(date, monthIndex);
+                                            var disabled = Disabled || IsDayDisabled(date);
+                                            var isSelected = IsSelectedDate(date);
+                                            var isToday = isInMonth && date == today.Date;
+                                            var (style, klass) = GetDayButtonCss(date, today, isSelected);
+                                            @* A read-only picker still browses, so its days stay focusable - but they
+                                               no longer select anything, which aria-disabled is what reports. *@
+                                            <button @onclick="() => SelectDate(date)"
+                                                    @onkeydown="e => HandleDayKeyDown(e, date)"
+                                                    type="button"
+                                                    role="gridcell"
+                                                    id="@GetDayButtonId(date)"
+                                                    aria-readonly="@(ReadOnly ? "true" : null)"
+                                                    disabled="@disabled"
+                                                    aria-disabled="@((disabled || ReadOnly) ? "true" : null)"
+                                                    aria-label="@GetDayAriaLabel(date)"
+                                                    aria-current="@(isToday ? "date" : null)"
+                                                    style="@style"
+                                                    class="bit-dtp-dbt@(klass) @Classes?.DayButton"
+                                                    tabindex="@(isInMonth && date == focusableDay ? "0" : "-1")"
+                                                    aria-selected="@(isSelected ? "true" : "false")">
+                                                @if (DayCellTemplate is not null)
+                                                {
+                                                    @DayCellTemplate(GetDateTimeOfDayCell(date))
+                                                }
+                                                else
+                                                {
+                                                    @GetDayOfCurrentMonth(date)
+                                                }
+                                            </button>
+                                        }
                                     </div>
                                 }
                             </div>
-
-                            @for (var week = 0; week < 6; week++)
-                            {
-                                @* The weeks past the end of the month (FixedWeeks off) hold no days at all.
-                                   The check spans the whole row: at the very edge of the calendar's supported
-                                   range a row can start with empty cells and still hold days to show. *@
-                                if (IsWeekRowEmpty(monthIndex, week)) continue;
-
-                                <div role="row" style="@Styles?.DaysRow" class="bit-dtp-dgr @Classes?.DaysRow">
-                                    @if (ShowWeekNumbers)
-                                    {
-                                        var weekNumber = GetWeekNumber(monthIndex, week);
-                                        var title = string.Format(WeekNumberTitle, weekNumber);
-                                        <div style="@Styles?.WeekNumber"
-                                             role="rowheader"
-                                             title="@title"
-                                             aria-label="@title"
-                                             class="bit-dtp-wnm @Classes?.WeekNumber">
-                                            @weekNumber
-                                        </div>
-                                    }
-
-                                    @for (var day = 0; day < 7; day++)
-                                    {
-                                        var nullableDate = _daysOfMonths[monthIndex][week, day];
-
-                                        @* A day out of the calendar's supported range has no date to offer,
-                                           so it stays an empty cell keeping the columns of the week aligned,
-                                           exactly like an outside day hidden by ShowOutsideDays. *@
-                                        if (nullableDate.HasValue is false || IsDayRendered(nullableDate.Value, monthIndex) is false)
-                                        {
-                                            <div role="gridcell" style="@Styles?.DayButton" class="bit-dtp-dbe @Classes?.DayButton"></div>
-                                            continue;
-                                        }
-
-                                        var date = nullableDate.Value;
-
-                                        var isInMonth = IsInMonth(date, monthIndex);
-                                        var disabled = Disabled || IsDayDisabled(date);
-                                        var isSelected = IsSelectedDate(date);
-                                        var isToday = isInMonth && date == today.Date;
-                                        var (style, klass) = GetDayButtonCss(date);
-                                        @* A read-only picker still browses, so its days stay focusable - but they
-                                           no longer select anything, which aria-disabled is what reports. *@
-                                        <button @onclick="() => SelectDate(date)"
-                                                @onkeydown="e => HandleDayKeyDown(e, date)"
-                                                type="button"
-                                                role="gridcell"
-                                                id="@GetDayButtonId(date)"
-                                                aria-readonly="@(ReadOnly ? "true" : null)"
-                                                disabled="@disabled"
-                                                aria-disabled="@((disabled || ReadOnly) ? "true" : null)"
-                                                aria-label="@GetDayAriaLabel(date)"
-                                                aria-current="@(isToday ? "date" : null)"
-                                                style="@style"
-                                                class="bit-dtp-dbt@(klass) @Classes?.DayButton"
-                                                tabindex="@(isInMonth && date == focusableDay ? "0" : "-1")"
-                                                aria-selected="@(isSelected ? "true" : "false")">
-                                            @if (DayCellTemplate is not null)
-                                            {
-                                                @DayCellTemplate(GetDateTimeOfDayCell(date))
-                                            }
-                                            else
-                                            {
-                                                @GetDayOfCurrentMonth(date)
-                                            }
-                                        </button>
-                                    }
-                                </div>
-                            }
-                        </div>
-                    </div>
-                }
-            }
-
-            @if (MonthPickerIsVisible())
-            {
-                @if (_showMonthPickerAsOverlayInternal is false)
-                {
-                    <div style="@Styles?.Divider" class="bit-dtp-dvd @Classes?.Divider"></div>
-                }
-
-                <div style="@Styles?.YearMonthPickerWrapper" class="bit-dtp-mwp @Classes?.YearMonthPickerWrapper">
-                    @if (ShowMonthGrid)
-                    {
-                        var prevDisabled = Disabled || CanChangeYear(false) is false;
-                        var nextDisabled = Disabled || CanChangeYear(true) is false;
-                        var toggleTitle = string.Format(YearPickerToggleTitle, _currentYear);
-                        var prevTitle = string.Format(GoToPrevYearTitle, _currentYear - 1);
-                        var nextTitle = string.Format(GoToNextYearTitle, _currentYear + 1);
-                        <div style="@Styles?.MonthPickerHeader" class="bit-dtp-pkh @Classes?.MonthPickerHeader">
-                            <button @onclick="ToggleBetweenMonthAndYearPicker"
-                                    tabindex="0"
-                                    type="button"
-                                    aria-atomic="true"
-                                    aria-live="polite"
-                                    title="@toggleTitle"
-                                    aria-label="@toggleTitle"
-                                    disabled="@(Disabled)"
-                                    aria-disabled="@(Disabled ? "true" : null)"
-                                    style="@Styles?.YearPickerToggleButton"
-                                    class="bit-dtp-ptb @Classes?.YearPickerToggleButton">
-                                @_currentYear
-                            </button>
-                            <div style="@Styles?.MonthPickerNavWrapper" class="bit-dtp-nbc @Classes?.MonthPickerNavWrapper">
-                                <button @onclick="() => HandleYearChange(false)"
-                                        type="button"
-                                        title="@prevTitle"
-                                        aria-label="@prevTitle"
-                                        disabled="@prevDisabled"
-                                        aria-disabled="@(prevDisabled ? "true" : null)"
-                                        style="@Styles?.PrevYearNavButton"
-                                        class="bit-dtp-nbt @Classes?.PrevYearNavButton">
-                                    <i aria-hidden="true"
-                                       style="@Styles?.PrevYearNavIcon"
-                                       class="bit-dtp-cic @prevYearNavIconCss @Classes?.PrevYearNavIcon" />
-                                </button>
-                                @if (ShowGoToToday)
-                                {
-                                    var goToTodayDisabled = IsGoToTodayButtonDisabled(todayYear, todayMonth);
-
-                                    <button @onclick="HandleGoToToday"
-                                            type="button"
-                                            title="@GoToTodayTitle"
-                                            aria-label="@GoToTodayTitle"
-                                            disabled="@goToTodayDisabled"
-                                            style="@Styles?.GoToTodayButton"
-                                            aria-disabled="@(goToTodayDisabled ? "true" : null)"
-                                            class="bit-dtp-gtb @Classes?.GoToTodayButton">
-                                        <i aria-hidden="true"
-                                           style="@Styles?.GoToTodayIcon"
-                                           class="bit-dtp-cic @goToTodayIconCss @Classes?.GoToTodayIcon" />
-                                    </button>
-                                }
-                                <button @onclick="() => HandleYearChange(true)"
-                                        type="button"
-                                        title="@nextTitle"
-                                        aria-label="@nextTitle"
-                                        disabled="@nextDisabled"
-                                        aria-disabled="@(nextDisabled ? "true" : null)"
-                                        style="@Styles?.NextYearNavButton"
-                                        class="bit-dtp-nbt @Classes?.NextYearNavButton">
-                                    <i aria-hidden="true"
-                                       style="@Styles?.NextYearNavIcon"
-                                       class="bit-dtp-cic @nextYearNavIconCss @Classes?.NextYearNavIcon" />
-                                </button>
-                                @if (_showTimePickerAsOverlayInternal && ShowTimePickerInternal)
-                                {
-                                    <button @onclick="@ToggleTimePickerOverlay"
-                                            tabindex="0"
-                                            type="button"
-                                            title="@ShowTimePickerTitle"
-                                            disabled="@(Disabled)"
-                                            aria-label="@ShowTimePickerTitle"
-                                            aria-disabled="@(Disabled ? "true" : null)"
-                                            style="@Styles?.ShowTimePickerButton"
-                                            class="bit-dtp-nbt @Classes?.ShowTimePickerButton">
-                                        <i aria-hidden="true"
-                                           style="@Styles?.ShowTimePickerIcon"
-                                           class="bit-dtp-cic @showTimePickerIconCss @Classes?.ShowTimePickerIcon" />
-                                    </button>
-                                }
-                            </div>
-                        </div>
-                        @* Not every calendar has twelve months: a leap year of the Hebrew calendar has thirteen. *@
-                        var monthsInYear = GetMonthsInCurrentYear();
-                        var monthRowCount = (monthsInYear + 3) / 4;
-                        var focusableMonth = GetFocusableMonth();
-                        <div style="@Styles?.MonthsContainer" class="bit-dtp-pkc @Classes?.MonthsContainer" role="grid" aria-label="@_currentYear">
-                            @for (var rowIndex = 0; rowIndex < monthRowCount; rowIndex++)
-                            {
-                                <div style="@Styles?.MonthsRow" class="bit-dtp-pkr @Classes?.MonthsRow" role="row">
-                                    @for (var cellIndex = 1; cellIndex <= 4; cellIndex++)
-                                    {
-                                        var month = (rowIndex * 4) + cellIndex;
-
-                                        if (month > monthsInYear) continue;
-
-                                        var monthName = GetMonthName(_currentYear, month);
-                                        var disabled = Disabled || IsMonthDisabled(month);
-                                        @* In the MonthPicker mode a month is selected by the value; beside the day
-                                           picker the month grid navigates, and the month on display is its selection. *@
-                                        var selected = Mode == BitDatePickerMode.MonthPicker ? IsSelectedMonth(month) : month == _currentMonth;
-                                        @* The default cell shows the abbreviated month ("Jan") and is named by that text, with the full name in its
-                                           title as the description: an aria-label of the full name would name it with words it does not show, which
-                                           fails Label in Name (WCAG 2.5.3) wherever the abbreviation is not a word of the full name. A MonthCellTemplate
-                                           is named the same way, by whatever text it shows, with the full name in the title still describing it - and
-                                           naming it where the template shows no text at all. *@
-                                        <button @onclick="async () => await SelectMonth(month)"
-                                                @onkeydown="e => HandleMonthKeyDown(e, month)"
-                                                type="button"
-                                                role="gridcell"
-                                                title="@monthName"
-                                                id="@GetMonthButtonId(month)"
-                                                aria-readonly="@(ReadOnly ? "true" : null)"
-                                                disabled="@disabled"
-                                                aria-disabled="@(disabled ? "true" : null)"
-                                                tabindex="@(month == focusableMonth ? "0" : "-1")"
-                                                aria-selected="@(selected ? "true" : "false")"
-                                                style="@Styles?.MonthButton"
-                                                class="bit-dtp-pkb@(GetMonthCellCssClass(month, todayYear, todayMonth)) @Classes?.MonthButton">
-                                            @if (MonthCellTemplate is not null)
-                                            {
-                                                @MonthCellTemplate(GetDateTimeOfMonthCell(month))
-                                            }
-                                            else
-                                            {
-                                                @GetAbbreviatedMonthName(_currentYear, month)
-                                            }
-                                        </button>
-                                    }
-                                </div>
-                            }
                         </div>
                     }
-                    else
+                }
+    
+                @if (MonthPickerIsVisible())
+                {
+                    @if (_showMonthPickerAsOverlayInternal is false)
                     {
-                        var prevDisabled = CanChangeYearRange(false) is false;
-                        var nextDisabled = CanChangeYearRange(true) is false;
-                        var toggleTitle = string.Format(YearRangePickerToggleTitle, _yearPickerStartYear, _yearPickerEndYear);
-                        var prevTitle = string.Format(GoToPrevYearRangeTitle, _yearPickerStartYear - 12, _yearPickerStartYear - 1);
-                        var nextTitle = string.Format(GoToNextYearRangeTitle, _yearPickerStartYear + 12, _yearPickerEndYear + 12);
-                        <div style="@Styles?.YearPickerHeader" class="bit-dtp-pkh @Classes?.YearPickerHeader">
-                            @if (Mode == BitDatePickerMode.YearPicker)
-                            {
-                                @* The year grid is all a YearPicker has, so its title has nothing to toggle to. *@
-                                <div style="@Styles?.MonthPickerToggleButton"
-                                     class="bit-dtp-pkt @Classes?.MonthPickerToggleButton"
-                                     aria-live="polite"
-                                     aria-atomic="true">
-                                    @_yearPickerStartYear - @_yearPickerEndYear
-                                </div>
-                            }
-                            else
-                            {
+                        <div style="@Styles?.Divider" class="bit-dtp-dvd @Classes?.Divider"></div>
+                    }
+    
+                    <div style="@Styles?.YearMonthPickerWrapper" class="bit-dtp-mwp @Classes?.YearMonthPickerWrapper">
+                        @if (ShowMonthGrid)
+                        {
+                            var prevDisabled = Disabled || CanChangeYear(false) is false;
+                            var nextDisabled = Disabled || CanChangeYear(true) is false;
+                            var toggleTitle = string.Format(YearPickerToggleTitle, _currentYear);
+                            var prevTitle = string.Format(GoToPrevYearTitle, _currentYear - 1);
+                            var nextTitle = string.Format(GoToNextYearTitle, _currentYear + 1);
+                            <div style="@Styles?.MonthPickerHeader" class="bit-dtp-pkh @Classes?.MonthPickerHeader">
                                 <button @onclick="ToggleBetweenMonthAndYearPicker"
+                                        tabindex="0"
                                         type="button"
                                         aria-atomic="true"
                                         aria-live="polite"
@@ -606,329 +468,473 @@
                                         aria-label="@toggleTitle"
                                         disabled="@(Disabled)"
                                         aria-disabled="@(Disabled ? "true" : null)"
-                                        style="@Styles?.MonthPickerToggleButton"
-                                        class="bit-dtp-ptb @Classes?.MonthPickerToggleButton">
-                                    @_yearPickerStartYear - @_yearPickerEndYear
+                                        style="@Styles?.YearPickerToggleButton"
+                                        class="bit-dtp-ptb @Classes?.YearPickerToggleButton">
+                                    @_currentYear
                                 </button>
-                            }
-                            <div style="@Styles?.YearPickerNavWrapper" class="bit-dtp-nbc @Classes?.YearPickerNavWrapper">
-                                <button @onclick="() => HandleYearRangeChange(false)"
-                                        type="button"
-                                        title="@prevTitle"
-                                        aria-label="@prevTitle"
-                                        disabled="@prevDisabled"
-                                        aria-disabled="@(prevDisabled ? "true" : null)"
-                                        style="@Styles?.PrevYearRangeNavButton"
-                                        class="bit-dtp-nbt @Classes?.PrevYearRangeNavButton">
-                                    <i aria-hidden="true"
-                                       style="@Styles?.PrevYearRangeNavIcon"
-                                       class="bit-dtp-cic @prevYearRangeNavIconCss @Classes?.PrevYearRangeNavIcon" />
-                                </button>
-                                @if (ShowGoToToday)
-                                {
-                                    var goToTodayDisabled = IsGoToTodayButtonDisabled(todayYear, todayMonth, true);
-
-                                    <button @onclick="HandleGoToToday"
+                                <div style="@Styles?.MonthPickerNavWrapper" class="bit-dtp-nbc @Classes?.MonthPickerNavWrapper">
+                                    <button @onclick="() => HandleYearChange(false)"
                                             type="button"
-                                            title="@GoToTodayTitle"
-                                            aria-label="@GoToTodayTitle"
-                                            disabled="@goToTodayDisabled"
-                                            aria-disabled="@(goToTodayDisabled ? "true" : null)"
-                                            style="@Styles?.GoToTodayButton"
-                                            class="bit-dtp-gtb @Classes?.GoToTodayButton">
+                                            title="@prevTitle"
+                                            aria-label="@prevTitle"
+                                            disabled="@prevDisabled"
+                                            aria-disabled="@(prevDisabled ? "true" : null)"
+                                            style="@Styles?.PrevYearNavButton"
+                                            class="bit-dtp-nbt @Classes?.PrevYearNavButton">
                                         <i aria-hidden="true"
-                                           style="@Styles?.GoToTodayIcon"
-                                           class="bit-dtp-cic @goToTodayIconCss @Classes?.GoToTodayIcon" />
+                                           style="@Styles?.PrevYearNavIcon"
+                                           class="bit-dtp-cic @prevYearNavIconCss @Classes?.PrevYearNavIcon" />
                                     </button>
-                                }
-                                <button @onclick="() => HandleYearRangeChange(true)"
-                                        type="button"
-                                        title="@nextTitle"
-                                        aria-label="@nextTitle"
-                                        disabled="@nextDisabled"
-                                        aria-disabled="@(nextDisabled ? "true" : null)"
-                                        style="@Styles?.NextYearRangeNavButton"
-                                        class="bit-dtp-nbt @Classes?.NextYearRangeNavButton">
-                                    <i aria-hidden="true"
-                                       style="@Styles?.NextYearRangeNavIcon"
-                                       class="bit-dtp-cic @nextYearRangeNavIconCss @Classes?.NextYearRangeNavIcon" />
-                                </button>
-                            </div>
-                        </div>
-                        @* The displayed year is not always inside the range on screen - browsing the
-                           ranges moves the range alone - so the roving tabindex has its own fallback. *@
-                        var focusableYear = GetFocusableYear();
-                        <div style="@Styles?.YearsContainer" class="bit-dtp-pkc @Classes?.YearsContainer" role="grid" aria-label="@_yearPickerStartYear - @_yearPickerEndYear">
-                            @for (var rowIndex = 0; rowIndex <= 2; rowIndex++)
-                            {
-                                <div style="@Styles?.YearsRow" class="bit-dtp-pkr @Classes?.YearsRow" role="row">
-                                    @for (var cellIndex = 0; cellIndex <= 3; cellIndex++)
+                                    @if (ShowGoToToday)
                                     {
-                                        var year = _yearPickerStartYear + (rowIndex * 4) + cellIndex;
-                                        var disabled = Disabled || IsYearDisabled(year);
-                                        var isYearPicker = Mode == BitDatePickerMode.YearPicker;
-                                        var selected = isYearPicker ? IsSelectedYear(year) : year == _currentYear;
-                                        <button @onclick="() => SelectYear(year)"
-                                                @onkeydown="e => HandleYearKeyDown(e, year)"
+                                        var goToTodayDisabled = IsGoToTodayButtonDisabled(todayYear, todayMonth);
+    
+                                        <button @onclick="HandleGoToToday"
                                                 type="button"
-                                                role="gridcell"
-                                                id="@GetYearButtonId(year)"
-                                                disabled="@disabled"
-                                                tabindex="@(year == focusableYear ? "0" : "-1")"
-                                                aria-readonly="@(ReadOnly ? "true" : null)"
-                                                aria-disabled="@(disabled ? "true" : null)"
-                                                aria-selected="@(selected ? "true" : "false")"
-                                                style="@Styles?.YearButton"
-                                                class="bit-dtp-pkb@(isYearPicker && selected ? " bit-dtp-psm" : null) @Classes?.YearButton">
-                                            @if (YearCellTemplate is not null)
-                                            {
-                                                @YearCellTemplate(year)
-                                            }
-                                            else
-                                            {
-                                                @year
-                                            }
+                                                title="@GoToTodayTitle"
+                                                aria-label="@GoToTodayTitle"
+                                                disabled="@goToTodayDisabled"
+                                                style="@Styles?.GoToTodayButton"
+                                                aria-disabled="@(goToTodayDisabled ? "true" : null)"
+                                                class="bit-dtp-gtb @Classes?.GoToTodayButton">
+                                            <i aria-hidden="true"
+                                               style="@Styles?.GoToTodayIcon"
+                                               class="bit-dtp-cic @goToTodayIconCss @Classes?.GoToTodayIcon" />
+                                        </button>
+                                    }
+                                    <button @onclick="() => HandleYearChange(true)"
+                                            type="button"
+                                            title="@nextTitle"
+                                            aria-label="@nextTitle"
+                                            disabled="@nextDisabled"
+                                            aria-disabled="@(nextDisabled ? "true" : null)"
+                                            style="@Styles?.NextYearNavButton"
+                                            class="bit-dtp-nbt @Classes?.NextYearNavButton">
+                                        <i aria-hidden="true"
+                                           style="@Styles?.NextYearNavIcon"
+                                           class="bit-dtp-cic @nextYearNavIconCss @Classes?.NextYearNavIcon" />
+                                    </button>
+                                    @if (_showTimePickerAsOverlayInternal && ShowTimePickerInternal)
+                                    {
+                                        <button @onclick="@ToggleTimePickerOverlay"
+                                                tabindex="0"
+                                                type="button"
+                                                title="@ShowTimePickerTitle"
+                                                disabled="@(Disabled)"
+                                                aria-label="@ShowTimePickerTitle"
+                                                aria-disabled="@(Disabled ? "true" : null)"
+                                                style="@Styles?.ShowTimePickerButton"
+                                                class="bit-dtp-nbt @Classes?.ShowTimePickerButton">
+                                            <i aria-hidden="true"
+                                               style="@Styles?.ShowTimePickerIcon"
+                                               class="bit-dtp-cic @showTimePickerIconCss @Classes?.ShowTimePickerIcon" />
                                         </button>
                                     }
                                 </div>
-                            }
-                        </div>
-                    }
-                </div>
-            }
-
-            @if (showTimePicker)
-            {
-                @if (_showTimePickerAsOverlayInternal is false || _showMonthPickerAsOverlayInternal is false)
-                {
-                    <div style="@Styles?.Divider" class="bit-dtp-dvd @Classes?.Divider"></div>
-                }
-
-                <div style="@Styles?.TimePickerWrapper" class="bit-dtp-twp @Classes?.TimePickerWrapper">
-                    <div style="@Styles?.TimePickerHeader" class="bit-dtp-pkh bit-dtp-tph @Classes?.TimePickerHeader">
-                        <div style="@Styles?.TimePickerNavWrapper" class="bit-dtp-nbc @Classes?.TimePickerNavWrapper">
-                            @if (ShowNowButton)
-                            {
-                                <button @onclick="HandleNowButtonClick"
-                                        type="button"
-                                        title="@NowButtonTitle"
-                                        aria-label="@NowButtonTitle"
-                                        style="@Styles?.NowButton"
-                                        disabled="@(Disabled)"
-                                        aria-disabled="@((Disabled || ReadOnly) ? "true" : null)"
-                                        class="bit-dtp-gtn @Classes?.NowButton">
-                                    <i aria-hidden="true"
-                                       style="@Styles?.NowButtonIcon"
-                                       class="bit-dtp-cic @nowButtonIconCss @Classes?.NowButtonIcon" />
-                                </button>
-                            }
-                            @if (_isTimePickerOverlayOnTop)
-                            {
-                                <button @onclick="ToggleTimePickerOverlay"
-                                        type="button"
-                                        title="@HideTimePickerTitle"
-                                        aria-label="@HideTimePickerTitle"
-                                        disabled="@(Disabled)"
-                                        aria-disabled="@(Disabled ? "true" : null)"
-                                        style="@Styles?.HideTimePickerButton"
-                                        class="bit-dtp-nbt @Classes?.HideTimePickerButton">
-                                    <i aria-hidden="true"
-                                       style="@Styles?.HideTimePickerIcon"
-                                       class="bit-dtp-cic @hideTimePickerIconCss @Classes?.HideTimePickerIcon" />
-                                </button>
-                            }
-                        </div>
-                    </div>
-                    <div style="@Styles?.TimeInputContainer" class="bit-dtp-tic @Classes?.TimeInputContainer">
-                        <div style="@Styles?.HourInputContainer" class="bit-dtp-tpr @Classes?.HourInputContainer">
-                            <button @onpointerup="HandleOnPointerUpOrOut"
-                                    @onpointerout="HandleOnPointerUpOrOut"
-                                    @onpointerdown="() => HandleOnPointerDown(true, BitDatePickerTimeUnit.Hour)"
-                                    @onclick="e => HandleOnSpinClick(e, true, BitDatePickerTimeUnit.Hour)"
-                                    type="button"
-                                    title="@TimePickerIncreaseHourTitle"
-                                    aria-label="@TimePickerIncreaseHourTitle"
-                                    disabled="@(Disabled)"
-                                    aria-disabled="@((Disabled || ReadOnly) ? "true" : null)"
-                                    style="@Styles?.TimePickerIncreaseHourButton"
-                                    class="bit-dtp-tbt @Classes?.TimePickerIncreaseHourButton">
-                                <i aria-hidden="true"
-                                   style="@Styles?.TimePickerIncreaseHourIcon"
-                                   class="bit-dtp-cic @increaseHourIconCss @Classes?.TimePickerIncreaseHourIcon" />
-                            </button>
-                            <input @ref="_inputTimeHourRef"
-                                   @bind="@_hourView"
-                                   @bind:event="oninput"
-                                   @onchange="() => HandleOnTimeInputChange(BitDatePickerTimeUnit.Hour)"
-                                   @onfocus="HandleOnTimeHourFocus"
-                                   @onkeydown="e => HandleOnTimeInputKeyDown(e, BitDatePickerTimeUnit.Hour)"
-                                   min="@(TimeFormat == BitTimeFormat.TwelveHours ? "1" : "0")"
-                                   max="@(TimeFormat == BitTimeFormat.TwelveHours ? "12" : "23")"
-                                   type="number"
-                                   inputmode="numeric"
-                                   readonly="@ReadOnly"
-                                   title="@TimePickerHourTitle"
-                                   aria-label="@TimePickerHourTitle"
-                                   disabled="@(Disabled)"
-                                   aria-disabled="@(Disabled ? "true" : null)"
-                                   style="@Styles?.TimePickerHourInput"
-                                   class="bit-dtp-tin @Classes?.TimePickerHourInput"
-                                   autocomplete="@BitAutoCompleteValue.NewPassword" />
-                            <button @onpointerup="HandleOnPointerUpOrOut"
-                                    @onpointerout="HandleOnPointerUpOrOut"
-                                    @onpointerdown="() => HandleOnPointerDown(false, BitDatePickerTimeUnit.Hour)"
-                                    @onclick="e => HandleOnSpinClick(e, false, BitDatePickerTimeUnit.Hour)"
-                                    type="button"
-                                    title="@TimePickerDecreaseHourTitle"
-                                    aria-label="@TimePickerDecreaseHourTitle"
-                                    disabled="@(Disabled)"
-                                    aria-disabled="@((Disabled || ReadOnly) ? "true" : null)"
-                                    style="@Styles?.TimePickerDecreaseHourButton"
-                                    class="bit-dtp-tbt @Classes?.TimePickerDecreaseHourButton">
-                                <i aria-hidden="true"
-                                   style="@Styles?.TimePickerDecreaseHourIcon"
-                                   class="bit-dtp-cic @decreaseHourIconCss @Classes?.TimePickerDecreaseHourIcon" />
-                            </button>
-                        </div>
-                        @* The colon is punctuation between two fields that name themselves, so it is kept out
-                           of the accessibility tree rather than read out between them. *@
-                        <div style="@Styles?.TimePickerHourMinuteSeparator" aria-hidden="true" class="bit-dtp-tpr bit-dtp-tdv @Classes?.TimePickerHourMinuteSeparator">:</div>
-                        <div style="@Styles?.MinuteInputContainer" class="bit-dtp-tpr @Classes?.MinuteInputContainer">
-                            <button @onpointerup="HandleOnPointerUpOrOut"
-                                    @onpointerout="HandleOnPointerUpOrOut"
-                                    @onpointerdown="() => HandleOnPointerDown(true, BitDatePickerTimeUnit.Minute)"
-                                    @onclick="e => HandleOnSpinClick(e, true, BitDatePickerTimeUnit.Minute)"
-                                    type="button"
-                                    title="@TimePickerIncreaseMinuteTitle"
-                                    aria-label="@TimePickerIncreaseMinuteTitle"
-                                    disabled="@(Disabled)"
-                                    aria-disabled="@((Disabled || ReadOnly) ? "true" : null)"
-                                    style="@Styles?.TimePickerIncreaseMinuteButton"
-                                    class="bit-dtp-tbt @Classes?.TimePickerIncreaseMinuteButton">
-                                <i aria-hidden="true"
-                                   style="@Styles?.TimePickerIncreaseMinuteIcon"
-                                   class="bit-dtp-cic @increaseMinuteIconCss @Classes?.TimePickerIncreaseMinuteIcon" />
-                            </button>
-                            <input @bind="@_minuteView"
-                                   @bind:event="oninput"
-                                   @onchange="() => HandleOnTimeInputChange(BitDatePickerTimeUnit.Minute)"
-                                   @onfocus="HandleOnTimeMinuteFocus"
-                                   @onkeydown="e => HandleOnTimeInputKeyDown(e, BitDatePickerTimeUnit.Minute)"
-                                   min="0"
-                                   max="59"
-                                   type="number"
-                                   inputmode="numeric"
-                                   readonly="@ReadOnly"
-                                   title="@TimePickerMinuteTitle"
-                                   aria-label="@TimePickerMinuteTitle"
-                                   disabled="@(Disabled)"
-                                   aria-disabled="@(Disabled ? "true" : null)"
-                                   style="@Styles?.TimePickerMinuteInput"
-                                   class="bit-dtp-tin @Classes?.TimePickerMinuteInput"
-                                   autocomplete="@BitAutoCompleteValue.NewPassword" />
-                            <button @onpointerup="HandleOnPointerUpOrOut"
-                                    @onpointerout="HandleOnPointerUpOrOut"
-                                    @onpointerdown="() => HandleOnPointerDown(false, BitDatePickerTimeUnit.Minute)"
-                                    @onclick="e => HandleOnSpinClick(e, false, BitDatePickerTimeUnit.Minute)"
-                                    type="button"
-                                    title="@TimePickerDecreaseMinuteTitle"
-                                    aria-label="@TimePickerDecreaseMinuteTitle"
-                                    disabled="@(Disabled)"
-                                    aria-disabled="@((Disabled || ReadOnly) ? "true" : null)"
-                                    style="@Styles?.TimePickerDecreaseMinuteButton"
-                                    class="bit-dtp-tbt @Classes?.TimePickerDecreaseMinuteButton">
-                                <i aria-hidden="true"
-                                   style="@Styles?.TimePickerDecreaseMinuteIcon"
-                                   class="bit-dtp-cic @decreaseMinuteIconCss @Classes?.TimePickerDecreaseMinuteIcon" />
-                            </button>
-                        </div>
-
-                        @if (ShowSeconds)
+                            </div>
+                            @* Not every calendar has twelve months: a leap year of the Hebrew calendar has thirteen. *@
+                            var monthsInYear = GetMonthsInCurrentYear();
+                            var monthRowCount = (monthsInYear + 3) / 4;
+                            var focusableMonth = GetFocusableMonth();
+                            <div style="@Styles?.MonthsContainer" class="bit-dtp-pkc @Classes?.MonthsContainer" role="grid" aria-label="@_currentYear">
+                                @for (var rowIndex = 0; rowIndex < monthRowCount; rowIndex++)
+                                {
+                                    <div style="@Styles?.MonthsRow" class="bit-dtp-pkr @Classes?.MonthsRow" role="row">
+                                        @for (var cellIndex = 1; cellIndex <= 4; cellIndex++)
+                                        {
+                                            var month = (rowIndex * 4) + cellIndex;
+    
+                                            if (month > monthsInYear) continue;
+    
+                                            var monthName = GetMonthName(_currentYear, month);
+                                            var disabled = Disabled || IsMonthDisabled(month);
+                                            @* In the MonthPicker mode a month is selected by the value; beside the day
+                                               picker the month grid navigates, and the month on display is its selection. *@
+                                            var selected = Mode == BitDatePickerMode.MonthPicker ? IsSelectedMonth(month) : month == _currentMonth;
+                                            @* The default cell shows the abbreviated month ("Jan") and is named by that text, with the full name in its
+                                               title as the description: an aria-label of the full name would name it with words it does not show, which
+                                               fails Label in Name (WCAG 2.5.3) wherever the abbreviation is not a word of the full name. A MonthCellTemplate
+                                               is named the same way, by whatever text it shows, with the full name in the title still describing it - and
+                                               naming it where the template shows no text at all. *@
+                                            <button @onclick="async () => await SelectMonth(month)"
+                                                    @onkeydown="e => HandleMonthKeyDown(e, month)"
+                                                    type="button"
+                                                    role="gridcell"
+                                                    title="@monthName"
+                                                    id="@GetMonthButtonId(month)"
+                                                    aria-readonly="@(ReadOnly ? "true" : null)"
+                                                    disabled="@disabled"
+                                                    aria-disabled="@(disabled ? "true" : null)"
+                                                    tabindex="@(month == focusableMonth ? "0" : "-1")"
+                                                    aria-selected="@(selected ? "true" : "false")"
+                                                    style="@Styles?.MonthButton"
+                                                    class="bit-dtp-pkb@(GetMonthCellCssClass(month, todayYear, todayMonth)) @Classes?.MonthButton">
+                                                @if (MonthCellTemplate is not null)
+                                                {
+                                                    @MonthCellTemplate(GetDateTimeOfMonthCell(month))
+                                                }
+                                                else
+                                                {
+                                                    @GetAbbreviatedMonthName(_currentYear, month)
+                                                }
+                                            </button>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        }
+                        else
                         {
-                            <div style="@Styles?.TimePickerMinuteSecondSeparator" aria-hidden="true" class="bit-dtp-tpr bit-dtp-tdv @Classes?.TimePickerMinuteSecondSeparator">:</div>
-                            <div style="@Styles?.SecondInputContainer" class="bit-dtp-tpr @Classes?.SecondInputContainer">
+                            var prevDisabled = CanChangeYearRange(false) is false;
+                            var nextDisabled = CanChangeYearRange(true) is false;
+                            var toggleTitle = string.Format(YearRangePickerToggleTitle, _yearPickerStartYear, _yearPickerEndYear);
+                            var prevTitle = string.Format(GoToPrevYearRangeTitle, _yearPickerStartYear - 12, _yearPickerStartYear - 1);
+                            var nextTitle = string.Format(GoToNextYearRangeTitle, _yearPickerStartYear + 12, _yearPickerEndYear + 12);
+                            <div style="@Styles?.YearPickerHeader" class="bit-dtp-pkh @Classes?.YearPickerHeader">
+                                @if (Mode == BitDatePickerMode.YearPicker)
+                                {
+                                    @* The year grid is all a YearPicker has, so its title has nothing to toggle to. *@
+                                    <div style="@Styles?.MonthPickerToggleButton"
+                                         class="bit-dtp-pkt @Classes?.MonthPickerToggleButton"
+                                         aria-live="polite"
+                                         aria-atomic="true">
+                                        @_yearPickerStartYear - @_yearPickerEndYear
+                                    </div>
+                                }
+                                else
+                                {
+                                    <button @onclick="ToggleBetweenMonthAndYearPicker"
+                                            type="button"
+                                            aria-atomic="true"
+                                            aria-live="polite"
+                                            title="@toggleTitle"
+                                            aria-label="@toggleTitle"
+                                            disabled="@(Disabled)"
+                                            aria-disabled="@(Disabled ? "true" : null)"
+                                            style="@Styles?.MonthPickerToggleButton"
+                                            class="bit-dtp-ptb @Classes?.MonthPickerToggleButton">
+                                        @_yearPickerStartYear - @_yearPickerEndYear
+                                    </button>
+                                }
+                                <div style="@Styles?.YearPickerNavWrapper" class="bit-dtp-nbc @Classes?.YearPickerNavWrapper">
+                                    <button @onclick="() => HandleYearRangeChange(false)"
+                                            type="button"
+                                            title="@prevTitle"
+                                            aria-label="@prevTitle"
+                                            disabled="@prevDisabled"
+                                            aria-disabled="@(prevDisabled ? "true" : null)"
+                                            style="@Styles?.PrevYearRangeNavButton"
+                                            class="bit-dtp-nbt @Classes?.PrevYearRangeNavButton">
+                                        <i aria-hidden="true"
+                                           style="@Styles?.PrevYearRangeNavIcon"
+                                           class="bit-dtp-cic @prevYearRangeNavIconCss @Classes?.PrevYearRangeNavIcon" />
+                                    </button>
+                                    @if (ShowGoToToday)
+                                    {
+                                        var goToTodayDisabled = IsGoToTodayButtonDisabled(todayYear, todayMonth, true);
+    
+                                        <button @onclick="HandleGoToToday"
+                                                type="button"
+                                                title="@GoToTodayTitle"
+                                                aria-label="@GoToTodayTitle"
+                                                disabled="@goToTodayDisabled"
+                                                aria-disabled="@(goToTodayDisabled ? "true" : null)"
+                                                style="@Styles?.GoToTodayButton"
+                                                class="bit-dtp-gtb @Classes?.GoToTodayButton">
+                                            <i aria-hidden="true"
+                                               style="@Styles?.GoToTodayIcon"
+                                               class="bit-dtp-cic @goToTodayIconCss @Classes?.GoToTodayIcon" />
+                                        </button>
+                                    }
+                                    <button @onclick="() => HandleYearRangeChange(true)"
+                                            type="button"
+                                            title="@nextTitle"
+                                            aria-label="@nextTitle"
+                                            disabled="@nextDisabled"
+                                            aria-disabled="@(nextDisabled ? "true" : null)"
+                                            style="@Styles?.NextYearRangeNavButton"
+                                            class="bit-dtp-nbt @Classes?.NextYearRangeNavButton">
+                                        <i aria-hidden="true"
+                                           style="@Styles?.NextYearRangeNavIcon"
+                                           class="bit-dtp-cic @nextYearRangeNavIconCss @Classes?.NextYearRangeNavIcon" />
+                                    </button>
+                                </div>
+                            </div>
+                            @* The displayed year is not always inside the range on screen - browsing the
+                               ranges moves the range alone - so the roving tabindex has its own fallback. *@
+                            var focusableYear = GetFocusableYear();
+                            <div style="@Styles?.YearsContainer" class="bit-dtp-pkc @Classes?.YearsContainer" role="grid" aria-label="@_yearPickerStartYear - @_yearPickerEndYear">
+                                @for (var rowIndex = 0; rowIndex <= 2; rowIndex++)
+                                {
+                                    <div style="@Styles?.YearsRow" class="bit-dtp-pkr @Classes?.YearsRow" role="row">
+                                        @for (var cellIndex = 0; cellIndex <= 3; cellIndex++)
+                                        {
+                                            var year = _yearPickerStartYear + (rowIndex * 4) + cellIndex;
+                                            var disabled = Disabled || IsYearDisabled(year);
+                                            var isYearPicker = Mode == BitDatePickerMode.YearPicker;
+                                            var selected = isYearPicker ? IsSelectedYear(year) : year == _currentYear;
+                                            <button @onclick="() => SelectYear(year)"
+                                                    @onkeydown="e => HandleYearKeyDown(e, year)"
+                                                    type="button"
+                                                    role="gridcell"
+                                                    id="@GetYearButtonId(year)"
+                                                    disabled="@disabled"
+                                                    tabindex="@(year == focusableYear ? "0" : "-1")"
+                                                    aria-readonly="@(ReadOnly ? "true" : null)"
+                                                    aria-disabled="@(disabled ? "true" : null)"
+                                                    aria-selected="@(selected ? "true" : "false")"
+                                                    style="@Styles?.YearButton"
+                                                    class="bit-dtp-pkb@(isYearPicker && selected ? " bit-dtp-psm" : null) @Classes?.YearButton">
+                                                @if (YearCellTemplate is not null)
+                                                {
+                                                    @YearCellTemplate(year)
+                                                }
+                                                else
+                                                {
+                                                    @year
+                                                }
+                                            </button>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+    
+                @if (showTimePicker)
+                {
+                    @if (_showTimePickerAsOverlayInternal is false || _showMonthPickerAsOverlayInternal is false)
+                    {
+                        <div style="@Styles?.Divider" class="bit-dtp-dvd @Classes?.Divider"></div>
+                    }
+    
+                    <div style="@Styles?.TimePickerWrapper" class="bit-dtp-twp @Classes?.TimePickerWrapper">
+                        <div style="@Styles?.TimePickerHeader" class="bit-dtp-pkh bit-dtp-tph @Classes?.TimePickerHeader">
+                            <div style="@Styles?.TimePickerNavWrapper" class="bit-dtp-nbc @Classes?.TimePickerNavWrapper">
+                                @if (ShowNowButton)
+                                {
+                                    <button @onclick="HandleNowButtonClick"
+                                            type="button"
+                                            title="@NowButtonTitle"
+                                            aria-label="@NowButtonTitle"
+                                            style="@Styles?.NowButton"
+                                            disabled="@(Disabled)"
+                                            aria-disabled="@((Disabled || ReadOnly) ? "true" : null)"
+                                            class="bit-dtp-gtn @Classes?.NowButton">
+                                        <i aria-hidden="true"
+                                           style="@Styles?.NowButtonIcon"
+                                           class="bit-dtp-cic @nowButtonIconCss @Classes?.NowButtonIcon" />
+                                    </button>
+                                }
+                                @if (_isTimePickerOverlayOnTop)
+                                {
+                                    <button @onclick="ToggleTimePickerOverlay"
+                                            type="button"
+                                            title="@HideTimePickerTitle"
+                                            aria-label="@HideTimePickerTitle"
+                                            disabled="@(Disabled)"
+                                            aria-disabled="@(Disabled ? "true" : null)"
+                                            style="@Styles?.HideTimePickerButton"
+                                            class="bit-dtp-nbt @Classes?.HideTimePickerButton">
+                                        <i aria-hidden="true"
+                                           style="@Styles?.HideTimePickerIcon"
+                                           class="bit-dtp-cic @hideTimePickerIconCss @Classes?.HideTimePickerIcon" />
+                                    </button>
+                                }
+                            </div>
+                        </div>
+                        <div style="@Styles?.TimeInputContainer" class="bit-dtp-tic @Classes?.TimeInputContainer">
+                            <div style="@Styles?.HourInputContainer" class="bit-dtp-tpr @Classes?.HourInputContainer">
                                 <button @onpointerup="HandleOnPointerUpOrOut"
-                                        @onpointerout="HandleOnPointerUpOrOut"
-                                        @onpointerdown="() => HandleOnPointerDown(true, BitDatePickerTimeUnit.Second)"
-                                        @onclick="e => HandleOnSpinClick(e, true, BitDatePickerTimeUnit.Second)"
+                                        @onpointerleave="HandleOnPointerUpOrOut"
+                                        @onpointerdown="() => HandleOnPointerDown(true, BitDatePickerTimeUnit.Hour)"
+                                        @onclick="e => HandleOnSpinClick(e, true, BitDatePickerTimeUnit.Hour)"
                                         type="button"
-                                        title="@TimePickerIncreaseSecondTitle"
-                                        aria-label="@TimePickerIncreaseSecondTitle"
+                                        title="@TimePickerIncreaseHourTitle"
+                                        aria-label="@TimePickerIncreaseHourTitle"
                                         disabled="@(Disabled)"
                                         aria-disabled="@((Disabled || ReadOnly) ? "true" : null)"
-                                        style="@Styles?.TimePickerIncreaseSecondButton"
-                                        class="bit-dtp-tbt @Classes?.TimePickerIncreaseSecondButton">
+                                        style="@Styles?.TimePickerIncreaseHourButton"
+                                        class="bit-dtp-tbt @Classes?.TimePickerIncreaseHourButton">
                                     <i aria-hidden="true"
-                                       style="@Styles?.TimePickerIncreaseSecondIcon"
-                                       class="bit-dtp-cic @increaseSecondIconCss @Classes?.TimePickerIncreaseSecondIcon" />
+                                       style="@Styles?.TimePickerIncreaseHourIcon"
+                                       class="bit-dtp-cic @increaseHourIconCss @Classes?.TimePickerIncreaseHourIcon" />
                                 </button>
-                                <input @bind="@_secondView"
+                                <input @ref="_inputTimeHourRef"
+                                       @bind="@_hourView"
                                        @bind:event="oninput"
-                                       @onchange="() => HandleOnTimeInputChange(BitDatePickerTimeUnit.Second)"
-                                       @onfocus="HandleOnTimeSecondFocus"
-                                       @onkeydown="e => HandleOnTimeInputKeyDown(e, BitDatePickerTimeUnit.Second)"
+                                       @onchange="() => HandleOnTimeInputChange(BitDatePickerTimeUnit.Hour)"
+                                       @onfocus="HandleOnTimeHourFocus"
+                                       @onkeydown="e => HandleOnTimeInputKeyDown(e, BitDatePickerTimeUnit.Hour)"
+                                       min="@(TimeFormat == BitTimeFormat.TwelveHours ? "1" : "0")"
+                                       max="@(TimeFormat == BitTimeFormat.TwelveHours ? "12" : "23")"
+                                       type="number"
+                                       inputmode="numeric"
+                                       readonly="@ReadOnly"
+                                       title="@TimePickerHourTitle"
+                                       aria-label="@TimePickerHourTitle"
+                                       disabled="@(Disabled)"
+                                       aria-disabled="@(Disabled ? "true" : null)"
+                                       style="@Styles?.TimePickerHourInput"
+                                       class="bit-dtp-tin @Classes?.TimePickerHourInput"
+                                       autocomplete="@BitAutoCompleteValue.NewPassword" />
+                                <button @onpointerup="HandleOnPointerUpOrOut"
+                                        @onpointerleave="HandleOnPointerUpOrOut"
+                                        @onpointerdown="() => HandleOnPointerDown(false, BitDatePickerTimeUnit.Hour)"
+                                        @onclick="e => HandleOnSpinClick(e, false, BitDatePickerTimeUnit.Hour)"
+                                        type="button"
+                                        title="@TimePickerDecreaseHourTitle"
+                                        aria-label="@TimePickerDecreaseHourTitle"
+                                        disabled="@(Disabled)"
+                                        aria-disabled="@((Disabled || ReadOnly) ? "true" : null)"
+                                        style="@Styles?.TimePickerDecreaseHourButton"
+                                        class="bit-dtp-tbt @Classes?.TimePickerDecreaseHourButton">
+                                    <i aria-hidden="true"
+                                       style="@Styles?.TimePickerDecreaseHourIcon"
+                                       class="bit-dtp-cic @decreaseHourIconCss @Classes?.TimePickerDecreaseHourIcon" />
+                                </button>
+                            </div>
+                            @* The colon is punctuation between two fields that name themselves, so it is kept out
+                               of the accessibility tree rather than read out between them. *@
+                            <div style="@Styles?.TimePickerHourMinuteSeparator" aria-hidden="true" class="bit-dtp-tpr bit-dtp-tdv @Classes?.TimePickerHourMinuteSeparator">:</div>
+                            <div style="@Styles?.MinuteInputContainer" class="bit-dtp-tpr @Classes?.MinuteInputContainer">
+                                <button @onpointerup="HandleOnPointerUpOrOut"
+                                        @onpointerleave="HandleOnPointerUpOrOut"
+                                        @onpointerdown="() => HandleOnPointerDown(true, BitDatePickerTimeUnit.Minute)"
+                                        @onclick="e => HandleOnSpinClick(e, true, BitDatePickerTimeUnit.Minute)"
+                                        type="button"
+                                        title="@TimePickerIncreaseMinuteTitle"
+                                        aria-label="@TimePickerIncreaseMinuteTitle"
+                                        disabled="@(Disabled)"
+                                        aria-disabled="@((Disabled || ReadOnly) ? "true" : null)"
+                                        style="@Styles?.TimePickerIncreaseMinuteButton"
+                                        class="bit-dtp-tbt @Classes?.TimePickerIncreaseMinuteButton">
+                                    <i aria-hidden="true"
+                                       style="@Styles?.TimePickerIncreaseMinuteIcon"
+                                       class="bit-dtp-cic @increaseMinuteIconCss @Classes?.TimePickerIncreaseMinuteIcon" />
+                                </button>
+                                <input @bind="@_minuteView"
+                                       @bind:event="oninput"
+                                       @onchange="() => HandleOnTimeInputChange(BitDatePickerTimeUnit.Minute)"
+                                       @onfocus="HandleOnTimeMinuteFocus"
+                                       @onkeydown="e => HandleOnTimeInputKeyDown(e, BitDatePickerTimeUnit.Minute)"
                                        min="0"
                                        max="59"
                                        type="number"
                                        inputmode="numeric"
                                        readonly="@ReadOnly"
-                                       title="@TimePickerSecondTitle"
-                                       aria-label="@TimePickerSecondTitle"
+                                       title="@TimePickerMinuteTitle"
+                                       aria-label="@TimePickerMinuteTitle"
                                        disabled="@(Disabled)"
                                        aria-disabled="@(Disabled ? "true" : null)"
-                                       style="@Styles?.TimePickerSecondInput"
-                                       class="bit-dtp-tin @Classes?.TimePickerSecondInput"
+                                       style="@Styles?.TimePickerMinuteInput"
+                                       class="bit-dtp-tin @Classes?.TimePickerMinuteInput"
                                        autocomplete="@BitAutoCompleteValue.NewPassword" />
                                 <button @onpointerup="HandleOnPointerUpOrOut"
-                                        @onpointerout="HandleOnPointerUpOrOut"
-                                        @onpointerdown="() => HandleOnPointerDown(false, BitDatePickerTimeUnit.Second)"
-                                        @onclick="e => HandleOnSpinClick(e, false, BitDatePickerTimeUnit.Second)"
+                                        @onpointerleave="HandleOnPointerUpOrOut"
+                                        @onpointerdown="() => HandleOnPointerDown(false, BitDatePickerTimeUnit.Minute)"
+                                        @onclick="e => HandleOnSpinClick(e, false, BitDatePickerTimeUnit.Minute)"
                                         type="button"
-                                        title="@TimePickerDecreaseSecondTitle"
-                                        aria-label="@TimePickerDecreaseSecondTitle"
+                                        title="@TimePickerDecreaseMinuteTitle"
+                                        aria-label="@TimePickerDecreaseMinuteTitle"
                                         disabled="@(Disabled)"
                                         aria-disabled="@((Disabled || ReadOnly) ? "true" : null)"
-                                        style="@Styles?.TimePickerDecreaseSecondButton"
-                                        class="bit-dtp-tbt @Classes?.TimePickerDecreaseSecondButton">
+                                        style="@Styles?.TimePickerDecreaseMinuteButton"
+                                        class="bit-dtp-tbt @Classes?.TimePickerDecreaseMinuteButton">
                                     <i aria-hidden="true"
-                                       style="@Styles?.TimePickerDecreaseSecondIcon"
-                                       class="bit-dtp-cic @decreaseSecondIconCss @Classes?.TimePickerDecreaseSecondIcon" />
+                                       style="@Styles?.TimePickerDecreaseMinuteIcon"
+                                       class="bit-dtp-cic @decreaseMinuteIconCss @Classes?.TimePickerDecreaseMinuteIcon" />
                                 </button>
                             </div>
-                        }
-
-                        @if (TimeFormat == BitTimeFormat.TwelveHours)
-                        {
-                            @* The two halves of the day are a pair of toggles rather than a pair of commands: which
-                               one the time is in is state, which aria-pressed is what reports. *@
-                            <div style="@Styles?.TimePickerAmPmContainer" class="bit-dtp-tpr bit-dtp-am-pm @Classes?.TimePickerAmPmContainer">
-                                <button @onclick="HandleOnAmClick"
-                                        type="button"
-                                        title="@_culture.DateTimeFormat.AMDesignator"
-                                        disabled="@(Disabled)"
-                                        aria-disabled="@((Disabled || ReadOnly) ? "true" : null)"
-                                        aria-pressed="@(IsAm() is true ? "true" : "false")"
-                                        style="@Styles?.TimePickerAmButton"
-                                        class="bit-dtp-tbt bit-dtp-bam @(IsAm() is true ? "bit-dtp-bns" : string.Empty) @Classes?.TimePickerAmButton">
-                                    @_culture.DateTimeFormat.AMDesignator
-                                </button>
-
-                                <button @onclick="HandleOnPmClick"
-                                        type="button"
-                                        title="@_culture.DateTimeFormat.PMDesignator"
-                                        disabled="@(Disabled)"
-                                        aria-disabled="@((Disabled || ReadOnly) ? "true" : null)"
-                                        aria-pressed="@(IsAm() is false ? "true" : "false")"
-                                        style="@Styles?.TimePickerPmButton"
-                                        class="bit-dtp-tbt bit-dtp-bpm @(IsAm() is false ? "bit-dtp-bns" : string.Empty) @Classes?.TimePickerPmButton">
-                                    @_culture.DateTimeFormat.PMDesignator
-                                </button>
-                            </div>
-                        }
+    
+                            @if (ShowSeconds)
+                            {
+                                <div style="@Styles?.TimePickerMinuteSecondSeparator" aria-hidden="true" class="bit-dtp-tpr bit-dtp-tdv @Classes?.TimePickerMinuteSecondSeparator">:</div>
+                                <div style="@Styles?.SecondInputContainer" class="bit-dtp-tpr @Classes?.SecondInputContainer">
+                                    <button @onpointerup="HandleOnPointerUpOrOut"
+                                            @onpointerleave="HandleOnPointerUpOrOut"
+                                            @onpointerdown="() => HandleOnPointerDown(true, BitDatePickerTimeUnit.Second)"
+                                            @onclick="e => HandleOnSpinClick(e, true, BitDatePickerTimeUnit.Second)"
+                                            type="button"
+                                            title="@TimePickerIncreaseSecondTitle"
+                                            aria-label="@TimePickerIncreaseSecondTitle"
+                                            disabled="@(Disabled)"
+                                            aria-disabled="@((Disabled || ReadOnly) ? "true" : null)"
+                                            style="@Styles?.TimePickerIncreaseSecondButton"
+                                            class="bit-dtp-tbt @Classes?.TimePickerIncreaseSecondButton">
+                                        <i aria-hidden="true"
+                                           style="@Styles?.TimePickerIncreaseSecondIcon"
+                                           class="bit-dtp-cic @increaseSecondIconCss @Classes?.TimePickerIncreaseSecondIcon" />
+                                    </button>
+                                    <input @bind="@_secondView"
+                                           @bind:event="oninput"
+                                           @onchange="() => HandleOnTimeInputChange(BitDatePickerTimeUnit.Second)"
+                                           @onfocus="HandleOnTimeSecondFocus"
+                                           @onkeydown="e => HandleOnTimeInputKeyDown(e, BitDatePickerTimeUnit.Second)"
+                                           min="0"
+                                           max="59"
+                                           type="number"
+                                           inputmode="numeric"
+                                           readonly="@ReadOnly"
+                                           title="@TimePickerSecondTitle"
+                                           aria-label="@TimePickerSecondTitle"
+                                           disabled="@(Disabled)"
+                                           aria-disabled="@(Disabled ? "true" : null)"
+                                           style="@Styles?.TimePickerSecondInput"
+                                           class="bit-dtp-tin @Classes?.TimePickerSecondInput"
+                                           autocomplete="@BitAutoCompleteValue.NewPassword" />
+                                    <button @onpointerup="HandleOnPointerUpOrOut"
+                                            @onpointerleave="HandleOnPointerUpOrOut"
+                                            @onpointerdown="() => HandleOnPointerDown(false, BitDatePickerTimeUnit.Second)"
+                                            @onclick="e => HandleOnSpinClick(e, false, BitDatePickerTimeUnit.Second)"
+                                            type="button"
+                                            title="@TimePickerDecreaseSecondTitle"
+                                            aria-label="@TimePickerDecreaseSecondTitle"
+                                            disabled="@(Disabled)"
+                                            aria-disabled="@((Disabled || ReadOnly) ? "true" : null)"
+                                            style="@Styles?.TimePickerDecreaseSecondButton"
+                                            class="bit-dtp-tbt @Classes?.TimePickerDecreaseSecondButton">
+                                        <i aria-hidden="true"
+                                           style="@Styles?.TimePickerDecreaseSecondIcon"
+                                           class="bit-dtp-cic @decreaseSecondIconCss @Classes?.TimePickerDecreaseSecondIcon" />
+                                    </button>
+                                </div>
+                            }
+    
+                            @if (TimeFormat == BitTimeFormat.TwelveHours)
+                            {
+                                @* The two halves of the day are a pair of toggles rather than a pair of commands: which
+                                   one the time is in is state, which aria-pressed is what reports. *@
+                                <div style="@Styles?.TimePickerAmPmContainer" class="bit-dtp-tpr bit-dtp-am-pm @Classes?.TimePickerAmPmContainer">
+                                    <button @onclick="HandleOnAmClick"
+                                            type="button"
+                                            title="@_culture.DateTimeFormat.AMDesignator"
+                                            disabled="@(Disabled)"
+                                            aria-disabled="@((Disabled || ReadOnly) ? "true" : null)"
+                                            aria-pressed="@(IsAm() is true ? "true" : "false")"
+                                            style="@Styles?.TimePickerAmButton"
+                                            class="bit-dtp-tbt bit-dtp-bam @(IsAm() is true ? "bit-dtp-bns" : string.Empty) @Classes?.TimePickerAmButton">
+                                        @_culture.DateTimeFormat.AMDesignator
+                                    </button>
+    
+                                    <button @onclick="HandleOnPmClick"
+                                            type="button"
+                                            title="@_culture.DateTimeFormat.PMDesignator"
+                                            disabled="@(Disabled)"
+                                            aria-disabled="@((Disabled || ReadOnly) ? "true" : null)"
+                                            aria-pressed="@(IsAm() is false ? "true" : "false")"
+                                            style="@Styles?.TimePickerPmButton"
+                                            class="bit-dtp-tbt bit-dtp-bpm @(IsAm() is false ? "bit-dtp-bns" : string.Empty) @Classes?.TimePickerPmButton">
+                                        @_culture.DateTimeFormat.PMDesignator
+                                    </button>
+                                </div>
+                            }
+                        </div>
                     </div>
-                </div>
-            }
-        </div>
+                }
+            </div>
+        }
         @if (CalloutFooterTemplate is not null)
         {
             <div id="@_footerId" style="@Styles?.CalloutFooter" class="@Classes?.CalloutFooter">

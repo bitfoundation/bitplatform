@@ -8,18 +8,24 @@ namespace Bit.BlazorUI;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public partial class _BitFcDayCell
 {
-    [CascadingParameter] public BitFullCalendarState State { get; set; } = default!;
-    [CascadingParameter] public BitFullCalendarStrings Strings { get; set; } = default!;
-    [CascadingParameter] internal BitFullCalendarChangeNotifier Notifier { get; set; } = default!;
-    [CascadingParameter] internal BitFcParts Parts { get; set; } = default!;
-    [CascadingParameter] internal BitFullCalendarColorScheme ColorScheme { get; set; } = default!;
+    [CascadingParameter] public BitFullCalendarState? State { get; set; }
+    [CascadingParameter] public BitFullCalendarStrings? Strings { get; set; }
+    [CascadingParameter] internal BitFullCalendarChangeNotifier? Notifier { get; set; }
+    [CascadingParameter] internal BitFcParts? Parts { get; set; }
+    [CascadingParameter] internal BitFullCalendarColorScheme? ColorScheme { get; set; }
     [CascadingParameter(Name = "OnAddClick")] public EventCallback<BitFullCalendarEvent?> OnAddClick { get; set; }
     [CascadingParameter(Name = "OnEventClick")] public EventCallback<BitFullCalendarEvent> OnEventClick { get; set; }
     /// <summary>DOM id of the cell's roving tab stop - its add button, or the day number of a read-only month - so the
     /// month view can move focus onto it.</summary>
     [Parameter] public string? AddButtonId { get; set; }
 
-    [Parameter] public BitFullCalendarCell Cell { get; set; } = default!;
+    [Parameter] public BitFullCalendarCell? Cell { get; set; }
+
+    /// <summary>
+    /// The cell's events, each in its row, as the month view works them out for every cell at once; without them the
+    /// cell finds its own among <see cref="Events"/>.
+    /// </summary>
+    [Parameter] public List<(BitFullCalendarEvent Event, int Position, bool IsMultiDay)>? CellEvents { get; set; }
 
     [Parameter] public Dictionary<string, int> EventPositions { get; set; } = new();
 
@@ -52,7 +58,7 @@ public partial class _BitFcDayCell
     private bool _showEventList;
 
     private List<BitFullCalendarEvent> GetWholeDayBackground(bool isBlank)
-        => isBlank ? [] : State.GetWholeDayBackground(Cell.Date);
+        => isBlank || Cell is null || State is null ? [] : State.GetWholeDayBackground(Cell.Date);
     private bool _showAddDialog;
     private DateTime _addDraftStart;
     private BitFullCalendarEvent? _selectedEvent;
@@ -74,7 +80,7 @@ public partial class _BitFcDayCell
     /// </summary>
     private void GoToDayView()
     {
-        if (State.IsDateInAllowedRange(Cell.Date) is false)
+        if (Cell is null || State is null || State.IsDateInAllowedRange(Cell.Date) is false)
             return;
 
         State.SetSelectedDate(Cell.Date);
@@ -85,7 +91,7 @@ public partial class _BitFcDayCell
     private async Task OnCellClick()
     {
         // A date outside the allowed window is not navigable, so the whole click is inert there.
-        if (State.IsDateInAllowedRange(Cell.Date) is false)
+        if (Cell is null || State is null || State.IsDateInAllowedRange(Cell.Date) is false)
             return;
 
         State.SetSelectedDate(Cell.Date);
@@ -118,7 +124,7 @@ public partial class _BitFcDayCell
     /// </summary>
     private bool IsLeadSegment(BitFullCalendarEvent ev, string position)
     {
-        if (RowStart || position is "first" or "none")
+        if (RowStart || position is "first" or "none" || Cell is null || State is null)
             return true;
 
         var previousShown = Cell.Date.Date.AddDays(-1);
@@ -139,10 +145,17 @@ public partial class _BitFcDayCell
         return "middle";
     }
 
-    private void OnDragOver() { }
-
     private async Task OnDrop()
     {
+        if (State is null || Notifier is null)
+            return;
+
+        if (Cell is null)
+        {
+            State.EndDrag();
+            return;
+        }
+
         // Dropping onto a date the calendar cannot navigate to would move the event out of sight,
         // so the gesture is dropped (and reported) instead of committed.
         if (State.IsDateInAllowedRange(Cell.Date) is false)

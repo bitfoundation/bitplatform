@@ -13,7 +13,7 @@ namespace Bit.Bdnd;
 /// listing one of the <see cref="BdndNativeTypes"/> in <see cref="Accept"/>/<see cref="AcceptTypes"/>.
 /// </summary>
 /// <typeparam name="TItem">The expected dragged item type.</typeparam>
-public sealed class BdndDropTarget<TItem> : ComponentBase, IHandleEvent, IAsyncDisposable
+public sealed partial class BdndDropTarget<TItem> : ComponentBase, IHandleEvent, IAsyncDisposable
 {
     [CascadingParameter] private BdndDragDropManager? Manager { get; set; }
     [CascadingParameter] private BdndDropTargetScope? ParentScope { get; set; }

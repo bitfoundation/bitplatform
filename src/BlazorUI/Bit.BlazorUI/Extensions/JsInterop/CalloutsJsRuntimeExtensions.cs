@@ -86,6 +86,53 @@ internal static class CalloutsJsRuntimeExtensions
     {
         return jsRuntime.Invoke<bool>(
             "BitBlazorUI.Callouts.toggle",
+            BitCalloutToggleArgs(dotnetObj, componentId, component, calloutId, callout, overlayId, isCalloutOpen, responsiveMode,
+                                 dropDirection, isRtl, scrollContainerId, scrollOffset, headerId, footerId, setCalloutWidth,
+                                 fixedCalloutWidth, maxWindowWidth, maxHeight, arrowId, gap, noDismiss, preferredSide, alignment,
+                                 noFlip, collisionPadding, alignmentOffset, arrowPadding, noScrollDismiss, trapFocus,
+                                 dismissOnFocusLeave, tabOutTriggerId, rootId, nestedEscape));
+    }
+
+    // The arguments of Callouts.toggle, in the order it takes them (what each one is for is said on BitCalloutToggleCallout
+    // above), for the toggle itself and for the calls that toggle the callout as one of their steps (BitCalloutOpen,
+    // BitCalloutClose).
+    internal static object?[] BitCalloutToggleArgs<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T>(
+        DotNetObjectReference<T> dotnetObj,
+        string componentId,
+        ElementReference? component,
+        string calloutId,
+        ElementReference? callout,
+        string overlayId,
+        bool isCalloutOpen,
+        BitResponsiveMode responsiveMode,
+        BitDropDirection dropDirection,
+        bool? isRtl,
+        string scrollContainerId,
+        int scrollOffset,
+        string headerId,
+        string footerId,
+        bool setCalloutWidth,
+        bool fixedCalloutWidth,
+        int maxWindowWidth,
+        int maxHeight = 0,
+        string arrowId = "",
+        int gap = 0,
+        bool noDismiss = false,
+        string preferredSide = "",
+        string alignment = "",
+        bool noFlip = false,
+        int collisionPadding = 0,
+        int alignmentOffset = 0,
+        int arrowPadding = 0,
+        bool noScrollDismiss = false,
+        bool trapFocus = false,
+        bool dismissOnFocusLeave = false,
+        string tabOutTriggerId = "",
+        string rootId = "",
+        bool nestedEscape = false) where T : class
+    {
+        return
+        [
             dotnetObj,
             componentId,
             component,
@@ -118,7 +165,54 @@ internal static class CalloutsJsRuntimeExtensions
             dismissOnFocusLeave,
             tabOutTriggerId,
             rootId,
-            nestedEscape);
+            nestedEscape
+        ];
+    }
+
+    // A BitCallout's open in one round trip (see Callouts.open): the keyboard handed over as BitCalloutSetupKeyboard does
+    // (none of it asked for, none set up), the callout toggled open with the arguments of BitCalloutToggleArgs, the page
+    // held under the lock key (the body, without the room of its scrollbar given back), the content focused or the trigger
+    // inside the anchor the click left unfocused, and the popup relationship written onto the trigger of the aria anchor.
+    // Returns 1 when a focus origin was remembered, plus 2 when the relationship landed on a trigger inside the anchor.
+    internal static ValueTask<int> BitCalloutOpen<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T>(
+        this IJSRuntime jsRuntime,
+        string calloutId,
+        DotNetObjectReference<T> dotnetObj,
+        bool storeFocusOrigin,
+        bool escape,
+        string? escapeTriggerId,
+        bool focusTrap,
+        string? tabOutTriggerId,
+        string? lockKey,
+        bool focusContent,
+        string? focusTriggerId,
+        string? ariaAnchorId,
+        string? ariaHasPopup,
+        object?[] toggleArgs) where T : class
+    {
+        return jsRuntime.Invoke<int>("BitBlazorUI.Callouts.open",
+                                     [calloutId, dotnetObj, storeFocusOrigin, escape, escapeTriggerId, focusTrap, tabOutTriggerId,
+                                      lockKey, focusContent, focusTriggerId, ariaAnchorId, ariaHasPopup, .. toggleArgs]);
+    }
+
+    // A BitCallout's close in one round trip (see Callouts.close): whether the focus is inside the callout read before it
+    // is hidden, the keyboard taken back (the focus origin forgotten unless the focus is handed back to it), the page
+    // released, the callout toggled closed with the arguments of BitCalloutToggleArgs (none for one the script has hidden
+    // already), the focus handed back - to the origin, else the trigger of the focus anchor - where it was inside and
+    // returnFocus asks for it, and the popup relationship written. Returns 2 when the relationship landed on a trigger
+    // inside the anchor.
+    internal static ValueTask<int> BitCalloutClose(
+        this IJSRuntime jsRuntime,
+        string calloutId,
+        bool returnFocus,
+        string? unlockKey,
+        string? focusAnchorId,
+        string? ariaAnchorId,
+        string? ariaHasPopup,
+        object?[] toggleArgs)
+    {
+        return jsRuntime.Invoke<int>("BitBlazorUI.Callouts.close",
+                                     [calloutId, returnFocus, unlockKey, focusAnchorId, ariaAnchorId, ariaHasPopup, .. toggleArgs]);
     }
 
     // Re-applies the space the scrollable content of the open callout cannot use, for the parts above

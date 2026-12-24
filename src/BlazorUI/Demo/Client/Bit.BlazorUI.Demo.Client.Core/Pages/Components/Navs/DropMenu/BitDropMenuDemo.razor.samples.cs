@@ -533,7 +533,7 @@ private BitColor color = BitColor.Primary;";
     }
 
     .custom-root {
-        color: aqua;
+        color: #006b6b;
         min-width: 7.2rem;
         font-weight: bold;
         border-color: aqua;
@@ -573,7 +573,7 @@ private BitColor color = BitColor.Primary;";
     </BitDropMenu>
     <BitDropMenu Text=""Styles""
                  Styles=""@(new() { Root = ""background-color: peachpuff; border-color: peachpuff;"",
-                                   Text = ""color: tomato; font-weight: bold;"",
+                                   Text = ""color: #b33a1a; font-weight: bold;"",
                                    Callout = ""border: 2px solid tomato;"",
                                    Opened = ""border-color: tomato; background-color: goldenrod;"" })"">
         <BitStack Gap=""0.25rem"" Style=""padding:0.5rem"">

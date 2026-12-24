@@ -27,6 +27,11 @@
     scrollbar-width: thin;
     scrollbar-color: var(--bit-AiMessageList-scrollbar-color, #{$clr-brd-sec}) transparent;
 
+    // The root is a tab stop, so the keyboard can scroll a transcript that holds no control of its own.
+    &:focus-visible {
+        @include focus-ring;
+    }
+
     &::-webkit-scrollbar {
         width: spacing(1.25);
     }

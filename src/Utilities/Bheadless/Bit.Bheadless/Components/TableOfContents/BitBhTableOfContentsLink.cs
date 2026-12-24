@@ -16,7 +16,7 @@ public class BitBhTableOfContentsLink : BitBhComponentBase
     private NavigationManager Navigation { get; set; } = default!;
 
     /// <summary>The id of the section the link goes to.</summary>
-    [Parameter, EditorRequired]
+    [Parameter]
     public string Target { get; set; } = string.Empty;
 
     /// <summary>The content.</summary>

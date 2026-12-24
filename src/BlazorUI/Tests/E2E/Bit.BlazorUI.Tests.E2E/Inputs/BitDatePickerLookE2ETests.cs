@@ -61,19 +61,22 @@ public class BitDatePickerLookE2ETests : BitDatePickersE2ETestBase
     {
         await OpenAsync(Route);
 
-        var unset = await PickerIdAsync("dp-color-none");
+        // Each picker is opened to be read, since a closed one leaves its days out of the page.
+        var unset = await OpenPickerAsync("dp-color-none");
         await Expect(Day(unset, Today)).ToHaveCSSAsync("background-color", await ResolveColorAsync("var(--bit-clr-pri)"));
+        await Page.Keyboard.PressAsync("Escape");
 
         foreach (var (name, suffix, token) in Colors)
         {
             var rootId = $"dp-color-{name}";
-            var pid = await PickerIdAsync(rootId);
+            var pid = await OpenPickerAsync(rootId);
             var expected = await ResolveColorAsync($"var({token})");
 
             await Expect(Page.Locator($"#{rootId}")).ToHaveClassAsync(HasClass($"bit-dtp-{suffix}"));
             await Expect(Callout(pid)).ToHaveClassAsync(HasClass($"bit-dtp-{suffix}"));
             await Expect(Day(pid, Today)).ToHaveCSSAsync("background-color", expected);
             await Expect(MonthCell(pid, 6)).ToHaveCSSAsync("background-color", expected);
+            await Page.Keyboard.PressAsync("Escape");
         }
 
         // The unset picker publishes no color class of its own.

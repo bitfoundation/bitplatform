@@ -43,11 +43,15 @@ public partial class BitTextRotator : BitComponentBase
     // is shown at rest rather than played in - on the first render and on the one that takes over a prerendered page.
     private int _previous = -1;
     private System.Timers.Timer? _timer;
+    // Whether the rotator follows the visibility of the page, which only one that rotates does (see WatchPageVisibility).
+    private bool _watchesPage;
     // A turn waiting for the motion preference to be read; a tick that comes before it is answered is skipped, so a
     // slow answer never moves the rotator on twice.
     private bool _turning;
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
+
+    [Inject] private BitPageVisibility _pageVisibility { get; set; } = default!;
 
 
 
@@ -190,7 +194,7 @@ public partial class BitTextRotator : BitComponentBase
         // The splatted attributes come first so everything the component builds itself is written over them. The
         // values the component would otherwise write as null are resolved against them below, since a null written
         // over a splatted attribute does not leave that attribute alone - it removes it.
-        builder.AddMultipleAttributes(1, RuntimeHelpers.TypeCheck(HtmlAttributes));
+        builder.AddMultipleAttributes(1, RuntimeHelpers.TypeCheck(SplattedHtmlAttributes));
         builder.AddAttribute(2, "id", Id.HasValue() ? Id : (GetSplattedAttribute("id") ?? _RootId));
         builder.AddAttribute(3, "style", JoinStyles(GetSplattedAttribute("style"), StyleBuilder.Value));
         builder.AddAttribute(4, "class", JoinClasses(ClassBuilder.Value, GetSplattedAttribute("class")));
@@ -238,6 +242,8 @@ public partial class BitTextRotator : BitComponentBase
     protected override ValueTask DisposeAsync(bool disposing)
     {
         if (IsDisposed || disposing is false) return ValueTask.CompletedTask;
+
+        _pageVisibility.OnChange -= HandlePageVisibilityChange;
 
         if (_timer is not null)
         {
@@ -298,6 +304,15 @@ public partial class BitTextRotator : BitComponentBase
             return;
         }
 
+        WatchPageVisibility();
+
+        // The rotation of a page nobody is looking at waits for it to be shown again, on the item it is on.
+        if (_pageVisibility.IsHidden)
+        {
+            _timer?.Stop();
+            return;
+        }
+
         // The timer itself rejects an interval beyond int.MaxValue and one that is not positive, so anything it would
         // refuse falls back to the default instead of throwing in the middle of a render.
         var interval = Interval > 0 ? Math.Min(Interval, int.MaxValue) : DefaultInterval;
@@ -319,6 +334,19 @@ public partial class BitTextRotator : BitComponentBase
             _timer.Start();
         }
     }
+
+    // A page that is hidden already is reported through the same event, once the browser has answered.
+    private void WatchPageVisibility()
+    {
+        if (_watchesPage) return;
+
+        _watchesPage = true;
+        _pageVisibility.OnChange += HandlePageVisibilityChange;
+
+        _ = _pageVisibility.Init();
+    }
+
+    private Task HandlePageVisibilityChange(bool hidden) => InvokeAsync(UpdateTimer);
 
     private async void TimerElapsed(object? sender, System.Timers.ElapsedEventArgs e)
     {

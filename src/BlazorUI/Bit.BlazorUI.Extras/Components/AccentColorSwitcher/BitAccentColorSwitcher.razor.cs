@@ -171,8 +171,7 @@ public partial class BitAccentColorSwitcher : BitComponentBase
 
     private string GetSwatchClass(bool isActive, bool classMarked)
     {
-        return string.Join(' ', new[]
-        {
+        return BitStringJoin.Join(' ',
             "bit-acs-swt",
             // Until this instance is interactive, a CSS strategy rings the swatch through the marker
             // CSS BitAccentColorHead emits (keyed on the bit-accent root attribute) instead of this
@@ -180,22 +179,19 @@ public partial class BitAccentColorSwitcher : BitComponentBase
             // response's server never saw this visitor - cannot ring the wrong swatch.
             isActive && classMarked ? "bit-acs-act" : null,
             Classes?.Swatch,
-            isActive && classMarked ? Classes?.ActiveSwatch : null
-        }.Where(c => c.HasValue()));
+            isActive && classMarked ? Classes?.ActiveSwatch : null)!;
     }
 
     private string GetSwatchStyle(BitAccentColorItem item, bool isActive, bool classMarked)
     {
-        return string.Join(';', new[]
-        {
+        return BitStringJoin.Join(';',
             $"--bit-acs-clr:{GetSwatchColor(item.Color)}",
             Styles?.Swatch,
             // Gated exactly like the built-in ring in GetSwatchClass: before this instance is
             // interactive the C# accent is the prerender's, so applying the custom active styling
             // here would mark the wrong swatch on a cached response - the one case the CSS marker
             // exists to get right.
-            isActive && classMarked ? Styles?.ActiveSwatch : null
-        }.Where(s => s.HasValue()));
+            isActive && classMarked ? Styles?.ActiveSwatch : null)!;
     }
 
     /// <summary>

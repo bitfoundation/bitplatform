@@ -105,10 +105,15 @@ public static class BonboardingSearchIndex
     {
         foreach (var section in BonboardingSourceCatalog.GuideSections)
         {
-            var body = BonboardingSourceCatalog.GetGuideSection(section.Heading) ?? string.Empty;
+            // A section is searched by its own text, not its sub-sections': each of them is an entry of its
+            // own, and read with them a parent finds - and quotes - every child's text a second time, pushing
+            // other hits out. Its follow-up call still reads them all.
+            var body = BonboardingSourceCatalog.GetGuideSectionOwnText(section.Heading) ?? string.Empty;
 
+            // The call is quoted, so a heading's own quotes ('Automatic starts and "turn tips off"') would end the
+            // argument early. A heading is matched without its punctuation, so leaving them out names it all the same.
             yield return new McpSearchEntry("Guide section", section.Heading, section.Parent,
-                $"GetBonboardingGuideSection(heading: \"{section.Heading}\")", body, string.Empty,
+                $"GetBonboardingGuideSection(heading: \"{section.Heading.Replace("\"", string.Empty, StringComparison.Ordinal)}\")", body, string.Empty,
                 Name: _names.GetValueOrDefault(section.Heading), Aliases: _synonyms.GetValueOrDefault(section.Heading));
         }
 

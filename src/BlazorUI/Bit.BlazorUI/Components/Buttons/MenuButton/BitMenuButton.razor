@@ -13,8 +13,7 @@
     var ariaLabel = ResolveAriaLabel();
     var ariaHidden = AriaHidden || GetSplattedAttribute("aria-hidden") is "true";
     // aria-describedby is a list of ids, so the author's are kept beside the component's rather than replaced.
-    var describedBy = string.Join(' ', new[] { GetSplattedAttribute("aria-describedby"), descriptionId }.Where(id => id.HasValue()));
-    var describedByValue = describedBy.HasValue() ? describedBy : null;
+    var describedByValue = JoinTokenLists(GetSplattedAttribute("aria-describedby"), descriptionId);
     // The chevron of a split button carries no text of its own, so without a name it reaches a screen reader
     // as an unlabelled button (WCAG 4.1.2). The fallback is what keeps that from being the default.
     var chevronLabel = ChevronDownAriaLabel ?? BitStrings.Current.MoreOptions;
@@ -67,10 +66,10 @@
             aria-describedby="@describedByValue"
             aria-haspopup="@(Split ? null : "menu")"
             aria-controls="@(Split ? null : _MenuId)"
-            aria-expanded="@(Split ? null : IsOpen.ToString().ToLower())"
+            aria-expanded="@(Split ? null : (IsOpen ? "true" : "false"))"
             style="@GetStyle(_selectedItem);@Styles?.OperatorButton"
             class="bit-mnb-opb @GetClass(_selectedItem) @Classes?.OperatorButton"
-            aria-pressed="@(Toggle && Split ? Toggled.ToString().ToLower() : null)">
+            aria-pressed="@(Toggle && Split ? (Toggled ? "true" : "false") : null)">
         @if (Sticky)
         {
             var template = GetTemplate(_selectedItem);
@@ -163,7 +162,7 @@
                 aria-hidden="@(ariaHidden ? "true" : null)"
                 aria-disabled="@(Disabled ? "true" : null)"
                 aria-describedby="@describedByValue"
-                aria-expanded="@IsOpen.ToString().ToLower()"
+                aria-expanded="@(IsOpen ? "true" : "false")"
                 style="@Styles?.ChevronDownButton"
                 class="bit-mnb-chb @Classes?.ChevronDownButton">
             <i aria-hidden="true" style="@Styles?.ChevronDown" class="bit-mnb-chv @chevronIcon?.GetCssClasses() @Classes?.ChevronDown" />
@@ -220,19 +219,27 @@
         aria-labelledby="@(_Id + (Split ? "-chb" : "-opb"))"
         style="@Styles?.CalloutContainer"
         class="bit-mnb-cul @Classes?.CalloutContainer">
+        @* The items are left out while the menu is closed (BitPopupContent): a closed menu re-rendered by its parent would
+           otherwise render every item and submenu of it again. The options of the other two APIs register themselves
+           from their content, so theirs stays. *@
         @if (Options is not null || ChildContent is not null)
         {
             <CascadingValue Value="this" IsFixed="true">
                 @(Options ?? ChildContent)
             </CascadingValue>
         }
-        else
+        else if (_menuContent.Draw(IsOpen))
         {
+            var showCheckColumn = ShowCheckColumn;
+            // The items are read again on each render of the menu, so one edited in place shows: the way to the current
+            // item is looked for again with them, once for all the submenu rows below.
+            ClearCurrentPath();
+
             @for (int i = 0; i < _items.Count; i++)
             {
                 var item = _items[i];
                 <_BitMenuButtonItem @key="@GetItemKey(item, i.ToString())" MenuButton="this" Item="item"
-                                                    Level="0" ShowCheckColumn="ShowCheckColumn" />
+                                                    Level="0" ShowCheckColumn="showCheckColumn" />
             }
         }
     </ul>

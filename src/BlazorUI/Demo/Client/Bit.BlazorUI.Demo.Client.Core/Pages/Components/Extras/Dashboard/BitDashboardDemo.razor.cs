@@ -156,7 +156,7 @@ public partial class BitDashboardDemo
             Name = "Strings",
             Type = "BitDashboardStrings?",
             DefaultValue = "null",
-            Description = "The dashboard's own words, to translate or reword them.",
+            Description = "The dashboard's own words, to translate or reword them. To change them on a dashboard already shown, give it another instance: the widgets' hide and remove buttons are drawn again for a new one, not for one changed in place.",
             LinkType = LinkType.Link,
             Href = "#strings",
         },
@@ -208,9 +208,9 @@ public partial class BitDashboardDemo
     private readonly List<ComponentParameter> componentPublicMembers =
     [
         new() { Name = "GetLayout", Type = "BitDashboardLayout", DefaultValue = "", Description = "Takes the layout of the dashboard - its widgets, in their order, with their kinds, titles, sizes and whether they are hidden - as a snapshot to store, and restore later with ApplyLayoutAsync. The widgets in it are copies; their own data is not in it.", LinkType = LinkType.Link, Href = "#layout" },
-        new() { Name = "ApplyLayoutAsync", Type = "Task", DefaultValue = "", Description = "ApplyLayoutAsync(layout) - restores a GetLayout snapshot: Widgets becomes its widgets, in its order. A widget the dashboard has already (by its id) is kept and changed; a widget of a kind the registry no longer has is skipped unless UnknownTemplate draws it. Restoring raises none of the dashboard's events. Throws NotSupportedException for a newer version, InvalidOperationException for no or a read-only Widgets.", LinkType = LinkType.Link, Href = "#layout" },
+        new() { Name = "ApplyLayoutAsync", Type = "Task<bool>", DefaultValue = "", Description = "ApplyLayoutAsync(layout) - restores a GetLayout snapshot: Widgets becomes its widgets, in its order. A widget the dashboard has already (by its id) is kept and changed; a widget of a kind the registry no longer has is skipped unless UnknownTemplate draws it. Restoring raises none of the dashboard's events. A layout of a newer version, no layout, or a read-only Widgets changes nothing, is reported as a warning in the log, and answers false; a restored one answers true.", LinkType = LinkType.Link, Href = "#layout" },
         new() { Name = "ExportLayout", Type = "string", DefaultValue = "", Description = "Writes the layout as JSON, to store or to hand a person to keep, and read back with ImportLayoutAsync.", LinkType = LinkType.Link, Href = "#layout" },
-        new() { Name = "ImportLayoutAsync", Type = "Task", DefaultValue = "", Description = "ImportLayoutAsync(json) - restores a layout ExportLayout wrote, as ApplyLayoutAsync does. Throws JsonException for a string that is not such JSON.", LinkType = LinkType.Link, Href = "#layout" },
+        new() { Name = "ImportLayoutAsync", Type = "Task<bool>", DefaultValue = "", Description = "ImportLayoutAsync(json) - restores a layout ExportLayout wrote, as ApplyLayoutAsync does. A string that is not such JSON, or a layout it cannot restore, changes nothing, is reported as a warning in the log, and answers false; a restored one answers true.", LinkType = LinkType.Link, Href = "#layout" },
     ];
 
     private readonly List<ComponentSubClass> componentSubClasses =
@@ -311,7 +311,7 @@ public partial class BitDashboardDemo
                 new() { Name = "Header", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the header of every widget of the BitDashboard." },
                 new() { Name = "Title", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the title of every widget of the BitDashboard." },
                 new() { Name = "Actions", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the actions in the header of every widget of the BitDashboard." },
-                new() { Name = "ActionButton", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the hide and remove buttons of every widget of the BitDashboard, while it is customized." },
+                new() { Name = "ActionButton", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the hide and remove buttons of every widget of the BitDashboard, while it is customized. The buttons are drawn again when the dashboard is given another Classes or Styles object, not when this one is changed in place." },
                 new() { Name = "Content", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the content of every widget of the BitDashboard." },
                 new() { Name = "Empty", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for what an empty BitDashboard shows." },
                 new() { Name = "Catalog", Type = "string?", DefaultValue = "null", Description = "Custom CSS classes/styles for the content of the catalog panel of the BitDashboard (its hidden widgets and the kinds to add)." },
@@ -421,23 +421,15 @@ public partial class BitDashboardDemo
 
     private async Task RestoreLayout()
     {
-        await layoutDashboard.ApplyLayoutAsync(savedLayout!);
-        layoutMessage = "Restored.";
+        layoutMessage = await layoutDashboard.ApplyLayoutAsync(savedLayout) ? "Restored." : "Not restored: see the log.";
     }
 
     private void ExportLayout() => layoutJson = layoutDashboard.ExportLayout();
 
     private async Task ImportLayout()
     {
-        try
-        {
-            await layoutDashboard.ImportLayoutAsync(layoutJson ?? "");
-            layoutMessage = "Imported.";
-        }
-        catch (Exception e) when (e is System.Text.Json.JsonException or NotSupportedException)
-        {
-            layoutMessage = $"Not imported: {e.Message}";
-        }
+        // A string that is not a layout it can restore leaves the widgets as they are, answers false, and says why in the log.
+        layoutMessage = await layoutDashboard.ImportLayoutAsync(layoutJson ?? "") ? "Imported." : "Not imported: see the log.";
     }
 
     // Revenue stays: its remove is canceled.

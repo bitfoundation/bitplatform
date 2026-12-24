@@ -66,7 +66,7 @@ public partial class BitAiMessageListDemo
             Name = "MessageTemplate",
             Type = "RenderFragment<BitAiMessage>?",
             DefaultValue = "null",
-            Description = "The template that replaces the built-in rendering of a message (a BitAiChatMessage). It is keyed by the message, so removing one message never recreates the ones after it, and it adds no element of its own around what it renders. The list draws it again as the newest message changes, so a template showing the text of a reply follows it as it streams.",
+            Description = "The template that replaces the built-in rendering of a message (a BitAiChatMessage). It is keyed by the message, so removing one message never recreates the ones after it, and it adds no element of its own around what it renders. The list draws it again as the newest message changes, so a template showing the text of a reply follows it as it streams; a token draws the template of the message it changed alone. Every other render of the list, one of the component around it included, draws every template again, so a template may read state of the page as well as its message.",
             LinkType = LinkType.Link,
             Href = "/components/ai/chatmessage#message",
         },

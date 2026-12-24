@@ -766,6 +766,10 @@ public class BitPanelE2ETests : E2ETestBase
     {
         await OpenAsync(PagePath);
 
+        // A panel registers its gesture as it first opens, so it is opened first; the button is clicked from a script, as
+        // the overlay of the open panel takes the pointer.
+        await OpenPanelAsync("btn-swipe-open", "swipe-panel");
+
         // Two clicks sent in one go: the second change reaches the panel while it is still re-registering its
         // gesture for the first - a round trip to the browser that cannot come back before the second click is in.
         await Page.Locator("#btn-swipe-trigger-step").EvaluateAsync("el => { el.click(); el.click(); }");
@@ -777,7 +781,6 @@ public class BitPanelE2ETests : E2ETestBase
         // second registration left in place keeps the count at 2, and the wait times out.
         await Page.WaitForFunctionAsync("() => { const el = document.querySelector('#swipe-panel > .bit-pnl-cnt'); return BitBlazorUI.Swipes._swipes.filter(s => s.id === el.id).length === 1; }");
 
-        await OpenPanelAsync("btn-swipe-open", "swipe-panel");
         await MouseSwipeAsync(DragHandle, 200, 0);
 
         await Expect(Page.Locator("#swipe-open")).ToHaveTextAsync("False");

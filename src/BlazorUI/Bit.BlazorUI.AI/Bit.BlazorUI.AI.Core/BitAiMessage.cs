@@ -31,6 +31,8 @@ public sealed class BitAiMessage : IBitAiMessage
     private volatile BitAiAttachment[] _attachments = [];
     private volatile BitAiCitation[] _citations = [];
     private int _version;
+    // Counts the changes Changed is raised for, but for the metadata merged in (see StructureVersion).
+    private int _structureVersion;
 
     /// <summary>Creates a message.</summary>
     /// <param name="role">Who authored it.</param>
@@ -108,6 +110,11 @@ public sealed class BitAiMessage : IBitAiMessage
 
     /// <summary>Increments on every change, structural or otherwise.</summary>
     public int Version => _version;
+
+    // Moves with every change Changed is raised for except a merge of metadata, so a view drawing none of the metadata
+    // can tell a merge - which a provider may report with every chunk - from a change it draws. Read on the thread
+    // Changed is raised on.
+    internal int StructureVersion => Volatile.Read(ref _structureVersion);
 
     /// <summary><see langword="true"/> while the message is pending or streaming.</summary>
     public bool IsBusy => Status is BitAiMessageStatus.Pending or BitAiMessageStatus.Streaming;
@@ -348,12 +355,15 @@ public sealed class BitAiMessage : IBitAiMessage
     /// of its key, and the keys the incoming record does not name keep theirs. A key named with a
     /// <see langword="null"/> value is taken away, as a JSON merge patch takes it away, and an empty map takes every key
     /// away. The merged map compares its keys the way the map it merges into does (a case-insensitive one stays so).
+    /// <br />
+    /// A merge that leaves the metadata as it was - the same usage reported again - raises no <see cref="Changed"/> and
+    /// leaves <see cref="Version"/> as it is.
     /// </remarks>
     /// <param name="metadata">The metadata to merge.</param>
     public void MergeMetadata(BitAiGenerationMetadata metadata)
     {
         ArgumentNullException.ThrowIfNull(metadata);
-        Metadata = Metadata is null ? metadata : new BitAiGenerationMetadata
+        var merged = Metadata is null ? metadata : new BitAiGenerationMetadata
         {
             ModelId = metadata.ModelId ?? Metadata.ModelId,
             ProviderId = metadata.ProviderId ?? Metadata.ProviderId,
@@ -368,7 +378,13 @@ public sealed class BitAiMessage : IBitAiMessage
             ContextWindow = metadata.ContextWindow ?? Metadata.ContextWindow,
             Extra = MergeExtra(Metadata.Extra, metadata.Extra),
         };
-        NotifyChanged();
+
+        // A record that changes nothing - the same usage reported again with the next chunk - raises nothing. The
+        // records compare by value (Extra as the map it is: one the incoming record leaves alone is the same map).
+        if (merged == Metadata) return;
+
+        Metadata = merged;
+        NotifyChanged(metadata: true);
     }
 
     /// <summary>
@@ -522,8 +538,9 @@ public sealed class BitAiMessage : IBitAiMessage
         PartChanged?.Invoke(this, part);
     }
 
-    private void NotifyChanged()
+    private void NotifyChanged(bool metadata = false)
     {
+        if (metadata is false) Interlocked.Increment(ref _structureVersion);
         Interlocked.Increment(ref _version);
         Changed?.Invoke(this);
     }

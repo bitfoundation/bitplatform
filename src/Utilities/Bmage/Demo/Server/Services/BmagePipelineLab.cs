@@ -562,7 +562,7 @@ public static class BmagePipelineLab
                 $"Without the optimiser it took {unoptimizedMs:0.#} ms ({(executeMs > 0 ? unoptimizedMs / executeMs : 1):0.##} times as long)."));
         }
 
-        parts.Add("In a browser, expect 1.2 to 2.4 times these timings with RunAOTCompilation and 10 to 35 times without it.");
+        parts.Add("In a browser, expect 1 to 2.4 times these timings with RunAOTCompilation and 5 to 14 times without it.");
 
         if (IsDebugBuild)
         {
@@ -659,7 +659,8 @@ public static class BmagePipelineLab
 
             if (format == BmageImageFormat.Unknown)
             {
-                warnings.Add($"'{name}' is not a format; it was skipped. Use jpeg, png, bmp, webp or avif.");
+                var reason = name.TrimStart('.').Equals("ico", StringComparison.OrdinalIgnoreCase) ? "is encoded by Bmage but not measured here" : "is not a format Bmage encodes";
+                warnings.Add($"'{name}' {reason}; it was skipped. Use jpeg, png, bmp, gif, webp or avif.");
                 continue;
             }
 

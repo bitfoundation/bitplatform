@@ -219,7 +219,7 @@ private static bool IsBackground(BitColor color) =>
 <BitIcon Icon=""@BitIconInfo.Ms(""home"")"" />
 <BitIcon Icon=""@BitIconInfo.Ms(""favorite"")"" Color=""BitColor.Error"" />
 <BitIcon Icon=""@BitIconInfo.Ms(""settings"")"" Animation=""BitIconAnimation.Spin"" />
-<BitIcon Icon=""@BitIconInfo.Ms(""rocket_launch"")"" Color=""BitColor.Secondary"" />
+<BitIcon Icon=""@BitIconInfo.Ms(""rocket_launch"")"" Color=""BitColor.Primary"" />
 
 <BitIcon IconName=""house"" IconResolver=""@faResolver"" />
 <BitIcon IconName=""heart"" IconResolver=""@faResolver"" Color=""BitColor.Error"" />

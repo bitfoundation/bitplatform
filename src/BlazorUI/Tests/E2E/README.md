@@ -24,12 +24,14 @@ E2E/
 │   │   └── Pages/<Category>/Bit<Component>E2E.razor   # @page "/e2e/<component>"
 │   └── Program.cs                          # the browser-side services, the same the host registers
 │
-└── Bit.BlazorUI.Tests.E2E/                 # the Playwright + MSTest project
-    ├── E2ETestBase.cs                      # host and browser lifecycle, OpenAsync, error capture
-    ├── E2ETestRun.cs                       # run-wide cleanup and the parallelization setting
-    ├── E2ERetryAttribute.cs                # the second attempt of a failed test, and the report of a flaky one
-    ├── E2EAxe.cs                           # the axe-core scan, its suppressions and their policy
-    └── <Category>/Bit<Component>E2ETests.cs
+├── Bit.BlazorUI.Tests.E2E/                 # the Playwright + MSTest project
+│   ├── E2ETestBase.cs                      # host and browser lifecycle, OpenAsync, error capture
+│   ├── E2ETestRun.cs                       # run-wide cleanup and the parallelization setting
+│   ├── E2ERetryAttribute.cs                # the second attempt of a failed test, and the report of a flaky one
+│   ├── E2EAxe.cs                           # the axe-core scan, its suppressions and their policy
+│   └── <Category>/Bit<Component>E2ETests.cs
+│
+└── Bit.BlazorUI.Tests.E2E.Demo/            # axe-core over every page of the published demo site (its own README)
 ```
 
 ## Running
@@ -129,6 +131,10 @@ the issue that tracks the fix (`AxeSuppression.KnownIssue`) or, for a violation 
 test to check, `AxeSuppression.Fixture`. A suppression that matches nothing fails the scan. `E2EAxe.cs` has the whole
 policy. Passing the scan is necessary, not sufficient: the keyboard, the screen readers and every state a test does
 not reach are still checked by hand.
+
+The demo site is audited too, whole pages at a desktop and a phone viewport and with no suppressions at all, by
+`Bit.BlazorUI.Tests.E2E.Demo` (see its README): what this suite scans is a component on a test page, what that one
+scans is what the site and its apps ship.
 
 ## AI pages
 

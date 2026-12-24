@@ -65,6 +65,8 @@ jobs:
           solution: src/Utilities/Borm/Bit.Borm.slnx
         - name: Bsqlite
           solution: src/Utilities/Bsqlite/Bit.Bsqlite.slnx
+        - name: Bsync
+          solution: src/Utilities/Bsync/Bit.Bsync.slnx
         - name: BlazorES2019
           solution: src/Toolings/BlazorES2019/Bit.BlazorES2019/Bit.BlazorES2019.csproj
           tooling: true
@@ -97,7 +99,7 @@ jobs:
 
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
-        node-version: 24
+        node-version: 26
 
     - name: Restore workloads
       if: ${{ !matrix.tooling }}
@@ -164,7 +166,7 @@ jobs:
 
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
-        node-version: 24
+        node-version: 26
 
     - name: Pack what CD Nuget packages publishes
       run: |
@@ -221,7 +223,7 @@ jobs:
 
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
-        node-version: 24
+        node-version: 26
 
     - name: Download the packages
       uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

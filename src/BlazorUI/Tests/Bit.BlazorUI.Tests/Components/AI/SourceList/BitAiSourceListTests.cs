@@ -204,6 +204,53 @@ public class BitAiSourceListTests : BitAiTestBase
         Assert.HasCount(1, component.FindAll(".bit-aisrl-hdr"));
     }
 
+    // A message's citations are a new list each time one is added, and the list is handed over on every pass of the
+    // parent: the sources are listed once per list.
+    [TestMethod]
+    public void TheSameCitationsHandedOverAgainAreNotListedAgain()
+    {
+        var citations = new ReadCountingList([Cite("a", "First", 1), Cite("b", "Second", 2), Cite("a", "First", 3)]);
+
+        var component = RenderComponent<BitAiSourceList>(p => p.Add(c => c.Citations, citations));
+        var reads = citations.Reads;
+
+        component.Render(p => p.Add(c => c.Citations, citations));
+        component.Render(p => p.Add(c => c.Citations, citations));
+
+        Assert.AreEqual(reads, citations.Reads);
+        Assert.HasCount(2, component.FindAll(".bit-aisrc"));
+    }
+
+    // A list of the app's own added to in place is the same list with another count, and is listed again.
+    [TestMethod]
+    public void AListAddedToInPlaceIsListedAgain()
+    {
+        var citations = new List<BitAiCitation> { Cite("a", "First", 1) };
+        var component = RenderComponent<BitAiSourceList>(p => p.Add(c => c.Citations, citations));
+
+        citations.Add(Cite("b", "Second", 2));
+        component.Render(p => p.Add(c => c.Citations, citations));
+
+        CollectionAssert.AreEqual(new[] { "First", "Second" }, component.FindAll(".bit-aisrc-ttl").Select(t => t.TextContent).ToArray());
+    }
+
+    private sealed class ReadCountingList(List<BitAiCitation> items) : IReadOnlyList<BitAiCitation>
+    {
+        public int Reads { get; private set; }
+
+        public BitAiCitation this[int index] { get { Reads++; return items[index]; } }
+
+        public int Count => items.Count;
+
+        public IEnumerator<BitAiCitation> GetEnumerator()
+        {
+            Reads++;
+            return items.GetEnumerator();
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
     [TestMethod]
     public void BitAiSourceListParamsShouldHaveCorrectParamName()
     {

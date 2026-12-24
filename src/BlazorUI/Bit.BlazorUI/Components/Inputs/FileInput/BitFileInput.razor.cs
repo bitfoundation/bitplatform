@@ -42,6 +42,7 @@ public partial class BitFileInput : BitInputBase<string?>
 
 
     [Inject] private IJSRuntime _js { get; set; } = default!;
+    [Inject] private IServiceProvider _services { get; set; } = default!;
 
 
 
@@ -556,7 +557,26 @@ public partial class BitFileInput : BitInputBase<string?>
 
         if (fileInfo.IsValid is false) return;
 
-        fileInfo.Content = await _js.BitFileInputReadContent(UniqueId, fileInfo.FileId, cancellationToken);
+        try
+        {
+            fileInfo.Content = await _js.BitFileInputReadContent(UniqueId, fileInfo.FileId, cancellationToken);
+        }
+        // A browser that cannot hand the file over (the circuit gone, the file no longer in the selection) leaves its
+        // content unread (null) rather than throw (a component never throws); a canceled token still ends the call.
+        // The content of an earlier read is taken off too, so a failed read is never mistaken for a successful one.
+        catch (JSDisconnectedException) // the circuit is gone, and nobody is left to read the content
+        {
+            fileInfo.Content = null;
+        }
+        // A cancellation the caller's token did not ask for is the interop call timing out: the browser did not hand the
+        // file over in time, which is a failed read like any other.
+        catch (Exception ex) when (ex is JSException || (ex is OperationCanceledException && cancellationToken.IsCancellationRequested is false))
+        {
+            fileInfo.Content = null;
+
+            BitDiagnostics.ReportMisuse(_services, typeof(BitFileInput),
+                $"{nameof(ReadContentAsync)} could not read the file '{fileInfo.Name}', so its {nameof(BitFileInputInfo.Content)} is left null: {ex.Message}");
+        }
     }
 
     /// <summary>
@@ -576,15 +596,40 @@ public partial class BitFileInput : BitInputBase<string?>
     /// underneath the page after it was picked. It defaults to the size the browser reported for the file.
     /// </param>
     /// <param name="cancellationToken">A token that cancels the read.</param>
-    public async Task<Stream> OpenReadStreamAsync(BitFileInputInfo fileInfo,
+    /// <returns>
+    /// The stream of the file's content, or <see langword="null"/> when the file cannot be read: no file given, a
+    /// component already disposed, a browser that could not hand the file over (the JavaScript runtime gone, the file
+    /// no longer in the selection, the interop call timing out), or a file larger than <paramref name="maxAllowedSize"/>.
+    /// An empty file gives an empty stream, so <see langword="null"/> always means the content was not read; every such failure but a missing
+    /// file or a gone circuit is also logged as a warning. Only a canceled <paramref name="cancellationToken"/> ends the
+    /// call with an exception, the <see cref="OperationCanceledException"/> it always ends a call with.
+    /// </returns>
+    public async Task<Stream?> OpenReadStreamAsync(BitFileInputInfo fileInfo,
                                                   long? maxAllowedSize = null,
                                                   CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(fileInfo);
-        ObjectDisposedException.ThrowIf(IsDisposed, this);
+        // A public method of a component is a no-op on what it cannot use, never an exception (a component never throws),
+        // so a missing file or a component already gone gives no stream, never an empty one an app would take for an empty file.
+        if (fileInfo is null || IsDisposed) return null;
 
-        var streamRef = await _js.BitFileInputOpenReadStream(UniqueId, fileInfo.FileId)
-                        ?? throw new InvalidOperationException("The JavaScript runtime is no longer available, so the file cannot be read.");
+        IJSStreamReference? streamRef;
+
+        try
+        {
+            streamRef = await _js.BitFileInputOpenReadStream(UniqueId, fileInfo.FileId);
+        }
+        catch (JSDisconnectedException) { return null; } // the circuit is gone, and nobody is left to read the stream
+        // The call is not handed the caller's token, so a cancellation of it is the interop call timing out: the browser
+        // did not hand the file over in time, which is a failed read like any other.
+        catch (Exception ex) when (ex is JSException or OperationCanceledException)
+        {
+            ReportUnreadFile(ex);
+
+            return null;
+        }
+
+        // The JavaScript runtime is no longer available, so the file cannot be read.
+        if (streamRef is null) return null;
 
         try
         {
@@ -593,11 +638,40 @@ public partial class BitFileInput : BitInputBase<string?>
             // the stream reads through the reference, so the reference is handed to the stream to be released with it.
             return new BitFileInputContentStream(stream, streamRef);
         }
-        catch
+        // Only the caller's own token ends the call with its exception; a cancellation it did not ask for is the
+        // transfer timing out, which falls through to the failed read below.
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            await streamRef.DisposeAsync();
+            await ReleaseStreamReferenceAsync(streamRef);
 
             throw;
+        }
+        catch (Exception ex)
+        {
+            await ReleaseStreamReferenceAsync(streamRef);
+
+            // A file larger than maxAllowedSize (one swapped on disk after it was picked) ends up here as an
+            // ArgumentOutOfRangeException: the app is told, so it never stores an unread file as an empty one.
+            if (ex is not JSDisconnectedException) ReportUnreadFile(ex);
+
+            return null;
+        }
+
+        void ReportUnreadFile(Exception ex) =>
+            BitDiagnostics.ReportMisuse(_services, typeof(BitFileInput),
+                $"{nameof(OpenReadStreamAsync)} could not read the file '{fileInfo.Name}', so it gives no stream: {ex.Message}");
+
+        static async Task ReleaseStreamReferenceAsync(IJSStreamReference streamRef)
+        {
+            try
+            {
+                await streamRef.DisposeAsync();
+            }
+            catch
+            {
+                // The release is a courtesy to the browser: a circuit gone (the reference with it), a browser that
+                // fails it or a release that times out must not turn the outcome of the read into an exception.
+            }
         }
     }
 
@@ -711,15 +785,11 @@ public partial class BitFileInput : BitInputBase<string?>
     {
         get
         {
-            var ids = string.Join(' ', new[]
-            {
+            return JoinTokenLists(
                 _HasErrorAriaLabel && (_HasErrorMessage || _ShownValidationMessage is null) ? _ErrorLabelId
                     : _HasErrorLine ? _ErrorId
                     : null,
-                _HasDescription ? _DescriptionId : null,
-            }.Where(id => id.HasValue()));
-
-            return ids.HasValue() ? ids : null;
+                _HasDescription ? _DescriptionId : null);
         }
     }
 
@@ -860,8 +930,6 @@ public partial class BitFileInput : BitInputBase<string?>
         if (index < 0) return;
 
         _focusAfterRemoveIndex = index;
-
-        StateHasChanged();
     }
 
     private async Task FocusAfterRemove()

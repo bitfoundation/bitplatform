@@ -188,7 +188,7 @@ public partial class BitSpacer : BitComponentBase
         // A spacer that was given a fixed size must not also absorb the leftover space of its container.
         if (IsFixed is false)
         {
-            parts.Add($"flex-grow:{(Grow.HasValue() ? Grow : "1")}");
+            parts.Add(Grow.HasValue() ? $"flex-grow:{Grow}" : "flex-grow:1");
         }
 
         // The floor only makes sense while the spacer is free to collapse, which a fixed one never is.
@@ -221,7 +221,7 @@ public partial class BitSpacer : BitComponentBase
         builder.AddAttribute(1, "aria-hidden", isLabelled ? null : "true");
         builder.AddAttribute(2, "role", isLabelled ? "separator" : null);
         builder.AddAttribute(3, "aria-orientation", (isLabelled && IsHorizontalSeparator is false) ? "vertical" : null);
-        builder.AddMultipleAttributes(4, RuntimeHelpers.TypeCheck(HtmlAttributes));
+        builder.AddMultipleAttributes(4, RuntimeHelpers.TypeCheck(SplattedHtmlAttributes));
         builder.AddAttribute(5, "id", _RootId);
         builder.AddAttribute(6, "aria-label", ariaLabel);
         builder.AddAttribute(7, "style", StyleBuilder.Value);
