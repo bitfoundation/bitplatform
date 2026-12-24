@@ -342,7 +342,9 @@ as it takes to stay whole and off its trigger, and a responsive panel or sheet s
 
 To bring the old placement of a `BitCallout` back, set `CollisionPadding="0"` on it, or on all of them (the one in a
 `BitPopConfirm` included) with a `BitCalloutParams { CollisionPadding = 0 }` in a `BitParams` around them. An explicit
-`CollisionPadding` is the same on both sides as well: the right one had 3px more than it asked for.
+`CollisionPadding` is the same on both sides as well: the right one had 3px more than it asked for. Only one below 3px
+still differs: the callout never comes closer than 3px to the right edge, so with a padding of zero it lies flat against
+the left edge and 3px from the right one, as it used to.
 
 ## 11.2.0
 

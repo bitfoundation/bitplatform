@@ -235,6 +235,27 @@ internal static class CalloutsJsRuntimeExtensions
         return jsRuntime.InvokeVoid("BitBlazorUI.Callouts.reposition");
     }
 
+    // Lays the open callout out again with the placement its parameters ask for now, in place of the one it was opened
+    // with (what each argument is for is said on BitCalloutToggleCallout above). It does nothing when the given callout
+    // is not open.
+    internal static ValueTask BitCalloutUpdatePlacement(
+        this IJSRuntime jsRuntime,
+        string calloutId,
+        BitDropDirection dropDirection,
+        bool? isRtl,
+        int maxWindowWidth,
+        int gap,
+        string preferredSide,
+        string alignment,
+        bool noFlip,
+        int collisionPadding,
+        int alignmentOffset,
+        int arrowPadding)
+    {
+        return jsRuntime.InvokeVoid("BitBlazorUI.Callouts.updatePlacement", calloutId, (int)dropDirection, isRtl, maxWindowWidth, gap,
+                                    preferredSide, alignment, noFlip, collisionPadding, alignmentOffset, arrowPadding);
+    }
+
     internal static ValueTask BitCalloutClearCallout(this IJSRuntime jsRuntime, string calloutId)
     {
         return jsRuntime.InvokeVoid("BitBlazorUI.Callouts.clear", calloutId);

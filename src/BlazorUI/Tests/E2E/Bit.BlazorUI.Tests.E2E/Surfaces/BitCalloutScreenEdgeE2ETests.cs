@@ -63,6 +63,30 @@ public class BitCalloutScreenEdgeE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task ACollisionPaddingOfZero_StillLeavesAGapAtTheRightEdge()
+    {
+        await OpenAsync($"{Url}?edge=right");
+
+        var box = await OpenAndMeasureAsync("#flush-trigger");
+
+        Assert.AreEqual(Width - 3, box[1], 0.5);
+    }
+
+    [TestMethod]
+    public async Task PlacementParametersChangedWhileOpen_MoveTheOpenCallout()
+    {
+        await OpenAsync($"{Url}?edge=left");
+
+        var before = await OpenAndMeasureAsync("#flush-trigger");
+        await Page.Locator("#flush-change").ClickAsync();
+
+        var callout = Page.Locator("[data-bit-callout-holder] > :last-child");
+        await Expect(callout).ToHaveCSSAsync("left", "24px");
+        var top = await callout.EvaluateAsync<double>("el => el.getBoundingClientRect().top");
+        Assert.AreEqual(before[2] + 10, top, 0.5, "The gap.");
+    }
+
+    [TestMethod]
     [DataRow("left")]
     [DataRow("right")]
     public async Task ACalloutTooWideForThePadding_StaysWholeOnTheScreen(string edge)
@@ -137,14 +161,30 @@ public class BitCalloutScreenEdgeE2ETests : E2ETestBase
     }
 
     [TestMethod]
-    public async Task ACalloutTooTallForThePadding_StaysWholeOnTheScreen()
+    [DataRow(786)]
+    [DataRow(797)]
+    [DataRow(798)]
+    [DataRow(799)]
+    [DataRow(800)]
+    public async Task ACalloutTooTallForThePadding_StaysWholeOnTheScreen(int height)
     {
-        await OpenAsync($"{Url}?edge=left");
+        await OpenAsync($"{Url}?edge=left&tall={height}");
 
         var box = await OpenAndMeasureAsync("#tall-trigger");
 
         Assert.IsGreaterThan(Height - 2 * Padding, box[3] - box[2], "It is not too tall for the padding, so this tests nothing.");
         Assert.IsGreaterThanOrEqualTo(0, box[2], $"Past the top edge ({box[2]} to {box[3]}).");
         Assert.IsLessThanOrEqualTo(Height, box[3], $"Past the bottom edge ({box[2]} to {box[3]}).");
+    }
+
+    [TestMethod]
+    public async Task ACalloutTooTallForTheScreen_StartsAtItsTopEdge()
+    {
+        await OpenAsync($"{Url}?edge=left&tall=850");
+
+        var box = await OpenAndMeasureAsync("#tall-trigger");
+
+        Assert.IsGreaterThan(Height, box[3] - box[2], "It is not too tall for the screen, so this tests nothing.");
+        Assert.AreEqual(2, box[2], 0.5, "Not where a callout taller than the screen starts.");
     }
 }

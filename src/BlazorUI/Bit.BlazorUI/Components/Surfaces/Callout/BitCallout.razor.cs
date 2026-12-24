@@ -24,6 +24,8 @@ public partial class BitCallout : BitComponentBase
     private bool _placeAfterRender;
     // The inline styles the last render gave the callout and its arrow (see OnAfterRenderAsync).
     private string? _renderedStyles;
+    // The parameters the last render asked the callout to be placed with (see OnAfterRenderAsync).
+    private (BitDropDirection?, bool?, int?, int, BitPlacement?, BitPlacement?, bool, int, int, int?) _renderedPlacement;
     private bool _contentRendered;
     private bool _selfDrivenIsOpen;
     private bool _focusTrapped;
@@ -817,6 +819,12 @@ public partial class BitCallout : BitComponentBase
         var stylesChanged = firstRender is false && renderedStyles != _renderedStyles;
         _renderedStyles = renderedStyles;
 
+        // The script places the callout with what it was opened with, so an open callout whose placement parameters
+        // changed hands it the new ones, which lays it out again as well.
+        var renderedPlacement = (Direction, ExplicitRtl, MaxWindowWidth, Gap, Placement, Alignment, NoFlip, CollisionPadding, AlignmentOffset, ArrowPadding);
+        var placementChanged = firstRender is false && renderedPlacement != _renderedPlacement;
+        _renderedPlacement = renderedPlacement;
+
         // The opening that had to wait for a render: an IsOpen (or DefaultIsOpen) that starts out true
         // reaches OnSetIsOpen before the first render, when neither the callout element nor the .NET object
         // reference the JS side needs exist yet, and a lazily rendered content is only put in the callout
@@ -841,10 +849,14 @@ public partial class BitCallout : BitComponentBase
             // went anywhere - a second right-click somewhere else would flash the menu it only moved.
             if (IsOpen)
             {
-                await RepositionCallout();
+                await (placementChanged ? UpdatePlacement() : RepositionCallout());
 
                 await MoveKeyboardToPoint();
             }
+        }
+        else if (placementChanged && IsOpen)
+        {
+            await UpdatePlacement();
         }
         else if (stylesChanged && IsOpen)
         {
@@ -1280,6 +1292,28 @@ public partial class BitCallout : BitComponentBase
         try
         {
             await _js.BitCalloutReposition();
+        }
+        catch (JSDisconnectedException) { } // we can ignore this exception here
+    }
+
+    private async Task UpdatePlacement()
+    {
+        if (IsDisposed || _dotnetObj is null) return;
+
+        try
+        {
+            await _js.BitCalloutUpdatePlacement(
+                calloutId: _ContentId,
+                dropDirection: Direction ?? BitDropDirection.TopAndBottom,
+                isRtl: ExplicitRtl,
+                maxWindowWidth: MaxWindowWidth ?? 0,
+                gap: Gap,
+                preferredSide: Placement.ToEdgeName(fallback: ""),
+                alignment: Alignment.ToAlignmentName(),
+                noFlip: NoFlip,
+                collisionPadding: CollisionPadding,
+                alignmentOffset: AlignmentOffset,
+                arrowPadding: ArrowPadding ?? 0);
         }
         catch (JSDisconnectedException) { } // we can ignore this exception here
     }

@@ -4,9 +4,9 @@
 
 @* A component of every kind that opens a callout, its trigger flush against a side edge of the screen (?edge=right) and
    narrower than its popup, so the popup would rest on that edge; none of them is told how far to stay from it. The rest
-   are a BitCallout each - one that asks for no padding, two too big for the padding on both of their sides, one too wide
-   for the screen itself, and ones that fit between their anchor and the edge of the screen only without the padding -
-   and a menu opened at a point right at the top or the bottom of the screen. *@
+   are a BitCallout each - one that asks for no padding until a button in it asks for some, two too big for the padding on
+   both of their sides, one too wide for the screen itself, and ones that fit between their anchor and the edge of the
+   screen only without the padding - and a menu opened at a point right at the top or the bottom of the screen. *@
 <div dir="@(Rtl ? "rtl" : "ltr")">
     <div style="@At(60)">
         <BitMenuButton Id="mnb" Text="More" Items="_menuItems" TItem="BitMenuButtonItem" />
@@ -32,9 +32,13 @@
         </BitCallout>
     </div>
     <div style="@At(310)">
-        <BitCallout Id="flush" CollisionPadding="0">
+        <BitCallout Id="flush" CollisionPadding="_padding" Gap="_gap">
             <Anchor><button id="flush-trigger" type="button">Flush</button></Anchor>
-            <Content><div style="width: 200px; height: 60px;">Content</div></Content>
+            <Content>
+                <div style="width: 200px; height: 60px;">
+                    <button id="flush-change" type="button" @onclick="() => { _padding = 24; _gap = 10; }">Change</button>
+                </div>
+            </Content>
         </BitCallout>
     </div>
     <div style="@At(360)">
@@ -47,7 +51,7 @@
         @* A scroll container of its own that has nothing to give keeps the callout at its whole height. *@
         <BitCallout Id="tall" ScrollContainerId="tall-list">
             <Anchor><button id="tall-trigger" type="button">Tall</button></Anchor>
-            <Content><div style="width: 200px; height: 786px;"><div id="tall-list"></div></div></Content>
+            <Content><div style="width: 200px; height: @(TallHeight ?? 786)px;"><div id="tall-list"></div></div></Content>
         </BitCallout>
     </div>
     <div style="@At(460)">
@@ -84,11 +88,15 @@
     [SupplyParameterFromQuery(Name = "edge")] public string? Edge { get; set; }
     [SupplyParameterFromQuery(Name = "rtl")] public bool Rtl { get; set; }
 
+    [SupplyParameterFromQuery(Name = "tall")] public int? TallHeight { get; set; }
     [SupplyParameterFromQuery(Name = "all")] public bool All { get; set; }
     [SupplyParameterFromQuery(Name = "noflip")] public bool NoFlip { get; set; }
 
     private BitDropDirection Drop => All ? BitDropDirection.All : BitDropDirection.TopAndBottom;
     private BitPlacement? Side => NoFlip ? BitPlacement.Bottom : null;
+
+    private int _padding;
+    private int _gap;
 
     private BitMenuButton<BitMenuButtonItem> _pointMenu = default!;
 

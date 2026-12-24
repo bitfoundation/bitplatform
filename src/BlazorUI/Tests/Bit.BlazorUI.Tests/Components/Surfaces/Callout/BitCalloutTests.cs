@@ -1791,6 +1791,55 @@ public class BitCalloutTests : BunitTestContext
     }
 
     [TestMethod]
+    [DataRow(nameof(BitCallout.Direction), BitDropDirection.All, 1, (int)BitDropDirection.All)]
+    [DataRow(nameof(BitCallout.Dir), BitDir.Rtl, 2, true)]
+    [DataRow(nameof(BitCallout.MaxWindowWidth), 500, 3, 500)]
+    [DataRow(nameof(BitCallout.Gap), 16, 4, 16)]
+    [DataRow(nameof(BitCallout.Placement), BitPlacement.Top, 5, "top")]
+    [DataRow(nameof(BitCallout.Alignment), BitPlacement.Center, 6, "center")]
+    [DataRow(nameof(BitCallout.NoFlip), true, 7, true)]
+    [DataRow(nameof(BitCallout.CollisionPadding), 24, 8, 24)]
+    [DataRow(nameof(BitCallout.AlignmentOffset), 12, 9, 12)]
+    [DataRow(nameof(BitCallout.ArrowPadding), 20, 10, 20)]
+    public void BitCalloutShouldPlaceTheOpenCalloutAnewWhenAPlacementParameterChanges(string name, object value, int index, object expected)
+    {
+        const string updatePlacement = "BitBlazorUI.Callouts.updatePlacement";
+
+        var component = RenderComponent<BitCallout>(parameters =>
+        {
+            parameters.Add(p => p.Anchor, Markup("<button>Anchor</button>"));
+        });
+
+        component.Find(".bit-clo-acn").Click();
+        component.Render();
+
+        // The open itself carries the placement, and a render that changes none of it has nothing to say.
+        Assert.AreEqual(0, Steps[updatePlacement].Count);
+
+        component.Render(parameters => parameters.TryAdd(name, value));
+
+        Assert.AreEqual(1, Steps[updatePlacement].Count);
+        Assert.AreEqual(component.Find(".bit-clo-cal").Id, Steps[updatePlacement][0].Arguments[0]);
+        Assert.AreEqual(expected, Steps[updatePlacement][0].Arguments[index]);
+
+        // It is laid out again, not opened again.
+        Assert.AreEqual(1, Steps["BitBlazorUI.Callouts.toggle"].Count);
+    }
+
+    [TestMethod]
+    public void BitCalloutShouldLeaveAClosedCalloutAloneWhenAPlacementParameterChanges()
+    {
+        var component = RenderComponent<BitCallout>(parameters =>
+        {
+            parameters.Add(p => p.Anchor, Markup("<button>Anchor</button>"));
+        });
+
+        component.Render(parameters => parameters.Add(p => p.CollisionPadding, 24));
+
+        Assert.AreEqual(0, Steps["BitBlazorUI.Callouts.updatePlacement"].Count);
+    }
+
+    [TestMethod]
     public void BitCalloutShouldPassTheCollisionPaddingToThePositioning()
     {
         var component = RenderComponent<BitCallout>(parameters =>

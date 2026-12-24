@@ -754,8 +754,10 @@
             }
 
             // At both edges for a callout too tall for the band, and otherwise at the one it was placed towards, as
-            // long as that is enough to keep it off its component.
-            const givenUp = Callouts.givenUpPadding(height, maxBottom - minTop + 2 * padY, padY);
+            // long as that is enough to keep it off its component. The 2px go with the padding for a callout only they
+            // are too much for; one taller than the screen keeps them, since giving them up would not make it fit.
+            const screenHeight = maxBottom - minTop + 2 * (padY + 2);
+            const givenUp = height > screenHeight ? padY : Callouts.givenUpPadding(height, screenHeight, padY + 2);
             minTop -= givenUp;
             maxBottom += givenUp;
             if (givenUp === 0) {
@@ -1007,6 +1009,32 @@
 
                 Callouts.recordAnchor(params.calloutId, component);
             }
+        }
+
+        // Lays an open callout out again with the placement its component asks for now, which is otherwise only
+        // handed over when it is toggled: a parameter that changes while the callout is open would leave it where the
+        // old value put it. It does nothing to a callout that is not open, whose next open brings its own.
+        export function updatePlacement(
+            calloutId: string,
+            dropDirection: BitDropDirection,
+            isRtl: boolean | null,
+            maxWindowWidth: number,
+            gap: number,
+            preferredSide: string,
+            alignment: string,
+            noFlip: boolean,
+            collisionPadding: number,
+            alignmentOffset: number,
+            arrowPadding: number,
+        ) {
+            const params = Callouts._params.get(calloutId);
+            if (params == null) return;
+
+            Object.assign(params, {
+                dropDirection, isRtl, maxWindowWidth, gap, preferredSide, alignment, noFlip, collisionPadding, alignmentOffset, arrowPadding
+            });
+
+            Callouts.reposition();
         }
 
         // Where the component of a callout was on the screen when the callout was last placed against it, which
