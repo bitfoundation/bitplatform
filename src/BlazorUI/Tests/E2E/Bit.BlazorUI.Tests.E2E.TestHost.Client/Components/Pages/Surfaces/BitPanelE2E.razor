@@ -61,8 +61,14 @@
         </Footer>
     </BitPanel>
 
-    <BitPanel Id="closeonly-panel" @bind-IsOpen="_closeOnlyOpen" ShowCloseButton AriaLabel="Only a close button">
-        <p>No title.</p>
+    <BitPanel Id="closeonly-panel" @bind-IsOpen="_closeOnlyOpen" ShowCloseButton AriaLabel="Only a close button" Size="300">
+        <h3 id="closeonly-title" style="margin: 0">A content that starts with a title long enough to need more than one line of the panel</h3>
+        <div id="closeonly-stack" style="display: flex; width: 100%; height: 2000px">A stack.</div>
+    </BitPanel>
+
+    <button id="btn-closestack-open" @onclick="() => _closeStackOpen = true">Close button over a stack</button>
+    <BitPanel Id="closestack-panel" @bind-IsOpen="_closeStackOpen" ShowCloseButton AriaLabel="A close button over a stack" Size="300">
+        <div id="closestack-stack" style="display: flex; width: 100%">A stack.</div>
     </BitPanel>
 </E2ESection>
 
@@ -413,6 +419,7 @@
     private bool _headerTextOpen;
     private bool _templateOpen;
     private bool _closeOnlyOpen;
+    private bool _closeStackOpen;
 
     private string _placementName = string.Empty;
     private bool _fullSize;

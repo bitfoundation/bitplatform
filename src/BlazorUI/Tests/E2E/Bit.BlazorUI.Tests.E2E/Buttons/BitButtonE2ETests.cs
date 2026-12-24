@@ -672,6 +672,18 @@ public class BitButtonE2ETests : E2ETestBase
     // ---------- links ----------
 
     [TestMethod]
+    public async Task Href_InATextOfATallerLine_StandsAsTallAsAButton()
+    {
+        await OpenAsync("/e2e/button");
+
+        var link = (await Btn("href-line-link").BoundingBoxAsync())!;
+        var button = (await Btn("href-line-button").BoundingBoxAsync())!;
+
+        Assert.AreEqual(button.Height, link.Height, 0.5);
+        Assert.AreEqual(button.Y, link.Y, 0.5);
+    }
+
+    [TestMethod]
     public async Task Href_WithATarget_RendersAnAnchorThatOpensANewTabWithNoOpener()
     {
         await OpenAsync("/e2e/button");

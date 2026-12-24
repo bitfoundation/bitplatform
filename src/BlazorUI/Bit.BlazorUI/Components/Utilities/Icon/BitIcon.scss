@@ -276,13 +276,24 @@ $ico-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-active, clr-fg-hov
 }
 
 
+// The glyph stays in the middle of a box given a size of its own. The box of an icon font's glyph is an inline-block
+// whatever is set here - the font's own class says so, and comes later at the same weight - so the glyph is centered
+// as the content of a block rather than as a flex item. A box that fits its glyph has no room to share out.
+.bit-ico-fil,
+.bit-ico-out,
+.bit-ico-cir {
+    text-align: center;
+    align-content: center;
+}
+
+
 // A round badge is a circle and not an ellipse, so the box is squared off as well as rounded: glyphs
 // are not all the same width, and a box that only took the corner radius would be drawn as an oval
 // around the narrow ones. The centering is what the square then needs, since the glyph no longer
-// fills the box it is drawn in.
+// fills the box it is drawn in: as a flex box where the display is the icon's to set (an inline svg, a bare CSS
+// class), and by the rule above where it is the icon font's.
 .bit-ico-cir {
     aspect-ratio: 1;
-    text-align: center;
     display: inline-flex;
     align-items: center;
     justify-content: center;

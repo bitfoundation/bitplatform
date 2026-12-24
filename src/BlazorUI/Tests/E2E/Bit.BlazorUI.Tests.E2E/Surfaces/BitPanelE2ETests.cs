@@ -339,14 +339,54 @@ public class BitPanelE2ETests : E2ETestBase
     }
 
     [TestMethod]
-    public async Task ShowCloseButton_Alone_BuildsAHeaderRowWithOnlyTheButton()
+    [DataRow("ltr")]
+    [DataRow("rtl")]
+    public async Task ShowCloseButton_Alone_SitsInTheCornerBesideTheFirstLinesOfTheContent(string dir)
     {
         await OpenAsync(PagePath);
+        await Page.EvaluateAsync("dir => document.documentElement.dir = dir", dir);
         await OpenPanelAsync("btn-closeonly-open", "closeonly-panel");
+        await WaitForTransitionsAsync("closeonly-panel");
 
-        await Expect(Part("closeonly-panel", ".bit-pnl-hcn > .bit-pnl-cls")).ToBeVisibleAsync();
+        var close = Part("closeonly-panel", ".bit-pnl-hcn > .bit-pnl-cls");
+        await Expect(close).ToBeVisibleAsync();
         await Expect(Part("closeonly-panel", ".bit-pnl-hdr")).ToHaveCountAsync(0);
         await Expect(Part("closeonly-panel", ".bit-pnl-ftr")).ToHaveCountAsync(0);
+
+        var panel = await BoxAsync(Container("closeonly-panel"));
+        var button = await BoxAsync(close);
+        var title = await BoxAsync(Page.Locator("#closeonly-title"));
+
+        // The title starts level with the button, at the inset of the panel, and none of its lines runs under it.
+        Assert.AreEqual(24, title.Y - panel.Y, 1);
+        Assert.AreEqual(title.Y, button.Y, 1);
+        Assert.AreEqual(24, dir is "rtl" ? button.X - panel.X : panel.X + panel.Width - button.X - button.Width, 1);
+        Assert.IsFalse(await Page.EvaluateAsync<bool>(@"() => {
+            const b = document.querySelector('#closeonly-panel .bit-pnl-cls').getBoundingClientRect();
+            const range = document.createRange();
+            range.selectNodeContents(document.getElementById('closeonly-title'));
+            return [...range.getClientRects()].some(r => r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top);
+        }"), "A line of the title runs under the close button.");
+
+        // It stays put over what scrolls under it, opaque and still answering.
+        await Part("closeonly-panel", ".bit-pnl-bdy").EvaluateAsync("el => el.scrollTop = 500");
+        Assert.AreEqual(button.Y, (await BoxAsync(close)).Y, 1);
+        await Expect(close).ToHaveCSSAsync("background-color", await Container("closeonly-panel").EvaluateAsync<string>("el => getComputedStyle(el).backgroundColor"));
+        await close.ClickAsync();
+        await Expect(Container("closeonly-panel")).ToBeHiddenAsync();
+    }
+
+    [TestMethod]
+    public async Task ShowCloseButton_Alone_KeepsABlockAsWideAsThePanelBelowIt()
+    {
+        await OpenAsync(PagePath);
+        await OpenPanelAsync("btn-closestack-open", "closestack-panel");
+        await WaitForTransitionsAsync("closestack-panel");
+
+        var button = await BoxAsync(Part("closestack-panel", ".bit-pnl-cls"));
+        var stack = await BoxAsync(Page.Locator("#closestack-stack"));
+
+        Assert.AreEqual(button.Y + button.Height, stack.Y, 1);
     }
 
     // ---------- Placement and size ----------

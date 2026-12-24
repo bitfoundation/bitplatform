@@ -26,6 +26,15 @@ public partial class BitActionButtonStylesheetTests
         Assert.IsFalse(DeclaredVariable().IsMatch(SourceFiles.StripScssComments(stylesheet)), "A public --bit-ActionButton-* variable is declared, which stops it inheriting.");
     }
 
+    // An anchor inherits the line height of the page where a button does not, so the two would differ in height.
+    [TestMethod]
+    public void BitActionButtonShouldSetTheSameLineHeightOnAnAnchorAndAButton()
+    {
+        var root = SourceFiles.GetScssBlock(ReadStylesheet(), "\n.bit-acb {");
+
+        StringAssert.Contains(root, "\n    line-height: normal;");
+    }
+
     [TestMethod]
     public void BitActionButtonShouldLetAParameterWinOverItsPublicVariable()
     {

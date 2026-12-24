@@ -87,9 +87,11 @@
                it however it likes. *@
             if (HasSections)
             {
-                if (Header is not null || HeaderText.HasValue() || ShowCloseButton)
+                if (HasHeader || ShowCloseButton)
                 {
-                    <div style="@Styles?.HeaderContainer" class="bit-pnl-hcn @Classes?.HeaderContainer">
+                    @* With no title beside it the close button takes no row of its own: it sits over the corner of the
+                       body, which leaves room for it. *@
+                    <div style="@Styles?.HeaderContainer" class="bit-pnl-hcn @(HasHeader ? null : "bit-pnl-hco") @Classes?.HeaderContainer">
                         @* The header is what a panel that has one is named by, so it carries the id the
                            dialog points its aria-labelledby at - unless the consumer named the panel
                            themselves, which wins over it. *@
