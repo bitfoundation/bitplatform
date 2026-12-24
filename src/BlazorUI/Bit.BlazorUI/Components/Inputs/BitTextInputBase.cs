@@ -241,7 +241,7 @@ public abstract class BitTextInputBase<TValue> : BitInputBase<TValue>
             _committingInputEvents++;
             try
             {
-                await HandleOnStringValueChangeAsync(args);
+                await (LatestCommit = HandleOnStringValueChangeAsync(args));
             }
             finally
             {
@@ -359,9 +359,23 @@ public abstract class BitTextInputBase<TValue> : BitInputBase<TValue>
     private protected bool IsEditToCommit(int edit) => _typedText is not null && _committedEdit < edit;
 
     /// <summary>
-    /// The commit an Enter started, for the change event of the same edit and for another Enter to wait for.
+    /// The latest commit of the element's text - by an input event, a change event or an Enter - which may still be waiting
+    /// for a handler of the app: the Value it wrote, or is about to, is not one the page has settled on until it completes.
     /// </summary>
-    private protected Task EnterCommit { get; set; } = Task.CompletedTask;
+    private protected Task LatestCommit { get; set; } = Task.CompletedTask;
+
+    /// <summary>
+    /// Waits for the <see cref="LatestCommit"/>, for an Enter with nothing of its own to commit, and tells whether it was
+    /// still running.
+    /// </summary>
+    private protected async Task<bool> WaitForLatestCommit()
+    {
+        if (LatestCommit.IsCompleted) return false;
+
+        await LatestCommit;
+
+        return true;
+    }
 
     // What an Enter left the source at, for the next input event to tell whether OnEnter has moved it since.
     private bool _isEnterLatest;

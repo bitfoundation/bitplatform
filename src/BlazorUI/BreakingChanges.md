@@ -315,8 +315,11 @@ again.
 - `OnEnter` runs after the render of the commit, no longer in the same pass as the key press: a unit test awaits the key
   (`KeyDownAsync`), and the submit of a form the field is in may run before it.
 - With `Immediate` and `Trim`, Enter trims the value before `OnEnter` as well.
+- With `Immediate`, `OnEnter` waits for the handlers of the latest text committed as it was typed, too, where they are
+  asynchronous and still running.
 
-A field without an `OnEnter` has nothing to change, nor has one with `Immediate`, no debounce or throttle, and no `Trim`.
+A field without an `OnEnter` has nothing to change, nor has one with `Immediate`, no debounce or throttle, no `Trim` and
+synchronous handlers.
 
 ## 11.2.0
 

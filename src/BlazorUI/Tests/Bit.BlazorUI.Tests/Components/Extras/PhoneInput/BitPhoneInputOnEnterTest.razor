@@ -9,16 +9,23 @@
     {
         <BitPhoneInput Value="@Text" ValueChanged="v => Text = v" OnEnter="HandleEnter" />
     }
+    else if (Binding == "country")
+    {
+        <BitPhoneInput @ref="Input" @bind-Value:get="Text" @bind-Value:set="HandleValue"
+                       @bind-Country:get="_country" @bind-Country:set="HandleCountryBinding"
+                       Immediate="Immediate" OnEnter="HandleEnter" />
+    }
     else
     {
         <BitPhoneInput @ref="Input" @bind-Value:get="Text" @bind-Value:set="HandleValue"
                        DefaultCountry="BitCountries.UnitedStates" Immediate="Immediate" Strict="Strict"
-                       OnKeyDown="HandleKeyDown" OnChange="HandleChange" OnEnter="HandleEnter" />
+                       OnCountryChange="HandleCountry" OnKeyDown="HandleKeyDown" OnChange="HandleChange" OnEnter="HandleEnter" />
     }
 }
 
 @code {
     private bool _isRemoved;
+    private BitCountry? _country = BitCountries.UnitedStates;
 
     public BitPhoneInput? Input { get; private set; }
 
@@ -32,6 +39,7 @@
     [Parameter] public string? InitialText { get; set; }
     [Parameter] public Func<BitPhoneInputOnEnterTest, string?, Task>? Save { get; set; }
     [Parameter] public Func<BitPhoneInputOnEnterTest, string?, Task>? Changed { get; set; }
+    [Parameter] public Task CountryMoved { get; set; } = Task.CompletedTask;
     [Parameter] public Action<BitPhoneInputOnEnterTest, KeyboardEventArgs>? KeyPressed { get; set; }
     [Parameter] public Action<BitPhoneInputOnEnterTest>? Entered { get; set; }
 
@@ -56,6 +64,15 @@
         Log.Add($"change:{value}");
 
         if (Changed is not null) await Changed(this, value);
+    }
+
+    private Task HandleCountry(BitCountry? _) => CountryMoved;
+
+    private Task HandleCountryBinding(BitCountry? country)
+    {
+        _country = country;
+
+        return CountryMoved;
     }
 
     private void HandleKeyDown(KeyboardEventArgs e) => KeyPressed?.Invoke(this, e);

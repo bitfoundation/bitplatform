@@ -84,6 +84,44 @@ public class BitPhoneInputOnEnterTests : BunitTestContext
         AssertLog(component, "value:+15551234", "change:+15551234", "enter:+15551234", "enter:+15551234");
     }
 
+    // A country the number brings with it is handed to the page before the full Value is composed of the two: the binding
+    // of the Country ahead of the Number moving, the OnCountryChange right after it.
+    [TestMethod]
+    [DataRow("country", "enter", null)]
+    [DataRow("country", "input", null)]
+    [DataRow("country", "change", null)]
+    [DataRow("get-set", "enter", null)]
+    [DataRow("get-set", "enter", "7911123456")]
+    [DataRow("get-set", "input", null)]
+    [DataRow("get-set", "change", null)]
+    public async Task OnEnterWaitsForTheCommitStillMovingTheCountry(string binding, string committedBy, string? retyped)
+    {
+        var moved = new TaskCompletionSource();
+        var component = RenderComponent<BitPhoneInputOnEnterTest>(parameters =>
+        {
+            parameters.Add(p => p.Binding, binding);
+            parameters.Add(p => p.Immediate, committedBy == "input");
+            parameters.Add(p => p.CountryMoved, moved.Task);
+        });
+        var typed = new ChangeEventArgs { Value = "+447911123456" };
+
+        var commit = Input(component).InputAsync(typed);
+        if (committedBy == "enter") commit = Input(component).KeyDownAsync(Key.Enter);
+        if (committedBy == "change") commit = Input(component).ChangeAsync(typed);
+        Assert.IsFalse(commit.IsCompleted);
+
+        if (retyped is not null) Input(component).Input(retyped);
+        var key = Input(component).KeyDownAsync(Key.Enter);
+        Assert.IsFalse(component.Instance.Log.Any(l => l.StartsWith("enter:")));
+
+        moved.SetResult();
+        await Task.WhenAll(commit, key);
+
+        var enters = component.Instance.Log.Where(l => l.StartsWith("enter:")).ToList();
+        Assert.HasCount(committedBy == "enter" ? 2 : 1, enters);
+        Assert.IsTrue(enters.All(l => l == "enter:+447911123456"), string.Join(" | ", component.Instance.Log));
+    }
+
     [TestMethod]
     public async Task OnEnterIsRaisedWhenTheSaveRemovesTheField()
     {

@@ -1954,11 +1954,11 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
 
     // The change event of an edit Enter has committed already has nothing left to commit (see CommitTypedNumber).
     private Task HandleOnChange(ChangeEventArgs e)
-        => TakeEnterCommit(e.Value?.ToString(), Number) ? Task.CompletedTask : HandleOnStringValueChangeAsync(e);
+        => TakeEnterCommit(e.Value?.ToString(), Number) ? Task.CompletedTask : LatestCommit = HandleOnStringValueChangeAsync(e);
 
     // The browser raises the change event for an Enter only once the keydown has been handled, so the number the Value
     // has not caught up with (Immediate off, a debounce or a throttle still running) is committed here, for OnEnter to
-    // see it in the Value.
+    // see it in the Value. Reports whether a commit was made or waited for.
     private async Task<bool> CommitTypedNumber()
     {
         if (LiveTextRead.IsCompleted is false) await LiveTextRead;
@@ -1972,23 +1972,22 @@ public partial class BitPhoneInput : BitTextInputBase<string?>
             RecordEnterCommit(TypedText ?? Number ?? string.Empty, Number);
             RecordEnter(Number);
 
-            // Enter pressed again while the page still saves what the one before it committed.
-            if (EnterCommit.IsCompleted is false) await EnterCommit;
-
-            return false;
+            // The page may still be handling what was committed before, by an Enter pressed already or as it was typed, with
+            // the Number moved ahead of the Value.
+            return await WaitForLatestCommit();
         }
 
         var text = NormalizeTyped(typed);
 
-        if (string.Equals(text ?? string.Empty, Number ?? string.Empty, StringComparison.Ordinal)) return false;
+        if (string.Equals(text ?? string.Empty, Number ?? string.Empty, StringComparison.Ordinal)) return await WaitForLatestCommit();
 
         RecordEnterCommit(typed, text);
 
-        EnterCommit = HandleOnStringValueChangeAsync(new ChangeEventArgs { Value = text });
+        LatestCommit = HandleOnStringValueChangeAsync(new ChangeEventArgs { Value = text });
 
         RecordEnter(Number);
 
-        await EnterCommit;
+        await LatestCommit;
 
         // The key handler skips the renders of its event, and the commit may have moved the number and the country.
         StateHasChanged();

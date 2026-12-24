@@ -14,7 +14,7 @@
         <BitTextField @bind-Value:get="Text" @bind-Value:set="HandleValue"
                       ShowCount ShowClearButton="AutoHeight is false"
                       Multiline="Multiline" PreventEnter="PreventEnter" AutoHeight="AutoHeight"
-                      Trim="Trim" Immediate="Immediate" Mask="@Mask"
+                      Trim="Trim" Immediate="Immediate" Mask="@Mask" ReadOnly="ReadOnly"
                       OnInput="HandleInput" OnKeyDown="HandleKeyDown" OnChange="HandleChange" OnEnter="HandleEnter" />
     }
 }
@@ -31,6 +31,7 @@
     [Parameter] public bool Multiline { get; set; }
     [Parameter] public bool PreventEnter { get; set; }
     [Parameter] public bool AutoHeight { get; set; }
+    [Parameter] public bool ReadOnly { get; set; }
     [Parameter] public bool Trim { get; set; }
     [Parameter] public string? Mask { get; set; }
     [Parameter] public Task Typed { get; set; } = Task.CompletedTask;

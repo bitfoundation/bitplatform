@@ -1602,10 +1602,11 @@ public partial class BitTextField : BitTextInputBase<string?>
     // HandleOnKeyDown) - so the text the value has not caught up with (Immediate off, a debounce or a throttle still
     // running) is committed here, for OnEnter to see it in the value. The input events have reported that text already, so
     // no round trip is needed to read it - but for one already on its way, for what was typed right after an Enter whose
-    // OnEnter moved the value (see IsTypedTextStale). Reports whether anything was committed.
+    // OnEnter moved the value (see IsTypedTextStale). Reports whether a commit was made or waited for.
     private async Task<bool> CommitTypedText()
     {
-        if (Disabled || ReadOnly || InvalidValueBinding()) return false;
+        // A page may make the field read-only for as long as it saves what was committed.
+        if (Disabled || ReadOnly || InvalidValueBinding()) return await WaitForLatestCommit();
 
         if (LiveTextRead.IsCompleted is false) await LiveTextRead;
 
@@ -1628,10 +1629,8 @@ public partial class BitTextField : BitTextInputBase<string?>
                 RecordEnter(CurrentValue);
                 _oldValueForCount = _oldValue = Value;
 
-                // Enter pressed again while the page still saves what the one before it committed.
-                if (EnterCommit.IsCompleted is false) await EnterCommit;
-
-                return false;
+                // The page may still be saving what was committed before, by an Enter pressed already or as it was typed.
+                return await WaitForLatestCommit();
             }
 
             typed = value;
@@ -1644,7 +1643,7 @@ public partial class BitTextField : BitTextInputBase<string?>
         _trimOnParse = Trim;
         try
         {
-            EnterCommit = HandleOnStringValueChangeAsync(new ChangeEventArgs { Value = text });
+            LatestCommit = HandleOnStringValueChangeAsync(new ChangeEventArgs { Value = text });
 
             // The commit writes the Value as it starts. The counter and the height already follow the text it came from,
             // and a render of the page while the commit runs would otherwise sync them with the value before it.
@@ -1654,7 +1653,7 @@ public partial class BitTextField : BitTextInputBase<string?>
             // A value trimmed with no typed text held is what the input shows from here on.
             if (TypedText is null) UpdateCharCount(CurrentValueAsString);
 
-            await EnterCommit;
+            await LatestCommit;
 
             return true;
         }
@@ -1692,7 +1691,7 @@ public partial class BitTextField : BitTextInputBase<string?>
     {
         if (TakeEnterCommit(e.Value?.ToString(), CurrentValueAsString))
         {
-            if (EnterCommit.IsCompleted is false) await EnterCommit;
+            await WaitForLatestCommit();
 
             // What the value was moved to since (an OnEnter clearing it) is for its own render to show, and so is a text
             // typed since. What is left is the text the commit trimmed, laid out or was refused.
@@ -1711,7 +1710,7 @@ public partial class BitTextField : BitTextInputBase<string?>
 
             try
             {
-                await HandleOnStringValueChangeAsync(e);
+                await (LatestCommit = HandleOnStringValueChangeAsync(e));
             }
             finally
             {

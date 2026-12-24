@@ -87,6 +87,49 @@ public class BitTextFieldOnEnterTests : BunitTestContext
     }
 
     [TestMethod]
+    [DataRow("input")]
+    [DataRow("change")]
+    public async Task OnEnterWaitsForTheSaveOfACommitItDidNotStart(string committedBy)
+    {
+        var save = new TaskCompletionSource();
+        var component = RenderComponent<BitTextFieldOnEnterTest>(parameters =>
+        {
+            parameters.Add(p => p.Immediate, committedBy == "input");
+            parameters.Add(p => p.Save, async (page, value) => { await save.Task; page.Set(value); });
+        });
+        var typed = new ChangeEventArgs { Value = "hello" };
+
+        var commit = Input(component).InputAsync(typed);
+        if (committedBy == "change") commit = Input(component).ChangeAsync(typed);
+        var key = Input(component).KeyDownAsync(Key.Enter);
+        AssertLog(component, "value:hello");
+
+        save.SetResult();
+        await Task.WhenAll(commit, key);
+
+        AssertLog(component, "value:hello", "change:hello", "enter:hello");
+    }
+
+    [TestMethod]
+    public async Task AnEnterPressedAgainInAFieldMadeReadOnlyForTheSaveWaitsForIt()
+    {
+        var save = new TaskCompletionSource();
+        var component = RenderComponent<BitTextFieldOnEnterTest>(parameters =>
+            parameters.Add(p => p.Save, async (page, value) => { await save.Task; page.Set(value); }));
+
+        Input(component).Input("hello");
+        var first = Input(component).KeyDownAsync(Key.Enter);
+        component.Render(parameters => parameters.Add(p => p.ReadOnly, true));
+        var second = Input(component).KeyDownAsync(Key.Enter);
+        AssertLog(component, "value:hello");
+
+        save.SetResult();
+        await Task.WhenAll(first, second);
+
+        AssertLog(component, "value:hello", "change:hello", "enter:hello", "enter:hello");
+    }
+
+    [TestMethod]
     public async Task OnEnterIsRaisedWhenTheSaveRemovesTheField()
     {
         var save = new TaskCompletionSource();
