@@ -263,9 +263,11 @@
     <button id="btn-handle-open" @onclick="() => _handleOpen = true">DragElementSelector</button>
     <span id="drag-open">@_dragOpen</span>
 
-    <BitModal Id="drag-modal" @bind-IsOpen="_dragOpen" Draggable ShowCloseButton HeaderText="Drag me" MaxWidth="26rem">
+    <BitModal Id="drag-modal" @bind-IsOpen="_dragOpen" Draggable ShowCloseButton HeaderText="Drag me" MaxWidth="26rem"
+              Width="@(_dragWide ? "24rem" : null)" Classes="@(_dragWide ? new() { Content = "e2e-wide" } : null)">
         <p id="drag-body">The whole surface is the handle.</p>
         <input id="drag-input" />
+        <button id="drag-widen" @onclick="() => _dragWide = !_dragWide">Widen</button>
     </BitModal>
 
     <BitModal Id="handle-modal" @bind-IsOpen="_handleOpen" Draggable DragElementSelector="#mdl-drag-handle" MaxWidth="26rem">
@@ -504,6 +506,7 @@
     private bool _absScrollOpen;
 
     private bool _dragOpen;
+    private bool _dragWide;
     private bool _handleOpen;
 
     private bool _labelledOpen;

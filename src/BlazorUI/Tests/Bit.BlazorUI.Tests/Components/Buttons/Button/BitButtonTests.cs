@@ -2206,6 +2206,139 @@ public class BitButtonTests : BunitTestContext
         Assert.IsEmpty(com.FindAll(".bit-btn-spn"));
     }
 
+    // How many calls the drag script has had so far. bUnit keeps them by identifier, so the order is the E2E tests' to check.
+    private (int Enable, int Disable, int Reset) DragCalls()
+    {
+        return (Count("enable"), Count("disable"), Count("reset"));
+
+        int Count(string name) => Context.JSInterop.Invocations.Count(i => i.Identifier == $"BitBlazorUI.Draggables.{name}");
+    }
+
+    [TestMethod]
+    public void BitButtonShouldDropTheMoveOfAButtonThatIsNotDraggableAnyMore()
+    {
+        var com = RenderComponent<BitButton>(parameters =>
+        {
+            parameters.Add(p => p.Float, true);
+            parameters.Add(p => p.Draggable, true);
+        });
+
+        com.Render(parameters => parameters.Add(p => p.Draggable, false));
+        com.Render(parameters => parameters.Add(p => p.FloatPosition, BitPosition.TopLeft));
+
+        Assert.AreEqual((1, 1, 1), DragCalls());
+
+        // Made draggable again by the very render that sets the anchor.
+        com.Render(parameters =>
+        {
+            parameters.Add(p => p.Draggable, true);
+            parameters.Add(p => p.FloatPosition, BitPosition.TopRight);
+        });
+
+        Assert.AreEqual((2, 1, 2), DragCalls());
+
+        // The move is kept while the button is locked, and let go of with the button.
+        Assert.IsTrue((bool)Context.JSInterop.Invocations.Single(i => i.Identifier == "BitBlazorUI.Draggables.disable").Arguments[1]!);
+    }
+
+    [TestMethod]
+    public void BitButtonShouldDropTheMoveMadeInAnotherBox()
+    {
+        var com = RenderComponent<BitButton>(parameters =>
+        {
+            parameters.Add(p => p.Float, true);
+            parameters.Add(p => p.Draggable, true);
+        });
+
+        Assert.AreEqual((1, 0, 0), DragCalls());
+
+        com.Render(parameters => parameters.Add(p => p.FloatAbsolute, true));
+        Assert.AreEqual((1, 0, 1), DragCalls());
+
+        // FloatAbsolute wins over Float, so the box is the same one with or without it.
+        com.Render(parameters => parameters.Add(p => p.Float, false));
+        Assert.AreEqual((1, 0, 1), DragCalls());
+
+        com.Render(parameters => parameters.Add(p => p.FloatAbsolute, false));
+        Assert.AreEqual((1, 1, 2), DragCalls());
+    }
+
+    [TestMethod]
+    public void BitButtonShouldNotCallTheDragScriptForAButtonThatWasNeverDraggable()
+    {
+        var com = RenderComponent<BitButton>(parameters => parameters.Add(p => p.Float, true));
+
+        com.Render(parameters => parameters.Add(p => p.FloatPosition, BitPosition.TopLeft));
+        com.Render(parameters => parameters.Add(p => p.FloatAbsolute, true));
+
+        Assert.AreEqual((0, 0, 0), DragCalls());
+    }
+
+    [TestMethod]
+    public void BitButtonShouldNameItselfTheSameToTheDragScriptWhenItsIdChanges()
+    {
+        var com = RenderComponent<BitButton>(parameters =>
+        {
+            parameters.Add(p => p.Id, "first");
+            parameters.Add(p => p.Float, true);
+            parameters.Add(p => p.Draggable, true);
+        });
+
+        com.Render(parameters =>
+        {
+            parameters.Add(p => p.Id, "second");
+            parameters.Add(p => p.FloatPosition, BitPosition.TopLeft);
+        });
+        com.Render(parameters => parameters.Add(p => p.Draggable, false));
+
+        var ids = Context.JSInterop.Invocations.Where(i => i.Identifier.StartsWith("BitBlazorUI.Draggables."))
+                                               .Select(i => i.Arguments[0]).ToList();
+
+        Assert.HasCount(3, ids);
+        Assert.IsTrue(ids.All(id => Equals(id, com.Instance.UniqueId)));
+    }
+
+    [TestMethod]
+    public void BitButtonShouldHandTheDragScriptTheElementAnHrefReplacesItsOwnWith()
+    {
+        var com = RenderComponent<BitButton>(parameters =>
+        {
+            parameters.Add(p => p.Float, true);
+            parameters.Add(p => p.Draggable, true);
+        });
+
+        com.Render(parameters => parameters.Add(p => p.Href, "https://bitplatform.dev"));
+
+        var elements = Context.JSInterop.Invocations.Where(i => i.Identifier == "BitBlazorUI.Draggables.enable")
+                                                    .Select(i => ((ElementReference)i.Arguments[2]!).Id).ToList();
+
+        Assert.HasCount(2, elements);
+        Assert.AreNotEqual(elements[0], elements[1]);
+        Assert.AreEqual(com.Instance.RootElement.Id, elements[1]);
+    }
+
+    [TestMethod]
+    public void BitButtonShouldHandTheDragScriptTheElementAnHrefReplacesItsOwnWithWhileNotDraggable()
+    {
+        var com = RenderComponent<BitButton>(parameters =>
+        {
+            parameters.Add(p => p.Float, true);
+            parameters.Add(p => p.Draggable, true);
+        });
+
+        com.Render(parameters => parameters.Add(p => p.Draggable, false));
+        com.Render(parameters => parameters.Add(p => p.Href, "https://bitplatform.dev"));
+
+        // A render that changes neither has nothing to tell the script.
+        com.Render(parameters => parameters.Add(p => p.Title, "A link"));
+
+        Assert.AreEqual((1, 2, 0), DragCalls());
+
+        var disable = Context.JSInterop.Invocations.Last(i => i.Identifier == "BitBlazorUI.Draggables.disable");
+        Assert.IsTrue((bool)disable.Arguments[1]!);
+        Assert.AreEqual(com.Instance.RootElement.Id, ((ElementReference)disable.Arguments[2]!).Id);
+    }
+
     [TestMethod]
     public async Task BitButtonShouldTearDownTheDragScriptWhenItIsDisposed()
     {
