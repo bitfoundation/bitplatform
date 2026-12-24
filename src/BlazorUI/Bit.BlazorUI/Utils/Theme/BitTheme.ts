@@ -208,6 +208,9 @@ namespace BitBlazorUI {
         // through getAppliedTheme().
         private static _pendingSwap: ThemeSwap | null = null;
 
+        // Puts the bit-theme attribute back when it is taken away (see observeThemeAttribute).
+        private static _themeObserver: MutationObserver | null = null;
+
         private static _dotnetNotifier: DotNetObject | null = null;
 
         private static _appliedVarKeys = new WeakMap<HTMLElement, string[]>();
@@ -356,6 +359,25 @@ namespace BitBlazorUI {
             }
 
             Theme.attachStorageSyncListener();
+            Theme.observeThemeAttribute();
+        }
+
+        // Blazor's DOM sync (an enhanced navigation, a streaming update, an enhanced form post) drops the attributes
+        // the server did not render, and it renders no bit-theme for a page that follows the OS or whose preference it
+        // cannot read. The value that was taken away is put back as it was, before the next paint: the theme never
+        // changed, so nothing is announced, and a swap still waiting on its View Transition finds the attribute it
+        // started from and lands. A value written in its place is a write from outside, and stays.
+        private static observeThemeAttribute() {
+            if (Theme._themeObserver || typeof MutationObserver !== 'function') return;
+
+            Theme._themeObserver = new MutationObserver(records => {
+                const root = document.documentElement;
+                const removed = records[records.length - 1].oldValue;
+                if (!removed || root.hasAttribute(Theme.THEME_ATTRIBUTE)) return;
+
+                root.setAttribute(Theme.THEME_ATTRIBUTE, removed);
+            });
+            Theme._themeObserver.observe(document.documentElement, { attributeFilter: [Theme.THEME_ATTRIBUTE], attributeOldValue: true });
         }
 
         private static attachStorageSyncListener() {
