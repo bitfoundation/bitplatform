@@ -169,8 +169,8 @@
             // Fill, then column tints, then ticks, then the hour labels, then day
             // labels. The label group is last so a date-row tint cannot cover the
             // titles (and so the titles stay above the axis fill). The hour (and
-            // UTC) labels are clipped to the time axis, so one centered on a tick
-            // at the edge of the resource column does not paint into the corner.
+            // UTC) labels, which the engine moves in from the edges of the time
+            // axis, are clipped to it as well, so none can paint into the corner.
             this._timeAxisFillGroup = el('g');
             this._timeAxisTintGroup = el('g');
             this._timeAxisMarkGroup = el('g');
@@ -260,8 +260,9 @@
                 width: Math.max(0, v.axisWidth - 1),
                 height: Math.max(0, v.height - v.axisHeight)
             });
-            // Time-axis clip: a pushed-out day title can sit left of the content
-            // area; clip so it slides behind the resource column.
+            // Time-axis clip: the date row from the edge of the resource column. The
+            // engine only titles a period with room for it in view, so this just
+            // keeps a title from ever painting over the resource column.
             ResourceTimelineNodePool.applyAttrs(this._timeAxisClipRect, {
                 x: v.axisWidth, y: 0,
                 width: Math.max(0, v.width - v.axisWidth),
@@ -572,11 +573,13 @@
                 this._line(p.axisTicks, tick.x, v.utcRowY! - 8, tick.x, v.utcRowY!, colors.tick);
             }
             for (const tick of scene.hourTicks) {
-                this._text(p.axisTickLabels, tick.label, tick.x, tick.labelY,
+                if (tick.label == null) continue;
+                this._text(p.axisTickLabels, tick.label, tick.labelX, tick.labelY,
                     scene.config.hourLabelFont, colors.localHourLabel, 'center', 'middle');
             }
             for (const tick of scene.utcTicks) {
-                this._text(p.axisTickLabels, tick.label, tick.x, tick.labelY,
+                if (tick.label == null) continue;
+                this._text(p.axisTickLabels, tick.label, tick.labelX, tick.labelY,
                     scene.config.hourLabelFont, colors.utcHourLabel, 'center', 'middle');
             }
         }

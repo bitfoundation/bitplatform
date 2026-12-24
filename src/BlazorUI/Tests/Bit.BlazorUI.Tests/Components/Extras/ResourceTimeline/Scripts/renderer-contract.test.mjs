@@ -359,6 +359,36 @@ for (const [name, Renderer] of Object.entries(renderers)) {
         });
     });
 
+    test(`the ${name} renderer draws an hour label where the scene holds it, and none for a tick without one`, () => {
+        const built = makeSceneEngine([bar('a', 'r0', 1, 3)]).buildScene();
+        const tick = { ts: START, labelY: 40 };
+        const scene = { ...built, utcTicks: [], hourTicks: [
+            { ...tick, x: 150, label: 'held', labelX: 171 },
+            { ...tick, x: 400, label: null, labelX: 400 }
+        ] };
+
+        withFakeDocument(() => {
+            const wrapper = new FakeElement('div');
+            const host = { requestRender() { }, paintNow() { }, getImage() { return null; } };
+            const renderer = new Renderer(wrapper, host);
+            renderer.resize(scene.viewport.width, scene.viewport.height);
+            renderer.render(scene);
+
+            const drawn = [];
+            const walk = (node) => {
+                if (node.style.display === 'none') return;
+                if (node.textContent === 'held' || node.textContent === 'null') {
+                    drawn.push([node.textContent, +(node.getAttribute('x') ?? parseFloat(node.style.left))]);
+                }
+                for (const child of node.childNodes) walk(child);
+            };
+            walk(wrapper);
+            assert.deepEqual(drawn, [['held', 171]]);
+
+            renderer.dispose();
+        });
+    });
+
     test(`the ${name} renderer paints the group separators across the content pane and, where asked, the resource column`, () => {
         const scene = makeSceneEngine([bar('a', 'r0', 1, 3)]).buildScene();
         const v = scene.viewport;

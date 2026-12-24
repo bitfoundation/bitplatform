@@ -60,11 +60,15 @@
         labelY: number;
     }
 
-    /** An hour tick of the hour row (or of the UTC row) and its label. */
+    /**
+     * An hour tick of the hour row (or of the UTC row) and its label, centered at labelX: on the tick, or moved in from
+     * the edge of the time axis that would cut it. Null when it has no room there.
+     */
     export interface ResourceTimelineSceneTick {
         x: number;
         ts: number;
-        label: string;
+        label: string | null;
+        labelX: number;
         labelY: number;
     }
 
@@ -120,6 +124,7 @@
     export interface ResourceTimelineSceneResourceRow {
         midY: number;
         leftPad: number;
+        /** The name as drawn: ending in an ellipsis when the column is too narrow for the whole of it. */
         name: string;
         hasChildren: boolean;
         collapsed: boolean;
@@ -752,8 +757,8 @@
             ctx.textBaseline = 'middle';
             ctx.textAlign = 'left';
             ctx.fillStyle = colors.dateLabel;
-            // A pushed-out day title can sit left of the content area; clip so it
-            // slides behind the resource column instead of painting over it.
+            // The engine only titles a period with room for it in view; clipped as
+            // well, so none can paint over the resource column.
             ctx.save();
             ctx.beginPath();
             ctx.rect(startX, 0, visibleEndX - startX, dateRowHeight);
@@ -785,19 +790,19 @@
 
             ctx.textAlign = 'center';
             ctx.font = scene.config.hourLabelFont;
-            // A label centered on a tick at the edge of the resource column would
-            // reach into the corner; clipped to the time axis, as the day titles are.
+            // The engine moves a label in from the edges of the time axis; clipped
+            // to it as well, as the day titles are.
             ctx.save();
             ctx.beginPath();
             ctx.rect(startX, 0, visibleEndX - startX, axisHeight);
             ctx.clip();
             ctx.fillStyle = colors.localHourLabel;
             for (const tick of scene.hourTicks) {
-                ctx.fillText(tick.label, tick.x, tick.labelY);
+                if (tick.label != null) ctx.fillText(tick.label, tick.labelX, tick.labelY);
             }
             ctx.fillStyle = colors.utcHourLabel;
             for (const tick of scene.utcTicks) {
-                ctx.fillText(tick.label, tick.x, tick.labelY);
+                if (tick.label != null) ctx.fillText(tick.label, tick.labelX, tick.labelY);
             }
             ctx.restore();
         }

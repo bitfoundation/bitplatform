@@ -105,6 +105,14 @@
     // Space kept between a date-row label and the edges of its period.
     const DATE_LABEL_PADDING = 6;
 
+    // Space kept between an hour label moved in from an edge of the time axis
+    // and that edge, and between it and the label next to it.
+    const HOUR_LABEL_PADDING = 2;
+    const HOUR_LABEL_GAP = 4;
+
+    // Space kept between a resource name and the end of the resource column.
+    const RESOURCE_NAME_PADDING = 4;
+
     // The zoned time's formatter of each date-row format: the one map both the
     // labels drawn (_buildTimeAxisScene) and the widths a tier is chosen from
     // (_dateRowLabelWidth) go through, so the two can never disagree.
@@ -304,6 +312,11 @@
     // any other letter or digit, and all that follows it up to the first
     // left-to-right letter.
     const RTL_OPENING = /^[^\p{L}\p{N}]*[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF](?:[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]|[^\p{L}])*/u;
+
+    // Any letter of those scripts, and the mark that has what stands before it read
+    // as one of them.
+    const RTL_LETTER = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
+    const RTL_MARK = '\u200F';
 
     // The part a text opens with that reads right to left: drawn as one block,
     // which begins at its right end. Empty for a text that opens left to right.
@@ -837,6 +850,7 @@
         private _labelMetricsCache: ResourceTimelineLabelMetrics | null;
         private _labelWidths: Map<string, number> | null;
         private _labelWidthsGen: number;
+        private _fittedLabels: Map<string, { font: string; room: number; text: string | null }> | null | undefined;
         private _validFonts: Map<string, number | null | false> | null;
         private _validFontsGen: number;
         private _lineTextBoxes: number[];
@@ -1340,6 +1354,7 @@
             this._labelMetricsCache = null;
             this._labelWidths = null;
             this._labelWidthsGen = 0;
+            this._fittedLabels = null;
             this._validFonts = null;
             this._validFontsGen = 0;
             // Reused per line of bar texts, so leaving out the ones that would
@@ -2702,15 +2717,7 @@
             const visibleEndX = this._viewportW;
             const dateRowHeight = c.dateRowHeight;
 
-            // Picked (and its label widths measured) before the font is set for
-            // the labels below, since measuring sets the same font.
             const tier = this._dateRowTier();
-
-            // Labels are pinned within the period's visible span; measure with the
-            // same font the renderer will draw with (config.dateLabelFont), or the
-            // pinned position would not match the rendered text width.
-            const ctx = this._measureCtx;
-            ctx.font = c.dateLabelFont;
 
             let dayStart = this._dateRowPeriodStart(this.visibleTimeRange!.start, tier);
             // A stuck period walk (a zone that cannot advance) must not hang the frame.
@@ -2736,24 +2743,23 @@
                 }
 
                 // Sticky-header pinning: sit at the left of the period's visible
-                // span. When the next period's title approaches from the right,
-                // this one is pushed left so the two never overlap, and slides out
-                // of the content area (renderers clip at the resource-axis edge)
-                // rather than stacking on the incoming title. The tier keeps every
-                // period at least as wide as its label and both paddings, so a
-                // pushed title never reaches back past its own period's start.
+                // span. The tier keeps every period at least as wide as its label
+                // and both paddings, so only a period cut by an edge of the view
+                // (or of the time range) can have less room than its title takes.
+                // A day then goes by its short date, and a title that still does
+                // not fit is left out, rather than cut at the edge or stacked on
+                // the title next to it.
                 const segLeft = Math.max(dayStartX, startX);
                 const segRight = Math.min(dayEndX, visibleEndX);
                 if (segRight > segLeft) {
-                    const label = DATE_ROW_FORMATS[tier.format](this._time, dayStart);
-                    const padding = DATE_LABEL_PADDING;
-                    const textWidth = ctx.measureText(label).width;
-                    const preferredX = segLeft + padding;
-                    const pushedX = dayEndX - padding - textWidth;
-                    const labelX = Math.min(preferredX, pushedX);
-                    if (labelX + textWidth > startX && labelX < visibleEndX) {
+                    const room = segRight - segLeft - 2 * DATE_LABEL_PADDING;
+                    let label = DATE_ROW_FORMATS[tier.format](this._time, dayStart);
+                    if (tier.format === 'date' && this._labelWidth(label, c.dateLabelFont) > room) {
+                        label = DATE_ROW_FORMATS.short(this._time, dayStart);
+                    }
+                    if (this._labelWidth(label, c.dateLabelFont) <= room) {
                         day.label = label;
-                        day.labelX = labelX;
+                        day.labelX = segLeft + DATE_LABEL_PADDING;
                     }
                 }
 
@@ -2791,9 +2797,31 @@
                 tick.x = x;
                 tick.ts = hours[i].ts;
                 tick.label = this._time.formatHour(hours[i].hour, this.config.hour12);
+                tick.labelX = x;
                 tick.labelY = labelY;
                 out.push(tick);
             }
+
+            if (out.length === 0) return;
+            this._holdHourLabel(out[0], out[1], startX, visibleEndX);
+            if (out.length > 1) this._holdHourLabel(out[out.length - 1], out[out.length - 2], startX, visibleEndX);
+        }
+
+        // Moves the label of the first or the last tick, which is centered on it,
+        // inside the time axis when an edge of it would cut the label. A label with
+        // no room there - it would run into the one of `next`, the tick beside it -
+        // is left out, and the tick stays.
+        private _holdHourLabel(tick: any, next: any, startX: number, endX: number): void {
+            const font = this.config.hourLabelFont;
+            const half = this._labelWidth(tick.label, font) / 2;
+            if (tick.x - half >= startX && tick.x + half <= endX) return;
+
+            const lo = startX + HOUR_LABEL_PADDING + half;
+            const hi = endX - HOUR_LABEL_PADDING - half;
+            tick.labelX = Math.min(Math.max(tick.x, lo), hi);
+            const overlaps = next !== undefined && next.label !== null
+                && Math.abs(next.labelX - tick.labelX) < half + this._labelWidth(next.label, font) / 2 + HOUR_LABEL_GAP;
+            if (lo > hi || overlaps) tick.label = null;
         }
 
         // Chooses how many hours to skip between hour ticks/labels so they stay
@@ -3668,8 +3696,12 @@
                 node.midY = Math.min(Math.max(Math.min((y + bottom) / 2, visibleEndY - half), y + half, startY + half), bottom - half);
                 // Depth reserves room on the left; group rows get a chevron there.
                 node.leftPad = 8 + row.depth * indent;
-                node.name = row.resource.name;
                 node.hasChildren = row.hasChildren;
+                // Shortened to the room it has in the column, down to the ellipsis alone
+                // where a deep indent leaves no room for a letter.
+                const nameX = node.leftPad + (row.hasChildren ? c.resourceChevronGap : 0);
+                node.name = this._fitLabel(row.resource.name || '', row.hasChildren ? c.resourceGroupFont : c.resourceLabelFont,
+                    c.resourceAxisWidth - RESOURCE_NAME_PADDING - nameX) ?? '…';
                 node.collapsed = row.hasChildren && this._collapsed.has(row.resource.id);
                 count++;
             }
@@ -7612,6 +7644,7 @@
             if (widths === null || this._labelWidthsGen !== this._decorGen) {
                 widths = this._labelWidths = new Map();
                 this._labelWidthsGen = this._decorGen;
+                this._fittedLabels = null;
             }
             const key = font ? font + '\u0000' + text : text;
             let width = widths.get(key);
@@ -7624,6 +7657,41 @@
                 widths.set(key, width);
             }
             return width;
+        }
+
+        // `text` as it is drawn in `font` within `room` pixels: whole, or its start
+        // and an ellipsis, or null when not even one letter fits before the
+        // ellipsis. The last answer of each text is kept, so names are fitted again
+        // when the column is resized rather than on every frame.
+        private _fitLabel(text: string, font: string, room: number): string | null {
+            if (!text || this._labelWidth(text, font) <= room) return text;
+
+            const fitted = this._fittedLabels || (this._fittedLabels = new Map());
+            const known = fitted.get(text);
+            if (known !== undefined && known.font === font && known.room === room) return known.text;
+
+            const ctx = this._measureCtx;
+            ctx.font = font;
+            // By code point, so a cut never leaves half a surrogate pair.
+            const letters = Array.from(text);
+            // The engine draws left to right, which would put the ellipsis at the
+            // start of a text that reads right to left.
+            const ending = RTL_LETTER.test(text) ? '…' + RTL_MARK : '…';
+            let best: string | null = null;
+            let lo = 1;
+            let hi = letters.length - 1;
+            while (lo <= hi) {
+                const mid = (lo + hi) >> 1;
+                const candidate = letters.slice(0, mid).join('').trimEnd() + ending;
+                if (ctx.measureText(candidate).width <= room) {
+                    best = candidate;
+                    lo = mid + 1;
+                } else {
+                    hi = mid - 1;
+                }
+            }
+            fitted.set(text, { font, room, text: best });
+            return best;
         }
 
         // The font a bar text is drawn and measured in: its own, or null for the

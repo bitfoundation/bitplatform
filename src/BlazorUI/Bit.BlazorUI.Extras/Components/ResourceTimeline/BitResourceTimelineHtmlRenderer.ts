@@ -524,11 +524,13 @@
                 this._rect(p.axisTicks, tick.x, v.utcRowY! - 8, 1, 8, colors.tick);
             }
             for (const tick of scene.hourTicks) {
-                this._text(p.axisTickLabels, tick.label, tick.x, tick.labelY,
+                if (tick.label == null) continue;
+                this._text(p.axisTickLabels, tick.label, tick.labelX, tick.labelY,
                     scene.config.hourLabelFont, colors.localHourLabel, 'center', 'middle');
             }
             for (const tick of scene.utcTicks) {
-                this._text(p.axisTickLabels, tick.label, tick.x, tick.labelY,
+                if (tick.label == null) continue;
+                this._text(p.axisTickLabels, tick.label, tick.labelX, tick.labelY,
                     scene.config.hourLabelFont, colors.utcHourLabel, 'center', 'middle');
             }
         }

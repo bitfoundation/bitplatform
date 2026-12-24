@@ -446,10 +446,12 @@ test('a half-hour zone offsets the UTC row horizontally', () => {
 const DAY_LABEL = 'Mon, Aug 9';
 const DAY_LABEL_W = DAY_LABEL.length * 7;
 const DAY_LABEL_PAD = 6;
+const SHORT_DAY_LABEL = 'Aug 9';
 
 function sceneAtScroll(scrollX) {
     const engine = makeSceneEngine([]);
     engine._time.formatDate = () => DAY_LABEL;
+    engine._time.formatShortDate = () => SHORT_DAY_LABEL;
     engine.scrollX = scrollX;
     engine.visibleTimeRange = engine.calculateVisibleTimeRange();
     return { engine, scene: engine.buildScene() };
@@ -463,20 +465,21 @@ test('a day that started off-screen pins its title to the left of the content ar
     assert.equal(labeled[0].labelX, startX + DAY_LABEL_PAD);
 });
 
-test('the incoming day title pushes the previous title left instead of stacking on it', () => {
-    // Day 2's midnight is 40px into the content area: closer than the previous
-    // label's width, so the sticky title must slide left rather than sit at
-    // the viewport edge on top of "Mon, Aug 10".
+test('a day title gives way to the incoming one by its short date instead of stacking on it', () => {
+    // Day 2's midnight is 60px into the content area: closer than the previous
+    // label's width, so the sticky title must shorten rather than sit at the
+    // viewport edge on top of "Mon, Aug 10" - or be cut there (issue #15989).
     const startX = 150;
-    const { engine, scene } = sceneAtScroll(920);
+    const { engine, scene } = sceneAtScroll(900);
     const labeled = scene.days.filter(d => d.label != null);
     assert.ok(labeled.length >= 2, 'both the outgoing and incoming days must still be labeled');
 
     const outgoing = labeled[0];
     const incoming = labeled[1];
-    assert.ok(outgoing.labelX < startX + DAY_LABEL_PAD, 'the outgoing title must have been pushed');
+    assert.equal(outgoing.label, SHORT_DAY_LABEL);
+    assert.equal(outgoing.labelX, startX + DAY_LABEL_PAD, 'the outgoing title stays inside the axis');
     assert.ok(
-        outgoing.labelX + DAY_LABEL_W <= incoming.labelX,
+        outgoing.labelX + SHORT_DAY_LABEL.length * 7 <= incoming.labelX,
         'the two titles must not overlap');
 
     const day2StartX = engine.getTimeToX(START + 24 * HOUR);
@@ -484,23 +487,15 @@ test('the incoming day title pushes the previous title left instead of stacking 
         'the incoming title sits at its own midnight, not at the viewport edge');
 });
 
-test('a title fully pushed past the left edge is omitted', () => {
-    // Midnight is only a few pixels into the content area - not enough room
-    // for the outgoing label after the incoming one takes its padding.
-    const startX = 150;
-    const { engine, scene } = sceneAtScroll(957);
-    const day2StartX = engine.getTimeToX(START + 24 * HOUR);
-    const wouldBeX = day2StartX - DAY_LABEL_PAD - DAY_LABEL_W;
-    assert.ok(wouldBeX + DAY_LABEL_W <= startX,
-        'fixture: the outgoing title would sit entirely left of the content area');
-
-    const labeled = scene.days.filter(d => d.label != null);
-    assert.ok(
-        !labeled.some(d => Math.abs(d.labelX - wouldBeX) < 1e-6),
-        'a title that has been fully pushed out must not stay in the scene');
-    assert.ok(
-        labeled.some(d => Math.abs(d.labelX - (day2StartX + DAY_LABEL_PAD)) < 1e-6),
-        'the incoming day must still be labeled');
+test('a day with no room left for even its short date has no title', () => {
+    // Midnight is 40px and then only a few pixels into the content area.
+    for (const scrollX of [920, 957]) {
+        const { engine, scene } = sceneAtScroll(scrollX);
+        const day2StartX = engine.getTimeToX(START + 24 * HOUR);
+        const labeled = scene.days.filter(d => d.label != null);
+        assert.equal(labeled[0].label, DAY_LABEL, 'the first title is the one of the incoming day');
+        assert.ok(Math.abs(labeled[0].labelX - (day2StartX + DAY_LABEL_PAD)) < 1e-6);
+    }
 });
 
 test('adjacent day titles never overlap', () => {
@@ -734,4 +729,113 @@ test('UTC ticks do not linger in the scene once the row is turned off', () => {
     assert.ok(scene.hourTicks.length > 0);
     assert.deepEqual(scene.utcTicks, [],
         'the pooled scene must not keep the previous frame\'s UTC row');
+});
+
+// Labels cut at the edges of the axes (issue #15989): each is moved or shortened
+// to be read whole, or left out, rather than clipped in the middle of a letter.
+// The fixture measures 7px a character.
+const TEXT_W = (text) => text.length * 7;
+
+test('a resource name longer than the resource column ends in an ellipsis', () => {
+    const engine = makeSceneEngine([]);
+    const name = 'Checkout and payment confirmation';
+    engine.resources = [
+        { id: 'g', name },
+        { id: 'c', name, parentId: 'g' },
+        { id: 's', name: 'Short' }
+    ];
+    engine._rebuildResourceStructure();
+
+    const [group, child, short] = engine.buildScene().resourceRows;
+    for (const [row, left] of [[group, group.leftPad + engine.config.resourceChevronGap], [child, child.leftPad]]) {
+        assert.ok(row.name.endsWith('…') && row.name.length > 2, `"${row.name}" must be shortened`);
+        assert.ok(name.startsWith(row.name.slice(0, -1)), `"${row.name}" must keep the start of the name`);
+        assert.ok(left + TEXT_W(row.name) < engine.config.resourceAxisWidth, `"${row.name}" must fit the column`);
+    }
+    assert.equal(short.name, 'Short', 'a name that fits is left alone');
+
+    // The column resized: the name follows its width.
+    engine.config.resourceAxisWidth = 400;
+    assert.equal(engine.buildScene().resourceRows[0].name, name);
+});
+
+test('a resource without a name draws none, not an ellipsis', () => {
+    const engine = makeSceneEngine([]);
+    engine.resources = [{ id: 'a', name: null }, { id: 'b', name: '' }];
+    engine._rebuildResourceStructure();
+    assert.deepEqual(engine.buildScene().resourceRows.map(r => r.name), ['', '']);
+});
+
+test('a shortened name never ends in half a surrogate pair', () => {
+    const engine = makeSceneEngine([]);
+    engine.resources = [{ id: 'a', name: '😀'.repeat(40) }];
+    engine._rebuildResourceStructure();
+    assert.match(engine.buildScene().resourceRows[0].name, /^(😀)+…$/u);
+});
+
+test('the ellipsis of a right-to-left name stays at its end', () => {
+    // Drawn left to right, a bare ellipsis would land at the right, where the name starts.
+    const engine = makeSceneEngine([]);
+    engine.resources = [{ id: 'a', name: '\u0633'.repeat(40) }];
+    engine._rebuildResourceStructure();
+    assert.match(engine.buildScene().resourceRows[0].name, /^\u0633+…\u200F$/);
+});
+
+test('the first and the last hour labels are held inside the time axis', () => {
+    // The fixture's range starts at midnight and is 1920px of 1050 in view: its
+    // first tick is at the left edge at rest, its last at the right edge at the end.
+    const engine = makeSceneEngine([]);
+    for (const scrollX of [0, 1920 - 1050]) {
+        engine.scrollX = scrollX;
+        engine.visibleTimeRange = engine.calculateVisibleTimeRange();
+        const { hourTicks } = engine.buildScene();
+        assert.ok(hourTicks.some(t => t.x === (scrollX === 0 ? 150 : 1200)), 'fixture: a tick sits at the edge');
+        for (const tick of hourTicks) {
+            const half = TEXT_W(tick.label) / 2;
+            assert.ok(tick.labelX - half >= 150 && tick.labelX + half <= 1200, `"${tick.label}" is cut at ${tick.labelX}`);
+        }
+        for (const tick of hourTicks.slice(1, -1)) assert.equal(tick.labelX, tick.x, 'the others stay on their ticks');
+    }
+});
+
+test('an hour label with no room inside the edge is left out instead of covering the next one', () => {
+    // 44px apart, the least the hour row keeps: a 35px label moved in from the
+    // edge would reach the one after it.
+    const engine = makeSceneEngine([], { config: { hour12: true, locale: 'en-US' } });
+    engine._pixelsPerHour = 44;
+    engine._pixelsPerMs = 44 / HOUR;
+    engine._time.formatHour = () => '12 AM';
+    engine.visibleTimeRange = engine.calculateVisibleTimeRange();
+    const { hourTicks } = engine.buildScene();
+    assert.equal(hourTicks[0].x, 150, 'the tick itself stays');
+    assert.equal(hourTicks[0].label, null);
+    assert.equal(hourTicks[1].label, '12 AM');
+    assert.equal(hourTicks[1].labelX, hourTicks[1].x);
+});
+
+test('a day title is whole at any scroll, never cut at an edge of the axis', () => {
+    let shortened = 0;
+    for (let scrollX = -200; scrollX <= 957; scrollX += 7) {
+        for (const day of sceneAtScroll(scrollX).scene.days) {
+            if (day.label == null) continue;
+            assert.ok(day.labelX >= 150 && day.labelX + TEXT_W(day.label) <= 1200, `"${day.label}" is cut at scroll ${scrollX}`);
+            assert.ok(day.label === DAY_LABEL || day.label === SHORT_DAY_LABEL, `got "${day.label}"`);
+            if (day.label === SHORT_DAY_LABEL) shortened++;
+        }
+    }
+    assert.ok(shortened > 0, 'fixture: some scroll must leave too little room');
+});
+
+test('a range starting late in its first day shows the title of that day inside the axis', () => {
+    // 22:00 to midnight is 80px, too little for the title, and no scroll shows more.
+    const engine = makeSceneEngine([]);
+    engine._time.formatDate = () => DAY_LABEL;
+    engine._time.formatShortDate = () => SHORT_DAY_LABEL;
+    engine.timeRange = { start: START - 2 * HOUR, end: START + 48 * HOUR };
+    engine.visibleTimeRange = engine.calculateVisibleTimeRange();
+    const [first, second] = engine.buildScene().days;
+    assert.equal(first.labelX, 150 + DAY_LABEL_PAD);
+    assert.equal(first.label, SHORT_DAY_LABEL);
+    assert.ok(first.labelX + TEXT_W(first.label) <= second.sepX);
+    assert.equal(second.label, DAY_LABEL);
 });

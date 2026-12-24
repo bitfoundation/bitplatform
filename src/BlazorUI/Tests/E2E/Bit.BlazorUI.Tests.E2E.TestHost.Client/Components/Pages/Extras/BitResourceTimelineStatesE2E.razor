@@ -6,7 +6,8 @@
 @* The timeline in every state and configuration around its everyday use: nested resource groups with a ResourceTemplate
    and a TopStartContent, a TooltipTemplate, the disabled state switched at runtime, localized strings and the loading
    overlay, the theme's public variables, both directions, the three renderers switched at runtime, the Config replaced,
-   taken away and streamed in batches, the component unmounted and mounted again, and the windowed (on-demand) loading.
+   taken away and streamed in batches, the component unmounted and mounted again, the windowed (on-demand) loading, and
+   the names and axis labels that reach an edge of the axes.
    Every timeline lays out fixed days of March 2025 in UTC and en-US, so what the tests read is the same everywhere. *@
 <E2ESection Id="groups" Title="Resource groups, ResourceTemplate and TopStartContent">
     <div style="width:900px;height:280px">
@@ -129,6 +130,15 @@
     <div>Last window: <span id="rtw-window">@_window</span></div>
 </E2ESection>
 
+<E2ESection Id="edge-labels" Title="Names and axis labels at the edges">
+    <div style="width:900px;height:160px">
+        <BitResourceTimeline Id="rte-html" Config="_edgeLabelsConfig" Options="_htmlOptions" />
+    </div>
+    <div style="width:900px;height:160px">
+        <BitResourceTimeline Id="rte-svg" Config="_edgeLabelsConfig" Options="_svgOptions" />
+    </div>
+</E2ESection>
+
 <E2EStatus />
 
 @code {
@@ -145,6 +155,8 @@
     };
 
     private readonly BitResourceTimelineOptions _htmlOptions = HtmlOptions();
+
+    private readonly BitResourceTimelineOptions _svgOptions = HtmlOptions(BitResourceTimelineRendererType.Svg);
 
     private readonly BitResourceTimelineOptions _themeOptions = HtmlOptions();
 
@@ -217,6 +229,22 @@
             new() { Id = "a1", ResourceId = "r1", StartTime = Day0.AddHours(1), EndTime = Day0.AddHours(3), Texts = new() { TopStart = "Design" } },
             new() { Id = "a3", ResourceId = "r2", StartTime = Day0.AddHours(2), EndTime = Day0.AddHours(4) },
             new() { Id = "a4", ResourceId = "r3", StartTime = Day0.AddHours(3), EndTime = Day0.AddHours(6) },
+        ],
+    };
+
+    // Starts an hour before midnight, so its first day has less room than its title takes.
+    private readonly BitResourceTimelineConfig _edgeLabelsConfig = new()
+    {
+        StartDate = Day0.AddHours(-1),
+        EndDate = Day0.AddDays(1),
+        Resources =
+        [
+            new() { Id = "e1", Name = "Checkout and payment confirmation" },
+            new() { Id = "e2", Name = "Search" },
+        ],
+        Allocations =
+        [
+            new() { Id = "el", ResourceId = "e1", StartTime = Day0.AddHours(1), EndTime = Day0.AddHours(3) },
         ],
     };
 
