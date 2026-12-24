@@ -16,10 +16,10 @@
   <ItemGroup>
     <None Update="Fixtures\*.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Fixtures\*.js" CopyToOutputDirectory="PreserveNewest" />
-    <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.1" />
-    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="9.0.21" />
-    <PackageReference Include="Microsoft.Playwright" Version="1.63.0" />
-    <PackageReference Include="Npgsql" Version="10.0.3" />
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="8.0.0" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Playwright" Version="1.66.0" />
+    <PackageReference Include="Npgsql" Version="10.0.4" />
     <PackageReference Include="MSTest" Version="4.5.3" />
   </ItemGroup>
 

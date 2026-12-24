@@ -16,6 +16,8 @@ public class BitSnackBarStylesheetTests
     [
         "--bit-SnackBar-z-index",
         "--bit-SnackBar-offset",
+        "--bit-SnackBar-offset-block",
+        "--bit-SnackBar-offset-inline",
         "--bit-SnackBar-gap",
         "--bit-SnackBar-min-width",
         "--bit-SnackBar-max-width",
@@ -126,6 +128,31 @@ public class BitSnackBarStylesheetTests
         StringAssert.Contains(rules, "--bit-snb-off-left: calc(var(--bit-snb-off-inline) + env(safe-area-inset-left, 0px));");
         StringAssert.Contains(rules, "--bit-snb-off-right: calc(var(--bit-snb-off-inline) + env(safe-area-inset-right, 0px));");
         StringAssert.Contains(rules, "max-width: calc(100% - var(--bit-snb-off-left) - var(--bit-snb-off-right));");
+    }
+
+    [TestMethod,
+        DataRow("block"),
+        DataRow("inline")
+    ]
+    public void BitSnackBarOffsetOfAnAxisShouldFallBackToTheSharedOneAndLoseToTheParameter(string axis)
+    {
+        var rules = GetRules(ReadStylesheet());
+
+        StringAssert.Contains(rules, $"--bit-snb-off-{axis}: var(--bit-snb-off, var(--bit-SnackBar-offset-{axis}, var(--bit-SnackBar-offset, #{{spacing(1)}})));");
+
+        // The variable the Offset parameter writes has to stay unset without it, or it would always win over the public ones.
+        StringAssert.Contains(rules, "--bit-snb-off: initial;");
+        Assert.IsFalse(Regex.IsMatch(rules, @"--bit-snb-off\s*:(?!\s*initial;)"), "--bit-snb-off is given a value by the stylesheet.");
+    }
+
+    [TestMethod]
+    public void BitSnackBarOffsetOfEachAxisShouldBeRegisteredAsALength()
+    {
+        var stylesheet = ReadStylesheet();
+
+        // Unregistered, a plain 0 stays a number, which calc() cannot add the safe area to, and the stack loses its edge.
+        StringAssert.Contains(stylesheet, "$snb-length-properties: off-block, off-inline;");
+        StringAssert.Contains(stylesheet, "@property --bit-snb-#{$name} {\n        syntax: \"<length-percentage>\";\n        inherits: false;\n        initial-value: 8px;");
     }
 
     [TestMethod,

@@ -19,6 +19,7 @@ public class BitDataGridStylesheetTests
         "--bit-DataGrid-font-size",
         "--bit-DataGrid-line-height",
         "--bit-DataGrid-border-color",
+        "--bit-DataGrid-input-border-color",
         "--bit-DataGrid-border-radius",
         "--bit-DataGrid-cell-padding",
         "--bit-DataGrid-header-background",
@@ -77,6 +78,22 @@ public class BitDataGridStylesheetTests
         foreach (var property in new[] { "--bit-dtg-rbg", "--bit-dtg-cbg", "--bit-dtg-tint", "--bit-dtg-stripe-bg", "--bit-dtg-hover-bg" })
         {
             StringAssert.Contains(root, $"{property}: initial;");
+        }
+    }
+
+    // The line between two rows is too faint to be the edge of a field (WCAG 1.4.11 asks for 3:1), so the fields have a
+    // border color of their own, which defaults to the one of BitTextField (#15982).
+    [TestMethod]
+    public void BitDataGridShouldDrawItsFieldsWithABorderOfTheirOwn()
+    {
+        var stylesheet = SourceFiles.ReadStylesheet("Bit.BlazorUI.Extras", "Components", "DataGrid", "BitDataGrid.scss");
+
+        StringAssert.Contains(stylesheet, "$dtg-field-border: $shp-border-width $shp-border-style var(--bit-DataGrid-input-border-color, #{$clr-brd-pri});");
+
+        foreach (var selector in new[] { ".bit-dtg-search-input", ".bit-dtg-editor,\n.bit-dtg-filter-input", ".bit-dtg-filter-op", ".bit-dtg-page-size" })
+        {
+            var field = SourceFiles.GetScssDeclarations(stylesheet, $"\n{selector} {{");
+            StringAssert.Contains(field, "border: $dtg-field-border;", selector);
         }
     }
 

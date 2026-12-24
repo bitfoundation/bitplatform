@@ -416,6 +416,13 @@ To bring the old placement of a `BitCallout` back, set `CollisionPadding="0"` on
 still differs: the callout never comes closer than 3px to the right edge, so with a padding of zero it lies flat against
 the left edge and 3px from the right one, as it used to.
 
+### The fields of `BitDataGrid` have a border color of their own ([#15982](https://github.com/bitfoundation/bitplatform/issues/15982))
+
+The search box, the filter fields, the cell editors and the page size list took their border from
+`--bit-DataGrid-border-color`, the color of the lines between the rows, which is hardly visible as the edge of a field.
+They now read the new `--bit-DataGrid-input-border-color`, which defaults to `--bit-clr-brd-pri`, the border of
+`BitTextField`. An app that sets `--bit-DataGrid-border-color` and wants the fields to follow it sets both variables.
+
 ### `BitMessage` keeps its actions beside a text that leaves them the room ([#15987](https://github.com/bitfoundation/bitplatform/issues/15987))
 
 The `Actions` of a `Multiline` message, and of an `AutoMultiline` one that wrapped, always took a row of their own. They

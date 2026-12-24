@@ -6,6 +6,10 @@
 // down to whatever reads it:
 //   --bit-SnackBar-z-index           stacking order of the stack                  (default: $zindex-snackbar)
 //   --bit-SnackBar-offset            distance of the stack from the screen edges  (default: 8px; the Offset parameter wins)
+//                                    It has a twin per axis, read ahead of it, so a stack can be moved down
+//                                    without also being moved in (the Offset parameter wins over both):
+//   --bit-SnackBar-offset-block      distance from the top and bottom edges       (default: --bit-SnackBar-offset)
+//   --bit-SnackBar-offset-inline     distance from the left and right edges       (default: --bit-SnackBar-offset)
 //   --bit-SnackBar-gap               room between two stacked items               (default: 10px)
 //   --bit-SnackBar-min-width         minimum width of an item                     (default: none; the stack's width on a phone)
 //   --bit-SnackBar-max-width         maximum width of an item                     (default: none; the MaxWidth parameter wins)
@@ -50,7 +54,21 @@
 // it is nested in. A private variable added to the component goes in this list.
 $snb-private-properties:
     // What the component writes into an inline style, which wins over this on the element it is written on.
-    dur-full, max-w;
+    dur-full, max-w, off;
+
+// The offset of each axis is registered as a length, so a plain 0 - whichever variable or parameter it came from -
+// reaches the calc() adding the safe area to it as 0px: calc() cannot add a unitless 0 to a length, and the stack
+// would lose the edge it is pinned to. Only the root reads them, so they do not inherit. A browser without @property
+// still needs the unit.
+$snb-length-properties: off-block, off-inline;
+
+@each $name in $snb-length-properties {
+    @property --bit-snb-#{$name} {
+        syntax: "<length-percentage>";
+        inherits: false;
+        initial-value: 8px;
+    }
+}
 
 .bit-snb {
     @each $name in $snb-private-properties {
@@ -77,11 +95,10 @@ $snb-private-properties:
     --bit-snb-ent: bit-snb-ent-b;
 
     // The distance the stack keeps from the edges of the screen, so it can be moved clear of whatever chrome
-    // the app already has there. Overridden inline by the Offset parameter, and split per axis so a stylesheet
-    // can move a stack down without also moving it in.
-    --bit-snb-off: var(--bit-SnackBar-offset, #{spacing(1)});
-    --bit-snb-off-block: var(--bit-snb-off);
-    --bit-snb-off-inline: var(--bit-snb-off);
+    // the app already has there. Split per axis so a stylesheet can move a stack down without also moving it in.
+    // The Offset parameter arrives inline as --bit-snb-off and wins over the public variables on both axes.
+    --bit-snb-off-block: var(--bit-snb-off, var(--bit-SnackBar-offset-block, var(--bit-SnackBar-offset, #{spacing(1)})));
+    --bit-snb-off-inline: var(--bit-snb-off, var(--bit-SnackBar-offset-inline, var(--bit-SnackBar-offset, #{spacing(1)})));
 
     // The offset is measured from the part of the screen that is safe to draw on, so a stack pinned to an edge
     // clears the notch or the home indicator of a phone on a page that draws under them (viewport-fit=cover).

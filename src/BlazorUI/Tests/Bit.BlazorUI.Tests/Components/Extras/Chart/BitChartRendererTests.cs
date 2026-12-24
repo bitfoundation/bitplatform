@@ -1789,6 +1789,46 @@ public class BitChartRendererTests
     }
 
     [TestMethod]
+    [DataRow(BitChartType.Doughnut, 2)]
+    [DataRow(BitChartType.Pie, 1)]
+    [DataRow(BitChartType.PolarArea, 1)]
+    public void AFullTurnShouldCloseWithoutASeam(BitChartType type, int edges)
+    {
+        var data = new BitChartData { Labels = { "Only" }, Datasets = { new BitChartDataset { Data = { 5 } } } };
+        var element = Render(new BitChartConfig(type, data)).Elements.Single();
+
+        foreach (var shape in new[] { element.Shape, element.HoverShape! })
+        {
+            string d = ((BitChartSvgPath)shape).D;
+
+            // A straight line would be drawn across the ring, or out from the center, with the border of the slice.
+            Assert.IsFalse(d.Contains('L'), d);
+
+            // Each edge is a circle of its own: two half arcs, the second ending exactly where the first began.
+            var circles = d.Split('M', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            Assert.AreEqual(edges, circles.Length, d);
+            foreach (var circle in circles)
+            {
+                StringAssert.EndsWith(circle, "Z");
+                var arcs = circle.TrimEnd('Z').Split('A', StringSplitOptions.TrimEntries);
+                Assert.AreEqual(3, arcs.Length, d);
+                StringAssert.EndsWith(arcs[2], " " + arcs[0], d);
+            }
+        }
+    }
+
+    [TestMethod]
+    public void AFullRingShouldKeepItsHole()
+    {
+        var data = new BitChartData { Labels = { "Only" }, Datasets = { new BitChartDataset { Data = { 5 } } } };
+        string d = ((BitChartSvgPath)Render(new BitChartConfig(BitChartType.Doughnut, data)).Elements.Single().Shape).D;
+
+        // Under the default nonzero fill rule the inner circle only cuts a hole when it runs against the outer one.
+        var sweeps = d.Split('A', StringSplitOptions.TrimEntries).Skip(1).Select(a => a.Split(' ')[4]).ToArray();
+        CollectionAssert.AreEqual(new[] { "1", "1", "0", "0" }, sweeps, d);
+    }
+
+    [TestMethod]
     public void RingWeightShouldShareTheRadiusOutInProportion()
     {
         // The radial midpoint of a ring is where its band sits, so growing one band moves its own
