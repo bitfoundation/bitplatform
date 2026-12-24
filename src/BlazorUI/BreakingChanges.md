@@ -298,6 +298,69 @@ An app that leaves the option off has nothing to change. To keep the rows low wi
 `MaxStackLanes`, or set `StackOnLabelCollision = false` to stack by time alone, where the texts of different bars may
 overlap.
 
+### `BitButtonGroup`, `BitCheckbox`, `BitChoiceGroup`, `BitEmptyState`, `BitRichTextEditor` and `BitPivotItem` lay out a few details differently ([#15997](https://github.com/bitfoundation/bitplatform/issues/15997))
+
+No name changes, and most apps have nothing to do. What an app's own CSS or tests may notice:
+
+- **`BitButtonGroup`**: the buttons of a `FullWidth` group share the whole row equally instead of what their texts leave of
+  it. A button whose text needs more than its share keeps the text whole and takes the room it needs; `Justified` still makes
+  every button the same width whatever its text. A vertical, a wrapping and a scrolling group lay their buttons out as before.
+  For the widths of before, set `Styles="@(new() { Button = "flex-basis: auto" })"`.
+- **`BitCheckbox`**: beside a `Label` that wraps, the box stands on its first line instead of in the middle of the lines. A
+  label of one line, a label above or below the box, a `LabelTemplate` and a custom face (`ChildContent`) stay where they
+  were. The box and the text of a `Label` are now in a `.bit-chb-fln` element inside `.bit-chb-lbl`, which a selector with
+  a child combinator (`.bit-chb-lbl > .bit-chb-box`) has to name. For the centered box of before, set
+  `Styles="@(new() { Box = "align-self: center" })"`.
+- **`BitChoiceGroup`**: beside a text that wraps, or one with a description under it, the circle stands on the first line
+  instead of in the middle of the lines. An item of one line, one with an image or a template, and a label above or below
+  the circle stay where they were. The parts of an item with neither an image nor a template are now in a `.bit-chg-ifl`
+  element inside `.bit-chg-itl`, which a selector with a child combinator (`.bit-chg-itl > .bit-chg-rad`) has to name. For
+  the centered circle of before, set `Styles="@(new() { ItemRadioButton = "align-self: center" })"`.
+- **Text set in another size** through `Styles.Label` of a `BitCheckbox` or `Styles.ItemText` of a `BitChoiceGroup` shares its
+  baseline with the size the box or the circle is lined up for, which leaves the two a few pixels off center. Set the size
+  through `--bit-Checkbox-font-size` / `--bit-ChoiceGroup-font-size` (or `Size`), which both follow.
+- **`BitEmptyState`** (and `BitAiEmptyState`) is `align-self: stretch`, so it fills the width of a `BitStack` or any flex
+  column that does not stretch its items. In a row it keeps the width of its text and takes the height of the row. Its parts
+  stand in the middle of an empty state taller than they are; for the top of it, set `Style="justify-content: flex-start"`.
+- **`BitRichTextEditor`**: the divider between two groups of the toolbar is the `::before` of the second one rather than
+  the border at the end of the first. CSS that hid or recolored it through the border of `.bit-rte-grp` sets
+  `--bit-RichTextEditor-divider-color` or styles `.bit-rte-grp::before` instead.
+- **`BitPivotItem`** writes its `ItemCount` with the thousands separator and the digits (`NumberFormat.NativeDigits`) of the
+  current culture: `(12,345)` in English, `(۱۲٬۳۴۵)` in Persian.
+
+### `BitIcon` and `BitActionButton` draw their icon in the role's text color ([#15998](https://github.com/bitfoundation/bitplatform/issues/15998))
+
+An explicit `Color` painted the glyph of a Text or an Outline `BitIcon`, and the icon and the spinner of a
+`BitActionButton`, in the role's main color. That color is picked to fill a surface: a secondary or a warning icon was
+around 2:1 on a white page, under the 3:1 an icon needs (WCAG 1.4.11). They take the role's text color now
+(`--bit-clr-<role>-fg`), as the unfilled variants of the buttons do, so **a colored icon is darker in a light theme and
+lighter in a dark one**, and it keeps its contrast under the pointer and while pressed. The Primary and the foreground
+roles look the same as before, and so do an icon with no `Color`, a Fill icon and the border of an Outline one.
+
+A **background or border role** has no text color of its own, so its icon is drawn in the page's text color
+(`--bit-clr-fg-pri`) rather than in the background's or the border's. An app that used one to put a light icon on a dark
+surface (`Color="BitColor.PrimaryBackground"`) leaves `Color` unset and sets the color itself:
+`Style="--bit-Icon-color: var(--bit-clr-bg-pri)"`. The same brings the main color back where it is wanted:
+`--bit-Icon-color: var(--bit-clr-sec)`. A clickable icon derives its hover and press shades from that variable.
+
+A `BitActionButton` does not: `--bit-ActionButton-icon-color` is its icon at rest only, and with `Color` unset the rest
+falls back to the primary role. Set the states along with it, or the icon turns blue under the pointer:
+
+```razor
+<BitActionButton IconName="@BitIconName.Edit"
+                 Style="--bit-ActionButton-icon-color: var(--bit-clr-bg-pri);
+                        --bit-ActionButton-hover-color: var(--bit-clr-bg-pri);
+                        --bit-ActionButton-active-color: var(--bit-clr-bg-pri);" />
+```
+
+The hover and active variables color the label too. Where they matter, set `--bit-ActionButton-focus-color` for the
+focus ring and `--bit-ActionButton-disabled-color` for the disabled icon and label as well.
+
+The text color is picked for the page, so a **colored icon inside a filled control or on any other colored surface** can
+lose contrast: in the light theme, a Warning icon on a primary fill went from 2.4:1 to 1.04:1, and a Secondary one from
+1.9:1 to 1.25:1. That includes an Outline or a Text button, which is filled under the pointer. Leave `Color` unset there
+and let the icon follow the text around it, with `--bit-Icon-color: currentColor` on the icon or on any element around it.
+
 ## 11.2.0
 
 ### `BitParams` cascades the params objects of the packages through its scope ([#15895](https://github.com/bitfoundation/bitplatform/issues/15895))

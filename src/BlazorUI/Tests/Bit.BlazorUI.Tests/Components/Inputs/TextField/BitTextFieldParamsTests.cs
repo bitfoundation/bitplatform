@@ -200,12 +200,12 @@ public class BitTextFieldParamsTests : BunitTestContext
         Assert.AreEqual("4", textarea.GetAttribute("rows"));
         Assert.AreEqual("off", textarea.GetAttribute("wrap"));
 
-        // The cascaded values reach the scripts the multiline mode and the selection are wired with.
+        // The cascaded values reach the script the multiline mode is wired with, and the mark the selection is made from.
         var setup = Context.JSInterop.Invocations["BitBlazorUI.TextField.setupMultilineInput"].Single();
         Assert.AreEqual(true, setup.Arguments[2]);
         Assert.AreEqual(true, setup.Arguments[3]);
         Assert.AreEqual(8, setup.Arguments[4]);
-        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.TextField.setupSelectOnFocus"].Count);
+        Assert.IsTrue(textarea.HasAttribute("data-bit-select-focus"));
 
         var password = RenderWithParams(new BitTextFieldParams
         {

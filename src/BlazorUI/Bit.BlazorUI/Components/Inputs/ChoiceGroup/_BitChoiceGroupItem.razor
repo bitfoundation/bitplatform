@@ -99,86 +99,98 @@
         }
         else
         {
-            @if (prefix.HasValue())
-            {
-                <span style="@ChoiceGroup.Styles?.ItemPrefix" class="@ChoiceGroup.Classes?.ItemPrefix">@prefix</span>
-            }
-            else if (ChoiceGroup.ItemPrefixTemplate is not null)
-            {
-                @ChoiceGroup.ItemPrefixTemplate(Item)
-            }
-
-            @if (ChoiceGroup.NoCircle is false)
-            {
-                <div style="@ChoiceGroup.Styles?.ItemRadioButton" class="bit-chg-rad @ChoiceGroup.Classes?.ItemRadioButton"></div>
-            }
-
-            @if (ChoiceGroup.ItemLabelTemplate is not null)
-            {
-                @ChoiceGroup.ItemLabelTemplate(Item)
-            }
-            else
-            {
-                var imageSrc = ChoiceGroup.GetImageSrc(Item);
-                @if (imageSrc.HasValue())
+            RenderFragment content = @<text>
+                @if (prefix.HasValue())
                 {
-                    <div style="@ChoiceGroup.Styles?.ItemImageContainer" class="bit-chg-iic @ChoiceGroup.Classes?.ItemImageContainer">
-                        <div style="@ChoiceGroup.GetImageWrapperCssStyles(Item)"
-                             class="bit-chg-iiw @ChoiceGroup.Classes?.ItemImageWrapper">
-                            @* An empty alt marks the image as decorative: the text of the item is the accessible name. *@
-                            <img src="@ChoiceGroup.GetImageSrcForState(Item, isChecked)"
-                                 alt="@(ChoiceGroup.GetImageAlt(Item) ?? string.Empty)"
-                                 style="@ChoiceGroup.Styles?.ItemImage"
-                                 class="@ChoiceGroup.Classes?.ItemImage">
-                        </div>
-                    </div>
+                    <span style="@ChoiceGroup.Styles?.ItemPrefix" class="@ChoiceGroup.Classes?.ItemPrefix">@prefix</span>
+                }
+                else if (ChoiceGroup.ItemPrefixTemplate is not null)
+                {
+                    @ChoiceGroup.ItemPrefixTemplate(Item)
                 }
 
-                var iconCss = ChoiceGroup.GetIconCss(Item);
-                @if (iconCss is not null)
+                @if (ChoiceGroup.NoCircle is false)
                 {
-                    <div style="@ChoiceGroup.Styles?.ItemIconWrapper" class="bit-chg-icw @ChoiceGroup.Classes?.ItemIconWrapper">
-                        <i aria-hidden="true"
-                           style="@ChoiceGroup.Styles?.ItemIcon"
-                           class="bit-chg-ico @iconCss @ChoiceGroup.Classes?.ItemIcon" />
-                    </div>
+                    <div style="@ChoiceGroup.Styles?.ItemRadioButton" class="bit-chg-rad @ChoiceGroup.Classes?.ItemRadioButton"></div>
                 }
 
-                @if (imageSrc.HasValue() || iconCss is not null)
+                @if (ChoiceGroup.ItemLabelTemplate is not null)
                 {
-                    <div style="@ChoiceGroup.Styles?.ItemTextWrapper" class="bit-chg-itw @ChoiceGroup.Classes?.ItemTextWrapper">
-                        <span style="@ChoiceGroup.Styles?.ItemText" class="bit-chg-itx @ChoiceGroup.Classes?.ItemText">@ChoiceGroup.GetText(Item)</span>
-                        @if (description.HasValue())
-                        {
-                            <span id="@descriptionId" style="@ChoiceGroup.Styles?.ItemDescription" class="bit-chg-dsc @ChoiceGroup.Classes?.ItemDescription">@description</span>
-                        }
-                    </div>
-                }
-                else if (description.HasValue())
-                {
-                    @* Same part as the .bit-chg-itw wrapper above - the box that stacks the text over its
-                       description - so it carries the same Styles/Classes hook; without it an item with a
-                       description but no icon would be the one item ItemTextWrapper could not reach. *@
-                    <div style="@ChoiceGroup.Styles?.ItemTextWrapper" class="bit-chg-txd @ChoiceGroup.Classes?.ItemTextWrapper">
-                        <span style="@ChoiceGroup.Styles?.ItemText" class="bit-chg-itx @ChoiceGroup.Classes?.ItemText">@ChoiceGroup.GetText(Item)</span>
-                        <span id="@descriptionId" style="@ChoiceGroup.Styles?.ItemDescription" class="bit-chg-dsc @ChoiceGroup.Classes?.ItemDescription">@description</span>
-                    </div>
+                    @ChoiceGroup.ItemLabelTemplate(Item)
                 }
                 else
                 {
-                    <span style="@ChoiceGroup.Styles?.ItemText" class="bit-chg-itx @ChoiceGroup.Classes?.ItemText">@ChoiceGroup.GetText(Item)</span>
-                }
-            }
+                    var imageSrc = ChoiceGroup.GetImageSrc(Item);
+                    @if (imageSrc.HasValue())
+                    {
+                        <div style="@ChoiceGroup.Styles?.ItemImageContainer" class="bit-chg-iic @ChoiceGroup.Classes?.ItemImageContainer">
+                            <div style="@ChoiceGroup.GetImageWrapperCssStyles(Item)"
+                                 class="bit-chg-iiw @ChoiceGroup.Classes?.ItemImageWrapper">
+                                @* An empty alt marks the image as decorative: the text of the item is the accessible name. *@
+                                <img src="@ChoiceGroup.GetImageSrcForState(Item, isChecked)"
+                                     alt="@(ChoiceGroup.GetImageAlt(Item) ?? string.Empty)"
+                                     style="@ChoiceGroup.Styles?.ItemImage"
+                                     class="@ChoiceGroup.Classes?.ItemImage">
+                            </div>
+                        </div>
+                    }
 
-            @* The mirror image of the prefix above: the per item text wins over the template, so a single
-               item can opt out of the shared template with a plain text of its own. *@
-            @if (suffix.HasValue())
+                    var iconCss = ChoiceGroup.GetIconCss(Item);
+                    @if (iconCss is not null)
+                    {
+                        <div style="@ChoiceGroup.Styles?.ItemIconWrapper" class="bit-chg-icw @ChoiceGroup.Classes?.ItemIconWrapper">
+                            <i aria-hidden="true"
+                               style="@ChoiceGroup.Styles?.ItemIcon"
+                               class="bit-chg-ico @iconCss @ChoiceGroup.Classes?.ItemIcon" />
+                        </div>
+                    }
+
+                    @if (imageSrc.HasValue() || iconCss is not null)
+                    {
+                        <div style="@ChoiceGroup.Styles?.ItemTextWrapper" class="bit-chg-itw @ChoiceGroup.Classes?.ItemTextWrapper">
+                            <span style="@ChoiceGroup.Styles?.ItemText" class="bit-chg-itx @ChoiceGroup.Classes?.ItemText">@ChoiceGroup.GetText(Item)</span>
+                            @if (description.HasValue())
+                            {
+                                <span id="@descriptionId" style="@ChoiceGroup.Styles?.ItemDescription" class="bit-chg-dsc @ChoiceGroup.Classes?.ItemDescription">@description</span>
+                            }
+                        </div>
+                    }
+                    else if (description.HasValue())
+                    {
+                        @* Same part as the .bit-chg-itw wrapper above - the box that stacks the text over its
+                           description - so it carries the same Styles/Classes hook; without it an item with a
+                           description but no icon would be the one item ItemTextWrapper could not reach. *@
+                        <div style="@ChoiceGroup.Styles?.ItemTextWrapper" class="bit-chg-txd @ChoiceGroup.Classes?.ItemTextWrapper">
+                            <span style="@ChoiceGroup.Styles?.ItemText" class="bit-chg-itx @ChoiceGroup.Classes?.ItemText">@ChoiceGroup.GetText(Item)</span>
+                            <span id="@descriptionId" style="@ChoiceGroup.Styles?.ItemDescription" class="bit-chg-dsc @ChoiceGroup.Classes?.ItemDescription">@description</span>
+                        </div>
+                    }
+                    else
+                    {
+                        <span style="@ChoiceGroup.Styles?.ItemText" class="bit-chg-itx @ChoiceGroup.Classes?.ItemText">@ChoiceGroup.GetText(Item)</span>
+                    }
+                }
+
+                @* The mirror image of the prefix above: the per item text wins over the template, so a single
+                   item can opt out of the shared template with a plain text of its own. *@
+                @if (suffix.HasValue())
+                {
+                    <span style="@ChoiceGroup.Styles?.ItemSuffix" class="@ChoiceGroup.Classes?.ItemSuffix">@suffix</span>
+                }
+                else if (ChoiceGroup.ItemSuffixTemplate is not null)
+                {
+                    @ChoiceGroup.ItemSuffixTemplate(Item)
+                }
+            </text>;
+
+            @* The parts made of lines of text take a row of their own, which the label centers in its height. *@
+            @if (ChoiceGroup.IsMadeOfLines(Item))
             {
-                <span style="@ChoiceGroup.Styles?.ItemSuffix" class="@ChoiceGroup.Classes?.ItemSuffix">@suffix</span>
+                <div class="bit-chg-ifl">@content</div>
             }
-            else if (ChoiceGroup.ItemSuffixTemplate is not null)
+            else
             {
-                @ChoiceGroup.ItemSuffixTemplate(Item)
+                @content
             }
         }
     </label>

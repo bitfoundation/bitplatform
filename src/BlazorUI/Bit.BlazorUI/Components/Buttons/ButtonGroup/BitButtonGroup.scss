@@ -265,6 +265,14 @@ $btg-private-properties: clr, clr-fg, clr-txt, clr-brd, clr-hover, clr-active, c
     }
 }
 
+// The buttons of a full width row share the whole of it equally, rather than what their texts leave of it. None gets
+// narrower than its text, which Justified gives up for widths that are equal whatever the texts. A column has no width to
+// share, and the buttons of a wrapping group keep their own. Written at the weight of the rules below, so a scrolling
+// group still wins.
+.bit-btg-flw:where(:not(.bit-btg-vrt):not(.bit-btg-wrp)) .bit-btg-itm {
+    flex: 1 1 0;
+}
+
 // In the detached mode the group itself is only a flex container: the border and the rounding
 // move to each individual button so they read as separate buttons. It is declared after
 // .bit-btg-itm so that it also wins over the separator rules of the attached layout.

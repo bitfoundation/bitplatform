@@ -38,10 +38,15 @@
 //
 // Each color reads the role an explicit Color publishes first, then the public variable (or the shade an app's own
 // --bit-Icon-color is moved by, see .bit-ico-int), then the primary role an unset Color stands for.
+// The -fg ones are the glyph of a Text or an Outline icon, which is read on the page rather than over the role's fill:
+// they differ from the fill's only under an explicit Color, which publishes the role's text color for them.
 $ico-clr: var(--bit-ico-clr, var(--bit-Icon-color, #{$clr-pri}));
+$ico-clr-fg: var(--bit-ico-clr-fg, var(--bit-Icon-color, #{$clr-pri}));
 $ico-clr-txt: var(--bit-ico-clr-txt, var(--bit-Icon-contrast-color, #{$clr-pri-text}));
 $ico-clr-hover: var(--bit-ico-clr-hover, var(--bit-Icon-hover-color, var(--bit-ico-pub-hover, #{$clr-pri-hover})));
 $ico-clr-active: var(--bit-ico-clr-active, var(--bit-Icon-active-color, var(--bit-ico-pub-active, #{$clr-pri-active})));
+$ico-clr-fg-hover: var(--bit-ico-clr-fg-hover, var(--bit-Icon-hover-color, var(--bit-ico-pub-hover, #{$clr-pri-hover})));
+$ico-clr-fg-active: var(--bit-ico-clr-fg-active, var(--bit-Icon-active-color, var(--bit-ico-pub-active, #{$clr-pri-active})));
 // The focus color has no fallback: while it is unset the ring is the global --bit-shd-focus-ring (see focus-ring-own).
 $ico-clr-focus: var(--bit-ico-clr-focus, var(--bit-Icon-focus-color));
 $ico-clr-dis: var(--bit-ico-clr-dis, #{$clr-pri-dis});
@@ -53,8 +58,9 @@ $ico-clr-dis-text: var(--bit-ico-clr-dis-text, #{$clr-pri-dis-text});
 // var() of them to its fallback, whatever the icon around it set. A browser too old for @property (before 2023)
 // gets the same from the root rule, which starts each of them out unset. A private variable added to the
 // component goes in this list, and the stylesheet test fails on one that does not.
-$ico-private-properties: clr, clr-txt, clr-hover, clr-active, clr-focus, clr-dis, clr-dis-text, pub-hover, pub-active,
-                         size, rotate, scale-x, scale-y, rtl-scale-x, anm-dur, anm-dly, anm-itr, sfg, sbr, sbg;
+$ico-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-active, clr-fg-hover, clr-fg-active, clr-focus, clr-dis,
+                         clr-dis-text, pub-hover, pub-active, size, rotate, scale-x, scale-y, rtl-scale-x, anm-dur, anm-dly,
+                         anm-itr, sfg, sbr, sbg;
 
 @each $name in $ico-private-properties {
     @property --bit-ico-#{$name} {
@@ -117,7 +123,7 @@ $ico-private-properties: clr, clr-txt, clr-hover, clr-active, clr-focus, clr-dis
 }
 
 .bit-ico-out {
-    color: var(--bit-ico-sfg, #{$ico-clr});
+    color: var(--bit-ico-sfg, #{$ico-clr-fg});
     border-color: var(--bit-ico-sbr, #{$ico-clr});
     background-color: var(--bit-ico-sbg, transparent);
 
@@ -129,7 +135,7 @@ $ico-private-properties: clr, clr-txt, clr-hover, clr-active, clr-focus, clr-dis
 }
 
 .bit-ico-txt {
-    color: var(--bit-ico-sfg, #{$ico-clr});
+    color: var(--bit-ico-sfg, #{$ico-clr-fg});
     border-color: transparent;
     background-color: transparent;
     border: none;
@@ -146,13 +152,18 @@ $ico-private-properties: clr, clr-txt, clr-hover, clr-active, clr-focus, clr-dis
 // the hover, the active and the focus color an icon with a click handler is drawn in come from the
 // same place as its main color, for all seventeen roles. Only an explicit Color renders one, which the
 // chains at the top of this file read before the public variables; an icon given no Color is painted in
-// the variables, and in the primary role after them.
+// the variables, and in the primary role after them. The glyph of a Text or an Outline icon is drawn in the role's text
+// color (role-text) - a secondary or a warning main is picked to fill a surface and falls under the 3:1 an icon needs on
+// the page (WCAG 1.4.11) - while the box of a Fill one and the border of an Outline one keep the main.
 @each $role, $tokens in $bit-color-roles {
     .bit-ico-#{$role} {
         --bit-ico-clr: #{role($tokens, main)};
+        --bit-ico-clr-fg: #{role-text($role, $tokens)};
         --bit-ico-clr-txt: #{role($tokens, on)};
         --bit-ico-clr-hover: #{role($tokens, hover)};
         --bit-ico-clr-active: #{role($tokens, active)};
+        --bit-ico-clr-fg-hover: #{role-text-hover($role, $tokens)};
+        --bit-ico-clr-fg-active: #{role-text-active($role, $tokens)};
         --bit-ico-clr-focus: #{role($tokens, focus)};
         --bit-ico-clr-dis: #{role($tokens, dis)};
         --bit-ico-clr-dis-text: #{role($tokens, dis-text)};
@@ -471,7 +482,7 @@ $ico-private-properties: clr, clr-txt, clr-hover, clr-active, clr-focus, clr-dis
     // pointer and the press, instead of losing it to a state that outranks the app's class.
     @media (hover: hover) {
         &:not(.bit-dis):hover {
-            --bit-ico-sfg: #{$ico-clr-hover};
+            --bit-ico-sfg: #{$ico-clr-fg-hover};
         }
 
         &.bit-ico-fil:not(.bit-dis):hover {
@@ -488,7 +499,7 @@ $ico-private-properties: clr, clr-txt, clr-hover, clr-active, clr-focus, clr-dis
     }
 
     &:not(.bit-dis):active {
-        --bit-ico-sfg: #{$ico-clr-active};
+        --bit-ico-sfg: #{$ico-clr-fg-active};
     }
 
     &.bit-ico-fil:not(.bit-dis):active,
@@ -527,8 +538,9 @@ $ico-private-properties: clr, clr-txt, clr-hover, clr-active, clr-focus, clr-dis
         border-color: CanvasText;
     }
 
-    // A background role is the page's own color, Canvas here, which an Outline or a Text icon would draw its glyph
-    // in. A single class, so the disabled rules below still outrank it with their GrayText.
+    // A background role is the page's own color, Canvas here, so its glyph is named the system text color outright,
+    // whatever a theme makes of the role's text color. A single class, so the disabled rules below still outrank it
+    // with their GrayText.
     @each $role in $bit-background-color-roles {
         .bit-ico-#{$role} {
             color: CanvasText;

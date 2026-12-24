@@ -21,8 +21,6 @@ public partial class BitTextField : BitTextInputBase<string?>
     private bool _oldPreventEnter;
     private bool _compositionSetup;
     private bool _compositionSetupIsMultiline;
-    private bool _selectOnFocusSetup;
-    private bool _selectOnFocusSetupIsMultiline;
     private bool _chromeFocusSetup;
     private bool _maskedChangeSetup;
     private MaskedText? _maskedText;
@@ -964,8 +962,6 @@ public partial class BitTextField : BitTextInputBase<string?>
 
         await SetupComposition(isMultiline);
 
-        await SetupSelectOnFocus(isMultiline);
-
         await SetupChromeFocus();
 
         await SetupMaskedChange();
@@ -1072,26 +1068,6 @@ public partial class BitTextField : BitTextInputBase<string?>
         await _js.BitTextFieldSetupComposition(UniqueId, InputElement);
     }
 
-    private async Task SetupSelectOnFocus(bool isMultiline)
-    {
-        if (SelectOnFocus is false)
-        {
-            if (_selectOnFocusSetup is false) return;
-
-            _selectOnFocusSetup = false;
-            await _js.BitTextFieldDisposeFeature(UniqueId, "selectOnFocus");
-            return;
-        }
-
-        if (_selectOnFocusSetup && _selectOnFocusSetupIsMultiline == isMultiline) return;
-
-        _jsSetup = true;
-        _selectOnFocusSetup = true;
-        _selectOnFocusSetupIsMultiline = isMultiline;
-
-        await _js.BitTextFieldSetupSelectOnFocus(UniqueId, InputElement);
-    }
-
     // The listener sits on the root, which never changes, so it is only wired once the field draws any chrome
     // a press can land on, and taken away again when the last of it goes.
     private async Task SetupChromeFocus()
@@ -1112,9 +1088,9 @@ public partial class BitTextField : BitTextInputBase<string?>
     }
 
     // A masked field's layout is written into the input by a script, after which WebKit raises no change as the field
-    // loses the focus; the script raises the one it owed (TextField.setupMaskedChange). Wired before the field is typed
-    // into, so the text it compares with is known from the first focus on. A masked field is never multiline (see
-    // ActiveMask), so a switch to multiline takes the listeners away with the input, and one back wires the new input.
+    // loses the focus; the script raises the one it owed (TextField.setupMaskedChange). A masked field is never multiline
+    // (see ActiveMask), so a switch to multiline takes the listeners away with the input, and one back wires the new
+    // input.
     private async Task SetupMaskedChange()
     {
         var masked = ActiveMask is not null;

@@ -4880,16 +4880,19 @@ public class BitDropdownTests : BunitTestContext
             parameters.Add(p => p.Items, GetShortDropdownItems());
         });
 
-        var comboInput = component.Find(".bit-drp-inp");
-        comboInput.FocusIn();
+        // The browser selects the term at the focus event itself, from the mark on the input: a select() sent from .NET
+        // in answer to the focus would land on the first letters typed.
+        Assert.IsTrue(component.Find(".bit-drp-inp").HasAttribute("data-bit-select-focus"));
 
-        // An empty input has nothing to select.
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.selectText"].Count);
-
-        comboInput.Input("ban");
+        component.Find(".bit-drp-inp").Input("ban");
         component.Find(".bit-drp-inp").FocusIn();
 
-        Assert.AreEqual(1, Context.JSInterop.Invocations["BitBlazorUI.Utils.selectText"].Count);
+        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.selectText"].Count);
+
+        // The text of a read-only input cannot be typed over, so it is not selected.
+        component.Render(parameters => parameters.Add(p => p.ReadOnly, true));
+
+        Assert.IsFalse(component.Find(".bit-drp-inp").HasAttribute("data-bit-select-focus"));
     }
 
     [TestMethod]
@@ -4908,6 +4911,7 @@ public class BitDropdownTests : BunitTestContext
         comboInput.Input("ban");
         component.Find(".bit-drp-inp").FocusIn();
 
+        Assert.IsFalse(component.Find(".bit-drp-inp").HasAttribute("data-bit-select-focus"));
         Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.Utils.selectText"].Count);
     }
 

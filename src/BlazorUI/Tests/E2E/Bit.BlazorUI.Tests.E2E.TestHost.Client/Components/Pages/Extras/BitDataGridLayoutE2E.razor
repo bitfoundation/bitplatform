@@ -1,0 +1,119 @@
+﻿@page "/e2e/data-grid/layout"
+
+@* Where BitDataGrid's parts line up: a title with the values under it, the last row with the pager, the pinned bands
+   with their neighbours, the pager in a narrow grid and before the first page is in, and the bottom corners. *@
+
+<PageTitle>BitDataGrid layout E2E</PageTitle>
+
+<h1>BitDataGrid layout</h1>
+
+<E2ESection Id="align" Title="Titles over their values">
+    <BitDataGrid TItem="Item" Id="grid-align" Items="@_items5" AriaLabel="Aligned">@AlignedColumns</BitDataGrid>
+    <BitDataGrid TItem="Item" Id="grid-align-plain" Items="@_items5" Bordered="false" AriaLabel="Aligned, not bordered">@AlignedColumns</BitDataGrid>
+    <BitDataGrid TItem="Item" Id="grid-align-rtl" Items="@_items5" Dir="BitDir.Rtl" AriaLabel="Aligned, right to left">@AlignedColumns</BitDataGrid>
+</E2ESection>
+
+<E2ESection Id="narrow" Title="An end-aligned title wider than its column">
+    <BitDataGrid TItem="Item" Id="grid-narrow" Items="@_items5" AriaLabel="Narrow">
+        <BitDataGridColumn Property="i => i.Price" Title="Price of the item" Width="70px" Align="BitTextAlign.End" />
+        <BitDataGridColumn Property="i => i.Name" />
+    </BitDataGrid>
+</E2ESection>
+
+<E2ESection Id="edges" Title="The lines between the parts">
+    <BitDataGrid TItem="Item" Id="grid-edges" Items="@_items95" Pageable="true" PageSize="5" AriaLabel="Edges">
+        <BitDataGridColumn Property="i => i.Id" />
+        <BitDataGridColumn Property="i => i.Name" />
+    </BitDataGrid>
+    <BitDataGrid TItem="Item" Id="grid-edges-footer" Items="@_items95" Pageable="true" PageSize="5" ShowFooter="true" AriaLabel="Edges with a footer">
+        <BitDataGridColumn Property="i => i.Id" Aggregate="BitDataGridAggregateType.Count" />
+        <BitDataGridColumn Property="i => i.Name" />
+    </BitDataGrid>
+    <div style="width: 400px;">
+        <BitDataGrid TItem="Item" Id="grid-edges-frozen" Items="@_items5" ShowFooter="true" Filterable="true" AriaLabel="Edges of the frozen columns">
+            <BitDataGridColumn Property="i => i.Id" Width="100px" Frozen="true" Aggregate="BitDataGridAggregateType.Count" />
+            <BitDataGridColumn Property="i => i.Name" Width="200px" />
+            <BitDataGridColumn ColumnId="Name2" Property="i => i.Name" Width="200px" />
+            <BitDataGridColumn Property="i => i.Price" Width="100px" FrozenEnd="true" />
+        </BitDataGrid>
+    </div>
+</E2ESection>
+
+<E2ESection Id="phone" Title="A pager as narrow as a phone's">
+    <div style="width: 360px;">
+        <BitDataGrid TItem="Item" Id="grid-phone" Items="@_items95" Pageable="true" PageSize="10" AriaLabel="Phone">
+            <BitDataGridColumn Property="i => i.Id" />
+            <BitDataGridColumn Property="i => i.Name" />
+        </BitDataGrid>
+    </div>
+</E2ESection>
+
+<E2ESection Id="shrink" Title="A pager in a grid as wide as its content">
+    <div id="shrink-room" style="display: flex; flex-direction: column; align-items: flex-start;">
+        @ShrinkingGrid("grid-shrink")
+    </div>
+    <div id="shrink-phone" style="width: 360px; display: flex;">
+        @ShrinkingGrid("grid-shrink-phone")
+    </div>
+</E2ESection>
+
+<E2ESection Id="first-read" Title="The pager before the first page is in">
+    @* Shown once the page is interactive: a prerender would wait for the read, which only a click answers. *@
+    <button id="btn-first-read" type="button" @onclick="() => _firstRead = true">Show the grid</button>
+    <button id="btn-answer" type="button" @onclick="Answer">Answer the read</button>
+    @if (_firstRead)
+    {
+        <BitDataGrid TItem="Item" Id="grid-first-read" OnRead="ReadAsync" Pageable="true" PageSize="10" AriaLabel="First read">
+            <BitDataGridColumn Property="i => i.Id" />
+            <BitDataGridColumn Property="i => i.Name" />
+        </BitDataGrid>
+    }
+</E2ESection>
+
+<E2ESection Id="corners" Title="The bottom corners">
+    <BitDataGrid TItem="Item" Id="grid-corners" Items="@_items5" Style="--bit-DataGrid-border-radius: 24px" AriaLabel="Corners">
+        <BitDataGridColumn Property="i => i.Id" />
+        <BitDataGridColumn Property="i => i.Name" />
+    </BitDataGrid>
+</E2ESection>
+
+<E2EStatus />
+
+@code {
+    public class Item
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = "";
+        public decimal Price { get; set; }
+    }
+
+    private static List<Item> CreateItems(int count)
+        => Enumerable.Range(1, count).Select(i => new Item { Id = i, Name = $"Item {i:00}", Price = i * 1000 }).ToList();
+
+    private readonly List<Item> _items5 = CreateItems(5);
+    private readonly List<Item> _items95 = CreateItems(95);
+
+    private bool _firstRead;
+    private readonly TaskCompletionSource _answer = new();
+
+    private void Answer() => _answer.TrySetResult();
+
+    private async Task<BitDataGridReadResult<Item>> ReadAsync(BitDataGridReadRequest request)
+    {
+        await _answer.Task;
+        return new(_items95.Skip(request.Skip).Take(request.Take ?? 10).ToList(), _items95.Count);
+    }
+
+    private RenderFragment ShrinkingGrid(string id) => @<BitDataGrid TItem="Item" Id="@id" Items="@_items95" Pageable="true" PageSize="10" AriaLabel="@id">
+        <BitDataGridColumn Property="i => i.Id" Width="100px" />
+        <BitDataGridColumn Property="i => i.Name" Width="100px" />
+    </BitDataGrid>;
+
+    private static readonly RenderFragment AlignedColumns = @<text>
+        <BitDataGridColumn TItem="Item" ColumnId="End" Field="Price" Title="End" Align="BitTextAlign.End" />
+        <BitDataGridColumn TItem="Item" ColumnId="Right" Field="Price" Title="Right" Align="BitTextAlign.Right" />
+        <BitDataGridColumn TItem="Item" ColumnId="Left" Field="Price" Title="Left" Align="BitTextAlign.Left" />
+        <BitDataGridColumn TItem="Item" ColumnId="Start" Field="Price" Title="Start" />
+        <BitDataGridColumn TItem="Item" ColumnId="EndUnsortable" Field="Price" Title="Fixed" Align="BitTextAlign.End" Sortable="false" />
+    </text>;
+}

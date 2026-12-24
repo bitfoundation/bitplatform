@@ -293,6 +293,35 @@ $chb-private-properties: clr, clr-hover, clr-txt, clr-txt-sec, clr-txt-hover, cl
     min-height: var(--bit-Checkbox-min-height, max(var(--bit-chb-box-side), #{spacing(3)}));
 }
 
+// The box and a plain label, in a row of their own that the label centers in whatever height it has. Beside the text the
+// box stands on its first line, so a label that wraps grows down from the box instead of centering it between the lines.
+// Everything the row is laid out by is the label's, so a style handed to Styles.Container still reaches it. A template and
+// a custom face have a height the stylesheet cannot know, so they get no such row and stay centered.
+.bit-chb-fln {
+    min-width: 0;
+    display: flex;
+    flex: 1 1 auto;
+    gap: inherit;
+    flex-wrap: inherit;
+    flex-direction: inherit;
+    justify-content: inherit;
+    align-items: baseline;
+
+    // The baseline of the box: an empty line of text in the middle of it, in the font of the label. The two baselines
+    // meeting is what puts the middle of the box in the middle of the first line, whatever the sizes of the two.
+    > .bit-chb-box::before {
+        width: 0;
+        flex-shrink: 0;
+        content: "\200b";
+        line-height: spacing(2.5);
+    }
+}
+
+// A label above or below the box is centered across it.
+:where(.bit-chb-ltp, .bit-chb-lbt) > .bit-chb-lbl > .bit-chb-fln {
+    align-items: center;
+}
+
 // A line of its own under the checkbox, indented to line up with the label rather than with the box.
 .bit-chb-des {
     // Outside the label, so it neither toggles the checkbox nor inherits the pointer the root carries.
@@ -793,7 +822,8 @@ $chb-private-properties: clr, clr-hover, clr-txt, clr-txt-sec, clr-txt-hover, cl
 .bit-chb.bit-chb-otl,
 .bit-chb.bit-chb-fil {
     > .bit-chb-inp:focus-visible ~ .bit-chb-lbl,
-    > .bit-chb-inp:focus-visible ~ .bit-chb-lbl > .bit-chb-box {
+    > .bit-chb-inp:focus-visible ~ .bit-chb-lbl > .bit-chb-box,
+    > .bit-chb-inp:focus-visible ~ .bit-chb-lbl > .bit-chb-fln > .bit-chb-box {
         outline: none;
         box-shadow: none;
     }

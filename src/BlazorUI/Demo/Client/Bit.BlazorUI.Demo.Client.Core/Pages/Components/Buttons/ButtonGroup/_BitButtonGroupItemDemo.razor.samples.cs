@@ -206,7 +206,7 @@ private List<BitButtonGroupItem> fixedToggleItems =
 ];";
 
     private readonly string example11RazorCode = @"
-<BitButtonGroup FullWidth Variant=""BitVariant.Outline"" Items=""justifiedItems"" />
+<BitButtonGroup Variant=""BitVariant.Outline"" Items=""justifiedItems"" />
 
 <BitButtonGroup FullWidth Justified Variant=""BitVariant.Outline"" Items=""justifiedItems"" />";
     private readonly string example11CsharpCode = @"
@@ -338,6 +338,8 @@ private List<BitButtonGroupItem> linkItems =
         display: flex;
         align-items: center;
         flex-flow: column nowrap;
+        /* The icons follow the text of their button, which turns to the on-color as the button is filled on hover. */
+        --bit-Icon-color: currentColor;
     }
 </style>
 
@@ -356,7 +358,7 @@ private List<BitButtonGroupItem> linkItems =
 @code {
     private readonly RenderFragment<BitButtonGroupItem> editItemTemplate = item =>
     @<div class=""custom-template"">
-        <BitIcon IconName=""@BitIconName.Edit"" Color=""BitColor.Warning"" />
+        <BitIcon IconName=""@BitIconName.Edit"" />
         <b>@item.Text</b>
     </div>;
 }";

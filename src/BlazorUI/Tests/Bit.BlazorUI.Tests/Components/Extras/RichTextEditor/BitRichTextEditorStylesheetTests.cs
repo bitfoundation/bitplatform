@@ -80,6 +80,20 @@ public partial class BitRichTextEditorStylesheetTests
     }
 
     [TestMethod]
+    public void BitRichTextEditorToolbarShouldDrawTheDividerOfAGroupAheadOfIt()
+    {
+        var stylesheet = ReadStylesheet();
+        var group = SourceFiles.GetScssBlock(stylesheet, "\n.bit-rte-grp {");
+
+        // The divider is as far from its group as the toolbar is inset, so the root clips the one of a group that starts
+        // a wrapped row. A line after a group would be left hanging at the end of the row instead.
+        StringAssert.Contains(stylesheet, "padding: spacing(0.75) $rte-toolbar-inset;");
+        StringAssert.Contains(group, "&:not(:first-child)::before {");
+        StringAssert.Contains(group, "inset-inline-start: calc(-1 * (#{$rte-toolbar-inset} + #{$shp-border-width}));");
+        Assert.IsFalse(group.Contains("border-inline-end"), "A group draws a divider after it, which a wrapped row ends with.");
+    }
+
+    [TestMethod]
     public void BitRichTextEditorStickyToolbarShouldPinBelowTheOffset()
     {
         var sticky = SourceFiles.GetScssBlock(ReadStylesheet(), "\n.bit-rte-stk > .bit-rte-tlb {");

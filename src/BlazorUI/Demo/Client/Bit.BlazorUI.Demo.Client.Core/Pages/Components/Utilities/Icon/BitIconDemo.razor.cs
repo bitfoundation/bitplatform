@@ -22,10 +22,6 @@ public partial class BitIconDemo
 
     private readonly BitColor[] colors = Enum.GetValues<BitColor>();
 
-    // The background roles are the page's own surface colors, so they are shown on a dark panel to be seen at all.
-    private static bool IsBackground(BitColor color) =>
-        color is BitColor.PrimaryBackground or BitColor.SecondaryBackground or BitColor.TertiaryBackground;
-
 
 
     private readonly List<ComponentParameter> componentParameters =
@@ -79,7 +75,7 @@ public partial class BitIconDemo
             Name = "Color",
             Type = "BitColor?",
             DefaultValue = "null",
-            Description = "Specifies the color theme of the icon. An explicit value wins over the --bit-Icon-* color variables; left unset, the icon is primary unless they say otherwise.",
+            Description = "Specifies the color theme of the icon. A Fill icon fills its box with the role; the glyph of a Text or an Outline one is drawn in the role's text color, which reads on the page. An explicit value wins over the --bit-Icon-* color variables; left unset, the icon is primary unless they say otherwise.",
             LinkType = LinkType.Link,
             Href = "#color-enum",
         },

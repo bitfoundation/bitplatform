@@ -96,6 +96,25 @@ public class BitChoiceGroupStylesheetTests
     }
 
     [TestMethod]
+    public void BitChoiceGroupShouldStandItsCircleOnTheFirstLineOfTheItemBesideIt()
+    {
+        var stylesheet = ReadStylesheet();
+
+        // The row lines the circle up with the text by their baselines and the label centers the row, so nothing is
+        // computed from a height the page can change. An older engine takes all of it, which it does not an lh or an
+        // @property.
+        var row = SourceFiles.GetScssBlock(stylesheet, "\n.bit-chg-ifl {");
+
+        StringAssert.Contains(row, "align-items: baseline;");
+        StringAssert.Contains(row, "> .bit-chg-rad::before {");
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n.bit-chg-itl {"), "align-items: center;");
+        Assert.IsFalse(Regex.IsMatch(stylesheet, @"\d+lh\b|@property"), "The first line is measured with what an older engine drops.");
+
+        // A text above or below the circle is centered across it.
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n:where(.bit-chg-ltp, .bit-chg-lbm) > .bit-chg-cnt > .bit-chg-icn > .bit-chg-itl > .bit-chg-ifl {"), "align-items: center;");
+    }
+
+    [TestMethod]
     public void BitChoiceGroupShouldPublishItsColorAndSizeOnlyWhereTheyAreSet()
     {
         var root = SourceFiles.GetScssBlock(ReadStylesheet(), "\n.bit-chg {");

@@ -25,6 +25,22 @@ internal static class E2EColors
     };
 
     /// <summary>
+    /// The CSS color a role's text moves to under the pointer where it stays read on the page (role-text-hover in
+    /// color-role-maps.scss): the main's own hover color for a role whose text is its main, a shade of the text color
+    /// leaning towards the page's text for the other accent roles, and the page's text on hover for a background or a
+    /// border role.
+    /// </summary>
+    public static string TextHover(string suffix) => suffix switch
+    {
+        "pri" => "var(--bit-clr-pri-hover)",
+        "sfg" => "var(--bit-clr-fg-sec-hover)",
+        "tfg" => "var(--bit-clr-fg-ter-hover)",
+        "sec" or "ter" or "inf" or "suc" or "wrn" or "swr" or "err" => $"color-mix(in srgb, var(--bit-clr-{suffix}-fg) 80%, var(--bit-clr-fg-pri))",
+        "pbg" or "sbg" or "tbg" or "pfg" or "pbr" or "sbr" or "tbr" => "var(--bit-clr-fg-pri-hover)",
+        _ => throw new ArgumentOutOfRangeException(nameof(suffix), suffix, "Not the class suffix of a color role."),
+    };
+
+    /// <summary>
     /// Resolves a CSS color (a keyword, a var() of a theme token) to the rgb() a computed style reports, by painting
     /// it on a probe element appended to the given parent (the body by default) so it inherits what that one does.
     /// </summary>
