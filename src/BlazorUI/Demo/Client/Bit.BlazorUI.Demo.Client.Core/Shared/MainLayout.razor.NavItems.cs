@@ -191,6 +191,7 @@ public partial class MainLayout
                 new() { Text = "DataGrid", Url = "/components/datagrid", AdditionalUrls = ["/components/data-grid"], Description = "DataTable, TreeGrid, TreeList", Match = BitNavMatch.Prefix },
                 new() { Text = "DiffViewer", Url = "/components/diffviewer", Description = "DiffEditor, Diff, Compare", Data = "Diff viewer, Diff editor, Compare files, Text comparison, Code review, Side by side, Inline diff, Changes, Added, Removed, Git diff, Patch, Unified diff, Monaco diff, Versions, Revisions", AdditionalUrls = ["/components/diff-viewer"] },
                 new() { Text = "ErrorBoundary", Url = "/components/errorboundary" },
+                new() { Text = "FileManager", Url = "/components/filemanager", Description = "FileExplorer, FileBrowser, Explorer", Data = "File manager, File explorer, File browser, Folders, Files, Storage, Documents, Cloud drive, Directory, Details view, Breadcrumb, Picker", AdditionalUrls = ["/components/file-manager"] },
                 new() { Text = "Flag", Url = "/components/flag", Description = "Country, CountryFlag" },
                 new() { Text = "FullCalendar", Url = "/components/fullcalendar", Description = "Scheduler, EventCalendar, Planner", Match = BitNavMatch.Prefix },
                 new() { Text = "ImageViewer", Url = "/components/imageviewer", Description = "ZoomableImage, PanZoom, ImageZoom", Data = "Image viewer, Zoom, Pan, Pinch to zoom, Photo viewer, Magnify, Inspect, Floor plan, Diagram", AdditionalUrls = ["/components/image-viewer"] },

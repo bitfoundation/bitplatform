@@ -1,0 +1,441 @@
+﻿@import '../../../Bit.BlazorUI/Styles/functions.scss';
+
+// Public CSS variables, read with a fallback and never declared here, so a value set on :root re-skins every file manager
+// and one set on the Style of an instance re-skins that one (a file manager holds no other one):
+//   --bit-FileManager-height                    height of the file manager, whose list scrolls    (default: 30rem)
+//   --bit-FileManager-background                background of the file manager                    (default: $clr-bg-pri)
+//   --bit-FileManager-color                     text color of the names                           (default: $clr-fg-pri)
+//   --bit-FileManager-secondary-color           the dates, types and sizes, the column headers and the status bar (default: $clr-fg-sec)
+//   --bit-FileManager-border-color              border of the file manager and between its parts  (default: $clr-brd-sec)
+//   --bit-FileManager-radius                    corner radius of the file manager                 (default: $shp-radius-surface)
+//   --bit-FileManager-font-size                 text size of the rows                             (default: $tg-fs-sm)
+//   --bit-FileManager-row-hover-background      a row under the pointer                           (default: $clr-bg-pri-hover)
+//   --bit-FileManager-selected-background       a selected row                                    (default: 14% of $clr-pri)
+//   --bit-FileManager-selected-hover-background a selected row under the pointer                  (default: 22% of $clr-pri)
+//   --bit-FileManager-folder-color              the icon of a folder                              (default: $clr-wrn)
+//   --bit-FileManager-icon-color                the icon of a file                                (default: $clr-fg-sec)
+//   --bit-FileManager-check-color               the checkbox of a selected row, and of the header (default: $clr-pri)
+//   --bit-FileManager-progress-color            the bar that runs while a folder is read          (default: $clr-pri)
+
+// The height of a row: the C#'s BitFileManager.RowHeight, which the list lays its rows out by.
+$flm-row-height: 36px;
+
+// The columns: the checkbox (with Multiple), the name, the date, the type and the size. A narrow file manager drops the
+// date and the type.
+$flm-check-column: 2.75rem;
+$flm-columns: minmax(0, 1fr) minmax(8rem, 11rem) minmax(6rem, 9rem) minmax(4.5rem, 6rem);
+$flm-narrow-columns: minmax(0, 1fr) minmax(4.5rem, 6rem);
+
+// The background a row is painted from, which its hover moves (a state moves a variable, never the paint).
+$flm-row-private-properties: hbg;
+
+// The background a column header's button is painted from, which its hover moves.
+$flm-srt-private-properties: sbg;
+
+.bit-flm {
+    min-width: 0;
+    display: flex;
+    overflow: hidden;
+    flex-direction: column;
+    box-sizing: border-box;
+    font-family: $tg-font-family;
+    height: var(--bit-FileManager-height, 30rem);
+    color: var(--bit-FileManager-color, #{$clr-fg-pri});
+    border-radius: var(--bit-FileManager-radius, #{$shp-radius-surface});
+    background-color: var(--bit-FileManager-background, #{$clr-bg-pri});
+    border: $shp-border-width $shp-border-style var(--bit-FileManager-border-color, #{$clr-brd-sec});
+
+    &.bit-dis {
+        color: $clr-fg-dis;
+    }
+}
+
+// The toolbar and the path of the folder, side by side.
+.bit-flm-hed {
+    min-width: 0;
+    display: flex;
+    flex-shrink: 0;
+    gap: spacing(0.5);
+    align-items: center;
+    padding: spacing(0.5);
+    border-block-end: $shp-border-width $shp-border-style var(--bit-FileManager-border-color, #{$clr-brd-sec});
+}
+
+.bit-flm-tbr {
+    display: flex;
+    flex-shrink: 0;
+    gap: spacing(0.25);
+}
+
+.bit-flm-adr {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+// Back and Forward point the other way in a layout read right to left.
+.bit-flm-fli:dir(rtl) {
+    transform: scaleX(-1);
+}
+
+@supports not selector(:dir(rtl)) {
+    .bit-flm.bit-rtl .bit-flm-fli {
+        transform: scaleX(-1);
+    }
+}
+
+// The bar that runs while a folder is read; it keeps its room when it does not, so nothing under it moves.
+.bit-flm-prg {
+    height: 2px;
+    flex-shrink: 0;
+    overflow: hidden;
+    position: relative;
+}
+
+.bit-flm-prb::after {
+    content: '';
+    width: 30%;
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    background-color: var(--bit-FileManager-progress-color, #{$clr-pri});
+    animation: bit-flm-prg calc(1.4s * #{$mot-loop-factor}) linear infinite;
+}
+
+@keyframes bit-flm-prg {
+    from {
+        transform: translateX(-100%);
+    }
+
+    to {
+        transform: translateX(340%);
+    }
+}
+
+// The list, or what stands in its place; as wide as it is laid out, which drops the date and the type when it is narrow.
+.bit-flm-bdy {
+    min-height: 0;
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    container-type: inline-size;
+}
+
+.bit-flm-lst {
+    min-height: 0;
+    flex: 1 1 auto;
+    font-size: var(--bit-FileManager-font-size, #{$tg-fs-sm});
+}
+
+// The rows of the folder left, shown until the first items of the one gone to take their place.
+.bit-flm-stl .bit-flm-row {
+    opacity: $opa-dis;
+}
+
+// The header row stays at the top of the list as it scrolls.
+.bit-flm-hdg {
+    top: 0;
+    z-index: 1;
+    position: sticky;
+    background-color: var(--bit-FileManager-background, #{$clr-bg-pri});
+    border-block-end: $shp-border-width $shp-border-style var(--bit-FileManager-border-color, #{$clr-brd-sec});
+}
+
+.bit-flm-hdr,
+.bit-flm-row {
+    display: grid;
+    align-items: center;
+    grid-template-columns: $flm-check-column $flm-columns;
+}
+
+.bit-flm-nck .bit-flm-hdr,
+.bit-flm-nck .bit-flm-row {
+    grid-template-columns: $flm-columns;
+}
+
+@container (max-width: 36rem) {
+    .bit-flm-cmd,
+    .bit-flm-cty {
+        display: none;
+    }
+
+    .bit-flm-hdr,
+    .bit-flm-row {
+        grid-template-columns: $flm-check-column $flm-narrow-columns;
+    }
+
+    .bit-flm-nck .bit-flm-hdr,
+    .bit-flm-nck .bit-flm-row {
+        grid-template-columns: $flm-narrow-columns;
+    }
+}
+
+.bit-flm-hdr {
+    min-height: 2rem;
+    font-size: $tg-fs-xs;
+    color: var(--bit-FileManager-secondary-color, #{$clr-fg-sec});
+}
+
+.bit-flm-row {
+    @each $name in $flm-row-private-properties {
+        --bit-flm-#{$name}: initial;
+    }
+
+    cursor: default;
+    user-select: none;
+    box-sizing: border-box;
+    height: $flm-row-height;
+    -webkit-user-select: none;
+    background-color: var(--bit-flm-hbg, transparent);
+}
+
+.bit-flm-sel {
+    background-color: var(--bit-flm-hbg, var(--bit-FileManager-selected-background, #{translucent($clr-pri, 14%)}));
+}
+
+@media (hover: hover) {
+    :where(.bit-flm:not(.bit-dis)) .bit-flm-row:hover {
+        --bit-flm-hbg: var(--bit-FileManager-row-hover-background, #{$clr-bg-pri-hover});
+    }
+
+    :where(.bit-flm:not(.bit-dis)) .bit-flm-sel:hover {
+        --bit-flm-hbg: var(--bit-FileManager-selected-hover-background, #{translucent($clr-pri, 22%)});
+    }
+}
+
+.bit-flm-cel {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    padding-inline: spacing(1);
+}
+
+.bit-flm-cmd,
+.bit-flm-cty,
+.bit-flm-csz {
+    color: var(--bit-FileManager-secondary-color, #{$clr-fg-sec});
+}
+
+.bit-flm-csz {
+    text-align: end;
+}
+
+.bit-flm-cnm {
+    display: flex;
+    gap: spacing(1);
+    align-items: center;
+}
+
+.bit-flm-ico {
+    flex-shrink: 0;
+    font-size: $siz-icon-md;
+    color: var(--bit-FileManager-icon-color, #{$clr-fg-sec});
+}
+
+.bit-flm-fld {
+    color: var(--bit-FileManager-folder-color, #{$clr-wrn});
+}
+
+.bit-flm.bit-dis .bit-flm-ico {
+    color: inherit;
+}
+
+.bit-flm-nam {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+// A column header's button sorts by its column, and draws the direction beside its name while the list is sorted by it.
+.bit-flm-srt {
+    @each $name in $flm-srt-private-properties {
+        --bit-flm-#{$name}: initial;
+    }
+
+    margin: 0;
+    width: 100%;
+    border: none;
+    color: inherit;
+    font: inherit;
+    display: flex;
+    cursor: pointer;
+    min-height: 1.75rem;
+    gap: spacing(0.5);
+    align-items: center;
+    box-sizing: border-box;
+    padding: 0 spacing(0.5);
+    font-weight: $tg-fw-semibold;
+    border-radius: $shp-radius-sm;
+    letter-spacing: $tg-ctrl-letter-spacing;
+    background-color: var(--bit-flm-sbg, transparent);
+
+    &:focus-visible {
+        @include focus-ring-inset($clr-pri-focus);
+    }
+
+    &[aria-disabled="true"] {
+        cursor: default;
+    }
+}
+
+@media (hover: hover) {
+    .bit-flm-srt:not([aria-disabled="true"]):hover {
+        --bit-flm-sbg: #{$clr-bg-pri-hover};
+    }
+}
+
+// A header cell's padding is its button's.
+.bit-flm-hdr > .bit-flm-cel {
+    padding-inline: spacing(0.5);
+}
+
+.bit-flm-hdr > .bit-flm-csz > .bit-flm-srt {
+    justify-content: flex-end;
+}
+
+.bit-flm-srl {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.bit-flm-sri {
+    flex-shrink: 0;
+    font-size: $tg-fs-2xs;
+}
+
+// The checkbox of a row and of the header: a target of 28px around a box, shown while it says something (a selected row,
+// anything selected) or can be used (under the pointer, a row focused, a touch screen, the header's).
+.bit-flm-cck {
+    display: flex;
+    overflow: visible;
+    padding-inline: 0;
+    align-items: center;
+    justify-content: center;
+}
+
+.bit-flm-chk {
+    margin: 0;
+    padding: 0;
+    opacity: 0;
+    border: none;
+    width: 1.75rem;
+    height: 1.75rem;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background-color: transparent;
+    border-radius: $shp-radius-sm;
+
+    &:focus-visible {
+        @include focus-ring-inset($clr-pri-focus);
+    }
+
+    &[aria-disabled="true"] {
+        cursor: default;
+    }
+}
+
+.bit-flm-hdr .bit-flm-chk,
+.bit-flm-sma .bit-flm-chk,
+.bit-flm-sel .bit-flm-chk,
+.bit-flm-row:focus-visible .bit-flm-chk {
+    opacity: 1;
+}
+
+@media (hover: hover) {
+    .bit-flm-row:hover .bit-flm-chk {
+        opacity: 1;
+    }
+}
+
+@media (pointer: coarse) {
+    .bit-flm-chk {
+        opacity: 1;
+    }
+}
+
+.bit-flm-chb {
+    display: flex;
+    position: relative;
+    width: $siz-sel-md;
+    height: $siz-sel-md;
+    align-items: center;
+    box-sizing: border-box;
+    justify-content: center;
+    border-radius: $shp-radius-selection;
+    border: $shp-border-width $shp-border-style $clr-brd-pri;
+}
+
+.bit-flm-chi {
+    font-size: $tg-fs-2xs;
+    visibility: hidden;
+    color: $clr-pri-text;
+}
+
+.bit-flm-sel .bit-flm-chb,
+.bit-flm-chk[aria-checked="true"] > .bit-flm-chb,
+.bit-flm-chk[aria-checked="mixed"] > .bit-flm-chb {
+    border-color: var(--bit-FileManager-check-color, #{$clr-pri});
+    background-color: var(--bit-FileManager-check-color, #{$clr-pri});
+}
+
+.bit-flm-sel .bit-flm-chi,
+.bit-flm-chk[aria-checked="true"] .bit-flm-chi {
+    visibility: visible;
+}
+
+// Some of the items selected: a bar in place of the check.
+.bit-flm-chk[aria-checked="mixed"] > .bit-flm-chb::after {
+    content: '';
+    width: 50%;
+    height: 2px;
+    position: absolute;
+    background-color: $clr-pri-text;
+}
+
+// What stands in place of the list: a folder with no items, a folder being read, a folder that could not be read.
+.bit-flm-emp,
+.bit-flm-ldg,
+.bit-flm-err {
+    display: flex;
+    gap: spacing(1);
+    flex: 1 1 auto;
+    text-align: center;
+    align-items: center;
+    font-size: $tg-fs-sm;
+    flex-direction: column;
+    justify-content: center;
+    padding: spacing(3) spacing(2);
+    color: var(--bit-FileManager-secondary-color, #{$clr-fg-sec});
+}
+
+.bit-flm-erm {
+    color: $clr-err-fg;
+}
+
+.bit-flm-sts {
+    flex-shrink: 0;
+    min-height: 1.75rem;
+    font-size: $tg-fs-xs;
+    box-sizing: border-box;
+    padding: spacing(0.5) spacing(1);
+    color: var(--bit-FileManager-secondary-color, #{$clr-fg-sec});
+    border-block-start: $shp-border-width $shp-border-style var(--bit-FileManager-border-color, #{$clr-brd-sec});
+}
+
+.bit-flm-liv {
+    @include visually-hidden;
+}
+
+@media (forced-colors: active) {
+    .bit-flm-sel {
+        color: HighlightText;
+        forced-color-adjust: none;
+        background-color: Highlight;
+    }
+}

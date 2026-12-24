@@ -83,6 +83,7 @@ public class BitDisabledActivationContractTests : BunitTestContext
         [typeof(BitBlockEditor)],
         [typeof(BitCodeEditor)],
         [typeof(BitDataGrid<Row>)],
+        [typeof(BitFileManager)],
         [typeof(BitChart)],
         [typeof(BitPdfViewer)],
         [typeof(BitAiJsonView)],

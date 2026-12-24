@@ -237,8 +237,8 @@
 [bit-icons="phosphor"] .bit-icon--Export::before { font-family: 'bit Phosphor'; content: "\EAF0"; }
 [bit-icons="phosphor"] .bit-icon--Eyedropper::before { font-family: 'bit Phosphor'; content: "\E568"; }
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Eyedropper::before { content: "\10E568"; }
-[bit-icons="phosphor"] .bit-icon--FabricFolder::before { font-family: 'bit Phosphor'; content: "\E24A"; }
-[bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--FabricFolder::before { content: "\10E24A"; }
+[bit-icons="phosphor"] .bit-icon--FabricFolder::before, [bit-icons="phosphor"] .bit-icon-ex--FabricFolder::before { font-family: 'bit Phosphor'; content: "\E24A"; }
+[bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--FabricFolder::before, [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon-ex--FabricFolder::before { content: "\10E24A"; }
 [bit-icons="phosphor"] .bit-icon--FabricFolderFill::before { font-family: 'bit Phosphor'; content: "\10E24A"; }
 [bit-icons="phosphor"] .bit-icon--Factory::before { font-family: 'bit Phosphor'; content: "\E760"; }
 [bit-icons="phosphor"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Factory::before { content: "\10E760"; }

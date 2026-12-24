@@ -336,8 +336,8 @@
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--ExcelDocument::before, [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon-ex--ExcelDocument::before { content: "\E7AC"; }
 [bit-icons="fluent"] .bit-icon--Eyedropper::before { font-family: 'bit Fluent System Icons'; content: "\E88F"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--Eyedropper::before { content: "\E88E"; }
-[bit-icons="fluent"] .bit-icon--FabricFolder::before { font-family: 'bit Fluent System Icons'; content: "\E8EB"; }
-[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--FabricFolder::before { content: "\E8EA"; }
+[bit-icons="fluent"] .bit-icon--FabricFolder::before, [bit-icons="fluent"] .bit-icon-ex--FabricFolder::before { font-family: 'bit Fluent System Icons'; content: "\E8EB"; }
+[bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--FabricFolder::before, [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon-ex--FabricFolder::before { content: "\E8EA"; }
 [bit-icons="fluent"] .bit-icon--FastForward::before { font-family: 'bit Fluent System Icons'; content: "\E897"; }
 [bit-icons="fluent"] :is(.bit-icon-filled, .bit-icon-filled *).bit-icon--FastForward::before { content: "\E896"; }
 [bit-icons="fluent"] .bit-icon--FavoriteStar::before { font-family: 'bit Fluent System Icons'; content: "\F15D"; }
