@@ -384,6 +384,23 @@ again.
 A field without an `OnEnter` has nothing to change, nor has one with `Immediate`, no debounce or throttle, no `Trim` and
 synchronous handlers.
 
+### `BitAccordion`'s expander keeps its distance on its wrapper ([#16002](https://github.com/bitfoundation/bitplatform/issues/16002))
+
+The expander stood closer to the text than the icon at the other end does: its icon, and the spinner of a busy header,
+had a margin of 5px on both sides, and an `ExpanderTemplate` had none. The room is now a margin of the wrapper around
+all three (`bit-acd-eiw`, the `ExpanderIconWrapper` class-style part): 8px on the side of the text and 5px on the side
+of the header's edge. The same goes for the items of a `BitAccordionList`, whose parts are `ItemExpanderIconWrapper`,
+`ItemExpanderIcon` and so on.
+
+An app that sets no spacing or paint of its own on these parts has nothing to change. One that does:
+
+| What the app sets | What happens now | What to write |
+| --- | --- | --- |
+| a margin on `ExpanderIcon`, `ExpandedIcon` or `Spinner`, or on `.bit-acd-eic` / `.bit-acd-spn` | it adds to the wrapper's margin instead of replacing the default, so `margin: 0` does nothing | the same margin on `ExpanderIconWrapper` |
+| a margin on `ExpanderIconWrapper`, or on `.bit-acd-eiw` | it is the whole distance, where it used to add to the icon's own 5px | 5px more on each side it sets |
+| spacing inside an `ExpanderTemplate` | it adds to the wrapper's margin | `margin: 0` on `ExpanderIconWrapper` |
+| a background, a border or a radius on `ExpanderIconWrapper` | it is drawn tight around the icon, since the 5px is outside the box | `margin-inline: 0; padding-inline: 5px` on `ExpanderIconWrapper` |
+
 ## 11.2.0
 
 ### `BitParams` cascades the params objects of the packages through its scope ([#15895](https://github.com/bitfoundation/bitplatform/issues/15895))

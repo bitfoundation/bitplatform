@@ -31,6 +31,10 @@
     <BitAccordion Id="acd-exp-hide" Title="HideExpanderIcon" HideExpanderIcon>Hidden expander.</BitAccordion>
     <BitAccordion Id="acd-exp-norot" Title="NoExpanderRotation" ExpanderIconName="ChevronDown" NoExpanderRotation>Still expander.</BitAccordion>
     <BitAccordion Id="acd-exp-swap" Title="ExpandedExpanderIconName" ExpanderIconName="Add" ExpandedExpanderIconName="Remove">Swapped expander.</BitAccordion>
+    <BitAccordion Id="acd-exp-blank" Title="ExpanderTemplate of the closed state alone" ExpanderIconPlacement="BitPlacement.Start">
+        <ExpanderTemplate Context="isExpanded">@if (isExpanded is false) { <span>More</span> }</ExpanderTemplate>
+        <Body>Blank expander while open.</Body>
+    </BitAccordion>
 </E2ESection>
 
 <E2ESection Id="actions" Title="Actions and Body">
@@ -43,6 +47,12 @@
         </Body>
     </BitAccordion>
     <span id="rename-count">@_renameCount</span>
+    <BitAccordion Id="acd-act-outer" Title="An accordion in the Actions" ExpanderIconPlacement="BitPlacement.Start" Disabled>
+        <Actions>
+            <BitAccordion Id="acd-act-inner" Title="Filters">Nested in the actions.</BitAccordion>
+        </Actions>
+        <Body>Disabled around a live one.</Body>
+    </BitAccordion>
 </E2ESection>
 
 <E2ESection Id="binding" Title="Two-way and controlled binding">
@@ -316,6 +326,7 @@
     </BitAccordion>
     <div dir="rtl">
         <BitAccordion Id="acd-rtl-inh" Title="Inherited" IconName="Settings">Inherited.</BitAccordion>
+        <BitAccordion Id="acd-rtl-start" Title="Leading" IconName="Settings" ExpanderIconPlacement="BitPlacement.Start">Leading.</BitAccordion>
     </div>
 </E2ESection>
 
