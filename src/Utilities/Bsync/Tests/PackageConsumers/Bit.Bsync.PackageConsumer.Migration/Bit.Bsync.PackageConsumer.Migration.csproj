@@ -11,7 +11,7 @@
     <!-- 0.6.0 moved packages and blobs into Offline and Attachments (D1); 0.5.0 had them in Bsync. -->
     <PackageReference Include="Bit.Bsync.Offline" Version="$(BsyncPackageVersion)" Condition="'$(BsyncNewFeatures)' == 'true'" />
     <PackageReference Include="Bit.Bsync.Attachments" Version="$(BsyncPackageVersion)" Condition="'$(BsyncNewFeatures)' == 'true'" />
-    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.12" />
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.13" />
   </ItemGroup>
   <!-- The same scenario against two package generations: Published050/Program.cs uses the names of published 0.5.0
        (built with BsyncNewFeatures=false), Program.cs the current ones (built with BsyncNewFeatures=true). -->

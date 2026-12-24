@@ -40,12 +40,12 @@
     <Compile Include="..\..\Bit.Bsync.Tests\SessionLifetimeTests.cs" Link="SessionLifetimeTests.cs" />
     <Compile Include="..\..\Bit.Bsync.Tests\SessionOwnershipTests.cs" Link="SessionOwnershipTests.cs" />
     <Compile Include="..\..\Bit.Bsync.Tests\NestedStopCauseTests.cs" Link="NestedStopCauseTests.cs" />
-    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.10.0" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.11.1" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(BsyncCapabilitiesTests)' == 'true'">
     <PackageReference Include="Bit.Bsync.Storage.Sqlite" Version="$(BsyncPackageVersion)" />
-    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.12" />
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.13" />
     <Compile Include="..\..\Bit.Bsync.Tests\MultipartUploadTests.cs" Link="MultipartUploadTests.cs" />
     <Compile Include="..\..\Bit.Bsync.Tests\OfflinePackageTests.cs" Link="OfflinePackageTests.cs" />
   </ItemGroup>

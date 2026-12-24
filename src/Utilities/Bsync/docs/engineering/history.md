@@ -6,6 +6,10 @@ User-visible changes per release. Pre-1.0: a minor release may break, a patch re
 
 ## Unreleased (0.6.0)
 
+- **Breaking: `Bit.Bsync.Server.SqlServer` needs `Microsoft.Data.SqlClient` 8.0.0** (was 7.1.1): `MultiSubnetFailover`
+  defaults to `true` on TCP, waiting for a pooled connection counts toward `Connect Timeout`, and Azure Attestation needs
+  its own extension package. `Microsoft.Bcl.Cryptography` 10.0.16 (GHSA-jhxf-6qff-p2jg) replaces the
+  `System.Security.Cryptography.Pkcs` minimum, which SQL Client now covers.
 - **Breaking: pluggable client composition.** The IndexedDB replica moved from `Bit.Bsync.Blazor` to the new package
   `Bit.Bsync.Storage.IndexedDb` (`UseIndexedDb`, `AddBrowserSyncCollection` and the IndexedDB stores; the browser's
   attachment storage is in `Bit.Bsync.Attachments.Browser`, below; `BitBsyncBlazor.UseIndexedDb` is `BitBsyncStorageIndexedDb.UseIndexedDb`, and its browser modules are
