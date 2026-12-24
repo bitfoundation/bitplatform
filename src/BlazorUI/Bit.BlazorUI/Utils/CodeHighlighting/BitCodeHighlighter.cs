@@ -64,38 +64,100 @@ internal static class BitCodeHighlighter
     {
         if (string.IsNullOrEmpty(code) || language is null) return [];
 
-        var tokens = new List<BitCodeToken>(Math.Max(8, code.Length / 6));
+        var highlighting = new Highlighting(code, language);
+        highlighting.Continue(code.Length);
 
-        switch (language.Mode)
-        {
-            case BitCodeLanguageMode.Diff: ScanDiff(code, tokens); break;
-            case BitCodeLanguageMode.Markup: ScanMarkup(code, language.Razor, tokens); break;
-            default: ScanGeneral(code, language, tokens); break;
-        }
-
-        return tokens;
+        return highlighting.Tokens;
     }
 
     private static HashSet<string> Words(params string[] words) => new(words, StringComparer.Ordinal);
 
 
 
+    /// <summary>
+    /// A highlighting of the code made a part at a time, for code so long that one pass over it would keep a page on
+    /// WebAssembly busy: each <see cref="Continue"/> scans on from where the one before it stopped, and the spans of them
+    /// all are the ones <see cref="Highlight(string?, BitCodeLanguage?)"/> finds in one pass.
+    /// </summary>
+    internal sealed class Highlighting
+    {
+        private readonly string _code;
+        private readonly BitCodeLanguage _language;
+        private ScanState _state = ScanState.Start;
+
+        internal Highlighting(string code, BitCodeLanguage language)
+        {
+            _code = code;
+            _language = language;
+            Tokens = new(Math.Max(8, code.Length / 6));
+        }
+
+        /// <summary>
+        /// The spans found so far, in order.
+        /// </summary>
+        internal List<BitCodeToken> Tokens { get; }
+
+        /// <summary>
+        /// How far the code has been scanned: every span starting before it has been found, and ends there at the latest.
+        /// </summary>
+        internal int Position => _state.Position;
+
+        internal bool Done => _state.Position >= _code.Length;
+
+        /// <summary>
+        /// Scans on to <paramref name="until"/>, or past it to the end of a span that runs over it.
+        /// </summary>
+        internal void Continue(int until)
+        {
+            switch (_language.Mode)
+            {
+                case BitCodeLanguageMode.Diff: ScanDiff(_code, Tokens, ref _state, until); break;
+                case BitCodeLanguageMode.Markup: ScanMarkup(_code, _language.Razor, Tokens, ref _state, until); break;
+                default: ScanGeneral(_code, _language, Tokens, ref _state, until); break;
+            }
+        }
+    }
+
+    // Where a scan stopped, and what its scanner carries from there into the next part of the code.
+    private struct ScanState
+    {
+        public static ScanState Start => new() { CommandPosition = true, Braces = new(-1, -1, -1) };
+
+        public int Position;
+
+        // ScanGeneral's.
+        public bool CommandPosition;
+        public int PrefixRunEnd;
+        public BraceSearch Braces;
+
+        // ScanDiff's.
+        public int OldLines;
+        public int NewLines;
+        public bool BinaryPatch;
+    }
+
     private static void ScanGeneral(string code, BitCodeLanguage language, List<BitCodeToken> tokens)
     {
-        var i = 0;
+        var state = ScanState.Start;
+        ScanGeneral(code, language, tokens, ref state, code.Length);
+    }
+
+    private static void ScanGeneral(string code, BitCodeLanguage language, List<BitCodeToken> tokens, ref ScanState state, int until)
+    {
+        var i = state.Position;
 
         // Whether the next word is the command of a line of a shell: its first word, or the first after a pipe, a
         // separator or an opening of a subshell.
-        var commandPosition = true;
+        var commandPosition = state.CommandPosition;
 
         // The end of the last run of string prefixes found to open no string, so a position inside it is not probed
         // again (a long run of @ read an operator at a time would otherwise be probed to its end from each of them).
-        var prefixRunEnd = 0;
+        var prefixRunEnd = state.PrefixRunEnd;
 
         // The line a braced variable (${name}) was last looked for on, and the first closing brace of it from there.
-        var braces = new BraceSearch(-1, -1, -1);
+        var braces = state.Braces;
 
-        while (i < code.Length)
+        while (i < code.Length && i < until)
         {
             var c = code[i];
 
@@ -296,6 +358,11 @@ internal static class BitCodeHighlighter
 
             i++;
         }
+
+        state.Position = i;
+        state.CommandPosition = commandPosition;
+        state.PrefixRunEnd = prefixRunEnd;
+        state.Braces = braces;
     }
 
     private static int Classify(string word, string code, int end, BitCodeLanguage language)
@@ -739,14 +806,18 @@ internal static class BitCodeHighlighter
 
 
 
-    private static void ScanMarkup(string code, bool razor, List<BitCodeToken> tokens)
+    private static void ScanMarkup(string code, bool razor, List<BitCodeToken> tokens, ref ScanState state, int until)
     {
-        var i = 0;
+        var i = state.Position;
 
-        while (i < code.Length)
+        while (i < code.Length && i < until)
         {
             var open = razor ? code.IndexOfAny(['<', '@', '&'], i) : code.IndexOfAny(['<', '&'], i);
-            if (open < 0) break;
+            if (open < 0)
+            {
+                i = code.Length;
+                break;
+            }
 
             if (code[open] == '&')
             {
@@ -783,6 +854,8 @@ internal static class BitCodeHighlighter
             ScanTag(code, open, tagEnd, tokens);
             i = tagEnd + 1;
         }
+
+        state.Position = i;
     }
 
     // The end of a character reference (&amp;, &#169;, &#x2014;) starting at an ampersand, or the ampersand itself for
@@ -1050,17 +1123,17 @@ internal static class BitCodeHighlighter
 
     // Inside a hunk each line is what its first character says - a removed "-- note" reads "--- note" and is still a
     // deletion - for as many lines as its header (@@ -1,3 +1,4 @@) counts; outside one, "---" and "+++" name the files.
-    private static void ScanDiff(string code, List<BitCodeToken> tokens)
+    private static void ScanDiff(string code, List<BitCodeToken> tokens, ref ScanState state, int until)
     {
-        var i = 0;
-        var oldLines = 0;
-        var newLines = 0;
+        var i = state.Position;
+        var oldLines = state.OldLines;
+        var newLines = state.NewLines;
 
         // Whether the lines are those of a binary patch (git diff --binary), from its "GIT binary patch" to the next
         // "diff ": its blocks, and their data in base 85, which never starts as a header or a line of a hunk does.
-        var binaryPatch = false;
+        var binaryPatch = state.BinaryPatch;
 
-        while (i < code.Length)
+        while (i < code.Length && i < until)
         {
             var end = LineEnd(code, i);
             var length = end - i;
@@ -1101,6 +1174,11 @@ internal static class BitCodeHighlighter
             var newline = code.IndexOf('\n', end);
             i = newline < 0 ? code.Length : newline + 1;
         }
+
+        state.Position = i;
+        state.OldLines = oldLines;
+        state.NewLines = newLines;
+        state.BinaryPatch = binaryPatch;
     }
 
     // The lines git writes between "diff --git" and the file headers (and "mode " of a combined diff): what became of

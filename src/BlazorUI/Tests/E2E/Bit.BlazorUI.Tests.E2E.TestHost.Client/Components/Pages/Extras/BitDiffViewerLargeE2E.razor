@@ -1,7 +1,8 @@
 ﻿@page "/e2e/diffviewer-large"
 
-@* BitDiffViewer with large texts (BL-55 stage 5): a 10,000-line C# file with 50 changes, and a comparison of 100,000 lines,
-   each loaded on demand by a button, so a test times what the viewer does with them from the click on. Both are over the
+@* BitDiffViewer with large texts (BL-55 stage 5): a 10,000-line C# file with 50 changes, as given and bound with its
+   changes' buttons, and a comparison of 100,000 lines,
+   each loaded on demand by a button, so a test times what the viewer does with them from the click on. All are over the
    100,000 characters an interactive viewer compares away from the render. *@
 
 <PageTitle>BitDiffViewer large texts E2E</PageTitle>
@@ -13,6 +14,11 @@
 <E2ESection Id="ten-thousand" Title="10,000 lines of C# with 50 changes">
     <button type="button" id="dfv-big-load" @onclick="LoadBig">Load 10,000 lines</button>
     <BitDiffViewer Id="dfv-big" Original="@_bigOriginal" Modified="@_bigModified" Language="csharp" />
+</E2ESection>
+
+<E2ESection Id="ten-thousand-actions" Title="10,000 lines of C# with 50 changes, bound, with their buttons">
+    <button type="button" id="dfv-bigact-load" @onclick="LoadBigActions">Load 10,000 lines</button>
+    <BitDiffViewer Id="dfv-bigact" @bind-Original="_bigActOriginal" @bind-Modified="_bigActModified" Language="csharp" Actions="BitDiffActions.All" />
 </E2ESection>
 
 <E2ESection Id="hundred-thousand" Title="100,000 lines">
@@ -35,11 +41,19 @@
     private string? _bigModified;
     private string? _hugeOriginal;
     private string? _hugeModified;
+    private string? _bigActOriginal;
+    private string? _bigActModified;
 
     private void LoadBig()
     {
         _bigOriginal = BigOriginal;
         _bigModified = BigModified;
+    }
+
+    private void LoadBigActions()
+    {
+        _bigActOriginal = BigOriginal;
+        _bigActModified = BigModified;
     }
 
     private void LoadHuge()
