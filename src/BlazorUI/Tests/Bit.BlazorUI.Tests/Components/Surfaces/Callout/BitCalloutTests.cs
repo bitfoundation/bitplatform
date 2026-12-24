@@ -1807,7 +1807,7 @@ public class BitCalloutTests : BunitTestContext
     }
 
     [TestMethod]
-    public void BitCalloutShouldPassNoCollisionPaddingByDefault()
+    public void BitCalloutShouldKeepAFewPixelsFromTheEdgesOfTheScreenByDefault()
     {
         var component = RenderComponent<BitCallout>(parameters =>
         {
@@ -1818,7 +1818,7 @@ public class BitCalloutTests : BunitTestContext
 
         var arguments = Steps["BitBlazorUI.Callouts.toggle"][^1].Arguments;
 
-        Assert.AreEqual(0, arguments[24]);
+        Assert.AreEqual(8, arguments[24]);
     }
 
     [TestMethod]

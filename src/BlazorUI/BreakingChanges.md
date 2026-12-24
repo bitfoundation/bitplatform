@@ -331,6 +331,19 @@ lose contrast: in the light theme, a Warning icon on a primary fill went from 2.
 1.9:1 to 1.25:1. That includes an Outline or a Text button, which is filled under the pointer. Leave `Color` unset there
 and let the icon follow the text around it, with `--bit-Icon-color: currentColor` on the icon or on any element around it.
 
+### Every callout keeps 8px from the edges of the screen ([#15994](https://github.com/bitfoundation/bitplatform/issues/15994))
+
+The popup of `BitCallout` and of every component that opens one (`BitPopConfirm`, `BitMenuButton`, `BitDropMenu`,
+`BitDropdown`, the pickers, ...) used to lie flat against the left edge of the screen, and 3px from the right one. It
+keeps 8px from each edge now: `BitCallout`'s `CollisionPadding` is **8 by default instead of 0**, and the other
+components keep the same distance. A popup whose trigger is closer to the edge than that no longer lines up with it to the
+pixel, and one with just enough room on a side can open on the other. One too big for the padding gives up as much of it
+as it takes to stay whole, and a responsive panel or sheet still runs to the edges.
+
+To bring the old placement of a `BitCallout` back, set `CollisionPadding="0"` on it, or on all of them (the one in a
+`BitPopConfirm` included) with a `BitCalloutParams { CollisionPadding = 0 }` in a `BitParams` around them. An explicit
+`CollisionPadding` is the same on both sides as well: the right one had 3px more than it asked for.
+
 ## 11.2.0
 
 ### `BitParams` cascades the params objects of the packages through its scope ([#15895](https://github.com/bitfoundation/bitplatform/issues/15895))

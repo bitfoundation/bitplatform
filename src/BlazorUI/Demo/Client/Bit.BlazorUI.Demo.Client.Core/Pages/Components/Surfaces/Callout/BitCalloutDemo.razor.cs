@@ -121,8 +121,8 @@ public partial class BitCalloutDemo
         {
             Name = "CollisionPadding",
             Type = "int",
-            DefaultValue = "0",
-            Description = "The distance in pixels the callout keeps from the edges of the screen when it is placed and when it is slid back onto it."
+            DefaultValue = "8",
+            Description = "The distance in pixels the callout keeps from the edges of the screen when it is placed and when it is slid back onto it. Zero lets it go right up to them."
         },
         new()
         {

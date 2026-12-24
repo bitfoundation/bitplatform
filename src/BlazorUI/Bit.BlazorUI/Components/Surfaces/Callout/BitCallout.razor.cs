@@ -187,13 +187,15 @@ public partial class BitCallout : BitComponentBase
     /// <summary>
     /// The distance in pixels the callout keeps from the edges of the screen when it is placed and when it
     /// is slid back onto it, so that a callout at the edge of the page is not pressed flat against it, and
-    /// one under a fixed header or over a fixed toolbar can be kept clear of it. It defaults to zero.
+    /// one under a fixed header or over a fixed toolbar can be kept clear of it. It defaults to 8, and zero
+    /// lets the callout go right up to the edges.
     /// </summary>
     /// <remarks>
     /// The padding is taken off the room every side is measured against, so it also decides which side has
-    /// enough room for the callout, not only where the callout comes to rest.
+    /// enough room for the callout, not only where the callout comes to rest. A callout that fits on the
+    /// screen but not along with the padding gives up as much of it as it takes to stay whole.
     /// </remarks>
-    [Parameter] public int CollisionPadding { get; set; }
+    [Parameter] public int CollisionPadding { get; set; } = CalloutsJsRuntimeExtensions.DefaultCollisionPadding;
 
     /// <summary>
     /// Alias for ChildContent.

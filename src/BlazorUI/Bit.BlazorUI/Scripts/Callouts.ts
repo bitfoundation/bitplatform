@@ -546,17 +546,19 @@
                     : (componentStart + alignmentOffset);
             };
 
+            // How far the callout is slid to stay on the screen horizontally: the padding on either side, or
+            // the 3px always left on the right where that is more. A callout the screen has the room for, but
+            // not along with the padding, gives up as much of it as it takes to stay whole (see givenUpPadding).
+            const givenUpX = Callouts.givenUpPadding(calloutWidth, visualWidth, padX);
+            const minLeft = visibleLeft - givenUpX;
+            const maxRight = visibleRight + givenUpX;
+            const maxLeft = Math.min(maxRight, rawRight - 3) - calloutWidth;
+            const keepAcross = (left: number) => Math.max(minLeft, left + calloutWidth > maxRight ? maxLeft : left);
+
             // Horizontal placement is computed in getBoundingClientRect space then converted to a
             // style.left value via the measured offset.
             let left = alignAcross(componentX, componentWidth, calloutWidth, true);
-            const right = left + calloutWidth;
-            const correctedLeft = visibleRight - calloutWidth - 3;
-            if (maxWindowWidth) {
-                left = (windowWidth >= maxWindowWidth && (right > visibleRight)) ? correctedLeft : left;
-            } else {
-                left = (right > visibleRight) ? correctedLeft : left;
-            }
-            left = (left < visibleLeft) ? visibleLeft : left;
+            left = (maxWindowWidth && windowWidth < maxWindowWidth) ? Math.max(minLeft, left) : keepAcross(left);
             callout.style.left = (left - fixedRect.left) + 'px';
 
             // Which side of the component the callout ended up on, so the entry animation can slide it
@@ -572,8 +574,8 @@
                 ? Callouts.placeOnPreferredSide(preferredSide, isRtl, callout, scrollContainer, cap,
                     fixedRect, offset, componentX, componentY, componentWidth, componentHeight,
                     calloutWidth, calloutHeight, distanceToTop, distanceToBottom, distanceToLeft, distanceToRight,
-                    visibleTop, visibleLeft, visibleBottom, visibleRight, scrollOffset, headerHeight, footerHeight,
-                    alignAcross, noFlip, underKeyboard)
+                    visibleTop, visibleBottom, scrollOffset, headerHeight, footerHeight,
+                    alignAcross, keepAcross, noFlip, underKeyboard)
                 : null;
 
             if (placedOnPreferredSide) {
@@ -619,10 +621,8 @@
                     // Neither horizontal side has enough space; fall back to the opposite side but
                     // re-clamp so the callout never lands at a negative/off-viewport left offset.
                     placement = isRtl ? 'right' : 'left';
-                    let sideLeft = isRtl ? (componentX + componentWidth + offset) : (componentX - calloutWidth - offset);
-                    if (sideLeft + calloutWidth > visibleRight) sideLeft = visibleRight - calloutWidth - 3;
-                    if (sideLeft < visibleLeft) sideLeft = visibleLeft;
-                    callout.style.left = (sideLeft - fixedRect.left) + 'px';
+                    const sideLeft = isRtl ? (componentX + componentWidth + offset) : (componentX - calloutWidth - offset);
+                    callout.style.left = (keepAcross(sideLeft) - fixedRect.left) + 'px';
                 }
 
                 // A callout placed beside the component is aligned with the top of it, the way a submenu
@@ -641,7 +641,7 @@
             }
 
             if (detached === false) {
-                Callouts.keepInBand(callout, scrollContainer, fixedRect, visibleTop, visibleBottom);
+                Callouts.keepInBand(callout, scrollContainer, fixedRect, visibleTop, visibleBottom, padY);
             }
 
             // Decided along with the band above, because the placement has to know whether the component
@@ -672,6 +672,15 @@
             return (calloutWidth + calloutLeft) > document.body.offsetWidth;
         }
 
+        // How much of the padding a callout gives up on each of the two sides it is kept away from: nothing while
+        // it fits between them, and otherwise what it takes to have the whole of it on the screen - a calendar as
+        // wide as a small phone, a clock dial as tall as one on its side - rather than pushed off the far edge by
+        // the room kept clear at the near one. One the screen has no room for at all gives up nothing, as it would
+        // not be whole either way.
+        export function givenUpPadding(calloutSize: number, screenSize: number, pad: number) {
+            return calloutSize > screenSize ? 0 : Math.max(0, pad - (screenSize - calloutSize) / 2);
+        }
+
         // The last word on where the callout ends up vertically: whatever the placement decided, the callout is
         // kept inside the visible band. The room the placement hands the scrollable content is worked out from
         // what it can measure ahead of time - the header, the footer and the scroll offset the component names -
@@ -691,10 +700,12 @@
             fixedRect: { top: number, left: number, bottom: number },
             visibleTop: number,
             visibleBottom: number,
+            // What the band is inset from the edges of the screen by.
+            padY: number,
         ) {
             // The same 2px the clamping everywhere else keeps from the edges of the band.
-            const minTop = visibleTop + 2;
-            const maxBottom = visibleBottom - 2;
+            let minTop = visibleTop + 2;
+            let maxBottom = visibleBottom - 2;
 
             // A callout placed below or beside the component is anchored by its top edge, one placed above it by
             // its bottom edge, which is the one the browser then grows it upwards from.
@@ -717,6 +728,10 @@
                 scrollContainer.style.maxHeight = Math.max(0, scrollContainer.offsetHeight - overflow) + 'px';
                 box = measure();
             }
+
+            const givenUp = Callouts.givenUpPadding(box.height, maxBottom - minTop + 2 * padY, padY);
+            minTop -= givenUp;
+            maxBottom += givenUp;
 
             if (box.top >= minTop && box.bottom <= maxBottom) return;
 
@@ -755,13 +770,13 @@
             distanceToLeft: number,
             distanceToRight: number,
             visibleTop: number,
-            visibleLeft: number,
             visibleBottom: number,
-            visibleRight: number,
             scrollOffset: number,
             headerHeight: number,
             footerHeight: number,
             alignAcross: (componentStart: number, componentSize: number, calloutSize: number, horizontal: boolean) => number,
+            // Slides a left edge back to where the callout stays on the screen.
+            keepAcross: (left: number) => number,
             noFlip: boolean,
             // The component is not in the visible band at all - it is under the on-screen keyboard - so
             // neither side of it has any room to be measured against: the callout is laid out against the
@@ -838,12 +853,10 @@
                 // The horizontal placement above aligned the callout with the component; a callout beside
                 // it is placed against the edge it sits next to instead, and aligned with the top of the
                 // component the way a submenu is, sliding along the screen only when it would hang off it.
-                let sideLeft = placement === 'left'
+                const sideLeft = placement === 'left'
                                 ? (componentX - calloutWidth - offset)
                                 : (componentX + componentWidth + offset);
-                if (sideLeft + calloutWidth > visibleRight) sideLeft = visibleRight - calloutWidth - 3;
-                if (sideLeft < visibleLeft) sideLeft = visibleLeft;
-                callout.style.left = (sideLeft - fixedRect.left) + 'px';
+                callout.style.left = (keepAcross(sideLeft) - fixedRect.left) + 'px';
 
                 const height = Math.min(calloutHeight, availableAcross);
                 let top = alignAcross(componentY, componentHeight, height, false);
