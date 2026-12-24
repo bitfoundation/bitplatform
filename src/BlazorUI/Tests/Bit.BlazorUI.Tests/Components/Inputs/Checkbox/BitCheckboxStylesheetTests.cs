@@ -44,15 +44,17 @@ public class BitCheckboxStylesheetTests
     {
         var stylesheet = ReadStylesheet();
 
-        // Only where the label is beside the box: one above or below it is centered across the box, and a custom face lays
-        // itself out. The conditions sit in a :where(), so a class handed to the container still wins.
-        var row = SourceFiles.GetScssBlock(stylesheet, "\n:where(.bit-chb:not(.bit-chb-ltp):not(.bit-chb-lbt):not(.bit-chb-cct)) > .bit-chb-lbl {");
+        // The row lines the box up with the text by their baselines and the label centers the row, so nothing is computed
+        // from a height the page can change. An older engine takes all of it, which it does not an lh or an @property.
+        var row = SourceFiles.GetScssBlock(stylesheet, "\n.bit-chb-fln {");
 
-        StringAssert.Contains(row, "align-items: flex-start;");
+        StringAssert.Contains(row, "align-items: baseline;");
+        StringAssert.Contains(row, "> .bit-chb-box::before {");
         StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n.bit-chb-lbl {"), "align-items: center;");
+        Assert.IsFalse(Regex.IsMatch(stylesheet, @"\d+lh\b|@property"), "The first line is measured with what an older engine drops.");
 
-        // The floor may be a unitless 0, which max() only takes once it is registered as a length.
-        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n@property --bit-chb-flr {"), "syntax: '<length>';");
+        // A label above or below the box is centered across it.
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n:where(.bit-chb-ltp, .bit-chb-lbt) > .bit-chb-lbl > .bit-chb-fln {"), "align-items: center;");
     }
 
     [TestMethod]

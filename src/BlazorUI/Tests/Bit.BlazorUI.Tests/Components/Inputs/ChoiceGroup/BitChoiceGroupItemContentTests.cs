@@ -197,7 +197,7 @@ public class BitChoiceGroupItemContentTests : BunitTestContext
     [DataRow("label template", false, false)]
     [DataRow("item template", false, false)]
     [DataRow("own template", false, false)]
-    public void BitChoiceGroupShouldMarkTheItemsMadeOfLinesOfText(string content, bool inline, bool marked)
+    public void BitChoiceGroupShouldGiveTheItemsMadeOfLinesOfTextARowOfTheirOwn(string content, bool inline, bool ownRow)
     {
         RenderFragment<BitChoiceGroupItem<string>> template = item => builder => builder.AddContent(0, item.Text);
 
@@ -218,6 +218,7 @@ public class BitChoiceGroupItemContentTests : BunitTestContext
             if (content is "item template") parameters.Add(p => p.ItemTemplate, template);
         });
 
-        Assert.AreEqual(marked, component.Find(".bit-chg-itl").ClassList.Contains("bit-chg-ifl"));
+        Assert.AreEqual(ownRow ? 1 : 0, component.FindAll(".bit-chg-itl > .bit-chg-ifl").Count);
+        if (ownRow) Assert.AreEqual(1, component.Find(".bit-chg-itl").ChildElementCount);
     }
 }

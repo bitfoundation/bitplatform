@@ -1125,7 +1125,7 @@ public class BitChoiceGroupE2ETests : E2ETestBase
     {
         await OpenAsync(Url);
 
-        var content = await BoxOfAsync(ItemLabel(id, index).Locator("> :last-child"));
+        var content = await BoxOfAsync(ItemLabel(id, index).Locator("> .bit-chg-ifl > :last-child"));
         var line = await FirstLineMiddleOfAsync(Text(id, index));
 
         Assert.AreEqual(line, await MiddleOfAsync(Radio(id, index)), 1, $"{id}: the circle is centered on the first line.");
@@ -1141,7 +1141,10 @@ public class BitChoiceGroupE2ETests : E2ETestBase
     [DataRow("cg-lines-inline", 24)]
     [DataRow("cg-lines-tall", 48)]
     [DataRow("cg-lines-tall-card", 80)]
-    [DataRow("cg-lines-tall-pad", 48)]
+    [DataRow("cg-lines-tall-pad", 64)]
+    [DataRow("cg-lines-shorthand", 80)]
+    [DataRow("cg-lines-label", 48)]
+    [DataRow("cg-lines-leading", 36)]
     [DataRow("cg-lines-zero", 0)]
     [DataRow("cg-lines-template", 40)]
     public async Task AnItemOfOneLine_IsCenteredWithTheCircleInTheRow(string id, double height)
@@ -1153,6 +1156,14 @@ public class BitChoiceGroupE2ETests : E2ETestBase
         if (height > 0) Assert.AreEqual(height, (await BoxOfAsync(ItemLabel(id, 1))).Height, 0.6, $"{id}: the height of the row.");
         Assert.AreEqual(middle, await MiddleOfAsync(Radio(id, 1)), 0.6, $"{id}: the circle is centered in the row.");
         Assert.AreEqual(middle, await MiddleOfAsync(Text(id, 1)), 0.6, $"{id}: the text is centered in the row.");
+    }
+
+    [TestMethod]
+    public async Task AnItemOfOneLineWithNoCircle_IsCenteredInItsCard()
+    {
+        await OpenAsync(Url);
+
+        Assert.AreEqual(await MiddleOfAsync(ItemLabel("cg-lines-nocircle", 1)), await MiddleOfAsync(Text("cg-lines-nocircle", 1)), 0.6);
     }
 
     [TestMethod]

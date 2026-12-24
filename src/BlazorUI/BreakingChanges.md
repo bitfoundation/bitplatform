@@ -302,14 +302,19 @@ overlap.
 
 No name changes, and most apps have nothing to do. What an app's own CSS or tests may notice:
 
-- **`BitCheckbox`**: beside a label that wraps, the box stands on its first line instead of in the middle of the lines. A
-  label of one line, a label above or below the box and a custom face (`ChildContent`) stay where they were. For the
-  centered box of before, set `Styles="@(new() { Container = "align-items: center", Box = "margin: 0", Label = "margin: 0" })"`.
+- **`BitCheckbox`**: beside a `Label` that wraps, the box stands on its first line instead of in the middle of the lines. A
+  label of one line, a label above or below the box, a `LabelTemplate` and a custom face (`ChildContent`) stay where they
+  were. The box and the text of a `Label` are now in a `.bit-chb-fln` element inside `.bit-chb-lbl`, which a selector with
+  a child combinator (`.bit-chb-lbl > .bit-chb-box`) has to name. For the centered box of before, set
+  `Styles="@(new() { Box = "align-self: center" })"`.
 - **`BitChoiceGroup`**: beside a text that wraps, or one with a description under it, the circle stands on the first line
   instead of in the middle of the lines. An item of one line, one with an image or a template, and a label above or below
-  the circle stay where they were. `--bit-ChoiceGroup-item-min-height` now counts the `--bit-ChoiceGroup-item-padding`
-  of an item in every variant, whether or not the page resets `box-sizing`. For the centered circle of before, set
-  `align-items: center` on `.bit-chg-ifl` and `margin: 0` on `.bit-chg-ifl > *` in the app's CSS.
+  the circle stay where they were. The parts of an item with neither an image nor a template are now in a `.bit-chg-ifl`
+  element inside `.bit-chg-itl`, which a selector with a child combinator (`.bit-chg-itl > .bit-chg-rad`) has to name. For
+  the centered circle of before, set `Styles="@(new() { ItemRadioButton = "align-self: center" })"`.
+- **Text set in another size** through `Styles.Label` of a `BitCheckbox` or `Styles.ItemText` of a `BitChoiceGroup` shares its
+  baseline with the size the box or the circle is lined up for, which leaves the two a few pixels off center. Set the size
+  through `--bit-Checkbox-font-size` / `--bit-ChoiceGroup-font-size` (or `Size`), which both follow.
 - **`BitEmptyState`** (and `BitAiEmptyState`) is `width: 100%`, so it fills a `BitStack` or any flex container that does not
   stretch its items. One with a side margin of its own, or one beside other content in a row, may need
   `Style="width: auto"`.

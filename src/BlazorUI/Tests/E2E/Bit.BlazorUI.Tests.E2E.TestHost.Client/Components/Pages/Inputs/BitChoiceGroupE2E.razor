@@ -59,6 +59,10 @@
         <BitChoiceGroup TItem="BitChoiceGroupItem<string>" TValue="string" Id="cg-lines-tall-card" Style="--bit-ChoiceGroup-item-min-height: 80px;" Items="_lineItems" Variant="BitVariant.Fill" FullWidth />
         <BitChoiceGroup TItem="BitChoiceGroupItem<string>" TValue="string" Id="cg-lines-tall-pad" Style="--bit-ChoiceGroup-item-min-height: 48px; --bit-ChoiceGroup-item-padding: 8px;" Items="_lineItems" />
         <BitChoiceGroup TItem="BitChoiceGroupItem<string>" TValue="string" Id="cg-lines-zero" Style="--bit-ChoiceGroup-item-min-height: 0;" Items="_lineItems" />
+        <BitChoiceGroup TItem="BitChoiceGroupItem<string>" TValue="string" Id="cg-lines-shorthand" Style="--bit-ChoiceGroup-item-min-height: 80px; --bit-ChoiceGroup-item-padding: 8px 16px;" Items="_lineItems" Variant="BitVariant.Outline" FullWidth />
+        <BitChoiceGroup TItem="BitChoiceGroupItem<string>" TValue="string" Id="cg-lines-label" Styles="@(new() { ItemLabel = "min-height: 48px;" })" Items="_lineItems" />
+        <BitChoiceGroup TItem="BitChoiceGroupItem<string>" TValue="string" Id="cg-lines-leading" Styles="@(new() { ItemText = "line-height: 36px;" })" Items="_lineItems" />
+        <BitChoiceGroup TItem="BitChoiceGroupItem<string>" TValue="string" Id="cg-lines-nocircle" Items="_lineItems" NoCircle Size="BitSize.Large" Variant="BitVariant.Outline" />
         <BitChoiceGroup TItem="BitChoiceGroupItem<string>" TValue="string" Id="cg-lines-template" Items="_lineItems">
             <ItemPrefixTemplate><span style="display: block; width: 32px; height: 40px;"></span></ItemPrefixTemplate>
         </BitChoiceGroup>

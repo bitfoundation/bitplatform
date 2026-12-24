@@ -307,17 +307,16 @@ public class BitCheckboxE2ETests : E2ETestBase
     }
 
     [TestMethod]
-    [DataRow("cb-lines-Small", "txt")]
-    [DataRow("cb-lines-Medium", "txt")]
-    [DataRow("cb-lines-Large", "txt")]
-    [DataRow("cb-lines-start", "txt")]
-    [DataRow("cb-lines-template", "tpl")]
-    public async Task AWrappedLabel_KeepsTheBoxOnItsFirstLine(string id, string part)
+    [DataRow("cb-lines-Small")]
+    [DataRow("cb-lines-Medium")]
+    [DataRow("cb-lines-Large")]
+    [DataRow("cb-lines-start")]
+    public async Task AWrappedLabel_KeepsTheBoxOnItsFirstLine(string id)
     {
         await OpenAsync(Url);
 
         var box = await BoxOfAsync(Box(id));
-        var text = await BoxOfAsync(Page.Locator($"#{id} .bit-chb-{part}"));
+        var text = await BoxOfAsync(Text(id));
 
         Assert.IsTrue(text.Height >= 39, $"{id}: the label wraps ({text.Height}px).");
         Assert.AreEqual(text.Y + 10, box.Y + box.Height / 2, 0.6, $"{id}: the box is centered on the first line of 20px.");
@@ -329,6 +328,8 @@ public class BitCheckboxE2ETests : E2ETestBase
     [DataRow("cb-line-Large", 26)]
     [DataRow("cb-line-tall", 48)]
     [DataRow("cb-line-zero", 20)]
+    [DataRow("cb-line-container", 48)]
+    [DataRow("cb-line-leading", 36)]
     public async Task ALabelOfOneLine_IsCenteredWithTheBoxInTheRow(string id, double height)
     {
         await OpenAsync(Url);
@@ -341,6 +342,34 @@ public class BitCheckboxE2ETests : E2ETestBase
         Assert.AreEqual(height, row.Height, 0.6, $"{id}: the height of the row.");
         Assert.AreEqual(middle, box.Y + box.Height / 2, 0.6, $"{id}: the box is centered in the row.");
         Assert.AreEqual(middle, text.Y + text.Height / 2, 0.6, $"{id}: the label is centered in the row.");
+    }
+
+    // The height of a template is the page's own, so the box stays in the middle of it.
+    [TestMethod]
+    [DataRow("cb-lines-template", 39)]
+    [DataRow("cb-line-template", 34)]
+    public async Task ATemplatedLabel_KeepsTheBoxInTheMiddleOfIt(string id, double height)
+    {
+        await OpenAsync(Url);
+
+        var box = await BoxOfAsync(Box(id));
+        var template = await BoxOfAsync(Page.Locator($"#{id} .bit-chb-tpl"));
+
+        Assert.IsTrue(template.Height >= height, $"{id}: the height of the template ({template.Height}px).");
+        Assert.AreEqual(template.Y + template.Height / 2, box.Y + box.Height / 2, 0.6, $"{id}: the box is centered on the template.");
+    }
+
+    [TestMethod]
+    public async Task ACheckboxWithNoLabel_ShrinksToItsBox()
+    {
+        await OpenAsync(Url);
+
+        var row = await BoxOfAsync(Label("cb-line-bare"));
+        var box = await BoxOfAsync(Box("cb-line-bare"));
+
+        Assert.AreEqual(14, box.Height, 0.1, "The small box.");
+        Assert.AreEqual(box.Height, row.Height, 0.1, "The row is no taller than the box.");
+        Assert.AreEqual(row.Y, box.Y, 0.1, "The box stands at the top of the row.");
     }
 
     [TestMethod]

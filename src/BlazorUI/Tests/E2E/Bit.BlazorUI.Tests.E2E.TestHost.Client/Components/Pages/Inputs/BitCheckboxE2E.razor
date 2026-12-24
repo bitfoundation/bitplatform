@@ -59,6 +59,12 @@
         <BitCheckbox Id="cb-lines-bottom" LabelPlacement="BitPlacement.Bottom" Label="A label long enough to need two lines on a phone" />
         <BitCheckbox Id="cb-line-tall" Style="--bit-Checkbox-min-height: 48px;" Label="One line" />
         <BitCheckbox Id="cb-line-zero" Style="--bit-Checkbox-min-height: 0;" Size="BitSize.Small" Label="One line" />
+        <BitCheckbox Id="cb-line-container" Styles="@(new() { Container = "min-height: 48px;" })" Label="One line" />
+        <BitCheckbox Id="cb-line-leading" Styles="@(new() { Label = "line-height: 36px;" })" Label="One line" />
+        <BitCheckbox Id="cb-line-bare" Style="--bit-Checkbox-min-height: 0;" Size="BitSize.Small" AriaLabel="No label" />
+        <BitCheckbox Id="cb-line-template">
+            <LabelTemplate><span style="display: block; height: 34px;">A tag</span></LabelTemplate>
+        </BitCheckbox>
     </div>
 </E2ESection>
 
