@@ -3352,6 +3352,18 @@ public partial class BitDropdown<[DynamicallyAccessedMembers(DynamicallyAccessed
     // Whether the label element carrying _labelId is rendered, so nothing references a missing element.
     private bool HasLabel => LabelTemplate is not null || Label.HasValue();
 
+    // The text of the field reads in its own direction, so one longer than the field loses its end rather than its
+    // beginning in a page of the other direction. Only the text the component writes itself: the chips and the
+    // templates are a layout, and the ComboBox input sits beside its text, which all follow the field instead.
+    // A field with Dir=Auto and no label takes its direction from this very text, which an element with a dir of its
+    // own is left out of.
+    private string? TextDir =>
+        Chips || Combo ||
+        (_selectedItems.Count > 0 ? TextTemplate : PlaceholderTemplate) is not null ||
+        (Dir is BitDir.Auto && HasLabel is false)
+            ? null
+            : "auto";
+
     // The same, for the description element carrying _descriptionId.
     private bool HasDescription => DescriptionTemplate is not null || Description.HasValue();
 

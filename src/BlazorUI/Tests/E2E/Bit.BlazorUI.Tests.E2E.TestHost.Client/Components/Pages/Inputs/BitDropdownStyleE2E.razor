@@ -159,9 +159,41 @@
     </div>
 </E2ESection>
 
+<E2ESection Id="text-direction" Title="The direction of the text">
+    @foreach (var dir in new[] { BitDir.Ltr, BitDir.Rtl })
+    {
+        foreach (var text in _directionTexts)
+        {
+            <BitDropdown Id="@($"dd-dir-{dir}-{text.Key}")"
+                         TItem="BitDropdownItem<string>" TValue="string"
+                         Dir="dir"
+                         Style="width: 8rem"
+                         Items="@(_directionItems[text.Key])"
+                         DefaultValue="@text.Key" />
+        }
+        <BitDropdown Id="@($"dd-dir-{dir}-fit")"
+                     TItem="BitDropdownItem<string>" TValue="string"
+                     Dir="dir"
+                     FitWidth
+                     Items="@(_directionItems["en"])"
+                     DefaultValue="@("en")" />
+    }
+</E2ESection>
+
 <E2EStatus />
 
 @code {
+    private static readonly Dictionary<string, string> _directionTexts = new()
+    {
+        ["en"] = "EQS 450+",
+        ["en-long"] = "App certificate of the server",
+        ["fa"] = "فارسی",
+        ["fa-long"] = "گواهی برنامه کاربردی سرور",
+    };
+
+    private readonly Dictionary<string, List<BitDropdownItem<string>>> _directionItems =
+        _directionTexts.ToDictionary(t => t.Key, t => new List<BitDropdownItem<string>> { new() { Text = t.Value, Value = t.Key } });
+
     private readonly Dictionary<string, List<BitDropdownItem<string>>> _lists = [];
 
     private List<BitDropdownItem<string>> L(string key)

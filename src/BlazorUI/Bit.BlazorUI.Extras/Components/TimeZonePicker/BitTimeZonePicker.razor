@@ -81,17 +81,17 @@
                 {
                     <span style="@Styles?.Offset" class="bit-tzp-ofs @Classes?.Offset">@GetOffsetText(selected)</span><span class="bit-tzp-sep">, </span>
                 }
-                <span class="bit-tzp-txt">@selected.Name</span>
+                <span dir="@TextDir" class="bit-tzp-txt">@selected.Name</span>
             }
             else if (rawText.HasValue())
             {
                 @* A value the list does not offer is still the value of the field, so it is shown as it was given rather
                    than taken for an empty field. *@
-                <span class="bit-tzp-txt">@rawText</span>
+                <span dir="@TextDir" class="bit-tzp-txt">@rawText</span>
             }
             else
             {
-                <span class="bit-tzp-pls">@Placeholder</span>
+                <span dir="@TextDir" class="bit-tzp-pls">@Placeholder</span>
             }
         </span>
         <span aria-hidden="true" style="@Styles?.Caret" class="bit-tzp-car @Classes?.Caret"></span>
@@ -283,9 +283,9 @@
                 {
                     <span style="@Styles?.Offset" class="bit-tzp-ofs @Classes?.Offset">@GetOffsetText(zone)</span><span class="bit-tzp-sep">, </span>
                 }
-                <span style="@Styles?.ItemName" class="bit-tzp-inm @Classes?.ItemName">@zone.Name</span>@if (NoCountry is false && zone.CountryName.HasValue())
+                <span dir="auto" style="@Styles?.ItemName" class="bit-tzp-inm @Classes?.ItemName">@zone.Name</span>@if (NoCountry is false && zone.CountryName.HasValue())
                 {
-                    <span class="bit-tzp-sep">, </span><span style="@Styles?.ItemCountry" class="bit-tzp-icn @Classes?.ItemCountry">@zone.CountryName</span>
+                    <span class="bit-tzp-sep">, </span><span dir="auto" style="@Styles?.ItemCountry" class="bit-tzp-icn @Classes?.ItemCountry">@zone.CountryName</span>
                 }
             }
         </button>

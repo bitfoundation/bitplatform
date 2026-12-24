@@ -823,6 +823,26 @@ public class BitTimeZonePickerTests : BunitTestContext
     }
 
     [TestMethod]
+    public void BitTimeZonePickerShouldReadItsTextsInTheirOwnDirection()
+    {
+        var component = RenderPicker<string>(parameters => parameters.Add(p => p.DefaultValue, "Asia/Tokyo").Add(p => p.Dir, BitDir.Rtl));
+        Assert.AreEqual("auto", component.Find(".bit-tzp-txt").GetAttribute("dir"));
+
+        var unknown = RenderPicker<string>(parameters => parameters.Add(p => p.DefaultValue, "Mars/Olympus_Mons"));
+        Assert.AreEqual("auto", unknown.Find(".bit-tzp-txt").GetAttribute("dir"));
+
+        var empty = RenderPicker<string>(parameters => parameters.Add(p => p.Placeholder, "Pick"));
+        Assert.AreEqual("auto", empty.Find(".bit-tzp-pls").GetAttribute("dir"));
+
+        // An Auto direction with no label to read is taken from the text itself.
+        var auto = RenderPicker<string>(parameters => parameters.Add(p => p.DefaultValue, "Asia/Tokyo").Add(p => p.Dir, BitDir.Auto));
+        Assert.IsNull(auto.Find(".bit-tzp-txt").GetAttribute("dir"));
+
+        var labelled = RenderPicker<string>(parameters => parameters.Add(p => p.DefaultValue, "Asia/Tokyo").Add(p => p.Dir, BitDir.Auto).Add(p => p.Label, "Zone"));
+        Assert.AreEqual("auto", labelled.Find(".bit-tzp-txt").GetAttribute("dir"));
+    }
+
+    [TestMethod]
     public void BitTimeZonePickerShouldMarkAnExplicitRtlCallout()
     {
         var component = RenderPicker<string>(parameters => parameters.Add(p => p.Dir, BitDir.Rtl));

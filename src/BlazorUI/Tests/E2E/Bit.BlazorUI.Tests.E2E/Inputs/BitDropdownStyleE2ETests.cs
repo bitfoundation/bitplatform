@@ -306,4 +306,63 @@ public class BitDropdownStyleE2ETests : BitDropdownE2ETestBase
         var itemText = await BoxAsync(Option(callout, "Banana").Locator(".bit-drp-itx"));
         Assert.IsTrue(box.X > itemText.X, "The check box sits on the right of the text.");
     }
+
+    [TestMethod]
+    [DataRow("Ltr", "en", "ltr")]
+    [DataRow("Ltr", "en-long", "ltr")]
+    [DataRow("Ltr", "fa", "rtl")]
+    [DataRow("Ltr", "fa-long", "rtl")]
+    [DataRow("Rtl", "en", "ltr")]
+    [DataRow("Rtl", "en-long", "ltr")]
+    [DataRow("Rtl", "fa", "rtl")]
+    [DataRow("Rtl", "fa-long", "rtl")]
+    public async Task Text_ReadsInItsOwnDirection_AndLinesUpWithTheStartOfTheField(string dir, string text, string direction)
+    {
+        await OpenAsync(Url);
+
+        var container = TextContainer($"dd-dir-{dir}-{text}");
+        await Expect(container).ToHaveCSSAsync("direction", direction);
+
+        // How far the text sits inside the content box of its container at each side, negative where it is cut.
+        var insets = await InsetsAsync(container, "8px");
+
+        if (text.EndsWith("-long"))
+        {
+            var (start, end) = direction == "ltr" ? (insets[0], insets[1]) : (insets[1], insets[0]);
+            Assert.AreEqual(0, start, 1, "The beginning of the text shows.");
+            Assert.IsTrue(end < -1, "The end of the text is what is cut.");
+        }
+        else
+        {
+            Assert.AreEqual(0, dir == "Ltr" ? insets[0] : insets[1], 1, "The text lines up with the start of the field.");
+            Assert.IsTrue((dir == "Ltr" ? insets[1] : insets[0]) > 1, "The text fits.");
+        }
+    }
+
+    [TestMethod]
+    [DataRow("Ltr")]
+    [DataRow("Rtl")]
+    public async Task FitWidth_LeavesARoomAtBothEndsOfTheText_AndTheCaretAsCloseAsBefore(string dir)
+    {
+        await OpenAsync(Url);
+
+        var id = $"dd-dir-{dir}-fit";
+        var insets = await InsetsAsync(TextContainer(id), "0px");
+
+        Assert.AreEqual(8, insets[0], 1, "The left end of the text is clear of the edge that clips it.");
+        Assert.AreEqual(8, insets[1], 1, "The right end of the text is clear of the edge that clips it.");
+
+        await Expect(Page.Locator($"#{id} .bit-drp-wrp > .bit-drp-icn")).ToHaveCSSAsync(dir == "Ltr" ? "padding-left" : "padding-right", "0px");
+    }
+
+    /// <summary>
+    /// The room between the text of an element and its box, less the given padding, at its left and at its right.
+    /// </summary>
+    private static Task<double[]> InsetsAsync(ILocator locator, string padding) =>
+        locator.EvaluateAsync<double[]>(@"(el, padding) => {
+            const range = document.createRange();
+            range.selectNodeContents(el.querySelector('.bit-drp-tdp'));
+            const text = range.getBoundingClientRect(), box = el.getBoundingClientRect(), room = parseFloat(padding);
+            return [text.left - box.left - room, box.right - text.right - room];
+        }", padding);
 }

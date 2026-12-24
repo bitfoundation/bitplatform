@@ -662,6 +662,29 @@ public class BitTimeZonePickerE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task Rtl_ALeftToRightTextLongerThanTheField_KeepsItsBeginning()
+    {
+        await OpenAsync(Route);
+
+        var text = Field("tzp-rtl-long").Locator(".bit-tzp-txt");
+        await Expect(text).ToHaveCSSAsync("direction", "ltr");
+
+        var offsets = await text.EvaluateAsync<double[]>(@"el => {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            const text = range.getBoundingClientRect(), box = el.getBoundingClientRect();
+            return [text.left - box.left, text.right - box.right];
+        }");
+        Assert.AreEqual(0, offsets[0], 1, "The beginning of the text shows.");
+        Assert.IsTrue(offsets[1] > 1, "The end of the text is what is cut.");
+
+        var callout = await OpenCalloutAsync("tzp-rtl-long");
+        var option = callout.Locator("[role=option]").First;
+        await Expect(option.Locator(".bit-tzp-inm")).ToHaveCSSAsync("direction", "ltr");
+        await Expect(option.Locator(".bit-tzp-icn")).ToHaveCSSAsync("direction", "ltr");
+    }
+
+    [TestMethod]
     public async Task Responsive_OnASmallScreen_OpensASidePanel()
     {
         await Page.SetViewportSizeAsync(375, 700);

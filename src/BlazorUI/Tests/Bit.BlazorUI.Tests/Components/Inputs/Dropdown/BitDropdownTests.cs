@@ -6439,4 +6439,44 @@ public class BitDropdownTests : BunitTestContext
 
         Assert.AreEqual("page-listbox", root.GetAttribute("aria-owns"));
     }
+
+    [TestMethod]
+    public void BitDropdownShouldReadItsTextInItsOwnDirection()
+    {
+        Assert.AreEqual("auto", RenderTextDir(p => p.Add(x => x.DefaultValue, "f-app")));
+        Assert.AreEqual("auto", RenderTextDir(p => p.Add(x => x.Placeholder, "Pick")));
+        Assert.AreEqual("auto", RenderTextDir(p => p.Add(x => x.Dir, BitDir.Rtl).Add(x => x.DefaultValue, "f-app")));
+        Assert.AreEqual("auto", RenderTextDir(p => p.Add(x => x.MultiSelect, true).Add(x => x.DefaultValues, ["f-app", "f-ban"])));
+    }
+
+    [TestMethod]
+    public void BitDropdownShouldKeepTheDirectionOfTheFieldForWhatIsNotItsOwnText()
+    {
+        Assert.IsNull(RenderTextDir(p => p.Add(x => x.Combo, true).Add(x => x.DefaultValue, "f-app")));
+        Assert.IsNull(RenderTextDir(p => p.Add(x => x.MultiSelect, true).Add(x => x.Chips, true).Add(x => x.DefaultValues, ["f-app"])));
+        Assert.IsNull(RenderTextDir(p => p.Add(x => x.DefaultValue, "f-app").Add(x => x.TextTemplate, _ => "<b>text</b>")));
+        Assert.IsNull(RenderTextDir(p => p.Add(x => x.PlaceholderTemplate, _ => "<b>placeholder</b>")));
+
+        // Each template counts only while it is the one showing.
+        Assert.AreEqual("auto", RenderTextDir(p => p.Add(x => x.Placeholder, "Pick").Add(x => x.TextTemplate, _ => "<b>text</b>")));
+        Assert.AreEqual("auto", RenderTextDir(p => p.Add(x => x.DefaultValue, "f-app").Add(x => x.PlaceholderTemplate, _ => "<b>placeholder</b>")));
+    }
+
+    [TestMethod]
+    public void BitDropdownShouldLeaveItsTextToAnAutoDirThatHasNothingElseToRead()
+    {
+        Assert.IsNull(RenderTextDir(p => p.Add(x => x.Dir, BitDir.Auto).Add(x => x.DefaultValue, "f-app")));
+        Assert.AreEqual("auto", RenderTextDir(p => p.Add(x => x.Dir, BitDir.Auto).Add(x => x.Label, "Fruit").Add(x => x.DefaultValue, "f-app")));
+    }
+
+    private string? RenderTextDir(Action<ComponentParameterCollectionBuilder<BitDropdown<BitDropdownItem<string>, string>>> configure)
+    {
+        var component = RenderComponent<BitDropdown<BitDropdownItem<string>, string>>(parameters =>
+        {
+            parameters.Add(p => p.Items, GetShortDropdownItems());
+            configure(parameters);
+        });
+
+        return component.Find(".bit-drp-tcn").GetAttribute("dir");
+    }
 }

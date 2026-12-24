@@ -482,7 +482,10 @@ $drp-private-properties: sz-fs, sz-h, sz-lbl-lh, sz-itm-h, sz-itm-fs, sz-ico, sz
     font-size: var(--bit-drp-fs);
     line-height: normal;
     border-radius: var(--bit-drp-radius);
-    padding-inline-start: spacing(1);
+    // At both ends: the overflow and the round corners clip at the padding box, which without a room at the end cut
+    // the last letter of a text exactly as wide as the container (FitWidth). The same at each, since the direction of
+    // the text (dir="auto") is not always the one of the field.
+    padding-inline: spacing(1);
 
     // Centered as a line box of its own rather than as a line box stretched over the control: where
     // the line box is stretched, the glyphs sit on the half-leading the font's ascent and descent
@@ -495,6 +498,13 @@ $drp-private-properties: sz-fs, sz-h, sz-lbl-lh, sz-itm-h, sz-itm-fs, sz-ico, sz
         text-box: trim-both cap alphabetic;
         padding-block: 0.35em;
     }
+}
+
+// A text reading in its own direction still lines up with the start of the field. Chromium knows the prefixed value
+// only and Firefox the standard one only.
+.bit-drp-tcn:where([dir="auto"]) {
+    text-align: -webkit-match-parent;
+    text-align: match-parent;
 }
 
 .bit-drp-sch {
@@ -601,6 +611,12 @@ $drp-private-properties: sz-fs, sz-h, sz-lbl-lh, sz-itm-h, sz-itm-fs, sz-ico, sz
         --bit-drp-icn-clr: initial;
         color: var(--bit-drp-icn-clr, var(--bit-Dropdown-icon-color, #{$clr-fg-sec}));
     }
+}
+
+// The room at the end of the text is the gap the caret keeps from it, so the text has the same width to show in and a
+// FitWidth dropdown is no wider. The chips keep a room of their own.
+:where(.bit-drp:not(.bit-drp-sch) > .bit-drp-wrp > .bit-drp-tcn) + .bit-drp-icn:where(:not(.bit-drp-clr)) {
+    padding-inline-start: 0;
 }
 
 .bit-drp-iwr {
