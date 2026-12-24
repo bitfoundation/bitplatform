@@ -23,7 +23,7 @@ internal static class BitBlockEditorJsRuntimeExtensions
     // strings, so nothing crosses the interop that trimming could take the members off.
     public static ValueTask<string[]?> BitBlockEditorCaret(this IJSRuntime jsRuntime, ElementReference document)
     {
-        return jsRuntime.Invoke<string[]?>("BitBlazorUI.BlockEditor.caret", document);
+        return jsRuntime.InvokeSync<string[]?>("BitBlazorUI.BlockEditor.caret", document);
     }
 
     // Runs a formatting command on the selection of a text host: the one there now, or the last one put back first.
@@ -40,6 +40,6 @@ internal static class BitBlockEditorJsRuntimeExtensions
 
     public static ValueTask BitBlockEditorDispose(this IJSRuntime jsRuntime, ElementReference document)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.BlockEditor.dispose", document);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.BlockEditor.dispose", document);
     }
 }

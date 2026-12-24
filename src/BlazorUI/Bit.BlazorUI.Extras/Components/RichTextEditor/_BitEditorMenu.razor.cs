@@ -82,7 +82,7 @@ public partial class _BitEditorMenu<TItem> : ComponentBase
         try
         {
             await _inputRef.FocusSafelyAsync();
-            await _js.InvokeVoid("BitBlazorUI.EditorMenu.bindKeys", _inputRef);
+            await _js.InvokeVoidSync("BitBlazorUI.EditorMenu.bindKeys", _inputRef);
         }
         catch (JSDisconnectedException) { } // the circuit is gone: there is nothing to focus
         catch (JSException) { } // interop is unavailable: the menu still works by pointer

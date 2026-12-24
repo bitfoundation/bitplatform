@@ -188,12 +188,12 @@ internal static class BitMapJsRuntimeExtensions
 
     public static ValueTask<bool> BitMapChromeHasWebGl(this IJSRuntime jsRuntime, int requiredVersion)
     {
-        return jsRuntime.Invoke<bool>("BitBlazorUI.BitMapChrome.hasWebGl", requiredVersion);
+        return jsRuntime.InvokeSync<bool>("BitBlazorUI.BitMapChrome.hasWebGl", requiredVersion);
     }
 
     public static ValueTask<bool> BitMapChromePrefersReducedMotion(this IJSRuntime jsRuntime)
     {
-        return jsRuntime.Invoke<bool>("BitBlazorUI.BitMapChrome.prefersReducedMotion");
+        return jsRuntime.InvokeSync<bool>("BitBlazorUI.BitMapChrome.prefersReducedMotion");
     }
 
     public static ValueTask BitMapChromeWaitForVisible(this IJSRuntime jsRuntime, string canvasId, ElementReference element, string rootMargin)
@@ -212,27 +212,28 @@ internal static class BitMapJsRuntimeExtensions
                                                           object options)
         where TProvider : class, IBitMapProvider, new()
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.BitMapChrome.attach", id, canvasId, element, dotnetObj, options);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.BitMapChrome.attach", id, canvasId, element, dotnetObj, options);
     }
 
     public static ValueTask BitMapChromeDetach(this IJSRuntime jsRuntime, string id)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.BitMapChrome.detach", id);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.BitMapChrome.detach", id);
     }
 
     public static ValueTask BitMapChromeCancelWaitForVisible(this IJSRuntime jsRuntime, string canvasId)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.BitMapChrome.cancelWaitForVisible", canvasId);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.BitMapChrome.cancelWaitForVisible", canvasId);
     }
 
     public static ValueTask BitMapChromeTrackAnchor(this IJSRuntime jsRuntime, string id, string elementId, double lat, double lng, bool autoPan = false, bool animate = false)
     {
+        // Asynchronous, though the script is not: the popup focused next exists only once the render asked for before it is done.
         return jsRuntime.InvokeVoid("BitBlazorUI.BitMapChrome.trackAnchor", id, elementId, lat, lng, autoPan, animate);
     }
 
     public static ValueTask BitMapChromeUntrackAnchor(this IJSRuntime jsRuntime, string id)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.BitMapChrome.untrackAnchor", id);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.BitMapChrome.untrackAnchor", id);
     }
 
     public static ValueTask<bool> BitMapChromeRequestFullscreen(this IJSRuntime jsRuntime, string id)
@@ -247,32 +248,32 @@ internal static class BitMapJsRuntimeExtensions
 
     public static ValueTask BitMapClusterConfigure(this IJSRuntime jsRuntime, string id, string jsObjectName, object options)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.BitMapCluster.configure", id, jsObjectName, options);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.BitMapCluster.configure", id, jsObjectName, options);
     }
 
     public static ValueTask BitMapClusterDisable(this IJSRuntime jsRuntime, string id)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.BitMapCluster.disable", id);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.BitMapCluster.disable", id);
     }
 
     public static ValueTask BitMapClusterDiscard(this IJSRuntime jsRuntime, string id)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.BitMapCluster.discard", id);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.BitMapCluster.discard", id);
     }
 
     public static ValueTask BitMapClusterSetMarkers(this IJSRuntime jsRuntime, string id, string[] markerIds, object[] markers)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.BitMapCluster.setMarkers", id, markerIds, markers);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.BitMapCluster.setMarkers", id, markerIds, markers);
     }
 
     public static ValueTask BitMapClusterRender(this IJSRuntime jsRuntime, string id)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.BitMapCluster.render", id);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.BitMapCluster.render", id);
     }
 
     public static ValueTask<int> BitMapClusterExpand(this IJSRuntime jsRuntime, string id, string clusterId, int paddingPixels, bool zoom, bool animate)
     {
-        return jsRuntime.Invoke<int>("BitBlazorUI.BitMapCluster.expand", id, clusterId, paddingPixels, zoom, animate);
+        return jsRuntime.InvokeSync<int>("BitBlazorUI.BitMapCluster.expand", id, clusterId, paddingPixels, zoom, animate);
     }
 
     public static ValueTask<System.Text.Json.JsonElement> BitMapChromeLocate(this IJSRuntime jsRuntime,

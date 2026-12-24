@@ -11,11 +11,11 @@ internal static class BitLongPressJsRuntimeExtensions
                                                      bool keyboardTrigger,
                                                      DotNetObjectReference<BitLongPress>? dotnetObjectReference)
     {
-        return js.InvokeVoid("BitBlazorUI.LongPress.setup", id, element, delay, moveTolerance, touchOnly, keyboardTrigger, dotnetObjectReference);
+        return js.InvokeVoidSync("BitBlazorUI.LongPress.setup", id, element, delay, moveTolerance, touchOnly, keyboardTrigger, dotnetObjectReference);
     }
 
     internal static ValueTask BitLongPressDispose(this IJSRuntime js, string id)
     {
-        return js.InvokeVoid("BitBlazorUI.LongPress.dispose", id);
+        return js.InvokeVoidSync("BitBlazorUI.LongPress.dispose", id);
     }
 }

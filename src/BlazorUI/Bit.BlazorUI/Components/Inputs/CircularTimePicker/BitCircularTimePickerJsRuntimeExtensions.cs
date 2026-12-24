@@ -10,12 +10,12 @@ internal static class BitCircularTimePickerJsRuntimeExtensions
         string pointerMoveHandler,
         string pointerUpHandler)
     {
-        return js.Invoke<string>("BitBlazorUI.CircularTimePicker.setup", obj, clock, input,
+        return js.InvokeSync<string>("BitBlazorUI.CircularTimePicker.setup", obj, clock, input,
                                  pointerDownHandler, pointerMoveHandler, pointerUpHandler);
     }
 
     internal static ValueTask BitCircularTimePickerDispose(this IJSRuntime jSRuntime, string? abortControllerId)
     {
-        return jSRuntime.InvokeVoid("BitBlazorUI.CircularTimePicker.dispose", abortControllerId);
+        return jSRuntime.InvokeVoidSync("BitBlazorUI.CircularTimePicker.dispose", abortControllerId);
     }
 }

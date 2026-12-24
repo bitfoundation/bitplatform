@@ -4,7 +4,7 @@ internal static class BitDataGridLegacyJsRuntimeExtensions
 {
     public static async ValueTask<IJSObjectReference> BitDataGridInit(this IJSRuntime jsRuntime, ElementReference tableElement)
     {
-        return await jsRuntime.InvokeScriptAsync<IJSObjectReference>("BitBlazorUI.Legacy.DataGrid.init", tableElement);
+        return await jsRuntime.InvokeScriptSync<IJSObjectReference>("BitBlazorUI.Legacy.DataGrid.init", tableElement);
     }
 
     public static async ValueTask BitDataGridCheckColumnOptionsPosition(this IJSRuntime jsRuntime, ElementReference tableElement)

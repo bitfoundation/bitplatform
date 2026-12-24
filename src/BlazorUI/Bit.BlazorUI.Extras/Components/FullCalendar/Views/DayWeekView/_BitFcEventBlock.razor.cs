@@ -168,8 +168,8 @@ public partial class _BitFcEventBlock
         try
         {
             _dotNetRef ??= DotNetObjectReference.Create(this);
-            await JS.InvokeScriptVoidAsync("BitBlazorUI.FullCalendar.initResize", _dotNetRef, _topHandleId, "top");
-            await JS.InvokeScriptVoidAsync("BitBlazorUI.FullCalendar.initResize", _dotNetRef, _bottomHandleId, "bottom");
+            await JS.InvokeScriptVoidSync("BitBlazorUI.FullCalendar.initResize", _dotNetRef, _topHandleId, "top");
+            await JS.InvokeScriptVoidSync("BitBlazorUI.FullCalendar.initResize", _dotNetRef, _bottomHandleId, "bottom");
             _resizeInitialized = true;
         }
         catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or OperationCanceledException)

@@ -7,11 +7,11 @@ internal static class BitFileManagerJsRuntimeExtensions
     // column headers with the arrow keys.
     public static ValueTask BitFileManagerSetup(this IJSRuntime jsRuntime, string id, ElementReference root, DotNetObjectReference<BitFileManager> dotnetObj)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.FileManager.setup", id, root, dotnetObj);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.FileManager.setup", id, root, dotnetObj);
     }
 
     public static ValueTask BitFileManagerDispose(this IJSRuntime jsRuntime, string id)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.FileManager.dispose", id);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.FileManager.dispose", id);
     }
 }

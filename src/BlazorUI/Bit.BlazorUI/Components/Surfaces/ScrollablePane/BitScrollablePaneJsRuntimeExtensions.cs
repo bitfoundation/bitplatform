@@ -21,65 +21,65 @@ internal static class BitScrollablePaneJsRuntimeExtensions
                                                         DotNetObjectReference<T> dotnetObj,
                                                         BitScrollablePaneOptions options) where T : class
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.ScrollablePane.setup", id, element, dotnetObj, options);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.ScrollablePane.setup", id, element, dotnetObj, options);
     }
 
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BitScrollablePaneOptions))]
     internal static ValueTask BitScrollablePaneUpdate(this IJSRuntime jsRuntime, string id, BitScrollablePaneOptions options)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.ScrollablePane.update", id, options);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.ScrollablePane.update", id, options);
     }
 
     internal static ValueTask BitScrollablePaneRefresh(this IJSRuntime jsRuntime, string id)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.ScrollablePane.refresh", id);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.ScrollablePane.refresh", id);
     }
 
     internal static ValueTask BitScrollablePaneAutoScroll(this IJSRuntime jsRuntime, string id, bool force)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.ScrollablePane.autoScroll", id, force);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.ScrollablePane.autoScroll", id, force);
     }
 
     internal static ValueTask BitScrollablePaneDispose(this IJSRuntime jsRuntime, string id)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.ScrollablePane.dispose", id);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.ScrollablePane.dispose", id);
     }
 
 
 
     internal static ValueTask BitScrollablePaneScrollToEnd(this IJSRuntime jsRuntime, ElementReference element, bool smooth)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.ScrollablePane.scrollToEnd", element, smooth);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.ScrollablePane.scrollToEnd", element, smooth);
     }
 
     internal static ValueTask BitScrollablePaneScrollToStart(this IJSRuntime jsRuntime, ElementReference element, bool smooth)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.ScrollablePane.scrollToStart", element, smooth);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.ScrollablePane.scrollToStart", element, smooth);
     }
 
     internal static ValueTask BitScrollablePaneScrollTo(this IJSRuntime jsRuntime, ElementReference element, double? left, double? top, bool smooth)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.ScrollablePane.scrollTo", element, left, top, smooth);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.ScrollablePane.scrollTo", element, left, top, smooth);
     }
 
     internal static ValueTask BitScrollablePaneScrollBy(this IJSRuntime jsRuntime, ElementReference element, double x, double y, bool smooth)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.ScrollablePane.scrollBy", element, x, y, smooth);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.ScrollablePane.scrollBy", element, x, y, smooth);
     }
 
     internal static ValueTask BitScrollablePaneScrollToElement(this IJSRuntime jsRuntime, ElementReference element, string elementId, double offset, bool smooth, string alignment)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.ScrollablePane.scrollToElement", element, elementId, offset, smooth, alignment);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.ScrollablePane.scrollToElement", element, elementId, offset, smooth, alignment);
     }
 
     internal static ValueTask BitScrollablePaneScrollToTarget(this IJSRuntime jsRuntime, ElementReference element, ElementReference target, double offset, bool smooth, string alignment)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.ScrollablePane.scrollToTarget", element, target, offset, smooth, alignment);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.ScrollablePane.scrollToTarget", element, target, offset, smooth, alignment);
     }
 
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(BitScrollOffset))]
     internal static ValueTask<BitScrollOffset?> BitScrollablePaneGetOffset(this IJSRuntime jsRuntime, ElementReference element)
     {
-        return jsRuntime.Invoke<BitScrollOffset?>("BitBlazorUI.ScrollablePane.getOffset", element);
+        return jsRuntime.InvokeSync<BitScrollOffset?>("BitBlazorUI.ScrollablePane.getOffset", element);
     }
 }

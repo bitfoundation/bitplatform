@@ -2984,7 +2984,7 @@ public class BitResourceTimelineTests : BunitTestContext
         var facade = SourceFiles.Read("Bit.BlazorUI.Extras", "Components", "ResourceTimeline", "BitResourceTimeline.ts");
 
         // A call that reads its result from JSON names its reader second: a JsonTypeInfo or a lambda.
-        var calls = Regex.Matches(extensions, @"jsRuntime\.Invoke(?:Void|Json|Array)?(?:<[^>(]+>)?\(""BitBlazorUI\.ResourceTimeline\.(\w+)""(?:,\s*(?:BitResourceTimelineJsonContext\.Default\.\w+|\w+ => [\w.]+\(\)))?((?:,\s*[\w?.]+(?:\([\w.]*\))?)*)\)")
+        var calls = Regex.Matches(extensions, @"jsRuntime\.Invoke(?:Void|Json|Array)?(?:Sync)?(?:<[^>(]+>)?\(""BitBlazorUI\.ResourceTimeline\.(\w+)""(?:,\s*(?:BitResourceTimelineJsonContext\.Default\.\w+|\w+ => [\w.]+\(\)))?((?:,\s*[\w?.]+(?:\([\w.]*\))?)*)\)")
                          .ToDictionary(m => m.Groups[1].Value,
                                        m => m.Groups[2].Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 

@@ -4,12 +4,12 @@ internal static class BitColorPickerJsRuntimeExtensions
 {
     internal static ValueTask<string> BitColorPickerSetup(this IJSRuntime js, DotNetObjectReference<BitColorPicker> obj, ElementReference saturationPicker, string pointerHandler, string pointerUpHandler)
     {
-        return js.Invoke<string>("BitBlazorUI.ColorPicker.setup", obj, saturationPicker, pointerHandler, pointerUpHandler);
+        return js.InvokeSync<string>("BitBlazorUI.ColorPicker.setup", obj, saturationPicker, pointerHandler, pointerUpHandler);
     }
 
     internal static ValueTask<bool> BitColorPickerIsEyeDropperSupported(this IJSRuntime js)
     {
-        return js.Invoke<bool>("BitBlazorUI.ColorPicker.isEyeDropperSupported");
+        return js.InvokeSync<bool>("BitBlazorUI.ColorPicker.isEyeDropperSupported");
     }
 
     /// <remarks>
@@ -25,6 +25,7 @@ internal static class BitColorPickerJsRuntimeExtensions
 
     internal static ValueTask BitColorPickerDispose(this IJSRuntime jSRuntime, string? abortControllerId)
     {
+        // Asynchronous, though the script is not: the script releases the reference first, which waits for this to yield, and the component after it.
         return jSRuntime.InvokeVoid("BitBlazorUI.ColorPicker.dispose", abortControllerId);
     }
 }

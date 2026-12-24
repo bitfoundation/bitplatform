@@ -7,17 +7,17 @@ internal static class BitDiffViewerJsRuntimeExtensions
     // a change in the tab order while the focus is on their row, and keeps a selection to the side it started in.
     public static ValueTask BitDiffViewerSetup(this IJSRuntime jsRuntime, string id, ElementReference root, DotNetObjectReference<BitDiffViewer> dotnetObj)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.DiffViewer.setup", id, root, dotnetObj);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.DiffViewer.setup", id, root, dotnetObj);
     }
 
     // Sets each side's offset to the scroll of its bar, after a render that drew new bars (a change of the View).
     public static ValueTask BitDiffViewerSync(this IJSRuntime jsRuntime, string id)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.DiffViewer.sync", id);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.DiffViewer.sync", id);
     }
 
     public static ValueTask BitDiffViewerDispose(this IJSRuntime jsRuntime, string id)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.DiffViewer.dispose", id);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.DiffViewer.dispose", id);
     }
 }

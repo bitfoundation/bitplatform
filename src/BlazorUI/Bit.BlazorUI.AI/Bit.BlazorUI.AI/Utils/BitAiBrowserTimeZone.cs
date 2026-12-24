@@ -43,7 +43,7 @@ internal static class BitAiBrowserTimeZone
 
     private static async Task<TimeZoneInfo?> ReadAsync(IJSRuntime js)
     {
-        var id = await js.Invoke<string?>("BitBlazorUI.AiBrowserTimeZone.get");
+        var id = await js.InvokeSync<string?>("BitBlazorUI.AiBrowserTimeZone.get");
 
         // An id the engine reports from CLDR may be one IANA has since renamed (Asia/Calcutta), which the zone database
         // of the machine still knows as a link.

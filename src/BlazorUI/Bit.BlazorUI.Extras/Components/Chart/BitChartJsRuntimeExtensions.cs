@@ -22,13 +22,13 @@ internal static class BitChartJsRuntimeExtensions
                                                                       DotNetObjectReference<BitChart> dotnetObj,
                                                                       BitChartZoomPayload options)
     {
-        return jsRuntime.InvokeScriptAsync<IJSObjectReference>("BitBlazorUI.BitChart.register", element, dotnetObj, options);
+        return jsRuntime.InvokeScriptSync<IJSObjectReference>("BitBlazorUI.BitChart.register", element, dotnetObj, options);
     }
 
     public static ValueTask<bool> BitChartExportSvg(this IJSRuntime jsRuntime, ElementReference element,
                                                    string fileName, string? background)
     {
-        return jsRuntime.InvokeScriptAsync<bool>("BitBlazorUI.BitChart.exportSvg", element, fileName, background);
+        return jsRuntime.InvokeScriptSync<bool>("BitBlazorUI.BitChart.exportSvg", element, fileName, background);
     }
 
     public static ValueTask<bool> BitChartExportPng(this IJSRuntime jsRuntime, ElementReference element,
@@ -68,6 +68,6 @@ internal static class BitChartJsRuntimeExtensions
 
     public static ValueTask BitChartDownloadText(this IJSRuntime jsRuntime, string fileName, string content, string mimeType)
     {
-        return jsRuntime.InvokeScriptVoidAsync("BitBlazorUI.BitChart.downloadText", fileName, content, mimeType);
+        return jsRuntime.InvokeScriptVoidSync("BitBlazorUI.BitChart.downloadText", fileName, content, mimeType);
     }
 }

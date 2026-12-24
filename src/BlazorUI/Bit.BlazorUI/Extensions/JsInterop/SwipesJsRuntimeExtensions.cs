@@ -34,11 +34,12 @@ internal static class SwipesJsRuntimeExtensions
         var edge = position.ToEdgeName(fallback: "end");
 
         // The flags cross as a number: a Native AOT app cannot build the converter of an enum by reflection.
-        return js.InvokeVoid("BitBlazorUI.Swipes.setup", id, trigger, edge, isRtl, (int)orientationLock, dotnetObj, isResponsive, scrollContainerId, (int)reports);
+        return js.InvokeVoidSync("BitBlazorUI.Swipes.setup", id, trigger, edge, isRtl, (int)orientationLock, dotnetObj, isResponsive, scrollContainerId, (int)reports);
     }
 
     internal static ValueTask BitSwipesDispose(this IJSRuntime jsRuntime, string id)
     {
+        // Asynchronous, though the script is not: the script releases the reference first, which waits for this to yield, and the component after it.
         return jsRuntime.InvokeVoid("BitBlazorUI.Swipes.dispose", id);
     }
 }

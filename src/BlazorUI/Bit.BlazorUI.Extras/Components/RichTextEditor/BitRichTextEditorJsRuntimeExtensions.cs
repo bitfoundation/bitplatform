@@ -23,17 +23,17 @@ internal static class BitRichTextEditorJsRuntimeExtensions
                                                            ElementReference editor,
                                                            BitRichTextEditorSetupOptions options)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.RichTextEditor.updateOptions", editor, options);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.RichTextEditor.updateOptions", editor, options);
     }
 
     public static ValueTask BitRichTextEditorEnableToolbarRoving(this IJSRuntime jsRuntime, ElementReference toolbar)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.RichTextEditor.enableToolbarRoving", toolbar);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.RichTextEditor.enableToolbarRoving", toolbar);
     }
 
     public static ValueTask BitRichTextEditorDispose(this IJSRuntime jsRuntime, ElementReference editor)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.RichTextEditor.dispose", editor);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.RichTextEditor.dispose", editor);
     }
 
     public static ValueTask BitRichTextEditorFocus(this IJSRuntime jsRuntime, ElementReference editor)
@@ -43,7 +43,7 @@ internal static class BitRichTextEditorJsRuntimeExtensions
 
     public static ValueTask BitRichTextEditorEnableGridRoving(this IJSRuntime jsRuntime, ElementReference container)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.RichTextEditor.enableGridRoving", container);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.RichTextEditor.enableGridRoving", container);
     }
 
     public static ValueTask BitRichTextEditorRestoreFocus(this IJSRuntime jsRuntime, ElementReference editor)
@@ -53,17 +53,17 @@ internal static class BitRichTextEditorJsRuntimeExtensions
 
     public static ValueTask<string> BitRichTextEditorGetHtml(this IJSRuntime jsRuntime, ElementReference editor)
     {
-        return jsRuntime.Invoke<string>("BitBlazorUI.RichTextEditor.getHtml", editor);
+        return jsRuntime.InvokeSync<string>("BitBlazorUI.RichTextEditor.getHtml", editor);
     }
 
     public static ValueTask<string> BitRichTextEditorGetText(this IJSRuntime jsRuntime, ElementReference editor)
     {
-        return jsRuntime.Invoke<string>("BitBlazorUI.RichTextEditor.getText", editor);
+        return jsRuntime.InvokeSync<string>("BitBlazorUI.RichTextEditor.getText", editor);
     }
 
     public static ValueTask<string> BitRichTextEditorHtmlToText(this IJSRuntime jsRuntime, ElementReference editor, string? html)
     {
-        return jsRuntime.Invoke<string>("BitBlazorUI.RichTextEditor.htmlToText", editor, html);
+        return jsRuntime.InvokeSync<string>("BitBlazorUI.RichTextEditor.htmlToText", editor, html);
     }
 
     public static ValueTask BitRichTextEditorSetHtml(this IJSRuntime jsRuntime, ElementReference editor, string? html)
@@ -73,12 +73,12 @@ internal static class BitRichTextEditorJsRuntimeExtensions
 
     public static ValueTask<string> BitRichTextEditorSanitizeHtml(this IJSRuntime jsRuntime, ElementReference editor, string? html)
     {
-        return jsRuntime.Invoke<string>("BitBlazorUI.RichTextEditor.sanitizeHtml", editor, html);
+        return jsRuntime.InvokeSync<string>("BitBlazorUI.RichTextEditor.sanitizeHtml", editor, html);
     }
 
     public static ValueTask<bool> BitRichTextEditorValidateHtml(this IJSRuntime jsRuntime, ElementReference editor, string? html)
     {
-        return jsRuntime.Invoke<bool>("BitBlazorUI.RichTextEditor.validateHtml", editor, html);
+        return jsRuntime.InvokeSync<bool>("BitBlazorUI.RichTextEditor.validateHtml", editor, html);
     }
 
     public static ValueTask BitRichTextEditorExec(this IJSRuntime jsRuntime, ElementReference editor, string command, string? value)
@@ -128,7 +128,7 @@ internal static class BitRichTextEditorJsRuntimeExtensions
 
     public static ValueTask<string> BitRichTextEditorGetSelectedText(this IJSRuntime jsRuntime, ElementReference editor)
     {
-        return jsRuntime.Invoke<string>("BitBlazorUI.RichTextEditor.getSelectedText", editor);
+        return jsRuntime.InvokeSync<string>("BitBlazorUI.RichTextEditor.getSelectedText", editor);
     }
 
     public static ValueTask BitRichTextEditorApplyColor(this IJSRuntime jsRuntime, ElementReference editor, string kind, string value)
@@ -168,17 +168,17 @@ internal static class BitRichTextEditorJsRuntimeExtensions
 
     public static ValueTask BitRichTextEditorClearFind(this IJSRuntime jsRuntime, ElementReference editor)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.RichTextEditor.clearFind", editor);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.RichTextEditor.clearFind", editor);
     }
 
     public static ValueTask<int> BitRichTextEditorFind(this IJSRuntime jsRuntime, ElementReference editor, string term, bool caseSensitive, bool wholeWord)
     {
-        return jsRuntime.Invoke<int>("BitBlazorUI.RichTextEditor.find", editor, term, caseSensitive, wholeWord);
+        return jsRuntime.InvokeSync<int>("BitBlazorUI.RichTextEditor.find", editor, term, caseSensitive, wholeWord);
     }
 
     public static ValueTask<int> BitRichTextEditorFindStep(this IJSRuntime jsRuntime, ElementReference editor, int delta)
     {
-        return jsRuntime.Invoke<int>("BitBlazorUI.RichTextEditor.findStep", editor, delta);
+        return jsRuntime.InvokeSync<int>("BitBlazorUI.RichTextEditor.findStep", editor, delta);
     }
 
     public static ValueTask<int> BitRichTextEditorReplaceCurrent(this IJSRuntime jsRuntime, ElementReference editor, string term, string replacement, bool caseSensitive, bool wholeWord)

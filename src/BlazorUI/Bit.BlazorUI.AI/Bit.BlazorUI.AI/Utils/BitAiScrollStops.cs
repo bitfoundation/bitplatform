@@ -20,7 +20,7 @@ internal static class BitAiScrollStops
     {
         if (js.IsRuntimeInvalid()) return;
 
-        var start = _starts.GetValue(js, static js => js.InvokeVoid("BitBlazorUI.AiScrollStops.start").AsTask());
+        var start = _starts.GetValue(js, static js => js.InvokeVoidSync("BitBlazorUI.AiScrollStops.start").AsTask());
 
         try
         {

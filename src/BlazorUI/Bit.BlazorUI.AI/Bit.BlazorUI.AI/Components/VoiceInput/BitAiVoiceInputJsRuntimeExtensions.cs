@@ -4,7 +4,7 @@ internal static class BitAiVoiceInputJsRuntimeExtensions
 {
     internal static ValueTask<bool> BitAiVoiceInputIsDictationSupported(this IJSRuntime jsRuntime)
     {
-        return jsRuntime.Invoke<bool>("BitBlazorUI.AiVoiceInput.isDictationSupported");
+        return jsRuntime.InvokeSync<bool>("BitBlazorUI.AiVoiceInput.isDictationSupported");
     }
 
     internal static ValueTask<int> BitAiVoiceInputStartDictation(this IJSRuntime jsRuntime, DotNetObjectReference<BitAiVoiceInput> dotnetObj, string? language, string ownerId)
@@ -14,12 +14,12 @@ internal static class BitAiVoiceInputJsRuntimeExtensions
 
     internal static ValueTask BitAiVoiceInputStopDictation(this IJSRuntime jsRuntime, int handle)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.AiVoiceInput.stopDictation", handle);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.AiVoiceInput.stopDictation", handle);
     }
 
     internal static ValueTask<bool> BitAiVoiceInputIsRecordingSupported(this IJSRuntime jsRuntime)
     {
-        return jsRuntime.Invoke<bool>("BitBlazorUI.AiVoiceRecorder.isSupported");
+        return jsRuntime.InvokeSync<bool>("BitBlazorUI.AiVoiceRecorder.isSupported");
     }
 
     internal static ValueTask<int> BitAiVoiceInputStartRecording(this IJSRuntime jsRuntime, DotNetObjectReference<BitAiVoiceInput> dotnetObj, double maxDuration, double silenceTimeout)

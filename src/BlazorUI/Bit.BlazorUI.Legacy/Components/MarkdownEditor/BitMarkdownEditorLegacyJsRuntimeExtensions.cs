@@ -8,17 +8,17 @@ internal static class BitMarkdownEditorLegacyJsRuntimeExtensions
                                                        DotNetObjectReference<BitMarkdownEditorLegacy>? dotnetObj,
                                                        string? defaultValue)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Legacy.MarkdownEditor.init", id, element, dotnetObj, defaultValue);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Legacy.MarkdownEditor.init", id, element, dotnetObj, defaultValue);
     }
 
     public static ValueTask<string> BitMarkdownEditorGetValue(this IJSRuntime jsRuntime, string id)
     {
-        return jsRuntime.Invoke<string>("BitBlazorUI.Legacy.MarkdownEditor.getValue", id);
+        return jsRuntime.InvokeSync<string>("BitBlazorUI.Legacy.MarkdownEditor.getValue", id);
     }
 
     public static ValueTask<string> BitMarkdownEditorSetValue(this IJSRuntime jsRuntime, string id, string? value)
     {
-        return jsRuntime.Invoke<string>("BitBlazorUI.Legacy.MarkdownEditor.setValue", id, value);
+        return jsRuntime.InvokeSync<string>("BitBlazorUI.Legacy.MarkdownEditor.setValue", id, value);
     }
 
     public static ValueTask<string> BitMarkdownEditorRun(this IJSRuntime jsRuntime, string id, string command)
@@ -33,6 +33,6 @@ internal static class BitMarkdownEditorLegacyJsRuntimeExtensions
 
     public static ValueTask BitMarkdownEditorDispose(this IJSRuntime jsRuntime, string id)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Legacy.MarkdownEditor.dispose", id);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Legacy.MarkdownEditor.dispose", id);
     }
 }

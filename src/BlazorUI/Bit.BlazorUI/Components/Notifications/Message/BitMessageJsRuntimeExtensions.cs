@@ -8,7 +8,7 @@ internal static class BitMessageJsRuntimeExtensions
                                                         DotNetObjectReference<BitMessage> dotnetObj,
                                                         bool reflow)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Message.observeOverflow", id, root, dotnetObj, reflow);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Message.observeOverflow", id, root, dotnetObj, reflow);
     }
 
     internal static ValueTask BitMessageAfterPaint(this IJSRuntime jsRuntime)
@@ -18,6 +18,6 @@ internal static class BitMessageJsRuntimeExtensions
 
     internal static ValueTask BitMessageDispose(this IJSRuntime jsRuntime, string id)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Message.dispose", id);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Message.dispose", id);
     }
 }

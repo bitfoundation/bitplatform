@@ -8,11 +8,11 @@ internal static class RatingsJsRuntimeExtensions
                                               string focusInHandler,
                                               string focusOutHandler)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Ratings.setup", id, dotnetObj, focusInHandler, focusOutHandler);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Ratings.setup", id, dotnetObj, focusInHandler, focusOutHandler);
     }
 
     internal static ValueTask BitRatingsDispose(this IJSRuntime jsRuntime, string id)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.Ratings.dispose", id);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.Ratings.dispose", id);
     }
 }

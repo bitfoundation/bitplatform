@@ -35,7 +35,7 @@ internal static class BitFileInputJsRuntimeExtensions
                                                                             bool allowPaste,
                                                                             bool expandDirectories)
     {
-        return jsRuntime.Invoke<IJSObjectReference>("BitBlazorUI.FileInput.setupDragDrop",
+        return jsRuntime.InvokeSync<IJSObjectReference>("BitBlazorUI.FileInput.setupDragDrop",
                                                     dragDropZoneElement, inputFileElement, dragClass, dragStyle,
                                                     allowDrop, allowPaste, expandDirectories);
     }
@@ -45,7 +45,7 @@ internal static class BitFileInputJsRuntimeExtensions
     /// </summary>
     internal static ValueTask BitFileInputRemoveFile(this IJSRuntime jsRuntime, string id, string fileId)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.FileInput.removeFile", id, fileId);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.FileInput.removeFile", id, fileId);
     }
 
     /// <summary>
@@ -62,7 +62,7 @@ internal static class BitFileInputJsRuntimeExtensions
     /// </summary>
     internal static ValueTask BitFileInputClear(this IJSRuntime jsRuntime, string id)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.FileInput.clear", id);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.FileInput.clear", id);
     }
 
     /// <summary>
@@ -70,7 +70,7 @@ internal static class BitFileInputJsRuntimeExtensions
     /// </summary>
     internal static ValueTask BitFileInputReset(this IJSRuntime jsRuntime, string id, ElementReference inputFileElement)
     {
-        return jsRuntime.InvokeVoid("BitBlazorUI.FileInput.reset", id, inputFileElement);
+        return jsRuntime.InvokeVoidSync("BitBlazorUI.FileInput.reset", id, inputFileElement);
     }
 
     /// <summary>
