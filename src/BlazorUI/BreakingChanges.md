@@ -298,6 +298,36 @@ An app that leaves the option off has nothing to change. To keep the rows low wi
 `MaxStackLanes`, or set `StackOnLabelCollision = false` to stack by time alone, where the texts of different bars may
 overlap.
 
+### `BitButtonGroup`, `BitCheckbox`, `BitChoiceGroup`, `BitEmptyState`, `BitRichTextEditor` and `BitPivotItem` lay out a few details differently ([#15997](https://github.com/bitfoundation/bitplatform/issues/15997))
+
+No name changes, and most apps have nothing to do. What an app's own CSS or tests may notice:
+
+- **`BitButtonGroup`**: the buttons of a `FullWidth` group share the whole row equally instead of what their texts leave of
+  it. A button whose text needs more than its share keeps the text whole and takes the room it needs; `Justified` still makes
+  every button the same width whatever its text. A vertical, a wrapping and a scrolling group lay their buttons out as before.
+  For the widths of before, set `Styles="@(new() { Button = "flex-basis: auto" })"`.
+- **`BitCheckbox`**: beside a `Label` that wraps, the box stands on its first line instead of in the middle of the lines. A
+  label of one line, a label above or below the box, a `LabelTemplate` and a custom face (`ChildContent`) stay where they
+  were. The box and the text of a `Label` are now in a `.bit-chb-fln` element inside `.bit-chb-lbl`, which a selector with
+  a child combinator (`.bit-chb-lbl > .bit-chb-box`) has to name. For the centered box of before, set
+  `Styles="@(new() { Box = "align-self: center" })"`.
+- **`BitChoiceGroup`**: beside a text that wraps, or one with a description under it, the circle stands on the first line
+  instead of in the middle of the lines. An item of one line, one with an image or a template, and a label above or below
+  the circle stay where they were. The parts of an item with neither an image nor a template are now in a `.bit-chg-ifl`
+  element inside `.bit-chg-itl`, which a selector with a child combinator (`.bit-chg-itl > .bit-chg-rad`) has to name. For
+  the centered circle of before, set `Styles="@(new() { ItemRadioButton = "align-self: center" })"`.
+- **Text set in another size** through `Styles.Label` of a `BitCheckbox` or `Styles.ItemText` of a `BitChoiceGroup` shares its
+  baseline with the size the box or the circle is lined up for, which leaves the two a few pixels off center. Set the size
+  through `--bit-Checkbox-font-size` / `--bit-ChoiceGroup-font-size` (or `Size`), which both follow.
+- **`BitEmptyState`** (and `BitAiEmptyState`) is `align-self: stretch`, so it fills the width of a `BitStack` or any flex
+  column that does not stretch its items. In a row it keeps the width of its text and takes the height of the row. Its parts
+  stand in the middle of an empty state taller than they are; for the top of it, set `Style="justify-content: flex-start"`.
+- **`BitRichTextEditor`**: the divider between two groups of the toolbar is the `::before` of the second one rather than
+  the border at the end of the first. CSS that hid or recolored it through the border of `.bit-rte-grp` sets
+  `--bit-RichTextEditor-divider-color` or styles `.bit-rte-grp::before` instead.
+- **`BitPivotItem`** writes its `ItemCount` with the thousands separator and the digits (`NumberFormat.NativeDigits`) of the
+  current culture: `(12,345)` in English, `(۱۲٬۳۴۵)` in Persian.
+
 ### `BitIcon` and `BitActionButton` draw their icon in the role's text color ([#15998](https://github.com/bitfoundation/bitplatform/issues/15998))
 
 An explicit `Color` painted the glyph of a Text or an Outline `BitIcon`, and the icon and the spinner of a

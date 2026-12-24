@@ -147,7 +147,7 @@
         else
         {
             var icon = GetStateIcon();
-            <div style="@Styles?.Box" class="bit-chb-box @Classes?.Box">
+            RenderFragment box = @<div style="@Styles?.Box" class="bit-chb-box @Classes?.Box">
                 @if (IsLoading)
                 {
                     @* the spinner stands in for the glyph rather than beside it, so a busy checkbox keeps
@@ -162,10 +162,12 @@
                        style="@Styles?.Icon"
                        class="bit-chb-ico @(icon is null && Indeterminate ? "bit-chb-idi" : null) @icon?.GetCssClasses() @Classes?.Icon" />
                 }
-            </div>
+            </div>;
 
             @if (LabelTemplate is not null)
             {
+                @box
+
                 @* The template is wrapped rather than rendered bare, so that a templated label is still what
                    the required asterisk hangs on and what NoWrap clamps - the same two things a plain one is. *@
                 <span style="@Styles?.Label" class="bit-chb-tpl @Classes?.Label">
@@ -174,9 +176,19 @@
             }
             else if (Label.HasValue())
             {
-                <span style="@Styles?.Label" class="bit-chb-txt bit-nts @Classes?.Label">
-                    @Label
-                </span>
+                @* The box and the text take a row of their own, which the label centers in its height: the box stands on
+                   the first line of a text that wraps. *@
+                <div class="bit-chb-fln">
+                    @box
+
+                    <span style="@Styles?.Label" class="bit-chb-txt bit-nts @Classes?.Label">
+                        @Label
+                    </span>
+                </div>
+            }
+            else
+            {
+                @box
             }
         }
     </label>

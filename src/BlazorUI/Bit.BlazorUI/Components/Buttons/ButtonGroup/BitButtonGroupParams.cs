@@ -83,7 +83,8 @@ public partial class BitButtonGroupParams : BitComponentBaseParams, IBitComponen
     public bool? FixedToggle { get; set; }
 
     /// <summary>
-    /// Expand the ButtonGroup width to 100% of the available width.
+    /// Expand the ButtonGroup width to 100% of the available width, which its buttons share equally. A button whose text
+    /// needs more than its share takes the room it needs, unless the group is Justified.
     /// </summary>
     public bool? FullWidth { get; set; }
 
@@ -98,7 +99,8 @@ public partial class BitButtonGroupParams : BitComponentBaseParams, IBitComponen
     public bool? IconOnly { get; set; }
 
     /// <summary>
-    /// Gives every button an equal width so that the buttons evenly fill the width of the ButtonGroup.
+    /// Gives every button an equal width so that the buttons evenly fill the width of the ButtonGroup, cutting a text that
+    /// does not fit short with an ellipsis.
     /// </summary>
     public bool? Justified { get; set; }
 

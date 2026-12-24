@@ -1583,6 +1583,11 @@ public class BitCheckboxTests : BunitTestContext
 
         Assert.AreEqual("Templated", templated.Find(".bit-chb-tpl b").TextContent);
         Assert.AreEqual(0, templated.FindAll(".bit-chb-txt").Count);
+
+        // Only a plain label shares a row of its own with the box, whose first line the box stands on.
+        Assert.AreEqual(1, labeled.FindAll(".bit-chb-lbl > .bit-chb-fln > .bit-chb-box").Count);
+        Assert.AreEqual(1, unlabeled.FindAll(".bit-chb-lbl > .bit-chb-box").Count);
+        Assert.AreEqual(1, templated.FindAll(".bit-chb-lbl > .bit-chb-box").Count);
     }
 
     /// <summary>
