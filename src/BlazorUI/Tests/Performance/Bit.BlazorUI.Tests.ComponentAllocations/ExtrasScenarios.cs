@@ -102,6 +102,10 @@ internal static class ExtrasScenarios
 
     private static readonly BitInfiniteScrollingItemsProvider<Card> CardsProvider = _ => ValueTask.FromResult<IEnumerable<Card>>(Cards);
 
+    // A folder of a thousand files, in memory and with no latency: every instance lists it as it is first rendered, and the
+    // list draws the rows in view of it.
+    private static readonly BitFileManagerMemoryProvider Files = CreateFiles();
+
     private static readonly List<BitKanbanColumn> KanbanColumns =
         [.. Enumerable.Range(0, 4).Select(i => new BitKanbanColumn { Key = $"c{i}", Title = $"Column {i}" })];
 
@@ -150,6 +154,7 @@ internal static class ExtrasScenarios
         Many<BitTileLayout<Card>>("BitTileLayout[200]", ("Items", Cards), ("ItemKey", (Func<Card, object>)(c => c.Id)), ("ItemTemplate", CardTemplate)),
         Many<BitDashboard>("BitDashboard[20]", ("Widgets", Widgets), ("Kinds", WidgetKinds)),
         Many<BitVirtualize<Card>>("BitVirtualize[200]", ("Items", Cards), ("ItemTemplate", CardTemplate)),
+        Many<BitFileManager>("BitFileManager[1000 items]", ("Provider", Files)),
         Many<BitInfiniteScrolling<Card>>("BitInfiniteScrolling[200]", ("ItemsProvider", CardsProvider), ("Preload", true), ("ItemTemplate", CardTemplate)),
         Many<BitAccordionList<BitAccordionListItem>>("BitAccordionList[20]", ("Items", AccordionItems)),
         Many<BitNavPanel<BitNavItem>>("BitNavPanel[200]", ("Items", NavItems)),
@@ -186,6 +191,13 @@ internal static class ExtrasScenarios
         One<BitTextRotator>(("Items", new[] { "one", "two", "three" })),
         One<BitTextShimmer>(("ChildContent", Text)),
     ];
+
+    private static BitFileManagerMemoryProvider CreateFiles()
+    {
+        var files = new BitFileManagerMemoryProvider();
+        for (var i = 0; i < 1000; i++) files.AddFile($"file{i}.txt", i * 100L);
+        return files;
+    }
 
     private static Scenario Many<T>(string label, params (string Name, object? Value)[] parameters) where T : IComponent
         => new(typeof(T), parameters) { Label = label, Group = Group, Instances = Instances, Extras = true };

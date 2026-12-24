@@ -703,34 +703,7 @@ public partial class BitVirtualize<TItem> : BitComponentBase
             _activeIndex = focusedIndex;
         }
 
-        var hasActive = _activeIndex >= 0 && _activeIndex < _itemCount;
-        var current = hasActive ? _activeIndex : _visibleStart;
-        // A page is the tracks in view less one, so the item that was last in view is still there to keep the reader's place.
-        var page = Math.Max(1, TrackOf(Math.Max(_visibleStart, _visibleEnd - 1)) - TrackOf(_visibleStart)) * _lanes;
-        // With lanes, the arrows along the scroll axis move to the next track and the arrows across it to the next lane;
-        // a single lane takes either pair to its next item. A right-to-left list has its arrows swapped by the browser side.
-        var (forward, back) = Horizontal ? ("ArrowRight", "ArrowLeft") : ("ArrowDown", "ArrowUp");
-        var step = key == forward || key == back ? _lanes : 1;
-        var target = key switch
-        {
-            // With nothing active yet, the first arrow press activates the first visible item.
-            "ArrowDown" or "ArrowRight" => hasActive ? current + step : current,
-            "ArrowUp" or "ArrowLeft" => hasActive ? current - step : current,
-            "PageDown" => current + page,
-            "PageUp" => current - page,
-            "Home" => 0,
-            "End" => _itemCount - 1,
-            _ => current
-        };
-
-        // A step along the scroll axis that would leave the grid stays on the item it was on, rather than jumping to
-        // the end of a lane the user did not ask for; the last, partly filled track is still reached by it.
-        if (step > 1 && hasActive && (target < 0 || TrackOf(target) >= TrackCount(_itemCount)))
-        {
-            target = current;
-        }
-
-        target = Math.Clamp(target, 0, _itemCount - 1);
+        var target = KeyTarget(key, _activeIndex);
         if (target == _activeIndex && _renderStart <= target && target < _renderEnd && focusedIndex == target) return;
 
         _activeIndex = target;
@@ -770,6 +743,47 @@ public partial class BitVirtualize<TItem> : BitComponentBase
                 await KeyNavigateAsync(key, -1, followCount: false);
             }
         }
+    }
+
+    /// <summary>
+    /// The index a navigation key (an arrow, Home, End, Page Up or Page Down) takes the active item to from the given one,
+    /// as the list's own keys do; -1 for a list with no items. A component built on the list that decides what else a key
+    /// does (a selection that follows the focus) asks it here, and then moves there with <see cref="ActivateIndexAsync"/>.
+    /// </summary>
+    /// <param name="key">The key, as a KeyboardEvent names it; another key stays where it is.</param>
+    /// <param name="from">The item it goes from; one that is not there takes it to the first item in view.</param>
+    internal int KeyTarget(string key, int from)
+    {
+        if (_itemCount == 0) return -1;
+
+        var hasActive = from >= 0 && from < _itemCount;
+        var current = hasActive ? from : _visibleStart;
+        // A page is the tracks in view less one, so the item that was last in view is still there to keep the reader's place.
+        var page = Math.Max(1, TrackOf(Math.Max(_visibleStart, _visibleEnd - 1)) - TrackOf(_visibleStart)) * _lanes;
+        // With lanes, the arrows along the scroll axis move to the next track and the arrows across it to the next lane;
+        // a single lane takes either pair to its next item. A right-to-left list has its arrows swapped by the browser side.
+        var (forward, back) = Horizontal ? ("ArrowRight", "ArrowLeft") : ("ArrowDown", "ArrowUp");
+        var step = key == forward || key == back ? _lanes : 1;
+        var target = key switch
+        {
+            // With nothing active yet, the first arrow press activates the first visible item.
+            "ArrowDown" or "ArrowRight" => hasActive ? current + step : current,
+            "ArrowUp" or "ArrowLeft" => hasActive ? current - step : current,
+            "PageDown" => current + page,
+            "PageUp" => current - page,
+            "Home" => 0,
+            "End" => _itemCount - 1,
+            _ => current
+        };
+
+        // A step along the scroll axis that would leave the grid stays on the item it was on, rather than jumping to
+        // the end of a lane the user did not ask for; the last, partly filled track is still reached by it.
+        if (step > 1 && hasActive && (target < 0 || TrackOf(target) >= TrackCount(_itemCount)))
+        {
+            target = current;
+        }
+
+        return Math.Clamp(target, 0, _itemCount - 1);
     }
 
 

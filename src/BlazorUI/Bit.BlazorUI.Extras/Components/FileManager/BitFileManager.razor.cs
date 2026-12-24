@@ -1,0 +1,1694 @@
+﻿using System.Diagnostics;
+using System.Globalization;
+
+namespace Bit.BlazorUI;
+
+/// <summary>
+/// BitFileManager browses the files and folders of a storage the app supplies through a
+/// <see cref="BitFileManagerProvider"/>: a folder's items in a details list (name, date modified, type and size) under
+/// sortable headers, a path of its ancestors above it, Back, Forward and Up, and a selection of one item or many.
+/// </summary>
+/// <remarks>
+/// The file manager never reaches a storage by itself: every folder and item comes from the <see cref="Provider"/>, which
+/// also decides what the user may see (its <see cref="BitFileManagerItem.Permissions"/> are hints). It calls the provider
+/// once it is interactive, never while it is prerendered or rendered statically, which draw its frame with the loading
+/// state. A folder's items are drawn as they arrive, in renders a tenth of a second apart, and only the rows in view are
+/// in the page (a <see cref="BitVirtualize{TItem}"/>), so a folder of thousands of items stays quick. Navigating away
+/// cancels the listing of the folder left, and what it still returns is dropped.
+/// <br />
+/// It does not listen to the provider's <see cref="BitFileManagerProvider.Changed"/> yet: a change made to the storage
+/// elsewhere shows once the folder is read again (<see cref="RefreshAsync"/>, the toolbar's Refresh, or going to it).
+/// <br />
+/// The list is one tab stop: the arrow keys, Home, End, Page Up and Page Down move the focus and the selection together,
+/// Shift extends the selection and Ctrl moves the focus alone, Space selects, Ctrl+A selects everything, Escape clears the
+/// selection, typing jumps to a name, Enter opens, and Backspace or Alt+Up goes up, Alt+Left back and Alt+Right forward.
+/// A click selects, Ctrl+click toggles, Shift+click selects a range, and a double click opens (a tap, on a touch screen).
+/// A file opened raises <see cref="OnOpen"/>.
+/// </remarks>
+public partial class BitFileManager : BitComponentBase
+{
+    // The height of a row, in pixels, which the stylesheet's $flm-row-height draws: every row is as high, which is what
+    // lets the list draw only the rows in view.
+    internal const float RowHeight = 36f;
+
+    // How long the items of a listing are gathered before they are drawn (BL-56 §10).
+    private static readonly long FlushTicks = Stopwatch.Frequency / 10;
+
+    // How long a typed name stays one search: a letter typed later starts a new one.
+    private const long TypeaheadMilliseconds = 1000;
+
+    // How long the focus a key sent is taken to be on its way: a key from another row later than that is that row's own.
+    private const long FocusArrivalMilliseconds = 1000;
+
+    // The keys that move through the list. The script takes them from the browser and from the list's own navigation, so the
+    // selection decides where the focus goes.
+    private static readonly HashSet<string> NavigationKeys = new(StringComparer.Ordinal)
+    {
+        "ArrowDown", "ArrowUp", "Home", "End", "PageDown", "PageUp"
+    };
+
+    // The provider the items were read from, and what was read of it: its root, the folder shown and its path, and the items
+    // of the folder as they arrived.
+    private BitFileManagerProvider? _provider;
+    private BitFileManagerItem? _root;
+    private BitFileManagerItem? _folder;
+    private IReadOnlyList<BitFileManagerItem> _path = [];
+    private readonly List<BitFileManagerItem> _items = [];
+    private readonly Dictionary<string, int> _itemIndex = new(StringComparer.Ordinal);
+
+    // The rows shown - the items the Filter keeps, sorted - and the row of each item, kept while its instance is.
+    private List<_BitFileManagerRow> _rows = [];
+    private readonly Dictionary<string, _BitFileManagerRow> _rowsById = new(StringComparer.Ordinal);
+    private int _rowsGeneration;
+    private Func<BitFileManagerItem, bool>? _filter;
+
+    // The navigation under way: its token, the folder it goes to (null for the root, until the root is known), and what a
+    // Retry asks for again. A listing of a folder no longer asked for is dropped.
+    private CancellationTokenSource? _navigation;
+    private string? _target;
+    private bool _targetKnown;
+    private bool _loading;
+    private bool _listed;
+    // Whether the rows shown are still the folder left's, until the first items of the one gone to take their place.
+    private bool _stale;
+    private string? _error;
+    private (string? Id, _BitFileManagerMove Move)? _retry;
+    private Task<bool>? _running;
+
+    // The folders gone to, and where in them the user is: Back and Forward move along them, a new folder drops the ones
+    // after it.
+    private readonly List<string> _history = [];
+    private int _historyIndex = -1;
+
+    // The selection, by id: it survives a listing, and what is gone drops out of it. The anchor is where Shift extends it
+    // from, the focus the item the list's keys move from.
+    private readonly HashSet<string> _selected = new(StringComparer.Ordinal);
+    private string? _anchorId;
+    private string? _focusId;
+
+    // What the two-way parameters were last given, or last handed out, so a value that comes back is not taken for a new one.
+    private IReadOnlyCollection<string>? _boundSelection;
+    // The selection that last did not hold as it was set (NormalizeSelection), until the app takes what was left of it: a
+    // parent that keeps setting its own is not answered on each of its renders, which would never end.
+    private string[]? _refusedSelection;
+    // Whether the binding is still to hear what the parameters changed of the selection.
+    private bool _selectionUnsaid;
+    private string? _boundFolderId;
+    private bool _boundFolderSeen;
+    private BitFileManagerSort? _boundSort;
+    private BitFileManagerSort _sort;
+
+    // A row to make the list's current one once the render that draws it is made, and whether the focus goes to it.
+    private string? _pendingFocusId;
+    private bool _pendingFocus;
+
+    // The letters typed, and when the last of them was.
+    private string _typed = string.Empty;
+    private long _typedAt;
+
+    // The item the focus was last sent to by a key, and when, until a key comes from it.
+    private string? _focusSent;
+    private long _focusSentAt;
+
+    // The kind of the pointer that last pressed a row: a tap opens what a click selects.
+    private string? _pointerType;
+
+    // What the live region says, and which of two spellings of it was said last: the same words twice in a row are said again
+    // only when they differ, so every other announcement ends in a no-break space.
+    private string? _announcement;
+    private bool _announcedAlt;
+
+    // The versions of what the rows draw: their texts (the words, the formatter, the culture) and their attributes (the
+    // selection, the Escape claim, the parameters).
+    private int _textsVersion;
+    private int _attributesVersion;
+    private string[] _textsWords = [];
+    private Func<long, string>? _textsFormatter;
+    private CultureInfo? _textsCulture;
+
+    // The path as the breadcrumb draws it.
+    private List<BitBreadcrumbItem> _crumbs = [];
+
+    private bool _interactive;
+    private bool _misuseReported;
+    private Task? _setup;
+    private DotNetObjectReference<BitFileManager>? _dotnetObj;
+    private BitVirtualize<_BitFileManagerRow>? _list;
+    private BitVirtualizeClassStyles _listClasses = new() { Header = "bit-flm-hdg", Item = "bit-flm-row" };
+    private BitVirtualizeClassStyles? _listStyles;
+
+    private readonly Func<_BitFileManagerRow, IReadOnlyDictionary<string, object>?> _rowAttributes;
+    private readonly Func<_BitFileManagerRow, object> _rowKey;
+    private readonly RenderFragment<_BitFileManagerRow> _renderRow;
+    private readonly RenderFragment _renderHeader;
+
+
+
+    public BitFileManager()
+    {
+        // Held in fields rather than created per render, so the list keeps being handed the same delegates.
+        _rowAttributes = RowAttributes;
+        _rowKey = static row => row.Item.Id;
+        _renderRow = row => builder => BuildRow(builder, row);
+        _renderHeader = BuildHeader;
+    }
+
+
+
+    [Inject] private IJSRuntime _js { get; set; } = default!;
+    [Inject] private IServiceProvider _serviceProvider { get; set; } = default!;
+
+
+
+    /// <summary>
+    /// Custom CSS classes for different parts of the file manager.
+    /// </summary>
+    [Parameter, ResetClassBuilder] public BitFileManagerClassStyles? Classes { get; set; }
+
+    /// <summary>
+    /// What the file manager shows in place of the list for a folder with no items (none the <see cref="Filter"/> keeps),
+    /// in place of <see cref="EmptyText"/>.
+    /// </summary>
+    [Parameter] public RenderFragment? EmptyTemplate { get; set; }
+
+    /// <summary>
+    /// What the file manager says in place of the list for a folder with no items.
+    /// <br />
+    /// The default value is <strong>null</strong>, which uses <see cref="BitStrings.NoItemsFound"/> of
+    /// <see cref="BitStrings.Current"/>.
+    /// </summary>
+    [Parameter] public string? EmptyText { get; set; }
+
+    /// <summary>
+    /// Writes a size, in bytes, for the Size column and the status bar. Without it, a size under a kilobyte is written in
+    /// bytes, and a larger one in KB, MB, GB or TB with up to one decimal (the size words of the <see cref="Strings"/>).
+    /// </summary>
+    [Parameter] public Func<long, string>? FileSizeFormatter { get; set; }
+
+    /// <summary>
+    /// Which of the items of a folder are shown, applied before anything else: images alone in a picker, no hidden files.
+    /// A folder whose every item it leaves out is shown as empty.
+    /// </summary>
+    [Parameter] public Func<BitFileManagerItem, bool>? Filter { get; set; }
+
+    /// <summary>
+    /// The id of the folder shown; null for the root. Bind it (<c>@bind-FolderId</c>) to follow where the user goes - to
+    /// keep the folder in the page's address - and set it to send the file manager to a folder, which it goes to as if
+    /// the user had. An id of a file shows the folder it is in, with the file current; an id that is not there leaves the
+    /// file manager where it is (or at the root), and says so.
+    /// </summary>
+    [Parameter, TwoWayBound] public string? FolderId { get; set; }
+
+    /// <summary>
+    /// The callback raised when a call to the provider fails: the operation, the item, the exception, and the words the
+    /// user was shown, which are the provider's <see cref="BitFileManagerException.UserMessage"/> or the file manager's
+    /// own for its kind - never the message of an exception, which goes to the app here alone.
+    /// </summary>
+    [Parameter] public EventCallback<BitFileManagerErrorEventArgs> OnError { get; set; }
+
+    /// <summary>
+    /// The callback raised when a file is opened: by Enter, a double click or a tap on its row. A folder opened is gone into
+    /// instead.
+    /// </summary>
+    [Parameter] public EventCallback<BitFileManagerItem> OnOpen { get; set; }
+
+    /// <summary>
+    /// The storage the file manager shows, and the only way it reaches one. Without it, the file manager shows its empty
+    /// state and says why in the app's log.
+    /// </summary>
+    [Parameter] public BitFileManagerProvider? Provider { get; set; }
+
+    /// <summary>
+    /// The ids of the selected items. Bind it (<c>@bind-SelectedIds</c>) to follow the selection, and set it to select
+    /// items of the folder shown; the ids of items that are not there are dropped once the folder is listed. Going to
+    /// another folder clears it.
+    /// </summary>
+    [Parameter, TwoWayBound] public IReadOnlyCollection<string>? SelectedIds { get; set; }
+
+    /// <summary>
+    /// How many items the user can select: none (browsing alone), one, or any number, with Ctrl and Shift and a checkbox on
+    /// each row.
+    /// <br />
+    /// The default value is <see cref="BitSelectionMode.Multiple"/>.
+    /// </summary>
+    [Parameter, ResetClassBuilder] public BitSelectionMode SelectionMode { get; set; } = BitSelectionMode.Multiple;
+
+    /// <summary>
+    /// How the items are sorted: by a column, in one direction, with folders first either way. The column headers sort the
+    /// list; bind it (<c>@bind-Sort</c>) to keep the choice.
+    /// <br />
+    /// The default value is <strong>null</strong>, which sorts by name, from A to Z.
+    /// </summary>
+    [Parameter, TwoWayBound] public BitFileManagerSort? Sort { get; set; }
+
+    /// <summary>
+    /// The words of the file manager, to translate or reword them. Without it, the English ones.
+    /// </summary>
+    [Parameter] public BitFileManagerStrings? Strings { get; set; }
+
+    /// <summary>
+    /// Custom CSS styles for different parts of the file manager.
+    /// </summary>
+    [Parameter, ResetStyleBuilder] public BitFileManagerClassStyles? Styles { get; set; }
+
+
+
+    /// <summary>
+    /// Moves the focus to the list, on its current item (the first, when none is yet). Returns false when there is no item
+    /// to focus, or the file manager is gone.
+    /// </summary>
+    public async Task<bool> FocusAsync()
+    {
+        if (IsDisposed || _list is null || _rows.Count == 0) return false;
+
+        var index = IndexOf(_focusId);
+        await _list.ActivateIndexAsync(index < 0 ? 0 : index, focus: true);
+        return true;
+    }
+
+    /// <summary>
+    /// Goes back to the folder shown before, as Alt+Left and the toolbar's Back do. Returns whether it went there: not
+    /// when there is nothing to go back to, nor when the folder could not be listed.
+    /// </summary>
+    public Task<bool> GoBackAsync() => GoBackAsync(focusList: false);
+
+    /// <summary>
+    /// Goes forward to the folder Back left, as Alt+Right and the toolbar's Forward do. Returns whether it went there.
+    /// </summary>
+    public Task<bool> GoForwardAsync() => GoForwardAsync(focusList: false);
+
+    /// <summary>
+    /// Goes to the folder the shown one is in, with the folder left as the current item, as Alt+Up, Backspace and the
+    /// toolbar's Up do. Returns whether it went there: not at the root.
+    /// </summary>
+    public Task<bool> GoUpAsync() => GoUpAsync(focusList: false);
+
+    /// <summary>
+    /// Goes to a folder, as if the user had: the folder left can be gone back to. Null goes to the root; the id of a file
+    /// goes to the folder it is in, with the file as the current item. Returns whether the folder was listed: not without a
+    /// provider, for an id that is not there (the file manager stays where it is, and says so), when the listing failed
+    /// (the error is shown), or when another navigation took its place.
+    /// </summary>
+    public Task<bool> NavigateAsync(string? folderId)
+    {
+        if (IsDisposed || Provider is null) return Task.FromResult(false);
+
+        return NavigateCoreAsync(folderId, _BitFileManagerMove.Push, focusId: null, focusList: false);
+    }
+
+    /// <summary>
+    /// Reads the folder shown again, keeping its items on the screen until the new ones are in, and keeping the selection
+    /// of the items that are still there. After a folder could not be read, it tries it again. Returns whether it was
+    /// listed.
+    /// </summary>
+    public Task<bool> RefreshAsync()
+    {
+        if (IsDisposed || Provider is null) return Task.FromResult(false);
+
+        // After a failure, what failed is asked for again: the folder gone to, or the one shown read again.
+        if (_error is not null && _retry is { } retry) return NavigateCoreAsync(retry.Id, retry.Move, null, focusList: false);
+
+        if (_folder is null) return NavigateCoreAsync(FolderId, _BitFileManagerMove.Push, null, focusList: false);
+
+        return NavigateCoreAsync(_folder.Id, _BitFileManagerMove.Refresh, _focusId, focusList: false);
+    }
+
+
+
+    /// <summary>
+    /// Alt+Left, Alt+Right or Alt+Up pressed anywhere in the file manager but a field: on a row of the list (whose focus then
+    /// goes to the folder's current item) or elsewhere (a toolbar button, which keeps it).
+    /// </summary>
+    [JSInvokable("Shortcut")]
+    public async Task _Shortcut(string key, bool inList)
+    {
+        if (IsDisposing || Disabled) return;
+
+        // Called from the script, where nothing awaits it: a failure of the app's own callbacks goes to the renderer.
+        try
+        {
+            _ = key switch
+            {
+                "ArrowLeft" => await GoBackAsync(inList),
+                "ArrowRight" => await GoForwardAsync(inList),
+                "ArrowUp" => await GoUpAsync(inList),
+                _ => false
+            };
+        }
+        catch (Exception ex) when (IsDisposed is false)
+        {
+            await DispatchExceptionAsync(ex);
+        }
+    }
+
+
+
+    // The words in force.
+    private BitFileManagerStrings Words => Strings ?? BitFileManagerStrings.Default;
+
+    // Whether the folder shown is still being read, or nothing could be read yet (a prerender, a static render).
+    private bool Busy => _loading || (_interactive is false && Provider is not null);
+
+    // The id of the list, which the live region and the status bar describe.
+    private string GridId => $"{_Id}-grd";
+
+    // The words the live region last said, for the tests.
+    internal string? Announcement => _announcement?.TrimEnd(' ');
+
+    // The navigation under way, for the tests: done once the folder is listed (or the navigation failed).
+    internal Task<bool> Running => _running ?? Task.FromResult(false);
+
+    // The folder shown, and what is selected, in the order of the rows shown, for the tests.
+    internal BitFileManagerItem? Folder => _folder;
+
+    internal IReadOnlyList<string> Selection => SelectedInOrder();
+
+    // The Escape claim of the rows: the key clears a selection, and is left to the surface around the file manager
+    // otherwise (One Escape does one thing, in src/BlazorUI/CLAUDE.md).
+    private string? EscapeClaim => _selected.Count > 0 && Disabled is false && SelectionMode != BitSelectionMode.None ? "claim" : null;
+
+
+
+    protected override string RootElementClass => "bit-flm";
+
+    // The list hears every key and every press of its rows, and most of them change nothing it draws (a key that moves
+    // nothing, a press on a row already selected), so each handler that changes something renders it itself (BL-56 §5a).
+    private protected override bool RendersAfterEvents => false;
+
+    protected override void RegisterCssClasses() => ClassBuilder.Register(BuildCssClasses);
+
+    private void BuildCssClasses(BitCssParts parts)
+    {
+        parts.Add(Classes?.Root);
+
+        parts.Add(SelectionMode != BitSelectionMode.Multiple, "bit-flm-nck");
+    }
+
+    protected override void RegisterCssStyles() => StyleBuilder.Register(BuildCssStyle);
+
+    private void BuildCssStyle(BitCssParts parts)
+    {
+        parts.Add(Styles?.Root);
+    }
+
+    protected override void OnInitialized()
+    {
+        // Neither a prerender nor a static render calls the provider (BL-56 §12.8): a prerender would list the folder twice,
+        // and under Auto would call a server's provider and then the browser's.
+        _interactive = IsStaticRender(_js) is false;
+
+        base.OnInitialized();
+    }
+
+    protected override void OnParametersSet()
+    {
+        _attributesVersion++;
+
+        var rebuild = false;
+
+        // The words themselves, not the instance they are in, which the app can reword in place.
+        var words = RowWords(Words);
+        var cultureChanged = ReferenceEquals(CultureInfo.CurrentCulture, _textsCulture) is false;
+        if (cultureChanged || Equals(FileSizeFormatter, _textsFormatter) is false || words.AsSpan().SequenceEqual(_textsWords) is false)
+        {
+            _textsWords = words;
+            _textsFormatter = FileSizeFormatter;
+            _textsCulture = CultureInfo.CurrentCulture;
+            _textsVersion++;
+
+            // The culture compares the names, which every sort falls back to; the words of the types only sort by type.
+            rebuild = _items.Count > 0 && (cultureChanged || _sort.Column == BitFileManagerSortColumn.Type);
+        }
+
+        _listClasses = new() { Header = "bit-flm-hdg", Item = Classes?.Row is { Length: > 0 } row ? $"bit-flm-row {row}" : "bit-flm-row" };
+        _listStyles = Styles?.Row is { Length: > 0 } style ? new() { Item = style } : null;
+
+        if (Sort != _boundSort)
+        {
+            _boundSort = Sort;
+            var sort = Sort ?? default;
+            if (sort != _sort)
+            {
+                _sort = sort;
+                rebuild = true;
+            }
+        }
+
+        // A delegate the parent makes again on every render compares equal while it is the same method over the same target.
+        if (Equals(Filter, _filter) is false)
+        {
+            _filter = Filter;
+            rebuild = true;
+        }
+
+        var selectionSet = ReferenceEquals(SelectedIds, _boundSelection) is false;
+        if (selectionSet)
+        {
+            _boundSelection = SelectedIds;
+            _selected.Clear();
+            foreach (var id in SelectedIds ?? [])
+            {
+                if (id is not null) _selected.Add(id);
+            }
+        }
+        else
+        {
+            _refusedSelection = null;
+        }
+        var refused = _refusedSelection;
+
+        if (rebuild) BuildRows();
+
+        // Never thrown on (A component never throws, in src/BlazorUI/CLAUDE.md): with no provider the frame is drawn with
+        // its empty state, nothing is called, and the app's log hears why, once.
+        if (Provider is null && _misuseReported is false)
+        {
+            _misuseReported = true;
+            BitDiagnostics.ReportMisuse(_serviceProvider, GetType(),
+                $"BitFileManager needs a {nameof(Provider)} to show anything: give it a BitFileManagerProvider (BitFileManagerMemoryProvider, or one of the app's own over its storage). Without one it shows its empty state.");
+        }
+
+        if (ReferenceEquals(Provider, _provider) is false)
+        {
+            // The ids are the provider's own: another one's can be the same and name something else. What the app selects
+            // along with the new provider is of that one, and so is what it selected before there was any.
+            if (_provider is not null && selectionSet is false && _selected.Count > 0)
+            {
+                _selected.Clear();
+                _selectionUnsaid = true;
+            }
+
+            SwitchProvider();
+        }
+        else if (FolderId != _boundFolderId || _boundFolderSeen is false)
+        {
+            _boundFolderSeen = true;
+            _boundFolderId = FolderId;
+
+            // A folder the app sends the file manager to; one that is already shown, or on its way, is left as it is.
+            if (_interactive && Provider is not null && IsShownOrGoing(FolderId) is false)
+            {
+                Start(NavigateCoreAsync(FolderId, _BitFileManagerMove.Push, null, focusList: false));
+            }
+        }
+
+        // After the navigation the parameters started, whose folder is the one the ids are of.
+        if (NormalizeSelection() is false)
+        {
+            // It holds as it was set, unless that navigation has just said otherwise.
+            if (ReferenceEquals(_refusedSelection, refused)) _refusedSelection = null;
+        }
+        else if (refused is null || refused.AsSpan().SequenceEqual(_refusedSelection) is false)
+        {
+            _selectionUnsaid = true;
+        }
+
+        base.OnParametersSet();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await base.OnParametersSetAsync();
+
+        if (_selectionUnsaid) await NotifySelectionAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        await base.OnAfterRenderAsync(firstRender);
+
+        if (firstRender && IsDisposed is false)
+        {
+            _dotnetObj ??= DotNetObjectReference.Create(this);
+            _setup = SetupAsync();
+            await _setup;
+        }
+
+        // The row a listing or a move left current, once the render that draws it has handed the list its rows.
+        if (_pendingFocusId is { } id && _list is not null && IsDisposed is false)
+        {
+            var focus = _pendingFocus;
+            _pendingFocusId = null;
+            _pendingFocus = false;
+
+            var index = IndexOf(id);
+            if (index >= 0)
+            {
+                if (focus) SendFocus(id);
+                await _list.ActivateIndexAsync(index, focus);
+            }
+        }
+    }
+
+    protected override async ValueTask DisposeAsync(bool disposing)
+    {
+        if (IsDisposed || disposing is false) return;
+
+        // Nothing is left to draw a listing in: what it still returns is dropped.
+        _navigation?.Cancel();
+        _navigation?.Dispose();
+        _navigation = null;
+
+        if (_setup is { } setup)
+        {
+            try
+            {
+                // A setup still loading the script when the file manager goes is waited for: a dispose sent before it ran
+                // would find nothing to undo, and the listeners it then added would keep the detached root.
+                await setup;
+                await _js.BitFileManagerDispose(UniqueId);
+            }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException or ObjectDisposedException) { }
+        }
+
+        _dotnetObj?.Dispose();
+
+        await base.DisposeAsync(disposing);
+    }
+
+
+
+    private async Task SetupAsync()
+    {
+        try
+        {
+            await _js.BitFileManagerSetup(UniqueId, RootElement, _dotnetObj!);
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException) { }
+    }
+
+    // A new provider, or none: everything read of the old one goes, and the new one is read from the folder asked for.
+    private void SwitchProvider()
+    {
+        _provider = Provider;
+
+        _navigation?.Cancel();
+        _navigation?.Dispose();
+        _navigation = null;
+        _root = null;
+        _folder = null;
+        _path = [];
+        _crumbs = [];
+        _items.Clear();
+        _itemIndex.Clear();
+        _rowsById.Clear();
+        _rows = [];
+        _history.Clear();
+        _historyIndex = -1;
+        _loading = false;
+        _listed = false;
+        _error = null;
+        _retry = null;
+        _stale = false;
+        _targetKnown = false;
+        _target = null;
+        _anchorId = null;
+        _focusId = null;
+
+        _boundFolderSeen = true;
+        _boundFolderId = FolderId;
+
+        if (Provider is not null && _interactive)
+        {
+            Start(NavigateCoreAsync(FolderId, _BitFileManagerMove.Push, null, focusList: false));
+        }
+    }
+
+    // Runs a navigation started by a parameter, which nothing awaits: what the app's own callbacks throw in it reaches the
+    // renderer as an event handler's exception would.
+    private void Start(Task<bool> navigation)
+    {
+        _running = navigation;
+
+        if (navigation.IsCompleted is false)
+        {
+            _ = Observe(navigation);
+        }
+        else if (navigation.Exception is { } exception)
+        {
+            _ = DispatchExceptionAsync(exception.InnerException ?? exception);
+        }
+
+        async Task Observe(Task task)
+        {
+            try
+            {
+                await task;
+            }
+            catch (Exception ex)
+            {
+                if (IsDisposed) return;
+                await DispatchExceptionAsync(ex);
+            }
+        }
+    }
+
+    private Task<bool> GoBackAsync(bool focusList)
+    {
+        if (IsDisposed || Provider is null || _historyIndex <= 0) return Task.FromResult(false);
+
+        return NavigateCoreAsync(_history[_historyIndex - 1], _BitFileManagerMove.Back, null, focusList);
+    }
+
+    private Task<bool> GoForwardAsync(bool focusList)
+    {
+        if (IsDisposed || Provider is null || _historyIndex < 0 || _historyIndex >= _history.Count - 1) return Task.FromResult(false);
+
+        return NavigateCoreAsync(_history[_historyIndex + 1], _BitFileManagerMove.Forward, null, focusList);
+    }
+
+    private Task<bool> GoUpAsync(bool focusList)
+    {
+        if (IsDisposed || Provider is null || _path.Count < 2) return Task.FromResult(false);
+
+        return NavigateCoreAsync(_path[^2].Id, _BitFileManagerMove.Push, _folder?.Id, focusList);
+    }
+
+    // Goes to a folder: reads it, its path, and its items, as they arrive. A newer navigation cancels this one, and what this
+    // one reads after that is dropped. A refresh keeps the items shown until the new ones are all in.
+    private async Task<bool> NavigateCoreAsync(string? folderId, _BitFileManagerMove move, string? focusId, bool focusList)
+    {
+        if (IsDisposed || Provider is not { } provider) return false;
+
+        _navigation?.Cancel();
+        _navigation?.Dispose();
+        var cts = new CancellationTokenSource();
+        _navigation = cts;
+        var token = cts.Token;
+
+        var cameFrom = _folder?.Id;
+        _target = folderId;
+        _targetKnown = true;
+        _loading = true;
+        if (move != _BitFileManagerMove.Refresh) _error = null;
+        StateHasChanged();
+
+        var operation = BitFileManagerOperationKind.Read;
+        string? asked = folderId;
+        // Whether the folder became the shown one: a failure after that is a failure to read it, which Retry reads again.
+        var committed = false;
+        // Whether the app's own callbacks are what runs, whose exceptions are the app's even once this one is superseded.
+        var inCallbacks = false;
+
+        try
+        {
+            if (_root is not { } root)
+            {
+                // Kept only while it is still asked for: a provider that ignores the token can return it after another
+                // provider took its place.
+                root = await provider.GetRootAsync(token);
+                if (IsCurrent(cts) is false) return false;
+                _root = root;
+            }
+
+            var id = folderId ?? root.Id;
+            asked = id;
+            _target = id;
+
+            var folder = id == root.Id ? root : await provider.GetItemAsync(id, token);
+            if (IsCurrent(cts) is false) return false;
+
+            // The id of a file: the folder it is in, with the file current.
+            if (folder is { IsFolder: false, ParentId: { } parentId })
+            {
+                focusId = folder.Id;
+                id = parentId;
+                asked = id;
+                _target = id;
+                folder = await provider.GetItemAsync(id, token);
+                if (IsCurrent(cts) is false) return false;
+            }
+
+            if (folder is not { IsFolder: true })
+            {
+                throw new BitFileManagerException(BitFileManagerErrorKind.NotFound);
+            }
+
+            IReadOnlyList<BitFileManagerItem> path = folder.Id == root.Id ? [root] : [.. await provider.GetAncestorsAsync(folder.Id, token), folder];
+            if (IsCurrent(cts) is false) return false;
+
+            var refresh = move == _BitFileManagerMove.Refresh && _folder?.Id == folder.Id;
+
+            inCallbacks = true;
+            await ShowFolderAsync(folder, path, move, refresh);
+            inCallbacks = false;
+            committed = true;
+            if (IsCurrent(cts) is false) return false;
+
+            operation = BitFileManagerOperationKind.List;
+
+            // The items as they arrive, drawn a tenth of a second apart; a refresh's all at once, in place of the old ones.
+            var batch = new List<BitFileManagerItem>();
+            var drawn = Stopwatch.GetTimestamp();
+
+            await foreach (var item in provider.ListAsync(folder.Id, token))
+            {
+                if (IsCurrent(cts) is false) return false;
+                if (item is null) continue;
+
+                batch.Add(item);
+
+                if (refresh is false && Stopwatch.GetTimestamp() - drawn >= FlushTicks)
+                {
+                    TakeOverStaleRows();
+                    AddItems(batch);
+                    batch.Clear();
+                    BuildRows();
+                    StateHasChanged();
+                    drawn = Stopwatch.GetTimestamp();
+                }
+            }
+
+            if (IsCurrent(cts) is false) return false;
+
+            if (refresh)
+            {
+                _items.Clear();
+                _itemIndex.Clear();
+            }
+
+            TakeOverStaleRows();
+
+            AddItems(batch);
+            BuildRows();
+
+            _loading = false;
+            _listed = true;
+            _error = null;
+            _retry = null;
+            Done(cts);
+
+            // What is gone drops out of the selection; an anchor or a focus on a gone item is let go.
+            var pruned = NormalizeSelection();
+            if (_anchorId is not null && _rowsById.ContainsKey(_anchorId) is false) _anchorId = null;
+
+            // The focus goes to the item asked for, else to the folder the user came from (Up, Back), else stays where it
+            // was (a refresh), else to the first item.
+            var focus = focusId is not null && _rowsById.ContainsKey(focusId) ? focusId
+                      : refresh && _focusId is not null && _rowsById.ContainsKey(_focusId) ? _focusId
+                      : cameFrom is not null && _rowsById.ContainsKey(cameFrom) ? cameFrom
+                      : _rows.Count > 0 ? _rows[0].Item.Id : null;
+
+            _focusId = focus;
+            if (focus is not null)
+            {
+                _pendingFocusId = focus;
+                _pendingFocus = focusList;
+            }
+
+            if (refresh is false)
+            {
+                Announce(Format(Words.Navigated, folder.Name, CountText(_rows.Count)));
+            }
+
+            StateHasChanged();
+
+            if (pruned) await NotifySelectionAsync();
+
+            return true;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // A newer navigation, or the file manager gone: nothing of this one is drawn.
+            return false;
+        }
+        catch (Exception) when (token.IsCancellationRequested && inCallbacks is false)
+        {
+            // A provider that ignores the token and fails later: its failure is dropped as its items would be.
+            return false;
+        }
+        catch (BitFileManagerException ex) when (ex.Kind == BitFileManagerErrorKind.NotFound && IsCurrent(cts) && asked is not null && asked != _root?.Id)
+        {
+            return await GoneAsync(cts, asked, move, focusList, ex);
+        }
+        catch (Exception ex) when (IsCurrent(cts))
+        {
+            await FailAsync(cts, operation, asked, ex, committed && _folder is not null ? (_folder.Id, _BitFileManagerMove.Refresh) : (folderId, move));
+            return false;
+        }
+    }
+
+    // The folder gone to: it is the shown one from now on, with its path, and the history and the binding follow it. Its
+    // items are read next; a folder other than the one shown starts with none, and with nothing selected.
+    private async Task ShowFolderAsync(BitFileManagerItem folder, IReadOnlyList<BitFileManagerItem> path, _BitFileManagerMove move, bool refresh)
+    {
+        // The first folder shown keeps what the app selected in it before it was listed; going from one to another clears it.
+        var changed = _folder is not null && _folder.Id != folder.Id;
+
+        _folder = folder;
+        _path = path;
+        _crumbs = BuildCrumbs(path);
+
+        switch (move)
+        {
+            case _BitFileManagerMove.Back:
+                _historyIndex = Math.Max(0, _historyIndex - 1);
+                break;
+            case _BitFileManagerMove.Forward:
+                _historyIndex = Math.Min(_history.Count - 1, _historyIndex + 1);
+                break;
+            case _BitFileManagerMove.Replace when _historyIndex >= 0:
+                _history[_historyIndex] = folder.Id;
+                break;
+            case _BitFileManagerMove.Refresh:
+                break;
+            default:
+                if (_historyIndex < 0 || _history[_historyIndex] != folder.Id)
+                {
+                    _history.RemoveRange(_historyIndex + 1, _history.Count - _historyIndex - 1);
+                    _history.Add(folder.Id);
+                    _historyIndex = _history.Count - 1;
+                }
+                break;
+        }
+
+        var selectionCleared = false;
+        if (refresh is false)
+        {
+            // The rows of the folder left stay, dimmed, until the first items of this one take their place: the row the
+            // focus is on stays in the page, rather than leaving the focus to the body until the new rows are drawn.
+            _stale = _rows.Count > 0;
+            _listed = false;
+
+            if (changed)
+            {
+                _anchorId = null;
+                _focusId = null;
+                selectionCleared = _selected.Count > 0;
+                _selected.Clear();
+                _attributesVersion++;
+            }
+        }
+
+        StateHasChanged();
+
+        // The root is null to the binding (FolderId's null shows it), unless the app named it by its id.
+        var root = _root?.Id;
+        if (Means(_boundFolderId, folder.Id) is false)
+        {
+            var bound = folder.Id == root ? null : folder.Id;
+            _boundFolderId = bound;
+            await AssignFolderId(bound);
+        }
+
+        if (selectionCleared) await NotifySelectionAsync();
+    }
+
+    // The folder asked for is not there (any more): the file manager goes to its nearest ancestor that still is - one of
+    // the path it knows - or stays where it was for an id it never showed, and says so.
+    private async Task<bool> GoneAsync(CancellationTokenSource cts, string goneId, _BitFileManagerMove move, bool focusList, BitFileManagerException ex)
+    {
+        var provider = Provider!;
+        var token = cts.Token;
+
+        var known = _path.ToList();
+        var at = known.FindIndex(i => i.Id == goneId);
+        var name = at >= 0 ? known[at].Name : goneId;
+        var candidates = at >= 0 ? known.Take(at).Reverse().ToList() : Enumerable.Reverse(known).ToList();
+        BitFileManagerItem? instead = null;
+
+        try
+        {
+            foreach (var candidate in candidates)
+            {
+                var item = candidate.Id == _root?.Id ? _root : await provider.GetItemAsync(candidate.Id, token);
+                if (IsCurrent(cts) is false) return false;
+                if (item is not { IsFolder: true }) continue;
+
+                instead = item;
+                break;
+            }
+        }
+        catch (Exception) when (token.IsCancellationRequested)
+        {
+            return false;
+        }
+        catch (Exception other) when (IsCurrent(cts))
+        {
+            await FailAsync(cts, BitFileManagerOperationKind.Read, goneId, other, (goneId, move));
+            return false;
+        }
+
+        // Nothing of the path is left: the root, unless it is what failed.
+        if (instead is null && _root is { } root && goneId != root.Id) instead = root;
+
+        if (instead is null)
+        {
+            await FailAsync(cts, BitFileManagerOperationKind.Read, goneId, ex, (goneId, move));
+            return false;
+        }
+
+        // The folder shown is read again where it is (an id it never showed was asked for); another one takes the gone
+        // folder's place in the history.
+        var how = instead.Id == _folder?.Id ? _BitFileManagerMove.Refresh : _BitFileManagerMove.Replace;
+        var went = await NavigateCoreAsync(instead.Id, how, null, focusList);
+        if (went) Announce(Format(Words.FolderGone, name, _folder?.Name ?? instead.Name));
+        StateHasChanged();
+        return false;
+    }
+
+    // A call that failed: its words in place of the list (the provider's own for the user, else the file manager's for the
+    // kind), what a Retry asks for again, and the failure to the app.
+    private async Task FailAsync(CancellationTokenSource cts, BitFileManagerOperationKind operation, string? id, Exception ex, (string? Id, _BitFileManagerMove Move) retry)
+    {
+        var message = MessageOf(ex);
+
+        _loading = false;
+        _error = message;
+        _retry = retry;
+
+        // What failed draws in place of the list, so the rows of a folder left go with it.
+        if (_stale)
+        {
+            TakeOverStaleRows();
+            BuildRows();
+        }
+
+        Done(cts);
+        StateHasChanged();
+
+        await OnError.InvokeAsync(new BitFileManagerErrorEventArgs(operation, id, ex, message));
+    }
+
+    private bool IsCurrent(CancellationTokenSource cts) => ReferenceEquals(_navigation, cts) && cts.IsCancellationRequested is false && IsDisposed is false;
+
+    private void Done(CancellationTokenSource cts)
+    {
+        if (ReferenceEquals(_navigation, cts) is false) return;
+
+        _navigation = null;
+        cts.Dispose();
+    }
+
+    private string MessageOf(Exception ex)
+    {
+        if (ex is not BitFileManagerException error) return Words.ErrorOther;
+
+        if (error.UserMessage is { Length: > 0 } message) return message;
+
+        return error.Kind switch
+        {
+            BitFileManagerErrorKind.NotFound => Words.ErrorNotFound,
+            BitFileManagerErrorKind.Denied => Words.ErrorDenied,
+            BitFileManagerErrorKind.Conflict => Words.ErrorConflict,
+            BitFileManagerErrorKind.InvalidName => Words.ErrorInvalidName,
+            BitFileManagerErrorKind.InvalidTarget => Words.ErrorInvalidTarget,
+            BitFileManagerErrorKind.TooLarge => Words.ErrorTooLarge,
+            BitFileManagerErrorKind.QuotaExceeded => Words.ErrorQuotaExceeded,
+            BitFileManagerErrorKind.Unavailable => Words.ErrorUnavailable,
+            BitFileManagerErrorKind.NotSupported => Words.ErrorNotSupported,
+            _ => Words.ErrorOther
+        };
+    }
+
+    // The first items of a folder gone to take the place of the rows of the one left, which were kept shown until then.
+    private void TakeOverStaleRows()
+    {
+        if (_stale is false) return;
+
+        _stale = false;
+        _items.Clear();
+        _itemIndex.Clear();
+    }
+
+    // The items of a listing, the same id twice taking the later one's place.
+    private void AddItems(List<BitFileManagerItem> batch)
+    {
+        foreach (var item in batch)
+        {
+            if (_itemIndex.TryGetValue(item.Id, out var at))
+            {
+                _items[at] = item;
+            }
+            else
+            {
+                _itemIndex[item.Id] = _items.Count;
+                _items.Add(item);
+            }
+        }
+    }
+
+    // The rows shown: the items the Filter keeps, each in its row (the one it had while it is the same instance), sorted.
+    // A new list each time, which tells the list its rows changed.
+    private void BuildRows()
+    {
+        var rows = new List<_BitFileManagerRow>(_items.Count);
+        var generation = ++_rowsGeneration;
+        // The texts are written as a row is drawn, but a sort by type reads every row's.
+        var byType = _sort.Column == BitFileManagerSortColumn.Type;
+
+        foreach (var item in _items)
+        {
+            if (_filter is not null && _filter(item) is false) continue;
+
+            if (_rowsById.TryGetValue(item.Id, out var row) is false || ReferenceEquals(row.Item, item) is false)
+            {
+                row = new _BitFileManagerRow(item);
+                _rowsById[item.Id] = row;
+            }
+
+            if (byType) WriteTexts(row);
+            row.Generation = generation;
+            rows.Add(row);
+        }
+
+        // The rows of the items no longer shown go.
+        if (_rowsById.Count != rows.Count)
+        {
+            foreach (var id in _rowsById.Where(r => r.Value.Generation != generation).Select(r => r.Key).ToList())
+            {
+                _rowsById.Remove(id);
+            }
+        }
+
+        rows.Sort(new _BitFileManagerSorter(_sort, CultureInfo.CurrentCulture));
+
+        for (var i = 0; i < rows.Count; i++) rows[i].Index = i;
+
+        _rows = rows;
+        _attributesVersion++;
+    }
+
+    // The texts of a row's Modified, Type and Size, written again only when the words, the formatter or the culture changed.
+    private void WriteTexts(_BitFileManagerRow row)
+    {
+        if (row.TextsVersion == _textsVersion) return;
+
+        var item = row.Item;
+        row.TypeText = _BitFileManagerKinds.Type(row.Kind, item.Name, Words);
+        row.ModifiedText = item.Modified?.ToLocalTime().ToString("g", CultureInfo.CurrentCulture);
+        row.SizeText = item.IsFolder || item.Size is not { } size ? null : FormatSize(size);
+        row.TextsVersion = _textsVersion;
+    }
+
+    // The words the texts of the rows are written with.
+    private static string[] RowWords(BitFileManagerStrings words) =>
+    [
+        words.KindArchive, words.KindAudio, words.KindCode, words.KindDocument, words.KindFile, words.KindFileWithExtension,
+        words.KindFolder, words.KindImage, words.KindPdf, words.KindPresentation, words.KindSpreadsheet, words.KindText,
+        words.KindVideo, words.SizeBytes, words.SizeGigabytes, words.SizeKilobytes, words.SizeMegabytes, words.SizeOneByte,
+        words.SizeTerabytes
+    ];
+
+    private string FormatSize(long size)
+    {
+        if (FileSizeFormatter is { } formatter) return formatter(size);
+
+        var words = Words;
+        if (size == 1) return words.SizeOneByte;
+        if (size < 1024) return Format(words.SizeBytes, size);
+
+        string[] units = [words.SizeKilobytes, words.SizeMegabytes, words.SizeGigabytes, words.SizeTerabytes];
+        double value = size;
+        var unit = -1;
+        while (value >= 1024 && unit < units.Length - 1)
+        {
+            value /= 1024;
+            unit++;
+        }
+
+        // One decimal under ten (2.4 MB), none above it (24 MB), as file managers write them.
+        var number = value < 10 ? Math.Round(value, 1, MidpointRounding.AwayFromZero) : Math.Round(value, 0, MidpointRounding.AwayFromZero);
+        return Format(units[unit], number.ToString(value < 10 ? "0.#" : "0", CultureInfo.CurrentCulture));
+    }
+
+    private List<BitBreadcrumbItem> BuildCrumbs(IReadOnlyList<BitFileManagerItem> path)
+    {
+        var crumbs = new List<BitBreadcrumbItem>(path.Count);
+        for (var i = 0; i < path.Count; i++)
+        {
+            crumbs.Add(new BitBreadcrumbItem { Key = path[i].Id, Text = path[i].Name, IsSelected = i == path.Count - 1 });
+        }
+
+        return crumbs;
+    }
+
+    private async Task OpenCrumbAsync(BitBreadcrumbItem crumb)
+    {
+        if (Disabled || crumb.Key is null || crumb.Key == _folder?.Id) return;
+
+        // A crumb is an ancestor: going to it puts the focus on the folder the user came from inside it, as Up does.
+        var from = _path.SkipWhile(p => p.Id != crumb.Key).Skip(1).FirstOrDefault()?.Id;
+        await NavigateCoreAsync(crumb.Key, _BitFileManagerMove.Push, from, focusList: false);
+    }
+
+    // Whether the binding's value means the folder: null means the root.
+    private bool Means(string? bound, string? folderId) => folderId is not null && (bound ?? _root?.Id) == folderId;
+
+    // Whether the folder an id (null: the root) names is the one the latest navigation went to, or is going to.
+    private bool IsShownOrGoing(string? folderId)
+    {
+        if (_targetKnown is false) return false;
+
+        // The root, asked for before it was known.
+        if (_target is null) return folderId is null;
+
+        return (folderId ?? _root?.Id) == _target;
+    }
+
+    private int IndexOf(string? id) => id is not null && _rowsById.TryGetValue(id, out var row) && row.Index < _rows.Count && ReferenceEquals(_rows[row.Index], row) ? row.Index : -1;
+
+
+
+    // A row's attributes: its place among the rows, whether it is selected, the Escape claim, and its handlers. Kept between
+    // the renders that change none of them.
+    private IReadOnlyDictionary<string, object>? RowAttributes(_BitFileManagerRow row)
+    {
+        if (row.Attributes is { } kept && row.AttributesVersion == _attributesVersion && row.AttributesIndex == row.Index) return kept;
+
+        var attributes = row.Attributes ??= new Dictionary<string, object>(8, StringComparer.Ordinal);
+        attributes.Clear();
+
+        attributes["aria-rowindex"] = (row.Index + 2).ToString(CultureInfo.InvariantCulture);
+
+        if (SelectionMode != BitSelectionMode.None)
+        {
+            var selected = _selected.Contains(row.Item.Id);
+            attributes["aria-selected"] = selected ? "true" : "false";
+
+            if (selected)
+            {
+                attributes["class"] = Classes?.SelectedRow is { Length: > 0 } selectedClass ? $"bit-flm-sel {selectedClass}" : "bit-flm-sel";
+                if (Styles?.SelectedRow is { Length: > 0 } selectedStyle) attributes["style"] = selectedStyle;
+            }
+        }
+
+        if (EscapeClaim is { } claim) attributes["data-bit-esc"] = claim;
+
+        if (Disabled is false)
+        {
+            row.OnClick ??= EventCallback.Factory.Create<MouseEventArgs>(this, e => OnRowClickAsync(row, e));
+            row.OnDoubleClick ??= EventCallback.Factory.Create<MouseEventArgs>(this, e => OnRowDoubleClickAsync(row, e));
+            row.OnKeyDown ??= EventCallback.Factory.Create<KeyboardEventArgs>(this, e => OnRowKeyDownAsync(row, e));
+            row.OnPointerDown ??= EventCallback.Factory.Create<PointerEventArgs>(this, e => _pointerType = e.PointerType);
+
+            attributes["onclick"] = row.OnClick;
+            attributes["ondblclick"] = row.OnDoubleClick;
+            attributes["onkeydown"] = row.OnKeyDown;
+            attributes["onpointerdown"] = row.OnPointerDown;
+        }
+
+        row.AttributesVersion = _attributesVersion;
+        row.AttributesIndex = row.Index;
+
+        return attributes;
+    }
+
+    private async Task OnRowClickAsync(_BitFileManagerRow row, MouseEventArgs e)
+    {
+        if (IsDisposing || Disabled) return;
+
+        var touch = _pointerType == "touch";
+        _pointerType = null;
+        _focusSent = null;
+
+        // A tap opens, as a double click does; while something is selected, it adds to the selection or takes from it.
+        if (touch && e.ShiftKey is false && e.CtrlKey is false && e.MetaKey is false)
+        {
+            if (_selected.Count > 0 && SelectionMode != BitSelectionMode.None)
+            {
+                await ToggleAsync(row);
+                return;
+            }
+
+            await OpenAsync(row, focusList: true);
+            return;
+        }
+
+        var ctrl = e.CtrlKey || e.MetaKey;
+
+        if (SelectionMode == BitSelectionMode.Multiple && e.ShiftKey)
+        {
+            await SelectRangeAsync(_anchorId, row, keepOthers: ctrl, announce: false);
+        }
+        else if (SelectionMode != BitSelectionMode.None && ctrl)
+        {
+            await ToggleAsync(row);
+        }
+        else if (SelectionMode != BitSelectionMode.None)
+        {
+            await SelectOnlyAsync(row);
+        }
+
+        _focusId = row.Item.Id;
+        StateHasChanged();
+
+        // The click put the focus on the row: the list's tab stop follows it.
+        if (_list is not null) await _list.ActivateIndexAsync(row.Index, focus: false);
+    }
+
+    private Task OnRowDoubleClickAsync(_BitFileManagerRow row, MouseEventArgs e)
+    {
+        if (IsDisposing || Disabled || e.ShiftKey || e.CtrlKey || e.MetaKey) return Task.CompletedTask;
+
+        return OpenAsync(row, focusList: true);
+    }
+
+    private async Task OnCheckClickAsync(_BitFileManagerRow row)
+    {
+        if (IsDisposing || Disabled || SelectionMode == BitSelectionMode.None) return;
+
+        _focusSent = null;
+        _pointerType = null;
+        await ToggleAsync(row);
+        _focusId = row.Item.Id;
+        StateHasChanged();
+
+        if (_list is not null) await _list.ActivateIndexAsync(row.Index, focus: false);
+    }
+
+    private async Task OnRowKeyDownAsync(_BitFileManagerRow row, KeyboardEventArgs e)
+    {
+        if (IsDisposing || Disabled || e.IsComposing) return;
+
+        var ctrl = e.CtrlKey || e.MetaKey;
+        var key = e.Key;
+
+        // Alt+arrows are the script's (Shortcut): they work anywhere in the file manager.
+        if (e.AltKey) return;
+
+        // A key pressed before the focus the last one sent got there (a fast second press, a held key's repeats) was heard
+        // by the row the focus was leaving: it goes on from where the focus was sent. Once a key comes from there, the focus
+        // has arrived.
+        if (_focusSent is { } sent)
+        {
+            var at = IndexOf(sent);
+            if (sent == row.Item.Id || at < 0 || Environment.TickCount64 - _focusSentAt > FocusArrivalMilliseconds)
+            {
+                _focusSent = null;
+            }
+            else
+            {
+                row = _rows[at];
+            }
+        }
+
+        if (NavigationKeys.Contains(key) && e.MetaKey is false)
+        {
+            await MoveAsync(row, key, e.ShiftKey, e.CtrlKey);
+            return;
+        }
+
+        switch (key)
+        {
+            case "Enter" when ctrl is false && e.ShiftKey is false:
+                await OpenAsync(row, focusList: true);
+                return;
+            case "Backspace" when ctrl is false && e.ShiftKey is false:
+                await GoUpAsync(focusList: true);
+                return;
+            case " " when e.MetaKey is false:
+                await SpaceAsync(row, e.CtrlKey, e.ShiftKey);
+                return;
+            case "a" or "A" when ctrl && e.ShiftKey is false:
+                await SelectAllAsync(announce: true);
+                return;
+            case "Escape" when ctrl is false && e.ShiftKey is false:
+                if (EscapeClaim is not null) await ClearSelectionAsync();
+                return;
+        }
+
+        if (key.Length == 1 && ctrl is false && char.IsControl(key[0]) is false && char.IsWhiteSpace(key[0]) is false)
+        {
+            await TypeAheadAsync(row, key);
+        }
+    }
+
+    // A key that moves through the list: the selection follows the focus, Shift extends it from the anchor, and Ctrl moves
+    // the focus alone.
+    private async Task MoveAsync(_BitFileManagerRow from, string key, bool shift, bool ctrl)
+    {
+        if (_list is null || _rows.Count == 0) return;
+
+        var index = _list.KeyTarget(key, from.Index);
+        if (index < 0) return;
+
+        var target = _rows[index];
+
+        if (shift && SelectionMode == BitSelectionMode.Multiple)
+        {
+            await SelectRangeAsync(_anchorId ?? from.Item.Id, target, keepOthers: ctrl, announce: true);
+        }
+        else if (ctrl is false && SelectionMode != BitSelectionMode.None)
+        {
+            await SelectOnlyAsync(target);
+        }
+
+        SendFocus(target.Item.Id);
+        _focusId = target.Item.Id;
+        StateHasChanged();
+
+        await _list.ActivateIndexAsync(index, focus: true);
+    }
+
+    private async Task SpaceAsync(_BitFileManagerRow row, bool ctrl, bool shift)
+    {
+        if (SelectionMode == BitSelectionMode.None) return;
+
+        if (shift && SelectionMode == BitSelectionMode.Multiple)
+        {
+            await SelectRangeAsync(_anchorId ?? row.Item.Id, row, keepOthers: ctrl, announce: true);
+        }
+        else if (ctrl)
+        {
+            await ToggleAsync(row);
+        }
+        else
+        {
+            await SelectOnlyAsync(row);
+        }
+
+        _focusId = row.Item.Id;
+        StateHasChanged();
+    }
+
+    // Typing jumps to the next item whose name starts with what was typed (within a second of each letter). A letter typed
+    // again and again goes from one item starting with it to the next.
+    private async Task TypeAheadAsync(_BitFileManagerRow row, string key)
+    {
+        if (_list is null || _rows.Count == 0) return;
+
+        var now = Environment.TickCount64;
+        if (now - _typedAt > TypeaheadMilliseconds) _typed = string.Empty;
+        _typedAt = now;
+        _typed += key;
+
+        var repeated = _typed.All(c => char.ToUpperInvariant(c) == char.ToUpperInvariant(_typed[0]));
+        var search = repeated ? _typed[..1] : _typed;
+        var start = repeated ? row.Index + 1 : row.Index;
+        var compare = CultureInfo.CurrentCulture.CompareInfo;
+
+        for (var k = 0; k < _rows.Count; k++)
+        {
+            var candidate = _rows[(start + k) % _rows.Count];
+            if (compare.IsPrefix(candidate.Item.Name, search, CompareOptions.IgnoreCase) is false) continue;
+
+            if (SelectionMode != BitSelectionMode.None) await SelectOnlyAsync(candidate);
+
+            SendFocus(candidate.Item.Id);
+            _focusId = candidate.Item.Id;
+            StateHasChanged();
+            await _list.ActivateIndexAsync(candidate.Index, focus: true);
+            return;
+        }
+    }
+
+    private void SendFocus(string id)
+    {
+        _focusSent = id;
+        _focusSentAt = Environment.TickCount64;
+    }
+
+    private Task OpenAsync(_BitFileManagerRow row, bool focusList)
+    {
+        if (row.Item.IsFolder) return NavigateCoreAsync(row.Item.Id, _BitFileManagerMove.Push, null, focusList);
+
+        return OnOpen.InvokeAsync(row.Item);
+    }
+
+    private async Task SelectOnlyAsync(_BitFileManagerRow row)
+    {
+        _anchorId = row.Item.Id;
+
+        if (_selected.Count == 1 && _selected.Contains(row.Item.Id)) return;
+
+        _selected.Clear();
+        _selected.Add(row.Item.Id);
+        await NotifySelectionAsync();
+    }
+
+    private async Task ToggleAsync(_BitFileManagerRow row)
+    {
+        _anchorId = row.Item.Id;
+
+        if (_selected.Remove(row.Item.Id) is false)
+        {
+            if (SelectionMode == BitSelectionMode.Single) _selected.Clear();
+            _selected.Add(row.Item.Id);
+        }
+
+        await NotifySelectionAsync();
+    }
+
+    // The rows from the anchor to the row, in place of the selection or added to it; the anchor stays where it is.
+    private async Task SelectRangeAsync(string? anchorId, _BitFileManagerRow row, bool keepOthers, bool announce)
+    {
+        // The range keeps the anchor it starts from, so the next Shift move or click extends it from there.
+        var anchor = IndexOf(anchorId);
+        if (anchor < 0) anchor = row.Index;
+        _anchorId = _rows[anchor].Item.Id;
+
+        if (keepOthers is false) _selected.Clear();
+
+        var (from, to) = anchor <= row.Index ? (anchor, row.Index) : (row.Index, anchor);
+        for (var i = from; i <= to; i++) _selected.Add(_rows[i].Item.Id);
+
+        if (announce) Announce(Format(Words.Selected, _selected.Count));
+
+        await NotifySelectionAsync();
+    }
+
+    private async Task SelectAllAsync(bool announce)
+    {
+        if (SelectionMode != BitSelectionMode.Multiple || _rows.Count == 0) return;
+
+        foreach (var row in _rows) _selected.Add(row.Item.Id);
+
+        if (announce) Announce(Format(Words.Selected, _selected.Count));
+
+        await NotifySelectionAsync();
+        StateHasChanged();
+    }
+
+    private async Task ClearSelectionAsync()
+    {
+        if (_selected.Count == 0) return;
+
+        _selected.Clear();
+        await NotifySelectionAsync();
+        StateHasChanged();
+    }
+
+    // The header's checkbox: every row shown, or none when all of them are.
+    private async Task ToggleAllAsync()
+    {
+        if (Disabled || SelectionMode != BitSelectionMode.Multiple || _rows.Count == 0) return;
+
+        if (_rows.All(r => _selected.Contains(r.Item.Id)))
+        {
+            await ClearSelectionAsync();
+        }
+        else
+        {
+            await SelectAllAsync(announce: true);
+        }
+    }
+
+    // Leaves of the selection what the SelectionMode allows and, once the folder is listed, what is in it: until then its
+    // ids wait for it. Returns whether anything went.
+    private bool NormalizeSelection()
+    {
+        if (_selected.Count == 0) return false;
+
+        var count = _selected.Count;
+
+        if (SelectionMode == BitSelectionMode.None)
+        {
+            _selected.Clear();
+        }
+        else if (_listed)
+        {
+            if (_loading is false) _selected.RemoveWhere(id => _itemIndex.ContainsKey(id) is false);
+
+            if (SelectionMode == BitSelectionMode.Single && _selected.Count > 1)
+            {
+                var kept = SelectedIds?.FirstOrDefault(id => id is not null && _selected.Contains(id)) ?? SelectedInOrder()[0];
+                _selected.Clear();
+                _selected.Add(kept);
+            }
+        }
+
+        if (_selected.Count == count) return false;
+
+        _attributesVersion++;
+        _refusedSelection = SelectedIds?.ToArray();
+        return true;
+    }
+
+    // The selection changed: the rows draw it again, and the binding hears it, in the order of the rows.
+    private async Task NotifySelectionAsync()
+    {
+        _attributesVersion++;
+        _selectionUnsaid = false;
+
+        var ids = SelectedInOrder();
+        _boundSelection = ids;
+        await AssignSelectedIds(ids);
+    }
+
+    private string[] SelectedInOrder()
+    {
+        if (_selected.Count == 0) return [];
+
+        var ids = new List<string>(_selected.Count);
+        foreach (var row in _rows)
+        {
+            if (_selected.Contains(row.Item.Id)) ids.Add(row.Item.Id);
+        }
+
+        // Ids not shown (set by the app before the folder was listed) keep their place after the shown ones.
+        if (ids.Count < _selected.Count)
+        {
+            ids.AddRange(_selected.Where(s => _rowsById.ContainsKey(s) is false));
+        }
+
+        return [.. ids];
+    }
+
+    private async Task SortByAsync(BitFileManagerSortColumn column)
+    {
+        if (Disabled) return;
+
+        // The column sorted already turns around; another one starts from its first direction.
+        var sort = _sort.Column == column ? _sort with { Descending = _sort.Descending is false } : new BitFileManagerSort(column);
+        _sort = sort;
+        _boundSort = sort;
+        BuildRows();
+        StateHasChanged();
+
+        await AssignSort(sort);
+
+        // The current item stays current where the sort moved it.
+        var index = IndexOf(_focusId);
+        if (index >= 0 && _list is not null) await _list.ActivateIndexAsync(index, focus: false);
+    }
+
+    private void Announce(string words)
+    {
+        _announcedAlt = !_announcedAlt;
+        _announcement = _announcedAlt ? words : $"{words} ";
+    }
+
+    private string CountText(int count) => count == 1 ? Words.OneItem : Format(Words.ItemCount, count);
+
+    // The status bar: how many items there are, and how many are selected, with the size of the files among them.
+    private string StatusText
+    {
+        get
+        {
+            if (_rows.Count == 0 && _listed is false) return string.Empty;
+
+            // The rows of the folder left, until the new ones arrive, are not what the count would be of.
+            if (_stale) return Words.Loading;
+
+            var text = CountText(_rows.Count);
+            if (_selected.Count == 0) return text;
+
+            long size = 0;
+            var sized = false;
+            foreach (var id in _selected)
+            {
+                if (_rowsById.TryGetValue(id, out var row) && row.Item is { IsFolder: false, Size: { } bytes })
+                {
+                    size += bytes;
+                    sized = true;
+                }
+            }
+
+            var selected = sized ? Format(Words.SelectedWithSize, _selected.Count, FormatSize(size)) : Format(Words.Selected, _selected.Count);
+            return $"{text}, {selected}";
+        }
+    }
+
+    private string? AriaSort(BitFileManagerSortColumn column) =>
+        _sort.Column != column ? null : _sort.Descending ? "descending" : "ascending";
+
+    private string AllChecked
+    {
+        get
+        {
+            if (_selected.Count == 0 || _rows.Count == 0) return "false";
+
+            var selected = 0;
+            foreach (var row in _rows)
+            {
+                if (_selected.Contains(row.Item.Id)) selected++;
+            }
+
+            return selected == _rows.Count ? "true" : selected == 0 ? "false" : "mixed";
+        }
+    }
+
+    private static string Format(string format, params object[] args) => string.Format(CultureInfo.CurrentCulture, format, args);
+
+    // A row's cells: its checkbox (with Multiple), its icon and name, when it was last changed, its type and its size. Text
+    // only, never markup: a name is whatever the provider holds. The checkbox is drawn for the pointer (a screen reader
+    // hears aria-selected on the row, and selects with Space), and its click selects without leaving the other items.
+    private void BuildRow(RenderTreeBuilder builder, _BitFileManagerRow row)
+    {
+        var item = row.Item;
+
+        WriteTexts(row);
+
+        if (SelectionMode == BitSelectionMode.Multiple)
+        {
+            builder.OpenElement(0, "div");
+            builder.AddAttribute(1, "role", "gridcell");
+            builder.AddAttribute(2, "class", "bit-flm-cel bit-flm-cck");
+            builder.OpenElement(3, "span");
+            builder.AddAttribute(4, "class", "bit-flm-chk");
+            builder.AddAttribute(5, "aria-hidden", "true");
+            if (Disabled is false)
+            {
+                if (row.OnCheckClick.HasDelegate is false)
+                {
+                    row.OnCheckClick = EventCallback.Factory.Create<MouseEventArgs>(this, () => OnCheckClickAsync(row));
+                }
+
+                builder.AddAttribute(6, "onclick", row.OnCheckClick);
+                builder.AddEventStopPropagationAttribute(7, "onclick", true);
+                builder.AddEventStopPropagationAttribute(8, "ondblclick", true);
+            }
+            builder.OpenElement(9, "span");
+            builder.AddAttribute(10, "class", "bit-flm-chb");
+            builder.OpenElement(11, "i");
+            builder.AddAttribute(12, "class", "bit-flm-chi bit-icon bit-icon--CheckMark");
+            builder.CloseElement();
+            builder.CloseElement();
+            builder.CloseElement();
+            builder.CloseElement();
+        }
+
+        builder.OpenElement(20, "div");
+        builder.AddAttribute(21, "role", "gridcell");
+        builder.AddAttribute(22, "class", "bit-flm-cel bit-flm-cnm");
+        builder.OpenElement(23, "i");
+        builder.AddAttribute(24, "class", _BitFileManagerKinds.Icon(row.Kind));
+        builder.AddAttribute(25, "aria-hidden", "true");
+        builder.CloseElement();
+        builder.OpenElement(26, "span");
+        builder.AddAttribute(27, "class", "bit-flm-nam");
+        builder.AddAttribute(28, "title", item.Name);
+        builder.AddContent(29, item.Name);
+        builder.CloseElement();
+        builder.CloseElement();
+
+        builder.OpenElement(30, "div");
+        builder.AddAttribute(31, "role", "gridcell");
+        builder.AddAttribute(32, "class", "bit-flm-cel bit-flm-cmd");
+        builder.AddContent(33, row.ModifiedText);
+        builder.CloseElement();
+
+        builder.OpenElement(40, "div");
+        builder.AddAttribute(41, "role", "gridcell");
+        builder.AddAttribute(42, "class", "bit-flm-cel bit-flm-cty");
+        builder.AddContent(43, row.TypeText);
+        builder.CloseElement();
+
+        builder.OpenElement(50, "div");
+        builder.AddAttribute(51, "role", "gridcell");
+        builder.AddAttribute(52, "class", "bit-flm-cel bit-flm-csz");
+        builder.AddContent(53, row.SizeText);
+        builder.CloseElement();
+    }
+}
