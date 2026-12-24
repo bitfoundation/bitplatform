@@ -349,6 +349,32 @@ public class BitPivotE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    [DataRow("Link")]
+    [DataRow("Tab")]
+    [DataRow("Outline")]
+    public async Task OverflowMenu_FoldedSelection_LeavesTheColorsOfTheOverflowButtonClassInPlace(string type)
+    {
+        await OpenAsync(Url);
+
+        var more = More($"pv-menu-{type}-classed");
+        await Expect(more).ToBeVisibleAsync();
+        await Expect(more).ToHaveClassAsync(HasClass("bit-pvt-mor-sel"));
+        await Expect(more).ToHaveCSSAsync("color", "rgb(1, 2, 3)");
+        await Expect(more).ToHaveCSSAsync("background-color", "rgb(255, 215, 0)");
+    }
+
+    [TestMethod]
+    public async Task OverflowMenu_Hover_PaintsTheMoreButtonHoldingTheSelectionLikeAHoveredTab()
+    {
+        await OpenAsync(Url);
+
+        var more = More("pv-menu-Tab");
+        await Expect(more).ToHaveClassAsync(HasClass("bit-pvt-mor-sel"));
+        await more.HoverAsync();
+        await Expect(more).ToHaveCSSAsync("background-color", await ResolveColorAsync("var(--bit-clr-pri-hover)"));
+    }
+
+    [TestMethod]
     public async Task OverflowMenu_Vertical_RunsTheIndicatorOfTheMoreButtonDownItsSide()
     {
         await OpenAsync(Url);

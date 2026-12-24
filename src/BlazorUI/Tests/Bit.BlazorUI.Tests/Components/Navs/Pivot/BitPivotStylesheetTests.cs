@@ -268,7 +268,9 @@ public class BitPivotStylesheetTests
 
         // The button sits beside the tablist, so no rule of a selected tab reaches it by itself: one written for the tab
         // alone leaves a header whose selected tab is folded away without that part of its selection.
+        // (The text color and the fill are published for it instead - see the test below.)
         var missing = SourceFiles.GetScssRules(body)
+                                 .Where(r => r.Declarations.Count == 0 || r.Declarations.Any(d => Regex.IsMatch(d, @"^(color|background-color):") is false))
                                  .Select(r => Regex.Replace(r.Header, @"\s+", " "))
                                  .Where(h => h.Contains("#{$sel}") && h.Contains("#{$mrs}") is false)
                                  // The ring drawn inside a tab the tablist clips; nothing clips the button.
@@ -283,6 +285,25 @@ public class BitPivotStylesheetTests
         Assert.IsTrue(indicators.All(h => h == "#{$tab}::before, #{$mor}::before"), string.Join(" | ", indicators));
 
         StringAssert.Contains(body, "\n.bit-pvti-sel,\n.bit-pvt-mor-sel {");
+    }
+
+    [TestMethod]
+    [DataRow("\n.bit-pvt-tab {", "#{$sel}", "#{$mrs}")]
+    [DataRow("\n.bit-pvt-tab {", "&.bit-dis #{$sel}, #{$sel}.bit-dis", "&.bit-dis #{$mrs}")]
+    [DataRow("\n.bit-pvt-oln {", "#{$sel}", "#{$mrs}")]
+    public void BitPivotShouldPublishThePaintOfTheSelectedTabForTheMoreButton(string block, string tab, string button)
+    {
+        var rules = SourceFiles.GetScssRules(SourceFiles.GetScssBlock(ReadStylesheet(), block));
+        string[] Declarations(string header) => [.. rules.Single(r => Regex.Replace(r.Header, @"\s+", " ") == header).Declarations];
+
+        // Declared by the header type, the paint would outweigh the class an app gives the button through
+        // Classes.OverflowButton. It is published instead, and painted by the one class of .bit-pvt-mor-sel.
+        var painted = Declarations(tab).Select(d => Regex.Replace(d, @"^(color|background-color): (?:var\(--bit-pvt-itm-(?:clr|bg), (.*)\)|(.*))$", "$1: $2$3"))
+                                       .Select(d => d.Replace("background-color: ", "--bit-pvt-itm-bg: "))
+                                       .Select(d => Regex.Replace(d, "^color: ", "--bit-pvt-itm-clr: "))
+                                       .ToArray();
+
+        CollectionAssert.AreEqual(painted, Declarations(button));
     }
 
 

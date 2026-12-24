@@ -84,7 +84,8 @@ $mor: in-header(".bit-pvt-mor");
 $itm: "#{$tab}, #{$mor}";
 // The More button while the selected tab is folded away. A header showing no selection at all reads as if nothing were
 // selected, so the button holding the tab is marked the way the tab itself would be: every rule of the selected tab
-// below is written for it too.
+// below is written for it too. Only its text color and fill are published in the state variables instead, which
+// .bit-pvt-mor-sel paints at the weight of one class, so a class given through Classes.OverflowButton still wins.
 $mrs: in-header(".bit-pvt-mor-sel");
 
 $pvt-private-properties:
@@ -427,19 +428,28 @@ $pvt-private-properties:
         }
     }
 
-    #{$sel},
-    #{$mrs} {
+    #{$sel} {
         color: var(--bit-pvt-itm-clr, var(--bit-pvt-role-text, var(--bit-Pivot-item-selected-color, #{$clr-pri-text})));
         background-color: var(--bit-pvt-itm-bg, var(--bit-pvt-role-main, var(--bit-Pivot-item-selected-background, var(--bit-Pivot-color, #{$clr-pri}))));
+    }
+
+    // The hover above outweighs these.
+    #{$mrs} {
+        --bit-pvt-itm-clr: var(--bit-pvt-role-text, var(--bit-Pivot-item-selected-color, #{$clr-pri-text}));
+        --bit-pvt-itm-bg: var(--bit-pvt-role-main, var(--bit-Pivot-item-selected-background, var(--bit-Pivot-color, #{$clr-pri})));
     }
 
     // A disabled selection keeps its fill, in the muted pair of the role, so the text on it stays legible
     // instead of fading out over the full accent.
     &.bit-dis #{$sel},
-    &.bit-dis #{$mrs},
     #{$sel}.bit-dis {
         color: var(--bit-pvt-clr-dis-text);
         background-color: var(--bit-pvt-clr-dis);
+    }
+
+    &.bit-dis #{$mrs} {
+        --bit-pvt-itm-clr: var(--bit-pvt-clr-dis-text);
+        --bit-pvt-itm-bg: var(--bit-pvt-clr-dis);
     }
 }
 
@@ -541,8 +551,6 @@ $pvt-private-properties:
     #{$sel},
     #{$mrs} {
         border-color: var(--bit-Pivot-divider-color, #{$clr-brd-sec});
-        color: var(--bit-pvt-itm-clr, var(--bit-Pivot-item-selected-color, #{$clr-fg-pri}));
-        background-color: var(--bit-pvt-itm-bg, var(--bit-Pivot-item-selected-background, #{$clr-bg-pri}));
 
         @media(hover:hover) {
             &:hover {
@@ -550,6 +558,16 @@ $pvt-private-properties:
                 --bit-pvt-itm-bg: var(--bit-Pivot-item-selected-background, #{$clr-bg-pri});
             }
         }
+    }
+
+    #{$sel} {
+        color: var(--bit-pvt-itm-clr, var(--bit-Pivot-item-selected-color, #{$clr-fg-pri}));
+        background-color: var(--bit-pvt-itm-bg, var(--bit-Pivot-item-selected-background, #{$clr-bg-pri}));
+    }
+
+    #{$mrs} {
+        --bit-pvt-itm-clr: var(--bit-Pivot-item-selected-color, #{$clr-fg-pri});
+        --bit-pvt-itm-bg: var(--bit-Pivot-item-selected-background, #{$clr-bg-pri});
     }
 
     &.bit-pvt-top,
