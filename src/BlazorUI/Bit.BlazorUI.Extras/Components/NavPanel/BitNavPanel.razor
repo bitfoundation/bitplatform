@@ -111,7 +111,7 @@
                     {
                         @* The default glyph ships with the Extras package rather than with the icon font of the
                            core library, so it is drawn from its own class instead of from an icon name. The stylesheet mirrors
-                           it (bit-npn-tic) to the side the panel is docked to; a custom icon is left as it is. *@
+                           it (bit-npn-tic) in a right-to-left layout; a custom icon is left as it is. *@
                         var customToggleIcon = BitIconInfo.From(ToggleIcon, ToggleIconName);
                         var toggleLabel = ToggleAriaLabel ?? (isToggled ? DefaultExpandAriaLabel : DefaultCollapseAriaLabel);
 

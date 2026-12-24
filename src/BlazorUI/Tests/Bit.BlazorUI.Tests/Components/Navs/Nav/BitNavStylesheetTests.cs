@@ -286,11 +286,14 @@ public class BitNavStylesheetTests
     public void BitNavShouldDrawTheFocusRingOfARowOverTheRowsAroundIt()
     {
         // The ring is a shadow around the row, and the fill of the selected row below is painted after it: without a
-        // place of its own in the stack, the focused item (or group header) loses the foot of its ring.
-        var focused = SourceFiles.GetScssBlock(SourceFiles.GetScssBlock(ReadStylesheet(), "\n.bit-nav-gcb,\n.bit-nav-ict {"), "&:focus-visible {");
+        // place of its own in the stack, the focused item (or group header) loses the foot of its ring. The :where() leaves
+        // the rule the weight of one class, which a position of the app's own (a sticky header) wins over.
+        var focused = SourceFiles.GetScssBlock(ReadStylesheet(), "\n:where(.bit-nav-gcb, .bit-nav-ict):focus-visible {");
 
-        StringAssert.Contains(focused, "z-index: 1;");
         StringAssert.Contains(focused, "position: relative;");
+
+        // A z-index would lift the row over a sticky bar of the page, and trap a tooltip rendered in the row under it.
+        Assert.IsFalse(focused.Contains("z-index"), "The focused row takes a z-index.");
     }
 
     private static string ReadStylesheet() => SourceFiles.ReadStylesheet("Bit.BlazorUI", "Components", "Navs", "Nav", "BitNav.scss");
