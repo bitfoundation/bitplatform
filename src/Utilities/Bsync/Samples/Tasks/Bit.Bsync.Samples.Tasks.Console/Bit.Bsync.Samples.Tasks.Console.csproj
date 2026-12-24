@@ -18,7 +18,7 @@
     <ProjectReference Include="..\..\..\Bit.Bsync\Bit.Bsync.csproj" />
     <ProjectReference Include="..\..\..\Bit.Bsync.Storage.Sqlite\Bit.Bsync.Storage.Sqlite.csproj" />
     <!-- The store leaves the native SQLite build to the application. -->
-    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.12" />
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.13" />
     <ProjectReference Include="..\Bit.Bsync.Samples.Tasks.Shared\Bit.Bsync.Samples.Tasks.Shared.csproj" />
   </ItemGroup>
 

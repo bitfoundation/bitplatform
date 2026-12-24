@@ -15,6 +15,6 @@
     <PackageReference Include="Bit.Bsync.Storage.Sqlite" Version="$(BsyncPackageVersion)" Condition="'$(BsyncPackageVersion)' != ''" />
     <ProjectReference Include="..\..\..\Bit.Bsync.Attachments\Bit.Bsync.Attachments.csproj" Condition="'$(BsyncPackageVersion)' == ''" />
     <PackageReference Include="Bit.Bsync.Attachments" Version="$(BsyncPackageVersion)" Condition="'$(BsyncPackageVersion)' != ''" />
-    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.12" />
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.13" />
   </ItemGroup>
 </Project>

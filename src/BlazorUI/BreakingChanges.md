@@ -416,6 +416,13 @@ To bring the old placement of a `BitCallout` back, set `CollisionPadding="0"` on
 still differs: the callout never comes closer than 3px to the right edge, so with a padding of zero it lies flat against
 the left edge and 3px from the right one, as it used to.
 
+### The fields of `BitDataGrid` have a border color of their own ([#15982](https://github.com/bitfoundation/bitplatform/issues/15982))
+
+The search box, the filter fields, the cell editors and the page size list took their border from
+`--bit-DataGrid-border-color`, the color of the lines between the rows, which is hardly visible as the edge of a field.
+They now read the new `--bit-DataGrid-input-border-color`, which defaults to `--bit-clr-brd-pri`, the border of
+`BitTextField`. An app that sets `--bit-DataGrid-border-color` and wants the fields to follow it sets both variables.
+
 ### `BitPivot`'s More button is marked the way the selected tab is ([#15983](https://github.com/bitfoundation/bitplatform/issues/15983))
 
 With `OverflowBehavior="BitPivotOverflowBehavior.Menu"`, the button of the overflow menu only turned the pivot's color

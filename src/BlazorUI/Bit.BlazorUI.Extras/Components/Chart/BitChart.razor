@@ -84,10 +84,15 @@
                         @RenderPattern(pat)
                     }
                 </defs>
+                @* With nothing drawn there is nothing to measure: the axes would only show the 0 to 1 they fall back to,
+                   behind the empty state or the spinner of a chart still waiting for its data. *@
                 <g class="bit-cht-bg" aria-hidden="true" @key="_animKey">
-                    @foreach (var n in _scene.Background)
+                    @if (_scene.IsEmpty is false)
                     {
-                        <BitChartSvgPrimitive Node="n" />
+                        @foreach (var n in _scene.Background)
+                        {
+                            <BitChartSvgPrimitive Node="n" />
+                        }
                     }
                 </g>
                 @* Invisible per-index hit areas. They sit below the data so an element under the

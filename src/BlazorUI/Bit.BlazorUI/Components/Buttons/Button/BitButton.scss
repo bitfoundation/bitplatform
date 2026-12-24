@@ -379,10 +379,22 @@ $btn-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-active, clr-focus,
     box-shadow: var(--bit-btn-shd, var(--bit-Button-float-shadow, #{$box-shadow-card}));
 }
 
-// A floating button that can be moved says so with the cursor; the script swaps it for a grabbing one
-// for the duration of the drag, and restores this one after.
+// A floating button that can be moved says so with the cursor, and with a grabbing one for as long as it is held.
+// The touch that drags it is kept from the browser, which would take it for a scroll and cancel the drag - while the
+// script that drags it is there to answer (data-bit-drag): before that, and on a static page, a swipe that starts on the
+// button scrolls the page as it does anywhere else. The content is included for the parts an app makes scrollable, which
+// answer for the touches on them themselves.
 .bit-btn-drg {
     cursor: grab;
+
+    &:active {
+        cursor: grabbing;
+    }
+
+    &:where([data-bit-drag]),
+    &:where([data-bit-drag]) * {
+        touch-action: none;
+    }
 }
 
 // Rounded is a choice rather than a default, so the full radius it publishes is read before a --bit-Button-radius

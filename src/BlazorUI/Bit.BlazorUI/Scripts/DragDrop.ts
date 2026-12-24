@@ -18,13 +18,47 @@
             // What the surface declared for itself before a drag pinned its width over the top, for as long as
             // that pin is in place and null the rest of the time.
             let pinnedOver: string | null = null;
+            let pinnedWidth = '';
+            // Where the last move left the surface, and what its inline left/top read as since then, or null until one.
+            let moved: { left: number, top: number, writtenLeft: string, writtenTop: string } | null = null;
+
+            // Everything written here goes into the style and the class attributes, which are Blazor's too: a render that
+            // changes one of them (another Width, a refused dismissal's animation) sets the whole of it again, and what was
+            // written is gone with what it replaced. So it is written back whenever that happens, before the next paint.
+            // Nothing is written that is still there, which is what keeps this from answering itself.
+            const observer = new MutationObserver(restore);
+            observer.observe(element, { attributes: true, attributeFilter: ['style', 'class'] });
+            if (dragElement !== element) observer.observe(dragElement, { attributes: true, attributeFilter: ['style', 'class'] });
+            listeners['observer'] = observer;
 
             listeners['pointerdown'] = handlePointerDown;
             listeners['dragElement'] = dragElement;
             listeners['element'] = element;
             dragElement.addEventListener('pointerdown', handlePointerDown);
-            dragElement.style.cursor = 'move';
-            dragElement.classList.add('bit-mdl-nta');
+            markHandle();
+
+            function markHandle() {
+                if (dragElement.style.cursor !== 'move') dragElement.style.cursor = 'move';
+                if (!dragElement.classList.contains('bit-mdl-nta')) dragElement.classList.add('bit-mdl-nta');
+            }
+
+            function restore() {
+                markHandle();
+
+                // The render said what width the surface has now, which is what the end of a move gives back.
+                if (pinnedOver !== null && element.style.width !== pinnedWidth) {
+                    pinnedOver = element.style.width;
+                    listeners['pinnedOver'] = pinnedOver;
+                    element.style.width = pinnedWidth;
+                }
+
+                if (!moved) return;
+
+                const { left, top, writtenLeft, writtenTop } = moved;
+                if (element.style.left === writtenLeft && element.style.top === writtenTop) return;
+
+                place(left, top);
+            }
 
             function handlePointerDown(e: PointerEvent) {
                 // Only the primary button drags: a right-click is a context menu and a middle-click is a
@@ -44,6 +78,7 @@
                 pinnedOver = element.style.width;
                 listeners['pinnedOver'] = pinnedOver;
                 element.style.width = `${width}px`;
+                pinnedWidth = element.style.width;
 
                 document.addEventListener('pointermove', handlePointerMove);
                 listeners['pointermove'] = handlePointerMove;
@@ -73,9 +108,13 @@
             function handlePointerMove(e: PointerEvent) {
                 e.preventDefault();
 
-                let left = element.offsetLeft - (x - e.clientX);
-                let top = element.offsetTop - (y - e.clientY);
+                place(element.offsetLeft - (x - e.clientX), element.offsetTop - (y - e.clientY));
 
+                x = e.clientX;
+                y = e.clientY;
+            }
+
+            function place(left: number, top: number) {
                 // Dragging is not a way to lose the surface: it stays inside the area it was positioned
                 // in, so it can never be pushed past an edge and out of reach of the pointer that would
                 // have to bring it back. A surface larger than that area is pinned to the top left of it
@@ -89,8 +128,7 @@
                 element.style.left = `${left}px`;
                 element.style.top = `${top}px`;
 
-                x = e.clientX;
-                y = e.clientY;
+                moved = { left, top, writtenLeft: element.style.left, writtenTop: element.style.top };
             }
 
             function handlePointerUp() {
@@ -133,6 +171,8 @@
             const listeners = DragDrop._listeners[key];
             if (!listeners) return;
 
+            listeners['observer']?.disconnect();
+
             // Use the originally-bound drag element so cleanup still targets the
             // correct element even if the selector resolves differently now.
             const dragElement = (listeners['dragElement'] as HTMLElement) ?? (document.querySelector(dragElementSelector) as HTMLElement);
@@ -163,6 +203,7 @@
             document.removeEventListener('pointercancel', listeners['pointercancel']);
             document.removeEventListener('dragstart', listeners['dragstart'], true);
 
+            delete listeners['observer'];
             delete listeners['pointerdown'];
             delete listeners['pointermove'];
             delete listeners['pointerup'];

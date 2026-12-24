@@ -678,7 +678,7 @@ whose own startup (`MainApplication`, `AppDelegate`, `App`) wires the pieces bel
 1. **Package.** Reference `Bit.Bsync.Maui` (it brings `Bit.Bsync.Offline` and `Bit.Bsync.Attachments`). Its Android, iOS and Mac Catalyst frameworks
    carry `BsyncWorkManagerScheduler`, `BsyncSyncWorker` and `BsyncProcessingTaskScheduler`; the plain `net10.0`/`net11.0`
    frameworks carry the runtime only. On `net10.0-android` it uses WorkManager 2.10.3, whose AndroidX Lifecycle line
-   (2.9.2) is the one .NET MAUI 10 pins; `net11.0-android` uses WorkManager 2.11.2.1 (MAUI 11, Lifecycle 2.11).
+   (2.9.2) is the one .NET MAUI 10 pins; `net11.0-android` uses WorkManager 2.12.0 (MAUI 11, Lifecycle 2.11).
 2. **A durable account catalog** outside any replica you may delete (the sample: a `BsyncSqliteOrchestrationStore`,
    `background.db`, next to the replicas). The foreground registers an account in it when it opens the account's
    replica; a background run only reads it.
@@ -1224,8 +1224,8 @@ clients is checked by the wire fixtures in `Tests/Bit.Bsync.Tests` (old-binary p
 
 - Each package references its dependencies with a range per target framework (`[10.0.12,11.0.0)` on `net10.0`,
   `[11.0.0,12.0.0)` on `net11.0` for Microsoft packages), so an application takes patches without a Bsync release.
-- Minimums: Microsoft DI/logging, Blazor/JS interop and SQLite Core 10.0.12; SQL Client 7.1.1;
-  `System.Security.Cryptography.Pkcs` 9.0.21 for `Bit.Bsync.Server.SqlServer` (GHSA-846f-f764-76mx, GHSA-2fmv-rv2c-59x7).
+- Minimums: Microsoft DI/logging, Blazor/JS interop and SQLite Core 10.0.12; SQL Client 8.0.0;
+  `Microsoft.Bcl.Cryptography` 10.0.16 for `Bit.Bsync.Server.SqlServer` (GHSA-jhxf-6qff-p2jg).
 - Plain SQLite and SQLCipher bundles are mutually exclusive in a process; qualifying a maintained distribution per
   native target is open (R4).
 
@@ -1718,6 +1718,10 @@ experimental.
 - **SQL workflow migrations** run explicitly. Change Tracking capture migrates to version 2. Stop all old capture
   workers first, because old runtimes refuse version 2. Change Tracking needs same-database publication and an external
   restore epoch.
+- **`Bit.Bsync.Server.SqlServer` brings `Microsoft.Data.SqlClient` 8.0.0.** A connection string with
+  `Attestation Protocol=AAS` needs SqlClient's Azure extension package, in the same version, referenced by the app; open
+  one such connection before the cutover. `MultiSubnetFailover` now defaults to `true` on TCP and waiting for a pooled
+  connection counts toward `Connect Timeout`, so set either one yourself if you relied on the old default.
 
 ### Support matrix
 
