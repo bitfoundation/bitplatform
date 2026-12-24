@@ -239,7 +239,7 @@ private readonly string[] defaultKeys = [""bold""];
 private IEnumerable<string>? formatKeys = [""bold""];";
 
     private readonly string example11RazorCode = @"
-<BitButtonGroup FullWidth Variant=""BitVariant.Outline"" TItem=""BitButtonGroupOption"">
+<BitButtonGroup Variant=""BitVariant.Outline"" TItem=""BitButtonGroupOption"">
     <BitButtonGroupOption Text=""Day"" /><BitButtonGroupOption Text=""Week"" /><BitButtonGroupOption Text=""A whole month"" />
 </BitButtonGroup>
 
@@ -363,6 +363,8 @@ private async Task HandleLoadingClick(string key)
         display: flex;
         align-items: center;
         flex-flow: column nowrap;
+        /* The icons follow the text of their button, which turns to the on-color as the button is filled on hover. */
+        --bit-Icon-color: currentColor;
     }
 </style>
 
@@ -386,7 +388,7 @@ private async Task HandleLoadingClick(string key)
     <BitButtonGroupOption Text=""Edit"">
         <Template Context=""option"">
             <div class=""custom-template"">
-                <BitIcon IconName=""@BitIconName.Edit"" Color=""BitColor.Warning"" />
+                <BitIcon IconName=""@BitIconName.Edit"" />
                 <b>@option.Text</b>
             </div>
         </Template>

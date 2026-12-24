@@ -74,7 +74,7 @@ public partial class BitTagsInput : BitInputBase<ICollection<string>?>
     private bool _pendingFocusEdit;
     // Whether that edit is opened over its whole text or carried on from the end of it: an edit that is
     // opened is typed over, one that was handed back after a refusal is corrected.
-    private bool _pendingSelectEdit;
+    private bool _selectsEditOnFocus;
     private ElementReference _editInputRef;
 
     // The tag being dragged and the one it is currently hovering over, which is what the pointer
@@ -1212,12 +1212,10 @@ public partial class BitTagsInput : BitInputBase<ICollection<string>?>
         // other two), and all of them are cleared here whichever one is honored, so that a request left
         // over from a render that never happened cannot steal the focus later on.
         var focusEdit = _pendingFocusEdit;
-        var selectEdit = _pendingSelectEdit;
         var focusInput = _pendingFocusInput;
         var focusTagIndex = _pendingFocusTagIndex;
 
         _pendingFocusEdit = false;
-        _pendingSelectEdit = false;
         _pendingFocusInput = false;
         _pendingFocusTagIndex = -1;
 
@@ -1236,13 +1234,10 @@ public partial class BitTagsInput : BitInputBase<ICollection<string>?>
 
                 await _editInputRef.FocusAsync();
 
-                if (selectEdit)
-                {
-                    // The whole text is selected so that the correction can simply be typed over, which is
-                    // what an inline rename does everywhere else.
-                    await _js.BitUtilsSelectText(_editInputRef);
-                }
-                else
+                // The whole text of a fresh edit is selected so that the correction can simply be typed over, which
+                // is what an inline rename does everywhere else. The browser does it as this focus comes in
+                // (data-bit-select-focus): a select() sent after it would land on the first letters typed.
+                if (_selectsEditOnFocus is false)
                 {
                     // A correction that was handed back is carried on with rather than retyped - a tag
                     // refused for being too short is fixed by adding to it - so the caret goes to the end
@@ -2781,7 +2776,7 @@ public partial class BitTagsInput : BitInputBase<ICollection<string>?>
         _editingTagIndex = index;
         _editText = list[index];
         _pendingFocusEdit = true;
-        _pendingSelectEdit = true;
+        _selectsEditOnFocus = true;
         _focusedTagIndex = index;
         _pendingFocusTagIndex = -1;
         _pendingFocusInput = false;
@@ -2975,7 +2970,7 @@ public partial class BitTagsInput : BitInputBase<ICollection<string>?>
         _editingTagIndex = index;
         _editText = typed;
         _pendingFocusEdit = true;
-        _pendingSelectEdit = false;
+        _selectsEditOnFocus = false;
         _focusedTagIndex = index;
         _pendingFocusTagIndex = -1;
         _pendingFocusInput = false;

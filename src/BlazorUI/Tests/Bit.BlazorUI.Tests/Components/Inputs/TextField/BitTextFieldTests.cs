@@ -1830,23 +1830,25 @@ public class BitTextFieldTests : BunitTestContext
         DataRow(false),
         DataRow(true),
     ]
-    public void BitTextFieldSelectOnFocusIsWiredUpOnTheElement(bool selectOnFocus)
+    public void BitTextFieldSelectOnFocusIsMarkedOnTheElement(bool selectOnFocus)
     {
-        // The selection is made on the element itself rather than from the focus callback, because the
-        // click that gives the input its focus would otherwise drop the selection again on its mouseup.
-        RenderComponent<BitTextField>(parameters =>
+        // The selection is made by the browser at the focus event itself, from the mark the very render showing the
+        // input carries: a listener set up after that render would miss the focus of a field typed into at once.
+        var component = RenderComponent<BitTextField>(parameters =>
         {
             parameters.Add(p => p.SelectOnFocus, selectOnFocus);
             parameters.Add(p => p.DefaultValue, "hello");
         });
 
-        var invocations = Context.JSInterop.Invocations["BitBlazorUI.TextField.setupSelectOnFocus"];
+        Assert.AreEqual(selectOnFocus, component.Find("input").HasAttribute("data-bit-select-focus"));
 
-        Assert.AreEqual(selectOnFocus ? 1 : 0, invocations.Count);
+        component.Render(parameters => parameters.Add(p => p.Multiline, true));
+
+        Assert.AreEqual(selectOnFocus, component.Find("textarea").HasAttribute("data-bit-select-focus"));
     }
 
     [TestMethod]
-    public void BitTextFieldSelectOnFocusIsTornDownWhenItIsTurnedOffLater()
+    public void BitTextFieldSelectOnFocusIsUnmarkedWhenItIsTurnedOffLater()
     {
         var component = RenderComponent<BitTextField>(parameters =>
         {
@@ -1858,10 +1860,7 @@ public class BitTextFieldTests : BunitTestContext
             parameters.Add(p => p.SelectOnFocus, false);
         });
 
-        var disposals = Context.JSInterop.Invocations["BitBlazorUI.TextField.disposeFeature"];
-
-        Assert.AreEqual(1, disposals.Count);
-        Assert.AreEqual("selectOnFocus", disposals.Single().Arguments[1]);
+        Assert.IsFalse(component.Find("input").HasAttribute("data-bit-select-focus"));
     }
 
     [TestMethod]
@@ -2571,7 +2570,6 @@ public class BitTextFieldTests : BunitTestContext
         Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.TextField.setupMultilineInput"].Count);
         Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.TextField.setupGhostText"].Count);
         Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.TextField.setupComposition"].Count);
-        Assert.AreEqual(0, Context.JSInterop.Invocations["BitBlazorUI.TextField.setupSelectOnFocus"].Count);
     }
 
     [TestMethod]

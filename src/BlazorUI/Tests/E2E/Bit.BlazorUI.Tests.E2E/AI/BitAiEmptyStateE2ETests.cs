@@ -65,6 +65,27 @@ public class BitAiEmptyStateE2ETests : E2ETestBase
         await Expect(root.Locator(".bit-ems-ttl")).ToHaveCSSAsync("font-weight", weight);
     }
 
+    [TestMethod]
+    public async Task Layout_FillsAStackAndKeepsToItsTextInARow()
+    {
+        await OpenAsync(Route);
+
+        var stack = await Root("ems-stack").RectAsync();
+        var stacked = await Root("ems-stacked").Locator(".bit-ems").RectAsync();
+        Assert.AreEqual(stack.Right - stack.Left, stacked.Right - stacked.Left, 1.5, "The empty state is as wide as the stack.");
+
+        var row = await Root("ems-row").RectAsync();
+        var side = await Root("ems-row-side").RectAsync();
+        var inRow = await Root("ems-in-row").RectAsync();
+        Assert.AreEqual(200, side.Right - side.Left, 1.5, "What stands beside it keeps its width.");
+        Assert.IsTrue(inRow.Right < row.Right, "The empty state stays inside its row.");
+
+        var middle = await Root("ems-middle").RectAsync();
+        var icon = await Root("ems-in-middle").Locator(".bit-ems-ico").RectAsync();
+        var body = await Root("ems-in-middle").Locator(".bit-ems-dsc").RectAsync();
+        Assert.AreEqual((middle.Top + middle.Bottom) / 2, (icon.Top + body.Bottom) / 2, 1.5, "The parts stand in the middle of a row that centers them.");
+    }
+
     // ---------- suggestions ----------
 
     [TestMethod]

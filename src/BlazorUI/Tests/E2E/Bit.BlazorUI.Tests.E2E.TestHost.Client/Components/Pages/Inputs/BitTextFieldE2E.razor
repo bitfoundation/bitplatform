@@ -415,6 +415,26 @@
 
 <E2ESection Id="selection" Title="Selection">
     <BitTextField Id="tf-select-focus" Label="SelectOnFocus" SelectOnFocus DefaultValue="Focus me and start typing" />
+    <button id="btn-late" type="button" @onclick="() => _showLate = true">Show</button>
+    @if (_showLate)
+    {
+        <BitTextField Id="tf-late" Label="SelectOnFocus, shown later" SelectOnFocus />
+        <BitTextField Id="tf-late-value" Label="SelectOnFocus, shown later with a text" SelectOnFocus DefaultValue="hello" />
+    }
+    <button id="btn-late-mask" type="button" @onclick="() => _showLateMask = true">Show the masked one</button>
+    @if (_showLateMask)
+    {
+        <BitTextField Id="tf-late-mask" Label="Mask, shown later" Mask="##/##/####" Prefix="Date" AutoFocus SelectOnFocus @bind-Value="_lateMasked" />
+    }
+    <span id="late-mask-value">[@_lateMasked]</span>
+    <button id="btn-late-auto" type="button" @onclick="() => _showLateAuto = true">Show the auto-focused one</button>
+    @if (_showLateAuto)
+    {
+        <BitTextField Id="tf-late-auto" Label="AutoFocus, shown later" AutoFocus SelectOnFocus DefaultValue="hello" />
+    }
+    <BitTextField Id="tf-select-edit" Label="Edited on F2" Immediate @bind-Value="_editText"
+                  ReadOnly="@(_editing is false)" SelectOnFocus="_editing" OnKeyDown="EditKey" />
+    <span id="select-edit-value">[@_editText]</span>
     <BitTextField Id="tf-select-ro" Label="ReadOnly SelectOnFocus" SelectOnFocus ReadOnly DefaultValue="AB12-CD34-EF56" />
     <BitTextField @ref="_selectionRef" Id="tf-select-api" Label="Driven from code" DefaultValue="bit BlazorUI components" />
     <button id="btn-select-all" type="button" @onclick="SelectAll">SelectAsync</button>
@@ -640,8 +660,20 @@
     ];
 
     private string? _basicValue;
+    private bool _showLate;
+    private bool _showLateAuto;
+    private bool _showLateMask;
+    private string? _lateMasked;
+    private bool _editing;
+    private string? _editText = "hello";
     private string? _maskedDate;
     private string? _maskedPhone;
+
+    private void EditKey(KeyboardEventArgs e)
+    {
+        if (e.Key is "F2") _editing = true;
+        if (e.Key is "Enter") _editing = false;
+    }
 
     private bool _disabled = true;
     private int _disabledClicks;

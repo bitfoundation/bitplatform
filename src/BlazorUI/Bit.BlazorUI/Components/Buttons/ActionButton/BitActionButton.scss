@@ -26,7 +26,7 @@
 // is why Color and Size publish nothing while they are left unset: a class that always carried the default would be
 // indistinguishable from one that was asked for.
 
-$acb-private-properties: clr-ico, clr-fg, clr-hover, clr-active, clr-focus, clr-dis-text, pad-y, min-height, fontsize,
+$acb-private-properties: clr-fg, clr-hover, clr-active, clr-focus, clr-dis-text, pad-y, min-height, fontsize,
                          ico-size, padding,
                          // The colors the hover and press states below move, unset at rest so an action button nested
                          // in another one never inherits the outer one's state.
@@ -67,7 +67,7 @@ $acb-private-properties: clr-ico, clr-fg, clr-hover, clr-active, clr-focus, clr-
     border-radius: var(--bit-ActionButton-radius, #{$shp-radius-button});
     background-color: var(--bit-acb-sbg, var(--bit-ActionButton-background, transparent));
     // The one color the icon and the spinner read; every state below retargets it along with the text color.
-    --bit-acb-ico: var(--bit-acb-clr-ico, var(--bit-ActionButton-icon-color, #{$clr-pri}));
+    --bit-acb-ico: var(--bit-acb-clr-fg, var(--bit-ActionButton-icon-color, #{$clr-pri}));
     transition: color $mot-duration-short $mot-easing, background-color $mot-duration-short $mot-easing;
 
     // The states change the variables the button is painted from rather than its colors, so the rule at rest is the
@@ -75,7 +75,7 @@ $acb-private-properties: clr-ico, clr-fg, clr-hover, clr-active, clr-focus, clr-
     // while pressed, instead of losing it to a state that outranks the app's class. Under an explicit Color the label
     // of a hovered or pressed button is the role's text color (clr-fg): it is still read on the page, where a
     // secondary or a warning hover color - picked to fill a surface - falls under the 4.5:1 of body text on white.
-    // The icon moves through the hover and press colors.
+    // The icon, in that same color at rest, moves through its hover and press shades.
     @media (hover: hover) {
         &:hover {
             --bit-acb-sfg: var(--bit-acb-clr-fg, var(--bit-ActionButton-hover-color, #{$clr-pri-hover}));
@@ -265,14 +265,14 @@ $acb-private-properties: clr-ico, clr-fg, clr-hover, clr-active, clr-focus, clr-
 
 // Role classes are generated from the shared $bit-color-roles map (see color-role-maps.scss). Published only by an
 // explicit Color; an unset one is the primary role, which the fallbacks above spell out after the public variables.
-// The label of a hovered or pressed button is drawn in the role's text color (role-text), the icon in its main and
-// its hover and press colors.
+// The icon is read on the page as much as the label of a hovered or pressed button is, so both are drawn in the role's
+// text color (role-text) - a secondary or a warning main is picked to fill a surface and falls under the 3:1 an icon
+// needs there (WCAG 1.4.11) - and the icon moves through that color's own hover and press shades.
 @each $role, $tokens in $bit-color-roles {
     .bit-acb-#{$role} {
-        --bit-acb-clr-ico: #{role($tokens, main)};
         --bit-acb-clr-fg: #{role-text($role, $tokens)};
-        --bit-acb-clr-hover: #{role($tokens, hover)};
-        --bit-acb-clr-active: #{role($tokens, active)};
+        --bit-acb-clr-hover: #{role-text-hover($role, $tokens)};
+        --bit-acb-clr-active: #{role-text-active($role, $tokens)};
         --bit-acb-clr-focus: #{role($tokens, focus)};
         --bit-acb-clr-dis-text: #{role($tokens, dis-text)};
     }
@@ -313,10 +313,10 @@ $acb-private-properties: clr-ico, clr-fg, clr-hover, clr-active, clr-focus, clr-
 // conveyed through aria-disabled alone (AllowDisabledFocus) would look enabled, and the spinner's track and
 // arc would be painted the same color and stop reading as motion. Both are re-established in system colors.
 //
-// A background role is the page's own color, Canvas here, and an action button paints its icon from the role at
-// rest and its label and icon from the role's hover and press colors - Canvas again - so on the canvas it sits on,
-// and on the Canvas backplate Chromium draws behind every line of text and every icon glyph, both would vanish.
-// They take the system button text instead, in every state: the state rules weigh as much and come earlier.
+// A background role is the page's own color, Canvas here, which would vanish on the canvas an action button sits on
+// and on the Canvas backplate Chromium draws behind every line of text and every icon glyph. Its icon and label take
+// the system button text outright, whatever a theme makes of the role's text color and its hover and press shades, in
+// every state: the state rules weigh as much and come earlier.
 @media (forced-colors: active) {
     @each $role in $bit-background-color-roles {
         .bit-acb-#{$role}:not(.bit-dis) {

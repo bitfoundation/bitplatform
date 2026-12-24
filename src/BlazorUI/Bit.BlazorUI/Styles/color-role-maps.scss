@@ -442,6 +442,39 @@ $bit-background-color-roles: ();
 }
 
 /*
+ * role-text-hover($role, $tokens) / role-text-active($role, $tokens)
+ * --------------------------------------------------
+ * The colors role-text moves through under the pointer and while pressed, for a part that stays read on the page there
+ * instead of being filled. A role whose text is its main has the main's own hover and press colors. An accent role read
+ * in its fg does not: those are shades of the fill, lighter than the fg and under its contrast, so its fg leans further
+ * towards the page's text instead, which raises the contrast in both schemes. A background or border role is read in
+ * that text color already, and takes its states. BitLink moves its text the same way.
+ */
+@function role-text-hover($role, $tokens) {
+    @if role-text($role, $tokens) == map.get($tokens, main) {
+        @return map.get($tokens, hover);
+    }
+
+    @if map.get($tokens, kind) == semantic {
+        @return color-mix(in srgb, #{map.get($tokens, fg)} 80%, #{$clr-fg-pri});
+    }
+
+    @return $clr-fg-pri-hover;
+}
+
+@function role-text-active($role, $tokens) {
+    @if role-text($role, $tokens) == map.get($tokens, main) {
+        @return map.get($tokens, active);
+    }
+
+    @if map.get($tokens, kind) == semantic {
+        @return color-mix(in srgb, #{map.get($tokens, fg)} 65%, #{$clr-fg-pri});
+    }
+
+    @return $clr-fg-pri-active;
+}
+
+/*
  * deep-wash-text($text)
  * --------------------------------------------------
  * The text an unfilled control draws over a wash deeper than the role's tint - the pointer's wash laid over the one a

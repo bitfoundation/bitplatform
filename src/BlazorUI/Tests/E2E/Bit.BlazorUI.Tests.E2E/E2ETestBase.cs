@@ -619,15 +619,62 @@ public abstract class E2ETestBase
     /// </summary>
     protected Task SlowDownTheConnectionAsync()
     {
-        return Page.Context.AddInitScriptAsync($$"""
-            (() => {
-                const send = WebSocket.prototype.send;
-                WebSocket.prototype.send = function (data) {
-                    setTimeout(() => send.call(this, data), {{SlowConnectionDelay}});
-                };
-            })();
-            """);
+        return Page.Context.AddInitScriptAsync(SlowDownScript(SlowConnectionDelay));
     }
+
+    private static string SlowDownScript(int delay) => $$"""
+        (() => {
+            const send = WebSocket.prototype.send;
+            WebSocket.prototype.send = function (data) {
+                setTimeout(() => send.call(this, data), {{delay}});
+            };
+        })();
+        """;
+
+    /// <summary>
+    /// How long <see cref="TypeBeforeTheSetupAsync"/> holds back each message the page sends: long enough for the first
+    /// half of the text to be typed before anything .NET sends after the render of the box arrives.
+    /// </summary>
+    private const int LateSetupDelay = 700;
+
+    /// <summary>
+    /// Slows the connection of the open page down, clicks the button that shows the box, and types into the box as soon
+    /// as it is there - the first half before anything .NET sends after that render arrives (a script set up on the
+    /// box, a select), the second half once all of it has (#16003).
+    /// A WebAssembly page has no circuit to hold back, so there nothing is late.
+    /// </summary>
+    protected async Task TypeBeforeTheSetupAsync(ILocator show, ILocator box, string before, string after)
+    {
+        await ShowBeforeTheSetupAsync(show, box);
+
+        await Page.Keyboard.TypeAsync(before);
+
+        await WaitForTheSetupAsync();
+
+        await Page.Keyboard.TypeAsync(after);
+    }
+
+    /// <summary>
+    /// The first half of <see cref="TypeBeforeTheSetupAsync"/>: shows the box and focuses it before it is set up.
+    /// </summary>
+    protected async Task ShowBeforeTheSetupAsync(ILocator show, ILocator box)
+    {
+        await SlowDownTheOpenPageAsync();
+
+        await show.ClickAsync();
+        await box.FocusAsync();
+    }
+
+    /// <summary>
+    /// Holds back every message the page that is open already sends from here on, by <see cref="LateSetupDelay"/>.
+    /// </summary>
+    protected Task SlowDownTheOpenPageAsync() => Page.EvaluateAsync(SlowDownScript(LateSetupDelay));
+
+    /// <summary>
+    /// Waits for whatever .NET sends in answer to what the slowed down page did last. Nothing the page shows says that it
+    /// has arrived, so the wait is long enough for its round trips.
+    /// </summary>
+    protected Task WaitForTheSetupAsync() => Page.WaitForTimeoutAsync(LateSetupDelay * 4);
 
     /// <summary>
     /// The time between two keys of <see cref="TypeFastAsync"/>.
