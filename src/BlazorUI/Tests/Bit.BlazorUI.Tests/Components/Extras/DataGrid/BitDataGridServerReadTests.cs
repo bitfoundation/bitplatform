@@ -414,6 +414,62 @@ public class BitDataGridServerReadTests : BunitTestContext
         Assert.AreEqual("", PagerPage(component));
     }
 
+    // A total of 0 that was read is a total like any other: it holds while the rows are read again, and when that fails.
+    [TestMethod]
+    public async Task BitDataGridShouldKeepACountOfNoneInItsPagerWhileItReadsAgain()
+    {
+        var reads = new PendingReads();
+        var component = RenderComponent<BitDataGrid<TestRow>>(parameters =>
+        {
+            parameters.Add(p => p.OnRead, reads.OnRead);
+            parameters.Add(p => p.OnReadError, (Exception _) => { });
+            parameters.Add(p => p.Pageable, true);
+            parameters.Add(p => p.ChildContent, Columns());
+        });
+        reads.All[0].Answer.SetResult(new BitDataGridReadResult<TestRow>([], 0));
+        component.WaitForAssertion(() => Assert.AreEqual("0–0 of 0", PagerRange(component)));
+
+        Task refresh = Task.CompletedTask;
+        await component.InvokeAsync(() => { refresh = component.Instance.RefreshAsync(); });
+        component.Render();
+
+        Assert.HasCount(2, reads.All);
+        Assert.AreEqual("true", Table(component).GetAttribute("aria-busy"));
+        Assert.AreEqual("0–0 of 0", PagerRange(component));
+        Assert.AreEqual("Page 1 of 1", PagerPage(component));
+
+        reads.All[1].Answer.SetException(new InvalidOperationException("The server is down."));
+        await refresh;
+
+        component.WaitForAssertion(() => Assert.HasCount(1, component.FindAll(".bit-dtg-read-error")));
+        Assert.AreEqual("0–0 of 0", PagerRange(component));
+        Assert.AreEqual("Page 1 of 1", PagerPage(component));
+    }
+
+    [TestMethod]
+    public void BitDataGridShouldKeepACountOfNoneInItsPagerWhileItsItemsLoadAgain()
+    {
+        var component = RenderComponent<BitDataGrid<TestRow>>(parameters =>
+        {
+            parameters.Add(p => p.Items, null);
+            parameters.Add(p => p.Loading, true);
+            parameters.Add(p => p.Pageable, true);
+            parameters.Add(p => p.ChildContent, Columns());
+        });
+        Assert.AreEqual("", PagerRange(component));
+
+        component.Render(parameters =>
+        {
+            parameters.Add(p => p.Items, CreateRows(0));
+            parameters.Add(p => p.Loading, false);
+        });
+        Assert.AreEqual("0–0 of 0", PagerRange(component));
+
+        component.Render(parameters => parameters.Add(p => p.Loading, true));
+        Assert.AreEqual("0–0 of 0", PagerRange(component));
+        Assert.AreEqual("Page 1 of 1", PagerPage(component));
+    }
+
     // An app loading its Items itself says so through Loading; the rows it already has are still counted.
     [TestMethod]
     [DataRow(0, true, "", DisplayName = "Loading its first rows")]

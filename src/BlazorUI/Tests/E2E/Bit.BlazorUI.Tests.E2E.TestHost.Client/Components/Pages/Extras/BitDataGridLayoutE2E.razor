@@ -48,6 +48,15 @@
     </div>
 </E2ESection>
 
+<E2ESection Id="shrink" Title="A pager in a grid as wide as its content">
+    <div id="shrink-room" style="display: flex; flex-direction: column; align-items: flex-start;">
+        @ShrinkingGrid("grid-shrink")
+    </div>
+    <div id="shrink-phone" style="width: 360px; display: flex;">
+        @ShrinkingGrid("grid-shrink-phone")
+    </div>
+</E2ESection>
+
 <E2ESection Id="first-read" Title="The pager before the first page is in">
     @* Shown once the page is interactive: a prerender would wait for the read, which only a click answers. *@
     <button id="btn-first-read" type="button" @onclick="() => _firstRead = true">Show the grid</button>
@@ -94,6 +103,11 @@
         await _answer.Task;
         return new(_items95.Skip(request.Skip).Take(request.Take ?? 10).ToList(), _items95.Count);
     }
+
+    private RenderFragment ShrinkingGrid(string id) => @<BitDataGrid TItem="Item" Id="@id" Items="@_items95" Pageable="true" PageSize="10" AriaLabel="@id">
+        <BitDataGridColumn Property="i => i.Id" Width="100px" />
+        <BitDataGridColumn Property="i => i.Name" Width="100px" />
+    </BitDataGrid>;
 
     private static readonly RenderFragment AlignedColumns = @<text>
         <BitDataGridColumn TItem="Item" ColumnId="End" Field="Price" Title="End" Align="BitTextAlign.End" />

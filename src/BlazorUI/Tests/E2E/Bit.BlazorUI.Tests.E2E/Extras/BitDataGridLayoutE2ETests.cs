@@ -121,6 +121,29 @@ public class BitDataGridLayoutE2ETests : BitDataGridE2ETestBase
         Assert.IsTrue((await BoxAsync(Pagers("grid-edges").Locator(".bit-dtg-pager-current"))).Width > 40, "A wide pager does not show its page.");
     }
 
+    // The columns are 200px wide together, so the pager alone gives the grid the width it shows all its parts at.
+    [TestMethod]
+    public async Task Pager_InAGridAsWideAsItsContent_KeepsToOneRowWithItsPage()
+    {
+        await OpenAsync(Url);
+
+        var pager = Pagers("grid-shrink");
+        var info = await BoxAsync(pager.Locator(".bit-dtg-pager-info"));
+        var buttons = await BoxAsync(pager.Locator(".bit-dtg-pager-buttons"));
+        Assert.IsTrue(buttons.Y < info.Y + info.Height && info.X + info.Width <= buttons.X, "The pager wraps.");
+        Assert.IsTrue((await BoxAsync(pager.Locator(".bit-dtg-pager-current"))).Width > 40, "The pager does not show its page.");
+
+        // The grid still takes its width from its content, and what the pager asks for takes no room of its own.
+        var grid = await BoxAsync(Grid("grid-shrink"));
+        var pagerBox = await BoxAsync(pager);
+        Assert.IsTrue(grid.Width < (await BoxAsync(Page.Locator("#shrink-room"))).Width, "The grid fills its parent.");
+        Assert.AreEqual(1, grid.Y + grid.Height - (pagerBox.Y + pagerBox.Height), 0.1, "There is room under the pager besides the border.");
+
+        // Where there is less room than that, it gives way rather than push the grid out of its parent.
+        var phone = await BoxAsync(Grid("grid-shrink-phone"));
+        Assert.IsTrue(phone.Width <= 360.5, $"The grid is {phone.Width}px wide in a parent of 360px.");
+    }
+
     [TestMethod]
     public async Task Pager_BeforeTheFirstPageIsIn_NamesNoCount()
     {
