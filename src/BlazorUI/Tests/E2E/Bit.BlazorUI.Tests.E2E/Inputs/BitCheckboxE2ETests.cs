@@ -307,6 +307,54 @@ public class BitCheckboxE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    [DataRow("cb-lines-Small", "txt")]
+    [DataRow("cb-lines-Medium", "txt")]
+    [DataRow("cb-lines-Large", "txt")]
+    [DataRow("cb-lines-start", "txt")]
+    [DataRow("cb-lines-template", "tpl")]
+    public async Task AWrappedLabel_KeepsTheBoxOnItsFirstLine(string id, string part)
+    {
+        await OpenAsync(Url);
+
+        var box = await BoxOfAsync(Box(id));
+        var text = await BoxOfAsync(Page.Locator($"#{id} .bit-chb-{part}"));
+
+        Assert.IsTrue(text.Height >= 39, $"{id}: the label wraps ({text.Height}px).");
+        Assert.AreEqual(text.Y + 10, box.Y + box.Height / 2, 0.6, $"{id}: the box is centered on the first line of 20px.");
+    }
+
+    [TestMethod]
+    [DataRow("cb-line-Small", 24)]
+    [DataRow("cb-line-Medium", 24)]
+    [DataRow("cb-line-Large", 26)]
+    [DataRow("cb-line-tall", 48)]
+    [DataRow("cb-line-zero", 20)]
+    public async Task ALabelOfOneLine_IsCenteredWithTheBoxInTheRow(string id, double height)
+    {
+        await OpenAsync(Url);
+
+        var row = await BoxOfAsync(Label(id));
+        var box = await BoxOfAsync(Box(id));
+        var text = await BoxOfAsync(Text(id));
+        var middle = row.Y + row.Height / 2;
+
+        Assert.AreEqual(height, row.Height, 0.6, $"{id}: the height of the row.");
+        Assert.AreEqual(middle, box.Y + box.Height / 2, 0.6, $"{id}: the box is centered in the row.");
+        Assert.AreEqual(middle, text.Y + text.Height / 2, 0.6, $"{id}: the label is centered in the row.");
+    }
+
+    [TestMethod]
+    public async Task AWrappedLabelBelowTheBox_StaysCenteredAcrossIt()
+    {
+        await OpenAsync(Url);
+
+        var box = await BoxOfAsync(Box("cb-lines-bottom"));
+        var text = await BoxOfAsync(Text("cb-lines-bottom"));
+
+        Assert.AreEqual(text.X + text.Width / 2, box.X + box.Width / 2, 0.6, "The box is centered across the label.");
+    }
+
+    [TestMethod]
     public async Task Description_RendersASecondLineThatDescribesTheInputAndIsNotAClickTarget()
     {
         await OpenAsync(Url);

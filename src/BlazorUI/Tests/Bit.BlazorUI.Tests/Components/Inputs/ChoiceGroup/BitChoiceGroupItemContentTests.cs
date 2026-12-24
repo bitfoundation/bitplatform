@@ -182,4 +182,42 @@ public class BitChoiceGroupItemContentTests : BunitTestContext
 
         Assert.AreEqual("A", component.Find(".bit-chg-itl").TextContent.Trim());
     }
+
+    // The circle stands on the first line of an item the component writes on its own; a picture or a template has a
+    // height of its own, which the circle stays centered on, and a tile lays its parts out itself.
+    [TestMethod]
+    [DataRow("text", false, true)]
+    [DataRow("description", false, true)]
+    [DataRow("icon", true, true)]
+    [DataRow("icon", false, false)]
+    [DataRow("image", true, false)]
+    [DataRow("prefix template", false, false)]
+    [DataRow("prefix over its template", false, true)]
+    [DataRow("suffix template", false, false)]
+    [DataRow("label template", false, false)]
+    [DataRow("item template", false, false)]
+    [DataRow("own template", false, false)]
+    public void BitChoiceGroupShouldMarkTheItemsMadeOfLinesOfText(string content, bool inline, bool marked)
+    {
+        RenderFragment<BitChoiceGroupItem<string>> template = item => builder => builder.AddContent(0, item.Text);
+
+        var item = new BitChoiceGroupItem<string> { Text = "A", Value = "A" };
+        if (content is "description") item.Description = "About A";
+        if (content is "icon") item.IconName = "Add";
+        if (content is "image") item.ImageSrc = "a.png";
+        if (content is "own template") item.Template = template;
+        if (content is "prefix over its template") item.Prefix = "$";
+
+        var component = RenderComponent<BitChoiceGroup<BitChoiceGroupItem<string>, string>>(parameters =>
+        {
+            parameters.Add(p => p.Items, [item]);
+            parameters.Add(p => p.Inline, inline);
+            if (content is "prefix template" or "prefix over its template") parameters.Add(p => p.ItemPrefixTemplate, template);
+            if (content is "suffix template") parameters.Add(p => p.ItemSuffixTemplate, template);
+            if (content is "label template") parameters.Add(p => p.ItemLabelTemplate, template);
+            if (content is "item template") parameters.Add(p => p.ItemTemplate, template);
+        });
+
+        Assert.AreEqual(marked, component.Find(".bit-chg-itl").ClassList.Contains("bit-chg-ifl"));
+    }
 }

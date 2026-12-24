@@ -40,6 +40,22 @@ public class BitCheckboxStylesheetTests
     }
 
     [TestMethod]
+    public void BitCheckboxShouldStandItsBoxOnTheFirstLineOfTheLabelBesideIt()
+    {
+        var stylesheet = ReadStylesheet();
+
+        // Only where the label is beside the box: one above or below it is centered across the box, and a custom face lays
+        // itself out. The conditions sit in a :where(), so a class handed to the container still wins.
+        var row = SourceFiles.GetScssBlock(stylesheet, "\n:where(.bit-chb:not(.bit-chb-ltp):not(.bit-chb-lbt):not(.bit-chb-cct)) > .bit-chb-lbl {");
+
+        StringAssert.Contains(row, "align-items: flex-start;");
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n.bit-chb-lbl {"), "align-items: center;");
+
+        // The floor may be a unitless 0, which max() only takes once it is registered as a length.
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n@property --bit-chb-flr {"), "syntax: '<length>';");
+    }
+
+    [TestMethod]
     public void BitCheckboxShouldPublishItsColorAndSizeOnlyWhereTheyAreSet()
     {
         var root = SourceFiles.GetScssBlock(ReadStylesheet(), "\n.bit-chb {");

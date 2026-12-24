@@ -1,4 +1,6 @@
-﻿namespace Bit.BlazorUI;
+﻿using System.Globalization;
+
+namespace Bit.BlazorUI;
 
 /// <summary>
 /// A single tab of a <see cref="BitPivot"/>: its header, which is rendered into the tablist, and the
@@ -142,6 +144,9 @@ public partial class BitPivotItem : BitComponentBase
 
     // Nor does it run the page's activation handlers: the tab is the pivot's control, not a host of live content.
     private protected override bool IsActivationDisabled => _IsDisabled;
+
+    // The count the way the reader's culture writes it, which the tab and its copy in the overflow menu both show.
+    internal string? _ItemCountText => ItemCount?.ToString("N0", CultureInfo.CurrentCulture);
 
     // The class and the style the tab is drawn with, which the pivot reads to tell whether its header has to be measured.
     internal string? _ClassNames => ClassBuilder.Value;

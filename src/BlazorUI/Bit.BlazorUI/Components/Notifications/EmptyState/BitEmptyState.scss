@@ -15,6 +15,9 @@
 //   --bit-EmptyState-content-gap               room between two actions                                   (default: spacing(1))
 
 .bit-ems {
+    // The whole width of a flex container that does not stretch its items too, such as a BitStack, where an empty state
+    // as wide as its text would stand at the start of the page.
+    width: 100%;
     display: flex;
     min-width: 0;
     flex-direction: column;

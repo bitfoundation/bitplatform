@@ -44,6 +44,19 @@ public class BitEmptyStateE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task AnEmptyStateInAStack_StandsInTheMiddleOfIt()
+    {
+        await OpenAsync(Route);
+
+        var stack = (await Page.Locator("#ems-stack").BoundingBoxAsync())!;
+        var root = (await Page.Locator("#ems-stacked").BoundingBoxAsync())!;
+        var title = (await Part("ems-stacked", "ttl").BoundingBoxAsync())!;
+
+        Near(stack.Width, root.Width, "the empty state is as wide as the stack");
+        Near(stack.X + stack.Width / 2, title.X + title.Width / 2, "the middle of the title");
+    }
+
+    [TestMethod]
     [DataRow("ems-start", false)]
     [DataRow("ems-rtl", true)]
     public async Task AnEmptyStateAlignedToStart_LinesItsPartsUpAtTheStartOfTheLine(string id, bool rtl)

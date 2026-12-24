@@ -7,7 +7,7 @@ namespace Bit.BlazorUI.Tests.E2E.Inputs;
 /// End-to-end tests of BitChoiceGroup through its Items API (<c>BitChoiceGroupItem</c>) on <c>/e2e/choice-group</c>: the
 /// prerendered radiogroup, selecting by pointer, the single tab stop and the arrow keys of a native radio group, NoCircle,
 /// a disabled group and a disabled item, read-only, image and icon tiles (with SelectedImageSrc, ImageSize, ImageAlt)
-/// and the Inline mode, Horizontal, every LabelPlacement, the label / prefix / suffix / label / item templates, one-way,
+/// and the Inline mode, Horizontal, every LabelPlacement, the circle on the first line of a wrapped item, the label / prefix / suffix / label / item templates, one-way,
 /// two-way and uncontrolled binding with a Comparer, EditForm validation, the form name, item and group descriptions,
 /// Gap, Prefix / Suffix, every callback with its argument, dynamic items, FullWidth / StretchItemLabel, item titles,
 /// AutoFocus, the three variants, the accessible names and FocusAsync, the BitParams cascade, every color and size
@@ -1091,6 +1091,79 @@ public class BitChoiceGroupE2ETests : E2ETestBase
 
         Assert.IsFalse(await IsCircuitDeadAsync());
         await AssertNoServerErrorsAsync();
+    }
+
+    // The middle of the first line of a text, whatever the page sets its line height to.
+    private static Task<double> FirstLineMiddleOfAsync(ILocator text)
+    {
+        return text.EvaluateAsync<double>(@"el => {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            const line = range.getClientRects()[0];
+            return line.top + line.height / 2 + scrollY;
+        }");
+    }
+
+    private static Task<double> MiddleOfAsync(ILocator locator)
+    {
+        return locator.EvaluateAsync<double>("el => { const r = el.getBoundingClientRect(); return r.top + r.height / 2 + scrollY; }");
+    }
+
+    [TestMethod]
+    [DataRow("cg-lines-Small", 0)]
+    [DataRow("cg-lines-Medium", 0)]
+    [DataRow("cg-lines-Large", 0)]
+    [DataRow("cg-lines-start", 0)]
+    [DataRow("cg-lines-outline", 0)]
+    [DataRow("cg-lines-inline", 0)]
+    [DataRow("cg-lines-tall", 0)]
+    [DataRow("cg-lines-zero", 0)]
+    [DataRow("cg-lines-Medium", 2)]
+    [DataRow("cg-lines-start", 2)]
+    [DataRow("cg-lines-outline", 2)]
+    public async Task AnItemOfSeveralLines_KeepsTheCircleOnItsFirstLine(string id, int index)
+    {
+        await OpenAsync(Url);
+
+        var content = await BoxOfAsync(ItemLabel(id, index).Locator("> :last-child"));
+        var line = await FirstLineMiddleOfAsync(Text(id, index));
+
+        Assert.AreEqual(line, await MiddleOfAsync(Radio(id, index)), 1, $"{id}: the circle is centered on the first line.");
+        Assert.IsTrue(content.Height >= 28, $"{id}: the item has more than one line ({content.Height}px).");
+    }
+
+    [TestMethod]
+    [DataRow("cg-lines-Small", 24)]
+    [DataRow("cg-lines-Medium", 24)]
+    [DataRow("cg-lines-Large", 26)]
+    [DataRow("cg-lines-start", 24)]
+    [DataRow("cg-lines-outline", 0)]
+    [DataRow("cg-lines-inline", 24)]
+    [DataRow("cg-lines-tall", 48)]
+    [DataRow("cg-lines-tall-card", 80)]
+    [DataRow("cg-lines-tall-pad", 48)]
+    [DataRow("cg-lines-zero", 0)]
+    [DataRow("cg-lines-template", 40)]
+    public async Task AnItemOfOneLine_IsCenteredWithTheCircleInTheRow(string id, double height)
+    {
+        await OpenAsync(Url);
+
+        var middle = await MiddleOfAsync(ItemLabel(id, 1));
+
+        if (height > 0) Assert.AreEqual(height, (await BoxOfAsync(ItemLabel(id, 1))).Height, 0.6, $"{id}: the height of the row.");
+        Assert.AreEqual(middle, await MiddleOfAsync(Radio(id, 1)), 0.6, $"{id}: the circle is centered in the row.");
+        Assert.AreEqual(middle, await MiddleOfAsync(Text(id, 1)), 0.6, $"{id}: the text is centered in the row.");
+    }
+
+    [TestMethod]
+    public async Task AWrappedTextBelowTheCircle_StaysCenteredAcrossIt()
+    {
+        await OpenAsync(Url);
+
+        var radio = await BoxOfAsync(Radio("cg-lines-bottom", 0));
+        var text = await BoxOfAsync(Text("cg-lines-bottom", 0));
+
+        Assert.AreEqual(text.X + text.Width / 2, radio.X + radio.Width / 2, 0.6, "The circle is centered across the text.");
     }
 
     [TestMethod]

@@ -293,6 +293,36 @@ $chb-private-properties: clr, clr-hover, clr-txt, clr-txt-sec, clr-txt-hover, cl
     min-height: var(--bit-Checkbox-min-height, max(var(--bit-chb-box-side), #{spacing(3)}));
 }
 
+// The floor of the click target as the box and the text beside it read it. Registered as a length, so the unitless 0
+// that --bit-Checkbox-min-height takes is one inside max() too, where it would otherwise drop the whole margin.
+@property --bit-chb-flr {
+    syntax: '<length>';
+    inherits: false;
+    initial-value: 0px;
+}
+
+// Beside its label the box stands on the first line, so a label that wraps grows down from the box instead of centering
+// it between the lines. Each of the two is centered on the height a single line takes - the tallest of the floor, the
+// box and the line - which leaves a label of one line where the centering of the row puts it. A label above or below
+// the box is centered across it, and the layout of a custom face stays its own. The conditions add no weight, so a class
+// handed to a part still wins.
+:where(.bit-chb:not(.bit-chb-ltp):not(.bit-chb-lbt):not(.bit-chb-cct)) > .bit-chb-lbl {
+    align-items: flex-start;
+}
+
+:where(.bit-chb:not(.bit-chb-ltp):not(.bit-chb-lbt):not(.bit-chb-cct) > .bit-chb-lbl) > :is(.bit-chb-box, .bit-chb-txt, .bit-chb-tpl) {
+    --bit-chb-flr: var(--bit-Checkbox-min-height, max(var(--bit-chb-box-side), #{spacing(3)}));
+    --bit-chb-lin: max(var(--bit-chb-flr), var(--bit-chb-box-side), #{spacing(2.5)});
+}
+
+:where(.bit-chb:not(.bit-chb-ltp):not(.bit-chb-lbt):not(.bit-chb-cct) > .bit-chb-lbl) > .bit-chb-box {
+    margin-block-start: calc((var(--bit-chb-lin) - var(--bit-chb-box-side)) / 2);
+}
+
+:where(.bit-chb:not(.bit-chb-ltp):not(.bit-chb-lbt):not(.bit-chb-cct) > .bit-chb-lbl) > :is(.bit-chb-txt, .bit-chb-tpl) {
+    margin-block-start: calc((var(--bit-chb-lin) - #{spacing(2.5)}) / 2);
+}
+
 // A line of its own under the checkbox, indented to line up with the label rather than with the box.
 .bit-chb-des {
     // Outside the label, so it neither toggles the checkbox nor inherits the pointer the root carries.

@@ -19,6 +19,9 @@
 // page with those of BitEmptyState.
 
 .bit-aiems {
+    // As wide as its container, like the BitEmptyState inside it, which only fills this element.
+    width: 100%;
+    box-sizing: border-box;
     --bit-EmptyState-gap: var(--bit-AiEmptyState-gap, #{spacing(1.5)});
     --bit-EmptyState-padding: var(--bit-AiEmptyState-padding, #{spacing(6)} #{spacing(2)});
     --bit-EmptyState-icon-color: var(--bit-AiEmptyState-icon-color, #{$clr-pri});

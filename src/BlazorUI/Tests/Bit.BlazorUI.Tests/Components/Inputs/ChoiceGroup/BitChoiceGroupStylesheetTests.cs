@@ -96,6 +96,22 @@ public class BitChoiceGroupStylesheetTests
     }
 
     [TestMethod]
+    public void BitChoiceGroupShouldStandItsCircleOnTheFirstLineOfTheItemBesideIt()
+    {
+        var stylesheet = ReadStylesheet();
+
+        // Only where the text is beside the circle: one above or below it is centered across the circle. The conditions
+        // sit in a :where(), so a class handed to the label of an item still wins.
+        var row = SourceFiles.GetScssBlock(stylesheet, "\n:where(.bit-chg:not(.bit-chg-ltp):not(.bit-chg-lbm) > .bit-chg-cnt > .bit-chg-icn) > .bit-chg-ifl {");
+
+        StringAssert.Contains(row, "align-items: flex-start;");
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n.bit-chg-itl {"), "align-items: center;");
+
+        // The floor may be a unitless 0, which max() only takes once it is registered as a length.
+        StringAssert.Contains(stylesheet, "@each $name in (mnh, pad, bwd, ctl) {\n    @property --bit-chg-#{$name} {\n        syntax: '<length>';");
+    }
+
+    [TestMethod]
     public void BitChoiceGroupShouldPublishItsColorAndSizeOnlyWhereTheyAreSet()
     {
         var root = SourceFiles.GetScssBlock(ReadStylesheet(), "\n.bit-chg {");

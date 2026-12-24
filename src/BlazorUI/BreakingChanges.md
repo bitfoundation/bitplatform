@@ -298,6 +298,26 @@ An app that leaves the option off has nothing to change. To keep the rows low wi
 `MaxStackLanes`, or set `StackOnLabelCollision = false` to stack by time alone, where the texts of different bars may
 overlap.
 
+### `BitCheckbox`, `BitChoiceGroup`, `BitEmptyState`, `BitRichTextEditor` and `BitPivotItem` lay out a few details differently ([#15997](https://github.com/bitfoundation/bitplatform/issues/15997))
+
+No name changes, and most apps have nothing to do. What an app's own CSS or tests may notice:
+
+- **`BitCheckbox`**: beside a label that wraps, the box stands on its first line instead of in the middle of the lines. A
+  label of one line, a label above or below the box and a custom face (`ChildContent`) stay where they were. For the
+  centered box of before, set `Styles="@(new() { Container = "align-items: center", Box = "margin: 0", Label = "margin: 0" })"`.
+- **`BitChoiceGroup`**: beside a text that wraps, or one with a description under it, the circle stands on the first line
+  instead of in the middle of the lines. An item of one line, one with an image or a template, and a label above or below
+  the circle stay where they were. `--bit-ChoiceGroup-item-min-height` now counts the `--bit-ChoiceGroup-item-padding`
+  of an item in every variant, whether or not the page resets `box-sizing`. For the centered circle of before, set
+  `align-items: center` on `.bit-chg-ifl` and `margin: 0` on `.bit-chg-ifl > *` in the app's CSS.
+- **`BitEmptyState`** (and `BitAiEmptyState`) is `width: 100%`, so it fills a `BitStack` or any flex container that does not
+  stretch its items. One with a side margin of its own, or one beside other content in a row, may need
+  `Style="width: auto"`.
+- **`BitRichTextEditor`**: the divider between two groups of the toolbar is the `::before` of the second one rather than
+  the border at the end of the first. CSS that hid or recolored it through the border of `.bit-rte-grp` sets
+  `--bit-RichTextEditor-divider-color` or styles `.bit-rte-grp::before` instead.
+- **`BitPivotItem`** writes its `ItemCount` with the thousands separator of the current culture: `(12,345)`.
+
 ## 11.2.0
 
 ### `BitParams` cascades the params objects of the packages through its scope ([#15895](https://github.com/bitfoundation/bitplatform/issues/15895))

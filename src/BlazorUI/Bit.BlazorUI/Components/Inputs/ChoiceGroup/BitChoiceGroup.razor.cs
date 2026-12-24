@@ -1002,14 +1002,22 @@ public partial class BitChoiceGroup<[DynamicallyAccessedMembers(DynamicallyAcces
 
     // The tile layout only applies to the built-in image/icon markup of an item, so it follows the exact
     // same conditions that markup is rendered under; a template renders its own content and lays it out itself.
+    // An item written by the component alone, with no picture in it, is made of lines of text: its circle stands on
+    // the first of them (bit-chg-ifl). A template or a picture has a height the stylesheet cannot know, so the circle
+    // stays centered on it.
     internal string GetItemLabelCssClasses(TItem item)
     {
-        if (Inline) return string.Empty;
         if (GetTemplate(item) is not null || ItemTemplate is not null || ItemLabelTemplate is not null) return string.Empty;
 
-        return GetImageSrc(item).HasValue() || GetIconCss(item) is not null
-                ? "bit-chg-ili"
-                : string.Empty;
+        var hasImage = GetImageSrc(item).HasValue();
+
+        if (Inline is false && (hasImage || GetIconCss(item) is not null)) return "bit-chg-ili";
+
+        if (hasImage) return string.Empty;
+        if (ItemPrefixTemplate is not null && GetPrefix(item).HasValue() is false) return string.Empty;
+        if (ItemSuffixTemplate is not null && GetSuffix(item).HasValue() is false) return string.Empty;
+
+        return "bit-chg-ifl";
     }
 
     internal string GetName()

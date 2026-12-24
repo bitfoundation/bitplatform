@@ -45,6 +45,26 @@
     <BitChoiceGroup TItem="BitChoiceGroupItem<string>" TValue="string" Id="cg-place-bottom" Label="Bottom" Items="_basicItems" DefaultValue="@("A")" LabelPlacement="BitPlacement.Bottom" Horizontal />
 </E2ESection>
 
+<E2ESection Id="first-line" Title="The circle on the first line of a wrapped item">
+    <div style="width: 220px;">
+        @foreach (var size in new[] { BitSize.Small, BitSize.Medium, BitSize.Large })
+        {
+            <BitChoiceGroup TItem="BitChoiceGroupItem<string>" TValue="string" Id="@($"cg-lines-{size}")" Size="size" Items="_lineItems" DefaultValue="@("wrapped")" />
+        }
+        <BitChoiceGroup TItem="BitChoiceGroupItem<string>" TValue="string" Id="cg-lines-start" Items="_lineItems" LabelPlacement="BitPlacement.Start" />
+        <BitChoiceGroup TItem="BitChoiceGroupItem<string>" TValue="string" Id="cg-lines-bottom" Items="_lineItems" LabelPlacement="BitPlacement.Bottom" />
+        <BitChoiceGroup TItem="BitChoiceGroupItem<string>" TValue="string" Id="cg-lines-outline" Items="_lineItems" Variant="BitVariant.Outline" FullWidth />
+        <BitChoiceGroup TItem="BitChoiceGroupItem<string>" TValue="string" Id="cg-lines-inline" Items="_lineIconItems" Inline />
+        <BitChoiceGroup TItem="BitChoiceGroupItem<string>" TValue="string" Id="cg-lines-tall" Style="--bit-ChoiceGroup-item-min-height: 48px;" Items="_lineItems" />
+        <BitChoiceGroup TItem="BitChoiceGroupItem<string>" TValue="string" Id="cg-lines-tall-card" Style="--bit-ChoiceGroup-item-min-height: 80px;" Items="_lineItems" Variant="BitVariant.Fill" FullWidth />
+        <BitChoiceGroup TItem="BitChoiceGroupItem<string>" TValue="string" Id="cg-lines-tall-pad" Style="--bit-ChoiceGroup-item-min-height: 48px; --bit-ChoiceGroup-item-padding: 8px;" Items="_lineItems" />
+        <BitChoiceGroup TItem="BitChoiceGroupItem<string>" TValue="string" Id="cg-lines-zero" Style="--bit-ChoiceGroup-item-min-height: 0;" Items="_lineItems" />
+        <BitChoiceGroup TItem="BitChoiceGroupItem<string>" TValue="string" Id="cg-lines-template" Items="_lineItems">
+            <ItemPrefixTemplate><span style="display: block; width: 32px; height: 40px;"></span></ItemPrefixTemplate>
+        </BitChoiceGroup>
+    </div>
+</E2ESection>
+
 <E2ESection Id="label-template" Title="LabelTemplate">
     <BitChoiceGroup TItem="BitChoiceGroupItem<string>" TValue="string" Id="cg-label-tpl" Items="_basicItems" DefaultValue="@("A")">
         <LabelTemplate>
@@ -369,6 +389,19 @@
         new() { Text = "Item B", Value = "B" },
         new() { Text = "Item C", Value = "C" },
         new() { Text = "Item D", Value = "D" }
+    ];
+
+    private readonly List<BitChoiceGroupItem<string>> _lineItems =
+    [
+        new() { Text = "An option long enough to need two lines on a phone", Value = "wrapped" },
+        new() { Text = "One line", Value = "line" },
+        new() { Text = "Described", Value = "described", Description = "What the option is about" }
+    ];
+
+    private readonly List<BitChoiceGroupItem<string>> _lineIconItems =
+    [
+        new() { Text = "An option long enough to need two lines on a phone", Value = "wrapped", IconName = BitIconName.CalendarDay },
+        new() { Text = "One line", Value = "line", IconName = BitIconName.CalendarWeek }
     ];
 
     private readonly List<BitChoiceGroupItem<string>> _disabledItems =

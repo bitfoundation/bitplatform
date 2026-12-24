@@ -73,6 +73,23 @@
 $chg-private-properties: clr, clr-bg, clr-hover, clr-dis, clr-dis-text, clr-focus, gap, ico-size, fontsize,
                          circle-size, dot-size, desc-fontsize, inline-ico-size, card-padding, cols, mnw;
 
+// The lengths the first line of an item is measured from (see .bit-chg-ifl). Registered, so each is worked out on
+// the label of the item: a unitless 0 given for a public variable is a length max() takes, and the lh is the label's.
+@each $name in (mnh, pad, bwd, ctl) {
+    @property --bit-chg-#{$name} {
+        syntax: '<length>';
+        inherits: false;
+        initial-value: 0px;
+    }
+}
+
+// Read by the parts of the label, so this one inherits.
+@property --bit-chg-lin {
+    syntax: '<length>';
+    inherits: true;
+    initial-value: 0px;
+}
+
 .bit-chg {
     display: flex;
     gap: spacing(1);
@@ -439,6 +456,36 @@ $chg-private-properties: clr, clr-bg, clr-hover, clr-dis, clr-dis-text, clr-focu
     --bit-chg-itl-brd: initial;
 }
 
+// The circle stands on the first line of the item: beside a text that wraps, or one with a description under it, it
+// would otherwise sit between the lines. The class marks an item whose whole content is written by the component; a
+// template and a picture have a height of their own, which the circle stays centered on. So does an item whose text is
+// above or below its circle.
+// Every part is centered in the height of one line of the item - the tallest of the row's floor less the padding and
+// the border of the label, the circle, the icon and a line of text - so an item of one line stays where it is centered.
+// The conditions sit in a :where(), so a class handed to the label or to a part still wins.
+:where(.bit-chg:not(.bit-chg-ltp):not(.bit-chg-lbm) > .bit-chg-cnt > .bit-chg-icn) > .bit-chg-ifl {
+    align-items: flex-start;
+    // The floor is the height of the row, padding included, whether or not the page resets box-sizing itself.
+    box-sizing: border-box;
+    --bit-chg-mnh: var(--bit-ChoiceGroup-item-min-height, 24px);
+    --bit-chg-pad: var(--bit-ChoiceGroup-item-padding, 0px);
+    --bit-chg-lin: max(calc(var(--bit-chg-mnh) - 2 * (var(--bit-chg-pad) + var(--bit-chg-bwd))), var(--bit-chg-circle-side), var(--bit-chg-ctl), 1lh);
+
+    // Each part by the line height of its own: a prefix can be set in another size than the text.
+    > * {
+        margin-block-start: max(0px, calc((var(--bit-chg-lin) - 1lh) / 2));
+    }
+}
+
+:where(.bit-chg:not(.bit-chg-ltp):not(.bit-chg-lbm) > .bit-chg-cnt > .bit-chg-icn > .bit-chg-ifl) > .bit-chg-rad {
+    margin-block-start: calc((var(--bit-chg-lin) - var(--bit-chg-circle-side)) / 2);
+}
+
+// The container of an icon item has no font size, so its line is that of the icon and of the text wrapper.
+:where(.bit-chg-ihi) > .bit-chg-ifl {
+    --bit-chg-ctl: max(var(--bit-chg-inline-ico-size, var(--bit-ChoiceGroup-icon-size, #{$siz-icon-md})), #{spacing(1.875)});
+}
+
 .bit-chg-txd {
     display: flex;
     flex-direction: column;
@@ -556,7 +603,8 @@ $chg-private-properties: clr, clr-bg, clr-hover, clr-dis, clr-dis-text, clr-focu
         display: flex;
         min-height: 0;
         max-width: none;
-        align-items: center;
+        // The text and its description share a line height, so the first lines meet and neither centers on the other.
+        align-items: flex-start;
     }
 
     .bit-chg-iic {
@@ -975,6 +1023,8 @@ $chg-private-properties: clr, clr-bg, clr-hover, clr-dis, clr-dis-text, clr-focu
         width: 100%;
         box-sizing: border-box;
         padding: var(--bit-chg-card-padding, var(--bit-ChoiceGroup-item-padding, #{spacing(1.5)}));
+        --bit-chg-pad: var(--bit-chg-card-padding, var(--bit-ChoiceGroup-item-padding, #{spacing(1.5)}));
+        --bit-chg-bwd: var(--bit-ChoiceGroup-item-border-width, #{$shp-border-width});
         border-radius: var(--bit-ChoiceGroup-item-radius, #{$shp-radius-surface});
         --bit-chg-itl-brd: initial;
         background-color: var(--bit-chg-itl-bg, var(--bit-chg-card-bg));

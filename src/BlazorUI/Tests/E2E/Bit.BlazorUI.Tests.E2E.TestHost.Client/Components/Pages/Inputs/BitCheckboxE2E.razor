@@ -45,6 +45,23 @@
     </div>
 </E2ESection>
 
+<E2ESection Id="first-line" Title="The box on the first line of a wrapped label">
+    <div style="width: 200px;">
+        @foreach (var size in new[] { BitSize.Small, BitSize.Medium, BitSize.Large })
+        {
+            <BitCheckbox Id="@($"cb-lines-{size}")" Size="size" Label="A label long enough to need two lines on a phone" />
+            <BitCheckbox Id="@($"cb-line-{size}")" Size="size" Label="One line" />
+        }
+        <BitCheckbox Id="cb-lines-start" LabelPlacement="BitPlacement.Start" Label="A label long enough to need two lines on a phone" />
+        <BitCheckbox Id="cb-lines-template">
+            <LabelTemplate>I have read and I accept the <b>terms of the service</b></LabelTemplate>
+        </BitCheckbox>
+        <BitCheckbox Id="cb-lines-bottom" LabelPlacement="BitPlacement.Bottom" Label="A label long enough to need two lines on a phone" />
+        <BitCheckbox Id="cb-line-tall" Style="--bit-Checkbox-min-height: 48px;" Label="One line" />
+        <BitCheckbox Id="cb-line-zero" Style="--bit-Checkbox-min-height: 0;" Size="BitSize.Small" Label="One line" />
+    </div>
+</E2ESection>
+
 <E2ESection Id="description" Title="Description">
     <BitCheckbox Id="cb-desc" Label="Auto renew" Description="The subscription is renewed one day before it expires." @bind-Value="_descValue" />
     <span id="desc-value">@_descValue</span>

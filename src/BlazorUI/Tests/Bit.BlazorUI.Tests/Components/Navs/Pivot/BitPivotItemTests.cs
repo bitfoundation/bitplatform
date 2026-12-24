@@ -1,4 +1,5 @@
-﻿using System.Linq;
+﻿using System.Globalization;
+using System.Linq;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -110,6 +111,38 @@ public class BitPivotItemTests : BunitTestContext
 
         Assert.AreEqual(1, counts.Count);
         Assert.AreEqual("(0)", counts[0].TextContent);
+    }
+
+    [TestMethod,
+        DataRow("en-US"),
+        DataRow("de-DE"),
+        DataRow("fr-FR")]
+    public void BitPivotItemShouldWriteItsCountInTheCultureOfTheReader(string name)
+    {
+        var culture = CultureInfo.CurrentCulture;
+
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(name);
+
+            var component = RenderComponent<BitPivot>(parameters =>
+            {
+                parameters.Add(p => p.OverflowBehavior, BitPivotOverflowBehavior.Menu);
+                parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.HeaderText, "Home"));
+                parameters.AddChildContent<BitPivotItem>(p => p.Add(i => i.HeaderText, "Inbox").Add(i => i.ItemCount, 12345));
+            });
+
+            component.InvokeAsync(() => component.Instance.OnSetOverflowItems(JsJson.Json<int[]>([1])));
+
+            var expected = $"(12{CultureInfo.CurrentCulture.NumberFormat.NumberGroupSeparator}345)";
+
+            Assert.AreEqual(expected, component.Find(".bit-pvti-cnr").TextContent);
+            Assert.AreEqual(expected, component.Find(".bit-pvt-mni > span:last-child").TextContent);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = culture;
+        }
     }
 
     [TestMethod]
