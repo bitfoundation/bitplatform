@@ -6,8 +6,9 @@ namespace Bit.BlazorUI.Tests.ComponentAllocations;
 /// A reference for Bit.BlazorUI.Extras: a BitDataGrid of <see cref="GridRows"/> rows by 6 columns and a line BitChart
 /// of <see cref="ChartPoints"/> points. The rebuild pass hands every instance the same Items / Data again with a new
 /// Class and Style: for the grid a parent re-render with the same items, for the chart a recompute of the whole scene.
-/// They run only when named (<c>extras</c>, or one of them), with <see cref="Instances"/> instances unless
-/// <c>--instances</c> says otherwise.
+/// The other components of the package follow, each with the little it is usually given: the ones showing a collection
+/// with <see cref="Instances"/> instances like the first two, the rest with <see cref="SingleInstances"/>.
+/// They run only when named (<c>extras</c>, or one of them), and <c>--instances</c> sets another count.
 /// </summary>
 internal static class ExtrasScenarios
 {
@@ -16,6 +17,9 @@ internal static class ExtrasScenarios
     public const int ChartPoints = 3000;
 
     public const int Instances = 10;
+
+    /// <summary>The instances of the components that show no collection.</summary>
+    public const int SingleInstances = 100;
 
     public const string Group = "extras";
 
@@ -44,6 +48,89 @@ internal static class ExtrasScenarios
         ],
     };
 
+    private const string Markdown = """
+        ## Bench
+
+        A paragraph with **bold**, *italic*, `code` and [a link](https://example.com).
+
+        - the first item
+        - the second one
+
+        | Name | Value |
+        |---|---|
+        | one | 1 |
+        """;
+
+    private static readonly string Code = string.Join('\n', Enumerable.Range(0, 200).Select(i => $"var i{i} = {i}; // a line of code"));
+
+    private static readonly RenderFragment Text = builder => builder.AddContent(0, "Bench");
+
+    private static readonly DateTime Day = new(2026, 1, 15);
+
+    private static readonly List<BitFullCalendarEvent> CalendarEvents =
+    [
+        .. Enumerable.Range(0, 200).Select(i => new BitFullCalendarEvent
+        {
+            Id = $"e{i}",
+            Title = $"Event {i}",
+            StartDate = new DateTime(2026, 1, 1 + i % 28, 8 + i % 9, 0, 0),
+            EndDate = new DateTime(2026, 1, 1 + i % 28, 9 + i % 9, 0, 0),
+        }),
+    ];
+
+    private static readonly BitResourceTimelineConfig TimelineConfig = new()
+    {
+        StartDate = new DateTimeOffset(Day, TimeSpan.Zero),
+        EndDate = new DateTimeOffset(Day.AddDays(14), TimeSpan.Zero),
+        Resources = [.. Enumerable.Range(0, 20).Select(i => new BitResourceTimelineResource { Id = $"r{i}", Name = $"Resource {i}" })],
+        Allocations =
+        [
+            .. Enumerable.Range(0, 200).Select(i => new BitResourceTimelineAllocation
+            {
+                Id = $"a{i}",
+                ResourceId = $"r{i % 20}",
+                StartTime = new DateTimeOffset(Day.AddDays(i / 20), TimeSpan.Zero),
+                EndTime = new DateTimeOffset(Day.AddDays(i / 20).AddHours(12), TimeSpan.Zero),
+            }),
+        ],
+    };
+
+    private static readonly List<Card> Cards =
+        [.. Enumerable.Range(0, 200).Select(i => new Card { Id = i, Title = $"Card {i}", Column = $"c{i % 4}" })];
+
+    private static readonly RenderFragment<Card> CardTemplate = card => builder => builder.AddContent(0, card.Title);
+
+    private static readonly BitInfiniteScrollingItemsProvider<Card> CardsProvider = _ => ValueTask.FromResult<IEnumerable<Card>>(Cards);
+
+    private static readonly List<BitKanbanColumn> KanbanColumns =
+        [.. Enumerable.Range(0, 4).Select(i => new BitKanbanColumn { Key = $"c{i}", Title = $"Column {i}" })];
+
+    private static readonly List<BitDashboardWidget> Widgets =
+        [.. Enumerable.Range(0, 20).Select(i => new BitDashboardWidget { Id = $"w{i}", Kind = "bench", Title = $"Widget {i}" })];
+
+    private static readonly List<BitDashboardWidgetKind> WidgetKinds = [new BitDashboardWidgetKind { Key = "bench", Title = "Bench" }];
+
+    private static readonly List<BitAccordionListItem> AccordionItems =
+        [.. Enumerable.Range(0, 20).Select(i => new BitAccordionListItem { Key = $"k{i}", Title = $"Item {i}" })];
+
+    private static readonly List<BitNavItem> NavItems =
+        [.. Enumerable.Range(0, 200).Select(i => new BitNavItem { Text = $"Item {i}", Url = $"/item/{i}" })];
+
+    private static readonly List<BitAvatarGroupItem> Avatars =
+        [.. Enumerable.Range(0, 10).Select(i => new BitAvatarGroupItem { Key = $"k{i}", Text = $"Person {i}" })];
+
+    private static readonly List<BitMenuButtonItem> MenuItems =
+        [.. Enumerable.Range(0, 10).Select(i => new BitMenuButtonItem { Key = $"k{i}", Text = $"Item {i}" })];
+
+    private static readonly List<BitCommandPaletteCommand> Commands =
+        [.. Enumerable.Range(0, 50).Select(i => new BitCommandPaletteCommand { Id = $"cmd{i}", Title = $"Command {i}" })];
+
+    private static readonly List<BitMapMarker> Markers =
+        [.. Enumerable.Range(0, 50).Select(i => new BitMapMarker { Id = $"m{i}", Position = new BitMapLatLng(52 + i / 100d, 4 + i / 100d) })];
+
+    private static readonly BitBlockDocument Blocks =
+        new([.. Enumerable.Range(0, 50).Select(i => new BitBlock { Id = $"b{i}", Type = "paragraph", Text = $"Block {i}" })]);
+
     public static IReadOnlyList<Scenario> All { get; } =
     [
         new(typeof(BitDataGrid<GridRow>), [("Items", Rows), ("ChildContent", Columns)])
@@ -54,7 +141,64 @@ internal static class ExtrasScenarios
         {
             Label = $"BitChart[line {ChartPoints}]", Group = Group, Instances = Instances, Extras = true,
         },
+
+        // collections
+        Many<BitFullCalendar>("BitFullCalendar[200 events]", ("Events", CalendarEvents), ("Date", Day)),
+        Many<BitResourceTimeline>("BitResourceTimeline[20x200]", ("Config", TimelineConfig)),
+        Many<BitKanban<Card>>("BitKanban[4x50]", ("Items", Cards), ("Columns", KanbanColumns), ("ColumnKey", (Func<Card, string>)(c => c.Column)), ("ItemKey", (Func<Card, object>)(c => c.Id)), ("ItemTemplate", CardTemplate)),
+        Many<BitSortable<Card>>("BitSortable[200]", ("Items", Cards), ("ItemTemplate", CardTemplate)),
+        Many<BitTileLayout<Card>>("BitTileLayout[200]", ("Items", Cards), ("ItemKey", (Func<Card, object>)(c => c.Id)), ("ItemTemplate", CardTemplate)),
+        Many<BitDashboard>("BitDashboard[20]", ("Widgets", Widgets), ("Kinds", WidgetKinds)),
+        Many<BitVirtualize<Card>>("BitVirtualize[200]", ("Items", Cards), ("ItemTemplate", CardTemplate)),
+        Many<BitInfiniteScrolling<Card>>("BitInfiniteScrolling[200]", ("ItemsProvider", CardsProvider), ("Preload", true), ("ItemTemplate", CardTemplate)),
+        Many<BitAccordionList<BitAccordionListItem>>("BitAccordionList[20]", ("Items", AccordionItems)),
+        Many<BitNavPanel<BitNavItem>>("BitNavPanel[200]", ("Items", NavItems)),
+        Many<BitAvatarGroup>("BitAvatarGroup[10]", ("Items", Avatars)),
+        Many<BitContextMenu<BitMenuButtonItem>>("BitContextMenu[10]", ("ChildContent", Text), ("Items", MenuItems)),
+        Many<BitCommandPalette>("BitCommandPalette[50]", ("Commands", Commands)),
+        Many<BitMap<BitLeafletMapProvider>>("BitMap[50 markers]", ("Markers", Markers)),
+
+        // editors and viewers
+        Many<BitBlockEditor>("BitBlockEditor[50 blocks]", ("DefaultValue", Blocks)),
+        Many<BitCodeEditor>("BitCodeEditor[200 lines]", ("Value", Code), ("Language", "csharp")),
+        Many<BitDiffViewer>("BitDiffViewer[200 lines]", ("Original", Code), ("Modified", Code.Replace("i5 ", "j5 ", StringComparison.Ordinal))),
+        Many<BitMarkdownEditor>("BitMarkdownEditor", ("Value", Markdown)),
+        Many<BitMarkdownViewer>("BitMarkdownViewer", ("Markdown", Markdown)),
+        Many<BitRichTextEditor>("BitRichTextEditor", ("Value", "<p>Bench</p>")),
+        Many<BitPdfViewer>("BitPdfViewer[no file]"),
+        Many<BitImageViewer>("BitImageViewer", ("Src", "bench.png")),
+        Many<BitVirtualKeyboard>("BitVirtualKeyboard"),
+
+        // the rest
+        One<BitCountryPicker>(("Label", "Bench")),
+        One<BitPhoneInput>(("Label", "Bench")),
+        One<BitTimeZonePicker<string>>(("Label", "Bench")) with { Label = "BitTimeZonePicker" },
+        One<BitAccentColorSwitcher>(),
+        One<BitThemeSwitcher>(),
+        One<BitAppShell>(("ChildContent", Text)),
+        One<BitCopyButton>(("Value", "Bench")),
+        One<BitCommandPaletteTrigger>(),
+        One<BitErrorBoundary>(("ChildContent", Text)),
+        One<BitFlag>(("Iso2", "NL")),
+        One<BitMessageBox>(("Title", "Bench"), ("Body", "Bench")),
+        One<BitNotificationCenter>(),
+        One<BitPopConfirm>(("ChildContent", Text), ("Message", "Bench")),
+        One<BitTextRotator>(("Items", new[] { "one", "two", "three" })),
+        One<BitTextShimmer>(("ChildContent", Text)),
     ];
+
+    private static Scenario Many<T>(string label, params (string Name, object? Value)[] parameters) where T : IComponent
+        => new(typeof(T), parameters) { Label = label, Group = Group, Instances = Instances, Extras = true };
+
+    private static Scenario One<T>(params (string Name, object? Value)[] parameters) where T : IComponent
+        => new(typeof(T), parameters) { Group = Group, Instances = SingleInstances, Extras = true };
+
+    public sealed class Card
+    {
+        public int Id { get; set; }
+        public string Title { get; set; } = "";
+        public string Column { get; set; } = "";
+    }
 
     public sealed class GridRow
     {

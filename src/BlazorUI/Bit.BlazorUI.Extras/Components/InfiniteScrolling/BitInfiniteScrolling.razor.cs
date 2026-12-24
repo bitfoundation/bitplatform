@@ -29,8 +29,9 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
 
     // Bumped whenever what the items' template shows may have changed: the page gave the list its parameters again, or
     // the items were replaced. The renders of the list's own - a page that starts loading or has arrived - leave the items
-    // already drawn alone (see GatedItem).
+    // already drawn alone where they are gated (see ItemFragment).
     private int _itemsVersion;
+    private bool? _gatesItems;
 
     private Exception? _error;
     private bool _hasMore = true;
@@ -1035,7 +1036,19 @@ public partial class BitInfiniteScrolling<TItem> : BitComponentBase
         }
     }
 
-    // An item's template, rendered again only for another item or another version of what it shows.
+    // What draws an item. Items the app's template puts components in are each drawn behind a gate: again only when it is
+    // another item or what it shows may have changed (see _itemsVersion), not with each page that starts loading or has
+    // arrived. The gate is a component per item, which costs far more than it saves on an item of elements and text, so
+    // such an item is drawn in the list. Decided once, by the first item drawn: a gate added or taken away later would make
+    // the components of every item anew.
+    private RenderFragment ItemFragment(TItem item, RenderFragment<TItem> template)
+    {
+        _gatesItems ??= BitRenderFragments.RendersComponent(template(item));
+
+        return _gatesItems is true ? GatedItem(item, template) : template(item);
+    }
+
+    // Apart from ItemFragment, which would otherwise allocate what this lambda captures for the items without a gate too.
     private RenderFragment GatedItem(TItem item, RenderFragment<TItem> template)
         => BitItemGate.Render(new BitItemState<TItem>(item, _itemsVersion), state => template(state.Item));
 

@@ -12,7 +12,7 @@ internal sealed record Scenario(Type ComponentType, IReadOnlyList<(string Name, 
     public string? Label { get; init; }
 
     /// <summary>
-    /// The group it belongs to (<c>items</c>, <c>extras</c>): a grouped scenario is much heavier per instance than the
+    /// The group it belongs to (<c>core</c>, <c>items</c>, <c>extras</c>, <c>ai</c>): a grouped scenario is much heavier per instance than the
     /// leaf components, so it runs only when it, or its group, is named, and with <see cref="Instances"/> instances.
     /// </summary>
     public string? Group { get; init; }
@@ -22,6 +22,9 @@ internal sealed record Scenario(Type ComponentType, IReadOnlyList<(string Name, 
 
     /// <summary>Whether it needs the services of Bit.BlazorUI.Extras.</summary>
     public bool Extras { get; init; }
+
+    /// <summary>Whether it needs the services of Bit.BlazorUI.AI.</summary>
+    public bool Ai { get; init; }
 
     private static readonly RenderFragment Text = builder => builder.AddContent(0, "Bench");
 
@@ -57,7 +60,9 @@ internal sealed record Scenario(Type ComponentType, IReadOnlyList<(string Name, 
         Of<BitToggle>(("Label", "Bench")),
         Of<BitSearchBox>(("Placeholder", "Bench")),
 
+        .. CoreScenarios.All,
         .. ItemScenarios.All,
         .. ExtrasScenarios.All,
+        .. AiScenarios.All,
     ];
 }

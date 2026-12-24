@@ -4,14 +4,21 @@ using System.Text.Json;
 using Bit.BlazorUI;
 using Bit.BlazorUI.Tests.ComponentAllocations;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
 
 // Usage: [--instances N] [--samples N] [--warmups N] [--params] [--json <path>] [component or group ...]
 //        micro [--iterations N] [--rounds N]
+//        coverage
 if (args.Length > 0 && args[0] == "micro")
 {
     return await MicroBenchmarks.RunAsync(args[1..]);
+}
+
+if (args.Length > 0 && args[0] == "coverage")
+{
+    return Coverage.Run();
 }
 
 var instances = 1000;
@@ -39,6 +46,7 @@ if (instances <= 0 || samples <= 0 || warmups < 0)
 {
     Console.Error.WriteLine("Usage: Bit.BlazorUI.Tests.ComponentAllocations [--instances N] [--samples N] [--warmups N] [--params] [--json <path>] [component or group ...]");
     Console.Error.WriteLine("       Bit.BlazorUI.Tests.ComponentAllocations micro [--iterations N] [--rounds N]");
+    Console.Error.WriteLine("       Bit.BlazorUI.Tests.ComponentAllocations coverage");
     return 1;
 }
 
@@ -131,10 +139,13 @@ static async Task<Result> Measure(Scenario scenario, int instances, int samples,
         // A renderer of its own for every sample: one that has rendered the instances keeps the buffers it grew for
         // them after they are gone, which would make the next sample's live memory start from all of it.
         var services = new ServiceCollection();
-        if (scenario.Extras) services.AddBitBlazorUIExtrasServices();
+        if (scenario.Ai) services.AddBitBlazorUIAIServices();
+        else if (scenario.Extras) services.AddBitBlazorUIExtrasServices();
         else services.AddBitBlazorUIServices();
         services.AddSingleton<IJSRuntime, NullJsRuntime>();
         services.AddSingleton<NavigationManager, BenchNavigationManager>();
+        services.AddSingleton<IErrorBoundaryLogger, BenchErrorBoundaryLogger>();
+        services.AddSingleton<HttpClient>();
         await using var provider = services.BuildServiceProvider();
 
         using var renderer = new BenchRenderer(provider);

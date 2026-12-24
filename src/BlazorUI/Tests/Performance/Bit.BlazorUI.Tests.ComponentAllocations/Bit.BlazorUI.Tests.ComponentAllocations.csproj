@@ -10,11 +10,14 @@
         <BlazorUIProject Condition=" '$(BlazorUIProject)' == '' ">../../../Bit.BlazorUI/Bit.BlazorUI.csproj</BlazorUIProject>
         <!-- The same for the Extras project the extras scenarios measure; point both at the same worktree. -->
         <BlazorUIExtrasProject Condition=" '$(BlazorUIExtrasProject)' == '' ">../../../Bit.BlazorUI.Extras/Bit.BlazorUI.Extras.csproj</BlazorUIExtrasProject>
+        <!-- And for the AI project the ai scenarios measure. -->
+        <BlazorUIAIProject Condition=" '$(BlazorUIAIProject)' == '' ">../../../Bit.BlazorUI.AI/Bit.BlazorUI.AI/Bit.BlazorUI.AI.csproj</BlazorUIAIProject>
     </PropertyGroup>
 
     <ItemGroup>
         <ProjectReference Include="$(BlazorUIProject)" />
         <ProjectReference Include="$(BlazorUIExtrasProject)" />
+        <ProjectReference Include="$(BlazorUIAIProject)" />
         <FrameworkReference Include="Microsoft.AspNetCore.App" />
     </ItemGroup>
 

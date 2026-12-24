@@ -51,6 +51,16 @@ public class BitExtrasRenderGateTests : BunitTestContext
         public override int GetHashCode() => Number;
     }
 
+    private IRenderedComponent<BitInfiniteScrolling<Item>> ManualList(string mode, Item[] all, RenderFragment<Item> template)
+        => RenderComponent<BitInfiniteScrolling<Item>>(p => p
+            .Add(c => c.Manual, true)
+            .Add(c => c.Preload, true)
+            .Add(c => c.Feed, mode == "feed")
+            .Add(c => c.ItemKey, mode == "plain" ? null : i => i.Number)
+            .Add(c => c.ItemsProvider, r => ValueTask.FromResult<IEnumerable<Item>>(all.Skip(r.Skip).Take(2)))
+            .Add(c => c.ItemTemplate, template));
+
+    // Items the template puts a component in are each drawn behind a gate of their own.
     [TestMethod]
     [DataRow("feed")]
     [DataRow("keyed")]
@@ -58,15 +68,16 @@ public class BitExtrasRenderGateTests : BunitTestContext
     public async Task ALoadedPageShouldDrawItsOwnItemsAlone(string mode)
     {
         var all = Enumerable.Range(0, 6).Select(i => new Item(i)).ToArray();
-        var list = RenderComponent<BitInfiniteScrolling<Item>>(p => p
-            .Add(c => c.Manual, true)
-            .Add(c => c.Preload, true)
-            .Add(c => c.Feed, mode == "feed")
-            .Add(c => c.ItemKey, mode == "plain" ? null : i => i.Number)
-            .Add(c => c.ItemsProvider, r => ValueTask.FromResult<IEnumerable<Item>>(all.Skip(r.Skip).Take(2)))
-            .Add(c => c.ItemTemplate, Template<Item>(i => i.Text)));
+        var text = Template<Item>(i => i.Text);
+        var list = ManualList(mode, all, item => builder =>
+        {
+            text(item)(builder);
+            builder.OpenComponent<BitIcon>(1);
+            builder.CloseComponent();
+        });
 
-        list.WaitForAssertion(() => CollectionAssert.AreEqual(new[] { "i0", "i1" }, _drawn));
+        // The first item's template is run once more, to find out whether it renders a component.
+        list.WaitForAssertion(() => CollectionAssert.AreEqual(new[] { "i0", "i0", "i1" }, _drawn));
         _drawn.Clear();
 
         await list.InvokeAsync(() => list.Instance.LoadMoreAsync());
@@ -86,6 +97,49 @@ public class BitExtrasRenderGateTests : BunitTestContext
         await list.InvokeAsync(() => list.Instance.RefreshDataAsync());
         CollectionAssert.AreEqual(new[] { "loaded again", "edited" }, TakeDrawn());
         StringAssert.Contains(list.Markup, "loaded again");
+    }
+
+    // A gate is a component per item, which costs more than it saves on an item of elements and text: such an item is drawn
+    // with the list, again with each render of it, the new pages and the page's changes included.
+    [TestMethod]
+    [DataRow("feed")]
+    [DataRow("keyed")]
+    [DataRow("plain")]
+    public async Task ItemsOfElementsAndTextShouldBeDrawnWithoutAComponentEach(string mode)
+    {
+        var all = Enumerable.Range(0, 6).Select(i => new Item(i)).ToArray();
+        var list = ManualList(mode, all, item => builder =>
+        {
+            builder.OpenElement(0, "b");
+            builder.AddContent(1, item.Text);
+            builder.CloseElement();
+        });
+        string[] Shown() => [.. list.FindAll("b").Select(e => e.TextContent)];
+
+        list.WaitForAssertion(() => CollectionAssert.AreEqual(new[] { "i0", "i1" }, Shown()));
+
+        await list.InvokeAsync(() => list.Instance.LoadMoreAsync());
+        CollectionAssert.AreEqual(new[] { "i0", "i1", "i2", "i3" }, Shown());
+        Assert.IsEmpty(list.FindComponents<_BitItemGate<BitItemState<Item>>>());
+
+        all[1].Text = "edited";
+        list.Render(p => p.Add(c => c.AriaLabel, "again"));
+        CollectionAssert.AreEqual(new[] { "i0", "edited", "i2", "i3" }, Shown());
+
+        await list.InvokeAsync(() => list.Instance.SetItemsAsync([all[4], all[5]]));
+        CollectionAssert.AreEqual(new[] { "i4", "i5" }, Shown());
+        Assert.IsEmpty(list.FindComponents<_BitItemGate<BitItemState<Item>>>());
+    }
+
+    // What the items hold is asked of the first one drawn, so a list that starts empty asks once it has one.
+    [TestMethod]
+    public async Task AListThatStartsEmptyShouldGateTheItemsThatHoldAComponent()
+    {
+        var list = ManualList("keyed", [], _ => builder => { builder.OpenComponent<BitIcon>(0); builder.CloseComponent(); });
+        Assert.IsEmpty(list.FindComponents<_BitItemGate<BitItemState<Item>>>());
+
+        await list.InvokeAsync(() => list.Instance.SetItemsAsync([new Item(0), new Item(1)]));
+        Assert.HasCount(2, list.FindComponents<_BitItemGate<BitItemState<Item>>>());
     }
 
     [TestMethod]
