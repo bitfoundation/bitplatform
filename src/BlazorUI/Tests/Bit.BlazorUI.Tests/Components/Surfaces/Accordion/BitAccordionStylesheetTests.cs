@@ -258,6 +258,22 @@ public class BitAccordionStylesheetTests
     }
 
     [TestMethod]
+    public void BitAccordionShouldKeepTheExpanderAsFarFromTheTextAsTheIcon()
+    {
+        var stylesheet = ReadStylesheet();
+
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n.bit-acd-ico {"), "margin-inline-end: spacing(1);");
+
+        // The side facing the text is the start of an expander that closes the header and the end of one that leads it.
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n.bit-acd-eiw {"), "margin-inline: spacing(1) spacing(0.625);");
+        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n:where(.bit-acd-sei > .bit-acd-hwr) .bit-acd-eiw {"), "margin-inline: spacing(0.625) spacing(1);");
+
+        // On the wrapper alone, which an ExpanderTemplate and the spinner share, and outside the box that turns over.
+        StringAssert.DoesNotMatch(SourceFiles.GetScssBlock(stylesheet, "\n.bit-acd-eic {"), new Regex("margin"));
+        StringAssert.DoesNotMatch(SourceFiles.GetScssBlock(stylesheet, "\n.bit-acd-spn {"), new Regex("margin"));
+    }
+
+    [TestMethod]
     public void BitAccordionShouldPrintAHiddenUntilFoundPanelWithExpandOnPrint()
     {
         // hidden="until-found" hides the content through content-visibility, which paper would honor too.

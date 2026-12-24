@@ -412,10 +412,15 @@ $acd-root-only-properties: bg-hov, brd-hov, shd-hov, bg-exp, brd-exp, shd-exp;
     font-size: var(--bit-acd-icn-fontsize, var(--bit-Accordion-icon-size, #{$siz-icon-md}));
 }
 
+// The room around the expander is the wrapper's rather than that of what stands in it, so the icon, the spinner of a
+// busy header and an ExpanderTemplate all keep the same distance from the text, which is the one the icon at the other
+// end keeps. It also has to stay outside the box that turns over: the two sides differ, and an uneven margin inside it
+// would move the icon as it rotates.
 .bit-acd-eiw {
     display: flex;
     flex-shrink: 0;
     align-items: center;
+    margin-inline: spacing(1) spacing(0.625);
     color: var(--bit-Accordion-expander-color, inherit);
     transition: transform var(--bit-acd-dur) $mot-easing 0ms;
 }
@@ -428,17 +433,21 @@ $acd-root-only-properties: bg-hov, brd-hov, shd-hov, bg-exp, brd-exp, shd-exp;
     }
 }
 
+// A leading expander has the text on its other side. :where() keeps the rule at the weight of the one above, so a
+// margin the app gives the wrapper through Classes wins over both alike.
+:where(.bit-acd-sei > .bit-acd-hwr) .bit-acd-eiw {
+    margin-inline: spacing(0.625) spacing(1);
+}
+
 .bit-acd-eic {
     display: flex;
     align-items: center;
-    margin: 0 spacing(0.625);
     font-size: var(--bit-acd-icn-fontsize, var(--bit-Accordion-icon-size, #{$siz-icon-md}));
 }
 
 // The spinner of a busy header takes the expander's slot and its size, and is drawn in the expander's color, so
 // the wait reads the same wherever the expander sits and whatever color a theme gives it.
 .bit-acd-spn {
-    margin: 0 spacing(0.625);
     @include spinner-ring(var(--bit-acd-icn-fontsize, var(--bit-Accordion-icon-size, #{$siz-icon-md})), currentcolor, $clr-brd-sec);
 }
 

@@ -167,6 +167,30 @@ public class BitAccordionE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task Expander_KeepsTheRoomTheIconHasFromTheText_InEveryDirectionAndPlacement()
+    {
+        await OpenAsync(Url);
+
+        var room = Px(await StyleAsync(HeaderPart("acd-rtl", "bit-acd-ico"), "margin-left"));
+        Assert.IsTrue(room > 0, $"the icon keeps {room}px");
+
+        // The icon and an ExpanderTemplate alike; a right-to-left header has the expander on the left of the text. The
+        // wrapper is measured rather than the chevron in it, whose turned line box is not as wide as it is tall.
+        foreach (var id in new[] { "acd-exp-default", "acd-exp-tpl", "acd-rtl", "acd-rtl-inh" })
+        {
+            var text = (await HeaderPart(id, "bit-acd-wrp").BoundingBoxAsync())!;
+            var expander = (await HeaderPart(id, "bit-acd-eiw").BoundingBoxAsync())!;
+            var gap = Math.Max(expander.X - (text.X + text.Width), text.X - (expander.X + expander.Width));
+            Assert.IsTrue(gap >= room - 0.5, $"{id}: the expander is {gap}px from the text, the icon {room}px");
+        }
+
+        // A leading expander has what follows it on its other side.
+        var leading = (await HeaderPart("acd-exp-start", "bit-acd-eiw").BoundingBoxAsync())!;
+        var icon = (await HeaderPart("acd-exp-start", "bit-acd-ico").BoundingBoxAsync())!;
+        Assert.IsTrue(icon.X - (leading.X + leading.Width) >= room - 0.5, $"the leading expander is {icon.X - (leading.X + leading.Width)}px from the icon");
+    }
+
+    [TestMethod]
     public async Task HideExpanderIcon_RendersNoExpander()
     {
         await OpenAsync(Url);
