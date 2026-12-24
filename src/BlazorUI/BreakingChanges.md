@@ -338,7 +338,7 @@ The popup of `BitCallout` and of every component that opens one (`BitPopConfirm`
 keeps 8px from each edge now: `BitCallout`'s `CollisionPadding` is **8 by default instead of 0**, and the other
 components keep the same distance. A popup whose trigger is closer to the edge than that no longer lines up with it to the
 pixel, and one with just enough room on a side can open on the other. One too big for the padding gives up as much of it
-as it takes to stay whole, and a responsive panel or sheet still runs to the edges.
+as it takes to stay whole and off its trigger, and a responsive panel or sheet still runs to the edges.
 
 To bring the old placement of a `BitCallout` back, set `CollisionPadding="0"` on it, or on all of them (the one in a
 `BitPopConfirm` included) with a `BitCalloutParams { CollisionPadding = 0 }` in a `BitParams` around them. An explicit

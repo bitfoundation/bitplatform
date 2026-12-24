@@ -1766,6 +1766,10 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
 
         await PrepareCalloutForOpen();
 
+        // The render the opening made on its own came before the panes were fitted to the viewport, so without this one
+        // the callout would be placed at the width of the panes that are about to collapse.
+        StateHasChanged();
+
         // A click on the field of an already open picker is not a second opening: the callout is shown and
         // positioned, and reporting it open again would have the application counting one opening per click.
         if (wasOpen is false)
@@ -4206,7 +4210,7 @@ public partial class BitDatePicker : BitInputBase<DateTimeOffset?>
             footerId: CalloutFooterTemplate is not null ? _footerId : "",
             setCalloutWidth: false,
             fixedCalloutWidth: false,
-            maxWindowWidth: GetMaxWidth(),
+            maxWindowWidth: 0,
             // A floating callout is a modal dialog: the tab order is held inside it, and the focus moving on from
             // both the field and the callout - a Tab or Shift+Tab from a field that keeps the focus while it is
             // open - dismisses it rather than leaving it open behind its overlay.

@@ -193,7 +193,8 @@ public partial class BitCallout : BitComponentBase
     /// <remarks>
     /// The padding is taken off the room every side is measured against, so it also decides which side has
     /// enough room for the callout, not only where the callout comes to rest. A callout that fits on the
-    /// screen but not along with the padding gives up as much of it as it takes to stay whole.
+    /// screen, or between its anchor and the edge, but not along with the padding gives up as much of it as
+    /// it takes to stay whole and clear of its anchor.
     /// </remarks>
     [Parameter] public int CollisionPadding { get; set; } = CalloutsJsRuntimeExtensions.DefaultCollisionPadding;
 

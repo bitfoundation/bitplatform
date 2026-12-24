@@ -3,8 +3,10 @@
 <PageTitle>Callouts at the screen's edge E2E</PageTitle>
 
 @* A component of every kind that opens a callout, its trigger flush against a side edge of the screen (?edge=right) and
-   narrower than its popup, so the popup would rest on that edge; none of them is told how far to stay from it. The last
-   three are a BitCallout each: one that asks for no padding, and two too big for the padding on both of their sides. *@
+   narrower than its popup, so the popup would rest on that edge; none of them is told how far to stay from it. The rest
+   are a BitCallout each - one that asks for no padding, two too big for the padding on both of their sides, one too wide
+   for the screen itself, and ones that fit between their anchor and the edge of the screen only without the padding -
+   and a menu opened at a point right at the top or the bottom of the screen. *@
 <div dir="@(Rtl ? "rtl" : "ltr")">
     <div style="@At(60)">
         <BitMenuButton Id="mnb" Text="More" Items="_menuItems" TItem="BitMenuButtonItem" />
@@ -19,6 +21,9 @@
     </div>
     <div style="@At(210)">
         <BitDatePicker Id="dtp" Style="width: 120px;" />
+    </div>
+    <div style="@At(610)">
+        <BitDateRangePicker Id="dtrp" Style="width: 120px;" />
     </div>
     <div style="@At(260)">
         <BitCallout Id="clo">
@@ -45,6 +50,32 @@
             <Content><div style="width: 200px; height: 786px;"><div id="tall-list"></div></div></Content>
         </BitCallout>
     </div>
+    <div style="@At(460)">
+        <BitCallout Id="over">
+            <Anchor><button id="over-trigger" type="button">Over</button></Anchor>
+            <Content><div style="width: 403px; height: 60px;">Content</div></Content>
+        </BitCallout>
+    </div>
+    <div style="@At(510)">
+        <button id="point-top" type="button" @onclick="() => _pointMenu.OpenAt(100, 3)">Top</button>
+        <button id="point-middle" type="button" @onclick="() => _pointMenu.OpenAt(100, 300)">Middle</button>
+        <button id="point-bottom" type="button" @onclick="() => _pointMenu.OpenAt(100, 796)">Bottom</button>
+        <BitMenuButton @ref="_pointMenu" Id="point" Text="Point" Items="_menuItems" TItem="BitMenuButtonItem" />
+    </div>
+    @* 485px of the screen's 800 below it, and less above and beside it; nothing in it scrolls either. *@
+    <div style="position: fixed; bottom: 485px; left: 150px;">
+        <BitCallout Id="snug" ScrollContainerId="snug-list" Direction="@Drop" Placement="@Side" NoFlip="@NoFlip">
+            <Anchor><button id="snug-trigger" type="button">Snug</button></Anchor>
+            <Content><div style="width: 240px; height: 480px;"><div id="snug-list"></div></div></Content>
+        </BitCallout>
+    </div>
+    @* 302px of the screen's 402 beside it. *@
+    <div style="@At(560)">
+        <BitCallout Id="beside" Placement="BitPlacement.Right" NoFlip="@NoFlip">
+            <Anchor><button id="beside-trigger" type="button" style="width: 100px; box-sizing: border-box;">Beside</button></Anchor>
+            <Content><div style="width: 296px; height: 60px;">Content</div></Content>
+        </BitCallout>
+    </div>
 </div>
 
 <E2EStatus />
@@ -52,6 +83,14 @@
 @code {
     [SupplyParameterFromQuery(Name = "edge")] public string? Edge { get; set; }
     [SupplyParameterFromQuery(Name = "rtl")] public bool Rtl { get; set; }
+
+    [SupplyParameterFromQuery(Name = "all")] public bool All { get; set; }
+    [SupplyParameterFromQuery(Name = "noflip")] public bool NoFlip { get; set; }
+
+    private BitDropDirection Drop => All ? BitDropDirection.All : BitDropDirection.TopAndBottom;
+    private BitPlacement? Side => NoFlip ? BitPlacement.Bottom : null;
+
+    private BitMenuButton<BitMenuButtonItem> _pointMenu = default!;
 
     private readonly List<BitMenuButtonItem> _menuItems =
     [
