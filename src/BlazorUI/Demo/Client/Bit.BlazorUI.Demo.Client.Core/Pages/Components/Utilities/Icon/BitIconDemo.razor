@@ -263,7 +263,8 @@
 
     <DemoExample Title="Color" RazorCode="@example10RazorCode" CsharpCode="@example10CsharpCode" Id="example10">
         <div>
-            <b>Color</b> paints the icon in a theme role, so every preset and both schemes re-skin it. The semantic roles carry meaning; the
+            <b>Color</b> paints the icon in a theme role, so every preset and both schemes re-skin it. A Fill icon fills its box with the role;
+            the glyph of a Text or an Outline one takes the role's text color, which reads on the page. The semantic roles carry meaning; the
             background, foreground and border roles are the neutral tiers of the surface. Like every component's colors, it wins over the
             <b>--bit-Icon-*</b> color variables, which only restyle the primary an icon given no Color is painted in.
         </div>
@@ -271,7 +272,7 @@
         <div class="color-grid">
             @foreach (var color in colors)
             {
-                <div class="@(IsBackground(color) ? "color-row on-dark" : "color-row")">
+                <div class="color-row">
                     <BitIcon IconName="@BitIconName.Accept" Color="color" />
                     <BitIcon IconName="@BitIconName.Accept" Color="color" Variant="BitVariant.Outline" />
                     <BitIcon IconName="@BitIconName.Accept" Color="color" Variant="BitVariant.Fill" />

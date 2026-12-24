@@ -111,6 +111,9 @@ public partial class BitIcon : BitComponentBase
     /// Specifies the color theme of the icon.
     /// </summary>
     /// <remarks>
+    /// The box of a <see cref="BitVariant.Fill"/> icon is filled with the role, and the glyph of a
+    /// <see cref="BitVariant.Text"/> or an <see cref="BitVariant.Outline"/> one is drawn in the role's text color,
+    /// which is picked to be read on the page.
     /// An explicit value wins over the <c>--bit-Icon-*</c> color variables; left unset, the icon is primary unless
     /// those variables say otherwise. They restyle that default: one set on <c>:root</c> re-colors every icon
     /// given no Color, and one set on the <see cref="BitComponentBase.Style"/> of an icon re-colors that icon
