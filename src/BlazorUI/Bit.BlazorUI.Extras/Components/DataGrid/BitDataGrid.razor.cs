@@ -975,6 +975,10 @@ public partial class BitDataGrid<[DynamicallyAccessedMembers(DynamicallyAccessed
 
     private bool NextPagesDisabled => Disabled || CurrentPage >= TotalPages;
 
+    // Whether the total is 0 only because no rows have come in yet: they are loading, or the read of them failed. The
+    // pager names no range and no page until it is known, rather than "0–0 of 0".
+    private bool TotalCountPending => TotalCount == 0 && (Loading || IsReading || ReadErrorShown);
+
     /// <summary>
     /// The page sizes the pager dropdown offers. The size actually in effect is always among them:
     /// a <c>PageSize</c> that isn't one of the declared <see cref="PageSizeOptions"/> would otherwise
