@@ -220,6 +220,18 @@ public partial class BitNavPanelStylesheetTests
         StringAssert.Contains(drawer, ".bit-npn-cbw {\n        display: contents;");
     }
 
+    [TestMethod]
+    public void BitNavPanelShouldMirrorTheDefaultToggleGlyphInARightToLeftLayoutOnly()
+    {
+        var stylesheet = ReadStylesheet();
+
+        // The glyph draws the panel on its left, and a right-to-left layout puts the column on the right.
+        StringAssert.Contains(stylesheet, "\n.bit-npn:is(.bit-rtl, :dir(rtl)) .bit-npn-tic {\n    transform: scaleX(-1);\n}");
+
+        // The Placement is the drawer's, which hides the toggle button, and has no effect on the column that shows it.
+        Assert.AreEqual(1, stylesheet.Split(".bit-npn-tic").Length - 1, "Another rule reaches the toggle glyph.");
+    }
+
     private static string[] DocumentedVariables(string stylesheet)
     {
         return DocumentedVariable().Matches(stylesheet).Select(m => m.Groups[1].Value).Distinct().ToArray();
