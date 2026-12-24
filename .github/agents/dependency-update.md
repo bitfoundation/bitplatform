@@ -143,7 +143,7 @@ brings `Fragment` 1.9.0 itself, is tried again.
 Lifecycle `[2.9.2.1, 2.9.3)` (through `Lifecycle.ViewModelSavedState`), so the `net10.0-android` reference stays on
 Work 2.10.3, whose Lifecycle is 2.9.2.1: Work 2.10.4 needs Lifecycle 2.9.3 and 2.11 needs 2.11, and either fails a MAUI 10
 app's restore with NU1608 (an error with warnings as errors). The `net11.0-android` reference takes the newest Work
-whose Lifecycle the MAUI 11 in use brings (2.11.2.1 with MAUI 11.0.10, Lifecycle 2.11.0.1).
+whose Lifecycle the MAUI 11 in use brings (2.12.0 with MAUI 11.0.20, Lifecycle 2.11.0.1).
 
 **A shipped library's EF Core floor follows bit Boilerplate's EF Core.** bit Boilerplate, in
 [bitfoundation/bitfabric](https://github.com/bitfoundation/bitfabric), keeps its EF Core on the version its PostgreSQL

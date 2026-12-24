@@ -14,6 +14,6 @@
     <PackageVersion Include="Bit.Bsync.Server.PostgreSql" Version="$(BsyncPackageVersion)" />
     <PackageVersion Include="Bit.Bsync.Server.SqlServer" Version="$(BsyncPackageVersion)" />
     <PackageVersion Include="Bit.Bsync.Storage.Sqlite" Version="$(BsyncPackageVersion)" />
-    <PackageVersion Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.12" />
+    <PackageVersion Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.13" />
   </ItemGroup>
 </Project>
