@@ -676,7 +676,7 @@ public class BitActionButtonE2ETests : E2ETestBase
         await Expect(inherit).ToHaveClassAsync(HasClass("bit-acb-lg"));
         await Expect(inherit).ToHaveAttributeAsync("target", "_blank");
         await Expect(inherit).ToHaveAttributeAsync("rel", "noopener");
-        await Expect(inherit.Locator(".bit-acb-ico")).ToHaveCSSAsync("color", await Token("ter"));
+        await Expect(inherit.Locator(".bit-acb-ico")).ToHaveCSSAsync("color", await Token(E2EColors.TextToken("ter")));
 
         var own = Btn("params-own");
         await Expect(own).Not.ToHaveClassAsync(HasClass("bit-acb-und"));
@@ -699,17 +699,17 @@ public class BitActionButtonE2ETests : E2ETestBase
         var button = Btn($"color-{name}");
 
         await Expect(button).ToHaveClassAsync(HasClass($"bit-acb-{suffix}"));
-        await Expect(button.Locator(".bit-acb-ico")).ToHaveCSSAsync("color", await Token(token));
+        await Expect(button.Locator(".bit-acb-ico")).ToHaveCSSAsync("color", await Token(E2EColors.TextToken(suffix)));
         await Expect(button).ToHaveCSSAsync("color", await Token("fg-pri"));
 
         var disabled = Btn($"color-dis-{name}");
         await Expect(disabled.Locator(".bit-acb-ico")).ToHaveCSSAsync("color", await Token($"{token}-dis-text"));
 
-        // Under the pointer the label is still read on the page, so it takes the role's text color, while the icon moves
-        // to the role's hover color.
+        // Under the pointer the label is still read on the page, so it takes the role's text color, while the icon, in
+        // that color at rest, moves to its hover shade.
         await button.HoverAsync();
         await Expect(button).ToHaveCSSAsync("color", await Token(E2EColors.TextToken(suffix)));
-        await Expect(button.Locator(".bit-acb-ico")).ToHaveCSSAsync("color", await Token($"{token}-hover"));
+        await Expect(button.Locator(".bit-acb-ico")).ToHaveCSSAsync("color", await Page.ResolveColorAsync(E2EColors.TextHover(suffix)));
     }
 
     [TestMethod]
@@ -805,7 +805,7 @@ public class BitActionButtonE2ETests : E2ETestBase
         await Expect(button.Locator(".bit-acb-inn")).ToHaveCSSAsync("column-gap", "15px");
         await Expect(button.Locator(".bit-acb-ico")).ToHaveCSSAsync("font-size", "26px");
 
-        await Expect(Btn("vars-color").Locator(".bit-acb-ico")).ToHaveCSSAsync("color", await Token("err"));
+        await Expect(Btn("vars-color").Locator(".bit-acb-ico")).ToHaveCSSAsync("color", await Token(E2EColors.TextToken("err")));
         Assert.AreEqual(await Page.ResolvePxAsync(ButtonsE2EHelpers.ControlHeight("sm")), await Btn("vars-size").PxAsync("min-height"));
         await Expect(Btn("vars-disabled")).ToHaveCSSAsync("color", "rgb(120, 120, 120)");
 
@@ -910,7 +910,7 @@ public class BitActionButtonE2ETests : E2ETestBase
         await Expect(button).ToHaveClassAsync(HasClass("bit-acb-lg"));
         await Expect(button).ToHaveClassAsync(HasClass("bit-acb-und"));
         await Expect(button).ToHaveClassAsync(HasClass("bit-acb-eni"));
-        await Expect(button.Locator(".bit-acb-ico")).ToHaveCSSAsync("color", await Token("err"));
+        await Expect(button.Locator(".bit-acb-ico")).ToHaveCSSAsync("color", await Token(E2EColors.TextToken("err")));
         await Expect(button.Locator(".bit-acb-con")).ToHaveTextAsync("After");
     }
 

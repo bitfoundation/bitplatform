@@ -27,6 +27,8 @@
         display: flex;
         align-items: center;
         flex-flow: column nowrap;
+        // The icons follow the text of their button, which turns to the on-color as the button is filled on hover.
+        --bit-Icon-color: currentColor;
     }
 
     .custom-class {

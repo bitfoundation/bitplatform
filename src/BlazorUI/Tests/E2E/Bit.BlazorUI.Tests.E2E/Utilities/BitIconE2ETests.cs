@@ -537,7 +537,7 @@ public class BitIconE2ETests : E2ETestBase
 
         var text = Page.Locator($"#ico-color-{color}");
         await Expect(text).ToHaveClassAsync(HasClass($"bit-ico-{suffix}"));
-        await Expect(text).ToHaveCSSAsync("color", await ResolveAsync("color", $"var({main})"));
+        await Expect(text).ToHaveCSSAsync("color", await ResolveAsync("color", $"var(--bit-clr-{E2EColors.TextToken(suffix)})"));
 
         var fill = Page.Locator($"#ico-color-fill-{color}");
         await Expect(fill).ToHaveCSSAsync("background-color", await ResolveAsync("color", $"var({main})"));
@@ -574,7 +574,7 @@ public class BitIconE2ETests : E2ETestBase
         }
 
         await Expect(Page.Locator("#ico-ext-icon-wins")).Not.ToHaveClassAsync(HasClass("bit-icon--Accept"));
-        await Expect(Page.Locator("#ico-ext-css")).ToHaveCSSAsync("color", await ResolveAsync("color", "var(--bit-clr-err)"));
+        await Expect(Page.Locator("#ico-ext-css")).ToHaveCSSAsync("color", await ResolveAsync("color", "var(--bit-clr-err-fg)"));
     }
 
     [TestMethod]
@@ -588,7 +588,7 @@ public class BitIconE2ETests : E2ETestBase
         await Expect(Page.Locator("#ico-ext-mi-outlined")).ToHaveClassAsync(HasClass("material-icons-outlined"));
         await Expect(Page.Locator("#ico-ext-ms")).ToHaveClassAsync(HasClass("material-symbols-outlined"));
         await Expect(Page.Locator("#ico-ext-ms")).ToHaveTextAsync("favorite");
-        await Expect(Page.Locator("#ico-ext-ms")).ToHaveCSSAsync("color", await ResolveAsync("color", "var(--bit-clr-err)"));
+        await Expect(Page.Locator("#ico-ext-ms")).ToHaveCSSAsync("color", await ResolveAsync("color", "var(--bit-clr-err-fg)"));
         await Expect(Page.Locator("#ico-ext-ms-rounded")).ToHaveClassAsync(HasClass("material-symbols-rounded"));
 
         // A ligature names its glyph, so a focusable one falls back to it.
@@ -604,7 +604,7 @@ public class BitIconE2ETests : E2ETestBase
         await Expect(Page.Locator("#ico-resolver-house")).Not.ToHaveClassAsync(HasClass("bit-icon"));
 
         await Expect(Page.Locator("#ico-resolver-accept")).ToHaveClassAsync(HasClass("bit-icon--Accept"));
-        await Expect(Page.Locator("#ico-resolver-accept")).ToHaveCSSAsync("color", await ResolveAsync("color", "var(--bit-clr-suc)"));
+        await Expect(Page.Locator("#ico-resolver-accept")).ToHaveCSSAsync("color", await ResolveAsync("color", "var(--bit-clr-suc-fg)"));
     }
 
     [TestMethod]
@@ -661,7 +661,7 @@ public class BitIconE2ETests : E2ETestBase
         await Expect(Page.Locator("#ico-css-outline")).ToHaveCSSAsync("border-top-width", "3px");
         Assert.AreEqual(50, Math.Round((await Page.Locator("#ico-css-fixed").BoundingBoxAsync())!.Width));
 
-        await Expect(Page.Locator("#ico-css-params")).ToHaveCSSAsync("color", await ResolveAsync("color", "var(--bit-clr-err)"));
+        await Expect(Page.Locator("#ico-css-params")).ToHaveCSSAsync("color", await ResolveAsync("color", "var(--bit-clr-err-fg)"));
         await Expect(Page.Locator("#ico-css-params")).ToHaveCSSAsync("font-size", await ResolveAsync("font-size", "var(--bit-siz-icon-sm)"));
 
         await Page.Locator("#before-css-click").FocusAsync();
@@ -711,7 +711,11 @@ public class BitIconE2ETests : E2ETestBase
         await Expect(icon).Not.ToHaveClassAsync(HasClass("bit-icon--Accept"));
 
         await Page.Locator("#btn-set-color").ClickAsync();
-        await Expect(icon).ToHaveCSSAsync("color", await ResolveAsync("color", "var(--bit-clr-suc)"));
+        await Expect(icon).ToHaveCSSAsync("color", await ResolveAsync("color", "var(--bit-clr-suc-fg)"));
+
+        // Under the pointer the glyph is still read on the page, so it moves to a shade of that text color.
+        await icon.HoverAsync();
+        await Expect(icon).ToHaveCSSAsync("color", await ResolveAsync("color", E2EColors.TextHover("suc")));
 
         await icon.ClickAsync();
         await Expect(Page.Locator("#runtime-clicks")).ToHaveTextAsync("1");

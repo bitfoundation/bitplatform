@@ -73,4 +73,25 @@ public class BitColorPickerStylesheetTests
         // reading as the reason.
         Assert.AreEqual(1, Regex.Matches(SourceFiles.StripScssComments(stylesheet), @"\.bit-clp-erm\b").Count, "Another rule restyles the error message.");
     }
+
+    [TestMethod]
+    public void BitColorPickerShouldKeepTheCheckerboardOutOfItsBorders()
+    {
+        var stylesheet = ReadStylesheet();
+
+        // A background reaches under the border by default, where a border color that isn't opaque lets it through.
+        StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, "\n@mixin checkerboard("), "background-clip: padding-box;");
+
+        // The box cuts the color to the curve inside its border. A radius of its own - an inherited one is rounder than
+        // that curve - would leave the checkerboard bare in the corners.
+        foreach (var box in new[] { "\n.bit-clp-pre {", "\n.bit-clp-prt {" })
+        {
+            StringAssert.Contains(SourceFiles.GetScssDeclarations(stylesheet, box), "overflow: hidden;");
+        }
+
+        var swatch = stylesheet[stylesheet.IndexOf("\n.bit-clp-prt {", System.StringComparison.Ordinal)..];
+
+        Assert.IsFalse(SourceFiles.GetScssBlock(stylesheet, "\n.bit-clp-prc {").Contains("border-radius"), "The preview color is rounded on its own.");
+        Assert.IsFalse(SourceFiles.GetScssBlock(swatch, "\n    &::after {").Contains("border-radius"), "The swatch color is rounded on its own.");
+    }
 }

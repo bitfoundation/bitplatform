@@ -605,9 +605,9 @@ public class BitDataGridE2ETests : BitDataGridE2ETestBase
     // Whether an element's content overflows its box, which a label clips outside a wrapped header.
     private const string OverflowsScript = "el => el.scrollWidth > el.clientWidth";
 
-    // The hint of an unsorted column is laid out like the arrow it previews: hovered, it shows inside its label even
-    // where the title is end-aligned (hung past the title instead, the label clipped it there), and sorting the column
-    // puts the arrow in its place without moving the title.
+    // The hint of an unsorted column is laid out like the arrow it previews: hovered, it shows inside its label, before
+    // the title where that is end-aligned (after it, the title stood short of the end of its values), and sorting the
+    // column puts the arrow in its place without moving the title.
     [TestMethod]
     public async Task Sorting_TheSortHint_ShowsInsideTheLabelAndHoldsTheRoomOfTheArrow()
     {
@@ -625,7 +625,8 @@ public class BitDataGridE2ETests : BitDataGridE2ETestBase
         Assert.IsFalse(await label.EvaluateAsync<bool>(OverflowsScript), "The label clips the sort hint of its end-aligned title.");
         var box = await BoxAsync(label);
         var unsorted = await BoxAsync(label.Locator(".bit-dtg-htitle"));
-        Assert.IsTrue(box.X + box.Width - (unsorted.X + unsorted.Width) > 4, "The end-aligned title leaves its sort hint no room in the label.");
+        Assert.IsTrue(unsorted.X - box.X > 4, "The end-aligned title leaves its sort hint no room in the label.");
+        Assert.AreEqual(box.X + box.Width, unsorted.X + unsorted.Width, 0.5, "The end-aligned title does not stand at the end of its label.");
 
         await label.ClickAsync();
         await Expect(header).ToHaveAttributeAsync("aria-sort", "ascending");

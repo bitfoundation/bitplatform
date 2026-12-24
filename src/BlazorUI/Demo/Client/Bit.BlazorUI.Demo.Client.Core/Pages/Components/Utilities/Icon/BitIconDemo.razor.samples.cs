@@ -176,16 +176,9 @@ private readonly BitIconParams[] iconParams =
 ];";
 
     private readonly string example10RazorCode = @"
-<style>
-    .on-dark {
-        color: var(--bit-clr-bg-sec);
-        background-color: var(--bit-clr-fg-sec);
-    }
-</style>
-
 @foreach (var color in colors)
 {
-    <div class=""@(IsBackground(color) ? ""on-dark"" : """")"">
+    <div>
         <BitIcon IconName=""@BitIconName.Accept"" Color=""color"" />
         <BitIcon IconName=""@BitIconName.Accept"" Color=""color"" Variant=""BitVariant.Outline"" />
         <BitIcon IconName=""@BitIconName.Accept"" Color=""color"" Variant=""BitVariant.Fill"" />
@@ -194,11 +187,7 @@ private readonly BitIconParams[] iconParams =
     </div>
 }";
     private readonly string example10CsharpCode = @"
-private readonly BitColor[] colors = Enum.GetValues<BitColor>();
-
-// The background roles are the page's own surface colors, so they are shown on a dark panel to be seen at all.
-private static bool IsBackground(BitColor color) =>
-    color is BitColor.PrimaryBackground or BitColor.SecondaryBackground or BitColor.TertiaryBackground;";
+private readonly BitColor[] colors = Enum.GetValues<BitColor>();";
 
     private readonly string example11RazorCode = @"
 <link rel=""stylesheet"" href=""https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.1/css/all.min.css"" />

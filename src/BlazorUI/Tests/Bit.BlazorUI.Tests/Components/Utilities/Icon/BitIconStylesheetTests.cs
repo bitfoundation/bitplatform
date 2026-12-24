@@ -62,9 +62,12 @@ public partial class BitIconStylesheetTests
         // An explicit Color publishes the role, which is read before the public variable; the variable only restyles
         // the primary role an unset Color stands for, and so does the shade of an app's own --bit-Icon-color.
         StringAssert.Contains(stylesheet, "$ico-clr: var(--bit-ico-clr, var(--bit-Icon-color, #{$clr-pri}));");
+        StringAssert.Contains(stylesheet, "$ico-clr-fg: var(--bit-ico-clr-fg, var(--bit-Icon-color, #{$clr-pri}));");
         StringAssert.Contains(stylesheet, "$ico-clr-txt: var(--bit-ico-clr-txt, var(--bit-Icon-contrast-color, #{$clr-pri-text}));");
         StringAssert.Contains(stylesheet, "$ico-clr-hover: var(--bit-ico-clr-hover, var(--bit-Icon-hover-color, var(--bit-ico-pub-hover, #{$clr-pri-hover})));");
         StringAssert.Contains(stylesheet, "$ico-clr-active: var(--bit-ico-clr-active, var(--bit-Icon-active-color, var(--bit-ico-pub-active, #{$clr-pri-active})));");
+        StringAssert.Contains(stylesheet, "$ico-clr-fg-hover: var(--bit-ico-clr-fg-hover, var(--bit-Icon-hover-color, var(--bit-ico-pub-hover, #{$clr-pri-hover})));");
+        StringAssert.Contains(stylesheet, "$ico-clr-fg-active: var(--bit-ico-clr-fg-active, var(--bit-Icon-active-color, var(--bit-ico-pub-active, #{$clr-pri-active})));");
         StringAssert.Contains(stylesheet, "$ico-clr-focus: var(--bit-ico-clr-focus, var(--bit-Icon-focus-color));");
         StringAssert.Contains(stylesheet, "@include focus-ring-own($ico-clr-focus);");
 
@@ -101,6 +104,37 @@ public partial class BitIconStylesheetTests
         var direct = Regex.Matches(rules, @"var\(--bit-ico-clr[a-z-]*\)");
 
         Assert.AreEqual(0, direct.Count, "A rule reads a private color variable without the public fallback.");
+    }
+
+    [TestMethod]
+    public void BitIconShouldDrawAnUnfilledGlyphInTheTextColorOfItsRole()
+    {
+        var stylesheet = ReadStylesheet();
+
+        // The glyph of a Text or an Outline icon is read on the page, where the main of a secondary or a warning role -
+        // picked to fill a surface - falls under the 3:1 of WCAG 1.4.11, so it takes the role's text color.
+        var role = SourceFiles.GetScssBlock(stylesheet, "\n    .bit-ico-#{$role} {");
+
+        StringAssert.Contains(role, "--bit-ico-clr-fg: #{role-text($role, $tokens)};");
+        StringAssert.Contains(role, "--bit-ico-clr-fg-hover: #{role-text-hover($role, $tokens)};");
+        StringAssert.Contains(role, "--bit-ico-clr-fg-active: #{role-text-active($role, $tokens)};");
+
+        StringAssert.Contains(Block(stylesheet, ".bit-ico-txt"), "color: var(--bit-ico-sfg, #{$ico-clr-fg});");
+        StringAssert.Contains(Block(stylesheet, ".bit-ico-out"), "color: var(--bit-ico-sfg, #{$ico-clr-fg});");
+
+        // The box keeps the main: the fill of a Fill icon, under the role's on-color, and the border of an Outline one.
+        StringAssert.Contains(role, "--bit-ico-clr: #{role($tokens, main)};");
+        StringAssert.Contains(Block(stylesheet, ".bit-ico-out"), "border-color: var(--bit-ico-sbr, #{$ico-clr});");
+        StringAssert.Contains(Block(stylesheet, ".bit-ico-fil"), "background-color: var(--bit-ico-sbg, #{$ico-clr});");
+        StringAssert.Contains(Block(stylesheet, ".bit-ico-fil"), "color: var(--bit-ico-sfg, #{$ico-clr-txt});");
+
+        // Under the pointer the plain glyph is still read on the page, while the two boxes fill with the role's shades.
+        var clickable = Block(stylesheet, ".bit-ico-int");
+
+        StringAssert.Contains(clickable, "--bit-ico-sfg: #{$ico-clr-fg-hover};");
+        StringAssert.Contains(clickable, "--bit-ico-sfg: #{$ico-clr-fg-active};");
+        StringAssert.Contains(clickable, "--bit-ico-sbg: #{$ico-clr-hover};");
+        StringAssert.Contains(clickable, "--bit-ico-sbg: #{$ico-clr-active};");
     }
 
     [TestMethod]

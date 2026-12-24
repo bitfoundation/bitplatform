@@ -40,15 +40,20 @@ public partial class BitActionButtonStylesheetTests
         StringAssert.Contains(stylesheet, "padding: var(--bit-acb-pad-y, var(--bit-ActionButton-padding, #{$siz-ctrl-pad-y-md}));");
 
         // So does an explicit Color, for every color it paints - the disabled icon and focus ring included.
-        StringAssert.Contains(stylesheet, "--bit-acb-ico: var(--bit-acb-clr-ico, var(--bit-ActionButton-icon-color, #{$clr-pri}));");
+        StringAssert.Contains(stylesheet, "--bit-acb-ico: var(--bit-acb-clr-fg, var(--bit-ActionButton-icon-color, #{$clr-pri}));");
         // The hover and press states set the variable the rule at rest paints from, never the color itself. The label is
-        // still read on the page there, so under a Color it takes the role's text color while the icon moves through the
-        // role's hover and press colors.
+        // still read on the page there, so under a Color it takes the role's text color - the icon's at rest - while the
+        // icon moves through that color's hover and press shades.
         StringAssert.Contains(stylesheet, "--bit-acb-sfg: var(--bit-acb-clr-fg, var(--bit-ActionButton-hover-color, #{$clr-pri-hover}));");
         StringAssert.Contains(stylesheet, "--bit-acb-sfg: var(--bit-acb-clr-fg, var(--bit-ActionButton-active-color, #{$clr-pri-active}));");
         StringAssert.Contains(stylesheet, "--bit-acb-ico: var(--bit-acb-clr-hover, var(--bit-ActionButton-hover-color, #{$clr-pri-hover}));");
         StringAssert.Contains(stylesheet, "--bit-acb-ico: var(--bit-acb-clr-active, var(--bit-ActionButton-active-color, #{$clr-pri-active}));");
-        StringAssert.Contains(SourceFiles.GetScssBlock(stylesheet, "\n    .bit-acb-#{$role} {"), "--bit-acb-clr-fg: #{role-text($role, $tokens)};");
+        var role = SourceFiles.GetScssBlock(stylesheet, "\n    .bit-acb-#{$role} {");
+        StringAssert.Contains(role, "--bit-acb-clr-fg: #{role-text($role, $tokens)};");
+        StringAssert.Contains(role, "--bit-acb-clr-hover: #{role-text-hover($role, $tokens)};");
+        StringAssert.Contains(role, "--bit-acb-clr-active: #{role-text-active($role, $tokens)};");
+        // Never the main, a fill that a secondary or a warning icon would fall under the 3:1 of WCAG 1.4.11 in.
+        Assert.DoesNotContain("role($tokens, main)", role, "The icon is painted in the role's fill color.");
         StringAssert.Contains(stylesheet, "focus-ring-own(var(--bit-acb-clr-focus, var(--bit-ActionButton-focus-color)))");
         StringAssert.Contains(stylesheet, "--bit-acb-ico: var(--bit-acb-clr-dis-text, var(--bit-ActionButton-disabled-color, #{$clr-pri-dis-text}));");
 
@@ -68,7 +73,7 @@ public partial class BitActionButtonStylesheetTests
         // An action button can sit in the content of another one, which must not inherit the outer button's Color or
         // Size: each root starts the values those classes publish out unset, and the classes - declared further down
         // at the same weight - still win on the root that carries them.
-        foreach (var property in new[] { "--bit-acb-clr-ico", "--bit-acb-clr-hover", "--bit-acb-clr-active", "--bit-acb-clr-focus", "--bit-acb-clr-dis-text",
+        foreach (var property in new[] { "--bit-acb-clr-fg", "--bit-acb-clr-hover", "--bit-acb-clr-active", "--bit-acb-clr-focus", "--bit-acb-clr-dis-text",
                                          "--bit-acb-pad-y", "--bit-acb-min-height", "--bit-acb-fontsize", "--bit-acb-ico-size", "--bit-acb-padding",
                                          // The colors the hover and press states move, which a nested action button must not inherit either.
                                          "--bit-acb-sfg", "--bit-acb-sbg" })
