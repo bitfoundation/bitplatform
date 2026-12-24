@@ -967,6 +967,9 @@ public class BitAccordionE2ETests : E2ETestBase
 
         await Header("acd-lvl2").ClickAsync();
         await Expect(Page.Locator("#a11y-link")).ToBeVisibleAsync();
+
+        if (IsWebKit) Assert.Inconclusive("WebKit leaves links out of the Tab order unless the user turns that on (Safari's \"Press Tab to highlight each item\").");
+
         await Header("acd-lvl2").FocusAsync();
         await Page.Keyboard.PressAsync("Tab");
         await Expect(Page.Locator("#a11y-link")).ToBeFocusedAsync();
