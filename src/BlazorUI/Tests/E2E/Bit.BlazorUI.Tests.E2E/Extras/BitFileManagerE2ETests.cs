@@ -55,6 +55,36 @@ public class BitFileManagerE2ETests : E2ETestBase
         StringAssert.Contains(await folder.EvaluateAsync<string>("e => getComputedStyle(e).fontFamily"), "Fabric MDL2 bit BlazorUI Extras");
         Assert.AreEqual("\"\uF0A9\"", await folder.EvaluateAsync<string>("e => getComputedStyle(e, '::before').content"));
         Assert.IsGreaterThan(8, (await BoxAsync(folder)).Width);
+
+        // So are a file's, which then need no Bit.BlazorUI.Icons: its font holds each of them.
+        var file = row.Locator(".bit-flm-ico");
+        StringAssert.Contains(await file.EvaluateAsync<string>("e => getComputedStyle(e).fontFamily"), "Fabric MDL2 bit BlazorUI Extras");
+        Assert.AreEqual("\"\uF029\"", await file.EvaluateAsync<string>("e => getComputedStyle(e, '::before').content"));
+        Assert.IsGreaterThan(8, (await BoxAsync(file)).Width);
+    }
+
+    [TestMethod]
+    public async Task ForcedColors_TheFocusedRowIsOutlinedOnItsHighlight()
+    {
+        if (IsWebKit) Assert.Inconclusive("WebKit has no forced colors.");
+
+        await OpenAsync(Url);
+        await Page.EmulateMediaAsync(new() { ForcedColors = ForcedColors.Active });
+
+        // The list is come to with the keyboard: Firefox carries :focus-visible from the focus before, which a click has none of.
+        await Page.Locator("#flm-basic .bit-flm-hdr .bit-flm-chk").FocusAsync();
+        await Page.Keyboard.PressAsync("Tab");
+        await Expect(Row("flm-basic", "Documents")).ToBeFocusedAsync();
+        await Page.Keyboard.PressAsync("ArrowDown");
+        var row = Row("flm-basic", "Pictures");
+        await Expect(row).ToBeFocusedAsync();
+        await Expect(row).ToHaveAttributeAsync("aria-selected", "true");
+
+        // HighlightText, as its text is, and not the fill it is drawn on.
+        var colors = await row.EvaluateAsync<string[]>("e => { const s = getComputedStyle(e); return [s.outlineStyle, s.outlineColor, s.color, s.backgroundColor]; }");
+        Assert.AreEqual("solid", colors[0]);
+        Assert.AreEqual(colors[2], colors[1]);
+        Assert.AreNotEqual(colors[3], colors[1]);
     }
 
     [TestMethod]

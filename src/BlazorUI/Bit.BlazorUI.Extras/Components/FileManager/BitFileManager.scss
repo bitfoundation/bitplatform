@@ -72,15 +72,10 @@ $flm-srt-private-properties: sbg;
     flex: 1 1 auto;
 }
 
-// Back and Forward point the other way in a layout read right to left.
-.bit-flm-fli:dir(rtl) {
+// Back and Forward point the other way in a layout read right to left. The class reaches them through this file manager's
+// own toolbar alone, never one nested in it (in its EmptyTemplate) that reads the other way.
+.bit-flm-fli:is(:dir(rtl), .bit-flm.bit-rtl > .bit-flm-hed > .bit-flm-tbr > * > *) {
     transform: scaleX(-1);
-}
-
-@supports not selector(:dir(rtl)) {
-    .bit-flm.bit-rtl .bit-flm-fli {
-        transform: scaleX(-1);
-    }
 }
 
 // The bar that runs while a folder is read; it keeps its room when it does not, so nothing under it moves.
@@ -437,5 +432,10 @@ $flm-srt-private-properties: sbg;
         color: HighlightText;
         forced-color-adjust: none;
         background-color: Highlight;
+    }
+
+    // The focused row's outline, on the Highlight fill. Both classes, to outweigh the list's own ring (BitVirtualize).
+    .bit-flm-row.bit-flm-sel:focus-visible {
+        outline-color: HighlightText;
     }
 }

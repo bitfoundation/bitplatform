@@ -767,7 +767,198 @@ public class BitFileManagerTests : BunitTestContext
         var row = Row(manager, name);
 
         Assert.AreEqual(type, row.QuerySelector(".bit-flm-cty")!.TextContent);
-        StringAssert.Contains(row.QuerySelector(".bit-flm-ico")!.ClassName, $"bit-icon--{icon}");
+        // The icon of an icon set, and the Extras' own glyph, which draws it without Bit.BlazorUI.Icons.
+        var classes = row.QuerySelector(".bit-flm-ico")!.ClassList;
+        Assert.IsTrue(classes.Contains($"bit-icon--{icon}") && classes.Contains("bit-icon-ex") && classes.Contains($"bit-icon-ex--{icon}"), classes.ToString());
+        StringAssert.Contains(SourceFiles.Read("Bit.BlazorUI.Extras", "Styles", "fabric.mdl2.bit.blazoui.extras.scss"), $".bit-icon-ex--{icon}::before");
+    }
+
+    [TestMethod]
+    [DataRow(BitFileManagerSortColumn.Name)]
+    [DataRow(BitFileManagerSortColumn.Modified)]
+    public void AnotherCultureSortsTheNamesItsOwnWay(BitFileManagerSortColumn column)
+    {
+        var culture = CultureInfo.CurrentCulture;
+
+        try
+        {
+            var provider = new BitFileManagerMemoryProvider();
+            provider.AddFile("z.txt", 1, When);
+            provider.AddFile("ä.txt", 1, When);
+
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+            var manager = RenderManager(provider, p => p.Add(c => c.Sort, new BitFileManagerSort(column)));
+            CollectionAssert.AreEqual(new[] { "ä.txt", "z.txt" }, Names(manager));
+
+            // Swedish has it after z.
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("sv-SE");
+            manager.Render(p => p.Add(c => c.Provider, provider));
+            CollectionAssert.AreEqual(new[] { "z.txt", "ä.txt" }, Names(manager));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = culture;
+        }
+    }
+
+    [TestMethod]
+    public void WordsRewordedInPlaceReachTheRows_AndSortThemByType()
+    {
+        var provider = new BitFileManagerMemoryProvider();
+        provider.AddFile("a.png", 1);
+        provider.AddFile("b.pdf", 1);
+        var strings = new BitFileManagerStrings();
+        var manager = RenderManager(provider, p => p.Add(c => c.Strings, strings).Add(c => c.Sort, new BitFileManagerSort(BitFileManagerSortColumn.Type)));
+        CollectionAssert.AreEqual(new[] { "a.png", "b.pdf" }, Names(manager));
+
+        strings.KindImage = "Zeichnung";
+        strings.SizeOneByte = "1 Byte";
+        manager.Render(p => p.Add(c => c.Strings, strings));
+
+        Assert.AreEqual("Zeichnung", Row(manager, "a.png").QuerySelector(".bit-flm-cty")!.TextContent);
+        Assert.AreEqual("1 Byte", Row(manager, "a.png").QuerySelector(".bit-flm-csz")!.TextContent);
+        CollectionAssert.AreEqual(new[] { "b.pdf", "a.png" }, Names(manager));
+    }
+
+    [TestMethod]
+    public void ASelectionSetOnAListedFolderDropsWhatIsNotThere_AndTheBindingHearsIt()
+    {
+        var provider = Seed();
+        var heard = new List<string>();
+        var manager = RenderManager(provider, p => p.Add(c => c.SelectedIdsChanged, (IReadOnlyCollection<string>? ids) => heard.Add(string.Join(",", ids!))));
+        var readme = Id(provider, "readme.md");
+
+        manager.Render(p => p.Add(c => c.SelectedIds, new[] { "missing", readme }));
+        CollectionAssert.AreEqual(new[] { readme }, manager.Instance.Selection.ToList());
+        CollectionAssert.AreEqual(new[] { readme }, heard);
+
+        // One that holds is not answered.
+        manager.Render(p => p.Add(c => c.SelectedIds, new[] { readme }));
+        CollectionAssert.AreEqual(new[] { readme }, heard);
+    }
+
+    [TestMethod]
+    public void AParentThatKeepsSettingWhatDoesNotHoldIsNotAnsweredForever()
+    {
+        var provider = Seed();
+        var host = RenderComponent<StubbornHost>(p => p.Add(c => c.Provider, provider).Add(c => c.Ids, new[] { Id(provider, "readme.md"), "missing" }));
+
+        Assert.AreEqual(1, host.Instance.Heard);
+
+        host.Render(p => p.Add(c => c.Provider, provider));
+        Assert.AreEqual(1, host.Instance.Heard);
+        CollectionAssert.AreEqual(new[] { Id(provider, "readme.md") }, host.FindComponent<BitFileManager>().Instance.Selection.ToList());
+    }
+
+    [TestMethod]
+    public async Task ASelectionSetWhileTheFolderIsListedWaitsForIt()
+    {
+        var provider = Seed();
+        provider.Latency = TimeSpan.FromMilliseconds(50);
+        var readme = Id(provider, "readme.md");
+        var heard = new List<string>();
+        var manager = RenderManager(provider, p => p.Add(c => c.SelectedIdsChanged, (IReadOnlyCollection<string>? ids) => heard.Add(string.Join(",", ids!))));
+
+        manager.Render(p => p.Add(c => c.SelectedIds, new[] { readme, "missing" }));
+        Assert.HasCount(0, heard);
+
+        Assert.IsTrue(await manager.Instance.Running);
+        CollectionAssert.AreEqual(new[] { readme }, heard);
+        CollectionAssert.AreEqual(new[] { readme }, manager.Instance.Selection.ToList());
+    }
+
+    [TestMethod]
+    public void AnotherSelectionModeKeepsWhatItAllows_AndTheBindingHearsIt()
+    {
+        var provider = Seed();
+        var heard = new List<string>();
+        string[] both = [Id(provider, "Pictures"), Id(provider, "readme.md")];
+        var manager = RenderManager(provider, p => p.Add(c => c.SelectedIds, both)
+                                                    .Add(c => c.SelectedIdsChanged, (IReadOnlyCollection<string>? ids) => heard.Add(string.Join(",", ids!))));
+        Assert.HasCount(0, heard);
+
+        manager.Render(p => p.Add(c => c.SelectionMode, BitSelectionMode.Single));
+        CollectionAssert.AreEqual(new[] { both[0] }, heard);
+        Assert.AreEqual(1, manager.FindAll(".bit-flm-sel").Count);
+
+        manager.Render(p => p.Add(c => c.SelectionMode, BitSelectionMode.None));
+        CollectionAssert.AreEqual(new[] { both[0], "" }, heard);
+        Assert.AreEqual(0, manager.Instance.Selection.Count);
+        Assert.AreEqual("3 items", manager.Find(".bit-flm-sts").TextContent);
+    }
+
+    [TestMethod]
+    public void AnotherProviderClearsTheSelection_UnlessTheAppSetsOneWithIt()
+    {
+        // Two providers made alike hand out the same ids.
+        var first = Seed();
+        var second = Seed();
+        var readme = Id(first, "readme.md");
+        Assert.AreEqual(readme, Id(second, "readme.md"));
+
+        var heard = new List<string>();
+        var manager = RenderManager(first, p => p.Add(c => c.SelectedIdsChanged, (IReadOnlyCollection<string>? ids) => heard.Add(string.Join(",", ids!))));
+        Row(manager, "readme.md").Click();
+
+        manager.Render(p => p.Add(c => c.Provider, second));
+        Assert.AreEqual(0, manager.Instance.Selection.Count);
+        CollectionAssert.AreEqual(new[] { readme, "" }, heard);
+
+        manager.Render(p => p.Add(c => c.Provider, first).Add(c => c.SelectedIds, new[] { readme }));
+        CollectionAssert.AreEqual(new[] { readme }, manager.Instance.Selection.ToList());
+        Assert.HasCount(2, heard);
+    }
+
+    [TestMethod]
+    public async Task TheRootOfAReplacedProviderIsDropped_ThoughItComesLate()
+    {
+        var old = new HeldProvider("Old") { HoldRoot = new() };
+        var manager = RenderManager(old);
+
+        var current = new HeldProvider("New");
+        manager.Render(p => p.Add(c => c.Provider, current));
+        Assert.AreEqual("New", manager.Instance.Folder!.Name);
+
+        await manager.InvokeAsync(() => old.HoldRoot.SetResult());
+        Assert.IsTrue(await manager.InvokeAsync(() => manager.Instance.NavigateAsync(null)));
+        Assert.AreEqual("New", manager.Instance.Folder!.Name);
+
+        // The new provider's own root still on its way when the old one's arrives: neither takes the other's place.
+        old = new HeldProvider("Old") { HoldRoot = new() };
+        current = new HeldProvider("New") { HoldRoot = new() };
+        manager.Render(p => p.Add(c => c.Provider, old));
+        manager.Render(p => p.Add(c => c.Provider, current));
+        await manager.InvokeAsync(() => old.HoldRoot!.SetResult());
+        var going = manager.InvokeAsync(() => manager.Instance.NavigateAsync("folder"));
+        await manager.InvokeAsync(() => current.HoldRoot!.SetResult());
+        Assert.IsTrue(await going);
+        Assert.AreEqual("New", manager.FindComponent<BitBreadcrumb<BitBreadcrumbItem>>().Instance.Items[0].Text);
+    }
+
+    [TestMethod]
+    [DataRow("folder", false)]
+    [DataRow("gone", true)]
+    public async Task AFailureOfANavigationLeftBehindIsDropped(string id, bool inFallback)
+    {
+        var errors = 0;
+        var provider = new HeldProvider("Root");
+        var manager = RenderManager(provider, p => p.Add(c => c.OnError, (BitFileManagerErrorEventArgs _) => errors++));
+        Assert.IsTrue(await manager.InvokeAsync(() => manager.Instance.NavigateAsync("folder")));
+
+        // The folder asked for is read (or, for one that is gone, the folder to go to instead), and fails once left.
+        var hold = new TaskCompletionSource();
+        provider.HoldItem = (inFallback ? "folder" : id, hold);
+        var left = manager.InvokeAsync(() => manager.Instance.NavigateAsync(id));
+        Assert.IsFalse(left.IsCompleted);
+
+        provider.HoldItem = null;
+        Assert.IsTrue(await manager.InvokeAsync(() => manager.Instance.NavigateAsync(null)));
+        await manager.InvokeAsync(() => hold.SetException(new InvalidOperationException("late")));
+
+        Assert.IsFalse(await left);
+        Assert.AreEqual(0, errors);
+        Assert.AreEqual(0, manager.FindAll(".bit-flm-err").Count);
+        Assert.AreEqual("Root", manager.Instance.Folder!.Name);
     }
 
     [TestMethod]
@@ -852,6 +1043,58 @@ public class BitFileManagerTests : BunitTestContext
 #pragma warning disable CS0162 // An iterator needs a yield, which the throw never reaches.
             yield break;
 #pragma warning restore CS0162
+        }
+    }
+
+    // A parent that hears the selection and keeps setting its own.
+    private sealed class StubbornHost : ComponentBase
+    {
+        [Parameter] public IReadOnlyCollection<string>? Ids { get; set; }
+
+        [Parameter] public BitFileManagerProvider? Provider { get; set; }
+
+        public int Heard { get; private set; }
+
+        protected override void BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder builder)
+        {
+            // Bounded, so a loop fails the test rather than the run.
+            if (Heard > 20) return;
+
+            builder.OpenComponent<BitFileManager>(0);
+            builder.AddComponentParameter(1, nameof(BitFileManager.Provider), Provider);
+            builder.AddComponentParameter(2, nameof(BitFileManager.SelectedIds), Ids);
+            builder.AddComponentParameter(3, nameof(BitFileManager.SelectedIdsChanged), EventCallback.Factory.Create<IReadOnlyCollection<string>?>(this, _ => Heard++));
+            builder.CloseComponent();
+        }
+    }
+
+    // A root of the given name with a folder in it ("folder"), over a provider that ignores the token and answers, or fails,
+    // when it is let to.
+    private sealed class HeldProvider(string name) : BitFileManagerProvider
+    {
+        private readonly BitFileManagerItem _root = new() { Id = "root", Name = name, IsFolder = true };
+        private readonly BitFileManagerItem _folder = new() { Id = "folder", ParentId = "root", Name = "Folder", IsFolder = true };
+
+        public TaskCompletionSource? HoldRoot { get; init; }
+
+        public (string Id, TaskCompletionSource Until)? HoldItem { get; set; }
+
+        public override async ValueTask<BitFileManagerItem> GetRootAsync(System.Threading.CancellationToken cancellationToken = default)
+        {
+            if (HoldRoot is not null) await HoldRoot.Task;
+            return _root;
+        }
+
+        public override async ValueTask<BitFileManagerItem?> GetItemAsync(string id, System.Threading.CancellationToken cancellationToken = default)
+        {
+            if (HoldItem is { } hold && hold.Id == id) await hold.Until.Task;
+            return id == _root.Id ? _root : id == _folder.Id ? _folder : null;
+        }
+
+        public override async IAsyncEnumerable<BitFileManagerItem> ListAsync(string folderId, [System.Runtime.CompilerServices.EnumeratorCancellation] System.Threading.CancellationToken cancellationToken = default)
+        {
+            await Task.CompletedTask;
+            if (folderId == _root.Id) yield return _folder;
         }
     }
 

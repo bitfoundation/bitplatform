@@ -22,9 +22,9 @@ internal enum _BitFileManagerKind : byte
 // BitFileUpload pick their icons in - then the content type the provider states, then the extension again for the rest.
 internal static class _BitFileManagerKinds
 {
-    // The glyphs, as classes. A folder's is the Extras' own (fabric.mdl2.bit.blazoui.extras.scss), and the core's class
-    // beside it lets an icon set (bit-icons="fluent") draw its own folder, filled where it has one; the files' are glyphs
-    // of the core's subset, which BitFileInput and BitFileUpload draw for the same kinds.
+    // The glyphs, as classes: the Extras' own subset (fabric.mdl2.bit.blazoui.extras.scss) draws each of them, so they show
+    // without Bit.BlazorUI.Icons, and the core's class beside it lets an icon set (bit-icons="fluent") draw its own: a
+    // folder filled where it has one, and for a file the icon BitFileInput and BitFileUpload draw for the same kind.
     private const string FolderIcon = "bit-flm-ico bit-flm-fld bit-icon bit-icon-filled bit-icon--FabricFolder bit-icon-ex bit-icon-ex--FabricFolder";
 
     internal static _BitFileManagerKind Of(BitFileManagerItem item)
@@ -78,17 +78,17 @@ internal static class _BitFileManagerKinds
     internal static string Icon(_BitFileManagerKind kind) => kind switch
     {
         _BitFileManagerKind.Folder => FolderIcon,
-        _BitFileManagerKind.Image => "bit-flm-ico bit-icon bit-icon--Photo2",
-        _BitFileManagerKind.Video => "bit-flm-ico bit-icon bit-icon--Video",
-        _BitFileManagerKind.Audio => "bit-flm-ico bit-icon bit-icon--MusicInCollection",
-        _BitFileManagerKind.Pdf => "bit-flm-ico bit-icon bit-icon--PDF",
-        _BitFileManagerKind.Text => "bit-flm-ico bit-icon bit-icon--TextDocument",
-        _BitFileManagerKind.Code => "bit-flm-ico bit-icon bit-icon--FileCode",
-        _BitFileManagerKind.Archive => "bit-flm-ico bit-icon bit-icon--ZipFolder",
-        _BitFileManagerKind.Document => "bit-flm-ico bit-icon bit-icon--WordDocument",
-        _BitFileManagerKind.Spreadsheet => "bit-flm-ico bit-icon bit-icon--ExcelDocument",
-        _BitFileManagerKind.Presentation => "bit-flm-ico bit-icon bit-icon--PowerPointDocument",
-        _ => "bit-flm-ico bit-icon bit-icon--Page"
+        _BitFileManagerKind.Image => "bit-flm-ico bit-icon bit-icon--Photo2 bit-icon-ex bit-icon-ex--Photo2",
+        _BitFileManagerKind.Video => "bit-flm-ico bit-icon bit-icon--Video bit-icon-ex bit-icon-ex--Video",
+        _BitFileManagerKind.Audio => "bit-flm-ico bit-icon bit-icon--MusicInCollection bit-icon-ex bit-icon-ex--MusicInCollection",
+        _BitFileManagerKind.Pdf => "bit-flm-ico bit-icon bit-icon--PDF bit-icon-ex bit-icon-ex--PDF",
+        _BitFileManagerKind.Text => "bit-flm-ico bit-icon bit-icon--TextDocument bit-icon-ex bit-icon-ex--TextDocument",
+        _BitFileManagerKind.Code => "bit-flm-ico bit-icon bit-icon--FileCode bit-icon-ex bit-icon-ex--FileCode",
+        _BitFileManagerKind.Archive => "bit-flm-ico bit-icon bit-icon--ZipFolder bit-icon-ex bit-icon-ex--ZipFolder",
+        _BitFileManagerKind.Document => "bit-flm-ico bit-icon bit-icon--WordDocument bit-icon-ex bit-icon-ex--WordDocument",
+        _BitFileManagerKind.Spreadsheet => "bit-flm-ico bit-icon bit-icon--ExcelDocument bit-icon-ex bit-icon-ex--ExcelDocument",
+        _BitFileManagerKind.Presentation => "bit-flm-ico bit-icon bit-icon--PowerPointDocument bit-icon-ex bit-icon-ex--PowerPointDocument",
+        _ => "bit-flm-ico bit-icon bit-icon--Page bit-icon-ex bit-icon-ex--Page"
     };
 
     // The words of the Type column: the kind's, or for a kind the table does not know its extension ("PSD file").
