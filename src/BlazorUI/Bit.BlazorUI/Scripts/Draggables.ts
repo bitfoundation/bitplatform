@@ -2,6 +2,10 @@
     export class Draggables {
         private static _abortControllers: { [key: string]: AbortController } = {};
 
+        // The left and top the last drag or nudge of each element wrote, until the move is dropped (reset) or the
+        // element is let go of (disable).
+        private static _positions: { [key: string]: { left: string, top: string } } = {};
+
         // dotnetObj is still taken, for the callers that hand one over, but a drag no longer calls back through it: the
         // drag is followed and its click swallowed here (see handlePointerMove).
         public static enable(
@@ -39,6 +43,14 @@
             // or switch user can push it off whatever it is covering. It is bound to the drag element rather
             // than the document, so nothing is hijacked until the element itself has the focus.
             dragElement.addEventListener('keydown', handleKeyDown, { signal: ac.signal });
+
+            // The position is written into the style attribute, which is Blazor's too: a render that changes the
+            // element's style sets the whole attribute again, and the move would be gone with what it replaced. So the
+            // position is written back whenever that happens - before the next paint, since an observer is called at the
+            // end of the task that changed the attribute, and with no call from .NET.
+            const styleObserver = new MutationObserver(writePosition);
+            styleObserver.observe(element, { attributes: true, attributeFilter: ['style'] });
+            ac.signal.addEventListener('abort', () => styleObserver.disconnect());
 
             async function handlePointerDown(e: PointerEvent) {
                 //e.preventDefault();
@@ -149,12 +161,27 @@
             // no way to reach it again - the pointer has nothing left to grab and the keys nothing focused. It only
             // writes: the box and the element's size come measured (measure), so a move lays nothing out to read them.
             function move(left: number, top: number, at: Placement) {
-                element.style.left = `${clamp(left, at.boundsWidth - at.width)}px`;
-                element.style.top = `${clamp(top, at.boundsHeight - at.height)}px`;
+                Draggables._positions[id] = {
+                    left: `${clamp(left, at.boundsWidth - at.width)}px`,
+                    top: `${clamp(top, at.boundsHeight - at.height)}px`
+                };
+
+                writePosition();
+            }
+
+            function writePosition() {
+                const position = Draggables._positions[id];
+                if (!position) return;
+
+                element.style.left = position.left;
+                element.style.top = position.top;
 
                 element.style.right = 'unset';
                 element.style.bottom = 'unset';
                 element.style.transform = 'none';
+
+                // These writes are no change to answer: left in the queue, they would call this again without end.
+                styleObserver.takeRecords();
             }
 
             // The translation part of the element's computed transform, in pixels (a translate(-50%) included).
@@ -233,6 +260,8 @@
         // anchor it. It is what a component calls when the anchor itself changes: the inline left/top outrank
         // every rule that positions the element, so without this they would silently win for good.
         public static reset(id: string) {
+            delete Draggables._positions[id];
+
             const element = document.getElementById(id);
             if (!element) return;
 
@@ -250,6 +279,7 @@
             ac.abort();
 
             delete Draggables._abortControllers[id];
+            delete Draggables._positions[id];
         }
     }
 

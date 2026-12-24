@@ -378,8 +378,16 @@ $btn-private-properties: clr, clr-fg, clr-txt, clr-hover, clr-active, clr-focus,
 
 // A floating button that can be moved says so with the cursor; the script swaps it for a grabbing one
 // for the duration of the drag, and restores this one after.
+// The touch that drags it is kept from the browser, which would take it for a scroll and cancel the drag. It is said
+// here rather than by a class the script adds, since a render that changes the button's classes drops any class but its
+// own. The content is included because one that scrolls or clips (.bit-btn-nwr) answers for the touches on it itself.
 .bit-btn-drg {
     cursor: grab;
+    touch-action: none;
+
+    * {
+        touch-action: none;
+    }
 }
 
 // Rounded is a choice rather than a default, so the full radius it publishes is read before a --bit-Button-radius

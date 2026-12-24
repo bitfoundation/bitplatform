@@ -23,6 +23,8 @@
         <button id="btn-toggle-draggable" type="button" @onclick="() => _draggable = !_draggable">Toggle draggable</button>
         <button id="btn-toggle-float" type="button" @onclick="() => _float = !_float">Toggle float</button>
         <button id="btn-remove-float" type="button" @onclick="() => _present = !_present">Remove float</button>
+        <button id="btn-toggle-class" type="button" @onclick="() => _marked = !_marked">Toggle class</button>
+        <button id="btn-toggle-style" type="button" @onclick="() => _styled = !_styled">Toggle style</button>
         <button id="btn-ping" type="button" @onclick="() => _pings++">Ping</button>
         <span id="pings">@_pings</span>
         <span id="float-clicks">@_clicks</span>
@@ -44,6 +46,7 @@
 {
     <BitButton Id="float-btn" Rounded IconOnly AriaLabel="Add" Size="BitSize.Large" IconName="@BitIconName.Add"
                Float="_float" Draggable="_draggable" FloatPosition="_position" FloatOffset="@_offset"
+               Class="@(_marked ? "e2e-marked" : null)" Style="@(_styled ? "--e2e-styled:1" : null)"
                OnClick="() => _clicks++" />
 }
 
@@ -56,6 +59,8 @@
     private bool _float = true;
     private int _clicks;
     private bool _present = true;
+    private bool _marked;
+    private bool _styled;
     private int _pings;
 
     private BitPosition _absPosition = BitPosition.BottomRight;

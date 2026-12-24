@@ -5,7 +5,8 @@
 /// button sits over whatever is under it: Float pinned to the viewport at every FloatPosition, FloatOffset as a
 /// length and as a bare number, FloatAbsolute pinned inside its container, the elevation, and Draggable - the pointer
 /// drag and the click it swallows, a drag the browser cancels, a second pointer left out of the drag, the arrow keys and their coarser Shift step, the clamping to the box the button is
-/// positioned in, the reset when the anchor changes, turning dragging and floating off at runtime, and unmounting.
+/// positioned in, the move and the touch-action kept through a change of the button's own class and style, the reset when
+/// the anchor changes, turning dragging and floating off at runtime, and unmounting.
 /// </summary>
 [TestClass]
 [E2ERetry]
@@ -387,6 +388,73 @@ public class BitButtonFloatE2ETests : E2ETestBase
         await Expect(FloatBtn).Not.ToHaveAttributeAsync("style", new System.Text.RegularExpressions.Regex("left:"));
         await NextFramesAsync();
         ButtonsE2EHelpers.AreClose(30, (await FloatBtn.BoxAsync()).X, Tolerance, "a new offset drops the move too");
+    }
+
+    // The browser takes a touch for a scroll wherever touch-action lets it, which would end the drag as it starts. It is
+    // read off the icon too: that is what the finger lands on, and a touch answers to the element under it as well.
+    [TestMethod]
+    public async Task Draggable_WhenItsClassChanges_StillKeepsTheTouchFromTheBrowser()
+    {
+        await OpenAsync("/e2e/button/float");
+
+        var icon = FloatBtn.Locator(".bit-btn-icn");
+        await Expect(FloatBtn).ToHaveCSSAsync("touch-action", "none");
+        await Expect(icon).ToHaveCSSAsync("touch-action", "none");
+
+        await Page.Locator("#btn-toggle-class").ClickAsync();
+        await Expect(FloatBtn).ToHaveClassAsync(HasClass("e2e-marked"));
+        await Expect(FloatBtn).ToHaveCSSAsync("touch-action", "none");
+        await Expect(icon).ToHaveCSSAsync("touch-action", "none");
+
+        await Page.Locator("#btn-toggle-draggable").ClickAsync();
+        await Expect(FloatBtn).Not.ToHaveClassAsync(HasClass("bit-btn-drg"));
+        await Expect(FloatBtn).ToHaveCSSAsync("touch-action", "auto");
+    }
+
+    [TestMethod]
+    public async Task Draggable_AfterAMove_ChangingItsStyleKeepsTheMove()
+    {
+        await OpenAsync("/e2e/button/float");
+
+        var styled = new System.Text.RegularExpressions.Regex("--e2e-styled:\\s*1");
+
+        var before = await FloatBtn.BoxAsync();
+        var x = before.X + before.Width / 2;
+        var y = before.Y + before.Height / 2;
+
+        await Page.Mouse.MoveAsync(x, y);
+        await Page.Mouse.DownAsync();
+        await Page.Mouse.MoveAsync(x - 120, y - 90, new() { Steps = 12 });
+        await Page.Mouse.UpAsync();
+
+        // The style attribute set to a new value...
+        await Page.Locator("#btn-toggle-style").ClickAsync();
+        await Expect(FloatBtn).ToHaveAttributeAsync("style", styled);
+        await NextFramesAsync();
+        var after = await FloatBtn.BoxAsync();
+        ButtonsE2EHelpers.AreClose(before.X - 120, after.X, Tolerance, "x kept as the style is set");
+        ButtonsE2EHelpers.AreClose(before.Y - 90, after.Y, Tolerance, "y kept as the style is set");
+
+        // ...and back again, after a move made by the keys on top of the restored one.
+        await FloatBtn.FocusAsync();
+        await Page.Keyboard.PressAsync("ArrowLeft");
+        await Page.Locator("#btn-toggle-style").ClickAsync();
+        await Expect(FloatBtn).Not.ToHaveAttributeAsync("style", styled);
+        await NextFramesAsync();
+        after = await FloatBtn.BoxAsync();
+        ButtonsE2EHelpers.AreClose(before.X - 128, after.X, Tolerance, "x kept as the style is taken away");
+        ButtonsE2EHelpers.AreClose(before.Y - 90, after.Y, Tolerance, "y kept as the style is taken away");
+
+        // A move the anchor dropped stays dropped: a later style change does not bring it back.
+        await Page.Locator("#float-position").SelectOptionAsync("TopLeft");
+        await Expect(FloatBtn).ToHaveClassAsync(HasClass("bit-btn-tlf"));
+        await Expect(FloatBtn).Not.ToHaveAttributeAsync("style", new System.Text.RegularExpressions.Regex("left:"));
+        await Page.Locator("#btn-toggle-style").ClickAsync();
+        await Expect(FloatBtn).ToHaveAttributeAsync("style", styled);
+        await NextFramesAsync();
+        after = await FloatBtn.BoxAsync();
+        ButtonsE2EHelpers.AreClose(16, after.X, Tolerance, "at the new anchor's left");
+        ButtonsE2EHelpers.AreClose(16, after.Y, Tolerance, "at the new anchor's top");
     }
 
     [TestMethod]
