@@ -17,6 +17,7 @@ jobs:
     name: track the issue
     if: >-
       github.event.issue.user.type != 'Bot' &&
+      github.event.issue.user.login != 'bitfabricai' &&
       !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.issue.author_association)
     runs-on: ubuntu-26.04
 
