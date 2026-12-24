@@ -2010,6 +2010,15 @@ public class BitTextFieldE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task SelectOnFocus_ALateSetup_KeepsTheTextTypedBeforeIt()
+    {
+        await OpenAsync(Url);
+
+        await TypeBeforeTheSetupAsync(Page.Locator("#btn-late"), Input("tf-late"), "abc", "defg");
+        await Expect(Input("tf-late")).ToHaveValueAsync("abcdefg");
+    }
+
+    [TestMethod]
     public async Task SelectOnFocus_ASecondClickPlacesTheCaret()
     {
         await OpenAsync(Url);

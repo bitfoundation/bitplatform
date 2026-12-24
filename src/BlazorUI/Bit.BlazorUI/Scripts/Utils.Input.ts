@@ -197,8 +197,9 @@
                 element.addEventListener('focus', select);
 
                 // An auto-focused input is given its focus on the very render this registration follows, so
-                // its focus event is already gone: what already holds the focus is selected right away.
-                if (document.activeElement === element) {
+                // its focus event is already gone: what already holds the focus is selected right away - unless it has
+                // been typed in by now, over a slow connection, and the next key would replace what was typed.
+                if (document.activeElement === element && !Utils.isTypedIn(element)) {
                     select();
                 }
 

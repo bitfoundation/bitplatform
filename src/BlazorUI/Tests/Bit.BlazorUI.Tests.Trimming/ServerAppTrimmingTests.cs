@@ -64,7 +64,7 @@ public sealed class ServerAppTrimmingTests
 
         // What the components call into, what those scripts use, what every bundle has - and what the app's own script
         // (wwwroot/scripts/fixture.js) calls through window.BitBlazorUI, which nothing of its .NET code names.
-        foreach (var expected in new[] { "general", "Utils.Keys", "BitTextField", "Utils.Escape", "Callouts", "Callouts.Registry", "Utils.Tooltips", "Utils.Focus", "PageVisibility" })
+        foreach (var expected in new[] { "general", "Utils.Keys", "BitTextField", "Utils.Escape", "Utils.TypedInput", "Callouts", "Callouts.Registry", "Utils.Tooltips", "Utils.Focus", "PageVisibility" })
         {
             CollectionAssert.Contains(scripts, expected, $"The trimmed core script is missing {expected}.");
         }

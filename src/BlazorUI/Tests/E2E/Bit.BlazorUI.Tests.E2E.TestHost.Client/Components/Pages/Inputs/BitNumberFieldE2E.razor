@@ -25,6 +25,16 @@
     <BitNumberField Id="nf-select" Label="Selects on focus" DefaultValue="1363" TValue="int?" />
 </E2ESection>
 
+<E2ESection Id="late" Title="Shown later">
+    <button id="btn-late" type="button" @onclick="() => _showLate = true">Show</button>
+    @if (_showLate)
+    {
+        <BitNumberField Id="nf-late" Label="Shown later" @bind-Value="_lateValue" />
+        <BitNumberField Id="nf-late-value" Label="Shown later with a value" DefaultValue="1363" TValue="int?" />
+    }
+    <span id="late-value">[@_lateValue]</span>
+</E2ESection>
+
 <E2ESection Id="disabled" Title="Disabled">
     <button id="before-disabled" type="button">before</button>
     <BitNumberField Id="nf-disabled" Label="Disabled" TValue="int?" DefaultValue="1363" Disabled="_disabled" Mode="BitSpinButtonMode.Compact" ShowClearButton
@@ -538,6 +548,8 @@
     private readonly CultureInfo _faIr = new("fa-IR");
 
     private int? _basicValue;
+    private bool _showLate;
+    private int? _lateValue;
 
     private bool _disabled = true;
     private int _disabledClicks;

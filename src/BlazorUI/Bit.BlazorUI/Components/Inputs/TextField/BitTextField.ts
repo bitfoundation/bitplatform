@@ -279,8 +279,9 @@
 
             // An auto-focused field is given its focus on the very render this setup follows, so the focus
             // event is already gone by the time the listener above exists and the value would never be
-            // selected. Whatever already holds the focus is selected right away instead.
-            if (document.activeElement === inputElement) {
+            // selected. Whatever already holds the focus is selected right away instead - unless it has been typed in
+            // by now, over a slow connection, and the next key would replace what was typed.
+            if (document.activeElement === inputElement && !Utils.isTypedIn(inputElement)) {
                 justFocused = true;
                 select();
             }

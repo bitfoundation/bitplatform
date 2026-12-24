@@ -110,7 +110,7 @@ public sealed class LazyScriptsTrimmingTests
 
         // The very scripts the bundle would have kept, each as its module.
         var modules = LazyServer.PublishedModules(Core);
-        foreach (var expected in new[] { "general", "Utils.Keys", "BitTextField", "Utils.Escape", "Callouts", "Callouts.Registry", "Utils.Tooltips", "Utils.Focus", "PageVisibility" })
+        foreach (var expected in new[] { "general", "Utils.Keys", "BitTextField", "Utils.Escape", "Utils.TypedInput", "Callouts", "Callouts.Registry", "Utils.Tooltips", "Utils.Focus", "PageVisibility" })
         {
             CollectionAssert.Contains(modules, expected, $"The trimmed lazy app has no module {expected}.");
         }
@@ -127,7 +127,7 @@ public sealed class LazyScriptsTrimmingTests
         // which nothing of the app needs.
         var pieces = PublishResult.GetPieces(Core);
         var booted = pieces.ScriptModules.Where(m => m.Boot && modules.Contains(m.Name)).ToList();
-        CollectionAssert.AreEquivalent(new[] { "general", "Utils.Keys", "Utils.Escape" }, booted.Select(m => m.Name).ToList());
+        CollectionAssert.AreEquivalent(new[] { "general", "Utils.Keys", "Utils.Escape", "Utils.TypedInput" }, booted.Select(m => m.Name).ToList());
         Assert.AreEqual(AssetComposer.BootModuleText(pieces.ScriptBoot!, booted), LazyServer.ReadAsset(Core, pieces.ScriptBoot!));
 
         // Every module that is published imports only modules that are.

@@ -619,14 +619,50 @@ public abstract class E2ETestBase
     /// </summary>
     protected Task SlowDownTheConnectionAsync()
     {
-        return Page.Context.AddInitScriptAsync($$"""
-            (() => {
-                const send = WebSocket.prototype.send;
-                WebSocket.prototype.send = function (data) {
-                    setTimeout(() => send.call(this, data), {{SlowConnectionDelay}});
-                };
-            })();
-            """);
+        return Page.Context.AddInitScriptAsync(SlowDownScript(SlowConnectionDelay));
+    }
+
+    private static string SlowDownScript(int delay) => $$"""
+        (() => {
+            const send = WebSocket.prototype.send;
+            WebSocket.prototype.send = function (data) {
+                setTimeout(() => send.call(this, data), {{delay}});
+            };
+        })();
+        """;
+
+    /// <summary>
+    /// How long <see cref="TypeBeforeTheSetupAsync"/> holds back each message the page sends: long enough for the first
+    /// half of the text to be typed before the scripts of the box, a round trip behind its render, are set up.
+    /// </summary>
+    private const int LateSetupDelay = 700;
+
+    /// <summary>
+    /// Slows the connection of the open page down, clicks the button that shows the box, and types into the box as soon
+    /// as it is there - the first half before the scripts of the box are set up, the second half once they are (#16003).
+    /// A WebAssembly page has no circuit to hold back, so its box is set up before the first key.
+    /// </summary>
+    protected async Task TypeBeforeTheSetupAsync(ILocator show, ILocator box, string before, string after)
+    {
+        await ShowBeforeTheSetupAsync(show, box);
+
+        await Page.Keyboard.TypeAsync(before);
+
+        // Nothing the page shows says that the setup has arrived: the wait is long enough for its round trips.
+        await Page.WaitForTimeoutAsync(LateSetupDelay * 4);
+
+        await Page.Keyboard.TypeAsync(after);
+    }
+
+    /// <summary>
+    /// The first half of <see cref="TypeBeforeTheSetupAsync"/>: shows the box and focuses it before it is set up.
+    /// </summary>
+    protected async Task ShowBeforeTheSetupAsync(ILocator show, ILocator box)
+    {
+        await Page.EvaluateAsync(SlowDownScript(LateSetupDelay));
+
+        await show.ClickAsync();
+        await box.FocusAsync();
     }
 
     /// <summary>

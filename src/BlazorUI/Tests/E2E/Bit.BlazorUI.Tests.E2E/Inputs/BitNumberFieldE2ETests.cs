@@ -216,6 +216,29 @@ public class BitNumberFieldE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task Focus_ALateSetup_KeepsTheDigitsTypedBeforeIt()
+    {
+        await OpenAsync(Url);
+
+        await TypeBeforeTheSetupAsync(Text("btn-late"), Input("nf-late"), "123", "4567");
+        await Expect(Input("nf-late")).ToHaveValueAsync("1234567");
+
+        await BlurAsync();
+        await Expect(Text("late-value")).ToHaveTextAsync("[1234567]");
+    }
+
+    [TestMethod]
+    public async Task Focus_ALateSetup_StillSelectsATextNobodyTypedIn()
+    {
+        await OpenAsync(Url);
+
+        await ShowBeforeTheSetupAsync(Text("btn-late"), Input("nf-late-value"));
+        await Expect(Input("nf-late-value")).ToBeFocusedAsync();
+        await Expect(Input("nf-late-value")).ToHaveJSPropertyAsync("selectionStart", 0);
+        await Expect(Input("nf-late-value")).ToHaveJSPropertyAsync("selectionEnd", 4);
+    }
+
+    [TestMethod]
     public async Task Disabled_RendersTheDisabledMarkupAndRunsNoHandler()
     {
         await OpenAsync(Url);

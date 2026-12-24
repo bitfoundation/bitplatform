@@ -394,6 +394,11 @@
 
 <E2ESection Id="selection" Title="Selection">
     <BitTextField Id="tf-select-focus" Label="SelectOnFocus" SelectOnFocus DefaultValue="Focus me and start typing" />
+    <button id="btn-late" type="button" @onclick="() => _showLate = true">Show</button>
+    @if (_showLate)
+    {
+        <BitTextField Id="tf-late" Label="SelectOnFocus, shown later" SelectOnFocus />
+    }
     <BitTextField Id="tf-select-ro" Label="ReadOnly SelectOnFocus" SelectOnFocus ReadOnly DefaultValue="AB12-CD34-EF56" />
     <BitTextField @ref="_selectionRef" Id="tf-select-api" Label="Driven from code" DefaultValue="bit BlazorUI components" />
     <button id="btn-select-all" type="button" @onclick="SelectAll">SelectAsync</button>
@@ -619,6 +624,7 @@
     ];
 
     private string? _basicValue;
+    private bool _showLate;
     private string? _maskedDate;
     private string? _maskedPhone;
 
