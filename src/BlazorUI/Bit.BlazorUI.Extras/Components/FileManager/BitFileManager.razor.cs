@@ -156,7 +156,7 @@ public partial class BitFileManager : BitComponentBase
     private readonly RenderFragment _renderHeader;
 
     // The selectors of the icons and of the types last given, and the version of the icons they drew: a row draws its icon
-    // again once the version moved.
+    // again once the version moved, which a selector moves with every parameter pass.
     private Func<BitFileManagerItem, BitIconInfo?>? _iconSelector;
     private Func<BitFileManagerItem, string?>? _typeSelector;
     private int _iconsVersion;
@@ -258,7 +258,8 @@ public partial class BitFileManager : BitComponentBase
     /// What the details pane shows of the current item in place of its preview. Without it, an image is shown in a
     /// <see cref="BitImageViewer"/>, a PDF in a <see cref="BitPdfViewer"/>, text and code up to 256 KB in a
     /// <see cref="BitCodeBlock"/>, and a sound or a video in the browser's own player, all read through the provider's
-    /// <see cref="BitFileManagerProvider.OpenAsync"/>; anything else shows the large icon of its kind.
+    /// <see cref="BitFileManagerProvider.OpenAsync"/>; anything else shows the large icon of its kind. A PDF at an address
+    /// is read by the browser, up to 16 MB, so one of another origin has to allow the page's (CORS).
     /// </summary>
     [Parameter] public RenderFragment<BitFileManagerItem>? PreviewTemplate { get; set; }
 
@@ -494,9 +495,11 @@ public partial class BitFileManager : BitComponentBase
         // The words themselves, not the instance they are in, which the app can reword in place.
         var words = RowWords(Words);
         var cultureChanged = ReferenceEquals(CultureInfo.CurrentCulture, _textsCulture) is false;
-        // A delegate the parent makes again on every render compares equal while it is the same method over the same target.
-        var typesChanged = Equals(TypeSelector, _typeSelector) is false;
-        if (cultureChanged || typesChanged || Equals(FileSizeFormatter, _textsFormatter) is false || words.AsSpan().SequenceEqual(_textsWords) is false)
+        // An app's selector or formatter that is still the same delegate can read what changed with any parameter: what it
+        // wrote is written again, as its column templates are.
+        var typesSelected = TypeSelector is not null || _typeSelector is not null;
+        var wordsChanged = words.AsSpan().SequenceEqual(_textsWords) is false;
+        if (cultureChanged || wordsChanged || typesSelected || FileSizeFormatter is not null || _textsFormatter is not null)
         {
             _textsWords = words;
             _textsFormatter = FileSizeFormatter;
@@ -505,10 +508,10 @@ public partial class BitFileManager : BitComponentBase
             _textsVersion++;
 
             // The culture compares the names, which every sort falls back to; the words of the types only sort by type.
-            rebuild = _items.Count > 0 && (cultureChanged || (_sort.Key is null && _sort.Column == BitFileManagerSortColumn.Type));
+            rebuild = _items.Count > 0 && (cultureChanged || (wordsChanged && _sort.Key is null && _sort.Column == BitFileManagerSortColumn.Type));
         }
 
-        if (Equals(IconSelector, _iconSelector) is false)
+        if (IconSelector is not null || _iconSelector is not null)
         {
             _iconSelector = IconSelector;
             _iconsVersion++;
@@ -531,7 +534,8 @@ public partial class BitFileManager : BitComponentBase
         }
 
         // A delegate the parent makes again on every render compares equal while it is the same method over the same target.
-        if (Equals(Filter, _filter) is false)
+        var filterChanged = Equals(Filter, _filter) is false;
+        if (filterChanged)
         {
             _filter = Filter;
             rebuild = true;
@@ -553,7 +557,7 @@ public partial class BitFileManager : BitComponentBase
         }
         var refused = _refusedSelection;
 
-        if (rebuild) BuildRows();
+        if (rebuild || SortValuesChanged(typesSelected)) BuildRows();
 
         // Never thrown on (A component never throws, in src/BlazorUI/CLAUDE.md): with no provider the frame is drawn with
         // its empty state, nothing is called, and the app's log hears why, once.
@@ -587,6 +591,9 @@ public partial class BitFileManager : BitComponentBase
                 Start(NavigateCoreAsync(FolderId, _BitFileManagerMove.Push, null, focusList: false));
             }
         }
+
+        // The tree shows the folders another Filter keeps, and finds the folder shown among them.
+        if (filterChanged && RefilterTree()) FollowInTree(_path);
 
         // The tree shown again finds the folder shown, which it did not follow while it was hidden; a details pane hidden
         // lets its preview go.
@@ -1169,7 +1176,7 @@ public partial class BitFileManager : BitComponentBase
             }
 
             if (byType) WriteTexts(row);
-            if (keyColumn is not null) row.SortKey = keyColumn.SortValue is { } value ? value(item) : keyColumn.Value?.Invoke(item);
+            if (keyColumn is not null) row.SortKey = SortValueOf(keyColumn, item);
             row.Generation = generation;
             rows.Add(row);
         }
@@ -1191,7 +1198,23 @@ public partial class BitFileManager : BitComponentBase
         _attributesVersion++;
     }
 
-    // The texts of a row's Modified, Type and Size, written again only when the words, the formatter or the culture changed.
+    // What a column of the app's own sorts an item by.
+    private static object? SortValueOf(BitFileManagerColumn column, BitFileManagerItem item) =>
+        column.SortValue is { } value ? value(item) : column.Value?.Invoke(item);
+
+    // Whether what the rows are sorted by, where it is the app's own code that says it (the values of its column, the types
+    // of its TypeSelector), is no longer what they were sorted by.
+    private bool SortValuesChanged(bool typesSelected)
+    {
+        if (_sort.Key is { } key)
+        {
+            return FindColumn(key) is { } column && _rows.Exists(r => Equals(r.SortKey, SortValueOf(column, r.Item)) is false);
+        }
+
+        return typesSelected && _sort.Column == BitFileManagerSortColumn.Type && _rows.Exists(r => r.TypeText != TypeOf(r.Item, r.Kind));
+    }
+
+    // The texts of a row's Modified, Type and Size, written again only once their version moved (OnParametersSet).
     private void WriteTexts(_BitFileManagerRow row)
     {
         if (row.TextsVersion == _textsVersion) return;
@@ -1221,7 +1244,7 @@ public partial class BitFileManager : BitComponentBase
         return (_BitFileManagerKinds.Icon(kind), null);
     }
 
-    // A row's icon, read again only once the selector changed.
+    // A row's icon, read again only once its version moved (OnParametersSet).
     private void WriteIcon(_BitFileManagerRow row)
     {
         if (row.IconVersion == _iconsVersion) return;
@@ -1721,10 +1744,10 @@ public partial class BitFileManager : BitComponentBase
     {
         if (Disabled || column.Sortable is false) return;
 
-        // The column sorted already turns around; another one starts from its first direction.
-        var sort = IsSortedBy(column) ? _sort with { Descending = _sort.Descending is false }
-                 : column.BuiltIn is { } builtIn ? new BitFileManagerSort(builtIn)
-                 : BitFileManagerSort.ByKey(column.SortKey!);
+        // The column sorted already turns around; another one starts from its first direction. The sort names the column
+        // clicked, never a key no column has, which only fell back to the names.
+        var descending = IsSortedBy(column) && _sort.Descending is false;
+        var sort = column.BuiltIn is { } builtIn ? new BitFileManagerSort(builtIn, descending) : BitFileManagerSort.ByKey(column.SortKey!, descending);
         _sort = sort;
         _boundSort = sort;
         BuildRows();

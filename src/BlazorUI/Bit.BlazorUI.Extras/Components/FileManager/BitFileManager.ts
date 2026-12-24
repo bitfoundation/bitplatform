@@ -8,7 +8,7 @@
     // Alt+Left, Alt+Right and Alt+Up go back, forward and up from anywhere in the file manager but a field, and the toolbar
     // and the row of the column headers are one tab stop each, the arrow keys moving between their buttons. The handles
     // beside the folder tree and the details pane resize them as they are dragged, and say the width to .NET once they are
-    // let go of.
+    // let go of; how wide the room they share is goes to .NET as well, which bounds them by it.
     export class FileManager {
         private static _managers = new Map<string, () => void>();
 
@@ -121,7 +121,26 @@
             root.addEventListener('keydown', onKeyDown, true);
             root.addEventListener('pointerdown', onPointerDown);
 
+            // The width of the room of the panes: at once, and then once a resize settles.
+            const body = Array.from(root.children).find(c => c.classList.contains('bit-flm-bdy'));
+            let told = 0;
+            let timer: number | undefined;
+            const tell = () => {
+                const width = body!.clientWidth;
+                if (!width || width === told) return;
+                told = width;
+                Utils.notifyDotNet(dotnetObj, 'Measured', width);
+            };
+            const observer = new ResizeObserver(() => {
+                if (!told) return tell();
+                window.clearTimeout(timer);
+                timer = window.setTimeout(tell, 100);
+            });
+            if (body) observer.observe(body);
+
             FileManager._managers.set(id, () => {
+                observer.disconnect();
+                window.clearTimeout(timer);
                 root.removeEventListener('keydown', onKeyDown, true);
                 root.removeEventListener('pointerdown', onPointerDown);
             });
@@ -139,6 +158,28 @@
             if (!stream) return null;
             const buffer: ArrayBuffer = await stream.arrayBuffer();
             return URL.createObjectURL(new Blob([buffer], contentType ? { type: contentType } : undefined));
+        }
+
+        // The bytes at an address the browser may load, which the details pane previews a PDF from. No more than the limit is
+        // read of it.
+        public static async readUrl(url: string, limit: number): Promise<Blob> {
+            const response = await fetch(url);
+            if (!response.ok || !response.body) throw new Error(`The file could not be read (${response.status}).`);
+
+            const reader = response.body.getReader();
+            const chunks: BlobPart[] = [];
+            let size = 0;
+            for (;;) {
+                const { done, value } = await reader.read();
+                if (done) return new Blob(chunks);
+
+                size += value.byteLength;
+                if (size > limit) {
+                    reader.cancel().catch(() => { });
+                    throw new Error('The file is too large to preview.');
+                }
+                chunks.push(value as BlobPart);
+            }
         }
 
         // Lets go of an address objectUrl made.

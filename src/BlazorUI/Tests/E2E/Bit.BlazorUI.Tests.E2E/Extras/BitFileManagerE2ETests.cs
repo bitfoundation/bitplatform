@@ -450,6 +450,54 @@ public class BitFileManagerE2ETests : E2ETestBase
     }
 
     [TestMethod]
+    public async Task InLessRoom_AHandleStopsAtTheShareItsPaneIsDrawnAt_AndSaysThatWidth()
+    {
+        await Page.SetViewportSizeAsync(1000, 800);
+        await OpenAsync(Url);
+
+        foreach (var (which, share) in new[] { ("tree", 0.4), ("details", 0.45) })
+        {
+            var id = which == "tree" ? "flm-basic" : "flm-views";
+            var pane = Page.Locator(which == "tree" ? $"#{id} [role=tree]" : $"#{id} .bit-flm-pan");
+            var handle = Page.Locator($"#{id} .bit-flm-spl[data-bit-flm-split={which}]");
+            var body = await Page.Locator($"#{id} .bit-flm-bdy").EvaluateAsync<int>("e => e.clientWidth");
+            var most = (int)Math.Floor(body * share);
+
+            await Expect(handle).ToHaveAttributeAsync("aria-valuemax", $"{most}");
+            await handle.FocusAsync();
+            await Page.Keyboard.PressAsync("End");
+            await Expect(handle).ToHaveAttributeAsync("aria-valuenow", $"{most}");
+            Assert.AreEqual(most, (await BoxAsync(pane)).Width, 1.1, $"The {which} is drawn as wide as its handle says.");
+
+            // The first key back narrows it.
+            await Page.Keyboard.PressAsync(which == "tree" ? "ArrowLeft" : "ArrowRight");
+            await Expect(handle).ToHaveAttributeAsync("aria-valuenow", $"{most - 16}");
+            Assert.AreEqual(most - 16, (await BoxAsync(pane)).Width, 1);
+        }
+
+        // Less room still, and the handle says the width the tree is left with.
+        await Page.SetViewportSizeAsync(860, 800);
+        var tree = Page.Locator("#flm-basic [role=tree]");
+        var width = await Page.Locator("#flm-basic .bit-flm-bdy").EvaluateAsync<int>("e => e.clientWidth");
+        await Expect(Page.Locator("#flm-basic .bit-flm-spl")).ToHaveAttributeAsync("aria-valuemax", $"{(int)Math.Floor(width * 0.4)}");
+        var now = int.Parse((await Page.Locator("#flm-basic .bit-flm-spl").GetAttributeAsync("aria-valuenow"))!);
+        Assert.AreEqual((await BoxAsync(tree)).Width, now, 1.1);
+    }
+
+    [TestMethod]
+    public async Task TheDetailsPanePreviewsAPdfAtAnAddress_WhichTheBrowserReads()
+    {
+        await OpenAsync(Url);
+
+        var response = await Page.RunAndWaitForResponseAsync(() => Tile("flm-views", "doc.pdf").ClickAsync(),
+                                                             r => r.Url.EndsWith("/samples/pdf-sample.pdf", StringComparison.Ordinal));
+        Assert.AreEqual(200, response.Status);
+
+        // Drawn from the bytes: the text of its pages is there.
+        await Expect(Page.Locator("#flm-views .bit-flm-ppd")).ToContainTextAsync("Page Three Heading");
+    }
+
+    [TestMethod]
     public async Task TilesFlowIntoRows_TheArrowsMovingAlongAndAcrossThem_WithAThumbnailDrawn()
     {
         await OpenAsync(Url);
@@ -470,6 +518,8 @@ public class BitFileManagerE2ETests : E2ETestBase
 
         var thumbnail = Tile("flm-views", "photo.png").Locator("img");
         await Expect(thumbnail).ToBeVisibleAsync();
+        // It loads lazily: out of view it never does, and decode() would wait for it forever.
+        await thumbnail.ScrollIntoViewIfNeededAsync();
         Assert.IsGreaterThan(0, await thumbnail.EvaluateAsync<int>("async e => { await e.decode().catch(() => {}); return e.naturalWidth; }"));
 
         await tiles.Nth(0).ClickAsync();

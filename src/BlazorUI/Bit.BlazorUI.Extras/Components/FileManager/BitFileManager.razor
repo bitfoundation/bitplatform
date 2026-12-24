@@ -143,14 +143,16 @@
                 }
             </div>
 
-            @* Resizes the tree: dragged (the script), or the arrow keys, Home and End. *@
+            @* Resizes the tree: dragged (the script), or the arrow keys, Home and End. It says the width the tree is drawn
+               at, and how far it goes in the room there is. *@
+            var treeBounds = PaneBounds(tree: true);
             <div role="separator"
                  aria-orientation="vertical"
                  aria-controls="@TreeId"
                  aria-label="@Words.ResizeTree"
-                 aria-valuenow="@Px(_treeWidth, unit: false)"
-                 aria-valuemin="@Px(TreeMinWidth, unit: false)"
-                 aria-valuemax="@Px(TreeMaxWidth, unit: false)"
+                 aria-valuenow="@Px(PaneWidth(tree: true), unit: false)"
+                 aria-valuemin="@Px(treeBounds.Min, unit: false)"
+                 aria-valuemax="@Px(treeBounds.Max, unit: false)"
                  aria-disabled="@(Disabled ? "true" : null)"
                  tabindex="0"
                  data-bit-flm-split="tree"
@@ -242,13 +244,14 @@
         @if (ShowDetails)
         {
             @* Resizes the details pane, as the tree's handle does the tree. *@
+            var detailsBounds = PaneBounds(tree: false);
             <div role="separator"
                  aria-orientation="vertical"
                  aria-controls="@PaneId"
                  aria-label="@Words.ResizeDetails"
-                 aria-valuenow="@Px(_detailsWidth, unit: false)"
-                 aria-valuemin="@Px(DetailsMinWidth, unit: false)"
-                 aria-valuemax="@Px(DetailsMaxWidth, unit: false)"
+                 aria-valuenow="@Px(PaneWidth(tree: false), unit: false)"
+                 aria-valuemin="@Px(detailsBounds.Min, unit: false)"
+                 aria-valuemax="@Px(detailsBounds.Max, unit: false)"
                  aria-disabled="@(Disabled ? "true" : null)"
                  tabindex="0"
                  data-bit-flm-split="details"

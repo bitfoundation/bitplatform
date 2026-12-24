@@ -18,6 +18,14 @@ internal sealed class _BitFileManagerNode
     // Its subfolders, sorted by name; null until they are listed.
     public List<_BitFileManagerNode>? Children { get; set; }
 
+    // The subfolders its last listing returned, the ones the app's Filter leaves out of the Children included, so another
+    // Filter is applied without listing them again.
+    public List<BitFileManagerItem>? Folders { get; set; }
+
+    // Moves when what a listing of the tree's own still returns is out of date: the list listed the folder meanwhile, or the
+    // folder is gone from the tree.
+    public int Revision { get; set; }
+
     public bool Expanded { get; set; }
 
     // Whether its subfolders are being listed (aria-busy), and that listing, which a second expand waits for.

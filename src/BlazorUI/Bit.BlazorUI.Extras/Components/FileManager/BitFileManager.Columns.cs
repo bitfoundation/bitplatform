@@ -51,6 +51,9 @@ public partial class BitFileManager
             _gridNarrowColumns = narrow.Length > 0 ? string.Join(' ', narrow) : "0";
         }
 
+        // A list the app changed in place is the same parameter, which resets nothing by itself.
+        StyleBuilder.Reset();
+
         return true;
     }
 

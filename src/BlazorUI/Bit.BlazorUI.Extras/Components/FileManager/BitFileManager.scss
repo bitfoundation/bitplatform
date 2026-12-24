@@ -491,7 +491,8 @@ $flm-spl-private-properties: slc;
     background-color: var(--bit-FileManager-border-color, #{$clr-brd-sec});
 }
 
-// The folder tree: a folder per line, indented by its depth, the folder shown painted as a selected row is.
+// The folder tree: a folder per line, indented by its depth, the folder shown painted as a selected row is. The most of the
+// width it takes is the C#'s BitFileManager.TreeMaxShare, which bounds its handle.
 .bit-flm-tre {
     min-width: 0;
     overflow: auto;
@@ -693,7 +694,8 @@ $flm-spl-private-properties: slc;
     @include visually-hidden;
 }
 
-// The details pane: the preview of the current item over its name and properties.
+// The details pane: the preview of the current item over its name and properties. The most of the width it takes is the
+// C#'s BitFileManager.DetailsMaxShare.
 .bit-flm-pan {
     min-width: 0;
     display: flex;

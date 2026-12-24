@@ -189,6 +189,7 @@ public partial class BitFileManager
         if (Provider is not { } provider) return;
 
         var token = _treeCts.Token;
+        var revision = node.Revision;
         node.Loading = true;
         StateHasChanged();
 
@@ -197,17 +198,17 @@ public partial class BitFileManager
             var folders = new List<BitFileManagerItem>();
             await foreach (var item in provider.ListFoldersAsync(node.Item.Id, token))
             {
-                if (token.IsCancellationRequested) return;
-                if (item is { IsFolder: true } && (_filter is null || _filter(item))) folders.Add(item);
+                if (token.IsCancellationRequested || node.Revision != revision) return;
+                if (item is { IsFolder: true }) folders.Add(item);
             }
 
-            if (token.IsCancellationRequested || IsDisposed) return;
+            if (token.IsCancellationRequested || IsDisposed || node.Revision != revision) return;
 
             SetChildren(node, folders);
         }
-        catch (Exception) when (token.IsCancellationRequested)
+        catch (Exception) when (token.IsCancellationRequested || node.Revision != revision)
         {
-            // Another provider, or the file manager gone: nothing of this listing is drawn.
+            // Another provider, the file manager gone, or a newer listing of the folder: nothing of this one is drawn.
         }
         catch (Exception ex) when (IsDisposed is false)
         {
@@ -225,8 +226,7 @@ public partial class BitFileManager
         }
     }
 
-    // A folder's subfolders, sorted by name as the list sorts names: the ones known keep their nodes (and what is expanded
-    // under them), and the ones gone are forgotten with everything under them.
+    // A folder's subfolders as just listed, sorted by name as the list sorts names.
     private void SetChildren(_BitFileManagerNode node, List<BitFileManagerItem> folders)
     {
         var compare = CultureInfo.CurrentCulture.CompareInfo;
@@ -236,10 +236,30 @@ public partial class BitFileManager
             return order != 0 ? order : string.CompareOrdinal(a.Id, b.Id);
         });
 
+        // A subfolder that had no folders when it was listed, and says it has some now, is listed again once it is expanded.
+        foreach (var folder in folders)
+        {
+            if (folder.HasFolders is true && _nodes.TryGetValue(folder.Id, out var known) && known.Folders is { Count: 0 })
+            {
+                known.Folders = null;
+                known.Children = null;
+                known.Expanded = false;
+            }
+        }
+
+        node.Folders = folders;
+        FilterChildren(node, folders);
+    }
+
+    // The nodes of the subfolders the Filter keeps: the ones known keep theirs (and what is expanded under them), and the
+    // ones gone are forgotten with everything under them. Returns whether they are others than before.
+    private bool FilterChildren(_BitFileManagerNode node, List<BitFileManagerItem> folders)
+    {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var children = new List<_BitFileManagerNode>(folders.Count);
         foreach (var folder in folders)
         {
+            if (_filter is not null && _filter(folder) is false) continue;
             if (seen.Add(folder.Id) is false) continue;
 
             if (_nodes.TryGetValue(folder.Id, out var known) && ReferenceEquals(known.Parent, node))
@@ -253,6 +273,8 @@ public partial class BitFileManager
             }
         }
 
+        var changed = node.Children is null || node.Children.SequenceEqual(children) is false;
+
         if (node.Children is { } old)
         {
             foreach (var gone in old)
@@ -263,10 +285,27 @@ public partial class BitFileManager
 
         node.Children = children;
         _treeDirty = true;
+        return changed;
+    }
+
+    // Another Filter: the folders listed are filtered again, from the root down. Returns whether the tree shows others.
+    private bool RefilterTree()
+    {
+        return _rootNode is { } root && Refilter(root);
+
+        bool Refilter(_BitFileManagerNode node)
+        {
+            if (node.Folders is not { } folders) return false;
+
+            var changed = FilterChildren(node, folders);
+            foreach (var child in node.Children!) changed |= Refilter(child);
+            return changed;
+        }
     }
 
     private void Forget(_BitFileManagerNode node)
     {
+        node.Revision++;
         if (_nodes.TryGetValue(node.Item.Id, out var known) && ReferenceEquals(known, node)) _nodes.Remove(node.Item.Id);
         _treeRefs.Remove(node.Item.Id);
 
@@ -280,13 +319,8 @@ public partial class BitFileManager
         if (ShowTree is false || _nodes.TryGetValue(folder.Id, out var node) is false) return;
 
         node.Item = folder;
-        var folders = new List<BitFileManagerItem>();
-        foreach (var item in _items)
-        {
-            if (item.IsFolder && (_filter is null || _filter(item))) folders.Add(item);
-        }
-
-        SetChildren(node, folders);
+        node.Revision++;
+        SetChildren(node, _items.FindAll(i => i.IsFolder));
     }
 
     // Everything read of the tree goes: another provider, or the file manager gone.

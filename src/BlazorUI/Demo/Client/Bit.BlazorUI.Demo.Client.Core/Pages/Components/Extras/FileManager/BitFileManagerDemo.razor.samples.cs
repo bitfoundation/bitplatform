@@ -26,11 +26,11 @@ private static BitFileManagerMemoryProvider CreateFiles()
     files.AddFile(""Pictures/Profile.png"", 204_800, Day.AddDays(-90), contentUrl: $""{assets}/images/persona/persona-female.png"", thumbnailUrl: $""{assets}/images/persona/persona-female.png"");
     files.AddFile(""Music/Song.mp3"", 6_291_456, Day.AddDays(-120));
     files.AddFile(""Videos/Intro.mp4"", 52_428_800, Day.AddDays(-15));
-    files.AddFile(""Projects/App/Program.cs"", 0, Day.AddDays(-1), content: Encoding.UTF8.GetBytes(ProgramCs));
-    files.AddFile(""Projects/App/App.csproj"", 0, Day.AddDays(-1), content: Encoding.UTF8.GetBytes(AppCsproj));
+    files.AddFile(""Projects/App/Program.cs"", 0, Day.AddDays(-1), content: System.Text.Encoding.UTF8.GetBytes(ProgramCs));
+    files.AddFile(""Projects/App/App.csproj"", 0, Day.AddDays(-1), content: System.Text.Encoding.UTF8.GetBytes(AppCsproj));
     files.AddFile(""Projects/Archive.zip"", 10_485_760, Day.AddDays(-200));
-    files.AddFile(""Notes.txt"", 0, Day.AddDays(-3), content: Encoding.UTF8.GetBytes(""Call the printer.\nRenew the domain before the 15th.\nBack up the photos.""));
-    files.AddFile(""README.md"", 0, Day, content: Encoding.UTF8.GetBytes(""# My files\n\nWhat is kept here, and where.""));
+    files.AddFile(""Notes.txt"", 0, Day.AddDays(-3), content: System.Text.Encoding.UTF8.GetBytes(""Call the printer.\nRenew the domain before the 15th.\nBack up the photos.""));
+    files.AddFile(""README.md"", 0, Day, content: System.Text.Encoding.UTF8.GetBytes(""# My files\n\nWhat is kept here, and where.""));
 
     return files;
 }

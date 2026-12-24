@@ -1,11 +1,15 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using AngleSharp.Dom;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.JSInterop;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Bit.BlazorUI.Tests.Components.Extras.FileManager;
@@ -548,6 +552,231 @@ public class BitFileManagerViewsTests : BunitTestContext
     }
 
     [TestMethod]
+    public void ColumnsChangedInTheirList_ChangeTheTracksToo()
+    {
+        var columns = new List<BitFileManagerColumn> { BitFileManagerColumn.Name, BitFileManagerColumn.Size };
+        var manager = RenderManager(Seed(), p => p.Add(c => c.Columns, columns));
+        StringAssert.Contains(manager.Find(".bit-flm").GetAttribute("style")!, "--bit-flm-cols:minmax(0, 1fr) minmax(4.5rem, 6rem)");
+
+        columns[1] = new BitFileManagerColumn { Title = "Owner", Value = _ => "me", Width = "9rem" };
+        manager.Render(p => p.Add(c => c.Columns, columns));
+
+        StringAssert.Contains(manager.Find(".bit-flm").GetAttribute("style")!, "--bit-flm-cols:minmax(0, 1fr) 9rem");
+
+        columns.Clear();
+        manager.Render(p => p.Add(c => c.Columns, columns));
+        Assert.IsFalse((manager.Find(".bit-flm").GetAttribute("style") ?? "").Contains("--bit-flm-cols"), "The built-in columns' tracks are the stylesheet's.");
+    }
+
+    [TestMethod]
+    public void NameClickedWhileTheSortsKeyIsNoColumns_SortsByNameAndDropsTheKey()
+    {
+        var sorts = new List<BitFileManagerSort?>();
+        var manager = RenderManager(Seed(), p => p.Add(c => c.Sort, BitFileManagerSort.ByKey("gone"))
+                                                  .Add(c => c.SortChanged, (BitFileManagerSort? s) => sorts.Add(s)));
+
+        Assert.AreEqual("ascending", manager.Find(".bit-flm-hdr .bit-flm-cnm").GetAttribute("aria-sort"));
+        manager.Find(".bit-flm-hdr .bit-flm-cnm button").Click();
+
+        Assert.AreEqual(new BitFileManagerSort(BitFileManagerSortColumn.Name, true), sorts.Single());
+        CollectionAssert.AreEqual(new[] { "Pictures", "Documents", "readme.md" }, Names(manager));
+    }
+
+    [TestMethod]
+    public void WhatTheSelectorsReadChanged_TheRowsSayItAfterTheNextParameters()
+    {
+        var state = "old";
+        BitIconInfo? Icon(BitFileManagerItem _) => BitIconInfo.Bit(state == "old" ? "Contact" : "Mail");
+        string? Type(BitFileManagerItem item) => $"{state} {item.Name}";
+        string Size(long size) => $"{state} {size}";
+        void Parameters(ComponentParameterCollectionBuilder<BitFileManager> p) =>
+            p.Add(c => c.IconSelector, Icon).Add(c => c.TypeSelector, Type).Add(c => c.FileSizeFormatter, Size);
+
+        var manager = RenderManager(Seed(), Parameters);
+        Assert.AreEqual("old readme.md", Row(manager, "readme.md").QuerySelector(".bit-flm-cty")!.TextContent);
+
+        state = "new";
+        manager.Render(Parameters);
+
+        var row = Row(manager, "readme.md");
+        Assert.AreEqual("new readme.md", row.QuerySelector(".bit-flm-cty")!.TextContent);
+        Assert.AreEqual("new 7", row.QuerySelector(".bit-flm-csz")!.TextContent);
+        StringAssert.Contains(row.QuerySelector(".bit-flm-ico")!.ClassName, "bit-icon--Mail");
+    }
+
+    [TestMethod]
+    public void WhatTheActiveSortReadsChanged_TheRowsAreSortedAgain()
+    {
+        var order = new Dictionary<string, int> { ["Documents"] = 1, ["Pictures"] = 2 };
+        int Rank(BitFileManagerItem item) => order.GetValueOrDefault(item.Name);
+        var rank = new BitFileManagerColumn { Key = "rank", SortValue = item => Rank(item), Value = item => Rank(item).ToString() };
+        var columns = new[] { BitFileManagerColumn.Name, rank };
+
+        var byKey = RenderManager(Seed(), p => p.Add(c => c.Columns, columns).Add(c => c.Sort, BitFileManagerSort.ByKey("rank")));
+        var byType = RenderManager(Seed(), p => p.Add(c => c.TypeSelector, item => Rank(item).ToString()).Add(c => c.Sort, new BitFileManagerSort(BitFileManagerSortColumn.Type)));
+        CollectionAssert.AreEqual(new[] { "Documents", "Pictures", "readme.md" }, Names(byKey));
+        CollectionAssert.AreEqual(new[] { "Documents", "Pictures", "readme.md" }, Names(byType));
+
+        order["Documents"] = 3;
+        byKey.Render(p => p.Add(c => c.EmptyText, "None"));
+        byType.Render(p => p.Add(c => c.EmptyText, "None"));
+
+        CollectionAssert.AreEqual(new[] { "Pictures", "Documents", "readme.md" }, Names(byKey));
+        CollectionAssert.AreEqual(new[] { "Pictures", "Documents", "readme.md" }, Names(byType));
+    }
+
+    [TestMethod]
+    [DataRow(true, true)]
+    [DataRow(false, true)]
+    [DataRow(true, false)]
+    public void TextIsReadInTheEncodingItsMarkNames_AndAZeroByteWithoutOneIsNoText(bool bigEndian, bool marked)
+    {
+        var encoding = new UTF32Encoding(bigEndian, byteOrderMark: true);
+        var bytes = encoding.GetBytes("Hello");
+        var provider = new BitFileManagerMemoryProvider();
+        provider.AddFile("a.txt", 0, content: marked ? [.. encoding.GetPreamble(), .. bytes] : bytes);
+        var manager = RenderManager(provider, p => p.Add(c => c.ShowDetails, true));
+
+        Row(manager, "a.txt").Click();
+
+        if (marked)
+        {
+            manager.WaitForAssertion(() => StringAssert.Contains(manager.Find(".bit-flm-pvw .bit-cdb").TextContent, "Hello"), Wait);
+            return;
+        }
+
+        Thread.Sleep(400);
+        manager.Render();
+        Assert.AreEqual(0, manager.FindAll(".bit-flm-pvw .bit-cdb").Count);
+    }
+
+    [TestMethod]
+    public void APdfAtAnAddressIsReadByTheBrowser_AndHandedToTheViewerAsBytes()
+    {
+        byte[] bytes = [1, 2, 3];
+        var reference = new FakeStreamReference(bytes);
+        var read = Context.JSInterop.Setup<IJSStreamReference?>("BitBlazorUI.FileManager.readUrl", _ => true);
+        read.SetResult(reference);
+        var provider = new BitFileManagerMemoryProvider();
+        provider.AddFile("a.pdf", 3, contentUrl: "/files/a.pdf");
+        var manager = RenderManager(provider, p => p.Add(c => c.ShowDetails, true));
+
+        Row(manager, "a.pdf").Click();
+
+        manager.WaitForAssertion(() => manager.FindComponent<BitPdfViewer>(), Wait);
+        var source = manager.FindComponent<BitPdfViewer>().Instance.Source!;
+        Assert.IsNull(source.Url, "The viewer would read an address with the app's HttpClient: the server's, on Blazor Server.");
+        CollectionAssert.AreEqual(bytes, source.Bytes);
+        Assert.AreEqual("/files/a.pdf", read.Invocations.Single().Arguments[0]);
+        Assert.IsTrue(reference.Disposed);
+    }
+
+    [TestMethod]
+    public void TwoArrowsPressedBeforeTheDirectionIsKnown_EachMoveTheHandle()
+    {
+        var rtl = Context.JSInterop.SetupIsRtl();
+        var manager = RenderManager(Seed());
+
+        var first = Handle(manager, "tree").KeyDownAsync(Key.Right);
+        var second = Handle(manager, "tree").KeyDownAsync(Key.Right);
+        rtl.SetResult(false);
+
+        manager.WaitForAssertion(() => Assert.AreEqual("256", Handle(manager, "tree").GetAttribute("aria-valuenow")), Wait);
+        Assert.IsTrue(Task.WaitAll([first, second], Wait));
+    }
+
+    [TestMethod]
+    public void TheHandlesGoAsFarAsTheRoomLets_AndSayTheWidthDrawn()
+    {
+        var manager = RenderManager(Seed(), p => p.Add(c => c.ShowDetails, true));
+        void Is(string which, string now, string max)
+        {
+            Assert.AreEqual(now, Handle(manager, which).GetAttribute("aria-valuenow"));
+            Assert.AreEqual(max, Handle(manager, which).GetAttribute("aria-valuemax"));
+        }
+
+        manager.InvokeAsync(() => manager.Instance._Measured(700));
+        Is("tree", "224", "280");
+        Is("details", "288", "315");
+
+        Handle(manager, "tree").KeyDown(Key.End);
+        Is("tree", "280", "280");
+        Handle(manager, "tree").KeyDown(Key.Left);
+        Is("tree", "264", "280");
+        manager.InvokeAsync(() => manager.Instance._Resized("details", 600));
+        Is("details", "315", "315");
+
+        // Less room draws them narrower, and a key goes on from what is drawn; more room gives them back.
+        manager.InvokeAsync(() => manager.Instance._Measured(600));
+        Is("tree", "240", "240");
+        Is("details", "270", "270");
+        Handle(manager, "tree").KeyDown(Key.Left);
+        Is("tree", "224", "240");
+
+        manager.InvokeAsync(() => manager.Instance._Measured(2000));
+        Is("tree", "224", "480");
+        Is("details", "315", "640");
+    }
+
+    [TestMethod]
+    public void AFolderThatHadNoFolders_AndSaysItHasSome_ExpandsAgain()
+    {
+        var provider = Seed();
+        var manager = RenderManager(provider);
+
+        Node(manager, "Pictures").Click();
+        manager.WaitForAssertion(() => Assert.AreEqual("Pictures", manager.Instance.Folder!.Name), Wait);
+        Node(manager, "Files").Click();
+        manager.WaitForAssertion(() => Assert.AreEqual("Files", manager.Instance.Folder!.Name), Wait);
+        Assert.IsNull(Node(manager, "Pictures").GetAttribute("aria-expanded"));
+
+        provider.AddFolder("Pictures/Vacation");
+        manager.InvokeAsync(() => manager.Instance.RefreshAsync());
+
+        manager.WaitForAssertion(() => Assert.AreEqual("false", Node(manager, "Pictures").GetAttribute("aria-expanded")), Wait);
+        Node(manager, "Pictures").KeyDown(Key.Right);
+        manager.WaitForAssertion(() => CollectionAssert.AreEqual(new[] { "Files", "Documents", "Pictures", "Vacation" }, TreeNames(manager)), Wait);
+    }
+
+    [TestMethod]
+    public void AnotherFilter_FiltersTheTree_AndRevealsTheFolderShown()
+    {
+        var provider = Seed();
+        var manager = RenderManager(provider, p => p.Add(c => c.Filter, item => item.Name != "Documents")
+                                                    .Add(c => c.FolderId, provider.Find("Documents/Reports")!.Id));
+        manager.WaitForAssertion(() => CollectionAssert.AreEqual(new[] { "Files", "Pictures" }, TreeNames(manager)), Wait);
+
+        manager.Render(p => p.Add(c => c.Filter, null));
+        manager.WaitForAssertion(() => CollectionAssert.AreEqual(new[] { "Files", "Documents", "Reports", "Pictures" }, TreeNames(manager)), Wait);
+        Assert.AreEqual("Reports", TreeTabStop(manager));
+
+        manager.Render(p => p.Add(c => c.Filter, item => item.Name != "Pictures"));
+        CollectionAssert.AreEqual(new[] { "Files", "Documents", "Reports" }, TreeNames(manager));
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void ATreeListingTheListOvertook_DrawsAndFailsNothing(bool fails)
+    {
+        var errors = new List<BitFileManagerErrorEventArgs>();
+        var provider = new HeldFoldersProvider(fails);
+        var manager = RenderManager(provider, p => p.Add(c => c.OnError, (BitFileManagerErrorEventArgs e) => errors.Add(e)));
+
+        // The tree's own listing of the folder waits, while the list goes into it and lists what is there now.
+        Node(manager, "Folder").KeyDown(Key.Right);
+        Row(manager, "Folder").DoubleClick();
+        manager.WaitForAssertion(() => CollectionAssert.AreEqual(new[] { "Root", "Folder", "New" }, TreeNames(manager)), Wait);
+
+        manager.InvokeAsync(() => provider.Hold.SetResult());
+
+        manager.WaitForAssertion(() => Assert.IsNull(Node(manager, "Folder").GetAttribute("aria-busy")), Wait);
+        CollectionAssert.AreEqual(new[] { "Root", "Folder", "New" }, TreeNames(manager));
+        Assert.AreEqual("true", Node(manager, "Folder").GetAttribute("aria-expanded"));
+        Assert.HasCount(0, errors);
+    }
+
+    [TestMethod]
     public void ADisabledFileManagersTreeAndHandlesDoNothing()
     {
         var manager = RenderManager(Seed(), p => p.Add(c => c.Disabled, true));
@@ -561,5 +790,49 @@ public class BitFileManagerViewsTests : BunitTestContext
 
         Handle(manager, "tree").KeyDown(Key.Right);
         Assert.AreEqual("224", Handle(manager, "tree").GetAttribute("aria-valuenow"));
+    }
+
+    // The bytes the browser hands over.
+    private sealed class FakeStreamReference(byte[] bytes) : IJSStreamReference
+    {
+        public bool Disposed { get; private set; }
+
+        public long Length => bytes.Length;
+
+        public ValueTask<System.IO.Stream> OpenReadStreamAsync(long maxAllowedSize = 512000, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult<System.IO.Stream>(new System.IO.MemoryStream(bytes));
+
+        public ValueTask DisposeAsync()
+        {
+            Disposed = true;
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    // Root/Folder, whose folder is New to the list, and Old (or a failure) to the tree, which hears of it once it is let to.
+    private sealed class HeldFoldersProvider(bool fails) : BitFileManagerProvider
+    {
+        private static readonly BitFileManagerItem Root = new() { Id = "root", Name = "Root", IsFolder = true };
+        private static readonly BitFileManagerItem Folder = new() { Id = "folder", ParentId = "root", Name = "Folder", IsFolder = true };
+
+        public TaskCompletionSource Hold { get; } = new();
+
+        public override ValueTask<BitFileManagerItem> GetRootAsync(CancellationToken cancellationToken = default) => ValueTask.FromResult(Root);
+
+        public override ValueTask<BitFileManagerItem?> GetItemAsync(string id, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult<BitFileManagerItem?>(id == Root.Id ? Root : id == Folder.Id ? Folder : null);
+
+        public override async IAsyncEnumerable<BitFileManagerItem> ListAsync(string folderId, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            await Task.CompletedTask;
+            yield return folderId == Root.Id ? Folder : new() { Id = "new", ParentId = folderId, Name = "New", IsFolder = true, HasFolders = false };
+        }
+
+        public override async IAsyncEnumerable<BitFileManagerItem> ListFoldersAsync(string folderId, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            await Hold.Task;
+            if (fails) throw new BitFileManagerException(BitFileManagerErrorKind.Unavailable);
+            yield return new() { Id = "old", ParentId = folderId, Name = "Old", IsFolder = true, HasFolders = false };
+        }
     }
 }

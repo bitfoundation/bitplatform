@@ -7,8 +7,8 @@ namespace Bit.BlazorUI;
 // handles that resize it and the folder tree.
 public partial class BitFileManager
 {
-    // The most of a text or code file the pane reads to preview it, and of an image, a PDF, a sound or a video handed as a
-    // stream: a larger one shows the icon of its kind.
+    // The most of a text or code file the pane reads to preview it, of an image, a PDF, a sound or a video handed as a
+    // stream, and of a PDF at an address: a larger one shows the icon of its kind.
     internal const int MaxPreviewTextBytes = 256 * 1024;
     internal const int MaxPreviewBytes = 16 * 1024 * 1024;
 
@@ -24,8 +24,17 @@ public partial class BitFileManager
     internal const double DetailsMaxWidth = 640;
     private const double SplitterStep = 16;
 
+    // The most of the width beside the list each takes, which the stylesheet's max-inline-size of .bit-flm-tre and
+    // .bit-flm-pan draws.
+    internal const double TreeMaxShare = 0.4;
+    internal const double DetailsMaxShare = 0.45;
+
+    // The widths asked for: one wider than its share is drawn at its share (PaneWidth), and gets its own back with the room.
     private double _treeWidth = 224;
     private double _detailsWidth = 288;
+
+    // The width the tree, the list and the pane share, once the script measured it.
+    private double? _bodyWidth;
 
     // The item the pane previews (or reads to), what it read, the token that reading goes by, and the addresses the browser
     // made of the bytes it was sent, which are let go of once the pane previews something else.
@@ -80,16 +89,40 @@ public partial class BitFileManager
         SetPaneWidth(pane == "tree", width);
     }
 
+    /// <summary>
+    /// The width the folder tree, the list and the details pane share, measured as it changes: the tree and the pane take a
+    /// share of it at most, which bounds their handles.
+    /// </summary>
+    [JSInvokable("Measured")]
+    public void _Measured(double width)
+    {
+        if (IsDisposing || double.IsFinite(width) is false || width <= 0) return;
+
+        var before = (PaneBounds(tree: true), PaneBounds(tree: false));
+        _bodyWidth = width;
+
+        if ((ShowTree || ShowDetails) && before != (PaneBounds(tree: true), PaneBounds(tree: false))) StateHasChanged();
+    }
+
+    // How narrow and how wide the tree or the pane can be drawn, in the room there is.
+    private (double Min, double Max) PaneBounds(bool tree)
+    {
+        var (min, max, share) = tree ? (TreeMinWidth, TreeMaxWidth, TreeMaxShare) : (DetailsMinWidth, DetailsMaxWidth, DetailsMaxShare);
+        if (_bodyWidth is { } body) max = Math.Min(max, Math.Floor(body * share));
+
+        return (Math.Min(min, max), max);
+    }
+
+    // The width the tree or the pane is drawn at.
+    private double PaneWidth(bool tree) => Math.Min(tree ? _treeWidth : _detailsWidth, PaneBounds(tree).Max);
+
     private void SetPaneWidth(bool tree, double width)
     {
-        if (tree)
-        {
-            _treeWidth = Math.Clamp(width, TreeMinWidth, TreeMaxWidth);
-        }
-        else
-        {
-            _detailsWidth = Math.Clamp(width, DetailsMinWidth, DetailsMaxWidth);
-        }
+        var (min, max) = PaneBounds(tree);
+        width = Math.Clamp(width, min, max);
+
+        if (tree) _treeWidth = width;
+        else _detailsWidth = width;
 
         StateHasChanged();
     }
@@ -104,22 +137,21 @@ public partial class BitFileManager
     {
         if (IsDisposing || Disabled || e.AltKey || e.CtrlKey || e.MetaKey || e.IsComposing) return;
 
-        var width = tree ? _treeWidth : _detailsWidth;
-
         switch (e.Key)
         {
             case "Home":
-                SetPaneWidth(tree, tree ? TreeMinWidth : DetailsMinWidth);
+                SetPaneWidth(tree, PaneBounds(tree).Min);
                 return;
             case "End":
-                SetPaneWidth(tree, tree ? TreeMaxWidth : DetailsMaxWidth);
+                SetPaneWidth(tree, PaneBounds(tree).Max);
                 return;
             case "ArrowLeft" or "ArrowRight":
                 // Toward the end of the line (the right, read left to right): the tree, at its start, grows, the pane, at
                 // its end, shrinks.
                 var towardEnd = (e.Key == "ArrowRight") != await IsRtlArrowAsync(_js, e.Key);
                 var step = e.ShiftKey ? SplitterStep * 4 : SplitterStep;
-                SetPaneWidth(tree, width + (towardEnd == tree ? step : -step));
+                // The width as it is now: another key may have moved it while the direction was asked for.
+                SetPaneWidth(tree, PaneWidth(tree) + (towardEnd == tree ? step : -step));
                 return;
         }
     }
@@ -233,7 +265,7 @@ public partial class BitFileManager
         }
         catch (Exception ex) when (ex is JSException or JSDisconnectedException)
         {
-            // The browser could not make an address of the bytes: the pane shows the item's icon.
+            // The browser could not make an address of the bytes, or not read the PDF: the pane shows the item's icon.
         }
         catch (Exception ex)
         {
@@ -242,7 +274,7 @@ public partial class BitFileManager
     }
 
     // What the pane shows of the content: an address the browser may load (never a script's), or the bytes - the text of a
-    // text or code file, the bytes of a PDF, an address the browser makes of the bytes of an image, a sound or a video. Too
+    // text or code file, the bytes of a PDF (which the browser reads from an address), an address the browser makes of the bytes of an image, a sound or a video. Too
     // large a content, or text that is not text, previews nothing.
     private async Task<_BitFileManagerPreview?> ReadPreviewAsync(BitFileManagerItem item, _BitFileManagerKind kind, BitFileManagerContent content, CancellationToken token)
     {
@@ -253,7 +285,12 @@ public partial class BitFileManager
             // An address of text is not read: the file manager reaches no storage by itself.
             if (text || _BitFileManagerKinds.SafeUrl(address) is not { } url) return null;
 
-            return new(item, kind) { Url = url, Pdf = kind == _BitFileManagerKind.Pdf ? BitPdfSource.FromUrl(url, item.Name) : null };
+            if (kind == _BitFileManagerKind.Pdf)
+            {
+                return await ReadPdfAsync(url, token) is { } pdf ? new(item, kind) { Pdf = BitPdfSource.FromBytes(pdf, item.Name) } : null;
+            }
+
+            return new(item, kind) { Url = url };
         }
 
         if (content.Stream is not { } stream) return null;
@@ -280,6 +317,24 @@ public partial class BitFileManager
         return new(item, kind) { Url = objectUrl };
     }
 
+    // The bytes of a PDF at an address, read by the browser, which the address is for (BitFileManagerContent.Url). Handed the
+    // address, BitPdfViewer reads it with the app's HttpClient: on Blazor Server that is the server, which resolves a relative
+    // address otherwise, if at all, and reaches what the browser cannot.
+    private async Task<byte[]?> ReadPdfAsync(string url, CancellationToken token)
+    {
+        // Not cancelled with the token: the bytes the browser still hands over are let go of here.
+        var reference = await _js.BitFileManagerReadUrl(url, MaxPreviewBytes);
+        if (reference is null) return null;
+
+        await using (reference)
+        {
+            if (token.IsCancellationRequested) return null;
+
+            await using var stream = await reference.OpenReadStreamAsync(MaxPreviewBytes, token);
+            return await ReadUpToAsync(stream, MaxPreviewBytes, token);
+        }
+    }
+
     // The bytes of a stream, up to a limit: null for a longer one.
     private static async Task<byte[]?> ReadUpToAsync(Stream stream, int limit, CancellationToken token)
     {
@@ -298,11 +353,13 @@ public partial class BitFileManager
     }
 
     // Text, read in the encoding its byte order mark names (UTF-8 without one); null for bytes that are not text, which hold
-    // a zero byte where text in UTF-8 never does.
+    // a zero byte where text in UTF-8 never does. The mark of UTF-32 is told apart from UTF-16's by the reader: the little
+    // endian one starts with it.
     private static string? DecodeText(byte[] bytes)
     {
         var utf16 = bytes.Length >= 2 && ((bytes[0] == 0xFF && bytes[1] == 0xFE) || (bytes[0] == 0xFE && bytes[1] == 0xFF));
-        if (utf16 is false && Array.IndexOf(bytes, (byte)0) >= 0) return null;
+        var utf32 = bytes.AsSpan().StartsWith((ReadOnlySpan<byte>)[0x00, 0x00, 0xFE, 0xFF]);
+        if (utf16 is false && utf32 is false && Array.IndexOf(bytes, (byte)0) >= 0) return null;
 
         using var reader = new StreamReader(new MemoryStream(bytes), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
         return reader.ReadToEnd();

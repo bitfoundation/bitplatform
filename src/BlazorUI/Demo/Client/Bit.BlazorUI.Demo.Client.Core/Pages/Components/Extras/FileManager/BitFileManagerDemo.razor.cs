@@ -107,7 +107,7 @@ public partial class BitFileManagerDemo
             Name = "PreviewTemplate",
             Type = "RenderFragment<BitFileManagerItem>?",
             DefaultValue = "null",
-            Description = "What the details pane shows of the current item in place of its preview. Without it, an image is shown in a BitImageViewer, a PDF in a BitPdfViewer, text and code up to 256 KB in a BitCodeBlock, and a sound or a video in the browser's own player, all read through the provider's OpenAsync; anything else shows the large icon of its kind.",
+            Description = "What the details pane shows of the current item in place of its preview. Without it, an image is shown in a BitImageViewer, a PDF in a BitPdfViewer, text and code up to 256 KB in a BitCodeBlock, and a sound or a video in the browser's own player, all read through the provider's OpenAsync; anything else shows the large icon of its kind. A PDF at an address is read by the browser, up to 16 MB, so one of another origin has to allow the page's (CORS).",
             LinkType = LinkType.Link,
             Href = "#file-manager-item",
         },
