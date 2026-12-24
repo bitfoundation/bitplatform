@@ -298,6 +298,21 @@ An app that leaves the option off has nothing to change. To keep the rows low wi
 `MaxStackLanes`, or set `StackOnLabelCollision = false` to stack by time alone, where the texts of different bars may
 overlap.
 
+### `BitIcon` and `BitActionButton` draw their icon in the role's text color ([#15998](https://github.com/bitfoundation/bitplatform/issues/15998))
+
+An explicit `Color` painted the glyph of a Text or an Outline `BitIcon`, and the icon and the spinner of a
+`BitActionButton`, in the role's main color. That color is picked to fill a surface: a secondary or a warning icon was
+around 2:1 on a white page, under the 3:1 an icon needs (WCAG 1.4.11). They take the role's text color now
+(`--bit-clr-<role>-fg`), as the unfilled variants of the buttons do, so **a colored icon is darker in a light theme and
+lighter in a dark one**, and it keeps its contrast under the pointer and while pressed. The Primary and the foreground
+roles look the same as before, and so do an icon with no `Color`, a Fill icon and the border of an Outline one.
+
+A **background or border role** has no text color of its own, so its icon is drawn in the page's text color
+(`--bit-clr-fg-pri`) rather than in the background's or the border's. An app that used one to put a light icon on a dark
+surface (`Color="BitColor.PrimaryBackground"`) leaves `Color` unset and sets the color itself:
+`Style="--bit-Icon-color: var(--bit-clr-bg-pri)"`, or `--bit-ActionButton-icon-color` on an action button. The same
+brings the main color back where it is wanted: `--bit-Icon-color: var(--bit-clr-sec)`.
+
 ## 11.2.0
 
 ### `BitParams` cascades the params objects of the packages through its scope ([#15895](https://github.com/bitfoundation/bitplatform/issues/15895))
